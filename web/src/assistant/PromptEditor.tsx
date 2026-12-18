@@ -2,7 +2,15 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { Compartment, EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
-import { Decoration, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import {
+  Decoration,
+  EditorView,
+  keymap,
+  placeholder,
+  ViewPlugin,
+  WidgetType,
+  type ViewUpdate,
+} from '@codemirror/view'
 import { Bold, Italic, Link } from 'lucide-react'
 import { formatKeys, formatSelection } from '../editor/format'
 import { markdownSupport } from '../editor/markdown'
@@ -93,7 +101,26 @@ const common = [
 ]
 const bindings = new Compartment()
 const writable = new Compartment()
-const mention = Decoration.mark({ class: 'ai-mention', attributes: { title: 'Attached from vault' } })
+// The underlying draft still contains the complete vault path, including
+// spaces. Display the attachment as a single deletable unit.
+class FileMention extends WidgetType {
+  constructor(readonly path: string) {
+    super()
+  }
+  eq(other: FileMention) {
+    return this.path === other.path
+  }
+  toDOM() {
+    const button = document.createElement('button')
+    button.className = 'ai-mention'
+    button.type = 'button'
+    button.dataset.preview = this.path
+    button.setAttribute('aria-label', 'Show path for ' + this.path)
+    button.textContent = '@' + this.path.split('/').at(-1)
+    return button
+  }
+}
+
 const markPassages = StateEffect.define<{ from: number; to: number; passage: Passage }[]>()
 const passageMarks = StateField.define({
   create: () => Decoration.none,
@@ -119,17 +146,25 @@ const passageMarks = StateField.define({
     EditorView.atomicRanges.of((view) => view.state.field(field)),
   ],
 })
-const markFiles = StateEffect.define<{ from: number; to: number }[]>()
+type Mention = { from: number; to: number; entry: { path: string } }
+const markFiles = StateEffect.define<Mention[]>()
 const files = StateField.define({
   create: () => Decoration.none,
   update(previous, tr) {
     for (const effect of tr.effects) {
       if (effect.is(markFiles))
-        return Decoration.set(effect.value.map(({ from, to }) => mention.range(from, to)))
+        return Decoration.set(
+          effect.value.map(({ from, to, entry }) =>
+            Decoration.replace({ widget: new FileMention(entry.path) }).range(from, to),
+          ),
+        )
     }
     return tr.docChanged ? Decoration.none : previous
   },
-  provide: (field) => EditorView.decorations.from(field),
+  provide: (field) => [
+    EditorView.decorations.from(field),
+    EditorView.atomicRanges.of((view) => view.state.field(field)),
+  ],
 })
 // The same unsent draft may move between floating and docked React subtrees.
 const saved = new WeakMap<object, EditorState>()
@@ -139,7 +174,7 @@ type Props = {
   view: RefObject<EditorView | null>
   prompt: { text: string }
   passages: { from: number; to: number; passage: Passage }[]
-  mentions: { from: number; to: number }[]
+  mentions: Mention[]
   query?: string
   hint?: string
   pending: boolean

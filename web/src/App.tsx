@@ -140,18 +140,38 @@ function Asset({ entry, vault }: { entry: Entry; vault: Vault }) {
     </div>
   )
 }
+// Keep the same panel and its portal mounted until the exit finishes.
+// A quick reopen cancels the pending removal and reverses the transition.
+function useReviewPanel(side: Preferences['side']) {
+  const open = side === 'Comments' || side === 'History' ? side : null
+  const [last, retain] = useState(open)
+  const [element, ref] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (side || !element) return retain(open)
+    const transitions = element.getAnimations()
+    if (!transitions.length) return retain(null)
+    let cancelled = false
+    void Promise.allSettled(transitions.map((t) => t.finished)).then(() => {
+      if (!cancelled) retain(null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [side, open, element])
+  const kind = side ? open : last
+  return { kind, ref, commentsHost: kind === 'Comments' ? element : null }
+}
+
 function Context({
   side,
   vault,
-  host,
   open,
   close,
   select,
   notify,
 }: {
-  side: Side
+  side: 'Outline' | 'Backlinks'
   vault: Vault
-  host: (v: HTMLElement | null) => void
   open: (id: string, anchor?: Jump) => void
   close: () => void
   select: (s: Side) => void
@@ -173,8 +193,6 @@ function Context({
       disposed = true
     }
   }, [side, doc.id, doc.revision, vault.links, notify])
-  if (side === 'Comments')
-    return <aside className="context comments-panel" ref={host} aria-label="Comments" />
   return (
     <aside className="context" aria-label="Document details">
       <div className="tabs">
@@ -331,7 +349,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     assistant = useRef<AssistantHandle>(null)
   const [selection, setSelection] = useState<Range | null>(null),
     [rect, setRect] = useState<DOMRect | null>(null),
-    [host, setHost] = useState<HTMLElement | null>(null),
     [historyHost, setHistoryHost] = useState<HTMLElement | null>(null),
     [chatHost, setChatHost] = useState<HTMLElement | null>(null)
   const [toast, setToast] = useState(''),
@@ -355,6 +372,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const doc = vault.doc?.deleted ? null : vault.doc
   const item = vault.entries.find((e) => e.id === (doc?.id ?? active))
   const side = doc && !drawer ? prefs.side : null
+  const reviewPanel = useReviewPanel(side)
   const openTree = small ? drawer : prefs.left && !(narrow && side)
   const notify = useCallback((s: string) => setToast(s), [])
   useEffect(() => {
@@ -909,7 +927,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             setMinimized={(chatMinimized) => update({ chatMinimized })}
             showChat={() => panel('Chat')}
             hideChat={() => panel(null)}
-            commentsHost={host}
+            commentsHost={reviewPanel.commentsHost}
             showComments={() => panel('Comments')}
             hideComments={() => panel(null)}
             onError={notify}
@@ -928,22 +946,31 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           )}
         </aside>
       )}
-      {side === 'History' && doc && (
-        <Versions
-          key={doc.id}
-          item={doc}
-          vault={vault}
-          close={() => panel(null)}
-          dark={dark}
-          onLink={link}
-          previewHost={historyHost}
-        />
+      {reviewPanel.kind && doc && (
+        <aside
+          key={reviewPanel.kind}
+          className={`context review-panel ${reviewPanel.kind === 'History' ? 'history-panel' : 'comments-panel'}`}
+          ref={reviewPanel.ref}
+          aria-label={reviewPanel.kind === 'History' ? 'Version history' : 'Comments'}
+          inert={!side}
+        >
+          {reviewPanel.kind === 'History' && (
+            <Versions
+              key={doc.id}
+              item={doc}
+              vault={vault}
+              close={() => panel(null)}
+              dark={dark}
+              onLink={link}
+              previewHost={historyHost}
+            />
+          )}
+        </aside>
       )}
-      {side && side !== 'Chat' && side !== 'History' && doc && (
+      {(side === 'Outline' || side === 'Backlinks') && doc && (
         <Context
           side={side}
           vault={vault}
-          host={setHost}
           open={open}
           close={() => panel(null)}
           select={panel}

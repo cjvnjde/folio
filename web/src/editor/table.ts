@@ -166,12 +166,15 @@ function grid(
       input.value = edit
       // The editor overlays the preview so a click never changes column
       // widths. Let the row grow with wrapping, including pasted Markdown.
-      const originalHeight = current.offsetHeight
+      const original = cellValue(model.rows[row], col)
       function fitInput() {
-        input.style.height = '0'
-        const height = input.scrollHeight + 2
-        input.style.height = ''
-        current.style.height = height > originalHeight ? `min(${height}px, 50dvh)` : ''
+        current.style.height = ''
+        // A textarea rounds fractional line heights and includes raw Markdown.
+        // Keep the rendered row untouched until an edit needs another line.
+        if (input.value === original) return
+        const available = input.clientHeight
+        if (input.scrollHeight > available + 1)
+          current.style.height = `min(${input.scrollHeight + current.offsetHeight - available}px, 50dvh)`
       }
       input.oninput = () => {
         next.edit = input.value

@@ -283,34 +283,28 @@ export function Versions({
   if (sidebar)
     return (
       <>
-        <aside className="context history-panel" aria-label="Version history">
-          <div className="tabs">
-            <strong>Version history</strong>
-            {!row && (
-              <button
-                disabled={!rows.length || busy}
-                onClick={() => {
-                  choose(rows.find((r) => (r.text ?? '') !== current) ?? rows[0])
-                  setMode('compare')
-                }}
-              >
-                Compare
-              </button>
-            )}
-            <button className="icon" title="Close panel" onClick={close}>
-              <X size={16} />
+        <div className="review-header row">
+          <h2>Version history</h2>
+          {!row && (
+            <button
+              disabled={!rows.length || busy}
+              onClick={() => {
+                choose(rows.find((r) => (r.text ?? '') !== current) ?? rows[0])
+                setMode('compare')
+              }}
+            >
+              Compare
             </button>
-          </div>
-          <div className="context-body history-list">
-            <p>
-              {item.revision
-                ? 'Select a version to preview it. Applying it starts a new branch.'
-                : 'History appears after the first sync.'}
-            </p>
-            {error && !row && <div role="alert">{error}</div>}
-            {list}
-          </div>
-        </aside>
+          )}
+          <button className="icon" title="Close history" aria-label="Close history" onClick={close}>
+            <X />
+          </button>
+        </div>
+        <div className="context-body history-list">
+          {!item.revision && <p>History appears after the first sync.</p>}
+          {error && !row && <div role="alert">{error}</div>}
+          {list}
+        </div>
         {previewHost && preview && createPortal(preview, previewHost)}
       </>
     )

@@ -300,7 +300,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         // A margin thread changes the available space, and the comments
         // sidebar also changes the scroller itself. Keep the same canvas in
         // both cases and let the individual block scroll when necessary.
-        const panel = scroller.closest('.workspace')?.querySelector<HTMLElement>(':scope > .comments-panel')
+        const panel = scroller.closest('.workspace')?.querySelector<HTMLElement>(':scope > .review-panel')
         const panelStyle = panel && getComputedStyle(panel)
         const panelWidth =
           panel && panelStyle && panelStyle.position === 'static'

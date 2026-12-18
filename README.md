@@ -47,7 +47,7 @@ Drop a ZIP into chat or choose **+ → From device**. Ask “Add a download link
 
 | Reference passages | Attach a file | Open the link in the note |
 | --- | --- | --- |
-| [![Two highlighted passages with a preview in page chat](docs/screenshots/passages.png)](docs/screenshots/passages.png) | [![Page chat with Backend handbook.zip attached](docs/screenshots/link-only.jpg)](docs/screenshots/link-only.jpg) | [![The new Markdown download link under Reference files with the chat docked on the right](docs/screenshots/file-link.jpg)](docs/screenshots/file-link.jpg) |
+| [![Two passage references with the current selection highlighted](docs/screenshots/passages.png)](docs/screenshots/passages.png) | [![Page chat with Backend handbook.zip attached](docs/screenshots/link-only.jpg)](docs/screenshots/link-only.jpg) | [![The new Markdown download link under Reference files with the chat docked on the right](docs/screenshots/file-link.jpg)](docs/screenshots/file-link.jpg) |
 
 These examples use a sample workspace and a local test provider. The link is an ordinary, undoable Markdown edit.
 

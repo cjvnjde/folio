@@ -31,6 +31,15 @@
 .fr-asset .fr-frame {
   margin-inline: auto;
 }
+/* The frame body owns horizontal scrolling. Nested overflow containers
+   with overscroll containment would swallow wheel and trackpad gestures. */
+.fr-sized > .fr-body > .fr-embed:only-child:has(.fr-picture),
+.fr-sized > .fr-body > .fr-embed:only-child > .fr-media:has(> .fr-picture) {
+  overflow: visible;
+}
+.fr-sized > .fr-body:has(.fr-picture) {
+  scrollbar-width: thin;
+}
 /* Scroll just the content. The controls stick to the editor scroller. */
 .fr-sized > .fr-body > :is(.fr-embed, .fr-diagram, .fr-note) {
   min-width: var(--frame-width, 0px);

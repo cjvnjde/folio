@@ -69,7 +69,7 @@ type Picker = {
   query: string
   from: number
   to: number
-  mention?: boolean
+  source: 'menu' | 'slash' | 'mention'
 }
 interface Choice {
   icon: LucideIcon
@@ -125,9 +125,9 @@ function Prompt({
   const defaultEffort = current === ai.model ? ai.defaultEffort : undefined
   const effort = reasoningEffort ?? defaultEffort
   const [picker, setPicker] = useState<Picker | null>(null)
-  // A command temporarily borrows the prompt field, never the persisted draft.
-  // Only @mentions are edits to the prompt itself.
-  const searching = picker?.mention ? null : picker
+  // Only a typed slash temporarily borrows the prompt field. Button
+  // menus keep both the draft and its insertion point in CodeMirror.
+  const searching = picker?.source === 'slash' ? picker : null
   const [cursor, setCursor] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const listId = useId()
@@ -142,7 +142,7 @@ function Prompt({
   const { ranges, ids } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
   const { entries: files, autoIds, linkIds } = attachments(ranges)
   const refs = useMemo(() => passageMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
-  const unique = useMemo(() => new Set(refs.map((r) => r.passage)), [refs])
+  const unique = new Set(refs.map((r) => r.passage))
   // Native table selections disappear when the prompt receives focus.
   const [last, remember] = useState<Range | null>(null)
   useLayoutEffect(() => {
@@ -152,11 +152,10 @@ function Prompt({
   useLayoutEffect(() => {
     const active = editor.current
     if (!active) return
-    const passages: Range[] = [...unique]
-    if (focused && selection && !passages.some((p) => p.from === selection.from && p.to === selection.to))
-      passages.push(selection)
-    active.highlightPassages(passages.filter((p) => matches(doc.text, p)))
-  }, [unique, focused, selection, editor, doc.text])
+    // Only the current browser selection needs a temporary highlight while
+    // chat owns focus. Attached passages stay in the prompt independently.
+    active.highlightPassages(focused && selection ? [selection] : [])
+  }, [focused, selection, editor, doc.text])
   useLayoutEffect(() => {
     const active = editor.current
     return () => active?.highlightPassages([])
@@ -166,9 +165,15 @@ function Prompt({
     (unique.size > passageLimit && `Include at most ${passageLimit} different selections.`) ||
     (ids.size > contextLimit && `Include at most ${contextLimit} files.`)
   const patch = (values: Partial<typeof prompt>) => book.prompt(id, values)
-  function open(kind: Picker['kind'], query = kind === 'commands' ? '/' : '') {
-    const { from, to } = searching ?? view.current!.state.selection.main
-    setPicker({ kind, query, from, to })
+  function open(kind: Picker['kind'], query?: string) {
+    const { from, to } = (picker?.source === 'mention' ? null : picker) ?? view.current!.state.selection.main
+    setPicker({
+      kind,
+      query: query ?? '',
+      from,
+      to,
+      source: query === undefined && !searching ? 'menu' : 'slash',
+    })
     setCursor(0)
     view.current!.focus()
   }
@@ -185,11 +190,11 @@ function Prompt({
       setCursor(0)
       return
     }
-    if (!changed && !picker?.mention) return
+    if (!changed && picker?.source !== 'mention') return
     const { empty, to } = state.selection.main
     const file = empty && value.includes('@') && /(?:^|[\s([{"'“])@([^\n@]*)$/u.exec(value.slice(0, to))
     if (file && !codeAt(syntaxTree(state), to)) {
-      setPicker({ kind: 'files', query: file[1], from: to - file[1].length - 1, to, mention: true })
+      setPicker({ kind: 'files', query: file[1], from: to - file[1].length - 1, to, source: 'mention' })
       setCursor(0)
     } else setPicker(null)
     if (changed) patch({ text: value })
@@ -259,7 +264,7 @@ function Prompt({
     const parent = controls.current!
     const area = input.current!
     const size = () => {
-      if (writing || !focused || pending || searching) {
+      if (writing || pending || searching) {
         parent.classList.toggle('is-multiline', writing)
         return
       }
@@ -276,7 +281,7 @@ function Prompt({
     observer.observe(parent)
     observer.observe(area)
     return () => observer.disconnect()
-  }, [input, writing, focused, pending, searching, prompt.text, current, effort, options.chatHost])
+  }, [input, writing, pending, searching, prompt.text, current, effort, options.chatHost])
   useLayoutEffect(() => {
     if (!focused) setPicker(null)
   }, [focused])
@@ -286,7 +291,9 @@ function Prompt({
 
   function choices(): Choice[] {
     if (!picker) return []
-    const needle = (picker.mention ? picker.query : picker.query.replace(/^\/+/, '')).toLowerCase()
+    const needle = (
+      picker.source === 'mention' ? picker.query : picker.query.replace(/^\/+/, '')
+    ).toLowerCase()
     const attachChoice: Choice | undefined = selection
       ? {
           icon: ScanText,
@@ -298,11 +305,12 @@ function Prompt({
     if (picker.kind === 'files') {
       const files: Choice[] = []
       if (
-        picker.mention &&
+        picker.source === 'mention' &&
         (ranges.some(({ from }) => from === picker.from) || refs.some(({ from }) => from === picker.from))
       )
         return files
-      if (picker.mention && attachChoice && 'selection'.startsWith(needle)) files.push(attachChoice)
+      if (picker.source === 'mention' && attachChoice && 'selection'.startsWith(needle))
+        files.push(attachChoice)
       if (ids.size >= contextLimit) return files
       for (const entry of index.files.values()) {
         if (ids.has(entry.id) || !entry.path.toLowerCase().includes(needle)) continue
@@ -405,9 +413,12 @@ function Prompt({
   }
   const items = choices()
   const active = items[cursor] ? cursor : 0
-  const visible = !!picker && (!picker.mention || items.length > 0)
+  const visible = !!picker && (picker.source !== 'mention' || items.length > 0)
   function keys(event: KeyboardEvent) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.target !== input.current) return
+    const filter = event.target instanceof HTMLInputElement && event.target.type === 'search'
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || (!filter && event.target !== input.current))
+      return
+    if (filter && event.key === 'Enter' && event.shiftKey) return
     if (event.key === 'Enter' && (!visible || event.shiftKey)) {
       event.preventDefault()
       event.stopPropagation()
@@ -474,7 +485,27 @@ function Prompt({
         }}
       />
       {visible && (
-        <div className="ai-picker" onMouseDown={(event) => event.preventDefault()}>
+        <div
+          className="ai-picker"
+          onMouseDown={(event) => {
+            if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
+          }}
+        >
+          {picker.source === 'menu' && picker.kind !== 'commands' && (
+            <input
+              type="search"
+              autoFocus
+              aria-label={search[picker.kind]}
+              placeholder={search[picker.kind] + '…'}
+              value={picker.query}
+              aria-controls={listId}
+              aria-activedescendant={items.length ? listId + '-' + active : undefined}
+              onChange={(event) => {
+                setPicker({ ...picker, query: event.target.value })
+                setCursor(0)
+              }}
+            />
+          )}
           {picker.kind === 'effort' && <div className="ai-picker-label">Thinking · {current}</div>}
           <div role="listbox" aria-label="Prompt options" id={listId} ref={list}>
             {items.map(({ label, icon: Icon, hint, submenu, selected, choose }, index) => (
@@ -659,17 +690,25 @@ export function Composer(props: Props) {
   const [focus, setFocus] = useState(false)
   const [menu, setMenu] = useState(false)
   const [writing, resize] = useState(false)
-  const [preview, showPreview] = useState<{ text: string; left: number; top: number; above: boolean } | null>(
-    null,
-  )
-  function previewPassage(target: EventTarget) {
-    const token = target instanceof Element && target.closest<HTMLElement>('.ai-passage')
+
+  const [preview, showPreview] = useState<{
+    text: string
+    left: number
+    top: number
+    above: boolean
+    pinned: boolean
+  } | null>(null)
+  function previewReference(target: EventTarget) {
+    const token = target instanceof Element && target.closest<HTMLElement>('.ai-passage, .ai-mention')
     if (!token || !token.dataset.preview) return
+    const pinned = token.matches('button.ai-mention:focus')
+    if (preview?.pinned && !pinned) return
     const box = token.getBoundingClientRect()
-    const above = box.top > 180
+    const above = pinned ? box.top > innerHeight - box.bottom : box.top > 180
     const margin = Math.min(165, innerWidth * 0.45) + 6
     showPreview({
       text: token.dataset.preview,
+      pinned,
       left: Math.max(margin, Math.min(innerWidth - margin, box.left + box.width / 2)),
       top: above ? box.top - 7 : box.bottom + 7,
       above,
@@ -684,6 +723,7 @@ export function Composer(props: Props) {
   const change = page.conversationId && page.changes[page.conversationId]
   const pending = page.pending?.threadId ? undefined : page.pending
   const locked = !!pending
+  const hasDraft = !!page.drafts.prompt.text && !pending
   const title =
     chat?.messages[0]?.text || pending?.user.text || doc.path.split('/').at(-1)?.replace(/\.md$/i, '')
   useLayoutEffect(() => {
@@ -709,13 +749,16 @@ export function Composer(props: Props) {
     return (
       target instanceof Element &&
       (root.current?.contains(target) ||
-        target.closest('.ai-menu-anchor, .chat-panel > .resize, .icon-picker[aria-label="Chat icon"]'))
+        target.closest(
+          '.ai-passage-preview, .ai-menu-anchor, .chat-panel > .resize, .icon-picker[aria-label="Chat icon"]',
+        ))
     )
   }
   function minimize() {
+    showPreview(null)
     setFocus(false)
     setMenu(false)
-    resize(false)
+    if (!hasDraft) resize(false)
     setLarge(false)
   }
   useLayoutEffect(() => {
@@ -729,20 +772,30 @@ export function Composer(props: Props) {
       document.removeEventListener('pointerdown', outside, true)
       window.removeEventListener('blur', minimize)
     }
-  }, [focused])
+  }, [focused, hasDraft])
   return (
     <div
       ref={root}
       tabIndex={-1}
-      className={`ai-composer${docked ? ' is-docked' : ''}${open ? ' is-expanded' : ''}${focused ? ' is-focused' : ''}${writing ? ' is-writing' : ''}${large && open && !docked ? ' is-large' : ''}`}
+      className={`ai-composer${hasDraft ? ' has-draft' : ''}${docked ? ' is-docked' : ''}${open ? ' is-expanded' : ''}${focused ? ' is-focused' : ''}${writing ? ' is-writing' : ''}${large && open && !docked ? ' is-large' : ''}`}
       role="region"
       aria-label="Page assistant"
-      onPointerOver={(event) => previewPassage(event.target)}
-      onFocusCapture={(event) => previewPassage(event.target)}
-      onPointerOut={() => showPreview(null)}
+      onPointerOver={(event) => previewReference(event.target)}
+      onFocusCapture={(event) => previewReference(event.target)}
+      onPointerOut={() => {
+        if (!preview?.pinned) showPreview(null)
+      }}
       onBlurCapture={() => showPreview(null)}
-      onScrollCapture={() => showPreview(null)}
+      onScrollCapture={(event) => {
+        if (root.current?.contains(event.target as Node)) showPreview(null)
+      }}
       onClick={(event) => {
+        const file = (event.target as Element).closest<HTMLElement>('button.ai-mention')
+        if (file) {
+          file.focus({ preventScroll: true })
+          previewReference(file)
+          return
+        }
         const id = Number((event.target as Element).closest<HTMLElement>('.ai-passage')?.dataset.passage)
         const passage = page.drafts.prompt.passages?.find((p) => p.id === id)
         const current = options.editor.current
@@ -759,7 +812,9 @@ export function Composer(props: Props) {
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing && !menu) {
           event.preventDefault()
-          close()
+          if (document.activeElement?.matches('button.ai-mention'))
+            input.current?.focus({ preventScroll: true })
+          else close()
         }
       }}
     >
@@ -767,6 +822,8 @@ export function Composer(props: Props) {
         createPortal(
           <div
             className="ai-passage-preview"
+            data-pinned={preview.pinned || undefined}
+            onMouseDown={(event) => event.preventDefault()}
             role="tooltip"
             style={{
               left: preview.left,

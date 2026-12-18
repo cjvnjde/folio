@@ -239,27 +239,14 @@ function Card({
           Reattach to a passage
         </button>
       )}
-      {unsupportedImage && options.session.ai.configured && (
-        <div className="ai-hint">Comment only · To edit, attach a local PNG or JPEG.</div>
-      )}
-      {image && options.session.ai.configured && !pending && (
-        <div className="ai-image-hint">
-          {canDiscuss
-            ? options.session.ai.imageModel
-              ? 'AI sees this image. Edits keep the original.'
-              : 'AI sees this image. Choose an image model in Settings for edits.'
-            : image.size > 16 * 1024 ** 2
-              ? 'Comment only · Images must be 16 MiB or smaller.'
-              : 'Comment only · ' + (unavailable(options) || 'Sync this image first.')}
-        </div>
+      {text && (unsupportedImage || (image && !canDiscuss)) && options.session.ai.configured && (
+        <div className="ai-hint">Comment only · AI unavailable for this image</div>
       )}
       {focused && attached && !resolved && (
         <CompactInput
           inputRef={input}
           label={unsaved ? 'Comment' : 'Reply'}
-          placeholder={
-            canDiscuss ? 'Ask about this image or request an edit…' : unsaved ? 'Add a comment…' : 'Reply…'
-          }
+          placeholder={unsaved ? 'Add a comment…' : 'Reply…'}
           value={pending ? '' : text}
           readOnly={busy || !!pending}
           pending={aiPending}
@@ -380,7 +367,7 @@ export function Threads(props: Props) {
   return (
     <>
       {!floating && (
-        <div className="comments-header">
+        <div className="review-header comments-header">
           <div className="row">
             <h2>Comments</h2>
             <button

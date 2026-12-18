@@ -345,7 +345,7 @@ function UserMessage({
   vault: Vault
   index?: ReturnType<typeof contextFiles>
 }) {
-  const { formatted, pictures } = useMemo(() => {
+  const { formatted, files } = useMemo(() => {
     const ranges = index ? mentions(text, index).ranges : []
     let formatted = text
     const refs = passageMentions(text, passages)
@@ -359,11 +359,14 @@ function UserMessage({
         continue
       }
       const { entry } = item
-      const label = entry.path.replace(/[\\[\]*_`~<>&|]/g, '\\$&')
+      const label = entry.path
+        .split('/')
+        .at(-1)!
+        .replace(/[\\[\]*_`~<>&|]/g, '\\$&')
       formatted =
         formatted.slice(0, from) + `[@${label}](/n/${encodeURIComponent(entry.id)})` + formatted.slice(to)
     }
-    return { formatted, pictures: attachments(ranges).entries.filter(hasThumbnail) }
+    return { formatted, files: attachments(ranges).entries }
   }, [text, index, passages])
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -422,6 +425,15 @@ function UserMessage({
         link.replaceWith(button)
         continue
       }
+      const file = files.find(
+        (f) =>
+          href === '/n/' + encodeURIComponent(f.id) && link.textContent === '@' + f.path.split('/').at(-1),
+      )
+      if (file) {
+        link.className = 'ai-mention'
+        link.dataset.preview = file.path
+        link.setAttribute('aria-label', file.path)
+      }
       if (!/^(https?:\/\/|mailto:|\/n\/)/i.test(href)) {
         const [entry] = resolve(href, false, doc.path, vault.entries)
         if (entry) link.href = '/n/' + encodeURIComponent(entry.id)
@@ -431,7 +443,8 @@ function UserMessage({
       link.rel = 'noreferrer noopener'
     }
     ref.current!.replaceChildren(content)
-  }, [formatted, doc.path, vault.entries, passages, options.editor, options.onError])
+  }, [formatted, doc.path, vault.entries, passages, files, options.editor, options.onError])
+  const pictures = files.filter(hasThumbnail)
   return (
     <>
       {!!pictures.length && (

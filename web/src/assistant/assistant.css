@@ -99,7 +99,7 @@
   height: 42px;
   overflow: clip;
 }
-.ai-composer:not(.is-docked, .is-focused, :hover) .ai-header {
+.ai-composer:not(.is-docked, .is-focused, .has-draft, :hover) .ai-header {
   visibility: hidden;
   pointer-events: none;
   padding-block: 0;
@@ -196,7 +196,7 @@
 .ai-composer:not(.is-docked, .is-writing, .is-expanded) .ai-prompt {
   position: static;
 }
-.ai-composer:is(.is-focused, :hover):not(.is-docked) .ai-prompt {
+.ai-composer:is(.is-focused, .has-draft, :hover):not(.is-docked) .ai-prompt {
   border-top: 1px solid var(--ai-edge);
 }
 .is-docked .ai-prompt {
@@ -364,13 +364,6 @@
 .ai-controls.is-multiline .ai-models {
   max-width: calc(100% - 90px);
 }
-.ai-composer:not(.is-docked, .is-focused) .ai-input .cm-editor {
-  max-height: 36px;
-}
-.ai-composer:not(.is-docked, .is-focused) .cm-scroller {
-  scrollbar-width: none;
-  overflow: hidden;
-}
 .ai-composer:not(.is-docked, .is-focused) .ai-hint {
   display: none;
 }
@@ -433,10 +426,12 @@
   color: var(--danger);
   margin-top: 8px;
 }
-.ai-input .ai-mention {
-  color: var(--accent);
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
+.ai-picker input[type='search'] {
+  width: 100%;
+  margin-bottom: 6px;
+  background: var(--hover);
+  border-radius: 14px;
+  font-size: 14px;
 }
 .ai-files {
   display: flex;
@@ -495,7 +490,7 @@
   border-radius: inherit;
   background: var(--hover);
 }
-.ai-composer .ai-passage {
+.ai-composer :is(.ai-passage, .ai-mention) {
   display: inline;
   font: inherit;
   font-weight: 500;
@@ -506,10 +501,19 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.ai-composer .ai-passage:hover {
+.ai-composer .ai-mention {
+  display: inline-block;
+  vertical-align: bottom;
+  max-width: min(100%, 22ch);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: none;
+  padding-block: 0;
+}
+.ai-composer :is(.ai-passage, .ai-mention):hover {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
-.ai-log .ai-user .ai-passage {
+.ai-log .ai-user :is(.ai-passage, .ai-mention) {
   color: inherit;
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
@@ -533,6 +537,13 @@
   box-shadow: var(--shadow);
   font-size: 13px;
   line-height: 1.5;
+}
+.ai-passage-preview[data-pinned] {
+  display: block;
+  max-height: 40dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
 }
 .ai-menu-anchor {
   z-index: 80;
@@ -648,13 +659,13 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
 .ai-sent-images a:hover {
   outline: 2px solid var(--accent);
 }
-.ai-log .ai-user-text a[href] {
+.ai-log .ai-user-text a[href]:not(.ai-mention) {
   color: #124d91;
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: color-mix(in srgb, currentColor 52%, transparent);
 }
-[data-theme='dark'] .ai-log .ai-user-text a[href] {
+[data-theme='dark'] .ai-log .ai-user-text a[href]:not(.ai-mention) {
   color: #a6d7ff;
 }
 .ai-user-text {
@@ -819,17 +830,6 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   padding: 12px;
   overflow-wrap: anywhere;
 }
-.comments-header {
-  padding: 7px 10px 5px 16px;
-}
-.comments-header h2 {
-  font-size: 16px;
-  font-weight: 600;
-  margin-right: auto;
-}
-.comments-header button {
-  border-radius: 50%;
-}
 .comments-header input[type='search'] {
   margin: 6px 0;
   width: 100%;
@@ -881,12 +881,12 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   box-shadow: var(--shadow);
 }
 .comments-panel .ai-card {
-  background: color-mix(in srgb, var(--surface) 90%, var(--fg) 4%);
+  background: var(--card-surface);
   border-radius: 13px;
 }
 .comments-panel .ai-card.is-active {
   background: var(--raised);
-  border-color: color-mix(in srgb, var(--focus) 50%, var(--line));
+  border-color: var(--card-active);
 }
 .ai-threads:not(.ai-margin) .ai-card + .ai-card {
   margin-top: 10px;
@@ -1084,16 +1084,7 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   .ai-composer:not(.is-docked) .ai-log, .comments-header input {
     animation: folio-pop 155ms cubic-bezier(.2,.75,.25,1);
   }
-  .context.comments-panel, .context.chat-panel {
+  .context.chat-panel {
     animation: folio-panel 185ms ease-out;
   }
-}
-.ai-image-hint {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-.ai-card.is-draft .ai-image-hint {
-  margin: 0 0 10px;
 }
