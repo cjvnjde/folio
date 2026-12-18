@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
+import { parser } from '@lezer/markdown'
 import type { Entry } from '../types'
-import { contextFiles, mentions } from './context'
+import { codeAt, contextFiles, mentions } from './context'
 
 function file(path: string, kind: Entry['kind'] = 'asset'): Entry {
   return { id: path, kind, path, hash: '', revision: 1, size: 100 }
@@ -19,6 +20,23 @@ it('resolves whole paths with spaces, deduplicating context without dropping hig
     '@src/App.tsx',
     '@src/App.tsx',
   ])
+})
+
+it('continues a fenced prompt until its matching closing line, not at a shorter run or inline code', () => {
+  const text = '````ts\nlet x = 1\n```\n\n````'
+  const tree = parser.parse(text)
+  expect(codeAt(tree, 6)).toBe('fence')
+  expect(codeAt(tree, text.length - 5)).toBe('fence')
+  expect(codeAt(tree, text.length)).toBeNull()
+  expect(codeAt(parser.parse('```\n'), 4)).toBe('fence')
+  expect(codeAt(parser.parse('`x`'), 2)).toBe('inline')
+  expect(codeAt(parser.parse('`x`'), 3)).toBeNull()
+})
+
+it('keeps formatted context but never attaches files from code examples', () => {
+  const index = contextFiles([file('Plan.md', 'note'), file('private.txt')], 'current')
+  const text = '**@Plan.md** and `example @private.txt `\n```ts\n@private.txt\n```'
+  expect([...mentions(text, index).ids]).toEqual(['Plan.md'])
 })
 
 it('does not send files for emails, partially edited paths, or unavailable entries', () => {

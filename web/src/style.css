@@ -378,6 +378,28 @@ dialog::backdrop {
 .menu [data-highlighted] {
   background: var(--hover);
 }
+ .page-menu {
+   width: min(240px, var(--available-width));
+   border-radius: 16px;
+   padding: 7px;
+ }
+ .page-menu [role='menuitem'] {
+   padding: 7px 10px;
+   border-radius: 9px;
+   gap: 11px;
+ }
+ .page-menu [role='separator'] {
+   height: 1px;
+   margin: 6px 10px;
+   background: color-mix(in srgb, var(--fg) 14%, transparent);
+ }
+ .page-menu svg {
+   color: inherit;
+   stroke-width: 1.6;
+ }
+ .page-menu .danger {
+   color: var(--danger);
+ }
 .outline button,
 .empty button,
 .versions aside button {

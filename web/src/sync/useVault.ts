@@ -24,6 +24,7 @@ type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
 
 class Client {
   private session: Session
+  private ai: Session['ai']
   private repo = new Repository()
   private data: Snapshot = { entries: [], cursor: -1, pending: [], offset: 0 }
   private entries: Entry[] = []
@@ -60,6 +61,11 @@ class Client {
 
   constructor(session: Session) {
     this.session = session
+    this.ai = session.ai
+  }
+  private setAI = (config: Session['ai']) => {
+    this.ai = config
+    this.emit()
   }
 
   private get pending() {
@@ -85,6 +91,8 @@ class Client {
   snapshot = (): Vault =>
     (this.current ??= {
       entries: this.entries,
+      ai: this.ai,
+      setAI: this.setAI,
       doc: this.view,
       loading: this.loading,
       pending: this.pending,
@@ -372,20 +380,16 @@ class Client {
   private flush = () => this.order(this.persist)
 
   private async reconcile(signal: AbortSignal) {
-    const offset = await identify(this.session, signal)
+    const previous = this.ai
+    const { offset, ai } = await identify(this.session, signal)
+    // A settings save during identification wins over the older session response.
+    if (this.ai === previous) this.ai = ai
     this.expired = false
     this.online = true
     const snapshot = await this.repo.snapshot()
-    const changed = await exchange(
-      this.repo,
-      snapshot,
-      offset,
-      signal,
-      ({ id, path, cursor, merge }) => {
-        if (merge && cursor > (this.review?.cursor ?? 0))
-          this.review = { id, path, cursor, summary: merge }
-      },
-    )
+    const changed = await exchange(this.repo, snapshot, offset, signal, ({ id, path, cursor, merge }) => {
+      if (merge && cursor > (this.review?.cursor ?? 0)) this.review = { id, path, cursor, summary: merge }
+    })
     signal.throwIfAborted()
     await this.order(async () => {
       // IndexedDB returns new objects even for a no-op focus refresh. Keep the
@@ -396,7 +400,8 @@ class Client {
         snapshot.pending.length ||
         this.data.pending.length ||
         snapshot.pins?.length !== this.data.pins?.length
-      ) await this.reload()
+      )
+        await this.reload()
       this.data.offset = offset
       this.checked = true
       if (this.loading) {
@@ -484,10 +489,7 @@ class Client {
     if (entry.deleted) throw new Error('This note is in the trash.')
     if (entry.kind !== 'note') throw new Error('Not a Markdown note.')
     const cached = overlay(entry, await this.repo.document(id), this.data.pending)
-    if (
-      cached &&
-      (cached.parentOpId || cached.revision === entry.revision || !this.online || this.expired)
-    )
+    if (cached && (cached.parentOpId || cached.revision === entry.revision || !this.online || this.expired))
       return cached
     if (!this.online || this.expired) throw new Error('Note not downloaded on this device.')
     try {
@@ -619,7 +621,7 @@ class Client {
   private trash = (id: string) => this.change(id, 'trash')
   private restore = async (id: string, version?: Revision) => {
     if (version && version.id !== id) throw new Error('This version belongs to a different file.')
-    const text = version?.kind === 'note' ? version.text ?? '' : undefined
+    const text = version?.kind === 'note' ? (version.text ?? '') : undefined
     return this.change(id, 'restore', undefined, version?.revision, text)
   }
   private deleteThread = (thread: Thread) => this.thread(thread, undefined, true)
@@ -639,8 +641,7 @@ class Client {
         throw new Error('The passage changed. Select it again before commenting.')
       }
       const last = this.data.pending.findLast((op) => op.entityId === id)
-      const parentOpId =
-        last?.kind === 'thread' && last.baseText === base.text ? last.opId : base.parentOpId
+      const parentOpId = last?.kind === 'thread' && last.baseText === base.text ? last.opId : base.parentOpId
       await this.append({
         kind: 'thread',
         entityId: id,
@@ -691,8 +692,7 @@ class Client {
       const docs = await this.repo.allDocuments()
       const index = new LocalIndex(docs)
       for (const op of this.data.pending)
-        if (op.text !== undefined)
-          index.update({ ...this.entry(op.entityId), text: op.text, threads: [] })
+        if (op.text !== undefined) index.update({ ...this.entry(op.entityId), text: op.text, threads: [] })
       this.index = index
     }
     if (this.view) this.index.update(this.view)

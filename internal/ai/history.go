@@ -59,7 +59,11 @@ func (s *Service) record(q request, started time.Time, reply string) error {
 }
 
 func (s *Service) prior(ctx context.Context, w *work) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT prompt,reply FROM ai_turns WHERE document_id=? AND conversation_id=? ORDER BY seq DESC LIMIT 7`, w.DocumentID, w.ConversationID)
+	// Retain the complete prompt in history, but don't load megabytes of old
+	// instructions to build a bounded discussion. One extra byte lets discussion
+	// discard an oversized message rather than forwarding a truncated string.
+	rows, err := s.db.QueryContext(ctx, `SELECT substr(CAST(prompt AS BLOB),1,?),reply
+ FROM ai_turns WHERE document_id=? AND conversation_id=? ORDER BY seq DESC LIMIT 7`, discussionBytes+1, w.DocumentID, w.ConversationID)
 	if err != nil {
 		return errHistory
 	}

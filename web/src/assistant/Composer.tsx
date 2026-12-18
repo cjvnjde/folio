@@ -1,4 +1,19 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
+import { flushSync } from 'react-dom'
+import { insertNewline, insertNewlineAndIndent, isolateHistory } from '@codemirror/commands'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import type { EditorState } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 import { Menu } from '@base-ui/react/menu'
 import {
   Box,
@@ -7,6 +22,8 @@ import {
   ChevronDown,
   ChevronRight,
   FileText,
+  Maximize2,
+  Minimize2,
   MessageSquarePlus,
   Minus,
   PanelRight,
@@ -17,17 +34,19 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { fileDrop } from '../fileDrop'
 import { IconPicker } from '../IconPicker'
 import { attachmentFolder } from '../sync/model'
 import { conversation, errorMessage, modelSettings, unavailable } from './book'
-import { attachable, contextFiles, contextLimit, mentions } from './context'
-import { Activity, Changes, Messages, Popup, Send, TextInput, type Surface } from './feedback'
+import { attachable, codeAt, contextFiles, contextLimit, mentions } from './context'
+import { Activity, Changes, Messages, Popup, Send, type Surface } from './feedback'
+import { PromptEditor } from './PromptEditor'
 
 type Props = Surface & {
   expanded: boolean
   expand: (value: boolean) => void
   close: () => void
-  input: RefObject<HTMLTextAreaElement | null>
+  input: RefObject<HTMLElement | null>
 }
 
 type Picker = {
@@ -53,7 +72,26 @@ const search = {
   effort: 'Search thinking levels',
 }
 
-function Prompt({ book, page, doc, options, input, expand }: Props) {
+function Prompt({
+  book,
+  page,
+  doc,
+  options,
+  input,
+  expand,
+  close,
+  root,
+  focused,
+  writing,
+  resize,
+  onMenu,
+}: Props & {
+  root: RefObject<HTMLDivElement | null>
+  focused: boolean
+  writing: boolean
+  resize: (value: boolean) => void
+  onMenu: (value: boolean) => void
+}) {
   const { id } = doc
   const {
     vault,
@@ -68,9 +106,7 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
   const { model, reasoningEffort } = modelSettings(options, prompt)
   const current = model ?? ai.model
   const levels = ai.models[current] ?? []
-  const defaultEffort = levels.includes(options.preferences.effort)
-    ? options.preferences.effort
-    : current === ai.model ? ai.defaultEffort : undefined
+  const defaultEffort = current === ai.model ? ai.defaultEffort : undefined
   const effort = reasoningEffort ?? defaultEffort
   const [picker, setPicker] = useState<Picker | null>(null)
   // A command temporarily borrows the prompt field, never the persisted draft.
@@ -80,8 +116,8 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
   const list = useRef<HTMLDivElement>(null)
   const listId = useId()
   const upload = useRef<HTMLInputElement>(null)
-  const ink = useRef<HTMLDivElement>(null)
-  const caret = useRef<number | null>(null)
+  const view = useRef<EditorView>(null)
+  const controls = useRef<HTMLDivElement>(null)
   const entries =
     prompt.text.includes('@') || picker?.kind === 'files' || picker?.kind === 'commands'
       ? vault.entries
@@ -91,76 +127,64 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
   const disabled =
     unavailable(options) || (ids.size > contextLimit && `Include at most ${contextLimit} files.`)
   const patch = (values: Partial<typeof prompt>) => book.prompt(id, values)
-  function open(kind: Picker['kind']) {
-    const area = input.current!
-    const query = kind === 'commands' ? '/' : ''
-    setPicker({
-      kind,
-      query,
-      from: searching?.from ?? area.selectionStart,
-      to: searching?.to ?? area.selectionEnd,
-    })
+  function open(kind: Picker['kind'], query = kind === 'commands' ? '/' : '') {
+    const { from, to } = searching ?? view.current!.state.selection.main
+    setPicker({ kind, query, from, to })
     setCursor(0)
-    caret.current = query.length
-    area.focus({ preventScroll: true })
+    view.current!.focus()
   }
   function finish() {
-    if (searching) caret.current = searching.from
     setPicker(null)
-    input.current?.focus({ preventScroll: true })
+    view.current!.focus()
   }
 
-  function suggestFile(area: HTMLTextAreaElement) {
-    const { value, selectionStart: to, selectionEnd } = area
-    const file = /(?:^|[\s([{"'“])@([^\n@]*)$/u.exec(value.slice(0, to))
-    if (to !== selectionEnd || !file) return setPicker(null)
-    setPicker({ kind: 'files', query: file[1], from: to - file[1].length - 1, to, mention: true })
-    setCursor(0)
-  }
-
-  function change(area: HTMLTextAreaElement) {
-    const { value, selectionStart: to, selectionEnd } = area
+  function change(value: string, state: EditorState, changed: boolean) {
     if (searching) {
+      if (!changed) return
       if (!value && searching.kind === 'commands' && searching.query === '/') return finish()
       setPicker({ ...searching, query: value })
       setCursor(0)
       return
     }
-    const command = /(?:^|\s)(\/[a-z]*)$/i.exec(value.slice(0, to))
-    if (command && to === selectionEnd) {
-      const query = command[1]
-      const from = to - query.length
-      const before = value.slice(0, from)
-      const after = value.slice(to)
-      // Typing / over highlighted text must not erase that part of the draft.
-      const end = prompt.text.length - after.length
-      const replaced = end >= from && prompt.text.startsWith(before) && prompt.text.endsWith(after)
-      if (!replaced) patch({ text: before + after })
-      setPicker({ kind: 'commands', query, from, to: replaced ? end : from })
+    if (!changed && !picker?.mention) return
+    const { empty, to } = state.selection.main
+    const file = empty && value.includes('@') && /(?:^|[\s([{"'“])@([^\n@]*)$/u.exec(value.slice(0, to))
+    if (file && !codeAt(syntaxTree(state), to)) {
+      setPicker({ kind: 'files', query: file[1], from: to - file[1].length - 1, to, mention: true })
       setCursor(0)
-      return
-    }
-    suggestFile(area)
-    patch({ text: value })
+    } else setPicker(null)
+    if (changed) patch({ text: value })
   }
 
   function insert(paths: string[], from: number, to: number) {
+    // A file dropped while writing an unfinished code sample still belongs
+    // to the prompt, not the example. Keep the Markdown opening line intact.
+    const state = view.current?.state
+    const inCode = state && codeAt(syntaxTree(state), from)
+    if (inCode) from = to = 0
     const before = prompt.text.slice(0, from)
-    const after = prompt.text.slice(to)
     const prefix = before && !/\s$/.test(before) ? ' ' : ''
-    const added = prefix + paths.map((path) => `@${path}`).join(' ') + ' '
-    caret.current = before.length + added.length
-    patch({ text: before + added + (after.startsWith(' ') ? after.slice(1) : after) })
+    const added = prefix + paths.map((path) => `@${path}`).join(' ') + (inCode ? '\n' : ' ')
+    if (!inCode && prompt.text[to] === ' ') to++
+    if (!view.current) return patch({ text: before + added + prompt.text.slice(to) })
+    view.current.dispatch({
+      changes: { from, to, insert: added },
+      selection: { anchor: from + added.length },
+      annotations: isolateHistory.of('full'),
+      scrollIntoView: true,
+    })
+    setPicker(null)
   }
 
-  async function uploadFiles(files: File[]) {
+  async function uploadFiles(files: File[], dropped = false) {
     if (locked || !files.length) return
     if (files.length + ids.size > contextLimit) return onError(`Include at most ${contextLimit} files.`)
     const invalid = files.find((file) => !attachable(file.name, file.size))
     if (invalid)
       return onError(`${invalid.name}: choose a text file, PDF, PNG, JPEG, GIF or WebP up to 2 MiB.`)
-    const from = searching?.from ?? input.current!.selectionStart
-    const to = searching?.to ?? input.current!.selectionEnd
+    const { from, to } = dropped
+      ? { from: prompt.text.length, to: prompt.text.length }
+      : (searching ?? view.current!.state.selection.main)
     finish()
     setUploading(true)
     const paths: string[] = []
@@ -175,16 +199,35 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
     }
   }
 
-  function syncScroll() {
-    if (ink.current && input.current) ink.current.scrollTop = input.current.scrollTop
-  }
+  const drop = useEffectEvent((files: File[]) => void uploadFiles(files, true))
+  // The parent composer attaches its ref after the prompt's layout effects.
+  useEffect(() => fileDrop(root.current!, (files) => drop(files), locked), [root, locked])
+
   useLayoutEffect(() => {
-    if (caret.current !== null) {
-      input.current?.setSelectionRange(caret.current, caret.current)
-      caret.current = null
+    const parent = controls.current!
+    const area = input.current!
+    const size = () => {
+      if (writing || !focused || pending || searching) {
+        parent.classList.toggle('is-multiline', writing)
+        return
+      }
+      // Always test wrapping at inline width, not the wider second row.
+      parent.classList.remove('is-multiline')
+      if (
+        view.current!.state.doc.lines > 1 ||
+        (prompt.text && area.scrollHeight > (options.chatHost ? 52 : 40))
+      )
+        parent.classList.add('is-multiline')
     }
-    syncScroll()
-  }, [prompt.text, ranges, input, searching?.query])
+    size()
+    const observer = new ResizeObserver(size)
+    observer.observe(parent)
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [input, writing, focused, pending, searching, prompt.text, current, effort, options.chatHost])
+  useLayoutEffect(() => {
+    if (!focused) setPicker(null)
+  }, [focused])
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0
   }, [picker?.kind, picker?.query])
@@ -202,7 +245,8 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
           icon: entry.kind === 'note' ? FileText : Paperclip,
           label: entry.path,
           choose: () => {
-            finish()
+            // Restore the draft view before making this single undoable edit.
+            flushSync(finish)
             insert([entry.path], picker.from, picker.to)
           },
         })
@@ -218,10 +262,11 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
           selected: name === current,
           choose: () => {
             patch({
-              model: name === (options.preferences.model || ai.model) ? undefined : name,
-              reasoningEffort: prompt.reasoningEffort && ai.models[name].includes(prompt.reasoningEffort)
-                ? prompt.reasoningEffort
-                : undefined,
+              model: name === ai.model ? undefined : name,
+              reasoningEffort:
+                prompt.reasoningEffort && ai.models[name].includes(prompt.reasoningEffort)
+                  ? prompt.reasoningEffort
+                  : undefined,
             })
             finish()
           },
@@ -254,28 +299,19 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
           finish()
         },
       })
-    commands.push({
-      icon: FileText,
-      label: 'Page',
-      hint: 'Use the whole page',
-      choose: () => {
-        patch({ selection: null })
-        finish()
-      },
-    })
     if (ids.size < contextLimit) {
       if (index.files.size > ids.size)
         commands.push({
           icon: Paperclip,
-          label: 'Attach',
-          hint: 'Add a note or file',
+          label: 'From vault',
+          hint: 'Attach an existing note or file',
           submenu: true,
           choose: () => open('files'),
         })
       commands.push({
         icon: Upload,
-        label: 'Upload files',
-        hint: 'Add to the vault',
+        label: 'From device',
+        hint: 'Upload to vault and attach',
         choose: () => {
           finish()
           upload.current?.click()
@@ -308,17 +344,41 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
         finish()
       },
     })
-    return commands.filter((item) => item.label.toLowerCase().startsWith(needle))
+    return commands.filter(
+      ({ label, hint }) => label.toLowerCase().includes(needle) || hint?.toLowerCase().startsWith(needle),
+    )
   }
   const items = choices()
   const active = items[cursor] ? cursor : 0
   const visible = !!picker && (!picker.mention || items.length > 0)
   function keys(event: KeyboardEvent) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || !visible) return
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.target !== input.current) return
+    if (event.key === 'Enter' && (!visible || event.shiftKey)) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (locked || searching) return
+      const editor = view.current!
+      const { state } = editor
+      const { head } = state.selection.main
+      if (
+        !event.metaKey &&
+        !event.ctrlKey &&
+        codeAt(ensureSyntaxTree(state, head) ?? syntaxTree(state), head) === 'fence'
+      )
+        insertNewlineAndIndent(editor)
+      else if (event.shiftKey) insertNewline(editor)
+      else send()
+      return
+    }
     if (event.key === 'Escape') {
       event.preventDefault()
-      finish()
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.stopPropagation()
+      if (visible) finish()
+      else close()
+      return
+    }
+    if (!visible) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       if (!items.length) return
       const next = (active + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
@@ -328,36 +388,23 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
       event.preventDefault()
       items[active]?.choose()
     }
+    if (event.defaultPrevented) event.stopPropagation()
   }
   function send() {
     if (visible) return items[active]?.choose()
     if (locked || page.pending || disabled || !prompt.text.trim()) return
     setPicker(null)
+    resize(false)
+    view.current!.focus()
     expand(true)
     void book.submit(doc, prompt.selection, undefined, [...ids])
-  }
-  const autocomplete = {
-    'aria-controls': visible ? listId : undefined,
-    'aria-activedescendant': visible && items.length ? `${listId}-${active}` : undefined,
-    'aria-autocomplete': 'list' as const,
   }
   return (
     <div
       className="ai-prompt"
+      onKeyDownCapture={keys}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setPicker(null)
-      }}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return
-        event.preventDefault()
-        event.stopPropagation()
-        event.dataTransfer.dropEffect = locked ? 'none' : 'copy'
-      }}
-      onDrop={(event) => {
-        if (!event.dataTransfer.files.length) return
-        event.preventDefault()
-        event.stopPropagation()
-        void uploadFiles(Array.from(event.dataTransfer.files))
       }}
     >
       <input
@@ -395,18 +442,19 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
           </div>
         </div>
       )}
-      {!pending && prompt.selection !== undefined && (
-        <div className="ai-context row">
-          <button
-            disabled={locked}
-            title={prompt.selection?.quote ?? 'Whole page'}
-            onClick={() => patch({ selection: undefined })}
-          >
-            {prompt.selection ? <ScanText size={14} /> : <FileText size={14} />}
-            {prompt.selection ? 'Selection' : 'Page'}
-            <X size={12} />
-          </button>
-        </div>
+      {!pending && prompt.selection && (
+        <button
+          className="ai-context"
+          disabled={locked}
+          title={prompt.selection.quote}
+          aria-label="Remove selection"
+          onClick={() => {
+            patch({ selection: undefined })
+            finish()
+          }}
+        >
+          <ScanText size={14} /> Selected text <X size={12} />
+        </button>
       )}
       {uploading && (
         <div className="ai-hint" role="status">
@@ -418,66 +466,69 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
           {disabled}
         </div>
       )}
-      <div className="ai-controls">
+      <div className="ai-controls" ref={controls}>
         <button
           className="ai-add"
           aria-label="Prompt options"
           title="Prompt options"
           aria-expanded={visible}
           disabled={locked}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => (visible ? finish() : open('commands'))}
         >
           <Plus size={21} />
         </button>
-        <div className="ai-prompt-field">
-          {!pending && !searching && ranges.length > 0 && (
-            <div className="ai-prompt-ink" ref={ink} aria-hidden="true">
-              {ranges.map(({ from, to }, n) => (
-                <span key={from}>
-                  {prompt.text.slice(n ? ranges[n - 1].to : 0, from)}
-                  <span className="ai-mention">{prompt.text.slice(from, to)}</span>
-                </span>
-              ))}
-              {prompt.text.slice(ranges.at(-1)!.to)}
-              {'\u200b'}
-            </div>
-          )}
-          <TextInput
-            {...autocomplete}
-            inputRef={input}
-            expandable={!options.chatHost}
-            aria-label="Page prompt"
-            placeholder={searching ? `${search[searching.kind]}…` : 'Work with this page'}
-            readOnly={locked}
-            value={pending ? '' : searching?.query ?? prompt.text}
-            send={send}
-            onKeyDown={keys}
-            onScroll={syncScroll}
-            onSelect={(event) => {
-              if (picker?.mention) suggestFile(event.currentTarget)
-            }}
-            onChange={(event) => change(event.currentTarget)}
-          />
-        </div>
-        {(model || prompt.model === current) && (
-          <button
-            className="ai-model"
-            disabled={locked}
-            aria-label="Change model"
-            onClick={() => open('models')}
-          >
-            <span>{current}</span>
-          </button>
-        )}
-        {effort && (
-          <button
-            className="ai-model"
-            disabled={locked}
-            aria-label="Change effort"
-            onClick={() => open('effort')}
-          >
-            <span>{effort}</span>
-          </button>
+        <PromptEditor
+          input={input}
+          view={view}
+          prompt={prompt}
+          mentions={ranges}
+          query={searching?.query}
+          hint={searching ? `${search[searching.kind]}…` : undefined}
+          pending={!!pending}
+          locked={locked}
+          focused={focused}
+          list={visible ? listId : undefined}
+          active={visible && items.length ? `${listId}-${active}` : undefined}
+          command={(query) => open('commands', query)}
+          change={change}
+          onMenu={onMenu}
+        />
+        <button
+          className="ai-resize-prompt"
+          aria-label={writing ? 'Collapse prompt' : 'Expand prompt'}
+          title={writing ? 'Collapse prompt' : 'Expand prompt'}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            resize(!writing)
+            view.current!.focus()
+            view.current!.dispatch({ scrollIntoView: true })
+          }}
+        >
+          {writing ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+        </button>
+        {current && (
+          <div className="ai-models" onMouseDown={(event) => event.preventDefault()}>
+            <button
+              className="ai-model"
+              disabled={locked}
+              aria-label="Change model"
+              title={current}
+              onClick={() => open('models')}
+            >
+              <span>{current}</span>
+            </button>
+            {effort && (
+              <button
+                className="ai-model"
+                disabled={locked}
+                aria-label="Change effort"
+                onClick={() => open('effort')}
+              >
+                <span>{effort}</span>
+              </button>
+            )}
+          </div>
         )}
         <Send
           label="Send to AI"
@@ -511,8 +562,10 @@ export function Composer(props: Props) {
   const log = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(false)
   const [menu, setMenu] = useState(false)
+  const [writing, resize] = useState(false)
   const docked = !!options.chatHost
-  const open = docked || expanded
+  const focused = focus || menu
+  const open = docked || (focused && expanded)
   const chat = conversation(page)
   const icon = page.conversationId && page.icons[page.conversationId]
   const change = page.conversationId && page.changes[page.conversationId]
@@ -524,7 +577,10 @@ export function Composer(props: Props) {
     if (docked) return
     const element = root.current!
     const area = element.closest<HTMLElement>('.document-area')!
-    const update = () => area.style.setProperty('--bottom-space', `${element.offsetHeight + 34}px`)
+    const update = () => {
+      if (!element.classList.contains('is-writing'))
+        area.style.setProperty('--bottom-space', `${element.offsetHeight + 34}px`)
+    }
     update()
     const observer = new ResizeObserver(update)
     observer.observe(element)
@@ -537,15 +593,41 @@ export function Composer(props: Props) {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [open, page.conversationId, chat, pending, change, page.errors.page])
 
+  function internal(target: EventTarget | null) {
+    return (
+      target instanceof Element &&
+      (root.current?.contains(target) ||
+        target.closest('.ai-menu-anchor, .icon-picker[aria-label="Chat icon"]'))
+    )
+  }
+  function minimize() {
+    setFocus(false)
+    setMenu(false)
+    resize(false)
+  }
+  useLayoutEffect(() => {
+    if (!focused) return
+    const outside = (event: PointerEvent) => {
+      if (!internal(event.target)) minimize()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    window.addEventListener('blur', minimize)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      window.removeEventListener('blur', minimize)
+    }
+  }, [focused])
   return (
     <div
       ref={root}
-      className={`ai-composer${docked ? ' is-docked' : ''}${open ? ' is-expanded' : ''}`}
+      tabIndex={-1}
+      className={`ai-composer${docked ? ' is-docked' : ''}${open ? ' is-expanded' : ''}${focused ? ' is-focused' : ''}${writing ? ' is-writing' : ''}`}
       role="region"
       aria-label="Page assistant"
       onFocus={() => setFocus(true)}
+      onPointerDown={() => setFocus(true)}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocus(false)
+        if (!internal(event.relatedTarget) && !menu) minimize()
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing && !menu) {
@@ -635,11 +717,7 @@ export function Composer(props: Props) {
           {chat && <Messages items={chat.messages} doc={doc} options={options} />}
           {pending && (
             <>
-              <div className="ai-message ai-user">
-                <div className="ai-user-text" dir="auto">
-                  {pending.user.text}
-                </div>
-              </div>
+              <Messages items={[pending.user]} doc={doc} options={options} />
               <Activity />
             </>
           )}
@@ -668,7 +746,7 @@ export function Composer(props: Props) {
           )}
         </div>
       )}
-      <Prompt {...props} />
+      <Prompt {...props} root={root} focused={focused} writing={writing} resize={resize} onMenu={setMenu} />
     </div>
   )
 }

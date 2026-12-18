@@ -8,8 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-const regionBytes = 6144
-
 // Offsets exposed to the editor count UTF-16 code units in the exact source,
 // including both bytes of a CRLF. Internal slices always use UTF-8 boundaries.
 func units(s string) int {
@@ -101,23 +99,6 @@ func sections(text string, size int) []section {
 	return parts
 }
 
-func editPlan(text string) []section {
-	if len(text) <= regionBytes {
-		return []section{{end: len(text)}}
-	}
-	parts := sections(text, regionBytes)
-	// Pack neighboring small sections without crossing a budget boundary.
-	plan := parts[:0]
-	for _, part := range parts {
-		if n := len(plan); n > 0 && part.end-plan[n-1].start <= regionBytes {
-			plan[n-1].end = part.end
-		} else {
-			plan = append(plan, part)
-		}
-	}
-	return plan
-}
-
 func words(text string) func(func(string) bool) {
 	return strings.FieldsFuncSeq(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
 }
@@ -135,7 +116,8 @@ func retrieve(name, text, query string, budget int) ([]fragment, bool) {
 		return []fragment{{File: name, Text: text}}, false
 	}
 	terms := make(map[string]bool)
-	for w := range words(query) {
+	// Bound the ranking vocabulary independently of the instruction sent in full.
+	for w := range words(right(query, 12<<10)) {
 		terms[strings.ToLower(w)] = true
 	}
 	parts := sections(text, min(4096, budget))

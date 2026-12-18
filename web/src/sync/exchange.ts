@@ -26,7 +26,7 @@ export async function identify(session: Session, signal: AbortSignal) {
       status: 401,
     })
   }
-  return Math.round(Date.parse(active.serverTime) - (start + Date.now()) / 2)
+  return { ai: active.ai, offset: Math.round(Date.parse(active.serverTime) - (start + Date.now()) / 2) }
 }
 
 type Review = (receipt: Receipt) => void
@@ -86,8 +86,7 @@ export async function compare(snapshot: Snapshot, signal: AbortSignal): Promise<
       return api('/api/tree', { signal })
     }
     if (!page.receipts.length) break
-    if (page.cursor <= cursor || page.receipts[0].cursor !== cursor + 1)
-      return api('/api/tree', { signal })
+    if (page.cursor <= cursor || page.receipts[0].cursor !== cursor + 1) return api('/api/tree', { signal })
     entries ??= new Map(snapshot.entries.map((e) => [e.id, e]))
     for (const receipt of page.receipts) entries.set(receipt.id, metadata(receipt))
     cursor = page.cursor

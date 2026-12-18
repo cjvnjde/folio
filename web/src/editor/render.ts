@@ -61,11 +61,22 @@ function run(job: Job) {
   })
 }
 
+// CM may remount a visible preview when switching between a replacement
+// and its editable source. Keep short, standalone media keys synchronous so
+// a warm preview never paints an empty frame waiting for the worker queue.
+function mediaKey(kind: keyof typeof limits, source: string, dark: boolean) {
+  if (kind === 'embed') return `embed:${source}`
+  if (kind === 'mermaid') return `mermaid:${dark}:${source}`
+}
+
 async function compiled(kind: Job['kind'], source: string, ctx: Context, fragment = '') {
   if (source.length > limits[kind]) throw new Error('Source is too large to preview')
   const dark = ctx.props.dark
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
-  const key = `${kind}:${dark}:${String.fromCharCode(...new Uint8Array(digest))}:${fragment}`
+  let key = mediaKey(kind, source, dark)
+  if (!key) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
+    key = `${kind}:${dark}:${String.fromCharCode(...new Uint8Array(digest))}:${fragment}`
+  }
   const pending = queue.then(async () => {
     ctx.signal.throwIfAborted()
     const cached = cache.get(key)
@@ -74,10 +85,10 @@ async function compiled(kind: Job['kind'], source: string, ctx: Context, fragmen
     try {
       const output = await run({ kind, source, dark, fragment })
       cache.set(key, output)
-      cacheSize += output.length
+      cacheSize += key.length + output.length
       while (cacheSize > 2_000_000 || cache.size > 100) {
         const first = cache.keys().next().value!
-        cacheSize -= cache.get(first)!.length
+        cacheSize -= first.length + cache.get(first)!.length
         cache.delete(first)
       }
       return output
@@ -348,29 +359,35 @@ export function renderBlock(
   const sourceButton = action(editing ? 'Hide source' : 'Show source', edit)
   sourceButton.classList.add('fr-edit')
   root.onmousedown = (event) => {
-    if (event.target instanceof Element && event.target.closest('button,.fr-diagram')) event.preventDefault()
+    if (event.target instanceof Element && event.target.closest('button,.fr-diagram,.fr-picture'))
+      event.preventDefault()
   }
-  if (!editing) {
-    body.onclick = (event) => {
+  if (!editing && kind !== 'table') {
+    const showSource = (event: MouseEvent) => {
       if (
         event.target instanceof Element &&
-        event.target.closest('button,a,summary,audio,video,iframe,.fr-note,.fr-diagram')
+        event.target.closest('button,a,summary,audio,video,iframe,.fr-note')
       )
         return
-      if (window.getSelection()?.isCollapsed) edit()
+      event.preventDefault()
+      edit()
     }
-    if (kind === 'mermaid')
-      body.ondblclick = (event) => {
-        if (event.target instanceof Element && event.target.closest('.fr-diagram')) edit()
+    body.ondblclick = showSource
+    if (props.revealMarkup && kind !== 'mermaid')
+      body.onclick = (event) => {
+        if (event.detail === 1 && window.getSelection()?.isCollapsed) showSource(event)
       }
+    body.addEventListener('folio-edit-source', edit, true)
   }
   frame.append(body)
   root.append(frame, sourceButton)
   host.replaceChildren(root)
-  async function draw() {
+  async function draw(cached?: string) {
     signal.throwIfAborted()
     if (source.length > limits[kind]) throw new Error('Source is too large to preview')
-    if (kind === 'interactive') body.replaceChildren(htmlPreview(source))
+    if (cached !== undefined && kind === 'mermaid') diagram(body, cached, signal)
+    else if (cached !== undefined) markup(body, cached, ctx, true)
+    else if (kind === 'interactive') body.replaceChildren(htmlPreview(source))
     else if (kind === 'srcdoc') {
       const frame = iframePreview(source)
       if (frame) body.replaceChildren(frame)
@@ -384,24 +401,33 @@ export function renderBlock(
     else if (kind === 'table' || kind === 'embed') markup(body, await compiled(kind, source, ctx), ctx, true)
     else await formula(body, kind, source, ctx)
   }
-  const observer = new IntersectionObserver(
-    (records) => {
-      if (!records.some((entry) => entry.isIntersecting)) return
-      observer.disconnect()
-      root.setAttribute('aria-busy', 'true')
-      void draw()
-        .catch((err) => {
-          if (!signal.aborted) errorMessage(body, err)
-        })
-        .finally(() => root.removeAttribute('aria-busy'))
-    },
-    { rootMargin: '500px' },
-  )
-  observer.observe(root)
+  function show(cached?: string) {
+    root.setAttribute('aria-busy', 'true')
+    void draw(cached)
+      .catch((err) => {
+        if (!signal.aborted) errorMessage(body, err)
+      })
+      .finally(() => root.removeAttribute('aria-busy'))
+  }
+  const key = source.length <= limits[kind] && mediaKey(kind, source, props.dark)
+  const cached = key ? cache.get(key) : undefined
+  let observer: IntersectionObserver | undefined
+  if (cached !== undefined) show(cached)
+  else {
+    observer = new IntersectionObserver(
+      (records, current) => {
+        if (!records.some((entry) => entry.isIntersecting)) return
+        current.disconnect()
+        show()
+      },
+      { rootMargin: '500px' },
+    )
+    observer.observe(root)
+  }
   return {
     frame,
     stop() {
-      observer.disconnect()
+      observer?.disconnect()
       controller.abort()
       root.remove()
     },

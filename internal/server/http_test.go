@@ -24,7 +24,7 @@ func TestPrivateWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"OWNER_PASSWORD_HASH_FILE", "AI_API_KEY_FILE", "AI_BASE_URL", "AI_IMAGE_MODEL", "AI_IMAGE_MODELS", "MCP_GRANTS", "MCP_ISSUER", "GIT_URL", "GIT_MODE"} {
+	for _, name := range []string{"OWNER_PASSWORD_HASH_FILE", "AI_API_KEY_FILE", "AI_BASE_URL", "MCP_GRANTS", "MCP_ISSUER", "GIT_URL", "GIT_MODE"} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("OWNER_PASSWORD_HASH", hash)
@@ -65,9 +65,10 @@ func TestPrivateWorkspace(t *testing.T) {
 		}
 		return w
 	}
-	for _, route := range []string{"/api/tree", "/api/search", "/api/files/id", "/api/events", "/api/git/status", "/api/assets/id", "/api/ai/runs/id/events", "/api/files/id/chat", "/api/files/id/history"} {
+	for _, route := range []string{"/api/tree", "/api/search", "/api/files/id", "/api/events", "/api/git/status", "/api/assets/id", "/api/ai/models", "/api/ai/runs/id/events", "/api/files/id/chat", "/api/files/id/history"} {
 		call("GET", route, origin, "", "", 401)
 	}
+	call("PUT", "/api/ai/models", origin, `{}`, "application/json", 401)
 	call("GET", "/api/files/a%2fb", origin, "", "", 400)
 	call("DELETE", "/api/trash", origin, "", "", 401)
 	call("POST", "/api/session", "https://other.example", `{"password":"`+pass+`"}`, "application/json", 403)
@@ -95,6 +96,8 @@ func TestPrivateWorkspace(t *testing.T) {
 		return s.DeviceID
 	}
 	device := login(false)
+	call("PUT", "/api/ai/models", "", `{}`, "application/json", 403)
+	call("PUT", "/api/ai/models", origin, `{}`, "application/json", 503)
 	call("POST", "/api/sync", "", `{}`, "application/json", 403)
 	op := vault.Operation{EntityID: random(), OpID: random(), DeviceID: device, DeviceSequence: 1, Kind: "create", FileKind: "note", Text: "# Test\r\n\r\nEmoji: 🌱  \r\n", Path: "Draft.md", EditedAt: time.Now().UTC()}
 	syncOp := func(code int) string {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -11,17 +12,20 @@ import (
 	"folio/internal/vault"
 )
 
-func TestConfiguredModels(t *testing.T) {
-	for _, raw := range []string{`fast,slow`, `null`, `[]`, `{"fast":null}`, `{"":[]}`, `{"a":"low"}`, `{"a":[" "]}`, `{"a":["low","low"]}`, `{"a":[],"a":["low"]}`} {
-		t.Setenv("AI_MODELS", raw)
-		if _, err := configuredModels("fast"); err == nil || !strings.Contains(err.Error(), "AI_MODELS") {
-			t.Errorf("accepted malformed AI_MODELS %s: %v", raw, err)
+func TestInvalidModelSettings(t *testing.T) {
+	_, _, mux := modelFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Error("malformed settings reached provider")
+	})
+	for _, raw := range []string{
+		`null`, `[]`, `{}`, `{"models":null,"imageModels":[]}`, `{"models":{},"imageModels":null}`,
+		`{"models":{"a":"low"},"imageModels":[]}`, `{"models":{"a":[],"a":["low"]},"imageModels":[]}`,
+		`{"models":{},"imageModels":[],"endpoint":"https://untrusted.invalid"}`,
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("PUT", "/api/ai/models", strings.NewReader(raw)))
+		if w.Code != 400 {
+			t.Errorf("accepted malformed model settings %s: %d", raw, w.Code)
 		}
-	}
-	t.Setenv("AI_MODELS", `{"other":["low","high"]}`)
-	models, err := configuredModels("fast")
-	if err != nil || models["fast"] == nil || len(models["fast"]) != 0 || strings.Join(models["other"], ",") != "low,high" {
-		t.Fatalf("default model not independently available: %v %v", models, err)
 	}
 }
 
@@ -148,23 +152,22 @@ func TestQuotedEditIsOnlyAnAnswer(t *testing.T) {
 	}
 }
 
-func TestMultipartToolEdit(t *testing.T) {
+func TestWholeSnapshotEdit(t *testing.T) {
 	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		if in.Model != "other-model" || in.ReasoningEffort == nil || *in.ReasoningEffort != "high" {
-			t.Error("model settings changed between parts")
+			t.Error("lost model settings")
 		}
-		if in.Editable.ID == "part-1" {
-			sendTool(w, "edit1", "apply_edits", `{"reply":"unchanged","edits":[]}`)
-		} else {
-			sendTool(w, "edit2", "apply_edits", `{"reply":"Renamed last section","edits":[{"regionId":"part-2","expected":"Last","replacement":"End"}]}`)
+		if in.Editable == nil || !strings.HasPrefix(in.Editable.Text, "# First") || !strings.Contains(in.Editable.Text, "# Last") {
+			t.Error("small note split or excerpted")
 		}
+		sendTool(w, "edit", "apply_edits", `{"reply":"Renamed last section","edits":[{"regionId":"part-1","expected":"Last","replacement":"End"}]}`)
 	})
 	prefix := "# First\n" + strings.Repeat("\U0001f680", 1520) + "\n# "
 	q := snapshot("parts", prefix+"Last\n"+strings.Repeat("b", 100))
 	q.Model, q.ReasoningEffort = "other-model", "high"
 	q.Prompt = "Rename Last to End"
 	if delta, e := runEvents(t, mux, q); delta != "" || e.Error != "" || len(e.Edits) != 1 || e.Edits[0] != (patch{From: 3051, To: 3055, Expected: "Last", Replacement: "End"}) {
-		t.Fatalf("bad checked edit after unchanged section: %q %+v", delta, e)
+		t.Fatalf("bad checked whole-note edit: %q %+v", delta, e)
 	}
 }
 

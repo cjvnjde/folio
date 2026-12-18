@@ -4,6 +4,8 @@ import { Decoration, EditorView, keymap, ViewPlugin, type WidgetType } from '@co
 import { IterMode, type SyntaxNode } from '@lezer/common'
 import type { EditorProps } from '../types'
 import { CodeHeader } from './CodeHeader'
+import { formatting, type InlineSpan, type Link } from './format'
+import { revealBlock } from './reveal'
 import { PreviewSizes } from './resize'
 import { Checkbox, OpenLink, Rendered, SymbolWidget } from './widgets'
 
@@ -16,12 +18,7 @@ interface Region {
   to: number
   focused: boolean
   ime: boolean
-}
-interface Link {
-  from: number
-  to: number
-  target: string
-  wiki: boolean
+  revealed: { from: number; to: number } | null
 }
 
 function decorate(
@@ -33,21 +30,42 @@ function decorate(
 ) {
   const { doc, selection } = state,
     tree = syntaxTree(state),
-    live = !props.source
+    live = !props.source,
+    formatted = live && !props.revealMarkup
   const ranges: Range<Decoration>[] = [],
+    hidden: Range<Decoration>[] = [],
     links: Link[] = []
+  let revealed = region.revealed
   let covered = -1,
     references: Map<string, string> | undefined
-  const active = (from: number, to: number) =>
-    !live ||
+  const focused = (from: number, to: number) =>
     selection.ranges.some((range) =>
       range.empty
         ? region.focused && range.head >= from && range.head <= to
         : range.from < to && range.to > from,
     )
+  const active = (from: number, to: number) => !live || (!formatted && focused(from, to))
   const text = (node: SyntaxNode) => doc.sliceString(node.from, node.to)
-  function replace(from: number, to: number, widget?: WidgetType, block = false) {
-    if (from < to) ranges.push(Decoration.replace({ widget, block }).range(from, to))
+  function replace(
+    from: number,
+    to: number,
+    widget?: WidgetType,
+    block = false,
+    guard?: InlineSpan | 'prefix',
+  ) {
+    if (from >= to) return
+    const range = Decoration.replace({ widget, block, guard }).range(from, to)
+    ranges.push(range)
+    if (formatted) hidden.push(range)
+  }
+  function pair(from: number, start: number, end: number, to: number) {
+    const span = { from, start, end, to }
+    replace(from, start, undefined, false, span)
+    replace(end, to, undefined, false, span)
+  }
+  function prefix(from: number, to: number, widget?: WidgetType) {
+    if (formatted && /[ \t]/.test(doc.sliceString(to, to + 1))) ++to
+    replace(from, to, widget, false, 'prefix')
   }
   function mark(from: number, to: number, name: string, attributes?: Record<string, string>) {
     if (from < to) ranges.push(Decoration.mark({ class: `folio-${name}`, attributes }).range(from, to))
@@ -59,7 +77,9 @@ function decorate(
     for (let i = start; i <= end; ++i) ranges.push(style.range(doc.line(i).from))
   }
   function render(from: number, to: number, kind: Rendered['kind'], source: string, target?: string) {
-    const editing = active(from, to)
+    const explicit = revealed !== null && revealed.from >= from && revealed.from <= to
+    if (explicit) revealed = { from, to }
+    const editing = explicit || active(from, to)
     const block = kind !== 'inlineMath' && doc.lineAt(from).from === from && doc.lineAt(to).to === to
     const widget = new Rendered(kind, source, block, props, sizes, from, to - from, editing, target)
     // Keep the same preview alongside the actual editable Markdown, after
@@ -72,7 +92,7 @@ function decorate(
   function link(from: number, to: number, labelFrom: number, labelTo: number, target: string, wiki: boolean) {
     if (!target) return
     const editing = active(from, to)
-    links.push({ from, to, target, wiki })
+    links.push({ from, to, start: labelFrom, end: labelTo, target, wiki })
     mark(from, to, 'link', {
       'data-folio-link': target,
       'data-wiki': String(wiki),
@@ -82,8 +102,7 @@ function decorate(
       if (live && selection.main.empty)
         ranges.push(Decoration.widget({ widget: new OpenLink(target, wiki, open), side: 1 }).range(to))
     } else if (labelFrom < labelTo) {
-      replace(from, labelFrom)
-      replace(labelTo, to)
+      pair(from, labelFrom, labelTo, to)
     }
   }
   function embed(from: number, to: number, source: string, target: string, wiki: boolean) {
@@ -126,7 +145,7 @@ function decorate(
           for (const delimiter of node.getChildren('HeaderMark')) {
             let end = delimiter.to
             if (delimiter.from === from && /[ \t]/.test(doc.sliceString(end, end + 1))) ++end
-            replace(delimiter.from, end)
+            replace(delimiter.from, end, undefined, false, delimiter.from === from ? 'prefix' : undefined)
           }
         return
       }
@@ -238,8 +257,7 @@ function decorate(
             if (live) {
               mark(from, to, 'callout-label')
               if (!active(from, to)) {
-                replace(from, a + 1)
-                replace(b, to)
+                pair(from, a + 1, b, to)
               }
             }
             return false
@@ -272,8 +290,7 @@ function decorate(
           if (live) {
             mark(from, to, 'footnote', { 'data-footnote': text(node) })
             if (!active(from, to)) {
-              replace(from, from + 2)
-              replace(to - 1, to)
+              pair(from, from + 2, to - 1, to)
             }
           }
           return false
@@ -288,8 +305,7 @@ function decorate(
         case 'Highlight': {
           mark(from, to, name)
           if (!active(from, to) && node.firstChild && node.lastChild) {
-            replace(from, node.firstChild.to)
-            replace(node.lastChild.from, to)
+            pair(from, node.firstChild.to, node.lastChild.from, to)
           }
           return name !== 'InlineCode'
         }
@@ -302,7 +318,7 @@ function decorate(
         case 'NoteComment':
         case 'Comment':
         case 'CommentBlock':
-          if (!active(from, to)) replace(from, to, new SymbolWidget('comment', '···'))
+          if (!focused(from, to)) replace(from, to, new SymbolWidget('comment', '···'))
           else mark(from, to, 'comment-source')
           return false
         case 'Blockquote':
@@ -313,7 +329,7 @@ function decorate(
           )
           break
         case 'QuoteMark':
-          if (!active(from, to)) replace(from, to)
+          if (!active(from, to)) prefix(from, to)
           break
         case 'ListMark': {
           const content = node.nextSibling
@@ -321,22 +337,28 @@ function decorate(
             content && (content.name === 'Task' || content.firstChild?.name === 'TaskShorthand')
               ? content.from
               : to
-          if (!active(from, end) && end > to) replace(from, end)
-          else if (!active(from, to) && to === from + 1) replace(from, to, new SymbolWidget('bullet', '•'))
+          if (!active(from, end) && end > to) replace(from, end, undefined, false, 'prefix')
+          else if (!active(from, to) && to === from + 1) prefix(from, to, new SymbolWidget('bullet', '•'))
+          else if (formatted) prefix(from, to, new SymbolWidget('number', text(node)))
           break
         }
         case 'TaskShorthand':
         case 'TaskMarker': {
           const done = /x/i.test(text(node))
           if (!active(from, to) || (selection.main.empty && selection.main.head === to))
-            replace(from, to, new Checkbox(done))
+            prefix(from, to, new Checkbox(done))
           if (done) mark(to, name === 'TaskMarker' ? node.parent!.to : doc.lineAt(to).to, 'completed')
           break
         }
       }
     },
   })
-  return { ranges: Decoration.set(ranges, true), links }
+  return {
+    ranges: Decoration.set(ranges, true),
+    hidden: formatted ? Decoration.set(hidden, true) : null,
+    links,
+    revealed,
+  }
 }
 
 // Replacements spanning line breaks must come directly from state, not a
@@ -348,34 +370,64 @@ export function preview(props: () => EditorProps) {
   const sizes = new PreviewSizes(id, text.length)
   const field = StateField.define({
     create(state) {
-      const region = { from: 0, to: Math.min(state.doc.length, 6000), focused: false, ime: false }
+      const region = {
+        from: 0,
+        to: Math.min(state.doc.length, 6000),
+        focused: false,
+        ime: false,
+        revealed: null,
+      }
       return { ...region, ...decorate(state, region, props(), open, sizes) }
     },
     update(value, tr) {
-      let { from, to, focused, ime } = value
+      let { from, to, focused, ime, revealed } = value
       let changed =
         tr.docChanged || tr.selection != null || syntaxTree(tr.startState) !== syntaxTree(tr.state)
       if (tr.docChanged) {
         from = tr.changes.mapPos(from, -1)
         to = tr.changes.mapPos(to, 1)
+        if (revealed) {
+          const start = tr.changes.mapPos(revealed.from, 1)
+          const end = tr.changes.mapPos(revealed.to, -1)
+          revealed = start > end ? null : { from: start, to: end }
+        }
+      }
+      if (revealed && tr.selection && !tr.docChanged) {
+        const { head } = tr.selection.main
+        if (head < revealed.from || head > revealed.to) revealed = null
       }
       for (const effect of tr.effects) {
         if (effect.is(viewport)) ({ from, to } = effect.value)
         else if (effect.is(focus)) focused = effect.value
         else if (effect.is(composing)) ime = effect.value
+        else if (effect.is(revealBlock))
+          revealed = effect.value === null ? null : { from: effect.value, to: effect.value }
         else if (!effect.is(redraw)) continue
         changed = true
       }
       if (!changed) return value
-      const region = { from, to, focused, ime }
-      if (ime) return { ...value, ...region, ranges: value.ranges.map(tr.changes) }
+      if (props().source) revealed = null
+      const region = { from, to, focused, ime, revealed }
+      if (ime)
+        return {
+          ...value,
+          ...region,
+          ranges: value.ranges.map(tr.changes),
+          hidden: value.hidden?.map(tr.changes) ?? null,
+        }
       return { ...region, ...decorate(tr.state, region, props(), open, sizes) }
     },
-    provide: (field) => EditorView.decorations.from(field, (v) => v.ranges),
+    provide: (field) => [
+      EditorView.decorations.from(field, (v) => v.ranges),
+      EditorView.atomicRanges.of((view) => view.state.field(field).hidden ?? Decoration.none),
+      formatting.from(field, (v) =>
+        v.hidden && !v.ime ? { hidden: v.hidden, links: v.links, focused: v.focused, open } : null,
+      ),
+    ],
   })
   function enterBlock(view: EditorView, down: boolean) {
     const { selection, doc } = view.state
-    const { ranges, ime } = view.state.field(field)
+    const { ranges, ime, hidden } = view.state.field(field)
     if (ime || selection.ranges.length !== 1 || !selection.main.empty) return false
     const line = doc.lineAt(selection.main.head)
     const boundary = down ? line.to : line.from
@@ -384,25 +436,48 @@ export function preview(props: () => EditorProps) {
     let anchor: number | undefined
     ranges.between(next, next, (from, to, decoration) => {
       const widget = decoration.spec.widget
-      if (widget instanceof Rendered && widget.block && from < to && (down ? from : to) === next)
+      if (
+        widget instanceof Rendered &&
+        widget.block &&
+        from < to &&
+        (down ? from : to) === next &&
+        (!hidden || widget.kind === 'mermaid')
+      )
         anchor = widget.sourceEdge(doc, from, down)
     })
     // Let CodeMirror handle wrapped lines until the last visual row.
     if (anchor === undefined || view.moveToLineBoundary(selection.main, down, true).head !== boundary)
       return false
-    view.dispatch({ selection: { anchor }, userEvent: 'select', scrollIntoView: true })
+    view.dispatch({
+      selection: { anchor },
+      effects: hidden ? revealBlock.of(anchor) : undefined,
+      userEvent: 'select',
+      scrollIntoView: true,
+    })
     return true
   }
   const pending = new WeakSet<EditorView>()
   return [
     field,
-    ViewPlugin.define(() => {
+    ViewPlugin.define((view) => {
+      const outside = (event: MouseEvent) => {
+        const { revealed } = view.state.field(field)
+        if (!revealed) return
+        const target = event.target as Element
+        if (view.contentDOM.contains(target)) {
+          const widget = target.closest('.folio-rendered, .folio-inline-rendered')
+          if (!widget || view.posAtDOM(widget) === revealed.to) return
+        } else if (!target.isConnected || target.closest('.folio-language-layer')) return
+        view.dispatch({ effects: revealBlock.of(null) })
+      }
+      document.addEventListener('click', outside, true)
       window.addEventListener('pagehide', sizes.flush)
       return {
         update(update) {
           if (update.docChanged) sizes.map(update.changes)
         },
         destroy() {
+          document.removeEventListener('click', outside, true)
           window.removeEventListener('pagehide', sizes.flush)
           sizes.flush()
         },

@@ -4,6 +4,8 @@ import { EditorView, WidgetType } from '@codemirror/view'
 import type { EditorProps } from '../types'
 import { renderBlock, resolve } from './render'
 import { resizable, type PreviewSizes } from './resize'
+import { revealBlock } from './reveal'
+import { tableEditor } from './table'
 
 function edit(view: EditorView, host: HTMLElement) {
   const anchor = view.posAtDOM(host)
@@ -33,25 +35,37 @@ export class Rendered extends WidgetType {
       other.source !== this.source ||
       other.block !== this.block ||
       other.editing !== this.editing ||
+      other.props.revealMarkup !== this.props.revealMarkup ||
       other.length !== this.length
-    ) return false
+    )
+      return false
     if (this.kind === 'mermaid') return this.props.dark === other.props.dark
     if (this.kind !== 'embed' && this.kind !== 'html' && this.kind !== 'table') return true
     if (this.props.doc.path !== other.props.doc.path) return false
     if (this.props.entries === other.props.entries && this.props.dark === other.props.dark) return true
-    if (!this.target) return this.kind === 'html' && !/<img\b/i.test(this.source)
+    if (!this.target) {
+      if (this.kind === 'table') return !/!\[|<img\b/i.test(this.source)
+      return this.kind === 'html' && !/<img\b/i.test(this.source)
+    }
     if (/^https?:\/\//i.test(this.target)) return true
     // A save or sync of another note doesn't invalidate an unchanged asset.
     const wiki = this.source.startsWith('![[')
     const a = resolve(this.target, wiki, this.props.doc.path, this.props.entries)
     const b = resolve(this.target, wiki, other.props.doc.path, other.props.entries)
-    return a.length === 1 && b.length === 1 && a[0].kind === 'asset' &&
-      a[0].id === b[0].id && a[0].path === b[0].path && a[0].hash === b[0].hash
+    return (
+      a.length === 1 &&
+      b.length === 1 &&
+      a[0].kind === 'asset' &&
+      a[0].id === b[0].id &&
+      a[0].path === b[0].path &&
+      a[0].hash === b[0].hash
+    )
   }
   sourceEdge(doc: Text, from: number, down: boolean) {
     const to = from + this.length
     if (this.kind === 'mermaid' || this.kind === 'interactive' || this.kind === 'math') {
-      const first = doc.lineAt(from).to + 1, last = doc.lineAt(to).from - 1
+      const first = doc.lineAt(from).to + 1,
+        last = doc.lineAt(to).from - 1
       if (first <= last) return down ? first : last
     }
     return down ? from : to
@@ -64,23 +78,28 @@ export class Rendered extends WidgetType {
     resize.observe(host)
     const start = () => view.posAtDOM(host) - (this.editing ? this.length : 0)
     const toggle = () => {
+      const scroll = view.scrollSnapshot()
       if (this.editing) {
-        const { main } = view.state.selection
-        if (!main.empty) view.dispatch({ selection: { anchor: main.head } })
+        const anchor = start()
         view.contentDOM.blur()
+        view.dispatch({ selection: { anchor }, effects: [revealBlock.of(null), scroll] })
       } else {
         const anchor = this.sourceEdge(view.state.doc, start(), true)
-        view.dispatch({ selection: { anchor }, scrollIntoView: true })
+        view.dispatch({ selection: { anchor }, effects: [revealBlock.of(anchor), scroll] })
         view.focus()
       }
     }
     const { frame, stop } = renderBlock(host, this.kind, this.source, this.props, toggle, this.editing)
-    resizable(frame, this.sizes.get(this.from, this.kind), (size) => {
-      const from = start()
-      this.sizes.set(from, from + this.length, this.kind, size)
-    })
+    const grid =
+      this.kind === 'table' && !this.editing ? tableEditor(frame, view, start, this.source) : undefined
+    if (!grid)
+      resizable(frame, this.sizes.get(this.from, this.kind), (size) => {
+        const from = start()
+        this.sizes.set(from, from + this.length, this.kind, size)
+      })
     cleanup.set(host, () => {
       resize.disconnect()
+      grid?.()
       stop()
     })
     return host

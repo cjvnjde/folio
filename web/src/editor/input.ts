@@ -102,11 +102,6 @@ export function clipboard(props: () => EditorProps) {
         })
         return true
       },
-      // Let file events bubble to the dropzone, but don't let CodeMirror
-      // also insert the file as text. Native text drags stay in CodeMirror.
-      drop(event) {
-        return event.dataTransfer?.types.includes('Files') ?? false
-      },
     }),
   ]
   return { extension, upload }

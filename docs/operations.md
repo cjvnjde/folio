@@ -72,11 +72,13 @@ Use [.env.example](../.env.example) as the configuration inventory. These option
 
 | Integration | Variables |
 | --- | --- |
-| [AI](ai.md) | `AI_BASE_URL`, `AI_MODEL`, `AI_REASONING_EFFORT`, `AI_MODELS` (JSON model-to-thinking-level map), `AI_IMAGE_MODEL`, `AI_IMAGE_MODELS` (JSON list), `AI_API_KEY` or `AI_API_KEY_FILE`, `AI_MAX_CALLS`, `AI_MAX_OUTPUT_BYTES` |
+| [AI](ai.md) | `AI_BASE_URL`, `AI_API_KEY` or `AI_API_KEY_FILE`, `AI_MAX_CALLS`, `AI_MAX_OUTPUT_BYTES` |
 | [MCP](mcp.md) | `MCP_GRANTS`, `MCP_ISSUER`, `MCP_CLIENT_ID`, `MCP_CLIENT_SECRET`; optional `MCP_SOCKET` override on both ends and `MCP_TOKEN` on the stdio client only. Add any socket override and mount to your deployment explicitly. |
 | [Git](git.md) | `GIT_IDLE`, `GIT_INTERVAL`, `GIT_MODE`, `GIT_URL`, `GIT_BRANCH`, `GIT_USERNAME`, `GIT_TOKEN_FILE`, `GIT_PIN`, `GIT_CA_FILE` |
 
-Restart or recreate the process after changing configuration. Compose `restart` alone does not load changed environment variables; use `up -d` with the same file set. Do not enable remote MCP unless issuer discovery and introspection are ready: invalid grants or failed discovery can prevent startup.
+Restart or recreate the process after changing environment variables. Compose `restart` alone does not load changed environment variables; use `up -d` with the same file set. Do not enable remote MCP unless issuer discovery and introspection are ready: invalid grants or failed discovery can prevent startup.
+
+**AI setup and upgrades:** Model choices no longer come from the environment. Set the API root (usually ending in `/v1`) and key, then sign in and open **Settings → AI → Load models**. The server needs access to the provider’s authenticated `GET /models`. Enable chat and image models, select thinking levels for each chat model, choose defaults and click **Save models**. The choices apply across the workspace without a restart. A new provider URL starts with no models enabled.
 
 ## Import an existing vault
 

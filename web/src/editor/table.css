@@ -1,0 +1,172 @@
+.fr-table:not(.fr-editing) > .fr-frame > .fr-body {
+  padding: 12px 6px 4px 13px;
+  scrollbar-width: thin;
+}
+.fr-widget table.fr-grid {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+.fr-widget .fr-grid > :is(thead, tbody) > tr > :is(td, th) {
+  position: relative;
+  min-width: 64px;
+  height: 2.35em;
+  user-select: none;
+  outline: none;
+}
+.fr-grid [aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.fr-grid[data-selection='row'] [aria-selected='true']:not(:first-child)::after {
+  border-left: none;
+}
+.fr-grid[data-selection='row'] [aria-selected='true']:not(:last-child)::after {
+  border-right: none;
+}
+.fr-grid[data-selection='column'] > tbody [aria-selected='true']::after {
+  border-top: none;
+}
+.fr-grid[data-selection='column'] > :not(:last-child) [aria-selected='true']::after,
+.fr-grid[data-selection='column'] > tbody tr:not(:last-child) [aria-selected='true']::after {
+  border-bottom: none;
+}
+.fr-grid .fr-cell-editor {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0.4em 0.75em;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  text-align: inherit;
+  user-select: text;
+  scrollbar-width: thin;
+  caret-color: var(--fg);
+}
+.fr-grid .fr-table-grip {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  width: 24px;
+  height: 15px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--raised);
+  box-shadow: 0 1px 3px #0001;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+.fr-grid .fr-table-grip::before {
+  content: '';
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    -5px 0,
+    5px 0;
+}
+.fr-grid .fr-table-grip::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.fr-grid .fr-column-options {
+  top: 0;
+  left: 50%;
+}
+.fr-grid .fr-row-options {
+  top: 50%;
+  left: 0;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.fr-grid:is(:hover, :focus-within, [data-selection]) .fr-table-grip {
+  opacity: 1;
+}
+.fr-grid .fr-table-grip:is(:hover, [aria-expanded='true']) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--tint);
+}
+.fr-grid .fr-column-resize {
+  position: absolute;
+  z-index: 2;
+  inset: -3px -5px 0 auto;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.fr-grid .fr-column-resize:is(:hover, :active)::after {
+  content: '';
+  position: absolute;
+  inset: 0 4px;
+  background: var(--accent);
+}
+.fr-table-menu {
+  position: fixed;
+  z-index: 100;
+  padding: 6px;
+  width: min(228px, 100vw - 12px);
+  max-height: calc(100dvh - 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--fg);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+.fr-table-menu button {
+  width: 100%;
+  min-height: 35px;
+  justify-content: start;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.fr-table-menu button span {
+  color: var(--muted);
+  width: 18px;
+  font-size: 17px;
+  line-height: 1;
+}
+.fr-table-menu button[data-action='delete'],
+.fr-table-menu button[data-action='delete'] span {
+  color: var(--danger);
+}
+.fr-table-menu button:focus-visible {
+  outline: none;
+  background: var(--hover);
+}
+.fr-table-menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 5px 10px;
+}
+@media (hover: hover) and (min-width: 761px) {
+  .fr-table.fr-widget:not(.fr-editing) {
+    padding-bottom: 1.5rem;
+  }
+  .fr-table.fr-widget:not(.fr-editing) > .fr-edit {
+    inset: auto 6px -4px auto;
+  }
+}
+@media (hover: none) {
+  .fr-grid .fr-table-grip {
+    opacity: 1;
+    height: 20px;
+    width: 30px;
+  }
+  .fr-table-menu button {
+    min-height: 42px;
+  }
+}

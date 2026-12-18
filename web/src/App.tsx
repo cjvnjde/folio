@@ -4,6 +4,8 @@ import {
   ChevronDown,
   ChevronRight,
   CodeXml,
+  Copy,
+  ClipboardCopy,
   Download,
   FilePlus2,
   FolderPlus,
@@ -13,6 +15,7 @@ import {
   ListTree,
   MessageSquare,
   PanelLeft,
+  Pencil,
   Search,
   Settings as SettingsIcon,
   TextCursorInput,
@@ -26,6 +29,7 @@ import PageTitle from './title'
 import { useVault } from './sync/useVault'
 import { attachmentFolder } from './sync/model'
 import Navigation from './navigation/Navigation'
+import { dirname } from './navigation/files'
 import Assistant from './assistant/Assistant'
 import Editor from './editor/Editor'
 import { InsertTools } from './editor/InsertTools'
@@ -61,7 +65,8 @@ const mobile = matchMedia('(max-width: 760px)'),
   darkScheme = matchMedia('(prefers-color-scheme: dark)')
 const defaults: Preferences = {
   contentWidth: 'narrow',
-  ai: { enabled: true, model: '', effort: '', imageModel: '' },
+  ai: { enabled: true },
+  revealMarkup: false,
   source: false,
   left: true,
   width: 264,
@@ -110,7 +115,10 @@ function download(doc: Entry, text: string) {
 
 function Asset({ entry, vault }: { entry: Entry; vault: Vault }) {
   const host = useRef<HTMLDivElement>(null)
-  useEffect(() => previewAsset(host.current!, entry, vault.assetURL), [entry, vault.assetURL])
+  useEffect(
+    () => previewAsset(host.current!, entry, vault.assetURL),
+    [entry.id, entry.path, entry.hash, vault.assetURL],
+  )
   const [error, setError] = useState('')
   async function original() {
     try {
@@ -212,24 +220,24 @@ function Context({
   )
 }
 
-export default function App({ session, signIn, signOut }: Props) {
-  const vault = useVault(session),
-    key = `folio.${session.vaultId}.`
+export default function App({ session: initial, signIn, signOut }: Props) {
+  const vault = useVault(initial)
+  const session = useMemo(() => ({ ...initial, ai: vault.ai }), [initial, vault.ai])
+  const key = `folio.${session.vaultId}.`
   const [prefs, setPrefs] = useState<Preferences>(() => {
     try {
       const stored = JSON.parse(saved(key + 'preferences', '{}'))
       const { left, width, source, theme, ai } = { ...defaults, ...stored }
       const contentWidth = stored.contentWidth ?? (stored.wide ? 'wide' : 'narrow')
-      const model = Object.hasOwn(session.ai.models, ai.model) ? ai.model : ''
-      const levels = session.ai.models[model || session.ai.model] ?? []
       return {
-        left, width, source, theme, contentWidth, side: null,
-        ai: {
-          enabled: ai.enabled !== false,
-          model,
-          effort: levels.includes(ai.effort) ? ai.effort : '',
-          imageModel: session.ai.imageModels?.includes(ai.imageModel) ? ai.imageModel : '',
-        },
+        left,
+        width,
+        source,
+        theme,
+        contentWidth,
+        side: null,
+        revealMarkup: stored.revealMarkup === true,
+        ai: { enabled: ai.enabled !== false },
       }
     } catch {
       return defaults
@@ -396,15 +404,16 @@ export default function App({ session, signIn, signOut }: Props) {
         }
         return
       }
-      if (!(e.ctrlKey || e.metaKey)) return
+      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest('.ai-composer')) return
       const k = e.key.toLowerCase(),
-        cm = (e.target as HTMLElement).closest('.cm-editor')
+        cm = (e.target as HTMLElement).closest('.folio-editor .cm-content')
       if (!cm && (e.target as HTMLElement).closest('input,textarea,[contenteditable]')) return
       if (k === 'o' || k === 'k' || (k === 'f' && e.shiftKey)) nav.current?.search()
       else if (k === 'f' && doc) editor.current?.find()
       else if (k === 's') void vault.sync().catch((e) => notify(e.message))
       else if (k === 'e' && doc) update({ source: !prefs.source })
-      else if (k === 'j' && doc && prefs.ai.enabled) assistant.current?.compose(editor.current?.getSelection() ?? null)
+      else if (k === 'j' && doc && prefs.ai.enabled)
+        assistant.current?.compose(editor.current?.getSelection() ?? null)
       else if (k === 'm' && e.altKey && selection) assistant.current?.comment(selection)
       else return
       e.preventDefault()
@@ -599,9 +608,37 @@ export default function App({ session, signIn, signOut }: Props) {
                   </Menu.Trigger>
                   <Menu.Portal>
                     <Menu.Positioner className="z-50" align="start" sideOffset={4}>
-                      <Menu.Popup className="menu">
+                      <Menu.Popup className="menu page-menu" aria-label="Page actions">
                         {doc && (
                           <>
+                            <Menu.Item onClick={() => nav.current?.rename(doc)}>
+                              <Pencil /> Rename
+                            </Menu.Item>
+                            <Menu.Item onClick={() => nav.current?.copyLink(doc)}>
+                              <Link2 /> Copy link
+                            </Menu.Item>
+                            <Menu.Item
+                              onClick={() =>
+                                navigator.clipboard
+                                  .writeText(editor.current?.getText() ?? doc.text)
+                                  .catch(() =>
+                                    notify('Could not copy Markdown. Allow clipboard access and try again.'),
+                                  )
+                              }
+                            >
+                              <ClipboardCopy /> Copy as Markdown
+                            </Menu.Item>
+                            <Menu.Separator />
+                            <Menu.Item onClick={() => nav.current?.create('note', dirname(doc.path))}>
+                              <FilePlus2 /> New note
+                            </Menu.Item>
+                            <Menu.Item onClick={() => nav.current?.copy(doc)}>
+                              <Copy /> Duplicate
+                            </Menu.Item>
+                            <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
+                              <Download /> Download Markdown
+                            </Menu.Item>
+                            <Menu.Separator />
                             <Menu.Item onClick={() => editor.current?.find()}>
                               <Search /> Find in note
                             </Menu.Item>
@@ -616,9 +653,6 @@ export default function App({ session, signIn, signOut }: Props) {
                                 <TextCursorInput /> Chat about page
                               </Menu.Item>
                             )}
-                            <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
-                              <Download /> Download Markdown
-                            </Menu.Item>
                           </>
                         )}
                         <Menu.Item onClick={() => reveal(item.path)}>
@@ -627,6 +661,14 @@ export default function App({ session, signIn, signOut }: Props) {
                         <Menu.Item onClick={() => (doc ? panel('History') : setModal('history'))}>
                           <History /> Version history
                         </Menu.Item>
+                        {doc && (
+                          <>
+                            <Menu.Separator />
+                            <Menu.Item className="danger" onClick={() => nav.current?.trash(doc)}>
+                              <Trash2 /> Move to trash
+                            </Menu.Item>
+                          </>
+                        )}
                       </Menu.Popup>
                     </Menu.Positioner>
                   </Menu.Portal>
@@ -699,6 +741,7 @@ export default function App({ session, signIn, signOut }: Props) {
               ref={editor}
               doc={doc}
               source={prefs.source}
+              revealMarkup={prefs.revealMarkup}
               dark={dark}
               vimMode={session.vimMode}
               onSave={() => void vault.sync().catch((e) => notify(e.message))}
@@ -721,11 +764,7 @@ export default function App({ session, signIn, signOut }: Props) {
               read={vault.read}
               assetURL={vault.assetURL}
               onFiles={attach}
-              imageModel={
-                prefs.ai.enabled && session.ai.configured
-                  ? prefs.ai.imageModel || session.ai.imageModel
-                  : undefined
-              }
+              imageModel={prefs.ai.enabled ? session.ai.imageModel : undefined}
               onScroll={(top) => {
                 scroll.current.set(doc.id, top)
                 if (doc.threads.length || selection) setScrollTop(top)
@@ -786,6 +825,7 @@ export default function App({ session, signIn, signOut }: Props) {
           <Assistant
             ref={assistant}
             session={session}
+            dark={dark}
             preferences={prefs.ai}
             vault={vault}
             editor={editor}
@@ -826,6 +866,7 @@ export default function App({ session, signIn, signOut }: Props) {
       {modal === 'settings' && (
         <Settings
           session={session}
+          onModels={vault.setAI}
           values={prefs}
           update={(change) => {
             if (change.ai && !change.ai.enabled && prefs.side === 'Chat') update({ ...change, side: null })

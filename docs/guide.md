@@ -40,7 +40,11 @@ Daily cleanup removes unreferenced attachments, including images. Keep a link in
 
 | Keys | Action |
 | --- | --- |
-| Mod+K, Mod+O or Mod+Shift+F | Search the vault |
+| Mod+O or Mod+Shift+F; Mod+K without a selection | Search the vault |
+| Mod+B / Mod+I / Mod+U / Mod+Shift+X | Bold / italic / underline / strikethrough |
+| Mod+` or Mod+K with selected text | Inline code or link |
+| Mod+Alt+0 through 3 | Paragraph or heading level 1–3 |
+| Mod+Shift+7 / 8 / 9 | Numbered list / bullet list / task list |
 | Mod+F | **Find in note** |
 | F3 or Mod+G; add Shift for previous | Next or previous match in the note |
 | Mod+Alt+G | Go to a line in the editor |
@@ -60,7 +64,11 @@ With `VIM_MODE=true` in the server settings, the note body starts in Normal mode
 
 ## Write and preview Markdown
 
-**Live Preview** and **Source** edit the same text. Live Preview hides inactive delimiters. Click or select code directly inside a fence. Use its language dropdown to search languages and its copy button to copy just the code. **Source** shows the Markdown with line numbers throughout. Switching modes doesn't convert the note.
+**Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type Markdown. Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. Switching modes doesn't convert the note.
+
+Click a table cell to select it. Type to replace it, or double-click to edit. Tab moves between cells; Escape cancels a cell edit. Open the row or column menu to insert, move or delete. Drag a column boundary to resize it or choose **Fit column to contents**. **Show source** opens the Markdown table.
+
+Click or select code directly inside a code block. Use its language dropdown to search languages and its copy button to copy just the code.
 
 Try this in `Projects/Launch.md`:
 
@@ -150,9 +158,11 @@ Drop a self-contained HTML file into a note, reference an existing one with `![[
 
 Standalone `<iframe srcdoc="…"></iframe>` blocks also work. Folio displays the `srcdoc` contents, not external frame URLs. Each preview runs in an isolated frame; keep scripts, styles and data inside the document. It cannot read the workspace, fetch dependencies or save its state back to the note. Reopening can reset the widget. HTML files are limited to 2 MiB, inline widgets to 2,097,152 UTF-16 units. Use a regular `html` fence to show code without running it.
 
+Interactive previews follow the app theme and fit their contents unless you specify dimensions or resize them. Use `var(--folio-bg)`, `var(--folio-fg)`, `var(--folio-accent)` and `var(--folio-line)` in custom styles to follow theme changes. Avoid fixed canvas heights or viewport-sized wrappers when you want an automatic fit.
+
 ### What previews can display
 
-Previews load as you scroll. Double-click a Mermaid diagram to edit its source, or press Down from the preceding line. In Live Preview you can see code and its rendering together, including diagrams and HTML. Choose **Hide source** or move the caret away to return to the preview.
+Previews load as you scroll. A single click keeps images and diagrams rendered. Double-click an image, diagram or the non-interactive area of an HTML preview to edit its source. Down from the preceding line opens Mermaid at the first line of code. Choose **Hide source** or move the caret away to return to the preview.
 
 Drag an edge or corner of a preview to resize it. Image and video corners keep the aspect ratio unless you hold Shift. Double-click a handle to reset. With the bottom-right handle focused, use the arrow keys to resize or Enter to reset. Sizes are saved in this browser, not written to Markdown.
 
@@ -175,13 +185,15 @@ If a preview fails, switch to source to fix the syntax or split a large block. P
 
 Finish selecting text or code and choose **Comment**. Enter sends a message; Shift+Enter adds a line. Click away to close the input. Click the card or highlight to reply. Hover over a card to resolve it or open more actions. When AI is configured and enabled, comments also request an AI reply. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
 
-Click the bottom composer to access page conversations. Type `/` or click **+** to search commands in the same input. For example, type `/mod`, press Enter, type part of the model name and press Enter again. Escape cancels a search and restores your draft. Outside command search, Enter sends and Shift+Enter adds a line. Use `@` for context or drop files into the prompt. Validated edits apply automatically; use Undo in the editor or restore a version. Expand a saved conversation from the title menu or move it to the right panel.
+Click the bottom composer for page chat. Type `/` or click **+** to search commands in the same input. For example, type `/mod`, press Enter, filter the models and press Enter again. Escape cancels a search, restores your draft and keeps focus in chat. Return to the note to minimize chat, or dock it in the right panel to keep it visible.
+
+Select text to format it or use the same shortcuts as the note. Single backticks mark inline code. Inside an open triple-backtick fence, Enter adds a line; close the fence before sending. Otherwise Enter sends and Shift+Enter adds a line. **Expand prompt** gives a multiline draft more space. The current page is available by default. Use `@` for additional context or drop files anywhere in chat. Validated edits apply automatically; use Undo in the editor or restore a version.
 
 See [AI and data sharing](ai.md) for model configuration, scope and recovery.
 
 ## Mobile and offline work
 
-Choose **Settings → Appearance** in the sidebar for system, light or dark theme and **Narrow**, **Medium** or **Wide** (full width) content. Under **AI**, choose the chat model, thinking level and image model offered by the server, or disable AI while keeping comments. Preferences are saved per vault in this browser. Drag the sidebar separator to resize it. On small screens, tap outside a drawer or bottom sheet to dismiss it.
+Choose **Settings → Appearance** in the sidebar for system, light or dark theme and **Narrow**, **Medium** or **Wide** (full width) content. These preferences and the AI on/off switch are saved per vault in this browser. Under **AI → Load models**, choose models and thinking levels for the whole workspace. Drag the sidebar separator to resize it. On small screens, tap outside a drawer or bottom sheet to dismiss it.
 
 **Keep me signed in** is on by default. Notes and attachments download automatically; the cache is **not encrypted**. On a shared device, uncheck it to keep work only in memory until synced. Use **Export pending work** on a sync error before clearing data. See [sync and recovery](sync.md).
 

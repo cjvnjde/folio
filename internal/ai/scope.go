@@ -19,7 +19,11 @@ import (
 	"folio/internal/vault"
 )
 
-const maxNoteBytes = 4 << 20
+const (
+	maxNoteBytes    = 4 << 20
+	wholeScopeBytes = 24 << 10
+	discussionBytes = 8192
+)
 
 type documents interface {
 	Read(string) (vault.Document, error)
@@ -41,6 +45,7 @@ type request struct {
 	Model           string     `json:"model,omitempty"`
 	ReasoningEffort string     `json:"reasoningEffort,omitempty"`
 	Prompt          string     `json:"prompt"`
+	Theme           string     `json:"theme,omitempty"`
 	Selection       *selection `json:"selection"`
 	ContextIDs      []string   `json:"contextIds"`
 	ThreadID        string     `json:"threadId"`
@@ -69,22 +74,23 @@ type input struct {
 	Selection   bool       `json:"selection,omitempty"`
 	Before      string     `json:"readOnlyBefore,omitempty"`
 	After       string     `json:"readOnlyAfter,omitempty"`
-	Outline     []string   `json:"outline,omitempty"`
+	Lines       int        `json:"lines,omitempty"`
+	Bytes       int        `json:"bytes,omitempty"`
 	Editable    *region    `json:"editable,omitempty"`
 	Omissions   []string   `json:"omissions,omitempty"`
 }
 
 type work struct {
 	request
-	in           input
-	scope        string
-	start        int // byte offset in the submitted snapshot
-	plan         []section
-	media        []any // Chat Completions image_url and file parts in attachment order
-	callsLeft    int
-	threads      []vault.Thread // page snapshot, never sent without a comment tool call
-	toolHistory  []message
-	commentBytes int
+	in            input
+	scope         string
+	regions       map[string]*region
+	media         []any // Chat Completions image_url and file parts in attachment order
+	callsLeft     int
+	threads       []vault.Thread // page snapshot, never sent without a comment tool call
+	toolHistory   []message
+	toolBytes     int
+	snapshotCalls int
 }
 
 var (
@@ -95,16 +101,17 @@ var (
 
 func (s *Service) prepare(q request) (*work, error) {
 	if !vault.ValidID(q.DocumentID) || q.Text == nil || len(*q.Text) > maxNoteBytes || strings.ContainsRune(*q.Text, 0) ||
-		strings.TrimSpace(q.Prompt) == "" || len(q.Prompt) > 8192 || len(q.ContextIDs) > 6 {
+		strings.TrimSpace(q.Prompt) == "" || len(q.ContextIDs) > 6 || q.Theme != "" && q.Theme != "light" && q.Theme != "dark" {
 		return nil, errRequest
 	}
+	cfg := s.Config()
 	if q.Model == "" {
-		q.Model = s.config.Model
+		q.Model = cfg.Model
 	}
-	if q.Model == s.config.Model && q.ReasoningEffort == "" {
-		q.ReasoningEffort = s.config.DefaultEffort
+	if q.Model == cfg.Model && q.ReasoningEffort == "" {
+		q.ReasoningEffort = cfg.DefaultEffort
 	}
-	levels, allowed := s.config.Models[q.Model]
+	levels, allowed := cfg.Models[q.Model]
 	if !allowed || q.ReasoningEffort != "" && !slices.Contains(levels, q.ReasoningEffort) {
 		return nil, errors.New("Choose an available AI model and thinking level.")
 	}
@@ -146,7 +153,8 @@ func (s *Service) prepare(q request) (*work, error) {
 		if err != nil {
 			return nil, errSnapshot
 		}
-		w.scope, w.start, w.in.Selection = quote, len(prefix), true
+		w.scope, w.in.Selection = quote, true
+		w.in.Before, w.in.After = right(prefix, 512), left(text[len(prefix)+len(quote):], 512)
 		if q.ThreadID != "" {
 			thread, ok := threadFor(doc, q.ThreadID, text, *sel.From, sel.To, quote)
 			if !ok {
@@ -209,26 +217,30 @@ func (s *Service) prepare(q request) (*work, error) {
 			return nil, errContext
 		}
 	}
-	// Charge whole images and PDFs on every call, including comment follow-ups.
+	// Charge whole images and PDFs on every call, including tool follow-ups.
 	if mediaBytes > 0 {
 		w.callsLeft = min(w.callsLeft, (16<<20)/mediaBytes)
 	}
-	// Large scopes can still answer questions. Never offer a partial edit.
-	if len(w.scope) <= regionBytes*w.callsLeft {
-		w.plan = editPlan(w.scope)
-	}
-	if len(w.plan) == 0 || len(w.plan) > w.callsLeft {
-		w.plan = nil
-		w.include(doc.Path, w.scope, 24<<10)
-		if w.in.Selection {
-			w.in.Before, w.in.After = right(text[:w.start], 512), left(text[w.start+len(w.scope):], 512)
-		}
-	} else if len(w.plan) > 1 {
-		for i, piece := range w.plan {
-			w.in.Outline = append(w.in.Outline, fmt.Sprintf("part-%d %s", i+1, piece.heading))
-		}
+	w.regions = make(map[string]*region)
+	if len(w.scope) <= wholeScopeBytes {
+		w.in.Editable = w.expose(w.scope, 0)
+	} else {
+		w.in.Bytes = len(w.scope)
+		w.in.Lines = 1 + strings.Count(strings.TrimSuffix(w.scope, "\n"), "\n")
 	}
 	return w, nil
+}
+
+// Only exact slices supplied to the provider become edit targets. Keep their
+// absolute offsets server-side, even when the provider reads overlapping ranges.
+func (w *work) expose(text string, start int) *region {
+	from := units(w.scope[:start])
+	if w.Selection != nil {
+		from += *w.Selection.From
+	}
+	r := &region{ID: fmt.Sprintf("part-%d", len(w.regions)+1), Text: text, from: from}
+	w.regions[r.ID] = r
+	return r
 }
 
 func textFile(name string) bool {
@@ -303,7 +315,7 @@ func (w *work) include(name, text string, budget int) {
 }
 
 func (w *work) discussion(messages []vault.Message) {
-	start, remaining := len(messages), 8192
+	start, remaining := len(messages), discussionBytes
 	for start > 0 && len(messages)-start < 12 {
 		n := len(messages[start-1].Text)
 		if n > remaining {

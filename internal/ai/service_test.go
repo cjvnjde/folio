@@ -51,13 +51,25 @@ func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, pro
 
 func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Store, http.Handler) {
 	t.Helper()
+	s, store, mux := modelFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"synthetic-model"},{"id":"other-model"},{"id":"fast"},{"id":"camera"},{"id":"illustrator"}]}`)
+			return
+		}
+		handler(w, r)
+	})
+	call(t, mux, "PUT", "/api/ai/models", modelSettings{
+		Model:      "synthetic-model",
+		Models:     map[string][]string{"synthetic-model": {"low", "medium"}, "other-model": {"high"}, "fast": {}},
+		ImageModel: "illustrator", ImageModels: []string{"camera", "illustrator"},
+	}, 200)
+	return s, store, mux
+}
+
+func modelFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Store, http.Handler) {
+	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	t.Setenv("AI_MODEL", "synthetic-model")
-	t.Setenv("AI_IMAGE_MODEL", "")
-	t.Setenv("AI_IMAGE_MODELS", "")
-	t.Setenv("AI_REASONING_EFFORT", "")
-	t.Setenv("AI_MODELS", `{"synthetic-model":["low","medium"],"other-model":["high"],"fast":[]}`)
 	t.Setenv("AI_API_KEY_FILE", "")
 	t.Setenv("AI_API_KEY", "synthetic")
 	t.Setenv("AI_BASE_URL", server.URL+"/v1/")
@@ -297,14 +309,14 @@ func TestAttachmentTypesAndBudget(t *testing.T) {
 	copy(pdf, "%PDF-1.7\n")
 	addAsset(t, store, "pdf", "manual.pdf", pdf)
 	addAsset(t, store, "gif", "chart.gif", []byte("GIF89a"))
-	q = snapshot("long", strings.Repeat("a", 8*regionBytes))
+	q = snapshot("long", strings.Repeat("a", 48<<10))
 	q.ContextIDs = []string{"pdf"}
-	if w, err := s.prepare(q); err != nil || len(w.plan) != 8 {
-		t.Fatalf("exact-budget PDF prevented editing: %v", err)
+	if w, err := s.prepare(q); err != nil || w.callsLeft != 8 {
+		t.Fatalf("expected eight calls with a 2 MiB PDF: %v", err)
 	}
 	q.ContextIDs = append(q.ContextIDs, "gif")
-	if w, err := s.prepare(q); err != nil || len(w.plan) != 0 || len(w.in.ReadOnly) == 0 {
-		t.Fatalf("expected read-only excerpts above combined media budget: %v", err)
+	if w, err := s.prepare(q); err != nil || w.callsLeft != 7 {
+		t.Fatalf("combined media did not reduce the tool round budget: %v", err)
 	}
 }
 
@@ -358,12 +370,10 @@ func TestInlineProposalAndInvalidScope(t *testing.T) {
 
 func TestWholePageAtomicFailure(t *testing.T) {
 	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		if in.Editable.ID == "part-1" {
-			sendTool(w, "first", "apply_edits", `{"reply":"Updated","edits":[{"regionId":"part-1","expected":"First","replacement":"Intro"}]}`)
-			return
-		}
-		// The model attempts to edit a region belonging to an earlier call.
-		sendTool(w, "last", "apply_edits", `{"reply":"Wrong region","edits":[{"regionId":"part-1","expected":"Last","replacement":"End"}]}`)
+		// A valid edit must not escape alongside an edit to an unissued region.
+		sendTool(w, "edit", "apply_edits", `{"reply":"Updated","edits":[
+			{"regionId":"part-1","expected":"First","replacement":"Intro"},
+			{"regionId":"part-2","expected":"Last","replacement":"End"}]}`)
 	})
 	q := snapshot("all", "# First\n"+strings.Repeat("a", 6100)+"\n# Last\n"+strings.Repeat("b", 100))
 	q.Prompt = "Change both headings"

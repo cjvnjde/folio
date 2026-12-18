@@ -11,7 +11,7 @@ import DOMPurify from 'dompurify'
 import { Marked, Renderer, type Tokens } from 'marked'
 import { ArrowUp, Square, X } from 'lucide-react'
 import { resolve } from '../editor/embeds'
-import { htmlPreview, iframeSource } from '../editor/htmlPreview'
+import { htmlPreview, iframePreview } from '../editor/htmlPreview'
 import type { AssistantProps, Document, Message } from '../types'
 import { errorMessage, type Book, type Page } from './book'
 import type { Change } from './changes'
@@ -143,25 +143,25 @@ export function Activity() {
 const markdown = new Marked({ gfm: true })
 
 class AnswerRenderer extends Renderer {
-  readonly previews: string[] = []
+  readonly previews: HTMLIFrameElement[] = []
 
   // Only a numbered marker goes through the sanitizer, never active HTML.
-  private embed(source: string) {
-    return `<pre title="preview-${this.previews.push(source) - 1}"></pre>`
+  private embed(frame: HTMLIFrameElement) {
+    return `<pre title="preview-${this.previews.push(frame) - 1}"></pre>`
   }
 
   code(token: Tokens.Code) {
     if (token.lang === 'html-embed') {
       const fence = /^ {0,3}(`{3,}|~{3,})/.exec(token.raw)?.[1]
       const close = /\n {0,3}(`{3,}|~{3,})[ \t]*\n*$/.exec(token.raw)?.[1]
-      if (fence && close?.startsWith(fence)) return this.embed(token.text)
+      if (fence && close?.startsWith(fence)) return this.embed(htmlPreview(token.text))
     }
     return super.code(token)
   }
 
   html(token: Tokens.HTML | Tokens.Tag) {
-    const source = token.block ? iframeSource(token.raw) : undefined
-    return source === undefined ? '' : this.embed(source)
+    const frame = token.block && iframePreview(token.raw)
+    return frame ? this.embed(frame) : ''
   }
 }
 
@@ -231,7 +231,8 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
     }
     for (const pre of content.querySelectorAll('pre')) {
       if (pre.title.startsWith('preview-')) {
-        pre.replaceWith(htmlPreview(renderer.previews[Number(pre.title.slice(8))]))
+        const frame = renderer.previews[Number(pre.title.slice(8))]
+        if (frame) pre.replaceWith(frame)
         continue
       }
       const copy = document.createElement('button')
@@ -282,6 +283,74 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
   return <div className="ai-markdown" ref={ref} dir="auto" />
 }
 
+// Prompt Markdown never uses the answer renderer: neither HTML examples nor
+// remote image references should cause any work outside the conversation.
+function literal(value: string) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+const userMarkdown = new Marked({
+  gfm: true,
+  breaks: true,
+  renderer: {
+    html({ raw }) {
+      return raw === '<u>' || raw === '</u>' ? raw : literal(raw)
+    },
+    image({ raw }) {
+      return literal(raw)
+    },
+  },
+})
+
+function UserMessage({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const content = DOMPurify.sanitize(userMarkdown.parse(text, { async: false }), {
+      RETURN_DOM_FRAGMENT: true,
+      ALLOWED_TAGS: [
+        'a',
+        'p',
+        'em',
+        'strong',
+        'u',
+        'del',
+        'blockquote',
+        'hr',
+        'br',
+        'pre',
+        'code',
+        'h1',
+        'h2',
+        'h3',
+        'h4',
+        'h5',
+        'h6',
+        'ul',
+        'ol',
+        'li',
+        'table',
+        'thead',
+        'tbody',
+        'tr',
+        'th',
+        'td',
+      ],
+      ALLOWED_ATTR: ['href', 'start'],
+      ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:|\/n\/)/i,
+    })
+    if (!content) {
+      ref.current!.textContent = text
+      return
+    }
+    for (const link of content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+      link.target = '_blank'
+      link.rel = 'noreferrer noopener'
+    }
+    ref.current!.replaceChildren(content)
+  }, [text])
+  return <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
+}
+
 export function Messages({
   items,
   doc,
@@ -296,9 +365,7 @@ export function Messages({
       {item.author === 'ai' ? (
         <Markdown text={item.text} doc={doc} options={options} />
       ) : (
-        <div className="ai-user-text" dir="auto">
-          {item.text}
-        </div>
+        <UserMessage text={item.text} />
       )}
     </div>
   ))

@@ -10,7 +10,7 @@ const ai: AssistantProps['session']['ai'] = {
 }
 const fixture = {
   session: { trusted: false, ai },
-  preferences: { enabled: true, model: 'other', effort: 'high', imageModel: '' },
+  preferences: { enabled: true },
 }
 const options = fixture as AssistantProps
 
@@ -37,25 +37,20 @@ it('keeps unposted comments separate for repeated passages and resumes the right
   expect(book.get(doc.id).drafts.inputs[later].text).toBe('second draft')
 })
 
-it('uses current device defaults across chats without freezing them into the draft', () => {
+it('honors valid overrides and drops the effort of a disabled model, even if valid for the default', () => {
   const book = new Book(options)
-  book.selectChat('page', 'next')
-  const prompt = book.get('page').drafts.prompt
-  expect(modelSettings(options, prompt)).toEqual({ model: 'other', reasoningEffort: 'high' })
-  const changed = { ...options, preferences: { ...options.preferences, model: 'fast' } }
-  expect(modelSettings(changed, prompt)).toEqual({ model: 'fast', reasoningEffort: undefined })
-})
-
-it('allows a server-model override and rejects stale model and thinking choices', () => {
-  const book = new Book(options)
-  book.prompt('page', { model: 'server', reasoningEffort: 'low' })
+  book.prompt('page', { model: 'other', reasoningEffort: 'high' })
   book.selectChat('page', 'next')
   expect(modelSettings(options, book.get('page').drafts.prompt)).toEqual({
-    model: undefined,
-    reasoningEffort: 'low',
-  })
-  expect(modelSettings(options, { text: '', model: 'removed', reasoningEffort: 'obsolete' })).toEqual({
     model: 'other',
     reasoningEffort: 'high',
+  })
+  expect(modelSettings(options, { text: '', model: 'removed', reasoningEffort: 'low' })).toEqual({
+    model: undefined,
+    reasoningEffort: undefined,
+  })
+  expect(modelSettings(options, { text: '', model: 'fast', reasoningEffort: 'high' })).toEqual({
+    model: 'fast',
+    reasoningEffort: undefined,
   })
 })

@@ -1,6 +1,5 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useDropzone } from 'react-dropzone'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { ClipboardPaste, Copy, Paperclip, Search, TextSelect } from 'lucide-react'
 import { getCM, vim } from '@replit/codemirror-vim'
@@ -29,9 +28,10 @@ import {
 import { drawSelection, dropCursor, EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import { headings } from '../headings'
+import { fileDrop } from '../fileDrop'
 import type { EditorHandle, EditorProps, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
-import { formatSelection } from './format'
+import { formatKeys, formatSelection } from './format'
 import { clipboard } from './input'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { composing, preview, redraw } from './preview'
@@ -111,6 +111,7 @@ function mount(
           ]),
         ),
         extension,
+        formatKeys,
         preview(props),
         wikiPicker(props),
         markdownSupport,
@@ -191,17 +192,14 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   const [hasSelection, setHasSelection] = useState(false)
   const [image, setImage] = useState<HTMLElement | null>(null)
-  const { getRootProps, getInputProps, open, isDragActive } = useDropzone({
-    noClick: true,
-    noKeyboard: true,
-    noPaste: true,
-    onDropAccepted(files, event) {
-      const point =
-        event?.type === 'drop' && 'clientX' in event ? { x: event.clientX, y: event.clientY } : undefined
-      current.current.attach(files, point)
-    },
-    onError: (error) => latest.current.onError(error.message),
-  })
+  const picker = useRef<HTMLInputElement>(null)
+  const open = () => picker.current?.click()
+  useLayoutEffect(() => {
+    const root = host.current!.closest<HTMLElement>('.folio-editor')!
+    return fileDrop(root, (files, event) => {
+      current.current.attach(files, { x: event.clientX, y: event.clientY })
+    })
+  }, [])
   useLayoutEffect(() => {
     snapshots.current = new Snapshots()
     const editor = mount(host.current!, spacer.current!, () => latest.current, snapshots.current)
@@ -247,6 +245,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
     if (props.dark !== prev.dark) effects.push(theme.reconfigure(props.dark ? darkTheme : []))
     if (
       prev.source !== props.source ||
+      prev.revealMarkup !== props.revealMarkup ||
       prev.dark !== props.dark ||
       props.entries !== prev.entries ||
       prev.doc.path !== doc.path
@@ -379,11 +378,18 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
     }
   }
   return (
-    <div
-      {...getRootProps()}
-      className={`folio-editor ${props.source ? 'is-source' : 'is-live'}${isDragActive ? ' is-dropping' : ''}`}
-    >
-      <input {...getInputProps()} />
+    <div className={`folio-editor ${props.source ? 'is-source' : 'is-live'}`}>
+      <input
+        ref={picker}
+        type="file"
+        hidden
+        multiple
+        onChange={(event) => {
+          const { files } = event.target
+          if (files?.length) current.current.attach(Array.from(files))
+          event.target.value = ''
+        }}
+      />
       <ContextMenu.Root
         onOpenChange={(shown, { event }) => {
           if (!shown) return
@@ -436,15 +442,16 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
           </div>,
           scroller,
         )}
-      {image && createPortal(
-        <ImagePlaceholder
-          view={current.current.view}
-          model={props.imageModel}
-          attach={props.onFiles}
-          close={() => setImage(null)}
-        />,
-        image,
-      )}
+      {image &&
+        createPortal(
+          <ImagePlaceholder
+            view={current.current.view}
+            model={props.imageModel}
+            attach={props.onFiles}
+            close={() => setImage(null)}
+          />,
+          image,
+        )}
       <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
     </div>
   )

@@ -1,0 +1,39 @@
+.folio-editor .folio-number {
+  margin-right: 0.35em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.folio-editor .cm-editor .cm-tooltip.folio-link-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: calc(100vw - 20px);
+  padding: 5px;
+  color: var(--fg);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  font: 500 13px/1.4 system-ui, sans-serif;
+}
+.folio-link-tools button {
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+.folio-link-tools button:hover {
+  background: var(--hover);
+}
+.folio-link-tools .folio-link-save {
+  color: var(--accent);
+}
+.folio-editor .folio-link-tools input {
+  flex: 1;
+  min-width: min(200px, 55vw);
+  color: inherit;
+  font: inherit;
+  padding: 6px 9px;
+  background: transparent;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+}

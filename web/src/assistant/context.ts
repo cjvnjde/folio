@@ -1,3 +1,5 @@
+import type { Tree } from '@lezer/common'
+import { parser } from '@lezer/markdown'
 import { iconFolder } from '../pageIcons'
 import type { Entry } from '../types'
 
@@ -21,7 +23,10 @@ export function contextFiles(entries: Entry[], id: string): ContextFiles {
   let longest = 0
   for (const entry of entries) {
     if (entry.deleted || entry.id === id || entry.kind === 'folder') continue
-    if (entry.kind === 'asset' && (entry.path.startsWith(`${iconFolder}/`) || !attachable(entry.path, entry.size)))
+    if (
+      entry.kind === 'asset' &&
+      (entry.path.startsWith(`${iconFolder}/`) || !attachable(entry.path, entry.size))
+    )
       continue
     files.set(entry.path, entry)
     longest = Math.max(longest, entry.path.length)
@@ -29,18 +34,38 @@ export function contextFiles(entries: Entry[], id: string): ContextFiles {
   return { files, longest }
 }
 
+export function codeAt(tree: Tree, pos: number) {
+  for (let node = tree.resolve(pos, -1); ;) {
+    if (node.name === 'InlineCode') return pos < node.to ? 'inline' : null
+    if (node.name === 'FencedCode') {
+      const end = node.lastChild
+      return end?.name === 'CodeMark' && end.from > node.from && pos >= end.to ? null : 'fence'
+    }
+    if (!node.parent) return null
+    node = node.parent
+  }
+}
+
 export function mentions(text: string, { files, longest }: ContextFiles) {
-  const ranges: { from: number; to: number }[] = []
+  const ranges: { from: number; to: number; entry: Entry }[] = []
   const ids = new Set<string>()
+  // Examples in Markdown code are not requests to share matching vault files.
+  const tree = longest && text.includes('@') && /[`~]/.test(text) ? parser.parse(text) : null
   // Match the longest complete vault path, not just the first word or extension.
-  const start = /(?:^|[\s([{"'“])@/gu
+  const start = /(?:^|[\s([{"'“])(?:[*~]+|<u>)?@/gu
   while (start.exec(text)) {
     const from = start.lastIndex - 1
+    if (tree && codeAt(tree, from + 1)) continue
     const limit = Math.min(text.length, from + 1 + longest)
     let match: Entry | undefined
     for (let end = from + 2; end <= limit; end++) {
       const next = text[end]
-      if (next && !/[\s,;:!?)}\]"'”]/u.test(next) && !(next === '.' && !/\w/.test(text[end + 1] ?? '')))
+      if (
+        next &&
+        !/[\s,;:!?)}\]"'”*~]/u.test(next) &&
+        !(next === '.' && !/\w/.test(text[end + 1] ?? '')) &&
+        !text.startsWith('</u>', end)
+      )
         continue
       const file = files.get(text.slice(from + 1, end))
       if (file) match = file
@@ -48,7 +73,7 @@ export function mentions(text: string, { files, longest }: ContextFiles) {
     }
     if (match) {
       const to = from + 1 + match.path.length
-      ranges.push({ from, to })
+      ranges.push({ from, to, entry: match })
       ids.add(match.id)
       start.lastIndex = to
     }

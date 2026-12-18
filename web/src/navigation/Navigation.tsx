@@ -1,12 +1,4 @@
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { flushSync } from 'react-dom'
 import {
@@ -40,19 +32,7 @@ type Panel = OperationDialog | { type: 'search' | 'bin' }
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
 const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Navigation(
-  {
-    session,
-    vault,
-    active,
-    onOpen,
-    onCreated,
-    onDropNote,
-    onShowTree,
-    onSignOut,
-    onClose,
-    onError,
-    footer,
-  },
+  { session, vault, active, onOpen, onCreated, onDropNote, onShowTree, onSignOut, onClose, onError, footer },
   ref,
 ) {
   const tree = useMemo(() => organize(vault.entries, session.assets), [vault.entries, session.assets])
@@ -104,21 +84,20 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
     [tree, vault.create, onShowTree, onCreated, onError],
   )
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      search,
-      rename,
-      create,
-      reveal(path) {
-        treeRef.current?.reveal(path)
-      },
-      collapse() {
-        treeRef.current?.collapse()
-      },
-    }),
-    [search, rename, create],
-  )
+  useImperativeHandle(ref, () => ({
+    search,
+    rename,
+    create,
+    copy,
+    copyLink,
+    trash,
+    reveal(path) {
+      treeRef.current?.reveal(path)
+    },
+    collapse() {
+      treeRef.current?.collapse()
+    },
+  }))
 
   useEffect(() => {
     if (!notice) return
@@ -128,9 +107,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
 
   async function copyLink(entry: Entry) {
     try {
-      await navigator.clipboard.writeText(
-        new URL(`/n/${encodeURIComponent(entry.id)}`, location.origin).href,
-      )
+      await navigator.clipboard.writeText(new URL(`/n/${encodeURIComponent(entry.id)}`, location.origin).href)
       setNotice('Link copied')
     } catch {
       onError('Could not copy the link. Allow clipboard access and try again.')
@@ -233,12 +210,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       </div>
       <div className="fn-tools" role="group" aria-label="File tools">
         <h2>Files</h2>
-        <button
-          className="icon"
-          title="New folder"
-          aria-label="New folder"
-          onClick={() => create('folder')}
-        >
+        <button className="icon" title="New folder" aria-label="New folder" onClick={() => create('folder')}>
           <FolderPlus size={16} />
         </button>
         {activeEntry && (
@@ -279,7 +251,11 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
           <Trash2 size={16} />
           Trash{tree.trash.length > 0 && <small>{tree.trash.length}</small>}
         </button>
-        {(!quiet || notice) && <div className="fn-status" role="status">{notice || vault.status}</div>}
+        {(!quiet || notice) && (
+          <div className="fn-status" role="status">
+            {notice || vault.status}
+          </div>
+        )}
         <div className="fn-bottom">
           {footer}
           <button

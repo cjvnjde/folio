@@ -257,7 +257,7 @@ function zoom(image: HTMLImageElement) {
 export function picture(host: HTMLElement, url: string, options: ImageOptions, signal: AbortSignal) {
   const image = new Image()
   image.alt = options.alt
-  image.decoding = 'async'
+  image.draggable = false
   image.referrerPolicy = 'no-referrer'
   if (options.width) image.width = options.width
   image.onerror = () => errorMessage(host, `Image unavailable: ${options.alt}`)

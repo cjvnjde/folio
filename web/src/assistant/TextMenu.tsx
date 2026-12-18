@@ -11,7 +11,7 @@ import {
   Type,
   type LucideIcon,
 } from 'lucide-react'
-import type { AssistantProps, Format } from '../types'
+import type { EditorHandle, Format } from '../types'
 import { Popup } from './feedback'
 
 const blocks: [Format, string, LucideIcon][] = [
@@ -25,11 +25,28 @@ const blocks: [Format, string, LucideIcon][] = [
   ['quote', 'Quote', Quote],
 ]
 
-export function TextMenu({ editor, compact }: { editor: AssistantProps['editor']; compact?: boolean }) {
+export function TextMenu({
+  editor,
+  compact,
+  onOpenChange,
+}: {
+  editor: { current: Pick<EditorHandle, 'format'> | null }
+  compact?: boolean
+  onOpenChange?: (open: boolean) => void
+}) {
   return (
     <Popup
       label="Text type"
-      trigger={compact ? <Type size={17} /> : <>Text <ChevronDown size={13} /></>}
+      onOpenChange={onOpenChange}
+      trigger={
+        compact ? (
+          <Type size={17} />
+        ) : (
+          <>
+            Text <ChevronDown size={13} />
+          </>
+        )
+      }
       finalFocus={false}
     >
       {blocks.map(([kind, label, Icon]) => (

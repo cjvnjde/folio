@@ -12,8 +12,59 @@ function wrapper(raw: string) {
   if (frame instanceof HTMLIFrameElement && !frame.nextSibling && frame.hasAttribute('srcdoc')) return frame
 }
 
-export function iframeSource(raw: string) {
-  return wrapper(raw)?.getAttribute('srcdoc') ?? undefined
+function theme() {
+  const style = getComputedStyle(document.documentElement)
+  return {
+    'color-scheme': style.colorScheme,
+    'font-family': style.fontFamily,
+    'font-size': style.fontSize,
+    '--folio-bg': style.getPropertyValue('--bg'),
+    '--folio-fg': style.getPropertyValue('--fg'),
+    '--folio-accent': style.getPropertyValue('--accent'),
+    '--folio-line': style.getPropertyValue('--line'),
+    '--folio-raised': style.getPropertyValue('--raised'),
+    '--folio-hover': style.getPropertyValue('--hover'),
+    '--folio-tint': style.getPropertyValue('--tint'),
+  }
+}
+
+// One root observer, no list retaining disconnected editor or chat previews.
+const channels = new WeakMap<HTMLIFrameElement, MessagePort>()
+let watchingTheme = false
+
+function syncTheme() {
+  const palette = theme()
+  for (const preview of document.querySelectorAll<HTMLIFrameElement>('iframe.fr-html-preview'))
+    channels.get(preview)?.postMessage(palette)
+}
+
+function connect(frame: HTMLIFrameElement, folioHTML: string) {
+  const target = frame.contentWindow
+  if (!target) return
+  if (!watchingTheme) {
+    new MutationObserver(syncTheme).observe(document.documentElement, { attributeFilter: ['data-theme'] })
+    watchingTheme = true
+  }
+
+  // Never accept window messages from opaque origins. A private port can
+  // only suggest a bounded CSS height for the frame it was given to.
+  const { port1, port2 } = new MessageChannel()
+  channels.set(frame, port1)
+  const auto = !frame.style.height
+  if (auto) {
+    port1.onmessage = ({ data }) => {
+      if (Number.isSafeInteger(data) && data >= 0)
+        frame.style.setProperty('--fr-content-height', `${Math.min(data, 16384)}px`)
+    }
+  }
+  // Editing has its own send-only capability in the bootstrap, never shared
+  // with the measurement or theme callbacks in the untrusted document.
+  const gesture = new MessageChannel()
+  gesture.port1.onmessage = () => {
+    if (document.activeElement === frame && navigator.userActivation.isActive)
+      frame.dispatchEvent(new Event('folio-edit-source'))
+  }
+  target.postMessage({ folioHTML, theme: theme(), auto }, '*', [port2, gesture.port2])
 }
 
 // /embed.html has its own restrictive CSP. A srcdoc/blob frame would instead
@@ -27,7 +78,7 @@ export function htmlPreview(source: string) {
   frame.referrerPolicy = 'no-referrer'
   frame.src = '/embed.html'
   const folioHTML = source.length > htmlLimit ? 'HTML is too large to preview' : source
-  frame.addEventListener('load', () => frame.contentWindow?.postMessage({ folioHTML }, '*'), { once: true })
+  frame.addEventListener('load', () => connect(frame, folioHTML), { once: true })
   return frame
 }
 

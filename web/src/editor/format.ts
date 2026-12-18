@@ -1,10 +1,51 @@
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
-import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
-import type { Format } from '../types'
+import {
+  EditorSelection,
+  EditorState,
+  Facet,
+  findClusterBreak,
+  StateEffect,
+  StateField,
+  Transaction,
+  type TransactionSpec,
+} from '@codemirror/state'
+import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
+import type { EditorProps, Format } from '../types'
+import { editLink, linkEditor, linkTools } from './linkEditor'
+import './formatting.css'
+
+export interface InlineSpan {
+  from: number
+  start: number
+  end: number
+  to: number
+}
+export interface Link extends InlineSpan {
+  target: string
+  wiki: boolean
+}
+interface Presentation {
+  hidden: DecorationSet
+  links: Link[]
+  focused: boolean
+  open: EditorProps['onLink']
+}
+// Only Live Preview with concealed markup contributes this facet. Input
+// handling uses the same delimiters that the user actually sees collapsed.
+export const formatting = Facet.define<Presentation | null, Presentation | null>({
+  combine: (values) => values[0] ?? null,
+})
 
 const blocks = {
-  text: '', h1: '# ', h2: '## ', h3: '### ', bullet: '- ', number: '1. ', task: '- [ ] ', quote: '> ',
+  text: '',
+  h1: '# ',
+  h2: '## ',
+  h3: '### ',
+  bullet: '- ',
+  number: '1. ',
+  task: '- [ ] ',
+  quote: '> ',
 }
 const spans = {
   bold: ['StrongEmphasis', '**'],
@@ -14,46 +55,152 @@ const spans = {
   code: ['InlineCode', '`'],
   link: ['Link', '[', '](https://)'],
 }
+type Style = Exclude<keyof typeof spans, 'link'>
+interface Pending {
+  styles: Style[]
+  // Markdown can't end an emphasis span in whitespace. Keep the gap outside
+  // until the next word, then move the closing delimiter past that word.
+  resume?: { from: number; to: number }
+}
+const prepare = StateEffect.define<Pending>()
+const pending = StateField.define<Pending | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(prepare)) return effect.value
+    return tr.docChanged || tr.selection ? null : value
+  },
+})
 
 function blockFormat(state: EditorState, kind: keyof typeof blocks): TransactionSpec {
-  const { doc } = state, { from, to } = state.selection.main
-  const first = doc.lineAt(from).number, last = doc.lineAt(Math.max(from, to - 1)).number
+  const { doc } = state,
+    { from, to } = state.selection.main
+  const first = doc.lineAt(from).number,
+    last = doc.lineAt(Math.max(from, to - 1)).number
   const edits = []
+  let toggle = kind !== 'text'
   for (let n = first; n <= last; ++n) {
     const line = doc.line(n)
-    const prefix = /^([ \t]*)(?:(?:#{1,6}|>)[ \t]+|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(line.text)!
+    const prefix =
+      /^([ \t]*)(?:(?:#{1,6}|>)[ \t]+|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
+        line.text,
+      )!
+    const current = prefix[0].slice(prefix[1].length).trimEnd()
+    const existing = /\[[ xX]?\]$/.test(current)
+      ? 'task'
+      : /^\d+[.)]$/.test(current)
+        ? 'number'
+        : /^[-+*]$/.test(current)
+          ? 'bullet'
+          : current
+    if (existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
     const insert = kind === 'number' ? `${n - first + 1}. ` : blocks[kind]
     edits.push({ from: line.from + prefix[1].length, to: line.from + prefix[0].length, insert })
   }
+  if (toggle) for (const edit of edits) edit.insert = ''
   const changes = state.changes(edits)
   return { changes, selection: state.selection.map(changes, 1) }
 }
 
 function inlineFormat(state: EditorState, kind: keyof typeof spans): TransactionSpec {
-  const { doc } = state
+  const { doc } = state,
+    live = state.facet(formatting)
   let { from, to } = state.selection.main
   let [name, left, right = left] = spans[kind]
+  if (live && from !== to) {
+    // A selection dragged from the left edge of a heading or task can
+    // include the concealed prefix. Apply the style to its content only.
+    for (
+      let next = edge(live.hidden, from, true);
+      next?.guard === 'prefix' && next.to <= to;
+      next = edge(live.hidden, from, true)
+    )
+      from = next.to
+    // If the browser included just one invisible delimiter, keep it with
+    // its partner outside the selection rather than creating crossed spans.
+    for (
+      let next = edge(live.hidden, from, true);
+      next && next.guard !== 'prefix' && next.guard.from === from && to <= next.guard.end;
+      next = edge(live.hidden, from, true)
+    )
+      from = next.to
+    for (
+      let prev = edge(live.hidden, to, false);
+      prev && prev.guard !== 'prefix' && prev.guard.to === to && from >= prev.guard.start;
+      prev = edge(live.hidden, to, false)
+    )
+      to = prev.from
+  }
+  if (kind === 'link' && live) {
+    const link = live.links.find((l) => l.from <= from && to <= l.to)
+    return { effects: editLink.of(linkTools(state, link, true, live.open, { from, to })) }
+  }
   const text = doc.sliceString(from, to)
+  if (live && text && !text.trim()) return {}
   if (text.trim()) {
     from += text.length - text.trimStart().length
     to -= text.length - text.trimEnd().length
   }
   // Look at syntax, not adjacent asterisks: italic inside bold is not already italic.
-  for (let node = syntaxTree(state).resolve(from, 1); ; ) {
+  for (let node = syntaxTree(state).resolve(from, 1); ;) {
     if (node.name === name && node.firstChild && node.lastChild) {
-      const a = node.firstChild.to, b = node.lastChild.from
+      const a = node.firstChild.to,
+        b = node.lastChild.from
+      if (live && from < to) {
+        // Nested markup at either edge belongs to the selection when all
+        // of its visible text was selected.
+        while (from > a && to < b) {
+          const opening = edge(live.hidden, from, false)?.guard
+          if (!opening || opening === 'prefix' || opening.start !== from || opening.end !== to) break
+          from = opening.from
+          to = opening.to
+        }
+      }
       if (kind === 'link' && to <= node.to) {
         const url = node.getChild('URL')
         if (url) return { selection: EditorSelection.single(url.from, url.to) }
-      } else if ((a === from && b === to) || (node.from === from && node.to === to)) {
+      } else if (from === to && live && a <= from && from <= b) {
+        if (from === b) return { selection: { anchor: node.to } }
         return {
-          changes: [{ from: node.from, to: a }, { from: b, to: node.to }],
+          changes: [
+            { from: node.from, to: a },
+            { from: b, to: node.to },
+          ],
+          selection: { anchor: from - (a - node.from) },
+        }
+      } else if (node.from <= from && from <= a && b <= to && to <= node.to) {
+        return {
+          changes: [
+            { from: node.from, to: a },
+            { from: b, to: node.to },
+          ],
           selection: EditorSelection.single(node.from, node.from + b - a),
         }
+      } else if (live && a <= from && to <= b) {
+        // Split a run around the selected words, keeping separating spaces
+        // outside the delimiters so the remaining spans still parse.
+        const before = doc.sliceString(a, from),
+          after = doc.sliceString(to, b)
+        const open = doc.sliceString(node.from, a),
+          close = doc.sliceString(b, node.to)
+        const start = before.trimEnd().length,
+          end = after.trimStart().length
+        const changes = state.changes([
+          start ? { from: a + start, insert: close } : { from: node.from, to: a },
+          end ? { from: b - end, insert: open } : { from: b, to: node.to },
+        ])
+        return { changes, selection: EditorSelection.single(changes.mapPos(from, 1), changes.mapPos(to, -1)) }
       }
     }
     if (!node.parent) break
     node = node.parent
+  }
+  if (live && from === to && kind !== 'link') {
+    const styles = state.field(pending)?.styles ?? []
+    return {
+      effects: prepare.of({
+        styles: styles.includes(kind) ? styles.filter((s) => s !== kind) : [...styles, kind],
+      }),
+    }
   }
   if (kind === 'code' && text.includes('`')) {
     let width = 1
@@ -62,12 +209,17 @@ function inlineFormat(state: EditorState, kind: keyof typeof spans): Transaction
     left = delimiter + ' '
     right = ' ' + delimiter
   }
-  const start = from + left.length, end = to + left.length
+  const start = from + left.length,
+    end = to + left.length
   return {
-    changes: [{ from, insert: left }, { from: to, insert: right }],
-    selection: kind === 'link' && from !== to
-      ? EditorSelection.single(end + 2, end + right.length - 1)
-      : EditorSelection.single(start, end),
+    changes: [
+      { from, insert: left },
+      { from: to, insert: right },
+    ],
+    selection:
+      kind === 'link' && from !== to
+        ? EditorSelection.single(end + 2, end + right.length - 1)
+        : EditorSelection.single(start, end),
   }
 }
 
@@ -81,3 +233,276 @@ export function formatSelection(state: EditorState, kind: Format): TransactionSp
     scrollIntoView: true,
   }
 }
+
+interface Edge {
+  from: number
+  to: number
+  guard: InlineSpan | 'prefix'
+}
+
+function edge(hidden: DecorationSet, pos: number, forward: boolean) {
+  let result: Edge | undefined
+  hidden.between(pos, pos, (from, to, value) => {
+    if (value.spec.guard && (forward ? from : to) === pos) result = { from, to, guard: value.spec.guard }
+  })
+  return result
+}
+
+// Skip invisible boundaries and one visible grapheme on a single keypress.
+// Keep the outside stop at a line edge, so typing can leave a styled run.
+function move(view: EditorView, right: boolean, extend: boolean) {
+  const { state } = view,
+    live = state.facet(formatting),
+    { main } = state.selection
+  if (!live || state.selection.ranges.length !== 1 || (!extend && !main.empty)) return false
+  const forward = (view.textDirectionAt(main.head) === Direction.LTR) === right
+  let pos = main.head
+  let prefix = false
+  for (let next = edge(live.hidden, pos, forward); next; next = edge(live.hidden, pos, forward)) {
+    prefix ||= next.guard === 'prefix'
+    pos = forward ? next.to : next.from
+  }
+  if (pos === main.head) return false
+  const line = state.doc.lineAt(pos)
+  const boundary = forward ? line.to : line.from
+  if (pos !== boundary || prefix) pos = view.moveByChar(EditorSelection.cursor(pos), forward).head
+  view.dispatch({
+    selection: { anchor: extend ? main.anchor : pos, head: pos },
+    userEvent: 'select',
+    scrollIntoView: true,
+  })
+  return true
+}
+
+// A collapsed delimiter is not a character. Backspace after a link should
+// erase the last letter of its label, not its entire destination.
+function deletion(state: EditorState, hidden: DecorationSet, forward: boolean) {
+  const { doc } = state
+  let pos = state.selection.main.head
+  const first = edge(hidden, pos, forward)
+  if (!first) return
+  let next: Edge | undefined = first
+  while (next && next.guard !== 'prefix') {
+    pos = forward ? next.to : next.from
+    next = edge(hidden, pos, forward)
+  }
+  if (next) {
+    const start = pos
+    while (next?.guard === 'prefix') {
+      pos = forward ? next.to : next.from
+      next = edge(hidden, pos, forward)
+    }
+    return { from: Math.min(start, pos), to: Math.max(start, pos) }
+  }
+  const line = doc.lineAt(pos)
+  const other = line.from + findClusterBreak(line.text, pos - line.from, forward, true)
+  if (other !== pos) return { from: Math.min(pos, other), to: Math.max(pos, other) }
+  if (first.guard !== 'prefix') return { unwrap: first.guard }
+}
+
+function input(tr: Transaction): TransactionSpec {
+  const state = tr.startState,
+    live = state.facet(formatting)
+  if (!live || state.selection.ranges.length !== 1 || tr.annotation(Transaction.remote)) return tr
+  if (!live.hidden.size && !state.field(pending)?.styles.length) return tr
+  const { hidden } = live,
+    sel = state.selection.main
+  if (!tr.docChanged) {
+    // A click or Home can land on the invisible side of a leading marker.
+    if (!tr.selection?.main.empty || !tr.isUserEvent('select')) return tr
+    let pos = tr.selection.main.head
+    for (let next = edge(hidden, pos, true); next?.guard === 'prefix'; next = edge(hidden, pos, true))
+      pos = next.to
+    if (pos === tr.selection.main.head) return tr
+    return {
+      selection: { anchor: pos },
+      userEvent: tr.annotation(Transaction.userEvent),
+      scrollIntoView: tr.scrollIntoView,
+    }
+  }
+  const event = tr.annotation(Transaction.userEvent)
+  if (!tr.isUserEvent('delete') && event !== 'input.type' && event !== 'input.paste' && event !== 'input')
+    return tr
+  let from = -1,
+    to = -1,
+    insert = '',
+    count = 0
+  tr.changes.iterChanges((a, b, _c, _d, text) => {
+    ++count
+    from = a
+    to = b
+    insert = text.toString()
+  })
+  if (count !== 1) return tr
+  const originalFrom = from,
+    originalTo = to
+  const spec = { userEvent: event, scrollIntoView: tr.scrollIntoView, effects: tr.effects }
+  if (from === to && sel.empty) {
+    for (let next = edge(hidden, from, true); next?.guard === 'prefix'; next = edge(hidden, from, true))
+      from = to = next.to
+    const waiting = state.field(pending)
+    if (waiting?.styles.length && !insert.includes('\n')) {
+      if (!insert.trim())
+        return { ...spec, changes: tr.changes, selection: tr.selection, effects: prepare.of(waiting) }
+      let left = '',
+        right = ''
+      if (waiting.resume) {
+        from = waiting.resume.from
+        left = state.sliceDoc(waiting.resume.to, to)
+        right = state.sliceDoc(from, waiting.resume.to)
+      } else {
+        for (const kind of waiting.styles) {
+          const [, open, close = open] = spans[kind]
+          left += open
+          right = close + right
+        }
+      }
+      const body = insert.trimEnd(),
+        end = from + left.length + body.length
+      return {
+        ...spec,
+        changes: { from, to, insert: left + body + right + insert.slice(body.length) },
+        selection: { anchor: insert === body ? end : from + left.length + insert.length + right.length },
+      }
+    }
+    if (!insert.trim()) {
+      let pos = from
+      const styles: Style[] = []
+      for (
+        let next = edge(hidden, pos, true);
+        next && next.guard !== 'prefix' && next.guard.end === pos;
+        next = edge(hidden, pos, true)
+      ) {
+        const delimiter = state.sliceDoc(next.guard.from, next.guard.start)
+        const kind = (Object.keys(spans) as (keyof typeof spans)[]).find((k) => spans[k][1] === delimiter)
+        if (kind && kind !== 'link') styles.unshift(kind)
+        pos = next.to
+      }
+      if (pos !== from)
+        return {
+          ...spec,
+          changes: { from: pos, insert },
+          selection: { anchor: pos + insert.length },
+          effects:
+            styles.length && !insert.includes('\n')
+              ? prepare.of({ styles, resume: { from, to: pos } })
+              : tr.effects,
+        }
+    }
+    if (from !== originalFrom)
+      return { ...spec, changes: { from, insert }, selection: { anchor: from + insert.length } }
+    return tr
+  }
+  if (!insert && sel.empty && (event === 'delete.backward' || event === 'delete.forward')) {
+    const range = deletion(state, hidden, event === 'delete.forward')
+    if (range?.unwrap) {
+      const { from, start, end, to } = range.unwrap
+      return {
+        ...spec,
+        changes: [
+          { from, to: start },
+          { from: end, to },
+        ],
+        selection: { anchor: from },
+      }
+    }
+    if (range) ({ from, to } = range)
+  }
+  // Preserve both halves of spans partially crossed by a selection, and
+  // remove both halves when deleting their final visible character.
+  let before = '',
+    after = ''
+  hidden.between(from, to, (a, b, value) => {
+    const span: Edge['guard'] | undefined = value.spec.guard
+    if (!span || span === 'prefix' || from >= span.to || to <= span.from) return
+    if (from <= span.start && to >= span.end) {
+      if (insert && from >= span.from && to <= span.to) {
+        from = span.start
+        to = span.end
+      } else {
+        from = Math.min(from, span.from)
+        to = Math.max(to, span.to)
+      }
+    } else if (a === span.from && from < b && to >= b) {
+      from = Math.min(from, a)
+      after += state.sliceDoc(a, b)
+    } else if (b === span.to && to > a && from <= a) {
+      to = Math.max(to, b)
+      before += state.sliceDoc(a, b)
+    } else if (!insert && to === span.end && /[ \t]/.test(state.sliceDoc(from - 1, from))) {
+      // Deleting the final word must not leave invalid `**one **` markup.
+      const body = state.sliceDoc(span.start, from)
+      const space = body.slice(body.trimEnd().length)
+      from -= space.length
+      to = span.to
+      before += state.sliceDoc(span.end, to) + space
+    } else if (!insert && from === span.start && /[ \t]/.test(state.sliceDoc(to, to + 1))) {
+      const body = state.sliceDoc(to, span.end)
+      const space = body.slice(0, body.length - body.trimStart().length)
+      from = span.from
+      to += space.length
+      after += space + state.sliceDoc(from, span.start)
+    }
+  })
+  if (!insert && !before && !after) {
+    for (;;) {
+      const outer = edge(hidden, from, false)?.guard
+      if (!outer || outer === 'prefix' || outer.start !== from || outer.end !== to) break
+      from = outer.from
+      to = outer.to
+    }
+  }
+  if (from === originalFrom && to === originalTo && !before && !after) return tr
+  return {
+    ...spec,
+    changes: { from, to, insert: before + insert + after },
+    selection: { anchor: from + before.length + insert.length },
+  }
+}
+
+const shortcuts: Record<string, Format> = {
+  'Mod-b': 'bold',
+  'Mod-i': 'italic',
+  'Mod-u': 'underline',
+  'Mod-Shift-x': 'strike',
+  'Mod-`': 'code',
+  'Mod-k': 'link',
+  'Mod-Alt-0': 'text',
+  'Mod-Alt-1': 'h1',
+  'Mod-Alt-2': 'h2',
+  'Mod-Alt-3': 'h3',
+  'Mod-Shift-7': 'number',
+  'Mod-Shift-8': 'bullet',
+  'Mod-Shift-9': 'task',
+  'Mod-Shift-.': 'quote',
+}
+
+export const formatKeys = [
+  pending,
+  linkEditor,
+  showTooltip.compute([formatting, linkEditor, 'selection'], (state) => {
+    const live = state.facet(formatting)
+    if (!live) return null
+    const editing = state.field(linkEditor)
+    if (editing) return editing
+    const { head, empty } = state.selection.main
+    if (!empty || !live.focused) return null
+    const link = live.links.find((l) => l.from <= head && head <= l.to)
+    return link ? linkTools(state, link, false, live.open) : null
+  }),
+  EditorState.transactionFilter.of(input),
+  keymap.of([
+    { key: 'ArrowLeft', run: (v) => move(v, false, false), shift: (v) => move(v, false, true) },
+    { key: 'ArrowRight', run: (v) => move(v, true, false), shift: (v) => move(v, true, true) },
+  ]),
+  keymap.of(
+    Object.entries(shortcuts).map(([key, kind]) => ({
+      key,
+      run(view) {
+        if (view.state.readOnly || (kind === 'link' && view.state.selection.main.empty)) return false
+        view.dispatch(formatSelection(view.state, kind))
+        return true
+      },
+    })),
+  ),
+]

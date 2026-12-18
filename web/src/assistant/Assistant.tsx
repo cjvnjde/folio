@@ -1,30 +1,30 @@
 import {
-    forwardRef,
-    useEffect,
-    useImperativeHandle,
-    useLayoutEffect,
-    useRef,
-    useState,
-    useSyncExternalStore,
-} from 'react';
-import { createPortal } from 'react-dom';
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import { createPortal } from 'react-dom'
 import {
-    Bold,
-    Code,
-    Italic,
-    Link,
-    MessageSquarePlus,
-    Strikethrough,
-    Underline,
-    type LucideIcon
-} from 'lucide-react';
-import type { AssistantHandle, AssistantProps, Format, Range, Thread } from '../types';
-import { Book, errorMessage } from './book';
-import { anchor, matches } from './changes';
-import { Composer } from './Composer';
-import { TextMenu } from './TextMenu';
-import { Threads } from './Threads';
-import './assistant.css';
+  Bold,
+  Code,
+  Italic,
+  Link,
+  MessageSquarePlus,
+  Strikethrough,
+  Underline,
+  type LucideIcon,
+} from 'lucide-react'
+import type { AssistantHandle, AssistantProps, Format, Range, Thread } from '../types'
+import { Book, errorMessage } from './book'
+import { anchor, matches } from './changes'
+import { Composer } from './Composer'
+import { TextMenu } from './TextMenu'
+import { Threads } from './Threads'
+import './assistant.css'
 
 const inline: [Format, string, LucideIcon][] = [
   ['bold', 'Bold', Bold],
@@ -41,7 +41,11 @@ function useSettledSelection(id: string, selection: Range | null) {
   const [dismissed, dismiss] = useState<Range | null>(null)
   useEffect(() => {
     const start = (event: PointerEvent) => {
-      if (event.isPrimary && event.target instanceof Element && event.target.closest('.cm-content')) {
+      if (
+        event.isPrimary &&
+        event.target instanceof Element &&
+        event.target.closest('.folio-editor .cm-content')
+      ) {
         dismiss(null)
         drag(true)
       }
@@ -78,7 +82,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const [book] = useState(() => new Book(options))
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))
   const root = useRef<HTMLDivElement>(null)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const input = useRef<HTMLElement>(null)
   const [expanded, expand] = useState(false)
   const [active, activate] = useState<string | null>(null)
   const [moving, reattach] = useState<Thread | null>(null)
@@ -137,9 +141,12 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   function deactivate() {
     const { drafts, pending } = book.get(id)
     if (
-      active && pending?.threadId !== active && !drafts.inputs[active]?.text.trim() &&
+      active &&
+      pending?.threadId !== active &&
+      !drafts.inputs[active]?.text.trim() &&
       drafts.comments.some((t) => t.id === active)
-    ) book.discard(id, active)
+    )
+      book.discard(id, active)
     activate(null)
   }
   function collapse() {
@@ -196,8 +203,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
           updatedAt: new Date().toISOString(),
           status: 'open',
         })
-      else if (page.drafts.comments.some((t) => t.id === moving.id))
-        book.newThread(doc, range, moving.id)
+      else if (page.drafts.comments.some((t) => t.id === moving.id)) book.newThread(doc, range, moving.id)
       if (book.props.vault.doc?.id === id) {
         dismiss(range)
         reveal(moving.id)
@@ -241,8 +247,13 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     />
   )
   const show =
-    settled && selection && rect && bounds &&
-    (dismissed?.from !== selection.from || dismissed.to !== selection.to || dismissed.quote !== selection.quote)
+    settled &&
+    selection &&
+    rect &&
+    bounds &&
+    (dismissed?.from !== selection.from ||
+      dismissed.to !== selection.to ||
+      dismissed.quote !== selection.quote)
   const passageY = rect && bounds ? rect.top - bounds.top : 18
   return (
     <div
@@ -278,7 +289,12 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
           ) : (
             <>
               {inline.map(([kind, label, Icon]) => (
-                <button key={kind} title={label} aria-label={label} onClick={() => editor.current?.format(kind)}>
+                <button
+                  key={kind}
+                  title={label}
+                  aria-label={label}
+                  onClick={() => editor.current?.format(kind)}
+                >
                   <Icon size={16} />
                 </button>
               ))}

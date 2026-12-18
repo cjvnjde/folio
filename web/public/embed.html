@@ -1,15 +1,102 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">
+<style>
+  /* Only the first rule receives theme values. Keep defaults below author CSS. */
+  :where(html) {
+    background: var(--folio-bg);
+    color: var(--folio-fg);
+    accent-color: var(--folio-accent);
+    line-height: 1.5;
+  }
+  @layer folio {
+    body { margin: 0; }
+    a { color: var(--folio-accent); }
+    button, input, select, textarea {
+      box-sizing: border-box;
+      color: inherit;
+      font: inherit;
+    }
+    button, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea {
+      background: var(--folio-bg);
+      border: 1px solid var(--folio-line);
+      border-radius: 6px;
+      padding: 6px 9px;
+    }
+    button { background: var(--folio-raised); cursor: pointer; }
+    button:enabled:hover { background: var(--folio-hover); }
+    button[aria-pressed="true"] { color: var(--folio-accent); background: var(--folio-tint); }
+    button:disabled { opacity: .5; cursor: default; }
+    :focus-visible { outline: 2px solid var(--folio-accent); outline-offset: -1px; }
+  }
+</style>
 <script>
+  'use strict'
   // The frame has an opaque origin. Only its Folio parent can supply a document.
   window.addEventListener('message', (event) => {
     if (parent === window || event.source !== parent || event.origin !== location.origin) return
     const html = event.data?.folioHTML
-    if (typeof html !== 'string' || html.length > 2 * 1024 * 1024) return
-    const policy = document.querySelector('meta[http-equiv]').outerHTML
-    document.open()
-    document.write('<!doctype html>' + policy + html)
-    document.close()
+    const [port, gesture] = event.ports
+    if (!port || !gesture || typeof html !== 'string' || html.length > 2 * 1024 * 1024) return
+
+    // Leave the bootstrap message dispatch first: inline scripts must never
+    // see its transferred ports through window.event.
+    const { theme, auto } = event.data
+    setTimeout(() => {
+      const policy = document.querySelector('meta[http-equiv]').outerHTML
+      const defaults = document.querySelector('style').outerHTML
+      document.open()
+      document.write('<!doctype html>' + policy + defaults)
+
+      const style = document.styleSheets[0].cssRules[0].style
+      function apply(values) {
+        for (const [name, value] of Object.entries(values)) style.setProperty(name, value)
+      }
+      apply(theme)
+      port.onmessage = ({ data }) => apply(data)
+
+      // Bind the private send-only port before any embedded script can change
+      // prototypes. Script-dispatched events cannot set the native isTrusted.
+      const edit = gesture.postMessage.bind(gesture, null)
+      const release = gesture.close.bind(gesture)
+      const controls = 'a,button,input,textarea,select,label,summary,audio,video,canvas,' +
+        '[contenteditable],[tabindex],[onclick],[ondblclick],[draggable="true"],[role="button"],[role="link"]'
+      window.addEventListener('dblclick', (event) => {
+        if (!event.isTrusted || !(event.target instanceof Element) || event.target.closest(controls)) return
+        edit()
+      }, true)
+      window.addEventListener('pagehide', (event) => {
+        if (event.isTrusted && !event.persisted) {
+          release()
+          port.close()
+        }
+      })
+
+      if (auto) {
+        const root = document.documentElement
+        const report = port.postMessage.bind(port)
+        let width, viewport, content
+        function measure() {
+          // Root scrollHeight is at least the viewport height, even after
+          // content shrinks. Use the natural box unless something overflows.
+          const next = root.scrollHeight > root.clientHeight
+            ? root.scrollHeight
+            : Math.ceil(root.getBoundingClientRect().height)
+          const feedback = width === root.clientWidth && viewport !== innerHeight
+          width = root.clientWidth
+          viewport = innerHeight
+          if (next === content) return
+          content = next
+          // Don't chase vh-based layouts when the parent applies our height.
+          if (!feedback) report(next)
+        }
+        new ResizeObserver(measure).observe(root)
+        window.addEventListener('resize', measure)
+        window.addEventListener('load', measure, { once: true })
+      }
+
+      document.write(html)
+      document.close()
+    }, 0)
   }, { once: true })
 </script>

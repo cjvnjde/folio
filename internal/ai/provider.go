@@ -21,6 +21,7 @@ import (
 
 // A provider accepts data, never executable tools or callbacks into the vault.
 type provider interface {
+	listModels(context.Context) ([]availableModel, error)
 	complete(context.Context, completionRequest, func(string)) (completion, error)
 	generateImage(context.Context, imageRequest) ([]byte, string, error)
 }

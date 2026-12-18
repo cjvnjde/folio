@@ -9,6 +9,7 @@ interface Request {
   model?: string
   reasoningEffort?: string
   prompt: string
+  theme: 'light' | 'dark'
   selection?: Range
   contextIds?: string[]
   threadId?: string

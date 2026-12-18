@@ -3,14 +3,13 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
-  height: min(24rem, 58dvh);
-  min-height: 4rem;
-  max-height: 85dvh;
+  /* Inline srcdoc sizes and native resize win over the measured default. */
+  height: clamp(1.5rem, calc(var(--fr-content-height, 2.5rem) + 2px), 85dvh);
   border: 1px solid var(--line);
   /* Rounded clipping breaks pointer hit testing in Chromium's isolated frames. */
   border-radius: 0;
-  background: white;
-  color-scheme: light;
+  background: var(--bg);
+  color-scheme: inherit;
   resize: vertical;
   overflow: auto;
 }

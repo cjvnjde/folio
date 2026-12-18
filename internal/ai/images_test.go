@@ -16,27 +16,6 @@ import (
 	"time"
 )
 
-func TestImageModels(t *testing.T) {
-	t.Setenv("AI_IMAGE_MODEL", "")
-	for _, raw := range []string{`null`, `{}`, `model`, `["one","one"]`, `[""]`, `[" space"]`, `[null]`} {
-		t.Setenv("AI_IMAGE_MODELS", raw)
-		var c config
-		if err := c.configureImages(); err == nil || !strings.Contains(err.Error(), "AI_IMAGE_MODELS") {
-			t.Errorf("accepted invalid AI_IMAGE_MODELS %s: %v", raw, err)
-		}
-	}
-	t.Setenv("AI_IMAGE_MODELS", `["fast","fine"]`)
-	c := config{Configured: true}
-	if err := c.configureImages(); err != nil || c.ImageModel != "fast" || strings.Join(c.ImageModels, ",") != "fast,fine" {
-		t.Fatalf("missing allowlist default: %+v %v", c, err)
-	}
-	t.Setenv("AI_IMAGE_MODELS", `[]`)
-	c = config{Configured: true}
-	if err := c.configureImages(); err != nil || c.ImageModel != "" || len(c.ImageModels) != 0 {
-		t.Fatalf("could not disable image generation: %+v %v", c, err)
-	}
-}
-
 func TestImageGeneration(t *testing.T) {
 	var artwork, photo bytes.Buffer
 	img := image.NewGray(image.Rect(0, 0, 8, 6))
@@ -46,9 +25,10 @@ func TestImageGeneration(t *testing.T) {
 	if err := jpeg.Encode(&photo, img, nil); err != nil {
 		t.Fatal(err)
 	}
-	_, store, _ := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+	longPrompt := strings.Repeat("é", 4097)
+	s, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		var q imageRequest
-		if r.Method != "POST" || r.URL.Path != "/v1/images/generations" || r.Header.Get("Authorization") != "Bearer synthetic" || r.Header.Get("Content-Type") != "application/json" || json.UnmarshalRead(r.Body, &q, json.RejectUnknownMembers(true)) != nil || q.Prompt != "A lighthouse" {
+		if r.Method != "POST" || r.URL.Path != "/v1/images/generations" || r.Header.Get("Authorization") != "Bearer synthetic" || r.Header.Get("Content-Type") != "application/json" || json.UnmarshalRead(r.Body, &q, json.RejectUnknownMembers(true)) != nil || q.Prompt != "A lighthouse" && q.Prompt != longPrompt {
 			t.Error("unexpected image provider request")
 			w.WriteHeader(400)
 			return
@@ -61,24 +41,16 @@ func TestImageGeneration(t *testing.T) {
 		}
 		fmt.Fprintf(w, `{"created":123,"data":[{"b64_json":%q,"revised_prompt":"private"}]}`, base64.StdEncoding.EncodeToString(data))
 	})
-	t.Setenv("AI_IMAGE_MODEL", "illustrator")
-	t.Setenv("AI_IMAGE_MODELS", `["camera"]`)
-	s, err := New("", store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
 	data, err := json.Marshal(s.Config())
 	if err != nil || !bytes.Contains(data, []byte(`"imageModel":"illustrator"`)) || !bytes.Contains(data, []byte(`"imageModels":["camera","illustrator"]`)) {
 		t.Fatalf("missing image model choices: %s %v", data, err)
 	}
-	mux := http.NewServeMux()
-	s.Register(mux)
 	for _, tc := range []struct {
 		body, mediaType string
 		want            []byte
 	}{
 		{`{"prompt":"A lighthouse"}`, "image/png", artwork.Bytes()},
+		{`{"prompt":"` + longPrompt + `"}`, "image/png", artwork.Bytes()},
 		{`{"model":"camera","prompt":"A lighthouse"}`, "image/jpeg", photo.Bytes()},
 	} {
 		w := httptest.NewRecorder()
@@ -94,12 +66,12 @@ func TestImageRequestRejected(t *testing.T) {
 		t.Error("invalid request reached provider")
 	})
 	for _, body := range []map[string]string{
-		{"prompt": " "}, {"prompt": "a\x00b"}, {"prompt": strings.Repeat("é", 4097)},
+		{"prompt": " "}, {"prompt": "a\x00b"},
 		{"prompt": "paint", "model": "synthetic-model"}, {"prompt": "paint", "url": "https://example.invalid"},
 	} {
 		call(t, mux, "POST", "/api/ai/images", body, 400)
 	}
-	call(t, mux, "POST", "/api/ai/images", imageRequest{Prompt: strings.Repeat("a", 64<<10)}, 413)
+	call(t, mux, "POST", "/api/ai/images", imageRequest{Prompt: strings.Repeat("a", maxRequestBytes)}, 413)
 	s.config.Configured = false
 	call(t, mux, "POST", "/api/ai/images", imageRequest{Prompt: "paint"}, 503)
 }

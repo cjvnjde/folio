@@ -10,10 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -39,13 +36,9 @@ type run struct {
 }
 
 type config struct {
-	Configured    bool                `json:"configured"`
-	Model         string              `json:"model"`
-	DefaultEffort string              `json:"defaultEffort,omitempty"`
-	Models        map[string][]string `json:"models"`
-	ImageModel    string              `json:"imageModel"`
-	ImageModels   []string            `json:"imageModels"`
-	Endpoint      string              `json:"endpoint"`
+	Configured bool   `json:"configured"`
+	Endpoint   string `json:"endpoint"`
+	modelSettings
 }
 
 type Service struct {
@@ -53,37 +46,14 @@ type Service struct {
 	db       *sql.DB
 	provider provider
 	maxCalls int
-	config   config
+	modelKey [32]byte
 
-	mu      sync.Mutex // guards run lifecycle and append-only frame lists
+	mu      sync.Mutex // guards config, run lifecycle and append-only frame lists
+	config  config
 	runs    map[string]*run
-	active  map[*run]struct{} // includes synchronous images, which have no cached frames
+	active  map[*run]struct{} // includes synchronous provider requests
 	closed  bool
 	workers sync.WaitGroup
-}
-
-func configuredModels(defaultModel string) (map[string][]string, error) {
-	models := make(map[string][]string)
-	invalid := errors.New(`AI_MODELS must be a JSON object mapping model names to arrays of distinct nonempty thinking levels, e.g. {"gpt-5":["low","high"],"fast":[]}`)
-	if raw := os.Getenv("AI_MODELS"); raw != "" {
-		if json.Unmarshal([]byte(raw), &models) != nil || models == nil {
-			return nil, invalid
-		}
-		for model, levels := range models {
-			if strings.TrimSpace(model) != model || model == "" || levels == nil {
-				return nil, invalid
-			}
-			for i, level := range levels {
-				if strings.TrimSpace(level) != level || level == "" || slices.Contains(levels[:i], level) {
-					return nil, invalid
-				}
-			}
-		}
-	}
-	if defaultModel != "" && models[defaultModel] == nil {
-		models[defaultModel] = []string{}
-	}
-	return models, nil
 }
 
 func New(_ string, store *vault.Store) (*Service, error) {
@@ -92,32 +62,32 @@ func New(_ string, store *vault.Store) (*Service, error) {
 		docs: store, db: store.DB(), provider: p, maxCalls: calls,
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
-	s.config.Model = strings.TrimSpace(os.Getenv("AI_MODEL"))
-	models, err := configuredModels(s.config.Model)
-	if err != nil {
-		return nil, err
-	}
-	s.config.Models = models
-	s.config.DefaultEffort = strings.TrimSpace(os.Getenv("AI_REASONING_EFFORT"))
-	if s.config.DefaultEffort != "" && !slices.Contains(models[s.config.Model], s.config.DefaultEffort) {
-		return nil, errors.New("AI_REASONING_EFFORT must be listed for AI_MODEL in AI_MODELS")
-	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}
-	s.config.Configured = s.config.Model != "" && p.endpoint != "" && p.key != "" && calls > 0 && p.maxOutput > 0
-	if err := s.config.configureImages(); err != nil {
+	s.config.Configured = p.endpoint != "" && p.key != "" && calls > 0 && p.maxOutput > 0
+	if _, err := s.db.Exec(schema + modelSchema); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.Exec(schema); err != nil {
-		return nil, err
+	if s.config.Configured {
+		s.modelKey = sha256.Sum256([]byte(p.endpoint))
+		if err := s.loadModels(); err != nil {
+			return nil, err
+		}
 	}
 	return s, nil
 }
 
-func (s *Service) Config() any { return s.config }
+// Config returns a snapshot. Published model maps and slices are never mutated.
+func (s *Service) Config() config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.config
+}
 
 func (s *Service) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/ai/models", s.models)
+	mux.HandleFunc("PUT /api/ai/models", s.models)
 	mux.HandleFunc("POST /api/ai/runs", s.start)
 	mux.HandleFunc("POST /api/ai/images", s.image)
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
@@ -146,12 +116,14 @@ func fail(w http.ResponseWriter, status int, message string) {
 	respond(w, status, map[string]string{"error": message})
 }
 
+const maxRequestBytes = 12 << 20
+
 func (s *Service) start(w http.ResponseWriter, r *http.Request) {
-	if !s.config.Configured {
+	if !s.Config().Configured {
 		fail(w, 503, "AI is not configured.")
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
 	if err != nil {
 		fail(w, 413, "AI request is too large.")
 		return
@@ -203,6 +175,28 @@ func (s *Service) capacity() (int, string) {
 		return 429, "Stop an active AI run before starting another."
 	}
 	return 0, ""
+}
+
+// Unlike streamed runs, synchronous requests end with their client connection.
+func (s *Service) beginRequest(w http.ResponseWriter, r *http.Request) (context.Context, func()) {
+	s.mu.Lock()
+	if status, message := s.capacity(); status != 0 {
+		s.mu.Unlock()
+		fail(w, status, message)
+		return nil, nil
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	job := &run{cancel: cancel}
+	s.active[job] = struct{}{}
+	s.workers.Add(1)
+	s.mu.Unlock()
+	return ctx, func() {
+		cancel()
+		s.mu.Lock()
+		delete(s.active, job)
+		s.mu.Unlock()
+		s.workers.Done()
+	}
 }
 
 func (s *Service) launch(job *work, digest [32]byte) (int, string) {

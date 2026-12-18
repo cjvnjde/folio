@@ -63,25 +63,23 @@ export function unavailable({ preferences, session, vault }: AssistantProps) {
   if (vault.expired) return 'Sign in to send to AI.'
   if (!vault.online) return 'Offline. Reconnect to send.'
   if (!session.ai.configured) return 'AI is not configured.'
+  if (!session.ai.model) return 'Enable a chat model in Settings.'
   return ''
 }
 
-// Both saved prompts and device preferences can outlive the provider's allowlist.
-export function modelSettings({ session: { ai }, preferences }: AssistantProps, prompt: Prompt) {
-  const fallback = Object.hasOwn(ai.models, preferences.model) ? preferences.model : ai.model
-  const model = prompt.model && Object.hasOwn(ai.models, prompt.model) ? prompt.model : fallback
+// Saved prompt overrides can outlive the models and levels enabled in Settings.
+export function modelSettings({ session: { ai } }: AssistantProps, prompt: Prompt) {
+  const allowed = !!prompt.model && Object.hasOwn(ai.models, prompt.model)
+  const model = allowed ? prompt.model! : ai.model
   const levels = ai.models[model]
-  const effort =
-    prompt.reasoningEffort && levels?.includes(prompt.reasoningEffort)
-      ? prompt.reasoningEffort
-      : preferences.effort
+  const effort = !prompt.model || allowed ? prompt.reasoningEffort : undefined
   return {
     model: model !== ai.model ? model : undefined,
     reasoningEffort: effort && levels?.includes(effort) ? effort : undefined,
   }
 }
 
-// Keep only explicit overrides. Copying effective defaults here would freeze device settings.
+// Keep only explicit overrides so existing chats follow changes to workspace defaults.
 function resetPrompt({ model, reasoningEffort }: Prompt, text = ''): Prompt {
   return { text, model, reasoningEffort }
 }
@@ -275,10 +273,6 @@ export class Book {
       this.error(id, lane, 'The passage changed. Select it again before sending.')
       return
     }
-    if (ai && new TextEncoder().encode(question).length > 8192) {
-      this.error(id, lane, 'Shorten your message to 8,192 UTF-8 bytes or less.')
-      return
-    }
     const visit = this.visit
     const controller = new AbortController()
     const { signal } = controller
@@ -307,6 +301,7 @@ export class Book {
           text,
           ...modelSettings(this.props, prompt),
           prompt: question,
+          theme: this.props.dark ? 'dark' : 'light',
           selection: target ? scope(target) : undefined,
           contextIds,
           conversationId: thread ? undefined : key,

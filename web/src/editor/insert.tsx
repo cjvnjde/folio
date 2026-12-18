@@ -8,9 +8,10 @@ import type { EditorProps } from '../types'
 import { request } from '../api'
 import { CompactInput } from '../assistant/CompactInput'
 import { imagePath } from './embeds'
+import { revealBlock } from './reveal'
 
 const templates = {
-  table: ['| Column 1 | Column 2 |\n| --- | --- |\n|  |  |', 'Column 1'],
+  table: ['| Column 1 | Column 2 |\n| --- | --- |\n|  |  |', undefined],
   code: ['```\n\n```', ''],
   diagram: ['```mermaid\nflowchart LR\n  A --> B\n```', 'A --> B'],
   html: ['```html-embed\n<p>Hello</p>\n```', 'Hello'],
@@ -69,7 +70,7 @@ export function showImage(view: EditorView) {
   return slot.widget.host
 }
 
-function put(view: EditorView, pos: number, text: string, select?: string) {
+function put(view: EditorView, pos: number, text: string, select?: string, image = false) {
   const line = view.state.doc.lineAt(pos)
   const prefix = line.length
     ? '\n\n'
@@ -86,7 +87,7 @@ function put(view: EditorView, pos: number, text: string, select?: string) {
       : start + (select ? text.indexOf(select) : text.indexOf('\n') + 1)
   view.dispatch({
     changes: { from: pos, insert },
-    effects: select === undefined ? place.of(null) : undefined,
+    effects: image ? place.of(null) : select ? revealBlock.of(anchor) : undefined,
     selection: { anchor, head: anchor + (select?.length ?? 0) },
     annotations: isolateHistory.of('full'),
     userEvent: 'input.insert',
@@ -153,7 +154,7 @@ export function ImagePlaceholder({
       const link = await attach([file])
       const slot = view.state.field(imageSlot)
       if (signal.aborted || !slot || !view.dom.isConnected) return
-      put(view, slot.pos, link.startsWith('!') ? link : '!' + link)
+      put(view, slot.pos, link.startsWith('!') ? link : '!' + link, undefined, true)
       close()
     } catch (reason) {
       if (!signal.aborted) setError((reason as Error).message)

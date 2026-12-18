@@ -153,7 +153,9 @@ See [AI runs and chat](ai.md) for exact request fields, event frames, replay and
 
 | Route | Result |
 |---|---|
-| `POST /api/ai/images` | `{prompt: string, model?: string}`, up to 64 KiB → raw PNG or JPEG bytes. [Generate one image](ai.md#generate-one-image); upload separately to save. |
+| `GET /api/ai/models` | Load the configured provider's catalog → `{config: Session['ai'], models: {id: string, chat: boolean, image: boolean, levels?: string[]}[]}`. |
+| `PUT /api/ai/models` | `{model, models, defaultEffort?, imageModel, imageModels}` as in `Session.ai`. Validate against the current catalog and save the workspace choices → `Session.ai`. |
+| `POST /api/ai/images` | `{prompt: string, model?: string}`, up to 12 MiB → raw PNG or JPEG bytes. [Generate one image](ai.md#generate-one-image); upload separately to save. |
 | `POST /api/ai/runs` | Scoped request, up to 12 MiB → `{id: string}`. |
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
 | `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |

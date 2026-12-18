@@ -95,6 +95,8 @@ export interface Session {
   trusted: boolean
 }
 export interface Vault {
+  ai: Session['ai']
+  setAI: (config: Session['ai']) => void
   entries: Entry[]
   review?: { id: string; path: string; summary: string; cursor: number }
   loading: boolean
@@ -161,6 +163,7 @@ export interface EditorHandle {
 export interface EditorProps {
   doc: Document
   source: boolean
+  revealMarkup: boolean
   dark: boolean
   vimMode: boolean
   onSave: () => void
@@ -185,11 +188,9 @@ export interface AssistantHandle {
 }
 export interface AIPreferences {
   enabled: boolean
-  model: string
-  effort: string
-  imageModel: string
 }
 export interface AssistantProps {
+  dark: boolean
   session: Session
   preferences: AIPreferences
   vault: Vault
@@ -210,6 +211,9 @@ export interface NavigationHandle {
   reveal(path: string): void
   create(kind: 'note' | 'folder', parent?: string): void
   rename(entry: Entry): void
+  copy(entry: Entry): void
+  copyLink(entry: Entry): void
+  trash(entry: Entry): void
   collapse(): void
 }
 export interface NavigationProps {

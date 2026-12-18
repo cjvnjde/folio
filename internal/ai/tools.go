@@ -14,12 +14,12 @@ import (
 var applyEdits = jsontext.Value(`{
   "type":"function", "function":{
     "name":"apply_edits",
-    "description":"Edit the selected passage or page. Call alone, once for the current editable region, to start an atomic edit across ALL parts. Return an empty edits array if this part needs no change. The editor applies validated edits automatically. Include a brief Markdown summary in reply.",
+    "description":"Call alone, once, with all changes to the supplied editable regions. The editor applies validated edits atomically. Include a brief Markdown summary in reply.",
     "parameters":{
       "type":"object", "additionalProperties":false, "required":["reply","edits"],
       "properties":{
         "reply":{"type":"string"},
-        "edits":{"type":"array","items":{
+        "edits":{"type":"array","maxItems":128,"items":{
           "type":"object", "additionalProperties":false, "required":["regionId","expected","replacement"],
           "properties":{
             "regionId":{"type":"string","description":"Copy editable.regionId exactly."},
@@ -136,7 +136,7 @@ func readMessages(t *vault.Thread, cursor commentCursor) (any, error) {
 	if cursor.Offset >= len(t.Messages) || !boundary(t.Messages[cursor.Offset].Text, cursor.ByteOffset) {
 		return nil, errTool
 	}
-	remaining := 8192
+	remaining := discussionBytes
 	var messages []exchange
 	for cursor.Offset < len(t.Messages) && len(messages) < 12 {
 		m := t.Messages[cursor.Offset]
@@ -160,11 +160,38 @@ func readMessages(t *vault.Thread, cursor commentCursor) (any, error) {
 	return result, nil
 }
 
-func (w *work) addComments(answer completion) error {
-	w.commentBytes += len(answer.Content)
+func (w *work) lookup(call toolCall) (any, error) {
+	switch call.Function.Name {
+	case "search_page", "read_page":
+		if w.in.Lines == 0 {
+			return nil, errTool
+		}
+		w.snapshotCalls++
+		if w.snapshotCalls > 32 {
+			return nil, errCalls
+		}
+		if call.Function.Name == "search_page" {
+			return w.searchPage(call.Function.Arguments)
+		}
+		return w.readPage(call.Function.Arguments)
+	case "list_comments", "read_comment":
+		if w.ThreadID == "" {
+			return w.commentResult(call)
+		}
+	}
+	return nil, errTool
+}
+
+func (w *work) addResults(answer completion) error {
+	const budget = 64 << 10
+	w.toolBytes += len(answer.Content)
 	w.toolHistory = append(w.toolHistory, message{Role: "assistant", Content: answer.Content, ToolCalls: answer.ToolCalls})
 	for _, call := range answer.ToolCalls {
-		result, err := w.commentResult(call)
+		w.toolBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments)
+		if w.toolBytes > budget {
+			return errCalls
+		}
+		result, err := w.lookup(call)
 		if err != nil {
 			return err
 		}
@@ -172,8 +199,8 @@ func (w *work) addComments(answer completion) error {
 		if err != nil {
 			return errTool
 		}
-		w.commentBytes += len(call.ID) + len(call.Function.Arguments) + len(data)
-		if w.commentBytes > 64<<10 {
+		w.toolBytes += len(data)
+		if w.toolBytes > budget {
 			return errCalls
 		}
 		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: string(data)})
@@ -181,10 +208,8 @@ func (w *work) addComments(answer completion) error {
 	return nil
 }
 
-// The assistant can read comment data before answering or starting an edit.
-// Subsequent regions receive those same results, never another region's edits.
-func (s *Service) completeRegion(ctx context.Context, w *work, in input, continuing bool, stream func(string)) (completion, error) {
-	text, err := json.Marshal(in)
+func (s *Service) complete(ctx context.Context, w *work, stream func(string)) (completion, error) {
+	text, err := json.Marshal(w.in)
 	if err != nil {
 		return completion{}, errProvider
 	}
@@ -193,14 +218,19 @@ func (s *Service) completeRegion(ctx context.Context, w *work, in input, continu
 		content = append([]any{map[string]any{"type": "text", "text": content}}, w.media...)
 	}
 	instructions := policy
-	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}
-	if in.Editable != nil {
-		query.Tools = append(query.Tools, applyEdits)
+	switch w.Theme {
+	case "light":
+		instructions += "Folio is currently in light mode. "
+	case "dark":
+		instructions += "Folio is currently in dark mode. "
 	}
-	if continuing {
-		instructions += continuation
-		stream = nil
-	} else if w.ThreadID == "" {
+	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}
+	query.Tools = append(query.Tools, applyEdits)
+	if w.in.Lines > 0 {
+		instructions += snapshotPolicy
+		query.Tools = append(query.Tools, searchPage, readPage)
+	}
+	if w.ThreadID == "" {
 		instructions += commentPolicy
 		query.Tools = append(query.Tools, listComments, readComment)
 	}
@@ -216,18 +246,12 @@ func (s *Service) completeRegion(ctx context.Context, w *work, in input, continu
 			return answer, err
 		}
 		if len(answer.ToolCalls) == 1 && answer.ToolCalls[0].Function.Name == "apply_edits" {
-			if in.Editable == nil {
-				return completion{}, errCalls
-			}
 			return answer, nil
-		}
-		if continuing || w.ThreadID != "" {
-			return completion{}, errTool
 		}
 		if w.callsLeft == 0 {
 			return completion{}, errCalls
 		}
-		if err := w.addComments(answer); err != nil {
+		if err := w.addResults(answer); err != nil {
 			return completion{}, err
 		}
 	}
