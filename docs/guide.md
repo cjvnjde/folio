@@ -9,7 +9,7 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 3. Type `# Release checklist`, a blank line, then `- [ ] Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
 4. Edits save automatically. Click the sidebar cloud to sync immediately or hover to check for **Synced**. **Saved on device** is not a server acknowledgement.
 
-Use the header controls for text style, image or table. **Insert block** also offers a diagram, code block, interactive HTML, equation or file. The image placeholder accepts a dropped image or **Attach**. With image generation enabled, choose **Generate**, describe the image and press Enter. Only the prompt and model go to the provider. The resulting image is saved as an ordinary attachment.
+Use the header controls for text style, image or table. **Insert block** also offers a diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation or file. The image placeholder accepts a dropped image or **Attach**. With image generation enabled, choose **Generate**, describe the image and press Enter. Only the prompt and model go to the provider. The resulting image is saved as an ordinary attachment.
 
 Right-click in the editor and choose **Attach files**, drop files into a note or paste an image. A `.md` file becomes a note; other files become attachments. Notes must be valid UTF-8 and at most **4 MiB**. The upload limit defaults to **64 MiB** per file. Uploads use available names instead of overwriting files; identical attachments at the same path can be reused. To bring an entire folder tree, [import a vault](operations.md#import-an-existing-vault).
 
@@ -162,9 +162,71 @@ Drop a self-contained HTML file into a note, reference an existing one with `![[
 ```
 ````
 
-Standalone `<iframe srcdoc="…"></iframe>` blocks also work. Folio displays the `srcdoc` contents, not external frame URLs. Each preview runs in an isolated frame; keep scripts, styles and data inside the document. It cannot read the workspace, fetch dependencies or save its state back to the note. Reopening can reset the widget. HTML files are limited to 2 MiB, inline widgets to 2,097,152 UTF-16 units. Use a regular `html` fence to show code without running it.
+Standalone `<iframe srcdoc="…"></iframe>` blocks also work. Folio displays the `srcdoc` contents and ignores external frame URLs. Each preview runs in an isolated frame. Keep scripts and styles inside the document. A widget can receive [table data and messages](#live-tables-and-linked-widgets). It cannot browse the workspace, fetch dependencies or save changes back to the note. Reopening can reset the widget. HTML files are limited to 2 MiB, inline widgets to 2,097,152 UTF-16 units. Use a regular `html` fence to show code without running it.
 
 Interactive previews follow the app theme and fit their contents unless you specify dimensions or resize them. Use `var(--folio-bg)`, `var(--folio-fg)`, `var(--folio-accent)` and `var(--folio-line)` in custom styles to follow theme changes. Avoid fixed canvas heights or viewport-sized wrappers when you want an automatic fit.
+
+### Live tables and linked widgets
+
+Hover over an ordinary Markdown table and choose **Create live chart**. Folio inserts two HTML blocks below the table and leaves the table itself unchanged. One block lets you choose a column. The other plots numbers or counts occurrences of each text value. Edit a cell to watch the chart update as you type. Press **Escape** to cancel the edit.
+
+Choose **Insert block → Live chart** to try the [trail example](../web/src/editor/live-chart.md). Use **Show source** on either block to customize it.
+
+#### Filter text from a table
+
+Copy the whole example into a note. The first widget sends the selected status to the second widget. The list updates when you change a status in the table or choose a different filter. You can put paragraphs or headings between the two widgets.
+
+````markdown
+| Task | Status |
+| --- | --- |
+| Pack lunch | Ready |
+| Check the weather | Open |
+| Charge the camera | Open |
+
+```html-embed
+<label>Show <select><option>All</option><option>Open</option><option>Ready</option></select></label>
+<script>
+  const filter = document.querySelector('select')
+  filter.onchange = () => folio.publish('status', filter.value)
+  folio.subscribe('status', value => { filter.value = value })
+</script>
+```
+
+```html-embed table=previous
+<ul></ul>
+<script>
+  const list = document.querySelector('ul')
+  let rows = [], filter = 'All'
+  function update() {
+    list.replaceChildren()
+    for (const [task, status] of rows) {
+      if (filter !== 'All' && status !== filter) continue
+      const item = document.createElement('li')
+      item.textContent = task
+      list.append(item)
+    }
+  }
+  folio.watchTable(table => { rows = table?.rows ?? []; update() })
+  folio.subscribe('status', value => { filter = value; update() })
+</script>
+```
+````
+
+#### Choose a table
+
+Add `table=previous` to the opening `html-embed` fence to follow the nearest Markdown table above it. Use `table=1` for the first table in the note, `table=2` for the second, and so on. Only top-level tables count. The reference belongs to this HTML block. Adding or moving tables can change which one it reads.
+
+For a stable name across moves, you can put `<!-- folio:table tasks -->` on its own line immediately above the table with no blank line in between. Live Preview shows **Shared table · tasks**. **Every direct HTML embed in the note** can then call `folio.watchTable('tasks', callback)`, including imported HTML files. Remove the marker in Source mode to stop sharing updates by name.
+
+#### Widget API
+
+- `folio.watchTable(callback)` sends the referenced table and subsequent changes as `{ headers, rows }`. Headers are an array of strings. Each row is another array of strings. Inline Markdown stays intact and escaped pipes become literal pipes. Use `Number()` for calculations and `textContent` to display text.
+- The callback receives `null` if the table is missing, has a duplicate name or exceeds 64,000 UTF-16 units of source or 16,000 cells including headers.
+- `folio.publish(name, value)` sets a channel to a small JSON value. `folio.subscribe(name, callback)` receives the latest value if one exists, then changes, including those from the same widget. This works even if the receiving widget loads later as you scroll. Both subscription methods return a function you can call to stop listening.
+- Channel values belong to the open note in this browser tab. Leaving the note or reloading clears them. They never change the Markdown or sync to other devices.
+- Table and channel names are case-sensitive. Start with an ASCII letter, followed by letters, digits, `-` or `_` up to 64 characters total. Tables and channels can use the same name. Each embed can watch 64 distinct inputs. A note can hold 64 channels, each up to 16,384 UTF-16 units of serialized JSON.
+
+The `folio` API is available in `html-embed` blocks, standalone `srcdoc` blocks and HTML files embedded directly in the note. Only inline fences support `table=previous` and numbered inputs. Chat previews and standalone file viewers have no access. Widgets cannot write to the note.
 
 ### What previews can display
 

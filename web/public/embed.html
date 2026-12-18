@@ -36,7 +36,7 @@
   window.addEventListener('message', (event) => {
     if (parent === window || event.source !== parent || event.origin !== location.origin) return
     const html = event.data?.folioHTML
-    const [port, gesture] = event.ports
+    const [port, gesture, dataPort] = event.ports
     if (!port || !gesture || typeof html !== 'string' || html.length > 2 * 1024 * 1024) return
 
     // Leave the bootstrap message dispatch first: inline scripts must never
@@ -69,6 +69,7 @@
         if (event.isTrusted && !event.persisted) {
           release()
           port.close()
+          dataPort?.close()
         }
       })
 
@@ -95,6 +96,58 @@
         window.addEventListener('load', measure, { once: true })
       }
 
+      // Only direct previews in the open note receive this capability.
+      // Keep callbacks local and request one subscription per distinct key.
+      if (dataPort) {
+        const subscriptions = new Map()
+        const send = dataPort.postMessage.bind(dataPort)
+        function key(kind, name) {
+          if (typeof name !== 'string' || !/^[a-zA-Z][\w-]{0,63}$/.test(name))
+            throw new TypeError('Use a name starting with a letter, followed by letters, digits, - or _ (64 characters max)')
+          return kind + ':' + name
+        }
+        function listen(id, callback) {
+          if (typeof callback !== 'function') throw new TypeError('Expected a callback')
+          let topic = subscriptions.get(id)
+          if (!topic) {
+            if (subscriptions.size >= 64) throw new RangeError('Too many subscriptions')
+            topic = { listeners: new Set() }
+            subscriptions.set(id, topic)
+            send(['on', id])
+          }
+          const notify = () => {
+            try { callback(JSON.parse(topic.value)) }
+            catch (error) { console.error(error) }
+          }
+          topic.listeners.add(notify)
+          if (topic.value !== undefined) queueMicrotask(() => {
+            if (topic.listeners.has(notify)) notify()
+          })
+          return () => {
+            if (topic.listeners.delete(notify) && !topic.listeners.size) {
+              subscriptions.delete(id)
+              send(['off', id])
+            }
+          }
+        }
+        dataPort.onmessage = ({ data: [id, value] }) => {
+          const topic = subscriptions.get(id)
+          if (!topic) return
+          topic.value = value
+          for (const notify of [...topic.listeners]) notify()
+        }
+        window.folio = Object.freeze({
+          watchTable: (name, callback) => typeof name === 'function'
+            ? listen('table:', name)
+            : listen(key('table', name), callback),
+          subscribe: (name, callback) => listen(key('channel', name), callback),
+          publish(name, value) {
+            const json = JSON.stringify(value)
+            if (json === undefined || json.length > 16384) throw new TypeError('Expected a small JSON value')
+            send(['publish', key('channel', name), json])
+          },
+        })
+      }
       document.write(html)
       document.close()
     }, 0)

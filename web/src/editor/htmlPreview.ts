@@ -38,7 +38,9 @@ function syncTheme() {
     channels.get(preview)?.postMessage(palette)
 }
 
-function connect(frame: HTMLIFrameElement, folioHTML: string) {
+type ConnectData = () => MessagePort | undefined
+
+function connect(frame: HTMLIFrameElement, folioHTML: string, connectData?: ConnectData) {
   const target = frame.contentWindow
   if (!target) return
   if (!watchingTheme) {
@@ -46,8 +48,7 @@ function connect(frame: HTMLIFrameElement, folioHTML: string) {
     watchingTheme = true
   }
 
-  // Never accept window messages from opaque origins. A private port can
-  // only suggest a bounded CSS height for the frame it was given to.
+  // Keep measurement, source gestures and note data on separate ports.
   const { port1, port2 } = new MessageChannel()
   channels.set(frame, port1)
   const auto = !frame.style.height
@@ -64,13 +65,16 @@ function connect(frame: HTMLIFrameElement, folioHTML: string) {
     if (document.activeElement === frame && navigator.userActivation.isActive)
       frame.dispatchEvent(new Event('folio-edit-source'))
   }
-  target.postMessage({ folioHTML, theme: theme(), auto }, '*', [port2, gesture.port2])
+  const ports = [port2, gesture.port2]
+  const data = connectData?.()
+  if (data) ports.push(data)
+  target.postMessage({ folioHTML, theme: theme(), auto }, '*', ports)
 }
 
 // /embed.html has its own restrictive CSP. A srcdoc/blob frame would instead
 // inherit the application's CSP. The opaque sandbox origin requires '*'; only
 // send to this exact window on its first load, never again after navigation.
-export function htmlPreview(source: string) {
+export function htmlPreview(source: string, connectData?: ConnectData) {
   const frame = document.createElement('iframe')
   frame.title = 'Interactive HTML preview'
   frame.className = 'fr-html-preview'
@@ -78,14 +82,14 @@ export function htmlPreview(source: string) {
   frame.referrerPolicy = 'no-referrer'
   frame.src = '/embed.html'
   const folioHTML = source.length > htmlLimit ? 'HTML is too large to preview' : source
-  frame.addEventListener('load', () => connect(frame, folioHTML), { once: true })
+  frame.addEventListener('load', () => connect(frame, folioHTML, connectData), { once: true })
   return frame
 }
 
-export function iframePreview(raw: string) {
+export function iframePreview(raw: string, connectData?: ConnectData) {
   const original = wrapper(raw)
   if (!original) return
-  const frame = htmlPreview(original.getAttribute('srcdoc')!)
+  const frame = htmlPreview(original.getAttribute('srcdoc')!, connectData)
   if (original.title) frame.title = original.title
   for (const key of ['width', 'height'] as const) {
     const size = original.getAttribute(key)

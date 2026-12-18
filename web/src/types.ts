@@ -148,7 +148,7 @@ export type Format =
   | 'number'
   | 'task'
   | 'quote'
-export type BlockKind = 'image' | 'table' | 'code' | 'diagram' | 'html' | 'math' | 'file'
+export type BlockKind = 'image' | 'table' | 'code' | 'diagram' | 'html' | 'chart' | 'math' | 'file'
 export interface ChatAttachments {
   autoIds?: string[]
   contextIds?: string[]

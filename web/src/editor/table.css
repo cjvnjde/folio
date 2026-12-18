@@ -46,6 +46,12 @@
     top: 42px;
     translate: 0 -34px;
   }
+  /* The translated table is a stacking context. Let the floating actions
+     sit above the page title when a note begins with a table. */
+  .fr-table:has(.fr-grid:hover, .fr-block-tools:hover, .fr-block-tools:focus-within) {
+    position: relative;
+    z-index: 4;
+  }
   .fr-table > .fr-frame:has(.fr-grid:hover, .fr-block-tools:hover, .fr-block-tools:focus-within) > .fr-block-tools {
     opacity: 1;
     pointer-events: auto;

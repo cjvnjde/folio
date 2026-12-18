@@ -1,5 +1,6 @@
 import { Menu } from '@base-ui/react/menu'
 import {
+  ChartBar,
   CodeXml,
   FileCode,
   Image,
@@ -17,6 +18,7 @@ const more: [BlockKind, string, LucideIcon][] = [
   ['diagram', 'Diagram', Workflow],
   ['code', 'Code block', CodeXml],
   ['html', 'HTML preview', FileCode],
+  ['chart', 'Live chart', ChartBar],
   ['math', 'Equation', Sigma],
   ['file', 'Attach files…', Paperclip],
 ]

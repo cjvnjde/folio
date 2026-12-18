@@ -205,6 +205,7 @@ export interface ImageOptions {
   open?: () => void
   edit?: () => void
   allowHtml?: boolean
+  connectData?: () => MessagePort | undefined
   comment?: () => void
 }
 
@@ -356,7 +357,7 @@ export async function asset(
       if (!response.ok) throw new Error('HTML unavailable')
       const source = await response.text()
       signal.throwIfAborted()
-      const frame = htmlPreview(source)
+      const frame = htmlPreview(source, options?.connectData)
       frame.title = options?.alt || name
       content.replaceChildren(frame)
     } else if (audio || video) {

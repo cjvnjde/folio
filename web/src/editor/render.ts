@@ -11,6 +11,7 @@ export { previewAsset, resolve } from './embeds'
 
 type Block = Exclude<Job['kind'], 'note'> | 'html' | 'interactive' | 'srcdoc'
 interface Context {
+  connectData?: () => MessagePort | undefined
   showTools?: (subject: string, primary?: HTMLButtonElement) => void
   editEmbed?: () => void
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
@@ -318,6 +319,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
       open,
       edit: ctx.editEmbed,
       allowHtml: !ctx.htmlImage && !!ctx.editEmbed,
+      connectData: ctx.connectData,
       comment: ctx.comment,
     })
     return
@@ -353,6 +355,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
         ...ctx,
         showTools: undefined,
         editEmbed: undefined,
+        connectData: undefined,
         comment: undefined,
         htmlImage: undefined,
         path: entry.path,
@@ -493,11 +496,13 @@ export function renderBlock(
   edit: () => void,
   editing: boolean,
   interact: (action: 'select' | 'comment', range?: { from: number; to: number }) => void,
+  connect: (signal: AbortSignal) => MessagePort | undefined,
 ) {
   const comment = () => interact('comment')
   const controller = new AbortController()
   const { signal } = controller
   const ctx: Context = {
+    connectData: () => connect(signal),
     editEmbed: kind === 'embed' ? edit : undefined,
     comment: kind === 'embed' ? comment : undefined,
     props,
@@ -588,9 +593,9 @@ export function renderBlock(
     if (source.length > limits[kind]) throw new Error('Source is too large to preview')
     if (cached !== undefined && kind === 'mermaid') diagram(body, cached, ctx)
     else if (cached !== undefined && (kind === 'table' || kind === 'embed')) markup(body, cached, ctx, true)
-    else if (kind === 'interactive') body.replaceChildren(htmlPreview(source))
+    else if (kind === 'interactive') body.replaceChildren(htmlPreview(source, ctx.connectData))
     else if (kind === 'srcdoc') {
-      const frame = iframePreview(source)
+      const frame = iframePreview(source, ctx.connectData)
       if (frame) body.replaceChildren(frame)
       else {
         const code = document.createElement('code')

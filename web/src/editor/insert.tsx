@@ -8,6 +8,7 @@ import type { EditorProps, ImageRequest } from '../types'
 import { request } from '../api'
 import { CompactInput } from '../assistant/CompactInput'
 import { imagePath } from './embeds'
+import { sampleChart } from './liveChart'
 import { revealBlock } from './reveal'
 
 const templates = {
@@ -96,7 +97,8 @@ function put(view: EditorView, pos: number, text: string, select?: string, image
   view.focus()
 }
 
-export function insertBlock(view: EditorView, kind: keyof typeof templates) {
+export function insertBlock(view: EditorView, kind: keyof typeof templates | 'chart') {
+  if (kind === 'chart') return put(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]
   put(view, insertionPoint(view.state), text, select)
 }

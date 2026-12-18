@@ -26,6 +26,7 @@ import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { findPanel } from './FindPanel'
+import { liveData } from './liveData'
 import { ImagePlaceholder, imageSlot, insertBlock, showImage } from './insert'
 import {
   Compartment,
@@ -137,6 +138,7 @@ function mount(
     ),
     extension,
     formatKeys,
+    liveData,
     preview(props, cached?.viewport),
     wikiPicker(props),
     markdownSupport,

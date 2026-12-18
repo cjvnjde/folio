@@ -6,6 +6,7 @@ import type { EditorProps, LayoutEdit } from '../types'
 import { buffer } from './buffer'
 import { blockTools } from './blockTools'
 import { commitLayout, dimensions, layouts, sizesFor } from './layout'
+import { namedTable, tableInput } from './liveData'
 import { parseTable } from './tableModel'
 import { markdownSupport } from './markdown'
 import { CodeHeader } from './CodeHeader'
@@ -191,11 +192,14 @@ function decorate(
           const description = info ? text(info).trim() : ''
           const language = description.split(/\s/, 1)[0]
           const tail = close && doc.lineAt(close.from)
-          const html = /^html-embed$/i.test(description) && node.parent?.name === 'Document'
+          const html =
+            node.parent?.name === 'Document' &&
+            /^html-embed(?:[ \t]+table=(previous|[1-9]\d{0,5}))?$/i.exec(description)
           const diagram = /^mermaid$/i.test(language) && head.from === from
           if (tail && (html || diagram)) {
             const source = doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1))
-            if (!render(head.from, to, html ? 'interactive' : 'mermaid', source)) return false
+            const input = html ? tableInput(tree, from, html[1]) : undefined
+            if (!render(head.from, to, html ? 'interactive' : 'mermaid', source, input)) return false
           }
           // Only the delimiters are widgets. Never replace the code or change
           // its geometry as a pointer selection grows through the block.
@@ -345,8 +349,10 @@ function decorate(
         case 'NoteComment':
         case 'Comment':
         case 'CommentBlock':
-          if (!focused(from, to)) replace(from, to, new SymbolWidget('comment', '···'))
-          else mark(from, to, 'comment-source')
+          if (!focused(from, to)) {
+            const id = name === 'CommentBlock' && namedTable(doc, node.nextSibling)
+            replace(from, to, new SymbolWidget('comment', id ? 'Shared table · ' + id : '···'))
+          } else mark(from, to, 'comment-source')
           return false
         case 'Blockquote':
           lines(

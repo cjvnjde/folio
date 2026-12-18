@@ -1,6 +1,9 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
+import { iconButton } from './blockTools'
+import { chartTable, tableAt } from './liveChart'
+import { liveData, maxTableCells } from './liveData'
 import { sizesFor } from './layout'
 import { tableSelection } from './tableSelection'
 import { primeTable } from './render'
@@ -79,6 +82,21 @@ function grid(
     frame = body.parentElement!
   const events = new AbortController(),
     { signal } = events
+  const data = view.plugin(liveData)
+  const tools = frame.querySelector(':scope > .fr-block-tools')
+  if (
+    tools &&
+    table.rows.length * table.rows[0].cells.length <= maxTableCells &&
+    tableAt(view.state, start())
+  ) {
+    const chart = iconButton('Create live chart', 'M3 3v18h18M7 16h6M7 11h12M7 6h9', () => {
+      const from = start()
+      select()
+      chartTable(view, from)
+    })
+    tools.insertBefore(chart, tools.querySelector('.fr-source'))
+    signal.addEventListener('abort', () => chart.remove(), { once: true })
+  }
   const header = table.rows[0].cells
   let current = header[0],
     field: HTMLTextAreaElement | undefined
@@ -176,7 +194,10 @@ function grid(
         if (input.scrollHeight > available + 1)
           current.style.height = `min(${input.scrollHeight + current.offsetHeight - available}px, 50dvh)`
       }
+      const preview = () => data?.previewCell({ from: start(), row, col, value: input.value })
+      if (edit !== original) preview()
       input.oninput = () => {
+        preview()
         next.edit = input.value
         next.caret = input.selectionStart
         next.selectText = false
@@ -197,6 +218,7 @@ function grid(
     closeMenu = undefined
     let patch: ReturnType<typeof cellChange> | undefined
     if (field) {
+      data?.previewCell()
       const { row, col } = position(current)
       if (!cancel && setCell(model.rows[row], col, field.value) && !changed)
         patch = cellChange(session.source, row, col, model.rows[row])
@@ -521,6 +543,7 @@ function grid(
     table.onkeydown = table.onpaste = table.oncopy = null
     rowGrip.remove()
     columnGrip.remove()
+    if (field) data?.previewCell()
     field?.remove()
     for (const cell of header) cell.querySelector(':scope > .fr-column-resize')?.remove()
   }

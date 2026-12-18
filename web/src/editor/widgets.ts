@@ -2,6 +2,7 @@ import { isolateHistory } from '@codemirror/commands'
 import type { Text } from '@codemirror/state'
 import { EditorView, WidgetType } from '@codemirror/view'
 import type { EditorProps, Range } from '../types'
+import { liveData } from './liveData'
 import { buffer } from './buffer'
 import { htmlImages } from './htmlImages'
 import { renderBlock, resolve } from './render'
@@ -51,6 +52,7 @@ export class Rendered extends WidgetType {
     if (
       other.kind !== this.kind ||
       other.source !== this.source ||
+      other.target !== this.target ||
       other.block !== this.block ||
       other.editing !== this.editing ||
       other.props.revealMarkup !== this.props.revealMarkup ||
@@ -184,6 +186,8 @@ export class Rendered extends WidgetType {
       toggle,
       this.editing,
       interact,
+      (signal) =>
+        view.plugin(liveData)?.connect(signal, this.kind === 'interactive' ? this.target : undefined),
     )
     const grid =
       this.kind === 'table' && !this.editing

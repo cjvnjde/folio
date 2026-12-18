@@ -53,6 +53,12 @@ Open [Folio on localhost](http://127.0.0.1:8080). Data defaults to `./data`. The
 
 ## Embed interactive HTML
 
+### Live views of a Markdown table
+
+Hover over any ordinary Markdown table and choose **Create live chart**, or try **Insert block → Live chart**. Edit a cell and the chart updates as you type. Choose a numeric column to compare values or a text column to count categories. The table stays plain Markdown.
+
+The column picker and chart are separate HTML blocks. They share the selected column while the note is open. [See the live chart](#a-chart-linked-to-a-markdown-table), [inspect the Markdown](web/src/editor/live-chart.md) or [build a task filter with two widgets](docs/guide.md#filter-text-from-a-table).
+
 ### A calculator inside the note
 
 Copy this entire block, including the backticks, into a note. In Live Preview, drag the slider to estimate walking time for a six-kilometre route.
@@ -86,7 +92,7 @@ Open [elevation.html](docs/examples/elevation.html), download the raw file and d
 ![Ridge loop](assets/elevation.html)
 ```
 
-[See both examples in Folio](#a-chart-and-a-calculator-in-live-preview). Each preview runs in an isolated frame. Keep scripts, styles and data in the file. The widget can't fetch dependencies or write changes back to the note. Its state can reset when you reopen it. Use a regular `html` code fence to [display the code](docs/guide.md#interactive-html) without running it.
+[See the elevation chart and calculator in Folio](#a-chart-and-a-calculator-in-live-preview). Each preview runs in an isolated frame. Keep scripts and styles in the file. The widget can't fetch dependencies or write changes back to the note. Its state can reset when you reopen it. Use a regular `html` code fence to [display the code](docs/guide.md#interactive-html) without running it.
 
 ## Reference passages and files in page chat
 
@@ -130,6 +136,10 @@ These screenshots follow one sample trip through Folio. The chat and comment exa
 ### Editing a table and viewing code
 
 ![A selected aperture cell, row and column handles, and a JavaScript block in the photography shot list](docs/screenshots/block-actions.jpg)
+
+### A chart linked to a Markdown table
+
+![The Saturday trails table with the 220 metre cell selected and the Ascent dropdown controlling a separate bar chart](docs/screenshots/live-chart.png)
 
 ### A chart and a calculator in Live Preview
 
