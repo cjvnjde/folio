@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"folio/internal/links"
 	"folio/internal/merge"
 	"folio/internal/vault"
 )
@@ -26,6 +27,7 @@ const (
 )
 
 type documents interface {
+	Lookup(string) (vault.Entry, bool)
 	Read(string) (vault.Document, error)
 	Asset(string) (*os.File, vault.Entry, error)
 }
@@ -47,6 +49,7 @@ type request struct {
 	Prompt          string     `json:"prompt"`
 	Theme           string     `json:"theme,omitempty"`
 	Selection       *selection `json:"selection"`
+	LinkIDs         []string   `json:"linkIds,omitempty"`
 	ContextIDs      []string   `json:"contextIds"`
 	ThreadID        string     `json:"threadId"`
 	ConversationID  string     `json:"conversationId"`
@@ -63,7 +66,15 @@ type exchange struct {
 	Text   string `json:"text"`
 }
 
+type fileLink struct {
+	Path     string `json:"path"`
+	Bytes    int64  `json:"bytes"`
+	Markdown string `json:"markdown"`
+	LinkOnly bool   `json:"linkOnly"`
+}
+
 type input struct {
+	Files       []fileLink `json:"files,omitempty"`
 	Instruction string     `json:"instruction"`
 	Document    string     `json:"document"`
 	Page        string     `json:"page,omitempty"`
@@ -96,12 +107,12 @@ type work struct {
 var (
 	errSnapshot = errors.New("The editor snapshot or selection no longer matches. Sync and send again.")
 	errRequest  = errors.New("Invalid AI request, document, or scope.")
-	errContext  = errors.New("Choose up to six live notes, UTF-8 text or source files, PDFs, or PNG, JPEG, GIF and WebP images (2 MiB per attachment).")
+	errContext  = errors.New("Choose up to six distinct live files. Use Link only for unsupported formats or attachments over 2 MiB.")
 )
 
 func (s *Service) prepare(q request) (*work, error) {
 	if !vault.ValidID(q.DocumentID) || q.Text == nil || len(*q.Text) > maxNoteBytes || strings.ContainsRune(*q.Text, 0) ||
-		strings.TrimSpace(q.Prompt) == "" || len(q.ContextIDs) > 6 || q.Theme != "" && q.Theme != "light" && q.Theme != "dark" {
+		strings.TrimSpace(q.Prompt) == "" || len(q.ContextIDs)+len(q.LinkIDs) > 6 || q.Theme != "" && q.Theme != "light" && q.Theme != "dark" {
 		return nil, errRequest
 	}
 	cfg := s.Config()
@@ -168,6 +179,16 @@ func (s *Service) prepare(q request) (*work, error) {
 		}
 	}
 	seen := map[string]bool{q.DocumentID: true}
+	// Link-only attachments are metadata. Never open their blob, inspect MIME
+	// types or include note text, even for formats the model could read.
+	for _, id := range q.LinkIDs {
+		entry, ok := s.docs.Lookup(id)
+		if !ok || seen[id] || entry.Deleted || entry.Kind == "folder" {
+			return nil, errContext
+		}
+		seen[id] = true
+		w.in.Files = append(w.in.Files, fileLink{entry.Path, entry.Size, links.Markdown(doc.Path, entry.Path), true})
+	}
 	mediaBytes := 0
 	for _, id := range q.ContextIDs {
 		if !vault.ValidID(id) || seen[id] {
@@ -178,6 +199,7 @@ func (s *Service) prepare(q request) (*work, error) {
 		if err != nil || other.Deleted {
 			return nil, errContext
 		}
+		w.in.Files = append(w.in.Files, fileLink{other.Path, other.Size, links.Markdown(doc.Path, other.Path), false})
 		budget := (12 << 10) / len(q.ContextIDs)
 		switch other.Kind {
 		case "note":

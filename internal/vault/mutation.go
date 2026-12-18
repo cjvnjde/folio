@@ -272,6 +272,11 @@ func (w *work) asset(h *item, data []byte) error {
 	return nil
 }
 func (w *work) mutate(o Operation) error {
+	if req := o.RequiredEntry; req != nil {
+		if current := w.heads[req.ID]; current == nil || current.Entry != *req || current.Deleted {
+			return ErrStale
+		}
+	}
 	old := w.heads[o.EntityID]
 	if o.Kind == "create" || o.Kind == "asset" && old == nil {
 		if old != nil || o.BaseRevision != 0 || o.ParentOpID != "" {
@@ -333,7 +338,7 @@ func (w *work) mutate(o Operation) error {
 	if old == nil {
 		return ErrNotFound
 	}
-	if o.Strict && (o.BaseRevision != old.Revision || old.Deleted) {
+	if o.Strict && (o.BaseRevision != old.Revision || old.Deleted != (o.Kind == "restore" && o.RestoreRevision == 0)) {
 		return ErrStale
 	}
 	if err := w.base(o, old); err != nil {
@@ -358,6 +363,13 @@ func (w *work) mutate(o Operation) error {
 		w.b.SubmittedPath = o.Path
 		w.life(h, false)
 	case "trash":
+		if o.Strict && !o.Recursive && h.Kind == "folder" {
+			for _, child := range w.heads {
+				if !child.Deleted && nested(child.Path, h.Path) {
+					return errors.New("nonempty folder")
+				}
+			}
+		}
 		w.life(h, true)
 	case "restore":
 		if o.RestoreRevision > 0 {
@@ -500,7 +512,12 @@ func (w *work) publish(observed map[string]string) error {
 	}
 	changed := make([]string, 0)
 	for id, h := range w.heads {
-		if w.s.items[id] != h {
+		if old := w.s.items[id]; old != h {
+			// Renaming a subtree can repair links outside the grant. Check both
+			// sides of every implicit move before writing the journal.
+			if root := w.b.Op.RestrictedFolder; root != "" && (!nested(h.Path, root) || old != nil && !nested(old.Path, root)) {
+				return errors.New("change crosses folder grant")
+			}
 			changed = append(changed, id)
 		}
 	}

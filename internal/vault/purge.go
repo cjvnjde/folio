@@ -16,11 +16,19 @@ func (s *Store) Purged(id string) (bool, error) {
 
 // ClearTrash affects only existing tombstones. A live attachment that loses
 // its last reference here remains available until the next scheduled sweep.
-func (s *Store) ClearTrash() error {
+func (s *Store) ClearTrash() error { return s.clearTrash(nil) }
+
+// ClearTrashAt protects a reviewed trash list from changes between MCP calls.
+func (s *Store) ClearTrashAt(cursor int64) error { return s.clearTrash(&cursor) }
+
+func (s *Store) clearTrash(cursor *int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.finish(); err != nil {
 		return err
+	}
+	if cursor != nil && *cursor != s.cursor {
+		return ErrStale
 	}
 	var ids []string
 	for id, h := range s.items {

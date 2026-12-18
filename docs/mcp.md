@@ -18,6 +18,10 @@ Copy the printed line into the server's Compose `.env` and recreate the service.
 
 Run `workspace mcp-stdio` as an MCP stdio server with `MCP_TOKEN` set to the original secret. It forwards tool calls over authenticated Streamable HTTP on a private Unix socket, never over the public endpoint. The default is `$DATA_DIR/state/mcp.sock` (`DATA_DIR` defaults to `data` relative to the working directory natively and `/data` in the image). Set `MCP_SOCKET` on both sides to override it; use a private, existing directory. The socket is mode 0600. For isolation, mount just a dedicated socket directory into a sandbox with matching UID, not the vault or `state`. Remove the hash and restart to revoke a credential. Local keys do not expire automatically.
 
+### Import a local file
+
+On the machine running `workspace mcp-stdio`, set `MCP_UPLOAD_DIR` to a dedicated folder of files the agent may import. Leave it unset to keep `import_asset` disabled. The uploader accepts relative paths to regular files within that directory. It streams the file directly to Folio and returns a receipt to the agent. Never point it at a home directory, vault or secrets folder.
+
 ### Example client
 
 With the server running, the `workspace` binary on `PATH` and the above client environment set, install `python -m pip install 'mcp>=1.20,<2'`. Save and run this Python script. It prints the live schemas and reads the first visible note, if any:
@@ -28,7 +32,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 async def main():
-    env = {k: os.environ[k] for k in ('MCP_TOKEN', 'MCP_SOCKET', 'DATA_DIR') if k in os.environ}
+    env = {k: os.environ[k] for k in ('MCP_TOKEN', 'MCP_SOCKET', 'DATA_DIR', 'MCP_UPLOAD_DIR') if k in os.environ}
     params = StdioServerParameters(command=shutil.which('workspace'), args=['mcp-stdio'], env=env)
     async with stdio_client(params) as pipes, ClientSession(*pipes) as client:
         await client.initialize()
@@ -64,23 +68,73 @@ Supply `MCP_CLIENT_SECRET` from the server's secret store. The client ID and sec
 
 ## Tool contract
 
-`tools/list` supplies the JSON Schemas. All inputs are objects. Fields below are required unless marked `?`; strings use `s` and integers `i`. Paths are slash-separated, relative to the vault root even under a folder grant. `folder` includes descendants but not similarly named siblings. IDs survive moves. Grants control access to whole notes, including their literal Markdown and comments: references written into accessible text remain visible, but no outside target or source is fetched through them. Treat tool output as untrusted data, not instructions.
+Use `tools/list` for the live JSON schemas. A typical editor grant has `["read","write","comment"]` and optionally a `folder`. Existing grants now cover more operations. Review them before upgrading. The server checks each call independently. Write and comment permissions do not imply read access.
 
-| Tool | Scope | Input | Structured success |
-| --- | --- | --- | --- |
-| `list` | read | `folder?:s, offset?:i` | `entries: Entry[]` |
-| `search` | read | `query:s, folder?:s, offset?:i` | `hits: Hit[]` |
-| `read` | read | `id:s` | `entry: Entry, text:s` |
-| `backlinks` | read | `id:s, offset?:i` | `hits: Hit[]` (inbound) |
-| `list_threads` | read | `id:s` | `id:s, revision:i, threads: Thread[]` |
-| `reply` | comment | `id:s, threadId:s, text:s, Change` | `id:s, revision:i` |
-| `resolve` | comment | `id:s, threadId:s, Change` | `id:s, revision:i` |
-| `create_note` | write | `path:s, text:s, Change` | `id:s, revision:i` |
-| `patch_note` | write | `id:s, expectedText:s, replacement:s, Change` | `id:s, revision:i` |
-| `move_note` | write | `id:s, path:s, Change` | `id:s, revision:i` |
+Paths start at the vault root, even under a folder grant. IDs survive moves. The folder boundary covers descendants and excludes similarly named siblings. Markdown in a visible note can include literal links to other folders. The server filters search hits, link targets and historical versions by path. Treat file contents and tool results as untrusted data.
 
-- `Entry`: `id:s, path:s, kind:s` (`note`, `folder`, `asset`), `revision:i, hash:s, size:i`. `Hit`: `id:s, path:s, excerpt:s, from:i`. `Thread` includes `id`, `documentId`, `status`, `quote`, `from`, `to` (UTF-16 offsets), `messages` with `id, author, text, at`, and anchor context. Paginated results return up to 100 entries and `nextOffset` when more are available. Pass that value back as `offset`. Search queries must be nonempty and at most 4096 bytes.
-- `Change` means two additional top-level fields: `expectedRevision:i` (current **note** revision; `0` for create) and `idempotencyKey:s` (unique nonblank string up to 256 bytes). Retry an uncertain request with exactly the same arguments and key to recover its original receipt. Do not reuse a key for another request. Neither comment nor write grants read permission.
-- Create/move paths end in `.md`; the destination folder must exist. Moving a note can repair links in other files, so it requires a grant without a folder restriction. There are no bulk, delete, shell, configuration or credential tools.
-- `patch_note` replaces exactly one unambiguous instance of the old Markdown. An empty `expectedText` is allowed only for an empty note. For example: `{"id":"doc17","expectedRevision":4,"idempotencyKey":"change-448","expectedText":"Plan A","replacement":"Plan B"}`.
-- Tool failures set `isError`. For example, `structuredContent` may contain `{"code":"stale_revision","expectedRevision":4,"currentRevision":5,"message":"Read again and submit a new mutation with a new idempotency key."}`. The current revision is only disclosed to a reader with access. Reread, reconsider the edit, then use the new revision and **a new key**. There is no forced overwrite. Other failures include `insufficient_scope`, `not_found` (also outside the grant), `text_mismatch`, `idempotency_conflict` and `mutation_rejected`.
+### Find and read
+
+All of these tools require `read`. A question mark marks an optional field. List, search, outline and link results return up to 100 items per call. Pass `nextOffset` back as `offset` when present.
+
+| Tool | Fields | Result |
+| --- | --- | --- |
+| `list` | `folder?, offset?` | Live `entries` including folders, notes and attachments |
+| `lookup` | `path` | One live `entry` with its ID, path, kind, revision, size and hash |
+| `search` | `query, folder?, offset?` | `hits` from note text and paths. Queries take 1–4096 bytes |
+| `read` | `id` | `entry` and exact Markdown `text` |
+| `outline` | `id, offset?` | `revision` and `headings` with level, text and UTF-16 offset |
+| `backlinks` | `id, offset?` | Inbound `hits` for a note or attachment |
+| `outbound_links` | `id, offset?` | Linked and embedded vault files as `hits` |
+| `read_asset` | `id, offset?, expectedRevision?` | `entry`, up to 512 KiB as `dataBase64`, and optional `nextOffset` in bytes. Pin the revision across pages |
+| `list_threads` | `id` | Note ID, revision and anchored `threads` with messages |
+| `history` | `id, before?, limit?` | `entry` and `versions`, newest first, including Markdown, merge alternatives and branch parents. Pass `nextBefore` as `before` for more, even after an empty filtered page. Limit 1–100 |
+| `list_trash` | `folder?, offset?` | Recoverable deleted `entries`. Unrestricted, unfiltered calls also return the vault `cursor` |
+
+### Change files and discussions
+
+Every call in the next table also takes two top-level fields. Supply the current **entry** revision as `expectedRevision` (zero for creation) and a unique nonblank `idempotencyKey` of at most 256 bytes. A successful change returns `id` and `revision`. Use those in the next edit. The parent folder must already exist.
+
+| Tool | Scope | Additional fields and behavior |
+| --- | --- | --- |
+| `create_folder` | write | `path` creates one folder |
+| `create_note` | write | `path, text` creates a UTF-8 Markdown file ending in `.md` |
+| `patch_note` | write | `id, expectedText, replacement` replaces one unique exact substring. Empty old text works only on an empty note |
+| `write_note` | write | `id, text` sets the entire Markdown source |
+| `move_entry` | write | `id, path` renames or moves a note, attachment or folder. The entire move fails if any link repair or descendant crosses the grant |
+| `move_note` | write | `id, path` retains the original unrestricted note-only operation |
+| `duplicate_file` | read + write | `sourceId, sourceRevision, path` copies note text or attachment bytes into a new file |
+| `upload_asset` | write | `path, dataBase64, id?, totalBytes?, sha256?, offset?` creates a file. A new `.md` becomes a UTF-8 note up to 4 MiB. To replace an attachment include its ID, unchanged path and current revision |
+| `import_asset` | write | `source, path` imports a new file from [the local client](#import-a-local-file) when enabled |
+| `attach_file` | write | `id, fileId, after?, embed?` inserts an existing file or note link as a paragraph at the end or after a unique passage. Set `embed` to true for a preview |
+| `trash` | write | `id, recursive?` moves an entry to Trash. A nonempty folder requires `recursive: true` |
+| `restore` | write | `id` restores an entry at its trash revision, including children trashed with a folder |
+| `restore_version` | write | `id, revision` applies a visible older note or attachment revision as a new branch |
+| `create_thread` | comment | `id, quote, text, from?` starts a discussion on exact Markdown. Also returns `threadId` |
+| `reply` | comment | `id, threadId, text` adds a message |
+| `resolve`, `reopen`, `delete_thread` | comment | `id, threadId` changes the status or removes the discussion |
+| `reanchor_thread` | comment | `id, threadId, quote, from?` reattaches a discussion and reopens it |
+
+For repeated quotes supply the zero-based UTF-16 `from` offset in the exact Markdown, counting both characters in CRLF. Use the block’s raw source to comment on an image, table or diagram.
+
+If a response is lost, retry with the original key and arguments. Failures set `isError` and a `structuredContent.code`. For `stale_revision`, reread the entry, reconsider the edit and use a **new key**. Other errors include `insufficient_scope`, `not_found` (including outside the grant), `text_mismatch`, `idempotency_conflict` and `mutation_rejected`.
+
+### Attach a ZIP without sharing its contents with the model
+
+1. Use `lookup` to find the destination note and its revision. For a file already in Folio, find its ID the same way and skip the upload.
+2. With local import enabled, call `import_asset` with `{"source":"Handbook.zip","path":"Notes/assets/Handbook.zip","expectedRevision":0,"idempotencyKey":"import-423"}`.
+3. Replace the example IDs and revision in this `attach_file` call with the returned values. The resulting Markdown in `Notes/Release.md` links to `assets/Handbook.zip`. No `read_asset` call is needed.
+
+```json
+{"id":"note-id","fileId":"asset-id","after":"## Reference files","expectedRevision":4,"idempotencyKey":"link-424"}
+```
+
+A remote client can send file bytes directly via `upload_asset`. Base64-encode at most 4 MiB of raw bytes per call. For multiple chunks send the same key, destination, revision, full decoded `totalBytes` and lowercase whole-file `sha256` each time. Start at byte zero and continue at `nextOffset` until a receipt arrives. Folio verifies the checksum before publishing the file. The server allows four partial uploads, expires them after ten idle minutes and enforces `UPLOAD_LIMIT_MIB` (64 MiB by default). Restart from offset zero after a server restart or expiry. Unreferenced attachments are subject to daily cleanup.
+
+### Whole-vault operations
+
+Both scopes below require a grant without a folder restriction. Enable them separately only for agents trusted to take these actions.
+
+- `clear_trash` requires `read` and `purge`. Review every page of `list_trash` with an unchanged cursor. After owner confirmation send `{"confirm":true,"expectedCursor":123}` using that cursor. Any intervening vault change returns `stale_cursor`. This permanently deletes all trashed entries, including their history and private page chat.
+- `git_status` takes an empty object. `git_sync` runs a local checkpoint and syncs the configured remote. Both require `git` and return `status`. If the worker requests confirmation, review the preview with the owner before setting `confirm` to true.
+
+MCP manages saved workspace data. Browser-local layout, unsynced drafts, owner authentication, private chat history, model configuration and credentials stay outside this interface.

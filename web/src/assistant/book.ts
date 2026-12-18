@@ -1,12 +1,13 @@
 import { api } from '../api'
 import { iconFile } from '../pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
-import type { AssistantProps, Document, Entry, Message, Range, Thread } from '../types'
+import type { AssistantProps, ChatAttachments, Document, Entry, Message, Range, Thread } from '../types'
 import { anchor, applyChange, matches, scope, validate, type Edit, type Change } from './changes'
 import { commentOnImage } from './images'
 import { run } from './run'
 
 interface Prompt {
+  linkOnly?: string[]
   text: string
   model?: string
   reasoningEffort?: string
@@ -221,7 +222,9 @@ export class Book {
   }
   selectChat(id: string, conversationId: string = crypto.randomUUID(), text = '') {
     const { drafts, errors } = this.get(id)
-    this.drafts(id, { prompt: resetPrompt(drafts.prompt, text) })
+    this.drafts(id, {
+      prompt: { ...resetPrompt(drafts.prompt, text), linkOnly: text ? drafts.prompt.linkOnly : undefined },
+    })
     this.set(id, { conversationId, errors: { ...errors, page: '' } })
   }
   input(id: string, key: string, text: string) {
@@ -264,9 +267,10 @@ export class Book {
     thread?: Thread,
     {
       contextIds = [],
+      linkIds = [],
       image,
       commentOnly,
-    }: { contextIds?: string[]; image?: Entry; commentOnly?: boolean } = {},
+    }: ChatAttachments & { image?: Entry; commentOnly?: boolean } = {},
   ) {
     const { id } = doc
     const page = this.get(id)
@@ -299,7 +303,7 @@ export class Book {
       }
       if (!ai) return
       signal.throwIfAborted()
-      if (thread || contextIds.length || !doc.revision) {
+      if (thread || contextIds.length || linkIds.length || !doc.revision) {
         await vault.flush()
         await vault.sync()
       }
@@ -326,6 +330,7 @@ export class Book {
                 theme: this.props.dark ? 'dark' : 'light',
                 selection: target ? scope(target) : undefined,
                 contextIds,
+                linkIds,
                 conversationId: thread ? undefined : key,
                 threadId: thread?.id,
               },

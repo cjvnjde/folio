@@ -145,6 +145,11 @@ export type Format =
   | 'task'
   | 'quote'
 export type BlockKind = 'image' | 'table' | 'code' | 'diagram' | 'html' | 'math' | 'file'
+export interface ChatAttachments {
+  contextIds?: string[]
+  linkIds?: string[]
+}
+
 export interface BlockLayout {
   width?: number
   height?: number

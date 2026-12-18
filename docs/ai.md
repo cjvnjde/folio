@@ -7,7 +7,9 @@ Use one composer for questions and changes. The model can reply in Markdown, req
 - Click the bottom input or press Ctrl/⌘ J. Try “Which assumptions does this outline leave unexplained?” or “Shorten this paragraph without changing its links.” Enter sends; Shift+Enter inserts a newline.
 - The current page is available automatically. Use `/selection` to narrow an edit to selected text. Open **+** or type `/` and search in the prompt itself. Type `/mod`, press Enter, filter the available models and press Enter again. `/effort` changes the thinking level when supported. Escape restores your draft and keeps focus in the prompt. Click back in the note to minimize floating chat.
 - Choose **Settings → AI** to configure models for this workspace or disable AI on this device. With AI off, you can still attach images and save comments without sending them to the provider.
-- Use `@` or **From vault** for existing notes and files. Drop files on the chat or choose **From device** to upload and attach them. An `@path` outside a code example includes a file as read-only context. Delete the reference to exclude it. Unreferenced attachments are subject to daily cleanup.
+- Use `@` or **From vault** for existing notes and files. Drop files on the chat or choose **From device** to upload them. Each `@path` outside a code example gets a chip. Delete the reference to exclude it.
+- **Share content** lets the model read the file within the limits below. Click the chip to choose **Link only**. ZIP files, unsupported formats and attachments over 2 MiB use **Link only** automatically. Folio sends the vault path, byte count and a relative Markdown link. The file contents stay in the vault.
+- Try “Add a download link for this file under Reference files.” The editor applies the link as an undoable change. Uploading alone leaves a file unreferenced and subject to daily cleanup.
 - Use the chat icon beside the conversation title to choose an emoji or image. Chat icons are private to this browser and persist on trusted devices. Ask for an [interactive HTML embed](guide.md#interactive-html) to get a self-contained widget in a note or reply.
 - Use `/new` to start fresh without deleting earlier conversations. Open the chat title menu to restore one. Move chat to the right panel to keep writing alongside the conversation. Closing it returns to the small composer.
 - Select a passage, including code, and choose **Comment** to start a separate conversation. Comments and replies automatically request AI when available. Page chat doesn't inherit these messages. The model can request discussions on this page with its comment tools; paste a comment link into chat to point it at a particular thread.
@@ -59,8 +61,9 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | Scope | The current page or selected passage, plus up to 512 bytes on either side of a selection for context. The active color scheme informs HTML generation. |
 | Comment tools | Page chat can list or read discussions on this note on demand. Each follow-up call counts toward `AI_MAX_CALLS` and the image/PDF budget. Inline chats do not have these tools. |
 | Discussion | Most recent contiguous suffix of up to 12 messages and 8,192 bytes of message text. Page chat considers the last seven completed turns of this conversation on this note. Inline runs use the open thread, excluding a matching final user prompt already passed as the instruction. |
-| Additional files | Up to six distinct live entries other than this note. Each text source gets `floor(12 KiB / number of attached entries)` per call; images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
-| Attachments | At most 2 MiB each. NUL-free UTF-8 text, data and common source files (including Python, TypeScript, Go, Rust, shell and SQL), PDF, PNG, JPEG, GIF or WebP. Images and PDFs are sent whole as base64 data URLs. Combined raw image and PDF bytes × planned calls must not exceed 16 MiB. Choose a provider and model that support the file types. |
+| Additional files | Up to six distinct live entries other than this note across both modes. Each shared text source gets `floor(12 KiB / number of contextIds)` per call. Shared images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
+| Link only | Any live note or attachment. Uploads follow the vault limit (`UPLOAD_LIMIT_MIB`, default 64 MiB). Markdown uploads follow the 4 MiB note limit. |
+| Share content | Binary and text attachments up to 2 MiB each. NUL-free UTF-8 text, data and common source files (including Python, TypeScript, Go, Rust, shell and SQL), PDF, PNG, JPEG, GIF or WebP. Images and PDFs are sent whole as base64 data URLs. Combined raw image and PDF bytes × planned calls must not exceed 16 MiB. Choose a provider and model that support the file types. |
 
 ### Long notes
 
@@ -116,6 +119,7 @@ The provider must support `POST /images/generations` with `model` and `prompt`, 
   "prompt": "Capitalize the greeting.",
   "selection": {"from": 0, "to": 5, "quote": "hello"},
   "contextIds": [],
+  "linkIds": [],
   "conversationId": "chat-demo"
 }
 ```
@@ -125,7 +129,8 @@ Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. U
 - `hash` is lowercase SHA-256 hex over the exact UTF-8 bytes of `text`, not the JSON encoding. `baseRevision` must be between 1 and the live note's current revision inclusive.
 - Optional `model` defaults to the workspace chat model. Optional `reasoningEffort` must be enabled for that model. Disallowed combinations are rejected before contacting the provider. Optional `theme` is `light` or `dark`.
 - Omit `selection` for the whole page. Otherwise supply a nonempty exact quote and zero-based half-open `[from,to)` offsets in **UTF-16 code units** of raw Markdown. Preserve CRLF and do not split a surrogate pair or CRLF. The same coordinate system applies to returned edits.
-- `contextIds` is optional. For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. The run endpoint does not append thread messages for you.
+- Optional `contextIds` shares excerpts or media. Optional `linkIds` sends file metadata only. A file ID may appear only once across these two arrays. The provider receives `files` entries with `path`, `bytes`, `markdown` and `linkOnly` for both modes.
+- For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. The run endpoint does not append thread messages for you.
 
 ### 2. Read the result
 

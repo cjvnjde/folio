@@ -22,6 +22,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileText,
+  Link2,
   Maximize2,
   Minimize2,
   MessageCircle,
@@ -39,7 +40,7 @@ import { fileDrop } from '../fileDrop'
 import { IconPicker } from '../IconPicker'
 import { attachmentFolder } from '../sync/model'
 import { conversation, errorMessage, modelSettings, unavailable } from './book'
-import { attachable, codeAt, contextFiles, contextLimit, mentions } from './context'
+import { attachments, codeAt, contextFiles, contextLimit, mentions, readable } from './context'
 import { Activity, Changes, Messages, Popup, Send, type Surface } from './feedback'
 import { PromptEditor } from './PromptEditor'
 
@@ -125,6 +126,7 @@ function Prompt({
       : null
   const index = useMemo(() => contextFiles(entries ?? [], id), [entries, id])
   const { ranges, ids } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
+  const { entries: files, contextIds, linkIds } = attachments(ranges, prompt.linkOnly)
   const disabled =
     unavailable(options) || (ids.size > contextLimit && `Include at most ${contextLimit} files.`)
   const patch = (values: Partial<typeof prompt>) => book.prompt(id, values)
@@ -180,9 +182,11 @@ function Prompt({
   async function uploadFiles(files: File[], dropped = false) {
     if (locked || !files.length) return
     if (files.length + ids.size > contextLimit) return onError(`Include at most ${contextLimit} files.`)
-    const invalid = files.find((file) => !attachable(file.name, file.size))
+    const invalid = files.find((file) => file.size > options.session.uploadLimit)
     if (invalid)
-      return onError(`${invalid.name}: choose a text file, PDF, PNG, JPEG, GIF or WebP up to 2 MiB.`)
+      return onError(
+        `${invalid.name} exceeds the ${options.session.uploadLimit / 2 ** 20} MiB vault upload limit.`,
+      )
     const { from, to } = dropped
       ? { from: prompt.text.length, to: prompt.text.length }
       : (searching ?? view.current!.state.selection.main)
@@ -245,6 +249,7 @@ function Prompt({
         files.push({
           icon: entry.kind === 'note' ? FileText : Paperclip,
           label: entry.path,
+          hint: readable(entry) ? undefined : 'Link only',
           choose: () => {
             // Restore the draft view before making this single undoable edit.
             flushSync(finish)
@@ -399,7 +404,7 @@ function Prompt({
     resize(false)
     view.current!.focus()
     expand(true)
-    void book.submit(doc, prompt.selection, undefined, { contextIds: [...ids] })
+    void book.submit(doc, prompt.selection, undefined, { contextIds, linkIds })
   }
   return (
     <div
@@ -442,6 +447,39 @@ function Prompt({
             ))}
             {!items.length && <div className="ai-picker-label">No matches</div>}
           </div>
+        </div>
+      )}
+      {!pending && files.length > 0 && (
+        <div className="ai-files" role="group" aria-label="Attached files">
+          {files.map((file) => {
+            const link = linkIds.includes(file.id)
+            const canRead = readable(file)
+            const mode = link ? 'Link only' : 'Share content'
+            return (
+              <button
+                type="button"
+                key={file.id}
+                aria-pressed={link}
+                title={`${file.path} · ${link ? 'Only the name, size and link go to AI' : 'File content goes to AI'}${canRead ? (link ? '. Click to share content' : '. Click to send only a link') : ''}`}
+                aria-disabled={!canRead || locked}
+                disabled={locked}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (!canRead) return
+                  patch({
+                    linkOnly: link
+                      ? prompt.linkOnly?.filter((id) => id !== file.id)
+                      : [...(prompt.linkOnly ?? []), file.id],
+                  })
+                  view.current?.focus()
+                }}
+              >
+                {link ? <Link2 size={14} /> : <Paperclip size={14} />}
+                <span>{file.path.split('/').at(-1)}</span>
+                <small>{mode}</small>
+              </button>
+            )
+          })}
         </div>
       )}
       {!pending && prompt.selection && (

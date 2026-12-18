@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -412,4 +413,44 @@ func TestCancelDisconnectsProvider(t *testing.T) {
 	if string(call(t, mux, "GET", "/api/files/main/chat", nil, 200)) != "[]" {
 		t.Fatal("canceled request stored")
 	}
+}
+
+type linkOnlyStore struct {
+	*vault.Store
+	t *testing.T
+}
+
+func (s linkOnlyStore) Read(id string) (vault.Document, error) {
+	if id != "main" {
+		s.t.Errorf("opened link-only document %s", id)
+	}
+	return s.Store.Read(id)
+}
+func (s linkOnlyStore) Asset(id string) (*os.File, vault.Entry, error) {
+	s.t.Errorf("opened link-only asset %s", id)
+	return s.Store.Asset(id)
+}
+
+func TestLinkOnlyChat(t *testing.T) {
+	const link = "[Guide (1).zip](assets/Guide%20%281%29.zip)"
+	service, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if len(in.Files) != 2 || !in.Files[0].LinkOnly || in.Files[0].Markdown != link || in.Files[0].Bytes <= 2<<20 || !in.Files[1].LinkOnly || in.Files[1].Markdown != "[Extra](Extra.md)" || len(in.ReadOnly) != 0 || strings.Contains(in.Messages[1].Content, "explicit reference") {
+			t.Errorf("wrong link metadata: %+v", in.Files)
+		}
+		sendTool(w, "add", "apply_edits", `{"reply":"Linked","edits":[{"regionId":"part-1","expected":"two","replacement":"two `+link+`"}]}`)
+	})
+	addAsset(t, store, "zip", "assets/Guide (1).zip", bytes.Repeat([]byte("hidden"), 512<<10))
+	service.docs = linkOnlyStore{store, t}
+	q := snapshot("linkonly", "one two")
+	q.LinkIDs = []string{"zip", "extra"}
+	_, done := runEvents(t, mux, q)
+	if done.Error != "" || len(done.Edits) != 1 || done.Edits[0].Replacement != "two "+link {
+		t.Fatal(done)
+	}
+	if doc, err := store.Read("main"); err != nil || doc.Text != "one two" {
+		t.Fatal("AI wrote directly to the note")
+	}
+	q.ID = "duplicate"
+	q.ContextIDs = []string{"extra"}
+	call(t, mux, "POST", "/api/ai/runs", q, 400)
 }

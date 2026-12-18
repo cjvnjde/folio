@@ -9,7 +9,8 @@ const source =
 const named = /(?:^|\/)(?:Makefile|Dockerfile|Containerfile|Gemfile|Rakefile)$/i
 const media = /\.(?:png|jpe?g|gif|webp|pdf)$/i
 
-export function attachable(path: string, size: number) {
+export function readable({ path, size, kind }: Entry) {
+  if (kind === 'note') return true
   return size <= 2 << 20 && (source.test(path) || named.test(path) || media.test(path))
 }
 
@@ -23,15 +24,22 @@ export function contextFiles(entries: Entry[], id: string): ContextFiles {
   let longest = 0
   for (const entry of entries) {
     if (entry.deleted || entry.id === id || entry.kind === 'folder') continue
-    if (
-      entry.kind === 'asset' &&
-      (entry.path.startsWith(`${iconFolder}/`) || !attachable(entry.path, entry.size))
-    )
-      continue
+    if (entry.kind === 'asset' && entry.path.startsWith(`${iconFolder}/`)) continue
     files.set(entry.path, entry)
     longest = Math.max(longest, entry.path.length)
   }
   return { files, longest }
+}
+
+export function attachments(ranges: { entry: Entry }[], linkOnly: string[] = []) {
+  const unique = new Map(ranges.map(({ entry }) => [entry.id, entry]))
+  const contextIds: string[] = [],
+    linkIds: string[] = []
+  for (const [id, entry] of unique) {
+    if (readable(entry) && !linkOnly.includes(id)) contextIds.push(id)
+    else linkIds.push(id)
+  }
+  return { entries: [...unique.values()], contextIds, linkIds }
 }
 
 export function codeAt(tree: Tree, pos: number) {

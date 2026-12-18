@@ -297,6 +297,19 @@ func (s *Store) Tree() ([]Entry, int64) {
 	sortEntries(out)
 	return out, s.cursor
 }
+
+// Lookup returns only catalog metadata, including tombstones, without opening
+// an attachment or copying note contents and discussions.
+func (s *Store) Lookup(id string) (Entry, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	h := s.items[id]
+	if h == nil {
+		return Entry{}, false
+	}
+	return h.Entry, true
+}
+
 func (s *Store) Read(id string) (Document, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

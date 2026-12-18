@@ -39,6 +39,20 @@ The screenshots use sample notes. The image edit ran through a connected image m
 
 **Retention:** Trash is recoverable for 30 days unless cleared sooner. Daily cleanup removes unreferenced attachments. Link files from a note to keep them; a reference in Trash still counts.
 
+## Attach files in page chat
+
+Drop a ZIP into chat or choose **+ → From device**. Ask “Add a download link under Reference files.” Folio stores the archive in the vault and gives the model its path, size and a relative Markdown link. For a supported document, click **Share content** to switch to **Link only** before sending.
+
+| Choose what to share | Open the link in the note |
+| --- | --- |
+| [![Page chat showing Backend handbook.zip set to Link only](docs/screenshots/link-only.jpg)](docs/screenshots/link-only.jpg) | [![The new Markdown download link under Reference files with the chat docked on the right](docs/screenshots/file-link.jpg)](docs/screenshots/file-link.jpg) |
+
+These examples use a sample workspace and a local test provider. The link is an ordinary, undoable Markdown edit.
+
+## Connect an agent
+
+With [MCP](docs/mcp.md), an agent can search the vault, organize folders, move files, edit notes, manage comments and recover versions. To link a file already in Folio, use `lookup` and `attach_file`. Set `MCP_UPLOAD_DIR` on the local stdio client to [import a file](docs/mcp.md#import-a-local-file) without passing its contents through the model. Git sync and permanent trash deletion each require a separate grant.
+
 ## Run and maintain Folio
 
 | Task | Reference |
@@ -49,3 +63,7 @@ The screenshots use sample notes. The image edit ran through a connected image m
 | Develop the Go and React monorepo | [Architecture, development loop and checks](docs/architecture.md) |
 
 **Git is not a full backup.** Passage comments travel with Git pushes, while page chat and intermediate revisions do not. Back up the complete stopped volume, including `vault/`, `state/` and `recovery/`. A server snapshot cannot capture drafts still on a browser.
+
+## License
+
+[MIT](LICENSE) © 2026 Vitalij Nykyforenko

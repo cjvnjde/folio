@@ -41,27 +41,30 @@ type Thread struct {
 }
 
 type Operation struct {
-	OpID            string    `json:"opId"`
-	DeviceID        string    `json:"deviceId"`
-	DeviceSequence  int64     `json:"deviceSequence"`
-	EntityID        string    `json:"entityId"`
-	Kind            string    `json:"kind"` // create, edit, move, trash, restore, thread, asset
-	FileKind        string    `json:"fileKind,omitempty"`
-	Path            string    `json:"path,omitempty"`
-	BaseRevision    int64     `json:"baseRevision"`
-	ParentOpID      string    `json:"parentOpId,omitempty"`
-	EditedAt        time.Time `json:"editedAt"`
-	ClockOffsetMs   int64     `json:"clockOffsetMs,omitempty"`
-	Text            string    `json:"text,omitempty"`
-	BaseText        *string   `json:"baseText,omitempty"`
-	Thread          *Thread   `json:"thread,omitempty"`
-	EditMessageID   string    `json:"editMessageId,omitempty"`
-	DeleteThread    bool      `json:"deleteThread,omitempty"`
-	RestoreRevision int64     `json:"restoreRevision,omitempty"`
-	Data            []byte    `json:"-"`
-	Source          string    `json:"-"`
-	Strict          bool      `json:"-"`
-	RequestHash     string    `json:"-"` // trusted adapter's digest of the original request
+	OpID             string    `json:"opId"`
+	DeviceID         string    `json:"deviceId"`
+	DeviceSequence   int64     `json:"deviceSequence"`
+	EntityID         string    `json:"entityId"`
+	Kind             string    `json:"kind"` // create, edit, move, trash, restore, thread, asset
+	FileKind         string    `json:"fileKind,omitempty"`
+	Path             string    `json:"path,omitempty"`
+	BaseRevision     int64     `json:"baseRevision"`
+	ParentOpID       string    `json:"parentOpId,omitempty"`
+	EditedAt         time.Time `json:"editedAt"`
+	ClockOffsetMs    int64     `json:"clockOffsetMs,omitempty"`
+	Text             string    `json:"text,omitempty"`
+	BaseText         *string   `json:"baseText,omitempty"`
+	Thread           *Thread   `json:"thread,omitempty"`
+	EditMessageID    string    `json:"editMessageId,omitempty"`
+	DeleteThread     bool      `json:"deleteThread,omitempty"`
+	RestoreRevision  int64     `json:"restoreRevision,omitempty"`
+	Data             []byte    `json:"-"`
+	Source           string    `json:"-"`
+	Strict           bool      `json:"-"`
+	RestrictedFolder string    `json:"-"` // include implicit mutations in a scoped adapter's check
+	Recursive        bool      `json:"-"`
+	RequiredEntry    *Entry    `json:"-"` // adapter precondition for a linked or copied file
+	RequestHash      string    `json:"-"` // trusted adapter's digest of the original request
 }
 
 type Receipt struct {

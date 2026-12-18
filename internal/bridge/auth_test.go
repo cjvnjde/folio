@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
+	"golang.org/x/oauth2"
 )
 
 func TestPublicEndpointDisabled(t *testing.T) {
 	t.Setenv("MCP_GRANTS", "")
-	h, err := New(t.Context(), nil, "https://notes.example")
+	h, err := New(t.Context(), nil, "https://notes.example", 64<<20, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +38,8 @@ func TestInvalidGrantsFailClosed(t *testing.T) {
 		`[{"subject":"A","scopes":["read"],"folder":"Safe/../Secrets"}]`,
 		`[{"subject":"A","scopes":["read"]},{"subject":"A","scopes":["write"]}]`,
 		`[{"subject":"A","scopes":["all"]}]`,
+		`[{"subject":"A","scopes":["purge"],"folder":"Shared"}]`,
+		`[{"subject":"A","scopes":["git"],"folder":"Shared"}]`,
 		`[{"tokenSha256":"weak","scopes":["write"]}]`,
 	} {
 		if _, _, err := parseGrants(raw); err == nil {
@@ -127,6 +131,39 @@ func TestOIDCIntrospectionAndRevocation(t *testing.T) {
 	request("/mcp", "valid", "https://evil.example", 403)
 	request("/mcp", "multiple", origin, 204)
 	request("/mcp", "valid", "", 204)
+
+	t.Run("remote file tools", func(t *testing.T) {
+		store, entries := localWorkspace(t)
+		handler, err := remoteHandler(t.Context(), streamable(newServer(store, 64<<20, nil)), origin, map[string]grant{"owner": {Folder: "Shared", Scopes: []string{"read", "write"}}}, issuer.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
+		remote := httptest.NewTLSServer(handler)
+		defer remote.Close()
+		httpClient := remote.Client()
+		httpClient.Transport = &oauth2.Transport{Base: httpClient.Transport, Source: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "valid"})}
+		c, err := mcp.NewClient(implementation, nil).Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: remote.URL + "/mcp", HTTPClient: httpClient, DisableStandaloneSSE: true}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		for tool, err := range c.Tools(t.Context(), nil) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tool.Name == "import_asset" {
+				t.Fatal("local importer exposed over HTTP")
+			}
+		}
+		file := call(t, c, "upload_asset", map[string]any{"path": "Shared/manual.zip", "dataBase64": "UEsDBA==", "expectedRevision": 0, "idempotencyKey": "archive"}, "")
+		note := entries["Shared/note.md"]
+		call(t, c, "attach_file", map[string]any{"id": note.ID, "fileId": file["id"], "expectedRevision": note.Revision, "idempotencyKey": "link"}, "")
+		if text := call(t, c, "read", noteArgs{note.ID}, "")["text"].(string); !strings.Contains(text, "[manual.zip](manual.zip)") {
+			t.Fatal(text)
+		}
+		call(t, c, "lookup", pathArgs{"Shared2/hidden.md"}, "not_found")
+		call(t, c, "git_status", struct{}{}, "insufficient_scope")
+	})
 	revoked.Store(true)
 	request("/mcp", "valid", "", 401)
 }

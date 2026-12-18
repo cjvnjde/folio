@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -40,6 +41,50 @@ func TestStdioScope(t *testing.T) {
 		t.Fatal("stdio lost Markdown")
 	}
 	call(t, client, "read", noteArgs{entries["Shared2/hidden.md"].ID}, "not_found")
+	for tool, err := range client.Tools(t.Context(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tool.Name == "import_asset" {
+			t.Fatal("import enabled without client opt-in")
+		}
+	}
+
+	// Only the stdio process can read the designated upload directory.
+	dir := t.TempDir()
+	raw := bytes.Repeat([]byte{0, 255}, partLimit/2+1)
+	if err := os.WriteFile(filepath.Join(dir, "example.zip"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("private"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	upload := exec.CommandContext(t.Context(), exe, "-test.run=^TestStdioScope$")
+	upload.Env = []string{"FOLIO_TEST_STDIO_CHILD=1", "MCP_TOKEN=editor", "MCP_SOCKET=" + os.Getenv("MCP_SOCKET"), "MCP_UPLOAD_DIR=" + dir}
+	uploader, err := mcp.NewClient(implementation, nil).Connect(t.Context(), &mcp.CommandTransport{Command: upload}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer uploader.Close()
+	args := importArgs{change: change{Key: "from-device"}, pathArgs: pathArgs{"Shared/Example.zip"}, Source: "example.zip"}
+	for _, source := range []string{"../example.zip", "escape", ".hidden"} {
+		bad := args
+		bad.Source = source
+		if r, err := uploader.CallTool(t.Context(), &mcp.CallToolParams{Name: "import_asset", Arguments: bad}); err != nil || !r.IsError {
+			t.Fatalf("accepted %s: %v %v", source, r, err)
+		}
+	}
+	file := call(t, uploader, "import_asset", args, "")
+	if replay := call(t, uploader, "import_asset", args, ""); replay["id"] != file["id"] {
+		t.Fatal(replay)
+	}
+	if e := call(t, client, "lookup", args.pathArgs, "")["entry"].(map[string]any); e["hash"] != checksum(raw) || e["id"] != file["id"] {
+		t.Fatal(e)
+	}
 }
 
 func localWorkspace(t *testing.T) (*vault.Store, map[string]vault.Entry) {
@@ -72,10 +117,11 @@ func localWorkspace(t *testing.T) (*vault.Store, map[string]vault.Entry) {
 		{TokenSHA256: digest("reader"), Scopes: []string{"read"}, Folder: "Shared"},
 		{TokenSHA256: digest("editor"), Scopes: []string{"read", "write"}, Folder: "Shared"},
 		{TokenSHA256: digest("commenter"), Scopes: []string{"comment"}, Folder: "Shared"},
+		{TokenSHA256: digest("operator"), Scopes: []string{"read", "write", "comment", "purge", "git"}},
 		{TokenSHA256: digest("unrestricted"), Scopes: []string{"write"}},
 	})
 	t.Setenv("MCP_GRANTS", string(grants))
-	h, err := New(t.Context(), s, "https://notes.example")
+	h, err := New(t.Context(), s, "https://notes.example", 64<<20, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,8 +1,8 @@
 import { api } from '../api'
-import type { Range } from '../types'
+import type { ChatAttachments, Range } from '../types'
 import type { Edit } from './changes'
 
-interface Request {
+interface Request extends ChatAttachments {
   documentId: string
   baseRevision: number
   text: string
@@ -11,7 +11,6 @@ interface Request {
   prompt: string
   theme: 'light' | 'dark'
   selection?: Range
-  contextIds?: string[]
   threadId?: string
   conversationId?: string
 }

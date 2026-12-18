@@ -71,7 +71,7 @@ func connectLocal(ctx context.Context) (*mcp.ClientSession, error) {
 	}}
 	transport := &mcp.StreamableClientTransport{
 		Endpoint: "http://localhost/mcp", DisableStandaloneSSE: true,
-		HTTPClient: &http.Client{Timeout: time.Minute, CheckRedirect: noRedirect, Transport: &oauth2.Transport{
+		HTTPClient: &http.Client{Timeout: 130 * time.Second, CheckRedirect: noRedirect, Transport: &oauth2.Transport{
 			Base: base, Source: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token}),
 		}},
 	}
@@ -94,6 +94,14 @@ func Stdio(ctx context.Context) error {
 		proxy.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return upstream.CallTool(ctx, &mcp.CallToolParams{Name: tool.Name, Arguments: req.Params.Arguments})
 		})
+	}
+	if dir := os.Getenv("MCP_UPLOAD_DIR"); dir != "" {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return errors.New("cannot open MCP_UPLOAD_DIR")
+		}
+		defer root.Close()
+		registerImport(proxy, upstream, root)
 	}
 	return proxy.Run(ctx, &mcp.StdioTransport{})
 }

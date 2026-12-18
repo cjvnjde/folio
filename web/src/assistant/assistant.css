@@ -438,6 +438,37 @@
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+.ai-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 104px;
+  overflow: auto;
+  padding: 9px 12px 0;
+}
+.ai-files button {
+  max-width: 100%;
+  padding: 5px 9px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.ai-files button[aria-disabled='true'] {
+  cursor: default;
+}
+.ai-files button[aria-disabled='false']:hover {
+  background: var(--hover);
+}
+.ai-files button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ai-files small {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
 .ai-context {
   margin: 8px 12px 0;
   padding: 2px 4px;

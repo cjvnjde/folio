@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"folio/internal/backup"
 	"folio/internal/vault"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4/jwt"
@@ -27,7 +28,7 @@ import (
 
 const metadataPath = "/.well-known/oauth-protected-resource/mcp"
 
-var scopes = []string{"read", "comment", "write"}
+var scopes = []string{"read", "comment", "write", "purge", "git"}
 
 type grant struct {
 	TokenSHA256 string   `json:"tokenSha256"`
@@ -60,7 +61,7 @@ func parseGrants(raw string) (local []grant, remote map[string]grant, err error)
 			return nil, nil, invalid
 		}
 		for _, scope := range g.Scopes {
-			if !slices.Contains(scopes, scope) {
+			if !slices.Contains(scopes, scope) || g.Folder != "" && (scope == "purge" || scope == "git") {
 				return nil, nil, invalid
 			}
 		}
@@ -205,9 +206,15 @@ func remoteHandler(ctx context.Context, tools http.Handler, origin string, grant
 	return mux, nil
 }
 
+func streamable(server *mcp.Server) http.Handler {
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
+		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 12 << 20, PropagateRequestCancellation: true,
+	})
+}
+
 // New starts the private socket only for local grants. The public handler is
 // disabled unless remote subjects are explicitly configured.
-func New(ctx context.Context, s *vault.Store, origin string) (http.Handler, error) {
+func New(ctx context.Context, s *vault.Store, origin string, uploadLimit int64, git *backup.Worker) (http.Handler, error) {
 	raw := os.Getenv("MCP_GRANTS")
 	if raw == "" {
 		return http.NotFoundHandler(), nil
@@ -216,10 +223,7 @@ func New(ctx context.Context, s *vault.Store, origin string) (http.Handler, erro
 	if err != nil {
 		return nil, err
 	}
-	server := newServer(s)
-	tools := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
-		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 12 << 20, PropagateRequestCancellation: true,
-	})
+	tools := streamable(newServer(s, uploadLimit, git))
 	public := http.NotFoundHandler()
 	if len(remote) > 0 {
 		client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: noRedirect}

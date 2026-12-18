@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { parser } from '@lezer/markdown'
 import type { Entry } from '../types'
-import { codeAt, contextFiles, mentions } from './context'
+import { attachments, codeAt, contextFiles, mentions } from './context'
 
 function file(path: string, kind: Entry['kind'] = 'asset'): Entry {
   return { id: path, kind, path, hash: '', revision: 1, size: 100 }
@@ -54,8 +54,24 @@ it('does not send files for emails, partially edited paths, or unavailable entri
     'Current.md',
   )
   const text = 'user@domain.md @Current.md @gone.md @large.png.bak @oversize.png @binary.exe\n@app/Dockerfile'
-  expect([...mentions(text, index).ids]).toEqual(['app/Dockerfile'])
+  expect([...mentions(text, index).ids]).toEqual(['oversize.png', 'binary.exe', 'app/Dockerfile'])
   expect([...mentions('@large.png', index).ids]).toEqual(['large.png'])
   expect([...mentions('@large.pn', index).ids]).toEqual([])
   expect([...mentions('@assets/page-icons/current.png', index).ids]).toEqual([])
+})
+
+it('keeps ZIP and large files link-only, including repeated mentions and opt-outs', () => {
+  const index = contextFiles(
+    [
+      file('files/NestJS guide.zip'),
+      file('notes.md', 'note'),
+      file('small.pdf'),
+      { ...file('big.png'), size: (2 << 20) + 1 },
+    ],
+    'current',
+  )
+  const { ranges } = mentions('@files/NestJS guide.zip @big.png @notes.md @small.pdf @big.png', index)
+  const { contextIds, linkIds } = attachments(ranges, ['small.pdf'])
+  expect(contextIds).toEqual(['notes.md'])
+  expect(linkIds).toEqual(['files/NestJS guide.zip', 'big.png', 'small.pdf'])
 })

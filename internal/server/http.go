@@ -39,7 +39,7 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 	if err != nil {
 		return nil, err
 	}
-	mcp, err := bridge.New(ctx, store, cfg.Origin)
+	mcp, err := bridge.New(ctx, store, cfg.Origin, cfg.UploadLimit, git)
 	if err != nil {
 		return nil, err
 	}

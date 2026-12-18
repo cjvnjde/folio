@@ -157,7 +157,7 @@ See [AI runs and chat](ai.md) for exact request fields, event frames, replay and
 | `PUT /api/ai/models` | `{model, models, defaultEffort?, imageModel, imageModels}` as in `Session.ai`. Validate against the current catalog and save the workspace choices → `Session.ai`. |
 | `POST /api/ai/image-comment` | `{prompt: string, source: {id: string, hash: string}, history?: {author: string, text: string}[]}`, up to 12 MiB and eight prior messages → `{reply: string}`, `{reply: string, layout: BlockLayout}` or `{edit: string}`. The [vision model](ai.md#image-comments) can propose an edit. The browser rechecks the target before submitting a separate image edit. A stale hash returns 409. |
 | `POST /api/ai/images` | `{prompt: string, model?: string, source?: {id: string, hash: string}}`, up to 12 MiB → raw PNG or JPEG bytes. Supply a live asset ID and matching content hash to [edit an image](ai.md#generate-one-image). A stale hash returns 409. Upload separately to save. |
-| `POST /api/ai/runs` | Scoped request, up to 12 MiB → `{id: string}`. |
+| `POST /api/ai/runs` | [Scoped request](ai.md#folio-http-protocol) up to 12 MiB, including optional `contextIds: string[]` for shared content and `linkIds: string[]` for metadata only (six distinct files combined) → `{id: string}`. |
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
 | `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |
 | `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
