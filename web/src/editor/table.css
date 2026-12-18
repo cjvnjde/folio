@@ -16,6 +16,12 @@
   font-size: 1em;
   line-height: 1.6;
 }
+/* Keep an auto-sized grid at its original width when the comment rail
+   clips its scroll frame. Explicit column widths still take precedence. */
+.folio-rendered table.fr-grid:not([style*='width']) {
+  width: max-content;
+  max-width: calc(var(--ed-full) - 17px);
+}
 .fr-widget .fr-grid:focus {
   outline: none;
 }

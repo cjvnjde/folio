@@ -1,7 +1,8 @@
 import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
 import { buffer } from './buffer'
-import { tableSpan, type CellPoint } from './tableModel'
+import { cellOffsets, cellRanges, tableSpan, type CellPoint } from './tableModel'
+import { passageHighlights } from './threads'
 
 function caret(table: HTMLTableElement, x: number, y: number) {
   const bounds = table.getBoundingClientRect()
@@ -55,6 +56,76 @@ function selectedText(table: HTMLTableElement): [CellPoint, CellPoint] | undefin
 // widget. Keep a single browser selection and map it back only for actions.
 const grids = new WeakMap<HTMLTableElement, () => { start: number; markdown: string } | undefined>()
 
+function highlightCell(
+  highlight: Highlight,
+  cell: HTMLTableCellElement,
+  raw: string,
+  from: number,
+  to: number,
+) {
+  if (from <= 0 && to >= raw.length) {
+    const range = document.createRange()
+    range.selectNodeContents(cell)
+    highlight.add(range)
+    return
+  }
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+  let cursor = 0
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const base = cursor
+    let first = -1,
+      last = 0
+    for (const pos of cellOffsets(raw.slice(base), node.textContent ?? '')) {
+      cursor = base + pos.raw + 1
+      if (cursor <= from) continue
+      if (cursor > to) break
+      if (first < 0) first = pos.visible
+      last = pos.visible + 1
+    }
+    if (first >= 0) {
+      const range = document.createRange()
+      range.setStart(node, first)
+      range.setEnd(node, last)
+      highlight.add(range)
+    }
+    if (cursor >= to) break
+  }
+}
+
+// Rendered grids replace the source in CodeMirror. The Highlight API
+// lets us mark the same glyphs without moving focus or mutating cell DOM.
+export function highlightCells(view: EditorView) {
+  if (typeof Highlight === 'undefined') return
+  const marks = view.state.field(passageHighlights)
+  if (!marks.size) {
+    CSS.highlights.delete('folio-passages')
+    return
+  }
+  const highlight = new Highlight()
+  for (const table of view.contentDOM.querySelectorAll<HTMLTableElement>('table.fr-grid')) {
+    const grid = grids.get(table)?.()
+    if (!grid) continue
+    const { start, markdown } = grid
+    marks.between(start, start + markdown.length, (from, to) => {
+      let offset = start
+      for (const [i, line] of markdown.split('\n').entries()) {
+        if (offset >= to) break
+        const base = offset
+        offset += line.length + 1
+        if (i === 1 || offset <= from) continue // The rule row has no visible cells.
+        const row = table.rows[i === 0 ? 0 : i - 1]
+        for (const [j, cell] of cellRanges(line).entries()) {
+          const td = row?.cells[j]
+          const at = base + cell.from
+          if (!td || base + cell.to <= from || at >= to) continue
+          highlightCell(highlight, td, line.slice(cell.from, cell.to), from - at, to - at)
+        }
+      }
+    })
+  }
+  CSS.highlights.set('folio-passages', highlight)
+}
+
 export function selectedCells(view: EditorView) {
   const field = document.activeElement
   const table = field?.closest<HTMLTableElement>('.fr-grid')
@@ -104,6 +175,7 @@ export function tableSelection(
     const markdown = source()
     if (markdown && !signal.aborted) return { start: start(), markdown }
   })
+  if (view.state.field(passageHighlights).size) highlightCells(view)
   function discuss(create: boolean) {
     const points = selectedText(table)
     const anchor = start()

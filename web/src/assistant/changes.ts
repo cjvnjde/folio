@@ -1,4 +1,4 @@
-import type { BlockLayout, AssistantProps, Document, Patch, Range, Thread } from '../types'
+import type { BlockLayout, AssistantProps, Document, Passage, Patch, Range, Thread } from '../types'
 
 export interface Edit {
   layout?: BlockLayout
@@ -10,9 +10,8 @@ export interface Edit {
 export interface Change {
   applied: boolean
   edits?: Pick<Patch, 'quote' | 'replacement'>[]
-  selection: boolean
   prompt: string
-  linkOnly?: string[]
+  passages?: Passage[]
 }
 
 // Offsets refer to exact UTF-16 source, not rendered text or CodeMirror's LF view.
@@ -58,14 +57,20 @@ export function anchor(doc: Document, range: Range) {
   }
 }
 
-export function validate(base: string, edits: Edit[], selection?: Range): Patch[] {
+export function within(from: number, to: number, selection?: Range | Range[]) {
+  if (!selection) return true
+  const ranges = Array.isArray(selection) ? selection : [selection]
+  return ranges.some((r) => r.from <= from && r.to >= to)
+}
+
+export function validate(base: string, edits: Edit[], selection?: Range | Range[]): Patch[] {
   const patches: Patch[] = []
-  let end = selection?.from ?? 0
+  let end = 0
   for (const { from, to, expected: quote, replacement } of edits.sort((a, b) => a.from - b.from)) {
     const patch = { from, to, quote, replacement }
     if (
       from < end ||
-      to > (selection?.to ?? base.length) ||
+      !within(from, to, selection) ||
       !matches(base, patch) ||
       typeof replacement !== 'string' ||
       /[\uD800-\uDFFF]/u.test(replacement)

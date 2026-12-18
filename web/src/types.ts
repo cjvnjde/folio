@@ -8,7 +8,11 @@ export interface Entry {
   size: number
   deleted?: boolean
 }
+export interface Passage extends Range {
+  id: number
+}
 export interface Message {
+  passages?: Passage[]
   id: string
   author: string
   text: string
@@ -177,6 +181,7 @@ export interface EditorHandle {
   coordsAt(offset: number): DOMRect | null
   getText(): string
   getSelection(): Range | null
+  highlightPassages(ranges: Range[]): void
   // validate exact targets and remap if safe; single undo group, return false if stale
   apply(base: string, patches: Patch[], mapped?: (patches: Patch[]) => void): boolean
   scrollTop(): number

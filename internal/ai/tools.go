@@ -250,6 +250,11 @@ func (s *Service) complete(ctx context.Context, w *work, stream func(string)) (c
 	}
 	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}
 	query.Tools = append(query.Tools, applyEdits)
+	if len(w.in.Passages) > 0 {
+		instructions += " The numbered @selection:N references in this instruction identify passages by regionId. Each passages[].text is separately editable. Only edit passages requested by the user. Keep comparison and reference passages unchanged. Never insert reference tokens into the note."
+	} else if len(w.Passages) == 1 {
+		instructions += " The numbered @selection reference in this instruction means the supplied selection. Use the supplied editable region IDs. Never insert the reference token into the note."
+	}
 	if w.in.Lines > 0 {
 		instructions += snapshotPolicy
 		query.Tools = append(query.Tools, searchPage, readPage)

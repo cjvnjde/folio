@@ -6,7 +6,7 @@ import { Decoration, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdat
 import { Bold, Italic, Link } from 'lucide-react'
 import { formatKeys, formatSelection } from '../editor/format'
 import { markdownSupport } from '../editor/markdown'
-import type { Format } from '../types'
+import type { Format, Passage } from '../types'
 import { codeAt } from './context'
 import { TextMenu } from './TextMenu'
 
@@ -94,6 +94,31 @@ const common = [
 const bindings = new Compartment()
 const writable = new Compartment()
 const mention = Decoration.mark({ class: 'ai-mention', attributes: { title: 'Attached from vault' } })
+const markPassages = StateEffect.define<{ from: number; to: number; passage: Passage }[]>()
+const passageMarks = StateField.define({
+  create: () => Decoration.none,
+  update(previous, tr) {
+    for (const effect of tr.effects)
+      if (effect.is(markPassages))
+        return Decoration.set(
+          effect.value.map(({ from, to, passage }) =>
+            Decoration.mark({
+              class: 'ai-passage',
+              attributes: {
+                'data-preview': passage.quote.slice(0, 500),
+                'data-passage': String(passage.id),
+                spellcheck: 'false',
+              },
+            }).range(from, to),
+          ),
+        )
+    return tr.docChanged ? Decoration.none : previous
+  },
+  provide: (field) => [
+    EditorView.decorations.from(field),
+    EditorView.atomicRanges.of((view) => view.state.field(field)),
+  ],
+})
 const markFiles = StateEffect.define<{ from: number; to: number }[]>()
 const files = StateField.define({
   create: () => Decoration.none,
@@ -113,6 +138,7 @@ type Props = {
   input: RefObject<HTMLElement | null>
   view: RefObject<EditorView | null>
   prompt: { text: string }
+  passages: { from: number; to: number; passage: Passage }[]
   mentions: { from: number; to: number }[]
   query?: string
   hint?: string
@@ -148,6 +174,7 @@ export function PromptEditor(props: Props) {
           markdownSupport,
           richText,
           files,
+          passageMarks,
           formatKeys,
           ...common,
           placeholder('Work with this page'),
@@ -239,9 +266,14 @@ export function PromptEditor(props: Props) {
   useLayoutEffect(() => {
     if (hint || pending) return
     const editor = view.current!
-    if (props.mentions.length || editor.state.field(files).size)
-      editor.dispatch({ effects: markFiles.of(props.mentions) })
-  }, [view, props.mentions, hint, pending])
+    if (
+      props.mentions.length ||
+      props.passages.length ||
+      editor.state.field(files).size ||
+      editor.state.field(passageMarks).size
+    )
+      editor.dispatch({ effects: [markFiles.of(props.mentions), markPassages.of(props.passages)] })
+  }, [view, props.mentions, props.passages, hint, pending])
 
   return (
     <div className="ai-prompt-field">

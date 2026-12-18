@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"slices"
@@ -26,16 +27,32 @@ CREATE TABLE IF NOT EXISTS ai_turns (
  prompt TEXT NOT NULL,
  reply TEXT NOT NULL,
  started INTEGER NOT NULL,
- finished INTEGER NOT NULL
+ finished INTEGER NOT NULL,
+ passages TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
 `
 
 var errHistory = errors.New("Chat history is unavailable.")
 
+// Page references belong to private chat history and are purged with the turn.
+func ensurePassages(db *sql.DB) error {
+	var present bool
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('ai_turns') WHERE name='passages')`).Scan(&present); err != nil || present {
+		return err
+	}
+	_, err := db.Exec(`ALTER TABLE ai_turns ADD COLUMN passages TEXT NOT NULL DEFAULT '[]'`)
+	return err
+}
+
+type chatMessage struct {
+	vault.Message
+	Passages []passage `json:"passages,omitempty"`
+}
+
 type conversation struct {
-	ID       string          `json:"id"`
-	Messages []vault.Message `json:"messages"`
+	ID       string        `json:"id"`
+	Messages []chatMessage `json:"messages"`
 }
 
 func (s *Service) record(q request, started time.Time, reply string) error {
@@ -48,7 +65,11 @@ func (s *Service) record(q request, started time.Time, reply string) error {
 		return errHistory
 	}
 	if q.ThreadID == "" {
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished) VALUES (?,?,?,?,?,?,?)`, q.ID, q.DocumentID, q.ConversationID, q.Prompt, reply, started.UnixMilli(), time.Now().UnixMilli()); err != nil {
+		refs, err := json.Marshal(q.Passages)
+		if err != nil {
+			return errHistory
+		}
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages) VALUES (?,?,?,?,?,?,?,?)`, q.ID, q.DocumentID, q.ConversationID, q.Prompt, reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs)); err != nil {
 			return errHistory
 		}
 	}
@@ -119,7 +140,7 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]conversation, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
-) SELECT t.conversation_id,request_id,prompt,reply,started,finished FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
+) SELECT t.conversation_id,request_id,prompt,reply,started,finished,passages FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +149,12 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 	for rows.Next() {
 		var cid, rid, prompt, reply string
 		var start, end int64
-		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end); err != nil {
+		var refs string
+		var passages []passage
+		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(refs), &passages); err != nil {
 			return nil, err
 		}
 		if len(chats) == 0 || chats[len(chats)-1].ID != cid {
@@ -136,8 +162,8 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 		}
 		chat := &chats[len(chats)-1]
 		chat.Messages = append(chat.Messages,
-			vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()},
-			vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()})
+			chatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages},
+			chatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}})
 	}
 	return chats, rows.Err()
 }

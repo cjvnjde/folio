@@ -109,7 +109,7 @@
 }
 .folio-editor .folio-block-gutter .cm-gutterElement {
   width: var(--ed-gutter);
-  margin-left: calc((var(--ed-wide, 0px) - var(--ed-text, 0px)) / 2);
+  margin-left: calc(var(--ed-visible, 0px) - var(--ed-inset, 0px) - var(--ed-text, 0px));
 }
 .folio-editor .folio-block-gutter .cm-gutterElement > span {
   position: sticky;
@@ -150,6 +150,12 @@
 }
 .folio-thread-marker:hover {
   background: var(--tint);
+}
+.folio-editor .folio-passage {
+  background-color: color-mix(in srgb, var(--focus) 32%, transparent);
+}
+::highlight(folio-passages) {
+  background-color: color-mix(in srgb, var(--focus) 32%, transparent);
 }
 .folio-editor .folio-thread {
   background: var(--ed-note);
@@ -331,19 +337,25 @@
   color: inherit;
   background: color-mix(in srgb, var(--focus) 36%, transparent);
 }
+/* Lay out wide blocks against the whole page. Comments only clip the
+   right edge of the scrollable frame, leaving the original left edge alone. */
 .folio-rendered:has(> .fr-table:not(.fr-editing), > .fr-widget > .fr-sized) {
-  display: flex;
-  justify-content: center;
+  margin-left: calc(-1 * var(--ed-inset, 0px));
+  width: var(--ed-visible, 100%);
+  overflow-x: clip;
+  overflow-clip-margin: 8px;
 }
 .folio-rendered > .fr-widget:has(> .fr-sized),
 .folio-rendered > .fr-table:not(.fr-editing) {
-  flex: none;
   width: max-content;
-  min-width: 100%;
-  max-width: var(--ed-wide, 100%);
+  min-width: var(--ed-text, 100%);
+  max-width: var(--ed-full, 100%);
+  --indent: clamp(0px, calc(var(--ed-full) / 2 - 50%), var(--ed-inset));
+  translate: var(--indent) 0;
 }
-.folio-rendered > .fr-widget > .fr-sized {
-  max-width: 100%;
+.folio-rendered > .fr-widget > .fr-sized,
+.folio-rendered > .fr-table:not(.fr-editing) > .fr-frame {
+  max-width: min(100%, var(--ed-visible) - var(--indent));
 }
 
 .folio-editor .folio-code-line {

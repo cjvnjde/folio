@@ -266,7 +266,7 @@ function Card({
           sendDisabled={!!page.pending}
           sendLabel={unsaved ? 'Post comment' : 'Send reply'}
           onSend={() => {
-            void book.submit(doc, thread, thread, {
+            void book.submit(doc, thread, {
               image: canDiscuss ? image : undefined,
               commentOnly: unsupportedImage || (!!image && !canDiscuss),
             })

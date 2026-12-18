@@ -39,13 +39,15 @@ The screenshots use sample notes. The image edit ran through a connected image m
 
 **Retention:** Trash is recoverable for 30 days unless cleared sooner. Daily cleanup removes unreferenced attachments. Link files from a note to keep them; a reference in Trash still counts.
 
-## Attach files in page chat
+## Reference passages and files in page chat
 
-Drop a ZIP into chat or choose **+ → From device**. Ask “Add a download link under Reference files.” Folio stores the archive in the vault and gives the model its path, size and a relative Markdown link. For supported files, **Auto** lets the model request the contents when needed. Click the chip to choose **Link only** for metadata alone. Attach a screenshot to see its preview and ask Folio to insert it as an inline image.
+Select text and choose **Ask** to add a reference to your prompt. Repeat to compare different parts of the page, then hover over a reference to preview it. For example, “Rewrite @selection:1 in the style of @selection:2.”
 
-| Choose what to share | Open the link in the note |
-| --- | --- |
-| [![Page chat showing Backend handbook.zip set to Link only](docs/screenshots/link-only.jpg)](docs/screenshots/link-only.jpg) | [![The new Markdown download link under Reference files with the chat docked on the right](docs/screenshots/file-link.jpg)](docs/screenshots/file-link.jpg) |
+Drop a ZIP into chat or choose **+ → From device**. Ask “Add a download link under Reference files.” Folio stores the archive in the vault and gives the model its path, size and a relative Markdown link. The model can request supported files during that turn, including previews of larger images. Attach a screenshot to see its preview and ask Folio to insert it as an inline image.
+
+| Reference passages | Attach a file | Open the link in the note |
+| --- | --- | --- |
+| [![Two highlighted passages with a preview in page chat](docs/screenshots/passages.png)](docs/screenshots/passages.png) | [![Page chat with Backend handbook.zip attached](docs/screenshots/link-only.jpg)](docs/screenshots/link-only.jpg) | [![The new Markdown download link under Reference files with the chat docked on the right](docs/screenshots/file-link.jpg)](docs/screenshots/file-link.jpg) |
 
 These examples use a sample workspace and a local test provider. The link is an ordinary, undoable Markdown edit.
 

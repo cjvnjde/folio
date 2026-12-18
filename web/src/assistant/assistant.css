@@ -371,7 +371,7 @@
   scrollbar-width: none;
   overflow: hidden;
 }
-.ai-composer:not(.is-docked, .is-focused) :is(.ai-context, .ai-hint) {
+.ai-composer:not(.is-docked, .is-focused) .ai-hint {
   display: none;
 }
 
@@ -448,35 +448,44 @@
   overflow: auto;
   padding: 9px 12px 0;
 }
-.ai-files button {
+.ai-file, .ai-file-preview {
+  position: relative;
   flex: none;
+  display: flex;
+  align-items: center;
   max-width: 100%;
-  padding: 5px 9px;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
   border-radius: 10px;
   font-size: 12px;
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-}
-.ai-files button[aria-disabled='true'] {
-  cursor: default;
-}
-.ai-files button[aria-disabled='false']:hover {
   background: var(--hover);
 }
-.ai-files button span {
+.ai-file span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.ai-files small {
-  flex: none;
-  color: var(--muted);
-  font-size: 11px;
-}
-.ai-files .ai-thumbnail-toggle {
-  position: relative;
+.ai-file-preview {
   padding: 0;
-  overflow: hidden;
   border-radius: 13px;
+}
+.ai-files button {
+  border-radius: 50%;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  flex: none;
+}
+.ai-file-preview button {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  color: white;
+  background: #17181acc;
+}
+.ai-files button:enabled:hover {
+  color: white;
+  background: #222;
 }
 .ai-thumbnail {
   display: block;
@@ -486,26 +495,44 @@
   border-radius: inherit;
   background: var(--hover);
 }
-.ai-files .ai-thumbnail-toggle small {
-  position: absolute;
-  right: 5px;
-  bottom: 5px;
-  color: white;
-  background: #131416cc;
-  padding: 2px 7px;
-  border-radius: 10px;
+.ai-composer .ai-passage {
+  display: inline;
+  font: inherit;
+  font-weight: 500;
+  padding: 1px 5px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
 }
-.ai-files .ai-thumbnail-toggle[aria-disabled='false']:hover small {
-  background: var(--ai-blue);
+.ai-composer .ai-passage:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
-.ai-context {
-  margin: 8px 12px 0;
-  padding: 2px 4px;
-  font-size: 12px;
-  color: var(--muted);
+.ai-log .ai-user .ai-passage {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 15%, transparent);
 }
-.ai-context:hover {
+.ai-passage-preview {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(330px, 90vw);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  overflow: hidden;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
   color: var(--fg);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.5;
 }
 .ai-menu-anchor {
   z-index: 80;

@@ -69,6 +69,9 @@ func New(_ string, store *vault.Store) (*Service, error) {
 	if _, err := s.db.Exec(schema + modelSchema); err != nil {
 		return nil, err
 	}
+	if err := ensurePassages(s.db); err != nil {
+		return nil, err
+	}
 	if s.config.Configured {
 		s.modelKey = sha256.Sum256([]byte(p.endpoint))
 		if err := s.loadModels(); err != nil {

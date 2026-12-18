@@ -13,10 +13,10 @@ import { Marked, Renderer, type Tokens } from 'marked'
 import { ArrowUp, ChevronRight, Square } from 'lucide-react'
 import { resolve } from '../editor/embeds'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
-import { attachments, contextFiles, mentions } from './context'
-import type { AssistantProps, Document, Entry, Message, Vault } from '../types'
+import { attachments, contextFiles, mentions, passageMentions } from './context'
+import type { AssistantProps, Document, Entry, Message, Passage, Vault } from '../types'
 import { errorMessage, type Book, type Page } from './book'
-import type { Change } from './changes'
+import { matches, type Change } from './changes'
 
 export interface Surface {
   book: Book
@@ -332,11 +332,15 @@ export function Thumbnail({ file, vault }: { file: Entry; vault: Vault }) {
 
 function UserMessage({
   text,
+  passages,
+  options,
   doc,
   vault,
   index,
 }: {
   text: string
+  passages?: Passage[]
+  options: AssistantProps
   doc: Document
   vault: Vault
   index?: ReturnType<typeof contextFiles>
@@ -344,13 +348,23 @@ function UserMessage({
   const { formatted, pictures } = useMemo(() => {
     const ranges = index ? mentions(text, index).ranges : []
     let formatted = text
-    for (const { from, to, entry } of ranges.toReversed()) {
+    const refs = passageMentions(text, passages)
+    for (const item of [...ranges, ...refs].sort((a, b) => b.from - a.from)) {
+      const { from, to } = item
+      if ('passage' in item) {
+        formatted =
+          formatted.slice(0, from) +
+          `[${text.slice(from, to)}](#passage-${item.passage.id})` +
+          formatted.slice(to)
+        continue
+      }
+      const { entry } = item
       const label = entry.path.replace(/[\\[\]*_`~<>&|]/g, '\\$&')
       formatted =
         formatted.slice(0, from) + `[@${label}](/n/${encodeURIComponent(entry.id)})` + formatted.slice(to)
     }
     return { formatted, pictures: attachments(ranges).entries.filter(hasThumbnail) }
-  }, [text, index])
+  }, [text, index, passages])
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const content = DOMPurify.sanitize(userMarkdown.parse(formatted, { async: false }), {
@@ -392,6 +406,22 @@ function UserMessage({
     }
     for (const link of content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
       const href = link.getAttribute('href')!
+      const passage = passages?.find((p) => href === '#passage-' + p.id)
+      if (passage) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'ai-passage'
+        button.dataset.preview = passage.quote.slice(0, 500)
+        button.textContent = link.textContent
+        button.onclick = () => {
+          const current = options.editor.current
+          if (!current || !matches(current.getText(), passage))
+            return options.onError('This passage has changed since the message was sent.')
+          current.jump(passage.from, passage.to)
+        }
+        link.replaceWith(button)
+        continue
+      }
       if (!/^(https?:\/\/|mailto:|\/n\/)/i.test(href)) {
         const [entry] = resolve(href, false, doc.path, vault.entries)
         if (entry) link.href = '/n/' + encodeURIComponent(entry.id)
@@ -401,7 +431,7 @@ function UserMessage({
       link.rel = 'noreferrer noopener'
     }
     ref.current!.replaceChildren(content)
-  }, [formatted, doc.path, vault.entries])
+  }, [formatted, doc.path, vault.entries, passages, options.editor, options.onError])
   return (
     <>
       {!!pictures.length && (
@@ -444,7 +474,14 @@ export function Messages({
       {item.author === 'ai' ? (
         <Markdown text={item.text} doc={doc} options={options} />
       ) : (
-        <UserMessage text={item.text} doc={doc} vault={options.vault} index={index} />
+        <UserMessage
+          options={options}
+          passages={item.passages}
+          text={item.text}
+          doc={doc}
+          vault={options.vault}
+          index={index}
+        />
       )}
     </div>
   ))

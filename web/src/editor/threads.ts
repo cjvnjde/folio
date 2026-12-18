@@ -9,12 +9,34 @@ import {
 import { invertedEffects } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { Decoration, EditorView, gutter, GutterMarker } from '@codemirror/view'
-import type { EditorProps, Thread } from '../types'
+import type { EditorProps, Range as PassageRange, Thread } from '../types'
 import { anchor, matches } from '../assistant/changes'
 import { isImageReference } from '../assistant/images'
 import { buffer } from './buffer'
 
 export const updateThreads = StateEffect.define<Thread[]>()
+
+// Preserve selections when the browser transfers its native selection to
+// the chat input. These decorations never enter the document or undo stack.
+export const markPassages = StateEffect.define<PassageRange[]>()
+const passageStyle = Decoration.mark({ class: 'folio-passage' })
+export const passageHighlights = StateField.define({
+  create: () => Decoration.none,
+  update(previous, tr) {
+    for (const effect of tr.effects)
+      if (effect.is(markPassages)) {
+        const source = tr.state.field(buffer)
+        return Decoration.set(
+          effect.value
+            .filter((r) => matches(source.text, r) && r.from < r.to)
+            .map((r) => passageStyle.range(source.cm(r.from), source.cm(r.to))),
+          true,
+        )
+      }
+    return tr.docChanged ? Decoration.none : previous
+  },
+  provide: (field) => EditorView.decorations.from(field),
+})
 
 const widgetHistory = StateEffect.define<'grid' | 'comment'>()
 export const rememberWidgetEdit = invertedEffects.of((tr) => {
@@ -134,6 +156,7 @@ export function threads(props: () => EditorProps) {
   })
   return [
     field,
+    passageHighlights,
     rememberWidgetEdit,
     gutter({ class: 'folio-thread-gutter', markers: (view) => view.state.field(field).markers }),
     // Replaced blocks do not have a text line in CodeMirror's gutter.

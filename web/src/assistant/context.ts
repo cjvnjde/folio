@@ -1,17 +1,19 @@
 import type { Tree } from '@lezer/common'
 import { parser } from '@lezer/markdown'
 import { iconFolder } from '../pageIcons'
-import type { Entry } from '../types'
+import type { Entry, Passage, Range } from '../types'
 
 export const contextLimit = 6
+export const passageLimit = 16
 const source =
   /\.(?:txt|csv|tsv|jsonc?|jsonl|ya?ml|xml|html?|mdx?|log|rst|toml|ini|cfg|conf|css|scss|sass|less|jsx?|[cm]js|tsx?|[cm]ts|vue|svelte|pyi?|rb|php|go|rs|c|h|cc|hh|cpp|hpp|cxx|hxx|cs|java|kts?|swift|mm?|scala|sh|bash|zsh|fish|ps1|sql|lua|r|dart|exs?|erl|hrl|hs|clj|pl|pm|jl|groovy|zig|proto|graphql|gql|diff|patch|tex|mod|sum)$/i
 const named = /(?:^|\/)(?:Makefile|Dockerfile|Containerfile|Gemfile|Rakefile)$/i
-const media = /\.(?:png|jpe?g|gif|webp|pdf)$/i
+const image = /\.(?:png|jpe?g|gif|webp)$/i
 
 export function readable({ path, size, kind }: Entry) {
   if (kind === 'note') return true
-  return size <= 2 << 20 && (source.test(path) || named.test(path) || media.test(path))
+  if (image.test(path)) return true
+  return size <= 2 << 20 && (source.test(path) || named.test(path) || /\.(pdf|svg)$/i.test(path))
 }
 
 interface ContextFiles {
@@ -31,12 +33,12 @@ export function contextFiles(entries: Entry[], id: string): ContextFiles {
   return { files, longest }
 }
 
-export function attachments(ranges: { entry: Entry }[], linkOnly: string[] = []) {
+export function attachments(ranges: { entry: Entry }[]) {
   const unique = new Map(ranges.map(({ entry }) => [entry.id, entry]))
   const autoIds: string[] = [],
     linkIds: string[] = []
   for (const [id, entry] of unique) {
-    if (readable(entry) && !linkOnly.includes(id)) autoIds.push(id)
+    if (readable(entry)) autoIds.push(id)
     else linkIds.push(id)
   }
   return { entries: [...unique.values()], autoIds, linkIds }
@@ -64,6 +66,8 @@ export function mentions(text: string, { files, longest }: ContextFiles) {
   while (start.exec(text)) {
     const from = start.lastIndex - 1
     if (tree && codeAt(tree, from + 1)) continue
+    // A file named "selection" must never be attached by a passage token.
+    if (/^@selection:[1-9]\d*(?![\p{L}\p{N}_/])/u.test(text.slice(from))) continue
     const limit = Math.min(text.length, from + 1 + longest)
     let match: Entry | undefined
     for (let end = from + 2; end <= limit; end++) {
@@ -87,4 +91,33 @@ export function mentions(text: string, { files, longest }: ContextFiles) {
     }
   }
   return { ranges, ids }
+}
+
+export function passageLabel(id: number) {
+  return `@selection:${id}`
+}
+
+export function addPassage(passages: Passage[] = [], range: Range) {
+  const existing = passages.find((p) => p.from === range.from && p.to === range.to && p.quote === range.quote)
+  const passage = existing ?? {
+    id: Math.max(0, ...passages.map((p) => p.id)) + 1,
+    from: range.from,
+    to: range.to,
+    quote: range.quote,
+  }
+  return { passage, passages: existing ? passages : [...passages, passage] }
+}
+
+// Only tokens still present in the prompt grant a passage to this turn.
+// Retain their original numbers across deletion, reordering and undo.
+export function passageMentions(text: string, passages: Passage[] = []) {
+  if (!passages.length || !text.includes('@selection:')) return []
+  const tree = /[`~]/.test(text) ? parser.parse(text) : null
+  const refs = []
+  for (const match of text.matchAll(/(?<![\p{L}\p{N}_@/])@selection:([1-9]\d*)(?![\p{L}\p{N}_/])/gu)) {
+    const from = match.index
+    const passage = passages.find((p) => String(p.id) === match[1])
+    if (passage && !(tree && codeAt(tree, from + 1))) refs.push({ from, to: from + match[0].length, passage })
+  }
+  return refs
 }

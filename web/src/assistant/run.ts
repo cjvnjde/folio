@@ -1,5 +1,5 @@
 import { api } from '../api'
-import type { ChatAttachments, Range } from '../types'
+import type { ChatAttachments, Passage, Range } from '../types'
 import type { Edit } from './changes'
 
 interface Request extends ChatAttachments {
@@ -10,6 +10,7 @@ interface Request extends ChatAttachments {
   reasoningEffort?: string
   prompt: string
   theme: 'light' | 'dark'
+  passages?: Passage[]
   selection?: Range
   threadId?: string
   conversationId?: string

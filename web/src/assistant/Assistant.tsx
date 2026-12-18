@@ -15,6 +15,7 @@ import {
   Link,
   MessageCircle,
   MessageSquarePlus,
+  ScanText,
   Strikethrough,
   Underline,
   type LucideIcon,
@@ -84,6 +85,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLElement>(null)
+  const insertPassage = useRef<((range: Range) => void) | null>(null)
+  const pendingRange = useRef<Range | null>(null)
   const focusOnRestore = useRef(false)
   const [expanded, expand] = useState(false)
   const [active, activate] = useState<string | null>(null)
@@ -102,6 +105,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   useLayoutEffect(() => {
     if (!options.minimized && focusOnRestore.current) {
       focusOnRestore.current = false
+      if (pendingRange.current) insertPassage.current?.(pendingRange.current)
+      pendingRange.current = null
       input.current?.focus({ preventScroll: true })
     }
   }, [options.minimized])
@@ -191,15 +196,19 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       options.setMinimized(false)
     } else input.current?.focus({ preventScroll: true })
   }
+  function compose(range: Range | null) {
+    if (!doc || !enabled) return
+    dismiss(range)
+    deactivate()
+    if (commentsHost && window.matchMedia('(max-width: 760px)').matches) options.hideComments()
+    if (range && (!page.pending || page.pending.threadId)) {
+      if (options.minimized) pendingRange.current = range
+      else insertPassage.current?.(range)
+    }
+    focusChat()
+  }
   useImperativeHandle(ref, () => ({
-    compose(range) {
-      if (!doc || !enabled) return
-      dismiss(range)
-      deactivate()
-      if (commentsHost && window.matchMedia('(max-width: 760px)').matches) options.hideComments()
-      if (!page.pending || page.pending.threadId) book.prompt(id, { selection: range ?? undefined })
-      focusChat()
-    },
+    compose,
     comment,
     commentMedia(range, create) {
       if (create) return comment(range)
@@ -256,6 +265,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         {...surface}
         key={id}
         input={input}
+        insertPassage={insertPassage}
         expanded={expanded}
         expand={expand}
         close={() => {
@@ -316,7 +326,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
           aria-label="Passage actions"
           className="ai-toolbar row"
           style={{
-            left: `clamp(min(50%, 196px), ${rect.left + rect.width / 2 - bounds.left}px, max(50%, 100% - 196px))`,
+            left: `clamp(min(50%, 232px), ${rect.left + rect.width / 2 - bounds.left}px, max(50%, 100% - 232px))`,
             top: `clamp(4px, ${passageY >= 48 ? passageY - 46 : rect.bottom - bounds.top + 8}px, 100% - var(--bottom-space) - 14px)`,
           }}
           onMouseDown={(event) => event.preventDefault()}
@@ -341,6 +351,16 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                 ))}
               {!rect.table && <TextMenu editor={editor} />}
               {rect.table !== 'cells' && <span className="ai-divider" />}
+              {enabled && (
+                <button
+                  title="Add to chat"
+                  aria-label="Add to chat"
+                  disabled={!!page.pending && !page.pending.threadId}
+                  onClick={() => compose(selection)}
+                >
+                  <ScanText size={16} /> <span>Ask</span>
+                </button>
+              )}
               <button title="Comment" aria-label="Comment" onClick={() => comment(selection)}>
                 <MessageSquarePlus size={16} /> <span>Comment</span>
               </button>

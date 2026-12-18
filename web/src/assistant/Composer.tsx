@@ -2,6 +2,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,7 +10,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { insertNewline, insertNewlineAndIndent, isolateHistory } from '@codemirror/commands'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
@@ -22,7 +23,6 @@ import {
   ChevronDown,
   ChevronRight,
   FileText,
-  Link2,
   Maximize2,
   Minimize2,
   MessageCircle,
@@ -40,7 +40,19 @@ import { fileDrop } from '../fileDrop'
 import { IconPicker } from '../IconPicker'
 import { attachmentFolder } from '../sync/model'
 import { conversation, errorMessage, modelSettings, unavailable } from './book'
-import { attachments, codeAt, contextFiles, contextLimit, mentions, readable } from './context'
+import type { Range } from '../types'
+import { matches } from './changes'
+import {
+  addPassage,
+  attachments,
+  codeAt,
+  contextFiles,
+  contextLimit,
+  mentions,
+  passageLabel,
+  passageLimit,
+  passageMentions,
+} from './context'
 import { Activity, Changes, Messages, Popup, Send, Thumbnail, hasThumbnail, type Surface } from './feedback'
 import { PromptEditor } from './PromptEditor'
 
@@ -49,6 +61,7 @@ type Props = Surface & {
   expand: (value: boolean) => void
   close: () => void
   input: RefObject<HTMLElement | null>
+  insertPassage: RefObject<((range: Range) => void) | null>
 }
 
 type Picker = {
@@ -80,6 +93,7 @@ function Prompt({
   doc,
   options,
   input,
+  insertPassage,
   expand,
   close,
   root,
@@ -126,9 +140,31 @@ function Prompt({
       : null
   const index = useMemo(() => contextFiles(entries ?? [], id), [entries, id])
   const { ranges, ids } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
-  const { entries: files, autoIds, linkIds } = attachments(ranges, prompt.linkOnly)
+  const { entries: files, autoIds, linkIds } = attachments(ranges)
+  const refs = useMemo(() => passageMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
+  const unique = useMemo(() => new Set(refs.map((r) => r.passage)), [refs])
+  // Native table selections disappear when the prompt receives focus.
+  const [last, remember] = useState<Range | null>(null)
+  useLayoutEffect(() => {
+    if (options.selection || !focused) remember(options.selection)
+  }, [focused, options.selection])
+  const selection = options.selection ?? (focused ? last : null)
+  useLayoutEffect(() => {
+    const active = editor.current
+    if (!active) return
+    const passages: Range[] = [...unique]
+    if (focused && selection && !passages.some((p) => p.from === selection.from && p.to === selection.to))
+      passages.push(selection)
+    active.highlightPassages(passages.filter((p) => matches(doc.text, p)))
+  }, [unique, focused, selection, editor, doc.text])
+  useLayoutEffect(() => {
+    const active = editor.current
+    return () => active?.highlightPassages([])
+  }, [editor])
   const disabled =
-    unavailable(options) || (ids.size > contextLimit && `Include at most ${contextLimit} files.`)
+    unavailable(options) ||
+    (unique.size > passageLimit && `Include at most ${passageLimit} different selections.`) ||
+    (ids.size > contextLimit && `Include at most ${contextLimit} files.`)
   const patch = (values: Partial<typeof prompt>) => book.prompt(id, values)
   function open(kind: Picker['kind'], query = kind === 'commands' ? '/' : '') {
     const { from, to } = searching ?? view.current!.state.selection.main
@@ -179,6 +215,17 @@ function Prompt({
     setPicker(null)
   }
 
+  function attach(range: Range, replace?: { from: number; to: number }) {
+    if (locked) return
+    if (!matches(doc.text, range)) return onError('Select this passage again. The page has changed.')
+    const { passages, passage } = addPassage(prompt.passages, range)
+    const { from, to } = replace ?? searching ?? view.current!.state.selection.main
+    if (picker) flushSync(finish)
+    patch({ passages })
+    insert([passageLabel(passage.id).slice(1)], from, to)
+    view.current?.focus()
+  }
+  useImperativeHandle(insertPassage, () => (range) => attach(range))
   async function uploadFiles(files: File[], dropped = false) {
     if (locked || !files.length) return
     if (files.length + ids.size > contextLimit) return onError(`Include at most ${contextLimit} files.`)
@@ -240,16 +287,28 @@ function Prompt({
   function choices(): Choice[] {
     if (!picker) return []
     const needle = (picker.mention ? picker.query : picker.query.replace(/^\/+/, '')).toLowerCase()
+    const attachChoice: Choice | undefined = selection
+      ? {
+          icon: ScanText,
+          label: 'Selection',
+          hint: selection.quote.replace(/\s+/g, ' ').slice(0, 60),
+          choose: () => attach(selection, picker),
+        }
+      : undefined
     if (picker.kind === 'files') {
       const files: Choice[] = []
-      if (ids.size >= contextLimit || (picker.mention && ranges.some(({ from }) => from === picker.from)))
+      if (
+        picker.mention &&
+        (ranges.some(({ from }) => from === picker.from) || refs.some(({ from }) => from === picker.from))
+      )
         return files
+      if (picker.mention && attachChoice && 'selection'.startsWith(needle)) files.push(attachChoice)
+      if (ids.size >= contextLimit) return files
       for (const entry of index.files.values()) {
         if (ids.has(entry.id) || !entry.path.toLowerCase().includes(needle)) continue
         files.push({
           icon: entry.kind === 'note' ? FileText : Paperclip,
           label: entry.path,
-          hint: readable(entry) ? undefined : 'Link only',
           choose: () => {
             // Restore the draft view before making this single undoable edit.
             flushSync(finish)
@@ -294,17 +353,7 @@ function Prompt({
         }))
     }
     const commands: Choice[] = []
-    const selection = editor.current?.getSelection()
-    if (selection)
-      commands.push({
-        icon: ScanText,
-        label: 'Selection',
-        hint: 'Use selected text',
-        choose: () => {
-          patch({ selection })
-          finish()
-        },
-      })
+    if (attachChoice) commands.push(attachChoice)
     if (ids.size < contextLimit) {
       if (index.files.size > ids.size)
         commands.push({
@@ -404,7 +453,7 @@ function Prompt({
     resize(false)
     view.current!.focus()
     expand(true)
-    void book.submit(doc, prompt.selection, undefined, { autoIds, linkIds })
+    void book.submit(doc, undefined, { autoIds, linkIds })
   }
   return (
     <div
@@ -451,59 +500,42 @@ function Prompt({
       )}
       {!pending && files.length > 0 && (
         <div className="ai-files" role="group" aria-label="Attached files">
-          {files.map((file) => {
-            const link = linkIds.includes(file.id)
-            const canRead = readable(file)
-            const mode = link ? 'Link only' : 'Auto'
-            const preview = hasThumbnail(file)
-            return (
+          {files.map((file) => (
+            <div
+              key={file.id}
+              className={hasThumbnail(file) ? 'ai-file-preview' : 'ai-file'}
+              title={file.path}
+            >
+              {hasThumbnail(file) ? (
+                <Thumbnail file={file} vault={vault} />
+              ) : (
+                <>
+                  <Paperclip size={14} />
+                  <span>{file.path.split('/').at(-1)}</span>
+                </>
+              )}
               <button
                 type="button"
-                key={file.id}
-                className={preview ? 'ai-thumbnail-toggle' : undefined}
-                aria-label={file.path + ' · ' + mode}
-                aria-pressed={link}
-                title={`${file.path} · ${link ? 'Only the name, size and link go to AI' : 'AI can read this file when needed'}${canRead ? (link ? '. Click to allow reading when needed' : '. Click to send only a link') : ''}`}
-                aria-disabled={!canRead || locked}
+                aria-label={'Remove ' + file.path}
                 disabled={locked}
-                onMouseDown={(e) => e.preventDefault()}
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
-                  if (!canRead) return
-                  patch({
-                    linkOnly: link
-                      ? prompt.linkOnly?.filter((id) => id !== file.id)
-                      : [...(prompt.linkOnly ?? []), file.id],
+                  if (picker) flushSync(finish)
+                  const field = view.current!
+                  field.dispatch({
+                    changes: ranges
+                      .filter((r) => r.entry.id === file.id)
+                      .map(({ from, to }) => ({ from, to: prompt.text[to] === ' ' ? to + 1 : to })),
+                    annotations: isolateHistory.of('full'),
                   })
-                  view.current?.focus()
+                  field.focus()
                 }}
               >
-                {preview ? (
-                  <Thumbnail file={file} vault={vault} />
-                ) : (
-                  <>
-                    {link ? <Link2 size={14} /> : <Paperclip size={14} />}
-                    <span>{file.path.split('/').at(-1)}</span>
-                  </>
-                )}
-                <small>{mode}</small>
+                <X size={13} />
               </button>
-            )
-          })}
+            </div>
+          ))}
         </div>
-      )}
-      {!pending && prompt.selection && (
-        <button
-          className="ai-context"
-          disabled={locked}
-          title={prompt.selection.quote}
-          aria-label="Remove selection"
-          onClick={() => {
-            patch({ selection: undefined })
-            finish()
-          }}
-        >
-          <ScanText size={14} /> Selected text <X size={12} />
-        </button>
       )}
       {uploading && (
         <div className="ai-hint" role="status">
@@ -532,6 +564,7 @@ function Prompt({
           view={view}
           prompt={prompt}
           mentions={ranges}
+          passages={refs}
           query={searching?.query}
           hint={searching ? `${search[searching.kind]}…` : undefined}
           pending={!!pending}
@@ -626,6 +659,22 @@ export function Composer(props: Props) {
   const [focus, setFocus] = useState(false)
   const [menu, setMenu] = useState(false)
   const [writing, resize] = useState(false)
+  const [preview, showPreview] = useState<{ text: string; left: number; top: number; above: boolean } | null>(
+    null,
+  )
+  function previewPassage(target: EventTarget) {
+    const token = target instanceof Element && target.closest<HTMLElement>('.ai-passage')
+    if (!token || !token.dataset.preview) return
+    const box = token.getBoundingClientRect()
+    const above = box.top > 180
+    const margin = Math.min(165, innerWidth * 0.45) + 6
+    showPreview({
+      text: token.dataset.preview,
+      left: Math.max(margin, Math.min(innerWidth - margin, box.left + box.width / 2)),
+      top: above ? box.top - 7 : box.bottom + 7,
+      above,
+    })
+  }
   const [large, setLarge] = useState(false)
   const docked = !!options.chatHost
   const focused = focus || menu
@@ -688,6 +737,20 @@ export function Composer(props: Props) {
       className={`ai-composer${docked ? ' is-docked' : ''}${open ? ' is-expanded' : ''}${focused ? ' is-focused' : ''}${writing ? ' is-writing' : ''}${large && open && !docked ? ' is-large' : ''}`}
       role="region"
       aria-label="Page assistant"
+      onPointerOver={(event) => previewPassage(event.target)}
+      onFocusCapture={(event) => previewPassage(event.target)}
+      onPointerOut={() => showPreview(null)}
+      onBlurCapture={() => showPreview(null)}
+      onScrollCapture={() => showPreview(null)}
+      onClick={(event) => {
+        const id = Number((event.target as Element).closest<HTMLElement>('.ai-passage')?.dataset.passage)
+        const passage = page.drafts.prompt.passages?.find((p) => p.id === id)
+        const current = options.editor.current
+        if (passage && current) {
+          if (matches(current.getText(), passage)) current.jump(passage.from, passage.to)
+          else options.onError('This passage has changed. Select it again.')
+        }
+      }}
       onFocus={() => setFocus(true)}
       onPointerDown={() => setFocus(true)}
       onBlur={(event) => {
@@ -700,6 +763,21 @@ export function Composer(props: Props) {
         }
       }}
     >
+      {preview &&
+        createPortal(
+          <div
+            className="ai-passage-preview"
+            role="tooltip"
+            style={{
+              left: preview.left,
+              top: preview.top,
+              transform: preview.above ? 'translate(-50%,-100%)' : 'translateX(-50%)',
+            }}
+          >
+            {preview.text}
+          </div>,
+          document.body,
+        )}
       <div className="ai-header">
         <IconPicker
           chat
@@ -820,14 +898,7 @@ export function Composer(props: Props) {
             <Changes
               change={change}
               recalculate={() => {
-                const selection = options.editor.current?.getSelection()
-                if (change.selection && !selection)
-                  return options.onError('Select the current passage first.')
-                book.prompt(id, {
-                  text: change.prompt,
-                  linkOnly: change.linkOnly,
-                  selection: change.selection ? selection : undefined,
-                })
+                book.prompt(id, { text: change.prompt, passages: change.passages })
                 input.current?.focus({ preventScroll: true })
               }}
             />

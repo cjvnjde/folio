@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import { parser } from '@lezer/markdown'
 import type { Entry } from '../types'
-import { attachments, codeAt, contextFiles, mentions } from './context'
+import { validate } from './changes'
+import { addPassage, attachments, codeAt, contextFiles, mentions, passageMentions } from './context'
 
 function file(path: string, kind: Entry['kind'] = 'asset'): Entry {
   return { id: path, kind, path, hash: '', revision: 1, size: 100 }
@@ -60,7 +61,7 @@ it('does not send files for emails, partially edited paths, or unavailable entri
   expect([...mentions('@assets/page-icons/current.png', index).ids]).toEqual([])
 })
 
-it('keeps ZIP and large files link-only, including repeated mentions and opt-outs', () => {
+it('offers large images on demand and keeps archives as links', () => {
   const index = contextFiles(
     [
       file('files/NestJS guide.zip'),
@@ -71,7 +72,32 @@ it('keeps ZIP and large files link-only, including repeated mentions and opt-out
     'current',
   )
   const { ranges } = mentions('@files/NestJS guide.zip @big.png @notes.md @small.pdf @big.png', index)
-  const { autoIds, linkIds } = attachments(ranges, ['small.pdf'])
-  expect(autoIds).toEqual(['notes.md'])
-  expect(linkIds).toEqual(['files/NestJS guide.zip', 'big.png', 'small.pdf'])
+  const { autoIds, linkIds } = attachments(ranges)
+  expect(autoIds).toEqual(['big.png', 'notes.md', 'small.pdf'])
+  expect(linkIds).toEqual(['files/NestJS guide.zip'])
+})
+
+it('keeps distinct targets for repeated words and restores the same numbers on undo', () => {
+  const first = addPassage([], { from: 0, to: 4, quote: 'word' })
+  const second = addPassage(first.passages, { from: 10, to: 14, quote: 'word' })
+  expect(addPassage(second.passages, first.passage).passage).toBe(first.passage)
+  const resolve = (prompt: string) => passageMentions(prompt, second.passages).map((r) => r.passage.from)
+  const prompt = 'Replace @selection:2 using **@selection:1**.'
+  expect(resolve(prompt)).toEqual([10, 0])
+  expect(resolve(prompt.replace('@selection:2', ''))).toEqual([0])
+  expect(resolve(prompt)).toEqual([10, 0])
+  expect(resolve('a@selection:1 @selection:12 @selection:2b `@selection:1`')).toEqual([])
+  const index = contextFiles([file('selection')], 'page')
+  expect(mentions(prompt, index).ranges).toEqual([])
+})
+
+it('rejects a proposal that crosses the unselected gap', () => {
+  const text = 'word 🌱\r\n word'
+  const ranges = [
+    { from: 0, to: 4, quote: 'word' },
+    { from: 10, to: 14, quote: 'word' },
+  ]
+  const edits = ranges.map(({ from, to, quote }) => ({ from, to, expected: quote, replacement: 'new' }))
+  expect(validate(text, edits, ranges)).toHaveLength(2)
+  expect(() => validate(text, [{ from: 0, to: 14, expected: text, replacement: 'new' }], ranges)).toThrow()
 })

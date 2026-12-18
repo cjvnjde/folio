@@ -1,17 +1,26 @@
 import { api } from '../api'
 import { iconFile } from '../pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
-import type { AssistantProps, ChatAttachments, Document, Entry, Message, Range, Thread } from '../types'
-import { anchor, applyChange, matches, scope, validate, type Edit, type Change } from './changes'
+import type {
+  AssistantProps,
+  ChatAttachments,
+  Document,
+  Entry,
+  Message,
+  Passage,
+  Range,
+  Thread,
+} from '../types'
+import { anchor, applyChange, matches, scope, validate, within, type Edit, type Change } from './changes'
 import { commentOnImage } from './images'
+import { addPassage, passageLabel, passageMentions } from './context'
 import { run } from './run'
 
 interface Prompt {
-  linkOnly?: string[]
+  passages?: Passage[]
   text: string
   model?: string
   reasoningEffort?: string
-  selection?: Range | null
 }
 interface Drafts {
   prompt: Prompt
@@ -141,7 +150,11 @@ export class Book {
       if (session.trusted) {
         try {
           const [stored, conversations, icons] = await Promise.all([
-            first && getPrivate<Drafts & { unsaved?: Thread }>(session, `drafts:${id}`),
+            first &&
+              getPrivate<Drafts & { unsaved?: Thread; prompt: { selection?: Range | null } }>(
+                session,
+                `drafts:${id}`,
+              ),
             history && getPrivate<Conversation[]>(session, `chat:${id}`),
             history && getPrivate<Page['icons']>(session, `chat-icons:${id}`),
           ])
@@ -150,6 +163,15 @@ export class Book {
           if (stored && page.drafts === initial.drafts) {
             // Older workspaces kept a single unposted comment per note.
             const { unsaved, ...drafts } = stored
+            if (drafts.prompt.selection) {
+              const { passage, passages } = addPassage([], drafts.prompt.selection)
+              drafts.prompt = {
+                ...drafts.prompt,
+                text: passageLabel(passage.id) + ' ' + drafts.prompt.text,
+                passages,
+                selection: undefined,
+              }
+            }
             drafts.comments ??= unsaved ? [unsaved] : []
             this.set(id, { drafts })
           }
@@ -223,7 +245,7 @@ export class Book {
   selectChat(id: string, conversationId: string = crypto.randomUUID(), text = '') {
     const { drafts, errors } = this.get(id)
     this.drafts(id, {
-      prompt: { ...resetPrompt(drafts.prompt, text), linkOnly: text ? drafts.prompt.linkOnly : undefined },
+      prompt: { ...resetPrompt(drafts.prompt, text), passages: text ? drafts.prompt.passages : undefined },
     })
     this.set(id, { conversationId, errors: { ...errors, page: '' } })
   }
@@ -263,7 +285,6 @@ export class Book {
   }
   async submit(
     doc: Document,
-    selection?: Range | null,
     thread?: Thread,
     {
       autoIds = [],
@@ -284,15 +305,20 @@ export class Book {
     const key = thread?.id ?? page.conversationId ?? crypto.randomUUID()
     const lane = thread?.id ?? 'page'
     const text = editor.current.getText()
-    const target = thread ?? selection
-    if ((target && !matches(text, target)) || (thread && thread.status !== 'open')) {
+    const references = thread ? [] : passageMentions(question, prompt.passages)
+    const passages = references.length ? [...new Set(references.map((r) => r.passage))] : undefined
+    const limits = thread ?? passages
+    if (
+      passages?.some((p) => !matches(text, p)) ||
+      (thread && (!matches(text, thread) || thread.status !== 'open'))
+    ) {
       this.error(id, lane, 'The passage changed. Select it again before sending.')
       return
     }
     const visit = this.visit
     const controller = new AbortController()
     const { signal } = controller
-    const user = message(question)
+    const user = { ...message(question), passages }
     const pending = { ai, threadId: thread?.id, user, controller }
     this.set(id, { pending, conversationId: thread ? page.conversationId : key })
     this.error(id, lane, '')
@@ -329,7 +355,8 @@ export class Book {
                 ...modelSettings(this.props, prompt),
                 prompt: question,
                 theme: this.props.dark ? 'dark' : 'light',
-                selection: target ? scope(target) : undefined,
+                passages,
+                selection: thread ? scope(thread) : undefined,
                 autoIds,
                 contextIds,
                 linkIds,
@@ -343,12 +370,7 @@ export class Book {
       const layout = edits.some((e) => e.layout)
       if (layout) {
         const sizes = edits.map(({ from, to, expected: quote, layout }) => {
-          if (
-            !layout ||
-            !quote ||
-            !matches(text, { from, to, quote }) ||
-            (target && (from < target.from || to > target.to))
-          )
+          if (!layout || !quote || !matches(text, { from, to, quote }) || !within(from, to, limits))
             throw new Error('The layout request does not match the selected block.')
           return { from, to, quote, layout }
         })
@@ -391,10 +413,9 @@ export class Book {
         if (this.get(id).drafts.prompt === prompt) this.drafts(id, { prompt: resetPrompt(prompt) })
       }
       signal.throwIfAborted()
-      if (layout)
-        this.change(id, key, { applied: true, prompt: question, linkOnly: linkIds, selection: !!target })
+      if (layout) this.change(id, key, { applied: true, prompt: question, passages })
       else if (result.edits?.length) {
-        const patches = validate(text, result.edits, target ?? undefined)
+        const patches = validate(text, result.edits, limits)
         if (!patches.length) return
         const current = this.props.vault
         const applicable =
@@ -412,8 +433,7 @@ export class Book {
         this.change(id, key, {
           applied,
           prompt: question,
-          linkOnly: linkIds,
-          selection: !!target,
+          passages,
           edits: applied ? patches.map(({ quote, replacement }) => ({ quote, replacement })) : undefined,
         })
       }

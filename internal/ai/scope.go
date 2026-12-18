@@ -38,6 +38,15 @@ type selection struct {
 	Quote string `json:"quote"`
 }
 
+// A passage number is local to one prompt. Offsets count UTF-16 units in
+// the submitted Markdown, so repeated words can be edited independently.
+type passage struct {
+	ID    int    `json:"id"`
+	From  int    `json:"from"`
+	To    int    `json:"to"`
+	Quote string `json:"quote"`
+}
+
 type request struct {
 	ID              string     `json:"requestId"`
 	DocumentID      string     `json:"documentId"`
@@ -48,6 +57,7 @@ type request struct {
 	ReasoningEffort string     `json:"reasoningEffort,omitempty"`
 	Prompt          string     `json:"prompt"`
 	Theme           string     `json:"theme,omitempty"`
+	Passages        []passage  `json:"passages,omitempty"`
 	Selection       *selection `json:"selection"`
 	AutoIDs         []string   `json:"autoIds,omitempty"`
 	LinkIDs         []string   `json:"linkIds,omitempty"`
@@ -90,6 +100,7 @@ type input struct {
 	After       string     `json:"readOnlyAfter,omitempty"`
 	Lines       int        `json:"lines,omitempty"`
 	Bytes       int        `json:"bytes,omitempty"`
+	Passages    []*region  `json:"passages,omitempty"`
 	Editable    *region    `json:"editable,omitempty"`
 	Omissions   []string   `json:"omissions,omitempty"`
 }
@@ -122,7 +133,7 @@ type work struct {
 var (
 	errSnapshot = errors.New("The editor snapshot or selection no longer matches. Sync and send again.")
 	errRequest  = errors.New("Invalid AI request, document, or scope.")
-	errContext  = errors.New("Choose up to six distinct live files. Use Link only for unsupported formats or attachments over 2 MiB.")
+	errContext  = errors.New("Choose up to six distinct live files. This attachment may be unavailable or too large to read.")
 )
 
 func (s *Service) prepare(q request) (*work, error) {
@@ -167,7 +178,20 @@ func (s *Service) prepare(q request) (*work, error) {
 		w.threads = doc.Threads
 		w.in.Page = "/n/" + q.DocumentID
 	}
-	if sel := q.Selection; sel != nil {
+	if len(q.Passages) > 0 {
+		if q.Selection != nil || q.ThreadID != "" || len(q.Passages) > 16 {
+			return nil, errRequest
+		}
+		if len(q.Passages) == 1 {
+			// Keep the existing selection window and long-selection tools.
+			p := q.Passages[0]
+			if p.ID < 1 {
+				return nil, errRequest
+			}
+			w.Selection = &selection{From: &p.From, To: p.To, Quote: p.Quote}
+		}
+	}
+	if sel := w.Selection; sel != nil {
 		if sel.From == nil || *sel.From < 0 || sel.To <= *sel.From {
 			return nil, errSnapshot
 		}
@@ -233,7 +257,7 @@ func (s *Service) prepare(q request) (*work, error) {
 				})
 				w.in.PDFs = append(w.in.PDFs, entry.Path)
 			default:
-				if !textFile(entry.Path) || !strings.HasPrefix(mime, "text/") || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+				if !textFile(entry.Path) || (!strings.HasPrefix(mime, "text/") && !strings.EqualFold(path.Ext(entry.Path), ".svg")) || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 					return errContext
 				}
 				w.include(entry.Path, string(data), budget)
@@ -269,7 +293,28 @@ func (s *Service) prepare(q request) (*work, error) {
 		w.callsLeft = min(w.callsLeft, (16<<20)/w.mediaBytes)
 	}
 	w.regions = make(map[string]*region)
-	if len(w.scope) <= wholeScopeBytes {
+	if len(q.Passages) > 1 {
+		total := 0
+		for _, p := range q.Passages {
+			label := fmt.Sprintf("@selection:%d", p.ID)
+			if p.ID < 1 || w.regions[label] != nil {
+				return nil, errRequest
+			}
+			quote, err := merge.Slice(text, p.From, p.To)
+			if err != nil || quote == "" || quote != p.Quote {
+				return nil, errSnapshot
+			}
+			total += len(quote)
+			if total > wholeScopeBytes {
+				return nil, errors.New("Select shorter passages or send one long selection at a time.")
+			}
+			r := &region{ID: label, Text: quote, from: p.From}
+			w.in.Passages = append(w.in.Passages, r)
+			w.regions[label] = r
+		}
+		w.in.Selection = true
+		w.scope = ""
+	} else if len(w.scope) <= wholeScopeBytes {
 		w.in.Editable = w.expose(w.scope, 0)
 	} else {
 		w.in.Bytes = len(w.scope)
@@ -292,7 +337,7 @@ func (w *work) expose(text string, start int) *region {
 
 func textFile(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
-	case ".txt", ".csv", ".tsv", ".json", ".jsonc", ".jsonl", ".yaml", ".yml", ".xml", ".html", ".htm", ".md", ".mdx", ".log", ".rst",
+	case ".svg", ".txt", ".csv", ".tsv", ".json", ".jsonc", ".jsonl", ".yaml", ".yml", ".xml", ".html", ".htm", ".md", ".mdx", ".log", ".rst",
 		".toml", ".ini", ".cfg", ".conf", ".css", ".scss", ".sass", ".less", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte",
 		".py", ".pyi", ".rb", ".php", ".go", ".rs", ".c", ".h", ".cc", ".hh", ".cpp", ".hpp", ".cxx", ".hxx", ".cs", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".scala",
 		".sh", ".bash", ".zsh", ".fish", ".ps1", ".sql", ".lua", ".r", ".dart", ".ex", ".exs", ".erl", ".hrl", ".hs", ".clj", ".pl", ".pm", ".jl", ".groovy", ".zig",
@@ -321,6 +366,9 @@ func dataURL(mime string, data []byte) string {
 
 func (s *Service) attachment(entry vault.Entry) ([]byte, error) {
 	const limit = 2 << 20
+	if entry.Size > limit && raster(entry.Path) {
+		return s.imagePreview(entry)
+	}
 	if entry.Size > limit {
 		return nil, errContext
 	}

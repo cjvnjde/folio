@@ -9,7 +9,7 @@ export interface TableModel {
 
 // Only an even run of backslashes makes the following pipe a delimiter.
 // Keep the original inline Markdown, including escapes, out of the rendered DOM.
-function cellRanges(line: string) {
+export function cellRanges(line: string) {
   const cells: { from: number; to: number }[] = []
   const end = line.trimEnd().length
   let start = line.length - line.trimStart().length
@@ -41,6 +41,18 @@ export interface CellPoint {
   offset: number
 }
 
+// Share the same UTF-16 positions for selecting rendered glyphs and
+// painting the corresponding source selection after the grid loses focus.
+export function* cellOffsets(raw: string, text: string) {
+  let cursor = 0
+  for (let i = 0; i < text.length; i++) {
+    const next = raw.indexOf(text[i], cursor)
+    if (next < 0) continue
+    yield { visible: i, raw: next }
+    cursor = next + 1
+  }
+}
+
 // Map the two visible endpoints independently. The stored quote is one
 // contiguous Markdown span, including intervening pipes and the rule row.
 export function tableSpan(source: string, first: CellPoint, last: CellPoint) {
@@ -53,14 +65,12 @@ export function tableSpan(source: string, first: CellPoint, last: CellPoint) {
     if (!cell) return start + line.length
     const raw = line.slice(cell.from, cell.to)
     let cursor = 0
-    // Skip formatting hidden by Live Preview and escapes hidden by the
-    // cell input. Use UTF-16 offsets, like DOM ranges and CodeMirror.
-    for (let i = 0; i < text.length; i++) {
-      const next = raw.indexOf(text[i], cursor)
-      if (next < 0) continue
-      if (!end && i >= offset) return start + cell.from + next
-      if (end && i >= offset) break
-      cursor = next + 1
+    for (const position of cellOffsets(raw, text)) {
+      if (position.visible >= offset) {
+        if (!end) return start + cell.from + position.raw
+        break
+      }
+      cursor = position.raw + 1
     }
     return start + cell.from + cursor
   }

@@ -42,14 +42,14 @@ import { headings } from '../headings'
 import { fileDrop } from '../fileDrop'
 import type { EditorHandle, EditorProps, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
-import { selectedCells } from './tableSelection'
+import { highlightCells, selectedCells } from './tableSelection'
 import { formatKeys, formatSelection } from './format'
 import { clipboard } from './input'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { applyLayout, composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
 import { blockMenus, type BlockMenu } from './widgets'
-import { widgetThreads, threads, updateThreads } from './threads'
+import { markPassages, passageHighlights, widgetThreads, threads, updateThreads } from './threads'
 import './editor.css'
 
 const numbers = new Compartment(),
@@ -159,6 +159,8 @@ function mount(
       },
     }),
     EditorView.updateListener.of((update) => {
+      if (update.startState.field(passageHighlights) !== update.state.field(passageHighlights))
+        highlightCells(update.view)
       // A jump or a mapped range after an AI edit still describes a passage,
       // but only an explicit pointer or keyboard selection opens its toolbar.
       for (const tr of update.transactions) {
@@ -227,6 +229,7 @@ function mount(
     destroy() {
       observer.disconnect()
       events.abort()
+      CSS.highlights?.delete('folio-passages')
       recent.remember(initial.doc.id, {
         state: view.state,
         viewport: view.viewport,
@@ -294,7 +297,6 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         const right = rail
           ? rail.getBoundingClientRect().left - scroller.getBoundingClientRect().left - 16
           : scroller.clientWidth - reserve
-        const space = Math.min(left - 36, right - left - width)
         // A margin thread changes the available space, and the comments
         // sidebar also changes the scroller itself. Keep the same canvas in
         // both cases and let the individual block scroll when necessary.
@@ -306,24 +308,29 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
             : 0
         const edge = parseFloat(style.paddingLeft) + parseFloat(style.getPropertyValue('--ed-gutter'))
         const full = Math.min(8192, Math.max(width, scroller.clientWidth + panelWidth - 2 * edge))
-        return { left, width, height: row.offsetHeight, wide: width + 2 * Math.max(0, space), full }
+        const inset = Math.max(0, left - edge)
+        const visible = Math.max(width + inset, right - edge)
+        return { left, width, height: row.offsetHeight, full, inset, visible }
       },
       write({
         left,
         width,
         height,
-        wide,
         full,
+        inset,
+        visible,
       }: {
         left: number
         width: number
         height: number
-        wide: number
         full: number
+        inset: number
+        visible: number
       }) {
         scroller.style.setProperty('--ed-full', full + 'px')
         scroller.style.setProperty('--ed-text', width + 'px')
-        scroller.style.setProperty('--ed-wide', wide + 'px')
+        scroller.style.setProperty('--ed-inset', inset + 'px')
+        scroller.style.setProperty('--ed-visible', visible + 'px')
         row.style.left = `${left}px`
         row.style.width = `${width}px`
         scroller.style.setProperty('--ed-title-height', `${height}px`)
@@ -385,6 +392,10 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       },
       applyLayout(base, edits) {
         return applyLayout(view, latest.current, base, edits)
+      },
+      highlightPassages(ranges) {
+        if (!view.dom.isConnected) return
+        view.dispatch({ effects: markPassages.of(ranges) })
       },
       getSelection() {
         return selectedCells(view)?.range ?? selection(view.state)
