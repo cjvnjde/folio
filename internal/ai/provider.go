@@ -115,11 +115,15 @@ func (p *openAI) post(ctx context.Context, path, accept string, in any) (*http.R
 	if err != nil {
 		return nil, errProvider
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint+path, bytes.NewReader(payload))
+	return p.postBody(ctx, path, accept, "application/json", bytes.NewReader(payload))
+}
+
+func (p *openAI) postBody(ctx context.Context, path, accept, contentType string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint+path, body)
 	if err != nil {
 		return nil, errProvider
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Authorization", "Bearer "+p.key)
 	req.Header.Set("Accept", accept)
 	res, err := p.client.Do(req)

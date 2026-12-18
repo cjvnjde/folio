@@ -9,7 +9,7 @@ import {
 import { Menu } from '@base-ui/react/menu'
 import DOMPurify from 'dompurify'
 import { Marked, Renderer, type Tokens } from 'marked'
-import { ArrowUp, Square, X } from 'lucide-react'
+import { ArrowUp, ChevronRight, Square } from 'lucide-react'
 import { resolve } from '../editor/embeds'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
 import type { AssistantProps, Document, Message } from '../types'
@@ -132,10 +132,10 @@ export function Send({
   )
 }
 
-export function Activity() {
+export function Activity({ image }: { image?: boolean }) {
   return (
     <span className="ai-activity" role="status">
-      Thinking
+      {image ? 'Editing image…' : 'Thinking'}
     </span>
   )
 }
@@ -371,26 +371,27 @@ export function Messages({
   ))
 }
 
-export function Changes({
-  book,
-  id,
-  target,
-  change,
-  recalculate,
-}: {
-  book: Book
-  id: string
-  target: string
-  change: Change
-  recalculate: () => void
-}) {
+export function Changes({ change, recalculate }: { change: Change; recalculate: () => void }) {
+  if (!change.applied)
+    return (
+      <section className="ai-changes row" aria-label="Assistant changes">
+        <span role="status">The text changed. No edits applied.</span>
+        <button onClick={recalculate}>Reuse request</button>
+      </section>
+    )
   return (
-    <section className="ai-changes row" aria-label="Assistant changes">
-      <span role="status">{change.applied ? 'Edited' : 'The text changed. No edits applied.'}</span>
-      {!change.applied && <button onClick={recalculate}>Reuse request</button>}
-      <button title="Dismiss" aria-label="Dismiss" onClick={() => book.change(id, target)}>
-        <X size={14} />
-      </button>
-    </section>
+    <details className="ai-changes">
+      <summary>
+        Edited <ChevronRight size={13} />
+      </summary>
+      <div className="ai-diff" aria-label="Markdown changes">
+        {change.edits?.map(({ quote, replacement }, index) => (
+          <div key={index}>
+            {quote && <del>{quote}</del>}
+            {replacement && <ins>{replacement}</ins>}
+          </div>
+        ))}
+      </div>
+    </details>
   )
 }

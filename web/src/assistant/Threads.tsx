@@ -4,9 +4,9 @@ import {
   Check,
   Ellipsis,
   Link,
+  ImagePlus,
   MessageSquarePlus,
   MessageSquareText,
-  Pencil,
   RotateCcw,
   Search,
   Sparkles,
@@ -16,9 +16,10 @@ import {
 } from 'lucide-react'
 import type { Message, Range, Thread } from '../types'
 import { errorMessage, unavailable } from './book'
+import { imageTarget } from './images'
 import { matches } from './changes'
 import { CompactInput } from './CompactInput'
-import { Activity, Changes, Messages, Popup, TextInput, type Surface } from './feedback'
+import { Activity, Changes, Messages, Popup, type Surface } from './feedback'
 
 interface Props extends Surface {
   comment: (selection: Range) => void
@@ -59,7 +60,7 @@ function Card({
 }: Props & { thread: Thread }) {
   const input = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
-  const [editing, edit] = useState<Message | null>(null)
+  const [editImage, setEditImage] = useState(false)
   const [busy, setBusy] = useState(false)
   const { id } = doc
   const key = thread.id
@@ -73,31 +74,48 @@ function Card({
   const change = options.preferences.enabled && page.changes[key]
   const attached = thread.status !== 'detached' && matches(doc.text, thread)
   const last = thread.messages.at(-1)
+  const caption = /^ {0,3}(?:`{3,}|~{3,})mermaid\b/i.test(thread.quote)
+    ? 'Mermaid diagram'
+    : thread.visible || thread.quote
   const resolved = thread.status === 'resolved'
-  const locked = !!pending || busy || !!editing
+  const locked = !!pending || busy
+  const image = useMemo(
+    () =>
+      focused && attached && !resolved && options.preferences.enabled
+        ? imageTarget(thread.quote, doc.path, vault.entries)?.entry
+        : undefined,
+    [focused, attached, resolved, options.preferences.enabled, thread.quote, doc.path, vault.entries],
+  )
+  const canEdit = !!(
+    image &&
+    image.hash &&
+    image.size <= 16 * 1024 ** 2 &&
+    vault.online &&
+    !vault.expired &&
+    options.session.ai.imageModel
+  )
+  const editingImage = !!(image && editImage)
   useLayoutEffect(() => {
-    if (!focused) {
-      edit(null)
-      return
-    }
+    setEditImage(false)
+  }, [focused, image?.id])
+  useLayoutEffect(() => {
+    if (!focused) return
     if (!floating) log.current?.closest('.ai-card')?.scrollIntoView({ block: 'nearest' })
     input.current?.focus({ preventScroll: true })
   }, [key, floating, focused])
   useLayoutEffect(() => {
+    if (editingImage && !floating)
+      input.current?.closest('.ai-compact')?.scrollIntoView({ block: 'nearest' })
+  }, [editingImage, floating])
+  useLayoutEffect(() => {
     if (focused && log.current) log.current.scrollTop = log.current.scrollHeight
   }, [last?.id, pending, error, change, focused])
 
-  async function update(action: 'resolve' | 'delete' | 'edit') {
+  async function update(action: 'resolve' | 'delete') {
     setBusy(true)
     const updatedAt = new Date().toISOString()
     try {
-      if (action === 'edit' && editing) {
-        const messages = thread.messages.map((m) =>
-          m.id === editing.id ? { ...m, text: editing.text.trim() } : m,
-        )
-        await vault.thread({ ...thread, messages, updatedAt }, editing.id)
-        edit(null)
-      } else if (action === 'resolve') {
+      if (action === 'resolve') {
         await vault.thread({ ...thread, status: resolved ? 'open' : 'resolved', updatedAt })
         if (!resolved) select(null)
       } else if (action === 'delete') {
@@ -145,7 +163,7 @@ function Card({
         }
       }}
     >
-      {!floating && !focused && <span className="ai-quote">{thread.visible || thread.quote}</span>}
+      {!floating && !focused && <span className="ai-quote">{caption}</span>}
       {!floating && focused && (
         <button
           className="ai-quote"
@@ -156,7 +174,7 @@ function Card({
             if (window.matchMedia('(max-width: 760px)').matches) options.hideComments()
           }}
         >
-          {thread.visible || thread.quote}
+          {caption}
         </button>
       )}
       <div className="ai-thread-log" ref={log}>
@@ -174,19 +192,8 @@ function Card({
                   {resolved ? <RotateCcw size={15} /> : <Check size={16} />}
                 </button>
               )}
-              {(index === 0 || message.author === 'user') && (
+              {index === 0 && (
                 <Popup label="Comment actions" trigger={<Ellipsis size={16} />} finalFocus={false}>
-                  {message.author === 'user' && (
-                    <Menu.Item
-                      disabled={locked}
-                      onClick={() => {
-                        if (!focused) select(thread)
-                        edit(message)
-                      }}
-                    >
-                      <Pencil size={15} /> Edit comment
-                    </Menu.Item>
-                  )}
                   <Menu.Item onClick={copyLink}>
                     <Link size={15} /> Copy link
                   </Menu.Item>
@@ -196,45 +203,13 @@ function Card({
                 </Popup>
               )}
             </div>
-            {focused && editing?.id === message.id ? (
-              <div className="ai-comment-edit">
-                <TextInput
-                  autoFocus
-                  aria-label="Edit comment"
-                  value={editing.text}
-                  readOnly={busy}
-                  onChange={(event) => edit({ ...editing, text: event.target.value })}
-                  send={() => {
-                    if (!busy && editing.text.trim()) void update('edit')
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-                      event.preventDefault()
-                      edit(null)
-                    }
-                  }}
-                />
-                <div className="row">
-                  <button disabled={busy} onClick={() => edit(null)}>
-                    Cancel
-                  </button>
-                  <button disabled={busy || !editing.text.trim()} onClick={() => void update('edit')}>
-                    Save
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <Messages items={[message]} doc={doc} options={options} />
-            )}
+            <Messages items={[message]} doc={doc} options={options} />
           </div>
         ))}
         {!focused && unsaved && <div className="ai-thread-message">Draft · {text}</div>}
-        {aiPending && <Activity />}
+        {aiPending && <Activity image={pending?.image} />}
         {focused && change && !pending && (
           <Changes
-            id={id}
-            target={key}
-            book={book}
             change={change}
             recalculate={() => {
               if (!attached || resolved) return onError('Reattach or reopen the passage first.')
@@ -252,26 +227,56 @@ function Card({
           </div>
         )}
       </div>
-      {focused && !attached && (
+      {focused && !attached && !pending && (
         <button className="ai-reattach" disabled={locked} onClick={() => reattach(thread)}>
           Reattach to a passage
         </button>
       )}
-      {focused && attached && !resolved && !editing && (
+      {image && options.session.ai.configured && (
+        <div className="ai-image-mode">
+          <button
+            type="button"
+            aria-pressed={editingImage}
+            disabled={locked || (!canEdit && !editingImage)}
+            onClick={() => {
+              setEditImage(!editingImage)
+              input.current?.focus()
+            }}
+          >
+            <ImagePlus size={14} /> Edit image
+          </button>
+          {editingImage && (
+            <small>Sends this image and your instruction to the image model. Keeps the original.</small>
+          )}
+          {!canEdit && (
+            <small>
+              {!options.session.ai.imageModel
+                ? 'Choose an image model in Settings.'
+                : image.size > 16 * 1024 ** 2
+                  ? 'Use an image up to 16 MiB.'
+                  : 'Sync before editing.'}
+            </small>
+          )}
+        </div>
+      )}
+      {focused && attached && !resolved && (
         <CompactInput
           inputRef={input}
           label={unsaved ? 'Comment' : 'Reply'}
-          placeholder={unsaved ? 'Add a comment…' : 'Reply…'}
+          placeholder={editingImage ? 'Describe the image edit…' : unsaved ? 'Add a comment…' : 'Reply…'}
           value={pending ? '' : text}
           readOnly={busy || !!pending}
           pending={aiPending}
-          sendDisabled={!!page.pending}
-          sendLabel={unsaved ? 'Post comment' : 'Send reply'}
-          onSend={() => void book.submit(doc, thread, thread)}
+          sendDisabled={!!page.pending || (editingImage && !canEdit)}
+          sendLabel={editingImage ? 'Apply image edit' : unsaved ? 'Post comment' : 'Send reply'}
+          onSend={() => {
+            void book.submit(doc, thread, thread, { image: editingImage ? image : undefined })
+            setEditImage(false)
+          }}
           onChange={(value) => book.input(id, key, value)}
         />
       )}
-      {focused && options.preferences.enabled && unavailable(options) && text && (
+      {focused && !editingImage && options.preferences.enabled && unavailable(options) && text && (
         <div className="ai-hint">Comment only · AI unavailable</div>
       )}
     </article>

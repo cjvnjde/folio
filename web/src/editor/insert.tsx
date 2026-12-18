@@ -4,7 +4,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
-import type { EditorProps } from '../types'
+import type { EditorProps, ImageRequest } from '../types'
 import { request } from '../api'
 import { CompactInput } from '../assistant/CompactInput'
 import { imagePath } from './embeds'
@@ -144,7 +144,7 @@ export function ImagePlaceholder({
         const response = await request('/api/ai/images', {
           method: 'POST',
           signal,
-          body: JSON.stringify({ prompt: prompt.trim(), model }),
+          body: JSON.stringify({ prompt: prompt.trim(), model } satisfies ImageRequest),
         })
         const blob = await response.blob()
         signal.throwIfAborted()

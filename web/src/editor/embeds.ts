@@ -203,6 +203,7 @@ export interface ImageOptions {
   width: number
   open?: () => void
   edit?: () => void
+  comment?: () => void
 }
 
 function iconButton(label: string, path: string, click: () => void) {
@@ -278,6 +279,21 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
       zoom(image),
     ),
   )
+  const comment = options.comment
+  if (comment) {
+    image.title = 'Comment on image'
+    image.onclick = (event) => {
+      event.stopPropagation()
+      if (event.detail < 2) comment()
+    }
+    controls.prepend(
+      iconButton(
+        'Comment on image',
+        'M21 15a3 3 0 0 1-3 3H9l-5 4v-4a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3zM7 9h9M7 13h6',
+        comment,
+      ),
+    )
+  }
   if (options.edit) {
     const label = host.closest('.fr-editing') ? 'Hide image source' : 'Edit image source'
     const edit = iconButton(label, 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16', options.edit)
@@ -349,7 +365,12 @@ export async function asset(
       picture(
         content,
         src,
-        { alt: options?.alt || name, width: options?.width || 0, edit: options?.edit },
+        {
+          alt: options?.alt || name,
+          width: options?.width || 0,
+          edit: options?.edit,
+          comment: options?.comment,
+        },
         signal,
       )
     } else if (html) {

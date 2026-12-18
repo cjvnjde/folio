@@ -6,6 +6,7 @@ import { languages } from '@codemirror/language-data'
 import type { Input, PartialParse } from '@lezer/common'
 import { GFM, type MarkdownConfig, type MarkdownParser } from '@lezer/markdown'
 import { tags } from '@lezer/highlight'
+import { noteLink } from '../paths'
 import { headings } from '../headings'
 import type { EditorProps, Entry } from '../types'
 import { imagePath, resolve } from './embeds'
@@ -204,10 +205,40 @@ export function dragLink(entry: Entry) {
   return `${embed ? '!' : ''}[[${wikiPath(entry.path)}]]`
 }
 
+export function noteMentions(context: CompletionContext, path: string, entries: Entry[]) {
+  const match = context.matchBefore(/@[^@\[\]\n`]*$/)
+  if (!match) return null
+  const { state } = context
+  if (match.from && !/[\s([{“‘"']/.test(state.sliceDoc(match.from - 1, match.from))) return null
+  for (let node = syntaxTree(state).resolve(match.from, 1); node;) {
+    if (
+      /^(InlineCode|FencedCode|CodeBlock|FrameBlock|FrameCode|Frontmatter|Comment|CommentBlock|NoteComment|HTMLBlock|HTMLTag|Link|Image|URL|Autolink|Wiki|WikiEmbed|InlineMath|DisplayMath)$/.test(
+        node.name,
+      )
+    )
+      return null
+    if (!node.parent) break
+    node = node.parent
+  }
+  const options: Completion[] = []
+  for (const entry of entries) {
+    if (entry.deleted || entry.kind !== 'note' || entry.path === path) continue
+    const label = entry.path.replace(/\.md$/i, '')
+    options.push({
+      label: `@${label}`,
+      displayLabel: label.split('/').at(-1),
+      detail: label.includes('/') ? label.slice(0, label.lastIndexOf('/')) : undefined,
+      type: 'note',
+      apply: noteLink(path, entry.path),
+    })
+  }
+  return { from: match.from, options, validFor: /^@[^@\[\]\n`]*$/ }
+}
+
 export function wikiPicker(props: () => EditorProps) {
   async function suggest(context: CompletionContext) {
     const match = context.matchBefore(/\[\[[^\[\]\n|]*/)
-    if (!match) return null
+    if (!match) return noteMentions(context, props().doc.path, props().entries)
     for (let node = syntaxTree(context.state).resolve(match.from, 1); node;) {
       if (
         /^(?:InlineCode|FencedCode|CodeBlock|FrameBlock|FrameCode|Frontmatter|Comment|CommentBlock|NoteComment)$/.test(

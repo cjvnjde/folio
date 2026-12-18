@@ -8,6 +8,7 @@ export interface Edit {
 }
 export interface Change {
   applied: boolean
+  edits?: Pick<Patch, 'quote' | 'replacement'>[]
   selection: boolean
   prompt: string
 }

@@ -172,6 +172,7 @@ export interface EditorProps {
   onChange: (text: string) => void
   onSelection: (range: Range | null, rect: DOMRect | null) => void
   onLink: (target: string, wiki: boolean, sourcePath?: string) => void
+  onMediaComment: (range: Range) => void
   onThread: (id: string) => void
   read: Vault['read']
   assetURL: Vault['assetURL']
@@ -183,8 +184,14 @@ export interface EditorProps {
 export interface AssistantHandle {
   compose: (selection: Range | null) => void
   comment: (range: Range) => void
+  commentMedia: (range: Range) => void
   showThread: (id: string) => void
   collapse: () => void
+}
+export interface ImageRequest {
+  prompt: string
+  model?: string
+  source?: Pick<Entry, 'id' | 'hash'>
 }
 export interface AIPreferences {
   enabled: boolean

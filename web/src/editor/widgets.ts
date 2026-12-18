@@ -2,6 +2,7 @@ import { isolateHistory } from '@codemirror/commands'
 import type { Text } from '@codemirror/state'
 import { EditorView, WidgetType } from '@codemirror/view'
 import type { EditorProps } from '../types'
+import { buffer } from './buffer'
 import { renderBlock, resolve } from './render'
 import { resizable, type PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
@@ -92,7 +93,22 @@ export class Rendered extends WidgetType {
         view.focus()
       }
     }
-    const { frame, stop } = renderBlock(host, this.kind, this.source, this.props, toggle, this.editing)
+    const comment = () => {
+      const source = view.state.field(buffer)
+      const pos = start()
+      const from = source.raw(pos),
+        to = source.raw(pos + this.length)
+      this.props.onMediaComment({ from, to, quote: source.text.slice(from, to) })
+    }
+    const { frame, stop } = renderBlock(
+      host,
+      this.kind,
+      this.source,
+      this.props,
+      toggle,
+      this.editing,
+      comment,
+    )
     const grid =
       this.kind === 'table' && !this.editing ? tableEditor(frame, view, start, this.source) : undefined
     if (!grid)

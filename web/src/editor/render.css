@@ -277,6 +277,9 @@
   min-width: max-content;
   padding: 0.12em;
 }
+.fr-widget :is(.fr-picture, .fr-diagram) > img[title] {
+  cursor: pointer;
+}
 .fr-widget .fr-diagram {
   max-height: 70dvh;
 }

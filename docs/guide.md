@@ -116,6 +116,8 @@ flowchart LR
 
 ### Links, headings and blocks
 
+Type `@` in prose to search other notes by name or folder. Click a result or press Enter or Tab to insert a relative Markdown link such as `[Trip plan](Travel/Trip%20plan.md)`. Escape closes the picker. This works offline with the local catalog. In chat, `@` still attaches context to a prompt.
+
 Type `[[` to look up a note or attachment. Type `#` **inside the brackets** after a unique note target, or immediately after `[[` for this note, to suggest headings and block IDs. Accept with Enter or Tab. Add `|label` before `]]` to change the display text, not the target.
 
 From `Projects/Review.md`, with the example note above:
@@ -164,7 +166,7 @@ Interactive previews follow the app theme and fit their contents unless you spec
 
 ### What previews can display
 
-Previews load as you scroll. A single click keeps images and diagrams rendered. Double-click an image, diagram or the non-interactive area of an HTML preview to edit its source. Down from the preceding line opens Mermaid at the first line of code. Choose **Hide source** or move the caret away to return to the preview.
+Previews load as you scroll. Click an image or Mermaid diagram to comment on it in the right panel. Clicking it again opens the existing discussion. Use **Edit image source** or **Show source** to edit the markup. Double-click the non-interactive area of an HTML preview to edit its source. Down from the preceding line opens Mermaid at the first line of code. Choose **Hide source** or move the caret away to return to the preview.
 
 Drag an edge or corner of a preview to resize it. Image and video corners keep the aspect ratio unless you hold Shift. Double-click a handle to reset. With the bottom-right handle focused, use the arrow keys to resize or Enter to reset. Sizes are saved in this browser, not written to Markdown.
 
@@ -185,7 +187,11 @@ If a preview fails, switch to source to fix the syntax or split a large block. P
 
 ## Discuss a passage or ask AI
 
-Finish selecting text or code and choose **Comment**. Enter sends a message; Shift+Enter adds a line. Click away to close the input. Click the card or highlight to reply. Hover over a card to resolve it or open more actions. When AI is configured and enabled, comments also request an AI reply. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
+Finish selecting text or code and choose **Comment**. Enter sends a message; Shift+Enter adds a line. Click away to close the input. Click the card or highlight to reply. Posted messages are read-only. Hover over the first message to resolve the discussion, copy a link or delete the thread. When AI is configured and enabled, comments also request an AI reply. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
+
+For a local PNG or JPEG, choose **Edit image** in its comment, describe the change and send it. This requires a configured image model with [image editing support](ai.md#generate-one-image). Folio attaches a new file and updates just this image link. The discussion links to both copies. You can undo the link change in the editor. For a Mermaid diagram, describe the change in a normal comment to edit the diagram code.
+
+After an AI edit, expand **Edited** under the reply to see the Markdown removed and added in this session.
 
 Open **Comments** at the top right to see the page's discussions. Select a passage and choose **Add comment** in the panel. **Search comments** finds quoted passages and messages, including resolved threads.
 

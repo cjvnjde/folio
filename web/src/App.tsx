@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { Menu } from '@base-ui/react/menu'
 import { api } from './api'
+import { relative } from './paths'
 import { useDeployedRelease } from './release'
 import PageTitle from './title'
 import { useVault } from './sync/useVault'
@@ -100,15 +101,6 @@ function fragment() {
   } catch {
     return ''
   }
-}
-function relative(from: string, to: string) {
-  const a = from.split('/').slice(0, -1),
-    b = to.split('/')
-  while (a.length && a[0] === b[0]) {
-    a.shift()
-    b.shift()
-  }
-  return '../'.repeat(a.length) + b.map(encodeURIComponent).join('/')
 }
 function download(doc: Entry, text: string) {
   const a = document.createElement('a')
@@ -779,6 +771,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               onChange={vault.edit}
               onSelection={onSelection}
               onLink={link}
+              onMediaComment={(range) => assistant.current?.commentMedia(range)}
               onThread={(id) => assistant.current?.showThread(id)}
               read={vault.read}
               assetURL={vault.assetURL}

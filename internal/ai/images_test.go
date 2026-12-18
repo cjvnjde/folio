@@ -149,3 +149,59 @@ func TestImageShutdown(t *testing.T) {
 	}
 	call(t, mux, "POST", "/api/ai/images", imageRequest{Prompt: "paint"}, 503)
 }
+
+func TestImageEditUsesVerifiedAsset(t *testing.T) {
+	var artwork, edited bytes.Buffer
+	img := image.NewGray(image.Rect(0, 0, 7, 6))
+	if err := png.Encode(&artwork, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := jpeg.Encode(&edited, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Path != "/v1/images/edits" || r.Method != "POST" || r.Header.Get("Authorization") != "Bearer synthetic" || r.ParseMultipartForm(1<<20) != nil {
+			t.Error("expected authenticated image edit")
+			w.WriteHeader(400)
+			return
+		}
+		f, h, err := r.FormFile("image")
+		if err != nil {
+			t.Error(err)
+			w.WriteHeader(400)
+			return
+		}
+		defer f.Close()
+		data, err := io.ReadAll(f)
+		if err != nil || !bytes.Equal(data, artwork.Bytes()) || h.Filename != "source.png" || h.Header.Get("Content-Type") != "image/png" || r.FormValue("prompt") != "Make it blue" || r.FormValue("model") != "illustrator" || len(r.MultipartForm.Value) != 2 || len(r.MultipartForm.File) != 1 {
+			t.Error("unexpected provider inputs")
+		}
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, base64.StdEncoding.EncodeToString(edited.Bytes()))
+	})
+	addAsset(t, store, "photo", "private.png", artwork.Bytes())
+	doc, err := store.Read("photo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := imageRequest{Prompt: "Make it blue", Source: &imageSource{ID: "photo", Hash: doc.Hash}}
+	if data := call(t, mux, "POST", "/api/ai/images", q, 200); !bytes.Equal(data, edited.Bytes()) {
+		t.Fatal("expected edited image")
+	}
+	q.Source.Hash = "stale"
+	call(t, mux, "POST", "/api/ai/images", q, 409)
+	q.Source.ID = "main"
+	call(t, mux, "POST", "/api/ai/images", q, 400)
+	addAsset(t, store, "bad", "bad.png", []byte("not an image"))
+	bad, err := store.Read("bad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Source = &imageSource{ID: "bad", Hash: bad.Hash}
+	call(t, mux, "POST", "/api/ai/images", q, 400)
+	after, err := store.Read("photo")
+	if calls != 1 || err != nil || after.Hash != doc.Hash || after.Revision != doc.Revision {
+		t.Fatal("invalid edit forwarded or source changed")
+	}
+}

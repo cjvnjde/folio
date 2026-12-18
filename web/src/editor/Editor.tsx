@@ -63,11 +63,12 @@ function mount(
   const { extension, upload } = clipboard(props)
   let bottom = spacer.clientHeight
   let hadSelection = false
+  let selectedByUser = false
   const measure = {
     read(view: EditorView) {
       const main = view.state.selection.main,
         range = selection(view.state)
-      if (!range) return { range, rect: null }
+      if (!range || !selectedByUser) return { range, rect: null }
       const first = view.coordsAtPos(main.from, 1),
         last = view.coordsAtPos(main.to, -1)
       const bounds = view.scrollDOM.getBoundingClientRect()
@@ -135,6 +136,11 @@ function mount(
       },
     }),
     EditorView.updateListener.of((update) => {
+      // A jump or a mapped range after an AI edit still describes a passage,
+      // but only an explicit pointer or keyboard selection opens its toolbar.
+      for (const tr of update.transactions) {
+        if (tr.docChanged || tr.selection) selectedByUser = tr.isUserEvent('select')
+      }
       if (update.docChanged) {
         const remote = update.transactions.some((tr) => tr.annotation(Transaction.remote))
         snapshots.update(update.changes, remote)

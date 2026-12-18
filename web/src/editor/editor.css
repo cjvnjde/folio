@@ -570,19 +570,44 @@
   color: var(--fg);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
-  border-radius: 8px;
+  border-radius: 14px;
   overflow: hidden;
 }
-.folio-editor .cm-editor .cm-tooltip-autocomplete ul {
+@media (prefers-reduced-motion: no-preference) {
+  .folio-editor .cm-tooltip-autocomplete {
+    animation: folio-pop 140ms ease-out;
+  }
+}
+.folio-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: min(300px, 36dvh);
+  scrollbar-width: thin;
   font:
     14px/1.6 system-ui,
     sans-serif;
   max-width: min(440px, 80vw);
   padding: 4px;
 }
-.folio-editor .cm-editor .cm-tooltip-autocomplete li {
-  padding: 4px 8px;
-  border-radius: 5px;
+.folio-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  line-height: 1.6;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+.folio-editor .cm-completionIcon-note {
+  vertical-align: -2px;
+  width: 11px;
+  height: 14px;
+  padding: 0;
+  margin-inline: 1px 11px;
+  border: 1.25px solid currentColor;
+  border-radius: 2px;
+  background: linear-gradient(currentColor, currentColor) center 4px/6px 1px no-repeat,
+    linear-gradient(currentColor, currentColor) center 8px/6px 1px no-repeat;
+}
+.folio-editor .cm-completionDetail {
+  margin-left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
 }
 .folio-editor .cm-editor .cm-tooltip-autocomplete li[aria-selected] {
   background: var(--tint);

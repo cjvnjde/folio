@@ -198,6 +198,14 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       focusChat()
     },
     comment,
+    commentMedia(range) {
+      if (!doc || !matches(doc.text, range)) return
+      const existing = doc.threads.find(
+        (t) => t.status === 'open' && t.from === range.from && t.to === range.to && t.quote === range.quote,
+      )
+      dismiss(selection)
+      reveal(existing?.id ?? book.newThread(doc, range), true)
+    },
     showThread(key) {
       const thread = doc?.threads?.find((t) => t.id === key)
       if (thread) select(thread)

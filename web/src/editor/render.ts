@@ -10,6 +10,7 @@ export { previewAsset, resolve } from './embeds'
 type Block = Exclude<Job['kind'], 'note'> | 'html' | 'interactive' | 'srcdoc'
 interface Context {
   editEmbed?: () => void
+  comment?: () => void
   props: EditorProps
   path: string
   trail: string[]
@@ -143,10 +144,11 @@ export function primeTable(source: string, signal: AbortSignal) {
   void compiled('table', source, signal, false).catch(() => {})
 }
 
-function diagram(host: HTMLElement, svg: string, signal: AbortSignal) {
+function diagram(host: HTMLElement, svg: string, { signal, comment }: Context) {
   const viewport = document.createElement('span')
   viewport.className = 'fr-diagram'
   const image = new Image()
+  image.alt = 'Mermaid diagram'
   image.alt = 'Mermaid diagram'
   image.draggable = false
   image.src = svgImage(svg, signal)
@@ -161,6 +163,14 @@ function diagram(host: HTMLElement, svg: string, signal: AbortSignal) {
   })
   toggle.setAttribute('aria-pressed', 'false')
   controls.append(toggle)
+  if (comment) {
+    image.title = 'Comment on diagram'
+    image.onclick = (event) => {
+      event.stopPropagation()
+      if (event.detail < 2) comment()
+    }
+    controls.append(action('Comment on diagram', comment))
+  }
   host.replaceChildren(viewport, controls)
 }
 
@@ -173,7 +183,7 @@ async function formula(
   if (ctx.remaining.formulas-- <= 0) throw new Error('Too many formulas or diagrams to preview')
   const output = await compiled(kind, source, ctx.signal, ctx.props.dark)
   if (kind === 'mermaid') {
-    diagram(host, output, ctx.signal)
+    diagram(host, output, ctx)
     return
   }
   // The font bundle is only needed on pages with formulas.
@@ -240,7 +250,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
     const url = new URL(target)
     if (url.username || url.password) throw new Error('Invalid external image URL')
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
-    picture(host, url.href, { alt, width, edit: ctx.editEmbed }, signal)
+    picture(host, url.href, { alt, width, edit: ctx.editEmbed, comment: ctx.comment }, signal)
     return
   }
   const wiki = node.hasAttribute('data-wiki')
@@ -254,7 +264,13 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const [entry] = matches
   if (entry.kind === 'asset') {
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
-    await asset(host, entry, props.assetURL, signal, { alt, width, open, edit: ctx.editEmbed })
+    await asset(host, entry, props.assetURL, signal, {
+      alt,
+      width,
+      open,
+      edit: ctx.editEmbed,
+      comment: ctx.comment,
+    })
     return
   }
   const hash = target.indexOf('#')
@@ -282,7 +298,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
     markup(
       body,
       content,
-      { ...ctx, editEmbed: undefined, path: entry.path, trail: [...ctx.trail, key] },
+      { ...ctx, editEmbed: undefined, comment: undefined, path: entry.path, trail: [...ctx.trail, key] },
       true,
     )
   } catch (err) {
@@ -371,11 +387,13 @@ export function renderBlock(
   props: EditorProps,
   edit: () => void,
   editing: boolean,
+  comment: () => void,
 ) {
   const controller = new AbortController()
   const { signal } = controller
   const ctx: Context = {
     editEmbed: kind === 'embed' ? edit : undefined,
+    comment: kind === 'embed' || kind === 'mermaid' ? comment : undefined,
     props,
     path: props.doc.path,
     signal,
@@ -417,7 +435,7 @@ export function renderBlock(
   async function draw(cached?: string) {
     signal.throwIfAborted()
     if (source.length > limits[kind]) throw new Error('Source is too large to preview')
-    if (cached !== undefined && kind === 'mermaid') diagram(body, cached, signal)
+    if (cached !== undefined && kind === 'mermaid') diagram(body, cached, ctx)
     else if (cached !== undefined && (kind === 'table' || kind === 'embed')) markup(body, cached, ctx, true)
     else if (kind === 'interactive') body.replaceChildren(htmlPreview(source))
     else if (kind === 'srcdoc') {

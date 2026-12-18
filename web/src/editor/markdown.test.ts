@@ -1,7 +1,9 @@
+import { CompletionContext } from '@codemirror/autocomplete'
+import type { Entry } from '../types'
 import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { formatSelection } from './format'
-import { continueMarkdown, markdownSupport } from './markdown'
+import { continueMarkdown, markdownSupport, noteMentions } from './markdown'
 
 // These ranges determine which characters may turn into interactive widgets.
 function spans(text: string) {
@@ -116,5 +118,47 @@ describe('live Markdown', () => {
     const state = EditorState.create({ doc, selection: { anchor: 0, head: doc.indexOf('next') } })
     const result = state.update(formatSelection(state, 'number')).state
     expect(result.doc.toString()).toBe('  1. one\n  2. two\nnext')
+  })
+})
+
+describe('note mentions', () => {
+  const here = 'Personal/Inbox.md'
+  function complete(text: string) {
+    const state = EditorState.create({ doc: text, extensions: [markdownSupport] })
+    const note: Entry = {
+      id: 'a',
+      path: 'Travel/Map [winter] #1 (draft).md',
+      revision: 1,
+      hash: '',
+      kind: 'note',
+      size: 1,
+    }
+    return noteMentions(new CompletionContext(state, text.length, false), here, [
+      note,
+      { ...note, path: here },
+      { ...note, kind: 'folder' },
+      { ...note, kind: 'asset' },
+      { ...note, deleted: true },
+    ])
+  }
+
+  it('uses the title and an escaped path in a portable Markdown link', () => {
+    const result = complete('See @map')
+    expect(result?.from).toBe(4)
+    expect(result?.options).toHaveLength(1)
+    expect(result?.options[0].apply).toBe(
+      '[Map \\[winter\\] #1 (draft)](../Travel/Map%20%5Bwinter%5D%20%231%20%28draft%29.md)',
+    )
+    expect(complete('@')?.options.length).toBe(1)
+  })
+  it.each([
+    'person@example',
+    'https://host/@name',
+    '\\@escaped',
+    '```text\n@demo',
+    '[[Note@name',
+    'Hi @name\n',
+  ])('leaves %s alone', (text) => {
+    expect(complete(text)).toBeNull()
   })
 })

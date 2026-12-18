@@ -95,8 +95,17 @@
   font-size: 13px;
   flex-shrink: 0;
 }
+.ai-composer:not(.is-docked) .ai-header {
+  height: 42px;
+  overflow: clip;
+}
 .ai-composer:not(.is-docked, .is-focused, :hover) .ai-header {
-  display: none;
+  visibility: hidden;
+  pointer-events: none;
+  padding-block: 0;
+  height: 0;
+  opacity: 0;
+  translate: 0 5px;
 }
 .is-docked .ai-header {
   height: 52px;
@@ -181,6 +190,11 @@
 .ai-prompt {
   position: relative;
   flex: none;
+}
+/* Anchor the picker above both rows of the compact composer. When reading
+   a conversation, keep it by the prompt at the bottom of the log. */
+.ai-composer:not(.is-docked, .is-writing, .is-expanded) .ai-prompt {
+  position: static;
 }
 .ai-composer:is(.is-focused, :hover):not(.is-docked, .is-writing) .ai-prompt {
   border-top: 1px solid var(--ai-edge);
@@ -580,6 +594,45 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   color: var(--fg);
   padding: 4px 7px;
 }
+.ai-card .ai-changes {
+  margin-left: 31px;
+}
+.ai-changes summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  list-style: none;
+  padding-block: 2px;
+}
+.ai-changes summary::-webkit-details-marker {
+  display: none;
+}
+.ai-changes summary:hover {
+  color: var(--fg);
+}
+.ai-changes[open] summary svg {
+  rotate: 90deg;
+}
+.ai-diff {
+  max-height: 14rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  font: 12px/1.5 ui-monospace, monospace;
+  border-radius: 8px;
+  margin-top: 5px;
+  color: var(--fg);
+}
+.ai-diff :is(del, ins) {
+  display: block;
+  white-space: pre-wrap;
+  padding: 5px 9px;
+  background: #d9494920;
+}
+.ai-diff ins {
+  background: #39a36225;
+  text-decoration: none;
+}
 .ai-markdown :is(h1, h2, h3, h4, h5, h6) {
   line-height: 1.35;
   margin: 1.2em 0 0.5em;
@@ -805,7 +858,6 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   margin-top: 13px;
 }
 .ai-thread-message .ai-message,
-.ai-thread-message .ai-comment-edit,
 .ai-card .ai-activity {
   display: block;
   margin-left: 31px;
@@ -823,15 +875,8 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   color: var(--muted);
   margin: 2px 0 10px;
 }
-.ai-comment-edit textarea {
-  resize: none;
-  width: 100%;
-  max-height: 150px;
-}
-.ai-comment-edit .row {
-  justify-content: flex-end;
-}
 .ai-compact {
+  scroll-margin-block: 12px;
   justify-content: flex-end;
   flex-shrink: 0;
   padding: 5px 5px 5px 9px;
@@ -906,4 +951,52 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   .ai-threads {
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
+}
+
+@keyframes folio-pop {
+  from { opacity: 0; scale: 0.975; translate: 0 4px; }
+}
+@keyframes folio-panel {
+  from { opacity: 0; translate: 10px 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-composer:not(.is-docked) .ai-header {
+    transition: height 180ms ease, padding-block 180ms ease, opacity 140ms ease, translate 180ms ease, visibility 180ms;
+  }
+  .ai-changes summary svg {
+    transition: rotate 150ms ease;
+  }
+  .ai-picker {
+    transform-origin: bottom center;
+  }
+  .ai-menu {
+    transform-origin: var(--transform-origin);
+  }
+  .ai-picker, .ai-menu, .ai-toolbar, .ai-bubble, .ai-diff, .ai-card.is-draft,
+  .ai-composer:not(.is-docked) .ai-log, .comments-header input {
+    animation: folio-pop 155ms cubic-bezier(.2,.75,.25,1);
+  }
+  .context.comments-panel, .context.chat-panel {
+    animation: folio-panel 185ms ease-out;
+  }
+}
+.ai-image-mode {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ai-card.is-draft .ai-image-mode {
+  margin-bottom: 10px;
+}
+.ai-image-mode button {
+  padding: 4px 9px;
+  border-radius: 18px;
+  border: 1px solid var(--ai-edge);
+}
+.ai-image-mode small {
+  font-size: 12px;
 }

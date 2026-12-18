@@ -28,7 +28,7 @@ AI_MAX_CALLS=32
 AI_MAX_OUTPUT_BYTES=65536
 ```
 
-Use the provider's API root, not a completions URL. Folio appends `/models`, `/chat/completions` or `/images/generations`. Use HTTPS outside loopback. Omit credentials, query and fragment. Folio sends the key as a Bearer token and does not follow redirects. A nonempty `AI_API_KEY_FILE` takes precedence over `AI_API_KEY` even when unreadable or empty. Mount the file where the server can read it.
+Use the provider's API root, not a completions URL. Folio appends `/models`, `/chat/completions`, `/images/generations` or `/images/edits`. Use HTTPS outside loopback. Omit credentials, query and fragment. Folio sends the key as a Bearer token and does not follow redirects. A nonempty `AI_API_KEY_FILE` takes precedence over `AI_API_KEY` even when unreadable or empty. Mount the file where the server can read it.
 
 **After setup or upgrade**, configure models in Folio, not in environment variables:
 
@@ -47,7 +47,7 @@ Unset or empty budgets use defaults. Invalid or out-of-range values disable AI r
 
 ## What leaves the note
 
-[Image generation](#generate-one-image) sends only the image prompt and chosen image model. The following scope rules apply to chat and edits.
+[Image generation](#generate-one-image) sends only the image prompt and chosen image model. Choosing **Edit image** also sends the selected image bytes, including any embedded metadata. The following scope rules apply to chat and Markdown edits.
 
 The browser sends the **full current Markdown snapshot** to Folio even for a selection, including unsynced text. Folio verifies its hash and selection and reads the live note's path, thread and any requested context from the vault. It does not require the snapshot to equal the stored revision. The provider receives the instruction, document path, scoped content and applicable discussion/context below, not the request's full transport envelope. A selection is an **edit boundary, not a confidentiality boundary**: nearby text, file names, excerpts and previous exchanges can also be sent. No automatic vault-wide search or link traversal occurs.
 
@@ -84,7 +84,11 @@ Use the authenticated [Folio API](api.md), not the provider key. Send the sessio
 {"prompt":"A watercolor lighthouse at sunrise","model":"gpt-image-2.5-flare"}
 ```
 
-The prompt must be nonblank and free of NUL characters. Omit `model` or send an empty string to use the workspace default. An unknown model or field returns 400 before contacting the provider. Only the prompt and image model are sent to the provider, not the note, selection, references or conversation.
+The prompt must be nonblank and free of NUL characters. Omit `model` or send an empty string to use the workspace default. An unknown model or field returns 400 before contacting the provider. Without a source, the provider receives only the prompt and image model.
+
+For an image edit, include `source` with the live attachment's `id` and `hash` from the file catalog. Folio reads the matching snapshot and checks the same PNG/JPEG size and pixel limits as for generated images. Missing or unsupported sources return 400 and a stale hash returns 409. The provider must accept multipart `POST /images/edits` with `model`, `prompt` and one `image` file, and return the same base64 format as generation. The upload uses a generic filename. The note and thread history stay in Folio for this request.
+
+In the editor, click a local PNG or JPEG embedded with Markdown or a wiki embed and choose **Edit image**. The browser saves your instruction as a comment, uploads the result as a separate attachment and updates only that occurrence through the normal undoable edit path. The reply links to both files. If the target changes or you switch pages, Folio skips applying the replacement. Ordinary image comments use the Markdown reference as the selected text.
 
 Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. There is no retry or request ID deduplication. Images share the four active slots with chat and use the same three-minute provider timeout. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
 

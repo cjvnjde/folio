@@ -1,8 +1,9 @@
 import { api } from '../api'
 import { iconFile } from '../pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
-import type { AssistantProps, Document, Message, Range, Thread } from '../types'
+import type { AssistantProps, Document, Entry, Message, Range, Thread } from '../types'
 import { anchor, applyChange, matches, scope, validate, type Change } from './changes'
+import { editImage } from './images'
 import { run } from './run'
 
 interface Prompt {
@@ -23,6 +24,7 @@ interface Conversation {
 interface Pending {
   ai: boolean
   threadId?: string
+  image?: boolean
   user: Message
   controller: AbortController
 }
@@ -256,14 +258,30 @@ export class Book {
   private error(id: string, key: string, text: string) {
     this.set(id, { errors: { ...this.get(id).errors, [key]: text } })
   }
-  async submit(doc: Document, selection?: Range | null, thread?: Thread, contextIds: string[] = []) {
+  async submit(
+    doc: Document,
+    selection?: Range | null,
+    thread?: Thread,
+    { contextIds = [], image }: { contextIds?: string[]; image?: Entry } = {},
+  ) {
     const { id } = doc
     const page = this.get(id)
     const { editor, vault } = this.props
     if (!editor.current || vault.doc?.id !== id || page.pending) return
     const { prompt, inputs } = page.drafts
     const question = thread ? inputs[thread.id]?.text : prompt.text
-    const ai = !unavailable(this.props)
+    const ai = image
+      ? !!(
+          thread &&
+          this.props.preferences.enabled &&
+          this.props.session.ai.configured &&
+          this.props.session.ai.imageModel &&
+          vault.online &&
+          !vault.expired &&
+          image.hash
+        )
+      : !unavailable(this.props)
+    if (image && !ai) return
     if (!question?.trim() || (!thread && !ai)) return
     const key = thread?.id ?? page.conversationId ?? crypto.randomUUID()
     const lane = thread?.id ?? 'page'
@@ -277,9 +295,10 @@ export class Book {
     const controller = new AbortController()
     const { signal } = controller
     const user = message(question)
-    const pending = { ai, threadId: thread?.id, user, controller }
+    const pending = { ai, image: !!image, threadId: thread?.id, user, controller }
     this.set(id, { pending, conversationId: thread ? page.conversationId : key })
     this.error(id, lane, '')
+    this.change(id, key)
     try {
       if (thread) {
         await vault.thread({ ...thread, messages: [...thread.messages, user], updatedAt: user.at })
@@ -294,21 +313,30 @@ export class Book {
       signal.throwIfAborted()
       const baseRevision = doc.revision || (await this.props.vault.read(id)).revision
       if (!baseRevision) throw new Error('Sync this note before sending to AI.')
-      const result = await run(
-        {
-          documentId: id,
-          baseRevision,
-          text,
-          ...modelSettings(this.props, prompt),
-          prompt: question,
-          theme: this.props.dark ? 'dark' : 'light',
-          selection: target ? scope(target) : undefined,
-          contextIds,
-          conversationId: thread ? undefined : key,
-          threadId: thread?.id,
-        },
-        signal,
-      )
+      const result =
+        image && thread
+          ? await editImage(
+              () => (visit === this.visit ? this.props : undefined),
+              thread,
+              image,
+              question,
+              signal,
+            )
+          : await run(
+              {
+                documentId: id,
+                baseRevision,
+                text,
+                ...modelSettings(this.props, prompt),
+                prompt: question,
+                theme: this.props.dark ? 'dark' : 'light',
+                selection: target ? scope(target) : undefined,
+                contextIds,
+                conversationId: thread ? undefined : key,
+                threadId: thread?.id,
+              },
+              signal,
+            )
       signal.throwIfAborted()
       const answer = message(result.reply ?? '', 'ai')
       if (thread) {
@@ -337,8 +365,25 @@ export class Book {
       if (result.edits?.length) {
         const patches = validate(text, result.edits, target ?? undefined)
         if (!patches.length) return
-        const applied = visit === this.visit && applyChange(this.props, id, text, patches, thread)
-        this.change(id, key, { applied, prompt: question, selection: !!target })
+        const current = this.props.vault
+        const applicable =
+          !image ||
+          (current.doc?.path === doc.path &&
+            current.entries.some(
+              (entry) =>
+                !entry.deleted &&
+                entry.id === image.id &&
+                entry.hash === image.hash &&
+                entry.path === image.path,
+            ))
+        const applied =
+          applicable && visit === this.visit && applyChange(this.props, id, text, patches, thread)
+        this.change(id, key, {
+          applied,
+          prompt: question,
+          selection: !!target,
+          edits: applied ? patches.map(({ quote, replacement }) => ({ quote, replacement })) : undefined,
+        })
       }
     } catch (error) {
       if (!signal.aborted || this.props.preferences.enabled)

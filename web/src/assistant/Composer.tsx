@@ -398,7 +398,7 @@ function Prompt({
     resize(false)
     view.current!.focus()
     expand(true)
-    void book.submit(doc, prompt.selection, undefined, [...ids])
+    void book.submit(doc, prompt.selection, undefined, { contextIds: [...ids] })
   }
   return (
     <div
@@ -741,9 +741,6 @@ export function Composer(props: Props) {
           {change && !pending && (
             <Changes
               change={change}
-              book={book}
-              id={id}
-              target={page.conversationId!}
               recalculate={() => {
                 const selection = options.editor.current?.getSelection()
                 if (change.selection && !selection)
