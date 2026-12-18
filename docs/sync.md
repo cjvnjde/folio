@@ -1,0 +1,116 @@
+# Offline work, sync and recovery
+
+**Saved on device** means the browser has queued the change. **Synced** means this client completed an exchange with the server and has no pending work. Neither means a Git checkpoint exists, a remote push succeeded or another device has connected. The server decides the shared version; a browser never runs Git.
+
+## Before going offline
+
+1. On a private profile, select **Trust this browser for offline work** at sign-in, or use **Settings → This browser → Trust this browser** while online. The latter syncs first. On an untrusted browser the vault cache, drafts and upload queue live only in the open tab. Wait for **Synced** before closing it.
+2. Trust enables durable local saves and caching as you open notes. It does **not** download the whole vault. In **Settings → This browser**, expand **Pin attachment folders** and select folders, **All attachments**, or none. The size estimate includes all notes. Choose **Make vault available offline** and wait for **Downloaded for offline use.** This syncs first, then fills in missing live notes, passage comments and selected attachments. An interrupted download is not a completed opt-in; retry it.
+3. Let the production service worker install online over HTTPS or localhost. It caches the app shell and bundled dependencies, not private API responses. Offline navigation covers `/` and `/n/<id>`. Try reopening and reading a note and a pinned file before leaving the network. An updated worker waits for old tabs to close; sync or export before closing them.
+
+After the download, new and changed notes are fetched on sync even if you selected no attachments. Pins match **folder paths**, including descendants. Revisit the choices after a move and run **Make vault available offline** again to apply changes. Unpinning drops unselected cached attachments but keeps pending upload bytes. A file listed in the tree need not have its bytes on this device. “Not downloaded” is different from being in **Trash**.
+
+You can create, edit, rename, move, trash and restore items, comment on cached text and insert local attachments offline. Search and link navigation use locally available content; search warns **Partial results · Only cached notes were searched.** when notes are missing. Version history requires the server. Passage comments sync with notes; [private page chat and AI requests](ai.md) are separate.
+
+### What survives a reload
+
+A trusted browser remembers session metadata in local storage. IndexedDB, scoped to the origin, owner and vault, holds the catalog, change cursor, clock offset, downloaded documents and threads, pins, blobs, private data and ordered outbox. A queued edit **is** its draft. A single strict-durability transaction allocates its sequence and saves the operation and any associated upload bytes. The UI overlays pending operations on the last compared server tree.
+
+This is **not encrypted storage**. Anyone with the profile may read it. The offline download requests persistent storage and checks estimated quota, but permission is not guaranteed. Eviction, clearing site data, loss of the profile or device, or closing before a local write completes can lose unsent work. The service worker does not upload drafts after all tabs close. A server backup cannot include changes that only exist in a browser.
+
+To remove local vault data, finish work in every tab and use **Sign out & forget** while connected. **Revoke all sessions** also invalidates other sessions. Both actions try to sync first and refuse to clear a pending outbox. Revocation does not remotely erase another profile's cache. See [security](security.md).
+
+## Save and sync timing
+
+| Trigger | What the client does |
+| --- | --- |
+| Typing | Shows **Saving locally**. Targets a local save after 140 ms idle or 850 ms of continuous editing. Each save contains the full note snapshot, not a keystroke log. |
+| Switching notes, hiding or leaving the page | Saves before switching; attempts a local flush on hide or `pagehide`. A browser unload warning is not a save guarantee. |
+| Queued changes | Targets sync after 1 second idle or 5 seconds during ongoing work. Timers are scheduling targets, not network deadlines; sleeping or throttled tabs can be late. |
+| Launch, focus, becoming visible, reconnect, **Sync now** or Ctrl/⌘ S | Flushes local text and attempts an exchange. Clicking the save status also retries or opens sign-in. |
+| Server event | An event or stream error schedules a comparison after about 120 ms. Events are hints, not receipts. The stream sends an initial event and 20-second keepalive comments. |
+| Failure | An exchange has a 120-second timeout. While active and browser-reported online, retries back off from 1 second, doubling to a 60-second base with ±25% jitter. Authentication or local storage errors need attention instead. |
+
+One exchange runs at a time per client; another request during it asks for a further pass. Local saves do not wait for network I/O. Where available, Web Locks coordinate uploaders and BroadcastChannel tells trusted tabs to reload shared state. Correctness also relies on operation IDs and transactional cursor checks, not just a tab lock.
+
+## Delivery and causality
+
+Three numbers answer different questions: `deviceSequence` orders local queue entries, `revision` identifies a version of **one item**, and `cursor` orders changes **across the vault**. A path is not an ID. A move can produce several revisions, including implicit edits to other notes.
+
+1. **Identify.** The client checks `/api/session` for the same owner, vault and device before sending work. The server binds operations to the authenticated session, not just a `deviceId` supplied in JSON. The client estimates the clock offset from server time and the request's local midpoint.
+2. **Push in order.** A sync pass takes a snapshot of the queue. The browser sends up to 50 non-asset operations together, splitting large batches and stopping before each attachment. It uploads that attachment separately and checks its receipt **before** sending later references. A local preview URL is not an upload. Each operation has its own `opId`; one HTTP request is **not** one all-or-nothing transaction. A failure can leave an accepted prefix. Retrying the same operation returns its original receipt; reuse with a different request is rejected.
+3. **Pull the complete tail.** The browser checks receipt IDs and order. It does not jump to the POST cursor, which could skip unrelated work. It reads `/api/changes` from the last compared cursor until an empty page, even after a short page. First use, a reset cursor (HTTP 410), a gap at the start of a page or a non-advancing page triggers a fresh `/api/tree` comparison. See the [HTTP API](api.md).
+4. **Accept locally.** The client fetches affected note bodies and threads for cached or pending notes, or all changed live notes after offline opt-in. It commits the compared catalog, cursor, documents and removal of just the acknowledged queue entries together, provided another tab has not advanced the starting cursor. It releases unpinned upload bytes with that commit. Pinned attachments refresh separately, checking the response ETag against the expected hash. A failed pin download can therefore follow a successful upload.
+
+The first edit of a known note carries `baseRevision` and base text. Continued typing against a queued snapshot uses `parentOpId`. The server finds that parent's **submitted** text and path for the same device and item, not just the canonical version it returned. It rejects a missing parent rather than inventing one. A child written before a receipt did not see any competing rename, deletion or merged text in that receipt.
+
+Acknowledging edit 184 cannot remove queued edit 185. If the user is still typing when a merged head arrives, the browser can map disjoint, not-yet-queued changes onto it. On overlap it keeps the submitted parent for server arbitration. CodeMirror applies incoming differences as remote changes, mapping the current selection and undo history without adding a local undo step.
+
+## How the server combines notes
+
+A submission matching its base adds no text change. If the base equals the current text, the successor applies even if its clock moved backward. Otherwise Folio compares **base → current** and **base → incoming**. It does not pick the whole file with the newest save time.
+
+- The diff works on exact source bytes, lines first and then finer tokens. Separate edits within a line can both survive. Numbers stay whole; interior corrections to a plain alphabetic word can separate. Recognized fenced blocks, math, inline code, wiki targets and link destinations are treated as units. Two edits inside one fence may therefore compete even on different lines. Very large rewrites can produce coarse changes. This is a text merge, not proof that the resulting Markdown means what either writer intended.
+- Identical replacements count once. Two different insertions at the same boundary compete. An insertion at either edge of a replacement is independent; an insertion inside it conflicts. Within overlapping groups the newest changes are considered first, keeping each change that does not overlap an already selected one. No conflict markers are inserted and review is optional.
+- **Range provenance:** the server stores original edit stamps on spans, including zero-width marks for deletions. For a shared base it keeps competing changes, including suppressed ones: if a third change beats a broad replacement, an earlier, now-independent edit can survive again. Independent successors can be mapped back to that base. When the base changes, the server projects the winning spans and attributes changed runs using their contributing stamps, falling back to the content stamp if no span matches. A later edit elsewhere does not simply re-date the whole note.
+- **Clock order:** the browser records the edit time and last known offset. The server applies offsets within ±24 hours. It marks larger offsets as estimates and ignores the offset. Missing times and times over one minute ahead of receipt use receipt time and are marked estimated. External and Git changes are estimates too. For concurrent ranges, later normalized time wins, then lexicographically greater device ID, then greater sequence. Disconnected clocks cannot establish exact physical order.
+- **Missing base:** a supplied browser base must match a known hash when one exists. Without a trusted base for a note edit, Folio retains whole versions, compares the incoming and current content stamps and records **missing trusted base: compared whole versions by edit time**. It does not negotiate a replacement base with the browser. A missing recovery object for a known hash is a storage failure, not this fallback.
+
+### Example: the late upload is not the latest edit
+
+Both devices start with `Threshold is 60%.` and `Mode is draft.` on separate lines. Assume synchronized clocks.
+
+| Time | Change |
+| --- | --- |
+| 09:00 | Offline laptop changes `60%` to `70%`. |
+| 10:00 | Desktop changes `60%` to `75%`. |
+| 11:00 | Laptop changes only `draft` to `ready`. Its snapshot still says `70%`. |
+| 15:00 | Laptop reconnects and sends both snapshots in order. |
+
+The shared result is:
+
+```markdown
+Threshold is 75%.
+Mode is ready.
+```
+
+The laptop's second edit is relative to its own `70%` submission. It did not re-edit the threshold at 11:00. The desktop wins that range and the laptop wins the other. Look for `70%` in an earlier revision or a merge alternative, even if no Git checkpoint ever contained it.
+
+## Names, deletion, attachments and comments
+
+| Concurrent work | Server behavior |
+| --- | --- |
+| Rename, move and edit | Basename, parent ID, live/deleted state and content are tracked separately. Renaming `Draft.md` to `Plan.md` and moving it to `Work/` can yield `Work/Plan.md` with the content edits intact. A field unchanged since the base or parent can advance directly; later same-device sequence also counts for field updates. Competing changes otherwise use edit stamps. |
+| Folder moves create a cycle | The server cuts the oldest parent assignment in the cycle, breaking an exact tie by item ID, and moves that item to the root. Missing destination folders can be created; historical paths help resolve moved destinations. |
+| Two IDs claim one path | The earlier name/parent claim keeps the spelling, with ID as a final tie-breaker. Other items get a deterministic ID-derived suffix before the extension, such as `Plan-a1b2c3d.md`. This differs from the browser's `Plan (2).md` for a known upload collision. Restoring a deleted file to an occupied path makes a new claim. |
+| Edit versus trash | A later deletion leaves a recoverable tombstone; a later edit can revive the item and required parents. A later child edit can survive a folder deletion while older siblings remain trashed. Restoring a folder revives descendants sharing that deletion stamp, not independently deleted items. |
+| Attachments | Identical browser uploads at the same path can share one ID by size and SHA-256, with a device-specific alias for queued dependent operations. Different bytes under competing IDs get distinct names. Replacements of one asset ID compete as whole blobs, not a text diff. |
+| Passage comments | Replies are combined by message ID and ordered by time then ID. A newer reply can reopen an older resolution. Quotes use UTF-16 offsets in the exact source, including CRLF. The server remaps exact quotes using changes and surrounding context; uncertain or missing matches become detached, preserving the conversation. |
+
+Moves and their related link rewrites publish together. The server uses parsed targets and prior resolution to update inbound links and relative links inside moved notes. For offline text it reconstructs earlier paths and accounts for the uploading device's renamed attachments before merging. Ambiguous or unresolved links are not guessed. Check references after path collisions or external reorganizations.
+
+## Filesystem edits and crash recovery
+
+Run **one writer**. The server inventories the vault on startup, coalesces filesystem notifications for about 160 ms and does a full hash scan every 45 seconds and on watcher errors. Incremental scans can reuse unchanged file identity, size and modification time. Without OS notifications the periodic scan still runs. Before editing a live note the server checks its disk hash; structural operations also inventory the tree. A detected pre-write change triggers reconciliation and one retry.
+
+Same-path, same-kind replacements keep identity. A missing file and a new file of the same kind can match by an unambiguous identical hash. Live directory renames can match by filesystem identity. Moving and changing bytes at once, ambiguous copies or moves across scans can instead produce new IDs and old tombstones. External changes use observation time, not filesystem modification time. Hidden paths, symlinks, special files and invalid Markdown are not imported as normal entries. Notes must be UTF-8 without NUL and at most 4 MiB. The portable manifest and thread files bootstrap an empty store; they are not a live metadata editing interface.
+
+An uncoordinated editor can still race the final write, and scans can miss intermediate versions. Prefer [MCP with revision checks](mcp.md) for live automation. Stop the writer and take a full backup before bulk filesystem changes.
+
+For each accepted mutation, including implicit rewrites, the server:
+
+1. Saves immutable content by SHA-256 in `recovery/blobs/` and records a roll-forward batch in `state/app.sqlite` with expected before/after disk states.
+2. Applies file changes using synced temporary files and atomic installation, syncing directories where supported. It writes the portable manifest and affected thread files under `vault/.workspace/`.
+3. Commits revisions, path changes and the operation receipt and removes the journal entry in one SQLite transaction. The explicit receipt comes after implicit changes. Only then are the new heads published and subscribers notified.
+
+The filesystem and SQLite are not one transaction. A filesystem reader can see a partially applied multi-file change. After interruption, startup finishes the journal before inventory; pending work is also retried before further writes. Replay skips completed disk changes and avoids blindly replacing unexpected content, which can be picked up by reconciliation. If recovery fails, preserve the whole volume, check space and ownership, and restart a single writer. Do not delete journals or blobs. See [full backup and restore](git.md#full-backup-and-restore).
+
+## Recover your work
+
+- **Offline · N pending / Sign in to sync:** keep the tab open. Reconnect, click the status or **Sign in**, and use the original profile, device and vault. **Keep working offline** dismisses the in-app prompt. If identity changed or access cannot be restored, export before switching. Do not clear cookies or site data as a first troubleshooting step.
+- **Storage full / Not saved / repeated Sync failed:** use **Export pending work** in the alert or Settings before leaving. A lone unsaved note downloads as Markdown. With queued operations the JSON export contains the manifest, operations, pending attachment data URLs and any unsaved document. Protect it like the notes themselves. It is not a full backup or a one-click import. If export fails, use **More actions → Download Markdown** or copy the live text, and keep original attachment files. Fix quota, access, size or server errors and choose **Sync now**. A rejected operation can block later uploads; an export does not clear the queue.
+- **Unexpected merged text:** choose **Review automatic merge** when offered, or open the file and choose **More actions → Version history** online. The notification is not a complete list. Browse by revision, use **Older versions**, and check the path, source, actor, time and explanation. Compare a note against the open text; toggle **Review automatic merge · alternative** when present. For just one lost phrase, copy it back into the current note rather than replacing other good changes.
+- **Wrong version or attachment:** save a copy of current work first. **Restore as new version** submits the selected revision's content as a new change, not a rewind of paths, comments or the vault. Restoring a note alternative edits the open note. Attachment history restores prior revisions, not a side-by-side binary diff or a picker for every stored losing blob. Wait for **Synced** and inspect the result.
+- **Deleted item:** open **Trash → Restore** or use **Restore from trash** on the unavailable item. Check its resulting path and any separately trashed children. Use history for earlier content.
+
+Server history follows item IDs across moves and is retained without automatic pruning. Budget disk space for revisions, rejected contenders and blobs in addition to Git. For disk loss or migration, use [Git and disaster recovery](git.md), not the browser cache or a live copy of SQLite.

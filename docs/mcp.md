@@ -11,10 +11,12 @@ Generate a random bearer token in a private shell (keep it in your client's secr
 ```sh
 export MCP_TOKEN="$(openssl rand -hex 32)"
 hash=$(printf %s "$MCP_TOKEN" | sha256sum | cut -d' ' -f1)
-printf 'MCP_GRANTS=[{"tokenSha256":"%s","scopes":["read"],"folder":"Notes"}]\n' "$hash"
+printf "MCP_GRANTS='[{\"tokenSha256\":\"%s\",\"scopes\":[\"read\"],\"folder\":\"Notes\"}]'\n" "$hash"
 ```
 
-Set the printed variable on the server and restart it. Run `workspace mcp-stdio` as an MCP stdio server with `MCP_TOKEN` set to the original secret. It forwards tool calls over authenticated Streamable HTTP on a private Unix socket, never over the public endpoint. The default is `$DATA_DIR/state/mcp.sock` (`DATA_DIR` defaults to `/data` for the client). Set `MCP_SOCKET` on both sides to override it; use a private, existing directory. The socket is mode 0600. For isolation, mount just a dedicated socket directory into a sandbox with matching UID, not the vault or `state`. Remove the hash and restart to revoke a credential. Local keys do not expire automatically.
+Copy the printed line into the server's Compose `.env` and recreate the service. For a native server, export the variable in its launch environment and restart it. In an environment UI that accepts raw values, supply the JSON without the surrounding single quotes. Only the client needs `MCP_TOKEN`.
+
+Run `workspace mcp-stdio` as an MCP stdio server with `MCP_TOKEN` set to the original secret. It forwards tool calls over authenticated Streamable HTTP on a private Unix socket, never over the public endpoint. The default is `$DATA_DIR/state/mcp.sock` (`DATA_DIR` defaults to `data` relative to the working directory natively and `/data` in the image). Set `MCP_SOCKET` on both sides to override it; use a private, existing directory. The socket is mode 0600. For isolation, mount just a dedicated socket directory into a sandbox with matching UID, not the vault or `state`. Remove the hash and restart to revoke a credential. Local keys do not expire automatically.
 
 ### Example client
 

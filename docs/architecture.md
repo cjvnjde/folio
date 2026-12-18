@@ -1,0 +1,85 @@
+# Architecture and development
+
+Folio is one Go module and one npm package in a single repository. A deployment has **one owner, one persistent volume and one writer process**. Multiple browsers are independent clients, not separate vaults. There is no Node runtime in the production image, public signup, background queue service or client-side Git.
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    Editor[React and CodeMirror] --> Client[Sync client]
+    Client <--> Cache[(Trusted IndexedDB)]
+    Editor --> Assistant[Assistant UI]
+  end
+  subgraph Go process
+    API[Session and HTTP API] --> Store[Serialized vault store]
+    MCP[Scoped MCP adapter] --> Store
+    Watch[Filesystem reconciliation] --> Store
+    Store --> Vault[Markdown and attachments]
+    Store --> State[(SQLite and recovery blobs)]
+    Git[Git worker] -->|checkpoint| Vault
+    Git -->|import| Store
+    AI[AI service] -->|read context| Store
+  end
+  Client <-->|HTTPS and invalidations| API
+  Assistant <-->|snapshot and streamed proposal| AI
+  Assistant -->|validated changes| Editor
+  AI <-->|explicit requests| Provider[Optional model endpoint]
+  Git <--> Remote[Optional private remote]
+```
+
+The arrows to AI and the browser API share the same origin and session checks. AI has a **read-only** vault interface. An accepted suggestion becomes an editor transaction and follows the browser's normal save path. MCP writes and two-way Git imports, by contrast, call the server's mutation service directly.
+
+## Where to make a change
+
+| Concern | Start here | Responsibility |
+| --- | --- | --- |
+| Startup and CLI | [cmd/workspace/main.go](../cmd/workspace/main.go) | Environment, admin commands, open/close order, HTTP timeouts, signals. |
+| Browser API | [internal/server](../internal/server/) | Owner bootstrap, cookie sessions, request policy, routes, event stream and attachment delivery. |
+| Vault | [internal/vault](../internal/vault/) | `types.go` defines wire data; `mutation.go` plans changes, `paths.go` resolves structural conflicts, `disk.go` publishes recoverable batches, `store.go` owns SQLite and reads, `reconcile.go` imports disk edits. |
+| Text and links | [internal/merge](../internal/merge/), [internal/links](../internal/links/) | Three-way text reconciliation, edit provenance, anchor mapping and parsed target rewriting. `vault/index.go` maintains references and searches note content. |
+| Optional integrations | [internal/ai](../internal/ai/), [internal/bridge](../internal/bridge/), [internal/backup](../internal/backup/) | Model requests and private chat, MCP authorization and tools, Git checkpoints and replication. |
+| Browser shell | [web/src/main.tsx](../web/src/main.tsx), [App.tsx](../web/src/App.tsx), [Dialogs.tsx](../web/src/Dialogs.tsx) | Sign-in and trusted boot, `/n/{id}` navigation, layout, settings, comparison and restoration. |
+| Client contracts | [web/src/types.ts](../web/src/types.ts), [api.ts](../web/src/api.ts) | TypeScript shapes and same-origin requests. Types are maintained alongside Go, not generated. |
+| File navigation and editing | [navigation](../web/src/navigation/), [editor](../web/src/editor/) | Tree, drag and drop, switcher, CodeMirror transactions, viewport decorations, safe previews and renderer workers. |
+| Client state | [sync](../web/src/sync/), [assistant](../web/src/assistant/) | Device outbox, cache, refresh and retries; page drafts, thread actions, stream consumption and patch application. |
+| Packaging | [web/vite.config.ts](../web/vite.config.ts), [web/embed.go](../web/embed.go), [Dockerfile](../Dockerfile) | Versioned static shell and offline dependencies, production embedding, non-root image. |
+
+## Ownership of data
+
+Paths below are relative to `DATA_DIR` (`data` in a native checkout, `/data` in the image).
+
+| Location | Contents | Recovery implications |
+| --- | --- | --- |
+| `vault/` | Ordinary UTF-8 `.md` files, attachment bytes and directories. | Current portable content. Editing with another program is possible; concurrent direct writes can race Folio. |
+| `vault/.workspace/manifest.json` | Versioned entries with IDs, paths and kinds, including empty directories. | A fresh import can restore identity. Paths alone cannot reconstruct old URLs after a move. |
+| `vault/.workspace/threads/{id}.json` | Passage anchors, status and ordered messages. | Portable and **included in Git** unless excluded. Do not store private page chat here. |
+| `vault/.git/` | Grouped checkpoints on a local branch. | Not an operation log. Multiple revisions can fall between commits. |
+| `state/app.sqlite` and SQLite sidecars | Owner, device tokens and sessions, operations, receipts, revisions, paths, pending journal, private page conversations, completed run IDs and Git approval state when enabled. | Private. Page conversations are in `ai_turns`, **not** a directory of transcript files. Back up SQLite consistently with the other directories. |
+| `recovery/blobs/` | Content-addressed bytes of saved versions, bases and alternatives. | References from the journal and history depend on these blobs. Do not prune them by age or Git reachability. |
+| Browser profile | UI preferences, app shell, and on trusted browsers the IndexedDB catalog, pins, documents, outbox, blobs and private assistant cache. | Only the profile can contain a not-yet-uploaded draft. A server backup cannot recover it. |
+
+Current Markdown is readable without SQLite. The server also holds loaded heads and reference indexes in memory; server text search scans live notes rather than querying a separate search service. Plan memory for the working set, concurrent uploads and model requests. A very large vault is not equivalent to a directory of lazily opened files.
+
+## Lifecycle and invariants
+
+1. Startup opens the vault roots, initializes SQLite in WAL mode, loads the latest revision heads and finishes an interrupted batch before reconciling the directory. With no history, it reads portable metadata if present and assigns IDs to other visible entries. Do not edit the manifest to force a rename on an existing installation.
+2. The store serves reads and serializes mutations. The file ID stays stable; an entity revision, a global change cursor and an operation ID serve different purposes. A move may also change other notes' links. The [sync guide](sync.md) explains durability, conflict rules and replay.
+3. Store events invalidate browser state and schedule Git work. An invalidation is not a save receipt. The browser pulls missing changes. A failed push does not roll back accepted edits.
+4. Shutdown cancels active request contexts, allows a bounded HTTP drain and attempts a final Git checkpoint. Leave the configured stop grace period in place. A deadline is not a guarantee of remote delivery.
+
+Schema initialization lives with each subsystem: [vault](../internal/vault/store.go), [owner and sessions](../internal/server/auth.go), [AI history](../internal/ai/history.go), [Git approval](../internal/backup/worker.go) and [IndexedDB](../web/src/sync/storage.ts). There is no standalone migration command. Back up before upgrades. Changes to these formats must preserve pending journal entries, outbox operations, old bases and stable IDs. An older binary is not guaranteed to understand a newer volume.
+
+## Development loop
+
+Use a disposable data directory, not your production mount. From the repository root, install Go 1.27.5 or later, a C toolchain for `go-sqlite3`, Git, Node 24+ and npm. Both launch methods need a bootstrap hash on the first run; see [native setup](../README.md#run-locally).
+
+- **Fast iteration:** run `APP_ORIGIN=http://127.0.0.1:5173 go run ./cmd/workspace` and, in another shell, `npm run dev --prefix web`. Browse `http://127.0.0.1:5173`. Vite proxies `/api` to `127.0.0.1:8080`. If Vite chooses another port, fix the mismatch before login. Without `-tags embed` the Go static handler reads `web/dist` relative to the working directory; it does not run Vite.
+- **Production parity:** run `npm ci --prefix web`, `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Rebuild the binary after changing the frontend. Exercise the service worker on this build over loopback or HTTPS, not on the Vite dev server.
+
+| Change | Checks from the repository root |
+| --- | --- |
+| Storage or merge | `go test ./internal/merge ./internal/links ./internal/vault` plus affected callers. |
+| API or integrations | `go test ./internal/server ./internal/ai ./internal/bridge ./internal/backup` with Git available. |
+| Browser | `npm run check --prefix web` for types, `npm test --prefix web` for Vitest cases. `npm run build --prefix web` includes the type check. |
+| Release | `go test ./...`, browser tests, production build, then [container and browser smoke checks](operations.md#verify-a-deployment). |
+
+When changing a payload, update both wire types, handler, client and [API reference](api.md). When changing editing behavior, test CRLF, emoji, mixed endings, undo and mode switches: CodeMirror's display positions are not always the exact stored-source offsets. Exercise network loss with two independent browser profiles, not only tabs sharing IndexedDB. For an integration change, also test with the integration disabled.

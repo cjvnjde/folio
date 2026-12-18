@@ -1,0 +1,241 @@
+# Folio HTTP API
+
+This is the same-origin, single-owner API used by the editor. A session can read and change the whole vault. For scoped automation or strict revision checks, use [MCP](mcp.md), not an owner cookie. For a working client, see [Create, edit and replay a note](#create-edit-and-replay-a-note).
+
+The server routes are in [http.go](../internal/server/http.go) and [auth.go](../internal/server/auth.go). Compare the [Go wire types](../internal/vault/types.go) with the [browser types](../web/src/types.ts), [fetch wrapper](../web/src/api.ts) and [sync client](../web/src/sync/exchange.ts). Paths below are relative to the configured `APP_ORIGIN`, without a trailing slash.
+
+## Headers and identity
+
+- `GET /healthz` is public: `200`, empty body. It does not report vault, Git or AI state. All `/api/` routes except `POST /api/session` require a valid session.
+- For every method other than `GET` and `HEAD`, including login and logout, send **both** `Origin: <exact APP_ORIGIN>` and `X-Folio: 1`. On reads, `Origin` may be absent but must match if supplied. No cross-origin browser API is offered. Use HTTPS except on loopback.
+- Send UTF-8 `application/json` for JSON bodies. Use `multipart/form-data` for uploads. Do not put credentials in URLs. Use canonical paths with a single ID per `{id}` segment, not filenames. Encoded slashes, backslashes, NULs and unclean paths are rejected.
+- In a browser, use same-origin `fetch` and let it send cookies and set `Origin`. `api<T>` adds `X-Folio`, sets the JSON content type except for `FormData`, disables caching and throws an `Error` with numeric `status` for HTTP failures. Use `EventSource` for streams and a binary reader for downloads, not `api<T>`.
+- Non-browser clients need a cookie jar. Login sets `folio_session` (30 days, not renewed on reads) and `folio_device` (365 days). Both have `Path=/`, `HttpOnly`, `SameSite=Strict` and `Secure` on HTTPS. Login replaces the presented session and reuses a recognized device. The device cookie alone cannot authorize a request. The server derives the device from the session, overwriting `X-Device`.
+
+| Method and path | Body → result |
+|---|---|
+| `POST /api/session` | `{password: string}` (8 KiB body limit) → `Session` plus cookies. No username. |
+| `GET /api/session` | → `Session`; check identity and sample the clock before pushing work. |
+| `DELETE /api/session` | No body → `{"ok":true}`. Add `?all=1` to revoke all sessions instead of just this one. Clears the current session cookie, not the device cookie or offline data. |
+
+```ts
+type Session = {
+  vaultId: string; ownerId: string; deviceId: string; vaultName: string
+  serverTime: string; uploadLimit: number
+  ai: { configured: boolean; endpoint: string; model: string }
+}
+```
+
+`uploadLimit` is bytes. `trusted` in the React app is a local preference, **not** a session response field. Partition pending work by origin, vault, owner and device. After a `401`, sign in again and compare all four before sending any pending operation. Do not rewrite a queue to a new device ID.
+
+## Reading the vault
+
+TypeScript notation below describes JSON. `& Entry` means fields at the same level, not a nested `entry`. Timestamps are RFC 3339 strings with a zone; fractional seconds are allowed. Revisions, counters and cursors are integers, not strings like `r104`. Keep JavaScript-generated integers within the safe integer range.
+
+```ts
+type Entry = {
+  id: string; path: string; kind: 'note' | 'folder' | 'asset'
+  revision: number; hash: string; size: number; deleted?: boolean
+}
+type Document = Entry & { text: string; threads: Thread[] }
+type Hit = { id: string; path: string; excerpt: string; from: number }
+type Message = { id: string; author: string; text: string; at: string }
+type Thread = {
+  id: string; documentId: string; baseRevision: number
+  from: number; to: number; quote: string; visible: string; prefix: string; suffix: string
+  status: 'open' | 'resolved' | 'detached'; updatedAt: string; messages: Message[]
+}
+type Revision = Entry & {
+  at: string; source: string; actor: string; merge?: string; alternative?: string; text?: string
+}
+type Receipt = Entry & { opId: string; cursor: number; merge?: string; text?: string }
+type Page = { receipts: Receipt[]; cursor: number }
+```
+
+`id` stays stable across moves. `revision` belongs to one item; `cursor` orders changes across the vault. For files, `hash` is lowercase hexadecimal SHA-256 of the exact bytes and `size` is bytes. Neither tells you whether threads or the path changed. Treat missing `deleted` as false. Empty note text can be omitted from receipts and revisions; `Document.text` is always present. Neither receipts nor revisions contain thread snapshots.
+
+| GET path | Response and behavior |
+|---|---|
+| `/api/tree` | `{entries: Entry[], cursor: number}`. Full snapshot including deleted entries (tombstones), folders first, natural path order. Filter `deleted` for a live view. |
+| `/api/files/{id}` | `Document` for a live entry. Folders and assets have empty text; use the asset route for bytes. Missing or deleted → `404`. |
+| `/api/files/{id}/threads` | `Thread[]` for a live entry, including resolved and detached threads. |
+| `/api/files/{id}/history?before=N` | `Revision[]`, newest first, including history for trashed items. Omit `before` or use `0` for newest; otherwise only revisions **below** `N`. Continue with the last `revision` until `[]`. At most 30 rows and 16 MiB of combined text and alternatives per page. `alternative` is note text, not an ID. |
+| `/api/search?q=term&folder=dir` | `Hit[]`. Case-insensitive literal, first occurrence per live note, sorted by path. `folder` is an optional folder ID or relative path including its subtree. Blank or over 4,096 bytes after trimming → `[]`. URL-encode query values. |
+| `/api/files/{id}/links` | `{inbound: Hit[], outbound: Hit[]}`. Inbound hits identify the referring note; outbound hits identify the target. Excerpt and offset refer to the link in its **source**. An unknown ID can yield empty arrays. |
+| `/api/changes?after=N` | `Page` of changes strictly after the required nonnegative cursor. See below. |
+| `/api/events` | Authenticated `text/event-stream` invalidations, not document data. |
+
+Offsets count UTF-16 code units from zero in the exact saved source. `from` is inclusive, `to` exclusive. Preserve CRLF (two units) and never split a surrogate pair.
+
+### Pulling without skipping changes
+
+1. Store `/api/tree` entries and cursor together. Fetch live documents by ID as needed. A document can already be newer than that snapshot.
+2. Request `/api/changes?after=<stored cursor>` (`0` starts at the beginning). Apply `receipts` in ascending cursor order, replacing metadata by `id`, honoring tombstones and refreshing changed cached documents, including thread-only changes. Keep local drafts separate.
+3. Persist the applied page and its cursor together. A nonempty page ends at the last receipt's cursor. Continue until `receipts` is empty, when the cursor is unchanged. A short page is not the end: the server stops at 100 receipts or after accumulating at least 8 MiB of note text, not encoded JSON.
+4. On `410` (cursor ahead of the server), a gap or a non-advancing nonempty page, compare a fresh tree with the local manifest, preserving the outbox. A cursor alone cannot identify a different vault.
+
+**Do not advance the pull cursor from a POST.** A write can cause other revisions, such as new parents, renamed children and rewritten links. Their `implicit:` receipts precede the explicit one in the feed. A POST can also skip unrelated writes or replay an older receipt.
+
+`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
+
+## Writing operations
+
+`POST /api/sync` takes `{operations: Operation[]}` and returns `Page`. Send **1–100** operations and at most **32 MiB of encoded JSON**. The browser batches up to 50, normally splitting near 8,000,000 serialized JS characters, and sends attachments separately before references to them. Measure actual request bytes, including escaping and any repeated base text.
+
+```ts
+type Operation = {
+  opId: string; deviceId: string; deviceSequence: number; entityId: string
+  kind: 'create' | 'edit' | 'move' | 'trash' | 'restore' | 'thread' | 'asset'
+  baseRevision: number; editedAt: string; clockOffsetMs?: number; parentOpId?: string
+  fileKind?: Entry['kind']; path?: string; text?: string; baseText?: string
+  thread?: Thread; restoreRevision?: number
+}
+```
+
+This is the shape to send, not a guarantee that the decoder requires every field. In particular, missing `text` means **empty**, not “leave unchanged.”
+
+- Allocate a globally unique `opId` per intent (nonempty, at most 512 bytes, not prefixed `implicit:`). Use IDs matching `^[A-Za-z0-9_-]{1,128}$` for `entityId` and thread IDs. A random UUID works for all three. Use a fresh entity ID for each new item, even when reusing a trashed name.
+- Send the session `deviceId` or omit it to let the server fill it. A different nonempty value is rejected. Assign increasing `deviceSequence` values in local edit order. Sequence is a merge input, not the retry key. Use the actual edit time, not the reconnect time. `clockOffsetMs` is server minus device time; the browser estimates it from `serverTime` minus the request midpoint. Offsets beyond ±24 hours are ignored; times more than a minute ahead are reset to receipt time.
+- `baseRevision` and `restoreRevision` are nonnegative. Use the revision actually edited. For unsynced successors, `parentOpId` takes precedence and refers to the same device and entity's already submitted operation, **as submitted**, not its merged result. Send parents first. Optional `baseText` must match a known base exactly. It does not establish a trusted revision if the server lacks one. Without a trusted base, edits can be decided as whole versions by edit time.
+- Vault paths are UTF-8 relative paths with `/` separators, at most 4,095 bytes total and 255 bytes per component. No empty or dot-prefixed components, backslashes, colons or control characters. A URL-decoded component must not start with a dot or contain a slash or backslash. Send literal names in JSON, not URL-encoded paths. Notes require a `.md` extension (case insensitive); assets cannot have it. Note text and base text must be valid UTF-8 without NUL, each at most 4 MiB; the merged result must also fit.
+
+| `kind` | Fields and effect |
+|---|---|
+| `create` | New `entityId`, `baseRevision: 0`, no parent operation, `path`, `fileKind: "note"` (default) with full `text`, or `fileKind: "folder"`. Missing parent folders can be created automatically. Name collisions can produce a suffixed path. |
+| `edit` | Existing note, full new `text`, optionally `baseText` and the path seen while editing. Does not rename. Concurrent edits can merge or compete with a deletion. |
+| `move` | Destination `path` including final name. Retains kind. Can update descendant paths and links in other notes. |
+| `trash` | Marks the entry deleted; folders can affect descendants. This is not permanent erasure. |
+| `restore` | Without a positive `restoreRevision`, revive a trashed entry. With one, reapply that revision's note or asset content as a new change. Not a rollback of name, location, comments or the vault. |
+| `thread` | Supply `thread` for a note, anchored to the operation's base. Creates or updates the thread and advances the note revision. |
+| `asset` | Multipart only, **not** accepted in `/api/sync`. See below. |
+
+`POST /api/files/{id}/restore` is a shortcut: send one `Operation` (8 KiB maximum), not an array. The server sets `kind` and `entityId` from the route and returns a single `Receipt`.
+
+For a new or moved passage anchor, send a nonempty `quote` equal to the exact source slice, plus display text (`visible`) and surrounding `prefix`/`suffix` for remapping. `documentId` must match the note if nonempty. The resulting thread needs at least one message. Message IDs are nonempty and at most 256 bytes; provide a nonempty author and nonblank text. Messages merge by ID: omitting prior messages does not delete them, and reusing an ID with different text or author fails. An anchor that can no longer be placed can become `detached`. Read the document again for canonical threads.
+
+### Receipts, failures and retries
+
+Operations run sequentially, **not as an atomic request**. Success returns one explicit receipt per input, in order, plus the maximum of those receipt cursors. Verify count and `opId` before acknowledging the queue. Use the receipt's `id`, `path`, `revision`, `hash` and `deleted`, not assumptions about the submitted values. `merge` is human-readable when present, not a machine status. A stale base can yield `200` with merged or retained content, not `409`. Inspect history for alternatives.
+
+An error stops the batch without returning its successful prefix; earlier writes can already be durable. A dropped connection also leaves the outcome unknown. Keep the original operations. Retry unchanged operations with their original IDs, identity, timestamps, base and attachment bytes. An identical replay returns the **original** receipt even after further edits. Reusing the ID with different input gives `422`. For a rejected batch, replay unchanged items individually to identify the accepted prefix before correcting a failed intent. Give a changed intent a new ID and update dependent operations accordingly.
+
+## Attachments
+
+`POST /api/assets` takes a multipart form and returns one `Receipt`:
+
+- `operation`: JSON string for an `Operation`; the route forces `kind: "asset"`. For a new file send a fresh ID, `path`, `baseRevision: 0` and no `parentOpId`. To replace an asset, use its canonical ID and known revision or a parent operation. Use `move` for renaming.
+- `file`: binary file part with a filename. The operation path, not the multipart filename or MIME type, names a new asset. Let `FormData` set the boundary. File bytes cannot exceed `Session.uploadLimit` (`UPLOAD_LIMIT_MIB`, default 64, range 1–512); the whole form is capped at that limit plus 1 MiB.
+
+An upload to the same live path with identical bytes under a fresh ID can return the existing asset's ID. Use the receipt's canonical identity and path for subsequent references. A distinct file at an occupied name can receive a suffix. Save the bytes before publishing Markdown links.
+
+`GET /api/assets/{id}` returns live asset bytes; `HEAD` gets headers. `ETag` is the quoted content hash. Conditional and byte-range requests are supported (for example `Range: bytes=0-1023` → `206` when satisfiable; `304` for an unchanged conditional read; `416` for an unsatisfiable range). Only JPEG/JPG, GIF, PNG, WebP, MP3, WAV, OGG, M4A, MP4 and WebM extensions are served inline. Other types, including SVG, or any request with `?download` use `application/octet-stream` and attachment disposition. These are private routes, unrelated to public app bundles under `/assets/`.
+
+## Git, AI and tools
+
+`GET /api/git/status` and `POST /api/git/sync` return the same status shape. The POST accepts `{"confirm":false}` (1 KiB maximum) and requests a checkpoint and configured remote sync. `200` with `needsConfirm: true` is **not** proof of a push. Review `preview`, including historical names, and the target before explicitly sending `{"confirm":true}`. If the head changes, review again. On `409`, fetch status for the error. See [Git](git.md) for approval and recovery.
+
+```ts
+type GitStatus = {
+  mode: string; branch: string; remoteBranch: string; busy: boolean; pending: boolean
+  lastCheckpoint: string; head: string; lastSuccess: string; error: string
+  needsConfirm: boolean; preview: string[]
+  commits: { hash: string; at: string; subject: string }[]
+}
+```
+
+See [AI runs and chat](ai.md) for exact request fields, event frames, replay and edit validation. These routes use the same session and mutation headers:
+
+| Route | Result |
+|---|---|
+| `POST /api/ai/runs` | Scoped request, up to 12 MiB → `{id: string}`. |
+| `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
+| `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |
+| `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
+| `DELETE /api/files/{id}/chat` | Clear page chat → `204`; active page chat can cause `409`. Does not delete passage threads. |
+
+`/mcp` and its discovery routes use a separate authorization protocol. See [MCP](mcp.md) for transports, credentials, grants and tool schemas.
+
+## HTTP errors
+
+Normal JSON success is `200`. Application errors generally return `{"error":"…"}`. Branch on HTTP status; router, proxy and binary-serving errors need not be JSON. JSON request decoders for login, sync, restore, Git sync and AI start reject unknown fields. Multipart `operation` is decoded separately. Size limits apply to the request body, not just note text.
+
+| Status | Meaning / response |
+|---|---|
+| `400` | Invalid path, JSON, cursor, count or fields; also oversized JSON on login, sync, restore or Git sync. Missing or invalid upload parts can also return `400`. |
+| `401` | Incorrect password, missing, revoked or expired session. Preserve drafts. |
+| `403` | Origin mismatch or missing same-origin headers; checked before authentication. |
+| `404` / `405` | Missing item, revision, run or route / unsupported method. |
+| `409` | Revision or identity conflict (including create with a used entity ID), Git sync failure or AI conflict. Read current state before deciding what to do. |
+| `410` | Pull cursor ahead of the vault. Refresh the manifest. |
+| `413` | Invalid or oversized multipart upload, file too large or oversized AI request. |
+| `422` | Rejected vault operation, e.g. device mismatch, changed replay, unsafe path, invalid text, missing parent operation or bad anchor. Other vault errors also use this code; inspect the message. |
+| `429` | Login throttled after eight failed checks within one minute, shared across clients (`Retry-After: 60`), or too many active AI runs. |
+| `500` / `503` | AI history failure / unavailable owner, device, session or AI service. |
+
+## Create, edit and replay a note
+
+Use a **disposable local instance** at the default origin from the [quick start](../README.md), with no Git remote. Save this as `client.py` and run `python3 client.py` in a terminal (Python 3.9+, standard library only). It prompts without echo, keeps both cookies in memory and never puts the password on the command line. It checks the saved text and proves that replaying an edit does not create another revision. On success it trashes only the generated note and logs out. History and the tombstone remain; a failure may leave the note live.
+
+```python
+import getpass
+import json
+import uuid
+from datetime import datetime, timezone
+from http.cookiejar import CookieJar
+from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
+
+origin = 'http://127.0.0.1:8080'
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+http = build_opener(NoRedirect(), HTTPCookieProcessor(CookieJar()))
+
+def api(method, path, body=None):
+    headers = {'Origin': origin, 'X-Folio': '1'}
+    data = None
+    if body is not None:
+        headers['Content-Type'] = 'application/json'
+        data = json.dumps(body).encode('utf-8')
+    req = Request(origin + '/api/' + path, data=data, headers=headers, method=method)
+    with http.open(req, timeout=15) as response:
+        return json.load(response)
+
+note = uuid.uuid4().hex
+session = api('POST', 'session', {'password': getpass.getpass('Owner passphrase: ')})
+
+def operation(seq, kind, base, **fields):
+    return dict(opId=uuid.uuid4().hex, deviceId=session['deviceId'], deviceSequence=seq,
+                entityId=note, kind=kind, baseRevision=base,
+                editedAt=datetime.now(timezone.utc).isoformat(), **fields)
+
+def send(op):
+    receipt, = api('POST', 'sync', {'operations': [op]})['receipts']
+    if receipt['opId'] != op['opId'] or receipt['id'] != note:
+        raise RuntimeError('Unexpected receipt')
+    return receipt
+
+try:
+    active = api('GET', 'session')
+    if any(active[k] != session[k] for k in ('deviceId', 'vaultId', 'ownerId')):
+        raise RuntimeError('Session changed')
+    created = send(operation(1, 'create', 0, path='API-test-' + note + '.md',
+                             fileKind='note', text='# Disposable\n'))
+    print('Created', created['path'])
+    doc = api('GET', 'files/' + note)
+    edit = operation(2, 'edit', doc['revision'], baseText=doc['text'],
+                     text=doc['text'] + '\nSecond line.\n')
+    saved = send(edit)
+    replay = send(edit)  # Same object, including opId and editedAt.
+    current = api('GET', 'files/' + note)
+    if (saved != replay or current['revision'] != doc['revision'] + 1
+            or current['revision'] != saved['revision'] or current['text'] != edit['text']):
+        raise RuntimeError('Unexpected edit or replay result')
+    removed = send(operation(3, 'trash', current['revision']))
+    if not removed.get('deleted'):
+        raise RuntimeError('Note still live')
+    print('Edit replayed once without another revision; test note trashed.')
+finally:
+    api('DELETE', 'session')
+```

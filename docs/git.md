@@ -69,25 +69,28 @@ Use a **stopped container** as below, or a storage system that takes one atomic,
 ```sh
 set -eu
 umask 077
-mkdir -p backups
+: "${BACKUP_DIR:?set an absolute backup path outside the repository and data volume}"
+mkdir -p "$BACKUP_DIR"
 container=$(docker compose ps -q workspace)
 test -n "$container"
-docker compose stop -t 30 workspace
+docker compose stop -t 45 workspace
 archive="workspace-$(date -u +%Y%m%dT%H%M%SZ).tar"
 docker run --rm --volumes-from "$container:ro" \
-  -v "$PWD/backups:/backup" alpine:3.22 tar -C /data -cpf "/backup/$archive" .
+  -v "$BACKUP_DIR:/backup" alpine:3.22 tar -C /data -cpf "/backup/$archive" .
 docker compose start workspace
-(cd backups && sha256sum "$archive" > "$archive.sha256")
+(cd "$BACKUP_DIR" && sha256sum "$archive" > "$archive.sha256")
 ```
 
-Keep the matching app version and deployment settings separately. Test restoration regularly on an isolated host without public traffic, outgoing services or a second writer. Verify the checksum against a trusted copy. Restore into a **new, empty volume**, not on top of the running workspace. Example with `archive` set to the selected backup file name:
+If the archive command fails, the service stays stopped. Resolve the error, discard the incomplete archive and restart the service before retrying. Docker can create a root-owned archive; use a private destination and an administrator account able to read it for verification.
+
+Keep the matching app version and deployment settings separately. Test restoration regularly on an isolated host without public traffic, outgoing services or a second writer. Verify the checksum against a trusted copy. Restore into a **new, empty volume**, not on top of the running workspace. Example with `BACKUP_DIR` set to the protected directory and `archive` to the selected backup file name:
 
 ```sh
 set -eu
-(cd backups && sha256sum -c "$archive.sha256")
-docker compose stop -t 30 workspace
+(cd "$BACKUP_DIR" && sha256sum -c "$archive.sha256")
+docker compose stop -t 45 workspace
 docker volume create workspace_restored
-docker run --rm -v workspace_restored:/restore -v "$PWD/backups:/backup:ro" \
+docker run --rm -v workspace_restored:/restore -v "$BACKUP_DIR:/backup:ro" \
   alpine:3.22 sh -ec 'test -z "$(ls -A /restore)"; tar -C /restore -xpf "/backup/$1"' sh "$archive"
 ```
 
