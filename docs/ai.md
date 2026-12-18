@@ -5,8 +5,9 @@ Use one composer for questions and changes. The model can reply in Markdown, req
 ## Using the assistant
 
 - Click the bottom input or press Ctrl/⌘ J. Try “Which assumptions does this outline leave unexplained?” or “Shorten this paragraph without changing its links.” Enter sends; Shift+Enter inserts a newline.
-- Open **+** or type `/` at the start of a word. Use `/selection` when text is selected, `/page` for the whole page, `/model` to choose a model and `/effort` for its thinking level when supported. Press Enter on a command, type to filter its choices and press Enter to select.
-- Use `@` or **Attach** for existing notes and files. Drop files on the prompt or choose **Upload files** to add them to the vault. Blue `@path` references include the file as read-only context. Delete a reference from the text to exclude it. That doesn't delete the uploaded file.
+- Open **+** or type `/` at the start of a word. Search in the composer itself. Use `/selection` when text is selected, `/page` for the whole page, `/model` to choose a model and `/effort` for its thinking level when supported. Press Enter on a command, type to filter its choices and press Enter to select. Escape clears the search without erasing your draft.
+- Choose **Settings → AI** to set chat, thinking and image defaults for this browser or turn off AI. With AI off, you can still attach images and save comments without sending them to the provider.
+- Use `@` or **Attach** for existing notes and files. Drop files on the prompt or choose **Upload files** to add them to the vault. Blue `@path` references include the file as read-only context. Delete a reference from the text to exclude it. Unreferenced attachments are subject to daily cleanup.
 - Use the chat icon beside the conversation title to choose an emoji or image. Chat icons are private to this browser and persist on trusted devices. Ask for an [interactive HTML embed](guide.md#interactive-html) to get a self-contained widget in a note or reply.
 - Use `/new` to start fresh without deleting earlier conversations. Open the chat title menu to restore one. Move chat to the right panel to keep writing alongside the conversation. Closing it returns to the small composer.
 - Select a passage, including code, and choose **Comment** to start a separate conversation. Comments and replies automatically request AI when available. Page chat doesn't inherit these messages. The model can request discussions on this page with its comment tools; paste a comment link into chat to point it at a particular thread.
@@ -24,18 +25,22 @@ Set these on the **server** process, then restart it or recreate the container. 
 AI_BASE_URL=https://provider.invalid/v1
 AI_MODEL=gpt-6-luna
 AI_MODELS='{"gpt-6-luna":["low","medium","high"],"fast-model":[]}'
+AI_IMAGE_MODEL=gpt-image-2.5-flare
+AI_IMAGE_MODELS='["gpt-image-2.5-flare","gpt-image-2.5-sunburst"]'
 AI_API_KEY_FILE=/run/secrets/folio_ai_key
 AI_MAX_CALLS=32
 AI_MAX_OUTPUT_BYTES=65536
 ```
 
-Replace the root and model with those supported by your provider. Use the API root, not a completions URL: Folio trims trailing slashes and appends `/chat/completions`. HTTP and HTTPS with a hostname are accepted; omit credentials, query and fragment. Use HTTPS outside loopback. Redirects are not followed. The key goes to the configured destination as a Bearer token, even for a local provider. Treat control of this URL as control of where note data and the key are sent.
+Replace the root and models with those supported by your provider. Use the API root, not a completions URL: Folio trims trailing slashes and appends `/chat/completions` or `/images/generations`. HTTP and HTTPS with a hostname are accepted; omit credentials, query and fragment. Use HTTPS outside loopback. Redirects are not followed. The key goes to the configured destination as a Bearer token, even for a local provider. Treat control of this URL as control of where note data and the key are sent.
 
 `AI_API_KEY` is the alternative deployment secret. A nonempty `AI_API_KEY_FILE` takes precedence even when unreadable or empty. Ensure the service can read the file; setting the variable does not mount it. The key and default model must be nonempty. `configured` checks local settings only, not reachability, tool support, model availability, vision or credentials.
 
 `AI_MODELS` is a JSON object mapping each allowed provider model ID to its allowed thinking levels. Use unique, nonblank strings supported by that provider. An empty array means no thinking-level choice. `AI_MODEL` is the default and is also available if omitted from the map. Invalid maps prevent startup. The session exposes the allowlist, defaults and endpoint host, never the provider key.
 
 Set `AI_REASONING_EFFORT` to choose a default thinking level for `AI_MODEL` only. It must be listed for that model in `AI_MODELS`. Use `/effort` to override it or choose **Default** to reset it. Without a configured level, the provider decides.
+
+Image generation uses the same configured provider and key, with a separate model list. `AI_IMAGE_MODELS` is a JSON array of distinct, nonblank model IDs. `AI_IMAGE_MODEL` selects the default and is also allowed if omitted from the array. If you set only the array, the first model is the default. With both settings blank, Folio offers `gpt-image-2.5-flare` when AI is configured. For a chat-only provider, set `AI_IMAGE_MODELS='[]'` and leave `AI_IMAGE_MODEL` blank. Invalid lists prevent startup. Session fields `ai.imageModel` and `ai.imageModels` report the server default and choices, not a live availability check.
 
 | Setting | Default | Allowed | Meaning |
 | --- | ---: | ---: | --- |
@@ -45,6 +50,8 @@ Set `AI_REASONING_EFFORT` to choose a default thinking level for `AI_MODEL` only
 Unset or empty budgets use defaults. Invalid or out-of-range values disable AI rather than being clamped. These are byte and call limits, not token or spending guarantees. Folio does not send a provider token cap.
 
 ## What leaves the note
+
+[Image generation](#generate-one-image) sends only the image prompt and chosen image model. The following scope rules apply to chat and edits.
 
 The browser sends the **full current Markdown snapshot** to Folio even for a selection, including unsynced text. Folio verifies its hash and selection and reads the live note's path, thread and any requested context from the vault. It does not require the snapshot to equal the stored revision. The provider receives the instruction, document path, scoped content and applicable discussion/context below, not the request's full transport envelope. A selection is an **edit boundary, not a confidentiality boundary**: nearby text, file names, excerpts and previous exchanges can also be sent. No automatic vault-wide search or link traversal occurs.
 
@@ -68,6 +75,20 @@ Page prompts and final replies (including edit summaries, not the patch set) are
 ## Folio HTTP protocol
 
 Use the authenticated [Folio API](api.md), not the provider key. Send the session cookie; POST and DELETE require `Origin` matching the configured Folio origin and `X-Folio: 1`. Use `Content-Type: application/json` for the POST. IDs match `[A-Za-z0-9_-]{1,128}`. Generate a fresh request ID per intentional run, e.g. a UUID.
+
+### Generate one image
+
+`POST /api/ai/images` takes a JSON body of at most 64 KiB:
+
+```json
+{"prompt":"A watercolor lighthouse at sunrise","model":"gpt-image-2.5-flare"}
+```
+
+The prompt must be nonblank, free of NUL characters and at most 8,192 UTF-8 bytes. Omit `model` or send an empty string to use the server default. An unknown model or field returns 400 before contacting the provider. Only the prompt and image model are sent to the provider, not the note, selection, references or conversation.
+
+Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. There is no retry or request ID deduplication. Images share the four active slots with chat and use the same three-minute provider timeout. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
+
+The provider must support `POST /images/generations` with `model` and `prompt`, returning one base64 image in `data[0].b64_json`. Folio never fetches returned URLs. The provider's JSON response is limited to 24 MiB, the decoded file to 16 MiB, and the image to 4,096 pixels per side and 8,388,608 pixels total. These limits are independent of the chat text budget and the vault upload limit.
 
 ### 1. Start
 
@@ -114,7 +135,7 @@ Answers can emit `{"delta":"Hello"}` fragments. Progress is status text, not ans
 - Reconnect the GET with `Last-Event-ID` set to the last processed numeric ID. Omit it or use `0` to replay from the start. Negative, malformed or ahead-of-stream cursors give 400. Ignore `: keepalive` comments sent at 15-second intervals. Disable proxy buffering. A disconnect alone does not cancel a run.
 - The browser uses EventSource reconnects, allows 15 seconds for a transient disconnect and fails immediately on a closed stream. It does not automatically repeat the POST. **Stop** aborts locally and attempts `DELETE /api/ai/runs/{id}` with a four-second client timeout. The server returns 204 for a known run, including an already finished one, or 404 if absent. Cancellation cannot retract already sent data or reverse completed edits. If cancellation is unconfirmed, check history before sending again.
 - For an uncertain POST, retry with the same ID and **byte-identical body** while cached. Even whitespace or field order changes the body digest. A matching retry returns the same ID; different bytes give 409. The process holds at most 32 runs, evicts oldest completed entries as needed and expires results five minutes after completion. Restart loses streams. Successful IDs, including inline IDs, remain in SQLite after cache expiry, restart and chat deletion; reuse after eviction yields 409, not a regenerated result. Failed runs have no durable success record. For a deliberate retry, use a new ID after checking the prior outcome.
-- At most four runs execute concurrently per service; the browser allows one pending submission per note. A run has a ten-minute deadline, each upstream call three minutes. There is no automatic retry of a failed provider call.
+- At most four runs or image requests execute concurrently per service; the browser allows one pending chat submission per note. A run has a ten-minute deadline, each upstream call three minutes. There is no automatic retry of a failed provider call.
 
 ### Page chat
 

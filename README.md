@@ -23,8 +23,10 @@ Open `http://127.0.0.1:8080`. Data defaults to `./data`. The password hash initi
 ## Start writing
 
 1. Choose **New note** or the **+** beside a folder. Type the filename as the page title and press Enter to write. Use Ctrl/⌘ K to search, Ctrl/⌘ E to switch between Live Preview and Source, and `[[` to link notes.
-2. Press Ctrl/⌘ J for page chat or select a passage to start a separate comment thread. When [AI](docs/ai.md) is configured, comments go to the model automatically. Validated edits apply directly; undo in the editor.
-3. **Keep me signed in** enables [offline work](docs/sync.md) by default. The cache is not encrypted. On a shared device uncheck it and wait for **Synced** before closing the tab.
+2. Press Ctrl/⌘ J for page chat or select a passage to start a separate comment thread. When [AI](docs/ai.md) is configured and enabled, comments go to the model automatically. Validated edits apply directly; undo in the editor. Use **Settings** to disable AI or change models, theme and content width.
+3. **Keep me signed in** enables [offline work](docs/sync.md) by default. The cache is not encrypted. On a shared device uncheck it and wait for the sidebar cloud to show **Synced** on hover before closing the tab.
+
+**Retention:** Trash is recoverable for 30 days unless cleared sooner. Daily cleanup removes unreferenced attachments. Link files from a note to keep them; a reference in Trash still counts.
 
 ## Run and maintain Folio
 

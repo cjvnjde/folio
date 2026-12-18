@@ -69,13 +69,13 @@ export function organize(entries: Entry[], assets: string): Tree {
   for (const entry of entries) {
     // Hidden paths are still occupied for create, rename and move.
     if (!entry.deleted) paths.set(entry.path, entry)
-    if (entry.kind === 'asset') continue
     if (entry.kind === 'folder' && (entry.deleted ? storage.deleted : storage.live).has(entry.path))
       continue
     if (entry.deleted) {
       trash.push(entry)
       continue
     }
+    if (entry.kind === 'asset') continue
     byId.set(entry.id, entry)
     if (entry.kind === 'folder') folders.push(entry)
     const parent = dirname(entry.path)

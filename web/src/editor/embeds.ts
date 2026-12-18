@@ -3,6 +3,7 @@ import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
 import type { Entry, Vault } from '../types'
 import { htmlLimit, htmlPreview } from './htmlPreview'
+import { PreviewSizes, resizable } from './resize'
 
 interface LinkIndex {
   paths: Map<string, Entry>
@@ -278,7 +279,8 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     ),
   )
   if (options.edit) {
-    const edit = iconButton('Edit image source', 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16', options.edit)
+    const label = host.closest('.fr-editing') ? 'Hide image source' : 'Edit image source'
+    const edit = iconButton(label, 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16', options.edit)
     edit.className = 'fr-picture-edit'
     controls.append(edit)
   }
@@ -391,7 +393,15 @@ export async function asset(
 export function previewAsset(host: HTMLElement, entry: Entry, assetURL: Vault['assetURL']) {
   const controller = new AbortController()
   host.classList.add('fr-widget', 'fr-asset')
-  void asset(host, entry, assetURL, controller.signal)
+  const frame = document.createElement('span')
+  frame.className = 'fr-frame'
+  const body = document.createElement('span')
+  body.className = 'fr-body'
+  frame.append(body)
+  host.replaceChildren(frame)
+  const sizes = new PreviewSizes(entry.id, 1)
+  resizable(frame, sizes.get(0, 'asset'), (size) => sizes.set(0, 1, 'asset', size))
+  void asset(body, entry, assetURL, controller.signal)
   return () => {
     controller.abort()
     host.classList.remove('fr-widget', 'fr-asset')

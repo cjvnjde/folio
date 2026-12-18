@@ -7,7 +7,9 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 1. Choose **New note** for a blank page at the root. To organize it first, choose **New folder**, type `Projects` in the tree, press Enter and use the **+** beside `Projects`. Right-click a folder to create another folder inside it.
 2. Type `Launch` in the focused title and press Enter. Folio names the file `Launch.md`. **Add icon** lets you search emoji or upload an image. Emoji appear in the filename. Custom icons are static PNGs in `assets/page-icons/`, linked to the page even after a rename. The title is independent of Markdown headings.
 3. Type `# Release checklist`, a blank line, then `- [ ] Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
-4. Edits save automatically. Click the sidebar status to sync immediately. **Saved on device** is not a server acknowledgement.
+4. Edits save automatically. Click the sidebar cloud to sync immediately or hover to check for **Synced**. **Saved on device** is not a server acknowledgement.
+
+Use the header controls for text style, image or table. **Insert block** also offers a diagram, code block, interactive HTML, equation or file. The image placeholder accepts a dropped image or **Attach**. With image generation enabled, choose **Generate**, describe the image and press Enter. Only the prompt and model go to the provider. The resulting image is saved as an ordinary attachment.
 
 Right-click in the editor and choose **Attach files**, drop files into a note or paste an image. A `.md` file becomes a note; other files become attachments. Notes must be valid UTF-8 and at most **4 MiB**. The upload limit defaults to **64 MiB** per file. Uploads use available names instead of overwriting files; identical attachments at the same path can be reused. To bring an entire folder tree, [import a vault](operations.md#import-an-existing-vault).
 
@@ -22,13 +24,15 @@ Right-click a row, long-press it or press Shift+F10:
 - **Duplicate** makes a sibling such as `Launch copy.md`. Folder copies include children and can be partial if interrupted. Copying a note creates a new note from its text, not a second copy of its history or discussions.
 - **Copy link** copies a signed-in browser URL of the form `/n/{id}` for a file. It survives a rename and doesn't grant access. For a particular heading, jump there from **Outline** and copy the resulting URL from the address bar.
 - **Download original** saves a file. **Page actions → Download Markdown** saves the editor text, not a bundle with its attachments or comments.
-- **Move to trash** includes folder contents. Use **Trash** at the foot of the sidebar to restore an item.
+- **Move to trash** immediately moves the item and folder contents. Open **Trash** at the foot of the sidebar to restore it within 30 days. **Clear trash** permanently deletes all trashed items after confirmation and requires a connection.
+
+Daily cleanup removes unreferenced attachments, including images. Keep a link in a note for files you want to keep. Links in trashed notes still count until the notes expire or you clear Trash. After the last reference is gone, the next daily cleanup can remove the file. A backup or earlier Git checkpoint may still contain it.
 
 ### Find a file, a phrase or a reference
 
 **Search** covers the whole vault. Note and folder names rank before matches in Markdown. A few typing mistakes are fine. Enter opens the first result; use Up/Down to change the selection. Choosing a folder reveals it in the tree. Offline, results depend on cached documents.
 
-**Page actions → Find in note** searches the full Markdown source with replace and regex options. Use **Outline** to jump to headings or **Backlinks** to open incoming references.
+**Page actions → Find in note** searches the full Markdown source. Enter steps through matches, Shift+Enter goes back. Expand the arrow to reveal **Replace with**, **Replace** and **Replace all**. Use **Outline** to jump to headings or **Backlinks** to open incoming references.
 
 ### Keyboard map
 
@@ -50,7 +54,7 @@ Right-click a row, long-press it or press Shift+F10:
 | Mod+S | Attempt to save and sync, not a Git checkpoint |
 | Escape | Dismiss the current menu, drawer or panel, or collapse the composer and return to the editor |
 
-With a **tree row focused**, Up/Down move between visible rows, Home/End go to the ends, and typing a name prefix jumps to a matching row. Right expands or moves to the first child; Left collapses or moves to the parent. Enter or Space opens a file or toggles a folder. Use Shift+F10 or the context-menu key for **Actions**, F2 for **Rename**, and Delete for the trash confirmation.
+With a **tree row focused**, Up/Down move between visible rows, Home/End go to the ends, and typing a name prefix jumps to a matching row. Right expands or moves to the first child; Left collapses or moves to the parent. Enter or Space opens a file or toggles a folder. Use Shift+F10 or the context-menu key for **Actions**, F2 for **Rename**, and Delete to move an item to Trash.
 
 With `VIM_MODE=true` in the server settings, the note body starts in Normal mode. Use `i` to insert, Escape to return to Normal, `v` for Visual mode and `:w` to request a sync. The mode appears below the editor. Vim bindings take precedence inside the note; titles and chat use normal text input.
 
@@ -148,7 +152,11 @@ Standalone `<iframe srcdoc="…"></iframe>` blocks also work. Folio displays the
 
 ### What previews can display
 
-Previews load as you scroll. Math uses strict KaTeX, and `mermaid` fences have **Expand diagram** / **Fit diagram** controls. Safe HTML such as `<details><summary>Notes</summary>Text</details>`, tables, `<kbd>`, `<mark>`, `<sup>` and `<sub>` can display. Outside isolated interactive previews, scripts, forms, frames, executable attributes and arbitrary styles aren't active. Sanitized SVG may look different from the original. These display restrictions don't sanitize the underlying file or a download.
+Previews load as you scroll. Double-click a Mermaid diagram to edit its source, or press Down from the preceding line. In Live Preview you can see code and its rendering together, including diagrams and HTML. Choose **Hide source** or move the caret away to return to the preview.
+
+Drag an edge or corner of a preview to resize it. Image and video corners keep the aspect ratio unless you hold Shift. Double-click a handle to reset. With the bottom-right handle focused, use the arrow keys to resize or Enter to reset. Sizes are saved in this browser, not written to Markdown.
+
+Math uses strict KaTeX. Safe HTML such as `<details><summary>Notes</summary>Text</details>`, tables, `<kbd>`, `<mark>`, `<sup>` and `<sub>` can display. Outside isolated interactive previews, scripts, forms, frames, executable attributes and arbitrary styles aren't active. Sanitized SVG may look different from the original. These display restrictions don't sanitize the underlying file or a download.
 
 Remote images load automatically. Their hosts can see your IP address. Prefer local attachments for offline or confidential work.
 
@@ -165,15 +173,15 @@ If a preview fails, switch to source to fix the syntax or split a large block. P
 
 ## Discuss a passage or ask AI
 
-Select text or code and choose **Comment**. Enter sends a message to a separate AI thread on that passage. Select the card or highlight to reply, edit your comment, copy its link, resolve it or delete it. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
+Finish selecting text or code and choose **Comment**. Enter sends a message; Shift+Enter adds a line. Click away to close the input. Click the card or highlight to reply. Hover over a card to resolve it or open more actions. When AI is configured and enabled, comments also request an AI reply. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
 
-Click the bottom composer to access page conversations. Type `/` for available commands including `/page`, `/selection`, `/model`, `/effort` and `/new`. Enter sends; Shift+Enter adds a line. Use `@` for context or drop files into the prompt. Validated edits apply automatically; use Undo in the editor or restore a version. Expand a saved conversation from the title menu or move it to the right panel. Escape collapses floating chat without erasing it.
+Click the bottom composer to access page conversations. Type `/` or click **+** to search commands in the same input. For example, type `/mod`, press Enter, type part of the model name and press Enter again. Escape cancels a search and restores your draft. Outside command search, Enter sends and Shift+Enter adds a line. Use `@` for context or drop files into the prompt. Validated edits apply automatically; use Undo in the editor or restore a version. Expand a saved conversation from the title menu or move it to the right panel.
 
 See [AI and data sharing](ai.md) for model configuration, scope and recovery.
 
 ## Mobile and offline work
 
-**Page actions** switches between readable and full width. Drag the sidebar separator to resize it. On small screens, tap outside a drawer or bottom sheet to dismiss it. The server sets the theme.
+Choose **Settings → Appearance** in the sidebar for system, light or dark theme and **Narrow**, **Medium** or **Wide** (full width) content. Under **AI**, choose the chat model, thinking level and image model offered by the server, or disable AI while keeping comments. Preferences are saved per vault in this browser. Drag the sidebar separator to resize it. On small screens, tap outside a drawer or bottom sheet to dismiss it.
 
 **Keep me signed in** is on by default. Notes and attachments download automatically; the cache is **not encrypted**. On a shared device, uncheck it to keep work only in memory until synced. Use **Export pending work** on a sync error before clearing data. See [sync and recovery](sync.md).
 

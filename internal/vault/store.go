@@ -24,6 +24,7 @@ import (
 var (
 	ErrNotFound = errors.New("vault item not found")
 	ErrStale    = errors.New("revision changed; read the current version before retrying")
+	ErrRefresh  = errors.New("refresh manifest")
 	errReuse    = errors.New("operation ID reused for a different request")
 )
 
@@ -50,6 +51,7 @@ type Store struct {
 	root, blobs *os.Root
 	items       map[string]*item
 	cursor      int64
+	purgeCursor int64
 	index       *links.Index
 	paths       map[string]string
 	refs        map[string][]links.Reference
@@ -83,6 +85,13 @@ CREATE TABLE IF NOT EXISTS vault_upload_aliases(
 CREATE TABLE IF NOT EXISTS vault_paths(
  id TEXT NOT NULL, cursor INTEGER NOT NULL, path TEXT NOT NULL, PRIMARY KEY(id,cursor));
 CREATE INDEX IF NOT EXISTS path_changes ON vault_paths(cursor);
+CREATE INDEX IF NOT EXISTS operation_cursor ON vault_operations(cursor);
+CREATE TABLE IF NOT EXISTS vault_purged(id TEXT PRIMARY KEY, cursor INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS purge_cursor ON vault_purged(cursor);
+CREATE TABLE IF NOT EXISTS vault_retired_ops(op_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS vault_gc(hash TEXT PRIMARY KEY NOT NULL CHECK(hash<>''));
+CREATE TABLE IF NOT EXISTS vault_retention(id TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS vault_schedule(singleton INTEGER PRIMARY KEY CHECK(singleton=1), next_sweep INTEGER NOT NULL);
 `
 
 func Open(dataDir string) (_ *Store, err error) {
@@ -132,10 +141,16 @@ func Open(dataDir string) (_ *Store, err error) {
 	if _, err = tx.Exec(schema); err != nil {
 		return nil, err
 	}
+	if err = initRetention(tx); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
 	if err = s.load(); err != nil {
+		return nil, err
+	}
+	if err = s.collectBlobs(); err != nil {
 		return nil, err
 	}
 	// An unavailable OS watcher degrades to periodic hash reconciliation.
@@ -169,6 +184,10 @@ func Open(dataDir string) (_ *Store, err error) {
 }
 
 func (s *Store) load() error {
+	if err := s.db.QueryRow(`SELECT coalesce(max(cursor),0) FROM vault_purged`).Scan(&s.purgeCursor); err != nil {
+		return err
+	}
+	s.cursor = s.purgeCursor
 	rows, err := s.db.Query(`SELECT cursor,head FROM vault_revisions WHERE cursor IN (SELECT max(cursor) FROM vault_revisions GROUP BY id)`)
 	if err != nil {
 		return err
@@ -332,6 +351,9 @@ func (s *Store) receipt(row scanner) (Receipt, error) {
 func (s *Store) Changes(after int64, limit int) ([]Receipt, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if after < s.purgeCursor || after > s.cursor {
+		return nil, ErrRefresh
+	}
 	if limit <= 0 {
 		limit = 100
 	}
@@ -431,12 +453,16 @@ func (s *Store) Replay(opID, argsHash string) (Receipt, error) {
 func (s *Store) replay(opID, digest string) (Receipt, error) {
 	var stored string
 	var c int64
-	err := s.db.QueryRow(`SELECT digest,cursor FROM vault_operations WHERE op_id=?`, opID).Scan(&stored, &c)
+	err := s.db.QueryRow(`SELECT digest,cursor FROM vault_operations WHERE op_id=?1
+ 		UNION ALL SELECT '',0 FROM vault_retired_ops WHERE op_id=?1`, opID).Scan(&stored, &c)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Receipt{}, ErrNotFound
 	}
 	if err != nil {
 		return Receipt{}, err
+	}
+	if c == 0 {
+		return Receipt{}, ErrStale
 	}
 	if stored != digest {
 		return Receipt{}, errReuse

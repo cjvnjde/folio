@@ -105,6 +105,7 @@ function diagram(host: HTMLElement, svg: string, signal: AbortSignal) {
   viewport.className = 'fr-diagram'
   const image = new Image()
   image.alt = 'Mermaid diagram'
+  image.draggable = false
   image.src = svgImage(svg, signal)
   image.onerror = () => errorMessage(viewport, 'Diagram could not be displayed')
   viewport.append(image)
@@ -145,6 +146,18 @@ async function formula(
   })
   if (!math) throw new Error('Cannot display this formula')
   host.replaceChildren(math)
+  const formula = host.firstElementChild
+  if (!(formula instanceof HTMLElement) || !host.classList.contains('fr-body')) return
+  // Measure unscaled KaTeX, including changes when its fonts finish loading.
+  // Transforming it doesn't change either observed layout box.
+  const observer = new ResizeObserver(() => {
+    if (!host.parentElement?.classList.contains('fr-sized')) return
+    const scale = Math.min(host.clientWidth / formula.offsetWidth, host.clientHeight / formula.offsetHeight)
+    if (Number.isFinite(scale)) formula.style.setProperty('--fr-scale', String(scale))
+  })
+  observer.observe(host)
+  observer.observe(formula)
+  ctx.signal.addEventListener('abort', () => observer.disconnect(), { once: true })
 }
 
 function linkAction(target: string, wiki: boolean, ctx: Context) {
@@ -314,7 +327,8 @@ export function renderBlock(
   source: string,
   props: EditorProps,
   edit: () => void,
-): () => void {
+  editing: boolean,
+) {
   const controller = new AbortController()
   const { signal } = controller
   const ctx: Context = {
@@ -326,20 +340,32 @@ export function renderBlock(
     remaining: { notes: 12, media: 24, formulas: 64 },
   }
   const root = document.createElement('span')
-  root.className = `fr-widget fr-${kind}`
+  root.className = `fr-widget fr-${kind}${editing ? ' fr-editing' : ''}`
+  const frame = document.createElement('span')
+  frame.className = 'fr-frame'
   const body = document.createElement('span')
   body.className = 'fr-body'
-  const sourceButton = action('Show source', edit)
+  const sourceButton = action(editing ? 'Hide source' : 'Show source', edit)
   sourceButton.classList.add('fr-edit')
-  body.onclick = (event) => {
-    if (
-      event.target instanceof Element &&
-      event.target.closest('button,a,summary,audio,video,iframe,.fr-note,.fr-diagram')
-    )
-      return
-    if (window.getSelection()?.isCollapsed) edit()
+  root.onmousedown = (event) => {
+    if (event.target instanceof Element && event.target.closest('button,.fr-diagram')) event.preventDefault()
   }
-  root.append(body, sourceButton)
+  if (!editing) {
+    body.onclick = (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('button,a,summary,audio,video,iframe,.fr-note,.fr-diagram')
+      )
+        return
+      if (window.getSelection()?.isCollapsed) edit()
+    }
+    if (kind === 'mermaid')
+      body.ondblclick = (event) => {
+        if (event.target instanceof Element && event.target.closest('.fr-diagram')) edit()
+      }
+  }
+  frame.append(body)
+  root.append(frame, sourceButton)
   host.replaceChildren(root)
   async function draw() {
     signal.throwIfAborted()
@@ -372,9 +398,12 @@ export function renderBlock(
     { rootMargin: '500px' },
   )
   observer.observe(root)
-  return () => {
-    observer.disconnect()
-    controller.abort()
-    root.remove()
+  return {
+    frame,
+    stop() {
+      observer.disconnect()
+      controller.abort()
+      root.remove()
+    },
   }
 }

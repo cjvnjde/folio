@@ -22,6 +22,7 @@ import (
 // A provider accepts data, never executable tools or callbacks into the vault.
 type provider interface {
 	complete(context.Context, completionRequest, func(string)) (completion, error)
+	generateImage(context.Context, imageRequest) ([]byte, string, error)
 }
 
 type completionRequest struct {
@@ -108,27 +109,36 @@ type completionChunk struct {
 	Error any `json:"error"`
 }
 
-func (p *openAI) complete(ctx context.Context, in completionRequest, stream func(string)) (completion, error) {
-	in.Stream = true
+func (p *openAI) post(ctx context.Context, path, accept string, in any) (*http.Response, error) {
 	payload, err := json.Marshal(in)
 	if err != nil {
-		return completion{}, errProvider
+		return nil, errProvider
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint+"/chat/completions", bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint+path, bytes.NewReader(payload))
 	if err != nil {
-		return completion{}, errProvider
+		return nil, errProvider
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+p.key)
-	req.Header.Set("Accept", "text/event-stream")
+	req.Header.Set("Accept", accept)
 	res, err := p.client.Do(req)
 	if err != nil {
-		return completion{}, errProvider
+		return nil, errProvider
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, fmt.Errorf("AI endpoint returned HTTP %d. Check the model and credentials.", res.StatusCode)
+	}
+	return res, nil
+}
+
+func (p *openAI) complete(ctx context.Context, in completionRequest, stream func(string)) (completion, error) {
+	in.Stream = true
+	res, err := p.post(ctx, "/chat/completions", "text/event-stream", in)
+	if err != nil {
+		return completion{}, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return completion{}, fmt.Errorf("AI endpoint returned HTTP %d. Check the model and credentials.", res.StatusCode)
-	}
 	return p.readCompletion(res.Body, res.Header.Get("Content-Type"), stream)
 }
 

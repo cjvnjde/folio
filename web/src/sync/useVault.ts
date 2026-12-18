@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api } from '../api'
+import { imagePath } from '../editor/embeds'
 import type { Document, Entry, Hit, Operation, Revision, Session, Thread, Vault } from '../types'
 import { eachLimited, exchange, identify, status } from './exchange'
 import { LocalIndex } from './index'
@@ -14,7 +15,7 @@ import {
   withThread,
   type View,
 } from './model'
-import { download, fill, pinned, saveExport } from './offline'
+import { fill, pinned, saveExport } from './offline'
 import { namespace, Repository, type Draft, type Snapshot } from './storage'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -176,6 +177,15 @@ class Client {
     this.data = data
     this.entries = entries
     this.index = undefined
+    if (this.urls.size) {
+      const keep = new Set(entries.filter((e) => e.kind === 'asset' && !e.deleted).map((e) => e.id))
+      for (const [id, { url }] of this.urls) {
+        if (keep.has(id)) continue
+        URL.revokeObjectURL(url)
+        this.urls.delete(id)
+      }
+    }
+    if (!entry && !this.dirty) this.view = null
     if (entry && this.view) {
       if (this.dirty) {
         this.view = { ...this.view, path: entry.path }
@@ -378,7 +388,15 @@ class Client {
     )
     signal.throwIfAborted()
     await this.order(async () => {
-      if (changed || this.session.trusted) await this.reload()
+      // IndexedDB returns new objects even for a no-op focus refresh. Keep the
+      // current buffer and widget identities until the shared head or outbox moves.
+      if (
+        changed ||
+        snapshot.cursor !== this.data.cursor ||
+        snapshot.pending.length ||
+        this.data.pending.length ||
+        snapshot.pins?.length !== this.data.pins?.length
+      ) await this.reload()
       this.data.offset = offset
       this.checked = true
       if (this.loading) {
@@ -402,7 +420,7 @@ class Client {
         entries.filter((entry) => pinned(entry, pins)),
         async (entry) => {
           if ((await this.repo.blob(entry.id))?.hash === entry.hash) return
-          const blob = await download(entry, signal)
+          const blob = await this.repo.download(entry, signal)
           signal.throwIfAborted()
           await this.repo.pin(entry, blob)
         },
@@ -650,18 +668,23 @@ class Client {
     const existing = this.urls.get(id)
     if (existing?.hash === entry.hash) return existing.url
     const local = await this.repo.blob(id)
+    let blob = local && (!entry.revision || local.hash === entry.hash) ? local.blob : undefined
+    if (!blob) {
+      if (!this.online || this.expired) throw new Error('Attachment not downloaded on this device.')
+      if (!imagePath.test(entry.path) || entry.size > 32 * 1024 ** 2) return `/api/assets/${entry.id}`
+      // Even a non-persistent session reuses decoded image URLs in memory.
+      // Never put authenticated files in the shared HTTP cache.
+      blob = await this.repo.download(entry, this.controller.signal)
+    }
     const current = this.urls.get(id)
     if (current?.hash === entry.hash) return current.url
-    if (local && (!entry.revision || local.hash === entry.hash)) {
-      const { blob } = local
-      const safe = /^(?:image\/(?:png|jpeg|gif|webp|avif)|video\/|audio\/)/i.test(blob.type)
-      const url = URL.createObjectURL(safe ? blob : blob.slice(0, blob.size, 'application/octet-stream'))
-      this.urls.set(id, { hash: entry.hash, url })
-      if (current) URL.revokeObjectURL(current.url)
-      return url
-    }
-    if (!this.online || this.expired) throw new Error('Attachment not downloaded on this device.')
-    return `/api/assets/${entry.id}`
+    const latest = this.entry(id)
+    if (!this.active || latest.deleted || latest.hash !== entry.hash) throw new Error('Attachment changed.')
+    const safe = /^(?:image\/(?:png|jpeg|gif|webp|avif)|video\/|audio\/)/i.test(blob.type)
+    const url = URL.createObjectURL(safe ? blob : blob.slice(0, blob.size, 'application/octet-stream'))
+    this.urls.set(id, { hash: entry.hash, url })
+    if (current) URL.revokeObjectURL(current.url)
+    return url
   }
   private async localIndex() {
     if (!this.index) {

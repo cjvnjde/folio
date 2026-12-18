@@ -48,6 +48,14 @@ it('keeps icon storage hidden after removal without hiding notes in its parents'
   expect(tree.paths.has('assets/page-icons/page-id.png')).toBe(false)
 })
 
+it('keeps a trashed attachment restorable without showing it in the live file tree', () => {
+  const image = { ...entry('assets/photo.png', 'asset'), deleted: true }
+  const tree = organize([image], '')
+  expect(tree.trash).toEqual([image])
+  expect(tree.paths.has(image.path)).toBe(false)
+  expect(tree.byId.has(image.id)).toBe(false)
+})
+
 it('separates complete emoji sequences from titles but keeps ordinary leading numbers', () => {
   for (const icon of ['1\uFE0F\u20E3', '\u{1F1E8}\u{1F1E6}', '\u{1F469}\u{1F3FF}\u200D\u{1F4BB}']) {
     expect(presentation(entry(`Folder/${icon} Plan.md`, 'note'))).toMatchObject({ icon, title: 'Plan' })

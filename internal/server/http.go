@@ -82,6 +82,13 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 		hits := store.Search(q.Get("q"), q.Get("folder"))
 		respond(w, nonnull(hits))
 	})
+	private.HandleFunc("DELETE /api/trash", func(w http.ResponseWriter, r *http.Request) {
+		if err := store.ClearTrash(); err != nil {
+			fail(w, 500, "Could not empty trash")
+			return
+		}
+		respond(w, map[string]bool{"ok": true})
+	})
 	private.HandleFunc("POST /api/sync", s.sync)
 	private.HandleFunc("POST /api/files/{id}/restore", s.restore)
 	private.HandleFunc("GET /api/changes", s.changes)
@@ -102,6 +109,7 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 		}
 		respond(w, git.Status())
 	})
+	go store.RunRetention(ctx)
 	files := http.FileServerFS(web)
 	appPolicy := `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; manifest-src 'self'; frame-src ` + cfg.Origin + `/embed.html; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -264,6 +272,10 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	receipts, err := s.store.Changes(after, 100)
+	if errors.Is(err, vault.ErrRefresh) {
+		fail(w, 410, "Refresh manifest")
+		return
+	}
 	if err != nil {
 		problem(w, err)
 		return
@@ -271,9 +283,6 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
 	cursor := after
 	if len(receipts) > 0 {
 		cursor = receipts[len(receipts)-1].Cursor
-	} else if _, head := s.store.Tree(); after > head {
-		fail(w, 410, "Refresh manifest")
-		return
 	}
 	respond(w, map[string]any{"receipts": nonnull(receipts), "cursor": cursor})
 }

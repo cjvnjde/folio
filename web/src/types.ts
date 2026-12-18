@@ -85,6 +85,8 @@ export interface Session {
     model: string
     defaultEffort?: string
     models: Record<string, string[]>
+    imageModel?: string
+    imageModels?: string[]
   }
   theme: 'system' | 'light' | 'dark'
   vimMode: boolean
@@ -139,11 +141,13 @@ export type Format =
   | 'number'
   | 'task'
   | 'quote'
+export type BlockKind = 'image' | 'table' | 'code' | 'diagram' | 'html' | 'math' | 'file'
 export interface EditorHandle {
   focus(): void
   find(): void
   jump(target: string | number, to?: number): void
   insert(text: string): void
+  insertBlock(kind: BlockKind): void
   format(kind: Format): void
   dropNote(entry: Entry, x: number, y: number): void
   coordsAt(offset: number): DOMRect | null
@@ -169,6 +173,7 @@ export interface EditorProps {
   read: Vault['read']
   assetURL: Vault['assetURL']
   onFiles: (files: File[]) => Promise<string>
+  imageModel?: string
   onScroll: (top: number) => void
   onError: (message: string) => void
 }
@@ -178,8 +183,15 @@ export interface AssistantHandle {
   showThread: (id: string) => void
   collapse: () => void
 }
+export interface AIPreferences {
+  enabled: boolean
+  model: string
+  effort: string
+  imageModel: string
+}
 export interface AssistantProps {
   session: Session
+  preferences: AIPreferences
   vault: Vault
   editor: RefObject<EditorHandle | null>
   selection: Range | null

@@ -319,6 +319,9 @@ dialog::backdrop {
   overflow: hidden;
 }
 .crumbs {
+  flex: 0 1 auto;
+}
+.crumbs:last-child {
   flex: 1;
 }
 .crumbs span {
@@ -420,8 +423,44 @@ dialog::backdrop {
   --measure: 800px;
   --bottom-space: 130px;
 }
+.document-area.medium {
+  --measure: 1080px;
+}
 .document-area.wide {
   --measure: 100%;
+}
+.document-area.no-ai {
+  --bottom-space: 44px;
+}
+.settings section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 18px;
+}
+.settings h3 {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 550;
+  margin-bottom: 6px;
+}
+.settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+}
+.settings select {
+  width: 55%;
+  text-overflow: ellipsis;
+}
+.settings input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+}
+.settings small {
+  display: block;
+  margin-top: 8px;
 }
 .page-heading {
   position: relative;

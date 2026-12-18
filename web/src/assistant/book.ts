@@ -14,13 +14,14 @@ interface Prompt {
 interface Drafts {
   prompt: Prompt
   inputs: Record<string, { text: string }>
-  unsaved?: Thread
+  comments: Thread[]
 }
 interface Conversation {
   id: string
   messages: Message[]
 }
 interface Pending {
+  ai: boolean
   threadId?: string
   user: Message
   controller: AbortController
@@ -31,6 +32,7 @@ export interface Page {
   conversationId?: string
   icons: Record<string, string | File>
   loading?: boolean
+  historyLoaded?: boolean
   historyError?: string
   pending?: Pending
   errors: Record<string, string>
@@ -38,7 +40,7 @@ export interface Page {
 }
 const blank: Prompt = { text: '' }
 const initial: Page = {
-  drafts: { prompt: blank, inputs: {} },
+  drafts: { prompt: blank, inputs: {}, comments: [] },
   conversations: [],
   icons: {},
   errors: {},
@@ -56,22 +58,32 @@ export function errorMessage(reason: unknown) {
   return reason instanceof Error ? reason.message : String(reason)
 }
 
-export function unavailable({ session, vault }: AssistantProps) {
+export function unavailable({ preferences, session, vault }: AssistantProps) {
+  if (!preferences.enabled) return 'AI is turned off.'
   if (vault.expired) return 'Sign in to send to AI.'
   if (!vault.online) return 'Offline. Reconnect to send.'
   if (!session.ai.configured) return 'AI is not configured.'
   return ''
 }
 
-// Local drafts can outlive a change to the provider's allowlist.
-export function modelSettings({ session: { ai } }: AssistantProps, prompt: Prompt) {
-  const { model, reasoningEffort } = prompt
-  if (model && !Object.hasOwn(ai.models, model)) return {}
-  const levels = ai.models[model || ai.model]
+// Both saved prompts and device preferences can outlive the provider's allowlist.
+export function modelSettings({ session: { ai }, preferences }: AssistantProps, prompt: Prompt) {
+  const fallback = Object.hasOwn(ai.models, preferences.model) ? preferences.model : ai.model
+  const model = prompt.model && Object.hasOwn(ai.models, prompt.model) ? prompt.model : fallback
+  const levels = ai.models[model]
+  const effort =
+    prompt.reasoningEffort && levels?.includes(prompt.reasoningEffort)
+      ? prompt.reasoningEffort
+      : preferences.effort
   return {
     model: model !== ai.model ? model : undefined,
-    reasoningEffort: reasoningEffort && levels?.includes(reasoningEffort) ? reasoningEffort : undefined,
+    reasoningEffort: effort && levels?.includes(effort) ? effort : undefined,
   }
+}
+
+// Keep only explicit overrides. Copying effective defaults here would freeze device settings.
+function resetPrompt({ model, reasoningEffort }: Prompt, text = ''): Prompt {
+  return { text, model, reasoningEffort }
 }
 
 export function conversation(page: Page) {
@@ -85,6 +97,7 @@ export class Book {
   private listeners = new Set<() => void>()
   private visit = 0
   private mounted = true
+  private history?: AbortController
   constructor(public props: AssistantProps) {}
 
   subscribe = (fn: () => void) => {
@@ -106,25 +119,39 @@ export class Book {
     this.mounted = true
     return () => {
       this.mounted = false
-      for (const page of this.pages.values()) page.pending?.controller.abort()
+      this.stop()
     }
   }
-  async open(id: string) {
+  stop() {
+    this.history?.abort()
+    this.history = undefined
+    for (const { pending } of this.pages.values()) {
+      if (pending?.ai) pending.controller.abort()
+    }
+  }
+  async open(id: string): Promise<void> {
     this.visit++
-    if (!id) return
-    if (!this.pages.has(id)) {
+    if (!id || this.get(id).loading) return
+    const first = !this.pages.has(id)
+    const history = this.props.preferences.enabled && !this.get(id).historyLoaded
+    if (first || history) {
       this.set(id, { loading: true })
       const { session } = this.props
       if (session.trusted) {
         try {
-          const [drafts, conversations, icons] = await Promise.all([
-            getPrivate<Drafts>(session, `drafts:${id}`),
-            getPrivate<Conversation[]>(session, `chat:${id}`),
-            getPrivate<Page['icons']>(session, `chat-icons:${id}`),
+          const [stored, conversations, icons] = await Promise.all([
+            first && getPrivate<Drafts & { unsaved?: Thread }>(session, `drafts:${id}`),
+            history && getPrivate<Conversation[]>(session, `chat:${id}`),
+            history && getPrivate<Page['icons']>(session, `chat-icons:${id}`),
           ])
           const page = this.get(id)
           if (icons && page.icons === initial.icons) this.set(id, { icons })
-          if (drafts && page.drafts === initial.drafts) this.set(id, { drafts })
+          if (stored && page.drafts === initial.drafts) {
+            // Older workspaces kept a single unposted comment per note.
+            const { unsaved, ...drafts } = stored
+            drafts.comments ??= unsaved ? [unsaved] : []
+            this.set(id, { drafts })
+          }
           if (conversations && page.conversations === initial.conversations) {
             this.set(id, { conversations, conversationId: page.conversationId ?? conversations[0]?.id })
           }
@@ -132,19 +159,24 @@ export class Book {
           this.props.onError(errorMessage(error))
         }
       }
-      this.set(id, { loading: false })
+      this.set(id, { loading: false, historyLoaded: history })
+      // AI may have been enabled while the comment drafts were loading.
+      if (!history && this.props.preferences.enabled) return this.open(id)
     }
-    await this.refresh(id)
+    if (this.props.preferences.enabled) await this.refresh(id)
   }
   async refresh(id: string) {
+    if (!this.mounted || !this.props.preferences.enabled) return
     const { vault } = this.props
     const start = this.get(id)
     if (!id || !vault.online || vault.expired || start.loading || start.pending || !vault.doc?.revision)
       return
+    this.history ??= new AbortController()
+    const { signal } = this.history
     try {
-      const conversations = (await api<Conversation[]>(chatURL(id))) ?? []
+      const conversations = (await api<Conversation[]>(chatURL(id), { signal })) ?? []
       const page = this.get(id)
-      if (page.pending || page.conversations !== start.conversations) return
+      if (signal.aborted || page.pending || page.conversations !== start.conversations) return
       this.set(id, {
         historyError: '',
         conversations,
@@ -152,7 +184,7 @@ export class Book {
       })
       this.persist(`chat:${id}`, conversations)
     } catch (error) {
-      this.set(id, { historyError: errorMessage(error) })
+      if (!signal.aborted) this.set(id, { historyError: errorMessage(error) })
     }
   }
   private persist(key: string, data: unknown) {
@@ -189,15 +221,18 @@ export class Book {
   }
   selectChat(id: string, conversationId: string = crypto.randomUUID(), text = '') {
     const { drafts, errors } = this.get(id)
-    this.drafts(id, { prompt: { ...blank, text, ...modelSettings(this.props, drafts.prompt) } })
+    this.drafts(id, { prompt: resetPrompt(drafts.prompt, text) })
     this.set(id, { conversationId, errors: { ...errors, page: '' } })
   }
   input(id: string, key: string, text: string) {
     this.drafts(id, { inputs: { ...this.get(id).drafts.inputs, [key]: { text } } })
   }
-  newThread(doc: Document, range: Range) {
-    const { unsaved, inputs } = this.get(doc.id).drafts
-    const id = unsaved?.id ?? crypto.randomUUID()
+  newThread(doc: Document, range: Range, moving?: string) {
+    const { comments } = this.get(doc.id).drafts
+    const index = comments.findIndex((t) =>
+      moving ? t.id === moving : t.from === range.from && t.quote === range.quote,
+    )
+    const id = comments[index]?.id ?? crypto.randomUUID()
     const thread: Thread = {
       ...anchor(doc, range),
       id,
@@ -205,16 +240,14 @@ export class Book {
       messages: [],
       status: 'open',
     }
-    this.drafts(doc.id, {
-      unsaved: thread,
-      inputs: { ...inputs, [id]: { text: inputs[id]?.text ?? '' } },
-    })
+    this.drafts(doc.id, { comments: index < 0 ? [...comments, thread] : comments.with(index, thread) })
     return id
   }
   discard(id: string, key: string) {
-    const { unsaved, inputs } = this.get(id).drafts
+    const { comments, inputs } = this.get(id).drafts
     const { [key]: removed, ...rest } = inputs
-    this.drafts(id, { inputs: rest, unsaved: key === unsaved?.id ? undefined : unsaved })
+    const index = comments.findIndex((t) => t.id === key)
+    this.drafts(id, { inputs: rest, comments: index < 0 ? comments : comments.toSpliced(index, 1) })
   }
   change(id: string, key: string, value?: Change) {
     const changes = { ...this.get(id).changes }
@@ -238,7 +271,6 @@ export class Book {
     const lane = thread?.id ?? 'page'
     const text = editor.current.getText()
     const target = thread ?? selection
-    const settings = modelSettings(this.props, prompt)
     if ((target && !matches(text, target)) || (thread && thread.status !== 'open')) {
       this.error(id, lane, 'The passage changed. Select it again before sending.')
       return
@@ -251,7 +283,7 @@ export class Book {
     const controller = new AbortController()
     const { signal } = controller
     const user = message(question)
-    const pending = { threadId: thread?.id, user, controller }
+    const pending = { ai, threadId: thread?.id, user, controller }
     this.set(id, { pending, conversationId: thread ? page.conversationId : key })
     this.error(id, lane, '')
     try {
@@ -273,7 +305,7 @@ export class Book {
           documentId: id,
           baseRevision,
           text,
-          ...settings,
+          ...modelSettings(this.props, prompt),
           prompt: question,
           selection: target ? scope(target) : undefined,
           contextIds,
@@ -304,7 +336,7 @@ export class Book {
         ]
         this.set(id, { conversations })
         this.persist(`chat:${id}`, conversations)
-        if (this.get(id).drafts.prompt === prompt) this.drafts(id, { prompt: { ...blank, ...settings } })
+        if (this.get(id).drafts.prompt === prompt) this.drafts(id, { prompt: resetPrompt(prompt) })
       }
       signal.throwIfAborted()
       if (result.edits?.length) {
@@ -314,7 +346,8 @@ export class Book {
         this.change(id, key, { applied, prompt: question, selection: !!target })
       }
     } catch (error) {
-      this.error(id, lane, signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error))
+      if (!signal.aborted || this.props.preferences.enabled)
+        this.error(id, lane, signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error))
     } finally {
       this.set(id, { pending: undefined })
     }

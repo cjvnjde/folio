@@ -25,7 +25,7 @@ Use a dedicated HTTPS origin, a long unique password, a private volume and encry
 
 ## Shared versus trusted browsers
 
-On a borrowed computer use a private window and **uncheck Keep me signed in**. That makes the login cookie session-only and keeps the document cache and outbox in memory. Browsers can restore sessions; wait for **Synced**, sign out and close the private window. The default on a private device is a persistent login and automatic offline download.
+On a borrowed computer use a private window and **uncheck Keep me signed in**. That makes the login cookie session-only and keeps the document cache and outbox in memory. Browsers can restore sessions; wait for **Synced** in the sidebar cloud tooltip, sign out and close the private window. The default on a private device is a persistent login and automatic offline download.
 
 On a trusted computer, IndexedDB is scoped by origin, owner and vault. The production service worker precaches the editor and its dependencies, not a general cache of authenticated API responses. Offline data is readable without asking the server for permission each time. Lock the OS account, use disk encryption and keep browser extensions to a minimum. **Revoking a session cannot erase a disconnected profile.**
 

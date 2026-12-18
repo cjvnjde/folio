@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { pinned } from './offline'
+import { download, pinned } from './offline'
 import type { Document, Entry, Operation, Session } from '../types'
 
 export type Draft = Omit<Operation, 'deviceSequence'>
@@ -75,6 +75,7 @@ export class Repository {
   private queue = new Map<number, Operation>()
   private docs = new Map<string, Document>()
   private blobs = new Map<string, Attachment>()
+  private downloads = new Map<string, Promise<Blob>>()
 
   async start(session: Session) {
     if (session.trusted) this.db = await connect(session)
@@ -131,6 +132,16 @@ export class Repository {
   async blob(id: string) {
     return this.db ? this.db.get('blobs', id) : this.blobs.get(id)
   }
+  // The editor and the offline download can request the same image concurrently.
+  download(entry: Entry, signal: AbortSignal) {
+    const key = `${entry.id}:${entry.hash}`
+    let pending = this.downloads.get(key)
+    if (!pending) {
+      pending = download(entry, signal).finally(() => this.downloads.delete(key))
+      this.downloads.set(key, pending)
+    }
+    return pending
+  }
   async pin(entry: Entry, blob: Blob) {
     const data = { hash: entry.hash, blob }
     if (this.db) await this.db.put('blobs', data, entry.id)
@@ -159,15 +170,19 @@ export class Repository {
 
   // Advance only from the catalog actually compared with the server. Web Locks
   // avoid duplicate uploads, but correctness does not depend on lock support.
-  async accept(after: number, head: Catalog, docs: Document[], acknowledged: Operation[]) {
+  async accept(after: number, head: Catalog, docs: Document[], acknowledged: Operation[], removed?: Iterable<Entry>) {
     if (!this.db) {
       if (this.catalog.cursor !== after) return false
       this.catalog = head
+      if (removed) for (const { id } of removed) {
+        this.blobs.delete(id)
+        this.docs.delete(id)
+      }
       for (const doc of docs) this.docs.set(doc.id, doc)
       for (const op of acknowledged) this.queue.delete(op.deviceSequence)
       return true
     }
-    const tx = this.db.transaction(['catalog', 'documents', 'outbox', 'blobs', 'pins'], 'readwrite', {
+    const tx = this.db.transaction(['catalog', 'documents', 'outbox', 'blobs', 'pins', 'private'], 'readwrite', {
       durability: 'strict',
     })
     const catalog = tx.objectStore('catalog')
@@ -179,6 +194,15 @@ export class Repository {
       await tx.done
       return false
     }
+    const deletions: Promise<unknown>[] = []
+    if (removed) for (const { id, kind } of removed) {
+      if (kind === 'asset') deletions.push(tx.objectStore('blobs').delete(id))
+      if (kind === 'note') {
+        deletions.push(tx.objectStore('documents').delete(id))
+        for (const key of ['drafts:', 'chat:', 'chat-icons:'])
+          deletions.push(tx.objectStore('private').delete(key + id))
+      }
+    }
     // Retire local upload bytes only together with their durable receipts.
     const uploaded = new Set(acknowledged.filter((op) => op.kind === 'asset').map((op) => op.entityId))
     if (uploaded.size && folders?.length) {
@@ -186,6 +210,7 @@ export class Repository {
     }
     await Promise.all([
       catalog.put(head, 'head'),
+      ...deletions,
       ...Array.from(uploaded, (id) => tx.objectStore('blobs').delete(id)),
       ...docs.map((doc) => tx.objectStore('documents').put(doc, doc.id)),
       ...acknowledged.map((op) => tx.objectStore('outbox').delete(op.deviceSequence)),

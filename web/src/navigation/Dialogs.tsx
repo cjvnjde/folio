@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import Fuse from 'fuse.js'
 import { CornerDownLeft, RotateCcw, Search, X } from 'lucide-react'
 import type { Entry, Hit, NavigationProps, Vault } from '../types'
+import { api } from '../api'
 import { pageImage } from '../pageIcons'
 import {
   basename,
@@ -71,7 +72,7 @@ function Dialog({
   )
 }
 
-export type OperationDialog = { type: 'move' | 'trash'; entry: Entry }
+export type OperationDialog = { type: 'move'; entry: Entry }
 
 export function Operation({
   tree,
@@ -84,7 +85,6 @@ export function Operation({
   completed: (path: string) => void
 }) {
   const original = action.entry
-  const trashing = action.type === 'trash'
   const [folder, setFolder] = useState(dirname(original.path))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -94,20 +94,15 @@ export function Operation({
 
   async function submit() {
     if (busy) return
-    if (!trashing) {
-      const problem = pathError(tree, folder, file, original)
-      if (problem) {
-        setError(problem)
-        return
-      }
+    const problem = pathError(tree, folder, file, original)
+    if (problem) {
+      setError(problem)
+      return
     }
     setBusy(true)
     try {
-      if (trashing) await vault.trash(original.id)
-      else {
-        await vault.move(original.id, path)
-        completed(path)
-      }
+      await vault.move(original.id, path)
+      completed(path)
       close()
     } catch (reason) {
       setError(message(reason))
@@ -117,7 +112,7 @@ export function Operation({
 
   return (
     <Dialog
-      title={trashing ? 'Move to trash?' : 'Move to'}
+      title="Move to"
       close={() => {
         if (!busy) close()
       }}
@@ -129,33 +124,26 @@ export function Operation({
         }}
       >
         <p className="fn-path">{original.path}</p>
-        {trashing ? (
-          <p>
-            {original.kind === 'folder' ? 'The folder and its contents' : 'This note'} can be restored
-            from Trash.
-          </p>
-        ) : (
-          <label>
-            Folder
-            <select
-              data-focus
-              value={folder}
-              onChange={(event) => {
-                setFolder(event.target.value)
-                setError('')
-              }}
-            >
-              <option value="">Vault root</option>
-              {tree.folders.map((item) =>
-                !invalidParent(original, item.path) ? (
-                  <option key={item.id} value={item.path}>
-                    {item.path}
-                  </option>
-                ) : null,
-              )}
-            </select>
-          </label>
-        )}
+        <label>
+          Folder
+          <select
+            data-focus
+            value={folder}
+            onChange={(event) => {
+              setFolder(event.target.value)
+              setError('')
+            }}
+          >
+            <option value="">Vault root</option>
+            {tree.folders.map((item) =>
+              !invalidParent(original, item.path) ? (
+                <option key={item.id} value={item.path}>
+                  {item.path}
+                </option>
+              ) : null,
+            )}
+          </select>
+        </label>
         {(stale || error) && (
           <p role="alert">{stale ? 'This item moved or was deleted. Reopen it to continue.' : error}</p>
         )}
@@ -163,12 +151,8 @@ export function Operation({
           <button type="button" disabled={busy} onClick={close}>
             Cancel
           </button>
-          <button
-            className={`primary${trashing ? ' fn-destructive' : ''}`}
-            type="submit"
-            disabled={busy || stale || (!trashing && path === original.path)}
-          >
-            {trashing ? 'Move to trash' : 'Move'}
+          <button className="primary" type="submit" disabled={busy || stale || path === original.path}>
+            Move
           </button>
         </footer>
       </form>
@@ -179,11 +163,18 @@ export function Operation({
 export function Trash({ tree, vault, close }: Props) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  async function restore(entry: Entry) {
-    setBusy(entry.id)
+  const [confirm, setConfirm] = useState(false)
+  async function apply(entry?: Entry) {
+    setBusy(entry?.id ?? 'clear')
     setError('')
     try {
-      await vault.restore(entry.id)
+      if (entry) await vault.restore(entry.id)
+      else {
+        await vault.sync()
+        await api('/api/trash', { method: 'DELETE' })
+        await vault.sync()
+      }
+      setConfirm(false)
     } catch (reason) {
       setError(message(reason))
     } finally {
@@ -212,7 +203,7 @@ export function Trash({ tree, vault, close }: Props) {
                 type="button"
                 aria-label={`Restore ${item.path}`}
                 disabled={!!busy}
-                onClick={() => void restore(item)}
+                onClick={() => void apply(item)}
               >
                 <RotateCcw size={14} /> {busy === item.id ? 'Restoring…' : 'Restore'}
               </button>
@@ -220,6 +211,26 @@ export function Trash({ tree, vault, close }: Props) {
           )
         })}
       </div>
+      {tree.trash.length > 0 && (
+        <footer className="fn-trash-tools">
+          {confirm ? (
+            <>
+              <span>Permanently delete everything in Trash?</span>
+              <button disabled={!!busy} onClick={() => setConfirm(false)}>Cancel</button>
+              <button className="primary fn-destructive" disabled={!!busy} onClick={() => void apply()}>
+                {busy === 'clear' ? 'Clearing…' : 'Delete permanently'}
+              </button>
+            </>
+          ) : (
+            <>
+              <span>Items are kept for 30 days.</span>
+              <button disabled={!!busy || !vault.online || vault.expired} onClick={() => setConfirm(true)}>
+                Clear trash
+              </button>
+            </>
+          )}
+        </footer>
+      )}
     </Dialog>
   )
 }

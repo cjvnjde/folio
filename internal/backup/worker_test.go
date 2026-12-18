@@ -277,6 +277,15 @@ func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
 	if err != nil || len(doc.Threads) != 0 {
 		t.Fatalf("portable comment deletion lost: %+v %v", doc, err)
 	}
+	submit(t, w, vault.Operation{OpID: "discard", EntityID: "another", Kind: "trash", BaseRevision: 1})
+	if err := w.store.ClearTrash(); err != nil {
+		t.Fatal(err)
+	}
+	peerCommit(tree{"late.md": {"100644", blob("late remote edit")}})
+	syncNow(t, w, false)
+	if _, err := w.store.History("another"); !errors.Is(err, vault.ErrNotFound) || run(t, repo, "show", "HEAD^2:late.md") != "late remote edit" {
+		t.Fatalf("remote edit should remain only in Git history: %v", err)
+	}
 	before := w.Status().(status).Head
 	peerCommit(tree{"evil": {"120000", blob("../state")}, "doc.md": {"100644", blob("unchosen")}})
 	if err := w.Sync(t.Context(), false); !errors.Is(err, errUnsafe) {

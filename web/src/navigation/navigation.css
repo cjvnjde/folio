@@ -55,7 +55,7 @@
 }
 .fn-nav > header strong,
 .fn-label,
-.fn-status span {
+.fn-status {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -81,7 +81,6 @@
 }
 .fn-access button,
 .fn-bin,
-.fn-status,
 .fn-menu [role='menuitem'],
 .fn-result button {
   display: flex;
@@ -112,7 +111,6 @@
 }
 .fn-access button:hover,
 .fn-bin:hover,
-.fn-status:hover,
 .fn-menu [data-highlighted],
 .fn-result button:hover,
 .fn-item:hover {
@@ -283,13 +281,20 @@
   border-top: 1px solid var(--line);
 }
 .fn-status {
-  flex: 1;
+  padding-inline: 9px;
   color: var(--muted);
   font-size: 12px;
-  gap: 7px;
 }
-.fn-status:hover {
-  color: var(--fg);
+.fn-dialog .fn-trash-tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.fn-trash-tools button {
+  flex-shrink: 0;
+  color: var(--danger);
 }
 
 .fn-dialog {
@@ -509,7 +514,6 @@
   .fn-access button,
   .fn-bin,
   .fn-menu [role='menuitem'],
-  .fn-status,
   .fn-result button {
     min-height: 42px;
   }

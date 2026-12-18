@@ -18,8 +18,136 @@
   overflow: auto;
   overscroll-behavior-inline: contain;
 }
-.fr-widget .fr-body {
+.fr-frame {
+  position: relative;
+  display: block;
+}
+.fr-frame:not(.fr-sized):has(> .fr-body > .fr-html-preview[style*='width']),
+.fr-frame:not(.fr-sized):has(> .fr-body > .fr-embed:only-child .fr-picture),
+.fr-asset .fr-frame:not(.fr-sized):has(.fr-picture) {
+  width: fit-content;
+  max-width: 100%;
+}
+.fr-asset .fr-frame {
+  margin-inline: auto;
+}
+.fr-widget:has(> .fr-sized) {
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+}
+.fr-widget:not(.fr-editing, .fr-asset) .fr-body {
   cursor: text;
+}
+.fr-widget .fr-html-preview {
+  resize: none;
+}
+.fr-handles {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  inset: 5px;
+  outline: 1.5px solid var(--accent);
+  outline-offset: 4px;
+  pointer-events: none;
+  opacity: 0;
+}
+.fr-frame:is(:hover, :focus-within, .fr-resizing) > .fr-handles {
+  opacity: 1;
+}
+.fr-handles .fr-grip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  cursor: ns-resize;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+.fr-grip::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--bg);
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 2px #0004;
+}
+.fr-grip:is(:hover, :focus-visible)::before {
+  transform: scale(1.25);
+}
+.fr-grip:is(.fr-nw, .fr-w, .fr-sw) { left: 0; }
+.fr-grip:is(.fr-ne, .fr-e, .fr-se) { left: 100%; }
+.fr-grip:is(.fr-nw, .fr-n, .fr-ne) { top: 0; }
+.fr-grip:is(.fr-sw, .fr-s, .fr-se) { top: 100%; }
+.fr-grip:is(.fr-e, .fr-w) { cursor: ew-resize; }
+.fr-grip:is(.fr-nw, .fr-se) { cursor: nwse-resize; }
+.fr-grip:is(.fr-ne, .fr-sw) { cursor: nesw-resize; }
+.fr-resizing :is(iframe, img, video) {
+  pointer-events: none;
+}
+.fr-sized > .fr-body,
+.fr-sized > .fr-body > .fr-embed:only-child {
+  height: 100%;
+}
+.fr-widget:is(.fr-asset, .fr-mermaid) > .fr-sized > .fr-body,
+.fr-sized > .fr-body > .fr-embed:only-child,
+.fr-sized .fr-media:has(> canvas) {
+  display: flex;
+  flex-direction: column;
+}
+.fr-widget .fr-sized :is(.fr-media, .fr-diagram) {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+}
+.fr-sized .fr-actions {
+  flex: none;
+}
+.fr-sized > .fr-body > .fr-note:only-child > .fr-projection {
+  max-height: none;
+}
+.fr-widget .fr-sized .fr-media > :is(video, audio, canvas),
+.fr-sized > .fr-body > .fr-embed:only-child .fr-picture,
+.fr-sized > .fr-body > .fr-embed:only-child .fr-picture > img,
+.fr-sized > .fr-body > .fr-diagram:not(.fr-expanded) > img,
+.fr-asset .fr-sized .fr-picture,
+.fr-asset .fr-sized .fr-picture > img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  object-fit: contain;
+}
+.fr-widget .fr-sized .fr-picture > img {
+  object-fit: fill;
+}
+.fr-sized .fr-media > canvas {
+  flex: 1 1 0;
+}
+.fr-sized .fr-html-preview {
+  /* Explicit srcdoc dimensions apply only until the user resizes it. */
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0;
+  max-height: none;
+}
+.fr-widget:is(.fr-inlineMath, .fr-math) .fr-sized > .fr-body {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.fr-widget:is(.fr-inlineMath, .fr-math) .fr-sized > .fr-body > :is(.katex, .katex-display) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max-content;
+  margin: 0;
+  transform: translate(-50%, -50%) scale(var(--fr-scale, 1));
 }
 .fr-widget .fr-body:empty::before,
 .fr-widget .fr-media:empty::before {
@@ -86,7 +214,7 @@
 .fr-widget .fr-edit {
   position: absolute;
   inset-block-start: 0.15rem;
-  inset-inline-end: 0.1rem;
+  inset-inline-end: 1rem;
   z-index: 1;
   opacity: 0;
   color: var(--muted);
@@ -99,7 +227,7 @@
 .fr-widget:focus-within > .fr-edit {
   opacity: 1;
 }
-.fr-widget:has(.fr-error, .fr-note) > .fr-edit {
+.fr-widget:has(.fr-error, .fr-note, .fr-picture) > .fr-edit {
   opacity: 1;
   position: static;
   background: transparent;
@@ -126,6 +254,13 @@
 .fr-inlineMath .fr-body {
   display: inline;
   overflow-wrap: normal;
+}
+.fr-inlineMath .fr-frame:not(.fr-sized) > .fr-handles {
+  inset: -6px;
+  outline-offset: 0;
+}
+.fr-inlineMath:has(> .fr-sized) > .fr-edit {
+  inset-block: 0 auto;
 }
 .fr-inlineMath > .fr-edit {
   inset-block-start: auto;
@@ -181,7 +316,7 @@
   display: flex;
   position: absolute;
   top: 0.35rem;
-  right: 0.35rem;
+  right: 1rem;
   padding: 2px;
   border-radius: 0.5rem;
   background: #17191edb;
@@ -403,7 +538,19 @@
   color: inherit;
   background: color-mix(in srgb, #e8b632 32%, transparent);
 }
+@media (hover: hover) {
+  .fr-frame:not(:hover, :focus-within, .fr-resizing) .fr-grip {
+    pointer-events: none;
+  }
+}
 @media (hover: none), (max-width: 760px) {
+  .fr-editing .fr-handles {
+    opacity: 1;
+  }
+  .fr-handles .fr-grip {
+    width: 24px;
+    height: 24px;
+  }
   .fr-widget .fr-picture {
     min-width: min(100%, 6rem);
     min-height: 3.4rem;

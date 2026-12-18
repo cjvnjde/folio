@@ -289,6 +289,8 @@
   background: var(--hover);
 }
 .folio-rendered {
+  /* Keep preview margins inside the height CodeMirror measures for pointer and arrow navigation. */
+  display: flow-root;
   width: 100%;
   min-width: 0;
   white-space: normal;
@@ -447,37 +449,130 @@
   color: var(--fg);
   border-color: var(--line);
 }
-.folio-editor .cm-editor .cm-search {
+.folio-editor .cm-editor .cm-panels-top:has(.folio-find) {
+  position: absolute;
+  inset: 6px 12px auto auto;
+  width: min(385px, calc(100% - 24px));
+  border: none;
+  z-index: 5;
+  background: transparent;
+  overflow: visible;
+}
+.folio-find {
+  background: var(--raised);
+  border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  color: var(--muted);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+.find-row,
+.find-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
   align-items: center;
-  padding: 8px 32px 8px 12px;
+  gap: 3px;
+  padding: 6px 9px 6px 16px;
+}
+.find-row + .find-row {
+  padding-left: 35px;
+}
+.folio-editor .cm-editor .folio-find input[aria-label] {
+  color: var(--fg);
+  flex: 1;
+  border: none;
+  outline: none;
+  padding: 5px 8px;
+  background: transparent;
+}
+.folio-find .icon {
+  border-radius: 50%;
+}
+.find-divider {
+  height: 16px;
+  border-left: 1px solid var(--line);
+  margin-inline: 2px;
+}
+.find-actions {
+  border-top: 1px solid var(--line);
+  padding: 6px 9px;
   font-size: 13px;
 }
-.folio-editor .cm-panel.cm-search br {
-  display: none;
+.find-actions span {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
 }
-.folio-editor .cm-panel.cm-search .cm-textfield {
-  background: var(--raised);
+.find-actions button:not(.icon) {
   color: var(--fg);
-  padding: 5px 7px;
+  padding-inline: 6px;
+}
+.insert-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-radius: 99px;
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  min-width: 0;
+  padding: 1px 3px;
+  margin-right: auto;
 }
-.folio-editor .cm-panel.cm-search .cm-button {
-  color: var(--fg);
-  background: var(--hover);
-  border: 0;
-  border-radius: 5px;
-  padding: 5px 8px;
-  font-size: 12px;
-  text-transform: capitalize;
-}
-.folio-editor .cm-panel.cm-search button[name='close'] {
+.insert-tools button {
   color: var(--muted);
-  padding: 5px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+}
+.insert-tools button[data-popup-open] {
+  background: var(--hover);
+  color: var(--fg);
+}
+.image-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--panel);
+  color: var(--muted);
+  margin: 12px 4px 36px;
+  padding: 24px;
+  min-height: 142px;
+  border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent);
+  border-radius: 12px;
+  font: 14px/1.4 system-ui, sans-serif;
+  white-space: normal;
+}
+.image-slot > .icon {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+.image-slot > :is(.image-actions, .ai-compact) {
+  position: absolute;
+  bottom: -21px;
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  background: var(--raised);
+  z-index: 2;
+}
+.image-slot > .ai-compact {
+  width: min(420px, 96%);
+}
+.image-actions {
+  display: flex;
+  border: 1px solid var(--line);
+  padding: 4px;
+  border-radius: 99px;
+}
+.image-actions button {
+  padding: 7px 13px;
+  border-radius: 99px;
+}
+.image-slot [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
 .folio-editor .cm-editor .cm-searchMatch {
   background: var(--ed-note);
@@ -531,13 +626,11 @@
   .folio-editor .folio-h1 {
     font-size: 1.72em;
   }
-  .folio-editor .cm-editor .cm-search {
-    gap: 2px;
-    padding-left: 4px;
-  }
-  .folio-editor .cm-panel.cm-search .cm-textfield {
+  .folio-editor .folio-find input {
     font-size: 16px;
-    max-width: 48vw;
+  }
+  .insert-tools button {
+    width: 27px;
   }
   .folio-editor .folio-open-link {
     padding: 4px 8px;

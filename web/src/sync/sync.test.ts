@@ -173,6 +173,30 @@ it('refreshes a reset cursor without replacing offline moves or text', async () 
   expect(overlay(moved, base, pending)).toMatchObject({ path: 'B.md', text: 'one' })
 })
 
+it.each([true, false])('drops purged offline content but keeps trashed references (trusted: %s)', async (trusted) => {
+  const s = { ...session(`purge-${trusted}`), trusted }
+  const repo = new Repository()
+  await repo.start(s)
+  const asset: Entry = { ...entry, id: 'img', kind: 'asset', path: 'assets/photo.png' }
+  const trashed = { ...entry, deleted: true }
+  await repo.accept(-1, { ...head, entries: [trashed, asset] }, [base], [])
+  await repo.pin(asset, new Blob(['photo']))
+  if (trusted) await putPrivate(s, 'chat:n', ['private'])
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({}, { status: 410 }))
+    .mockResolvedValueOnce(Response.json({ entries: [asset], cursor: 2 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 410 }))
+    .mockResolvedValueOnce(Response.json({ entries: [], cursor: 3 }))
+  vi.stubGlobal('fetch', fetch)
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(await repo.document('n')).toBeUndefined()
+  if (trusted) expect(await getPrivate(s, 'chat:n')).toBeUndefined()
+  expect(await (await repo.blob('img'))?.blob.text()).toBe('photo')
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(await repo.blob('img')).toBeUndefined()
+  expect((await repo.snapshot()).entries).toEqual([])
+})
+
 it('maps typing over disjoint accepted changes but leaves overlapping edits for server arbitration', () => {
   const submitted = 'Threshold 70%\\r\\nReviewer: Pat'
   const accepted = 'New threshold 75%\\r\\nReviewer: Pat'

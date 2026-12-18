@@ -23,7 +23,10 @@ type Session = {
   vaultId: string; ownerId: string; deviceId: string; vaultName: string
   serverTime: string; uploadLimit: number
   theme: 'system' | 'light' | 'dark'; vimMode: boolean; assets: string
-  ai: { configured: boolean; endpoint: string; model: string; defaultEffort?: string; models: Record<string, string[]> }
+  ai: {
+    configured: boolean; endpoint: string; model: string; defaultEffort?: string
+    models: Record<string, string[]>; imageModel: string; imageModels: string[]
+  }
 }
 ```
 
@@ -57,7 +60,7 @@ type Page = { receipts: Receipt[]; cursor: number }
 
 | GET path | Response and behavior |
 |---|---|
-| `/api/tree` | `{entries: Entry[], cursor: number}`. Full snapshot including deleted entries (tombstones), folders first, natural path order. Filter `deleted` for a live view. |
+| `/api/tree` | `{entries: Entry[], cursor: number}`. Full snapshot including trash (tombstones) but excluding permanently deleted items, folders first, natural path order. Filter `deleted` for a live view. |
 | `/api/files/{id}` | `Document` for a live entry. Folders and assets have empty text; use the asset route for bytes. Missing or deleted → `404`. |
 | `/api/files/{id}/threads` | `Thread[]` for a live entry, including resolved and detached threads. |
 | `/api/files/{id}/history?before=N` | `Revision[]`, newest first, including history for trashed items. Omit `before` or use `0` for newest; otherwise only revisions **below** `N`. Continue with the last `revision` until `[]`. At most 30 rows and 16 MiB of combined text and alternatives per page. `alternative` is note text, not an ID. |
@@ -73,7 +76,7 @@ Offsets count UTF-16 code units from zero in the exact saved source. `from` is i
 1. Store `/api/tree` entries and cursor together. Fetch live documents by ID as needed. A document can already be newer than that snapshot.
 2. Request `/api/changes?after=<stored cursor>` (`0` starts at the beginning). Apply `receipts` in ascending cursor order, replacing metadata by `id`, honoring tombstones and refreshing changed cached documents, including thread-only changes. Keep local drafts separate.
 3. Persist the applied page and its cursor together. A nonempty page ends at the last receipt's cursor. Continue until `receipts` is empty, when the cursor is unchanged. A short page is not the end: the server stops at 100 receipts or after accumulating at least 8 MiB of note text, not encoded JSON.
-4. On `410` (cursor ahead of the server), a gap or a non-advancing nonempty page, compare a fresh tree with the local manifest, preserving the outbox. A cursor alone cannot identify a different vault.
+4. On `410` (cursor ahead of the server or predating a permanent deletion), a gap or a non-advancing nonempty page, compare a fresh tree with the local manifest. Remove missing entries and their cached contents, preserving the outbox and pending bytes. A cursor alone cannot identify a different vault.
 
 **Do not advance the pull cursor from a POST.** A write can cause other revisions, such as new parents, renamed children and rewritten links. Their `implicit:` receipts precede the explicit one in the feed. A POST can also skip unrelated writes or replay an older receipt.
 
@@ -105,12 +108,14 @@ This is the shape to send, not a guarantee that the decoder requires every field
 | `create` | New `entityId`, `baseRevision: 0`, no parent operation, `path`, `fileKind: "note"` (default) with full `text`, or `fileKind: "folder"`. Missing parent folders can be created automatically. Name collisions can produce a suffixed path. |
 | `edit` | Existing note, full new `text`, optionally `baseText` and the path seen while editing. Does not rename. Concurrent edits can merge or compete with a deletion. |
 | `move` | Destination `path` including final name. Retains kind. Can update descendant paths and links in other notes. |
-| `trash` | Marks the entry deleted; folders can affect descendants. This is not permanent erasure. |
+| `trash` | Marks the entry deleted; folders can affect descendants. The server keeps trash for 30 days unless cleared sooner. |
 | `restore` | Without a positive `restoreRevision`, revive a trashed entry. With one, reapply that revision's note or asset content as a new change. Not a rollback of name, location, comments or the vault. |
 | `thread` | Supply `thread` for a note, anchored to the operation's base. Creates or updates the thread and advances the note revision. |
 | `asset` | Multipart only, **not** accepted in `/api/sync`. See below. |
 
 `POST /api/files/{id}/restore` is a shortcut: send one `Operation` (8 KiB maximum), not an array. The server sets `kind` and `entityId` from the route and returns a single `Receipt`.
+
+`DELETE /api/trash` takes no body and returns `{"ok":true}` even if the trash was empty. It permanently removes **all** items currently in the trash, their revision history, comments and page chat. It does not delete live attachments. See [daily cleanup](sync.md#trash-and-daily-cleanup). After any permanent deletion, `/api/changes` returns `410` for older cursors; get a new tree rather than restarting from zero. Purged IDs cannot be reused or restored.
 
 For a new or moved anchor, send a nonempty `quote` equal to the exact source slice, plus `visible`, `prefix` and `suffix`. `documentId` must match the note if nonempty. The thread needs at least one message with a nonempty ID (up to 256 bytes), author and nonblank text. Messages merge by ID. To edit a user message, include its replacement and set `editMessageId` to its ID. To delete the discussion, send its thread with `deleteThread: true`; late replies cannot revive that ID. An uncertain anchor becomes `detached`. Read the document again for canonical threads.
 
@@ -118,7 +123,7 @@ For a new or moved anchor, send a nonempty `quote` equal to the exact source sli
 
 Operations run sequentially, **not as an atomic request**. Success returns one explicit receipt per input, in order, plus the maximum of those receipt cursors. Verify count and `opId` before acknowledging the queue. Use the receipt's `id`, `path`, `revision`, `hash` and `deleted`, not assumptions about the submitted values. `merge` is human-readable when present, not a machine status. A stale base can yield `200` with merged or retained content, not `409`. Inspect history for alternatives.
 
-An error stops the batch without returning its successful prefix; earlier writes can already be durable. A dropped connection also leaves the outcome unknown. Keep the original operations. Retry unchanged operations with their original IDs, identity, timestamps, base and attachment bytes. An identical replay returns the **original** receipt even after further edits. Reusing the ID with different input gives `422`. For a rejected batch, replay unchanged items individually to identify the accepted prefix before correcting a failed intent. Give a changed intent a new ID and update dependent operations accordingly.
+An error stops the batch without returning its successful prefix; earlier writes can already be durable. A dropped connection also leaves the outcome unknown. Keep the original operations. Retry unchanged operations with their original IDs, identity, timestamps, base and attachment bytes. An identical replay returns the **original** receipt even after further edits, unless the item was permanently deleted (`409`). Reusing the ID with different input gives `422` while the receipt exists. For a rejected batch, replay unchanged items individually to identify the accepted prefix before correcting a failed intent. Give a changed intent a new ID and update dependent operations accordingly.
 
 ## Attachments
 
@@ -148,6 +153,7 @@ See [AI runs and chat](ai.md) for exact request fields, event frames, replay and
 
 | Route | Result |
 |---|---|
+| `POST /api/ai/images` | `{prompt: string, model?: string}`, up to 64 KiB → raw PNG or JPEG bytes. [Generate one image](ai.md#generate-one-image); upload separately to save. |
 | `POST /api/ai/runs` | Scoped request, up to 12 MiB → `{id: string}`. |
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
 | `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |
@@ -166,11 +172,11 @@ Normal JSON success is `200`. Application errors generally return `{"error":"…
 | `403` | Origin mismatch or missing same-origin headers; checked before authentication. |
 | `404` / `405` | Missing item, revision, run or route / unsupported method. |
 | `409` | Revision or identity conflict (including create with a used entity ID), Git sync failure or AI conflict. Read current state before deciding what to do. |
-| `410` | Pull cursor ahead of the vault. Refresh the manifest. |
+| `410` | Pull cursor ahead of the vault or older than a permanent deletion. Refresh the manifest. |
 | `413` | Invalid or oversized multipart upload, file too large or oversized AI request. |
 | `422` | Rejected vault operation, e.g. device mismatch, changed replay, unsafe path, invalid text, missing parent operation or bad anchor. Other vault errors also use this code; inspect the message. |
 | `429` | Login throttled after eight failed checks within one minute, shared across clients (`Retry-After: 60`), or too many active AI runs. |
-| `500` / `503` | AI history failure / unavailable owner, device, session or AI service. |
+| `500` / `502` / `503` | Trash or AI history failure / image provider failure / unavailable owner, device, session or AI service. |
 
 ## Create, edit and replay a note
 

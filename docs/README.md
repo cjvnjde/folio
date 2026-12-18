@@ -23,7 +23,7 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | Signal | What it establishes | What it does not establish |
 | --- | --- | --- |
 | Saved on device | A local change is queued. Only trusted browsers use persistent private storage. | The server has the change. |
-| Synced | The browser completed a server exchange with no pending work. | A second device has refreshed or a backup exists. |
+| Synced (cloud tooltip) | The browser completed a server exchange with no pending work. | A second device has refreshed or a backup exists. |
 | Git checkpoint | Eligible server files were recorded together locally. | A remote has the commit or private chat and recovery history were saved in Git. |
 | Successful replication | The approved branch was replicated. | A full installation can be restored from the branch. |
 | Full-volume backup | A consistent snapshot includes server files, SQLite and recovery data. | Unsent browser drafts, externally mounted secrets or deployment settings are included. |

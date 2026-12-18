@@ -24,7 +24,7 @@ func TestPrivateWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"OWNER_PASSWORD_HASH_FILE", "AI_API_KEY_FILE", "AI_BASE_URL", "MCP_GRANTS", "MCP_ISSUER", "GIT_URL", "GIT_MODE"} {
+	for _, name := range []string{"OWNER_PASSWORD_HASH_FILE", "AI_API_KEY_FILE", "AI_BASE_URL", "AI_IMAGE_MODEL", "AI_IMAGE_MODELS", "MCP_GRANTS", "MCP_ISSUER", "GIT_URL", "GIT_MODE"} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("OWNER_PASSWORD_HASH", hash)
@@ -69,6 +69,7 @@ func TestPrivateWorkspace(t *testing.T) {
 		call("GET", route, origin, "", "", 401)
 	}
 	call("GET", "/api/files/a%2fb", origin, "", "", 400)
+	call("DELETE", "/api/trash", origin, "", "", 401)
 	call("POST", "/api/session", "https://other.example", `{"password":"`+pass+`"}`, "application/json", 403)
 	login := func(remember bool) string {
 		body, _ := json.Marshal(map[string]any{"password": pass, "remember": remember})
@@ -136,6 +137,35 @@ func TestPrivateWorkspace(t *testing.T) {
 	w := call("GET", "/api/assets/"+op.EntityID, origin, "", "", 200)
 	if !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") || w.Body.String() != "<svg></svg>" {
 		t.Fatal("unsafe SVG delivery")
+	}
+	const chat = `INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished) VALUES(?,?,'chat','@Example.svg','answer',1,2)`
+	if _, err := store.DB().Exec(chat, "initial", first.ID); err != nil {
+		t.Fatal(err)
+	}
+	op = vault.Operation{EntityID: first.ID, OpID: random(), DeviceID: device, DeviceSequence: 3, Kind: "trash", BaseRevision: first.Revision}
+	syncOp(200)
+	call("DELETE", "/api/trash", "", "", "", 403)
+	call("GET", "/api/files/"+first.ID+"/history", origin, "", "", 200)
+	var result struct {
+		OK bool `json:"ok"`
+	}
+	if err := json.Unmarshal(call("DELETE", "/api/trash", origin, "", "", 200).Body.Bytes(), &result); err != nil || !result.OK {
+		t.Fatal("missing trash acknowledgement")
+	}
+	call("GET", "/api/files/"+first.ID+"/history", origin, "", "", 404)
+	if _, err := store.DB().Exec(chat, "late", first.ID); err != nil {
+		t.Fatal(err)
+	}
+	var turns int
+	if err := store.DB().QueryRow(`SELECT count(*) FROM ai_turns WHERE document_id=?`, first.ID).Scan(&turns); err != nil || turns != 0 {
+		t.Fatalf("purged chat still present: %d, %v", turns, err)
+	}
+	call("GET", "/api/changes?after=0", origin, "", "", 410)
+	var tree struct {
+		Entries []vault.Entry `json:"entries"`
+	}
+	if err := json.Unmarshal(call("GET", "/api/tree", origin, "", "", 200).Body.Bytes(), &tree); err != nil || len(tree.Entries) != 1 || tree.Entries[0].Path != "Example.svg" {
+		t.Fatalf("clearing trash should leave the live upload: %+v, %v", tree, err)
 	}
 	if _, err := store.DB().Exec(`UPDATE folio_sessions SET expires=0`); err != nil {
 		t.Fatal(err)

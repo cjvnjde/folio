@@ -3,6 +3,7 @@ package vault
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,6 +53,7 @@ type batch struct {
 	At, Received                                   time.Time
 	Estimated                                      bool
 	Changes                                        []change
+	Purge                                          []string `json:",omitempty"`
 	Disk                                           []delta
 }
 
@@ -213,11 +215,14 @@ func (s *Store) writeManifest(heads map[string]*item) error {
 }
 func threadFile(id string) string { return ".workspace/threads/" + id + ".json" }
 func (s *Store) writeThreads(h *item) error {
-	if len(h.Threads) == 0 {
+	if h.Kind != "note" {
 		return nil
 	}
 	p := threadFile(h.ID)
-	if h.Deleted {
+	if h.Deleted || len(h.Threads) == 0 {
+		if old := s.items[h.ID]; !h.Deleted && (old == nil || len(old.Threads) == 0) {
+			return nil
+		}
 		if _, err := inspect(s.root, p); errors.Is(err, fs.ErrNotExist) {
 			return nil
 		} else if err != nil {
@@ -311,7 +316,14 @@ func (s *Store) finish() error {
 	if next == nil {
 		next = maps.Clone(s.items)
 	}
-	rebuild := false
+	rebuild := len(b.Purge) != 0
+	for _, id := range b.Purge {
+		// Older vaults may still have a sidecar from a removed last comment.
+		if err := s.writeThreads(s.items[id]); err != nil {
+			return err
+		}
+		delete(next, id)
+	}
 	for _, ch := range b.Changes {
 		h := ch.Head
 		old := s.items[h.ID]
@@ -331,6 +343,10 @@ func (s *Store) finish() error {
 	}
 	s.items = next
 	s.cursor += int64(len(b.Changes))
+	if len(b.Purge) != 0 {
+		s.cursor++
+		s.purgeCursor = s.cursor
+	}
 	s.pending = nil
 	if rebuild {
 		s.reindex()
@@ -353,6 +369,21 @@ func (s *Store) finalize(b *batch) error {
 		return err
 	}
 	defer tx.Rollback()
+	if len(b.Purge) != 0 {
+		err = purgeRecords(tx, b.Purge, s.cursor+1)
+	} else {
+		err = s.recordChanges(tx, b)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`DELETE FROM vault_journal`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) recordChanges(tx *sql.Tx, b *batch) error {
 	c := s.cursor
 	for i, ch := range b.Changes {
 		h := ch.Head
@@ -369,7 +400,11 @@ func (s *Store) finalize(b *batch) error {
 		if err != nil {
 			return err
 		}
-		if old := s.items[h.ID]; old == nil || old.Path != h.Path || old.Deleted != h.Deleted {
+		old := s.items[h.ID]
+		if err = retain(tx, old, h, b.Received); err != nil {
+			return err
+		}
+		if old == nil || old.Path != h.Path || old.Deleted != h.Deleted {
 			p := h.Path
 			if h.Deleted {
 				p = ""
@@ -380,7 +415,7 @@ func (s *Store) finalize(b *batch) error {
 		}
 	}
 	if b.UploadAlias != "" {
-		if _, err = tx.Exec(`INSERT INTO vault_upload_aliases VALUES(?,?,?)`, b.Op.DeviceID, b.UploadAlias, b.Op.EntityID); err != nil {
+		if _, err := tx.Exec(`INSERT INTO vault_upload_aliases VALUES(?,?,?)`, b.Op.DeviceID, b.UploadAlias, b.Op.EntityID); err != nil {
 			return err
 		}
 	}
@@ -388,11 +423,6 @@ func (s *Store) finalize(b *batch) error {
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(`INSERT INTO vault_operations VALUES(?,?,?,?,?,?,?,?,?,?)`, b.Op.OpID, b.Digest, c, b.Received.Format(time.RFC3339Nano), request, b.Submitted, b.Base, b.SubmittedPath, b.Op.DeviceID, b.Estimated); err != nil {
-		return err
-	}
-	if _, err = tx.Exec(`DELETE FROM vault_journal`); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = tx.Exec(`INSERT INTO vault_operations VALUES(?,?,?,?,?,?,?,?,?,?)`, b.Op.OpID, b.Digest, c, b.Received.Format(time.RFC3339Nano), request, b.Submitted, b.Base, b.SubmittedPath, b.Op.DeviceID, b.Estimated)
+	return err
 }

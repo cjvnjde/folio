@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronRight,
   CodeXml,
-  Columns2,
   Download,
   FilePlus2,
   FolderPlus,
@@ -15,6 +14,7 @@ import {
   MessageSquare,
   PanelLeft,
   Search,
+  Settings as SettingsIcon,
   TextCursorInput,
   Trash2,
   WrapText,
@@ -28,6 +28,8 @@ import { attachmentFolder } from './sync/model'
 import Navigation from './navigation/Navigation'
 import Assistant from './assistant/Assistant'
 import Editor from './editor/Editor'
+import { InsertTools } from './editor/InsertTools'
+import { Settings, type SettingsValues } from './Settings'
 import { resolve, previewAsset } from './editor/render'
 import { headings } from './headings'
 import { Modal, Versions } from './Dialogs'
@@ -43,8 +45,7 @@ import type {
 } from './types'
 
 type Side = 'Comments' | 'Outline' | 'Backlinks'
-interface Preferences {
-  wide: boolean
+interface Preferences extends SettingsValues {
   source: boolean
   left: boolean
   width: number
@@ -59,7 +60,8 @@ interface Props {
 const mobile = matchMedia('(max-width: 760px)'),
   darkScheme = matchMedia('(prefers-color-scheme: dark)')
 const defaults: Preferences = {
-  wide: false,
+  contentWidth: 'narrow',
+  ai: { enabled: true, model: '', effort: '', imageModel: '' },
   source: false,
   left: true,
   width: 264,
@@ -215,11 +217,20 @@ export default function App({ session, signIn, signOut }: Props) {
     key = `folio.${session.vaultId}.`
   const [prefs, setPrefs] = useState<Preferences>(() => {
     try {
-      const { wide, left, width, source } = {
-        ...defaults,
-        ...JSON.parse(saved(key + 'preferences', '{}')),
+      const stored = JSON.parse(saved(key + 'preferences', '{}'))
+      const { left, width, source, theme, ai } = { ...defaults, ...stored }
+      const contentWidth = stored.contentWidth ?? (stored.wide ? 'wide' : 'narrow')
+      const model = Object.hasOwn(session.ai.models, ai.model) ? ai.model : ''
+      const levels = session.ai.models[model || session.ai.model] ?? []
+      return {
+        left, width, source, theme, contentWidth, side: null,
+        ai: {
+          enabled: ai.enabled !== false,
+          model,
+          effort: levels.includes(ai.effort) ? ai.effort : '',
+          imageModel: session.ai.imageModels?.includes(ai.imageModel) ? ai.imageModel : '',
+        },
       }
-      return { wide, left, width, source, side: null }
     } catch {
       return defaults
     }
@@ -229,7 +240,8 @@ export default function App({ session, signIn, signOut }: Props) {
   const [small, setSmall] = useState(mobile.matches),
     [systemDark, setSystemDark] = useState(darkScheme.matches),
     [drawer, setDrawer] = useState(false)
-  const dark = session.theme === 'dark' || (session.theme === 'system' && systemDark)
+  const theme = prefs.theme ?? session.theme
+  const dark = theme === 'dark' || (theme === 'system' && systemDark)
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   }, [dark])
@@ -255,7 +267,7 @@ export default function App({ session, signIn, signOut }: Props) {
     [chatHost, setChatHost] = useState<HTMLElement | null>(null),
     [scrollTop, setScrollTop] = useState(0)
   const [toast, setToast] = useState(''),
-    [modal, setModal] = useState<'history' | 'link' | null>(null)
+    [modal, setModal] = useState<'history' | 'link' | 'settings' | null>(null)
   const [target, setTarget] = useState<{
     matches: Entry[]
     path: string
@@ -389,9 +401,10 @@ export default function App({ session, signIn, signOut }: Props) {
         cm = (e.target as HTMLElement).closest('.cm-editor')
       if (!cm && (e.target as HTMLElement).closest('input,textarea,[contenteditable]')) return
       if (k === 'o' || k === 'k' || (k === 'f' && e.shiftKey)) nav.current?.search()
+      else if (k === 'f' && doc) editor.current?.find()
       else if (k === 's') void vault.sync().catch((e) => notify(e.message))
       else if (k === 'e' && doc) update({ source: !prefs.source })
-      else if (k === 'j' && doc) assistant.current?.compose(editor.current?.getSelection() ?? null)
+      else if (k === 'j' && doc && prefs.ai.enabled) assistant.current?.compose(editor.current?.getSelection() ?? null)
       else if (k === 'm' && e.altKey && selection) assistant.current?.comment(selection)
       else return
       e.preventDefault()
@@ -518,6 +531,11 @@ export default function App({ session, signIn, signOut }: Props) {
           active={active}
           onOpen={(id, anchor, to) => open(id, anchor, true, to)}
           onSignOut={logout}
+          footer={
+            <button className="fn-bin" onClick={() => setModal('settings')}>
+              <SettingsIcon size={16} /> Settings
+            </button>
+          }
           onShowTree={() => showTree(true)}
           onCreated={openCreated}
           onDropNote={(entry, x, y) => editor.current?.dropNote(entry, x, y)}
@@ -593,12 +611,11 @@ export default function App({ session, signIn, signOut }: Props) {
                             <Menu.Item onClick={() => panel('Backlinks')}>
                               <Link2 /> Backlinks
                             </Menu.Item>
-                            <Menu.Item onClick={() => assistant.current?.compose(selection)}>
-                              <TextCursorInput /> Chat about page
-                            </Menu.Item>
-                            <Menu.Item onClick={() => update({ wide: !prefs.wide })}>
-                              <Columns2 /> {prefs.wide ? 'Readable width' : 'Full width'}
-                            </Menu.Item>
+                            {prefs.ai.enabled && (
+                              <Menu.Item onClick={() => assistant.current?.compose(selection)}>
+                                <TextCursorInput /> Chat about page
+                              </Menu.Item>
+                            )}
                             <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
                               <Download /> Download Markdown
                             </Menu.Item>
@@ -619,6 +636,7 @@ export default function App({ session, signIn, signOut }: Props) {
           </div>
           {doc && (
             <>
+              <InsertTools editor={editor} />
               <button
                 className="icon"
                 aria-pressed={prefs.source}
@@ -672,7 +690,7 @@ export default function App({ session, signIn, signOut }: Props) {
             </button>
           </div>
         )}
-        <div className={'document-area' + (prefs.wide ? ' wide' : '')}>
+        <div className={`document-area ${prefs.contentWidth}${prefs.ai.enabled ? '' : ' no-ai'}`}>
           {item && !item.deleted && item.kind === 'asset' ? (
             <Asset entry={item} vault={vault} />
           ) : doc?.kind === 'note' ? (
@@ -703,6 +721,11 @@ export default function App({ session, signIn, signOut }: Props) {
               read={vault.read}
               assetURL={vault.assetURL}
               onFiles={attach}
+              imageModel={
+                prefs.ai.enabled && session.ai.configured
+                  ? prefs.ai.imageModel || session.ai.imageModel
+                  : undefined
+              }
               onScroll={(top) => {
                 scroll.current.set(doc.id, top)
                 if (doc.threads.length || selection) setScrollTop(top)
@@ -763,6 +786,7 @@ export default function App({ session, signIn, signOut }: Props) {
           <Assistant
             ref={assistant}
             session={session}
+            preferences={prefs.ai}
             vault={vault}
             editor={editor}
             selection={selection}
@@ -797,6 +821,17 @@ export default function App({ session, signIn, signOut }: Props) {
           close={() => panel(null)}
           select={panel}
           notify={notify}
+        />
+      )}
+      {modal === 'settings' && (
+        <Settings
+          session={session}
+          values={prefs}
+          update={(change) => {
+            if (change.ai && !change.ai.enabled && prefs.side === 'Chat') update({ ...change, side: null })
+            else update(change)
+          }}
+          close={() => setModal(null)}
         />
       )}
       {modal === 'history' && item && (

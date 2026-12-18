@@ -43,6 +43,8 @@ type config struct {
 	Model         string              `json:"model"`
 	DefaultEffort string              `json:"defaultEffort,omitempty"`
 	Models        map[string][]string `json:"models"`
+	ImageModel    string              `json:"imageModel"`
+	ImageModels   []string            `json:"imageModels"`
 	Endpoint      string              `json:"endpoint"`
 }
 
@@ -55,7 +57,7 @@ type Service struct {
 
 	mu      sync.Mutex // guards run lifecycle and append-only frame lists
 	runs    map[string]*run
-	active  int
+	active  map[*run]struct{} // includes synchronous images, which have no cached frames
 	closed  bool
 	workers sync.WaitGroup
 }
@@ -86,7 +88,10 @@ func configuredModels(defaultModel string) (map[string][]string, error) {
 
 func New(_ string, store *vault.Store) (*Service, error) {
 	p, calls := configuredProvider()
-	s := &Service{docs: store, db: store.DB(), provider: p, maxCalls: calls, runs: make(map[string]*run)}
+	s := &Service{
+		docs: store, db: store.DB(), provider: p, maxCalls: calls,
+		runs: make(map[string]*run), active: make(map[*run]struct{}),
+	}
 	s.config.Model = strings.TrimSpace(os.Getenv("AI_MODEL"))
 	models, err := configuredModels(s.config.Model)
 	if err != nil {
@@ -101,6 +106,9 @@ func New(_ string, store *vault.Store) (*Service, error) {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}
 	s.config.Configured = s.config.Model != "" && p.endpoint != "" && p.key != "" && calls > 0 && p.maxOutput > 0
+	if err := s.config.configureImages(); err != nil {
+		return nil, err
+	}
 	if _, err := s.db.Exec(schema); err != nil {
 		return nil, err
 	}
@@ -111,6 +119,7 @@ func (s *Service) Config() any { return s.config }
 
 func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/runs", s.start)
+	mux.HandleFunc("POST /api/ai/images", s.image)
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
 	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)
@@ -119,10 +128,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 func (s *Service) Close() {
 	s.mu.Lock()
 	s.closed = true
-	for _, job := range s.runs {
-		if !job.done {
-			job.cancel()
-		}
+	for job := range s.active {
+		job.cancel()
 	}
 	s.mu.Unlock()
 	s.workers.Wait()
@@ -187,20 +194,28 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, result)
 }
 
-func (s *Service) launch(job *work, digest [32]byte) (int, string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// Called with mu held, before admitting new work to the shared provider.
+func (s *Service) capacity() (int, string) {
 	if s.closed {
 		return 503, "AI is shutting down."
 	}
+	if len(s.active) >= 4 {
+		return 429, "Stop an active AI run before starting another."
+	}
+	return 0, ""
+}
+
+func (s *Service) launch(job *work, digest [32]byte) (int, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if previous := s.runs[job.ID]; previous != nil {
 		if previous.digest != digest {
 			return 409, "Request ID already in use."
 		}
 		return 0, ""
 	}
-	if s.active >= 4 {
-		return 429, "Stop an active AI run before starting another."
+	if status, message := s.capacity(); status != 0 {
+		return status, message
 	}
 	seen, err := s.completed(job.ID)
 	if err != nil {
@@ -224,7 +239,7 @@ func (s *Service) launch(job *work, digest [32]byte) (int, string) {
 		delete(s.runs, oldest)
 	}
 	s.runs[job.ID] = r
-	s.active++
+	s.active[r] = struct{}{}
 	s.workers.Add(1)
 	go s.execute(ctx, r, job)
 	return 0, ""
@@ -248,7 +263,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.active--
+	delete(s.active, r)
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		final = event{Error: "AI run timed out."}

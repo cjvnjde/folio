@@ -1,4 +1,4 @@
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set('X-Folio', '1')
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
@@ -14,5 +14,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       status: response.status,
     })
   }
+  return response
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await request(path, init)
   return response.status === 204 ? (undefined as T) : response.json()
 }

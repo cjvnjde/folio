@@ -362,6 +362,17 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 			return errUnsafe
 		}
 		if old.Path != e.Path || a[old.Path] != b[e.Path] || a[threadName(id)] != b[threadName(id)] {
+			// A remote branch can still contain a version predating a
+			// permanent deletion. Keep its history, not a new live copy.
+			if here.ID == "" {
+				purged, err := w.store.Purged(id)
+				if err != nil {
+					return errImport
+				}
+				if purged {
+					continue
+				}
+			}
 			upserts = append(upserts, e)
 		}
 	}

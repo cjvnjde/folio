@@ -16,6 +16,8 @@ import {
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
+import { findPanel } from './FindPanel'
+import { ImagePlaceholder, imageSlot, insertBlock, showImage } from './insert'
 import {
   Compartment,
   EditorState,
@@ -113,7 +115,8 @@ function mount(
         wikiPicker(props),
         markdownSupport,
         syntaxHighlighting(classHighlighter),
-        search({ top: true }),
+        imageSlot,
+        search({ top: true, createPanel: findPanel }),
         keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
         EditorView.domEventObservers({
           scroll(_, editor) {
@@ -187,6 +190,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
     snapshots = useRef<Snapshots>(null!)
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   const [hasSelection, setHasSelection] = useState(false)
+  const [image, setImage] = useState<HTMLElement | null>(null)
   const { getRootProps, getInputProps, open, isDragActive } = useDropzone({
     noClick: true,
     noKeyboard: true,
@@ -344,6 +348,11 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
         view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input', scrollIntoView: true })
         view.focus()
       },
+      insertBlock(kind) {
+        if (kind === 'file') open()
+        else if (kind === 'image') setImage(showImage(view))
+        else insertBlock(view, kind)
+      },
       apply(base, patches, mapped?: (patches: Patch[]) => void) {
         const change = snapshots.current.prepare(base, patches, view.state.field(buffer))
         if (!change) return false
@@ -427,6 +436,15 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
           </div>,
           scroller,
         )}
+      {image && createPortal(
+        <ImagePlaceholder
+          view={current.current.view}
+          model={props.imageModel}
+          attach={props.onFiles}
+          close={() => setImage(null)}
+        />,
+        image,
+      )}
       <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
     </div>
   )

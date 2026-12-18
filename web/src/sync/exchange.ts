@@ -117,21 +117,21 @@ export async function exchange(
   const old = new Map(snapshot.entries.map((entry) => [entry.id, entry]))
   const cached = new Set(await repo.cachedIds())
   for (const op of snapshot.pending) cached.add(op.entityId)
-  const changed = head.entries.filter((entry) => {
-    if (entry.kind !== 'note' || entry.deleted || (!snapshot.pins && !cached.has(entry.id))) return false
+  const changed: Entry[] = []
+  for (const entry of head.entries) {
     const previous = old.get(entry.id)
-    return (
-      !previous ||
-      previous.deleted ||
-      previous.revision !== entry.revision ||
-      previous.hash !== entry.hash
-    )
-  })
+    old.delete(entry.id)
+    if (entry.kind !== 'note' || entry.deleted || (!snapshot.pins && !cached.has(entry.id))) continue
+    if (!previous || previous.deleted || previous.revision !== entry.revision || previous.hash !== entry.hash)
+      changed.push(entry)
+  }
   const docs: Document[] = []
   await eachLimited(changed, async (entry) => {
     const doc = await api<Document>(`/api/files/${entry.id}`, { signal })
     docs.push(doc)
   })
   signal.throwIfAborted()
-  return repo.accept(snapshot.cursor, { ...head, offset }, docs, snapshot.pending)
+  // A purge invalidates the cursor. Only IDs absent from the authoritative
+  // replacement catalog, not soft-deleted items, can lose their local copies.
+  return repo.accept(snapshot.cursor, { ...head, offset }, docs, snapshot.pending, old.values())
 }

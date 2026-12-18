@@ -54,6 +54,8 @@ func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.S
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	t.Setenv("AI_MODEL", "synthetic-model")
+	t.Setenv("AI_IMAGE_MODEL", "")
+	t.Setenv("AI_IMAGE_MODELS", "")
 	t.Setenv("AI_REASONING_EFFORT", "")
 	t.Setenv("AI_MODELS", `{"synthetic-model":["low","medium"],"other-model":["high"],"fast":[]}`)
 	t.Setenv("AI_API_KEY_FILE", "")

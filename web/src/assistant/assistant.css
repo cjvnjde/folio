@@ -1,5 +1,6 @@
 .ai-layer,
 .ai-composer,
+.ai-compact,
 .ai-threads,
 .ai-menu {
   --ai-blue: #2a68c8;
@@ -7,7 +8,7 @@
   --ai-edge: color-mix(in srgb, var(--line) 79%, var(--muted));
   --ai-surface: var(--raised);
 }
-[data-theme='dark'] :is(.ai-layer, .ai-composer, .ai-threads, .ai-menu) {
+[data-theme='dark'] :is(.ai-layer, .ai-composer, .ai-compact, .ai-threads, .ai-menu) {
   --ai-bubble: #183f73;
   --ai-surface: color-mix(in srgb, var(--raised) 94%, var(--fg));
 }
@@ -74,7 +75,6 @@
 }
 .ai-header button,
 .ai-author button,
-.ai-reply button:not(.ai-send),
 .ai-add {
   flex-shrink: 0;
   border-radius: 50%;
@@ -145,8 +145,7 @@
   border-radius: 24px;
   box-shadow: 0 2px 7px #00000009;
 }
-.ai-controls,
-.ai-reply {
+.ai-controls {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -183,8 +182,7 @@
   color: var(--accent);
 }
 .ai-controls textarea,
-.ai-prompt-ink,
-.ai-reply textarea {
+.ai-prompt-ink {
   display: block;
   flex: 1;
   resize: none;
@@ -198,8 +196,7 @@
   outline: none;
   scrollbar-width: thin;
 }
-.ai-controls textarea::placeholder,
-.ai-reply textarea::placeholder {
+.ai-controls textarea::placeholder {
   color: var(--muted);
 }
 .ai-add {
@@ -344,9 +341,8 @@
 .ai-picker small {
   font-size: 13px;
 }
-.ai-picker input {
-  width: 100%;
-  margin-bottom: 5px;
+body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
+  display: none;
 }
 .ai-toolbar {
   position: absolute;
@@ -570,6 +566,11 @@
   height: 24px;
   color: var(--muted);
 }
+@media (hover: hover) {
+  .ai-card:not(:hover, :focus-within, :has([data-popup-open])) .ai-author button {
+    visibility: hidden;
+  }
+}
 .ai-avatar {
   display: grid;
   place-items: center;
@@ -614,35 +615,45 @@
 .ai-comment-edit .row {
   justify-content: flex-end;
 }
-.ai-reply {
-  margin-top: 12px;
-  padding: 4px 5px 4px 9px;
+.ai-compact {
+  justify-content: flex-end;
+  flex-shrink: 0;
+  padding: 5px 5px 5px 9px;
+  gap: 3px;
   border: 1px solid var(--ai-edge);
   border-radius: 20px;
-  flex-shrink: 0;
+  background: var(--ai-surface);
+  color: var(--fg);
 }
-.ai-reply.is-new {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin: 0;
+.ai-card:not(.is-draft) .ai-compact {
+  margin-top: 10px;
+}
+.ai-margin .ai-card.is-draft:has(.ai-compact) {
   padding: 0;
   border: none;
+  border-radius: 20px;
 }
-.ai-reply textarea {
+.ai-compact textarea,
+.ai-compact.is-multiline textarea {
+  min-width: 0;
   font-size: 14px;
   min-height: 28px;
   line-height: 20px;
   padding: 4px;
 }
-.ai-reply.is-new textarea {
-  flex-basis: 100%;
-  min-height: 47px;
-  padding: 2px;
+.ai-compact.is-multiline {
+  row-gap: 2px;
 }
-.ai-reply button:not(.ai-send),
-.ai-reply .ai-send {
+.ai-compact.is-multiline textarea {
+  flex-basis: 100%;
+}
+.ai-compact .ai-send {
   width: 28px;
   height: 28px;
+}
+.ai-card.is-draft .ai-hint,
+.ai-card.is-draft .ai-warning {
+  padding: 4px 12px;
 }
 .ai-reattach {
   align-self: flex-start;
@@ -673,8 +684,7 @@
 }
 @media (max-width: 760px) {
   .ai-controls textarea,
-  .ai-reply textarea,
-  .ai-picker input {
+  .ai-compact.is-multiline textarea {
     font-size: 16px;
   }
   .ai-threads {

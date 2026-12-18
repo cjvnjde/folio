@@ -1,10 +1,10 @@
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState, type Range } from '@codemirror/state'
-import { Decoration, EditorView, keymap, type WidgetType } from '@codemirror/view'
+import { Decoration, EditorView, keymap, ViewPlugin, type WidgetType } from '@codemirror/view'
 import { IterMode, type SyntaxNode } from '@lezer/common'
 import type { EditorProps } from '../types'
 import { CodeHeader } from './CodeHeader'
-import { imagePath, resolve } from './embeds'
+import { PreviewSizes } from './resize'
 import { Checkbox, OpenLink, Rendered, SymbolWidget } from './widgets'
 
 export const redraw = StateEffect.define<null>()
@@ -24,7 +24,13 @@ interface Link {
   wiki: boolean
 }
 
-function decorate(state: EditorState, region: Region, props: EditorProps, open: EditorProps['onLink']) {
+function decorate(
+  state: EditorState,
+  region: Region,
+  props: EditorProps,
+  open: EditorProps['onLink'],
+  sizes: PreviewSizes,
+) {
   const { doc, selection } = state,
     tree = syntaxTree(state),
     live = !props.source
@@ -52,11 +58,16 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
     const style = Decoration.line({ class: `folio-${name}` })
     for (let i = start; i <= end; ++i) ranges.push(style.range(doc.line(i).from))
   }
-  function render(from: number, to: number, kind: Rendered['kind'], source: string) {
-    if (active(from, to)) return
+  function render(from: number, to: number, kind: Rendered['kind'], source: string, target?: string) {
+    const editing = active(from, to)
     const block = kind !== 'inlineMath' && doc.lineAt(from).from === from && doc.lineAt(to).to === to
-    replace(from, to, new Rendered(kind, source, block, props), block)
+    const widget = new Rendered(kind, source, block, props, sizes, from, to - from, editing, target)
+    // Keep the same preview alongside the actual editable Markdown, after
+    // any inline controls (such as the Open link button).
+    if (editing) ranges.push(Decoration.widget({ widget, block, side: 2 }).range(to))
+    else replace(from, to, widget, block)
     covered = to
+    return editing
   }
   function link(from: number, to: number, labelFrom: number, labelTo: number, target: string, wiki: boolean) {
     if (!target) return
@@ -76,22 +87,7 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
     }
   }
   function embed(from: number, to: number, source: string, target: string, wiki: boolean) {
-    if (!active(from, to)) {
-      render(from, to, 'embed', source)
-      return
-    }
-    // Preserve the editable span, including its link behavior, but keep an
-    // image just after it instead of switching the whole preview to text.
-    link(from, to, from, to, target, wiki)
-    if (!live) return
-    const remote = /^https?:\/\//i.test(target)
-    if (!remote) {
-      const [entry] = resolve(target, wiki, props.doc.path, props.entries)
-      if (entry?.kind !== 'asset' || !imagePath.test(entry.path)) return
-    }
-    const block = doc.lineAt(from).from === from && doc.lineAt(to).to === to
-    const widget = new Rendered('embed', source, block, props)
-    ranges.push(Decoration.widget({ widget, block, side: 2 }).range(to))
+    if (!live || render(from, to, 'embed', source, target)) link(from, to, from, to, target, wiki)
   }
   function reference(label: string) {
     if (!references) {
@@ -151,10 +147,9 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
           const tail = close && doc.lineAt(close.from)
           const html = /^html-embed$/i.test(description) && node.parent?.name === 'Document'
           const diagram = /^mermaid$/i.test(language) && head.from === from
-          if (tail && (html || diagram) && !active(head.from, to)) {
+          if (tail && (html || diagram)) {
             const source = doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1))
-            render(head.from, to, html ? 'interactive' : 'mermaid', source)
-            return false
+            if (!render(head.from, to, html ? 'interactive' : 'mermaid', source)) return false
           }
           // Only the delimiters are widgets. Never replace the code or change
           // its geometry as a pointer selection grows through the block.
@@ -186,11 +181,8 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
           if (!live) return false
           const incompleteFrame =
             name === 'HTMLBlock' && /^<iframe\b/i.test(doc.lineAt(from).text.trimStart())
-          if (active(from, to) || incompleteFrame) lines(from, to, 'code-line')
-          else {
-            const kind = name === 'Table' ? 'table' : name === 'FrameBlock' ? 'srcdoc' : 'html'
-            render(from, to, kind, text(node))
-          }
+          const kind = name === 'Table' ? 'table' : name === 'FrameBlock' ? 'srcdoc' : 'html'
+          if (incompleteFrame || render(from, to, kind, text(node))) lines(from, to, 'code-line')
           return false
         }
         case 'HTMLTag': {
@@ -215,7 +207,7 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
         }
         case 'InlineMath':
         case 'DisplayMath': {
-          if (!live || active(from, to)) return false
+          if (!live) return false
           const raw = text(node).trim(),
             display = raw.startsWith('$$'),
             n = display ? 2 : 1
@@ -352,10 +344,12 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
 // needs a decoration transaction, even in very large notes.
 export function preview(props: () => EditorProps) {
   const open = (target: string, wiki: boolean) => props().onLink(target, wiki)
+  const { id, text } = props().doc
+  const sizes = new PreviewSizes(id, text.length)
   const field = StateField.define({
     create(state) {
       const region = { from: 0, to: Math.min(state.doc.length, 6000), focused: false, ime: false }
-      return { ...region, ...decorate(state, region, props(), open) }
+      return { ...region, ...decorate(state, region, props(), open, sizes) }
     },
     update(value, tr) {
       let { from, to, focused, ime } = value
@@ -375,14 +369,51 @@ export function preview(props: () => EditorProps) {
       if (!changed) return value
       const region = { from, to, focused, ime }
       if (ime) return { ...value, ...region, ranges: value.ranges.map(tr.changes) }
-      return { ...region, ...decorate(tr.state, region, props(), open) }
+      return { ...region, ...decorate(tr.state, region, props(), open, sizes) }
     },
     provide: (field) => EditorView.decorations.from(field, (v) => v.ranges),
   })
+  function enterBlock(view: EditorView, down: boolean) {
+    const { selection, doc } = view.state
+    const { ranges, ime } = view.state.field(field)
+    if (ime || selection.ranges.length !== 1 || !selection.main.empty) return false
+    const line = doc.lineAt(selection.main.head)
+    const boundary = down ? line.to : line.from
+    const next = boundary + (down ? 1 : -1)
+    if (next < 0 || next > doc.length) return false
+    let anchor: number | undefined
+    ranges.between(next, next, (from, to, decoration) => {
+      const widget = decoration.spec.widget
+      if (widget instanceof Rendered && widget.block && from < to && (down ? from : to) === next)
+        anchor = widget.sourceEdge(doc, from, down)
+    })
+    // Let CodeMirror handle wrapped lines until the last visual row.
+    if (anchor === undefined || view.moveToLineBoundary(selection.main, down, true).head !== boundary)
+      return false
+    view.dispatch({ selection: { anchor }, userEvent: 'select', scrollIntoView: true })
+    return true
+  }
   const pending = new WeakSet<EditorView>()
   return [
     field,
-    EditorView.focusChangeEffect.of((_, focused) => focus.of(focused)),
+    ViewPlugin.define(() => {
+      window.addEventListener('pagehide', sizes.flush)
+      return {
+        update(update) {
+          if (update.docChanged) sizes.map(update.changes)
+        },
+        destroy() {
+          window.removeEventListener('pagehide', sizes.flush)
+          sizes.flush()
+        },
+      }
+    }),
+    EditorView.focusChangeEffect.of((state, focused) => {
+      // Switching windows leaves the editor as the active element. Don't
+      // collapse/recreate active previews on the way out and back in.
+      if (!focused && !document.hasFocus()) return null
+      return state.field(field).focused === focused ? null : focus.of(focused)
+    }),
     EditorView.updateListener.of(({ view, viewportChanged, docChanged }) => {
       if ((!viewportChanged && !docChanged) || pending.has(view)) return
       const region = view.state.field(field),
@@ -401,6 +432,8 @@ export function preview(props: () => EditorProps) {
       })
     }),
     keymap.of([
+      { key: 'ArrowDown', run: (view) => enterBlock(view, true) },
+      { key: 'ArrowUp', run: (view) => enterBlock(view, false) },
       {
         key: 'Mod-Enter',
         run(view) {

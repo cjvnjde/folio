@@ -33,8 +33,9 @@ type Props = Surface & {
 type Picker = {
   kind: 'commands' | 'files' | 'models' | 'effort'
   query: string
-  from?: number
-  to?: number
+  from: number
+  to: number
+  mention?: boolean
 }
 interface Choice {
   icon: LucideIcon
@@ -52,7 +53,7 @@ const search = {
   effort: 'Search thinking levels',
 }
 
-function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
+function Prompt({ book, page, doc, options, input, expand }: Props) {
   const { id } = doc
   const {
     vault,
@@ -66,10 +67,15 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
   const locked = !!pending || uploading
   const { model, reasoningEffort } = modelSettings(options, prompt)
   const current = model ?? ai.model
-  const defaultEffort = current === ai.model ? ai.defaultEffort : undefined
-  const effort = reasoningEffort ?? defaultEffort
   const levels = ai.models[current] ?? []
+  const defaultEffort = levels.includes(options.preferences.effort)
+    ? options.preferences.effort
+    : current === ai.model ? ai.defaultEffort : undefined
+  const effort = reasoningEffort ?? defaultEffort
   const [picker, setPicker] = useState<Picker | null>(null)
+  // A command temporarily borrows the prompt field, never the persisted draft.
+  // Only @mentions are edits to the prompt itself.
+  const searching = picker?.mention ? null : picker
   const [cursor, setCursor] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const listId = useId()
@@ -86,36 +92,56 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
     unavailable(options) || (ids.size > contextLimit && `Include at most ${contextLimit} files.`)
   const patch = (values: Partial<typeof prompt>) => book.prompt(id, values)
   function open(kind: Picker['kind']) {
+    const area = input.current!
+    const query = kind === 'commands' ? '/' : ''
+    setPicker({
+      kind,
+      query,
+      from: searching?.from ?? area.selectionStart,
+      to: searching?.to ?? area.selectionEnd,
+    })
     setCursor(0)
-    setPicker({ kind, query: '' })
+    caret.current = query.length
+    area.focus({ preventScroll: true })
   }
   function finish() {
+    if (searching) caret.current = searching.from
     setPicker(null)
     input.current?.focus({ preventScroll: true })
   }
 
-  function suggest(area: HTMLTextAreaElement) {
-    if (locked) return
+  function suggestFile(area: HTMLTextAreaElement) {
     const { value, selectionStart: to, selectionEnd } = area
-    const before = value.slice(0, to)
-    const command = /(?:^|\s)\/([a-z]*)$/i.exec(before)
-    const file = !command && /(?:^|[\s([{"'“])@([^\n@]*)$/u.exec(before)
-    const query = command?.[1] ?? (file ? file[1] : undefined)
-    if (to !== selectionEnd || query === undefined) return setPicker(null)
-    setPicker({ kind: command ? 'commands' : 'files', query, from: to - query.length - 1, to })
+    const file = /(?:^|[\s([{"'“])@([^\n@]*)$/u.exec(value.slice(0, to))
+    if (to !== selectionEnd || !file) return setPicker(null)
+    setPicker({ kind: 'files', query: file[1], from: to - file[1].length - 1, to, mention: true })
     setCursor(0)
   }
 
-  function removeCommand() {
-    if (picker?.from === undefined) return prompt.text
-    caret.current = picker.from
-    return prompt.text.slice(0, picker.from) + prompt.text.slice(picker.to)
-  }
-
-  function submenu(kind: Picker['kind']) {
-    const text = removeCommand()
-    if (text !== prompt.text) patch({ text })
-    open(kind)
+  function change(area: HTMLTextAreaElement) {
+    const { value, selectionStart: to, selectionEnd } = area
+    if (searching) {
+      if (!value && searching.kind === 'commands' && searching.query === '/') return finish()
+      setPicker({ ...searching, query: value })
+      setCursor(0)
+      return
+    }
+    const command = /(?:^|\s)(\/[a-z]*)$/i.exec(value.slice(0, to))
+    if (command && to === selectionEnd) {
+      const query = command[1]
+      const from = to - query.length
+      const before = value.slice(0, from)
+      const after = value.slice(to)
+      // Typing / over highlighted text must not erase that part of the draft.
+      const end = prompt.text.length - after.length
+      const replaced = end >= from && prompt.text.startsWith(before) && prompt.text.endsWith(after)
+      if (!replaced) patch({ text: before + after })
+      setPicker({ kind: 'commands', query, from, to: replaced ? end : from })
+      setCursor(0)
+      return
+    }
+    suggestFile(area)
+    patch({ text: value })
   }
 
   function insert(paths: string[], from: number, to: number) {
@@ -133,7 +159,8 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
     const invalid = files.find((file) => !attachable(file.name, file.size))
     if (invalid)
       return onError(`${invalid.name}: choose a text file, PDF, PNG, JPEG, GIF or WebP up to 2 MiB.`)
-    const { selectionStart, selectionEnd } = input.current!
+    const from = searching?.from ?? input.current!.selectionStart
+    const to = searching?.to ?? input.current!.selectionEnd
     finish()
     setUploading(true)
     const paths: string[] = []
@@ -144,7 +171,7 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
       onError(errorMessage(error))
     } finally {
       setUploading(false)
-      if (paths.length && book.get(id).drafts.prompt === prompt) insert(paths, selectionStart, selectionEnd)
+      if (paths.length && book.get(id).drafts.prompt === prompt) insert(paths, from, to)
     }
   }
 
@@ -157,26 +184,26 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
       caret.current = null
     }
     syncScroll()
-  }, [prompt.text, ranges, input])
+  }, [prompt.text, ranges, input, searching?.query])
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0
   }, [picker?.kind, picker?.query])
 
   function choices(): Choice[] {
     if (!picker) return []
-    const needle = picker.query.toLowerCase()
+    const needle = (picker.mention ? picker.query : picker.query.replace(/^\/+/, '')).toLowerCase()
     if (picker.kind === 'files') {
       const files: Choice[] = []
-      if (ids.size >= contextLimit || ranges.some(({ from }) => from === picker.from)) return files
+      if (ids.size >= contextLimit || (picker.mention && ranges.some(({ from }) => from === picker.from)))
+        return files
       for (const entry of index.files.values()) {
         if (ids.has(entry.id) || !entry.path.toLowerCase().includes(needle)) continue
         files.push({
           icon: entry.kind === 'note' ? FileText : Paperclip,
           label: entry.path,
           choose: () => {
-            const { selectionStart, selectionEnd } = input.current!
-            insert([entry.path], picker.from ?? selectionStart, picker.to ?? selectionEnd)
             finish()
+            insert([entry.path], picker.from, picker.to)
           },
         })
       }
@@ -191,22 +218,24 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
           selected: name === current,
           choose: () => {
             patch({
-              model: name === ai.model ? undefined : name,
-              reasoningEffort:
-                reasoningEffort && ai.models[name].includes(reasoningEffort) ? reasoningEffort : undefined,
+              model: name === (options.preferences.model || ai.model) ? undefined : name,
+              reasoningEffort: prompt.reasoningEffort && ai.models[name].includes(prompt.reasoningEffort)
+                ? prompt.reasoningEffort
+                : undefined,
             })
             finish()
           },
         }))
     }
     if (picker.kind === 'effort') {
+      const override = prompt.reasoningEffort === reasoningEffort ? reasoningEffort : undefined
       return [undefined, ...levels]
         .filter((level) => (level ?? 'Default').toLowerCase().includes(needle))
         .map((level) => ({
           icon: Brain,
           label: level ?? 'Default',
           hint: level === undefined ? defaultEffort : undefined,
-          selected: level === reasoningEffort,
+          selected: level === override,
           choose: () => {
             patch({ reasoningEffort: level })
             finish()
@@ -221,7 +250,7 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
         label: 'Selection',
         hint: 'Use selected text',
         choose: () => {
-          patch({ text: removeCommand(), selection })
+          patch({ selection })
           finish()
         },
       })
@@ -230,7 +259,7 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
       label: 'Page',
       hint: 'Use the whole page',
       choose: () => {
-        patch({ text: removeCommand(), selection: null })
+        patch({ selection: null })
         finish()
       },
     })
@@ -241,15 +270,13 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
           label: 'Attach',
           hint: 'Add a note or file',
           submenu: true,
-          choose: () => submenu('files'),
+          choose: () => open('files'),
         })
       commands.push({
         icon: Upload,
         label: 'Upload files',
         hint: 'Add to the vault',
         choose: () => {
-          const text = removeCommand()
-          if (text !== prompt.text) patch({ text })
           finish()
           upload.current?.click()
         },
@@ -261,7 +288,7 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
         label: 'Model',
         hint: current,
         submenu: true,
-        choose: () => submenu('models'),
+        choose: () => open('models'),
       })
     if (ai.configured && levels.length)
       commands.push({
@@ -269,14 +296,14 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
         label: 'Effort',
         hint: effort ?? 'Default',
         submenu: true,
-        choose: () => submenu('effort'),
+        choose: () => open('effort'),
       })
     commands.push({
       icon: MessageSquarePlus,
       label: 'New chat',
       hint: 'Start fresh',
       choose: () => {
-        book.selectChat(id, undefined, removeCommand())
+        book.selectChat(id, undefined, prompt.text)
         expand(false)
         finish()
       },
@@ -285,12 +312,10 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
   }
   const items = choices()
   const active = items[cursor] ? cursor : 0
-  const visible = !!picker && (picker.from === undefined || items.length > 0)
+  const visible = !!picker && (!picker.mention || items.length > 0)
   function keys(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing || event.keyCode === 229 || !visible) return
     if (event.key === 'Escape') {
-      // The expanded composer owns this Escape, including an open picker.
-      if (expanded && !options.chatHost) return setPicker(null)
       event.preventDefault()
       finish()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -305,8 +330,8 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
     }
   }
   function send() {
+    if (visible) return items[active]?.choose()
     if (locked || page.pending || disabled || !prompt.text.trim()) return
-    if (visible && picker.from !== undefined) return items[active].choose()
     setPicker(null)
     expand(true)
     void book.submit(doc, prompt.selection, undefined, [...ids])
@@ -346,26 +371,7 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
         }}
       />
       {visible && (
-        <div
-          className="ai-picker"
-          onMouseDown={(event) => {
-            if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
-          }}
-        >
-          {picker.from === undefined && (
-            <input
-              {...autocomplete}
-              autoFocus
-              aria-label={search[picker.kind]}
-              placeholder={`${search[picker.kind]}…`}
-              value={picker.query}
-              onKeyDown={keys}
-              onChange={(event) => {
-                setCursor(0)
-                setPicker({ ...picker, query: event.target.value })
-              }}
-            />
-          )}
+        <div className="ai-picker" onMouseDown={(event) => event.preventDefault()}>
           {picker.kind === 'effort' && <div className="ai-picker-label">Thinking · {current}</div>}
           <div role="listbox" aria-label="Prompt options" id={listId} ref={list}>
             {items.map(({ label, icon: Icon, hint, submenu, selected, choose }, index) => (
@@ -424,7 +430,7 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
           <Plus size={21} />
         </button>
         <div className="ai-prompt-field">
-          {!pending && ranges.length > 0 && (
+          {!pending && !searching && ranges.length > 0 && (
             <div className="ai-prompt-ink" ref={ink} aria-hidden="true">
               {ranges.map(({ from, to }, n) => (
                 <span key={from}>
@@ -437,34 +443,30 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
             </div>
           )}
           <TextInput
-            {...(picker?.from !== undefined && autocomplete)}
+            {...autocomplete}
             inputRef={input}
             expandable={!options.chatHost}
             aria-label="Page prompt"
-            placeholder="Work with this page"
+            placeholder={searching ? `${search[searching.kind]}…` : 'Work with this page'}
             readOnly={locked}
-            value={pending ? '' : prompt.text}
+            value={pending ? '' : searching?.query ?? prompt.text}
             send={send}
             onKeyDown={keys}
             onScroll={syncScroll}
-            onFocus={() => setPicker(null)}
             onSelect={(event) => {
-              if (picker?.from !== undefined) suggest(event.currentTarget)
+              if (picker?.mention) suggestFile(event.currentTarget)
             }}
-            onChange={(event) => {
-              suggest(event.currentTarget)
-              patch({ text: event.target.value })
-            }}
+            onChange={(event) => change(event.currentTarget)}
           />
         </div>
-        {model && (
+        {(model || prompt.model === current) && (
           <button
             className="ai-model"
             disabled={locked}
             aria-label="Change model"
             onClick={() => open('models')}
           >
-            <span>{model}</span>
+            <span>{current}</span>
           </button>
         )}
         {effort && (
@@ -480,7 +482,7 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
         <Send
           label="Send to AI"
           pending={pending}
-          disabled={locked || !!page.pending || !!disabled || !prompt.text.trim()}
+          disabled={visible ? !items.length : locked || !!page.pending || !!disabled || !prompt.text.trim()}
           send={send}
         />
       </div>

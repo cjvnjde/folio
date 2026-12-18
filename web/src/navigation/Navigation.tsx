@@ -65,7 +65,12 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
   // Release the native modal's focus trap before opening a result.
   const close = useCallback(() => flushSync(() => setPanel(undefined)), [])
   const search = useCallback(() => setPanel({ type: 'search' }), [])
-  const trash = useCallback((entry: Entry) => setPanel({ type: 'trash', entry }), [])
+  const trash = useCallback(
+    (entry: Entry) => {
+      void vault.trash(entry.id).catch((error) => onError(message(error)))
+    },
+    [vault.trash, onError],
+  )
   const rename = useCallback(
     (entry: Entry) => {
       onShowTree()
@@ -190,12 +195,13 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       </>
     )
   }
+  const quiet = vault.status === 'Synced' || (vault.status === 'Syncing' && !vault.pending && !vault.loading)
   const SyncIcon =
     vault.expired || vault.error
       ? CloudAlert
       : !vault.online
         ? CloudOff
-        : vault.status === 'Syncing'
+        : vault.status === 'Syncing' && !quiet
           ? RefreshCw
           : Cloud
   const name = session.vaultName
@@ -269,19 +275,20 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         onDropNote={onDropNote}
       />
       <footer>
-        {footer}
         <button className="fn-bin" onClick={() => setPanel({ type: 'bin' })}>
           <Trash2 size={16} />
           Trash{tree.trash.length > 0 && <small>{tree.trash.length}</small>}
         </button>
+        {(!quiet || notice) && <div className="fn-status" role="status">{notice || vault.status}</div>}
         <div className="fn-bottom">
+          {footer}
           <button
-            className="fn-status"
+            className="icon"
             onClick={() => void sync()}
-            title={vault.error || 'Save and sync now'}
+            title={vault.error || `${vault.status} · Save and sync now`}
+            aria-label="Save and sync now"
           >
             <SyncIcon size={16} />
-            <span role="status">{notice || vault.status}</span>
           </button>
           <button className="icon" title="Sign out" aria-label="Sign out" onClick={onSignOut}>
             <LogOut size={17} />
@@ -299,7 +306,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         />
       )}
       {panel?.type === 'bin' && <Trash {...shared} />}
-      {(panel?.type === 'move' || panel?.type === 'trash') && (
+      {panel?.type === 'move' && (
         <Operation
           {...shared}
           key={panel.type}

@@ -93,7 +93,7 @@ func (s *Store) revision(id string, rev int64) (*item, int64, error) {
 }
 
 // When the client continued typing before a receipt arrived, it edited its
-// own submission, NOT the merged result. Retain both snapshots indefinitely.
+// own submission, NOT the merged result. Retain both while the item exists.
 func (w *work) base(o Operation, h *item) error {
 	var err error
 	if o.ParentOpID != "" {
@@ -275,6 +275,15 @@ func (w *work) mutate(o Operation) error {
 	if o.Kind == "create" || o.Kind == "asset" && old == nil {
 		if old != nil || o.BaseRevision != 0 || o.ParentOpID != "" {
 			return ErrStale
+		}
+		if w.s.purgeCursor != 0 {
+			purged, err := w.s.Purged(o.EntityID)
+			if err != nil {
+				return err
+			}
+			if purged {
+				return ErrStale
+			}
 		}
 		kind := o.FileKind
 		if o.Kind == "asset" {

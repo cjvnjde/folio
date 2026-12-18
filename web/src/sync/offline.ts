@@ -47,7 +47,7 @@ export async function fill(repo: Repository, entries: Entry[], signal: AbortSign
       signal.throwIfAborted()
       await repo.cache(doc)
     } else {
-      const blob = await download(entry, signal)
+      const blob = await repo.download(entry, signal)
       signal.throwIfAborted()
       await repo.pin(entry, blob)
     }

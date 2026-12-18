@@ -1,10 +1,11 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Menu } from '@base-ui/react/menu'
-import { Check, Ellipsis, Link, Pencil, RotateCcw, Sparkles, Trash2, UserRound, X } from 'lucide-react'
-import type { Message, Thread } from '../types'
-import { errorMessage, unavailable } from './book'
-import { matches } from './changes'
-import { Activity, Changes, Messages, Popup, Send, TextInput, type Surface } from './feedback'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Menu } from '@base-ui/react/menu';
+import { Check, Ellipsis, Link, Pencil, RotateCcw, Sparkles, Trash2, UserRound } from 'lucide-react';
+import type { Message, Thread } from '../types';
+import { errorMessage, unavailable } from './book';
+import { matches } from './changes';
+import { CompactInput } from './CompactInput';
+import { Activity, Changes, Messages, Popup, TextInput, type Surface } from './feedback';
 
 interface Props extends Surface {
   active: string | null
@@ -53,16 +54,13 @@ function Card({
   const unsaved = !thread.messages.length
   const text = page.drafts.inputs[key]?.text ?? ''
   const pending = page.pending?.threadId === key ? page.pending : undefined
+  const aiPending = options.preferences.enabled && pending?.ai ? pending : undefined
   const error = page.errors[key]
-  const change = page.changes[key]
+  const change = options.preferences.enabled && page.changes[key]
   const attached = thread.status !== 'detached' && matches(doc.text, thread)
   const last = thread.messages.at(-1)
   const resolved = thread.status === 'resolved'
   const locked = !!pending || busy || !!editing
-  const canSend = !page.pending && !busy && !!text.trim()
-  const submit = () => {
-    if (canSend) void book.submit(doc, thread, thread)
-  }
   useLayoutEffect(() => {
     if (!focused) {
       edit(null)
@@ -113,11 +111,14 @@ function Card({
 
   return (
     <article
-      className={`ai-card${focused ? ' is-active' : ''}`}
+      className={`ai-card${focused ? ' is-active' : ''}${unsaved ? ' is-draft' : ''}`}
       aria-label={unsaved ? 'New comment' : 'Passage discussion'}
-      tabIndex={focused ? undefined : 0}
+      tabIndex={focused ? -1 : 0}
+      onBlur={(event) => {
+        if (focused && !event.relatedTarget && event.target === input.current) select(null)
+      }}
       onClick={(event) => {
-        if (!focused && !(event.target as Element).closest('button, a')) select(thread)
+        if (!focused && !(event.target as Element).closest('button, a, [role="menuitem"]')) select(thread)
       }}
       onKeyDown={(event) => {
         if (
@@ -149,7 +150,7 @@ function Card({
           <div key={message.id} className="ai-thread-message">
             <div className="ai-author">
               <Author message={message} />
-              {focused && index === 0 && attached && (
+              {index === 0 && attached && (
                 <button
                   title={resolved ? 'Reopen' : 'Resolve'}
                   aria-label={resolved ? 'Reopen' : 'Resolve'}
@@ -159,10 +160,16 @@ function Card({
                   {resolved ? <RotateCcw size={15} /> : <Check size={16} />}
                 </button>
               )}
-              {focused && (index === 0 || message.author === 'user') && (
+              {(index === 0 || message.author === 'user') && (
                 <Popup label="Comment actions" trigger={<Ellipsis size={16} />} finalFocus={false}>
                   {message.author === 'user' && (
-                    <Menu.Item disabled={locked} onClick={() => edit(message)}>
+                    <Menu.Item
+                      disabled={locked}
+                      onClick={() => {
+                        if (!focused) select(thread)
+                        edit(message)
+                      }}
+                    >
                       <Pencil size={15} /> Edit comment
                     </Menu.Item>
                   )}
@@ -207,8 +214,8 @@ function Card({
             )}
           </div>
         ))}
-        {!focused && unsaved && <div className="ai-thread-message">{text || 'New comment'}</div>}
-        {pending && <Activity />}
+        {!focused && unsaved && <div className="ai-thread-message">Draft · {text}</div>}
+        {aiPending && <Activity />}
         {focused && change && !pending && (
           <Changes
             id={id}
@@ -225,7 +232,7 @@ function Card({
         {error && (
           <div className="ai-warning" role="alert">
             {error}
-            {focused && !pending && last?.author === 'user' && (
+            {focused && options.preferences.enabled && !pending && last?.author === 'user' && (
               <button onClick={() => book.input(id, key, last.text)}>Reuse message</button>
             )}
           </div>
@@ -237,38 +244,20 @@ function Card({
         </button>
       )}
       {focused && attached && !resolved && !editing && (
-        <div className={`ai-reply${unsaved ? ' is-new' : ''}`}>
-          <TextInput
-            inputRef={input}
-            aria-label={unsaved ? 'Comment' : 'Reply'}
-            placeholder={unsaved ? 'Add a comment…' : 'Reply…'}
-            value={pending ? '' : text}
-            readOnly={!!pending || busy}
-            send={submit}
-            onChange={(event) => book.input(id, key, event.target.value)}
-          />
-          {unsaved && (
-            <button
-              title="Discard comment"
-              aria-label="Discard comment"
-              disabled={!!pending}
-              onClick={() => {
-                book.discard(id, key)
-                select(null)
-              }}
-            >
-              <X size={15} />
-            </button>
-          )}
-          <Send
-            label={unsaved ? 'Post comment' : 'Send reply'}
-            pending={pending}
-            disabled={!canSend}
-            send={submit}
-          />
-        </div>
+        <CompactInput
+          inputRef={input}
+          label={unsaved ? 'Comment' : 'Reply'}
+          placeholder={unsaved ? 'Add a comment…' : 'Reply…'}
+          value={pending ? '' : text}
+          readOnly={busy || !!pending}
+          pending={aiPending}
+          sendDisabled={!!page.pending}
+          sendLabel={unsaved ? 'Post comment' : 'Send reply'}
+          onSend={() => void book.submit(doc, thread, thread)}
+          onChange={(value) => book.input(id, key, value)}
+        />
       )}
-      {focused && unavailable(options) && text && (
+      {focused && options.preferences.enabled && unavailable(options) && text && (
         <div className="ai-hint">Comment only · AI unavailable</div>
       )}
     </article>
@@ -278,16 +267,17 @@ function Card({
 export function Threads(props: Props) {
   const { active, floating, doc, page, close, options } = props
   const host = useRef<HTMLDivElement>(null)
-  const draft = page.drafts.unsaved
+  const drafts = page.drafts.comments
   const threads = useMemo(() => {
     const items = (doc.threads ?? []).filter(
       (thread) =>
-        thread.id !== draft?.id &&
-        (thread.status === 'open' || thread.id === active || (!floating && thread.status === 'detached')),
+        thread.status === 'open' || thread.id === active || (!floating && thread.status === 'detached'),
     )
-    if (draft) items.push(draft)
+    for (const draft of drafts) {
+      if ((!floating || draft.id === active) && !items.some((t) => t.id === draft.id)) items.push(draft)
+    }
     return items.sort((a, b) => a.from - b.from || a.to - b.to)
-  }, [doc.threads, draft, floating, active])
+  }, [doc.threads, drafts, floating, active])
 
   const stack = useCallback(() => {
     if (!floating) return

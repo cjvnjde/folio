@@ -1,6 +1,6 @@
 # Offline work, sync and recovery
 
-**Saved on device** means the browser has queued the change. **Synced** means this client completed an exchange with the server and has no pending work. Neither means a Git checkpoint exists, a remote push succeeded or another device has connected. The server decides the shared version; a browser never runs Git.
+**Saved on device** means the browser has queued the change. **Synced** means this client completed an exchange with the server and has no pending work. Hover over the cloud button to see **Synced**; the sidebar shows a label only when work is pending or there's an error. Neither state means a Git checkpoint exists, a remote push succeeded or another device has connected. The server decides the shared version; a browser never runs Git.
 
 ## Before going offline
 
@@ -36,7 +36,7 @@ One exchange runs at a time per client; another request during it asks for a fur
 Three numbers answer different questions: `deviceSequence` orders local queue entries, `revision` identifies a version of **one item**, and `cursor` orders changes **across the vault**. A path is not an ID. A move can produce several revisions, including implicit edits to other notes.
 
 1. **Identify.** The client checks `/api/session` for the same owner, vault and device before sending work. The server binds operations to the authenticated session, not just a `deviceId` supplied in JSON. The client estimates the clock offset from server time and the request's local midpoint.
-2. **Push in order.** A sync pass takes a snapshot of the queue. The browser sends up to 50 non-asset operations together, splitting large batches and stopping before each attachment. It uploads that attachment separately and checks its receipt **before** sending later references. A local preview URL is not an upload. Each operation has its own `opId`; one HTTP request is **not** one all-or-nothing transaction. A failure can leave an accepted prefix. Retrying the same operation returns its original receipt; reuse with a different request is rejected.
+2. **Push in order.** A sync pass takes a snapshot of the queue. The browser sends up to 50 non-asset operations together, splitting large batches and stopping before each attachment. It uploads that attachment separately and checks its receipt **before** sending later references. A local preview URL is not an upload. Each operation has its own `opId`; one HTTP request is **not** one all-or-nothing transaction. A failure can leave an accepted prefix. Retrying the same operation returns its original receipt unless the item was permanently deleted; reuse with a different request is rejected.
 3. **Pull the complete tail.** The browser checks receipt IDs and order. It does not jump to the POST cursor, which could skip unrelated work. It reads `/api/changes` from the last compared cursor until an empty page, even after a short page. First use, a reset cursor (HTTP 410), a gap at the start of a page or a non-advancing page triggers a fresh `/api/tree` comparison. See the [HTTP API](api.md).
 4. **Accept locally.** The client fetches affected note bodies and threads for cached or pending notes, or all changed live notes after offline opt-in. It commits the compared catalog, cursor, documents and removal of just the acknowledged queue entries together, provided another tab has not advanced the starting cursor. It releases unpinned upload bytes with that commit. Pinned attachments refresh separately, checking the response ETag against the expected hash. A failed pin download can therefore follow a successful upload.
 
@@ -87,6 +87,16 @@ The laptop's second edit is relative to its own `70%` submission. It did not re-
 
 Moves and their related link rewrites publish together. The server uses parsed targets and prior resolution to update inbound links and relative links inside moved notes. For offline text it reconstructs earlier paths and accounts for the uploading device's renamed attachments before merging. Ambiguous or unresolved links are not guessed. Check references after path collisions or external reorganizations.
 
+## Trash and daily cleanup
+
+Trash is recoverable for **30 days from the time the server accepts the deletion**, even for an offline edit. **Clear trash** permanently deletes everything currently in the server's trash, including version history, comments and private page chats. It does not remove live files, even if a deleted page was their only reference.
+
+The server runs cleanup daily at midnight UTC and catches up after downtime. It permanently deletes expired trash and removes unreferenced attachments, including generated images, without moving them to trash. It does not remove live notes or folders. A newly uploaded or replaced file has an hour's grace to let the referencing edit arrive. Keep any files you need linked from a page; an unlinked file in a folder is not safe storage.
+
+References in current notes, **including notes still in the trash**, comments and page chats count. So do custom page icons, wiki links, Markdown, HTML and plain filename mentions. A linked HTML file can protect its own images. Ambiguous or former filenames can keep more than one file. Version history and unsent edits on another device don't protect attachments. After you remove the last mention or clear the referring page from trash, expect the file to disappear at the next daily cleanup.
+
+Permanent deletion invalidates older sync cursors. The next pull refreshes the tree; an old operation cannot recreate a purged ID. Export any pending work on a purged page and save it as a new page. This is not secure erasure: older Git commits, backups and disconnected browsers may still have copies.
+
 ## Filesystem edits and crash recovery
 
 Run **one writer**. The server inventories the vault on startup, coalesces filesystem notifications for about 160 ms and does a full hash scan every 45 seconds and on watcher errors. Incremental scans can reuse unchanged file identity, size and modification time. Without OS notifications the periodic scan still runs. Before editing a live note the server checks its disk hash; structural operations also inventory the tree. A detected pre-write change triggers reconciliation and one retry.
@@ -111,4 +121,4 @@ The filesystem and SQLite are not one transaction. A filesystem reader can see a
 - **Wrong version or attachment:** save a copy of current work first. **Restore as new version** submits the selected revision's content as a new change, not a rewind of paths, comments or the vault. Restoring a note alternative edits the open note. Attachment history restores prior revisions, not a side-by-side binary diff or a picker for every stored losing blob. Wait for **Synced** and inspect the result.
 - **Deleted item:** open **Trash → Restore** or use **Restore from trash** on the unavailable item. Check its resulting path and any separately trashed children. Use history for earlier content.
 
-Server history follows item IDs across moves and is retained without automatic pruning. Budget disk space for revisions, rejected contenders and blobs in addition to Git. For disk loss or migration, use [Git and disaster recovery](git.md), not the browser cache or a live copy of SQLite.
+Server history follows item IDs across moves and is retained until the item is permanently deleted. Budget disk space for revisions, rejected contenders and blobs in addition to Git. For disk loss or migration, use [Git and disaster recovery](git.md), not the browser cache or a live copy of SQLite.
