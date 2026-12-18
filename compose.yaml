@@ -1,0 +1,44 @@
+services:
+  workspace:
+    build:
+      context: .
+    restart: unless-stopped
+    stop_grace_period: 45s
+    expose:
+      - "8080"
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:?set the public HTTPS origin}
+      DATA_DIR: /data
+      LISTEN_ADDR: "0.0.0.0:8080"
+      OWNER_PASSWORD_HASH: ${OWNER_PASSWORD_HASH:?set the initial owner hash}
+      OWNER_PASSWORD_HASH_FILE: ${OWNER_PASSWORD_HASH_FILE:-}
+      VAULT_NAME: ${VAULT_NAME:-Folio}
+      UPLOAD_LIMIT_MIB: ${UPLOAD_LIMIT_MIB:-64}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_API_KEY_FILE: ${AI_API_KEY_FILE:-}
+      AI_MAX_CALLS: ${AI_MAX_CALLS:-32}
+      AI_MAX_OUTPUT_BYTES: ${AI_MAX_OUTPUT_BYTES:-65536}
+      MCP_GRANTS: ${MCP_GRANTS:-}
+      MCP_ISSUER: ${MCP_ISSUER:-}
+      MCP_CLIENT_ID: ${MCP_CLIENT_ID:-}
+      MCP_CLIENT_SECRET: ${MCP_CLIENT_SECRET:-}
+      GIT_IDLE: ${GIT_IDLE:-2m}
+      GIT_INTERVAL: ${GIT_INTERVAL:-15m}
+      GIT_MODE: ${GIT_MODE:-local}
+      GIT_URL: ${GIT_URL:-}
+      GIT_BRANCH: ${GIT_BRANCH:-}
+      GIT_TOKEN_FILE: ${GIT_TOKEN_FILE:-}
+      GIT_USERNAME: ${GIT_USERNAME:-git}
+      GIT_PIN: ${GIT_PIN:-}
+      GIT_CA_FILE: ${GIT_CA_FILE:-}
+    volumes:
+      - workspace_data:/data
+    healthcheck:
+      test: ["CMD", "/app/workspace", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  workspace_data:
