@@ -155,6 +155,7 @@ See [AI runs and chat](ai.md) for exact request fields, event frames, replay and
 |---|---|
 | `GET /api/ai/models` | Load the configured provider's catalog → `{config: Session['ai'], models: {id: string, chat: boolean, image: boolean, levels?: string[]}[]}`. |
 | `PUT /api/ai/models` | `{model, models, defaultEffort?, imageModel, imageModels}` as in `Session.ai`. Validate against the current catalog and save the workspace choices → `Session.ai`. |
+| `POST /api/ai/image-comment` | `{prompt: string, source: {id: string, hash: string}, history?: {author: string, text: string}[]}`, up to 12 MiB and eight prior messages → `{reply: string}` or `{edit: string}`. The [vision model](ai.md#image-comments) can propose an edit. The browser rechecks the target before submitting a separate image edit. A stale hash returns 409. |
 | `POST /api/ai/images` | `{prompt: string, model?: string, source?: {id: string, hash: string}}`, up to 12 MiB → raw PNG or JPEG bytes. Supply a live asset ID and matching content hash to [edit an image](ai.md#generate-one-image). A stale hash returns 409. Upload separately to save. |
 | `POST /api/ai/runs` | Scoped request, up to 12 MiB → `{id: string}`. |
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |

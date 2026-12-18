@@ -47,7 +47,7 @@ Unset or empty budgets use defaults. Invalid or out-of-range values disable AI r
 
 ## What leaves the note
 
-[Image generation](#generate-one-image) sends only the image prompt and chosen image model. Sending a message in **Edit image** mode also sends the selected image bytes, including any embedded metadata. The following scope rules apply to chat and Markdown edits.
+[Image generation](#generate-one-image) sends only the image prompt and chosen image model. [Image comments](#image-comments) send the selected image bytes, including any embedded metadata, to the chat model and, for edits, to the image model. The following scope rules apply to chat and Markdown edits.
 
 The browser sends the **full current Markdown snapshot** to Folio even for a selection, including unsynced text. Folio verifies its hash and selection and reads the live note's path, thread and any requested context from the vault. It does not require the snapshot to equal the stored revision. The provider receives the instruction, document path, scoped content and applicable discussion/context below, not the request's full transport envelope. A selection is an **edit boundary, not a confidentiality boundary**: nearby text, file names, excerpts and previous exchanges can also be sent. No automatic vault-wide search or link traversal occurs.
 
@@ -76,6 +76,12 @@ Page prompts and final replies (including edit summaries, not the patch set) are
 
 Use the authenticated [Folio API](api.md), not the provider key. Send the session cookie; POST and DELETE require `Origin` matching the configured Folio origin and `X-Folio: 1`. Use `Content-Type: application/json` for the POST. IDs match `[A-Za-z0-9_-]{1,128}`. Generate a fresh request ID per intentional run, e.g. a UUID.
 
+### Image comments
+
+Right-click a local PNG or JPEG or use its comment icon. Markdown images, wiki embeds and HTML `<img>` tags share one input. When AI is available, sending a comment calls `POST /api/ai/image-comment`. This endpoint checks the attachment ID, content hash, format and size before sending the image, your message and up to eight prior messages from this thread to the default chat model. That model needs vision and function tools. The request excludes the rest of the note and page chat.
+
+A question gets a text reply. For a clear edit request the chat model can propose one `edit_image` instruction. The browser checks the anchor and file again before sending the instruction and the same image to the default image model through `POST /api/ai/images`. This adds a second provider call for edits. The browser saves the result as a new attachment and updates only the selected link in one undoable edit. The reply links both files. If you switch pages or the target changes, Folio skips the replacement. A provider error, invalid proposal or unchanged image leaves the original intact. Turn off AI on this device to save comments without sending images to a provider.
+
 ### Generate one image
 
 `POST /api/ai/images` takes a JSON body of at most 12 MiB:
@@ -87,8 +93,6 @@ Use the authenticated [Folio API](api.md), not the provider key. Send the sessio
 The prompt must be nonblank and free of NUL characters. Omit `model` or send an empty string to use the workspace default. An unknown model or field returns 400 before contacting the provider. Without a source, the provider receives only the prompt and image model.
 
 For an image edit, include `source` with the live attachment's `id` and `hash` from the file catalog. Folio reads the matching snapshot and checks the same PNG/JPEG size and pixel limits as for generated images. Missing or unsupported sources return 400 and a stale hash returns 409. The provider must accept multipart `POST /images/edits` with `model`, `prompt` and one `image` file, and return the same base64 format as generation. The upload uses a generic filename. The note and thread history stay in Folio for this request.
-
-In Live Preview, right-click a local PNG or JPEG or use its comment icon. Folio recognizes Markdown images, wiki embeds and HTML `<img src="…">` tags. **Edit image** is selected by default for a new thread when the image and model are available. Check the named model before sending. The browser saves your instruction as a comment, uploads the result as a separate attachment and updates only that occurrence through the normal undoable edit path. The reply links to both files. If the target changes or you switch pages, Folio skips applying the replacement. Choose **Comment** to save a message without an AI request. If the provider rejects edits or returns an identical file, Folio displays an error and leaves the image unchanged. Support for generation alone does not guarantee support for editing.
 
 Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. There is no retry or request ID deduplication. Images share the four active slots with chat and use the same three-minute provider timeout. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
 

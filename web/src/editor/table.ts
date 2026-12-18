@@ -1,5 +1,7 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
+import type { EditorProps } from '../types'
+import { tableSelection } from './tableSelection'
 import { primeTable } from './render'
 import { revealBlock } from './reveal'
 import { tableMenu } from './tableMenu'
@@ -70,6 +72,7 @@ function grid(
   start: () => number,
   session: Session,
   saved: Map<number, Session>,
+  comment: EditorProps['onMediaComment'],
 ) {
   const body = table.parentElement!,
     frame = body.parentElement!
@@ -325,12 +328,24 @@ function grid(
   table.onpointerleave = () => {
     if (selection.length) placeGrips(current)
   }
+  const hasText = tableSelection(
+    table,
+    frame,
+    view,
+    start,
+    () => {
+      select()
+      return session.source
+    },
+    comment,
+    signal,
+  )
   table.onmousedown = (event) => {
-    if (hit(event)) event.preventDefault()
+    if (hit(event) || event.button === 2) event.preventDefault()
   }
   table.onclick = (event) => {
     const cell = hit(event)
-    if (!cell) return
+    if (!cell || hasText()) return
     const { row, col } = position(cell)
     const edit = cellValue(model.rows[row], col)
     select({ row, col, edit, caret: caretAt(cell, event, edit) })
@@ -438,7 +453,7 @@ function grid(
     select({ ...position(current), edit: event.clipboardData.getData('text/plain') })
   }
   table.oncopy = (event) => {
-    if (event.target !== current || !event.clipboardData) return
+    if (hasText() || event.target !== current || !event.clipboardData) return
     event.preventDefault()
     const { row, col } = position(current)
     event.clipboardData.setData('text/plain', cellValue(model.rows[row], col))
@@ -471,6 +486,7 @@ export function tableEditor(
   view: EditorView,
   start: () => number,
   source: string,
+  comment: EditorProps['onMediaComment'],
 ): () => void {
   const body = frame.querySelector<HTMLElement>(':scope > .fr-body')!
   let cleanup: (() => void) | undefined
@@ -491,7 +507,7 @@ export function tableEditor(
     const old = saved.get(from)
     const session: Session = old?.source === source ? old : { source }
     if (!session.target && !session.widths) saved.delete(from)
-    cleanup = grid(table, model, view, start, session, saved)
+    cleanup = grid(table, model, view, start, session, saved, comment)
   })
   observer.observe(body, { childList: true })
   // posAtDOM becomes valid after CodeMirror has attached the widget. Keep the

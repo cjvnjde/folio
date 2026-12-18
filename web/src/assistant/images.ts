@@ -1,10 +1,11 @@
-import { request } from '../api'
+import { api, request } from '../api'
 import { imagePath, resolve } from '../editor/embeds'
 import { htmlImages } from '../editor/htmlImages'
 import { markdownSupport } from '../editor/markdown'
+import { primeImage } from '../editor/render'
 import { relative } from '../paths'
 import { attachmentFolder } from '../sync/model'
-import type { AssistantProps, Entry, ImageRequest, Thread } from '../types'
+import type { AssistantProps, Entry, ImageComment, ImageDecision, ImageRequest, Thread } from '../types'
 import { matches } from './changes'
 
 // Accept only the exact image, never other content in the same passage.
@@ -46,21 +47,26 @@ export function imageTarget(quote: string, path: string, entries: Entry[]) {
   if (found.length !== 1 || entry.kind !== 'asset' || !/\.(png|jpe?g)$/i.test(entry.path)) return
   return {
     entry,
-    replace(newPath: string) {
+    from,
+    to,
+    link(newPath: string) {
       const encoded = relative(path, newPath)
       const next = html ? encoded.replaceAll("'", '%27') : encoded
-      const destination = wiki && !next.startsWith('../') ? './' + next : next
-      return quote.slice(0, from) + destination + quote.slice(to)
+      return wiki && !next.startsWith('../') ? './' + next : next
+    },
+    replace(newPath: string) {
+      return quote.slice(0, from) + this.link(newPath) + quote.slice(to)
     },
   }
 }
 
-export async function editImage(
+export async function commentOnImage(
   current: () => AssistantProps | undefined,
   thread: Thread,
   original: Entry,
   prompt: string,
   signal: AbortSignal,
+  onEdit?: () => void,
 ) {
   // Recheck the source after each network step. A rename or sync can change
   // what the very same relative link resolves to while the model is running.
@@ -86,22 +92,57 @@ export async function editImage(
     return { props, doc, target }
   }
   const { props } = check()
-  const body: ImageRequest = {
+  const comment: ImageComment = {
     prompt,
-    model: props.session.ai.imageModel,
     source: { id: original.id, hash: original.hash },
+    history: thread.messages.slice(-8).map(({ author, text }) => ({ author, text })),
   }
+  const decision = await api<ImageDecision>('/api/ai/image-comment', {
+    method: 'POST',
+    body: JSON.stringify(comment),
+    signal,
+  })
+  const { props: live } = check()
+  if ('reply' in decision) return { reply: decision.reply, edits: [] }
+  const model = props.session.ai.imageModel
+  if (!model || model !== live.session.ai.imageModel)
+    throw new Error('Check the image model in Settings and try again.')
+  onEdit?.()
+  const body: ImageRequest = { prompt: decision.edit, model, source: comment.source }
   const response = await request('/api/ai/images', { method: 'POST', body: JSON.stringify(body), signal })
   const blob = await response.blob()
   if (!['image/png', 'image/jpeg'].includes(blob.type)) throw new Error('Invalid image response.')
   const before = check()
   const file = new File([blob], 'Edited image.' + blob.type.split('/')[1], { type: blob.type })
   const copy = await before.props.vault.upload(file, attachmentFolder(props.session.assets, before.doc.path))
-  const { doc, target } = check()
+  // Warm the URL under the final content hash. A pending upload can still
+  // be previewed from the outbox if the connection drops.
+  if (!copy.hash) await before.props.vault.sync().catch(() => {})
+  const { from, to } = before.target
+  const replacement = before.target.replace(copy.path)
+  const preview = replacement.replace(/\r\n?/g, '\n')
+  check()
+  try {
+    await primeImage(preview, await before.props.vault.assetURL(copy.id), signal)
+  } catch {
+    // Let the standard preview display any loading error.
+  }
+  const { doc, props: latest } = check()
+  if (
+    doc.path !== before.doc.path ||
+    imageTarget(replacement, doc.path, latest.vault.entries)?.entry.id !== copy.id
+  )
+    throw new Error('The note or edited copy moved. Reopen the image to try again.')
   return {
     reply: `[Original image](${relative(doc.path, original.path)}) · [Edited copy](${relative(doc.path, copy.path)})`,
     edits: [
-      { from: thread.from, to: thread.to, expected: thread.quote, replacement: target.replace(copy.path) },
+      // Keep the occurrence's resize handles anchored across the edit.
+      {
+        from: thread.from + from,
+        to: thread.from + to,
+        expected: thread.quote.slice(from, to),
+        replacement: before.target.link(copy.path),
+      },
     ],
   }
 }

@@ -68,6 +68,8 @@ With `VIM_MODE=true` in the server settings, the note body starts in Normal mode
 
 **Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type Markdown. Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. Switching modes doesn't convert the note.
 
+Drag across text in one or more cells to select it. Right-click the selection or use the table’s comment icon to discuss the selected passage. With no text selected, either action discusses the entire table. A selection spanning multiple cells includes the intervening Markdown separators.
+
 Click once in a table cell to place the caret and edit. The blue outline marks the active cell. Tab saves and moves to the next cell, Shift+Tab moves back and Escape cancels the current edit. Open the row or column menu to insert, move or delete. Drag a column boundary to resize it or choose **Fit column to contents**. **Show source** opens the Markdown table.
 
 Click or select code directly inside a code block. Use its language dropdown to search languages and its copy button to copy just the code.
@@ -166,7 +168,7 @@ Interactive previews follow the app theme and fit their contents unless you spec
 
 ### What previews can display
 
-Previews load as you scroll. Left-click an image or Mermaid diagram to select it. Right-click to start a new discussion. The comment icon opens an existing discussion or starts one. Comments appear beside the preview on wide screens and in the comments panel on smaller screens. Code blocks, display formulas, embedded notes, attachments and interactive HTML previews also have comment icons. Use **Edit image source** or **Show source** to edit the markup. Double-click the non-interactive area of an HTML preview to edit its source. Down from the preceding line opens Mermaid at the first line of code. Choose **Hide source** or move the caret away to return to the preview.
+Previews load as you scroll. Choose **Expand diagram** to zoom, then drag with the left mouse button to pan. **Fit diagram** resets the view. The wheel scrolls the page. HTML previews have a resize handle outside the scrollbar. Left-click an image or Mermaid diagram to select it. Right-click to start a new discussion. The comment icon opens an existing discussion or starts one. Comments appear beside the preview on wide screens and in the comments panel on smaller screens. Code blocks, display formulas, embedded notes, attachments and interactive HTML previews also have comment icons. Use **Edit image source** or **Show source** to edit the markup. Double-click the non-interactive area of an HTML preview to edit its source. Down from the preceding line opens Mermaid at the first line of code. Choose **Hide source** or move the caret away to return to the preview.
 
 Drag an edge or corner of a preview to resize it. Image and video corners keep the aspect ratio unless you hold Shift. Double-click a handle to reset. With the bottom-right handle focused, use the arrow keys to resize or Enter to reset. Sizes are saved in this browser, not written to Markdown.
 
@@ -189,7 +191,7 @@ If a preview fails, switch to source to fix the syntax or split a large block. P
 
 Finish selecting text or code and choose **Comment**. Enter sends a message; Shift+Enter adds a line. Click away to close the input. Click the card or highlight to reply. Posted messages are read-only. Hover over the first message to resolve the discussion, copy a link or delete the thread. When AI is configured and enabled, comments also request an AI reply. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
 
-For a local PNG or JPEG, right-click the picture or use its comment icon. When **Edit image** is selected, sending your instruction also sends the original image to the named [image model](ai.md#generate-one-image). Folio attaches the result as a new file, updates only this occurrence and links both copies in the discussion. Undo restores the original link. Choose **Comment** to save a message without calling the image model or chat model. For a Mermaid diagram, describe the change in a normal comment to edit the diagram code.
+For a local PNG or JPEG, right-click the picture or use its comment icon. With AI enabled, ask about the picture or request a change in the same input. The [chat model](ai.md#image-comments) sees the image and recent discussion. For an edit, the image model gets the original and an editing instruction. Folio attaches the result as a new file, updates only this occurrence and links both copies in the discussion. Undo restores the original link. For a Mermaid diagram, describe the change in a normal comment to edit the diagram code.
 
 After an AI edit, expand **Edited** under the reply to see the Markdown removed and added in this session.
 
@@ -197,7 +199,7 @@ Open **Comments** at the top right to see the page's discussions. Select a passa
 
 Click the bottom composer for page chat. Type `/` or click **+** to search commands in the same input. For example, type `/mod`, press Enter, filter the models and press Enter again. Escape cancels a search, restores your draft and keeps focus in chat.
 
-Hover over or focus the composer to see the chat controls. Choose **Open chat in right panel** to keep the conversation beside the note. **Minimize chat** turns either chat view into a small bubble. Click the bubble or press Ctrl/⌘ J to return to your draft.
+Hover over or focus the composer to see the chat controls. Choose **Expand chat** to read more of an open conversation, or **Open chat in right panel** to keep it beside the note. Drag the panel’s left edge to resize it or focus the divider and press Left or Right. Double-click the divider to reset its width. In this panel, **Expand prompt** grows the input in place. **Minimize chat** turns either chat view into a small bubble. Click the bubble or press Ctrl/⌘ J to return to your draft.
 
 Select text to format it or use the same shortcuts as the note. Single backticks mark inline code. Inside an open triple-backtick fence, Enter adds a line; close the fence before sending. Otherwise Enter sends and Shift+Enter adds a line. **Expand prompt** gives a multiline draft more space. The current page is available by default. Use `@` for additional context or drop files anywhere in chat. Validated edits apply automatically; use Undo in the editor or restore a version.
 

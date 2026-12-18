@@ -56,6 +56,7 @@ interface Preferences extends SettingsValues {
   source: boolean
   left: boolean
   width: number
+  chatWidth?: number
   chatMinimized: boolean
   side: Side | 'Chat' | 'History' | null
 }
@@ -216,6 +217,61 @@ function Context({
   )
 }
 
+function ChatResize({ left, width, save }: { left: number; width?: number; save: (width?: number) => void }) {
+  const [viewport, setViewport] = useState(window.innerWidth)
+  const [drag, setDrag] = useState<number>()
+  useEffect(() => {
+    const resize = () => setViewport(window.innerWidth)
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
+  const max = Math.min(900, viewport - left - 360)
+  const clamp = (n: number) => Math.max(320, Math.min(max, Math.round(n)))
+  const size = clamp(drag ?? width ?? Math.min(510, Math.max(346, viewport * 0.32)))
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const panel = ref.current!.parentElement!
+    panel.style.setProperty('--chat-width', size + 'px')
+    return () => {
+      panel.style.removeProperty('--chat-width')
+    }
+  }, [size])
+  return (
+    <div
+      ref={ref}
+      className="resize"
+      role="separator"
+      aria-label="Resize chat"
+      aria-orientation="vertical"
+      title="Resize chat · Double-click to reset"
+      tabIndex={0}
+      aria-valuemin={320}
+      aria-valuemax={max}
+      aria-valuenow={size}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') save()
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          save(clamp(size + (event.key === 'ArrowLeft' ? 12 : -12)))
+        }
+      }}
+      onDoubleClick={() => save()}
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0) return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }}
+      onPointerMove={(event) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) setDrag(clamp(viewport - event.clientX))
+      }}
+      onPointerUp={() => {
+        if (drag !== undefined) save(drag)
+      }}
+      onLostPointerCapture={() => setDrag(undefined)}
+    />
+  )
+}
+
 export default function App({ session: initial, signIn, signOut }: Props) {
   const vault = useVault(initial)
   const [recent] = useState(() => new RecentEditors())
@@ -235,6 +291,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         contentWidth,
         side: null,
         chatMinimized: stored.chatMinimized === true,
+        chatWidth: Number.isFinite(stored.chatWidth) ? stored.chatWidth : undefined,
         revealMarkup: stored.revealMarkup === true,
         ai: { enabled: ai.enabled !== false },
       }
@@ -774,6 +831,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               onSelection={onSelection}
               onLink={link}
               onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
+              saveThread={vault.thread}
               onThread={(id) => assistant.current?.showThread(id)}
               read={vault.read}
               assetURL={vault.assetURL}
@@ -856,7 +914,17 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           />
         </div>
       </main>
-      {side === 'Chat' && doc && <aside className="context chat-panel" ref={setChatHost} aria-label="Chat" />}
+      {side === 'Chat' && doc && (
+        <aside className="context chat-panel" ref={setChatHost} aria-label="Chat">
+          {!small && (
+            <ChatResize
+              left={openTree ? prefs.width : 0}
+              width={prefs.chatWidth}
+              save={(chatWidth) => update({ chatWidth })}
+            />
+          )}
+        </aside>
+      )}
       {side === 'History' && doc && (
         <Versions
           key={doc.id}

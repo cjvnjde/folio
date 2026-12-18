@@ -22,8 +22,18 @@
   height: 2.6em;
   padding: 0.5em 0.8em;
   border-color: color-mix(in srgb, var(--fg) 20%, var(--bg));
-  user-select: none;
+  user-select: text;
   outline: none;
+}
+.fr-widget .fr-table-comments {
+  top: -12px;
+  right: 14px;
+  z-index: 4;
+}
+.fr-grid ::selection,
+.fr-grid::selection {
+  background: Highlight;
+  color: HighlightText;
 }
 .fr-widget .fr-grid th {
   background: var(--ed-code);

@@ -174,6 +174,7 @@ export interface EditorProps {
   onSelection: (range: Range | null, rect: DOMRect | null) => void
   onLink: (target: string, wiki: boolean, sourcePath?: string) => void
   onMediaComment: (range: Range, create: boolean) => void
+  saveThread: Vault['thread']
   onThread: (id: string) => void
   read: Vault['read']
   assetURL: Vault['assetURL']
@@ -194,6 +195,12 @@ export interface ImageRequest {
   model?: string
   source?: Pick<Entry, 'id' | 'hash'>
 }
+export interface ImageComment {
+  source: Pick<Entry, 'id' | 'hash'>
+  prompt: string
+  history: Pick<Message, 'author' | 'text'>[]
+}
+export type ImageDecision = { reply: string } | { edit: string }
 export interface AIPreferences {
   enabled: boolean
 }

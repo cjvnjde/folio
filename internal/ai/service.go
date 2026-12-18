@@ -90,6 +90,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/ai/models", s.models)
 	mux.HandleFunc("POST /api/ai/runs", s.start)
 	mux.HandleFunc("POST /api/ai/images", s.image)
+	mux.HandleFunc("POST /api/ai/image-comment", s.imageComment)
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
 	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)

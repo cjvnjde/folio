@@ -156,6 +156,14 @@ export function primeTable(source: string, signal: AbortSignal) {
   void compiled('table', source, signal, false).catch(() => {})
 }
 
+// Keep the original visible until the edited copy can paint. Use the same
+// object URL and compiled Markdown that the replacement widget will read.
+export async function primeImage(source: string, url: string, signal: AbortSignal) {
+  const image = new Image()
+  image.src = url
+  await Promise.all([image.decode(), source.startsWith('![') && compiled('embed', source, signal, false)])
+}
+
 function diagram(host: HTMLElement, svg: string, { signal, comment, editEmbed }: Context) {
   const viewport = document.createElement('span')
   viewport.className = 'fr-diagram'
@@ -165,10 +173,35 @@ function diagram(host: HTMLElement, svg: string, { signal, comment, editEmbed }:
   image.src = svgImage(svg, signal)
   image.onerror = () => errorMessage(viewport, 'Diagram could not be displayed')
   viewport.append(image)
+  // Wheel scrolling belongs to the page. Only an intentional drag pans a
+  // magnified diagram, even when the pointer leaves the preview.
+  let dragged = false
+  viewport.onpointerdown = (event) => {
+    if (!event.isPrimary || event.button !== 0) return
+    dragged = false
+    if (!viewport.classList.contains('fr-expanded')) return
+    const { scrollLeft, scrollTop } = viewport
+    viewport.setPointerCapture(event.pointerId)
+    viewport.onpointermove = (move) => {
+      if (move.pointerId !== event.pointerId) return
+      const dx = move.clientX - event.clientX,
+        dy = move.clientY - event.clientY
+      if (!dragged && Math.hypot(dx, dy) < 3) return
+      dragged = true
+      viewport.scrollTo(scrollLeft - dx, scrollTop - dy)
+    }
+    viewport.onlostpointercapture = () => {
+      viewport.onpointermove = null
+    }
+  }
+  viewport.onclick = viewport.ondblclick = (event) => {
+    if (dragged) event.stopPropagation()
+  }
   const controls = document.createElement('span')
   const label = 'Expand diagram'
   function expand() {
     const expanded = viewport.classList.toggle('fr-expanded')
+    viewport.scrollTo(expanded ? (viewport.scrollWidth - viewport.clientWidth) / 2 : 0, 0)
     const name = expanded ? 'Fit diagram' : label
     if (comment) {
       toggle.title = name
@@ -544,7 +577,7 @@ export function renderBlock(
   const cached = key ? lookup(key) : undefined
   let observer: IntersectionObserver | undefined
   // Let tableEditor attach its observer before the first DOM changes.
-  if (cached !== undefined)
+  if (cached !== undefined || (kind === 'html' && /^\s*<img\b/i.test(source) && !/https?:/i.test(source)))
     queueMicrotask(() => {
       if (!signal.aborted) show(cached)
     })

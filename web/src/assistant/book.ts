@@ -3,7 +3,7 @@ import { iconFile } from '../pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
 import type { AssistantProps, Document, Entry, Message, Range, Thread } from '../types'
 import { anchor, applyChange, matches, scope, validate, type Change } from './changes'
-import { editImage } from './images'
+import { commentOnImage } from './images'
 import { run } from './run'
 
 interface Prompt {
@@ -14,7 +14,7 @@ interface Prompt {
 }
 interface Drafts {
   prompt: Prompt
-  inputs: Record<string, { text: string; image?: boolean }>
+  inputs: Record<string, { text: string }>
   comments: Thread[]
 }
 interface Conversation {
@@ -224,8 +224,8 @@ export class Book {
     this.drafts(id, { prompt: resetPrompt(drafts.prompt, text) })
     this.set(id, { conversationId, errors: { ...errors, page: '' } })
   }
-  input(id: string, key: string, text: string, image = false) {
-    this.drafts(id, { inputs: { ...this.get(id).drafts.inputs, [key]: { text, image } } })
+  input(id: string, key: string, text: string) {
+    this.drafts(id, { inputs: { ...this.get(id).drafts.inputs, [key]: { text } } })
   }
   newThread(doc: Document, range: Range, moving?: string) {
     const { comments } = this.get(doc.id).drafts
@@ -274,18 +274,7 @@ export class Book {
     if (!editor.current || vault.doc?.id !== id || page.pending) return
     const { prompt, inputs } = page.drafts
     const question = thread ? inputs[thread.id]?.text : prompt.text
-    const ai = image
-      ? !!(
-          thread &&
-          this.props.preferences.enabled &&
-          this.props.session.ai.configured &&
-          this.props.session.ai.imageModel &&
-          vault.online &&
-          !vault.expired &&
-          image.hash
-        )
-      : !commentOnly && !unavailable(this.props)
-    if (image && !ai) return
+    const ai = !commentOnly && !unavailable(this.props)
     if (!question?.trim() || (!thread && !ai)) return
     const key = thread?.id ?? page.conversationId ?? crypto.randomUUID()
     const lane = thread?.id ?? 'page'
@@ -299,7 +288,7 @@ export class Book {
     const controller = new AbortController()
     const { signal } = controller
     const user = message(question)
-    const pending = { ai, image: !!image, threadId: thread?.id, user, controller }
+    const pending = { ai, threadId: thread?.id, user, controller }
     this.set(id, { pending, conversationId: thread ? page.conversationId : key })
     this.error(id, lane, '')
     this.change(id, key)
@@ -319,12 +308,13 @@ export class Book {
       if (!baseRevision) throw new Error('Sync this note before sending to AI.')
       const result =
         image && thread
-          ? await editImage(
+          ? await commentOnImage(
               () => (visit === this.visit ? this.props : undefined),
               thread,
               image,
               question,
               signal,
+              () => this.set(id, { pending: { ...pending, image: true } }),
             )
           : await run(
               {

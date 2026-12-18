@@ -3,6 +3,7 @@ import type { Text } from '@codemirror/state'
 import { EditorView, WidgetType } from '@codemirror/view'
 import type { EditorProps } from '../types'
 import { buffer } from './buffer'
+import { htmlImages } from './htmlImages'
 import { renderBlock, resolve } from './render'
 import { resizable, type PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
@@ -50,13 +51,20 @@ export class Rendered extends WidgetType {
     if (this.props.entries === other.props.entries && this.props.dark === other.props.dark) return true
     if (!this.target) {
       if (this.kind === 'table') return !/!\[|<img\b/i.test(this.source)
-      return this.kind === 'html' && !/<img\b/i.test(this.source)
+      if (this.kind !== 'html' || !/<img\b/i.test(this.source)) return this.kind === 'html'
+      const images = htmlImages(this.source)
+      return (
+        images.length === this.source.match(/<img\b/gi)?.length &&
+        images.every(({ src }) => this.sameAsset(other, src, false))
+      )
     }
-    if (/^https?:\/\//i.test(this.target)) return true
+    return this.sameAsset(other, this.target, this.source.startsWith('![['))
+  }
+  private sameAsset(other: Rendered, target: string, wiki: boolean) {
+    if (/^https?:\/\//i.test(target)) return true
     // A save or sync of another note doesn't invalidate an unchanged asset.
-    const wiki = this.source.startsWith('![[')
-    const a = resolve(this.target, wiki, this.props.doc.path, this.props.entries)
-    const b = resolve(this.target, wiki, other.props.doc.path, other.props.entries)
+    const a = resolve(target, wiki, this.props.doc.path, this.props.entries)
+    const b = resolve(target, wiki, other.props.doc.path, other.props.entries)
     return (
       a.length === 1 &&
       b.length === 1 &&
@@ -141,7 +149,9 @@ export class Rendered extends WidgetType {
       interact,
     )
     const grid =
-      this.kind === 'table' && !this.editing ? tableEditor(frame, view, start, this.source) : undefined
+      this.kind === 'table' && !this.editing
+        ? tableEditor(frame, view, start, this.source, this.props.onMediaComment)
+        : undefined
     if (!grid)
       resizable(frame, this.sizes.get(this.from, this.kind), (size) => {
         const from = start()

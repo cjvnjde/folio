@@ -37,7 +37,7 @@ import { clipboard } from './input'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
-import { threads, updateThreads } from './threads'
+import { widgetThreads, threads, updateThreads } from './threads'
 import './editor.css'
 
 const numbers = new Compartment(),
@@ -144,7 +144,14 @@ function mount(
       if (update.docChanged) {
         const remote = update.transactions.some((tr) => tr.annotation(Transaction.remote))
         snapshots.update(update.changes, remote)
-        if (!remote) props().onChange(update.state.field(buffer).text)
+        if (!remote) {
+          const current = props()
+          const changed = update.transactions.filter((tr) => tr.docChanged)
+          const anchors = changed.length === 1 ? widgetThreads(changed[0], current.doc) : []
+          current.onChange(update.state.field(buffer).text)
+          for (const thread of anchors)
+            void current.saveThread(thread).catch((error) => current.onError(error.message))
+        }
       }
       if (
         update.selectionSet ||
@@ -404,7 +411,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
           changes: change.edits,
           effects: exact.of(change.source),
           annotations: isolateHistory.of('full'),
-          userEvent: 'input.ai',
+          userEvent: mapped ? 'input.ai.thread' : 'input.ai',
         })
         mapped?.(change.mapped)
         return true

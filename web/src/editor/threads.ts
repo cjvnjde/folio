@@ -1,9 +1,74 @@
-import { RangeSet, StateEffect, StateField, type EditorState, type Range } from '@codemirror/state'
+import {
+  RangeSet,
+  StateEffect,
+  StateField,
+  type EditorState,
+  type Range,
+  type Transaction,
+} from '@codemirror/state'
+import { invertedEffects } from '@codemirror/commands'
+import { syntaxTree } from '@codemirror/language'
 import { Decoration, EditorView, gutter, GutterMarker } from '@codemirror/view'
 import type { EditorProps, Thread } from '../types'
+import { anchor, matches } from '../assistant/changes'
+import { isImageReference } from '../assistant/images'
 import { buffer } from './buffer'
 
 export const updateThreads = StateEffect.define<Thread[]>()
+
+const widgetHistory = StateEffect.define<'grid' | 'comment'>()
+export const rememberWidgetEdit = invertedEffects.of((tr) => {
+  if (tr.isUserEvent('input.table')) return [widgetHistory.of('grid')]
+  if (tr.isUserEvent('input.ai.thread')) return [widgetHistory.of('comment')]
+  return tr.effects.filter((e) => e.is(widgetHistory))
+})
+
+function wholeTable(state: EditorState, from: number, to: number) {
+  let node = syntaxTree(state).resolve(from, 1)
+  while (node.parent && node.name !== 'Table') node = node.parent
+  return node.name === 'Table' && node.from === from && node.to === to
+}
+
+// Follow grid edits and undo/redo of scoped AI edits only when the widget
+// is verifiable on both sides. Leave partial quotes and remote edits to
+// the normal thread mapper. Never infer identity from similar content.
+export function widgetThreads(tr: Transaction, doc: EditorProps['doc']) {
+  const kind = tr.isUserEvent('input.table') ? 'grid' : tr.effects.find((e) => e.is(widgetHistory))?.value
+  if (!tr.docChanged || !kind) return []
+  const before = tr.startState.field(buffer),
+    after = tr.state.field(buffer)
+  if (doc.text !== before.text) return []
+  const updated: Thread[] = []
+  for (const thread of doc.threads) {
+    if (thread.status !== 'open' || !matches(before.text, thread)) continue
+    const start = before.cm(thread.from),
+      end = before.cm(thread.to)
+    if (!tr.changes.touchesRange(start, end)) continue
+    const a = tr.changes.mapPos(start, -1),
+      b = tr.changes.mapPos(end, 1)
+    const from = after.raw(a),
+      to = after.raw(b),
+      quote = after.text.slice(from, to)
+    if (quote === thread.quote || !quote) continue
+    if (wholeTable(tr.startState, start, end)) {
+      if (!wholeTable(tr.state, a, b)) continue
+    } else {
+      if (kind !== 'comment' || !isImageReference(thread.quote) || !isImageReference(quote)) continue
+      // An image edit replaces only the link destination inside the tag.
+      let contained = true
+      tr.changes.iterChangedRanges((x, y) => {
+        if (x <= start || y >= end) contained = false
+      })
+      if (!contained) continue
+    }
+    updated.push({
+      ...thread,
+      ...anchor({ ...doc, text: after.text }, { from, to, quote }),
+      updatedAt: new Date().toISOString(),
+    })
+  }
+  return updated
+}
 
 class Discussion extends GutterMarker {
   constructor(
@@ -13,9 +78,7 @@ class Discussion extends GutterMarker {
     super()
   }
   eq(other: Discussion) {
-    return (
-      other.items.length === this.items.length && this.items.every((item, i) => item === other.items[i])
-    )
+    return other.items.length === this.items.length && this.items.every((item, i) => item === other.items[i])
   }
   toDOM() {
     const group = document.createElement('span')
@@ -39,12 +102,7 @@ export function threads(props: () => EditorProps) {
     const lines = new Map<number, Thread[]>()
     const highlights: Range<Decoration>[] = []
     for (const item of items) {
-      if (
-        item.status !== 'open' ||
-        item.from < 0 ||
-        item.to > source.text.length ||
-        item.to <= item.from
-      )
+      if (item.status !== 'open' || item.from < 0 || item.to > source.text.length || item.to <= item.from)
         continue
       const from = source.cm(item.from),
         to = source.cm(item.to),
@@ -76,6 +134,7 @@ export function threads(props: () => EditorProps) {
   })
   return [
     field,
+    rememberWidgetEdit,
     gutter({ class: 'folio-thread-gutter', markers: (view) => view.state.field(field).markers }),
     EditorView.domEventHandlers({
       click(event, view) {

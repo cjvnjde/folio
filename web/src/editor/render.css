@@ -41,6 +41,20 @@
 .fr-widget .fr-html-preview {
   resize: none;
 }
+/* Keep the hit area outside the iframe's own scrollbars. */
+.fr-frame:has(.fr-html-preview) {
+  box-sizing: border-box;
+  padding: 0 16px 16px 0;
+}
+.fr-frame:has(.fr-html-preview) > .fr-handles {
+  transition: opacity 100ms ease 220ms;
+}
+.fr-frame:has(.fr-html-preview):is(:hover, :focus-within, .fr-resizing) > .fr-handles {
+  transition-delay: 0ms;
+}
+.fr-frame:has(.fr-html-preview) > .fr-handles .fr-grip {
+  pointer-events: auto;
+}
 .fr-handles {
   display: block;
   position: absolute;
@@ -93,6 +107,12 @@
 .fr-grip:is(.fr-e, .fr-w) { cursor: ew-resize; }
 .fr-grip:is(.fr-nw, .fr-se) { cursor: nwse-resize; }
 .fr-grip:is(.fr-ne, .fr-sw) { cursor: nesw-resize; }
+/* The grips used to extend the scrollable content past the frame edges. */
+.fr-sized > .fr-handles,
+.fr-frame:has(.fr-html-preview) > .fr-handles {
+  inset: 9px;
+  outline-offset: 8px;
+}
 .fr-resizing :is(iframe, img, video) {
   pointer-events: none;
 }
@@ -289,6 +309,27 @@
 }
 .fr-widget .fr-diagram {
   max-height: 70dvh;
+  overflow: clip;
+}
+.fr-widget.fr-mermaid:has(> .fr-sized) {
+  overflow: clip;
+}
+.fr-widget.fr-mermaid > .fr-sized {
+  max-width: 100%;
+}
+.fr-widget.fr-mermaid > .fr-frame > .fr-body {
+  overflow: clip;
+}
+.fr-widget .fr-diagram.fr-expanded {
+  overflow: hidden;
+  touch-action: none;
+}
+.fr-widget .fr-diagram.fr-expanded img {
+  cursor: grab;
+  user-select: none;
+}
+.fr-widget .fr-diagram.fr-expanded:active img {
+  cursor: grabbing;
 }
 .fr-widget .fr-diagram img {
   display: block;

@@ -375,6 +375,7 @@ function Prompt({
       event.preventDefault()
       event.stopPropagation()
       if (visible) finish()
+      else if (writing) resize(false)
       else close()
       return
     }
@@ -564,6 +565,7 @@ export function Composer(props: Props) {
   const [focus, setFocus] = useState(false)
   const [menu, setMenu] = useState(false)
   const [writing, resize] = useState(false)
+  const [large, setLarge] = useState(false)
   const docked = !!options.chatHost
   const focused = focus || menu
   const open = docked || (focused && expanded)
@@ -579,7 +581,7 @@ export function Composer(props: Props) {
     const element = root.current!
     const area = element.closest<HTMLElement>('.document-area')!
     const update = () => {
-      if (!element.classList.contains('is-writing'))
+      if (!element.matches('.is-writing, .is-large'))
         area.style.setProperty('--bottom-space', `${element.offsetHeight + 34}px`)
     }
     update()
@@ -598,13 +600,14 @@ export function Composer(props: Props) {
     return (
       target instanceof Element &&
       (root.current?.contains(target) ||
-        target.closest('.ai-menu-anchor, .icon-picker[aria-label="Chat icon"]'))
+        target.closest('.ai-menu-anchor, .chat-panel > .resize, .icon-picker[aria-label="Chat icon"]'))
     )
   }
   function minimize() {
     setFocus(false)
     setMenu(false)
     resize(false)
+    setLarge(false)
   }
   useLayoutEffect(() => {
     if (!focused) return
@@ -622,7 +625,7 @@ export function Composer(props: Props) {
     <div
       ref={root}
       tabIndex={-1}
-      className={`ai-composer${docked ? ' is-docked' : ''}${open ? ' is-expanded' : ''}${focused ? ' is-focused' : ''}${writing ? ' is-writing' : ''}`}
+      className={`ai-composer${docked ? ' is-docked' : ''}${open ? ' is-expanded' : ''}${focused ? ' is-focused' : ''}${writing ? ' is-writing' : ''}${large && open && !docked ? ' is-large' : ''}`}
       role="region"
       aria-label="Page assistant"
       onFocus={() => setFocus(true)}
@@ -691,6 +694,21 @@ export function Composer(props: Props) {
             </div>
           )}
         </Popup>
+        {open && !docked && (
+          <button
+            title={large ? 'Shrink chat' : 'Expand chat'}
+            aria-label={large ? 'Shrink chat' : 'Expand chat'}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              const atEnd =
+                log.current && log.current.scrollHeight - log.current.scrollTop - log.current.clientHeight < 4
+              flushSync(() => setLarge(!large))
+              if (atEnd && log.current) log.current.scrollTop = log.current.scrollHeight
+            }}
+          >
+            {large ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+        )}
         <button
           title="Minimize chat"
           aria-label="Minimize chat"

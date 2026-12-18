@@ -219,3 +219,62 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 		t.Fatal("invalid edit forwarded or source changed")
 	}
 }
+
+func TestImageCommentOnlyProposesEdits(t *testing.T) {
+	var imageBytes bytes.Buffer
+	if err := png.Encode(&imageBytes, image.NewGray(image.Rect(0, 0, 8, 6))); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	s, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		body, err := io.ReadAll(r.Body)
+		var q completionRequest
+		if err != nil || r.URL.Path != "/v1/chat/completions" || json.Unmarshal(body, &q) != nil ||
+			q.Model != "synthetic-model" || len(q.Tools) != 1 || !bytes.Contains(q.Tools[0], []byte("edit_image")) ||
+			len(q.Messages) != 3 || q.Messages[1].Role != "assistant" || q.Messages[1].Content != "Last reply" ||
+			!bytes.Contains(body, []byte(dataURL("image/png", imageBytes.Bytes()))) || bytes.Contains(body, []byte("private.png")) {
+			t.Error("unexpected vision request")
+			w.WriteHeader(400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case bytes.Contains(body, []byte("Which color?")):
+			io.WriteString(w, `{"choices":[{"message":{"content":"Black."},"finish_reason":"stop"}]}`)
+		case bytes.Contains(body, []byte("Bad proposal")):
+			io.WriteString(w, `{"choices":[{"message":{"tool_calls":[{"id":"one","function":{"name":"edit_image","arguments":"{\"prompt\":\"Paint\",\"source\":\"other\"}"}}]},"finish_reason":"tool_calls"}]}`)
+		default:
+			io.WriteString(w, `{"choices":[{"message":{"tool_calls":[{"id":"one","function":{"name":"edit_image","arguments":"{\"prompt\":\"Change the black square to blue.\"}"}}]},"finish_reason":"tool_calls"}]}`)
+		}
+	})
+	addAsset(t, store, "photo", "private.png", imageBytes.Bytes())
+	doc, err := store.Read("photo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/ai/image-comment"
+	q := map[string]any{"prompt": "Which color?", "source": imageSource{ID: "photo", Hash: doc.Hash}, "history": []map[string]string{{"author": "ai", "text": "Last reply"}}}
+	if got := string(call(t, mux, "POST", path, q, 200)); got != `{"reply":"Black."}` {
+		t.Error(got)
+	}
+	q["prompt"] = "Make it blue"
+	if got := string(call(t, mux, "POST", path, q, 200)); got != `{"edit":"Change the black square to blue."}` {
+		t.Error(got)
+	}
+	q["prompt"] = "Bad proposal"
+	call(t, mux, "POST", path, q, 502)
+	s.config.ImageModel = ""
+	q["prompt"] = "Make it blue"
+	call(t, mux, "POST", path, q, 400)
+	q["source"] = imageSource{ID: "photo", Hash: "stale"}
+	call(t, mux, "POST", path, q, 409)
+	delete(q, "source")
+	call(t, mux, "POST", path, q, 400)
+	s.config.Configured = false
+	call(t, mux, "POST", path, q, 503)
+	after, err := store.Read("photo")
+	if calls != 4 || err != nil || doc.Revision != after.Revision || doc.Hash != after.Hash {
+		t.Fatal("invalid input forwarded or original modified")
+	}
+}

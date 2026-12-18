@@ -85,6 +85,7 @@ function decorate(
       (((kind === 'embed' || kind === 'mermaid' || kind === 'math') &&
         main.from === from &&
         main.to === to) ||
+        (kind === 'table' && main.from >= from && main.to <= to) ||
         (kind === 'html' &&
           main.from >= from &&
           main.to <= to &&

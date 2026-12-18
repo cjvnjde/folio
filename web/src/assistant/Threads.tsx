@@ -4,7 +4,6 @@ import {
   Check,
   Ellipsis,
   Link,
-  ImagePlus,
   MessageSquarePlus,
   MessageSquareText,
   RotateCcw,
@@ -50,6 +49,7 @@ const Author = memo(function Author({ message }: { message?: Message }) {
 function previewCaption(thread: Thread) {
   const text = thread.quote.trimStart()
   if (/^<img\b/i.test(text)) return 'Image'
+  if (/^[^\n]*\|[^\n]*\n\s*\|?\s*:?-+:?\s*\|/.test(text)) return 'Table'
   if (/^(?:`{3,}|~{3,})mermaid\b/i.test(text)) return 'Mermaid diagram'
   if (/^(?:(?:`{3,}|~{3,})html-embed\b|<iframe\b)/i.test(text)) return 'HTML preview'
   if (/^\$\$/.test(text)) return 'Formula'
@@ -102,32 +102,12 @@ function Card({
       isImageReference(thread.quote),
     [image, focused, attached, resolved, options.preferences.enabled, thread.quote],
   )
-  const canEdit = !!(
-    image &&
-    image.hash &&
-    image.size <= 16 * 1024 ** 2 &&
-    vault.online &&
-    !vault.expired &&
-    options.session.ai.imageModel
-  )
-  // Never promote a restored text draft to an image upload when a model
-  // comes online. Keep the explicit choice with the draft across remounts.
-  const draft = page.drafts.inputs[key]
-  const editingImage = !!(
-    image && (draft ? draft.image : canEdit && (unsaved || last?.author === 'ai' || error))
-  )
-  function chooseMode(edit: boolean) {
-    book.input(id, key, text, edit)
-    input.current?.focus()
-  }
+  const canDiscuss = !!(image?.hash && image.size <= 16 * 1024 ** 2 && !unavailable(options))
   useLayoutEffect(() => {
     if (!focused) return
     if (!floating) log.current?.closest('.ai-card')?.scrollIntoView({ block: 'nearest' })
     input.current?.focus({ preventScroll: true })
   }, [key, floating, focused])
-  useLayoutEffect(() => {
-    if (editingImage && !floating) input.current?.closest('.ai-compact')?.scrollIntoView({ block: 'nearest' })
-  }, [editingImage, floating])
   useLayoutEffect(() => {
     if (focused && log.current) log.current.scrollTop = log.current.scrollHeight
   }, [last?.id, pending, error, change, focused])
@@ -234,7 +214,7 @@ function Card({
             change={change}
             recalculate={() => {
               if (!attached || resolved) return onError('Reattach or reopen the passage first.')
-              book.input(id, key, change.prompt, editingImage)
+              book.input(id, key, change.prompt)
               input.current?.focus()
             }}
           />
@@ -243,7 +223,7 @@ function Card({
           <div className="ai-warning" role="alert">
             {error}
             {focused && options.preferences.enabled && !pending && last?.author === 'user' && (
-              <button onClick={() => book.input(id, key, last.text, editingImage)}>Reuse message</button>
+              <button onClick={() => book.input(id, key, last.text)}>Reuse message</button>
             )}
           </div>
         )}
@@ -257,55 +237,35 @@ function Card({
         <div className="ai-hint">Comment only · To edit, attach a local PNG or JPEG.</div>
       )}
       {image && options.session.ai.configured && !pending && (
-        <div className="ai-image-mode">
-          <div role="group" aria-label="Image action">
-            <button
-              type="button"
-              aria-pressed={editingImage}
-              disabled={locked || !canEdit}
-              onClick={() => chooseMode(true)}
-            >
-              <ImagePlus size={14} /> Edit image
-            </button>
-            <button
-              type="button"
-              aria-pressed={!editingImage}
-              disabled={locked}
-              onClick={() => chooseMode(false)}
-            >
-              <MessageSquareText size={14} /> Comment
-            </button>
-          </div>
-          <small>
-            {!canEdit
-              ? !options.session.ai.imageModel
-                ? 'Choose an image model in Settings to edit.'
-                : image.size > 16 * 1024 ** 2
-                  ? 'Image edits support files up to 16 MiB.'
-                  : 'Sync before editing.'
-              : editingImage
-                ? `Sends this image to ${options.session.ai.imageModel}. Keeps the original.`
-                : 'Saves a comment without sending the image to AI.'}
-          </small>
+        <div className="ai-image-hint">
+          {canDiscuss
+            ? options.session.ai.imageModel
+              ? 'AI sees this image. Edits keep the original.'
+              : 'AI sees this image. Choose an image model in Settings for edits.'
+            : image.size > 16 * 1024 ** 2
+              ? 'Comment only · Images must be 16 MiB or smaller.'
+              : 'Comment only · ' + (unavailable(options) || 'Sync this image first.')}
         </div>
       )}
       {focused && attached && !resolved && (
         <CompactInput
           inputRef={input}
           label={unsaved ? 'Comment' : 'Reply'}
-          placeholder={editingImage ? 'Describe the image edit…' : unsaved ? 'Add a comment…' : 'Reply…'}
+          placeholder={
+            canDiscuss ? 'Ask about this image or request an edit…' : unsaved ? 'Add a comment…' : 'Reply…'
+          }
           value={pending ? '' : text}
           readOnly={busy || !!pending}
           pending={aiPending}
-          sendDisabled={!!page.pending || (editingImage && !canEdit)}
-          sendLabel={editingImage ? 'Apply image edit' : unsaved ? 'Post comment' : 'Send reply'}
+          sendDisabled={!!page.pending}
+          sendLabel={unsaved ? 'Post comment' : 'Send reply'}
           onSend={() => {
             void book.submit(doc, thread, thread, {
-              image: editingImage ? image : undefined,
-              commentOnly: unsupportedImage || (!!image && !editingImage),
+              image: canDiscuss ? image : undefined,
+              commentOnly: unsupportedImage || (!!image && !canDiscuss),
             })
           }}
-          onChange={(value) => book.input(id, key, value, editingImage)}
+          onChange={(value) => book.input(id, key, value)}
         />
       )}
       {focused &&

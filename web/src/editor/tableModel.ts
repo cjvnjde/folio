@@ -34,6 +34,41 @@ function splitRow(line: string) {
   return cellRanges(line).map(({ from, to }) => line.slice(from, to))
 }
 
+export interface CellPoint {
+  row: number
+  col: number
+  text: string
+  offset: number
+}
+
+// Map the two visible endpoints independently. The stored quote is one
+// contiguous Markdown span, including intervening pipes and the rule row.
+export function tableSpan(source: string, first: CellPoint, last: CellPoint) {
+  function endpoint({ row, col, text, offset }: CellPoint, end: boolean) {
+    let start = 0
+    for (let i = 0; i < (row ? row + 1 : 0); i++) start = source.indexOf('\n', start) + 1
+    const stop = source.indexOf('\n', start)
+    const line = source.slice(start, stop < 0 ? undefined : stop)
+    const cell = cellRanges(line)[col]
+    if (!cell) return start + line.length
+    const raw = line.slice(cell.from, cell.to)
+    let cursor = 0
+    // Skip formatting hidden by Live Preview and escapes hidden by the
+    // cell input. Use UTF-16 offsets, like DOM ranges and CodeMirror.
+    for (let i = 0; i < text.length; i++) {
+      const next = raw.indexOf(text[i], cursor)
+      if (next < 0) continue
+      if (!end && i >= offset) return start + cell.from + next
+      if (end && i >= offset) break
+      cursor = next + 1
+    }
+    return start + cell.from + cursor
+  }
+  const from = endpoint(first, false),
+    to = endpoint(last, true)
+  if (from < to) return { from, to }
+}
+
 // A cell edit should not reformat other rows or change their line endings.
 // A missing or newly empty edge cell can require additional pipe delimiters.
 export function cellChange(source: string, row: number, col: number, cells: string[]) {
