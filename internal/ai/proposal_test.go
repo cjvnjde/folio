@@ -42,3 +42,19 @@ func TestLongAttachmentRetrieval(t *testing.T) {
 		t.Fatalf("lost relevant heading: %v, %d sections", omitted, len(parts))
 	}
 }
+
+func TestLayoutEdits(t *testing.T) {
+	regions := map[string]*region{"a": {ID: "a", Text: "😃\r\n| Name | Price |", from: 3}}
+	request := func(args string) string {
+		return `{"reply":"ok","edits":[{"regionId":"a","expected":"Name","layout":` + args + `}]}`
+	}
+	_, edits, err := validate(regions, request(`{"heightScale":1.25,"equalColumns":true}`))
+	if err != nil || len(edits) != 1 || !edits[0].Layout.EqualColumns || edits[0].From != 9 || edits[0].Replacement != "Name" {
+		t.Fatalf("%+v %v", edits, err)
+	}
+	for _, args := range []string{`{}`, `{"reset":true,"width":120}`, `{"height":999999}`, `{"heightScale":-1}`, `{"columnWidths":[12,88]}`, `{"style":"foo"}`} {
+		if _, _, err := validate(regions, request(args)); err == nil {
+			t.Errorf("accepted %s", args)
+		}
+	}
+}

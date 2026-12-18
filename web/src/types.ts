@@ -41,6 +41,7 @@ export interface Hit {
   from: number
 }
 export interface Revision extends Entry {
+  branchFrom?: number
   at: string
   source: string
   actor: string
@@ -144,7 +145,20 @@ export type Format =
   | 'task'
   | 'quote'
 export type BlockKind = 'image' | 'table' | 'code' | 'diagram' | 'html' | 'math' | 'file'
+export interface BlockLayout {
+  width?: number
+  height?: number
+  widthScale?: number
+  heightScale?: number
+  columnWidths?: number[]
+  equalColumns?: boolean
+  reset?: boolean
+}
+export interface LayoutEdit extends Range {
+  layout: BlockLayout
+}
 export interface EditorHandle {
+  applyLayout(base: string, edits: LayoutEdit[]): boolean
   focus(): void
   find(): void
   jump(target: string | number, to?: number): void
@@ -200,7 +214,7 @@ export interface ImageComment {
   prompt: string
   history: Pick<Message, 'author' | 'text'>[]
 }
-export type ImageDecision = { reply: string } | { edit: string }
+export type ImageDecision = { reply: string; layout?: BlockLayout } | { edit: string }
 export interface AIPreferences {
   enabled: boolean
 }

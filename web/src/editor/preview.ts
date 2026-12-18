@@ -2,7 +2,12 @@ import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState, type Range } from '@codemirror/state'
 import { Decoration, EditorView, keymap, ViewPlugin, type WidgetType } from '@codemirror/view'
 import { IterMode, type SyntaxNode } from '@lezer/common'
-import type { EditorProps } from '../types'
+import type { EditorProps, LayoutEdit } from '../types'
+import { buffer } from './buffer'
+import { blockTools } from './blockTools'
+import { commitLayout, dimensions, layouts, sizesFor } from './layout'
+import { parseTable } from './tableModel'
+import { markdownSupport } from './markdown'
 import { CodeHeader } from './CodeHeader'
 import { formatting, type InlineSpan, type Link } from './format'
 import { revealBlock } from './reveal'
@@ -27,9 +32,9 @@ function decorate(
   props: EditorProps,
   open: EditorProps['onLink'],
   sizes: PreviewSizes,
+  tree = syntaxTree(state),
 ) {
   const { doc, selection } = state,
-    tree = syntaxTree(state),
     live = !props.source,
     formatted = live && !props.revealMarkup
   const ranges: Range<Decoration>[] = [],
@@ -383,9 +388,114 @@ function decorate(
   }
 }
 
+// Resolve the provider's exact excerpt with the same parser and block
+// boundaries used by Live Preview, including blocks outside the viewport.
+export function applyLayout(view: EditorView, props: EditorProps, base: string, edits: LayoutEdit[]) {
+  const { state } = view
+  const source = state.field(buffer),
+    sizes = sizesFor.get(view)
+  if (!sizes || base !== source.text || !edits.length || edits.length > 128) return false
+  const seen = new Set<number>()
+  const updates = []
+  let tree = syntaxTree(state)
+  const hosts = new Map(
+    Array.from(
+      view.contentDOM.querySelectorAll<HTMLElement>('.folio-rendered, .folio-inline-rendered'),
+      (host) => [view.posAtDOM(host), host],
+    ),
+  )
+  for (const { from, to, quote, layout } of edits) {
+    if (!quote || base.slice(from, to) !== quote) return false
+    const start = source.cm(from),
+      end = source.cm(to)
+    if (tree.length < end) tree = markdownSupport.language.parser.parse(state.doc.toString())
+    const region = { from: start, to: end, focused: false, ime: false, revealed: null }
+    const { ranges } = decorate(
+      state,
+      region,
+      { ...props, source: false, revealMarkup: false },
+      props.onLink,
+      sizes,
+      tree,
+    )
+    const matches: Rendered[] = []
+    ranges.between(start, end, (a, b, range) => {
+      if (range.spec.widget instanceof Rendered && a <= start && b >= end) matches.push(range.spec.widget)
+    })
+    const block = matches[0]
+    if (matches.length !== 1 || seen.has(block.from)) return false
+    seen.add(block.from)
+    const kind = block.kind,
+      before = sizes.get(block.from, kind)
+    const anchor = { from: block.from, to: block.from + block.length, kind }
+    const model = kind === 'table' ? parseTable(block.source) : undefined
+    if (kind === 'table' && !model) return false
+    const frame = hosts.get(block.from)?.querySelector<HTMLElement>(model ? '.fr-grid' : '.fr-frame')
+    const measured = frame?.getBoundingClientRect() ?? {
+      width: before?.width || view.contentDOM.clientWidth,
+      height:
+        before?.height ||
+        sizes.measure(block.source) ||
+        (model ? model.rows.length * 40 : kind === 'mermaid' ? Math.min(window.innerHeight * 0.6, 432) : 0),
+    }
+    const after = layout.reset
+      ? undefined
+      : { ...anchor, ...dimensions(layout, measured, before, model?.rules.length) }
+    if (after && !model) {
+      if (!after.width) after.width = Math.round(measured.width)
+      if (!after.height && measured.width)
+        after.height = Math.min(8192, Math.round((measured.height * after.width) / measured.width))
+    }
+    updates.push({ ...anchor, before, after })
+  }
+  commitLayout(view, updates)
+  return true
+}
+
+// CodeMirror can recycle the first line of a long fence while the rest of
+// the code is on screen. Keep a single independent comment action for it.
+function pinnedCodeComment(view: EditorView, props: () => EditorProps) {
+  function fence() {
+    if (props().source) return
+    const at = view.lineBlockAtHeight(view.scrollDOM.getBoundingClientRect().top + 8 - view.documentTop).from
+    const { node } = view.domAtPos(at)
+    const line = (node instanceof Element ? node : node.parentElement)?.closest('.folio-code-line')
+    if (!line || line.classList.contains('folio-code-head') || line.classList.contains('folio-code-tail'))
+      return
+    let block = syntaxTree(view.state).resolve(at, 1)
+    while (block.parent && block.name !== 'FencedCode') block = block.parent
+    if (block.name === 'FencedCode') return block
+  }
+  const button = blockTools('code', {
+    comment: () => {
+      const block = fence()
+      if (!block) return
+      const source = view.state.field(buffer),
+        from = source.raw(block.from),
+        to = source.raw(block.to)
+      props().onMediaComment({ from, to, quote: source.text.slice(from, to) }, false)
+    },
+  })
+  button.classList.add('folio-pinned-comment')
+  button.hidden = true
+  view.dom.append(button)
+  return {
+    position() {
+      const visible = !!fence()
+      button.hidden = !visible
+      if (visible) {
+        button.style.left = view.contentDOM.offsetLeft + view.contentDOM.clientWidth - button.offsetWidth - 16 + 'px'
+        button.style.top = view.scrollDOM.offsetTop + 8 + 'px'
+      }
+    },
+    destroy() {
+      button.remove()
+    },
+  }
+}
+
 // Replacements spanning line breaks must come directly from state, not a
-// ViewPlugin. Keep a small overscan window so scrolling only occasionally
-// needs a decoration transaction, even in very large notes.
+// ViewPlugin. Expand the window as the user reads, up to a bounded size.
 export function preview(props: () => EditorProps, previous?: EditorView['viewport']) {
   const open = (target: string, wiki: boolean) => props().onLink(target, wiki)
   const { id, text } = props().doc
@@ -478,9 +588,10 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     })
     return true
   }
-  const pending = new WeakSet<EditorView>()
+  let pending = 0
   return [
     field,
+    layouts(sizes),
     ViewPlugin.define((view) => {
       const outside = (event: MouseEvent) => {
         const { revealed } = view.state.field(field)
@@ -492,13 +603,51 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
         } else if (!target.isConnected || target.closest('.folio-language-layer')) return
         view.dispatch({ effects: revealBlock.of(null) })
       }
+      // The controls can be inside a clipped frame or a horizontally
+      // scrolling table. Pin them to the page scroller, not that inner box.
+      const code = pinnedCodeComment(view, props)
+      let frame = 0
+      const position = () => {
+        frame = 0
+        if (!view.dom.isConnected) return
+        const top = view.scrollDOM.getBoundingClientRect().top + 8
+        const targets = Array.from(
+          view.contentDOM.querySelectorAll<HTMLElement>('.fr-widget .fr-block-tools'),
+          (tools) => {
+            const box = tools.parentElement!.getBoundingClientRect()
+            return {
+              tools,
+              offset: Math.max(
+                0,
+                Math.min(
+                  top - box.top - tools.offsetTop,
+                  box.height - tools.offsetHeight - tools.offsetTop - 4,
+                ),
+              ),
+            }
+          },
+        )
+        code.position()
+        for (const { tools, offset } of targets) tools.style.translate = offset ? '0 ' + offset + 'px' : ''
+      }
+      const pin = () => {
+        if (!frame) frame = requestAnimationFrame(position)
+      }
+      const resize = new ResizeObserver(pin)
+      resize.observe(view.contentDOM)
+      const controls = new MutationObserver(pin)
+      controls.observe(view.contentDOM, { childList: true, subtree: true })
+      view.scrollDOM.addEventListener('scroll', pin, { passive: true })
       document.addEventListener('click', outside, true)
       window.addEventListener('pagehide', sizes.flush)
       return {
-        update(update) {
-          if (update.docChanged) sizes.map(update.changes)
-        },
         destroy() {
+          code.destroy()
+          controls.disconnect()
+          resize.disconnect()
+          view.scrollDOM.removeEventListener('scroll', pin)
+          cancelAnimationFrame(frame)
+          cancelAnimationFrame(pending)
           document.removeEventListener('click', outside, true)
           window.removeEventListener('pagehide', sizes.flush)
           sizes.flush()
@@ -512,20 +661,30 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       return state.field(field).focused === focused ? null : focus.of(focused)
     }),
     EditorView.updateListener.of(({ view, viewportChanged, docChanged }) => {
-      if ((!viewportChanged && !docChanged) || pending.has(view)) return
-      const region = view.state.field(field),
-        { from, to } = view.viewport
-      if (region.from <= from && region.to >= to && region.to - region.from < to - from + 12000) return
-      pending.add(view)
-      queueMicrotask(() => {
-        pending.delete(view)
-        if (view.dom.isConnected)
-          view.dispatch({
-            effects: viewport.of({
-              from: Math.max(0, view.viewport.from - 2400),
-              to: Math.min(view.state.doc.length, view.viewport.to + 2400),
-            }),
-          })
+      if ((!viewportChanged && !docChanged) || pending) return
+      const region = view.state.field(field)
+      if (
+        region.from <= view.viewport.from &&
+        region.to >= view.viewport.to &&
+        region.to - region.from < 128000
+      )
+        return
+      // Coalesce layout changes to a frame. A microtask loop here can starve
+      // paint when a tall widget alternates between measured and source height.
+      pending = requestAnimationFrame(() => {
+        pending = 0
+        if (!view.dom.isConnected) return
+        const { from, to } = view.viewport
+        let start = Math.max(0, from - 4000),
+          end = Math.min(view.state.doc.length, to + 4000)
+        const old = view.state.field(field)
+        // Reuse decorated blocks on the way back. Bound the work for large notes.
+        if (Math.max(old.to, end) - Math.min(old.from, start) <= 128000) {
+          start = Math.min(start, old.from)
+          end = Math.max(end, old.to)
+        }
+        if (start !== old.from || end !== old.to)
+          view.dispatch({ effects: viewport.of({ from: start, to: end }) })
       })
     }),
     keymap.of([

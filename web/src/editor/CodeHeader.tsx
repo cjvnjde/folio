@@ -107,12 +107,14 @@ function Controls({ view, host, language, onError, comment }: {
           </Combobox.Positioner>
         </Combobox.Portal>
       </Combobox.Root>
-      <button type="button" title="Comment on code" aria-label="Comment on code" onClick={discuss}>
-        <MessageSquareText size={15} />
-      </button>
-      <button type="button" title={copied ? 'Copied' : 'Copy code'} aria-label={copied ? 'Copied' : 'Copy code'} onClick={copy}>
-        {copied ? <Check size={15} /> : <Copy size={15} />}
-      </button>
+      <span role="group" aria-label="Code actions" className="fr-block-tools">
+        <button type="button" title="Comment on code" aria-label="Comment on code" onClick={discuss}>
+          <MessageSquareText size={15} />
+        </button>
+        <button type="button" title={copied ? 'Copied' : 'Copy code'} aria-label={copied ? 'Copied' : 'Copy code'} onClick={copy}>
+          {copied ? <Check size={15} /> : <Copy size={15} />}
+        </button>
+      </span>
     </>
   )
 }

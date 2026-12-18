@@ -1,4 +1,4 @@
-.fr-table:not(.fr-editing) > .fr-frame > .fr-body {
+.fr-table > .fr-frame > .fr-body {
   padding: 11px 6px 12px 11px;
   scrollbar-width: thin;
 }
@@ -16,6 +16,9 @@
   font-size: 1em;
   line-height: 1.6;
 }
+.fr-widget .fr-grid:focus {
+  outline: none;
+}
 .fr-widget .fr-grid > :is(thead, tbody) > tr > :is(td, th) {
   position: relative;
   min-width: 64px;
@@ -25,17 +28,21 @@
   user-select: text;
   outline: none;
 }
-.fr-widget .fr-table-comments {
-  top: -12px;
-  right: 14px;
-  z-index: 4;
+/* Keep the toolbar aligned with short tables and outside the scrolling grid.
+   Leave the column handles and the first row available for direct editing. */
+.fr-table > .fr-frame {
+  width: fit-content;
+  max-width: 100%;
+  padding-top: 30px;
 }
-.fr-grid ::selection,
-.fr-grid::selection {
-  background: Highlight;
-  color: HighlightText;
+.fr-table > .fr-frame > .fr-block-tools {
+  top: -6px;
+  right: 6px;
 }
 .fr-widget .fr-grid th {
+  /* Let auto-sized columns fit a whole header word before splitting it. */
+  word-break: normal;
+  overflow-wrap: break-word;
   background: var(--ed-code);
   font-weight: 600;
 }
@@ -185,20 +192,15 @@
   border-top: 1px solid var(--line);
   margin: 5px 10px;
 }
-.fr-table.fr-widget:not(.fr-editing) > .fr-edit {
-  inset: auto 6px -11px auto;
-  font-size: 12px;
-  padding: 2px 7px;
-  border-radius: 12px;
-}
-@media (hover: hover) and (min-width: 761px) {
-  .fr-table.fr-widget:not(:hover, :focus-within, :has(.fr-error, .fr-note, .fr-picture)) > .fr-edit {
-    pointer-events: none;
-  }
-}
 @media (hover: none), (max-width: 760px) {
-  .fr-table:not(.fr-editing) > .fr-frame > .fr-body {
+  .fr-table > .fr-frame {
+    padding-top: 0;
+  }
+  .fr-table > .fr-frame > .fr-body {
     padding-bottom: 3px;
+  }
+  .fr-widget .fr-grid > :is(thead, tbody) > tr > :is(td, th) {
+    padding: 0.4em 0.55em;
   }
 }
 @media (hover: none) {

@@ -502,7 +502,7 @@ function Prompt({
           title={writing ? 'Collapse prompt' : 'Expand prompt'}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
-            resize(!writing)
+            animateHeight(root.current!.querySelector('.ai-prompt'), () => resize(!writing))
             view.current!.focus()
             view.current!.dispatch({ scrollIntoView: true })
           }}
@@ -557,6 +557,20 @@ function ChatImage({ file }: { file: File }) {
   return <img className="page-icon-image" alt="" ref={ref} />
 }
 
+// Measure both intrinsic sizes so even a short conversation grows smoothly.
+function animateHeight(element: HTMLElement | null, update: () => void) {
+  const height = element?.getBoundingClientRect().height
+  flushSync(update)
+  if (!element || !height || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  element.animate(
+    [
+      { height: height + 'px', maxHeight: height + 'px' },
+      { height: element.offsetHeight + 'px', maxHeight: element.offsetHeight + 'px' },
+    ],
+    { duration: 230, easing: 'cubic-bezier(.2,.75,.25,1)' },
+  )
+}
+
 export function Composer(props: Props) {
   const { book, page, doc, options, expanded, expand, close, input } = props
   const { id } = doc
@@ -581,8 +595,7 @@ export function Composer(props: Props) {
     const element = root.current!
     const area = element.closest<HTMLElement>('.document-area')!
     const update = () => {
-      if (!element.matches('.is-writing, .is-large'))
-        area.style.setProperty('--bottom-space', `${element.offsetHeight + 34}px`)
+      area.style.setProperty('--bottom-space', `${element.offsetHeight + 34}px`)
     }
     update()
     const observer = new ResizeObserver(update)
@@ -702,7 +715,7 @@ export function Composer(props: Props) {
             onClick={() => {
               const atEnd =
                 log.current && log.current.scrollHeight - log.current.scrollTop - log.current.clientHeight < 4
-              flushSync(() => setLarge(!large))
+              animateHeight(log.current, () => setLarge(!large))
               if (atEnd && log.current) log.current.scrollTop = log.current.scrollHeight
             }}
           >

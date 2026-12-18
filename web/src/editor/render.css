@@ -253,13 +253,6 @@
 .fr-widget:focus-within > .fr-edit {
   opacity: 1;
 }
-.fr-widget:has(.fr-error, .fr-note, .fr-picture) > .fr-edit {
-  opacity: 1;
-  position: static;
-  background: transparent;
-  color: var(--accent);
-  box-shadow: none;
-}
 .fr-widget .fr-error {
   display: inline-block;
   color: var(--danger);
@@ -307,6 +300,13 @@
 .fr-widget.fr-math .fr-body {
   cursor: default;
 }
+.fr-widget button, .fr-handles {
+  user-select: none;
+}
+.fr-mermaid > .fr-frame:not(.fr-sized) > .fr-body:empty {
+  height: var(--diagram-height, min(60dvh, 432px));
+  overflow: clip;
+}
 .fr-widget .fr-diagram {
   max-height: 70dvh;
   overflow: clip;
@@ -321,7 +321,7 @@
   overflow: clip;
 }
 .fr-widget .fr-diagram.fr-expanded {
-  overflow: hidden;
+  overflow: clip;
   touch-action: none;
 }
 .fr-widget .fr-diagram.fr-expanded img {
@@ -341,14 +341,15 @@
 .fr-widget .fr-expanded img {
   width: 200%;
   max-width: none;
-  max-height: none;
+  max-height: 8192px;
+  object-position: center top;
 }
 .fr-widget .fr-picture {
   position: relative;
   display: block;
   width: fit-content;
   max-width: 100%;
-  min-width: min(100%, 4.8rem);
+  min-width: min(100%, 116px);
   min-height: 2.6rem;
 }
 .fr-widget .fr-picture > img,
@@ -363,53 +364,77 @@
   max-height: 68dvh;
   object-fit: contain;
 }
-.fr-widget .fr-picture-controls {
+.fr-block-tools {
   display: flex;
-  position: absolute;
-  top: 0.35rem;
-  right: 1rem;
+  flex: none;
+  width: fit-content;
+  align-items: center;
   padding: 2px;
-  border-radius: 0.5rem;
-  background: #17191edb;
-  z-index: 1;
-  color: #fff;
-  box-shadow: 0 1px 5px #0003;
-  opacity: 0;
-  transition: opacity 120ms;
-  pointer-events: none;
+  border-radius: 9px;
+  background: #17191ee6;
+  color: white;
+  box-shadow: 0 1px 5px #0003, inset 0 0 0 1px #ffffff0d;
+  user-select: none;
 }
-.fr-frame:is(:hover, :focus-within) > .fr-picture-controls,
-.fr-widget.fr-mermaid .fr-frame:is(:hover, :focus-within) > .fr-body > .fr-picture-controls,
-.fr-selected > .fr-widget:not(.fr-html) .fr-picture-controls,
-.fr-current-picture .fr-picture-controls,
-.fr-widget .fr-picture:is(:hover, :focus-within) .fr-picture-controls {
+.fr-block-tools[hidden] {
+  display: none;
+}
+.fr-diagram-preview {
+  position: relative;
+}
+.fr-widget .fr-block-tools {
+  position: absolute;
+  top: 6px;
+  right: 16px;
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+/* An image owns its actions, including its exact range in a multi-image HTML block. */
+.fr-frame:has(.fr-picture .fr-source) > .fr-block-tools {
+  display: none;
+}
+.fr-math > .fr-frame:not(.fr-sized) > .fr-block-tools {
+  top: min(6px, 50% - 17px);
+}
+:is(.fr-frame, .fr-picture, .fr-diagram-preview):is(:hover, :focus-within) > .fr-block-tools,
+.fr-selected > .fr-widget:not(.fr-html) .fr-block-tools,
+.fr-current-picture .fr-block-tools {
   pointer-events: auto;
   opacity: 1;
 }
-.fr-widget .fr-picture-controls button,
+.fr-block-tools > button,
 .fr-lightbox > button:last-child {
   padding: 0;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.35rem;
+  width: 30px;
+  height: 30px;
+  color: inherit;
+  border-radius: 7px;
 }
-.fr-widget .fr-picture-controls button[aria-pressed='true'] {
-  color: #fff;
+.fr-block-tools > button:is([aria-pressed='true'], [aria-expanded='true']) {
+  color: white;
   background: #ffffff30;
 }
-.fr-widget .fr-picture-controls button:hover,
+.fr-block-tools > button:is(:hover, :focus-visible),
 .fr-lightbox > button:last-child:hover {
   background: #ffffff24;
 }
-.fr-widget .fr-actions button:has(> svg) {
-  border-radius: 6px;
-  padding: 5px;
+.fr-block-tools > button:active {
+  background: #ffffff38;
 }
-.fr-widget .fr-actions button > svg,
-.fr-widget .fr-picture-controls svg,
+.fr-block-tools > button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+.folio-pinned-comment {
+  position: absolute;
+  z-index: 4;
+}
+.fr-block-tools svg,
 .fr-lightbox svg {
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.9;
@@ -513,6 +538,9 @@
 }
 .fr-widget .fr-note > .fr-actions {
   justify-content: space-between;
+}
+.fr-embed > .fr-frame > .fr-body > .fr-note > .fr-actions {
+  padding-inline-end: 88px;
 }
 .fr-widget .fr-actions strong {
   color: var(--fg);
@@ -619,33 +647,28 @@
     height: 24px;
   }
   .fr-widget .fr-picture {
-    min-width: min(100%, 6rem);
+    min-width: min(100%, 140px);
     min-height: 3.4rem;
   }
-  .fr-widget:is(.fr-mermaid, .fr-math, .fr-interactive, .fr-srcdoc) .fr-picture-controls {
-    position: static;
-    margin: 4px 0 4px auto;
-    width: fit-content;
-  }
-  .fr-widget .fr-picture-controls {
+  .fr-widget .fr-block-tools {
     pointer-events: auto;
     opacity: 1;
   }
-  .fr-widget .fr-picture-controls button {
-    width: 2.6rem;
-    height: 2.6rem;
+  .fr-block-tools > button {
+    height: 38px;
+    width: 38px;
+  }
+  .fr-widget .fr-frame:not(.fr-sized) > .fr-block-tools {
+    position: relative;
+    inset: auto;
+    margin: 0 6px 4px auto;
   }
   .fr-widget .fr-action {
     min-height: 40px;
     padding-inline: 0.4rem;
   }
-  .fr-widget:not(.fr-inlineMath) > .fr-edit {
-    display: block;
-    position: static;
-    opacity: 1;
-    box-shadow: none;
-    background: transparent;
-    margin-inline-start: auto;
+  .fr-embed > .fr-frame:not(.fr-sized) > .fr-body > .fr-note > .fr-actions {
+    padding-inline-end: 0;
   }
   .fr-widget .fr-note {
     padding-inline-start: 0.6em;
@@ -656,9 +679,4 @@
   .fr-asset {
     padding: 0.5rem;
   }
-}
-.fr-widget:is(.fr-embed, .fr-html):has(.fr-picture-edit) > .fr-edit,
-.fr-widget.fr-mermaid:has(.fr-picture-controls) > .fr-edit,
-.fr-widget > .fr-edit[hidden] {
-  display: none;
 }

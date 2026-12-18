@@ -63,7 +63,7 @@ type Page = { receipts: Receipt[]; cursor: number }
 | `/api/tree` | `{entries: Entry[], cursor: number}`. Full snapshot including trash (tombstones) but excluding permanently deleted items, folders first, natural path order. Filter `deleted` for a live view. |
 | `/api/files/{id}` | `Document` for a live entry. Folders and assets have empty text; use the asset route for bytes. Missing or deleted → `404`. |
 | `/api/files/{id}/threads` | `Thread[]` for a live entry, including resolved and detached threads. |
-| `/api/files/{id}/history?before=N` | `Revision[]`, newest first, including history for trashed items. Omit `before` or use `0` for newest; otherwise only revisions **below** `N`. Continue with the last `revision` until `[]`. At most 30 rows and 16 MiB of combined text and alternatives per page. `alternative` is note text, not an ID. |
+| `/api/files/{id}/history?before=N` | `Revision[]`, newest first, including history for trashed items. Omit `before` or use `0` for newest; otherwise only revisions **below** `N`. Continue with the last `revision` until `[]`. At most 30 rows and 16 MiB of combined text and alternatives per page. `alternative` holds note text. A restore records `branchFrom`, the revision chosen as its parent. Other revisions continue the previous revision. |
 | `/api/search?q=term&folder=dir` | `Hit[]`. One content hit per live note. Exact case-insensitive matches first, then approximate matches for 4–64 characters by distance, then path. The browser ranks names separately. Optional folder ID or path includes its subtree. Blank or over 4,096 bytes after trimming → `[]`. |
 | `/api/files/{id}/links` | `{inbound: Hit[], outbound: Hit[]}`. Inbound hits identify the referring note; outbound hits identify the target. Excerpt and offset refer to the link in its **source**. An unknown ID can yield empty arrays. |
 | `/api/changes?after=N` | `Page` of changes strictly after the required nonnegative cursor. See below. |
@@ -155,12 +155,14 @@ See [AI runs and chat](ai.md) for exact request fields, event frames, replay and
 |---|---|
 | `GET /api/ai/models` | Load the configured provider's catalog → `{config: Session['ai'], models: {id: string, chat: boolean, image: boolean, levels?: string[]}[]}`. |
 | `PUT /api/ai/models` | `{model, models, defaultEffort?, imageModel, imageModels}` as in `Session.ai`. Validate against the current catalog and save the workspace choices → `Session.ai`. |
-| `POST /api/ai/image-comment` | `{prompt: string, source: {id: string, hash: string}, history?: {author: string, text: string}[]}`, up to 12 MiB and eight prior messages → `{reply: string}` or `{edit: string}`. The [vision model](ai.md#image-comments) can propose an edit. The browser rechecks the target before submitting a separate image edit. A stale hash returns 409. |
+| `POST /api/ai/image-comment` | `{prompt: string, source: {id: string, hash: string}, history?: {author: string, text: string}[]}`, up to 12 MiB and eight prior messages → `{reply: string}`, `{reply: string, layout: BlockLayout}` or `{edit: string}`. The [vision model](ai.md#image-comments) can propose an edit. The browser rechecks the target before submitting a separate image edit. A stale hash returns 409. |
 | `POST /api/ai/images` | `{prompt: string, model?: string, source?: {id: string, hash: string}}`, up to 12 MiB → raw PNG or JPEG bytes. Supply a live asset ID and matching content hash to [edit an image](ai.md#generate-one-image). A stale hash returns 409. Upload separately to save. |
 | `POST /api/ai/runs` | Scoped request, up to 12 MiB → `{id: string}`. |
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
 | `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |
 | `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
+
+Final run events can carry visual changes in `edits[].layout`. Each targets the rendered block containing the exact `expected` excerpt at `from` and `to`. The server echoes `expected` as `replacement` for these edits. A run proposes either layout or Markdown changes. `BlockLayout` accepts optional pixel `width` (48–8192), `height` (32–8192), or relative `widthScale` and `heightScale` (0.1–10). Use only one unit per axis. Tables also accept `equalColumns: true` or `columnWidths` (one integer of 64–4096 pixels per column, up to 256). Use `reset: true` alone to clear sizing. The browser validates and stores the presentation locally.
 
 `/mcp` and its discovery routes use a separate authorization protocol. See [MCP](mcp.md) for transports, credentials, grants and tool schemas.
 

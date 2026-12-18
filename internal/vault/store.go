@@ -35,6 +35,7 @@ const noteLimit = 4 << 20
 // can change independently (notably renaming versus moving a note).
 type item struct {
 	Entry
+	BranchFrom                          int64  `json:",omitzero"`
 	Text                                string `json:"-"`
 	Name, Parent                        string
 	NameAt, ParentAt, LifeAt, ContentAt merge.Stamp
@@ -424,6 +425,7 @@ func (s *Store) history(id string, before int64, limit int) ([]Revision, error) 
 			return nil, err
 		}
 		r.Entry = h.Entry
+		r.BranchFrom = h.BranchFrom
 		r.Text = h.Text
 		if h.Kind == "note" && alt != "" {
 			b, err := s.blobs.ReadFile(alt)

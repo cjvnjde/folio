@@ -1,17 +1,8 @@
 import DOMPurify from 'dompurify'
 import type { EditorProps } from '../types'
 import type { Job } from './renderer.worker'
-import {
-  action,
-  asset,
-  commentButton,
-  errorMessage,
-  iconButton,
-  picture,
-  resolve,
-  sourceButton,
-  svgImage,
-} from './embeds'
+import { blockTools, iconButton } from './blockTools'
+import { action, asset, errorMessage, picture, resolve, svgImage } from './embeds'
 import { htmlLimit, htmlPreview, iframePreview } from './htmlPreview'
 import { htmlImages } from './htmlImages'
 import './render.css'
@@ -20,10 +11,11 @@ export { previewAsset, resolve } from './embeds'
 
 type Block = Exclude<Job['kind'], 'note'> | 'html' | 'interactive' | 'srcdoc'
 interface Context {
+  showTools?: (subject: string, primary?: HTMLButtonElement) => void
   editEmbed?: () => void
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void
-  props: EditorProps
+  props: Pick<EditorProps, 'onLink' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'>
   path: string
   trail: string[]
   remaining: { notes: number; media: number; formulas: number }
@@ -164,23 +156,29 @@ export async function primeImage(source: string, url: string, signal: AbortSigna
   await Promise.all([image.decode(), source.startsWith('![') && compiled('embed', source, signal, false)])
 }
 
-function diagram(host: HTMLElement, svg: string, { signal, comment, editEmbed }: Context) {
+function diagram(host: HTMLElement, svg: string, { signal, showTools }: Context) {
   const viewport = document.createElement('span')
   viewport.className = 'fr-diagram'
   const image = new Image()
   image.alt = 'Mermaid diagram'
+  // Reserve the final aspect ratio before the SVG blob decodes.
+  const box = /viewBox=["']([^"']+)/.exec(svg)?.[1].trim().split(/[ ,]+/).map(Number)
+  if (box && box[2] > 0 && box[3] > 0) image.style.aspectRatio = box[2] + ' / ' + box[3]
   image.draggable = false
   image.src = svgImage(svg, signal)
   image.onerror = () => errorMessage(viewport, 'Diagram could not be displayed')
   viewport.append(image)
   // Wheel scrolling belongs to the page. Only an intentional drag pans a
   // magnified diagram, even when the pointer leaves the preview.
-  let dragged = false
+  let dragged = false,
+    x = 0,
+    y = 0
   viewport.onpointerdown = (event) => {
     if (!event.isPrimary || event.button !== 0) return
     dragged = false
     if (!viewport.classList.contains('fr-expanded')) return
-    const { scrollLeft, scrollTop } = viewport
+    const startX = x,
+      startY = y
     viewport.setPointerCapture(event.pointerId)
     viewport.onpointermove = (move) => {
       if (move.pointerId !== event.pointerId) return
@@ -188,7 +186,9 @@ function diagram(host: HTMLElement, svg: string, { signal, comment, editEmbed }:
         dy = move.clientY - event.clientY
       if (!dragged && Math.hypot(dx, dy) < 3) return
       dragged = true
-      viewport.scrollTo(scrollLeft - dx, scrollTop - dy)
+      x = startX + dx
+      y = startY + dy
+      image.style.transform = `translate3d(calc(-25% + ${x}px), ${y}px, 0)`
     }
     viewport.onlostpointercapture = () => {
       viewport.onpointermove = null
@@ -197,28 +197,29 @@ function diagram(host: HTMLElement, svg: string, { signal, comment, editEmbed }:
   viewport.onclick = viewport.ondblclick = (event) => {
     if (dragged) event.stopPropagation()
   }
-  const controls = document.createElement('span')
   const label = 'Expand diagram'
   function expand() {
+    const height = viewport.offsetHeight
     const expanded = viewport.classList.toggle('fr-expanded')
-    viewport.scrollTo(expanded ? (viewport.scrollWidth - viewport.clientWidth) / 2 : 0, 0)
+    viewport.style.height = expanded ? height + 'px' : ''
+    x = y = 0
+    image.style.transform = expanded ? 'translateX(-25%)' : ''
     const name = expanded ? 'Fit diagram' : label
-    if (comment) {
-      toggle.title = name
-      toggle.setAttribute('aria-label', name)
-    } else toggle.textContent = name
+    toggle.title = name
+    toggle.setAttribute('aria-label', name)
     toggle.setAttribute('aria-pressed', String(expanded))
+    toggle.querySelector('path')!.setAttribute('d', expanded ? fitPath : expandPath)
   }
-  const toggle = comment
-    ? iconButton(label, 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6', expand)
-    : action(label, expand)
+  const expandPath = 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6'
+  const fitPath = 'M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6'
+  const toggle = iconButton(label, expandPath, expand)
   toggle.setAttribute('aria-pressed', 'false')
-  controls.className = comment ? 'fr-picture-controls' : 'fr-actions'
-  if (comment) controls.append(commentButton('diagram', comment))
-  controls.append(toggle)
-  if (editEmbed)
-    controls.append(sourceButton(host.closest('.fr-editing') ? 'Hide source' : 'Show source', editEmbed))
-  host.replaceChildren(viewport, controls)
+  host.replaceChildren(viewport)
+  if (showTools) showTools('diagram', toggle)
+  else {
+    host.classList.add('fr-diagram-preview')
+    host.append(blockTools('diagram', { primary: toggle }))
+  }
 }
 
 async function formula(
@@ -329,13 +330,13 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
     host.replaceChildren(action(`${cycle ? 'Recursive embed' : 'Embed limit'} · Open ${target}`, open))
     return
   }
+  ctx.showTools?.('embedded note')
   host.className = 'fr-note'
   const header = document.createElement('span')
   header.className = 'fr-actions'
   const title = document.createElement('strong')
   title.textContent = alt || target
   header.append(title)
-  if (ctx.comment) header.append(commentButton('embedded note', ctx.comment))
   header.append(action('Open original', open))
   const body = document.createElement('span')
   body.className = 'fr-projection'
@@ -350,6 +351,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
       content,
       {
         ...ctx,
+        showTools: undefined,
         editEmbed: undefined,
         comment: undefined,
         htmlImage: undefined,
@@ -451,6 +453,38 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
   for (const start of pending) start()
 }
 
+// Historical versions use the same inert markup renderer as embedded notes.
+// Never mount an editable buffer, comment handlers or resize controls here.
+export function renderVersion(host: HTMLElement, props: Context['props']) {
+  const controller = new AbortController()
+  const { signal } = controller
+  const { doc } = props
+  host.replaceChildren()
+  void compiled('note', doc.text, signal, props.dark)
+    .then((content) => {
+      signal.throwIfAborted()
+      markup(
+        host,
+        content,
+        {
+          props,
+          path: doc.path,
+          signal,
+          trail: [doc.id + '#'],
+          remaining: { notes: 12, media: 24, formulas: 64 },
+        },
+        true,
+      )
+    })
+    .catch(() => {
+      if (signal.aborted) return
+      const pre = document.createElement('pre')
+      pre.textContent = doc.text
+      host.replaceChildren(pre)
+    })
+  return () => controller.abort()
+}
+
 export function renderBlock(
   host: HTMLElement,
   kind: Block,
@@ -464,8 +498,8 @@ export function renderBlock(
   const controller = new AbortController()
   const { signal } = controller
   const ctx: Context = {
-    editEmbed: kind === 'embed' || kind === 'mermaid' ? edit : undefined,
-    comment: kind === 'embed' || kind === 'mermaid' ? comment : undefined,
+    editEmbed: kind === 'embed' ? edit : undefined,
+    comment: kind === 'embed' ? comment : undefined,
     props,
     path: props.doc.path,
     signal,
@@ -478,9 +512,30 @@ export function renderBlock(
   frame.className = 'fr-frame'
   const body = document.createElement('span')
   body.className = 'fr-body'
-  const label = editing ? 'Hide source' : 'Show source'
-  const sourceAction = action(label, edit)
-  sourceAction.classList.add('fr-edit')
+  frame.append(body)
+  root.append(frame)
+  if (kind === 'inlineMath') {
+    const source = action(editing ? 'Hide source' : 'Show source', edit)
+    source.classList.add('fr-edit')
+    root.append(source)
+  } else {
+    const subject = {
+      mermaid: 'diagram',
+      math: 'formula',
+      table: 'table',
+      interactive: 'HTML preview',
+      srcdoc: 'HTML preview',
+      html: 'HTML block',
+      embed: 'attachment',
+    }[kind]
+    // Source stays reachable even if the renderer fails. Once the content
+    // resolves, specialize the actions for the actual embed or diagram.
+    const tools = blockTools(subject, { comment, edit, editing })
+    frame.prepend(tools)
+    if (kind === 'mermaid' || kind === 'embed')
+      ctx.showTools = (name, primary) =>
+        tools.replaceWith(blockTools(name, { comment, primary, edit, editing }))
+  }
   // Only the image under the pointer owns the comment, even inside a figure
   // or a multi-image HTML block. Never let a raw tag opt into scripted embeds.
   if (kind === 'html' && /<img\b/i.test(source)) {
@@ -510,16 +565,6 @@ export function renderBlock(
     })
   }
   if (kind === 'embed' || kind === 'mermaid' || kind === 'math') bind(body)
-  if (kind === 'math' || kind === 'interactive' || kind === 'srcdoc') {
-    const tools = document.createElement('span')
-    tools.className = 'fr-picture-controls'
-    tools.append(
-      commentButton(kind === 'math' ? 'formula' : 'HTML preview', comment),
-      sourceButton(label, edit),
-    )
-    frame.append(tools)
-    sourceAction.hidden = true
-  }
   root.onmousedown = (event) => {
     if (event.target instanceof Element && event.target.closest('button,.fr-diagram,.fr-picture'))
       event.preventDefault()
@@ -542,8 +587,6 @@ export function renderBlock(
       }
     body.addEventListener('folio-edit-source', edit, true)
   }
-  frame.prepend(body)
-  root.append(frame, sourceAction)
   host.replaceChildren(root)
   async function draw(cached?: string) {
     signal.throwIfAborted()
@@ -588,7 +631,7 @@ export function renderBlock(
         current.disconnect()
         show()
       },
-      { rootMargin: '500px' },
+      { rootMargin: '1500px' },
     )
     observer.observe(root)
   }

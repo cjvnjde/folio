@@ -332,6 +332,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const [selection, setSelection] = useState<Range | null>(null),
     [rect, setRect] = useState<DOMRect | null>(null),
     [host, setHost] = useState<HTMLElement | null>(null),
+    [historyHost, setHistoryHost] = useState<HTMLElement | null>(null),
     [chatHost, setChatHost] = useState<HTMLElement | null>(null)
   const [toast, setToast] = useState(''),
     [modal, setModal] = useState<'history' | 'link' | 'settings' | null>(null)
@@ -465,6 +466,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         }
         return
       }
+      if (historyHost?.firstChild) return
       if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest('.ai-composer')) return
       const k = e.key.toLowerCase(),
         cm = (e.target as HTMLElement).closest('.folio-editor .cm-content')
@@ -913,6 +915,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             onError={notify}
           />
         </div>
+        <div className="history-host" ref={setHistoryHost} />
       </main>
       {side === 'Chat' && doc && (
         <aside className="context chat-panel" ref={setChatHost} aria-label="Chat">
@@ -931,7 +934,9 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           item={doc}
           vault={vault}
           close={() => panel(null)}
-          compare={() => setModal('history')}
+          dark={dark}
+          onLink={link}
+          previewHost={historyHost}
         />
       )}
       {side && side !== 'Chat' && side !== 'History' && doc && (
@@ -960,7 +965,14 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         />
       )}
       {modal === 'history' && item && (
-        <Versions key={item.id} item={item} vault={vault} close={() => setModal(null)} />
+        <Versions
+          dark={dark}
+          onLink={link}
+          key={`compare-${item.id}`}
+          item={item}
+          vault={vault}
+          close={() => setModal(null)}
+        />
       )}
       {modal === 'link' && (
         <Modal

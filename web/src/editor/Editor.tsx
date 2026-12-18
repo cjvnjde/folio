@@ -35,7 +35,7 @@ import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from 
 import { formatKeys, formatSelection } from './format'
 import { clipboard } from './input'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
-import { composing, preview, redraw } from './preview'
+import { applyLayout, composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
 import { widgetThreads, threads, updateThreads } from './threads'
 import './editor.css'
@@ -90,7 +90,9 @@ function mount(
     cached ? buffer : buffer.init(() => new BufferText(initial.doc.text)),
     history(),
     initial.vimMode ? Prec.highest(vim({ status: true })) : [],
-    drawSelection(),
+    // Native selection follows actual glyphs across line padding, block
+    // replacements and table cells. Vim needs the synthetic block cursor.
+    initial.vimMode ? drawSelection() : [],
     dropCursor(),
     EditorView.lineWrapping,
     indentUnit.of('  '),
@@ -245,9 +247,18 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       body = view.contentDOM
     const size = {
       read() {
-        return { left: body.offsetLeft, width: body.offsetWidth, height: row.offsetHeight }
+        const left = body.offsetLeft
+        const width = body.offsetWidth
+        const reserve = parseFloat(getComputedStyle(scroller).paddingRight)
+        const rail = body.closest('.document-area')?.querySelector('.ai-margin')
+        const right = rail
+          ? rail.getBoundingClientRect().left - scroller.getBoundingClientRect().left - 16
+          : scroller.clientWidth - reserve
+        const space = Math.min(left - 36, right - left - width)
+        return { left, width, height: row.offsetHeight, wide: width + 2 * Math.max(0, space) }
       },
-      write({ left, width, height }: { left: number; width: number; height: number }) {
+      write({ left, width, height, wide }: { left: number; width: number; height: number; wide: number }) {
+        scroller.style.setProperty('--ed-wide', wide + 'px')
         row.style.left = `${left}px`
         row.style.width = `${width}px`
         scroller.style.setProperty('--ed-title-height', `${height}px`)
@@ -258,7 +269,13 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     resize.observe(row)
     resize.observe(body)
     resize.observe(scroller)
-    return () => resize.disconnect()
+    const rail = new MutationObserver(() => view.requestMeasure(size))
+    const layer = host.current?.closest('.document-area')?.querySelector('.ai-layer')
+    if (layer) rail.observe(layer, { childList: true })
+    return () => {
+      rail.disconnect()
+      resize.disconnect()
+    }
   }, [scroller, props.source])
   useLayoutEffect(() => {
     const prev = latest.current,
@@ -301,6 +318,9 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       getText() {
         return snapshots.current.capture(view.state.field(buffer))
       },
+      applyLayout(base, edits) {
+        return applyLayout(view, latest.current, base, edits)
+      },
       getSelection() {
         return selection(view.state)
       },
@@ -329,6 +349,15 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
             )
               return slot.getBoundingClientRect()
           }
+        }
+        for (const host of view.contentDOM.querySelectorAll<HTMLElement>('.folio-rendered')) {
+          if (view.posAtDOM(host) !== pos) continue
+          const bounds = host.getBoundingClientRect()
+          const top = Math.min(
+            bounds.bottom,
+            Math.max(bounds.top, view.scrollDOM.getBoundingClientRect().top + 8),
+          )
+          return new DOMRect(bounds.left, top, bounds.width, bounds.bottom - top)
         }
         const rect = view.coordsAtPos(pos)
         if (!rect) return null

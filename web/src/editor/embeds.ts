@@ -2,6 +2,7 @@ import DOMPurify from 'dompurify'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
 import type { Entry, Vault } from '../types'
+import { blockTools, iconButton } from './blockTools'
 import { htmlLimit, htmlPreview } from './htmlPreview'
 import { PreviewSizes, resizable } from './resize'
 
@@ -207,36 +208,6 @@ export interface ImageOptions {
   comment?: () => void
 }
 
-export function iconButton(label: string, path: string, click: () => void) {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.title = label
-  button.setAttribute('aria-label', label)
-  button.onclick = click
-  // Keep the editor's selection and widget stable until the click lands.
-  button.onmousedown = (event) => event.preventDefault()
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('aria-hidden', 'true')
-  const stroke = document.createElementNS(svg.namespaceURI, 'path')
-  stroke.setAttribute('d', path)
-  svg.append(stroke)
-  button.append(svg)
-  return button
-}
-
-export function commentButton(subject: string, click: () => void) {
-  return iconButton(
-    'Comment on ' + subject,
-    'M21 15a3 3 0 0 1-3 3H9l-5 4v-4a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3zM7 9h9M7 13h6',
-    click,
-  )
-}
-
-export function sourceButton(label: string, click: () => void) {
-  return iconButton(label, 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16', click)
-}
-
 function zoom(image: HTMLImageElement) {
   // Moving focus into the dialog can replace the editor widget. Keep the
   // lightbox independent of it and do not inherit a wiki thumbnail width.
@@ -285,20 +256,14 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
   )
   const picture = document.createElement('span')
   picture.className = 'fr-picture'
-  const controls = document.createElement('span')
-  controls.className = 'fr-picture-controls'
-  controls.append(
-    iconButton('Zoom image', 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6M7 10h6m-3-3v6', () =>
+  const controls = blockTools('image', {
+    primary: iconButton('Zoom image', 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6M7 10h6m-3-3v6', () =>
       zoom(image),
     ),
-  )
-  if (options.comment) controls.prepend(commentButton('image', options.comment))
-  if (options.edit) {
-    const label = host.closest('.fr-editing') ? 'Hide image source' : 'Edit image source'
-    const edit = sourceButton(label, options.edit)
-    edit.className = 'fr-picture-edit'
-    controls.append(edit)
-  }
+    comment: options.comment,
+    edit: options.edit,
+    editing: !!host.closest('.fr-editing'),
+  })
   picture.append(image, controls)
   image.src = url
   host.replaceChildren(picture)
@@ -335,7 +300,6 @@ export async function asset(
           : `${(entry.size / 1024 ** 2).toFixed(1)} MB`
     title.textContent = `${name} · ${size}`
     actions.append(title)
-    if (options?.comment) actions.append(commentButton('attachment', options.comment))
     if (options?.open) actions.append(action('Open original', options.open))
     host.append(actions)
   }

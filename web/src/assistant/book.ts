@@ -2,7 +2,7 @@ import { api } from '../api'
 import { iconFile } from '../pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
 import type { AssistantProps, Document, Entry, Message, Range, Thread } from '../types'
-import { anchor, applyChange, matches, scope, validate, type Change } from './changes'
+import { anchor, applyChange, matches, scope, validate, type Edit, type Change } from './changes'
 import { commentOnImage } from './images'
 import { run } from './run'
 
@@ -332,6 +332,34 @@ export class Book {
               signal,
             )
       signal.throwIfAborted()
+      const edits: Edit[] = result.edits ?? []
+      const layout = edits.some((e) => e.layout)
+      if (layout) {
+        const sizes = edits.map(({ from, to, expected: quote, layout }) => {
+          if (
+            !layout ||
+            !quote ||
+            !matches(text, { from, to, quote }) ||
+            (target && (from < target.from || to > target.to))
+          )
+            throw new Error('The layout request does not match the selected block.')
+          return { from, to, quote, layout }
+        })
+        if (
+          visit !== this.visit ||
+          this.props.vault.doc?.id !== id ||
+          (thread &&
+            !this.props.vault.doc.threads.some(
+              (t) =>
+                t.id === thread.id &&
+                t.status === 'open' &&
+                t.from === thread.from &&
+                t.quote === thread.quote,
+            )) ||
+          !editor.current?.applyLayout(text, sizes)
+        )
+          throw new Error('Could not resize this block. Check the selection and try again.')
+      }
       const answer = message(result.reply ?? '', 'ai')
       if (thread) {
         const current = this.props.vault
@@ -356,7 +384,8 @@ export class Book {
         if (this.get(id).drafts.prompt === prompt) this.drafts(id, { prompt: resetPrompt(prompt) })
       }
       signal.throwIfAborted()
-      if (result.edits?.length) {
+      if (layout) this.change(id, key, { applied: true, prompt: question, selection: !!target })
+      else if (result.edits?.length) {
         const patches = validate(text, result.edits, target ?? undefined)
         if (!patches.length) return
         const current = this.props.vault

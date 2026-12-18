@@ -60,6 +60,7 @@ func (w *work) touch(id string) *item {
 	}
 	n := *h
 	n.Revision++
+	n.BranchFrom = 0
 	n.UpdatedAt = w.stamp.At
 	w.heads[id] = &n
 	return &n
@@ -368,6 +369,7 @@ func (w *work) mutate(o Operation) error {
 				return err
 			}
 			w.b.Submitted = r.Hash
+			h.BranchFrom = o.RestoreRevision
 			switch h.Kind {
 			case "note":
 				if err = w.combine(h, h.Text, r.Text); err != nil {

@@ -231,7 +231,7 @@ func TestImageCommentOnlyProposesEdits(t *testing.T) {
 		body, err := io.ReadAll(r.Body)
 		var q completionRequest
 		if err != nil || r.URL.Path != "/v1/chat/completions" || json.Unmarshal(body, &q) != nil ||
-			q.Model != "synthetic-model" || len(q.Tools) != 1 || !bytes.Contains(q.Tools[0], []byte("edit_image")) ||
+			q.Model != "synthetic-model" || len(q.Tools) != 2 || !bytes.Contains(q.Tools[1], []byte("resize_preview")) || !bytes.Contains(q.Tools[0], []byte("edit_image")) ||
 			len(q.Messages) != 3 || q.Messages[1].Role != "assistant" || q.Messages[1].Content != "Last reply" ||
 			!bytes.Contains(body, []byte(dataURL("image/png", imageBytes.Bytes()))) || bytes.Contains(body, []byte("private.png")) {
 			t.Error("unexpected vision request")
@@ -240,6 +240,8 @@ func TestImageCommentOnlyProposesEdits(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch {
+		case bytes.Contains(body, []byte("Resize display")):
+			io.WriteString(w, `{"choices":[{"message":{"tool_calls":[{"id":"one","function":{"name":"resize_preview","arguments":"{\"height\":450}"}}]},"finish_reason":"tool_calls"}]}`)
 		case bytes.Contains(body, []byte("Which color?")):
 			io.WriteString(w, `{"choices":[{"message":{"content":"Black."},"finish_reason":"stop"}]}`)
 		case bytes.Contains(body, []byte("Bad proposal")):
@@ -265,6 +267,10 @@ func TestImageCommentOnlyProposesEdits(t *testing.T) {
 	q["prompt"] = "Bad proposal"
 	call(t, mux, "POST", path, q, 502)
 	s.config.ImageModel = ""
+	q["prompt"] = "Resize display"
+	if got := string(call(t, mux, "POST", path, q, 200)); !strings.Contains(got, `"layout":{"height":450}`) {
+		t.Error(got)
+	}
 	q["prompt"] = "Make it blue"
 	call(t, mux, "POST", path, q, 400)
 	q["source"] = imageSource{ID: "photo", Hash: "stale"}
@@ -274,7 +280,7 @@ func TestImageCommentOnlyProposesEdits(t *testing.T) {
 	s.config.Configured = false
 	call(t, mux, "POST", path, q, 503)
 	after, err := store.Read("photo")
-	if calls != 4 || err != nil || doc.Revision != after.Revision || doc.Hash != after.Hash {
+	if calls != 5 || err != nil || doc.Revision != after.Revision || doc.Hash != after.Hash {
 		t.Fatal("invalid input forwarded or original modified")
 	}
 }

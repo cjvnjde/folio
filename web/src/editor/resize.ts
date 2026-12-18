@@ -1,17 +1,18 @@
 import type { ChangeDesc } from '@codemirror/state'
 
-interface Size {
+export interface Size {
   width: number
   height: number
 }
-interface SavedSize extends Size {
+export interface SavedSize extends Size {
+  columns?: number[]
   from: number
   to: number
   kind: string
 }
 
 // Track occurrences, not URLs: the same picture can be a thumbnail in one
-// paragraph and full size in another. No Markdown or undo history is changed.
+// paragraph and full size in another. Presentation stays out of the Markdown.
 export function mapSizes(sizes: SavedSize[], changes: ChangeDesc) {
   let next: SavedSize[] | undefined
   for (let i = 0; i < sizes.length; ++i) {
@@ -27,11 +28,28 @@ export function mapSizes(sizes: SavedSize[], changes: ChangeDesc) {
   return next ?? sizes
 }
 
-const maximum = 16384
+export const maximum = 8192
 export class PreviewSizes {
   private readonly key: string
   private sizes: SavedSize[] = []
   private pending?: number
+  private measured = new Map<string, number>()
+  private listeners = new Set<() => void>()
+
+  measure(key: string, height?: number) {
+    if (height && height > 0) {
+      this.measured.set(key, height)
+      if (this.measured.size > 128) this.measured.delete(this.measured.keys().next().value!)
+    }
+    return this.measured.get(key)
+  }
+  listen(listener: () => void) {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  refresh() {
+    for (const listener of this.listeners) listener()
+  }
 
   constructor(id: string, length: number) {
     this.key = `folio.previewSizes.${id}`
@@ -40,15 +58,31 @@ export class PreviewSizes {
       if (!stored) return
       const sizes = JSON.parse(stored)
       if (Array.isArray(sizes))
-        this.sizes = sizes.filter(
-          (s) =>
-            s &&
-            typeof s.kind === 'string' &&
-            Number.isInteger(s.from) && s.from >= 0 &&
-            Number.isInteger(s.to) && s.from < s.to && s.to <= length &&
-            Number.isInteger(s.width) && s.width > 0 && s.width <= maximum &&
-            Number.isInteger(s.height) && s.height > 0 && s.height <= maximum,
-        )
+        this.sizes = sizes
+          .filter(
+            (s) =>
+              s &&
+              typeof s.kind === 'string' &&
+              Number.isInteger(s.from) &&
+              s.from >= 0 &&
+              Number.isInteger(s.to) &&
+              s.from < s.to &&
+              s.to <= length &&
+              Number.isInteger(s.width) &&
+              s.width >= 0 &&
+              s.width <= 16384 &&
+              Number.isInteger(s.height) &&
+              s.height >= 0 &&
+              s.height <= 16384 &&
+              (s.columns === undefined ||
+                (Array.isArray(s.columns) &&
+                  s.columns.every((n: number) => Number.isInteger(n) && n > 0 && n <= 4096))),
+          )
+          .map((s: SavedSize) => ({
+            ...s,
+            width: Math.min(maximum, s.width),
+            height: Math.min(maximum, s.height),
+          }))
     } catch {
       /* Browser storage may be unavailable. */
     }
@@ -58,9 +92,17 @@ export class PreviewSizes {
     return this.sizes.find((s) => s.from === from && s.kind === kind)
   }
 
-  set(from: number, to: number, kind: string, size?: Size) {
+  set(from: number, to: number, kind: string, size?: Size & { columns?: number[] }) {
     this.sizes = this.sizes.filter((s) => s.from !== from)
-    if (size) this.sizes.push({ from, to, kind, width: size.width, height: size.height })
+    if (size)
+      this.sizes.push({
+        from,
+        to,
+        kind,
+        width: size.width,
+        height: size.height,
+        columns: size.columns?.slice(),
+      })
     this.save()
   }
 
@@ -120,8 +162,8 @@ export function resizable(frame: HTMLElement, initial: Size | undefined, save: (
   let saved = initial
   function apply(size?: Size) {
     frame.classList.toggle('fr-sized', !!size)
-    frame.style.width = size ? `${size.width}px` : ''
-    frame.style.height = size ? `${size.height}px` : ''
+    frame.style.width = size?.width ? `${size.width}px` : ''
+    frame.style.height = size?.height ? `${size.height}px` : ''
   }
   function commit(size?: Size) {
     apply(size)
@@ -170,13 +212,24 @@ export function resizable(frame: HTMLElement, initial: Size | undefined, save: (
       size = dragSize(start, handle.value, dx, dy, proportional && !move.shiftKey)
       apply(size)
     }
-    handle.onpointerup = handle.onlostpointercapture = handle.onpointercancel = (end) => {
-      if (end.pointerId !== event.pointerId) return
-      handle.onpointermove = handle.onpointerup = handle.onlostpointercapture = handle.onpointercancel = null
-      frame.classList.remove('fr-resizing')
-      if (end.type !== 'pointerup') apply(saved)
-      else if (size) commit(size)
-    }
+    handle.onpointerup =
+      handle.onlostpointercapture =
+      handle.onpointercancel =
+        (end) => {
+          if (end.pointerId !== event.pointerId) return
+          handle.onpointermove =
+            handle.onpointerup =
+            handle.onlostpointercapture =
+            handle.onpointercancel =
+              null
+          frame.classList.remove('fr-resizing')
+          if (end.type !== 'pointerup') apply(saved)
+          else if (size) commit(size)
+        }
   }
   frame.append(handles)
+  return (size?: Size) => {
+    saved = size
+    apply(size)
+  }
 }

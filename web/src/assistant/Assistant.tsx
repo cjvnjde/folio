@@ -173,8 +173,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   function select(thread: Thread | null) {
     if (!thread) return deactivate()
     dismiss(thread)
-    if (thread.status !== 'detached' && doc && matches(doc.text, thread))
-      editor.current?.jump(thread.from, thread.to)
+    if (thread.status !== 'detached' && doc && matches(doc.text, thread)) {
+      const point = editor.current?.coordsAt(thread.from)
+      if (!point || !bounds || point.bottom < bounds.top || point.top > bounds.bottom)
+        editor.current?.jump(thread.from, thread.to)
+    }
     reveal(thread.id, thread.status !== 'open')
   }
   function comment(range: Range) {

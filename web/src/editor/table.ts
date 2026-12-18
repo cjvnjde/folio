@@ -1,6 +1,7 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
+import { sizesFor } from './layout'
 import { tableSelection } from './tableSelection'
 import { primeTable } from './render'
 import { revealBlock } from './reveal'
@@ -243,6 +244,26 @@ function grid(
     activate(next)
   }
 
+  const sizes = sizesFor.get(view)
+  function persistWidths() {
+    if (!sizes || !session.widths) return
+    const from = start()
+    const saved = sizes.get(from, 'table')
+    sizes.set(from, from + session.source.length, 'table', {
+      width: 0,
+      height: saved?.height ?? 0,
+      columns: session.widths,
+    })
+  }
+  function loadLayout() {
+    const size = sizes?.get(start(), 'table')
+    table.style.height = size?.height ? size.height + 'px' : ''
+    table.style.width = size?.width ? size.width + 'px' : ''
+    table.style.tableLayout = ''
+    for (const cell of header) cell.style.width = ''
+    session.widths = size?.columns?.length === header.length ? size.columns.slice() : undefined
+    applyWidths()
+  }
   function applyWidths() {
     if (!session.widths) return
     table.style.tableLayout = 'fixed'
@@ -260,6 +281,7 @@ function grid(
     for (const cell of header) cell.style.width = ''
     sizes[col] = Math.min(4096, header[col].offsetWidth)
     applyWidths()
+    persistWidths()
     saved.set(start(), session)
   }
   for (const cell of header) {
@@ -305,7 +327,10 @@ function grid(
                 for (const item of header) item.style.width = ''
                 table.style.tableLayout = table.style.width = ''
               } else applyWidths()
-            } else if (session.widths) saved.set(start(), session)
+            } else if (session.widths) {
+              persistWidths()
+              saved.set(start(), session)
+            }
           }
     }
     cell.append(handle)
@@ -367,10 +392,10 @@ function grid(
     { signal },
   )
   // Show source prevents mousedown focus changes, so blur alone cannot commit.
-  frame.parentElement!.addEventListener(
+  frame.addEventListener(
     'click',
     (event) => {
-      if (!field || !(event.target instanceof Element) || !event.target.closest('.fr-edit')) return
+      if (!field || !(event.target instanceof Element) || !event.target.closest('.fr-source')) return
       event.stopPropagation()
       const anchor = start()
       select()
@@ -460,7 +485,9 @@ function grid(
   }
 
   if (session.widths?.length !== header.length) session.widths = undefined
-  applyWidths()
+  if (session.widths) persistWidths()
+  loadLayout()
+  const unwatch = sizes?.listen(loadLayout)
   if (session.left) body.scrollLeft = session.left
   placeGrips(current)
   if (session.target && document.activeElement === document.body) {
@@ -470,6 +497,7 @@ function grid(
     activate(session.target)
   }
   return () => {
+    unwatch?.()
     events.abort()
     closeMenu?.()
     table.onpointerover = table.onpointerleave = table.onmousedown = table.onclick = null

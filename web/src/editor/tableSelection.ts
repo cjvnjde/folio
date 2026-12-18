@@ -1,7 +1,6 @@
 import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
 import { buffer } from './buffer'
-import { commentButton } from './embeds'
 import { tableSpan, type CellPoint } from './tableModel'
 
 function caret(table: HTMLTableElement, x: number, y: number) {
@@ -82,11 +81,8 @@ export function tableSelection(
       })
     }
   }
-  const tools = document.createElement('span')
-  tools.className = 'fr-picture-controls fr-table-comments'
-  const button = commentButton('table', () => discuss(false))
-  tools.append(button)
-  frame.append(tools)
+  const button = frame.querySelector<HTMLButtonElement>(':scope > .fr-block-tools > .fr-comment')!
+  button.onclick = () => discuss(false)
   function updateLabel() {
     const label = selectedText(table) ? 'Comment on selection' : 'Comment on table'
     if (button.title === label) return
@@ -105,7 +101,6 @@ export function tableSelection(
     },
     { signal },
   )
-  signal.addEventListener('abort', () => tools.remove(), { once: true })
 
   table.tabIndex = -1
   let dragged = false

@@ -11,6 +11,12 @@ import (
 	"folio/internal/vault"
 )
 
+const layoutProperties = `"width":{"type":"integer","minimum":48,"maximum":8192},
+  "height":{"type":"integer","minimum":32,"maximum":8192},
+  "widthScale":{"type":"number","minimum":0.1,"maximum":10},
+  "heightScale":{"type":"number","minimum":0.1,"maximum":10},
+  "reset":{"type":"boolean"}`
+
 var applyEdits = jsontext.Value(`{
   "type":"function", "function":{
     "name":"apply_edits",
@@ -20,11 +26,13 @@ var applyEdits = jsontext.Value(`{
       "properties":{
         "reply":{"type":"string"},
         "edits":{"type":"array","maxItems":128,"items":{
-          "type":"object", "additionalProperties":false, "required":["regionId","expected","replacement"],
+          "type":"object", "additionalProperties":false, "required":["regionId","expected"],
           "properties":{
             "regionId":{"type":"string","description":"Copy editable.regionId exactly."},
             "expected":{"type":"string","description":"Exact unique substring of editable.text, including whitespace and line endings. Include adjacent words to disambiguate or insert. Empty only for an empty region."},
-            "replacement":{"type":"string","description":"New Markdown replacing expected, or empty to delete."}
+             "replacement":{"type":"string","description":"New Markdown replacing expected, or empty to delete. Omit for layout."},
+            "layout":{"type":"object","description":"Resize the block containing expected without changing its source. Use instead of replacement.","additionalProperties":false,
+            "properties":{` + layoutProperties + `,"equalColumns":{"type":"boolean"},"columnWidths":{"type":"array","maxItems":256,"items":{"type":"integer","minimum":64,"maximum":4096}}}}
           }
         }}
       }

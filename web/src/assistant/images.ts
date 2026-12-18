@@ -103,7 +103,21 @@ export async function commentOnImage(
     signal,
   })
   const { props: live } = check()
-  if ('reply' in decision) return { reply: decision.reply, edits: [] }
+  if ('reply' in decision)
+    return {
+      reply: decision.reply,
+      edits: decision.layout
+        ? [
+            {
+              from: thread.from,
+              to: thread.to,
+              expected: thread.quote,
+              replacement: thread.quote,
+              layout: decision.layout,
+            },
+          ]
+        : [],
+    }
   const model = props.session.ai.imageModel
   if (!model || model !== live.session.ai.imageModel)
     throw new Error('Check the image model in Settings and try again.')

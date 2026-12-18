@@ -15,11 +15,14 @@ describe('rendered previews', () => {
   it('keeps a resized diagram attached across edits before, inside, and just after it', () => {
     const diagram = '```mermaid\ngraph TD\nA-->B\n```'
     const size = { from: 0, to: diagram.length, kind: 'mermaid', width: 500, height: 1400 }
-    const edits = ChangeSet.of([
-      { from: 0, insert: 'title\n' },
-      { from: diagram.indexOf('B'), insert: 'next' },
-      { from: diagram.length, insert: '\nmore' },
-    ], diagram.length)
+    const edits = ChangeSet.of(
+      [
+        { from: 0, insert: 'title\n' },
+        { from: diagram.indexOf('B'), insert: 'next' },
+        { from: diagram.length, insert: '\nmore' },
+      ],
+      diagram.length,
+    )
     expect(mapSizes([size], edits)).toEqual([{ ...size, from: 6, to: diagram.length + 10 }])
   })
 
@@ -37,4 +40,8 @@ describe('rendered previews', () => {
     expect(small.height).toBeGreaterThan(0)
     expect(small.width).toBe(2 * small.height)
   })
+})
+
+it('bounds very tall previews without reducing normal diagram sizes', () => {
+  expect(dragSize({ width: 719, height: 300 }, 's', 0, 100000, false)).toEqual({ width: 719, height: 8192 })
 })

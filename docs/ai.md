@@ -76,9 +76,13 @@ Page prompts and final replies (including edit summaries, not the patch set) are
 
 Use the authenticated [Folio API](api.md), not the provider key. Send the session cookie; POST and DELETE require `Origin` matching the configured Folio origin and `X-Folio: 1`. Use `Content-Type: application/json` for the POST. IDs match `[A-Za-z0-9_-]{1,128}`. Generate a fresh request ID per intentional run, e.g. a UUID.
 
+### Block sizes
+
+For visual changes the provider can call `apply_edits` with a unique excerpt inside each block, using [layout fields](api.md) in place of a text replacement. For example, a table request can use `{"regionId":"part-1","expected":"| City | Month |","layout":{"equalColumns":true,"heightScale":1.25}}`. Use a separate request for Markdown changes. The browser checks the snapshot and selection, resolves the blocks and applies the sizes in one undo step. Local presentation does not sync or change the Markdown.
+
 ### Image comments
 
-Right-click a local PNG or JPEG or use its comment icon. Markdown images, wiki embeds and HTML `<img>` tags share one input. When AI is available, sending a comment calls `POST /api/ai/image-comment`. This endpoint checks the attachment ID, content hash, format and size before sending the image, your message and up to eight prior messages from this thread to the default chat model. That model needs vision and function tools. The request excludes the rest of the note and page chat.
+Right-click a local PNG or JPEG or use its comment icon. Markdown images, wiki embeds and HTML `<img>` tags share one input. When AI is available, sending a comment calls `POST /api/ai/image-comment`. This endpoint checks the attachment ID, content hash, format and size before sending the image, your message and up to eight prior messages from this thread to the default chat model. A request to resize the display can use `resize_preview` without generating an image. The chat model needs vision and function tools. The request excludes the rest of the note and page chat.
 
 A question gets a text reply. For a clear edit request the chat model can propose one `edit_image` instruction. The browser checks the anchor and file again before sending the instruction and the same image to the default image model through `POST /api/ai/images`. This adds a second provider call for edits. The browser saves the result as a new attachment and updates only the selected link in one undoable edit. The reply links both files. If you switch pages or the target changes, Folio skips the replacement. A provider error, invalid proposal or unchanged image leaves the original intact. Turn off AI on this device to save comments without sending images to a provider.
 

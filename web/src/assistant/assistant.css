@@ -196,7 +196,7 @@
 .ai-composer:not(.is-docked, .is-writing, .is-expanded) .ai-prompt {
   position: static;
 }
-.ai-composer:is(.is-focused, :hover):not(.is-docked, .is-writing) .ai-prompt {
+.ai-composer:is(.is-focused, :hover):not(.is-docked) .ai-prompt {
   border-top: 1px solid var(--ai-edge);
 }
 .is-docked .ai-prompt {
@@ -374,44 +374,24 @@
 .ai-composer:not(.is-docked, .is-focused) :is(.ai-context, .ai-hint) {
   display: none;
 }
-.ai-layer:has(.is-writing, .is-large) {
-  z-index: 50;
-}
-.ai-composer:not(.is-docked):is(.is-writing, .is-large) {
-  position: fixed;
-  inset: 0;
-  width: min(768px, 100vw - 32px);
-  height: min(768px, 100dvh - 32px);
-  max-height: none;
-  margin: auto;
-  transform: none;
-  border: 1px solid var(--ai-edge);
-  border-radius: 24px;
-  background: var(--ai-surface);
-  box-shadow: var(--shadow), 0 0 0 100vmax #0005;
-  z-index: 50;
-}
+
 .ai-composer.is-large .ai-log {
-  flex: 1;
+  height: min(660px, 74dvh);
   max-height: none;
-}
-.ai-composer.is-writing:not(.is-docked) :is(.ai-header, .ai-log) {
-  display: none;
 }
 .ai-composer.is-writing .ai-prompt {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  height: min(600px, 60dvh);
+  max-height: 75%;
+  flex-shrink: 0;
 }
 .ai-composer.is-writing.is-docked .ai-prompt {
-  flex: 0 1 65%;
+  height: 65%;
 }
-.ai-composer.is-writing:not(.is-docked) .ai-prompt {
-  flex: 1;
-  margin: 0;
-  border: 0;
-  box-shadow: none;
-  background: none;
+.ai-composer.is-writing.is-expanded:not(.is-docked) .ai-prompt {
+  max-height: 62dvh;
 }
 .is-writing .ai-controls {
   flex: 1;
@@ -803,7 +783,7 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   position: absolute;
   top: 10px;
   bottom: 12px;
-  left: min(100% - var(--ai-rail), (100% - var(--ai-reserve) + var(--measure)) / 2 + 24px);
+  left: calc(100% - var(--ai-rail));
   width: calc(var(--ai-rail) - 18px);
   padding: 0;
   pointer-events: none;
@@ -928,7 +908,7 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   color: var(--accent);
 }
 @container assistant (max-width: 580px) {
-  .ai-composer:not(.is-docked, .is-writing, .is-large) {
+  .ai-composer:not(.is-docked) {
     width: calc(100% - 18px);
     bottom: max(9px, env(safe-area-inset-bottom));
   }

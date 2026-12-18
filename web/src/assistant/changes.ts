@@ -1,6 +1,7 @@
-import type { AssistantProps, Document, Patch, Range, Thread } from '../types'
+import type { BlockLayout, AssistantProps, Document, Patch, Range, Thread } from '../types'
 
 export interface Edit {
+  layout?: BlockLayout
   from: number
   to: number
   expected: string

@@ -32,6 +32,11 @@ export class Rendered extends WidgetType {
   ) {
     super()
   }
+  get estimatedHeight() {
+    if (!this.block) return -1
+    const saved = this.sizes.get(this.from, this.kind)
+    return saved?.height || this.sizes.measure(this.source) || (this.kind === 'mermaid' ? 432 : -1)
+  }
   eq(other: Rendered) {
     return this.selected === other.selected && this.samePreview(other)
   }
@@ -103,7 +108,23 @@ export class Rendered extends WidgetType {
     host.contentEditable = 'false'
     host.className = this.block ? 'folio-rendered' : 'folio-inline-rendered'
     this.markSelection(host)
-    const resize = new ResizeObserver(() => view.requestMeasure())
+    if (this.kind === 'mermaid') {
+      const cached = this.sizes.measure(this.source)
+      if (cached) host.style.setProperty('--diagram-height', cached + 'px')
+    }
+    const resize = new ResizeObserver(([entry]) => {
+      if (
+        this.block &&
+        !host.querySelector('.fr-sized') &&
+        entry.contentRect.height > 40 &&
+        this.source.length < 32000
+      ) {
+        const diagram = host.querySelector<HTMLElement>('.fr-diagram')
+        if (this.kind !== 'mermaid' || diagram)
+          this.sizes.measure(this.source, diagram?.offsetHeight ?? entry.contentRect.height)
+      }
+      view.requestMeasure()
+    })
     resize.observe(host)
     const start = () => view.posAtDOM(host) - (this.editing ? this.length : 0)
     const toggle = () => {
@@ -118,26 +139,34 @@ export class Rendered extends WidgetType {
         view.focus()
       }
     }
+    const comment: EditorProps['onMediaComment'] = (range, create) => {
+      // Opening the margin can rewrap everything above this block. Preserve
+      // its screen position through both the rail and wide-block measurements.
+      const top = host.getBoundingClientRect().top
+      this.props.onMediaComment(range, create)
+      const pin = () => {
+        if (!host.isConnected) return
+        const dy = host.getBoundingClientRect().top - top
+        if (Math.abs(dy) >= 1) view.scrollDOM.scrollTop += dy
+      }
+      requestAnimationFrame(() => {
+        pin()
+        requestAnimationFrame(pin)
+      })
+    }
     const interact = (action: 'select' | 'comment' | 'new', range?: { from: number; to: number }) => {
       const source = view.state.field(buffer)
       const pos = start()
       const anchor = pos + (range?.from ?? 0)
       const head = pos + (range?.to ?? this.length)
-      if (
-        action === 'select' ||
-        range ||
-        this.kind === 'mermaid' ||
-        this.kind === 'embed' ||
-        this.kind === 'math'
-      )
-        view.dispatch({ selection: { anchor, head }, userEvent: 'media' })
       if (action === 'select') {
+        view.dispatch({ selection: { anchor, head }, userEvent: 'media' })
         view.focus()
         return
       }
       const from = source.raw(anchor),
         to = source.raw(head)
-      this.props.onMediaComment({ from, to, quote: source.text.slice(from, to) }, action === 'new')
+      comment({ from, to, quote: source.text.slice(from, to) }, action === 'new')
     }
     const { frame, stop } = renderBlock(
       host,
@@ -150,14 +179,18 @@ export class Rendered extends WidgetType {
     )
     const grid =
       this.kind === 'table' && !this.editing
-        ? tableEditor(frame, view, start, this.source, this.props.onMediaComment)
+        ? tableEditor(frame, view, start, this.source, comment)
         : undefined
-    if (!grid)
-      resizable(frame, this.sizes.get(this.from, this.kind), (size) => {
-        const from = start()
-        this.sizes.set(from, from + this.length, this.kind, size)
-      })
+    const apply =
+      this.kind !== 'table'
+        ? resizable(frame, this.sizes.get(this.from, this.kind), (size) => {
+            const from = start()
+            this.sizes.set(from, from + this.length, this.kind, size)
+          })
+        : undefined
+    const unwatch = this.sizes.listen(() => apply?.(this.sizes.get(start(), this.kind)))
     cleanup.set(host, () => {
+      unwatch()
       resize.disconnect()
       grid?.()
       stop()

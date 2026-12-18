@@ -415,3 +415,21 @@ func TestThreadRebaseAndConcurrentReply(t *testing.T) {
 		t.Fatalf("bad merged thread: %+v", doc.Threads)
 	}
 }
+
+func TestHistoryBranchKeepsBothPaths(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "n", "branch.md", "original")
+	edit := op("n", "edit", "A", 8, 1)
+	edit.Text = "first path"
+	apply(t, s, edit)
+	restore := op("n", "restore", "A", 9, 2)
+	restore.RestoreRevision = 1
+	apply(t, s, restore)
+	next := op("n", "edit", "A", 10, 3)
+	next.Text = "second path"
+	apply(t, s, next)
+	rows, err := s.History("n")
+	if err != nil || len(rows) != 4 || rows[0].Text != "second path" || rows[0].BranchFrom != 0 || rows[1].BranchFrom != 1 || rows[1].Text != "original" || rows[2].Text != "first path" {
+		t.Fatalf("unexpected history %+v %v", rows, err)
+	}
+}

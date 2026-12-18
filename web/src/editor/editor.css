@@ -89,6 +89,13 @@
   color: var(--muted);
   font: 12px/1.75 var(--ed-mono);
 }
+.folio-editor.is-live .cm-editor .cm-gutters {
+  background: transparent;
+  pointer-events: none;
+}
+.folio-editor.is-live .folio-thread-marker {
+  pointer-events: auto;
+}
 .folio-editor .cm-gutterElement {
   display: flex;
   justify-content: flex-end;
@@ -302,7 +309,27 @@
   white-space: normal;
   max-width: 100%;
 }
-/* CodeMirror's selection layer is behind the text. Keep this fill translucent. */
+/* Inline fields and page text use the same native selection paint. */
+.folio-editor .cm-editor .cm-content::selection,
+.folio-editor .cm-editor .cm-content *::selection {
+  color: inherit;
+  background: color-mix(in srgb, var(--focus) 36%, transparent);
+}
+.folio-rendered:has(> .fr-table:not(.fr-editing), > .fr-widget > .fr-sized) {
+  display: flex;
+  justify-content: center;
+}
+.folio-rendered > .fr-widget:has(> .fr-sized),
+.folio-rendered > .fr-table:not(.fr-editing) {
+  flex: none;
+  width: max-content;
+  min-width: 100%;
+  max-width: var(--ed-wide, 100%);
+}
+.folio-rendered > .fr-widget > .fr-sized {
+  max-width: 100%;
+}
+
 .folio-editor .folio-code-line {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   padding-inline: 17px;
@@ -333,7 +360,7 @@
   font: 500 13px/1.4 system-ui, sans-serif;
   user-select: none;
 }
-.folio-code-tools button {
+.folio-code-tools > button {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -345,13 +372,13 @@
 }
 .folio-code-tools .folio-code-language {
   margin: 0 auto 0 -7px;
-  max-width: calc(100% - 60px);
+  max-width: calc(100% - 80px);
   overflow: hidden;
   text-overflow: ellipsis;
   border-radius: 99px;
 }
-.folio-code-tools button:hover,
-.folio-code-tools button[data-popup-open] {
+.folio-code-tools > button:hover,
+.folio-code-tools > button[data-popup-open] {
   color: var(--fg);
   background: var(--hover);
 }

@@ -379,6 +379,7 @@ export function Changes({ change, recalculate }: { change: Change; recalculate: 
         <button onClick={recalculate}>Reuse request</button>
       </section>
     )
+  if (!change.edits?.length) return <div className="ai-changes">Layout updated</div>
   return (
     <details className="ai-changes">
       <summary>

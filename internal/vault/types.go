@@ -74,6 +74,7 @@ type Receipt struct {
 
 type Revision struct {
 	Entry
+	BranchFrom  int64     `json:"branchFrom,omitzero"`
 	At          time.Time `json:"at"`
 	Source      string    `json:"source"`
 	Actor       string    `json:"actor"`
