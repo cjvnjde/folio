@@ -1,0 +1,410 @@
+import { syntaxTree } from '@codemirror/language'
+import { StateEffect, StateField, type EditorState, type Range } from '@codemirror/state'
+import { Decoration, EditorView, keymap, type WidgetType } from '@codemirror/view'
+import { IterMode, type SyntaxNode } from '@lezer/common'
+import type { EditorProps } from '../types'
+import { Checkbox, CodePreview, OpenLink, Rendered, SymbolWidget } from './widgets'
+
+export const redraw = StateEffect.define<null>()
+export const composing = StateEffect.define<boolean>()
+const focus = StateEffect.define<boolean>()
+const viewport = StateEffect.define<{ from: number; to: number }>()
+interface Region {
+  from: number
+  to: number
+  focused: boolean
+  ime: boolean
+}
+interface Link {
+  from: number
+  to: number
+  target: string
+  wiki: boolean
+}
+
+function decorate(state: EditorState, region: Region, props: EditorProps, open: EditorProps['onLink']) {
+  const { doc, selection } = state,
+    tree = syntaxTree(state),
+    live = !props.source
+  const ranges: Range<Decoration>[] = [],
+    links: Link[] = []
+  let covered = -1,
+    references: Map<string, string> | undefined
+  const active = (from: number, to: number) =>
+    !live ||
+    selection.ranges.some((range) =>
+      range.empty
+        ? region.focused && range.head >= from && range.head <= to
+        : range.from < to && range.to > from,
+    )
+  const text = (node: SyntaxNode) => doc.sliceString(node.from, node.to)
+  function replace(from: number, to: number, widget?: WidgetType, block = false) {
+    if (from < to) ranges.push(Decoration.replace({ widget, block }).range(from, to))
+  }
+  function mark(from: number, to: number, name: string, attributes?: Record<string, string>) {
+    if (from < to) ranges.push(Decoration.mark({ class: `folio-${name}`, attributes }).range(from, to))
+  }
+  function lines(from: number, to: number, name: string) {
+    const start = doc.lineAt(Math.max(region.from, from)).number,
+      end = doc.lineAt(Math.min(region.to, to)).number
+    const style = Decoration.line({ class: `folio-${name}` })
+    for (let i = start; i <= end; ++i) ranges.push(style.range(doc.line(i).from))
+  }
+  function render(from: number, to: number, kind: Rendered['kind'], source: string) {
+    if (active(from, to)) return
+    const block = kind !== 'inlineMath' && doc.lineAt(from).from === from && doc.lineAt(to).to === to
+    replace(from, to, new Rendered(kind, source, block, props), block)
+    covered = to
+  }
+  function link(
+    from: number,
+    to: number,
+    labelFrom: number,
+    labelTo: number,
+    target: string,
+    wiki: boolean,
+  ) {
+    if (!target) return
+    const editing = active(from, to)
+    links.push({ from, to, target, wiki })
+    mark(from, to, 'link', {
+      'data-folio-link': target,
+      'data-wiki': String(wiki),
+      title: `Ctrl/⌘ + click to open ${target}`,
+    })
+    if (editing) {
+      if (live && selection.main.empty)
+        ranges.push(Decoration.widget({ widget: new OpenLink(target, wiki, open), side: 1 }).range(to))
+    } else if (labelFrom < labelTo) {
+      replace(from, labelFrom)
+      replace(labelTo, to)
+    }
+  }
+  function reference(label: string) {
+    if (!references) {
+      references = new Map()
+      tree.iterate({
+        mode: IterMode.IgnoreMounts,
+        enter(ref) {
+          if (ref.name === 'LinkReference') {
+            const key = ref.node.getChild('LinkLabel'),
+              url = ref.node.getChild('URL')
+            if (key && url) {
+              const name = text(key).slice(1, -1).trim().replace(/\s+/g, ' ').toLowerCase()
+              if (!references!.has(name)) references!.set(name, text(url))
+            }
+          }
+          return (
+            ref.type.is('Block') ||
+            /^(Document|Blockquote|BulletList|OrderedList|ListItem)$/.test(ref.name)
+          )
+        },
+      })
+    }
+    return references.get(label.trim().replace(/\s+/g, ' ').toLowerCase())
+  }
+  tree.iterate({
+    from: region.from,
+    to: region.to,
+    mode: IterMode.IgnoreMounts,
+    enter(ref) {
+      const { from, to, name } = ref
+      if (from < covered || from >= to) return false
+      const node = ref.node
+      if (/^(?:ATX|Setext)Heading/.test(name)) {
+        if (!live) return
+        lines(from, to, `heading folio-h${name.at(-1)}`)
+        if (!active(from, to))
+          for (const delimiter of node.getChildren('HeaderMark')) {
+            let end = delimiter.to
+            if (delimiter.from === from && /[ \t]/.test(doc.sliceString(end, end + 1))) ++end
+            replace(delimiter.from, end)
+          }
+        return
+      }
+      switch (name) {
+        case 'Frontmatter':
+          if (live) lines(from, to, 'frontmatter')
+          return false
+        case 'CodeBlock':
+        case 'FencedCode': {
+          if (!live) return false
+          const markers = node.getChildren('CodeMark')
+          if (
+            name === 'FencedCode' &&
+            markers.length === 2 &&
+            !active(from, to) &&
+            doc.lineAt(from).from === from
+          ) {
+            const info = node.getChild('CodeInfo'),
+              lang = info ? text(info).trim() : ''
+            const start = doc.lineAt(from).to + 1,
+              end = Math.max(start, doc.lineAt(markers[1].from).from - 1)
+            if (/^mermaid(?:\s|$)/i.test(lang)) render(from, to, 'mermaid', doc.sliceString(start, end))
+            else if (end - start < 100_000)
+              replace(
+                from,
+                to,
+                new CodePreview(doc.sliceString(start, end), lang, start, node.tree, start - from),
+                true,
+              )
+            else lines(from, to, 'code-line')
+          } else lines(from, to, 'code-line')
+          return false
+        }
+        case 'Table':
+        case 'HTMLBlock':
+          if (live && !active(from, to))
+            render(from, to, name === 'Table' ? 'table' : 'html', text(node))
+          else if (live) lines(from, to, 'code-line')
+          return false
+        case 'HTMLTag': {
+          if (!live) return false
+          const tag = /^<([a-z][\w-]*)\b/i.exec(text(node))?.[1]?.toLowerCase()
+          if (!tag) return false
+          if (/^(img|br|hr|wbr)$/.test(tag) || text(node).endsWith('/>'))
+            render(from, to, 'html', text(node))
+          else {
+            let depth = 1
+            for (
+              let next = node.nextSibling;
+              next && next.from - from < 32_768;
+              next = next.nextSibling
+            ) {
+              if (next.name !== 'HTMLTag') continue
+              const token = /^<(\/?)([a-z][\w-]*)\b/i.exec(text(next))
+              if (token?.[2].toLowerCase() !== tag) continue
+              depth += token[1] ? -1 : 1
+              if (!depth) {
+                render(from, next.to, 'html', doc.sliceString(from, next.to))
+                break
+              }
+            }
+          }
+          return false
+        }
+        case 'InlineMath':
+        case 'DisplayMath': {
+          if (!live || active(from, to)) return false
+          const raw = text(node).trim(),
+            display = raw.startsWith('$$'),
+            n = display ? 2 : 1
+          if (raw.length > 2 * n && raw.endsWith('$'.repeat(n)))
+            render(from, to, display ? 'math' : 'inlineMath', raw.slice(n, -n).trim())
+          return false
+        }
+        case 'WikiEmbed':
+          if (live) render(from, to, 'embed', text(node))
+          return false
+        case 'Wiki': {
+          const value = text(node).slice(2, -2),
+            pipe = value.indexOf('|')
+          const target = pipe === -1 ? value : value.slice(0, pipe)
+          link(from, to, from + 2 + pipe + 1, to - 2, target.trim(), true)
+          return false
+        }
+        case 'Link':
+        case 'Image': {
+          const marks = node.getChildren('LinkMark')
+          if (marks.length < 2) return false
+          const a = marks[0].to,
+            b = marks[1].from,
+            label = doc.sliceString(a, b)
+          if (label.startsWith('!') && node.parent?.parent?.name === 'Blockquote') {
+            if (live) {
+              mark(from, to, 'callout-label')
+              if (!active(from, to)) {
+                replace(from, a + 1)
+                replace(b, to)
+              }
+            }
+            return false
+          }
+          const url = node.getChild('URL'),
+            key = node.getChild('LinkLabel')
+          const target = url ? text(url) : reference((key && text(key).slice(1, -1)) || label)
+          if (!target) return false
+          if (name === 'Image') {
+            if (live) render(from, to, 'embed', url ? text(node) : `![${label}](${target})`)
+            return false
+          }
+          link(from, to, a, b, target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1'), false)
+          return
+        }
+        case 'URL':
+        case 'Autolink': {
+          if (name === 'URL' && /^(Link|Image|LinkReference)$/.test(node.parent?.name ?? ''))
+            return false
+          const n = name === 'Autolink' ? 1 : 0,
+            raw = doc.sliceString(from + n, to - n)
+          const target = /^www\./i.test(raw)
+            ? `https://${raw}`
+            : /^[^:/]+@/.test(raw)
+              ? `mailto:${raw}`
+              : raw
+          link(from, to, from + n, to - n, target, false)
+          return false
+        }
+        case 'LinkReference':
+          if (live) lines(from, to, 'reference')
+          return false
+        case 'Footnote':
+          if (live) {
+            mark(from, to, 'footnote', { 'data-footnote': text(node) })
+            if (!active(from, to)) {
+              replace(from, from + 2)
+              replace(to - 1, to)
+            }
+          }
+          return false
+      }
+      if (!live) return
+      switch (name) {
+        case 'StrongEmphasis':
+        case 'Emphasis':
+        case 'Strikethrough':
+        case 'InlineCode':
+        case 'Highlight': {
+          mark(from, to, name)
+          if (!active(from, to) && node.firstChild && node.lastChild) {
+            replace(from, node.firstChild.to)
+            replace(node.lastChild.from, to)
+          }
+          return name !== 'InlineCode'
+        }
+        case 'Escape':
+          if (!active(from, to)) replace(from, from + 1)
+          break
+        case 'HorizontalRule':
+          if (!active(from, to)) replace(from, to, new SymbolWidget('rule', ''))
+          break
+        case 'NoteComment':
+        case 'Comment':
+        case 'CommentBlock':
+          if (!active(from, to)) replace(from, to, new SymbolWidget('comment', '···'))
+          else mark(from, to, 'comment-source')
+          return false
+        case 'Blockquote':
+          lines(
+            from,
+            to,
+            /^>\s*\[!/.test(doc.sliceString(from, Math.min(from + 20, to)))
+              ? 'quote folio-callout'
+              : 'quote',
+          )
+          break
+        case 'QuoteMark':
+          if (!active(from, to)) replace(from, to)
+          break
+        case 'ListMark': {
+          const end = node.nextSibling?.name === 'Task' ? node.nextSibling.from : to
+          if (!active(from, end) && end > to) replace(from, end)
+          else if (!active(from, to) && to === from + 1)
+            replace(from, to, new SymbolWidget('bullet', '•'))
+          break
+        }
+        case 'TaskMarker': {
+          const done = /x/i.test(text(node))
+          if (!active(from, to)) replace(from, to, new Checkbox(done))
+          if (done && node.parent) mark(to, node.parent.to, 'completed')
+          break
+        }
+      }
+    },
+  })
+  return { ranges: Decoration.set(ranges, true), links }
+}
+
+// Replacements spanning line breaks must come directly from state, not a
+// ViewPlugin. Keep a small overscan window so scrolling only occasionally
+// needs a decoration transaction, even in very large notes.
+export function preview(props: () => EditorProps) {
+  const open = (target: string, wiki: boolean) => props().onLink(target, wiki)
+  const field = StateField.define({
+    create(state) {
+      const region = { from: 0, to: Math.min(state.doc.length, 6000), focused: false, ime: false }
+      return { ...region, ...decorate(state, region, props(), open) }
+    },
+    update(value, tr) {
+      let { from, to, focused, ime } = value
+      let changed =
+        tr.docChanged || tr.selection != null || syntaxTree(tr.startState) !== syntaxTree(tr.state)
+      if (tr.docChanged) {
+        from = tr.changes.mapPos(from, -1)
+        to = tr.changes.mapPos(to, 1)
+      }
+      for (const effect of tr.effects) {
+        if (effect.is(viewport)) ({ from, to } = effect.value)
+        else if (effect.is(focus)) focused = effect.value
+        else if (effect.is(composing)) ime = effect.value
+        else if (!effect.is(redraw)) continue
+        changed = true
+      }
+      if (!changed) return value
+      const region = { from, to, focused, ime }
+      if (ime) return { ...value, ...region, ranges: value.ranges.map(tr.changes) }
+      return { ...region, ...decorate(tr.state, region, props(), open) }
+    },
+    provide: (field) => EditorView.decorations.from(field, (v) => v.ranges),
+  })
+  const pending = new WeakSet<EditorView>()
+  return [
+    field,
+    EditorView.focusChangeEffect.of((_, focused) => focus.of(focused)),
+    EditorView.updateListener.of(({ view, viewportChanged, docChanged }) => {
+      if ((!viewportChanged && !docChanged) || pending.has(view)) return
+      const region = view.state.field(field),
+        { from, to } = view.viewport
+      if (region.from <= from && region.to >= to && region.to - region.from < to - from + 12000) return
+      pending.add(view)
+      queueMicrotask(() => {
+        pending.delete(view)
+        if (view.dom.isConnected)
+          view.dispatch({
+            effects: viewport.of({
+              from: Math.max(0, view.viewport.from - 2400),
+              to: Math.min(view.state.doc.length, view.viewport.to + 2400),
+            }),
+          })
+      })
+    }),
+    keymap.of([
+      {
+        key: 'Mod-Enter',
+        run(view) {
+          const pos = view.state.selection.main.head
+          const link = view.state.field(field).links.find((l) => l.from <= pos && pos <= l.to)
+          if (!link) return false
+          open(link.target, link.wiki)
+          return true
+        },
+      },
+    ]),
+    EditorView.domEventHandlers({
+      mousedown(event) {
+        if (!(event.ctrlKey || event.metaKey) || !(event.target as Element).closest('[data-folio-link]'))
+          return false
+        event.preventDefault()
+        return true
+      },
+      click(event, view) {
+        const element = (event.target as Element).closest<HTMLElement>(
+          '[data-folio-link],[data-footnote]',
+        )
+        if (!element) return false
+        if (element.dataset.footnote && view.state.selection.main.empty) {
+          const anchor = view.state.doc.toString().indexOf(`${element.dataset.footnote}:`)
+          if (anchor < 0) return false
+          view.dispatch({
+            selection: { anchor },
+            effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+          })
+          return true
+        }
+        if (!(event.ctrlKey || event.metaKey) || !element.dataset.folioLink) return false
+        open(element.dataset.folioLink, element.dataset.wiki === 'true')
+        return true
+      },
+    }),
+  ]
+}

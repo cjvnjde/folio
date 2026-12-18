@@ -1,0 +1,444 @@
+.folio-editor {
+  --ed-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', 'Liberation Mono', monospace;
+  --ed-gutter: 28px;
+  --ed-edge: clamp(6px, 2vw, 40px);
+  --ed-top: clamp(32px, 6vh, 78px);
+  --ed-code: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  --ed-note: color-mix(in srgb, #e5b433 21%, transparent);
+  --ed-select: color-mix(in srgb, var(--accent) 21%, transparent);
+  --ed-purple: #8452a1;
+  --ed-blue: #245f9a;
+  --ed-green: #3e7654;
+  --ed-umber: #a15228;
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--fg);
+}
+[data-theme='dark'] .folio-editor {
+  --ed-purple: #d9a5f1;
+  --ed-blue: #8ac4ff;
+  --ed-green: #92caa5;
+  --ed-umber: #f4ae83;
+}
+.folio-editor-clearance {
+  height: var(--bottom-space, 96px);
+  width: 0;
+  position: absolute;
+  bottom: 0;
+  visibility: hidden;
+}
+.folio-editor-host,
+.folio-editor .cm-editor {
+  height: 100%;
+  min-width: 0;
+}
+.folio-editor .cm-editor.cm-focused {
+  outline: none;
+}
+.folio-editor .cm-editor .cm-scroller {
+  overflow: auto;
+  overscroll-behavior: contain;
+  justify-content: center;
+  padding: 0 calc(var(--ed-edge) + var(--ed-gutter)) 0 var(--ed-edge);
+  font:
+    400 17px/1.64 system-ui,
+    sans-serif;
+  font-kerning: normal;
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+}
+.folio-editor .cm-editor .cm-content {
+  min-width: 0;
+  max-width: var(--measure, 800px);
+  flex: 1 1 0;
+  padding: var(--ed-top) 0 calc(var(--bottom-space, 96px) + 48px);
+  caret-color: var(--fg);
+}
+.folio-editor .cm-line {
+  padding: 0 4px;
+}
+.folio-editor .cm-editor .cm-gutters {
+  border: 0;
+  background: var(--bg);
+  color: var(--muted);
+  font: 12px/1.75 var(--ed-mono);
+}
+.folio-editor .cm-gutterElement {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+}
+.folio-editor .folio-thread-gutter {
+  width: var(--ed-gutter);
+}
+.folio-thread-gutter .cm-gutterElement > span {
+  display: flex;
+  gap: 1px;
+  width: 100%;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+}
+.folio-editor .folio-thread-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  max-width: 20px;
+  color: var(--accent);
+  border-radius: 5px;
+  padding: 0;
+}
+.folio-thread-marker::before {
+  content: '';
+  display: block;
+  width: 11px;
+  height: 9px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px 4px 4px 0;
+}
+.folio-thread-marker:hover {
+  background: var(--tint);
+}
+.folio-editor .folio-thread {
+  background: var(--ed-note);
+  box-shadow: inset 0 -1px #d49e3690;
+  cursor: pointer;
+}
+.folio-editor .folio-thread:hover,
+.folio-editor .folio-thread .folio-thread {
+  background: color-mix(in srgb, #e5b433 30%, transparent);
+}
+.folio-editor .cm-editor .cm-cursor {
+  border-left-color: var(--fg);
+}
+.folio-editor .cm-editor .cm-selectionBackground,
+.folio-editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: var(--ed-select);
+}
+.folio-editor .cm-placeholder {
+  color: var(--muted);
+}
+.folio-editor .folio-heading {
+  font-weight: 650;
+  line-height: 1.32;
+  letter-spacing: -0.024em;
+  padding-block: 0.38em 0.1em;
+  text-wrap: pretty;
+}
+.folio-editor .folio-h1 {
+  font-size: 1.95em;
+  font-weight: 700;
+  letter-spacing: -0.038em;
+}
+.folio-editor .folio-h2 {
+  font-size: 1.48em;
+}
+.folio-editor .folio-h3 {
+  font-size: 1.24em;
+}
+.folio-editor .folio-h4 {
+  font-size: 1.1em;
+}
+.folio-editor .folio-h6 {
+  color: var(--muted);
+}
+.folio-StrongEmphasis {
+  font-weight: 700;
+}
+.folio-Emphasis {
+  font-style: italic;
+}
+.folio-Strikethrough,
+.folio-completed {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.folio-Highlight {
+  background: color-mix(in srgb, #efcc59 38%, transparent);
+  border-radius: 3px;
+}
+.folio-InlineCode {
+  padding: 0.11em 0.27em;
+  border-radius: 4px;
+  background: var(--ed-code);
+  font: 0.88em/1.4 var(--ed-mono);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.folio-editor .folio-code-line,
+.folio-editor .folio-frontmatter,
+.folio-editor .folio-reference {
+  font: 14px/1.65 var(--ed-mono);
+  background: var(--ed-code);
+  padding-inline: 12px;
+}
+.folio-editor .folio-frontmatter,
+.folio-editor .folio-reference,
+.folio-comment-source {
+  color: var(--muted);
+}
+.folio-editor .folio-reference {
+  background: none;
+  padding-inline: 4px;
+  font-size: 13px;
+}
+.folio-editor .folio-quote {
+  padding-left: 14px;
+  border-left: 3px solid var(--line);
+  color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+}
+.folio-editor .folio-callout {
+  background: var(--tint);
+  border-left-color: var(--accent);
+  padding-block: 0.15em;
+}
+.folio-editor .folio-callout-label {
+  font-size: 0.83em;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.folio-editor .folio-footnote {
+  font-size: 0.75em;
+  vertical-align: super;
+  line-height: 0;
+  color: var(--accent);
+  cursor: pointer;
+}
+.folio-rule {
+  display: inline-block;
+  width: 100%;
+  vertical-align: middle;
+  border-top: 1px solid var(--line);
+  cursor: text;
+}
+.folio-comment {
+  display: inline-block;
+  font: 0.9em/1 var(--ed-mono);
+  background: var(--ed-code);
+  color: var(--muted);
+  cursor: pointer;
+  padding: 1px 4px;
+  border-radius: 5px;
+}
+.folio-bullet {
+  display: inline-block;
+  color: var(--muted);
+  width: 1em;
+  text-align: center;
+}
+.folio-editor input.folio-task {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0 0.28em 0 0.12em;
+  cursor: pointer;
+  accent-color: var(--accent);
+  vertical-align: -0.1em;
+}
+.folio-editor .folio-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  text-underline-offset: 0.17em;
+}
+.folio-editor .folio-link:hover {
+  text-decoration-color: currentColor;
+}
+.folio-editor .folio-open-link,
+.folio-editor .folio-code-preview button {
+  color: var(--accent);
+  font:
+    550 12px/1.4 system-ui,
+    sans-serif;
+  background: var(--tint);
+  padding: 2px 7px;
+  border-radius: 5px;
+  margin-left: 5px;
+}
+.folio-editor .folio-open-link:hover,
+.folio-editor .folio-code-preview button:hover {
+  background: var(--hover);
+}
+.folio-rendered {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+.folio-inline-rendered {
+  white-space: normal;
+  max-width: 100%;
+}
+.folio-editor .folio-code-preview {
+  background: var(--ed-code);
+  border-radius: 8px;
+  max-width: 100%;
+  overflow: hidden;
+}
+.folio-code-preview > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 0 16px;
+  font:
+    500 12px/1.5 system-ui,
+    sans-serif;
+  color: var(--muted);
+}
+.folio-code-preview pre {
+  white-space: pre;
+  overflow: auto;
+  padding: 10px 16px 16px;
+  margin: 0;
+  font: 14px/1.55 var(--ed-mono);
+}
+.folio-editor.is-source .cm-editor .cm-scroller {
+  font: 15px/1.67 var(--ed-mono);
+}
+.folio-editor.is-source .cm-lineNumbers .cm-gutterElement {
+  padding: 1px 2px 0 4px;
+}
+.folio-editor.is-source .folio-link {
+  text-decoration: none;
+}
+.folio-editor :is(.tok-keyword, .tok-modifier, .tok-operator, .tok-bool, .tok-typeName) {
+  color: var(--ed-purple);
+}
+.folio-editor
+  :is(.tok-labelName, .tok-tagName, .tok-propertyName, .tok-meta, .tok-attributeName, .tok-macroName) {
+  color: var(--ed-blue);
+}
+.folio-editor :is(.tok-string, .tok-regexp, .tok-string2) {
+  color: var(--ed-green);
+}
+.folio-editor :is(.tok-number, .tok-atom, .tok-literal, .tok-escape) {
+  color: var(--ed-umber);
+}
+.folio-editor .tok-comment {
+  color: var(--muted);
+  font-style: italic;
+}
+.folio-editor.is-source :is(.tok-heading, .tok-strong) {
+  font-weight: bold;
+}
+.folio-editor.is-source :is(.tok-heading, .tok-link, .tok-url) {
+  color: var(--accent);
+}
+.folio-editor.is-source .tok-emphasis {
+  font-style: italic;
+}
+.folio-editor .tok-invalid {
+  text-decoration: wavy underline var(--danger);
+}
+.folio-editor .cm-editor .cm-panels {
+  background: var(--bg);
+  color: var(--fg);
+  border-color: var(--line);
+}
+.folio-editor .cm-editor .cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 8px 32px 8px 12px;
+  font-size: 13px;
+}
+.folio-editor .cm-panel.cm-search br {
+  display: none;
+}
+.folio-editor .cm-panel.cm-search .cm-textfield {
+  background: var(--raised);
+  color: var(--fg);
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-width: 0;
+}
+.folio-editor .cm-panel.cm-search .cm-button {
+  color: var(--fg);
+  background: var(--hover);
+  border: 0;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.folio-editor .cm-panel.cm-search button[name='close'] {
+  color: var(--muted);
+  padding: 5px;
+}
+.folio-editor .cm-editor .cm-searchMatch {
+  background: var(--ed-note);
+  outline: 1px solid #d39f45;
+}
+.folio-editor .cm-editor .cm-searchMatch-selected {
+  background: var(--tint);
+  outline-color: var(--accent);
+}
+.folio-editor .cm-editor .cm-tooltip {
+  background: var(--raised);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.folio-editor .cm-editor .cm-tooltip-autocomplete ul {
+  font:
+    14px/1.6 system-ui,
+    sans-serif;
+  max-width: min(440px, 80vw);
+  padding: 4px;
+}
+.folio-editor .cm-editor .cm-tooltip-autocomplete li {
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.folio-editor .cm-editor .cm-tooltip-autocomplete li[aria-selected] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.folio-editor :is(button, input, pre):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (max-width: 760px) {
+  .folio-editor {
+    --ed-top: 24px;
+    --ed-edge: 2px;
+    --ed-gutter: 20px;
+  }
+  .folio-editor .cm-editor .cm-scroller {
+    font-size: 16px;
+    padding-right: 14px;
+  }
+  .folio-editor.is-source .cm-editor .cm-scroller {
+    font-size: 16px;
+    padding-right: 6px;
+  }
+  .folio-editor .folio-h1 {
+    font-size: 1.72em;
+  }
+  .folio-editor .cm-editor .cm-search {
+    gap: 2px;
+    padding-left: 4px;
+  }
+  .folio-editor .cm-panel.cm-search .cm-textfield {
+    font-size: 16px;
+    max-width: 48vw;
+  }
+  .folio-editor .folio-open-link {
+    padding: 4px 8px;
+  }
+  .folio-editor input.folio-task {
+    width: 18px;
+    height: 18px;
+  }
+}

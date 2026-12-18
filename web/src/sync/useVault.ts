@@ -1,0 +1,740 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { api } from '../api'
+import type { Document, Entry, Hit, Operation, Revision, Session, Thread, Vault } from '../types'
+import { eachLimited, exchange, identify, status } from './exchange'
+import { LocalIndex } from './index'
+import {
+  availableName,
+  mapThreads,
+  overlay,
+  project,
+  rebaseDraft,
+  validatePath,
+  validateText,
+  withThread,
+  type View,
+} from './model'
+import { download, fill, pinned, saveExport } from './offline'
+import { namespace, Repository, type Draft, type Snapshot } from './storage'
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const quota = (error: unknown) => error instanceof DOMException && error.name === 'QuotaExceededError'
+type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
+
+class Client {
+  private session: Session
+  private repo = new Repository()
+  private data: Snapshot = { entries: [], cursor: -1, pending: [], offset: 0 }
+  private entries: Entry[] = []
+  private view: View | null = null
+  private dirty?: { base: View; at: string }
+  private index?: LocalIndex
+  private urls = new Map<string, { hash: string; url: string }>()
+  private listeners = new Set<() => void>()
+  private current?: Vault
+  private loading = true
+  private online = navigator.onLine
+  private expired = false
+  private error = ''
+  private storageError = ''
+  private storageFull = false
+  private checked = false
+  private review?: Vault['review']
+  private active = false
+  private forgotten = false
+  private channel?: BroadcastChannel
+  private stream?: EventSource
+  private controller = new AbortController()
+  private loaded?: Promise<void>
+  private serial: Promise<void> = Promise.resolve()
+  private flight?: Promise<void>
+  private again = false
+  private retry = 0
+  private pinnedCursor = -1
+  private switchId = 0
+  private saveTimer?: number
+  private saveDeadline?: number
+  private syncTimer?: number
+  private syncDeadline?: number
+
+  constructor(session: Session) {
+    this.session = session
+  }
+
+  private get pending() {
+    return this.data.pending.length + Number(!!this.dirty)
+  }
+  private label() {
+    if (this.storageFull) return 'Storage full'
+    if (this.storageError) return 'Not saved'
+    if (this.dirty) return 'Saving locally'
+    if (this.expired) return 'Sign in to sync'
+    if (!this.online) return this.pending ? `Offline · ${this.pending} pending` : 'Offline'
+    if (this.flight || this.loading) return 'Syncing'
+    if (this.error) return 'Sync failed'
+    if (this.pending) return this.session.trusted ? 'Saved on device' : `${this.pending} pending`
+    return this.checked ? 'Synced' : 'Connecting'
+  }
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+  snapshot = (): Vault =>
+    (this.current ??= {
+      entries: this.entries,
+      doc: this.view,
+      loading: this.loading,
+      pending: this.pending,
+      review: this.review,
+      online: this.online,
+      expired: this.expired,
+      error: this.storageError || this.error,
+      status: this.label(),
+      open: this.open,
+      read: this.read,
+      flush: this.flush,
+      sync: this.sync,
+      edit: this.edit,
+      move: this.move,
+      create: this.create,
+      restore: this.restore,
+      trash: this.trash,
+      upload: this.upload,
+      thread: this.thread,
+      assetURL: this.assetURL,
+      links: this.links,
+      search: this.search,
+      offline: this.offline,
+      exportPending: this.exportPending,
+      forget: this.forget,
+    })
+  private emit() {
+    this.current = undefined
+    for (const listener of this.listeners) listener()
+  }
+
+  private localFailure = (error: unknown) => {
+    this.storageFull = quota(error)
+    this.storageError = `${message(error)} Export pending work before leaving this page.`
+    this.emit()
+  }
+  private failed = (error: unknown) => {
+    if (!this.active || this.forgotten) return
+    if (quota(error)) return this.localFailure(error)
+    if (status(error) === 401) {
+      this.expired = true
+      this.stream?.close()
+      this.stream = undefined
+    } else if (
+      !navigator.onLine ||
+      error instanceof TypeError ||
+      (error instanceof DOMException && error.name === 'TimeoutError')
+    ) {
+      this.online = false
+    }
+    this.error = this.online && !this.expired ? message(error) : ''
+    this.emit()
+  }
+
+  private init() {
+    return (this.loaded ??= this.repo.start(this.session).then(
+      (data) => {
+        this.data = data
+        this.entries = project(data)
+        this.loading = data.cursor < 0 && navigator.onLine
+        this.emit()
+      },
+      (error) => {
+        this.loading = false
+        this.localFailure(error)
+        throw error
+      },
+    ))
+  }
+  // Only serialize local work. Never put network I/O in front of a keystroke.
+  private order<T>(work: () => Promise<T>): Promise<T> {
+    const task = this.serial.then(async () => {
+      await this.init()
+      if (this.forgotten) throw new Error('This device was forgotten.')
+      return work()
+    })
+    this.serial = task.then(
+      () => {},
+      () => {},
+    )
+    return task
+  }
+
+  private reload = async () => {
+    const data = await this.repo.snapshot()
+    const entries = project(data)
+    const id = this.view?.id
+    const entry = id ? entries.find((e) => e.id === id) : undefined
+    const base = entry && (await this.repo.document(entry.id))
+    this.data = data
+    this.entries = entries
+    this.index = undefined
+    if (entry && this.view) {
+      if (this.dirty) {
+        this.view = { ...this.view, path: entry.path }
+        if (
+          base &&
+          !entry.deleted &&
+          this.dirty.base.parentOpId &&
+          !data.pending.some((op) => op.entityId === id)
+        ) {
+          const text = rebaseDraft(this.dirty.base.text, this.view.text, base.text)
+          if (text !== undefined) {
+            this.dirty.base = base
+            this.view = { ...base, text, threads: mapThreads(base.threads, base.text, text) }
+          }
+        }
+      } else this.view = overlay(entry, base, data.pending) ?? this.view
+    }
+    this.emit()
+  }
+
+  private receive = (event: MessageEvent) => {
+    if (event.data === 'forget') {
+      this.forgotten = true
+      this.stop()
+      if (!this.dirty) location.reload()
+      else this.localFailure(new Error('Device forgotten in another tab.'))
+      return
+    }
+    void this.order(this.reload).then(() => {
+      if (this.pending) this.planSync()
+    }, this.localFailure)
+  }
+  private scheduleSave() {
+    clearTimeout(this.saveTimer)
+    this.saveTimer = window.setTimeout(this.save, 140)
+    this.saveDeadline ??= window.setTimeout(this.save, 850)
+  }
+  private planSync() {
+    if (!this.active || this.expired || !navigator.onLine) return
+    clearTimeout(this.syncTimer)
+    this.syncTimer = window.setTimeout(this.attempt, 1000)
+    this.syncDeadline ??= window.setTimeout(this.attempt, 5000)
+  }
+  private invalidate = () => {
+    clearTimeout(this.syncTimer)
+    this.syncTimer = window.setTimeout(this.attempt, 120)
+  }
+  private attempt = () => {
+    void this.sync().catch(this.failed)
+  }
+  private save = () => {
+    void this.flush().catch(this.localFailure)
+  }
+  private disconnected = () => {
+    this.online = false
+    this.emit()
+  }
+  private visibility = () => {
+    if (document.hidden) this.save()
+    else this.attempt()
+  }
+  private leaving = (event: BeforeUnloadEvent) => {
+    if (this.dirty || (!this.session.trusted && this.pending)) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+  }
+  start = () => {
+    this.active = true
+    this.controller = new AbortController()
+    if (this.session.trusted && typeof BroadcastChannel !== 'undefined') {
+      this.channel = new BroadcastChannel(namespace(this.session))
+      this.channel.onmessage = this.receive
+    }
+    window.addEventListener('online', this.attempt)
+    window.addEventListener('focus', this.attempt)
+    window.addEventListener('offline', this.disconnected)
+    window.addEventListener('beforeunload', this.leaving)
+    window.addEventListener('pagehide', this.save)
+    document.addEventListener('visibilitychange', this.visibility)
+    this.attempt()
+    return this.stop
+  }
+  private stop = () => {
+    this.active = false
+    this.controller.abort()
+    this.channel?.close()
+    this.stream?.close()
+    this.stream = undefined
+    for (const timer of [this.saveTimer, this.saveDeadline, this.syncTimer, this.syncDeadline])
+      clearTimeout(timer)
+    window.removeEventListener('online', this.attempt)
+    window.removeEventListener('focus', this.attempt)
+    window.removeEventListener('offline', this.disconnected)
+    window.removeEventListener('beforeunload', this.leaving)
+    window.removeEventListener('pagehide', this.save)
+    document.removeEventListener('visibilitychange', this.visibility)
+    for (const { url } of this.urls.values()) URL.revokeObjectURL(url)
+    this.urls.clear()
+  }
+  renew(session: Session) {
+    if (session === this.session) return
+    this.session = session
+    this.attempt()
+  }
+
+  private edit = (text: string) => {
+    const doc = this.view
+    if (!doc || doc.text === text) return
+    this.dirty = { base: this.dirty?.base ?? doc, at: new Date().toISOString() }
+    this.view = { ...doc, text, threads: mapThreads(doc.threads, doc.text, text) }
+    this.emit()
+    this.scheduleSave()
+    this.planSync()
+  }
+
+  private async append(intent: Intent, blob?: Blob, editedAt = new Date().toISOString()) {
+    const draft: Draft = {
+      ...intent,
+      editedAt,
+      deviceId: this.session.deviceId,
+      opId: crypto.randomUUID(),
+      clockOffsetMs: this.data.offset,
+    }
+    let op: Operation
+    try {
+      op = await this.repo.append(draft, blob)
+    } catch (error) {
+      this.localFailure(error)
+      throw error
+    }
+    this.data.pending.push(op)
+    if (op.kind !== 'thread' && op.kind !== 'edit') {
+      this.entries = project({ entries: this.entries, pending: [op] })
+      if (this.view) {
+        const changed = this.entries.find((e) => e.id === this.view!.id)
+        if (changed) this.view = { ...this.view, path: changed.path, deleted: changed.deleted }
+      }
+    }
+    this.channel?.postMessage('write')
+    this.planSync()
+    return op
+  }
+
+  private persist = async () => {
+    clearTimeout(this.saveTimer)
+    clearTimeout(this.saveDeadline)
+    this.saveDeadline = undefined
+    const doc = this.view,
+      dirty = this.dirty
+    if (!doc || !dirty) return
+    const { base } = dirty
+    try {
+      validateText(doc.text)
+    } catch (error) {
+      this.localFailure(error)
+      throw error
+    }
+    const op = await this.append(
+      {
+        kind: 'edit',
+        entityId: doc.id,
+        path: doc.path,
+        text: doc.text,
+        baseRevision: base.revision,
+        parentOpId: base.parentOpId,
+        baseText: base.parentOpId ? undefined : base.text,
+      },
+      undefined,
+      dirty.at,
+    )
+    // A keystroke can arrive while IndexedDB commits. Advance that draft's
+    // parent, never replace it with the snapshot we just saved.
+    const saved = { ...doc, parentOpId: op.opId }
+    if (this.dirty === dirty) {
+      this.dirty = undefined
+      this.view = saved
+    } else if (this.dirty) this.dirty.base = saved
+    this.index?.update(saved)
+    this.storageError = ''
+    this.storageFull = false
+    this.emit()
+  }
+  private flush = () => this.order(this.persist)
+
+  private async reconcile(signal: AbortSignal) {
+    const offset = await identify(this.session, signal)
+    this.expired = false
+    this.online = true
+    const snapshot = await this.repo.snapshot()
+    const changed = await exchange(
+      this.repo,
+      snapshot,
+      offset,
+      signal,
+      ({ id, path, cursor, merge }) => {
+        if (merge && cursor > (this.review?.cursor ?? 0))
+          this.review = { id, path, cursor, summary: merge }
+      },
+    )
+    signal.throwIfAborted()
+    await this.order(async () => {
+      if (changed || this.session.trusted) await this.reload()
+      this.data.offset = offset
+      this.checked = true
+      if (changed) this.channel?.postMessage('head')
+    })
+    const { cursor, entries, pins } = this.data
+    if (pins?.length && this.pinnedCursor !== cursor) {
+      await eachLimited(
+        entries.filter((entry) => pinned(entry, pins)),
+        async (entry) => {
+          if ((await this.repo.blob(entry.id))?.hash === entry.hash) return
+          const blob = await download(entry, signal)
+          signal.throwIfAborted()
+          await this.repo.pin(entry, blob)
+        },
+      )
+      this.pinnedCursor = cursor
+    }
+    if (!this.stream && typeof EventSource !== 'undefined') {
+      this.stream = new EventSource('/api/events')
+      this.stream.onmessage = this.invalidate
+      this.stream.onerror = this.invalidate
+    }
+  }
+  private async drain() {
+    do {
+      this.again = false
+      await this.flush()
+      if (!navigator.onLine) throw new Error('Offline. Your changes are pending.')
+      const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(120_000)])
+      if (navigator.locks) {
+        await navigator.locks.request(namespace(this.session), { signal }, () => this.reconcile(signal))
+      } else await this.reconcile(signal)
+      this.error = ''
+      this.retry = 0
+    } while (this.again && this.active)
+  }
+  private sync = () => {
+    clearTimeout(this.syncTimer)
+    clearTimeout(this.syncDeadline)
+    this.syncDeadline = undefined
+    if (this.flight) {
+      this.again = true
+      return this.flight
+    }
+    this.flight = this.drain()
+      .catch((error) => {
+        this.failed(error)
+        if (this.active && !this.expired && !this.storageError && navigator.onLine) {
+          const delay = Math.min(60_000, 1000 * 2 ** this.retry++) * (0.75 + Math.random() / 2)
+          this.syncTimer = window.setTimeout(this.attempt, delay)
+        }
+        throw error
+      })
+      .finally(() => {
+        this.flight = undefined
+        this.loading = false
+        this.emit()
+      })
+    this.emit()
+    return this.flight
+  }
+
+  private entry(id: string) {
+    const entry = this.entries.find((e) => e.id === id)
+    if (!entry) throw new Error('Item not found.')
+    return entry
+  }
+  private read = async (id: string): Promise<View> => {
+    await this.init()
+    if (this.view?.id === id) return this.view
+    const entry = this.entry(id)
+    if (entry.deleted) throw new Error('This note is in the trash.')
+    if (entry.kind !== 'note') throw new Error('Not a Markdown note.')
+    const cached = overlay(entry, await this.repo.document(id), this.data.pending)
+    if (
+      cached &&
+      (cached.parentOpId || cached.revision === entry.revision || !this.online || this.expired)
+    )
+      return cached
+    if (!this.online || this.expired) throw new Error('Note not downloaded on this device.')
+    try {
+      const doc = await api<Document>(`/api/files/${id}`, { signal: this.controller.signal })
+      await this.order(async () => {
+        if (doc.revision < this.entry(id).revision) return
+        try {
+          await this.repo.cache(doc)
+        } catch (error) {
+          this.localFailure(error)
+        }
+        this.index?.update(doc)
+      })
+      const latest = this.entry(id)
+      const source = latest.revision > doc.revision ? await this.repo.document(id) : doc
+      const view = overlay(latest, source, this.data.pending)
+      if (!view) throw new Error('The note changed while opening. Sync and try again.')
+      return view
+    } catch (error) {
+      this.failed(error)
+      if (cached && (!this.online || this.expired)) return cached
+      throw error
+    }
+  }
+  private open = async (id: string | null) => {
+    const turn = ++this.switchId
+    await this.order(async () => {
+      while (this.dirty) await this.persist()
+      if (turn !== this.switchId || id === this.view?.id) return
+      this.view = null
+      this.emit()
+    })
+    if (turn !== this.switchId || !id || this.view?.id === id) return
+    const item = this.entry(id)
+    if (item.deleted || item.kind !== 'note') return
+    try {
+      const doc = await this.read(id)
+      if (turn !== this.switchId) return
+      this.view = doc
+      this.emit()
+    } catch (error) {
+      if (turn === this.switchId) throw error
+    }
+  }
+
+  private async parents(path: string) {
+    for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
+      const folder = path.slice(0, i)
+      if (!this.entries.some((e) => !e.deleted && e.path === folder)) {
+        await this.append({
+          kind: 'create',
+          entityId: crypto.randomUUID(),
+          fileKind: 'folder',
+          path: folder,
+          baseRevision: 0,
+        })
+      }
+    }
+  }
+  private async add(path: string, kind: Entry['kind'], text?: string, file?: File) {
+    validatePath(this.entries, path, kind)
+    if (text !== undefined) validateText(text)
+    await this.parents(path)
+    const id = crypto.randomUUID()
+    await this.append(
+      { kind: file ? 'asset' : 'create', entityId: id, fileKind: kind, path, text, baseRevision: 0 },
+      file,
+    )
+    if (text !== undefined) this.index?.update({ ...this.entry(id), text, threads: [] })
+    this.emit()
+    return this.entry(id)
+  }
+  private create = (path: string, kind: 'note' | 'folder', text = '') =>
+    this.order(() => this.add(path, kind, kind === 'note' ? text : undefined))
+  private upload = async (file: File, folder: string) => {
+    if (file.size > this.session.uploadLimit) throw new Error('File exceeds the upload limit.')
+    const note = /\.md$/i.test(file.name)
+    const text = note
+      ? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
+      : undefined
+    return this.order(async () => {
+      const requested = folder ? `${folder}/${file.name}` : file.name
+      const existing =
+        !note && this.entries.find((e) => e.kind === 'asset' && !e.deleted && e.path === requested)
+      if (existing && (!existing.revision || existing.size === file.size)) {
+        const pending = existing.hash ? undefined : await this.repo.blob(existing.id)
+        const digest = async (blob: Blob) => {
+          const bytes = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+          return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
+        }
+        const hash = pending ? await digest(pending.blob) : existing.hash
+        if (hash && hash === (await digest(file))) return existing
+      }
+      const path = availableName(this.entries, folder, file.name)
+      return this.add(path, note ? 'note' : 'asset', text, note ? undefined : file)
+    })
+  }
+  private change(
+    id: string,
+    kind: 'move' | 'trash' | 'restore',
+    path?: string,
+    restoreRevision?: number,
+    text?: string,
+  ) {
+    return this.order(async () => {
+      await this.persist()
+      const entry = this.entry(id)
+      if (path !== undefined) {
+        if (path === entry.path) return
+        validatePath(this.entries, path, entry.kind, id)
+        await this.parents(path)
+      }
+      const parent = this.data.pending.findLast((op) => op.entityId === id && op.kind !== 'thread')
+      const op = await this.append({
+        kind,
+        entityId: id,
+        path,
+        baseRevision: entry.revision,
+        parentOpId: parent?.opId,
+        restoreRevision,
+        text,
+      })
+      if (text !== undefined) {
+        const doc = { ...entry, text, threads: [] as Thread[], parentOpId: op.opId }
+        if (this.view?.id === id && !this.dirty)
+          this.view = { ...doc, threads: mapThreads(this.view.threads, this.view.text, text) }
+        this.index?.update(doc)
+      }
+      this.emit()
+    })
+  }
+  private move = (id: string, path: string) => this.change(id, 'move', path)
+  private trash = (id: string) => this.change(id, 'trash')
+  private restore = async (id: string, revision?: number) => {
+    let text: string | undefined
+    if (revision && this.entry(id).kind === 'note') {
+      const history = await api<Revision[]>(`/api/files/${id}/history?before=${revision + 1}`)
+      const version = history.find((v) => v.revision === revision)
+      if (!version) throw new Error('Revision not found.')
+      text = version.text ?? ''
+    }
+    return this.change(id, 'restore', undefined, revision, text)
+  }
+  private thread = async (thread: Thread) => {
+    const id = thread.documentId
+    const original = this.view?.id === id ? this.view : await this.read(id)
+    await this.order(async () => {
+      await this.persist()
+      const base = this.view?.id === id ? (this.dirty?.base ?? this.view) : original
+      const [mapped] = mapThreads([thread], original.text, base.text)
+      const previous = base.threads.find((t) => t.id === thread.id)
+      if (
+        (!previous || mapped.status !== 'detached') &&
+        (!mapped.quote || base.text.slice(mapped.from, mapped.to) !== mapped.quote)
+      ) {
+        throw new Error('The passage changed. Select it again before commenting.')
+      }
+      const last = this.data.pending.findLast((op) => op.entityId === id)
+      const parentOpId =
+        last?.kind === 'thread' && last.baseText === base.text ? last.opId : base.parentOpId
+      await this.append({
+        kind: 'thread',
+        entityId: id,
+        thread: mapped,
+        baseRevision: base.revision,
+        parentOpId,
+        baseText: base.text,
+      })
+      if (this.view?.id === id) {
+        const [visible] = mapThreads([mapped], base.text, this.view.text)
+        this.view = { ...this.view, threads: withThread(this.view.threads, visible) }
+      }
+      this.emit()
+    })
+  }
+
+  private assetURL = async (id: string) => {
+    const entry = this.entry(id)
+    if (entry.deleted) throw new Error('Attachment is in the trash.')
+    const existing = this.urls.get(id)
+    if (existing?.hash === entry.hash) return existing.url
+    const local = await this.repo.blob(id)
+    const current = this.urls.get(id)
+    if (current?.hash === entry.hash) return current.url
+    if (local && (!entry.revision || local.hash === entry.hash)) {
+      const { blob } = local
+      const safe = /^(?:image\/(?:png|jpeg|gif|webp|avif)|video\/|audio\/)/i.test(blob.type)
+      const url = URL.createObjectURL(safe ? blob : blob.slice(0, blob.size, 'application/octet-stream'))
+      this.urls.set(id, { hash: entry.hash, url })
+      if (current) URL.revokeObjectURL(current.url)
+      return url
+    }
+    if (!this.online || this.expired) throw new Error('Attachment not downloaded on this device.')
+    return `/api/assets/${entry.id}`
+  }
+  private async localIndex() {
+    if (!this.index) {
+      const docs = await this.repo.allDocuments()
+      const index = new LocalIndex(docs)
+      for (const op of this.data.pending)
+        if (op.text !== undefined)
+          index.update({ ...this.entry(op.entityId), text: op.text, threads: [] })
+      this.index = index
+    }
+    if (this.view) this.index.update(this.view)
+    return this.index
+  }
+  private search = async (query: string, folder: string) => {
+    if (this.online && !this.expired) {
+      try {
+        const hits = await api<Hit[]>(`/api/search?${new URLSearchParams({ q: query, folder })}`)
+        if (!this.pending) return { hits, partial: false }
+        const changed = new Set(this.data.pending.map((op) => op.entityId))
+        if (this.dirty) changed.add(this.dirty.base.id)
+        const local = (await this.localIndex()).search(
+          query,
+          folder,
+          this.entries.filter((e) => changed.has(e.id)),
+        )
+        return {
+          hits: [...local.hits, ...hits.filter((hit) => !changed.has(hit.id))],
+          partial: local.partial,
+        }
+      } catch (error) {
+        this.failed(error)
+        if (this.online && !this.expired) throw error
+      }
+    }
+    return (await this.localIndex()).search(query, folder, this.entries)
+  }
+  private links = async (id: string) => {
+    if (this.online && !this.expired && !this.pending) {
+      try {
+        return await api<{ inbound: Hit[]; outbound: Hit[] }>(`/api/files/${id}/links`)
+      } catch (error) {
+        this.failed(error)
+        if (this.online && !this.expired) throw error
+      }
+    }
+    return (await this.localIndex()).links(id, this.entries)
+  }
+  private offline = async (folders: string[], progress: (done: number, total: number) => void) => {
+    if (!this.session.trusted) throw new Error('Trust this browser first.')
+    try {
+      await this.sync()
+      await fill(this.repo, this.data.entries, folders, this.controller.signal, progress)
+      await this.repo.configure(folders)
+      this.data.pins = folders
+      this.pinnedCursor = this.data.cursor
+      this.index = undefined
+      this.storageError = ''
+      this.storageFull = false
+      this.emit()
+      this.channel?.postMessage('head')
+    } catch (error) {
+      this.failed(error)
+      throw error
+    }
+  }
+  private exportPending = async () => {
+    await this.serial
+    await saveExport(this.repo, this.data, this.dirty && this.view ? this.view : undefined)
+  }
+  private forget = async () => {
+    await this.flush()
+    await this.order(async () => {
+      if (this.dirty) throw new Error('Changes are pending. Sync before forgetting this device.')
+      await this.repo.clear()
+      this.forgotten = true
+    })
+    this.channel?.postMessage('forget')
+    this.stop()
+  }
+}
+
+export function useVault(session: Session): Vault {
+  const [client] = useState(() => new Client(session))
+  useEffect(client.start, [client])
+  useEffect(() => client.renew(session), [client, session])
+  return useSyncExternalStore(client.subscribe, client.snapshot)
+}

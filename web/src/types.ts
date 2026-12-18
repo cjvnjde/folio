@@ -1,0 +1,180 @@
+import type { RefObject, ReactNode } from 'react'
+export interface Entry {
+  id: string
+  path: string
+  kind: 'note' | 'folder' | 'asset'
+  revision: number
+  hash: string
+  size: number
+  deleted?: boolean
+}
+export interface Message {
+  id: string
+  author: string
+  text: string
+  at: string
+}
+export interface Range {
+  from: number
+  to: number
+  quote: string
+}
+export interface Thread extends Range {
+  id: string
+  documentId: string
+  baseRevision: number
+  visible: string
+  prefix: string
+  suffix: string
+  status: 'open' | 'resolved' | 'detached'
+  updatedAt: string
+  messages: Message[]
+}
+export interface Document extends Entry {
+  text: string
+  threads: Thread[]
+}
+export interface Hit {
+  id: string
+  path: string
+  excerpt: string
+  from: number
+}
+export interface Revision extends Entry {
+  at: string
+  source: string
+  actor: string
+  merge?: string
+  alternative?: string
+  text?: string
+}
+export interface Receipt extends Entry {
+  opId: string
+  cursor: number
+  merge?: string
+  text?: string
+}
+export interface Operation {
+  opId: string
+  deviceId: string
+  deviceSequence: number
+  entityId: string
+  kind: 'create' | 'edit' | 'move' | 'trash' | 'restore' | 'thread' | 'asset'
+  fileKind?: Entry['kind']
+  path?: string
+  baseRevision: number
+  parentOpId?: string
+  editedAt: string
+  clockOffsetMs?: number
+  text?: string
+  baseText?: string
+  thread?: Thread
+  restoreRevision?: number
+}
+export interface Session {
+  vaultId: string
+  ownerId: string
+  deviceId: string
+  vaultName: string
+  serverTime: string
+  ai: { configured: boolean; endpoint: string; model: string }
+  uploadLimit: number
+  trusted: boolean
+}
+export interface Vault {
+  entries: Entry[]
+  review?: { id: string; path: string; summary: string; cursor: number }
+  loading: boolean
+  status: string
+  pending: number
+  online: boolean
+  expired: boolean
+  error: string
+  // Current open document. edit updates memory synchronously, persists outbox async. Do not reset editor for echoes.
+  doc: Document | null
+  open: (id: string | null) => Promise<void>
+  read: (id: string) => Promise<Document>
+  edit: (text: string) => void
+  flush: () => Promise<void>
+  sync: () => Promise<void>
+  create: (path: string, kind: 'folder' | 'note', text?: string) => Promise<Entry>
+  move: (id: string, path: string) => Promise<void>
+  trash: (id: string) => Promise<void>
+  restore: (id: string, revision?: number) => Promise<void>
+  upload: (file: File, folder: string) => Promise<Entry>
+  assetURL: (id: string) => Promise<string>
+  thread: (thread: Thread) => Promise<void>
+  search: (query: string, folder: string) => Promise<{ hits: Hit[]; partial: boolean }>
+  links: (id: string) => Promise<{ inbound: Hit[]; outbound: Hit[] }>
+  offline: (pinFolders: string[], progress: (done: number, total: number) => void) => Promise<void>
+  exportPending: () => Promise<void>
+  forget: () => Promise<void>
+}
+export interface Patch extends Range {
+  replacement: string
+}
+export interface EditorHandle {
+  focus(): void
+  find(): void
+  jump(target: string | number, to?: number): void
+  insert(text: string): void
+  getText(): string
+  getSelection(): Range | null
+  // validate exact targets and remap if safe; single undo group, return false if stale
+  apply(base: string, patches: Patch[], mapped?: (patches: Patch[]) => void): boolean
+  scrollTop(): number
+  restoreScroll(top: number): void
+}
+export interface EditorProps {
+  doc: Document
+  source: boolean
+  dark: boolean
+  entries: Entry[]
+  allowedOrigins: string[]
+  onChange: (text: string) => void
+  onSelection: (range: Range | null, rect: DOMRect | null) => void
+  onLink: (target: string, wiki: boolean, sourcePath?: string) => void
+  onThread: (id: string) => void
+  read: Vault['read']
+  assetURL: Vault['assetURL']
+  onFiles: (files: File[]) => Promise<string>
+  onScroll: (top: number) => void
+  onError: (message: string) => void
+}
+export interface AssistantHandle {
+  compose: (selection: Range | null) => void
+  comment: (range: Range, mode: 'comment' | 'ask' | 'edit') => void
+  showThread: (id: string) => void
+  collapse: () => void
+}
+export interface AssistantProps {
+  session: Session
+  vault: Vault
+  editor: RefObject<EditorHandle | null>
+  selection: Range | null
+  rect: DOMRect | null
+  preview: boolean
+  commentsHost: HTMLElement | null
+  showComments: () => void
+  hideComments: () => void
+  onOpen: (id: string) => void
+  onError: (message: string) => void
+}
+export interface NavigationHandle {
+  quick(): void
+  search(): void
+  reveal(path: string): void
+  create(kind: 'note' | 'folder', parent?: string): void
+  rename(entry: Entry): void
+  collapse(): void
+}
+export interface NavigationProps {
+  session: Session
+  vault: Vault
+  active: string
+  onOpen: (id: string, anchor?: string | number, to?: number) => void
+  onSettings: () => void
+  onClose: () => void
+  onError: (message: string) => void
+  footer?: ReactNode
+}

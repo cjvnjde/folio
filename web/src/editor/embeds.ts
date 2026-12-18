@@ -1,0 +1,310 @@
+import DOMPurify from 'dompurify'
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
+import type { Entry, Vault } from '../types'
+
+interface LinkIndex {
+  paths: Map<string, Entry>
+  names: Map<string, Entry[]>
+}
+
+const indexes = new WeakMap<Entry[], LinkIndex>()
+
+function index(entries: Entry[]) {
+  let found = indexes.get(entries)
+  if (found) return found
+  found = { paths: new Map(), names: new Map() }
+  for (const entry of entries) {
+    if (entry.deleted || entry.kind === 'folder') continue
+    found.paths.set(entry.path, entry)
+    const name = entry.path.slice(entry.path.lastIndexOf('/') + 1)
+    const group = found.names.get(name)
+    if (group) group.push(entry)
+    else found.names.set(name, [entry])
+  }
+  indexes.set(entries, found)
+  return found
+}
+
+/** A miss, a unique target, or all ambiguous basename matches for the chooser. */
+export function resolve(target: string, wiki: boolean, sourcePath: string, entries: Entry[]): Entry[] {
+  const raw = target.trim().split(/[?#]/, 1)[0]
+  if (/%(?:2f|5c)/i.test(raw)) return []
+  let name: string
+  try {
+    name = decodeURIComponent(raw)
+  } catch {
+    return []
+  }
+  if (/^(?:[a-z][a-z\d+.\-]*:|\/\/)|[\\\x00-\x1f]/i.test(name)) return []
+  const { paths, names } = index(entries)
+  if (!name) {
+    const current = paths.get(sourcePath)
+    return current && target.trim().startsWith('#') ? [current] : []
+  }
+  const folder = sourcePath.slice(0, sourcePath.lastIndexOf('/') + 1)
+  const relative = !name.startsWith('/') && (!wiki || /^\.{1,2}\//.test(name))
+  const parts: string[] = []
+  for (const part of ((relative ? folder : '') + name).split('/')) {
+    if (!part || part === '.') continue
+    if (part === '..') {
+      if (!parts.pop()) return []
+    } else parts.push(part)
+  }
+  const path = parts.join('/')
+  const explicit = paths.get(path) ?? paths.get(path + '.md')
+  if (explicit) return [explicit]
+  if (!wiki || name.includes('/')) return []
+  const sibling = paths.get(folder + name) ?? paths.get(folder + name + '.md')
+  if (sibling) return [sibling]
+  return names.get(name) ?? names.get(name + '.md') ?? []
+}
+
+export function action(label: string, click: () => void) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = label
+  button.className = 'fr-action'
+  button.onclick = click
+  return button
+}
+
+export function errorMessage(host: HTMLElement, err: unknown) {
+  const message = document.createElement('span')
+  message.className = 'fr-error'
+  message.role = 'status'
+  message.textContent = err instanceof Error ? err.message : String(err)
+  host.replaceChildren(message)
+}
+
+// No active SVG, external references, stylesheet, SMIL, use or foreignObject.
+// The result is never mounted in the page, only decoded in an image context.
+const svgTags =
+  'svg g defs desc title path rect circle ellipse polyline polygon line text tspan marker linearGradient radialGradient stop clipPath'.split(
+    ' ',
+  )
+const svgAttrs = (
+  'xmlns id viewBox width height preserveAspectRatio transform x y x1 y1 x2 y2 cx cy r rx ry dx dy d points ' +
+  'fill fill-opacity fill-rule clip-rule clip-path stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity ' +
+  'opacity color font-family font-size font-weight font-style text-anchor dominant-baseline text-decoration letter-spacing xml:space ' +
+  'marker-start marker-mid marker-end markerWidth markerHeight refX refY orient offset stop-color stop-opacity gradientUnits gradientTransform'
+).split(' ')
+
+export function svgImage(source: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  if (source.length > 768 * 1024) throw new Error('SVG is too large to preview')
+  let elements = 0
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] === '<' && ++elements > 6000) throw new Error('SVG is too complex to preview')
+  }
+  const template = document.createElement('template')
+  template.innerHTML = source
+  const fragment = DOMPurify.sanitize(template.content, {
+    ALLOWED_TAGS: svgTags,
+    ALLOWED_ATTR: svgAttrs,
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+    RETURN_DOM_FRAGMENT: true,
+  })
+  const svg = fragment?.firstElementChild
+  if (!(svg instanceof SVGSVGElement)) throw new Error('Cannot preview this SVG')
+  for (const node of [svg, ...svg.querySelectorAll('*')]) {
+    for (const attr of Array.from(node.attributes)) {
+      if (/[\\/]|url\s*\(/i.test(attr.value) && !/^url\(#[\w.-]+\)$/.test(attr.value)) {
+        node.removeAttribute(attr.name)
+      }
+    }
+  }
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  const url = URL.createObjectURL(
+    new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }),
+  )
+  signal.addEventListener('abort', () => URL.revokeObjectURL(url), { once: true })
+  return url
+}
+
+async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSignal) {
+  // Only a PDF preview should load the PDF.js runtime and its local workers.
+  const { getDocument, GlobalWorkerOptions, AnnotationMode } = await import('pdfjs-dist')
+  signal.throwIfAborted()
+  GlobalWorkerOptions.workerSrc = pdfWorker
+  GlobalWorkerOptions.rendererSrc = pdfRenderer
+  const task = getDocument({
+    url,
+    enableXfa: false,
+    verbosity: 0,
+    useWasm: false,
+    useWorkerFetch: false,
+    maxImageSize: 16_000_000,
+    canvasMaxAreaInBytes: 32_000_000,
+  })
+  const stop = () => {
+    signal.removeEventListener('abort', stop)
+    void task.destroy()
+  }
+  signal.addEventListener('abort', stop, { once: true })
+  const timeout = window.setTimeout(() => {
+    stop()
+    errorMessage(host, 'PDF took too long to load')
+  }, 15_000)
+  const doc = await task.promise.finally(() => clearTimeout(timeout))
+  signal.throwIfAborted()
+  const controls = document.createElement('span')
+  controls.className = 'fr-actions'
+  const page = document.createElement('span')
+  page.setAttribute('aria-live', 'polite')
+  const canvas = document.createElement('canvas')
+  canvas.role = 'img'
+  let current = 1
+  const prev = action('Previous page', () => void draw(current - 1))
+  const next = action('Next page', () => void draw(current + 1))
+  controls.append(prev, page, next)
+  host.replaceChildren(controls, canvas)
+  async function draw(number: number) {
+    prev.disabled = next.disabled = true
+    page.textContent = `Page ${number} of ${doc.numPages}`
+    canvas.setAttribute('aria-label', `${name}, ${page.textContent}`)
+    const timer = window.setTimeout(() => {
+      stop()
+      errorMessage(host, 'PDF page took too long to render')
+    }, 12_000)
+    try {
+      const item = await doc.getPage(number)
+      signal.throwIfAborted()
+      const original = item.getViewport({ scale: 1 })
+      const viewport = item.getViewport({
+        scale: Math.min(1800 / original.width, 2560 / original.height, 3),
+      })
+      canvas.width = Math.ceil(viewport.width)
+      canvas.height = Math.ceil(viewport.height)
+      await item.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE }).promise
+      item.cleanup()
+      current = number
+      prev.disabled = current === 1
+      next.disabled = current === doc.numPages
+    } catch {
+      if (!signal.aborted) {
+        stop()
+        errorMessage(host, 'Cannot render this PDF page')
+      }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  await draw(1)
+}
+
+export interface ImageOptions {
+  alt: string
+  width: number
+  open?: () => void
+}
+
+export function picture(host: HTMLElement, url: string, options: ImageOptions, signal: AbortSignal) {
+  const image = new Image()
+  image.alt = options.alt
+  image.decoding = 'async'
+  image.referrerPolicy = 'no-referrer'
+  if (options.width) image.width = options.width
+  image.onerror = () => errorMessage(host, `Image unavailable: ${options.alt}`)
+  signal.addEventListener(
+    'abort',
+    () => {
+      image.onerror = null
+      image.removeAttribute('src')
+    },
+    { once: true },
+  )
+  image.src = url
+  host.replaceChildren(image)
+}
+
+export async function asset(
+  host: HTMLElement,
+  entry: Entry,
+  assetURL: Vault['assetURL'],
+  signal: AbortSignal,
+  options?: ImageOptions,
+) {
+  const name = entry.path.slice(entry.path.lastIndexOf('/') + 1)
+  const type = /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''
+  const image = /^(?:png|jpe?g|gif|webp|svg|avif)$/.test(type)
+  const audio = /^(?:mp3|m4a|aac|wav|oga|ogg|flac|opus)$/.test(type)
+  const video = /^(?:mp4|m4v|webm|ogv|mov)$/.test(type)
+  const content = document.createElement('span')
+  content.className = 'fr-media'
+  const actions = document.createElement('span')
+  actions.className = 'fr-actions'
+  const title = document.createElement('span')
+  title.className = 'fr-filename'
+  const size =
+    entry.size < 1024
+      ? `${entry.size} B`
+      : entry.size < 1024 ** 2
+        ? `${(entry.size / 1024).toFixed(1)} KB`
+        : `${(entry.size / 1024 ** 2).toFixed(1)} MB`
+  title.textContent = `${name} · ${size}`
+  if (!image || !options) actions.append(title)
+  if (options?.open) actions.append(action('Open original', options.open))
+  host.replaceChildren(content, actions)
+  if (!image && !audio && !video && type !== 'pdf') content.classList.add('fr-file')
+  try {
+    const url = await assetURL(entry.id)
+    signal.throwIfAborted()
+    actions.append(
+      action('Download', () => {
+        const link = document.createElement('a')
+        link.download = name
+        link.href = url.startsWith('blob:') ? url : `${url}?download=1`
+        link.click()
+      }),
+    )
+    if (image) {
+      if (entry.size > 32 * 1024 ** 2 || (type === 'svg' && entry.size > 768 * 1024))
+        throw new Error('Image is too large to preview')
+      let src = url
+      if (type === 'svg') {
+        const response = await fetch(url, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        })
+        if (!response.ok) throw new Error('SVG unavailable')
+        src = svgImage(await response.text(), signal)
+      }
+      picture(content, src, { alt: options?.alt || name, width: options?.width || 0 }, signal)
+    } else if (audio || video) {
+      const player = document.createElement(video ? 'video' : 'audio')
+      player.controls = true
+      player.preload = 'metadata'
+      player.setAttribute('aria-label', name)
+      player.onerror = () => errorMessage(content, 'Media unavailable or unsupported by this browser')
+      signal.addEventListener(
+        'abort',
+        () => {
+          player.onerror = null
+          player.pause()
+          player.removeAttribute('src')
+          player.load()
+        },
+        { once: true },
+      )
+      player.src = url
+      content.replaceChildren(player)
+    } else if (type === 'pdf') {
+      if (entry.size > 64 * 1024 ** 2) throw new Error('PDF is too large to preview')
+      await pdf(content, url, name, signal)
+    }
+  } catch (error) {
+    if (!signal.aborted) errorMessage(content, error)
+  }
+}
+
+export function previewAsset(host: HTMLElement, entry: Entry, assetURL: Vault['assetURL']) {
+  const controller = new AbortController()
+  host.classList.add('fr-widget', 'fr-asset')
+  void asset(host, entry, assetURL, controller.signal)
+  return () => {
+    controller.abort()
+    host.classList.remove('fr-widget', 'fr-asset')
+    host.replaceChildren()
+  }
+}

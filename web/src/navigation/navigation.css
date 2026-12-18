@@ -1,0 +1,553 @@
+.fn-nav,
+.fn-dialog {
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.fn-nav {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 9px;
+  overflow: auto;
+  background: var(--panel);
+  container-type: inline-size;
+}
+:is(.fn-nav, .fn-dialog) :is(button, select) {
+  cursor: pointer;
+}
+:is(.fn-nav, .fn-dialog) button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+:is(.fn-nav, .fn-dialog) svg {
+  flex: none;
+  stroke-width: 1.75;
+}
+:is(.fn-nav, .fn-dialog) :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+:is(.fn-nav, .fn-dialog) kbd {
+  margin-inline-start: auto;
+  font:
+    500 11px/1.4 system-ui,
+    sans-serif;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fn-nav > header,
+.fn-tools,
+.fn-bottom,
+.fn-dialog header,
+.fn-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fn-nav > header {
+  min-height: 54px;
+  padding: 0 1px 0 5px;
+  gap: 9px;
+}
+.fn-nav > header strong,
+.fn-menu > small,
+.fn-label,
+.fn-status span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fn-nav > header strong {
+  font-size: 15px;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+  flex: 1;
+}
+.fn-nav .icon {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.fn-nav .icon:hover {
+  color: var(--fg);
+}
+.fn-access {
+  display: grid;
+  gap: 3px;
+  padding-block: 5px 16px;
+}
+.fn-access button,
+.fn-bin,
+.fn-status,
+.fn-menu button,
+.fn-result button {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  padding: 0 9px;
+  min-width: 0;
+  min-height: 34px;
+  border-radius: 7px;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+.fn-access button:first-child {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  padding-inline: 8px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.025);
+}
+.fn-access button svg,
+.fn-menu button svg,
+.fn-bin svg,
+.fn-tools,
+.fn-item :is(svg, .fn-more) {
+  color: var(--muted);
+}
+.fn-access button:hover,
+.fn-bin:hover,
+.fn-status:hover,
+.fn-menu button:hover,
+.fn-result button:hover,
+.fn-item:hover {
+  background: var(--hover);
+}
+.fn-tools {
+  gap: 0;
+  margin-block: 0 5px;
+  padding-inline-start: 9px;
+}
+.fn-tools h2 {
+  margin: 0 auto 0 0;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.085em;
+}
+.fn-tools .icon {
+  width: 27px;
+  height: 27px;
+}
+.fn-tree-empty {
+  margin: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.fn-tree-wrap {
+  flex: 1;
+  min-height: 90px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.fn-tree {
+  overflow: auto;
+  flex: 1;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding-bottom: 32px;
+}
+.fn-item {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding-inline-end: 4px;
+  margin-bottom: 1px;
+  border-radius: 6px;
+  user-select: none;
+  cursor: pointer;
+  position: relative;
+  scroll-margin-block: 12px;
+}
+.fn-item .fn-arrow {
+  width: 14px;
+  flex: none;
+  margin-inline-end: 4px;
+}
+.fn-item:not([aria-level='1']) .fn-arrow::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  border-left: 1px solid var(--line);
+}
+.fn-item .fn-label,
+.fn-rename {
+  margin-inline: 8px 2px;
+  flex: 1;
+  min-width: 0;
+}
+.fn-item[aria-expanded] {
+  font-weight: 500;
+}
+.fn-item[aria-selected='true'] {
+  background: var(--tint);
+  font-weight: 550;
+  color: var(--accent);
+}
+.fn-item[aria-selected='true'] svg {
+  color: inherit;
+}
+.fn-item .fn-more {
+  width: 25px;
+  height: 25px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fn-item:not(:hover, :focus-within) .fn-more {
+    position: absolute;
+    inset-inline-end: 4px;
+    opacity: 0;
+  }
+}
+.fn-rename {
+  padding-block: 2px;
+}
+.fn-rename input {
+  width: 100%;
+  height: 28px;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.fn-rename small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.fn-item.fn-target {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--tint);
+}
+.fn-drop {
+  max-height: 50%;
+  overflow: auto;
+  padding: 9px 10px;
+  background: var(--raised);
+  color: var(--accent);
+  box-shadow: var(--shadow);
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fn-drop small {
+  display: block;
+}
+.fn-nav > footer {
+  padding-block: 6px max(8px, env(safe-area-inset-bottom));
+}
+.fn-bin {
+  width: 100%;
+}
+.fn-bin small {
+  color: var(--muted);
+  margin-inline-start: auto;
+}
+.fn-bottom {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+.fn-status {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+  gap: 7px;
+}
+.fn-status:hover {
+  color: var(--fg);
+}
+
+.fn-dialog {
+  width: min(420px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--line);
+  color: var(--fg);
+  background: var(--raised);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  overscroll-behavior: contain;
+}
+.fn-dialog::backdrop {
+  background: rgb(14 16 30 / 0.28);
+}
+.fn-dialog .fn-panel {
+  padding: 17px 19px 19px;
+}
+.fn-dialog header {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.fn-dialog h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.fn-dialog p {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.fn-dialog .fn-path {
+  font-weight: 550;
+}
+.fn-dialog form label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.fn-dialog :is(input, select),
+.fn-rename input {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 14px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.fn-dialog :is(input, select) {
+  padding: 8px 10px;
+  border-radius: 7px;
+}
+.fn-dialog footer {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.fn-dialog footer button {
+  padding: 8px 13px;
+  border-radius: 7px;
+}
+.fn-dialog footer button:not(.primary):hover {
+  background: var(--hover);
+}
+.fn-dialog .primary.fn-destructive {
+  background: var(--danger);
+  color: var(--bg);
+}
+.fn-menu button.fn-delete,
+.fn-menu .fn-delete svg,
+.fn-dialog [role='alert'],
+.fn-nav [role='alert'],
+.fn-drop.fn-bad {
+  color: var(--danger);
+}
+.fn-dialog.fn-context {
+  width: min(218px, calc(100vw - 16px));
+  margin: 0;
+  inset: auto;
+  border-radius: 11px;
+}
+.fn-context::backdrop {
+  background: transparent;
+}
+.fn-context .fn-panel {
+  padding: 5px;
+}
+.fn-menu > small {
+  display: block;
+  padding: 6px 10px;
+  color: var(--muted);
+}
+.fn-menu button {
+  width: 100%;
+}
+.fn-menu hr {
+  margin: 5px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.fn-dialog.fn-wide {
+  width: min(580px, calc(100vw - 24px));
+  margin: min(14dvh, 140px) auto auto;
+  max-height: 82dvh;
+}
+.fn-wide .fn-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 81dvh;
+  padding-bottom: 10px;
+}
+.fn-query {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 6px 5px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--bg);
+}
+.fn-query:focus-within {
+  border-color: var(--accent);
+}
+.fn-query input {
+  flex: 1;
+  border: none;
+  padding: 4px 2px;
+  height: 32px;
+}
+.fn-query input:focus-visible {
+  outline: none;
+}
+.fn-query select {
+  max-width: 40%;
+  font-size: 13px;
+  padding: 5px 4px;
+  color: var(--fg);
+  background: var(--panel);
+}
+.fn-wide [role='status'],
+.fn-wide [role='alert'] {
+  font-size: 13px;
+}
+.fn-wide [role='status'] {
+  color: var(--muted);
+}
+.fn-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 10px -7px 0;
+  scrollbar-width: thin;
+}
+.fn-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px;
+  border-radius: 8px;
+}
+.fn-result[role='option'] {
+  cursor: pointer;
+}
+.fn-result[role='option']:hover {
+  background: var(--hover);
+}
+.fn-result[aria-selected='true'] {
+  background: var(--tint);
+}
+.fn-result > svg {
+  color: var(--muted);
+}
+.fn-result[aria-selected='true'] > svg,
+.fn-result[aria-selected='true'] strong {
+  color: var(--accent);
+}
+.fn-result[aria-selected='false'] > svg:last-child {
+  visibility: hidden;
+}
+.fn-result > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fn-result strong,
+.fn-result span,
+.fn-result small {
+  display: block;
+}
+.fn-result strong {
+  font-weight: 550;
+}
+.fn-result small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.fn-result span {
+  font-size: 13px;
+  margin-top: 5px;
+  white-space: pre-wrap;
+}
+.fn-result mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.fn-result button {
+  font-size: 13px;
+  gap: 6px;
+}
+.fn-wide .fn-empty {
+  margin: 16px 0 24px;
+  text-align: center;
+}
+
+@container (max-width: 210px) {
+  .fn-access kbd {
+    display: none;
+  }
+  .fn-tools {
+    padding-inline-start: 5px;
+  }
+  .fn-tools .icon {
+    width: 25px;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .fn-item,
+  .fn-access button,
+  .fn-bin,
+  .fn-menu button,
+  .fn-status,
+  .fn-result button {
+    min-height: 42px;
+  }
+  .fn-item .fn-more,
+  .fn-nav .icon,
+  .fn-dialog .icon {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  .fn-nav .fn-tools {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  .fn-access kbd {
+    display: none;
+  }
+  .fn-dialog :is(input, select),
+  .fn-rename input {
+    font-size: 16px;
+  }
+  .fn-context::backdrop {
+    background: rgb(14 16 30 / 0.25);
+  }
+  .fn-dialog.fn-wide {
+    margin-top: max(12px, env(safe-area-inset-top));
+    max-height: calc(100dvh - 24px);
+  }
+  .fn-wide .fn-panel {
+    max-height: calc(100dvh - 26px);
+    padding-inline: 13px;
+  }
+  .fn-query {
+    flex-wrap: wrap;
+  }
+  .fn-query select {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+}
+@media (max-height: 540px) {
+  .fn-nav > header {
+    min-height: 42px;
+  }
+  .fn-access {
+    padding-block: 0 4px;
+  }
+  .fn-bin {
+    float: left;
+    width: auto;
+  }
+  .fn-bottom {
+    padding: 0;
+    border: none;
+    margin: 0;
+  }
+}

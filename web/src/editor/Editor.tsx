@@ -1,0 +1,275 @@
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import { acceptCompletion } from '@codemirror/autocomplete'
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  isolateHistory,
+} from '@codemirror/commands'
+import { indentUnit, syntaxHighlighting } from '@codemirror/language'
+import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
+import {
+  Compartment,
+  EditorState,
+  Prec,
+  Transaction,
+  type StateEffect,
+  type TransactionSpec,
+} from '@codemirror/state'
+import {
+  drawSelection,
+  dropCursor,
+  EditorView,
+  keymap,
+  lineNumbers,
+  placeholder,
+} from '@codemirror/view'
+import { classHighlighter } from '@lezer/highlight'
+import { headings } from '../headings'
+import type { EditorHandle, EditorProps, Patch, Range } from '../types'
+import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
+import { clipboard } from './input'
+import { markdownSupport, wikiPicker } from './markdown'
+import { composing, preview, redraw } from './preview'
+import { threads, updateThreads } from './threads'
+import './editor.css'
+
+const numbers = new Compartment(),
+  theme = new Compartment()
+const darkTheme = EditorView.theme({}, { dark: true })
+
+function mount(host: HTMLElement, spacer: HTMLElement, props: () => EditorProps, snapshots: Snapshots) {
+  const initial = props()
+  let bottom = spacer.clientHeight
+  let hadSelection = false
+  const measure = {
+    read(view: EditorView) {
+      const main = view.state.selection.main,
+        range = selection(view.state)
+      if (!range) return { range, rect: null }
+      const first = view.coordsAtPos(main.from, 1),
+        last = view.coordsAtPos(main.to, -1)
+      const bounds = view.scrollDOM.getBoundingClientRect()
+      const visible = (point: typeof first) =>
+        point && point.bottom >= bounds.top && point.top <= bounds.bottom - bottom
+      const top = visible(first) ? first! : visible(last) ? last! : null
+      if (!top) return { range, rect: null }
+      const end = visible(last) ? last! : top
+      const left = Math.min(top.left, end.left),
+        right = Math.max(top.right, end.right)
+      return { range, rect: new DOMRect(left, top.top, right - left, end.bottom - top.top) }
+    },
+    write({ range, rect }: { range: Range | null; rect: DOMRect | null }) {
+      if (range || hadSelection) props().onSelection(range, rect)
+      hadSelection = !!range
+    },
+  }
+  const view = new EditorView({
+    parent: host,
+    state: EditorState.create({
+      doc: initial.doc.text,
+      extensions: [
+        buffer.init(() => new BufferText(initial.doc.text)),
+        history(),
+        drawSelection(),
+        dropCursor(),
+        EditorView.lineWrapping,
+        indentUnit.of('  '),
+        EditorView.contentAttributes.of({
+          'aria-label': 'Markdown editor',
+          spellcheck: 'false',
+          autocapitalize: 'sentences',
+        }),
+        placeholder('Start writing…'),
+        theme.of(initial.dark ? darkTheme : []),
+        numbers.of(initial.source ? lineNumbers() : []),
+        threads(props),
+        EditorView.scrollMargins.of(() => ({ bottom, top: 10 })),
+        Prec.highest(
+          keymap.of([
+            { key: 'Enter', run: acceptCompletion },
+            { key: 'Tab', run: acceptCompletion },
+          ]),
+        ),
+        clipboard(props),
+        preview(props),
+        wikiPicker(props),
+        markdownSupport,
+        syntaxHighlighting(classHighlighter),
+        search({ top: true }),
+        keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
+        EditorView.domEventObservers({
+          scroll(_, editor) {
+            props().onScroll(editor.scrollDOM.scrollTop)
+            if (!editor.state.selection.main.empty) editor.requestMeasure(measure)
+          },
+          compositionstart(_, editor) {
+            editor.dispatch({ effects: composing.of(true) })
+          },
+          compositionend(_, editor) {
+            queueMicrotask(() => {
+              if (editor.dom.isConnected) editor.dispatch({ effects: composing.of(false) })
+            })
+          },
+        }),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            const remote = update.transactions.some((tr) => tr.annotation(Transaction.remote))
+            snapshots.update(update.changes, remote)
+            if (!remote) props().onChange(update.state.field(buffer).text)
+          }
+          if (
+            update.selectionSet ||
+            update.docChanged ||
+            (update.geometryChanged && !update.state.selection.main.empty)
+          ) {
+            update.view.requestMeasure(measure)
+          }
+        }),
+      ],
+    }),
+  })
+  let floor = view.scrollDOM.getBoundingClientRect().bottom - bottom
+  const observer = new ResizeObserver(() => {
+    const previous = floor
+    bottom = spacer.clientHeight
+    floor = view.scrollDOM.getBoundingClientRect().bottom - bottom
+    if (!view.state.selection.main.empty) view.requestMeasure(measure)
+    if (view.hasFocus && floor < previous) {
+      const point = view.coordsAtPos(view.state.selection.main.head)
+      if (point && point.bottom > floor && point.top < previous) {
+        view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) })
+      }
+    }
+  })
+  observer.observe(spacer)
+  observer.observe(view.scrollDOM)
+  return {
+    view,
+    destroy() {
+      observer.disconnect()
+      view.destroy()
+    },
+  }
+}
+
+const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref) {
+  const host = useRef<HTMLDivElement>(null),
+    spacer = useRef<HTMLDivElement>(null)
+  const latest = useRef(props),
+    current = useRef<EditorView>(null!),
+    snapshots = useRef<Snapshots>(null!)
+  useLayoutEffect(() => {
+    snapshots.current = new Snapshots()
+    const editor = mount(host.current!, spacer.current!, () => latest.current, snapshots.current)
+    current.current = editor.view
+    return editor.destroy
+  }, [])
+  useLayoutEffect(() => {
+    const prev = latest.current,
+      view = current.current,
+      effects: StateEffect<unknown>[] = []
+    latest.current = props
+    const { doc } = props,
+      source = view.state.field(buffer)
+    const tr: TransactionSpec = { effects }
+    if (props.source !== prev.source) {
+      effects.push(view.scrollSnapshot(), numbers.reconfigure(props.source ? lineNumbers() : []))
+    }
+    if (props.dark !== prev.dark) effects.push(theme.reconfigure(props.dark ? darkTheme : []))
+    if (
+      prev.source !== props.source ||
+      prev.dark !== props.dark ||
+      props.entries !== prev.entries ||
+      prev.doc.path !== doc.path ||
+      props.allowedOrigins !== prev.allowedOrigins
+    )
+      effects.push(redraw.of(null))
+    const external = doc.text !== prev.doc.text && doc.text !== source.text
+    if (external) {
+      tr.changes = changesBetween(source.text, doc.text)
+      tr.annotations = [Transaction.remote.of(true), Transaction.addToHistory.of(false)]
+      effects.push(exact.of(new BufferText(doc.text)))
+    }
+    if (doc.threads !== prev.doc.threads || external) effects.push(updateThreads.of(doc.threads ?? []))
+    if (effects.length) view.dispatch(tr)
+  }, [props])
+  useImperativeHandle(ref, () => {
+    const view = current.current
+    return {
+      focus() {
+        view.focus()
+      },
+      find() {
+        openSearchPanel(view)
+      },
+      getText() {
+        return snapshots.current.capture(view.state.field(buffer))
+      },
+      getSelection() {
+        return selection(view.state)
+      },
+      scrollTop() {
+        return view.scrollDOM.scrollTop
+      },
+      restoreScroll(top) {
+        view.scrollDOM.scrollTop = top
+      },
+      jump(target, to) {
+        const value = view.state.field(buffer)
+        let from: number | undefined
+        if (typeof target === 'number') from = target
+        else {
+          const name = target.replace(/^#/, '').trim()
+          if (!name) from = 0
+          else if (/^\^[\w-]+$/.test(name)) {
+            const id = new RegExp(`(?:^|[ \\t])\\${name}[ \\t]*$`, 'm').exec(value.text)
+            if (id) from = id.index + id[0].indexOf('^')
+          } else {
+            const items = headings(value.text)
+            from = (
+              items.find((item) => item.slug === name) ??
+              items.find((item) => item.title.toLowerCase() === name.toLowerCase())
+            )?.from
+          }
+        }
+        if (from == null) {
+          latest.current.onError('Heading or block not found')
+          return
+        }
+        const anchor = value.cm(Math.max(0, Math.min(from, value.text.length)))
+        const head = to == null ? anchor : value.cm(Math.max(0, Math.min(to, value.text.length)))
+        view.dispatch({
+          selection: { anchor, head },
+          effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+        })
+        view.focus()
+      },
+      insert(text) {
+        view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input', scrollIntoView: true })
+        view.focus()
+      },
+      apply(base, patches, mapped?: (patches: Patch[]) => void) {
+        const change = snapshots.current.prepare(base, patches, view.state.field(buffer))
+        if (!change) return false
+        view.dispatch({
+          changes: change.edits,
+          effects: exact.of(change.source),
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.ai',
+        })
+        mapped?.(change.mapped)
+        return true
+      },
+    }
+  }, [])
+  return (
+    <div className={`folio-editor ${props.source ? 'is-source' : 'is-live'}`}>
+      <div className="folio-editor-host" ref={host} />
+      <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
+    </div>
+  )
+})
+
+export default Editor

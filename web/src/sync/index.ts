@@ -1,0 +1,86 @@
+import type { Document, Entry, Hit } from '../types'
+import { resolve } from '../editor/embeds'
+import { markdownSupport } from '../editor/markdown'
+
+interface Target {
+  target: string
+  wiki: boolean
+  from: number
+}
+interface Indexed {
+  text: string
+  links?: Target[]
+}
+
+// Use the editor's grammar so examples in comments, frontmatter and code do
+// not create backlinks. Resolve against the current (possibly offline) tree.
+function parse(text: string) {
+  const links: Target[] = []
+  markdownSupport.language.parser.parse(text).iterate({
+    enter(node) {
+      if (node.name === 'Wiki' || node.name === 'WikiEmbed') {
+        const target = text
+          .slice(node.from + (node.name === 'Wiki' ? 2 : 3), node.to - 2)
+          .split('|', 1)[0]
+        links.push({ target, wiki: true, from: node.from })
+      } else if (
+        node.name === 'URL' &&
+        /^(Link|Image|LinkReference)$/.test(node.node.parent?.name ?? '')
+      ) {
+        const target = text.slice(node.from, node.to).replace(/^<|>$/g, '')
+        if (!/^(?:\w+:|\/\/)/.test(target))
+          links.push({ target, wiki: false, from: node.node.parent!.from })
+      }
+    },
+  })
+  return links
+}
+
+function hit(entry: Entry, text: string, from: number): Hit {
+  const excerpt = text.slice(Math.max(0, from - 48), from + 112).replace(/\s+/g, ' ')
+  return { id: entry.id, path: entry.path, from, excerpt }
+}
+
+export class LocalIndex {
+  private contents = new Map<string, Indexed>()
+  constructor(docs: Document[]) {
+    for (const doc of docs) this.update(doc)
+  }
+  update(doc: Document) {
+    if (this.contents.get(doc.id)?.text !== doc.text) this.contents.set(doc.id, { text: doc.text })
+  }
+  search(query: string, folder: string, entries: Entry[]) {
+    const hits: Hit[] = []
+    let partial = false
+    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu')
+    for (const entry of entries) {
+      if (entry.deleted || entry.kind !== 'note' || (folder && !entry.path.startsWith(folder + '/')))
+        continue
+      const doc = this.contents.get(entry.id)
+      if (!doc) {
+        partial = true
+        continue
+      }
+      const match = pattern.exec(doc.text)
+      if (match) hits.push(hit(entry, doc.text, match.index))
+    }
+    return { hits, partial }
+  }
+  links(id: string, entries: Entry[]) {
+    const inbound: Hit[] = [],
+      outbound: Hit[] = []
+    for (const entry of entries) {
+      if (entry.deleted || entry.kind !== 'note') continue
+      const doc = this.contents.get(entry.id)
+      if (!doc) continue
+      for (const link of (doc.links ??= parse(doc.text))) {
+        const matches = resolve(link.target, link.wiki, entry.path, entries)
+        if (matches.length !== 1) continue
+        const target = matches[0]
+        if (target.id === id) inbound.push(hit(entry, doc.text, link.from))
+        if (entry.id === id) outbound.push({ ...hit(target, doc.text, link.from), from: 0 })
+      }
+    }
+    return { inbound, outbound }
+  }
+}
