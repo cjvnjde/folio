@@ -1,0 +1,148 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"folio/internal/ai"
+	"folio/internal/backup"
+	"folio/internal/vault"
+)
+
+func TestPrivateWorkspace(t *testing.T) {
+	const origin = "https://folio.example"
+	const pass = "a temporary test phrase"
+	hash, err := PasswordHash(pass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"OWNER_PASSWORD_HASH_FILE", "AI_API_KEY_FILE", "AI_BASE_URL", "MCP_GRANTS", "MCP_ISSUER", "GIT_URL", "GIT_MODE"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("OWNER_PASSWORD_HASH", hash)
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	aiService, err := ai.New(dir, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer aiService.Close()
+	git, err := backup.New(dir, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer git.Close()
+	h, err := New(t.Context(), Config{Origin: origin, VaultName: "private", UploadLimit: 1024}, store, aiService, git, fstest.MapFS{"index.html": {Data: []byte("sign in")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cookies []*http.Cookie
+	call := func(method, route, from, body, typ string, code int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, origin+route, strings.NewReader(body))
+		r.Header.Set("Origin", from)
+		r.Header.Set("X-Folio", "1")
+		r.Header.Set("Content-Type", typ)
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != code {
+			t.Fatalf("%s %s: got %d want %d: %s", method, route, w.Code, code, w.Body.String())
+		}
+		return w
+	}
+	for _, route := range []string{"/api/tree", "/api/search", "/api/files/id", "/api/events", "/api/git/status", "/api/assets/id", "/api/ai/runs/id/events", "/api/files/id/chat", "/api/files/id/history"} {
+		call("GET", route, origin, "", "", 401)
+	}
+	call("GET", "/api/files/a%2fb", origin, "", "", 400)
+	call("POST", "/api/session", "https://other.example", `{"password":"`+pass+`"}`, "application/json", 403)
+	login := func() string {
+		w := call("POST", "/api/session", origin, `{"password":"`+pass+`"}`, "application/json", 200)
+		cookies = w.Result().Cookies()
+		if len(cookies) != 2 {
+			t.Fatal("expected session and device cookies")
+		}
+		for _, c := range cookies {
+			if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
+				t.Fatal("unsafe cookies")
+			}
+		}
+		var s struct {
+			DeviceID string `json:"deviceId"`
+		}
+		if json.Unmarshal(w.Body.Bytes(), &s) != nil || s.DeviceID == "" {
+			t.Fatal("device missing")
+		}
+		return s.DeviceID
+	}
+	device := login()
+	call("POST", "/api/sync", "", `{}`, "application/json", 403)
+	op := vault.Operation{EntityID: random(), OpID: random(), DeviceID: device, DeviceSequence: 1, Kind: "create", FileKind: "note", Text: "# Test\r\n\r\nEmoji: 🌱  \r\n", Path: "Draft.md", EditedAt: time.Now().UTC()}
+	syncOp := func(code int) string {
+		t.Helper()
+		raw, _ := json.Marshal(map[string]any{"operations": []vault.Operation{op}})
+		return call("POST", "/api/sync", origin, string(raw), "application/json", code).Body.String()
+	}
+	call("POST", "/api/sync", origin, `{"operations":[{"text":"\ud800"}]}`, "application/json", 400)
+	var first vault.Receipt
+	for i := range 2 {
+		var page struct {
+			Receipts []vault.Receipt `json:"receipts"`
+		}
+		if err := json.Unmarshal([]byte(syncOp(200)), &page); err != nil || len(page.Receipts) != 1 || page.Receipts[0].OpID != op.OpID {
+			t.Fatal("missing operation receipt")
+		}
+		if i > 0 && page.Receipts[0] != first {
+			t.Fatal("receipt changed after retry")
+		}
+		first = page.Receipts[0]
+	}
+	var saved vault.Document
+	if err := json.Unmarshal(call("GET", "/api/files/"+op.EntityID, origin, "", "", 200).Body.Bytes(), &saved); err != nil || saved.Text != op.Text || saved.Revision != 1 {
+		t.Fatal("note bytes or revision changed")
+	}
+	op.DeviceID = "some-other-browser"
+	syncOp(422)
+	op.DeviceID = device
+	op.Text += "changed"
+	syncOp(422)
+	op = vault.Operation{Kind: "asset", OpID: random(), EntityID: random(), DeviceID: device, DeviceSequence: 2, Path: "Example.svg", EditedAt: time.Now().UTC()}
+	raw, _ := json.Marshal(op)
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	form.WriteField("operation", string(raw))
+	part, _ := form.CreateFormFile("file", "Example.svg")
+	io.WriteString(part, "<svg></svg>")
+	form.Close()
+	call("POST", "/api/assets", origin, body.String(), form.FormDataContentType(), 200)
+	w := call("GET", "/api/assets/"+op.EntityID, origin, "", "", 200)
+	if !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") || w.Body.String() != "<svg></svg>" {
+		t.Fatal("unsafe SVG delivery")
+	}
+	if _, err := store.DB().Exec(`UPDATE folio_sessions SET expires=0`); err != nil {
+		t.Fatal(err)
+	}
+	call("GET", "/api/tree", origin, "", "", 401)
+	if login() != device {
+		t.Fatal("expired login orphaned pending edits")
+	}
+	if err := ResetPassword(store.DB(), "a new temporary test phrase"); err != nil {
+		t.Fatal(err)
+	}
+	call("GET", "/api/tree", origin, "", "", 401)
+	call("POST", "/api/session", origin, `{"password":"`+pass+`"}`, "application/json", 401)
+}

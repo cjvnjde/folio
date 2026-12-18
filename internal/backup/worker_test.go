@@ -1,0 +1,352 @@
+package backup
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"net/http"
+	"net/http/cgi"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"folio/internal/vault"
+)
+
+func run(t *testing.T, g git, args ...string) string {
+	t.Helper()
+	out, err := g.run(t.Context(), nil, args...)
+	if err != nil {
+		t.Fatalf("git %s: %v", args[0], err)
+	}
+	return out
+}
+func write(t *testing.T, dir, name, text string) {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+func worker(t *testing.T, root string) *Worker {
+	t.Helper()
+	for _, key := range []string{"GIT_IDLE", "GIT_INTERVAL", "GIT_MODE", "GIT_BRANCH", "GIT_URL", "GIT_TOKEN_FILE", "GIT_USERNAME", "GIT_PIN", "GIT_CA_FILE"} {
+		t.Setenv(key, "")
+	}
+	s, err := vault.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(root, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { w.cancel(); w.unsubscribe(); s.Close() })
+	return w
+}
+func syncNow(t *testing.T, w *Worker, confirm bool) {
+	t.Helper()
+	if err := w.Sync(t.Context(), confirm); err != nil {
+		t.Fatal(err)
+	}
+}
+func submit(t *testing.T, w *Worker, op vault.Operation) vault.Receipt {
+	t.Helper()
+	op.DeviceID = "browser"
+	op.EditedAt = time.Now().UTC()
+	op.DeviceSequence = time.Now().UnixNano()
+	r, err := w.store.Apply(op)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestExistingRepositoryKeepsBranchStagingAndIgnoredFiles(t *testing.T) {
+	root := t.TempDir()
+	g := git{dir: filepath.Join(root, "vault")}
+	write(t, g.dir, "note.md", "original")
+	run(t, g, "init", "--template=", "-b", "journal")
+	write(t, g.dir, "removed.md", "not current")
+	run(t, g, "add", "note.md", "removed.md")
+	run(t, g, "commit", "-m", "initial")
+	if err := os.Remove(filepath.Join(g.dir, "removed.md")); err != nil {
+		t.Fatal(err)
+	}
+	old := run(t, g, "rev-parse", "HEAD")
+	write(t, g.dir, "note.md", "staged")
+	run(t, g, "add", "note.md")
+	write(t, g.dir, "note.md", "authoritative")
+	write(t, g.dir, ".gitignore", "ignored.md\n")
+	write(t, g.dir, "ignored.md", "not for Git")
+	write(t, g.dir, "secrets/key.txt", "not for Git")
+	write(t, g.dir, "cache.db", "not for Git")
+	write(t, g.dir, "-quote ' $(touch SHOULD_NOT_EXIST).md", "a file")
+	write(t, g.dir, ".git/hooks/reference-transaction", "#!/bin/sh\nexit 1\n")
+	if err := os.Chmod(filepath.Join(g.dir, ".git/hooks/reference-transaction"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	w := worker(t, root)
+	syncNow(t, w, false)
+	s := w.Status().(status)
+	if s.Branch != "journal" || run(t, g, "rev-parse", "HEAD^") != old {
+		t.Fatal("rewrote existing history")
+	}
+	if run(t, g, "show", ":note.md") != "staged" || run(t, g, "show", "HEAD:note.md") != "authoritative" {
+		t.Fatal("lost staging or current contents")
+	}
+	paths := run(t, g, "ls-tree", "-r", "--name-only", "HEAD")
+	manifest := run(t, g, "show", "HEAD:"+manifestName)
+	for _, name := range []string{"secrets", "ignored.md", "cache.db", ".gitignore", "removed.md"} {
+		if strings.Contains(paths, name) || strings.Contains(manifest, name) {
+			t.Fatalf("tracked excluded content: %q", name)
+		}
+	}
+	if !strings.Contains(paths, "-quote '") {
+		t.Fatal("literal path lost")
+	}
+	if _, err := os.Stat(filepath.Join(g.dir, "SHOULD_NOT_EXIST")); !os.IsNotExist(err) {
+		t.Fatal("executed a file name")
+	}
+	syncNow(t, w, false)
+	if run(t, g, "rev-parse", "HEAD") != s.Head {
+		t.Fatal("empty checkpoint created")
+	}
+}
+
+func TestShutdownGroupsMovesCommentsAndAttachments(t *testing.T) {
+	w := worker(t, t.TempDir())
+	r := submit(t, w, vault.Operation{Kind: "create", EntityID: "a", OpID: "one", Path: "a.md", Text: "passage"})
+	syncNow(t, w, false)
+	r = submit(t, w, vault.Operation{Kind: "move", EntityID: "a", OpID: "two", Path: "topic/b.md", BaseRevision: r.Revision})
+	submit(t, w, vault.Operation{Kind: "thread", EntityID: "a", OpID: "three", BaseRevision: r.Revision, Thread: &vault.Thread{ID: "comment", Status: "open", Quote: "passage", To: 7, Messages: []vault.Message{{ID: "memo", Author: "owner", Text: "portable"}}}})
+	submit(t, w, vault.Operation{Kind: "asset", EntityID: "blob", OpID: "four", Path: "image.bin", Data: []byte{3, 0, 7}})
+	submit(t, w, vault.Operation{Kind: "create", FileKind: "folder", EntityID: "empty", OpID: "five", Path: "Empty"})
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	g := w.repo
+	if run(t, g, "rev-list", "--count", "HEAD") != "2" || run(t, g, "show", "HEAD:topic/b.md") != "passage" || run(t, g, "show", "HEAD:image.bin") != "\x03\x00\x07" {
+		t.Fatal("incorrect checkpoint grouping")
+	}
+	if _, err := g.run(t.Context(), nil, "cat-file", "-e", "HEAD:a.md"); err == nil {
+		t.Fatal("old path retained")
+	}
+	if !strings.Contains(run(t, g, "show", "HEAD:"+manifestName), "Empty") || !strings.Contains(run(t, g, "show", "HEAD:"+threadName("a")), "portable") {
+		t.Fatal("missing portable metadata")
+	}
+	if out := run(t, g, "status", "--porcelain"); out != "" {
+		t.Fatalf("unexpected dirty index: %q", out)
+	}
+}
+
+// Exercise the real Git HTTPS transport against a local smart HTTP endpoint,
+// including TLS verification, header authentication and server-side pushes.
+func serve(t *testing.T, w *Worker) git {
+	t.Helper()
+	root := t.TempDir()
+	repo := git{dir: filepath.Join(root, "private.git")}
+	if err := os.Mkdir(repo.dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	run(t, repo, "init", "--template=", "--bare", "-b", "main")
+	run(t, repo, "config", "http.receivepack", "true")
+	backend := filepath.Join(run(t, repo, "--exec-path"), "git-http-backend")
+	h := cgi.Handler{Path: backend, Dir: root, Env: []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}}
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		user, token, ok := r.BasicAuth()
+		if !ok || user != "git" || token != "local-test" {
+			http.Error(rw, "denied", 401)
+			return
+		}
+		h.ServeHTTP(rw, r)
+	}))
+	t.Cleanup(ts.Close)
+	cert := ts.Certificate()
+	sum := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
+	write(t, root, "ca.crt", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})))
+	write(t, root, "token", "local-test\n")
+	w.remote = remote{mode: "backup", url: ts.URL + "/private.git", tokenFile: filepath.Join(root, "token"), pin: "sha256//" + base64.StdEncoding.EncodeToString(sum[:]), caFile: filepath.Join(root, "ca.crt")}
+	return repo
+}
+
+func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
+	w := worker(t, t.TempDir())
+	repo := serve(t, w)
+	r := submit(t, w, vault.Operation{OpID: "seed", EntityID: "doc", Kind: "create", Path: "doc.md", Text: "alpha\nomega\n"})
+	syncNow(t, w, false)
+	s := w.Status().(status)
+	if !s.NeedsConfirm || !slices.Contains(s.Preview, "doc.md") || run(t, repo, "for-each-ref") != "" {
+		t.Fatal("first push bypassed preview")
+	}
+	submit(t, w, vault.Operation{OpID: "more", EntityID: "another", Kind: "create", Path: "late.md", Text: "late"})
+	syncNow(t, w, true)
+	if !w.Status().(status).NeedsConfirm || run(t, repo, "for-each-ref") != "" {
+		t.Fatal("pushed a changed preview")
+	}
+	syncNow(t, w, true)
+	if w.Status().(status).LastSuccess == "" || run(t, repo, "rev-parse", "HEAD") != w.Status().(status).Head {
+		t.Fatal("remote was not updated")
+	}
+	// Write directly to the peer's objects, simulating an ordinary outside
+	// editor that does not know about Folio metadata.
+	peerCommit := func(delta tree) string {
+		head := run(t, repo, "rev-parse", "HEAD")
+		run(t, repo, "read-tree", head)
+		if err := repo.update(t.Context(), delta, nil); err != nil {
+			t.Fatal(err)
+		}
+		tip := run(t, repo, "commit-tree", run(t, repo, "write-tree"), "-p", head, "-m", "foreign")
+		run(t, repo, "update-ref", "refs/heads/main", tip, head)
+		return tip
+	}
+	blob := func(s string) string {
+		oid, err := repo.hash(t.Context(), strings.NewReader(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return oid
+	}
+	tip := peerCommit(tree{"doc.md": {"100644", blob("alpha\nOMEGA\n")}, "new.bin": {"100644", blob("\x00\x01")}})
+	submit(t, w, vault.Operation{OpID: "local", EntityID: "doc", Kind: "edit", BaseRevision: r.Revision, Text: "ALPHA\nomega\n"})
+	if err := w.Sync(t.Context(), false); !errors.Is(err, errDiverged) {
+		t.Fatalf("expected divergence, got %v", err)
+	}
+	local := w.Status().(status).Head
+	if run(t, repo, "rev-parse", "HEAD") != tip || run(t, w.repo, "show", "HEAD:doc.md") != "ALPHA\nomega" {
+		t.Fatal("divergence modified the remote or stopped local commits")
+	}
+	w.remote.mode = "two-way"
+	syncNow(t, w, false)
+	if run(t, repo, "rev-parse", "HEAD^1") != local || run(t, repo, "rev-parse", "HEAD^2") != tip {
+		t.Fatal("both histories were not retained")
+	}
+	if run(t, repo, "show", "HEAD:doc.md") != "ALPHA\nOMEGA" || run(t, repo, "show", "HEAD:new.bin") != "\x00\x01" {
+		t.Fatal("wrong merged tree")
+	}
+	doc, err := w.store.Read("doc")
+	if err != nil || doc.Text != "ALPHA\nOMEGA\n" {
+		t.Fatal("not imported through vault")
+	}
+	// A second Folio writer can move the same ID, add real empty folders
+	// and attach comments without changing the document's bytes.
+	var m manifest
+	if err := json.Unmarshal([]byte(run(t, repo, "show", "HEAD:"+manifestName)), &m); err != nil {
+		t.Fatal(err)
+	}
+	for i, e := range m.Entries {
+		if e.ID == "doc" {
+			m.Entries[i].Path = "renamed.md"
+			m.Entries[i].UpdatedAt = time.Now().UTC()
+		}
+	}
+	m.Entries = append(m.Entries, item{Entry: vault.Entry{ID: "folder", Kind: "folder", Path: "Remote folder"}})
+	manifestBytes, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	comments := `[{"id":"remark","documentId":"doc","status":"open","from":0,"to":5,"quote":"ALPHA","messages":[{"id":"reply","author":"owner","text":"remark"}]}]`
+	peerCommit(tree{"doc.md": {"0", strings.Repeat("0", len(tip))}, "renamed.md": {"100644", blob(doc.Text)}, manifestName: {"100644", blob(string(manifestBytes))}, threadName("doc"): {"100644", blob(comments)}})
+	syncNow(t, w, false)
+	doc, err = w.store.Read("doc")
+	if err != nil || doc.Path != "renamed.md" || len(doc.Threads) != 1 || doc.Threads[0].Quote != "ALPHA" {
+		t.Fatalf("portable identity/comment lost: %+v %v", doc, err)
+	}
+	if folder, err := w.store.Read("folder"); err != nil || folder.Path != "Remote folder" {
+		t.Fatalf("empty folder missing: %+v %v", folder, err)
+	}
+	before := w.Status().(status).Head
+	peerCommit(tree{"evil": {"120000", blob("../state")}, "doc.md": {"100644", blob("unchosen")}})
+	if err := w.Sync(t.Context(), false); !errors.Is(err, errUnsafe) {
+		t.Fatalf("unsafe checkout not rejected: %v", err)
+	}
+	doc, err = w.store.Read("doc")
+	if err != nil || doc.Text != "ALPHA\nOMEGA\n" || w.Status().(status).Head != before {
+		t.Fatal("partially applied untrusted proposal")
+	}
+}
+
+func TestRemoteErrorsDoNotBlockLocalCheckpoints(t *testing.T) {
+	w := worker(t, t.TempDir())
+	repo := serve(t, w)
+	other := run(t, repo, "commit-tree", run(t, repo, "mktree"), "-m", "another root")
+	run(t, repo, "update-ref", "refs/heads/main", other)
+	syncNow(t, w, false)
+	if err := w.Sync(t.Context(), true); !errors.Is(err, errUnrelated) {
+		t.Fatalf("unrelated remote: %v", err)
+	}
+	w.remote.pin = "sha256//" + base64.StdEncoding.EncodeToString(make([]byte, 32))
+	syncNow(t, w, false)
+	if err := w.Sync(t.Context(), true); !errors.Is(err, errNetwork) {
+		t.Fatalf("wrong TLS pin: %v", err)
+	}
+	submit(t, w, vault.Operation{Kind: "create", OpID: "offline", EntityID: "local", Path: "offline.md", Text: "still writing"})
+	if err := w.Sync(t.Context(), false); !errors.Is(err, errNetwork) {
+		t.Fatalf("network error: %v", err)
+	}
+	if run(t, w.repo, "show", "HEAD:offline.md") != "still writing" || run(t, repo, "rev-parse", "HEAD") != other {
+		t.Fatal("failed to isolate network failure")
+	}
+	s := w.Status().(status)
+	if s.LastSuccess != "" || strings.Contains(s.Error, w.remote.url) || strings.Contains(s.Error, "local-test") {
+		t.Fatal("incorrect or private error status")
+	}
+}
+
+func TestTransportPolicy(t *testing.T) {
+	w := worker(t, t.TempDir())
+	r := remote{branch: "main", mode: "backup", pin: "sha256//" + base64.StdEncoding.EncodeToString(make([]byte, 32))}
+	for _, s := range []string{"http://example.org/repo", "file:///somewhere", "ssh://host/path", "ext::command", "https://user:pass@host/path", "https://host/path?token=x"} {
+		r.url = s
+		if err := r.validate(t.Context(), w.repo); err == nil || strings.Contains(err.Error(), s) {
+			t.Fatalf("accepted or exposed a private URL")
+		}
+	}
+	r.url = "https://example.org/repo"
+	r.pin = ""
+	if err := r.validate(t.Context(), w.repo); err == nil {
+		t.Fatal("accepted an unpinned host")
+	}
+}
+
+func TestIdleCheckpoint(t *testing.T) {
+	w := worker(t, t.TempDir())
+	w.idle = 20 * time.Millisecond
+	w.interval = 3 * time.Second
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); w.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	waitHead := func(old string) string {
+		deadline := time.NewTimer(2 * time.Second)
+		defer deadline.Stop()
+		tick := time.NewTicker(10 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-deadline.C:
+				t.Fatalf("no automatic checkpoint: %+v", w.Status())
+			case <-tick.C:
+				if s := w.Status().(status); s.Head != "" && s.Head != old && !s.Busy {
+					return s.Head
+				}
+			}
+		}
+	}
+	first := waitHead("")
+	submit(t, w, vault.Operation{Kind: "create", OpID: "burst", EntityID: "a", Path: "a.md", Text: "auto"})
+	waitHead(first)
+	if run(t, w.repo, "show", "HEAD:a.md") != "auto" {
+		t.Fatal("timer failed to save note")
+	}
+}

@@ -1,0 +1,470 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"folio/internal/vault"
+)
+
+const manifestName = ".workspace/manifest.json"
+const threadDir = ".workspace/threads/"
+
+type item struct {
+	vault.Entry
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+type manifest struct {
+	Version int    `json:"version"`
+	Entries []item `json:"entries"`
+}
+
+func threadName(id string) string { return threadDir + id + ".json" }
+func threadID(name string) string {
+	id := strings.TrimSuffix(strings.TrimPrefix(name, threadDir), ".json")
+	if threadName(id) == name && vault.ValidID(id) {
+		return id
+	}
+	return ""
+}
+
+// The manifest is the allowlist. Apply this second filter even if an external
+// tool accidentally puts operational data inside the vault.
+func allowed(name string) bool {
+	if name == manifestName || threadID(name) != "" {
+		return true
+	}
+	if !vault.ValidPath(name) || strings.ContainsAny(name, "\x00\n\r\\") {
+		return false
+	}
+	for part := range strings.SplitSeq(strings.ToLower(name), "/") {
+		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, "~") || strings.HasPrefix(part, "#") {
+			return false
+		}
+		switch part {
+		case "state", "recovery", "cache", "caches", "node_modules", "tmp", "temp", "sessions", "logs", "chats", "credentials", "secrets", "id_rsa", "id_ed25519", "id_ecdsa", "authorized_keys", "known_hosts":
+			return false
+		}
+		for _, prefix := range []string{"credentials.", "secret.", "secrets.", "password.", "token.", "session.", "private_key.", "service-account."} {
+			if strings.HasPrefix(part, prefix) {
+				return false
+			}
+		}
+		switch filepath.Ext(part) {
+		case ".sqlite", ".sqlite3", ".db", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal", ".db-wal", ".db-shm", ".db-journal", ".tmp", ".temp", ".log", ".swp", ".swo", ".bak", ".cache", ".env", ".pem", ".key", ".p12", ".pfx", ".jks", ".kdbx":
+			return false
+		}
+	}
+	return true
+}
+
+type cachedFile struct {
+	hash string
+	obj  object
+}
+type snapshot struct {
+	head, branch string
+	files        tree
+}
+
+// Open through a confined root and reject even in-vault symlinks. Pass only
+// file descriptors/bytes to hash-object; it never interprets attributes,
+// filters, paths or submodules.
+func regular(root *os.Root, name string) (*os.File, error) {
+	for i := range len(name) + 1 {
+		if i != len(name) && name[i] != '/' {
+			continue
+		}
+		st, err := root.Lstat(name[:i])
+		if err != nil {
+			return nil, err
+		}
+		if i < len(name) && !st.IsDir() || i == len(name) && !st.Mode().IsRegular() {
+			return nil, errUnsafe
+		}
+	}
+	return root.Open(name)
+}
+
+func readFile(root *os.Root, name string) ([]byte, error) {
+	f, err := regular(root, name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+func (w *Worker) inventory(root *os.Root) (manifest, map[string][]byte, error) {
+	var m manifest
+	metadata := map[string][]byte{}
+	err := w.store.Locked(func() error {
+		raw, err := readFile(root, manifestName)
+		if err != nil || json.Unmarshal(raw, &m) != nil || m.Version != 1 {
+			return errors.New("portable manifest unavailable; reconcile the vault and retry")
+		}
+		st, err := root.Lstat(".workspace/threads")
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil || !st.IsDir() {
+			return errUnsafe
+		}
+		dir, err := root.Open(".workspace/threads")
+		if err != nil {
+			return errGit
+		}
+		defer dir.Close()
+		entries, err := dir.ReadDir(-1)
+		if err != nil {
+			return errGit
+		}
+		live := map[string]bool{}
+		for _, e := range m.Entries {
+			if e.Kind == "note" && !e.Deleted && allowed(e.Path) {
+				live[e.ID] = true
+			}
+		}
+		for _, entry := range entries {
+			name := threadDir + entry.Name()
+			if !live[threadID(name)] {
+				continue
+			}
+			data, err := readFile(root, name)
+			if err != nil {
+				return errGit
+			}
+			metadata[name] = data
+		}
+		return nil
+	})
+	return m, metadata, err
+}
+
+func (g git) hash(ctx context.Context, src io.Reader) (string, error) {
+	oid, err := g.run(ctx, src, "hash-object", "-w", "--no-filters", "--stdin")
+	if err != nil {
+		return "", errGit
+	}
+	return oid, nil
+}
+
+func (w *Worker) file(ctx context.Context, root *os.Root, e item, prev object) (object, error) {
+	if c, ok := w.cached[e.Path]; ok && c.hash == e.Hash && c.obj == prev {
+		return c.obj, nil
+	}
+	f, err := regular(root, e.Path)
+	if err != nil {
+		return object{}, errGit
+	}
+	defer f.Close()
+	h := sha256.New()
+	oid, err := w.repo.hash(ctx, io.TeeReader(f, h))
+	if err != nil {
+		return object{}, err
+	}
+	if fmt.Sprintf("%x", h.Sum(nil)) != e.Hash {
+		return object{}, errors.New("vault changed during checkpoint; retry after filesystem reconciliation")
+	}
+	mode := "100644"
+	if prev.mode == "100755" {
+		mode = prev.mode
+	}
+	return object{mode, oid}, nil
+}
+
+// Hold the writer lock just long enough to copy portable metadata. All large
+// reads and every Git process run outside it. A changed file must match the
+// captured hash, or no ref is advanced.
+func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedFile, error) {
+	root, err := os.OpenRoot(w.repo.dir)
+	if err != nil {
+		return nil, nil, errGit
+	}
+	defer root.Close()
+	m, metadata, err := w.inventory(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	names := []string{manifestName}
+	for name := range metadata {
+		names = append(names, name)
+	}
+	for _, e := range m.Entries {
+		if !e.Deleted && allowed(e.Path) {
+			names = append(names, e.Path)
+		}
+	}
+	managed := make(map[string]bool)
+	if obj, ok := prev[manifestName]; ok {
+		var old manifest
+		raw, err := w.repo.run(ctx, nil, "cat-file", "blob", obj.oid)
+		if err != nil || json.Unmarshal([]byte(raw), &old) != nil || old.Version != 1 {
+			return nil, nil, errUnsafe
+		}
+		for _, e := range old.Entries {
+			if allowed(e.Path) && e.Kind != "folder" {
+				managed[e.Path] = true
+				names = append(names, e.Path)
+			}
+		}
+	}
+	for name, obj := range prev {
+		if threadID(name) != "" {
+			managed[name] = true
+			names = append(names, name)
+		} else if _, ok := prev[manifestName]; !ok && vault.ValidPath(name) && allowed(name) && (obj.mode == "100644" || obj.mode == "100755") {
+			// On initial import, a missing ordinary tracked file can be an
+			// unstaged deletion predating Folio. Preserve it in this snapshot.
+			if _, err := root.Lstat(name); errors.Is(err, os.ErrNotExist) {
+				managed[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	ignored, err := w.repo.ignored(ctx, names)
+	if err != nil {
+		return nil, nil, err
+	}
+	next := make(map[string]cachedFile)
+	files := tree{}
+	portable := m.Entries[:0]
+	token := filepath.Clean(w.remote.tokenFile)
+	for _, e := range m.Entries {
+		if e.Deleted || !vault.ValidPath(e.Path) || !allowed(e.Path) || ignored[e.Path] || w.remote.tokenFile != "" && filepath.Join(w.repo.dir, e.Path) == token {
+			delete(metadata, threadName(e.ID))
+			continue
+		}
+		portable = append(portable, e)
+		if e.Kind == "folder" {
+			continue
+		}
+		obj, err := w.file(ctx, root, e, prev[e.Path])
+		if err != nil {
+			return nil, nil, err
+		}
+		next[e.Path] = cachedFile{e.Hash, obj}
+		files[e.Path] = obj
+	}
+	m.Entries = portable
+	metadata[manifestName], err = json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return nil, nil, errGit
+	}
+	for name, data := range metadata {
+		if ignored[name] {
+			continue
+		}
+		oid, err := w.repo.hash(ctx, bytes.NewReader(data))
+		if err != nil {
+			return nil, nil, err
+		}
+		files[name] = object{"100644", oid}
+	}
+	for name, obj := range prev {
+		if !managed[name] || ignored[name] {
+			if _, ok := files[name]; !ok {
+				files[name] = obj
+			}
+		}
+	}
+	return files, next, nil
+}
+
+func (w *Worker) checkpoint(ctx context.Context, expected, second string) (snapshot, error) {
+	g := w.repo
+	branch, head, err := g.current(ctx)
+	if err != nil {
+		return snapshot{}, err
+	}
+	if second != "" && head != expected {
+		return snapshot{}, errors.New("Git branch changed while integrating; retry")
+	}
+	prev, err := g.tree(ctx, head)
+	if err != nil {
+		return snapshot{}, err
+	}
+	files, next, err := w.stage(ctx, prev)
+	if err != nil {
+		return snapshot{}, err
+	}
+	delta := changes(prev, files)
+	if len(delta) > 0 || second != "" {
+		head, err = w.commit(ctx, branch, head, second, delta)
+		if err != nil {
+			return snapshot{}, err
+		}
+	}
+	if head == "" {
+		return snapshot{}, errors.New("no checkpointable files; check Git ignore rules")
+	}
+	commits, err := g.history(ctx, head)
+	if err != nil {
+		return snapshot{}, err
+	}
+	w.cached = next
+	w.mu.Lock()
+	w.status.Pending = false
+	w.status.Branch = branch
+	w.status.Head = head
+	w.status.Commits = commits
+	if len(commits) > 0 {
+		w.status.LastCheckpoint = commits[0].At
+	}
+	w.mu.Unlock()
+	return snapshot{head, branch, files}, nil
+}
+
+// A deletion is represented by a zero mode and a zero object of the repo's
+// hash width. Apply deletions first to permit file/directory transitions.
+func changes(prev, files tree) tree {
+	delta := tree{}
+	for name, old := range prev {
+		if _, ok := files[name]; !ok {
+			delta[name] = object{"0", strings.Repeat("0", len(old.oid))}
+		}
+	}
+	for name, obj := range files {
+		if obj != prev[name] {
+			delta[name] = obj
+		}
+	}
+	return delta
+}
+
+func (g git) update(ctx context.Context, delta tree, stage map[string]bool) error {
+	var in bytes.Buffer
+	for _, remove := range []bool{true, false} {
+		for name, obj := range delta {
+			if (obj.mode == "0") == remove && !stage[name] {
+				fmt.Fprintf(&in, "%s %s\t%s%c", obj.mode, obj.oid, name, 0)
+			}
+		}
+	}
+	if in.Len() > 0 {
+		if _, err := g.run(ctx, &in, "update-index", "-z", "--index-info"); err != nil {
+			return errGit
+		}
+	}
+	return nil
+}
+
+func (w *Worker) commit(ctx context.Context, branch, head, second string, delta tree) (string, error) {
+	g := w.repo
+	work, err := os.MkdirTemp(w.state, "git-index-")
+	if err != nil {
+		return "", errGit
+	}
+	defer os.RemoveAll(work)
+	isolated := g.with("GIT_INDEX_FILE=" + filepath.Join(work, "index"))
+	if head != "" {
+		if _, err := isolated.run(ctx, nil, "read-tree", head); err != nil {
+			return "", errGit
+		}
+	}
+	if err := isolated.update(ctx, delta, nil); err != nil {
+		return "", err
+	}
+	treeID, err := isolated.run(ctx, nil, "write-tree")
+	if err != nil {
+		return "", errGit
+	}
+	args := []string{"commit-tree", treeID}
+	message := "Workspace checkpoint"
+	if head != "" {
+		args = append(args, "-p", head)
+	}
+	if second != "" {
+		args = append(args, "-p", second)
+		message = "Integrate remote workspace"
+	}
+	tip, err := g.run(ctx, nil, append(args, "-m", message)...)
+	if err != nil {
+		return "", errGit
+	}
+	if err := g.publish(ctx, branch, head, tip, delta); err != nil {
+		return "", err
+	}
+	return tip, nil
+}
+
+// Preserve the user's staged entries, including an alternate staged version
+// of a file we just checkpointed. Never use the real index as the commit tree.
+func (g git) publish(ctx context.Context, branch, head, tip string, delta tree) error {
+	index := filepath.Join(g.dir, ".git", "index")
+	lock, err := os.OpenFile(index+".lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return errors.New("Git index locked; finish any active Git operation and retry")
+	}
+	published := false
+	defer func() {
+		if !published {
+			os.Remove(lock.Name())
+		}
+	}()
+	f, err := os.Open(index)
+	exists := err == nil
+	if exists {
+		_, err = io.Copy(lock, f)
+		f.Close()
+	} else if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	if closeErr := lock.Close(); err != nil || closeErr != nil {
+		return errGit
+	}
+	current, _, err := g.current(ctx)
+	if err != nil || current != branch {
+		return errGit
+	}
+	prepared := g.with("GIT_INDEX_FILE=" + lock.Name())
+	if exists {
+		args := []string{"ls-files", "-z", "--cached"}
+		if head != "" {
+			args = []string{"diff-index", "--cached", "--no-ext-diff", "--name-only", "--no-renames", "-z", head, "--"}
+		}
+		out, err := g.run(ctx, nil, args...)
+		if err != nil {
+			return errGit
+		}
+		stage := map[string]bool{}
+		for name := range strings.SplitSeq(out, "\x00") {
+			stage[name] = true
+		}
+		if err := prepared.update(ctx, delta, stage); err != nil {
+			return err
+		}
+	} else {
+		// Git treats an empty index file as corrupt. Copy a fully formed
+		// temporary index into the held lock instead.
+		data, err := os.MkdirTemp(filepath.Dir(index), "folio-")
+		if err != nil {
+			return errGit
+		}
+		defer os.RemoveAll(data)
+		p := filepath.Join(data, "index")
+		if _, err := g.with("GIT_INDEX_FILE="+p).run(ctx, nil, "read-tree", tip); err != nil {
+			return errGit
+		}
+		if err := os.Rename(p, lock.Name()); err != nil {
+			return errGit
+		}
+	}
+	if _, err := g.run(ctx, nil, "update-ref", "-m", "Folio checkpoint", "refs/heads/"+branch, tip, head); err != nil {
+		return errGit
+	}
+	if err := os.Rename(lock.Name(), index); err != nil {
+		return errGit
+	}
+	published = true
+	return nil
+}

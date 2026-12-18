@@ -1,0 +1,208 @@
+package backup
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type remote struct {
+	mode, url, branch, pin, user, tokenFile, caFile string
+}
+
+var (
+	errNetwork   = errors.New("Git remote unavailable; check the URL, TLS pin, credentials and connectivity, then retry")
+	errDiverged  = errors.New("remote has diverged; local checkpoints continue. Enable two-way mode to integrate")
+	errUnrelated = errors.New("remote history is unrelated; choose an empty branch or a related repository")
+)
+
+func (r remote) validate(ctx context.Context, g git) error {
+	if r.mode != "backup" && r.mode != "two-way" {
+		return errors.New("set GIT_MODE to local, backup or two-way")
+	}
+	u, err := url.Parse(r.url)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(r.url, "\r\n\t \\#") {
+		return errors.New("GIT_URL must be an HTTPS repository URL without credentials, query or fragment")
+	}
+	pin, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(r.pin, "sha256//"))
+	if !strings.HasPrefix(r.pin, "sha256//") || err != nil || len(pin) != 32 || strings.ContainsAny(r.pin, "\r\n") {
+		return errors.New("GIT_PIN must be a sha256// public key pin for the HTTPS host")
+	}
+	if strings.ContainsAny(r.user, ":\r\n") || r.tokenFile != "" && !filepath.IsAbs(r.tokenFile) {
+		return errors.New("use GIT_USERNAME and an absolute GIT_TOKEN_FILE secret path")
+	}
+	if r.caFile != "" && !filepath.IsAbs(r.caFile) {
+		return errors.New("use an absolute GIT_CA_FILE certificate path")
+	}
+	if _, err := g.run(ctx, nil, "check-ref-format", "refs/heads/"+r.branch); err != nil || strings.HasPrefix(r.branch, "-") {
+		return errors.New("invalid GIT_BRANCH")
+	}
+	return nil
+}
+
+func (r remote) client(g git) (git, error) {
+	settings := []string{"http.pinnedPubkey", r.pin, "http.sslVerify", "true", "http.followRedirects", "false", "fetch.fsckObjects", "true", "credential.helper", ""}
+	if r.caFile != "" {
+		settings = append(settings, "http.sslCAInfo", r.caFile)
+	}
+	if r.tokenFile != "" {
+		token, err := os.ReadFile(r.tokenFile)
+		if err != nil || len(token) > 8192 || strings.TrimSpace(string(token)) == "" {
+			return git{}, errors.New("cannot read Git authentication secret; check GIT_TOKEN_FILE")
+		}
+		user := r.user
+		if user == "" {
+			user = "git"
+		}
+		basic := base64.StdEncoding.EncodeToString([]byte(user + ":" + strings.TrimSpace(string(token))))
+		settings = append(settings, "http.extraHeader", "Authorization: Basic "+basic)
+	}
+	// Pass the header only in the child environment, never argv or a file.
+	return g.with(gitConfig(settings)...), nil
+}
+
+func gitConfig(kv []string) []string {
+	vars := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(kv)/2)}
+	for i := 0; i < len(kv); i += 2 {
+		n := strconv.Itoa(i / 2)
+		vars = append(vars, "GIT_CONFIG_KEY_"+n+"="+kv[i], "GIT_CONFIG_VALUE_"+n+"="+kv[i+1])
+	}
+	return vars
+}
+
+// Temporary refs prevent fetching into the checked-out branch or overwriting
+// the operator's FETCH_HEAD, remotes, tags, index or configuration. Objects
+// are shared so a successful two-parent checkpoint retains the fetched graph.
+func (w *Worker) replicate(ctx context.Context, local snapshot, r remote) error {
+	for _, setting := range []string{r.tokenFile, r.caFile} {
+		if rel, err := filepath.Rel(w.repo.dir, setting); err == nil && filepath.IsLocal(rel) {
+			return errors.New("mount Git credentials and certificate files outside the vault")
+		}
+	}
+	if _, err := w.repo.paths(ctx, local.head, w.checkedHead); err != nil {
+		return err
+	}
+	w.checkedHead = local.head
+	if err := w.repo.validateTree(ctx, local.files); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(w.state, "git-peer-")
+	if err != nil {
+		return errGit
+	}
+	defer os.RemoveAll(dir)
+	format, err := w.repo.run(ctx, nil, "rev-parse", "--show-object-format")
+	if err != nil {
+		return errGit
+	}
+	bare := git{dir: dir}
+	if _, err := bare.run(ctx, nil, "init", "--bare", "--template=", "--object-format="+format, "--", "."); err != nil {
+		return errGit
+	}
+	bare = bare.with("GIT_OBJECT_DIRECTORY=" + filepath.Join(w.repo.dir, ".git", "objects"))
+	peer, err := r.client(bare)
+	if err != nil {
+		return err
+	}
+	ref := "refs/heads/" + r.branch
+	for attempt := range 2 {
+		tip, err := fetch(ctx, peer, r.url, ref, attempt)
+		if err != nil {
+			return err
+		}
+		if tip == local.head {
+			return nil
+		}
+		if tip != "" {
+			base, err := w.repo.run(ctx, nil, "merge-base", local.head, tip)
+			if exited(err, 1) {
+				return errUnrelated
+			}
+			if err != nil {
+				return errGit
+			}
+			if base != tip {
+				if r.mode != "two-way" {
+					return errDiverged
+				}
+				if _, err := w.repo.paths(ctx, tip, local.head); err != nil {
+					return err
+				}
+				if err := w.integrate(ctx, dir, base, tip); err != nil {
+					return err
+				}
+				local, err = w.checkpoint(ctx, local.head, tip)
+				if err != nil {
+					return err
+				}
+				if err := w.repo.validateTree(ctx, local.files); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := peer.run(ctx, nil, "push", "--no-verify", "--no-follow-tags", "--recurse-submodules=no", "--porcelain", "--", r.url, local.head+":"+ref); err == nil {
+			return nil
+		}
+		// A racing writer may have advanced the branch. Refetch once, never
+		// force. Do not retry unchanged failures such as denied access.
+		now, err := advertised(ctx, peer, r.url, ref)
+		if err != nil || now == tip {
+			return errNetwork
+		}
+	}
+	return errors.New("remote advanced again during push; retry to integrate its latest changes")
+}
+
+func advertised(ctx context.Context, g git, url, ref string) (string, error) {
+	out, err := g.run(ctx, nil, "ls-remote", "--refs", "--", url, ref)
+	if err != nil {
+		return "", errNetwork
+	}
+	if out == "" {
+		return "", nil
+	}
+	oid, name, ok := strings.Cut(out, "\t")
+	if !ok || name != ref {
+		return "", errNetwork
+	}
+	return oid, nil
+}
+
+func fetch(ctx context.Context, g git, url, ref string, attempt int) (string, error) {
+	tip, err := advertised(ctx, g, url, ref)
+	if err != nil || tip == "" {
+		return "", err
+	}
+	incoming := "refs/folio/incoming/" + strconv.Itoa(attempt)
+	if _, err := g.run(ctx, nil, "fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-maintenance", "--", url, ref+":"+incoming); err != nil {
+		return "", errNetwork
+	}
+	tip, err = g.run(ctx, nil, "rev-parse", "--verify", incoming+"^{commit}")
+	if err != nil {
+		return "", errNetwork
+	}
+	return tip, nil
+}
+
+func (g git) validateTree(ctx context.Context, t tree) error {
+	names := make([]string, 0, len(t))
+	for name, obj := range t {
+		if obj.mode != "100644" && obj.mode != "100755" || !allowed(name) {
+			return errUnsafe
+		}
+		names = append(names, name)
+	}
+	ignored, err := g.ignored(ctx, names)
+	if err != nil {
+		return err
+	}
+	if len(ignored) > 0 {
+		return errUnsafe
+	}
+	return nil
+}
