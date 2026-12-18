@@ -189,6 +189,18 @@ func (w *work) revive(h *item) {
 		h = w.heads[h.Parent]
 	}
 }
+
+// A trashed subtree can share its entire path with another live subtree.
+// Follow the published parent IDs, before any moves or revivals in this batch.
+func (w *work) descendant(child *item, folder string) bool {
+	for parent := w.s.items[child.Parent]; parent != nil; parent = w.s.items[parent.Parent] {
+		if parent.ID == folder {
+			return true
+		}
+	}
+	return false
+}
+
 func (w *work) life(h *item, deleted bool) {
 	if w.origin != nil && !w.wins(h.LifeAt, w.origin.LifeAt) {
 		if h.Deleted != deleted {
@@ -196,10 +208,15 @@ func (w *work) life(h *item, deleted bool) {
 		}
 		return
 	}
-	previous := h.LifeAt
+	previous, group := h.LifeAt, h.TrashGroup
+	sameDeletion := func(c *item) bool {
+		return c.Deleted && c.LifeAt == previous && c.TrashGroup == group
+	}
 	if deleted && h.Kind == "folder" {
 		for id, c := range w.heads {
-			if c.Deleted || !nested(c.Path, h.Path) {
+			// A second device deleting the same folder advances only the
+			// original deletion group, so it can still be restored together.
+			if c.Deleted != h.Deleted || c.Deleted && !sameDeletion(c) || !w.descendant(c, h.ID) {
 				continue
 			}
 			if merge.Later(c.LifeAt, w.stamp) {
@@ -216,7 +233,7 @@ func (w *work) life(h *item, deleted bool) {
 		w.revive(h)
 		if h.Kind == "folder" {
 			for id, c := range w.heads {
-				if c.Deleted && nested(c.Path, h.Path) && c.LifeAt == previous {
+				if sameDeletion(c) && w.descendant(c, h.ID) {
 					w.revive(w.touch(id))
 				}
 			}

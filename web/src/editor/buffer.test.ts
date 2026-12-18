@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EditorState, Transaction } from '@codemirror/state'
-import { history, isolateHistory, undo } from '@codemirror/commands'
+import { history, isolateHistory, redo, undo } from '@codemirror/commands'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 
 function editor(text: string) {
@@ -11,6 +11,45 @@ function editor(text: string) {
 }
 
 describe('Markdown file coordinates', () => {
+  it('restores exact mixed line endings through a remote insertion, undo and redo', () => {
+    const text = 'One  \r\nTwo 😀\nThree\rFour \r\n'
+    let state = editor(text)
+    state = state.update({ changes: { from: 0, to: state.doc.length, insert: 'replacement\nline' } }).state
+    const remote = 'remote\n' + state.field(buffer).text
+    state = state.update({
+      changes: { from: 0, insert: 'remote\n' },
+      effects: exact.of(new BufferText(remote)),
+      annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
+    }).state
+    const dispatch = (tr: Transaction) => {
+      state = tr.state
+    }
+    undo({ state, dispatch })
+    expect(state.field(buffer).text).toBe('remote\n' + text)
+    redo({ state, dispatch })
+    expect(state.field(buffer).text).toBe(remote)
+  })
+
+  it.each([true, false])('orders the endings of grouped deletes (backward %s)', (backward) => {
+    const text = 'a\r\nb\nc\rd'
+    let state = editor(text)
+    for (let i = 0; i < 5; i++) {
+      const from = backward ? 5 - i : 1
+      state = state.update({
+        changes: { from, to: from + 1 },
+        userEvent: backward ? 'delete.backward' : 'delete.forward',
+      }).state
+    }
+    expect(state.field(buffer).text).toBe('ad')
+    undo({
+      state,
+      dispatch: (tr) => {
+        state = tr.state
+      },
+    })
+    expect(state.field(buffer).text).toBe(text)
+  })
+
   it('selects emoji across a CRLF and leaves mixed endings, trailing spaces and absent final newline intact', () => {
     const text = 'one  \r\n😀\r\ntwo\nthree\rfour'
     let state = editor(text)
@@ -18,6 +57,53 @@ describe('Markdown file coordinates', () => {
     expect(selection(state)).toEqual({ from: 7, to: 14, quote: '😀\r\ntwo' })
     state = state.update(state.replaceSelection('new\nlines')).state
     expect(state.field(buffer).text).toBe('one  \r\nnew\r\nlines\nthree\rfour')
+  })
+
+  it('keeps two line breaks when deleting between a standalone CR and LF', () => {
+    const original = 'A\rMiddle\nB'
+    let state = editor(original)
+    const dispatch = (tr: Transaction) => {
+      state = tr.state
+    }
+    state = state.update({ changes: { from: 2, to: 8 } }).state
+    expect(state.field(buffer).text).toBe('A\r\n\nB')
+    expect(state.field(buffer).raw(state.doc.length)).toBe(state.field(buffer).text.length)
+    undo({ state, dispatch })
+    expect(state.field(buffer).text).toBe(original)
+    redo({ state, dispatch })
+    expect(state.field(buffer).text).toBe('A\r\n\nB')
+  })
+
+  it('round-trips grouped deletes across all combinations of CR, LF and CRLF', () => {
+    const breaks = ['\r', '\n', '\r\n']
+    for (const first of breaks)
+      for (const second of breaks)
+        for (const third of breaks) {
+          const text = 'A' + first + 'B' + second + 'C' + third + 'D'
+          const initial = editor(text)
+          for (let from = 0; from < initial.doc.length; from++) {
+            for (let to = from + 1; to <= initial.doc.length; to++) {
+              for (const backward of [true, false]) {
+                let state = initial
+                for (let i = 0; i < to - from; i++) {
+                  const at = backward ? to - i - 1 : from
+                  state = state.update({
+                    changes: { from: at, to: at + 1 },
+                    userEvent: backward ? 'delete.backward' : 'delete.forward',
+                  }).state
+                }
+                const saved = state.field(buffer).text
+                const dispatch = (tr: Transaction) => {
+                  state = tr.state
+                }
+                undo({ state, dispatch })
+                expect(state.field(buffer).text).toBe(text)
+                redo({ state, dispatch })
+                expect(state.field(buffer).text).toBe(saved)
+              }
+            }
+          }
+        }
   })
 
   it('maps the caret through a remote revision without adding a remote undo step', () => {
@@ -88,11 +174,7 @@ describe('selection edits', () => {
       value = new BufferText('😀\r\ntext')
     for (const offset of [1, 3]) {
       expect(
-        snapshots.prepare(
-          value.text,
-          [{ from: offset, to: offset, quote: '', replacement: 'x' }],
-          value,
-        ),
+        snapshots.prepare(value.text, [{ from: offset, to: offset, quote: '', replacement: 'x' }], value),
       ).toBeNull()
     }
     expect(

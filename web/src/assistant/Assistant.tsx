@@ -93,6 +93,9 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const [moving, reattach] = useState<Thread | null>(null)
   const [bounds, setBounds] = useState<DOMRect | null>(null)
   const enabled = options.preferences.enabled
+  // Open local drafts immediately. Refresh history when a new or restored
+  // note is also available to the server, including after reconnecting.
+  const available = !!doc?.revision && !vault.restoring && vault.online && !vault.expired
   const { settled, dismissed, dismiss } = useSettledSelection(id, selection)
   const room = !!bounds && bounds.width >= 780 && !commentsHost && !chatHost
   const floating = room && (active || doc?.threads?.some((t) => t.status === 'open'))
@@ -112,9 +115,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   }, [options.minimized])
   useLayoutEffect(() => {
     if (!enabled) book.stop()
-    void book.open(id)
     expand(false)
   }, [book, id, enabled])
+  useLayoutEffect(() => {
+    void book.open(id)
+  }, [book, id, enabled, available])
   useLayoutEffect(() => {
     activate(null)
     reattach(null)

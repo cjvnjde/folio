@@ -39,7 +39,7 @@ TypeScript notation below describes JSON. `& Entry` means fields at the same lev
 ```ts
 type Entry = {
   id: string; path: string; kind: 'note' | 'folder' | 'asset'
-  revision: number; hash: string; size: number; deleted?: boolean
+  revision: number; hash: string; size: number; deleted?: boolean; trashGroup?: string
 }
 type Document = Entry & { text: string; threads: Thread[] }
 type Hit = { id: string; path: string; excerpt: string; from: number }
@@ -56,14 +56,14 @@ type Receipt = Entry & { opId: string; cursor: number; merge?: string; text?: st
 type Page = { receipts: Receipt[]; cursor: number }
 ```
 
-`id` stays stable across moves. `revision` belongs to one item; `cursor` orders changes across the vault. For files, `hash` is lowercase hexadecimal SHA-256 of the exact bytes and `size` is bytes. Neither tells you whether threads or the path changed. Treat missing `deleted` as false. Empty note text can be omitted from receipts and revisions; `Document.text` is always present. Neither receipts nor revisions contain thread snapshots.
+`id` stays stable across moves. `revision` belongs to one item; `cursor` orders changes across the vault. For files, `hash` is lowercase hexadecimal SHA-256 of the exact bytes and `size` is bytes. Neither tells you whether threads or the path changed. Treat missing `deleted` as false. A deleted entry can have an opaque `trashGroup` shared by entries removed in the same operation. When previewing a folder restore, include only deleted descendants in the same group. Earlier tombstones can lack a group, so wait for the server to identify their restored descendants. Empty note text can be omitted from receipts and revisions; `Document.text` is always present. Neither receipts nor revisions contain thread snapshots.
 
 | GET path | Response and behavior |
 |---|---|
 | `/api/tree` | `{entries: Entry[], cursor: number}`. Full snapshot including trash (tombstones) but excluding permanently deleted items, folders first, natural path order. Filter `deleted` for a live view. |
 | `/api/files/{id}` | `Document` for a live entry. Folders and assets have empty text; use the asset route for bytes. Missing or deleted → `404`. |
 | `/api/files/{id}/threads` | `Thread[]` for a live entry, including resolved and detached threads. |
-| `/api/files/{id}/history?before=N` | `Revision[]`, newest first, including history for trashed items. Omit `before` or use `0` for newest; otherwise only revisions **below** `N`. Continue with the last `revision` until `[]`. At most 30 rows and 16 MiB of combined text and alternatives per page. `alternative` holds note text. A restore records `branchFrom`, the revision chosen as its parent. Other revisions continue the previous revision. |
+| `/api/files/{id}/history?before=N` | `Revision[]`, newest first, including history for trashed items. Omit `before` or use `0` for newest; otherwise only revisions **below** `N`. Continue with the last `revision` until `[]`. At most 30 rows and 16 MiB of combined text and alternatives per page. A present `alternative` holds note text, including `""` when a competing edit cleared the note. A restore records `branchFrom`, the revision chosen as its parent. Other revisions continue the previous revision. |
 | `/api/search?q=term&folder=dir` | `Hit[]`. One content hit per live note. Exact case-insensitive matches first, then approximate matches for 4–64 characters by distance, then path. The browser ranks names separately. Optional folder ID or path includes its subtree. Blank or over 4,096 bytes after trimming → `[]`. |
 | `/api/files/{id}/links` | `{inbound: Hit[], outbound: Hit[]}`. Inbound hits identify the referring note; outbound hits identify the target. Excerpt and offset refer to the link in its **source**. An unknown ID can yield empty arrays. |
 | `/api/changes?after=N` | `Page` of changes strictly after the required nonnegative cursor. See below. |

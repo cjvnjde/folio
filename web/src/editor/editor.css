@@ -564,6 +564,30 @@
   color: var(--fg);
   padding-inline: 6px;
 }
+@container page (max-width: 760px) {
+  .folio-editor .cm-editor .cm-panels-top:has(.folio-find) {
+    flex-shrink: 0;
+    position: static;
+    width: 100%;
+    padding: 2px 8px 6px;
+    max-height: 45dvh;
+    overflow: auto;
+  }
+  .folio-find {
+    border-radius: 14px;
+    box-shadow: none;
+  }
+  .find-row,
+  .find-actions {
+    padding-block: 4px;
+  }
+  .find-actions {
+    flex-wrap: wrap;
+  }
+  .find-actions button {
+    white-space: nowrap;
+  }
+}
 .image-slot {
   position: relative;
   display: flex;

@@ -94,6 +94,7 @@ class Client {
       ai: this.ai,
       setAI: this.setAI,
       doc: this.view,
+      restoring: !!this.view && this.restoring(this.view.id),
       loading: this.loading,
       pending: this.pending,
       review: this.review,
@@ -482,6 +483,12 @@ class Client {
     if (!entry) throw new Error('Item not found.')
     return entry
   }
+  private restoring(id: string) {
+    return (
+      this.data.pending.some((op) => op.kind === 'restore') &&
+      this.data.entries.some((e) => e.id === id && e.deleted)
+    )
+  }
   private read = async (id: string): Promise<View> => {
     await this.init()
     if (this.view?.id === id) return this.view
@@ -489,9 +496,19 @@ class Client {
     if (entry.deleted) throw new Error('This note is in the trash.')
     if (entry.kind !== 'note') throw new Error('Not a Markdown note.')
     const cached = overlay(entry, await this.repo.document(id), this.data.pending)
-    if (cached && (cached.parentOpId || cached.revision === entry.revision || !this.online || this.expired))
+    const restoring = this.restoring(id)
+    if (
+      cached &&
+      (cached.parentOpId ||
+        cached.revision === entry.revision ||
+        (restoring && cached.hash === entry.hash) ||
+        !this.online ||
+        this.expired)
+    )
       return cached
     if (!this.online || this.expired) throw new Error('Note not downloaded on this device.')
+    // Files in the server's trash cannot be fetched until the restore lands.
+    if (restoring) await this.sync()
     try {
       const doc = await api<Document>(`/api/files/${id}`, { signal: this.controller.signal })
       await this.order(async () => {

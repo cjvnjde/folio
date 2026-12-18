@@ -245,3 +245,30 @@ it('maps local comment ranges in UTF-16 without guessing between ambiguous repla
     'detached',
   )
 })
+
+it('projects only the original trash group when a folder path is reused', () => {
+  const folder: Entry = { ...entry, id: 'folder', kind: 'folder', path: 'Projects' }
+  const note = { ...entry, path: 'Projects/A.md' }
+  const separate = { ...note, id: 'other', path: 'Projects/B.md', deleted: true, trashGroup: 'earlier' }
+  const trash = { ...edit, entityId: folder.id, kind: 'trash' as const, deviceSequence: 1, text: undefined }
+  const deleted = project({ entries: [folder, note, separate], pending: [trash] })
+  expect(deleted[1]).toMatchObject({ deleted: true, trashGroup: trash.opId })
+  const replacement = { ...note, id: 'new' }
+  const again = project({ entries: [...deleted, replacement], pending: [{ ...trash, opId: 'repeat' }] })
+  expect(again[3]).toEqual(replacement)
+  const restored = project({ entries: again, pending: [{ ...trash, opId: 'back', kind: 'restore' }] })
+  expect(restored[1]).toMatchObject({ deleted: false, trashGroup: undefined })
+  expect(restored[2]).toEqual(separate)
+  expect(restored[3]).toEqual(replacement)
+  const moved = project({ entries: restored, pending: [{ ...trash, kind: 'move', path: 'Plans' }] })
+  expect(moved[2]).toEqual(separate)
+})
+
+it('waits for the server to identify descendants of a legacy tombstone', () => {
+  const folder: Entry = { ...entry, id: 'folder', kind: 'folder', path: 'Old', deleted: true }
+  const child = { ...entry, path: 'Old/A.md', deleted: true }
+  const pending = [{ ...edit, kind: 'restore' as const, entityId: folder.id, deviceSequence: 2 }]
+  const restored = project({ entries: [folder, child], pending })
+  expect(restored[0].deleted).toBe(false)
+  expect(restored[1]).toEqual(child)
+})

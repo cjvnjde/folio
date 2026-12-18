@@ -29,7 +29,7 @@ import { download, duplicate, join, message, organize } from './files'
 import './navigation.css'
 
 type Panel = OperationDialog | { type: 'search' | 'bin' }
-const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+export const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
 const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Navigation(
   { session, vault, active, onOpen, onCreated, onDropNote, onShowTree, onSignOut, onClose, onError, footer },
@@ -189,13 +189,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
   return (
     <nav className="fn-nav" aria-label="Vault">
       <header>
-        <svg className="fn-logo" width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
-          <path d="M2 15 14 9l12 6v5L14 26 2 20z" fill="#4436a7" />
-          <path d="m2 14 12-6 12 6-12 6z" fill="#c2bdff" />
-          <path d="m2 8 12-6 12 6v4l-12 6-12-6z" fill="#6354db" />
-          <path d="m2 8 12-6 12 6-12 6z" fill="#928aff" />
-          <path d="m8 8 6-3 6 3-6 3z" fill="#f5f4ff" />
-        </svg>
+        <img className="fn-logo" width="26" height="26" src="/folio.svg" alt="" />
         <strong title={name}>{name}</strong>
         <button className="icon" aria-label="Close sidebar" title="Close sidebar" onClick={onClose}>
           <PanelLeftClose size={17} />

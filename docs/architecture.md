@@ -80,6 +80,7 @@ Use a disposable data directory, not your production mount. From the repository 
 | Storage or merge | `go test ./internal/merge ./internal/links ./internal/vault` plus affected callers. |
 | API or integrations | `go test ./internal/server ./internal/ai ./internal/bridge ./internal/backup` with Git available. |
 | Browser | `npm run check --prefix web` for types, `npm test --prefix web` for Vitest cases. `npm run build --prefix web` includes the type check. |
+| End to end | Set `CHROMIUM_PATH` to a Chromium executable or install Chromium with `npm exec --prefix web -- playwright-core install chromium`. Run `npm run test:browser --prefix web` to build and test the embedded app in temporary vaults on loopback, both with AI disabled and with a simulated local provider. |
 | Release | `go test ./...`, browser tests, production build, then [container and browser smoke checks](operations.md#verify-a-deployment). |
 
 When changing a payload, update both wire types, handler, client and [API reference](api.md). When changing editing behavior, test CRLF, emoji, mixed endings, undo and mode switches: CodeMirror's display positions are not always the exact stored-source offsets. Exercise network loss with two independent browser profiles, not only tabs sharing IndexedDB. For an integration change, also test with the integration disabled.

@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
+import { linkPath } from '../paths'
 import type { Entry, Vault } from '../types'
 import { blockTools, iconButton } from './blockTools'
 import { htmlLimit, htmlPreview } from './htmlPreview'
@@ -31,36 +32,20 @@ function index(entries: Entry[]) {
 
 /** A miss, a unique target, or all ambiguous basename matches for the chooser. */
 export function resolve(target: string, wiki: boolean, sourcePath: string, entries: Entry[]): Entry[] {
-  const raw = target.trim().split(/[?#]/, 1)[0]
-  if (/%(?:2f|5c)/i.test(raw)) return []
-  let name: string
-  try {
-    name = decodeURIComponent(raw)
-  } catch {
-    return []
-  }
-  if (/^(?:[a-z][a-z\d+.\-]*:|\/\/)|[\\\x00-\x1f]/i.test(name)) return []
   const { paths, names } = index(entries)
-  if (!name) {
+  if (target.trim().startsWith('#')) {
     const current = paths.get(sourcePath)
-    return current && target.trim().startsWith('#') ? [current] : []
+    return current ? [current] : []
   }
-  const folder = sourcePath.slice(0, sourcePath.lastIndexOf('/') + 1)
-  const relative = !name.startsWith('/') && (!wiki || /^\.{1,2}\//.test(name))
-  const parts: string[] = []
-  for (const part of ((relative ? folder : '') + name).split('/')) {
-    if (!part || part === '.') continue
-    if (part === '..') {
-      if (!parts.pop()) return []
-    } else parts.push(part)
-  }
-  const path = parts.join('/')
+  const location = linkPath(target, wiki, sourcePath)
+  if (!location) return []
+  const { path, sibling } = location
   const explicit = paths.get(path) ?? paths.get(path + '.md')
   if (explicit) return [explicit]
-  if (!wiki || name.includes('/')) return []
-  const sibling = paths.get(folder + name) ?? paths.get(folder + name + '.md')
-  if (sibling) return [sibling]
-  return names.get(name) ?? names.get(name + '.md') ?? []
+  if (!sibling) return []
+  const nearby = paths.get(sibling) ?? paths.get(sibling + '.md')
+  if (nearby) return [nearby]
+  return names.get(path) ?? names.get(path + '.md') ?? []
 }
 
 export function action(label: string, click: () => void) {

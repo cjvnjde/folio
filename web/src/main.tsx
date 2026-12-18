@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Button } from '@base-ui/react/button'
@@ -104,6 +104,16 @@ function SignIn({
 function Root() {
   const [session, setSession] = useState<Session | null>(),
     [login, setLogin] = useState(false)
+  useLayoutEffect(() => {
+    if (session) return
+    const system = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      document.documentElement.dataset.theme = system.matches ? 'dark' : 'light'
+    }
+    apply()
+    system.addEventListener('change', apply)
+    return () => system.removeEventListener('change', apply)
+  }, [session])
   useEffect(() => {
     api<Session>('/api/session')
       .then((s) => {

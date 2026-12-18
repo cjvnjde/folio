@@ -536,6 +536,13 @@ func (w *work) publish(observed map[string]string) error {
 	for _, id := range changed {
 		h := w.heads[id]
 		old := w.s.items[id]
+		// Keep a recursive deletion together in the tree and change feed.
+		// Older tombstones without a group retain the stamp-based fallback.
+		if !h.Deleted {
+			h.TrashGroup = ""
+		} else if h.LifeAt == w.stamp {
+			h.TrashGroup = w.b.Op.OpID
+		}
 		if !external && old != nil && !old.Deleted {
 			observed[old.Path] = diskToken(old)
 		}

@@ -62,22 +62,29 @@ export function project({ entries, pending }: Pick<Snapshot, 'entries' | 'pendin
         path: op.path!,
         kind: op.fileKind!,
         revision: 0,
-        size: op.text?.length ?? 0,
+        size: op.text ? bytes(op.text) : 0,
         hash: '',
       })
     } else if (entry && op.kind !== 'thread') {
       const path = op.kind === 'move' ? op.path! : entry.path
       const deleted = op.kind === 'trash'
-      tree.set(id, { ...entry, path, deleted, size: op.text?.length ?? entry.size })
+      const trashGroup = deleted ? op.opId : undefined
+      const size = op.text === undefined ? entry.size : bytes(op.text)
+      tree.set(id, { ...entry, path, deleted, trashGroup, size })
       if (entry.kind !== 'folder') continue
       for (const child of tree.values()) {
-        if (child.path.startsWith(entry.path + '/')) {
-          tree.set(child.id, {
-            ...child,
-            path: path + child.path.slice(entry.path.length),
-            deleted: op.kind === 'move' ? child.deleted : deleted,
-          })
-        }
+        if (!child.path.startsWith(entry.path + '/')) continue
+        // A replacement folder can occupy a deleted folder's path. Only
+        // project the original group when restoring or replaying a trash.
+        if (entry.deleted) {
+          if (!entry.trashGroup || !child.deleted || child.trashGroup !== entry.trashGroup) continue
+        } else if (child.deleted) continue
+        tree.set(child.id, {
+          ...child,
+          path: path + child.path.slice(entry.path.length),
+          deleted,
+          trashGroup,
+        })
       }
     }
   }

@@ -192,8 +192,8 @@ export class Book {
     if (!this.mounted || !this.props.preferences.enabled) return
     const { vault } = this.props
     const start = this.get(id)
-    if (!id || !vault.online || vault.expired || start.loading || start.pending || !vault.doc?.revision)
-      return
+    if (!id || vault.doc?.id !== id || !vault.doc.revision || vault.restoring) return
+    if (!vault.online || vault.expired || start.loading || start.pending) return
     this.history ??= new AbortController()
     const { signal } = this.history
     try {

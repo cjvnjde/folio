@@ -41,13 +41,17 @@
   max-width: 100%;
 }
 @media (hover: hover) and (min-width: 761px) {
+  /* Reserve the hover toolbar's clearance below the title when a table
+     is the very first block. Keep it stable as the pointer moves. */
+  .cm-content > .folio-rendered:first-child:has(> .fr-table:not(.fr-editing)) {
+    padding-top: 24px;
+  }
   .fr-table > .fr-frame > .fr-block-tools {
     margin-right: 6px;
     top: 42px;
     translate: 0 -34px;
   }
-  /* The translated table is a stacking context. Let the floating actions
-     sit above the page title when a note begins with a table. */
+  /* Raise floating actions above the preceding line. */
   .fr-table:has(.fr-grid:hover, .fr-block-tools:hover, .fr-block-tools:focus-within) {
     position: relative;
     z-index: 4;

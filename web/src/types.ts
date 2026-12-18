@@ -7,6 +7,7 @@ export interface Entry {
   hash: string
   size: number
   deleted?: boolean
+  trashGroup?: string
 }
 export interface Passage extends Range {
   id: number
@@ -50,7 +51,7 @@ export interface Revision extends Entry {
   source: string
   actor: string
   merge?: string
-  alternative?: string
+  alternative?: string // Empty text is a restorable alternative.
   text?: string
 }
 export interface Receipt extends Entry {
@@ -107,6 +108,7 @@ export interface Vault {
   loading: boolean
   status: string
   pending: number
+  restoring: boolean
   online: boolean
   expired: boolean
   error: string

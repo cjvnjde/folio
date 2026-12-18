@@ -3,13 +3,14 @@ package vault
 import "time"
 
 type Entry struct {
-	ID       string `json:"id"`
-	Path     string `json:"path"`
-	Kind     string `json:"kind"` // note, folder, asset
-	Revision int64  `json:"revision"`
-	Hash     string `json:"hash"`
-	Size     int64  `json:"size"`
-	Deleted  bool   `json:"deleted,omitempty"`
+	ID         string `json:"id"`
+	Path       string `json:"path"`
+	Kind       string `json:"kind"` // note, folder, asset
+	Revision   int64  `json:"revision"`
+	Hash       string `json:"hash"`
+	Size       int64  `json:"size"`
+	Deleted    bool   `json:"deleted,omitempty"`
+	TrashGroup string `json:"trashGroup,omitempty"`
 }
 
 type Document struct {
@@ -82,7 +83,7 @@ type Revision struct {
 	Source      string    `json:"source"`
 	Actor       string    `json:"actor"`
 	Merge       string    `json:"merge,omitempty"`
-	Alternative string    `json:"alternative,omitempty"`
+	Alternative *string   `json:"alternative,omitzero"`
 	Text        string    `json:"text,omitempty"`
 }
 

@@ -15,6 +15,8 @@ import { TextMenu } from '../assistant/TextMenu'
 import type { AssistantProps, BlockKind } from '../types'
 
 const more: [BlockKind, string, LucideIcon][] = [
+  ['image', 'Image', Image],
+  ['table', 'Table', Table2],
   ['diagram', 'Diagram', Workflow],
   ['code', 'Code block', CodeXml],
   ['html', 'HTML preview', FileCode],
@@ -28,10 +30,20 @@ export function InsertTools({ editor }: Pick<AssistantProps, 'editor'>) {
   return (
     <div role="group" aria-label="Insert" className="insert-tools">
       <TextMenu editor={editor} compact />
-      <button className="icon" title="Insert image" aria-label="Insert image" onClick={() => add('image')}>
+      <button
+        className="icon insert-shortcut"
+        title="Insert image"
+        aria-label="Insert image"
+        onClick={() => add('image')}
+      >
         <Image />
       </button>
-      <button className="icon" title="Insert table" aria-label="Insert table" onClick={() => add('table')}>
+      <button
+        className="icon insert-shortcut"
+        title="Insert table"
+        aria-label="Insert table"
+        onClick={() => add('table')}
+      >
         <Table2 />
       </button>
       <Menu.Root>

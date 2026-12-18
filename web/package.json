@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "test": "vitest run",
+    "test:browser": "npm run build && node --test e2e/browser.mjs e2e/assistant.mjs",
     "check": "tsc --noEmit",
     "dev": "vite",
     "build": "tsc --noEmit && vite build"
@@ -49,6 +50,7 @@
     "@types/turndown": "^5.0.6",
     "@vitejs/plugin-react": "^6.3.1",
     "fake-indexeddb": "^6.2.9",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",

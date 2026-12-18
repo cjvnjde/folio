@@ -25,12 +25,12 @@ import {
 } from 'lucide-react'
 import { Menu } from '@base-ui/react/menu'
 import { api } from './api'
-import { relative } from './paths'
+import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
 import PageTitle from './title'
 import { useVault } from './sync/useVault'
 import { attachmentFolder } from './sync/model'
-import Navigation from './navigation/Navigation'
+import Navigation, { mod } from './navigation/Navigation'
 import { dirname } from './navigation/files'
 import Assistant from './assistant/Assistant'
 import Editor from './editor/Editor'
@@ -205,7 +205,7 @@ function Context({
           <X />
         </button>
       </div>
-      <div className="context-body outline">
+      <div className="context-body note-outline">
         {side === 'Outline' ? (
           sections.length ? (
             sections.map((h) => (
@@ -308,7 +308,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         fontSize: Number.isInteger(fontSize) && fontSize >= 12 && fontSize <= 24 ? fontSize : 0,
         contentWidth,
         side: null,
-        chatMinimized: stored.chatMinimized === true,
+        chatMinimized: stored.chatMinimized ?? !session.ai.configured,
         chatWidth: Number.isFinite(stored.chatWidth) ? stored.chatWidth : undefined,
         revealMarkup: stored.revealMarkup === true,
         ai: { enabled: ai.enabled !== false },
@@ -358,6 +358,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     matches: Entry[]
     path: string
     anchor?: string
+    error?: string
   }>({ matches: [], path: '' })
   const [active, setActive] = useState(() => route() || saved(key + 'last', '')),
     [failed, setFailed] = useState('')
@@ -365,6 +366,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const [reviewed, setReviewed] = useState(0)
   const review = vault.review && vault.review.cursor > reviewed ? vault.review : null
   const navigationId = useRef(0)
+  const opening = useRef(false)
   const ready = useRef(false),
     nextJump = useRef<Jump | undefined>(fragment() || undefined),
     nextEnd = useRef<number | undefined>(undefined),
@@ -407,6 +409,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       const sameNote = id === doc?.id
       nextJump.current = sameNote ? undefined : anchor
       nextEnd.current = to
+      opening.current = true
       try {
         await vault.open(id || null)
       } catch (error) {
@@ -415,6 +418,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         if (doc) notify(message)
         else setFailed(message)
         return
+      } finally {
+        if (intent === navigationId.current) opening.current = false
       }
       if (intent !== navigationId.current) return
       const url = id
@@ -436,14 +441,21 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     [doc?.id, key, vault.open, notify, jumpTo],
   )
   useEffect(() => {
-    if (vault.loading || ready.current) return
+    if (vault.loading || opening.current) return
+    if (ready.current) {
+      // A deep link may be missing from the cached catalog, or become live
+      // again after a restore. Retry on availability changes, never on every render.
+      if (!doc && item?.kind === 'note' && !item.deleted && item.id === active)
+        void open(active, fragment() || history.state?.anchor, false)
+      return
+    }
     ready.current = true
     const start = active || vault.entries.find((e) => e.kind === 'note' && !e.deleted)?.id
     if (start) {
       if (!route()) history.replaceState(null, '', `/n/${start}`)
       open(start, nextJump.current, false)
     }
-  }, [vault.loading, vault.entries, active, open])
+  }, [vault.loading, vault.online, vault.expired, active, item?.id, item?.kind, item?.deleted, item?.revision, open])
   useEffect(() => {
     const pop = (e: PopStateEvent) => open(route() || '', fragment() || e.state?.anchor, false)
     window.addEventListener('popstate', pop)
@@ -507,32 +519,16 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       window.open(target, '_blank', 'noopener,noreferrer')
       return
     }
-    const [raw, hash] = target.split('#', 2)
+    const [, hash] = target.split('#', 2)
     try {
       const anchor = hash && decodeURIComponent(hash),
-        matches = resolve(
-          target,
-          wiki,
-          source,
-          vault.entries.filter((e) => !e.deleted),
-        )
+        matches = resolve(target, wiki, source, vault.entries)
       if (matches.length === 1) {
         open(matches[0].id, anchor)
         return
       }
-      const name = decodeURIComponent(raw).trim()
-      if (!name || /[:\\]/.test(name)) {
-        notify('Cannot open this link')
-        return
-      }
-      const parts = (wiki && name.includes('/')) || name.startsWith('/') ? [] : source.split('/').slice(0, -1)
-      for (const part of name.split('/')) {
-        if (!part || part === '.') continue
-        if (part === '..') {
-          if (!parts.pop()) throw new Error('Outside vault')
-        } else parts.push(part)
-      }
-      const path = parts.join('/').replace(/(?:\.md)?$/i, '.md')
+      const path = missingNotePath(target, wiki, source)
+      if (!path) return notify('Invalid link target')
       setTarget({ path, anchor, matches })
       setModal('link')
     } catch {
@@ -767,7 +763,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                 <button
                   className="icon"
                   aria-pressed={prefs.source}
-                  title="Toggle Live Preview / Source (Ctrl or ⌘ E)"
+                  aria-label={prefs.source ? 'Switch to Live Preview' : 'Switch to Source'}
+                  title={`Switch to ${prefs.source ? 'Live Preview' : 'Source'} (${mod}+E)`}
                   onClick={() => update({ source: !prefs.source })}
                 >
                   {prefs.source ? <CodeXml /> : <WrapText />}
@@ -796,7 +793,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           <div className="alert" role="alert">
             {vault.error || 'Sign in to resume synchronization'}{' '}
             {vault.expired && <button onClick={signIn}>Sign in</button>}{' '}
-            <button onClick={() => vault.exportPending()}>Export pending work</button>
+            <button onClick={() => vault.exportPending().catch((e) => notify(e.message))}>Export pending work</button>
           </div>
         )}
         {review && (
@@ -864,7 +861,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             />
           ) : vault.loading ? (
             <div className="loading">Opening vault…</div>
-          ) : active && !item?.deleted && !failed && item ? (
+          ) : active && !item?.deleted && !failed && item?.kind === 'note' ? (
             <div className="loading">Opening file…</div>
           ) : (
             <div className="empty">
@@ -908,7 +905,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                 </button>
                 <button onClick={() => nav.current?.search()}>
                   <Search />
-                  Search <kbd>⌘ / Ctrl K</kbd>
+                  Search vault <kbd>{mod} K</kbd>
                 </button>
               </div>
             </div>
@@ -1019,12 +1016,13 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                 vault
                   .create(target.path, 'note')
                   .then((e) => open(e.id, target.anchor))
-                  .catch((e) => notify(e.message))
+                  .catch((e) => setTarget({ ...target, error: e.message }))
               }
             >
               Create {target.path}
             </button>
           )}
+          {target.error && <p role="alert">{target.error}</p>}
         </Modal>
       )}
       {toast && (

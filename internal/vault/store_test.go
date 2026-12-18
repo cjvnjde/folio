@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -128,7 +129,7 @@ func TestOfflineParentUsesSubmittedNotMergedSnapshot(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, r := range history {
-				if strings.Contains(r.Text, "70%") || strings.Contains(r.Alternative, "70%") {
+				if strings.Contains(r.Text, "70%") || r.Alternative != nil && strings.Contains(*r.Alternative, "70%") {
 					return
 				}
 			}
@@ -462,5 +463,70 @@ func TestHistoryBranchKeepsBothPaths(t *testing.T) {
 	rows, err := s.History("n")
 	if err != nil || len(rows) != 4 || rows[0].Text != "second path" || rows[0].BranchFrom != 0 || rows[1].BranchFrom != 1 || rows[1].Text != "original" || rows[2].Text != "first path" {
 		t.Fatalf("unexpected history %+v %v", rows, err)
+	}
+}
+
+func TestRepeatedFolderTrashKeepsNewOccupantAndOriginalRestoreGroup(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	folder := op("old", "create", "A", 7, 0)
+	folder.FileKind, folder.Path = "folder", "Projects"
+	apply(t, s, folder)
+	create(t, s, "original", "Projects/Work/Note.md", "original")
+	create(t, s, "separate", "Projects/Separate.md", "separate")
+	// Even devices which reuse a timestamp and sequence have distinct operations.
+	apply(t, s, op("separate", "trash", "A", 9, 1))
+	apply(t, s, op("old", "trash", "A", 9, 1))
+
+	replacement := op("replacement", "create", "B", 10, 0)
+	replacement.Path, replacement.Text = "Projects/Work/Note.md", "new work"
+	apply(t, s, replacement)
+	// Another device also trashed the original folder before syncing.
+	repeated := apply(t, s, op("old", "trash", "C", 11, 1))
+	original, _ := s.Lookup("original")
+	separate, _ := s.Lookup("separate")
+	if repeated.TrashGroup == "" || original.TrashGroup != repeated.TrashGroup || separate.TrashGroup == repeated.TrashGroup {
+		t.Fatalf("incorrect trash groups: %+v %+v %+v", repeated.Entry, original, separate)
+	}
+	if got, err := s.Read("replacement"); err != nil || got.Path != replacement.Path || got.Text != replacement.Text {
+		t.Fatalf("repeat trash affected a different folder: %+v %v", got, err)
+	}
+	restored := apply(t, s, op("old", "restore", "A", 12, repeated.Revision))
+	if got, err := s.Read("original"); err != nil || got.TrashGroup != "" || restored.TrashGroup != "" || got.Path != restored.Path+"/Work/Note.md" || got.Text != "original" {
+		t.Fatalf("lost original restore group: %+v %v", got, err)
+	}
+	if _, err := s.Read("separate"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("restored independently deleted note: %v", err)
+	}
+	if got, err := s.Read("replacement"); err != nil || got.Path != replacement.Path {
+		t.Fatalf("restore displaced new folder: %+v %v", got, err)
+	}
+}
+
+func TestHistoryDistinguishesClearedAlternativeFromAbsentAlternative(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "doc", "A.md", "original")
+	later := op("doc", "edit", "B", 11, 1)
+	later.Text = "updated"
+	apply(t, s, later)
+	apply(t, s, op("doc", "edit", "A", 10, 1)) // a stale edit cleared the whole note
+	rows, err := s.History("doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[0].Text != later.Text {
+		t.Fatalf("expected a retained edit, got %+v", rows)
+	}
+	raw, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire []struct {
+		Alternative *string `json:"alternative"`
+	}
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire[0].Alternative == nil || *wire[0].Alternative != "" || wire[1].Alternative != nil {
+		t.Fatalf("incorrect history alternatives: %s", raw)
 	}
 }

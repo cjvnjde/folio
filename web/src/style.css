@@ -201,12 +201,21 @@ dialog::backdrop {
 }
 .signin,
 .loading {
-  min-height: 100dvh;
+  height: 100dvh;
   background: var(--panel);
 }
+.signin,
+.empty {
+  grid-template-columns: minmax(0, 1fr);
+  overflow: auto;
+  padding-block: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom));
+}
 .loading {
-  min-height: 100%;
+  height: 100%;
   color: var(--muted);
+}
+#root > .loading {
+  height: 100dvh;
 }
 .signin form {
   display: flex;
@@ -448,7 +457,7 @@ dialog::backdrop {
  .page-menu .danger {
    color: var(--danger);
  }
-.outline button,
+.note-outline button,
 .empty button,
 .versions aside button {
   width: 100%;
@@ -597,7 +606,12 @@ dialog::backdrop {
   text-overflow: ellipsis;
 }
 .page-heading input::placeholder {
-  color: color-mix(in srgb, var(--fg) 22%, transparent);
+  color: var(--muted);
+}
+.page-heading #title-error {
+  margin-top: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .page-heading .add-icon {
   position: absolute;
@@ -667,6 +681,7 @@ dialog::backdrop {
 }
 .asset-view p {
   margin: 10px auto;
+  overflow-wrap: anywhere;
 }
 .context {
   flex: 0 0 320px;
@@ -729,20 +744,20 @@ dialog::backdrop {
   overflow: auto;
   flex: 1;
 }
-.outline {
+.note-outline {
   padding: 12px;
 }
-.outline button {
+.note-outline button {
   display: block;
   text-align: left;
   overflow-wrap: anywhere;
 }
-.outline small,
+.note-outline small,
 .versions small {
   display: block;
   margin-top: 3px;
 }
-.outline p {
+.note-outline p {
   color: var(--muted);
   padding: 8px;
 }
@@ -828,6 +843,7 @@ dialog::backdrop {
 }
 .folio-dialog > div {
   padding: 20px;
+  overflow-wrap: anywhere;
 }
 .folio-dialog header {
   display: flex;
@@ -921,12 +937,28 @@ dialog::backdrop {
     display: none;
   }
 }
-@container page (max-width: 368px) {
+@container page (max-width: 450px) {
+  .insert-shortcut {
+    display: none;
+  }
+  .topbar {
+    --tool-size: 34px;
+  }
+}
+@container page (max-width: 375px) {
+  .topbar {
+    --tool-size: 32px;
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  .crumbs > .file-title:first-child {
+    padding-inline: 8px 0;
+  }
+}
+@container page (max-width: 310px) {
   .topbar .crumbs .file-title {
     display: none;
   }
-}
-@container page (max-width: 348px) {
   .topbar {
     --tool-size: 28px;
     gap: 2px;
@@ -974,11 +1006,28 @@ dialog::backdrop {
   .empty > div {
     padding: 0 15px;
   }
+  .empty kbd {
+    display: none;
+  }
+  .menu [role='menuitem'] {
+    min-height: 42px;
+  }
   .folio-dialog > div {
     padding: 14px;
   }
   .document-area {
     --bottom-space: 150px;
+  }
+}
+@media (max-height: 500px) {
+  .signin form,
+  .signin .brand,
+  .signin h1,
+  .empty > div {
+    margin-bottom: 0;
+  }
+  .signin form {
+    gap: 9px;
   }
 }
 

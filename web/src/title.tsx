@@ -35,6 +35,8 @@ export default function PageTitle({
   const { title, icon } = splitTitle(entry.path.slice(folder.length, -3))
   const [draft, setDraft] = useState<string | null>(fresh ? '' : null)
   const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<{ value: string; message: string }>()
+  const invalid = failure && failure.value === draft
   const path = iconPath(entry.id)
   const image = useMemo(
     () => vault.entries.find((item) => !item.deleted && item.kind === 'asset' && item.path === path),
@@ -45,23 +47,24 @@ export default function PageTitle({
 
   async function save(value: string, nextIcon: string, finish: boolean) {
     const name = value.trim().replace(/\.md$/i, '').trim() || title
-    const path = folder + (nextIcon ? `${nextIcon} ` : '') + name + '.md'
+    const path = folder + (nextIcon ? `${nextIcon} ` : '') + name + entry.path.slice(-3)
+    function reject(message: string) {
+      if (value === draft && nextIcon === icon) setFailure({ value, message })
+      else if (finish) onError(message)
+      return false
+    }
     if (path === entry.path || path === saving.current) {
       if (finish && !saving.current) setDraft(null)
       return path === entry.path
     }
-    if (name.includes('/')) {
-      if (finish) onError('A page title cannot contain a slash.')
-      return false
-    }
+    if (name.includes('/')) return reject('A page title cannot contain a slash.')
     saving.current = path
     try {
       await vault.move(entry.id, path)
       if (saving.current === path && finish) setDraft((v) => (v === value ? null : v))
       return true
     } catch (error) {
-      if (finish) onError((error as Error).message)
-      return false
+      return reject((error as Error).message)
     } finally {
       if (saving.current === path) saving.current = ''
     }
@@ -111,10 +114,15 @@ export default function PageTitle({
         ref={inputRef}
         readOnly={busy}
         aria-label="Page title"
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? 'title-error' : undefined}
         autoFocus={fresh}
         placeholder="New page"
         value={draft ?? title}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          setFailure(undefined)
+          setDraft(e.target.value)
+        }}
         onBlur={() => {
           if (cancel.current) cancel.current = false
           else if (draft !== null) void save(draft, icon, true)
@@ -129,6 +137,11 @@ export default function PageTitle({
           focusEditor()
         }}
       />
+      {invalid && (
+        <p id="title-error" role="alert">
+          Title not saved. {failure.message}
+        </p>
+      )}
     </div>
   )
 }

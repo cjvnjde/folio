@@ -53,7 +53,7 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
     <div
       className="folio-find"
       role="search"
-      aria-label="Find in page"
+      aria-label="Find in note"
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
@@ -68,8 +68,8 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
         <Search size={16} />
         <input
           ref={input}
-          aria-label="Find in page"
-          placeholder="Find in page…"
+          aria-label="Find in note"
+          placeholder="Find in note…"
           value={query.search}
           onChange={(e) => search(e.target.value)}
         />

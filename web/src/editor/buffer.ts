@@ -7,6 +7,7 @@ import {
   type Text,
 } from '@codemirror/state'
 import { diff } from '@codemirror/merge'
+import { invertedEffects } from '@codemirror/commands'
 import type { Patch, Range } from '../types'
 
 // CodeMirror counts a line break as one position. The vault, thread and AI
@@ -37,26 +38,84 @@ export class BufferText {
   cm(pos: number) {
     return pos - this.count(pos, false)
   }
-  edit(changes: ChangeSet, doc: Text) {
-    if (this.newline === '\n' && !this.text.includes('\r')) return new BufferText(doc.toString())
+  edit(changes: ChangeSet, doc: Text, endings?: string[], previousBreaks?: Map<number, string>) {
+    if (!endings && this.newline === '\n' && !this.text.includes('\r')) return new BufferText(doc.toString())
     let start = 0,
+      line = 0,
       result = ''
-    changes.iterChanges((from, to, _a, _b, inserted) => {
-      result +=
-        this.text.slice(start, this.raw(from)) + inserted.sliceString(0, inserted.length, this.newline)
+    // Joining a standalone CR directly to an LF would silently collapse
+    // two editor lines into one file separator. Extend just the first break.
+    function append(part: string) {
+      if (part.startsWith('\n') && result.endsWith('\r')) result += '\n'
+      result += part
+    }
+    changes.iterChanges((from, to, at, _b, inserted) => {
+      const text = endings
+        ? inserted.toString().replace(/\n/g, (_, offset: number) => {
+            const ending = endings[line++] ?? this.newline
+            // A grouped backspace can also remove the extended break itself.
+            return previousBreaks?.get(at + offset) ?? ending
+          })
+        : inserted.sliceString(0, inserted.length, this.newline)
+      append(this.text.slice(start, this.raw(from)))
+      const previous = previousBreaks?.get(at - 1)
+      if (previous === '\r' && result.endsWith('\r\n')) result = result.slice(0, -1)
+      if (previous === '\r\n' && result.endsWith('\r')) result += '\n'
+      append(text)
       start = this.raw(to)
     })
-    return new BufferText(result + this.text.slice(start), this.newline)
+    append(this.text.slice(start))
+    return new BufferText(result, this.newline)
   }
 }
 
 export const exact = StateEffect.define<BufferText>()
+// CodeMirror's inverse changes contain LF only. Keep the separators of
+// removed text and any adjacent CR that may have been extended to CRLF.
+// Map the preceding character separately from the start of a deletion.
+const adjacentBreak = StateEffect.define<{ at: number; ending: string }>({
+  map({ at, ending }, changes) {
+    return { at: changes.mapPos(Math.min(at, changes.length)), ending }
+  },
+})
+const removedBreaks = StateEffect.define<{ at: number; endings: string[] }>({
+  map({ at, endings }, changes) {
+    // Grouped forward deletes can start at the same offset. Order the later
+    // deletion after the text restored by the preceding inverse change.
+    return { at: changes.mapPos(Math.min(at, changes.length), 1), endings }
+  },
+})
 export const buffer = StateField.define<BufferText>({
   create: (state) => new BufferText(state.doc.toString()),
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(exact)) return effect.value
-    return tr.docChanged ? value.edit(tr.changes, tr.newDoc) : value
+    if (!tr.docChanged) return value
+    const removed = tr.effects.filter((effect) => effect.is(removedBreaks))
+    const adjacent = tr.effects.filter((effect) => effect.is(adjacentBreak))
+    if (!removed.length && !adjacent.length) return value.edit(tr.changes, tr.newDoc)
+    removed.sort((a, b) => a.value.at - b.value.at)
+    const endings = removed.flatMap((effect) => effect.value.endings)
+    const previousBreaks = new Map(adjacent.map(({ value }) => [value.at, value.ending]))
+    return value.edit(tr.changes, tr.newDoc, endings, previousBreaks)
   },
+  provide: (field) =>
+    invertedEffects.of((tr) => {
+      const source = tr.startState.field(field)
+      const effects: StateEffect<unknown>[] = []
+      const restoring = tr.effects.some((effect) => effect.is(adjacentBreak))
+      tr.changes.iterChangedRanges((from, to) => {
+        const start = source.raw(from)
+        if (source.text[start - 1] === '\r') {
+          effects.push(adjacentBreak.of({ at: from - 1, ending: '\r' }))
+        } else if (restoring && source.text.endsWith('\r\n', start)) {
+          effects.push(adjacentBreak.of({ at: from - 1, ending: '\r\n' }))
+        }
+        if (from === to) return
+        const endings = source.text.slice(start, source.raw(to)).match(/\r\n?|\n/g)
+        if (endings) effects.push(removedBreaks.of({ at: from, endings }))
+      })
+      return effects
+    }),
 })
 
 export function selection(state: EditorState): Range | null {
@@ -121,8 +180,7 @@ export class Snapshots {
     if (!patches.length) return null
     const snapshot = this.tracked.get(text)
     const base = text === current.text ? current : (snapshot?.base ?? new BufferText(text))
-    const changes =
-      base === current ? undefined : (snapshot?.changes ?? changesBetween(text, current.text))
+    const changes = base === current ? undefined : (snapshot?.changes ?? changesBetween(text, current.text))
     const mapped: Patch[] = []
     let end = 0,
       result = '',

@@ -440,14 +440,16 @@ func (s *Store) history(id string, before int64, limit int) ([]Revision, error) 
 		r.Entry = h.Entry
 		r.BranchFrom = h.BranchFrom
 		r.Text = h.Text
+		bytes := int64(len(r.Text))
 		if h.Kind == "note" && alt != "" {
 			b, err := s.blobs.ReadFile(alt)
 			if err != nil {
 				return nil, err
 			}
-			r.Alternative = string(b)
+			r.Alternative = new(string(b))
+			bytes += int64(len(b))
 		}
-		if bytes := int64(len(r.Text)) + int64(len(r.Alternative)); limit > 0 {
+		if limit > 0 {
 			if size+bytes > 16<<20 {
 				break
 			}

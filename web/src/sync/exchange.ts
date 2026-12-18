@@ -67,8 +67,8 @@ async function push(queue: Operation[], repo: Repository, signal: AbortSignal, r
   }
 }
 
-function metadata({ id, kind, path, hash, revision, size, deleted }: Receipt): Entry {
-  return { id, kind, path, hash, revision, size, deleted }
+function metadata({ id, kind, path, hash, revision, size, deleted, trashGroup }: Receipt): Entry {
+  return { id, kind, path, hash, revision, size, deleted, trashGroup }
 }
 
 // The POST cursor can skip unrelated operations. Only a complete change feed
