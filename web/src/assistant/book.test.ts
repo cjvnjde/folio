@@ -54,3 +54,12 @@ it('honors valid overrides and drops the effort of a disabled model, even if val
     reasoningEffort: undefined,
   })
 })
+
+it('keeps an explicit image comment separate from an edit across draft changes', () => {
+  const book = new Book(options)
+  book.input('page', 'image', 'make blue', true)
+  book.input('page', 'other', 'plain comment')
+  expect(book.get('page').drafts.inputs.image).toEqual({ text: 'make blue', image: true })
+  book.input('page', 'image', 'make blue', false)
+  expect(book.get('page').drafts.inputs.image.image).toBe(false)
+})

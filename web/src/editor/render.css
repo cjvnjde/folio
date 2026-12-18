@@ -51,6 +51,12 @@
   pointer-events: none;
   opacity: 0;
 }
+.fr-current-picture .fr-picture {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+  border-radius: 0.3rem;
+}
+.fr-selected > .fr-widget:not(.fr-html) > .fr-frame > .fr-handles,
 .fr-frame:is(:hover, :focus-within, .fr-resizing) > .fr-handles {
   opacity: 1;
 }
@@ -277,8 +283,9 @@
   min-width: max-content;
   padding: 0.12em;
 }
-.fr-widget :is(.fr-picture, .fr-diagram) > img[title] {
-  cursor: pointer;
+.fr-widget :is(.fr-picture, .fr-diagram) > img,
+.fr-widget.fr-math .fr-body {
+  cursor: default;
 }
 .fr-widget .fr-diagram {
   max-height: 70dvh;
@@ -323,12 +330,19 @@
   padding: 2px;
   border-radius: 0.5rem;
   background: #17191edb;
+  z-index: 1;
   color: #fff;
   box-shadow: 0 1px 5px #0003;
   opacity: 0;
   transition: opacity 120ms;
+  pointer-events: none;
 }
+.fr-frame:is(:hover, :focus-within) > .fr-picture-controls,
+.fr-widget.fr-mermaid .fr-frame:is(:hover, :focus-within) > .fr-body > .fr-picture-controls,
+.fr-selected > .fr-widget:not(.fr-html) .fr-picture-controls,
+.fr-current-picture .fr-picture-controls,
 .fr-widget .fr-picture:is(:hover, :focus-within) .fr-picture-controls {
+  pointer-events: auto;
   opacity: 1;
 }
 .fr-widget .fr-picture-controls button,
@@ -338,10 +352,19 @@
   height: 2rem;
   border-radius: 0.35rem;
 }
+.fr-widget .fr-picture-controls button[aria-pressed='true'] {
+  color: #fff;
+  background: #ffffff30;
+}
 .fr-widget .fr-picture-controls button:hover,
 .fr-lightbox > button:last-child:hover {
   background: #ffffff24;
 }
+.fr-widget .fr-actions button:has(> svg) {
+  border-radius: 6px;
+  padding: 5px;
+}
+.fr-widget .fr-actions button > svg,
 .fr-widget .fr-picture-controls svg,
 .fr-lightbox svg {
   width: 1.15rem;
@@ -558,7 +581,13 @@
     min-width: min(100%, 6rem);
     min-height: 3.4rem;
   }
+  .fr-widget:is(.fr-mermaid, .fr-math, .fr-interactive, .fr-srcdoc) .fr-picture-controls {
+    position: static;
+    margin: 4px 0 4px auto;
+    width: fit-content;
+  }
   .fr-widget .fr-picture-controls {
+    pointer-events: auto;
     opacity: 1;
   }
   .fr-widget .fr-picture-controls button {
@@ -587,6 +616,8 @@
     padding: 0.5rem;
   }
 }
-.fr-widget.fr-embed:has(.fr-picture-edit) > .fr-edit {
+.fr-widget:is(.fr-embed, .fr-html):has(.fr-picture-edit) > .fr-edit,
+.fr-widget.fr-mermaid:has(.fr-picture-controls) > .fr-edit,
+.fr-widget > .fr-edit[hidden] {
   display: none;
 }

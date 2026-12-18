@@ -67,3 +67,62 @@
 .model-settings > .model-actions:last-child {
   margin-top: 8px;
 }
+.settings .model-settings h3 {
+  margin: 0;
+}
+.selected-models {
+  margin: 8px 0;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  list-style: none;
+}
+.selected-models li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 0;
+}
+.selected-models li + li {
+  border-top: 1px solid var(--line);
+}
+.selected-models li > svg {
+  color: var(--muted);
+  margin-top: 3px;
+  flex: none;
+}
+.selected-models strong {
+  font-weight: 550;
+}
+.model-summary,
+.model-provider {
+  color: var(--muted);
+  font-size: 12px;
+}
+.model-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 3px;
+  gap: 4px;
+}
+.model-default,
+.model-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 1px 6px;
+  background: var(--hover);
+  border-radius: 6px;
+}
+.model-default {
+  flex: none;
+  margin-left: auto;
+}
+.model-default,
+.model-level:has(svg) {
+  color: var(--accent);
+  background: var(--tint);
+}

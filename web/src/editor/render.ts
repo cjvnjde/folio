@@ -1,8 +1,19 @@
 import DOMPurify from 'dompurify'
 import type { EditorProps } from '../types'
 import type { Job } from './renderer.worker'
-import { action, asset, errorMessage, picture, resolve, svgImage } from './embeds'
+import {
+  action,
+  asset,
+  commentButton,
+  errorMessage,
+  iconButton,
+  picture,
+  resolve,
+  sourceButton,
+  svgImage,
+} from './embeds'
 import { htmlLimit, htmlPreview, iframePreview } from './htmlPreview'
+import { htmlImages } from './htmlImages'
 import './render.css'
 
 export { previewAsset, resolve } from './embeds'
@@ -10,6 +21,7 @@ export { previewAsset, resolve } from './embeds'
 type Block = Exclude<Job['kind'], 'note'> | 'html' | 'interactive' | 'srcdoc'
 interface Context {
   editEmbed?: () => void
+  htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void
   props: EditorProps
   path: string
@@ -144,33 +156,35 @@ export function primeTable(source: string, signal: AbortSignal) {
   void compiled('table', source, signal, false).catch(() => {})
 }
 
-function diagram(host: HTMLElement, svg: string, { signal, comment }: Context) {
+function diagram(host: HTMLElement, svg: string, { signal, comment, editEmbed }: Context) {
   const viewport = document.createElement('span')
   viewport.className = 'fr-diagram'
   const image = new Image()
-  image.alt = 'Mermaid diagram'
   image.alt = 'Mermaid diagram'
   image.draggable = false
   image.src = svgImage(svg, signal)
   image.onerror = () => errorMessage(viewport, 'Diagram could not be displayed')
   viewport.append(image)
   const controls = document.createElement('span')
-  controls.className = 'fr-actions'
-  const toggle = action('Expand diagram', () => {
+  const label = 'Expand diagram'
+  function expand() {
     const expanded = viewport.classList.toggle('fr-expanded')
-    toggle.textContent = expanded ? 'Fit diagram' : 'Expand diagram'
+    const name = expanded ? 'Fit diagram' : label
+    if (comment) {
+      toggle.title = name
+      toggle.setAttribute('aria-label', name)
+    } else toggle.textContent = name
     toggle.setAttribute('aria-pressed', String(expanded))
-  })
-  toggle.setAttribute('aria-pressed', 'false')
-  controls.append(toggle)
-  if (comment) {
-    image.title = 'Comment on diagram'
-    image.onclick = (event) => {
-      event.stopPropagation()
-      if (event.detail < 2) comment()
-    }
-    controls.append(action('Comment on diagram', comment))
   }
+  const toggle = comment
+    ? iconButton(label, 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6', expand)
+    : action(label, expand)
+  toggle.setAttribute('aria-pressed', 'false')
+  controls.className = comment ? 'fr-picture-controls' : 'fr-actions'
+  if (comment) controls.append(commentButton('diagram', comment))
+  controls.append(toggle)
+  if (editEmbed)
+    controls.append(sourceButton(host.closest('.fr-editing') ? 'Hide source' : 'Show source', editEmbed))
   host.replaceChildren(viewport, controls)
 }
 
@@ -269,6 +283,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
       width,
       open,
       edit: ctx.editEmbed,
+      allowHtml: !ctx.htmlImage && !!ctx.editEmbed,
       comment: ctx.comment,
     })
     return
@@ -286,7 +301,9 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
   header.className = 'fr-actions'
   const title = document.createElement('strong')
   title.textContent = alt || target
-  header.append(title, action('Open original', open))
+  header.append(title)
+  if (ctx.comment) header.append(commentButton('embedded note', ctx.comment))
+  header.append(action('Open original', open))
   const body = document.createElement('span')
   body.className = 'fr-projection'
   host.replaceChildren(header, body)
@@ -298,7 +315,14 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
     markup(
       body,
       content,
-      { ...ctx, editEmbed: undefined, comment: undefined, path: entry.path, trail: [...ctx.trail, key] },
+      {
+        ...ctx,
+        editEmbed: undefined,
+        comment: undefined,
+        htmlImage: undefined,
+        path: entry.path,
+        trail: [...ctx.trail, key],
+      },
       true,
     )
   } catch (err) {
@@ -320,6 +344,17 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
   const template = document.createElement('template')
   const start = performance.now()
   template.innerHTML = source
+  // Match the parsed tags to inert elements before copying only allowed
+  // nodes. A skipped element must never shift later image anchors.
+  const imageRanges = new Map<Element, { from: number; to: number }>()
+  if (ctx.htmlImage) {
+    const tags = htmlImages(source)
+    const nodes = template.content.querySelectorAll('img')
+    if (tags.length === nodes.length)
+      nodes.forEach((node, i) => {
+        if (tags[i].src === node.getAttribute('src')) imageRanges.set(node, tags[i])
+      })
+  }
   const result = document.createDocumentFragment()
   const pending: (() => void)[] = []
   let count = 0
@@ -340,7 +375,10 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
       slot.className = render === 'inlineMath' ? 'fr-inline' : 'fr-embed'
       parent.append(slot)
       pending.push(() => {
-        const task = render ? formula(slot, render, node.textContent ?? '', ctx) : embed(slot, node, ctx)
+        const range = imageRanges.get(node)
+        const task = render
+          ? formula(slot, render, node.textContent ?? '', ctx)
+          : embed(slot, node, range && ctx.htmlImage ? ctx.htmlImage(slot, range) : ctx)
         void task.catch((err) => {
           if (!ctx.signal.aborted) errorMessage(slot, err)
         })
@@ -387,12 +425,13 @@ export function renderBlock(
   props: EditorProps,
   edit: () => void,
   editing: boolean,
-  comment: () => void,
+  interact: (action: 'select' | 'comment' | 'new', range?: { from: number; to: number }) => void,
 ) {
+  const comment = () => interact('comment')
   const controller = new AbortController()
   const { signal } = controller
   const ctx: Context = {
-    editEmbed: kind === 'embed' ? edit : undefined,
+    editEmbed: kind === 'embed' || kind === 'mermaid' ? edit : undefined,
     comment: kind === 'embed' || kind === 'mermaid' ? comment : undefined,
     props,
     path: props.doc.path,
@@ -406,8 +445,48 @@ export function renderBlock(
   frame.className = 'fr-frame'
   const body = document.createElement('span')
   body.className = 'fr-body'
-  const sourceButton = action(editing ? 'Hide source' : 'Show source', edit)
-  sourceButton.classList.add('fr-edit')
+  const label = editing ? 'Hide source' : 'Show source'
+  const sourceAction = action(label, edit)
+  sourceAction.classList.add('fr-edit')
+  // Only the image under the pointer owns the comment, even inside a figure
+  // or a multi-image HTML block. Never let a raw tag opt into scripted embeds.
+  if (kind === 'html' && /<img\b/i.test(source)) {
+    ctx.htmlImage = (slot, tag) => {
+      slot.dataset.imageOffset = String(tag.from)
+      slot.classList.toggle('fr-current-picture', host.dataset.selectedOffset === String(tag.from))
+      bind(slot, tag)
+      return { ...ctx, editEmbed: edit, comment: () => interact('comment', tag) }
+    }
+  }
+  function bind(element: HTMLElement, range?: { from: number; to: number }) {
+    const accepts = (event: MouseEvent) =>
+      event.target instanceof Element && !event.target.closest('button, a, summary, .fr-projection')
+    element.oncontextmenu = (event) => {
+      if (!accepts(event)) return
+      event.preventDefault()
+      event.stopPropagation()
+      interact('new', range)
+    }
+    element.addEventListener('click', (event) => {
+      if (!accepts(event) || event.detail > 1 || event.button !== 0) return
+      if (kind !== 'mermaid' && kind !== 'math' && !(event.target as Element).closest('.fr-picture, canvas'))
+        return
+      event.preventDefault()
+      event.stopPropagation()
+      interact('select', range)
+    })
+  }
+  if (kind === 'embed' || kind === 'mermaid' || kind === 'math') bind(body)
+  if (kind === 'math' || kind === 'interactive' || kind === 'srcdoc') {
+    const tools = document.createElement('span')
+    tools.className = 'fr-picture-controls'
+    tools.append(
+      commentButton(kind === 'math' ? 'formula' : 'HTML preview', comment),
+      sourceButton(label, edit),
+    )
+    frame.append(tools)
+    sourceAction.hidden = true
+  }
   root.onmousedown = (event) => {
     if (event.target instanceof Element && event.target.closest('button,.fr-diagram,.fr-picture'))
       event.preventDefault()
@@ -423,14 +502,15 @@ export function renderBlock(
       edit()
     }
     body.ondblclick = showSource
-    if (props.revealMarkup && kind !== 'mermaid')
+    if (props.revealMarkup && kind !== 'mermaid' && kind !== 'math')
       body.onclick = (event) => {
-        if (event.detail === 1 && window.getSelection()?.isCollapsed) showSource(event)
+        if (!event.defaultPrevented && event.detail === 1 && window.getSelection()?.isCollapsed)
+          showSource(event)
       }
     body.addEventListener('folio-edit-source', edit, true)
   }
-  frame.append(body)
-  root.append(frame, sourceButton)
+  frame.prepend(body)
+  root.append(frame, sourceAction)
   host.replaceChildren(root)
   async function draw(cached?: string) {
     signal.throwIfAborted()

@@ -79,9 +79,30 @@ function decorate(
   function render(from: number, to: number, kind: Rendered['kind'], source: string, target?: string) {
     const explicit = revealed !== null && revealed.from >= from && revealed.from <= to
     if (explicit) revealed = { from, to }
-    const editing = explicit || active(from, to)
+    const { main } = selection
+    const selected =
+      !main.empty &&
+      (((kind === 'embed' || kind === 'mermaid' || kind === 'math') &&
+        main.from === from &&
+        main.to === to) ||
+        (kind === 'html' &&
+          main.from >= from &&
+          main.to <= to &&
+          /^<img\b/i.test(doc.sliceString(main.from, main.from + 5))))
+    const editing = explicit || (!selected && active(from, to))
     const block = kind !== 'inlineMath' && doc.lineAt(from).from === from && doc.lineAt(to).to === to
-    const widget = new Rendered(kind, source, block, props, sizes, from, to - from, editing, target)
+    const widget = new Rendered(
+      kind,
+      source,
+      block,
+      props,
+      sizes,
+      from,
+      to - from,
+      editing,
+      selected ? main.from - from : null,
+      target,
+    )
     // Keep the same preview alongside the actual editable Markdown, after
     // any inline controls (such as the Open link button).
     if (editing) ranges.push(Decoration.widget({ widget, block, side: 2 }).range(to))
@@ -175,7 +196,7 @@ function decorate(
           lines(from, to, 'code-line')
           ranges.push(Decoration.line({ class: 'folio-code-head' }).range(head.from))
           if (!selection.main.empty || !active(from + 1, head.to))
-            replace(from, head.to, new CodeHeader(language, props.onError))
+            replace(from, head.to, new CodeHeader(language, props.onError, props.onMediaComment))
           if (tail) {
             const raw = selection.main.empty && active(tail.from, tail.to)
             const empty = tail.from === head.to + 1

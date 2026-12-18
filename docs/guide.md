@@ -166,7 +166,7 @@ Interactive previews follow the app theme and fit their contents unless you spec
 
 ### What previews can display
 
-Previews load as you scroll. Click an image or Mermaid diagram to comment on it in the right panel. Clicking it again opens the existing discussion. Use **Edit image source** or **Show source** to edit the markup. Double-click the non-interactive area of an HTML preview to edit its source. Down from the preceding line opens Mermaid at the first line of code. Choose **Hide source** or move the caret away to return to the preview.
+Previews load as you scroll. Left-click an image or Mermaid diagram to select it. Right-click to start a new discussion. The comment icon opens an existing discussion or starts one. Comments appear beside the preview on wide screens and in the comments panel on smaller screens. Code blocks, display formulas, embedded notes, attachments and interactive HTML previews also have comment icons. Use **Edit image source** or **Show source** to edit the markup. Double-click the non-interactive area of an HTML preview to edit its source. Down from the preceding line opens Mermaid at the first line of code. Choose **Hide source** or move the caret away to return to the preview.
 
 Drag an edge or corner of a preview to resize it. Image and video corners keep the aspect ratio unless you hold Shift. Double-click a handle to reset. With the bottom-right handle focused, use the arrow keys to resize or Enter to reset. Sizes are saved in this browser, not written to Markdown.
 
@@ -189,7 +189,7 @@ If a preview fails, switch to source to fix the syntax or split a large block. P
 
 Finish selecting text or code and choose **Comment**. Enter sends a message; Shift+Enter adds a line. Click away to close the input. Click the card or highlight to reply. Posted messages are read-only. Hover over the first message to resolve the discussion, copy a link or delete the thread. When AI is configured and enabled, comments also request an AI reply. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
 
-For a local PNG or JPEG, choose **Edit image** in its comment, describe the change and send it. This requires a configured image model with [image editing support](ai.md#generate-one-image). Folio attaches a new file and updates just this image link. The discussion links to both copies. You can undo the link change in the editor. For a Mermaid diagram, describe the change in a normal comment to edit the diagram code.
+For a local PNG or JPEG, right-click the picture or use its comment icon. When **Edit image** is selected, sending your instruction also sends the original image to the named [image model](ai.md#generate-one-image). Folio attaches the result as a new file, updates only this occurrence and links both copies in the discussion. Undo restores the original link. Choose **Comment** to save a message without calling the image model or chat model. For a Mermaid diagram, describe the change in a normal comment to edit the diagram code.
 
 After an AI edit, expand **Edited** under the reply to see the Markdown removed and added in this session.
 
@@ -205,7 +205,7 @@ See [AI and data sharing](ai.md) for model configuration, scope and recovery.
 
 ## Mobile and offline work
 
-Choose **Settings → Appearance** in the sidebar for system, light or dark theme and **Narrow**, **Medium** or **Wide** (full width) content. These preferences and the AI on/off switch are saved per vault in this browser. Under **AI → Load models**, choose models and thinking levels for the whole workspace. Drag the sidebar separator to resize it. On small screens, tap outside a drawer or bottom sheet to dismiss it.
+Open **Settings → Appearance** to choose the theme, editor font size (Default or 12–24 px) and content width. The size applies in both Live Preview and Source. These preferences and the AI on/off switch are saved per vault in this browser. Under **AI**, review all enabled models and thinking levels. Choose **Manage models** to change the workspace defaults, or **Refresh models** to fetch the latest catalog. Drag the sidebar separator to resize it. On small screens, tap outside a drawer or bottom sheet to dismiss it.
 
 **Keep me signed in** is on by default. Notes and attachments download automatically; the cache is **not encrypted**. On a shared device, uncheck it to keep work only in memory until synced. Use **Export pending work** on a sync error before clearing data. See [sync and recovery](sync.md).
 

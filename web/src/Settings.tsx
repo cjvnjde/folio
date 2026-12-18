@@ -5,6 +5,7 @@ import type { AIPreferences, Session } from './types'
 
 export interface SettingsValues {
   theme?: Session['theme']
+  fontSize: number
   contentWidth: 'narrow' | 'medium' | 'wide'
   revealMarkup: boolean
   ai: AIPreferences
@@ -46,6 +47,17 @@ export function Settings({
             </select>
           </label>
           <label>
+            Editor font size
+            <select value={values.fontSize} onChange={(e) => update({ fontSize: Number(e.target.value) })}>
+              <option value={0}>Default</option>
+              {Array.from({ length: 13 }, (_, i) => i + 12).map((size) => (
+                <option value={size} key={size}>
+                  {size} px
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Content width
             <select
               value={values.contentWidth}
@@ -81,7 +93,7 @@ export function Settings({
           {!ai.enabled ? (
             <small>Comments stay in your vault. Nothing is sent to AI.</small>
           ) : config.configured ? (
-            <ModelSettings config={config} onSave={onModels} />
+            <ModelSettings key={config.endpoint} session={session} onSave={onModels} />
           ) : (
             <small>No AI provider is configured on the server.</small>
           )}

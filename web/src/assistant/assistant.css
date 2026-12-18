@@ -889,7 +889,7 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
 .ai-card:not(.is-draft) .ai-compact {
   margin-top: 10px;
 }
-.ai-margin .ai-card.is-draft:has(.ai-compact) {
+.ai-margin .ai-card.is-draft:has(.ai-compact):not(:has(.ai-image-mode)) {
   padding: 0;
   border: none;
   border-radius: 20px;
@@ -990,13 +990,20 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   font-size: 13px;
 }
 .ai-card.is-draft .ai-image-mode {
-  margin-bottom: 10px;
+  margin: 0 0 10px;
+}
+.ai-image-mode [role='group'] {
+  display: inline-flex;
+  border-radius: 20px;
+  border: 1px solid var(--ai-edge);
+  padding: 2px;
 }
 .ai-image-mode button {
   padding: 4px 9px;
-  border-radius: 18px;
-  border: 1px solid var(--ai-edge);
+  border-radius: 17px;
+  gap: 5px;
 }
 .ai-image-mode small {
+  overflow-wrap: anywhere;
   font-size: 12px;
 }

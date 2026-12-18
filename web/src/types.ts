@@ -152,6 +152,7 @@ export interface EditorHandle {
   insertBlock(kind: BlockKind): void
   format(kind: Format): void
   dropNote(entry: Entry, x: number, y: number): void
+  watchLayout(update: () => void): () => void
   coordsAt(offset: number): DOMRect | null
   getText(): string
   getSelection(): Range | null
@@ -172,7 +173,7 @@ export interface EditorProps {
   onChange: (text: string) => void
   onSelection: (range: Range | null, rect: DOMRect | null) => void
   onLink: (target: string, wiki: boolean, sourcePath?: string) => void
-  onMediaComment: (range: Range) => void
+  onMediaComment: (range: Range, create: boolean) => void
   onThread: (id: string) => void
   read: Vault['read']
   assetURL: Vault['assetURL']
@@ -184,7 +185,7 @@ export interface EditorProps {
 export interface AssistantHandle {
   compose: (selection: Range | null) => void
   comment: (range: Range) => void
-  commentMedia: (range: Range) => void
+  commentMedia: (range: Range, create: boolean) => void
   showThread: (id: string) => void
   collapse: () => void
 }
@@ -204,7 +205,6 @@ export interface AssistantProps {
   editor: RefObject<EditorHandle | null>
   selection: Range | null
   rect: DOMRect | null
-  scrollTop: number
   chatHost: HTMLElement | null
   minimized: boolean
   setMinimized: (value: boolean) => void

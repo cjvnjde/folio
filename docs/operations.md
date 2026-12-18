@@ -78,7 +78,7 @@ Use [.env.example](../.env.example) as the configuration inventory. These option
 
 Restart or recreate the process after changing environment variables. Compose `restart` alone does not load changed environment variables; use `up -d` with the same file set. Do not enable remote MCP unless issuer discovery and introspection are ready: invalid grants or failed discovery can prevent startup.
 
-**AI setup and upgrades:** Model choices no longer come from the environment. Set the API root (usually ending in `/v1`) and key, then sign in and open **Settings → AI → Load models**. The server needs access to the provider’s authenticated `GET /models`. Enable chat and image models, select thinking levels for each chat model, choose defaults and click **Save models**. The choices apply across the workspace without a restart. A new provider URL starts with no models enabled.
+**AI setup and upgrades:** Model choices no longer come from the environment. Set the API root (usually ending in `/v1`) and key, then sign in and open **Settings → AI → Manage models**. The server needs access to the provider’s authenticated `GET /models`. Enable chat and image models, select thinking levels for each chat model, choose defaults and click **Save models**. The choices apply across the workspace without a restart. A new provider URL starts with no models enabled.
 
 ## Import an existing vault
 

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import type { Message, Range, Thread } from '../types'
 import { errorMessage, unavailable } from './book'
-import { imageTarget } from './images'
+import { imageTarget, isImageReference } from './images'
 import { matches } from './changes'
 import { CompactInput } from './CompactInput'
 import { Activity, Changes, Messages, Popup, type Surface } from './feedback'
@@ -47,6 +47,15 @@ const Author = memo(function Author({ message }: { message?: Message }) {
   )
 })
 
+function previewCaption(thread: Thread) {
+  const text = thread.quote.trimStart()
+  if (/^<img\b/i.test(text)) return 'Image'
+  if (/^(?:`{3,}|~{3,})mermaid\b/i.test(text)) return 'Mermaid diagram'
+  if (/^(?:(?:`{3,}|~{3,})html-embed\b|<iframe\b)/i.test(text)) return 'HTML preview'
+  if (/^\$\$/.test(text)) return 'Formula'
+  return thread.visible || thread.quote
+}
+
 function Card({
   thread,
   book,
@@ -60,7 +69,6 @@ function Card({
 }: Props & { thread: Thread }) {
   const input = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
-  const [editImage, setEditImage] = useState(false)
   const [busy, setBusy] = useState(false)
   const { id } = doc
   const key = thread.id
@@ -74,9 +82,7 @@ function Card({
   const change = options.preferences.enabled && page.changes[key]
   const attached = thread.status !== 'detached' && matches(doc.text, thread)
   const last = thread.messages.at(-1)
-  const caption = /^ {0,3}(?:`{3,}|~{3,})mermaid\b/i.test(thread.quote)
-    ? 'Mermaid diagram'
-    : thread.visible || thread.quote
+  const caption = previewCaption(thread)
   const resolved = thread.status === 'resolved'
   const locked = !!pending || busy
   const image = useMemo(
@@ -86,6 +92,16 @@ function Card({
         : undefined,
     [focused, attached, resolved, options.preferences.enabled, thread.quote, doc.path, vault.entries],
   )
+  const unsupportedImage = useMemo(
+    () =>
+      !image &&
+      focused &&
+      attached &&
+      !resolved &&
+      options.preferences.enabled &&
+      isImageReference(thread.quote),
+    [image, focused, attached, resolved, options.preferences.enabled, thread.quote],
+  )
   const canEdit = !!(
     image &&
     image.hash &&
@@ -94,18 +110,23 @@ function Card({
     !vault.expired &&
     options.session.ai.imageModel
   )
-  const editingImage = !!(image && editImage)
-  useLayoutEffect(() => {
-    setEditImage(false)
-  }, [focused, image?.id])
+  // Never promote a restored text draft to an image upload when a model
+  // comes online. Keep the explicit choice with the draft across remounts.
+  const draft = page.drafts.inputs[key]
+  const editingImage = !!(
+    image && (draft ? draft.image : canEdit && (unsaved || last?.author === 'ai' || error))
+  )
+  function chooseMode(edit: boolean) {
+    book.input(id, key, text, edit)
+    input.current?.focus()
+  }
   useLayoutEffect(() => {
     if (!focused) return
     if (!floating) log.current?.closest('.ai-card')?.scrollIntoView({ block: 'nearest' })
     input.current?.focus({ preventScroll: true })
   }, [key, floating, focused])
   useLayoutEffect(() => {
-    if (editingImage && !floating)
-      input.current?.closest('.ai-compact')?.scrollIntoView({ block: 'nearest' })
+    if (editingImage && !floating) input.current?.closest('.ai-compact')?.scrollIntoView({ block: 'nearest' })
   }, [editingImage, floating])
   useLayoutEffect(() => {
     if (focused && log.current) log.current.scrollTop = log.current.scrollHeight
@@ -213,7 +234,7 @@ function Card({
             change={change}
             recalculate={() => {
               if (!attached || resolved) return onError('Reattach or reopen the passage first.')
-              book.input(id, key, change.prompt)
+              book.input(id, key, change.prompt, editingImage)
               input.current?.focus()
             }}
           />
@@ -222,7 +243,7 @@ function Card({
           <div className="ai-warning" role="alert">
             {error}
             {focused && options.preferences.enabled && !pending && last?.author === 'user' && (
-              <button onClick={() => book.input(id, key, last.text)}>Reuse message</button>
+              <button onClick={() => book.input(id, key, last.text, editingImage)}>Reuse message</button>
             )}
           </div>
         )}
@@ -232,31 +253,40 @@ function Card({
           Reattach to a passage
         </button>
       )}
-      {image && options.session.ai.configured && (
+      {unsupportedImage && options.session.ai.configured && (
+        <div className="ai-hint">Comment only · To edit, attach a local PNG or JPEG.</div>
+      )}
+      {image && options.session.ai.configured && !pending && (
         <div className="ai-image-mode">
-          <button
-            type="button"
-            aria-pressed={editingImage}
-            disabled={locked || (!canEdit && !editingImage)}
-            onClick={() => {
-              setEditImage(!editingImage)
-              input.current?.focus()
-            }}
-          >
-            <ImagePlus size={14} /> Edit image
-          </button>
-          {editingImage && (
-            <small>Sends this image and your instruction to the image model. Keeps the original.</small>
-          )}
-          {!canEdit && (
-            <small>
-              {!options.session.ai.imageModel
-                ? 'Choose an image model in Settings.'
+          <div role="group" aria-label="Image action">
+            <button
+              type="button"
+              aria-pressed={editingImage}
+              disabled={locked || !canEdit}
+              onClick={() => chooseMode(true)}
+            >
+              <ImagePlus size={14} /> Edit image
+            </button>
+            <button
+              type="button"
+              aria-pressed={!editingImage}
+              disabled={locked}
+              onClick={() => chooseMode(false)}
+            >
+              <MessageSquareText size={14} /> Comment
+            </button>
+          </div>
+          <small>
+            {!canEdit
+              ? !options.session.ai.imageModel
+                ? 'Choose an image model in Settings to edit.'
                 : image.size > 16 * 1024 ** 2
-                  ? 'Use an image up to 16 MiB.'
-                  : 'Sync before editing.'}
-            </small>
-          )}
+                  ? 'Image edits support files up to 16 MiB.'
+                  : 'Sync before editing.'
+              : editingImage
+                ? `Sends this image to ${options.session.ai.imageModel}. Keeps the original.`
+                : 'Saves a comment without sending the image to AI.'}
+          </small>
         </div>
       )}
       {focused && attached && !resolved && (
@@ -270,15 +300,20 @@ function Card({
           sendDisabled={!!page.pending || (editingImage && !canEdit)}
           sendLabel={editingImage ? 'Apply image edit' : unsaved ? 'Post comment' : 'Send reply'}
           onSend={() => {
-            void book.submit(doc, thread, thread, { image: editingImage ? image : undefined })
-            setEditImage(false)
+            void book.submit(doc, thread, thread, {
+              image: editingImage ? image : undefined,
+              commentOnly: unsupportedImage || (!!image && !editingImage),
+            })
           }}
-          onChange={(value) => book.input(id, key, value)}
+          onChange={(value) => book.input(id, key, value, editingImage)}
         />
       )}
-      {focused && !editingImage && options.preferences.enabled && unavailable(options) && text && (
-        <div className="ai-hint">Comment only · AI unavailable</div>
-      )}
+      {focused &&
+        !image &&
+        !unsupportedImage &&
+        options.preferences.enabled &&
+        unavailable(options) &&
+        text && <div className="ai-hint">Comment only · AI unavailable</div>}
     </article>
   )
 }
@@ -352,15 +387,19 @@ export function Threads(props: Props) {
       }
     }
   }, [threads, active, floating, options.editor, doc.text.length])
-  useLayoutEffect(stack, [stack, options.scrollTop, doc.text])
+  useLayoutEffect(stack, [stack, doc.text])
   useLayoutEffect(() => {
     if (!floating) return
     const margin = host.current!
     const observer = new ResizeObserver(stack)
     observer.observe(margin)
     for (const card of margin.children) observer.observe(card)
-    return () => observer.disconnect()
-  }, [floating, stack])
+    const stop = options.editor.current?.watchLayout(stack)
+    return () => {
+      stop?.()
+      observer.disconnect()
+    }
+  }, [floating, stack, options.editor])
 
   const add = (
     <button

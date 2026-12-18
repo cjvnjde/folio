@@ -203,10 +203,11 @@ export interface ImageOptions {
   width: number
   open?: () => void
   edit?: () => void
+  allowHtml?: boolean
   comment?: () => void
 }
 
-function iconButton(label: string, path: string, click: () => void) {
+export function iconButton(label: string, path: string, click: () => void) {
   const button = document.createElement('button')
   button.type = 'button'
   button.title = label
@@ -222,6 +223,18 @@ function iconButton(label: string, path: string, click: () => void) {
   svg.append(stroke)
   button.append(svg)
   return button
+}
+
+export function commentButton(subject: string, click: () => void) {
+  return iconButton(
+    'Comment on ' + subject,
+    'M21 15a3 3 0 0 1-3 3H9l-5 4v-4a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3zM7 9h9M7 13h6',
+    click,
+  )
+}
+
+export function sourceButton(label: string, click: () => void) {
+  return iconButton(label, 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16', click)
 }
 
 function zoom(image: HTMLImageElement) {
@@ -279,24 +292,10 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
       zoom(image),
     ),
   )
-  const comment = options.comment
-  if (comment) {
-    image.title = 'Comment on image'
-    image.onclick = (event) => {
-      event.stopPropagation()
-      if (event.detail < 2) comment()
-    }
-    controls.prepend(
-      iconButton(
-        'Comment on image',
-        'M21 15a3 3 0 0 1-3 3H9l-5 4v-4a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3zM7 9h9M7 13h6',
-        comment,
-      ),
-    )
-  }
+  if (options.comment) controls.prepend(commentButton('image', options.comment))
   if (options.edit) {
     const label = host.closest('.fr-editing') ? 'Hide image source' : 'Edit image source'
-    const edit = iconButton(label, 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16', options.edit)
+    const edit = sourceButton(label, options.edit)
     edit.className = 'fr-picture-edit'
     controls.append(edit)
   }
@@ -316,7 +315,7 @@ export async function asset(
   const type = /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''
   const image = imagePath.test(name)
   // A raw <img> in a note or projection never opts an HTML asset into scripts.
-  const html = /^(?:html|htm)$/.test(type) && (!options || !!options.edit)
+  const html = /^(?:html|htm)$/.test(type) && (!options || options.allowHtml)
   const audio = /^(?:mp3|m4a|aac|wav|oga|ogg|flac|opus)$/.test(type)
   const video = /^(?:mp4|m4v|webm|ogv|mov)$/.test(type)
   const content = document.createElement('span')
@@ -336,6 +335,7 @@ export async function asset(
           : `${(entry.size / 1024 ** 2).toFixed(1)} MB`
     title.textContent = `${name} · ${size}`
     actions.append(title)
+    if (options?.comment) actions.append(commentButton('attachment', options.comment))
     if (options?.open) actions.append(action('Open original', options.open))
     host.append(actions)
   }

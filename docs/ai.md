@@ -32,11 +32,11 @@ Use the provider's API root, not a completions URL. Folio appends `/models`, `/c
 
 **After setup or upgrade**, configure models in Folio, not in environment variables:
 
-1. Open **Settings → AI → Load models**. Search the provider's catalog and enable **Chat** or **Image** for each model you want. The key stays on the server.
+1. Open **Settings → AI → Manage models**. Search the provider's catalog and enable **Chat** or **Image** for each model you want. The key stays on the server.
 2. For each chat model, select its permitted thinking levels. If your provider returns only model IDs, choose capabilities and levels supported by that model manually. Leave the levels empty for models without a thinking control.
 3. Choose the default chat model, thinking level and image model, then **Save models**. Leave either model list empty to disable that feature. Without a thinking override or a configured default, the provider decides.
 
-These choices are saved in the workspace database for the configured provider URL. The session returns the endpoint host and enabled choices, not a live capability check. Reload the catalog to pick up provider changes.
+These choices are saved in the workspace database for the configured provider URL. The session returns the endpoint host and enabled choices, not a live capability check. The Models list marks the default chat and image models and shows every enabled thinking level. A checkmark identifies the default level. Trusted browsers cache the provider catalog for this workspace. **Refresh models** fetches a new list and keeps compatible unsaved choices. Saving always checks the live provider catalog.
 
 | Setting | Default | Allowed | Meaning |
 | --- | ---: | ---: | --- |
@@ -47,7 +47,7 @@ Unset or empty budgets use defaults. Invalid or out-of-range values disable AI r
 
 ## What leaves the note
 
-[Image generation](#generate-one-image) sends only the image prompt and chosen image model. Choosing **Edit image** also sends the selected image bytes, including any embedded metadata. The following scope rules apply to chat and Markdown edits.
+[Image generation](#generate-one-image) sends only the image prompt and chosen image model. Sending a message in **Edit image** mode also sends the selected image bytes, including any embedded metadata. The following scope rules apply to chat and Markdown edits.
 
 The browser sends the **full current Markdown snapshot** to Folio even for a selection, including unsynced text. Folio verifies its hash and selection and reads the live note's path, thread and any requested context from the vault. It does not require the snapshot to equal the stored revision. The provider receives the instruction, document path, scoped content and applicable discussion/context below, not the request's full transport envelope. A selection is an **edit boundary, not a confidentiality boundary**: nearby text, file names, excerpts and previous exchanges can also be sent. No automatic vault-wide search or link traversal occurs.
 
@@ -88,7 +88,7 @@ The prompt must be nonblank and free of NUL characters. Omit `model` or send an 
 
 For an image edit, include `source` with the live attachment's `id` and `hash` from the file catalog. Folio reads the matching snapshot and checks the same PNG/JPEG size and pixel limits as for generated images. Missing or unsupported sources return 400 and a stale hash returns 409. The provider must accept multipart `POST /images/edits` with `model`, `prompt` and one `image` file, and return the same base64 format as generation. The upload uses a generic filename. The note and thread history stay in Folio for this request.
 
-In the editor, click a local PNG or JPEG embedded with Markdown or a wiki embed and choose **Edit image**. The browser saves your instruction as a comment, uploads the result as a separate attachment and updates only that occurrence through the normal undoable edit path. The reply links to both files. If the target changes or you switch pages, Folio skips applying the replacement. Ordinary image comments use the Markdown reference as the selected text.
+In Live Preview, right-click a local PNG or JPEG or use its comment icon. Folio recognizes Markdown images, wiki embeds and HTML `<img src="…">` tags. **Edit image** is selected by default for a new thread when the image and model are available. Check the named model before sending. The browser saves your instruction as a comment, uploads the result as a separate attachment and updates only that occurrence through the normal undoable edit path. The reply links to both files. If the target changes or you switch pages, Folio skips applying the replacement. Choose **Comment** to save a message without an AI request. If the provider rejects edits or returns an identical file, Folio displays an error and leaves the image unchanged. Support for generation alone does not guarantee support for editing.
 
 Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. There is no retry or request ID deduplication. Images share the four active slots with chat and use the same three-minute provider timeout. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
 

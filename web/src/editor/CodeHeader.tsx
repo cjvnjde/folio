@@ -5,7 +5,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { EditorView, WidgetType } from '@codemirror/view'
-import { Check, ChevronDown, Copy, Search } from 'lucide-react'
+import { Check, ChevronDown, Copy, MessageSquareText, Search } from 'lucide-react'
 import type { EditorProps } from '../types'
 import { buffer } from './buffer'
 
@@ -22,11 +22,12 @@ const options: LanguageOption[] = [plain, ...languages.flatMap(({ name, alias })
 }).concat({ label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] })
   .sort((a, b) => a.label.localeCompare(b.label))]
 
-function Controls({ view, host, language, onError }: {
+function Controls({ view, host, language, onError, comment }: {
   view: EditorView
   host: HTMLElement
   language: string
   onError: EditorProps['onError']
+  comment: EditorProps['onMediaComment']
 }) {
   const [copied, setCopied] = useState(false)
   const id = language.toLowerCase()
@@ -49,6 +50,13 @@ function Controls({ view, host, language, onError }: {
     const insert = !item.value && info && info.to > to ? 'text' : item.value
     view.dispatch({ changes: { from, to, insert }, annotations: isolateHistory.of('full'), userEvent: 'input.language' })
     view.focus()
+  }
+  function discuss() {
+    const fence = opening()
+    if (fence.name !== 'FencedCode') return
+    const source = view.state.field(buffer)
+    const from = source.raw(fence.from), to = source.raw(fence.to)
+    comment({ from, to, quote: source.text.slice(from, to) }, false)
   }
   async function copy() {
     const fence = opening(), { doc } = view.state
@@ -99,6 +107,9 @@ function Controls({ view, host, language, onError }: {
           </Combobox.Positioner>
         </Combobox.Portal>
       </Combobox.Root>
+      <button type="button" title="Comment on code" aria-label="Comment on code" onClick={discuss}>
+        <MessageSquareText size={15} />
+      </button>
       <button type="button" title={copied ? 'Copied' : 'Copy code'} aria-label={copied ? 'Copied' : 'Copy code'} onClick={copy}>
         {copied ? <Check size={15} /> : <Copy size={15} />}
       </button>
@@ -110,7 +121,7 @@ function Controls({ view, host, language, onError }: {
 // to the code and resolve its current source position only on interaction.
 const roots = new WeakMap<HTMLElement, Root>()
 export class CodeHeader extends WidgetType {
-  constructor(readonly language: string, readonly onError: EditorProps['onError']) {
+  constructor(readonly language: string, readonly onError: EditorProps['onError'], readonly comment: EditorProps['onMediaComment']) {
     super()
   }
   eq(other: CodeHeader) {
@@ -121,7 +132,7 @@ export class CodeHeader extends WidgetType {
     host.className = 'folio-code-tools'
     const root = createRoot(host)
     roots.set(host, root)
-    root.render(<Controls view={view} host={host} language={this.language} onError={this.onError} />)
+    root.render(<Controls view={view} host={host} language={this.language} onError={this.onError} comment={this.comment} />)
     return host
   }
   destroy(host: HTMLElement) {

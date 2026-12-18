@@ -178,6 +178,14 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 		if err != nil || !bytes.Equal(data, artwork.Bytes()) || h.Filename != "source.png" || h.Header.Get("Content-Type") != "image/png" || r.FormValue("prompt") != "Make it blue" || r.FormValue("model") != "illustrator" || len(r.MultipartForm.Value) != 2 || len(r.MultipartForm.File) != 1 {
 			t.Error("unexpected provider inputs")
 		}
+		if calls == 2 {
+			fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, base64.StdEncoding.EncodeToString(data))
+			return
+		}
+		if calls == 3 {
+			http.Error(w, "sensitive error", 404)
+			return
+		}
 		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, base64.StdEncoding.EncodeToString(edited.Bytes()))
 	})
 	addAsset(t, store, "photo", "private.png", artwork.Bytes())
@@ -188,6 +196,12 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 	q := imageRequest{Prompt: "Make it blue", Source: &imageSource{ID: "photo", Hash: doc.Hash}}
 	if data := call(t, mux, "POST", "/api/ai/images", q, 200); !bytes.Equal(data, edited.Bytes()) {
 		t.Fatal("expected edited image")
+	}
+	for _, reason := range []string{"unchanged", "/images/edits"} {
+		response := string(call(t, mux, "POST", "/api/ai/images", q, 502))
+		if !strings.Contains(response, reason) || strings.Contains(response, "sensitive error") {
+			t.Fatalf("expected safe guidance for %s, got %s", reason, response)
+		}
 	}
 	q.Source.Hash = "stale"
 	call(t, mux, "POST", "/api/ai/images", q, 409)
@@ -201,7 +215,7 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 	q.Source = &imageSource{ID: "bad", Hash: bad.Hash}
 	call(t, mux, "POST", "/api/ai/images", q, 400)
 	after, err := store.Read("photo")
-	if calls != 1 || err != nil || after.Hash != doc.Hash || after.Revision != doc.Revision {
+	if calls != 3 || err != nil || after.Hash != doc.Hash || after.Revision != doc.Revision {
 		t.Fatal("invalid edit forwarded or source changed")
 	}
 }

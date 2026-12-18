@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
@@ -119,6 +120,9 @@ func (p *openAI) generateImage(ctx context.Context, q imageRequest) ([]byte, str
 			return nil, "", errProvider
 		}
 		res, err = p.postBody(ctx, "/images/edits", "application/json", form.FormDataContentType(), &buf)
+		if err != nil {
+			return nil, "", fmt.Errorf("Image edit failed. Check that the provider and model support /images/edits. %w", err)
+		}
 	} else {
 		res, err = p.post(ctx, "/images/generations", "application/json", q)
 	}
@@ -140,6 +144,9 @@ func (p *openAI) generateImage(ctx context.Context, q imageRequest) ([]byte, str
 	data := out.Data[0].Image
 	if len(data) == 0 || len(data) > 16<<20 {
 		return nil, "", errImage
+	}
+	if q.Source != nil && bytes.Equal(q.Source.data, data) {
+		return nil, "", errors.New("The image model returned the original file unchanged. Try another instruction or image model.")
 	}
 	format := imageFormat(data)
 	if format == "" {

@@ -1,14 +1,19 @@
 import { request } from '../api'
-import { resolve } from '../editor/embeds'
+import { imagePath, resolve } from '../editor/embeds'
+import { htmlImages } from '../editor/htmlImages'
 import { markdownSupport } from '../editor/markdown'
 import { relative } from '../paths'
 import { attachmentFolder } from '../sync/model'
 import type { AssistantProps, Entry, ImageRequest, Thread } from '../types'
 import { matches } from './changes'
 
-// Only edit an exact local image token. Keep all other Markdown, including
-// alternative text, optional titles and wiki thumbnail dimensions, intact.
-export function imageTarget(quote: string, path: string, entries: Entry[]) {
+// Accept only the exact image, never other content in the same passage.
+function destination(quote: string) {
+  if (quote.trimStart().startsWith('<')) {
+    const [tag] = htmlImages(quote)
+    if (!tag || quote.slice(0, tag.from).trim() || quote.slice(tag.to).trim()) return
+    return { from: tag.start, to: tag.end, target: tag.src, wiki: false, html: true }
+  }
   if (!quote.startsWith('![') || quote.length > 8192) return
   const node = markdownSupport.language.parser.parse(quote).topNode.firstChild?.firstChild
   if (!node || node.from !== 0 || node.to !== quote.length) return
@@ -21,13 +26,29 @@ export function imageTarget(quote: string, path: string, entries: Entry[]) {
     .slice(from, to)
     .replace(/^<|>$/g, '')
     .replace(/\\([\\()])/g, '$1')
+  return { from, to, target, wiki, html: false }
+}
+
+// Don't route a request for an unsupported image through Markdown edits.
+// A chat model can suggest styling that would leave the file unchanged.
+export function isImageReference(quote: string) {
+  const span = destination(quote)
+  if (!span) return false
+  return imagePath.test(span.target.split(/[?#]/, 1)[0]) || /^https?:\/\//i.test(span.target)
+}
+
+export function imageTarget(quote: string, path: string, entries: Entry[]) {
+  const span = destination(quote)
+  if (!span) return
+  const { from, to, target, wiki, html } = span
   const found = resolve(target, wiki, path, entries)
   const entry = found[0]
   if (found.length !== 1 || entry.kind !== 'asset' || !/\.(png|jpe?g)$/i.test(entry.path)) return
   return {
     entry,
     replace(newPath: string) {
-      const next = relative(path, newPath)
+      const encoded = relative(path, newPath)
+      const next = html ? encoded.replaceAll("'", '%27') : encoded
       const destination = wiki && !next.startsWith('../') ? './' + next : next
       return quote.slice(0, from) + destination + quote.slice(to)
     },

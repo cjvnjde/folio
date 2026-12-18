@@ -91,7 +91,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const [bounds, setBounds] = useState<DOMRect | null>(null)
   const enabled = options.preferences.enabled
   const { settled, dismissed, dismiss } = useSettledSelection(id, selection)
-  const room = !!bounds && bounds.width >= 920 && !commentsHost && !chatHost
+  const room = !!bounds && bounds.width >= 780 && !commentsHost && !chatHost
   const floating = room && (active || doc?.threads?.some((t) => t.status === 'open'))
   const wasFloating = useRef(false)
 
@@ -198,13 +198,14 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       focusChat()
     },
     comment,
-    commentMedia(range) {
+    commentMedia(range, create) {
+      if (create) return comment(range)
       if (!doc || !matches(doc.text, range)) return
       const existing = doc.threads.find(
         (t) => t.status === 'open' && t.from === range.from && t.to === range.to && t.quote === range.quote,
       )
       dismiss(selection)
-      reveal(existing?.id ?? book.newThread(doc, range), true)
+      reveal(existing?.id ?? book.newThread(doc, range))
     },
     showThread(key) {
       const thread = doc?.threads?.find((t) => t.id === key)

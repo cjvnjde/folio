@@ -14,7 +14,7 @@ interface Prompt {
 }
 interface Drafts {
   prompt: Prompt
-  inputs: Record<string, { text: string }>
+  inputs: Record<string, { text: string; image?: boolean }>
   comments: Thread[]
 }
 interface Conversation {
@@ -224,8 +224,8 @@ export class Book {
     this.drafts(id, { prompt: resetPrompt(drafts.prompt, text) })
     this.set(id, { conversationId, errors: { ...errors, page: '' } })
   }
-  input(id: string, key: string, text: string) {
-    this.drafts(id, { inputs: { ...this.get(id).drafts.inputs, [key]: { text } } })
+  input(id: string, key: string, text: string, image = false) {
+    this.drafts(id, { inputs: { ...this.get(id).drafts.inputs, [key]: { text, image } } })
   }
   newThread(doc: Document, range: Range, moving?: string) {
     const { comments } = this.get(doc.id).drafts
@@ -262,7 +262,11 @@ export class Book {
     doc: Document,
     selection?: Range | null,
     thread?: Thread,
-    { contextIds = [], image }: { contextIds?: string[]; image?: Entry } = {},
+    {
+      contextIds = [],
+      image,
+      commentOnly,
+    }: { contextIds?: string[]; image?: Entry; commentOnly?: boolean } = {},
   ) {
     const { id } = doc
     const page = this.get(id)
@@ -280,7 +284,7 @@ export class Book {
           !vault.expired &&
           image.hash
         )
-      : !unavailable(this.props)
+      : !commentOnly && !unavailable(this.props)
     if (image && !ai) return
     if (!question?.trim() || (!thread && !ai)) return
     const key = thread?.id ?? page.conversationId ?? crypto.randomUUID()

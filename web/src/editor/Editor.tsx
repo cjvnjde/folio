@@ -1,7 +1,7 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ContextMenu } from '@base-ui/react/context-menu'
-import { ClipboardPaste, Copy, Paperclip, Search, TextSelect } from 'lucide-react'
+import { ClipboardPaste, Copy, MessageSquarePlus, Paperclip, Search, TextSelect } from 'lucide-react'
 import { getCM, vim } from '@replit/codemirror-vim'
 import { acceptCompletion } from '@codemirror/autocomplete'
 import {
@@ -297,10 +297,33 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       getSelection() {
         return selection(view.state)
       },
+      watchLayout(update) {
+        const observer = new ResizeObserver(update)
+        observer.observe(view.contentDOM)
+        view.scrollDOM.addEventListener('scroll', update, { passive: true })
+        return () => {
+          observer.disconnect()
+          view.scrollDOM.removeEventListener('scroll', update)
+        }
+      },
       coordsAt(offset) {
         const source = view.state.field(buffer)
         if (offset < 0 || offset > source.text.length) return null
-        const rect = view.coordsAtPos(source.cm(offset))
+        const pos = source.cm(offset)
+        // CodeMirror treats an entire HTML figure as a single replacement.
+        // Multiple pictures in it can have different vertical positions.
+        if (/^<img\b/i.test(view.state.sliceDoc(pos, pos + 5))) {
+          for (const slot of view.contentDOM.querySelectorAll<HTMLElement>('[data-image-offset]')) {
+            const host = slot.closest('.folio-rendered, .folio-inline-rendered')
+            if (
+              host &&
+              !slot.closest('.fr-editing') &&
+              view.posAtDOM(host) + Number(slot.dataset.imageOffset) === pos
+            )
+              return slot.getBoundingClientRect()
+          }
+        }
+        const rect = view.coordsAtPos(pos)
         if (!rect) return null
         return new DOMRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
       },
@@ -431,6 +454,16 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
               <ContextMenu.Item onClick={open}>
                 <Paperclip /> Attach files…
               </ContextMenu.Item>
+              {hasSelection && (
+                <ContextMenu.Item
+                  onClick={() => {
+                    const range = selection(current.current.view.state)
+                    if (range) props.onMediaComment(range, true)
+                  }}
+                >
+                  <MessageSquarePlus /> Comment
+                </ContextMenu.Item>
+              )}
               {hasSelection && (
                 <ContextMenu.Item
                   onClick={() => {

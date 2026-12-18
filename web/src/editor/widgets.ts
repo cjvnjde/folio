@@ -26,11 +26,15 @@ export class Rendered extends WidgetType {
     readonly from: number,
     readonly length: number,
     readonly editing: boolean,
+    readonly selected: number | null,
     readonly target?: string,
   ) {
     super()
   }
   eq(other: Rendered) {
+    return this.selected === other.selected && this.samePreview(other)
+  }
+  private samePreview(other: Rendered) {
     if (
       other.kind !== this.kind ||
       other.source !== this.source ||
@@ -62,7 +66,19 @@ export class Rendered extends WidgetType {
       a[0].hash === b[0].hash
     )
   }
-  updateDOM(host: HTMLElement) {
+  private markSelection(host: HTMLElement) {
+    host.classList.toggle('fr-selected', this.selected !== null)
+    if (this.kind === 'html') {
+      host.dataset.selectedOffset = String(this.selected)
+      for (const slot of host.querySelectorAll<HTMLElement>('[data-image-offset]'))
+        slot.classList.toggle('fr-current-picture', Number(slot.dataset.imageOffset) === this.selected)
+    }
+  }
+  updateDOM(host: HTMLElement, _view: EditorView, previous: Rendered) {
+    if (this.samePreview(previous)) {
+      this.markSelection(host)
+      return true
+    }
     return this.kind === 'table' && !this.editing && updatingTable(host, this.source)
   }
   sourceEdge(doc: Text, from: number, down: boolean) {
@@ -78,6 +94,7 @@ export class Rendered extends WidgetType {
     const host = document.createElement(this.block ? 'div' : 'span')
     host.contentEditable = 'false'
     host.className = this.block ? 'folio-rendered' : 'folio-inline-rendered'
+    this.markSelection(host)
     const resize = new ResizeObserver(() => view.requestMeasure())
     resize.observe(host)
     const start = () => view.posAtDOM(host) - (this.editing ? this.length : 0)
@@ -93,12 +110,26 @@ export class Rendered extends WidgetType {
         view.focus()
       }
     }
-    const comment = () => {
+    const interact = (action: 'select' | 'comment' | 'new', range?: { from: number; to: number }) => {
       const source = view.state.field(buffer)
       const pos = start()
-      const from = source.raw(pos),
-        to = source.raw(pos + this.length)
-      this.props.onMediaComment({ from, to, quote: source.text.slice(from, to) })
+      const anchor = pos + (range?.from ?? 0)
+      const head = pos + (range?.to ?? this.length)
+      if (
+        action === 'select' ||
+        range ||
+        this.kind === 'mermaid' ||
+        this.kind === 'embed' ||
+        this.kind === 'math'
+      )
+        view.dispatch({ selection: { anchor, head }, userEvent: 'media' })
+      if (action === 'select') {
+        view.focus()
+        return
+      }
+      const from = source.raw(anchor),
+        to = source.raw(head)
+      this.props.onMediaComment({ from, to, quote: source.text.slice(from, to) }, action === 'new')
     }
     const { frame, stop } = renderBlock(
       host,
@@ -107,7 +138,7 @@ export class Rendered extends WidgetType {
       this.props,
       toggle,
       this.editing,
-      comment,
+      interact,
     )
     const grid =
       this.kind === 'table' && !this.editing ? tableEditor(frame, view, start, this.source) : undefined

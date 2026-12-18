@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Entry, AssistantProps, Thread } from '../types'
-import { editImage, imageTarget } from './images'
+import { editImage, imageTarget, isImageReference } from './images'
 
 const asset: Entry = {
   id: 'pic',
@@ -48,4 +48,28 @@ it('stops before sending a request for an attachment that changed while the comm
   } finally {
     fetch.mockRestore()
   }
+})
+
+it('edits a single HTML image without rewriting other attributes or line endings', () => {
+  const html = `<IMG alt="a > b" data-src="other.png"\r\n SRC = '../files/My%20cat.png' width=350 style="filter: hue-rotate(40deg)" />`
+  const target = imageTarget(html, path, [asset])
+  expect(target?.entry).toBe(asset)
+  expect(target?.replace("pets/kitten's.png")).toBe(html.replace('../files/My%20cat.png', 'kitten%27s.png'))
+  expect(imageTarget('<img src=../files/My%20cat.png>', path, [asset])?.entry).toBe(asset)
+  for (const other of [
+    html + html,
+    html + ' more',
+    '<img data-src="../files/My%20cat.png">',
+    '<img src="../files/My%20cat.png" src="other.png">',
+    '<img src="https://example.org/file.png">',
+  ])
+    expect(imageTarget(other, path, [asset])).toBeUndefined()
+})
+
+it('keeps unsupported image comments out of text editing without disabling diagrams or notes', () => {
+  expect(isImageReference('![[Photo.webp|500]]')).toBe(true)
+  expect(isImageReference('<img src="https://example.org/image">')).toBe(true)
+  expect(isImageReference('![cat](../files/My%20cat.gif)')).toBe(true)
+  expect(isImageReference('![[journal.md]]')).toBe(false)
+  expect(isImageReference('```mermaid\ngraph LR\nA --> B\n```')).toBe(false)
 })

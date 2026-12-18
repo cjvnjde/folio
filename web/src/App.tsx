@@ -69,6 +69,7 @@ const mobile = matchMedia('(max-width: 760px)'),
   compact = matchMedia('(max-width: 1120px)'),
   darkScheme = matchMedia('(prefers-color-scheme: dark)')
 const defaults: Preferences = {
+  fontSize: 0,
   contentWidth: 'narrow',
   ai: { enabled: true },
   revealMarkup: false,
@@ -223,13 +224,14 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const [prefs, setPrefs] = useState<Preferences>(() => {
     try {
       const stored = JSON.parse(saved(key + 'preferences', '{}'))
-      const { left, width, source, theme, ai } = { ...defaults, ...stored }
+      const { left, width, source, theme, ai, fontSize } = { ...defaults, ...stored }
       const contentWidth = stored.contentWidth ?? (stored.wide ? 'wide' : 'narrow')
       return {
         left,
         width,
         source,
         theme,
+        fontSize: Number.isInteger(fontSize) && fontSize >= 12 && fontSize <= 24 ? fontSize : 0,
         contentWidth,
         side: null,
         chatMinimized: stored.chatMinimized === true,
@@ -273,8 +275,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const [selection, setSelection] = useState<Range | null>(null),
     [rect, setRect] = useState<DOMRect | null>(null),
     [host, setHost] = useState<HTMLElement | null>(null),
-    [chatHost, setChatHost] = useState<HTMLElement | null>(null),
-    [scrollTop, setScrollTop] = useState(0)
+    [chatHost, setChatHost] = useState<HTMLElement | null>(null)
   const [toast, setToast] = useState(''),
     [modal, setModal] = useState<'history' | 'link' | 'settings' | null>(null)
   const deployed = useDeployedRelease(modal === 'settings')
@@ -741,6 +742,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           </div>
         )}
         <div
+          style={prefs.fontSize ? ({ '--ed-size': `${prefs.fontSize}px` } as CSSProperties) : undefined}
           className={`document-area ${prefs.contentWidth}${!prefs.ai.enabled || prefs.chatMinimized || side === 'Chat' ? ' no-ai' : ''}`}
         >
           {item && !item.deleted && item.kind === 'asset' ? (
@@ -771,7 +773,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               onChange={vault.edit}
               onSelection={onSelection}
               onLink={link}
-              onMediaComment={(range) => assistant.current?.commentMedia(range)}
+              onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
               onThread={(id) => assistant.current?.showThread(id)}
               read={vault.read}
               assetURL={vault.assetURL}
@@ -779,7 +781,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               imageModel={prefs.ai.enabled ? session.ai.imageModel : undefined}
               onScroll={(top) => {
                 scroll.current.set(doc.id, top)
-                if (doc.threads.length || selection) setScrollTop(top)
               }}
               onError={notify}
             />
@@ -843,7 +844,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             editor={editor}
             selection={selection}
             rect={rect}
-            scrollTop={scrollTop}
             chatHost={chatHost}
             minimized={prefs.chatMinimized}
             setMinimized={(chatMinimized) => update({ chatMinimized })}
