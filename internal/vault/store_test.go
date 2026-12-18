@@ -1,0 +1,365 @@
+package vault
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func testStore(t *testing.T, dir string) *Store {
+	t.Helper()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return s
+}
+func op(id, kind, device string, hour int, rev int64) Operation {
+	return Operation{OpID: newID(), EntityID: id, DeviceID: device, DeviceSequence: int64(hour), Kind: kind, BaseRevision: rev, EditedAt: time.Date(2025, 3, 1, hour, 0, 0, 0, time.UTC)}
+}
+func apply(t *testing.T, s *Store, o Operation) Receipt {
+	t.Helper()
+	r, err := s.Apply(o)
+	if err != nil {
+		t.Fatalf("%s %s: %v", o.Kind, o.EntityID, err)
+	}
+	return r
+}
+func create(t *testing.T, s *Store, id, p, text string) Receipt {
+	t.Helper()
+	o := op(id, "create", "A", 7, 0)
+	o.Path = p
+	o.Text = text
+	return apply(t, s, o)
+}
+func TestOfflineParentUsesSubmittedNotMergedSnapshot(t *testing.T) {
+	for _, order := range []string{"ABC", "BAC", "ACB"} {
+		t.Run(order, func(t *testing.T) {
+			s := testStore(t, t.TempDir())
+			create(t, s, "doc", "score.md", "Threshold 60%.\r\nReviewer Alex.")
+			a := op("doc", "edit", "A", 9, 1)
+			a.Text = "Threshold 70%.\r\nReviewer Alex."
+			b := op("doc", "edit", "B", 10, 1)
+			b.Text = "Threshold 75%.\r\nReviewer Alex."
+			c := op("doc", "edit", "A", 11, 1)
+			c.Text = "Threshold 70%.\r\nReviewer Sam."
+			c.BaseText = &a.Text
+			c.ParentOpID = a.OpID
+			var first Receipt
+			for _, letter := range order {
+				r := apply(t, s, []Operation{a, b, c}[letter-'A'])
+				if letter == 'A' {
+					first = r
+				}
+			}
+			doc, err := s.Read("doc")
+			if err != nil || doc.Text != "Threshold 75%.\r\nReviewer Sam." {
+				t.Fatalf("lost concurrent change: %q (%v)", doc.Text, err)
+			}
+			if duplicate := apply(t, s, a); duplicate != first {
+				t.Fatalf("replay changed receipt: %+v", duplicate)
+			}
+			a.Text = "altered"
+			if _, err := s.Apply(a); !errors.Is(err, errReuse) {
+				t.Fatalf("accepted changed request: %v", err)
+			}
+			history, err := s.History("doc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range history {
+				if strings.Contains(r.Text, "70%") || strings.Contains(r.Alternative, "70%") {
+					return
+				}
+			}
+			t.Fatal("lost the rejected snapshot")
+		})
+	}
+}
+
+func TestCrashAfterFolderWriteBeforeFinalize(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create(t, s, "target", "old/target.md", "body")
+	create(t, s, "ref", "index.md", "[[old/target|go]]")
+	entries, _ := s.Tree()
+	var folder Entry
+	for _, e := range entries {
+		if e.Path == "old" {
+			folder = e
+		}
+	}
+	o := op(folder.ID, "move", "A", 12, folder.Revision)
+	o.Path = "new"
+	// A failing finalize leaves the synced file batch and durable redo record
+	// but no visible partial revision. The temporary trigger dies on close.
+	s.DB().SetMaxOpenConns(1)
+	if _, err = s.DB().Exec(`CREATE TEMP TRIGGER crash BEFORE INSERT ON vault_revisions BEGIN SELECT RAISE(ABORT,'power loss'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Apply(o); err == nil {
+		t.Fatal("acknowledged uncommitted changes")
+	}
+	if d, err := s.Read("ref"); err != nil || d.Text != "[[old/target|go]]" {
+		t.Fatalf("leaked batch: %+v %v", d, err)
+	}
+	if err = s.Close(); err == nil {
+		t.Fatal("unfinished journal was not reported")
+	}
+	reopened := testStore(t, dir)
+	if d, err := reopened.Read("ref"); err != nil || d.Text != "[[new/target|go]]" {
+		t.Fatalf("missing rewrite: %+v %v", d, err)
+	}
+	before, c := reopened.Tree()
+	r := apply(t, reopened, o)
+	if r.Cursor != c || r.Path != "new" {
+		t.Fatalf("non-idempotent replay: %+v (%v)", r, before)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "vault/new/target.md")); err != nil || string(b) != "body" {
+		t.Fatalf("lost file: %q %v", b, err)
+	}
+}
+
+func TestIndependentMovesAndDiskEdit(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	create(t, s, "n", "note.md", "hello\nworld")
+	x := op("n", "move", "x", 10, 1)
+	x.Path = "nested/note.md"
+	apply(t, s, x)
+	y := op("n", "move", "y", 9, 1)
+	y.Path = "renamed.md"
+	r := apply(t, s, y)
+	if r.Path != "nested/renamed.md" {
+		t.Fatal(r.Path)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "vault", r.Path), []byte("goodbye\nworld"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	z := op("n", "edit", "z", 11, r.Revision)
+	z.Text = "hello\nEarth"
+	z.Strict = true
+	if _, err := s.Apply(z); !errors.Is(err, ErrStale) {
+		t.Fatalf("agent failed to detect terminal save: %v", err)
+	}
+	z.Strict = false
+	if r := apply(t, s, z); r.Text != "goodbye\nEarth" {
+		t.Fatal(r.Text)
+	}
+}
+
+func TestConcurrentFolderCycleUsesSameRootInEitherOrder(t *testing.T) {
+	for _, first := range []string{"a", "b"} {
+		t.Run(first, func(t *testing.T) {
+			s := testStore(t, t.TempDir())
+			for _, name := range []string{"a", "b"} {
+				o := op(name, "create", "x", 7, 0)
+				o.FileKind, o.Path = "folder", name
+				apply(t, s, o)
+			}
+			a, b := op("a", "move", "x", 10, 1), op("b", "move", "y", 11, 1)
+			a.Path, b.Path = "b/a", "a/b"
+			if first == "a" {
+				apply(t, s, a)
+				apply(t, s, b)
+			} else {
+				apply(t, s, b)
+				apply(t, s, a)
+			}
+			tree, _ := s.Tree()
+			if len(tree) != 2 || tree[0].ID != "a" || tree[0].Path != "a" || tree[1].Path != "a/b" {
+				t.Fatalf("broken cycle: %+v", tree)
+			}
+		})
+	}
+}
+
+func TestHistoryPageExclusiveAcrossMove(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "n", "first.md", "original")
+	move := op("n", "move", "A", 8, 1)
+	move.Path = "next.md"
+	apply(t, s, move)
+	edit := op("n", "edit", "A", 9, 2)
+	edit.Text = "current"
+	apply(t, s, edit)
+	recent, err := s.HistoryPage("n", 0, 2)
+	if err != nil || len(recent) != 2 || recent[0].Text != "current" || recent[1].Path != "next.md" {
+		t.Fatalf("%+v %v", recent, err)
+	}
+	earlier, err := s.HistoryPage("n", recent[1].Revision, 2)
+	if err != nil || len(earlier) != 1 || earlier[0].Path != "first.md" || earlier[0].Text != "original" {
+		t.Fatalf("%+v %v", earlier, err)
+	}
+}
+
+func TestOfflineChainDoesNotObserveCompetingTombstone(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "n", "n.md", "base")
+	apply(t, s, op("n", "trash", "B", 12, 1))
+	a := op("n", "edit", "A", 9, 1)
+	a.Text = "older"
+	apply(t, s, a)
+	b := op("n", "edit", "A", 10, 1)
+	b.ParentOpID, b.Text = a.OpID, "still older"
+	if r := apply(t, s, b); !r.Deleted {
+		t.Fatal("older offline draft resurrected a later deletion")
+	}
+	c := op("n", "edit", "A", 13, 1)
+	c.ParentOpID, c.Text = b.OpID, "newer"
+	if r := apply(t, s, c); r.Deleted || r.Text != "newer" {
+		t.Fatalf("later draft did not restore the note: %+v", r)
+	}
+}
+
+func TestLaterChildEditSurvivesParentDeletion(t *testing.T) {
+	for _, first := range []string{"trash", "edit"} {
+		t.Run(first, func(t *testing.T) {
+			s := testStore(t, t.TempDir())
+			create(t, s, "n", "work/n.md", "draft")
+			create(t, s, "other", "work/other.md", "unrelated")
+			tree, _ := s.Tree()
+			var trash Operation
+			for _, e := range tree {
+				if e.Path == "work" {
+					trash = op(e.ID, "trash", "X", 10, e.Revision)
+				}
+			}
+			edit := op("n", "edit", "Y", 11, 1)
+			edit.Text = "kept"
+			if first == "trash" {
+				apply(t, s, trash)
+				apply(t, s, edit)
+			} else {
+				apply(t, s, edit)
+				apply(t, s, trash)
+			}
+			if d, err := s.Read("n"); err != nil || d.Path != "work/n.md" || d.Text != "kept" {
+				t.Fatalf("missing child: %+v %v", d, err)
+			}
+			if _, err := s.Read("other"); !errors.Is(err, ErrNotFound) {
+				t.Fatal("unrelated sibling was restored")
+			}
+		})
+	}
+}
+
+func TestIdenticalOfflineUploadsShareFile(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a := op("first", "asset", "A", 9, 0)
+	a.Path, a.Data = "image.png", []byte("same image")
+	b := op("second", "asset", "B", 10, 0)
+	b.Path, b.Data = a.Path, a.Data
+	apply(t, s, a)
+	duplicate := apply(t, s, b)
+	if entries, _ := s.Tree(); len(entries) != 1 || duplicate.ID != a.EntityID || apply(t, s, b) != duplicate {
+		t.Fatalf("upload was not deduplicated: %+v", entries)
+	}
+	b.OpID = newID()
+	if _, err := s.Apply(b); !errors.Is(err, ErrStale) {
+		t.Fatalf("accepted reused provisional ID: %v", err)
+	}
+	move := op("second", "move", "B", 11, 0)
+	move.ParentOpID, move.Path = duplicate.OpID, "renamed.png"
+	if r := apply(t, s, move); r.ID != a.EntityID || r.Path != move.Path {
+		t.Fatalf("queued rename lost attachment: %+v", r)
+	}
+}
+
+func TestQueuedLinkTargetsUploadingDeviceBlob(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "n", "n.md", "")
+	a := op("one", "asset", "A", 9, 0)
+	a.Path, a.Data = "assets/p.png", []byte("first")
+	b := op("two", "asset", "B", 10, 0)
+	b.Path, b.Data = a.Path, []byte("second")
+	apply(t, s, a)
+	uploaded := apply(t, s, b)
+	if uploaded.Path == a.Path {
+		t.Fatal("lost colliding upload")
+	}
+	doc := op("n", "edit", "B", 11, 1)
+	doc.Text = "![chart](assets/p.png)"
+	apply(t, s, doc)
+	refs := s.Links("n").Outbound
+	if len(refs) != 1 || refs[0].ID != "two" {
+		t.Fatalf("attachment points at another device's file: %+v", refs)
+	}
+}
+
+func TestPortableRestoreAndSymlinkBoundary(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := op("folder", "create", "x", 8, 0)
+	empty.Path, empty.FileKind = "empty", "folder"
+	apply(t, s, empty)
+	create(t, s, "n", "portable.md", "untouched\r\n")
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Mimic a Git-only checkout: move the working tree but neither SQLite,
+	// recovery objects, nor empty directories.
+	fresh := t.TempDir()
+	if err = os.Rename(filepath.Join(dir, "vault"), filepath.Join(fresh, "vault")); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(fresh, "vault/empty")); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(".workspace", filepath.Join(fresh, "vault/alias")); err != nil {
+		t.Fatal(err)
+	}
+	r := testStore(t, fresh)
+	if d, err := r.Read("n"); err != nil || d.Text != "untouched\r\n" {
+		t.Fatalf("portable restore changed note: %+v %v", d, err)
+	}
+	if d, err := r.Read("folder"); err != nil || d.Path != "empty" {
+		t.Fatalf("empty directory lost: %+v %v", d, err)
+	}
+	bad := op("bad", "create", "y", 9, 0)
+	bad.Path = "alias/injected.md"
+	if _, err := r.Apply(bad); err == nil {
+		t.Fatal("allowed a metadata alias")
+	}
+	if _, err = os.Stat(filepath.Join(fresh, "vault/.workspace/injected.md")); !os.IsNotExist(err) {
+		t.Fatal("unexpected write to metadata")
+	}
+}
+
+func TestThreadRebaseAndConcurrentReply(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "n", "note.md", "\U0001F30D\r\nquote")
+	c := op("n", "thread", "A", 8, 1)
+	c.Thread = &Thread{ID: "t", From: 4, To: 9, Quote: "quote", Status: "open", Messages: []Message{{ID: "m1", Author: "owner", Text: "first"}}}
+	apply(t, s, c)
+	resolve := op("n", "thread", "B", 9, 2)
+	resolve.Thread = &Thread{ID: "t", Status: "resolved"}
+	apply(t, s, resolve)
+	e := op("n", "edit", "C", 10, 3)
+	e.Text = "intro\n\U0001F30D\r\nquote"
+	apply(t, s, e)
+	reply := op("n", "thread", "A", 11, 2)
+	reply.Thread = &Thread{ID: "t", Status: "open", Messages: []Message{{ID: "m2", Author: "owner", Text: "later"}}}
+	apply(t, s, reply)
+	doc, err := s.Read("n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Threads) != 1 || doc.Threads[0].Status != "open" || doc.Threads[0].From != 10 || len(doc.Threads[0].Messages) != 2 {
+		t.Fatalf("bad merged thread: %+v", doc.Threads)
+	}
+}

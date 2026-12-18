@@ -1,0 +1,398 @@
+package vault
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	directory    = "/"
+	manifestFile = ".workspace/manifest.json"
+)
+
+type portable struct {
+	Entry
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+type manifest struct {
+	Version int        `json:"version"`
+	Entries []portable `json:"entries"`
+}
+type change struct {
+	Head                 *item
+	Summary, Alternative string
+}
+
+// Tokens are content hashes, "/" for directories, or empty for absence. A
+// replay can therefore distinguish a not-yet-applied write from an already
+// completed one and from an unrelated out-of-band edit.
+type delta struct{ Path, Before, After string }
+
+func (d delta) changesKind() bool {
+	return d.Before != "" && d.After != "" && (d.Before == directory) != (d.After == directory)
+}
+
+type batch struct {
+	prepared                                       map[string]*item // only available before a restart
+	Op                                             Operation
+	UploadAlias                                    string
+	Source, Digest, Submitted, Base, SubmittedPath string
+	At, Received                                   time.Time
+	Estimated                                      bool
+	Changes                                        []change
+	Disk                                           []delta
+}
+
+func syncDir(r *os.Root, dir string) error {
+	f, err := r.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	err = f.Sync()
+	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
+		return nil
+	}
+	return err
+}
+func ensureDir(r *os.Root, p string) error {
+	st, err := r.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err = r.Mkdir(p, 0700); err != nil {
+			return err
+		}
+		return syncDir(r, path.Dir(p))
+	}
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return errors.New("expected a real directory")
+	}
+	return nil
+}
+
+// os.Root confines even concurrent path changes. In addition, forbid symlinks
+// inside the root, including indirect aliases into .git or .workspace.
+func inspect(r *os.Root, p string) (fs.FileInfo, error) {
+	for i := range p {
+		if p[i] == '/' {
+			st, err := r.Lstat(p[:i])
+			if err != nil {
+				return nil, err
+			}
+			if st.Mode().IsRegular() {
+				// Descendants of a file are absent (including when replaying
+				// the removal of a folder that has become a regular file).
+				return nil, fs.ErrNotExist
+			}
+			if !st.IsDir() {
+				return nil, errors.New("unsafe parent directory")
+			}
+		}
+	}
+	st, err := r.Lstat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsDir() && !st.Mode().IsRegular() {
+		return nil, errors.New("not a regular file or directory")
+	}
+	return st, nil
+}
+
+func token(r *os.Root, p string) (string, error) {
+	st, err := inspect(r, p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if st.IsDir() {
+		return directory, nil
+	}
+	f, err := r.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
+func atomicFile(r *os.Root, p string, src io.Reader, replace bool) error {
+	dir := path.Dir(p)
+	tmp := path.Join(dir, ".folio-"+newID())
+	f, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	defer r.Remove(tmp)
+	if _, err = io.Copy(f, src); err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	if replace {
+		err = r.Rename(tmp, p)
+	} else {
+		// Install-if-absent, without overwriting a file created after validation.
+		if err = r.Link(tmp, p); err == nil {
+			err = r.Remove(tmp)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return syncDir(r, dir)
+}
+func (s *Store) saveBlob(digest string, src io.Reader) error {
+	if _, err := s.blobs.Lstat(digest); err == nil {
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return atomicFile(s.blobs, digest, src, false)
+}
+func (s *Store) saveText(text string) (string, error) {
+	digest := hash([]byte(text))
+	return digest, s.saveBlob(digest, strings.NewReader(text))
+}
+func (s *Store) writeJSON(p string, v any) error {
+	buf, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	if st, err := inspect(s.root, p); err == nil {
+		if st.IsDir() {
+			return errors.New("metadata path occupied")
+		}
+		if st.Size() == int64(len(buf)) {
+			old, e := s.root.ReadFile(p)
+			if e != nil {
+				return e
+			}
+			if bytes.Equal(old, buf) {
+				return nil
+			}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return atomicFile(s.root, p, bytes.NewReader(buf), true)
+}
+func (s *Store) writeManifest(heads map[string]*item) error {
+	m := manifest{Version: 1, Entries: make([]portable, 0, len(heads))}
+	for _, h := range heads {
+		if !h.Deleted {
+			m.Entries = append(m.Entries, portable{h.Entry, h.UpdatedAt})
+		}
+	}
+	slices.SortFunc(m.Entries, func(a, b portable) int { return strings.Compare(a.Path, b.Path) })
+	return s.writeJSON(manifestFile, m)
+}
+func threadFile(id string) string { return ".workspace/threads/" + id + ".json" }
+func (s *Store) writeThreads(h *item) error {
+	if len(h.Threads) == 0 {
+		return nil
+	}
+	p := threadFile(h.ID)
+	if h.Deleted {
+		if _, err := inspect(s.root, p); errors.Is(err, fs.ErrNotExist) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if err := s.root.Remove(p); err != nil {
+			return err
+		}
+		return syncDir(s.root, path.Dir(p))
+	}
+	return s.writeJSON(p, h.Threads)
+}
+
+func (s *Store) applyDisk(b *batch) error {
+	// Remove obsolete files before their directories. Creation runs in the
+	// opposite direction. Never recursively remove an untracked child.
+	for i := len(b.Disk) - 1; i >= 0; i-- {
+		d := b.Disk[i]
+		if d.After != "" && !d.changesKind() {
+			continue
+		}
+		now, err := token(s.root, d.Path)
+		if err != nil {
+			return err
+		}
+		if now != d.Before {
+			continue
+		}
+		if err = s.root.Remove(d.Path); err != nil {
+			if errors.Is(err, syscall.ENOTEMPTY) {
+				continue
+			}
+			return err
+		}
+		if err = syncDir(s.root, path.Dir(d.Path)); err != nil {
+			return err
+		}
+	}
+	for _, d := range b.Disk {
+		if d.After == "" {
+			continue
+		}
+		now, err := token(s.root, d.Path)
+		if err != nil {
+			return err
+		}
+		if now == d.After || now != d.Before && !(d.changesKind() && now == "") {
+			continue
+		}
+		if d.After == directory {
+			if err = ensureDir(s.root, d.Path); err != nil {
+				return err
+			}
+			continue
+		}
+		f, err := s.blobs.Open(d.After)
+		if err != nil {
+			return err
+		}
+		err = atomicFile(s.root, d.Path, f, d.Before != "")
+		f.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) commit(b *batch) error {
+	// All referenced objects have been synced before the durable roll-forward
+	// record. No API can see new heads until finalize commits the entire batch.
+	payload, err := json.Marshal(b)
+	if err != nil {
+		return err
+	}
+	if _, err = s.db.Exec(`INSERT INTO vault_journal VALUES(1,?)`, payload); err != nil {
+		return err
+	}
+	s.pending = b
+	return s.finish()
+}
+func (s *Store) finish() error {
+	b := s.pending
+	if b == nil {
+		return nil
+	}
+	if err := s.applyDisk(b); err != nil {
+		return err
+	}
+	next := b.prepared
+	if next == nil {
+		next = maps.Clone(s.items)
+	}
+	rebuild := false
+	for _, ch := range b.Changes {
+		h := ch.Head
+		old := s.items[h.ID]
+		next[h.ID] = h
+		if old == nil || old.Path != h.Path || old.Deleted != h.Deleted {
+			rebuild = true
+		}
+		if err := s.writeThreads(h); err != nil {
+			return err
+		}
+	}
+	if err := s.writeManifest(next); err != nil {
+		return err
+	}
+	if err := s.finalize(b); err != nil {
+		return err
+	}
+	s.items = next
+	s.cursor += int64(len(b.Changes))
+	s.pending = nil
+	if rebuild {
+		s.reindex()
+	} else {
+		for _, ch := range b.Changes {
+			s.indexNote(ch.Head)
+		}
+	}
+	for ch := range s.subscribers {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+func (s *Store) finalize(b *batch) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	c := s.cursor
+	for i, ch := range b.Changes {
+		h := ch.Head
+		c++
+		opID := b.Op.OpID
+		if i != len(b.Changes)-1 {
+			opID = fmt.Sprintf("implicit:%d", c)
+		}
+		buf, err := json.Marshal(h)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO vault_revisions VALUES(?,?,?,?,?,?,?,?,?,?)`, c, h.ID, h.Revision, opID, buf, b.Op.DeviceID, b.Source, b.At.Format(time.RFC3339Nano), ch.Summary, ch.Alternative)
+		if err != nil {
+			return err
+		}
+		if old := s.items[h.ID]; old == nil || old.Path != h.Path || old.Deleted != h.Deleted {
+			p := h.Path
+			if h.Deleted {
+				p = ""
+			}
+			if _, err = tx.Exec(`INSERT INTO vault_paths VALUES(?,?,?)`, h.ID, c, p); err != nil {
+				return err
+			}
+		}
+	}
+	if b.UploadAlias != "" {
+		if _, err = tx.Exec(`INSERT INTO vault_upload_aliases VALUES(?,?,?)`, b.Op.DeviceID, b.UploadAlias, b.Op.EntityID); err != nil {
+			return err
+		}
+	}
+	request, err := json.Marshal(b.Op)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`INSERT INTO vault_operations VALUES(?,?,?,?,?,?,?,?,?,?)`, b.Op.OpID, b.Digest, c, b.Received.Format(time.RFC3339Nano), request, b.Submitted, b.Base, b.SubmittedPath, b.Op.DeviceID, b.Estimated); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`DELETE FROM vault_journal`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
