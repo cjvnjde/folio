@@ -1,14 +1,34 @@
 # Folio
 
-A private, single-owner Markdown workspace. The Go server embeds the React/CodeMirror application, serves the API and watches a plain directory. One process, one writer, one persistent volume. No AI provider, external database or Git remote is required to write notes.
+Folio is a private, self-hosted notebook for one person across multiple devices. Write offline, link notes, comment on a passage and compare earlier drafts. Under the hood, each note is **a plain Markdown file** (`.md`) you can open in any text editor.
 
-**[Documentation](docs/README.md)** · [User guide and shortcuts](docs/guide.md) · [Install with Docker](docs/operations.md) · [Original brief and current limits](docs/coverage.md)
+[Run locally](#run-locally) · [Install with Docker](docs/operations.md) · [User guide](docs/guide.md) · [HTML examples](#embed-interactive-html) · [Screenshots](#screenshots)
 
-![Folio in dark mode showing a trip plan with a lake illustration, checklist, file tree and collapsed page chat](docs/screenshots/workspace.jpg)
+![Folio in dark mode with a folder tree, an illustrated alpine lake and a checklist for Saturday morning](docs/screenshots/workspace.jpg)
+
+## What's in a note?
+
+Folio saves the page above as `Trips/Alpine escape.md` and the illustration as `Trips/assets/lake.png`. Here's an excerpt from the note on disk.
+
+```markdown
+![Sunrise over the lake](assets/lake.png)
+
+## Saturday on the lake
+
+Meet at the **west shore** before sunrise. Walk up to the ridge while the valley is still in shadow, then follow the pines down to the boat house.
+
+- [x] Reserve the lakeside cabin
+- [x] Download the [trail notes](Trail%20notes.md)
+- [ ] Pick up the canoe and two paddles
+```
+
+Press **Ctrl/⌘ E** to switch between Live Preview and [Source](#the-same-note-in-source-mode). Both edit the same text. Check a box and Folio changes `[ ]` to `[x]`. You can copy the folder into another editor with the relative links intact. Folio keeps comments, page chat and version history outside the Markdown file.
 
 ## Run locally
 
-Use Go 1.27.5+, a C compiler for SQLite, Git, Node 24+ and npm. From the repository root in Bash:
+One Go process serves the React and CodeMirror app, watches the vault and coordinates writes to a single persistent volume. You can write notes without an AI provider, external database or Git remote.
+
+Install Go 1.27.5 or later, a C compiler for SQLite, Git, Node 24 or later and npm. Run these commands in Bash from the repository root.
 
 ```bash
 npm ci --prefix web
@@ -20,36 +40,61 @@ unset pass
 ./workspace
 ```
 
-Open `http://127.0.0.1:8080`. Data defaults to `./data`. The password hash initializes the first owner **once**. Subsequent changes to that environment variable do not reset access. To reset locally and revoke all sessions, stop the server, set the original `DATA_DIR` and pipe a new password into `./workspace reset-password`. Both password commands read stdin; avoid putting passwords into command arguments or shell history.
+Open [Folio on localhost](http://127.0.0.1:8080). Data defaults to `./data`. The password hash initializes the first owner **once**. To [reset the password](docs/operations.md#reset-access) and revoke all sessions, stop the server, set the original `DATA_DIR` and pipe a new password into `./workspace reset-password`. Both password commands read from standard input so you can keep passwords out of shell history.
 
 ## Start writing
 
-1. Choose **New note** or the **+** beside a folder. Enter a title, then press Enter to write. Use Ctrl/⌘ K to search and Ctrl/⌘ E to switch between Live Preview and Source. Type `@` to insert a relative Markdown link or `[[` for a wiki link.
-2. Click an image or diagram to select it, or click a table cell to edit it. Drag across cells to select a passage. Right-click and choose **Comment** to start a discussion, or use the comment icon in the top-right controls. **Show source** (`</>`) opens the underlying Markdown.
-3. Press Ctrl/⌘ J for page chat. With [AI](docs/ai.md) enabled, you can ask for changes and undo them in the editor. Ask about a local PNG or JPEG or request a change in the same [image comment](docs/ai.md#image-comments). AI sees the picture, and edits keep the original.
-4. Open **Settings** to adjust the theme, editor font size and page width. Under **AI**, review enabled models and thinking levels, change defaults or refresh the provider catalog.
-5. **Keep me signed in** enables [offline work](docs/sync.md) by default. The cache is unencrypted. On a shared device, uncheck it and wait for the sidebar cloud to show **Synced** on hover before closing the tab.
-6. Open **Version history** to preview or compare a saved version. **Apply version** starts a branch and keeps the earlier edits available.
+- **Create and link notes.** Choose **New note** or **+** beside a folder. Type `@` to insert a relative Markdown link or `[[` for a wiki link. Press **Ctrl/⌘ K** to search the vault.
+- **Edit in place.** Click a table cell to type or drag across cells to select text. Select an image or diagram to resize it. Use **Show source** (`</>`) to edit a single block's markup.
+- **Leave a comment.** Select text and choose **Comment**, or use the comment icon on an image, table or diagram. Find and resolve discussions in the **Comments** sidebar.
+- **Revisit a draft.** Open **Version history** to preview or compare a saved version. Browsing leaves the note unchanged. **Apply version** starts a new branch and keeps the earlier edits available.
+- **Customize the editor.** Adjust the theme, font size and page width in **Settings**.
+- **Work offline.** **Keep me signed in** enables [offline work](docs/sync.md) by default. The local cache is unencrypted. On a shared device, leave that box unchecked and wait for the sidebar cloud to show **Synced** on hover before closing the tab.
 
-| Work with blocks | Discuss a diagram | Edit an image |
-| --- | --- | --- |
-| [![Image, table and code controls in the Markdown editor](docs/screenshots/block-actions.jpg)](docs/screenshots/block-actions.jpg) | [![A Mermaid route map with a comment beside it and an editable itinerary table below](docs/screenshots/diagram.jpg)](docs/screenshots/diagram.jpg) | [![A trail badge after a color change, with links to the original and edited copy in the comment bubble](docs/screenshots/image-edit.jpg)](docs/screenshots/image-edit.jpg) |
+## Embed interactive HTML
 
-The screenshots use sample notes. The image edit ran through a connected image model.
+### A calculator inside the note
 
-**Retention:** Trash is recoverable for 30 days unless cleared sooner. Daily cleanup removes unreferenced attachments. Link files from a note to keep them; a reference in Trash still counts.
+Copy this entire block, including the backticks, into a note. In Live Preview, drag the slider to estimate walking time for a six-kilometre route.
+
+````markdown
+```html-embed
+<style>
+  body { padding: 1rem; font: 16px system-ui }
+  input { width: 100%; margin: 1rem 0 0; accent-color: #38998b }
+</style>
+<label for="pace">Minutes per kilometre</label>
+<input id="pace" type="range" min="10" max="30" value="15">
+<output id="total" for="pace"></output>
+<script>
+  const pace = document.querySelector('#pace')
+  const total = document.querySelector('#total')
+  function update() {
+    total.textContent = pace.value + ' min/km × 6 km = ' + pace.value * 6 + ' min'
+  }
+  pace.oninput = update
+  update()
+</script>
+```
+````
+
+### A chart in a separate file
+
+Open [elevation.html](docs/examples/elevation.html), download the raw file and drop it into a note. Click **Birch grove** or **Ridge lookout** to move the marker and read the distance and elevation. If the file is already in the note's `assets` folder, embed it with a relative path.
+
+```markdown
+![Ridge loop](assets/elevation.html)
+```
+
+[See both examples in Folio](#a-chart-and-a-calculator-in-live-preview). Each preview runs in an isolated frame. Keep scripts, styles and data in the file. The widget can't fetch dependencies or write changes back to the note. Its state can reset when you reopen it. Use a regular `html` code fence to [display the code](docs/guide.md#interactive-html) without running it.
 
 ## Reference passages and files in page chat
 
-Select text and choose **Ask** to add a reference to your prompt. Repeat to compare different parts of the page, then hover over a reference to preview it. For example, “Rewrite @selection:1 in the style of @selection:2.”
+With [AI configured](docs/ai.md), press **Ctrl/⌘ J** to open page chat. Select a passage and choose **Ask**, then repeat with a second passage. You can write “Connect @selection:1 and @selection:2 in a single sentence.” Hover over a reference to preview the text or click it to jump there. The references stay in the draft as you move around the page.
 
-Drop a ZIP into chat or choose **+ → From device**. Ask “Add a download link under Reference files.” Folio stores the archive in the vault and gives the model its path, size and a relative Markdown link. The model can request supported files during that turn, including previews of larger images. Attach a screenshot to see its preview and ask Folio to insert it as an inline image.
+Drop a file into chat, choose **+ → From device** or type `@` to reference a file in the vault. Click its filename in the draft to see the full path. Ask Folio to insert a screenshot as an inline image or add a download link to a ZIP. The model gets file metadata and a Markdown link first. It can request [supported content](docs/ai.md#what-leaves-the-note) during that turn. Archives stay in the vault.
 
-| Reference passages | Attach a file | Open the link in the note |
-| --- | --- | --- |
-| [![Two passage references with the current selection highlighted](docs/screenshots/passages.png)](docs/screenshots/passages.png) | [![Page chat with Backend handbook.zip attached](docs/screenshots/link-only.jpg)](docs/screenshots/link-only.jpg) | [![The new Markdown download link under Reference files with the chat docked on the right](docs/screenshots/file-link.jpg)](docs/screenshots/file-link.jpg) |
-
-These examples use a sample workspace and a local test provider. The link is an ordinary, undoable Markdown edit.
+You can also [ask about a local PNG or JPEG](docs/ai.md#image-comments) or request an edit from its comment box. Edits keep the original image. You can undo AI changes in the editor and choose models and thinking levels in **Settings → AI**.
 
 ## Connect an agent
 
@@ -64,7 +109,59 @@ With [MCP](docs/mcp.md), an agent can search the vault, organize folders, move f
 | Connect an agent or build a client | [MCP](docs/mcp.md) · [HTTP API](docs/api.md) · [AI protocol](docs/ai.md#folio-http-protocol) |
 | Develop the Go and React monorepo | [Architecture, development loop and checks](docs/architecture.md) |
 
-**Git is not a full backup.** Passage comments travel with Git pushes, while page chat and intermediate revisions do not. Back up the complete stopped volume, including `vault/`, `state/` and `recovery/`. A server snapshot cannot capture drafts still on a browser.
+Trash is recoverable for 30 days unless cleared sooner. Daily cleanup removes unreferenced attachments. Link files from a note to keep them. A reference in Trash still counts.
+
+**Back up the complete stopped volume**, including `vault/`, `state/` and `recovery/`. Git pushes include passage comments but omit private page chat and intermediate revisions. A server snapshot cannot capture drafts still on a browser.
+
+See the [documentation index](docs/README.md) and [implementation limits](docs/coverage.md) for more detail.
+
+## Screenshots
+
+These screenshots follow one sample trip through Folio. The chat and comment examples use a local test provider.
+
+### The same note in Source mode
+
+![Alpine escape in Source mode with the Markdown image path, heading, emphasis, link and task list visible](docs/screenshots/source.png)
+
+### Selecting text to format, ask or comment
+
+![A highlighted phrase in Morning light with formatting, Ask and Comment controls](docs/screenshots/selection.png)
+
+### Editing a table and viewing code
+
+![A selected aperture cell, row and column handles, and a JavaScript block in the photography shot list](docs/screenshots/block-actions.jpg)
+
+### A chart and a calculator in Live Preview
+
+![An interactive ridge elevation profile and a pace slider showing 96 minutes for six kilometres](docs/screenshots/html.png)
+
+### Discussing a Mermaid diagram
+
+![Light mode with two routes to the boat house and a conversation beside the diagram](docs/screenshots/diagram.jpg)
+
+### Asking about an image
+
+![A comment beside a lake illustration discussing the contrast between the canoe and the water](docs/screenshots/image-edit.jpg)
+
+### Reviewing comments in the sidebar
+
+![The Comments sidebar with a highlighted passage, a diagram thread and resolve controls](docs/screenshots/comments.png)
+
+### Comparing versions across branches
+
+![Version history showing a branch from version 3 and a comparison with version 4 before applying changes](docs/screenshots/history.png)
+
+### Referencing two passages in one prompt
+
+![Two numbered references in page chat with a preview of the second passage and its matching highlight](docs/screenshots/passages.png)
+
+### Attaching a file to a draft
+
+![The floating composer with Trail maps.zip attached and a compact filename in the prompt](docs/screenshots/link-only.jpg)
+
+### Adding a download link from docked chat
+
+![The new Trail maps link under Offline maps with the conversation docked on the right](docs/screenshots/file-link.jpg)
 
 ## License
 

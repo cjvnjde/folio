@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ridge loop elevation profile</title>
+<style>
+  :root { color-scheme: light dark }
+  body {
+    margin: 0;
+    padding: clamp(14px, 4vw, 28px);
+    font: 15px/1.4 system-ui, sans-serif;
+    color: light-dark(#183637, #e9f6f8);
+    background: light-dark(#f1f8f6, #101d27);
+    --line: light-dark(#177d70, #62d9c6);
+    --marker: light-dark(#d86314, #ffb569);
+  }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px }
+  h1 { margin: 0; font-size: 21px; letter-spacing: -.02em }
+  output { color: var(--marker); font-weight: 600; font-variant-numeric: tabular-nums }
+  svg { display: block; width: 100%; margin: 12px 0 }
+  .grid { fill: none; stroke: currentColor; opacity: .15; stroke-dasharray: 4 4 }
+  .stops { display: flex; flex-wrap: wrap; gap: 8px }
+  button {
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    padding: 6px 13px;
+    border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+    border-radius: 24px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--line) }
+  button[aria-pressed="true"] { color: light-dark(white, #112828); background: var(--line); border-color: transparent }
+</style>
+<header>
+  <h1>Ridge loop</h1>
+  <output id="reading" aria-live="polite"></output>
+</header>
+<svg viewBox="0 0 680 180" role="img" aria-label="A 6 km loop rising from 980 m at the lake to 1,340 m at the lookout and back to the lake">
+  <defs>
+    <linearGradient id="shade" x2="0" y2="1">
+      <stop stop-color="var(--line)" stop-opacity=".45"/>
+      <stop offset="1" stop-color="var(--line)" stop-opacity=".03"/>
+    </linearGradient>
+  </defs>
+  <path class="grid" d="M10 48H670 M10 94H670 M10 140H670"/>
+  <path id="area" fill="url(#shade)"/>
+  <polyline id="profile" fill="none" stroke="var(--line)" stroke-width="3" stroke-linejoin="round"/>
+  <line id="guide" stroke="var(--marker)" stroke-width="2" stroke-dasharray="4 4" y2="166"/>
+  <circle id="marker" r="6" stroke="currentColor" stroke-width="2" fill="var(--marker)"/>
+</svg>
+<div class="stops" role="group" aria-label="Select a stop"></div>
+<script>
+  // Each point gives distance in kilometres and elevation in metres.
+  const route = [
+    [0, 980], [0.4, 991], [0.9, 1060], [1.2, 1046], [1.5, 1090],
+    [1.9, 1160], [2.1, 1155], [2.5, 1260], [2.8, 1242], [3, 1284],
+    [3.3, 1340], [3.6, 1305], [3.9, 1240], [4.2, 1215], [4.6, 1110],
+    [5.1, 1068], [5.4, 1000], [5.7, 992], [6, 980]
+  ]
+  const points = route.map(([km, metres]) => [10 + km * 110, 162 - (metres - 980) * 0.4])
+  document.querySelector('#profile').setAttribute('points', points.join(' '))
+  document.querySelector('#area').setAttribute('d', 'M' + points.join(' L') + ' V170 H10 Z')
+
+  const marker = document.querySelector('#marker')
+  const guide = document.querySelector('#guide')
+  const stops = document.querySelector('.stops')
+  const reading = document.querySelector('#reading')
+  const names = [['West shore', 0], ['Birch grove', 4], ['Ridge lookout', 10], ['Boat house', 18]]
+  for (const [name, index] of names) {
+    const button = document.createElement('button')
+    button.textContent = name
+    button.onclick = () => {
+      const [x, y] = points[index]
+      const [km, metres] = route[index]
+      marker.setAttribute('cx', x)
+      marker.setAttribute('cy', y)
+      guide.setAttribute('x1', x)
+      guide.setAttribute('x2', x)
+      guide.setAttribute('y1', y)
+      reading.textContent = km.toFixed(1) + ' km · ' + metres.toLocaleString('en-US') + ' m'
+      for (const stop of stops.children) stop.setAttribute('aria-pressed', String(stop === button))
+    }
+    stops.append(button)
+  }
+  stops.children[2].click()
+</script>
+</html>
