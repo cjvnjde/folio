@@ -55,6 +55,8 @@ type Operation struct {
 	Text            string    `json:"text,omitempty"`
 	BaseText        *string   `json:"baseText,omitempty"`
 	Thread          *Thread   `json:"thread,omitempty"`
+	EditMessageID   string    `json:"editMessageId,omitempty"`
+	DeleteThread    bool      `json:"deleteThread,omitempty"`
 	RestoreRevision int64     `json:"restoreRevision,omitempty"`
 	Data            []byte    `json:"-"`
 	Source          string    `json:"-"`

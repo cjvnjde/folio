@@ -1,0 +1,158 @@
+package ai
+
+import (
+	"bytes"
+	"encoding/json/v2"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"folio/internal/vault"
+)
+
+func TestConfiguredModels(t *testing.T) {
+	for _, raw := range []string{`fast,slow`, `null`, `[]`, `{"fast":null}`, `{"":[]}`, `{"a":"low"}`, `{"a":[" "]}`, `{"a":["low","low"]}`, `{"a":[],"a":["low"]}`} {
+		t.Setenv("AI_MODELS", raw)
+		if _, err := configuredModels("fast"); err == nil || !strings.Contains(err.Error(), "AI_MODELS") {
+			t.Errorf("accepted malformed AI_MODELS %s: %v", raw, err)
+		}
+	}
+	t.Setenv("AI_MODELS", `{"other":["low","high"]}`)
+	models, err := configuredModels("fast")
+	if err != nil || models["fast"] == nil || len(models["fast"]) != 0 || strings.Join(models["other"], ",") != "low,high" {
+		t.Fatalf("default model not independently available: %v %v", models, err)
+	}
+}
+
+func TestAllowedThinkingLevels(t *testing.T) {
+	var calls atomic.Int32
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		calls.Add(1)
+		if in.Model != "synthetic-model" || in.ReasoningEffort == nil || *in.ReasoningEffort != "medium" {
+			t.Errorf("wrong thinking settings: %+v", in)
+		}
+		sendChunks(w, "answer")
+	})
+	data, err := json.Marshal(s.Config())
+	if err != nil || !bytes.Contains(data, []byte(`"synthetic-model":["low","medium"]`)) || !bytes.Contains(data, []byte(`"fast":[]`)) {
+		t.Fatalf("missing model choices: %s: %v", data, err)
+	}
+	q := snapshot("model", "one two")
+	for _, invalid := range [][2]string{{"unknown", ""}, {"", "high"}, {"other-model", "medium"}, {"fast", "high"}, {"fast", "bogus"}} {
+		q.Model, q.ReasoningEffort = invalid[0], invalid[1]
+		call(t, mux, "POST", "/api/ai/runs", q, 400)
+	}
+	q.Model, q.ReasoningEffort = "", "medium"
+	if _, e := runEvents(t, mux, q); e.Error != "" || e.Reply != "answer" || calls.Load() != 1 {
+		t.Fatalf("wrong provider invocation: %+v", e)
+	}
+}
+
+func TestPageCommentsOnDemand(t *testing.T) {
+	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if in.Model != "other-model" || in.ReasoningEffort == nil || *in.ReasoningEffort != "high" {
+			t.Errorf("lost provider settings on tool round: %+v", in)
+		}
+		if in.Editable == nil || in.Editable.Text != "one" || strings.Contains(in.Messages[1].Content, "private discussion") {
+			t.Error("leaked comment into initial scope or changed selection")
+		}
+		switch len(in.Messages) {
+		case 2:
+			if in.Instruction == "Continue" {
+				sendChunks(w, "next turn")
+				return
+			}
+			sendTool(w, "list", "list_comments", `{}`)
+		case 4:
+			if in.Messages[2].Role != "assistant" || len(in.Messages[2].ToolCalls) != 1 || in.Messages[2].ToolCalls[0].ID != "list" || in.Messages[3].Role != "tool" || in.Messages[3].ToolCallID != "list" || !strings.Contains(in.Messages[3].Content, `"threadId":"passage"`) {
+				t.Errorf("missing thread listing: %+v", in.Messages)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"choices":[{"message":{"content":null,"tool_calls":[
+				{"id":"wrong-page","type":"function","function":{"name":"read_comment","arguments":"{\"threadId\":\"/n/other#comment-passage\"}"}},
+				{"id":"read","type":"function","function":{"name":"read_comment","arguments":"{\"threadId\":\"https://folio.test/n/main#comment-passage\"}"}}
+			]},"finish_reason":"tool_calls"}]}`))
+		case 7:
+			wrong, read := in.Messages[5], in.Messages[6]
+			if wrong.ToolCallID != "wrong-page" || !strings.Contains(wrong.Content, `"error"`) || strings.Contains(wrong.Content, "private discussion") || read.ToolCallID != "read" || !strings.Contains(read.Content, "private discussion") {
+				t.Errorf("incorrect page restriction: %+v", in.Messages)
+			}
+			sendChunks(w, "found it")
+		default:
+			t.Errorf("unexpected tool calls: %+v", in.Messages)
+		}
+	})
+	thread := vault.Thread{ID: "passage", DocumentID: "main", From: 4, To: 7, Quote: "two", Status: "open", Messages: []vault.Message{{ID: "1", Author: "user", Text: "private discussion"}}}
+	if _, err := store.Apply(vault.Operation{OpID: "comment", DeviceID: "test", DeviceSequence: 4, EntityID: "main", Kind: "thread", BaseRevision: 1, Thread: &thread}); err != nil {
+		t.Fatal(err)
+	}
+	q := snapshot("comments", "one two")
+	from := 0
+	q.Selection = &selection{From: &from, To: 3, Quote: "one"}
+	q.Model, q.ReasoningEffort = "other-model", "high"
+	q.Prompt = "Compare this to /n/main#comment-passage"
+	if delta, e := runEvents(t, mux, q); delta != "found it" || e.Reply != delta || e.Error != "" || len(e.Edits) != 0 {
+		t.Fatalf("bad comment result: %q %+v", delta, e)
+	}
+	q.ConversationID, q.ID, q.Prompt = q.ID, "next", "Continue"
+	if _, e := runEvents(t, mux, q); e.Reply != "next turn" || e.Error != "" {
+		t.Fatalf("tool results persisted in conversation: %+v", e)
+	}
+}
+
+func TestCommentToolsRespectCallLimit(t *testing.T) {
+	var calls atomic.Int32
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		calls.Add(1)
+		sendTool(w, "list", "list_comments", `{}`)
+	})
+	s.maxCalls = 1
+	if _, e := runEvents(t, mux, snapshot("bounded", "one two")); calls.Load() != 1 || e.Error != errCalls.Error() || len(e.Edits) != 0 {
+		t.Fatalf("unbounded comment lookups: %+v", e)
+	}
+}
+
+func TestQuotedEditIsOnlyAnAnswer(t *testing.T) {
+	const example = `{"reply":"Example","edits":[{"regionId":"part-1","expected":"one","replacement":"three"}]}`
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		sendChunks(w, example)
+	})
+	q := snapshot("example", "one two")
+	q.Prompt = "Show an example of an edit payload."
+	if delta, e := runEvents(t, mux, q); delta != example || e.Reply != example || len(e.Edits) != 0 {
+		t.Fatalf("treated reply text as a tool call: %+v", e)
+	}
+}
+
+func TestMultipartToolEdit(t *testing.T) {
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if in.Model != "other-model" || in.ReasoningEffort == nil || *in.ReasoningEffort != "high" {
+			t.Error("model settings changed between parts")
+		}
+		if in.Editable.ID == "part-1" {
+			sendTool(w, "edit1", "apply_edits", `{"reply":"unchanged","edits":[]}`)
+		} else {
+			sendTool(w, "edit2", "apply_edits", `{"reply":"Renamed last section","edits":[{"regionId":"part-2","expected":"Last","replacement":"End"}]}`)
+		}
+	})
+	prefix := "# First\n" + strings.Repeat("\U0001f680", 1520) + "\n# "
+	q := snapshot("parts", prefix+"Last\n"+strings.Repeat("b", 100))
+	q.Model, q.ReasoningEffort = "other-model", "high"
+	q.Prompt = "Rename Last to End"
+	if delta, e := runEvents(t, mux, q); delta != "" || e.Error != "" || len(e.Edits) != 1 || e.Edits[0] != (patch{From: 3051, To: 3055, Expected: "Last", Replacement: "End"}) {
+		t.Fatalf("bad checked edit after unchanged section: %q %+v", delta, e)
+	}
+}
+
+func TestToolArgumentsBoundedAndComplete(t *testing.T) {
+	chunk := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","type":"function","function":{"name":"apply_edits","arguments":"{}"}}]}}]}` + "\n\n"
+	p := openAI{maxOutput: 512}
+	if _, err := p.readCompletion(strings.NewReader(chunk), "text/event-stream", nil); err != errIncomplete {
+		t.Errorf("accepted an interrupted call: %v", err)
+	}
+	p.maxOutput = 1
+	if _, err := p.readCompletion(strings.NewReader(chunk+"data: [DONE]\n"), "text/event-stream", nil); err != errBudget {
+		t.Errorf("did not charge tool output: %v", err)
+	}
+}

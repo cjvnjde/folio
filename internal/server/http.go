@@ -22,6 +22,7 @@ import (
 
 type Config struct {
 	Origin, VaultName string
+	Theme, Assets     string
 	UploadLimit       int64
 }
 type Server struct {
@@ -108,7 +109,7 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
+		w.Header().Set("Content-Security-Policy", `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
 		if r.URL.Path == "/healthz" {
 			w.WriteHeader(200)
 			return

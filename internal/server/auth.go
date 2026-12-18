@@ -130,6 +130,7 @@ func (a *auth) device(r *http.Request) string {
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Password string `json:"password"`
+		Remember bool   `json:"remember"`
 	}
 	if !decode(w, r, &in, 8192) {
 		return
@@ -179,12 +180,20 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setCookie(w, deviceName, deviceToken, 365*24*time.Hour)
-	a.setCookie(w, cookieName, token, sessionLifetime)
+	var age time.Duration
+	if in.Remember {
+		age = sessionLifetime
+	}
+	a.setCookie(w, cookieName, token, age)
 	s.session(w, device)
 }
 
 func (s *Server) session(w http.ResponseWriter, device string) {
-	respond(w, map[string]any{"deviceId": device, "ownerId": s.auth.ownerID, "vaultId": s.auth.vaultID, "serverTime": time.Now().UTC(), "vaultName": s.cfg.VaultName, "ai": s.ai.Config(), "uploadLimit": s.cfg.UploadLimit})
+	respond(w, map[string]any{
+		"deviceId": device, "ownerId": s.auth.ownerID, "vaultId": s.auth.vaultID,
+		"serverTime": time.Now().UTC(), "vaultName": s.cfg.VaultName, "ai": s.ai.Config(),
+		"uploadLimit": s.cfg.UploadLimit, "theme": s.cfg.Theme, "assets": s.cfg.Assets,
+	})
 }
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	query := `DELETE FROM folio_sessions WHERE token=?`

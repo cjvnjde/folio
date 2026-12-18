@@ -103,10 +103,10 @@ class Client {
       trash: this.trash,
       upload: this.upload,
       thread: this.thread,
+      deleteThread: this.deleteThread,
       assetURL: this.assetURL,
       links: this.links,
       search: this.search,
-      offline: this.offline,
       exportPending: this.exportPending,
       forget: this.forget,
     })
@@ -381,10 +381,23 @@ class Client {
       if (changed || this.session.trusted) await this.reload()
       this.data.offset = offset
       this.checked = true
+      if (this.loading) {
+        this.loading = false
+        this.emit()
+      }
       if (changed) this.channel?.postMessage('head')
     })
     const { cursor, entries, pins } = this.data
-    if (pins?.length && this.pinnedCursor !== cursor) {
+    if (this.session.trusted && !pins?.includes('')) {
+      // Mark the vault complete only after a successful fill, including on
+      // upgrade from an older, partially downloaded browser profile.
+      await fill(this.repo, entries, signal)
+      await this.repo.configure([''])
+      this.data.pins = ['']
+      this.index = undefined
+      this.pinnedCursor = cursor
+      this.channel?.postMessage('head')
+    } else if (pins?.length && this.pinnedCursor !== cursor) {
       await eachLimited(
         entries.filter((entry) => pinned(entry, pins)),
         async (entry) => {
@@ -600,7 +613,8 @@ class Client {
     }
     return this.change(id, 'restore', undefined, revision, text)
   }
-  private thread = async (thread: Thread) => {
+  private deleteThread = (thread: Thread) => this.thread(thread, undefined, true)
+  private thread = async (thread: Thread, editMessageId?: string, deleteThread?: boolean) => {
     const id = thread.documentId
     const original = this.view?.id === id ? this.view : await this.read(id)
     await this.order(async () => {
@@ -609,6 +623,7 @@ class Client {
       const [mapped] = mapThreads([thread], original.text, base.text)
       const previous = base.threads.find((t) => t.id === thread.id)
       if (
+        !deleteThread &&
         (!previous || mapped.status !== 'detached') &&
         (!mapped.quote || base.text.slice(mapped.from, mapped.to) !== mapped.quote)
       ) {
@@ -621,13 +636,18 @@ class Client {
         kind: 'thread',
         entityId: id,
         thread: mapped,
+        editMessageId,
+        deleteThread,
         baseRevision: base.revision,
         parentOpId,
         baseText: base.text,
       })
       if (this.view?.id === id) {
         const [visible] = mapThreads([mapped], base.text, this.view.text)
-        this.view = { ...this.view, threads: withThread(this.view.threads, visible) }
+        this.view = {
+          ...this.view,
+          threads: withThread(this.view.threads, visible, { editMessageId, deleteThread }),
+        }
       }
       this.emit()
     })
@@ -697,24 +717,6 @@ class Client {
       }
     }
     return (await this.localIndex()).links(id, this.entries)
-  }
-  private offline = async (folders: string[], progress: (done: number, total: number) => void) => {
-    if (!this.session.trusted) throw new Error('Trust this browser first.')
-    try {
-      await this.sync()
-      await fill(this.repo, this.data.entries, folders, this.controller.signal, progress)
-      await this.repo.configure(folders)
-      this.data.pins = folders
-      this.pinnedCursor = this.data.cursor
-      this.index = undefined
-      this.storageError = ''
-      this.storageFull = false
-      this.emit()
-      this.channel?.postMessage('head')
-    } catch (error) {
-      this.failed(error)
-      throw error
-    }
   }
   private exportPending = async () => {
     await this.serial

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -69,6 +70,58 @@ func sortHits(hits []Hit) {
 		return cmp.Or(natural(a.Path, b.Path), strings.Compare(a.Path, b.Path), cmp.Compare(a.From, b.From))
 	})
 }
+
+// Myers' bit-vector distance for substrings. Read backwards so a match gives
+// the start of the passage directly, even with inserted or missing letters.
+type fuzzyPattern struct {
+	masks map[rune]uint64
+	size  int
+	limit int
+}
+
+func compileFuzzy(query string) fuzzyPattern {
+	n := utf8.RuneCountInString(query)
+	if n < 4 || n > 64 {
+		return fuzzyPattern{}
+	}
+	p := fuzzyPattern{make(map[rune]uint64, n), n, min(3, n/3)}
+	bit := uint64(1) << (n - 1)
+	for _, r := range query {
+		p.masks[unicode.ToLower(r)] |= bit
+		bit >>= 1
+	}
+	return p
+}
+
+func (p fuzzyPattern) find(text string) (int, int) {
+	if p.limit == 0 {
+		return -1, 0
+	}
+	positive, negative := ^uint64(0), uint64(0)
+	last := uint64(1) << (p.size - 1)
+	score, best, start := p.size, p.limit, -1
+	for i := len(text); i > 0; {
+		r, width := utf8.DecodeLastRuneInString(text[:i])
+		i -= width
+		eq := p.masks[unicode.ToLower(r)]
+		v := eq | negative
+		h := (((eq & positive) + positive) ^ positive) | eq
+		plus := negative | ^(h | positive)
+		minus := positive & h
+		if plus&last != 0 {
+			score++
+		} else if minus&last != 0 {
+			score--
+		}
+		if score <= best {
+			start, best = i, score
+		}
+		positive = (minus << 1) | ^(v | (plus << 1))
+		negative = (plus << 1) & v
+	}
+	return start, best
+}
+
 func (s *Store) Search(query, folder string) []Hit {
 	out := []Hit{}
 	query = strings.TrimSpace(query)
@@ -82,6 +135,8 @@ func (s *Store) Search(query, folder string) []Hit {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	fuzzy := compileFuzzy(query)
+	var ranked [4][]Hit
 	if h := s.items[folder]; h != nil && h.Kind == "folder" {
 		folder = h.Path
 	}
@@ -90,14 +145,20 @@ func (s *Store) Search(query, folder string) []Hit {
 			continue
 		}
 		loc := pattern.FindStringIndex(h.Text)
-		if loc == nil {
-			continue
+		var lo, hi, distance int
+		if loc != nil {
+			lo, hi = loc[0], loc[1]
+		} else {
+			lo, distance = fuzzy.find(h.Text)
+			if lo < 0 {
+				continue
+			}
+			hi = lo
 		}
 		from := 0
-		for _, r := range h.Text[:loc[0]] {
+		for _, r := range h.Text[:lo] {
 			from += utf16.RuneLen(r)
 		}
-		lo, hi := loc[0], loc[1]
 		for range 55 {
 			if lo == 0 {
 				break
@@ -112,9 +173,12 @@ func (s *Store) Search(query, folder string) []Hit {
 			_, n := utf8.DecodeRuneInString(h.Text[hi:])
 			hi += n
 		}
-		out = append(out, Hit{id, h.Path, strings.TrimSpace(h.Text[lo:hi]), from})
+		ranked[distance] = append(ranked[distance], Hit{id, h.Path, strings.TrimSpace(h.Text[lo:hi]), from})
 	}
-	sortHits(out)
+	for _, hits := range ranked {
+		sortHits(hits)
+		out = append(out, hits...)
+	}
 	return out
 }
 func (w *work) rewriteMoves() error {

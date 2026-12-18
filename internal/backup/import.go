@@ -470,11 +470,23 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 				source := string(raw)
 				op.BaseText = &source
 			}
+			remaining := make(map[string]bool, len(after.threads[e.ID]))
 			for _, th := range after.threads[e.ID] {
+				remaining[th.ID] = true
 				op.Thread = &th
 				if !th.UpdatedAt.IsZero() {
 					op.EditedAt = th.UpdatedAt
 				}
+				if err := apply("thread"); err != nil {
+					return err
+				}
+			}
+			for _, th := range before.threads[e.ID] {
+				if remaining[th.ID] {
+					continue
+				}
+				op.Thread, op.DeleteThread, op.EditedAt = &th, true, stamp
+				op.BaseText = nil
 				if err := apply("thread"); err != nil {
 					return err
 				}

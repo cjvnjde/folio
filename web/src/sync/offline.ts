@@ -24,24 +24,14 @@ export async function download(entry: Entry, signal: AbortSignal) {
   return response.blob()
 }
 
-export async function fill(
-  repo: Repository,
-  entries: Entry[],
-  folders: string[],
-  signal: AbortSignal,
-  progress: (done: number, total: number) => void,
-) {
-  const files = entries.filter((e) => (e.kind === 'note' && !e.deleted) || pinned(e, folders))
-  let done = 0
-  progress(0, files.length)
+export async function fill(repo: Repository, entries: Entry[], signal: AbortSignal) {
+  const files = entries.filter((e) => !e.deleted && e.kind !== 'folder')
   const missing: Entry[] = []
   await eachLimited(files, async (entry) => {
     if (entry.kind === 'note') {
       const doc = await repo.document(entry.id)
       if (!doc || entry.hash !== doc.hash || entry.revision !== doc.revision) missing.push(entry)
-      else progress(++done, files.length)
     } else if ((await repo.blob(entry.id))?.hash !== entry.hash) missing.push(entry)
-    else progress(++done, files.length)
   })
   const estimate = await navigator.storage?.estimate?.()
   if (
@@ -49,7 +39,7 @@ export async function fill(
     estimate.usage !== undefined &&
     estimate.quota - estimate.usage < missing.reduce((n, e) => n + e.size, 0)
   ) {
-    throw new DOMException('Not enough space for the selected downloads.', 'QuotaExceededError')
+    throw new DOMException('Not enough space for the offline vault.', 'QuotaExceededError')
   }
   await eachLimited(missing, async (entry) => {
     if (entry.kind === 'note') {
@@ -61,7 +51,6 @@ export async function fill(
       signal.throwIfAborted()
       await repo.pin(entry, blob)
     }
-    progress(++done, files.length)
   })
 }
 

@@ -1,14 +1,17 @@
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
 :root {
   color-scheme: light;
   --bg: #fff;
-  --panel: #f6f6f8;
+  --panel: #f8f8f7;
   --raised: #fff;
-  --fg: #252530;
-  --muted: #696b79;
-  --line: #e6e6ec;
-  --hover: #ececf2;
-  --accent: #574fc4;
-  --tint: #eeecff;
+  --fg: #242424;
+  --muted: #696967;
+  --line: #e7e7e5;
+  --hover: #efefed;
+  --accent: #2268bd;
+  --tint: #e6f0ff;
   --danger: #b22d41;
   --shadow: 0 8px 36px #24234119, 0 1px 5px #2423410b;
   font:
@@ -23,15 +26,15 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #1b1b20;
-  --panel: #16161a;
-  --raised: #24242b;
-  --fg: #e8e8ed;
-  --muted: #a1a1b0;
-  --line: #34343e;
-  --hover: #303039;
-  --accent: #b4abff;
-  --tint: #353052;
+  --bg: #191919;
+  --panel: #202020;
+  --raised: #2c2c2c;
+  --fg: #ededec;
+  --muted: #aaa9a7;
+  --line: #363636;
+  --hover: #353535;
+  --accent: #8abaff;
+  --tint: #233a55;
   --danger: #ff8d9f;
   --shadow: 0 10px 40px #0004, 0 1px 6px #0003;
 }
@@ -224,8 +227,8 @@ dialog::backdrop {
   font-weight: 650;
   letter-spacing: -0.8px;
 }
-.signin p {
-  margin: -7px 0 15px;
+.signin h1 {
+  margin-bottom: 10px;
 }
 .signin label {
   font-weight: 500;
@@ -239,12 +242,12 @@ dialog::backdrop {
   position: relative;
   margin-top: -7px;
 }
-.password input[type='password'] {
-  padding: 11px 12px 11px 38px;
+.password input[name='password'] {
+  padding: 11px 42px 11px 38px;
   width: 100%;
   font-size: 16px;
 }
-.password svg {
+.password > svg {
   position: absolute;
   left: 13px;
   top: 15px;
@@ -290,9 +293,8 @@ dialog::backdrop {
   flex-direction: column;
 }
 .topbar {
-  height: 44px;
+  height: 46px;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--line);
   padding: 0 12px;
   display: flex;
   align-items: center;
@@ -330,26 +332,40 @@ dialog::backdrop {
   color: var(--fg);
   font-weight: 550;
 }
-.save-state {
-  font-size: 12px;
-  white-space: nowrap;
+.crumbs .icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 24px;
+  padding: 0;
 }
-.mode {
-  padding: 5px 7px;
-  white-space: nowrap;
-}
-.file-menu {
-  position: relative;
+.menu,
+.icon-picker {
+  border: 1px solid var(--line);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--fg);
 }
 .menu {
-  right: 0;
-  top: 34px;
+  border-radius: 12px;
   padding: 5px;
-  width: 220px;
-  color: var(--fg);
+  width: 224px;
   font-size: 14px;
+  overflow-y: auto;
+  max-height: var(--available-height);
 }
-.menu button,
+.menu [role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  outline: none;
+}
+.menu [data-highlighted] {
+  background: var(--hover);
+}
 .outline button,
 .empty button,
 .versions aside button {
@@ -398,6 +414,63 @@ dialog::backdrop {
 .document-area.wide {
   --measure: none;
 }
+.page-heading {
+  position: relative;
+  font-family: system-ui, sans-serif;
+  white-space: normal;
+}
+.page-heading input[aria-label] {
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  font:
+    700 clamp(29px, 3vw, 40px)/1.25 system-ui,
+    sans-serif;
+  letter-spacing: -0.035em;
+  color: var(--fg);
+  text-overflow: ellipsis;
+}
+.page-heading input::placeholder {
+  color: color-mix(in srgb, var(--fg) 22%, transparent);
+}
+.page-heading .add-icon {
+  position: absolute;
+  bottom: 100%;
+  left: -5px;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+  padding: 4px 5px;
+  color: var(--muted);
+  opacity: 0;
+}
+.folio-editor-heading:is(:hover, :focus-within) .add-icon,
+.add-icon[data-popup-open] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .page-heading .add-icon {
+    opacity: 1;
+  }
+}
+.page-heading .page-icon {
+  font:
+    50px/1.15 system-ui,
+    sans-serif;
+  padding: 3px;
+  margin: 0 0 10px -3px;
+}
+.icon-picker {
+  max-width: calc(100vw - 20px);
+}
+.icon-picker .grid button {
+  font-size: 21px;
+  width: min(36px, 10vw);
+  padding: 4px;
+}
 .empty > div {
   max-width: min(92%, 370px);
   margin-bottom: 10vh;
@@ -445,6 +518,11 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+.context.chat-panel {
+  flex-basis: clamp(340px, 32vw, 520px);
+  background: var(--bg);
+  min-width: 0;
 }
 .tabs {
   display: flex;
@@ -497,8 +575,7 @@ dialog::backdrop {
 .folio-dialog > div {
   padding: 20px;
 }
-.folio-dialog header,
-.settings label:not(.row) {
+.folio-dialog header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -514,51 +591,6 @@ dialog::backdrop {
 .folio-dialog p {
   margin: 5px 0 10px;
   overflow-wrap: anywhere;
-}
-.settings section + section {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-  margin-top: 18px;
-}
-.settings h3 {
-  display: flex;
-  align-items: center;
-  font-size: 14px;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.settings p:not([role='alert']),
-.settings details {
-  font-size: 13px;
-  color: var(--muted);
-}
-.settings details,
-.settings label,
-.settings .row {
-  margin: 8px 0;
-}
-.settings summary {
-  cursor: pointer;
-}
-.settings .row {
-  flex-wrap: wrap;
-}
-.settings input[type='url'] {
-  flex: 1;
-}
-.settings select {
-  max-width: 65%;
-}
-.settings pre {
-  overflow: auto;
-  max-height: 200px;
-}
-.rename {
-  display: flex;
-  gap: 6px;
-}
-.rename input {
-  flex: 1;
 }
 .versions {
   display: flex;
@@ -617,15 +649,6 @@ dialog::backdrop {
   background: var(--fg);
 }
 @media (max-width: 1000px) {
-  .mode span {
-    display: none;
-  }
-  .save-state {
-    max-width: 125px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: block;
-  }
   .context {
     width: 290px;
     flex-basis: 290px;
@@ -641,11 +664,6 @@ dialog::backdrop {
   }
   .crumbs span {
     display: none;
-  }
-  .topbar .save-state {
-    max-width: 85px;
-    font-size: 11px;
-    padding: 4px;
   }
   .navigation,
   .context {
@@ -680,9 +698,6 @@ dialog::backdrop {
   }
   .empty > div {
     padding: 0 15px;
-  }
-  .settings .row {
-    font-size: 13px;
   }
   .folio-dialog > div {
     padding: 14px;

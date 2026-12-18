@@ -70,13 +70,17 @@ func TestPrivateWorkspace(t *testing.T) {
 	}
 	call("GET", "/api/files/a%2fb", origin, "", "", 400)
 	call("POST", "/api/session", "https://other.example", `{"password":"`+pass+`"}`, "application/json", 403)
-	login := func() string {
-		w := call("POST", "/api/session", origin, `{"password":"`+pass+`"}`, "application/json", 200)
+	login := func(remember bool) string {
+		body, _ := json.Marshal(map[string]any{"password": pass, "remember": remember})
+		w := call("POST", "/api/session", origin, string(body), "application/json", 200)
 		cookies = w.Result().Cookies()
 		if len(cookies) != 2 {
 			t.Fatal("expected session and device cookies")
 		}
 		for _, c := range cookies {
+			if c.Name == cookieName && (c.MaxAge > 0) != remember {
+				t.Fatal("session persistence did not match the sign-in choice")
+			}
 			if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
 				t.Fatal("unsafe cookies")
 			}
@@ -89,7 +93,7 @@ func TestPrivateWorkspace(t *testing.T) {
 		}
 		return s.DeviceID
 	}
-	device := login()
+	device := login(false)
 	call("POST", "/api/sync", "", `{}`, "application/json", 403)
 	op := vault.Operation{EntityID: random(), OpID: random(), DeviceID: device, DeviceSequence: 1, Kind: "create", FileKind: "note", Text: "# Test\r\n\r\nEmoji: 🌱  \r\n", Path: "Draft.md", EditedAt: time.Now().UTC()}
 	syncOp := func(code int) string {
@@ -137,7 +141,7 @@ func TestPrivateWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	call("GET", "/api/tree", origin, "", "", 401)
-	if login() != device {
+	if login(true) != device {
 		t.Fatal("expired login orphaned pending edits")
 	}
 	if err := ResetPassword(store.DB(), "a new temporary test phrase"); err != nil {

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -32,17 +33,18 @@ type selection struct {
 }
 
 type request struct {
-	ID             string     `json:"requestId"`
-	DocumentID     string     `json:"documentId"`
-	BaseRevision   int64      `json:"baseRevision"`
-	Hash           string     `json:"hash"`
-	Text           *string    `json:"text"`
-	Mode           string     `json:"mode"`
-	Prompt         string     `json:"prompt"`
-	Selection      *selection `json:"selection"`
-	ContextIDs     []string   `json:"contextIds"`
-	ThreadID       string     `json:"threadId"`
-	ConversationID string     `json:"conversationId"`
+	ID              string     `json:"requestId"`
+	DocumentID      string     `json:"documentId"`
+	BaseRevision    int64      `json:"baseRevision"`
+	Hash            string     `json:"hash"`
+	Text            *string    `json:"text"`
+	Model           string     `json:"model,omitempty"`
+	ReasoningEffort string     `json:"reasoningEffort,omitempty"`
+	Prompt          string     `json:"prompt"`
+	Selection       *selection `json:"selection"`
+	ContextIDs      []string   `json:"contextIds"`
+	ThreadID        string     `json:"threadId"`
+	ConversationID  string     `json:"conversationId"`
 }
 
 type region struct {
@@ -59,6 +61,7 @@ type exchange struct {
 type input struct {
 	Instruction string     `json:"instruction"`
 	Document    string     `json:"document"`
+	Page        string     `json:"page,omitempty"`
 	History     []exchange `json:"discussion,omitempty"`
 	ReadOnly    []fragment `json:"readOnly,omitempty"`
 	Images      []string   `json:"imageNames,omitempty"`
@@ -72,11 +75,15 @@ type input struct {
 
 type work struct {
 	request
-	in     input
-	scope  string
-	start  int // byte offset in the submitted snapshot
-	plan   []section
-	images []string
+	in           input
+	scope        string
+	start        int // byte offset in the submitted snapshot
+	plan         []section
+	images       []string
+	callsLeft    int
+	threads      []vault.Thread // page snapshot, never sent without a comment tool call
+	toolHistory  []message
+	commentBytes int
 }
 
 var (
@@ -87,8 +94,15 @@ var (
 
 func (s *Service) prepare(q request) (*work, error) {
 	if !vault.ValidID(q.DocumentID) || q.Text == nil || len(*q.Text) > maxNoteBytes || strings.ContainsRune(*q.Text, 0) ||
-		(q.Mode != "ask" && q.Mode != "edit") || strings.TrimSpace(q.Prompt) == "" || len(q.Prompt) > 8192 || len(q.ContextIDs) > 6 {
+		strings.TrimSpace(q.Prompt) == "" || len(q.Prompt) > 8192 || len(q.ContextIDs) > 6 {
 		return nil, errRequest
+	}
+	if q.Model == "" {
+		q.Model = s.config.Model
+	}
+	levels, allowed := s.config.Models[q.Model]
+	if !allowed || q.ReasoningEffort != "" && !slices.Contains(levels, q.ReasoningEffort) {
+		return nil, errors.New("Choose an available AI model and thinking level.")
 	}
 	if q.ThreadID != "" {
 		if !vault.ValidID(q.ThreadID) || q.Selection == nil || q.ConversationID != "" {
@@ -111,7 +125,11 @@ func (s *Service) prepare(q request) (*work, error) {
 	if q.BaseRevision < 1 || q.BaseRevision > doc.Revision {
 		return nil, errSnapshot
 	}
-	w := &work{request: q, scope: text, in: input{Instruction: q.Prompt, Document: doc.Path}}
+	w := &work{request: q, scope: text, callsLeft: s.maxCalls, in: input{Instruction: q.Prompt, Document: doc.Path}}
+	if q.ThreadID == "" {
+		w.threads = doc.Threads
+		w.in.Page = "/n/" + q.DocumentID
+	}
 	if sel := q.Selection; sel != nil {
 		if sel.From == nil || *sel.From < 0 || sel.To <= *sel.From {
 			return nil, errSnapshot
@@ -137,22 +155,6 @@ func (s *Service) prepare(q request) (*work, error) {
 			w.discussion(messages)
 		}
 	}
-	if q.Mode == "edit" {
-		w.plan = editPlan(w.scope)
-		if len(w.plan) > s.maxCalls {
-			return nil, fmt.Errorf("Editing this scope needs %d sections, above the %d-call budget. Select a smaller passage.", len(w.plan), s.maxCalls)
-		}
-		if len(w.plan) > 1 {
-			for i, piece := range w.plan {
-				w.in.Outline = append(w.in.Outline, fmt.Sprintf("part-%d %s", i+1, piece.heading))
-			}
-		}
-	} else {
-		w.include(doc.Path, w.scope, 24<<10)
-		if w.in.Selection {
-			w.in.Before, w.in.After = right(text[:w.start], 512), left(text[w.start+len(w.scope):], 512)
-		}
-	}
 	seen := map[string]bool{q.DocumentID: true}
 	imageBytes := 0
 	for _, id := range q.ContextIDs {
@@ -176,9 +178,6 @@ func (s *Service) prepare(q request) (*work, error) {
 			switch mime := http.DetectContentType(data); mime {
 			case "image/png", "image/jpeg", "image/gif", "image/webp":
 				imageBytes += len(data)
-				if imageBytes*max(1, len(w.plan)) > 16<<20 {
-					return nil, errors.New("Images exceed the total run budget. Choose fewer images or select a shorter passage.")
-				}
 				w.images = append(w.images, "data:"+mime+";base64,"+base64.StdEncoding.EncodeToString(data))
 				w.in.Images = append(w.in.Images, other.Path)
 			default:
@@ -194,6 +193,25 @@ func (s *Service) prepare(q request) (*work, error) {
 			}
 		default:
 			return nil, errContext
+		}
+	}
+	// Account for every transmission, including follow-ups after reading comments.
+	if imageBytes > 0 {
+		w.callsLeft = min(w.callsLeft, (16<<20)/imageBytes)
+	}
+	// Large scopes can still answer questions. Never offer a partial edit.
+	if len(w.scope) <= regionBytes*w.callsLeft {
+		w.plan = editPlan(w.scope)
+	}
+	if len(w.plan) == 0 || len(w.plan) > w.callsLeft {
+		w.plan = nil
+		w.include(doc.Path, w.scope, 24<<10)
+		if w.in.Selection {
+			w.in.Before, w.in.After = right(text[:w.start], 512), left(text[w.start+len(w.scope):], 512)
+		}
+	} else if len(w.plan) > 1 {
+		for i, piece := range w.plan {
+			w.in.Outline = append(w.in.Outline, fmt.Sprintf("part-%d %s", i+1, piece.heading))
 		}
 	}
 	return w, nil

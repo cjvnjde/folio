@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -20,13 +21,43 @@ import (
 
 // A provider accepts data, never executable tools or callbacks into the vault.
 type provider interface {
-	complete(context.Context, string, input, []string, func(string)) (string, error)
+	complete(context.Context, completionRequest, func(string)) (completion, error)
+}
+
+type completionRequest struct {
+	Model           string           `json:"model"`
+	ReasoningEffort string           `json:"reasoning_effort,omitempty"`
+	Stream          bool             `json:"stream"`
+	Messages        []message        `json:"messages"`
+	Tools           []jsontext.Value `json:"tools,omitempty"`
+}
+
+type message struct {
+	Role       string     `json:"role"`
+	Content    any        `json:"content,omitempty"`
+	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+}
+
+type toolCall struct {
+	Index    *int   `json:"index,omitempty"` // only present on streamed fragments
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+type completion struct {
+	Content   string     `json:"content"`
+	ToolCalls []toolCall `json:"tool_calls"`
 }
 
 type openAI struct {
-	endpoint, model, key string
-	client               *http.Client
-	maxOutput            int
+	endpoint, key string
+	client        *http.Client
+	maxOutput     int
 }
 
 func budget(name string, fallback, ceiling int) int {
@@ -43,7 +74,6 @@ func budget(name string, fallback, ceiling int) int {
 
 func configuredProvider() (*openAI, int) {
 	p := &openAI{
-		model:     strings.TrimSpace(os.Getenv("AI_MODEL")),
 		key:       strings.TrimSpace(os.Getenv("AI_API_KEY")),
 		maxOutput: budget("AI_MAX_OUTPUT_BYTES", 65536, 262144),
 		client: &http.Client{
@@ -71,59 +101,45 @@ var (
 
 type completionChunk struct {
 	Choices []struct {
-		Delta struct {
-			Content string `json:"content"`
-		} `json:"delta"`
-		Message struct {
-			Content string `json:"content"`
-		} `json:"message"`
-		FinishReason string `json:"finish_reason"`
+		Delta        completion `json:"delta"`
+		Message      completion `json:"message"`
+		FinishReason string     `json:"finish_reason"`
 	} `json:"choices"`
 	Error any `json:"error"`
 }
 
-func (p *openAI) complete(ctx context.Context, policy string, in input, images []string, stream func(string)) (string, error) {
-	text, err := json.Marshal(in)
+func (p *openAI) complete(ctx context.Context, in completionRequest, stream func(string)) (completion, error) {
+	in.Stream = true
+	payload, err := json.Marshal(in)
 	if err != nil {
-		return "", errProvider
-	}
-	var content any = string(text)
-	if len(images) != 0 {
-		parts := []any{map[string]any{"type": "text", "text": content}}
-		for _, image := range images {
-			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
-		}
-		content = parts
-	}
-	payload, err := json.Marshal(map[string]any{
-		"model": p.model, "stream": true,
-		"messages": []any{
-			map[string]string{"role": "system", "content": policy},
-			map[string]any{"role": "user", "content": content},
-		},
-	})
-	if err != nil {
-		return "", errProvider
+		return completion{}, errProvider
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
-		return "", errProvider
+		return completion{}, errProvider
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+p.key)
 	req.Header.Set("Accept", "text/event-stream")
 	res, err := p.client.Do(req)
 	if err != nil {
-		return "", errProvider
+		return completion{}, errProvider
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("AI endpoint returned HTTP %d. Check the model and credentials.", res.StatusCode)
+		return completion{}, fmt.Errorf("AI endpoint returned HTTP %d. Check the model and credentials.", res.StatusCode)
 	}
+	return p.readCompletion(res.Body, res.Header.Get("Content-Type"), stream)
+}
+
+func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(string)) (completion, error) {
 	// Bound transport overhead independently of generated text (reasoning
 	// tokens, usage, logprobs). Never treat an EOF as an edit completion.
-	body := io.LimitReader(res.Body, 32<<20)
-	var result strings.Builder
+	body := io.LimitReader(r, 32<<20)
+	remaining := p.maxOutput
+	var text strings.Builder
+	var calls []toolCall
+	var arguments [8]strings.Builder // parallel calls can arrive interleaved
 	stopped := false
 	accept := func(data []byte) error {
 		var c completionChunk
@@ -131,42 +147,71 @@ func (p *openAI) complete(ctx context.Context, policy string, in input, images [
 			return errProvider
 		}
 		if len(c.Choices) == 0 {
-			return nil
-		} // optional usage trailer
+			return nil // optional usage trailer
+		}
 		if len(c.Choices) != 1 || stopped {
 			return errIncomplete
 		}
 		choice := c.Choices[0]
+		delta := choice.Delta
+		if delta.Content == "" && len(delta.ToolCalls) == 0 {
+			delta = choice.Message
+		}
+		remaining -= len(delta.Content)
+		if remaining < 0 {
+			return errBudget
+		}
+		for i, part := range delta.ToolCalls {
+			if part.Index != nil {
+				i = *part.Index
+			}
+			if i < 0 || i >= len(arguments) {
+				return errIncomplete
+			}
+			remaining -= len(part.ID) + len(part.Type) + len(part.Function.Name) + len(part.Function.Arguments)
+			if remaining < 0 {
+				return errBudget
+			}
+			for len(calls) <= i {
+				calls = append(calls, toolCall{})
+			}
+			call := &calls[i]
+			if part.Type != "" && part.Type != "function" || len(call.ID)+len(part.ID) > 256 || len(call.Function.Name)+len(part.Function.Name) > 64 {
+				return errIncomplete
+			}
+			call.Type = "function"
+			call.ID += part.ID
+			call.Function.Name += part.Function.Name
+			arguments[i].WriteString(part.Function.Arguments)
+		}
 		switch choice.FinishReason {
+		case "tool_calls":
+			if len(calls) == 0 {
+				return errIncomplete
+			}
+			stopped = true
 		case "stop":
 			stopped = true
 		case "":
 		default:
 			return errIncomplete
 		}
-		delta := choice.Delta.Content
-		if delta == "" {
-			delta = choice.Message.Content
-		}
-		if result.Len()+len(delta) > p.maxOutput {
-			return errBudget
-		}
-		if delta != "" {
-			result.WriteString(delta)
-			if stream != nil {
-				stream(delta)
+		if delta.Content != "" {
+			text.WriteString(delta.Content)
+			if stream != nil && len(calls) == 0 {
+				stream(delta.Content)
 			}
 		}
 		return nil
 	}
-	if strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
+	if strings.HasPrefix(contentType, "application/json") {
 		// Some compatible servers ignore stream:true.
 		data, err := io.ReadAll(io.LimitReader(body, int64(p.maxOutput)*6+(128<<10)))
 		if err != nil {
-			return "", errProvider
+			return completion{}, errProvider
 		}
 		if err := accept(data); err != nil {
-			return "", err
+			return completion{}, err
 		}
 	} else {
 		scan := bufio.NewScanner(body)
@@ -183,18 +228,30 @@ func (p *openAI) complete(ctx context.Context, policy string, in input, images [
 				break
 			}
 			if err := accept(data); err != nil {
-				return "", err
+				return completion{}, err
 			}
 			if stopped {
 				break
 			}
 		}
 		if scan.Err() != nil {
-			return "", errProvider
+			return completion{}, errProvider
 		}
 	}
-	if !stopped || strings.TrimSpace(result.String()) == "" {
-		return "", errIncomplete
+	if !stopped || len(calls) == 0 && strings.TrimSpace(text.String()) == "" {
+		return completion{}, errIncomplete
 	}
-	return result.String(), nil
+	for i := range calls {
+		call := &calls[i]
+		if call.ID == "" || call.Function.Name == "" || arguments[i].Len() == 0 {
+			return completion{}, errIncomplete
+		}
+		for _, prior := range calls[:i] {
+			if prior.ID == call.ID {
+				return completion{}, errIncomplete
+			}
+		}
+		call.Function.Arguments = arguments[i].String()
+	}
+	return completion{Content: text.String(), ToolCalls: calls}, nil
 }

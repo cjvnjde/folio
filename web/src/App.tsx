@@ -9,11 +9,11 @@ import {
 } from 'react'
 import {
   ArrowLeft,
+  ChevronDown,
   ChevronRight,
   CodeXml,
   Columns2,
   Download,
-  Ellipsis,
   FilePlus2,
   FolderPlus,
   FolderOpen,
@@ -23,19 +23,21 @@ import {
   MessageSquare,
   PanelLeft,
   Search,
-  Settings2,
   TextCursorInput,
   Trash2,
   WrapText,
   X,
 } from 'lucide-react'
+import { Menu } from '@base-ui/react/menu'
+import { api } from './api'
+import PageTitle from './title'
 import { useVault } from './sync/useVault'
 import Navigation from './navigation/Navigation'
 import Assistant from './assistant/Assistant'
 import Editor from './editor/Editor'
 import { resolve, previewAsset } from './editor/render'
 import { headings } from './headings'
-import { Modal, Settings, Versions, type Preferences } from './Dialogs'
+import { Modal, Versions } from './Dialogs'
 import type {
   AssistantHandle,
   EditorHandle,
@@ -48,24 +50,26 @@ import type {
 } from './types'
 
 type Side = 'Comments' | 'Outline' | 'Backlinks'
+interface Preferences {
+  wide: boolean
+  source: boolean
+  left: boolean
+  width: number
+  side: Side | 'Chat' | null
+}
 type Jump = string | number
 interface Props {
   session: Session
   signIn: () => void
   signOut: () => void
-  trust: () => void
 }
 const mobile = matchMedia('(max-width: 760px)'),
   darkScheme = matchMedia('(prefers-color-scheme: dark)')
 const defaults: Preferences = {
-  theme: 'system',
   wide: false,
   source: false,
   left: true,
   width: 264,
-  preview: false,
-  assets: '',
-  origins: [],
   side: null,
 }
 function saved(key: string, fallback: string) {
@@ -213,12 +217,16 @@ function Context({
   )
 }
 
-export default function App({ session, signIn, signOut, trust }: Props) {
+export default function App({ session, signIn, signOut }: Props) {
   const vault = useVault(session),
     key = `folio.${session.vaultId}.`
   const [prefs, setPrefs] = useState<Preferences>(() => {
     try {
-      return { ...defaults, ...JSON.parse(saved(key + 'preferences', '{}')) }
+      const { wide, left, width, source } = {
+        ...defaults,
+        ...JSON.parse(saved(key + 'preferences', '{}')),
+      }
+      return { wide, left, width, source, side: null }
     } catch {
       return defaults
     }
@@ -228,7 +236,7 @@ export default function App({ session, signIn, signOut, trust }: Props) {
   const [small, setSmall] = useState(mobile.matches),
     [systemDark, setSystemDark] = useState(darkScheme.matches),
     [drawer, setDrawer] = useState(false)
-  const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && systemDark)
+  const dark = session.theme === 'dark' || (session.theme === 'system' && systemDark)
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   }, [dark])
@@ -246,13 +254,15 @@ export default function App({ session, signIn, signOut, trust }: Props) {
   }, [])
   const nav = useRef<NavigationHandle>(null),
     editor = useRef<EditorHandle>(null),
+    title = useRef<HTMLInputElement>(null),
     assistant = useRef<AssistantHandle>(null)
   const [selection, setSelection] = useState<Range | null>(null),
     [rect, setRect] = useState<DOMRect | null>(null),
-    [host, setHost] = useState<HTMLDivElement | null>(null)
+    [host, setHost] = useState<HTMLDivElement | null>(null),
+    [chatHost, setChatHost] = useState<HTMLElement | null>(null),
+    [scrollTop, setScrollTop] = useState(0)
   const [toast, setToast] = useState(''),
-    [modal, setModal] = useState<'settings' | 'history' | 'link' | 'rename' | null>(null),
-    [menu, setMenu] = useState(false)
+    [modal, setModal] = useState<'history' | 'link' | null>(null)
   const [target, setTarget] = useState<{
     matches: Entry[]
     path: string
@@ -260,7 +270,7 @@ export default function App({ session, signIn, signOut, trust }: Props) {
   }>({ matches: [], path: '' })
   const [active, setActive] = useState(() => route() || saved(key + 'last', '')),
     [failed, setFailed] = useState('')
-  const [rename, setRename] = useState('')
+  const [fresh, setFresh] = useState('')
   const [reviewed, setReviewed] = useState(0)
   const review = vault.review && vault.review.cursor > reviewed ? vault.review : null
   const navigationId = useRef(0)
@@ -284,7 +294,7 @@ export default function App({ session, signIn, signOut, trust }: Props) {
       if (value) update({ side: null })
     } else update({ left: value })
   }
-  const panel = (value: Side | null) => {
+  const panel = (value: Preferences['side']) => {
     setDrawer(false)
     update({ side: value })
     if (!value) editor.current?.focus()
@@ -292,6 +302,11 @@ export default function App({ session, signIn, signOut, trust }: Props) {
   const onSelection = useCallback((r: Range | null, b: DOMRect | null) => {
     setSelection(r)
     setRect(b)
+  }, [])
+  const jumpTo = useCallback((target: Jump, to?: number) => {
+    if (typeof target === 'string' && /^comment-[A-Za-z0-9_-]+$/.test(target))
+      assistant.current?.showThread(target.slice('comment-'.length))
+    else editor.current?.jump(target, to)
   }, [])
   const open = useCallback(
     async (id: string, anchor?: Jump, push = true, to?: number) => {
@@ -310,14 +325,14 @@ export default function App({ session, signIn, signOut, trust }: Props) {
         : '/'
       if (push && location.pathname + location.hash !== url) history.pushState({ anchor }, '', url)
       setDrawer(false)
-      setMenu(false)
+      setFresh((created) => (created === id ? created : ''))
       if (mobile.matches) setPrefs((p) => ({ ...p, side: null }))
       setModal(null)
       setFailed('')
       write(key + 'last', id)
       if (id === active && editor.current) {
-        if (anchor !== undefined) editor.current.jump(anchor, to)
-        editor.current.focus()
+        if (anchor !== undefined) jumpTo(anchor, to)
+        else editor.current.focus()
         return
       }
       setSelection(null)
@@ -327,7 +342,7 @@ export default function App({ session, signIn, signOut, trust }: Props) {
       nextEnd.current = to
       void vault.open(id || null).catch((e) => setFailed(e.message))
     },
-    [active, key, vault.open, vault.flush, notify],
+    [active, key, vault.open, vault.flush, notify, jumpTo],
   )
   useEffect(() => {
     if (vault.loading || ready.current) return
@@ -349,7 +364,7 @@ export default function App({ session, signIn, signOut, trust }: Props) {
     const end = nextEnd.current
     nextJump.current = undefined
     const frame = requestAnimationFrame(() => {
-      if (jump !== undefined) editor.current?.jump(jump, end)
+      if (jump !== undefined) jumpTo(jump, end)
       else
         editor.current?.restoreScroll(
           scroll.current.get(doc.id) ?? Number(saved(key + 'scroll.' + doc.id, '0')),
@@ -364,19 +379,10 @@ export default function App({ session, signIn, signOut, trust }: Props) {
     document.title = item ? `${item.path} · ${session.vaultName}` : session.vaultName
   }, [item?.path, session.vaultName])
   useEffect(() => {
-    if (!menu) return
-    const outside = (e: MouseEvent) => {
-      if (!(e.target as Element).closest('.file-menu')) setMenu(false)
-    }
-    document.addEventListener('click', outside)
-    return () => document.removeEventListener('click', outside)
-  }, [menu])
-  useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open],.signin')) return
       if (e.key === 'Escape') {
-        if (menu) setMenu(false)
-        else if (drawer) setDrawer(false)
+        if (drawer) setDrawer(false)
         else if (side) panel(null)
         else {
           assistant.current?.collapse()
@@ -388,12 +394,11 @@ export default function App({ session, signIn, signOut, trust }: Props) {
       const k = e.key.toLowerCase(),
         cm = (e.target as HTMLElement).closest('.cm-editor')
       if (!cm && (e.target as HTMLElement).closest('input,textarea,[contenteditable]')) return
-      if (k === 'o') nav.current?.quick()
-      else if (k === 'f' && e.shiftKey) nav.current?.search()
+      if (k === 'o' || k === 'k' || (k === 'f' && e.shiftKey)) nav.current?.search()
       else if (k === 's') void vault.sync().catch((e) => notify(e.message))
       else if (k === 'e' && doc) update({ source: !prefs.source })
       else if (k === 'j' && doc) assistant.current?.compose(editor.current?.getSelection() ?? null)
-      else if (k === 'm' && e.altKey && selection) assistant.current?.comment(selection, 'comment')
+      else if (k === 'm' && e.altKey && selection) assistant.current?.comment(selection)
       else return
       e.preventDefault()
     }
@@ -440,7 +445,7 @@ export default function App({ session, signIn, signOut, trust }: Props) {
   }
   async function attach(files: File[]) {
     if (!doc) return ''
-    const folder = prefs.assets || [...doc.path.split('/').slice(0, -1), 'assets'].join('/')
+    const folder = session.assets || [...doc.path.split('/').slice(0, -1), 'assets'].join('/')
     const links = []
     for (const file of files) {
       const entry = await vault.upload(file, folder)
@@ -451,11 +456,21 @@ export default function App({ session, signIn, signOut, trust }: Props) {
     }
     return links.join('\n')
   }
+  function openCreated(entry: Entry) {
+    setFresh(entry.id)
+    void open(entry.id)
+  }
   const paths = item?.path.split('/') || []
-  const settings = () => {
-    setDrawer(false)
-    setMenu(false)
-    setModal('settings')
+  async function logout() {
+    try {
+      await vault.flush()
+      await vault.sync()
+      await api('/api/session', { method: 'DELETE' })
+      await vault.forget()
+      signOut()
+    } catch (error) {
+      notify((error as Error).message)
+    }
   }
   const recover = () => {
     if (!item) return
@@ -463,10 +478,6 @@ export default function App({ session, signIn, signOut, trust }: Props) {
       .restore(item.id)
       .then(() => open(item.id))
       .catch((e) => notify(e.message))
-  }
-  const run = (fn: () => void) => () => {
-    setMenu(false)
-    fn()
   }
   const fileName = paths.at(-1)?.replace(/\.md$/i, '')
   const reveal = (p: string) => {
@@ -493,7 +504,10 @@ export default function App({ session, signIn, signOut, trust }: Props) {
           vault={vault}
           active={active}
           onOpen={(id, anchor, to) => open(id, anchor, true, to)}
-          onSettings={settings}
+          onSignOut={logout}
+          onShowTree={() => showTree(true)}
+          onCreated={openCreated}
+          onDropNote={(entry, x, y) => editor.current?.dropNote(entry, x, y)}
           onClose={() => showTree(false)}
           onError={notify}
         />
@@ -530,35 +544,72 @@ export default function App({ session, signIn, signOut, trust }: Props) {
                 <ChevronRight size={13} />
               </span>
             ))}
-            {item && (
-              <button
-                className="file-title"
-                title="Rename file"
-                onClick={() => {
-                  setRename(fileName!)
-                  setModal('rename')
-                }}
-              >
-                {fileName}
-              </button>
+            {item && !item.deleted && (
+              <>
+                <button
+                  className="file-title"
+                  title={doc ? 'Edit page title' : 'Reveal in tree'}
+                  onClick={() => {
+                    if (!doc) return reveal(item.path)
+                    title.current?.focus()
+                    title.current?.select()
+                  }}
+                >
+                  {fileName}
+                </button>
+                <Menu.Root>
+                  <Menu.Trigger className="icon" aria-label="Page actions" title="Page actions">
+                    <ChevronDown />
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Positioner className="z-50" align="start" sideOffset={4}>
+                      <Menu.Popup className="menu">
+                        {doc && (
+                          <>
+                            <Menu.Item onClick={() => editor.current?.find()}>
+                              <Search /> Find in note
+                            </Menu.Item>
+                            <Menu.Item onClick={() => panel('Outline')}>
+                              <ListTree /> Outline
+                            </Menu.Item>
+                            <Menu.Item onClick={() => panel('Backlinks')}>
+                              <Link2 /> Backlinks
+                            </Menu.Item>
+                            <Menu.Item onClick={() => assistant.current?.compose(selection)}>
+                              <TextCursorInput /> Chat about page
+                            </Menu.Item>
+                            <Menu.Item onClick={() => update({ wide: !prefs.wide })}>
+                              <Columns2 /> {prefs.wide ? 'Readable width' : 'Full width'}
+                            </Menu.Item>
+                            <Menu.Item
+                              onClick={() => download(doc, editor.current?.getText() ?? doc.text)}
+                            >
+                              <Download /> Download Markdown
+                            </Menu.Item>
+                          </>
+                        )}
+                        <Menu.Item onClick={() => reveal(item.path)}>
+                          <FolderOpen /> Reveal in tree
+                        </Menu.Item>
+                        <Menu.Item onClick={() => setModal('history')}>
+                          <History /> Version history
+                        </Menu.Item>
+                      </Menu.Popup>
+                    </Menu.Positioner>
+                  </Menu.Portal>
+                </Menu.Root>
+              </>
             )}
           </div>
-          <button
-            className="save-state"
-            title={vault.error || vault.status}
-            onClick={() => (vault.expired ? signIn() : vault.sync().catch((e) => notify(e.message)))}
-          >
-            {vault.status}
-          </button>
-          {doc?.kind === 'note' && (
+          {doc && (
             <>
               <button
-                className="mode"
+                className="icon"
+                aria-pressed={prefs.source}
                 title="Toggle Live Preview / Source (Ctrl or ⌘ E)"
                 onClick={() => update({ source: !prefs.source })}
               >
                 {prefs.source ? <CodeXml /> : <WrapText />}
-                <span>{prefs.source ? 'Source' : 'Live Preview'}</span>
               </button>
               <button
                 className="icon"
@@ -570,56 +621,6 @@ export default function App({ session, signIn, signOut, trust }: Props) {
               </button>
             </>
           )}
-          <div className="file-menu">
-            <button
-              className="icon"
-              title="More actions"
-              aria-expanded={menu}
-              onClick={() => setMenu(!menu)}
-            >
-              <Ellipsis />
-            </button>
-            {menu && (
-              <div className="popover menu">
-                {doc?.kind === 'note' && (
-                  <>
-                    <button onClick={run(() => editor.current?.find())}>
-                      <Search /> Find in note
-                    </button>
-                    <button onClick={run(() => panel('Outline'))}>
-                      <ListTree /> Outline
-                    </button>
-                    <button onClick={run(() => panel('Backlinks'))}>
-                      <Link2 /> Backlinks
-                    </button>
-                    <button onClick={run(() => assistant.current?.compose(selection))}>
-                      <TextCursorInput /> Ask about page
-                    </button>
-                    <button onClick={run(() => update({ wide: !prefs.wide }))}>
-                      <Columns2 />
-                      {prefs.wide ? 'Readable width' : 'Full width'}
-                    </button>
-                    <button onClick={run(() => download(doc, editor.current?.getText() ?? doc.text))}>
-                      <Download /> Download Markdown
-                    </button>
-                  </>
-                )}
-                {item && (
-                  <>
-                    <button onClick={run(() => reveal(item.path))}>
-                      <FolderOpen /> Reveal in tree
-                    </button>
-                    <button onClick={run(() => setModal('history'))}>
-                      <History /> Version history
-                    </button>
-                  </>
-                )}
-                <button onClick={settings}>
-                  <Settings2 /> Settings
-                </button>
-              </div>
-            )}
-          </div>
         </header>
         {(vault.expired || vault.error) && (
           <div className="alert" role="alert">
@@ -658,7 +659,16 @@ export default function App({ session, signIn, signOut, trust }: Props) {
               source={prefs.source}
               dark={dark}
               entries={vault.entries}
-              allowedOrigins={prefs.origins}
+              title={
+                <PageTitle
+                  entry={doc}
+                  inputRef={title}
+                  fresh={fresh === active}
+                  focusEditor={() => editor.current?.focus()}
+                  move={vault.move}
+                  onError={notify}
+                />
+              }
               onChange={vault.edit}
               onSelection={onSelection}
               onLink={link}
@@ -666,7 +676,10 @@ export default function App({ session, signIn, signOut, trust }: Props) {
               read={vault.read}
               assetURL={vault.assetURL}
               onFiles={attach}
-              onScroll={(top) => scroll.current.set(active, top)}
+              onScroll={(top) => {
+                scroll.current.set(active, top)
+                if (doc.threads.length || selection) setScrollTop(top)
+              }}
               onError={notify}
             />
           ) : vault.loading ? (
@@ -713,9 +726,9 @@ export default function App({ session, signIn, signOut, trust }: Props) {
                   <FolderPlus />
                   New folder
                 </button>
-                <button onClick={() => nav.current?.quick()}>
-                  <FolderOpen />
-                  Open file <kbd>⌘ / Ctrl O</kbd>
+                <button onClick={() => nav.current?.search()}>
+                  <Search />
+                  Search <kbd>⌘ / Ctrl K</kbd>
                 </button>
               </div>
             </div>
@@ -727,16 +740,22 @@ export default function App({ session, signIn, signOut, trust }: Props) {
             editor={editor}
             selection={selection}
             rect={rect}
-            preview={prefs.preview}
+            scrollTop={scrollTop}
+            chatHost={chatHost}
+            showChat={() => panel('Chat')}
+            hideChat={() => panel(null)}
             commentsHost={host}
             showComments={() => panel('Comments')}
             hideComments={() => panel(null)}
-            onOpen={open}
+            onCreated={openCreated}
             onError={notify}
           />
         </div>
       </main>
-      {side && doc && (
+      {side === 'Chat' && doc && (
+        <aside className="context chat-panel" ref={setChatHost} aria-label="Chat" />
+      )}
+      {side && side !== 'Chat' && doc && (
         <Context
           side={side}
           vault={vault}
@@ -747,47 +766,8 @@ export default function App({ session, signIn, signOut, trust }: Props) {
           notify={notify}
         />
       )}
-      {modal === 'settings' && (
-        <Settings
-          prefs={prefs}
-          update={update}
-          session={session}
-          vault={vault}
-          trust={trust}
-          signOut={signOut}
-          close={() => setModal(null)}
-        />
-      )}
       {modal === 'history' && item && (
         <Versions item={item} vault={vault} close={() => setModal(null)} />
-      )}
-      {modal === 'rename' && item && (
-        <Modal title="Rename file" close={() => setModal(null)}>
-          <form
-            className="rename"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const path = [
-                ...paths.slice(0, -1),
-                rename.trim() + (item.kind === 'note' && !/\.md$/i.test(rename) ? '.md' : ''),
-              ].join('/')
-              vault
-                .move(item.id, path)
-                .then(() => setModal(null))
-                .catch((e) => notify(e.message))
-            }}
-          >
-            <input
-              aria-label="Filename"
-              autoFocus
-              required
-              value={rename}
-              onFocus={(e) => e.target.select()}
-              onChange={(e) => setRename(e.target.value)}
-            />
-            <button className="primary">Rename</button>
-          </form>
-        </Modal>
       )}
       {modal === 'link' && (
         <Modal

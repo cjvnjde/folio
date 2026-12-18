@@ -10,7 +10,11 @@ import (
 	"folio/internal/merge"
 )
 
-type threadClock struct{ Status, Anchor, Reply merge.Stamp }
+type threadClock struct {
+	Status, Anchor, Reply merge.Stamp
+	Edits                 map[string]merge.Stamp `json:",omitempty"`
+	Deleted               bool                   `json:",omitempty"`
+}
 
 func threadAt(ts []Thread, id string) int {
 	return slices.IndexFunc(ts, func(t Thread) bool { return t.ID == id })
@@ -53,6 +57,24 @@ func (w *work) thread(h *item, in *Thread) error {
 	clock := h.ThreadClocks[in.ID]
 	baseClock := w.origin.ThreadClocks[in.ID]
 	i := threadAt(h.Threads, in.ID)
+	// Keep a tombstone in the revision, not in the portable discussion.
+	// A late reply or a stale offline snapshot cannot resurrect a deleted ID.
+	if clock.Deleted {
+		return nil
+	}
+	if w.b.Op.DeleteThread {
+		if i >= 0 {
+			h.Threads = slices.Delete(h.Threads, i, i+1)
+		}
+		h.ThreadClocks[in.ID] = threadClock{Deleted: true}
+		return nil
+	}
+	editID := w.b.Op.EditMessageID
+	if editID != "" {
+		if i < 0 || !slices.ContainsFunc(in.Messages, func(m Message) bool { return m.ID == editID }) {
+			return errors.New("unknown comment")
+		}
+	}
 	newThread := i < 0
 	if newThread {
 		i = len(h.Threads)
@@ -89,29 +111,62 @@ func (w *work) thread(h *item, in *Thread) error {
 		mapAnchor(t, base, h.Text, h.Revision)
 		clock.Anchor = w.stamp
 	}
-	known := map[string]Message{}
-	for _, m := range t.Messages {
-		known[m.ID] = m
+	known := make(map[string]int, len(t.Messages))
+	for i, m := range t.Messages {
+		known[m.ID] = i
 	}
-	replied := false
+	replied, edited := false, false
 	for _, m := range in.Messages {
 		if m.ID == "" || len(m.ID) > 256 || m.Author == "" || strings.TrimSpace(m.Text) == "" {
 			return errors.New("invalid thread message")
 		}
-		if existing, ok := known[m.ID]; ok {
-			if existing.Text != m.Text || existing.Author != m.Author {
+		if j, ok := known[m.ID]; ok {
+			existing := t.Messages[j]
+			if existing.Author != m.Author {
 				return errors.New("message ID reused")
 			}
+			if existing.Text == m.Text {
+				continue
+			}
+			current, hasEdit := clock.Edits[m.ID]
+			if w.b.Source != "git" && m.ID != editID {
+				if !hasEdit {
+					return errors.New("message ID reused")
+				}
+				continue // a reply carrying an older copy of this message
+			}
+			if m.Author == "ai" {
+				return errors.New("cannot edit an assistant reply")
+			}
+			if w.b.Source == "git" && hasEdit && !merge.Later(w.stamp, current) ||
+				!w.wins(current, baseClock.Edits[m.ID]) {
+				continue
+			}
+			if !edited {
+				if !replied {
+					t.Messages = slices.Clone(t.Messages)
+				}
+				clock.Edits = maps.Clone(clock.Edits)
+				if clock.Edits == nil {
+					clock.Edits = map[string]merge.Stamp{}
+				}
+				edited = true
+			}
+			t.Messages[j].Text = m.Text
+			clock.Edits[m.ID] = w.stamp
 			continue
+		}
+		if m.ID == editID {
+			return errors.New("unknown comment")
 		}
 		if m.At.IsZero() {
 			m.At = w.stamp.At
 		}
-		if !replied {
+		if !replied && !edited {
 			t.Messages = slices.Clone(t.Messages)
 		}
 		replied = true
-		known[m.ID] = m
+		known[m.ID] = len(t.Messages)
 		t.Messages = append(t.Messages, m)
 	}
 	if len(t.Messages) == 0 {

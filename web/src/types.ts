@@ -69,6 +69,8 @@ export interface Operation {
   text?: string
   baseText?: string
   thread?: Thread
+  editMessageId?: string
+  deleteThread?: boolean
   restoreRevision?: number
 }
 export interface Session {
@@ -77,7 +79,9 @@ export interface Session {
   deviceId: string
   vaultName: string
   serverTime: string
-  ai: { configured: boolean; endpoint: string; model: string }
+  ai: { configured: boolean; endpoint: string; model: string; models: Record<string, string[]> }
+  theme: 'system' | 'light' | 'dark'
+  assets: string
   uploadLimit: number
   trusted: boolean
 }
@@ -103,21 +107,39 @@ export interface Vault {
   restore: (id: string, revision?: number) => Promise<void>
   upload: (file: File, folder: string) => Promise<Entry>
   assetURL: (id: string) => Promise<string>
-  thread: (thread: Thread) => Promise<void>
+  thread: (thread: Thread, editMessageId?: string) => Promise<void>
+  deleteThread: (thread: Thread) => Promise<void>
   search: (query: string, folder: string) => Promise<{ hits: Hit[]; partial: boolean }>
   links: (id: string) => Promise<{ inbound: Hit[]; outbound: Hit[] }>
-  offline: (pinFolders: string[], progress: (done: number, total: number) => void) => Promise<void>
   exportPending: () => Promise<void>
   forget: () => Promise<void>
 }
 export interface Patch extends Range {
   replacement: string
 }
+export type Format =
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strike'
+  | 'code'
+  | 'link'
+  | 'text'
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'bullet'
+  | 'number'
+  | 'task'
+  | 'quote'
 export interface EditorHandle {
   focus(): void
   find(): void
   jump(target: string | number, to?: number): void
   insert(text: string): void
+  format(kind: Format): void
+  dropNote(entry: Entry, x: number, y: number): void
+  coordsAt(offset: number): DOMRect | null
   getText(): string
   getSelection(): Range | null
   // validate exact targets and remap if safe; single undo group, return false if stale
@@ -130,7 +152,7 @@ export interface EditorProps {
   source: boolean
   dark: boolean
   entries: Entry[]
-  allowedOrigins: string[]
+  title: ReactNode
   onChange: (text: string) => void
   onSelection: (range: Range | null, rect: DOMRect | null) => void
   onLink: (target: string, wiki: boolean, sourcePath?: string) => void
@@ -143,7 +165,7 @@ export interface EditorProps {
 }
 export interface AssistantHandle {
   compose: (selection: Range | null) => void
-  comment: (range: Range, mode: 'comment' | 'ask' | 'edit') => void
+  comment: (range: Range) => void
   showThread: (id: string) => void
   collapse: () => void
 }
@@ -153,15 +175,17 @@ export interface AssistantProps {
   editor: RefObject<EditorHandle | null>
   selection: Range | null
   rect: DOMRect | null
-  preview: boolean
+  scrollTop: number
+  chatHost: HTMLElement | null
+  showChat: () => void
+  hideChat: () => void
   commentsHost: HTMLElement | null
   showComments: () => void
   hideComments: () => void
-  onOpen: (id: string) => void
+  onCreated: (entry: Entry) => void
   onError: (message: string) => void
 }
 export interface NavigationHandle {
-  quick(): void
   search(): void
   reveal(path: string): void
   create(kind: 'note' | 'folder', parent?: string): void
@@ -173,7 +197,10 @@ export interface NavigationProps {
   vault: Vault
   active: string
   onOpen: (id: string, anchor?: string | number, to?: number) => void
-  onSettings: () => void
+  onCreated: (entry: Entry) => void
+  onDropNote: (entry: Entry, x: number, y: number) => void
+  onSignOut: () => void
+  onShowTree: () => void
   onClose: () => void
   onError: (message: string) => void
   footer?: ReactNode

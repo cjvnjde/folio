@@ -10,11 +10,11 @@ The server routes are in [http.go](../internal/server/http.go) and [auth.go](../
 - For every method other than `GET` and `HEAD`, including login and logout, send **both** `Origin: <exact APP_ORIGIN>` and `X-Folio: 1`. On reads, `Origin` may be absent but must match if supplied. No cross-origin browser API is offered. Use HTTPS except on loopback.
 - Send UTF-8 `application/json` for JSON bodies. Use `multipart/form-data` for uploads. Do not put credentials in URLs. Use canonical paths with a single ID per `{id}` segment, not filenames. Encoded slashes, backslashes, NULs and unclean paths are rejected.
 - In a browser, use same-origin `fetch` and let it send cookies and set `Origin`. `api<T>` adds `X-Folio`, sets the JSON content type except for `FormData`, disables caching and throws an `Error` with numeric `status` for HTTP failures. Use `EventSource` for streams and a binary reader for downloads, not `api<T>`.
-- Non-browser clients need a cookie jar. Login sets `folio_session` (30 days, not renewed on reads) and `folio_device` (365 days). Both have `Path=/`, `HttpOnly`, `SameSite=Strict` and `Secure` on HTTPS. Login replaces the presented session and reuses a recognized device. The device cookie alone cannot authorize a request. The server derives the device from the session, overwriting `X-Device`.
+- Login sets `folio_session` (session cookie unless `remember: true`, then 30 days) and `folio_device` (365 days). Both have `Path=/`, `HttpOnly`, `SameSite=Strict` and `Secure` on HTTPS. Server sessions expire after 30 days without sliding renewal. The device cookie alone cannot authorize a request.
 
 | Method and path | Body → result |
 |---|---|
-| `POST /api/session` | `{password: string}` (8 KiB body limit) → `Session` plus cookies. No username. |
+| `POST /api/session` | `{password: string, remember?: boolean}` (8 KiB body limit) → `Session` plus cookies. No username. |
 | `GET /api/session` | → `Session`; check identity and sample the clock before pushing work. |
 | `DELETE /api/session` | No body → `{"ok":true}`. Add `?all=1` to revoke all sessions instead of just this one. Clears the current session cookie, not the device cookie or offline data. |
 
@@ -22,7 +22,8 @@ The server routes are in [http.go](../internal/server/http.go) and [auth.go](../
 type Session = {
   vaultId: string; ownerId: string; deviceId: string; vaultName: string
   serverTime: string; uploadLimit: number
-  ai: { configured: boolean; endpoint: string; model: string }
+  theme: 'system' | 'light' | 'dark'; assets: string
+  ai: { configured: boolean; endpoint: string; model: string; models: Record<string, string[]> }
 }
 ```
 
@@ -60,7 +61,7 @@ type Page = { receipts: Receipt[]; cursor: number }
 | `/api/files/{id}` | `Document` for a live entry. Folders and assets have empty text; use the asset route for bytes. Missing or deleted → `404`. |
 | `/api/files/{id}/threads` | `Thread[]` for a live entry, including resolved and detached threads. |
 | `/api/files/{id}/history?before=N` | `Revision[]`, newest first, including history for trashed items. Omit `before` or use `0` for newest; otherwise only revisions **below** `N`. Continue with the last `revision` until `[]`. At most 30 rows and 16 MiB of combined text and alternatives per page. `alternative` is note text, not an ID. |
-| `/api/search?q=term&folder=dir` | `Hit[]`. Case-insensitive literal, first occurrence per live note, sorted by path. `folder` is an optional folder ID or relative path including its subtree. Blank or over 4,096 bytes after trimming → `[]`. URL-encode query values. |
+| `/api/search?q=term&folder=dir` | `Hit[]`. One content hit per live note. Exact case-insensitive matches first, then approximate matches for 4–64 characters by distance, then path. The browser ranks names separately. Optional folder ID or path includes its subtree. Blank or over 4,096 bytes after trimming → `[]`. |
 | `/api/files/{id}/links` | `{inbound: Hit[], outbound: Hit[]}`. Inbound hits identify the referring note; outbound hits identify the target. Excerpt and offset refer to the link in its **source**. An unknown ID can yield empty arrays. |
 | `/api/changes?after=N` | `Page` of changes strictly after the required nonnegative cursor. See below. |
 | `/api/events` | Authenticated `text/event-stream` invalidations, not document data. |
@@ -88,7 +89,7 @@ type Operation = {
   kind: 'create' | 'edit' | 'move' | 'trash' | 'restore' | 'thread' | 'asset'
   baseRevision: number; editedAt: string; clockOffsetMs?: number; parentOpId?: string
   fileKind?: Entry['kind']; path?: string; text?: string; baseText?: string
-  thread?: Thread; restoreRevision?: number
+  thread?: Thread; editMessageId?: string; deleteThread?: boolean; restoreRevision?: number
 }
 ```
 
@@ -111,7 +112,7 @@ This is the shape to send, not a guarantee that the decoder requires every field
 
 `POST /api/files/{id}/restore` is a shortcut: send one `Operation` (8 KiB maximum), not an array. The server sets `kind` and `entityId` from the route and returns a single `Receipt`.
 
-For a new or moved passage anchor, send a nonempty `quote` equal to the exact source slice, plus display text (`visible`) and surrounding `prefix`/`suffix` for remapping. `documentId` must match the note if nonempty. The resulting thread needs at least one message. Message IDs are nonempty and at most 256 bytes; provide a nonempty author and nonblank text. Messages merge by ID: omitting prior messages does not delete them, and reusing an ID with different text or author fails. An anchor that can no longer be placed can become `detached`. Read the document again for canonical threads.
+For a new or moved anchor, send a nonempty `quote` equal to the exact source slice, plus `visible`, `prefix` and `suffix`. `documentId` must match the note if nonempty. The thread needs at least one message with a nonempty ID (up to 256 bytes), author and nonblank text. Messages merge by ID. To edit a user message, include its replacement and set `editMessageId` to its ID. To delete the discussion, send its thread with `deleteThread: true`; late replies cannot revive that ID. An uncertain anchor becomes `detached`. Read the document again for canonical threads.
 
 ### Receipts, failures and retries
 

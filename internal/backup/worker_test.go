@@ -265,6 +265,18 @@ func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
 	if folder, err := w.store.Read("folder"); err != nil || folder.Path != "Remote folder" {
 		t.Fatalf("empty folder missing: %+v %v", folder, err)
 	}
+	peerCommit(tree{threadName("doc"): {"100644", blob(strings.Replace(comments, `"text":"remark"`, `"text":"updated"`, 1))}})
+	syncNow(t, w, false)
+	doc, err = w.store.Read("doc")
+	if err != nil || len(doc.Threads) != 1 || doc.Threads[0].Messages[0].Text != "updated" {
+		t.Fatalf("portable comment edit lost: %+v %v", doc, err)
+	}
+	peerCommit(tree{threadName("doc"): {"0", strings.Repeat("0", len(tip))}})
+	syncNow(t, w, false)
+	doc, err = w.store.Read("doc")
+	if err != nil || len(doc.Threads) != 0 {
+		t.Fatalf("portable comment deletion lost: %+v %v", doc, err)
+	}
 	before := w.Status().(status).Head
 	peerCommit(tree{"evil": {"120000", blob("../state")}, "doc.md": {"100644", blob("unchosen")}})
 	if err := w.Sync(t.Context(), false); !errors.Is(err, errUnsafe) {

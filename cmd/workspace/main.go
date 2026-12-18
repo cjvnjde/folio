@@ -102,6 +102,14 @@ func run() error {
 	if err != nil || limit < 1 || limit > 512 {
 		return errors.New("UPLOAD_LIMIT_MIB must be 1–512")
 	}
+	theme := env("THEME", "system")
+	if theme != "system" && theme != "dark" && theme != "light" {
+		return errors.New("THEME must be system, dark or light")
+	}
+	assets := strings.TrimSuffix(os.Getenv("ATTACHMENT_FOLDER"), "/")
+	if assets != "" && !vault.ValidPath(assets) {
+		return errors.New("ATTACHMENT_FOLDER must be a vault-relative folder")
+	}
 	store, err := vault.Open(data)
 	if err != nil {
 		return err
@@ -117,7 +125,7 @@ func run() error {
 		return err
 	}
 	defer worker.Close()
-	cfg := server.Config{Origin: origin, VaultName: env("VAULT_NAME", "Folio"), UploadLimit: limit << 20}
+	cfg := server.Config{Origin: origin, VaultName: env("VAULT_NAME", "Folio"), UploadLimit: limit << 20, Theme: theme, Assets: assets}
 	handler, err := server.New(ctx, cfg, store, provider, worker, web.Files())
 	if err != nil {
 		return err

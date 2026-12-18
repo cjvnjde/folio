@@ -2,9 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { type ChangeDesc } from '@codemirror/state'
 import TurndownService from 'turndown'
 import type { EditorProps } from '../types'
-import { dragLink } from './markdown'
 
-const folio = 'application/x-folio-id'
 const markdown = new TurndownService({
   headingStyle: 'atx',
   codeBlockStyle: 'fenced',
@@ -12,6 +10,7 @@ const markdown = new TurndownService({
   emDelimiter: '*',
 })
 markdown.addRule('strike', { filter: ['del', 's'], replacement: (content) => `~~${content}~~` })
+markdown.addRule('underline', { filter: 'u', replacement: (content) => `<u>${content}</u>` })
 
 function asMarkdown(html: string) {
   // Use an inert template, never a live DOM or a detached document that can
@@ -68,7 +67,7 @@ export function clipboard(props: () => EditorProps) {
     }
   }
   let plainPaste = false
-  return [
+  const extension = [
     EditorView.updateListener.of((update) => {
       if (update.docChanged && uploads.size) remap(update.changes)
     }),
@@ -103,38 +102,12 @@ export function clipboard(props: () => EditorProps) {
         })
         return true
       },
-      dragover(event) {
-        const data = event.dataTransfer
-        if (!data || !(data.types.includes(folio) || data.types.includes('Files'))) return false
-        data.dropEffect = 'copy'
-        return true
-      },
-      drop(event, view) {
-        const data = event.dataTransfer
-        if (!data) return false
-        const id = data.getData(folio)
-        if (!id && !data.files.length) return false
-        const from = view.posAtCoords({ x: event.clientX, y: event.clientY }, false)
-        if (id) {
-          const item = props().entries.find((entry) => entry.id === id && !entry.deleted)
-          if (!item || item.kind === 'folder') {
-            props().onError('Drop a note or attachment here')
-            return true
-          }
-          const insert = dragLink(item)
-          view.dispatch({
-            changes: { from, insert },
-            selection: { anchor: from + insert.length },
-            userEvent: 'input.drop',
-            scrollIntoView: true,
-          })
-        } else {
-          view.dispatch({ selection: { anchor: from } })
-          void upload(view, Array.from(data.files), from)
-        }
-        view.focus()
-        return true
+      // Let file events bubble to the dropzone, but don't let CodeMirror
+      // also insert the file as text. Native text drags stay in CodeMirror.
+      drop(event) {
+        return event.dataTransfer?.types.includes('Files') ?? false
       },
     }),
   ]
+  return { extension, upload }
 }

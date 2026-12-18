@@ -55,9 +55,6 @@ function connect(session: Session) {
   return connection
 }
 
-export async function getPins(session: Session): Promise<string[] | undefined> {
-  return (await connect(session)).get('pins', 'folders')
-}
 export async function getPrivate<T>(session: Session, key: string): Promise<T | undefined> {
   return (await connect(session)).get('private', key) as Promise<T | undefined>
 }

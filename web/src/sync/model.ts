@@ -146,11 +146,17 @@ export interface View extends Document {
   parentOpId?: string
 }
 
-export function withThread(threads: Thread[], thread: Thread) {
+export function withThread(
+  threads: Thread[],
+  thread: Thread,
+  { editMessageId, deleteThread }: Pick<Operation, 'editMessageId' | 'deleteThread'>,
+) {
+  if (deleteThread) return threads.filter((t) => t.id !== thread.id)
   const previous = threads.find((t) => t.id === thread.id)
   if (!previous) return [...threads, thread]
   const messages = new Map(previous.messages.map((m) => [m.id, m]))
-  for (const message of thread.messages) messages.set(message.id, message)
+  for (const message of thread.messages)
+    if (message.id === editMessageId || !messages.has(message.id)) messages.set(message.id, message)
   const combined = {
     ...thread,
     messages: [...messages.values()].sort(
@@ -174,7 +180,7 @@ export function overlay(
       view = { ...entry, revision: op.baseRevision, text, threads, parentOpId: op.opId }
     } else if (view && op.thread) {
       const [thread] = mapThreads([op.thread], op.baseText ?? view.text, view.text)
-      view.threads = withThread(view.threads, thread)
+      view.threads = withThread(view.threads, thread, op)
     }
   }
   return view

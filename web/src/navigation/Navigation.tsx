@@ -7,7 +7,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { KeyboardEvent } from 'react'
+import { ContextMenu } from '@base-ui/react/context-menu'
+import { flushSync } from 'react-dom'
 import {
   ChevronsDownUp,
   Cloud,
@@ -17,102 +18,90 @@ import {
   Crosshair,
   Download,
   FilePlus2,
-  Files,
   FolderInput,
   FolderPlus,
   Link,
+  LogOut,
   PanelLeftClose,
   Pencil,
   RefreshCw,
   Search,
-  Settings,
   Trash2,
-  Upload,
 } from 'lucide-react'
 import type { Entry, NavigationHandle, NavigationProps } from '../types'
-import { Dialog, Finder, Operation, Trash } from './Dialogs'
+import { Finder, Operation, Trash } from './Dialogs'
 import type { OperationDialog } from './Dialogs'
 import FileTree from './FileTree'
 import type { TreeHandle } from './FileTree'
-import { download, duplicate, label, message, organize } from './files'
+import { download, duplicate, join, message, organize } from './files'
 import './navigation.css'
-import { flushSync } from 'react-dom'
 
-type Panel =
-  | OperationDialog
-  | { type: 'quick' | 'search' | 'bin' }
-  | { type: 'menu'; entry: Entry; x: number; y: number }
+type Panel = OperationDialog | { type: 'search' | 'bin' }
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
-function menuKeys(event: KeyboardEvent<HTMLDivElement>) {
-  const items = event.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')
-  const index = Array.prototype.indexOf.call(items, document.activeElement)
-  let next: number
-  switch (event.key) {
-    case 'ArrowDown':
-      next = (index + 1) % items.length
-      break
-    case 'ArrowUp':
-      next = (index - 1 + items.length) % items.length
-      break
-    case 'Home':
-      next = 0
-      break
-    case 'End':
-      next = items.length - 1
-      break
-    default:
-      return
-  }
-  event.preventDefault()
-  items[next].focus()
-}
-
 const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Navigation(
-  { session, vault, active, onOpen, onSettings, onClose, onError, footer },
+  {
+    session,
+    vault,
+    active,
+    onOpen,
+    onCreated,
+    onDropNote,
+    onShowTree,
+    onSignOut,
+    onClose,
+    onError,
+    footer,
+  },
   ref,
 ) {
-  const tree = useMemo(() => organize(vault.entries), [vault.entries])
+  const tree = useMemo(() => organize(vault.entries, session.assets), [vault.entries, session.assets])
   const treeRef = useRef<TreeHandle>(null)
-  const picker = useRef<HTMLInputElement>(null)
-  const uploadFolder = useRef('')
+  const pendingNames = useRef(new Set<string>())
   const [panel, setPanel] = useState<Panel>()
   const [notice, setNotice] = useState('')
   const storageKey = `folio:${session.vaultId}:${session.ownerId}:${session.deviceId}:expanded`
   const activeEntry = tree.byId.get(active)
-  const actionsFor = panel?.type === 'menu' ? tree.byId.get(panel.entry.id) : undefined
-  // Release the native modal's focus trap before opening a file or the OS picker.
+  // Release the native modal's focus trap before opening a result.
   const close = useCallback(() => flushSync(() => setPanel(undefined)), [])
-  const quick = useCallback(() => setPanel({ type: 'quick' }), [])
   const search = useCallback(() => setPanel({ type: 'search' }), [])
-  const menu = useCallback(
-    (entry: Entry, x: number, y: number) => setPanel({ type: 'menu', entry, x, y }),
-    [],
-  )
   const trash = useCallback((entry: Entry) => setPanel({ type: 'trash', entry }), [])
-  const create = useCallback((kind: 'note' | 'folder', parent = '') => {
-    setPanel({ type: 'new', kind, parent })
-  }, [])
-  const rename = useCallback((entry: Entry) => setPanel({ type: 'rename', entry }), [])
-  const upload = useCallback(
-    async (files: File[], folder: string) => {
-      if (!files.length) return
-      for (const file of files) {
-        try {
-          const entry = await vault.upload(file, folder)
-          treeRef.current?.reveal(entry.path, false)
-        } catch (error) {
-          onError(`${file.name}: ${message(error)}`)
-        }
+  const rename = useCallback(
+    (entry: Entry) => {
+      onShowTree()
+      treeRef.current?.rename(entry)
+    },
+    [onShowTree],
+  )
+  const create = useCallback(
+    async (kind: 'note' | 'folder', parent = '') => {
+      if (kind === 'folder') {
+        onShowTree()
+        treeRef.current?.newFolder(parent)
+        return
+      }
+      const base = join(parent, 'Untitled')
+      let path = `${base}.md`
+      for (let i = 2; tree.paths.has(path) || pendingNames.current.has(path); i++) {
+        path = `${base} (${i}).md`
+      }
+      pendingNames.current.add(path)
+      try {
+        const entry = await vault.create(path, 'note', '')
+        treeRef.current?.reveal(entry.path, false)
+        onCreated(entry)
+      } catch (error) {
+        onError(message(error))
+      } finally {
+        pendingNames.current.delete(path)
       }
     },
-    [vault.upload, onError],
+    [tree, vault.create, onShowTree, onCreated, onError],
   )
 
   useImperativeHandle(
     ref,
     () => ({
-      quick,
       search,
       rename,
       create,
@@ -123,7 +112,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         treeRef.current?.collapse()
       },
     }),
-    [quick, search, rename, create],
+    [search, rename, create],
   )
 
   useEffect(() => {
@@ -132,13 +121,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
     return () => clearTimeout(timer)
   }, [notice])
 
-  function pick(folder: string) {
-    close()
-    uploadFolder.current = folder
-    picker.current!.click()
-  }
   async function copyLink(entry: Entry) {
-    close()
     try {
       await navigator.clipboard.writeText(
         new URL(`/n/${encodeURIComponent(entry.id)}`, location.origin).href,
@@ -149,7 +132,6 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
     }
   }
   async function copy(entry: Entry) {
-    close()
     try {
       const created = await duplicate(vault, tree, entry)
       treeRef.current?.reveal(created.path, false)
@@ -165,6 +147,48 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
     } catch (error) {
       onError(message(error))
     }
+  }
+  function menu(entry: Entry) {
+    return (
+      <>
+        {entry.kind === 'folder' && (
+          <>
+            <ContextMenu.Item onClick={() => create('note', entry.path)}>
+              <FilePlus2 size={16} /> New note
+            </ContextMenu.Item>
+            <ContextMenu.Item onClick={() => create('folder', entry.path)}>
+              <FolderPlus size={16} /> New folder
+            </ContextMenu.Item>
+            <ContextMenu.Separator />
+          </>
+        )}
+        <ContextMenu.Item onClick={() => rename(entry)}>
+          <Pencil size={16} /> Rename<kbd>F2</kbd>
+        </ContextMenu.Item>
+        <ContextMenu.Item onClick={() => setPanel({ type: 'move', entry })}>
+          <FolderInput size={16} /> Move to…
+        </ContextMenu.Item>
+        <ContextMenu.Item onClick={() => copy(entry)}>
+          <Copy size={16} /> Duplicate
+        </ContextMenu.Item>
+        {entry.kind === 'note' && (
+          <>
+            <ContextMenu.Item onClick={() => copyLink(entry)}>
+              <Link size={16} /> Copy link
+            </ContextMenu.Item>
+            <ContextMenu.Item
+              onClick={() => download(vault, entry).catch((error) => onError(message(error)))}
+            >
+              <Download size={16} /> Download
+            </ContextMenu.Item>
+          </>
+        )}
+        <ContextMenu.Separator />
+        <ContextMenu.Item className="fn-delete" onClick={() => trash(entry)}>
+          <Trash2 size={16} /> Move to trash
+        </ContextMenu.Item>
+      </>
+    )
   }
   const SyncIcon =
     vault.expired || vault.error
@@ -192,20 +216,17 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         </button>
       </header>
       <div className="fn-access">
-        <button onClick={search} title={`Search vault (${mod}+Shift+F)`}>
+        <button onClick={search} title={`Search vault (${mod}+K)`}>
           <Search size={16} />
-          Search vault<kbd>{mod} ⇧ F</kbd>
+          Search vault<kbd>{mod} K</kbd>
         </button>
-        <button onClick={quick} title={`Quick open (${mod}+O)`}>
-          <Files size={16} />
-          Quick open<kbd>{mod} O</kbd>
+        <button onClick={() => create('note')}>
+          <FilePlus2 size={16} />
+          New note
         </button>
       </div>
       <div className="fn-tools" role="group" aria-label="File tools">
         <h2>Files</h2>
-        <button className="icon" title="New note" aria-label="New note" onClick={() => create('note')}>
-          <FilePlus2 size={16} />
-        </button>
         <button
           className="icon"
           title="New folder"
@@ -213,9 +234,6 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
           onClick={() => create('folder')}
         >
           <FolderPlus size={16} />
-        </button>
-        <button className="icon" title="Upload files" aria-label="Upload files" onClick={() => pick('')}>
-          <Upload size={15} />
         </button>
         {activeEntry && (
           <button
@@ -236,20 +254,6 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
           <ChevronsDownUp size={16} />
         </button>
       </div>
-      <input
-        hidden
-        multiple
-        type="file"
-        ref={picker}
-        onChange={(event) => {
-          const files = Array.from(event.target.files ?? [])
-          event.target.value = ''
-          void upload(files, uploadFolder.current)
-        }}
-      />
-      {!tree.byId.size && (
-        <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>
-      )}
       <FileTree
         key={storageKey}
         ref={treeRef}
@@ -261,7 +265,10 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         trash={trash}
         onOpen={onOpen}
         onError={onError}
-        upload={upload}
+        create={vault.create}
+        loading={vault.loading}
+        newNote={(parent) => create('note', parent)}
+        onDropNote={onDropNote}
       />
       <footer>
         {footer}
@@ -278,92 +285,28 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
             <SyncIcon size={16} />
             <span role="status">{notice || vault.status}</span>
           </button>
-          <button className="icon" title="Settings" aria-label="Settings" onClick={onSettings}>
-            <Settings size={17} />
+          <button className="icon" title="Sign out" aria-label="Sign out" onClick={onSignOut}>
+            <LogOut size={17} />
           </button>
         </div>
       </footer>
-      {panel?.type === 'menu' && actionsFor && (
-        <Dialog title={`Actions for ${label(actionsFor)}`} close={close} anchor={panel}>
-          <div role="menu" aria-label={label(actionsFor)} className="fn-menu" onKeyDown={menuKeys}>
-            <small title={actionsFor.path}>{label(actionsFor)}</small>
-            {actionsFor.kind === 'folder' && (
-              <>
-                <button role="menuitem" onClick={() => create('note', actionsFor.path)}>
-                  <FilePlus2 size={16} />
-                  New note
-                </button>
-                <button role="menuitem" onClick={() => create('folder', actionsFor.path)}>
-                  <FolderPlus size={16} />
-                  New folder
-                </button>
-                <button role="menuitem" onClick={() => pick(actionsFor.path)}>
-                  <Upload size={16} />
-                  Upload files
-                </button>
-                <hr />
-              </>
-            )}
-            <button
-              role="menuitem"
-              onClick={() => {
-                close()
-                if (!treeRef.current?.rename(actionsFor)) rename(actionsFor)
-              }}
-            >
-              <Pencil size={16} />
-              Rename<kbd>F2</kbd>
-            </button>
-            <button role="menuitem" onClick={() => setPanel({ type: 'move', entry: actionsFor })}>
-              <FolderInput size={16} />
-              Move to…
-            </button>
-            <button role="menuitem" onClick={() => void copy(actionsFor)}>
-              <Copy size={16} />
-              Duplicate
-            </button>
-            {actionsFor.kind !== 'folder' && (
-              <>
-                <button role="menuitem" onClick={() => void copyLink(actionsFor)}>
-                  <Link size={16} />
-                  Copy link
-                </button>
-                <button
-                  role="menuitem"
-                  onClick={() => {
-                    close()
-                    void download(vault, actionsFor).catch((error) => onError(message(error)))
-                  }}
-                >
-                  <Download size={16} />
-                  Download original
-                </button>
-              </>
-            )}
-            <hr />
-            <button className="fn-delete" role="menuitem" onClick={() => trash(actionsFor)}>
-              <Trash2 size={16} />
-              Move to trash
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {(panel?.type === 'quick' || panel?.type === 'search') && (
-        <Finder {...shared} key={panel.type} quick={panel.type === 'quick'} onOpen={onOpen} />
+      {panel?.type === 'search' && (
+        <Finder
+          {...shared}
+          onOpen={onOpen}
+          onFolder={(path) => {
+            onShowTree()
+            treeRef.current?.reveal(path)
+          }}
+        />
       )}
       {panel?.type === 'bin' && <Trash {...shared} />}
-      {(panel?.type === 'new' ||
-        panel?.type === 'rename' ||
-        panel?.type === 'move' ||
-        panel?.type === 'trash') && (
+      {(panel?.type === 'move' || panel?.type === 'trash') && (
         <Operation
           {...shared}
           key={panel.type}
           action={panel}
-          completed={(entry) => {
-            treeRef.current?.reveal(entry.path, false)
-            if (panel.type === 'new' && entry.kind === 'note') onOpen(entry.id)
-          }}
+          completed={(path) => treeRef.current?.reveal(path, false)}
         />
       )}
     </nav>

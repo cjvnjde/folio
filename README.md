@@ -22,9 +22,9 @@ Open `http://127.0.0.1:8080`. Data defaults to `./data`. The password hash initi
 
 ## Start writing
 
-1. Create a folder and note, or [import a copy of an existing vault](docs/operations.md#import-an-existing-vault). Use Ctrl/⌘ O to open a file, Ctrl/⌘ E to switch between Live Preview and Source, and `[[` to link notes.
-2. Select a passage to comment or press Ctrl/⌘ J for page chat. [AI](docs/ai.md) is optional. **Edit applies validated changes directly by default**; enable preview in Settings to approve them first.
-3. Wait for **Synced** before closing an untrusted tab. For [offline work](docs/sync.md), trust only a private browser and download the vault in Settings. Its cache is not encrypted.
+1. Choose **New note** or the **+** beside a folder. Type the filename as the page title and press Enter to write. Use Ctrl/⌘ K to search, Ctrl/⌘ E to switch between Live Preview and Source, and `[[` to link notes.
+2. Press Ctrl/⌘ J for page chat or select a passage to start a separate comment thread. When [AI](docs/ai.md) is configured, comments go to the model automatically. Validated edits apply directly; undo in the editor.
+3. **Keep me signed in** enables [offline work](docs/sync.md) by default. The cache is not encrypted. On a shared device uncheck it and wait for **Synced** before closing the tab.
 
 ## Run and maintain Folio
 

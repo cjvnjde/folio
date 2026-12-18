@@ -4,11 +4,9 @@
 
 ## Before going offline
 
-1. On a private profile, select **Trust this browser for offline work** at sign-in, or use **Settings → This browser → Trust this browser** while online. The latter syncs first. On an untrusted browser the vault cache, drafts and upload queue live only in the open tab. Wait for **Synced** before closing it.
-2. Trust enables durable local saves and caching as you open notes. It does **not** download the whole vault. In **Settings → This browser**, expand **Pin attachment folders** and select folders, **All attachments**, or none. The size estimate includes all notes. Choose **Make vault available offline** and wait for **Downloaded for offline use.** This syncs first, then fills in missing live notes, passage comments and selected attachments. An interrupted download is not a completed opt-in; retry it.
-3. Let the production service worker install online over HTTPS or localhost. It caches the app shell and bundled dependencies, not private API responses. Offline navigation covers `/` and `/n/<id>`. Try reopening and reading a note and a pinned file before leaving the network. An updated worker waits for old tabs to close; sync or export before closing them.
-
-After the download, new and changed notes are fetched on sync even if you selected no attachments. Pins match **folder paths**, including descendants. Revisit the choices after a move and run **Make vault available offline** again to apply changes. Unpinning drops unselected cached attachments but keeps pending upload bytes. A file listed in the tree need not have its bytes on this device. “Not downloaded” is different from being in **Trash**.
+1. Use **Keep me signed in** (the default) on a private profile. Uncheck it on a shared machine: that tab holds private drafts and upload bytes only in memory.
+2. Wait for **Synced**. The initial sync automatically downloads notes, passage comments and attachments. Later syncs fetch changes. An interrupted initial download resumes on the next successful exchange.
+3. Let the production service worker install online over HTTPS or localhost. It caches the app shell, not private API responses. Test reopening `/` or a note URL and reading an attachment offline before traveling.
 
 You can create, edit, rename, move, trash and restore items, comment on cached text and insert local attachments offline. Search and link navigation use locally available content; search warns **Partial results · Only cached notes were searched.** when notes are missing. Version history requires the server. Passage comments sync with notes; [private page chat and AI requests](ai.md) are separate.
 
@@ -16,9 +14,9 @@ You can create, edit, rename, move, trash and restore items, comment on cached t
 
 A trusted browser remembers session metadata in local storage. IndexedDB, scoped to the origin, owner and vault, holds the catalog, change cursor, clock offset, downloaded documents and threads, pins, blobs, private data and ordered outbox. A queued edit **is** its draft. A single strict-durability transaction allocates its sequence and saves the operation and any associated upload bytes. The UI overlays pending operations on the last compared server tree.
 
-This is **not encrypted storage**. Anyone with the profile may read it. The offline download requests persistent storage and checks estimated quota, but permission is not guaranteed. Eviction, clearing site data, loss of the profile or device, or closing before a local write completes can lose unsent work. The service worker does not upload drafts after all tabs close. A server backup cannot include changes that only exist in a browser.
+This is **not encrypted storage**. Anyone with the profile may read it. Eviction, clearing site data or closing before a local write completes can lose unsent work. The service worker does not upload drafts after all tabs close. A server backup cannot include changes that exist only in a browser.
 
-To remove local vault data, finish work in every tab and use **Sign out & forget** while connected. **Revoke all sessions** also invalidates other sessions. Both actions try to sync first and refuse to clear a pending outbox. Revocation does not remotely erase another profile's cache. See [security](security.md).
+To remove local vault data, finish work in every tab and sign out from the sidebar while connected. Sign-out syncs first and refuses to clear a pending outbox. Revocation cannot erase another profile's cache. See [security](security.md).
 
 ## Save and sync timing
 
@@ -27,7 +25,7 @@ To remove local vault data, finish work in every tab and use **Sign out & forget
 | Typing | Shows **Saving locally**. Targets a local save after 140 ms idle or 850 ms of continuous editing. Each save contains the full note snapshot, not a keystroke log. |
 | Switching notes, hiding or leaving the page | Saves before switching; attempts a local flush on hide or `pagehide`. A browser unload warning is not a save guarantee. |
 | Queued changes | Targets sync after 1 second idle or 5 seconds during ongoing work. Timers are scheduling targets, not network deadlines; sleeping or throttled tabs can be late. |
-| Launch, focus, becoming visible, reconnect, **Sync now** or Ctrl/⌘ S | Flushes local text and attempts an exchange. Clicking the save status also retries or opens sign-in. |
+| Launch, focus, becoming visible, reconnect, sidebar status or Ctrl/⌘ S | Flushes local text and attempts an exchange. |
 | Server event | An event or stream error schedules a comparison after about 120 ms. Events are hints, not receipts. The stream sends an initial event and 20-second keepalive comments. |
 | Failure | An exchange has a 120-second timeout. While active and browser-reported online, retries back off from 1 second, doubling to a 60-second base with ±25% jitter. Authentication or local storage errors need attention instead. |
 
@@ -108,8 +106,8 @@ The filesystem and SQLite are not one transaction. A filesystem reader can see a
 ## Recover your work
 
 - **Offline · N pending / Sign in to sync:** keep the tab open. Reconnect, click the status or **Sign in**, and use the original profile, device and vault. **Keep working offline** dismisses the in-app prompt. If identity changed or access cannot be restored, export before switching. Do not clear cookies or site data as a first troubleshooting step.
-- **Storage full / Not saved / repeated Sync failed:** use **Export pending work** in the alert or Settings before leaving. A lone unsaved note downloads as Markdown. With queued operations the JSON export contains the manifest, operations, pending attachment data URLs and any unsaved document. Protect it like the notes themselves. It is not a full backup or a one-click import. If export fails, use **More actions → Download Markdown** or copy the live text, and keep original attachment files. Fix quota, access, size or server errors and choose **Sync now**. A rejected operation can block later uploads; an export does not clear the queue.
-- **Unexpected merged text:** choose **Review automatic merge** when offered, or open the file and choose **More actions → Version history** online. The notification is not a complete list. Browse by revision, use **Older versions**, and check the path, source, actor, time and explanation. Compare a note against the open text; toggle **Review automatic merge · alternative** when present. For just one lost phrase, copy it back into the current note rather than replacing other good changes.
+- **Storage full / Not saved / repeated Sync failed:** use **Export pending work** in the alert before leaving. The download contains the unsaved Markdown or a JSON export with pending operations and attachment bytes. Protect it like the notes themselves. If export fails, use **Page actions → Download Markdown** and keep original attachments. Fix quota, access, size or server errors and click the sidebar status to retry.
+- **Unexpected merged text:** choose **Review automatic merge**, or **Page actions → Version history** online. Compare revisions and **Review automatic merge · alternative** when present. Copy a missing phrase back rather than replacing unrelated edits.
 - **Wrong version or attachment:** save a copy of current work first. **Restore as new version** submits the selected revision's content as a new change, not a rewind of paths, comments or the vault. Restoring a note alternative edits the open note. Attachment history restores prior revisions, not a side-by-side binary diff or a picker for every stored losing blob. Wait for **Synced** and inspect the result.
 - **Deleted item:** open **Trash → Restore** or use **Restore from trash** on the unavailable item. Check its resulting path and any separately trashed children. Use history for earlier content.
 

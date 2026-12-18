@@ -33,7 +33,7 @@ Open `http://127.0.0.1:8080`. Only [compose.local.yaml](../compose.local.yaml) p
 2. Attach the HTTPS domain to service `workspace`, **internal port 8080**. Terminate TLS at the proxy. Keep the internal HTTP port private. Serve the app at the origin root, not a subpath. Preserve `Origin`, cookies, query strings and range requests. The server uses `APP_ORIGIN` rather than trusting forwarded headers.
 3. Disable response buffering and shared caching on `/api/`, especially `/api/events` and `/api/ai/runs/{id}/events`. Allow long-lived streams. Permit request bodies large enough for the upload limit **plus 1 MiB** of multipart overhead and for sync requests up to 32 MiB. With the default upload limit, use at least 65 MiB. Slow request bodies still face the Go server's two-minute read timeout.
 4. Keep the named volume and **exactly one replica**. Use stop-before-start deployment; do not let blue/green replicas write the same data. Allow the configured 45-second stop grace period. `GET /healthz` is the public readiness probe.
-5. After first login, verify the volume with a note and an attachment, then restart once and reopen the same note URL. Check **Settings → Git backup** independently of sync.
+5. After first login, verify the volume with a note and an attachment, then restart once and reopen the same note URL. Check `GET /api/git/status` independently of sync.
 
 ### Mounted secrets
 
@@ -63,13 +63,15 @@ The secret file contains the raw hash, without quotes. Set `OWNER_PASSWORD_HASH=
 | `OWNER_PASSWORD_HASH` | None | Argon2id hash required to initialize a new owner. Compose checks presence on every invocation, even after initialization. |
 | `OWNER_PASSWORD_HASH_FILE` | Unset | Takes precedence on first bootstrap. Replacing the file later does **not** rotate the stored password. |
 | `VAULT_NAME` | `Folio` | Display name, not a filesystem path or account identifier. |
+| `THEME` | `system` | `system`, `light` or `dark`. |
+| `ATTACHMENT_FOLDER` | Empty | Vault-relative directory for new attachments. Empty uses `assets/` beside the note. |
 | `UPLOAD_LIMIT_MIB` | `64` | Integer 1–512, per file. Uploads are read into memory; account for concurrent requests. Markdown has its own 4 MiB limit. |
 
 Use [.env.example](../.env.example) as the configuration inventory. These optional settings have their own guides:
 
 | Integration | Variables |
 | --- | --- |
-| [AI](ai.md) | `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` or `AI_API_KEY_FILE`, `AI_MAX_CALLS`, `AI_MAX_OUTPUT_BYTES` |
+| [AI](ai.md) | `AI_BASE_URL`, `AI_MODEL`, `AI_MODELS` (JSON model-to-thinking-level map), `AI_API_KEY` or `AI_API_KEY_FILE`, `AI_MAX_CALLS`, `AI_MAX_OUTPUT_BYTES` |
 | [MCP](mcp.md) | `MCP_GRANTS`, `MCP_ISSUER`, `MCP_CLIENT_ID`, `MCP_CLIENT_SECRET`; optional `MCP_SOCKET` override on both ends and `MCP_TOKEN` on the stdio client only. Add any socket override and mount to your deployment explicitly. |
 | [Git](git.md) | `GIT_IDLE`, `GIT_INTERVAL`, `GIT_MODE`, `GIT_URL`, `GIT_BRANCH`, `GIT_USERNAME`, `GIT_TOKEN_FILE`, `GIT_PIN`, `GIT_CA_FILE` |
 
@@ -103,7 +105,7 @@ unset pass
 docker compose start workspace
 ```
 
-For a native installation, stop the process and substitute `DATA_DIR=/absolute/path/to/data ./workspace reset-password` for the Compose command after the pipe. Store the new password securely. To invalidate sessions without changing the password, use **Settings → Revoke all sessions** while signed in. Handle a lost trusted device as a possible data disclosure; see [Security](security.md).
+For a native installation, stop the process and substitute `DATA_DIR=/absolute/path/to/data ./workspace reset-password` for the Compose command after the pipe. Store the new password securely. To invalidate sessions without changing the password, use authenticated `DELETE /api/session?all=1`. Handle a lost trusted device as a possible data disclosure; see [Security](security.md).
 
 ## Verify a deployment
 
@@ -111,7 +113,7 @@ For a native installation, stop the process and substitute `DATA_DIR=/absolute/p
 - **Privacy:** in a fresh private browser window the domain must show sign-in, and an unauthenticated `GET /api/tree` must return 401. Do not use a trusted profile to check this.
 - **Save:** sign in, create a disposable note, toggle Source, change a line and wait for **Synced**. Reload, open the same URL in a second profile and compare. Rename it and check the previous URL. Confirm **Version history** shows both edits.
 - **Offline:** on a trusted test profile, download the vault, let the production service worker install, then disconnect, edit and reload. Reconnect, wait for **Synced** and verify from the second profile. Never simulate failure with your only copy of real work.
-- **Optional services:** use **Checkpoint now** and inspect Git status. Test AI with synthetic text, including an edit to one selection and undo. For MCP, verify an allowed read and a denied off-scope request before granting writes.
+- **Optional services:** inspect [Git status](api.md#git-ai-and-tools). Test AI with synthetic text, including an edit to one selection and undo. For MCP, verify an allowed read and a denied off-scope request before granting writes.
 
 ## Upgrades and incident response
 
@@ -127,7 +129,7 @@ Before upgrading, sync all devices, export pending work that cannot sync, stop t
 | An external file does not appear | Check path, extension, encoding, size and permissions. Allow the next full scan (45 seconds). Do not edit `.workspace` by hand. |
 | Upload fails or returns 413 | Check proxy limits, upload size, the independent Markdown limit, two-minute read timeout and free space on the data and temporary filesystems. |
 | Stale pages or AI only answers at the end | Inspect SSE responses in the browser, proxy buffering, idle timeouts and cache configuration. Verify the provider supports the configured API path. |
-| Git warning while the header says **Synced** | Server save and remote backup are different. Inspect **Settings → Git backup** and [replication failures](git.md#replication-and-failures). Do not force-push or pull into the live vault. |
+| Git warning while the sidebar says **Synced** | Server save and remote backup are different. Inspect `GET /api/git/status` and [replication failures](git.md#replication-and-failures). Do not force-push or pull into the live vault. |
 | Startup fails after enabling MCP | Validate JSON grants, issuer discovery, HTTPS introspection and socket ownership. Remove the optional configuration to restore ordinary editing while investigating. |
 
 If storage fails, preserve the **entire** volume, including SQLite sidecars, recovery blobs and any journal. Free space outside it or expand it. Never remove blobs, reset Git or delete the database to clear a warning. Capture error class, HTTP status and time; redact cookies, prompts, note bodies, private paths and credentials before sharing diagnostics.

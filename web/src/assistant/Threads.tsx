@@ -1,269 +1,318 @@
-import { useLayoutEffect, useRef } from 'react'
-import { Check, ChevronRight, RotateCcw, X } from 'lucide-react'
-import type { Thread } from '../types'
-import { errorMessage, unavailable, type Mode } from './book'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Menu } from '@base-ui/react/menu'
+import { Check, Ellipsis, Link, Pencil, RotateCcw, Sparkles, Trash2, UserRound, X } from 'lucide-react'
+import type { Message, Thread } from '../types'
+import { errorMessage, unavailable } from './book'
 import { matches } from './changes'
-import { Activity, Changes, Messages, TextInput, type Surface } from './feedback'
+import { Activity, Changes, Messages, Popup, Send, TextInput, type Surface } from './feedback'
 
-export type Filter = Thread['status']
 interface Props extends Surface {
   active: string | null
-  filter: Filter
-  filterBy: (value: Filter) => void
   select: (thread: Thread | null) => void
   reattach: (thread: Thread) => void
   floating: boolean
   close: () => void
 }
 
-const labels = { open: 'Open', resolved: 'Resolved', detached: 'Detached' }
-const modes: Mode[] = ['comment', 'ask', 'edit']
+const Author = memo(function Author({ message }: { message?: Message }) {
+  const ai = message?.author === 'ai'
+  return (
+    <>
+      <span className={`ai-avatar${ai ? ' is-ai' : ''}`}>
+        {ai ? <Sparkles size={13} /> : <UserRound size={13} />}
+      </span>
+      <strong>{ai ? 'Assistant' : 'You'}</strong>
+      {message && (
+        <time dateTime={message.at} title={new Date(message.at).toLocaleString()}>
+          {new Date(message.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+        </time>
+      )}
+    </>
+  )
+})
 
-function Card({
-  thread,
-  book,
-  page,
-  doc,
-  options,
-  floating,
-  close,
-  select,
-  reattach,
-  filterBy,
-}: Props & { thread: Thread }) {
-  const ref = useRef<HTMLElement>(null)
+function Card({ thread, book, page, doc, options, floating, select, reattach }: Props & { thread: Thread }) {
+  const input = useRef<HTMLTextAreaElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+  const [editing, edit] = useState<Message | null>(null)
+  const [busy, setBusy] = useState(false)
   const { id } = doc
   const key = thread.id
-  const { vault, editor, session } = options
+  const { vault, editor, onError } = options
   const unsaved = !thread.messages.length
-  const draft = page.drafts.inputs[key] ?? { text: '', mode: 'comment' }
-  const { mode, text } = draft
-  const ask = mode !== 'comment'
+  const text = page.drafts.inputs[key]?.text ?? ''
   const pending = page.pending?.threadId === key ? page.pending : undefined
   const error = page.errors[key]
   const change = page.changes[key]
-  const disabled = ask && unavailable(options)
   const attached = thread.status !== 'detached' && matches(doc.text, thread)
-  const submit = () => {
-    if (!disabled && !page.pending && text.trim()) void book.submit(doc, thread, thread)
-  }
   const last = thread.messages.at(-1)
-  const updateStatus = async () => {
-    const status = thread.status === 'open' ? 'resolved' : 'open'
-    try {
-      await vault.thread({ ...thread, status, updatedAt: new Date().toISOString() })
-      filterBy(status)
-      if (status === 'resolved') select(null)
-    } catch (reason) {
-      options.onError(errorMessage(reason))
-    }
+  const resolved = thread.status === 'resolved'
+  const locked = !!pending || busy || !!editing
+  const canSend = !page.pending && !page.clearing && !busy && !!text.trim()
+  const submit = () => {
+    if (canSend) void book.submit(doc, thread, thread)
   }
   useLayoutEffect(() => {
-    const card = ref.current!
-    card.scrollIntoView({ block: 'nearest' })
-    if (unsaved) card.querySelector('textarea')?.focus({ preventScroll: true })
-  }, [key])
-  const actions = {
-    comment: unsaved ? 'Comment' : 'Reply',
-    ask: 'Ask AI',
-    edit: unsaved ? 'Edit selection' : 'Apply with AI',
+    if (!floating) input.current?.closest('.ai-card')?.scrollIntoView({ block: 'nearest' })
+    input.current?.focus({ preventScroll: true })
+  }, [key, floating])
+  useLayoutEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [last?.id, pending, error, change])
+
+  async function update(action: 'resolve' | 'delete' | 'edit') {
+    setBusy(true)
+    const updatedAt = new Date().toISOString()
+    try {
+      if (action === 'edit' && editing) {
+        const messages = thread.messages.map((m) => m.id === editing.id ? { ...m, text: editing.text.trim() } : m)
+        await vault.thread({ ...thread, messages, updatedAt }, editing.id)
+        edit(null)
+      } else if (action === 'resolve') {
+        await vault.thread({ ...thread, status: resolved ? 'open' : 'resolved', updatedAt })
+        if (!resolved) select(null)
+      } else if (action === 'delete') {
+        await vault.deleteThread(thread)
+        book.discard(id, key)
+        book.change(id, key)
+        select(null)
+      }
+    } catch (reason) {
+      onError(errorMessage(reason))
+    } finally {
+      setBusy(false)
+    }
   }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(`${location.origin}/n/${encodeURIComponent(id)}#comment-${encodeURIComponent(key)}`)
+    } catch (reason) {
+      onError(errorMessage(reason))
+    }
+  }
+
   return (
-    <article ref={ref} className="ai-card" aria-label={unsaved ? 'New comment' : 'Passage discussion'}>
-      <div className="row ai-thread-heading">
-        <strong>{unsaved ? 'New thread' : labels[thread.status]}</strong>
-        {!unsaved && attached && (
-          <button className="row" disabled={!!pending} onClick={updateStatus}>
-            {thread.status === 'resolved' ? (
-              <>
-                <RotateCcw size={13} /> Reopen
-              </>
-            ) : (
-              <>
-                <Check size={14} /> Resolve
-              </>
-            )}
-          </button>
-        )}
+    <article className="ai-card is-active" aria-label={unsaved ? 'New comment' : 'Passage discussion'}>
+      {!floating && (
         <button
-          className="icon"
-          aria-label="Close thread"
-          title="Close thread"
-          onClick={() => (floating ? close() : select(null))}
-        >
-          <X size={15} />
-        </button>
-      </div>
-      <button
-        className="ai-quote"
-        disabled={!attached}
-        title={attached ? 'Jump to passage' : 'Original quote'}
-        onClick={() => {
-          editor.current?.jump(thread.from, thread.to)
-          if (window.matchMedia('(max-width: 760px)').matches) options.hideComments()
-        }}
-      >
-        {thread.visible || thread.quote}
-      </button>
-      <Messages items={thread.messages} doc={doc} options={options} />
-      {change && (
-        <Changes
-          id={id}
-          target={key}
-          book={book}
-          change={change}
-          recalculate={() => {
-            if (!attached || thread.status !== 'open')
-              return options.onError('Reattach or reopen the passage first.')
-            book.input(id, key, { mode: 'edit', text: change.prompt })
-            ref.current?.querySelector('textarea')?.focus()
+          className="ai-quote"
+          disabled={!attached}
+          title="Jump to passage"
+          onClick={() => {
+            editor.current?.jump(thread.from, thread.to)
+            if (window.matchMedia('(max-width: 760px)').matches) options.hideComments()
           }}
-        />
-      )}
-      {pending && <Activity pending={pending} />}
-      {error && (
-        <p className="ai-warning" role="alert">
-          {error}
-        </p>
-      )}
-      {!!error && !pending && last?.author === 'user' && (
-        <button onClick={() => book.input(id, key, { mode: 'ask', text: last.text })}>
-          Reuse message
+        >
+          {thread.visible || thread.quote}
         </button>
       )}
-      {!attached && (
-        <div className="ai-reattach">
-          <p>The original passage can’t be located.</p>
-          <button className="primary" onClick={() => reattach(thread)}>
-            Reattach
-          </button>
-        </div>
-      )}
-      {!pending && attached && thread.status === 'open' && (
-        <div className="ai-reply">
-          <div role="group" aria-label="Message type" className="ai-mode row">
-            {modes.map((value) => (
-              <button
-                key={value}
-                aria-pressed={mode === value}
-                onClick={() => {
-                  book.input(id, key, { ...draft, mode: value })
-                  ref.current?.querySelector('textarea')?.focus()
-                }}
-              >
-                {actions[value]}
-              </button>
-            ))}
-          </div>
-          <TextInput
-            aria-label={actions[mode]}
-            placeholder={
-              mode === 'edit'
-                ? 'Describe the change…'
-                : ask
-                  ? 'Ask about this passage…'
-                  : 'Write a private comment…'
-            }
-            value={text}
-            send={submit}
-            onChange={(event) => book.input(id, key, { ...draft, text: event.target.value })}
-          />
-          <div className="ai-hint">
-            {disabled ||
-              (ask
-                ? `Sends passage and thread to ${session.ai.model}${mode === 'edit' ? (options.preview ? ' · Preview first' : ' · Applies directly') : ''}`
-                : 'Private · Not sent to AI')}
-          </div>
-          <div className="row ai-post">
-            {unsaved && (
-              <button
-                onClick={() => {
-                  book.discard(id, key)
-                  select(null)
-                }}
-              >
-                Discard
-              </button>
+      <div className="ai-thread-log" ref={log}>
+        {thread.messages.map((message, index) => (
+          <div key={message.id} className="ai-thread-message">
+            <div className="ai-author">
+              <Author message={message} />
+              {index === 0 && attached && (
+                <button
+                  title={resolved ? 'Reopen' : 'Resolve'}
+                  aria-label={resolved ? 'Reopen' : 'Resolve'}
+                  disabled={locked}
+                  onClick={() => void update('resolve')}
+                >
+                  {resolved ? <RotateCcw size={15} /> : <Check size={16} />}
+                </button>
+              )}
+              {(index === 0 || message.author === 'user') && (
+                <Popup label="Comment actions" trigger={<Ellipsis size={16} />} finalFocus={false}>
+                  {message.author === 'user' && (
+                    <Menu.Item disabled={locked} onClick={() => edit(message)}>
+                      <Pencil size={15} /> Edit comment
+                    </Menu.Item>
+                  )}
+                  <Menu.Item onClick={copyLink}><Link size={15} /> Copy link</Menu.Item>
+                  <Menu.Item
+                    className="ai-danger"
+                    disabled={locked}
+                    onClick={() => void update('delete')}
+                  >
+                    <Trash2 size={15} /> Delete thread
+                  </Menu.Item>
+                </Popup>
+              )}
+            </div>
+            {editing?.id === message.id ? (
+              <div className="ai-comment-edit">
+                <TextInput
+                  autoFocus
+                  aria-label="Edit comment"
+                  value={editing.text}
+                  readOnly={busy}
+                  onChange={(event) => edit({ ...editing, text: event.target.value })}
+                  send={() => {
+                    if (!busy && editing.text.trim()) void update('edit')
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+                      event.preventDefault()
+                      edit(null)
+                    }
+                  }}
+                />
+                <div className="row">
+                  <button disabled={busy} onClick={() => edit(null)}>Cancel</button>
+                  <button disabled={busy || !editing.text.trim()} onClick={() => void update('edit')}>Save</button>
+                </div>
+              </div>
+            ) : (
+              <Messages items={[message]} doc={doc} options={options} comment />
             )}
-            <button
-              className="primary"
-              disabled={!!page.pending || !!disabled || !text.trim()}
-              onClick={submit}
-            >
-              {ask ? 'Send to AI' : actions.comment}
-            </button>
           </div>
+        ))}
+        {pending && <Activity />}
+        {change && !pending && (
+          <Changes
+            id={id}
+            target={key}
+            book={book}
+            change={change}
+            recalculate={() => {
+              if (!attached || resolved) return onError('Reattach or reopen the passage first.')
+              book.input(id, key, change.prompt)
+              input.current?.focus()
+            }}
+          />
+        )}
+        {error && (
+          <div className="ai-warning" role="alert">
+            {error}
+            {!pending && last?.author === 'user' && (
+              <button onClick={() => book.input(id, key, last.text)}>Reuse message</button>
+            )}
+          </div>
+        )}
+      </div>
+      {!attached && (
+        <button className="ai-reattach" disabled={locked} onClick={() => reattach(thread)}>
+          Reattach to a passage
+        </button>
+      )}
+      {attached && !resolved && !editing && (
+        <div className={`ai-reply${unsaved ? ' is-new' : ''}`}>
+          <TextInput
+            inputRef={input}
+            aria-label={unsaved ? 'Comment' : 'Reply'}
+            placeholder={unsaved ? 'Add a comment…' : 'Reply…'}
+            value={pending ? '' : text}
+            readOnly={!!pending || busy}
+            send={submit}
+            onChange={(event) => book.input(id, key, event.target.value)}
+          />
+          {unsaved && (
+            <button
+              title="Discard comment"
+              aria-label="Discard comment"
+              disabled={!!pending}
+              onClick={() => {
+                book.discard(id, key)
+                select(null)
+              }}
+            >
+              <X size={15} />
+            </button>
+          )}
+          <Send
+            label={unsaved ? 'Post comment' : 'Send reply'}
+            pending={pending}
+            disabled={!canSend}
+            send={submit}
+          />
         </div>
       )}
+      {unavailable(options) && text && <div className="ai-hint">Comment only · AI unavailable</div>}
     </article>
   )
 }
 
 export function Threads(props: Props) {
-  const { active, filter, filterBy, select, floating, doc, page, close } = props
-  const drafts = page.drafts.unsaved
-  const threads = (doc.threads ?? []).filter((t) => t.id !== drafts?.id)
-  if (drafts) threads.push(drafts)
-  const visible = threads
-    .filter((t) => t.status === filter)
-    .sort((a, b) => a.from - b.from || a.to - b.to)
-  const selected = threads.find((t) => t.id === active)
+  const { active, select, floating, doc, page, close, options } = props
+  const host = useRef<HTMLDivElement>(null)
+  const draft = page.drafts.unsaved
+  const threads = useMemo(() => {
+    const items = (doc.threads ?? []).filter((thread) =>
+      thread.id !== draft?.id && (
+        thread.status === 'open' || thread.id === active || (!floating && thread.status === 'detached')
+      ),
+    )
+    if (draft) items.push(draft)
+    return items.sort((a, b) => a.from - b.from || a.to - b.to)
+  }, [doc.threads, draft, floating, active])
+
+  const stack = useCallback(() => {
+    if (!floating) return
+    const margin = host.current!
+    const box = margin.getBoundingClientRect()
+    const cards = threads.map((thread, index) => {
+      const card = margin.children[index] as HTMLElement
+      const y = thread.status === 'open' && thread.from <= doc.text.length
+        ? options.editor.current?.coordsAt(thread.from)?.top
+        : undefined
+      return { card, y, height: card.offsetHeight }
+    })
+    let bottom = 0
+    const selected = threads.findIndex((t) => t.id === active)
+    const top = selected < 0 ? Infinity : Math.max(0, Math.min(
+      (cards[selected].y ?? box.top) - box.top,
+      box.height - cards[selected].height,
+    ))
+    for (const [index, { card, y, height }] of cards.entries()) {
+      const start = index === selected ? top : Math.max(bottom, (y ?? 0) - box.top)
+      const outside = y === undefined || y < box.top - height || start >= box.height
+      const overlaps = index < selected && start + height + 8 > top
+      card.style.visibility = index !== selected && (outside || overlaps) ? 'hidden' : ''
+      if (!card.style.visibility) {
+        card.style.top = `${start}px`
+        bottom = start + height + 8
+      }
+    }
+  }, [threads, active, floating, options.editor, doc.text.length])
+  useLayoutEffect(stack, [stack, options.scrollTop, doc.text])
+  useLayoutEffect(() => {
+    if (!floating) return
+    const margin = host.current!
+    const observer = new ResizeObserver(stack)
+    observer.observe(margin)
+    for (const card of margin.children) observer.observe(card)
+    return () => observer.disconnect()
+  }, [floating, stack])
+
   return (
     <div
-      className="ai-threads"
+      ref={host}
+      className={`ai-threads${floating ? ' ai-margin' : ''}`}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+        if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
           event.preventDefault()
           close()
         }
       }}
     >
-      {floating ? (
-        selected && <Card key={selected.id} thread={selected} {...props} />
-      ) : (
-        <>
-          <div className="ai-filters row" role="group" aria-label="Filter comments">
-            {(['open', 'resolved', 'detached'] as const).map((value) => (
-              <button
-                key={value}
-                aria-pressed={filter === value}
-                onClick={() => {
-                  select(null)
-                  filterBy(value)
-                }}
-              >
-                {labels[value]} <span>{threads.filter((t) => t.status === value).length}</span>
-              </button>
-            ))}
-          </div>
-          {!visible.length && (
-            <p className="ai-empty muted">
-              {filter === 'open'
-                ? 'Select text to start a private comment or ask AI.'
-                : `No ${filter} threads.`}
-            </p>
-          )}
-          {visible.map((thread) =>
-            thread.id === active ? (
-              <Card key={thread.id} thread={thread} {...props} />
-            ) : (
-              <button className="ai-summary" key={thread.id} onClick={() => select(thread)}>
-                <span className="row">
-                  <span className="ai-quote">{thread.visible || thread.quote}</span>
-                  <ChevronRight size={14} />
-                </span>
-                <span>
-                  {page.pending?.threadId === thread.id
-                    ? 'Working…'
-                    : page.drafts.inputs[thread.id]
-                      ? 'Draft'
-                      : thread.messages.at(-1)?.text}
-                </span>
-              </button>
-            ),
-          )}
-        </>
-      )}
+      {!floating && !threads.length && <p className="ai-empty">No open comments</p>}
+      {threads.map((thread) => {
+        if (thread.id === active) return <Card key={thread.id} thread={thread} {...props} />
+        const first = thread.messages[0]
+        return (
+          <button
+            className="ai-card ai-summary"
+            key={thread.id}
+            onClick={() => select(thread)}
+          >
+            {!floating && <span className="ai-quote">{thread.visible || thread.quote}</span>}
+            <span className="ai-author"><Author message={first} /></span>
+            <span className="ai-snippet">{first?.text ?? page.drafts.inputs[thread.id]?.text}</span>
+            {page.pending?.threadId === thread.id && <Activity />}
+          </button>
+        )
+      })}
     </div>
   )
 }

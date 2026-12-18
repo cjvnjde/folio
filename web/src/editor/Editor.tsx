@@ -1,4 +1,7 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useDropzone } from 'react-dropzone'
+import { Paperclip } from 'lucide-react'
 import { acceptCompletion } from '@codemirror/autocomplete'
 import {
   defaultKeymap,
@@ -8,6 +11,7 @@ import {
   isolateHistory,
 } from '@codemirror/commands'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
+import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import {
   Compartment,
@@ -29,8 +33,9 @@ import { classHighlighter } from '@lezer/highlight'
 import { headings } from '../headings'
 import type { EditorHandle, EditorProps, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
+import { formatSelection } from './format'
 import { clipboard } from './input'
-import { markdownSupport, wikiPicker } from './markdown'
+import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { composing, preview, redraw } from './preview'
 import { threads, updateThreads } from './threads'
 import './editor.css'
@@ -39,8 +44,15 @@ const numbers = new Compartment(),
   theme = new Compartment()
 const darkTheme = EditorView.theme({}, { dark: true })
 
-function mount(host: HTMLElement, spacer: HTMLElement, props: () => EditorProps, snapshots: Snapshots) {
+interface MountedEditor {
+  view: EditorView
+  attach(files: File[], point?: { x: number; y: number }): void
+  destroy(): void
+}
+
+function mount(host: HTMLElement, spacer: HTMLElement, props: () => EditorProps, snapshots: Snapshots): MountedEditor {
   const initial = props()
+  const { extension, upload } = clipboard(props)
   let bottom = spacer.clientHeight
   let hadSelection = false
   const measure = {
@@ -89,10 +101,12 @@ function mount(host: HTMLElement, spacer: HTMLElement, props: () => EditorProps,
         Prec.highest(
           keymap.of([
             { key: 'Enter', run: acceptCompletion },
+            { key: 'Enter', run: continueMarkdown },
+            { key: 'Backspace', run: deleteMarkupBackward },
             { key: 'Tab', run: acceptCompletion },
           ]),
         ),
-        clipboard(props),
+        extension,
         preview(props),
         wikiPicker(props),
         markdownSupport,
@@ -147,6 +161,12 @@ function mount(host: HTMLElement, spacer: HTMLElement, props: () => EditorProps,
   observer.observe(view.scrollDOM)
   return {
     view,
+    attach(files, point) {
+      if (point) view.dispatch({ selection: { anchor: view.posAtCoords(point, false) } })
+      view.focus()
+      const { from, to } = view.state.selection.main
+      void upload(view, files, from, to)
+    },
     destroy() {
       observer.disconnect()
       view.destroy()
@@ -156,19 +176,57 @@ function mount(host: HTMLElement, spacer: HTMLElement, props: () => EditorProps,
 
 const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref) {
   const host = useRef<HTMLDivElement>(null),
-    spacer = useRef<HTMLDivElement>(null)
+    spacer = useRef<HTMLDivElement>(null),
+    heading = useRef<HTMLDivElement>(null)
   const latest = useRef(props),
-    current = useRef<EditorView>(null!),
+    current = useRef<MountedEditor>(null!),
     snapshots = useRef<Snapshots>(null!)
+  const [scroller, setScroller] = useState<HTMLElement | null>(null)
+  const { getRootProps, getInputProps, open, isDragActive } = useDropzone({
+    noClick: true,
+    noKeyboard: true,
+    noPaste: true,
+    onDropAccepted(files, event) {
+      const point = event?.type === 'drop' && 'clientX' in event
+        ? { x: event.clientX, y: event.clientY }
+        : undefined
+      current.current.attach(files, point)
+    },
+    onError: (error) => latest.current.onError(error.message),
+  })
   useLayoutEffect(() => {
     snapshots.current = new Snapshots()
     const editor = mount(host.current!, spacer.current!, () => latest.current, snapshots.current)
-    current.current = editor.view
+    current.current = editor
+    setScroller(editor.view.scrollDOM)
     return editor.destroy
   }, [])
   useLayoutEffect(() => {
+    if (!scroller) return
+    // A sibling of the editable content scrolls with it, without introducing
+    // synthetic offsets into the document, selections or undo history.
+    const { view } = current.current
+    const row = heading.current!, body = view.contentDOM
+    const size = {
+      read() {
+        return { left: body.offsetLeft, width: body.offsetWidth, height: row.offsetHeight }
+      },
+      write({ left, width, height }: { left: number; width: number; height: number }) {
+        row.style.left = `${left}px`
+        row.style.width = `${width}px`
+        scroller.style.setProperty('--ed-title-height', `${height}px`)
+      },
+    }
+    size.write(size.read())
+    const resize = new ResizeObserver(() => view.requestMeasure(size))
+    resize.observe(row)
+    resize.observe(body)
+    resize.observe(scroller)
+    return () => resize.disconnect()
+  }, [scroller, props.source])
+  useLayoutEffect(() => {
     const prev = latest.current,
-      view = current.current,
+      view = current.current.view,
       effects: StateEffect<unknown>[] = []
     latest.current = props
     const { doc } = props,
@@ -182,8 +240,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
       prev.source !== props.source ||
       prev.dark !== props.dark ||
       props.entries !== prev.entries ||
-      prev.doc.path !== doc.path ||
-      props.allowedOrigins !== prev.allowedOrigins
+      prev.doc.path !== doc.path
     )
       effects.push(redraw.of(null))
     const external = doc.text !== prev.doc.text && doc.text !== source.text
@@ -196,7 +253,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
     if (effects.length) view.dispatch(tr)
   }, [props])
   useImperativeHandle(ref, () => {
-    const view = current.current
+    const { view } = current.current
     return {
       focus() {
         view.focus()
@@ -209,6 +266,31 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
       },
       getSelection() {
         return selection(view.state)
+      },
+      coordsAt(offset) {
+        const source = view.state.field(buffer)
+        if (offset < 0 || offset > source.text.length) return null
+        const rect = view.coordsAtPos(source.cm(offset))
+        if (!rect) return null
+        return new DOMRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+      },
+      format(kind) {
+        view.dispatch(formatSelection(view.state, kind))
+        view.focus()
+      },
+      dropNote(entry, x, y) {
+        const bounds = view.scrollDOM.getBoundingClientRect()
+        if (entry.deleted || entry.kind === 'folder' ||
+            x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) return
+        const from = view.posAtCoords({ x, y }, false)
+        const insert = dragLink(entry)
+        view.dispatch({
+          changes: { from, insert },
+          selection: { anchor: from + insert.length },
+          userEvent: 'input.drop',
+          scrollIntoView: true,
+        })
+        view.focus()
       },
       scrollTop() {
         return view.scrollDOM.scrollTop
@@ -265,8 +347,22 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
     }
   }, [])
   return (
-    <div className={`folio-editor ${props.source ? 'is-source' : 'is-live'}`}>
+    <div
+      {...getRootProps()}
+      className={`folio-editor ${props.source ? 'is-source' : 'is-live'}${isDragActive ? ' is-dropping' : ''}`}
+    >
+      <input {...getInputProps()} />
       <div className="folio-editor-host" ref={host} />
+      {scroller && createPortal(
+        <div className="folio-editor-heading" ref={heading}>
+          <div className="folio-editor-title">{props.title}</div>
+          <button type="button" className="folio-attach" title="Attach files" aria-label="Attach files"
+            onMouseDown={(event) => event.preventDefault()} onClick={open}>
+            <Paperclip size={17} />
+          </button>
+        </div>,
+        scroller,
+      )}
       <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
     </div>
   )

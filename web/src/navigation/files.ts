@@ -1,4 +1,5 @@
-import { File, FileImage, FileText, Folder, FolderOpen } from 'lucide-react'
+import { FileText, Folder, FolderOpen } from 'lucide-react'
+import { splitTitle } from '../title'
 import type { Entry, Vault } from '../types'
 
 const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
@@ -9,10 +10,11 @@ export const label = (entry: Entry) =>
   entry.kind === 'note' ? basename(entry.path).replace(/\.md$/i, '') : basename(entry.path)
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-export function fileIcon(entry: Entry, expanded = false) {
-  if (entry.kind === 'folder') return expanded ? FolderOpen : Folder
-  if (entry.kind === 'note') return FileText
-  return /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i.test(entry.path) ? FileImage : File
+export function presentation(entry: Entry, expanded = false) {
+  const name = label(entry)
+  return entry.kind === 'folder'
+    ? { title: name, icon: '', Glyph: expanded ? FolderOpen : Folder }
+    : { ...splitTitle(name), Glyph: FileText }
 }
 
 export interface Tree {
@@ -23,19 +25,51 @@ export interface Tree {
   trash: Entry[]
 }
 
-export function organize(entries: Entry[]): Tree {
+// Only suppress branches that actually store attachments. A note or a user
+// folder alongside the attachments keeps its entire path visible.
+function storageFolders(entries: Entry[], assets: string) {
+  const live = new Set<string>()
+  const deleted = new Set<string>()
+  const prefix = `${assets}/`
+  for (const entry of entries) {
+    if (entry.kind !== 'asset') continue
+    if (assets ? !entry.path.startsWith(prefix) : !`/${entry.path}`.includes('/assets/')) continue
+    const storage = entry.deleted ? deleted : live
+    for (let folder = dirname(entry.path); folder; folder = dirname(folder)) {
+      if (storage.has(folder)) break
+      storage.add(folder)
+      if (!assets && basename(folder) === 'assets') break
+    }
+  }
+  if (live.size || deleted.size) {
+    for (const entry of entries) {
+      const storage = entry.deleted ? deleted : live
+      if (entry.kind === 'asset' || (entry.kind === 'folder' && storage.has(entry.path))) continue
+      let parent = dirname(entry.path)
+      while (storage.delete(parent)) parent = dirname(parent)
+    }
+  }
+  return { live, deleted }
+}
+
+export function organize(entries: Entry[], assets: string): Tree {
+  const storage = storageFolders(entries, assets)
   const children = new Map<string, Entry[]>()
   const paths = new Map<string, Entry>()
   const byId = new Map<string, Entry>()
   const folders: Entry[] = []
   const trash: Entry[] = []
   for (const entry of entries) {
+    // Hidden paths are still occupied for create, rename and move.
+    if (!entry.deleted) paths.set(entry.path, entry)
+    if (entry.kind === 'asset') continue
+    if (entry.kind === 'folder' && (entry.deleted ? storage.deleted : storage.live).has(entry.path))
+      continue
     if (entry.deleted) {
       trash.push(entry)
       continue
     }
     byId.set(entry.id, entry)
-    paths.set(entry.path, entry)
     if (entry.kind === 'folder') folders.push(entry)
     const parent = dirname(entry.path)
     const siblings = children.get(parent)
@@ -77,14 +111,10 @@ async function noteText(vault: Vault, id: string) {
 export async function download(vault: Vault, entry: Entry) {
   const link = document.createElement('a')
   link.download = basename(entry.path)
-  if (entry.kind === 'note') {
-    const text = await noteText(vault, entry.id)
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }))
-    link.href = url
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  } else {
-    link.href = await vault.assetURL(entry.id)
-  }
+  const text = await noteText(vault, entry.id)
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }))
+  link.href = url
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
   link.click()
 }
 
@@ -108,16 +138,23 @@ export async function duplicate(vault: Vault, tree: Tree, entry: Entry) {
       const blob = await response.blob()
       return vault.upload(new window.File([blob], basename(path), { type: blob.type }), dirname(path))
     }
-    const folder = await vault.create(path, 'folder')
-    const children = tree.children.get(source.path)
-    if (children) {
-      for (const child of children) await duplicateTo(child, join(folder.path, basename(child.path)))
-    }
-    return folder
+    return vault.create(path, 'folder')
   }
 
   try {
-    return await duplicateTo(entry, destination)
+    const copy = await duplicateTo(entry, destination)
+    if (entry.kind === 'folder') {
+      // Copy hidden attachments too, so relative links keep working.
+      const prefix = `${entry.path}/`
+      const descendants: string[] = []
+      for (const path of tree.paths.keys()) {
+        if (path.startsWith(prefix)) descendants.push(path)
+      }
+      for (const path of descendants.sort()) {
+        await duplicateTo(tree.paths.get(path)!, destination + path.slice(entry.path.length))
+      }
+    }
+    return copy
   } catch (error) {
     if (entry.kind !== 'folder') throw error
     throw new Error(`Copy incomplete. Check ${destination}. ${message(error)}`)

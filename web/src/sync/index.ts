@@ -1,4 +1,5 @@
 import type { Document, Entry, Hit } from '../types'
+import Fuse from 'fuse.js'
 import { resolve } from '../editor/embeds'
 import { markdownSupport } from '../editor/markdown'
 
@@ -51,6 +52,7 @@ export class LocalIndex {
   }
   search(query: string, folder: string, entries: Entry[]) {
     const hits: Hit[] = []
+    const fuzzy: { hit: Hit; score: number }[] = []
     let partial = false
     const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu')
     for (const entry of entries) {
@@ -63,7 +65,20 @@ export class LocalIndex {
       }
       const match = pattern.exec(doc.text)
       if (match) hits.push(hit(entry, doc.text, match.index))
+      else if (query.length >= 4 && query.length <= 64) {
+        const result = Fuse.match(query, doc.text, {
+          ignoreLocation: true,
+          includeMatches: true,
+          minMatchCharLength: 2,
+          threshold: Math.min(3, Math.floor(query.length / 3)) / query.length,
+        })
+        if (!result.isMatch || !result.indices?.length) continue
+        const [from] = result.indices.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a))
+        fuzzy.push({ hit: hit(entry, doc.text, from), score: result.score })
+      }
     }
+    fuzzy.sort((a, b) => a.score - b.score)
+    for (const result of fuzzy) hits.push(result.hit)
     return { hits, partial }
   }
   links(id: string, entries: Entry[]) {

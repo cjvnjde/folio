@@ -1,4 +1,5 @@
 import {
+  Fragment,
   forwardRef,
   memo,
   useCallback,
@@ -9,16 +10,30 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { DragEvent, KeyboardEvent } from 'react'
-import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react'
+import type { KeyboardEvent, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { ContextMenu } from '@base-ui/react/context-menu'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core'
+import type { CollisionDetection, DragEndEvent } from '@dnd-kit/core'
+import { useCombinedRefs } from '@dnd-kit/utilities'
+import { ChevronDown, ChevronRight, Folder, Plus } from 'lucide-react'
 import type { Entry, NavigationProps, Vault } from '../types'
-import { basename, dirname, fileIcon, filename, join, label, message, pathError } from './files'
+import { basename, dirname, filename, join, label, message, pathError, presentation } from './files'
 import type { Tree } from './files'
 
 export interface TreeHandle {
   reveal: (path: string, focus?: boolean) => void
   collapse: () => void
-  rename: (entry: Entry) => boolean
+  rename: (entry: Entry) => void
+  newFolder: (parent: string) => void
 }
 
 interface TreeProps {
@@ -28,28 +43,40 @@ interface TreeProps {
   move: Vault['move']
   onOpen: NavigationProps['onOpen']
   onError: NavigationProps['onError']
-  menu: (entry: Entry, x: number, y: number) => void
+  menu: (entry: Entry) => ReactNode
   trash: (entry: Entry) => void
-  upload: (files: File[], folder: string) => Promise<void>
+  loading: boolean
+  create: Vault['create']
+  newNote: (parent: string) => void
+  onDropNote: NavigationProps['onDropNote']
 }
 
-function Rename({
+function NameInput({
   entry,
+  parent,
   tree,
-  move,
   finish,
-}: Pick<TreeProps, 'tree' | 'move'> & { entry: Entry; finish: (focus: boolean) => void }) {
+  save,
+}: {
+  entry?: Entry
+  parent: string
+  tree: Tree
+  finish: (focus: boolean) => void
+  save: (path: string, focus: boolean) => Promise<void>
+}) {
   const input = useRef<HTMLInputElement>(null)
+  const cancelled = useRef(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useLayoutEffect(() => {
     input.current!.focus()
     input.current!.select()
+    input.current!.scrollIntoView({ block: 'nearest' })
   }, [])
-  async function save() {
+  async function submit(focus: boolean) {
     if (busy) return
-    const name = filename(input.current!.value, entry.kind, entry.path)
-    const parent = dirname(entry.path)
+    const name = filename(input.current!.value, entry?.kind ?? 'folder', entry?.path)
+    if (!focus && !name) return finish(false)
     const problem = pathError(tree, parent, name, entry)
     if (problem) {
       setError(problem)
@@ -57,11 +84,11 @@ function Rename({
     }
     const path = join(parent, name)
     try {
-      if (entry.path !== path) {
+      if (entry?.path !== path) {
         setBusy(true)
-        await move(entry.id, path)
+        await save(path, focus)
       }
-      finish(true)
+      finish(focus)
     } catch (reason) {
       setError(message(reason))
       setBusy(false)
@@ -73,25 +100,28 @@ function Rename({
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation()
-        if (event.nativeEvent.isComposing) return
+        if (event.nativeEvent.isComposing || busy) return
         if (event.key === 'Enter') {
           event.preventDefault()
-          void save()
-        }
-        if (event.key === 'Escape' && !busy) {
+          void submit(true)
+        } else if (event.key === 'Escape') {
           event.preventDefault()
+          // Restoring focus can synchronously blur the input before it unmounts.
+          cancelled.current = true
           finish(true)
         }
       }}
     >
       <input
         ref={input}
-        aria-label="Rename"
+        aria-label={entry ? 'Rename' : 'New folder name'}
         readOnly={busy}
         autoComplete="off"
-        defaultValue={label(entry)}
+        defaultValue={entry ? label(entry) : 'Untitled'}
         onBlur={() => {
-          if (!busy) finish(false)
+          if (busy || cancelled.current) return
+          if (entry) finish(false)
+          else void submit(false)
         }}
         onChange={() => setError('')}
       />
@@ -100,118 +130,70 @@ function Rename({
   )
 }
 
-const transferType = 'application/x-folio-id'
-interface Target {
-  folder: string
-  problem?: string
-  upload: boolean
+const rootId = 'vault-root'
+const editorId = 'editor'
+
+// Hit-test the painted row, not its unclipped scroll rect. Pointer coordinates
+// are viewport-relative even if the tree has auto-scrolled during the drag.
+const collision: CollisionDetection = ({ pointerCoordinates }) => {
+  if (!pointerCoordinates) return []
+  const { x, y } = pointerCoordinates
+  const target = document.elementFromPoint(x, y)
+  if (target?.closest('.fn-tree-wrap')) {
+    return [{ id: target.closest<HTMLElement>('[data-entry]')?.dataset.entry ?? rootId }]
+  }
+  return target?.closest('.folio-editor') ? [{ id: editorId, data: pointerCoordinates }] : []
 }
 
-function useDrop({ tree, move, upload, onError }: TreeProps, expand: (path: string) => void) {
-  const source = useRef('')
-  const frame = useRef(0)
-  const timer = useRef(0)
-  const hover = useRef('')
-  const [target, setTarget] = useState<Target>()
-  useEffect(
-    () => () => {
-      cancelAnimationFrame(frame.current)
-      clearTimeout(timer.current)
-    },
-    [],
-  )
+function destination(tree: Tree, id: string) {
+  if (id === rootId) return ''
+  const item = tree.byId.get(id)
+  if (item) return item.kind === 'folder' ? item.path : dirname(item.path)
+}
+
+function useDrag(
+  { tree, move, onDropNote, onError }: TreeProps,
+  expand: (path: string) => void,
+) {
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 10 } }))
+  const [source, setSource] = useState('')
+  const [over, setOver] = useState('')
+  const entry = tree.byId.get(source)
+  const folder = destination(tree, over)
+  const problem =
+    entry && folder !== undefined ? pathError(tree, folder, basename(entry.path), entry) : undefined
+  useEffect(() => {
+    if (!folder || problem) return
+    const timer = setTimeout(() => expand(folder), 550)
+    return () => clearTimeout(timer)
+  }, [expand, folder, problem])
 
   function reset() {
-    cancelAnimationFrame(frame.current)
-    clearTimeout(timer.current)
-    hover.current = ''
-    setTarget(undefined)
+    setSource('')
+    setOver('')
   }
-  function destination(event: DragEvent<HTMLDivElement>, id: string) {
-    const row = (event.target as Element).closest<HTMLElement>('[data-entry]')
-    const entry = tree.byId.get(row?.dataset.entry ?? '')
-    const folder = !entry ? '' : entry.kind === 'folder' ? entry.path : dirname(entry.path)
-    const item = tree.byId.get(id)
-    const problem = item && pathError(tree, folder, basename(item.path), item)
-    return { folder, problem, upload: !id }
-  }
-  function over(event: DragEvent<HTMLDivElement>) {
-    if (!source.current && !event.dataTransfer.types.includes('Files')) return
-    event.preventDefault()
-    const next = destination(event, source.current)
-    event.dataTransfer.dropEffect = next.problem ? 'none' : next.upload ? 'copy' : 'move'
-    if (
-      target?.folder !== next.folder ||
-      target.problem !== next.problem ||
-      target.upload !== next.upload
-    )
-      setTarget(next)
-    if (hover.current !== next.folder) {
-      clearTimeout(timer.current)
-      hover.current = next.folder
-      if (next.folder && !next.problem) timer.current = window.setTimeout(() => expand(next.folder), 550)
-    }
-    const scroller = event.currentTarget.firstElementChild!
-    const bounds = scroller.getBoundingClientRect()
-    const delta =
-      event.clientY < bounds.top + 30
-        ? -7
-        : event.clientY > bounds.bottom - 30 && event.clientY <= bounds.bottom
-          ? 7
-          : 0
-    cancelAnimationFrame(frame.current)
-    if (delta) {
-      const scroll = () => {
-        scroller.scrollTop += delta
-        frame.current = requestAnimationFrame(scroll)
-      }
-      frame.current = requestAnimationFrame(scroll)
-    }
-  }
-  async function drop(event: DragEvent<HTMLDivElement>) {
-    const id = event.dataTransfer.getData(transferType)
-    if (!id && !event.dataTransfer.types.includes('Files')) return
-    event.preventDefault()
-    event.stopPropagation()
+  async function drop({ active, collisions }: DragEndEvent) {
     reset()
-    source.current = ''
-    const { folder, problem } = destination(event, id)
-    if (problem) {
-      onError(problem)
+    const hit = collisions?.[0]
+    const item = tree.byId.get(String(active.id))
+    if (!item || !hit) return
+    if (hit.id === editorId) {
+      if (item.kind === 'note') onDropNote(item, hit.data!.x, hit.data!.y)
       return
     }
+    const parent = destination(tree, String(hit.id))
+    if (parent === undefined || dirname(item.path) === parent) return
+    const name = basename(item.path)
+    const error = pathError(tree, parent, name, item)
+    if (error) return onError(error)
     try {
-      if (!id) await upload(Array.from(event.dataTransfer.files), folder)
-      else {
-        const item = tree.byId.get(id)
-        if (!item || dirname(item.path) === folder) return
-        await move(id, join(folder, basename(item.path)))
-      }
-      expand(folder)
+      await move(item.id, join(parent, name))
+      expand(parent)
     } catch (reason) {
       onError(message(reason))
     }
   }
-  return {
-    target,
-    start(event: DragEvent, entry: Entry) {
-      source.current = entry.id
-      event.dataTransfer.setData(transferType, entry.id)
-      event.dataTransfer.effectAllowed = 'copyMove'
-    },
-    events: {
-      onDragOver: over,
-      onDrop: drop,
-      onDragLeave(event: DragEvent<HTMLDivElement>) {
-        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
-          reset()
-      },
-      onDragEnd() {
-        source.current = ''
-        reset()
-      },
-    },
-  }
+  return { sensors, entry, folder, problem, setSource, setOver, reset, drop }
 }
 
 function readExpanded(key: string): Set<string> {
@@ -229,13 +211,118 @@ interface Row {
   count: number
 }
 
+function indent(level: number) {
+  return { paddingInlineStart: `min(${7 + 20 * (level - 1)}px, 48%)` }
+}
+
+function TreeRow({
+  row: { entry, level, position, count },
+  open,
+  selected,
+  tabStop,
+  context,
+  target,
+  onFocus,
+  onKeyDown,
+  activate,
+  newNote,
+  children,
+}: {
+  row: Row
+  open: boolean
+  selected: boolean
+  tabStop: boolean
+  context: boolean
+  target: boolean
+  onFocus: () => void
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+  activate: () => void
+  newNote: TreeProps['newNote']
+  children?: ReactNode
+}) {
+  const folder = entry.kind === 'folder'
+  const { title, icon, Glyph } = presentation(entry, open)
+  const Chevron = open ? ChevronDown : ChevronRight
+  const drag = useDraggable({ id: entry.id, disabled: !!children })
+  const drop = useDroppable({ id: entry.id })
+  const ref = useCombinedRefs(drag.setNodeRef, drop.setNodeRef)
+  return (
+    <div
+      ref={ref}
+      role="treeitem"
+      data-entry={entry.id}
+      title={entry.path}
+      aria-label={title}
+      className="fn-item"
+      data-context={context || undefined}
+      data-target={target || undefined}
+      data-dragging={drag.isDragging || undefined}
+      tabIndex={!children && tabStop ? 0 : -1}
+      aria-selected={selected}
+      aria-expanded={folder ? open : undefined}
+      aria-level={level}
+      aria-setsize={count}
+      aria-posinset={position}
+      aria-haspopup="menu"
+      style={indent(level)}
+      onFocus={onFocus}
+      onKeyDown={onKeyDown}
+      onClick={activate}
+      onPointerDown={(event) => {
+        // Keep ordinary touch swipes available for scrolling the tree.
+        if (event.pointerType === 'touch' && !(event.target as Element).closest('.fn-glyph')) return
+        drag.listeners?.onPointerDown(event)
+      }}
+    >
+      {folder && <Chevron className="fn-arrow" size={14} />}
+      <span className="fn-glyph" aria-hidden="true">
+        {icon && !children ? icon : <Glyph size={16} />}
+      </span>
+      {children || (
+        <>
+          <span className="fn-label">{title}</span>
+          {folder && (
+            <button
+              type="button"
+              className="icon fn-add"
+              aria-label={`New note in ${title}`}
+              title="New note"
+              tabIndex={tabStop ? 0 : -1}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation()
+                newNote(entry.path)
+              }}
+            >
+              <Plus size={16} />
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function RootDrop({ active }: { active: boolean }) {
+  const { setNodeRef } = useDroppable({ id: rootId })
+  return (
+    <div ref={setNodeRef} className="fn-drop" data-target={active || undefined}>
+      Move to vault root
+    </div>
+  )
+}
+
 export default memo(
   forwardRef<TreeHandle, TreeProps>(function FileTree(props, ref) {
-    const { tree, active, storageKey, move, menu, trash, onOpen } = props
+    const { tree, active, storageKey, move, menu, trash, onOpen, create, newNote } = props
     const root = useRef<HTMLDivElement>(null)
     const [expanded, setExpanded] = useState(() => readExpanded(storageKey))
     const [focus, setFocus] = useState('')
     const [editing, setEditing] = useState('')
+    const draftId = useRef(0)
+    const [draft, setDraft] = useState<{ parent: string; id: number }>()
+    const [context, setContext] = useState('')
+    const contextEntry = tree.byId.get(context)
     const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
     const activePath = tree.byId.get(active)?.path
     const rows = useMemo(() => {
@@ -280,7 +367,10 @@ export default memo(
       },
       [tree],
     )
-    const drag = useDrop(props, expand)
+    const drag = useDrag(props, expand)
+    function rowElement(id: string) {
+      return root.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`)
+    }
     useLayoutEffect(() => {
       if (activePath) setReveal({ path: activePath, focus: false })
     }, [activePath])
@@ -291,7 +381,7 @@ export default memo(
         expand(reveal.path)
         return
       }
-      const item = root.current!.children[index] as HTMLElement
+      const item = rowElement(rows[index].entry.id)!
       if (reveal.focus) item.focus({ preventScroll: true })
       item.scrollIntoView({ block: 'nearest' })
       setReveal(undefined)
@@ -307,12 +397,15 @@ export default memo(
           setExpanded(new Set())
         },
         rename(entry) {
-          if (!root.current?.offsetWidth || !rows.some((row) => row.entry.id === entry.id)) return false
+          expand(dirname(entry.path))
           setEditing(entry.id)
-          return true
+        },
+        newFolder(parent) {
+          expand(parent)
+          setDraft({ parent, id: ++draftId.current })
         },
       }),
-      [expand, rows],
+      [expand],
     )
 
     function toggle(entry: Entry) {
@@ -359,7 +452,14 @@ export default memo(
         case 'F10': {
           if (event.key === 'F10' && !event.shiftKey) return
           const rect = event.currentTarget.getBoundingClientRect()
-          menu(entry, rect.right - 24, rect.bottom)
+          event.currentTarget.dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              clientX: rect.left + 20,
+              clientY: rect.bottom,
+            }),
+          )
           break
         }
         case 'Enter':
@@ -376,7 +476,7 @@ export default memo(
           state.time = now
           for (let step = 1; step <= rows.length; step++) {
             const candidate = (index + step) % rows.length
-            if (label(rows[candidate].entry).toLocaleLowerCase().startsWith(state.text)) {
+            if (presentation(rows[candidate].entry).title.toLocaleLowerCase().startsWith(state.text)) {
               next = candidate
               break
             }
@@ -385,96 +485,128 @@ export default memo(
       }
       event.preventDefault()
       event.stopPropagation()
-      if (next !== index && rows[next]) (root.current!.children[next] as HTMLElement).focus()
+      if (next !== index && rows[next]) rowElement(rows[next].entry.id)?.focus()
+    }
+
+    function placeholder(level: number) {
+      if (!draft) return null
+      const { parent } = draft
+      return (
+        <div className="fn-item" style={indent(level)} role="treeitem" aria-level={level}>
+          <ChevronRight className="fn-arrow" size={14} />
+          <Folder size={16} />
+          <NameInput
+            key={draft.id}
+            tree={tree}
+            parent={parent}
+            save={async (path, focus) => {
+              const entry = await create(path, 'folder')
+              if (focus) setReveal({ path: entry.path, focus: true })
+            }}
+            finish={(focus) => {
+              setDraft((current) => (current === draft ? undefined : current))
+              if (focus && parent) {
+                const folder = tree.paths.get(parent)
+                if (folder) rowElement(folder.id)?.focus()
+              }
+            }}
+          />
+        </div>
+      )
     }
 
     return (
-      <div className="fn-tree-wrap" {...drag.events}>
-        <div ref={root} className="fn-tree" role="tree" aria-label="Files">
-          {rows.map(({ entry, level, position, count }, index) => {
-            const folder = entry.kind === 'folder'
-            const open = folder && expanded.has(entry.id)
-            const isEditing = editing === entry.id
-            const Icon = fileIcon(entry, open)
-            const Chevron = open ? ChevronDown : ChevronRight
-            const title = label(entry)
-            return (
-              <div
-                key={entry.id}
-                role="treeitem"
-                data-entry={entry.id}
-                title={entry.path}
-                aria-label={title}
-                className={`fn-item${drag.target?.folder === entry.path && !drag.target.problem ? ' fn-target' : ''}`}
-                tabIndex={!isEditing && tabStop === entry.id ? 0 : -1}
-                aria-selected={active === entry.id}
-                aria-expanded={folder ? open : undefined}
-                aria-level={level}
-                aria-setsize={count}
-                aria-posinset={position}
-                style={{ paddingInlineStart: `min(${5 + 15 * (level - 1)}px, 42%)` }}
-                onFocus={() => setFocus(entry.id)}
-                onKeyDown={(event) => keys(event, index)}
-                onClick={() => {
-                  if (folder) toggle(entry)
-                  else onOpen(entry.id)
-                }}
-                onContextMenu={(event) => {
-                  if (isEditing) return
-                  event.preventDefault()
-                  event.currentTarget.focus()
-                  menu(entry, event.clientX, event.clientY)
-                }}
-                draggable={!isEditing}
-                onDragStart={(event) => drag.start(event, entry)}
-              >
-                {folder ? <Chevron className="fn-arrow" size={14} /> : <span className="fn-arrow" />}
-                <Icon size={16} />
-                {isEditing ? (
-                  <Rename
-                    entry={entry}
-                    tree={tree}
-                    move={move}
-                    finish={(restore) => {
-                      setEditing('')
-                      if (restore)
-                        root.current
-                          ?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entry.id)}"]`)
-                          ?.focus()
-                    }}
-                  />
-                ) : (
-                  <>
-                    <span className="fn-label">{title}</span>
-                    <button
-                      className="icon fn-more"
-                      type="button"
-                      aria-label={`Actions for ${title}`}
-                      aria-haspopup="menu"
-                      title="Actions (Shift+F10)"
-                      tabIndex={entry.id === tabStop ? 0 : -1}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        const rect = event.currentTarget.getBoundingClientRect()
-                        menu(entry, rect.right, rect.bottom)
-                      }}
+      <DndContext
+        sensors={drag.sensors}
+        collisionDetection={collision}
+        onDragStart={({ active }) => drag.setSource(String(active.id))}
+        onDragOver={({ over }) => drag.setOver(over ? String(over.id) : '')}
+        onDragEnd={drag.drop}
+        onDragCancel={drag.reset}
+      >
+        <div className="fn-tree-wrap">
+          <ContextMenu.Root
+            onOpenChange={(open, details) => {
+              if (!open) {
+                if (details.reason === 'escape-key') rowElement(context)?.focus()
+                setContext('')
+                return
+              }
+              const target = details.event.target
+              const item = target instanceof Element && target.closest<HTMLElement>('[data-entry]')
+              if (!item || !item.dataset.entry || item.dataset.entry === editing || drag.entry) {
+                details.cancel()
+                return
+              }
+              item.focus({ preventScroll: true })
+              setContext(item.dataset.entry)
+            }}
+          >
+            <ContextMenu.Trigger ref={root} className="fn-tree" role="tree" aria-label="Files">
+              {!rows.length && !draft && (
+                <p className="fn-tree-empty">{props.loading ? 'Loading files…' : 'No files yet'}</p>
+              )}
+              {draft?.parent === '' && placeholder(1)}
+              {rows.map((row, index) => {
+                const { entry, level } = row
+                const open = expanded.has(entry.id)
+                return (
+                  <Fragment key={entry.id}>
+                    <TreeRow
+                      row={row}
+                      open={open}
+                      selected={active === entry.id}
+                      tabStop={tabStop === entry.id}
+                      context={context === entry.id}
+                      target={drag.folder === entry.path && !drag.problem}
+                      onFocus={() => setFocus(entry.id)}
+                      onKeyDown={(event) => keys(event, index)}
+                      activate={() => (entry.kind === 'folder' ? toggle(entry) : onOpen(entry.id))}
+                      newNote={newNote}
                     >
-                      <Ellipsis size={16} />
-                    </button>
-                  </>
-                )}
-              </div>
-            )
-          })}
+                      {editing === entry.id && (
+                        <NameInput
+                          entry={entry}
+                          parent={dirname(entry.path)}
+                          tree={tree}
+                          save={(path) => move(entry.id, path)}
+                          finish={(restore) => {
+                            setEditing('')
+                            if (restore) rowElement(entry.id)?.focus()
+                          }}
+                        />
+                      )}
+                    </TreeRow>
+                    {open && draft?.parent === entry.path && placeholder(level + 1)}
+                  </Fragment>
+                )
+              })}
+            </ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Positioner className="fn-context" sideOffset={3}>
+                <ContextMenu.Popup
+                  className="fn-menu"
+                  aria-label={contextEntry && label(contextEntry)}
+                  finalFocus={false}
+                >
+                  {contextEntry && menu(contextEntry)}
+                </ContextMenu.Popup>
+              </ContextMenu.Positioner>
+            </ContextMenu.Portal>
+          </ContextMenu.Root>
+          {drag.entry && <RootDrop active={drag.folder === '' && !drag.problem} />}
         </div>
-        {drag.target && (
-          <div className={`fn-drop${drag.target.problem ? ' fn-bad' : ''}`}>
-            {drag.target.problem ??
-              `${drag.target.upload ? 'Upload' : 'Move'} to /${drag.target.folder}`}
-            {drag.target.folder && <small>Drop here for vault root</small>}
-          </div>
+        {createPortal(
+          <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
+            {drag.entry && (
+              <div className="fn-drag" data-invalid={!!drag.problem || undefined}>
+                {drag.problem || label(drag.entry)}
+              </div>
+            )}
+          </DragOverlay>,
+          document.body,
         )}
-      </div>
+      </DndContext>
     )
   }),
 )

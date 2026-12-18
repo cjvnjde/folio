@@ -10,7 +10,7 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | --- | --- |
 | Write, organize or find notes | [User guide](guide.md) · [Shortcuts](guide.md#keyboard-map) · [Links and blocks](guide.md#links-headings-and-blocks) · [Attachments](guide.md#attachments-and-embeds) |
 | Comment or ask for a rewrite | [Passage and page actions](guide.md#discuss-a-passage-or-ask-ai) · [Review and undo](ai.md#review-apply-and-undo) · [What the provider sees](ai.md#what-leaves-the-note) |
-| Work offline or understand merged edits | [Download notes and pin files](sync.md#before-going-offline) · [Save timing](sync.md#save-and-sync-timing) · [Merge rules](sync.md#how-the-server-combines-notes) |
+| Work offline or understand merged edits | [Automatic offline downloads](sync.md#before-going-offline) · [Save timing](sync.md#save-and-sync-timing) · [Merge rules](sync.md#how-the-server-combines-notes) |
 | Recover a draft, file or lost server | [Export pending work](sync.md#recover-your-work) · [Restore a revision](guide.md#compare-and-recover-versions) · [Restore a volume](git.md#full-backup-and-restore) |
 | Install or maintain Folio | [Operations](operations.md) · [Dokploy](operations.md#dokploy-and-reverse-proxies) · [Settings and defaults](operations.md#configuration-reference) · [Import a vault](operations.md#import-an-existing-vault) · [Troubleshooting](operations.md#upgrades-and-incident-response) |
 | Protect access and private data | [Security and privacy](security.md) · [Reset the owner password](operations.md#reset-access) · [Respond to exposure](security.md#if-access-is-lost-or-exposed) |

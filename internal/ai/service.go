@@ -10,7 +10,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,9 +40,10 @@ type run struct {
 }
 
 type config struct {
-	Configured bool   `json:"configured"`
-	Model      string `json:"model"`
-	Endpoint   string `json:"endpoint"`
+	Configured bool                `json:"configured"`
+	Model      string              `json:"model"`
+	Models     map[string][]string `json:"models"`
+	Endpoint   string              `json:"endpoint"`
 }
 
 type Service struct {
@@ -56,14 +60,43 @@ type Service struct {
 	workers sync.WaitGroup
 }
 
+func configuredModels(defaultModel string) (map[string][]string, error) {
+	models := make(map[string][]string)
+	invalid := errors.New(`AI_MODELS must be a JSON object mapping model names to arrays of distinct nonempty thinking levels, e.g. {"gpt-5":["low","high"],"fast":[]}`)
+	if raw := os.Getenv("AI_MODELS"); raw != "" {
+		if json.Unmarshal([]byte(raw), &models) != nil || models == nil {
+			return nil, invalid
+		}
+		for model, levels := range models {
+			if strings.TrimSpace(model) != model || model == "" || levels == nil {
+				return nil, invalid
+			}
+			for i, level := range levels {
+				if strings.TrimSpace(level) != level || level == "" || slices.Contains(levels[:i], level) {
+					return nil, invalid
+				}
+			}
+		}
+	}
+	if defaultModel != "" && models[defaultModel] == nil {
+		models[defaultModel] = []string{}
+	}
+	return models, nil
+}
+
 func New(_ string, store *vault.Store) (*Service, error) {
 	p, calls := configuredProvider()
 	s := &Service{docs: store, db: store.DB(), provider: p, maxCalls: calls, runs: make(map[string]*run)}
-	s.config.Model = p.model
+	s.config.Model = strings.TrimSpace(os.Getenv("AI_MODEL"))
+	models, err := configuredModels(s.config.Model)
+	if err != nil {
+		return nil, err
+	}
+	s.config.Models = models
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}
-	s.config.Configured = p.model != "" && p.endpoint != "" && p.key != "" && calls > 0 && p.maxOutput > 0
+	s.config.Configured = s.config.Model != "" && p.endpoint != "" && p.key != "" && calls > 0 && p.maxOutput > 0
 	if _, err := s.db.Exec(schema); err != nil {
 		return nil, err
 	}

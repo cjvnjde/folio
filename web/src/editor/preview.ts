@@ -3,7 +3,8 @@ import { StateEffect, StateField, type EditorState, type Range } from '@codemirr
 import { Decoration, EditorView, keymap, type WidgetType } from '@codemirror/view'
 import { IterMode, type SyntaxNode } from '@lezer/common'
 import type { EditorProps } from '../types'
-import { Checkbox, CodePreview, OpenLink, Rendered, SymbolWidget } from './widgets'
+import { CodeHeader } from './CodeHeader'
+import { Checkbox, OpenLink, Rendered, SymbolWidget } from './widgets'
 
 export const redraw = StateEffect.define<null>()
 export const composing = StateEffect.define<boolean>()
@@ -127,29 +128,32 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
           if (live) lines(from, to, 'frontmatter')
           return false
         case 'CodeBlock':
+          if (live) lines(from, to, 'code-line')
+          return false
         case 'FencedCode': {
           if (!live) return false
-          const markers = node.getChildren('CodeMark')
-          if (
-            name === 'FencedCode' &&
-            markers.length === 2 &&
-            !active(from, to) &&
-            doc.lineAt(from).from === from
-          ) {
-            const info = node.getChild('CodeInfo'),
-              lang = info ? text(info).trim() : ''
-            const start = doc.lineAt(from).to + 1,
-              end = Math.max(start, doc.lineAt(markers[1].from).from - 1)
-            if (/^mermaid(?:\s|$)/i.test(lang)) render(from, to, 'mermaid', doc.sliceString(start, end))
-            else if (end - start < 100_000)
-              replace(
-                from,
-                to,
-                new CodePreview(doc.sliceString(start, end), lang, start, node.tree, start - from),
-                true,
-              )
-            else lines(from, to, 'code-line')
-          } else lines(from, to, 'code-line')
+          const head = doc.lineAt(from), close = node.getChildren('CodeMark')[1]
+          const info = node.getChild('CodeInfo'), language = info ? text(info).split(/\s/, 1)[0] : ''
+          const tail = close && doc.lineAt(close.from)
+          if (tail && /^mermaid$/i.test(language) && !active(from, to) && head.from === from) {
+            render(from, to, 'mermaid', doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1)))
+            return false
+          }
+          // Only the delimiters are widgets. Never replace the code or change
+          // its geometry as a pointer selection grows through the block.
+          lines(from, to, 'code-line')
+          ranges.push(Decoration.line({ class: 'folio-code-head' }).range(head.from))
+          if (!selection.main.empty || !active(from + 1, head.to))
+            replace(from, head.to, new CodeHeader(language, props.onError))
+          if (tail) {
+            const raw = selection.main.empty && active(tail.from, tail.to)
+            const empty = tail.from === head.to + 1
+            const style = raw ? '' : empty ? ' folio-code-empty' : ' folio-code-end'
+            ranges.push(Decoration.line({ class: 'folio-code-tail' + style }).range(tail.from))
+            if (!raw) replace(close.from, tail.to)
+          } else {
+            ranges.push(Decoration.line({ class: 'folio-code-tail' }).range(doc.lineAt(to).from))
+          }
           return false
         }
         case 'Table':
@@ -263,6 +267,7 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
         case 'StrongEmphasis':
         case 'Emphasis':
         case 'Strikethrough':
+        case 'Underline':
         case 'InlineCode':
         case 'Highlight': {
           mark(from, to, name)
@@ -297,16 +302,20 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
           if (!active(from, to)) replace(from, to)
           break
         case 'ListMark': {
-          const end = node.nextSibling?.name === 'Task' ? node.nextSibling.from : to
+          const content = node.nextSibling
+          const end = content && (content.name === 'Task' || content.firstChild?.name === 'TaskShorthand')
+            ? content.from : to
           if (!active(from, end) && end > to) replace(from, end)
           else if (!active(from, to) && to === from + 1)
             replace(from, to, new SymbolWidget('bullet', '•'))
           break
         }
+        case 'TaskShorthand':
         case 'TaskMarker': {
           const done = /x/i.test(text(node))
-          if (!active(from, to)) replace(from, to, new Checkbox(done))
-          if (done && node.parent) mark(to, node.parent.to, 'completed')
+          if (!active(from, to) || (selection.main.empty && selection.main.head === to))
+            replace(from, to, new Checkbox(done))
+          if (done) mark(to, name === 'TaskMarker' ? node.parent!.to : doc.lineAt(to).to, 'completed')
           break
         }
       }
@@ -381,7 +390,15 @@ export function preview(props: () => EditorProps) {
       },
     ]),
     EditorView.domEventHandlers({
-      mousedown(event) {
+      mousedown(event, view) {
+        const empty = (event.target as Element).closest('.folio-code-empty')
+        if (empty && event.button === 0) {
+          event.preventDefault()
+          const from = view.posAtDOM(empty)
+          view.dispatch({ changes: { from, insert: '\n' }, selection: { anchor: from }, userEvent: 'input' })
+          view.focus()
+          return true
+        }
         if (!(event.ctrlKey || event.metaKey) || !(event.target as Element).closest('[data-folio-link]'))
           return false
         event.preventDefault()

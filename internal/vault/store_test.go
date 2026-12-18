@@ -40,6 +40,58 @@ func create(t *testing.T, s *Store, id, p, text string) Receipt {
 	o.Text = text
 	return apply(t, s, o)
 }
+func TestSearchRanksExactBeforeTyposWithSourceOffsets(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "typo", "a.md", "𐐀\r\ninstalation")
+	create(t, s, "exact", "sub/z.md", "Installation")
+	create(t, s, "other", "ignore.md", "unrelated")
+	for _, query := range []string{"installation", "instxllation"} {
+		hits := s.Search(query, "")
+		if len(hits) != 2 || hits[0].ID != "exact" || hits[1].ID != "typo" || hits[1].From != 4 {
+			t.Fatalf("%q: %+v", query, hits)
+		}
+	}
+	if hits := s.Search("installaton", "sub"); len(hits) != 1 || hits[0].ID != "exact" {
+		t.Fatalf("scope lost: %+v", hits)
+	}
+	if hits := s.Search("xyz", ""); len(hits) != 0 {
+		t.Fatalf("short query matched unrelated text: %+v", hits)
+	}
+}
+
+func TestCommentEditSurvivesStaleReplyAndDeleteIsFinal(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "doc", "Note.md", "sample")
+	thread := Thread{ID: "thread", Quote: "sample", To: 6, Status: "open", Messages: []Message{{ID: "one", Author: "user", Text: "original"}}}
+	post := op("doc", "thread", "A", 8, 1)
+	post.Thread = &thread
+	apply(t, s, post)
+
+	change := op("doc", "thread", "A", 9, 2)
+	edited := thread
+	edited.Messages = []Message{{ID: "one", Author: "user", Text: "corrected"}}
+	change.Thread, change.EditMessageID = &edited, "one"
+	apply(t, s, change)
+	reply := op("doc", "thread", "B", 10, 2)
+	thread.Messages = append(thread.Messages, Message{ID: "two", Author: "ai", Text: "response"})
+	reply.Thread = &thread
+	apply(t, s, reply)
+	doc, err := s.Read("doc")
+	if err != nil || len(doc.Threads) != 1 || len(doc.Threads[0].Messages) != 2 || doc.Threads[0].Messages[0].Text != "corrected" {
+		t.Fatalf("lost message edit or concurrent reply: %+v %v", doc, err)
+	}
+
+	remove := op("doc", "thread", "A", 11, doc.Revision)
+	remove.DeleteThread, remove.Thread = true, &thread
+	apply(t, s, remove)
+	late := op("doc", "thread", "B", 12, doc.Revision)
+	late.Thread = &thread
+	apply(t, s, late)
+	doc, err = s.Read("doc")
+	if err != nil || len(doc.Threads) != 0 || doc.Text != "sample" {
+		t.Fatalf("delete left a comment or touched the Markdown: %+v %v", doc, err)
+	}
+}
 func TestOfflineParentUsesSubmittedNotMergedSnapshot(t *testing.T) {
 	for _, order := range []string{"ABC", "BAC", "ACB"} {
 		t.Run(order, func(t *testing.T) {

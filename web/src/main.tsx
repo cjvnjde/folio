@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowRight, LockKeyhole } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react'
+import { Button } from '@base-ui/react/button'
 import './style.css'
 import { api } from './api'
 import App from './App'
@@ -28,7 +29,8 @@ function SignIn({
 }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
-  const [trusted, setTrusted] = useState(!!remembered())
+  const [remember, setRemember] = useState(relogin?.trusted ?? true)
+  const [visible, setVisible] = useState(false)
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setBusy(true)
@@ -37,12 +39,13 @@ function SignIn({
     try {
       const next = await api<Session>('/api/session', {
         method: 'POST',
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, remember }),
       })
       if (relogin && !same(relogin, next))
         throw new Error('This is a different device or vault. Export pending work before switching.')
-      next.trusted = relogin?.trusted ?? trusted
-      if (next.trusted) localStorage.setItem(key, JSON.stringify(next))
+      next.trusted = remember
+      if (remember) localStorage.setItem(key, JSON.stringify(next))
+      else localStorage.removeItem(key)
       onLogin(next)
     } catch (e) {
       setError((e as Error).message)
@@ -58,11 +61,6 @@ function SignIn({
           Folio
         </div>
         <h1>{relogin ? 'Sign in to sync' : 'Open your workspace'}</h1>
-        <p className="muted">
-          {relogin
-            ? 'Your local changes will stay here until you reconnect.'
-            : 'Enter the owner password to access your private vault.'}
-        </p>
         <label htmlFor="password">Password</label>
         <div className="password">
           <LockKeyhole size={16} />
@@ -70,24 +68,24 @@ function SignIn({
             id="password"
             autoFocus
             name="password"
-            type="password"
+            type={visible ? 'text' : 'password'}
             autoComplete="current-password"
             required
           />
+          <Button
+            type="button"
+            className="icon absolute right-2 top-1/2 -translate-y-1/2"
+            aria-label={visible ? 'Hide password' : 'Show password'}
+            onClick={() => setVisible(!visible)}
+          >
+            {visible ? <EyeOff /> : <Eye />}
+          </Button>
         </div>
         {!relogin && (
-          <>
-            <label className="row">
-              <input type="checkbox" checked={trusted} onChange={(e) => setTrusted(e.target.checked)} />{' '}
-              Trust this browser for offline work
-            </label>
-            {trusted && (
-              <small>
-                Anyone with access to this browser profile can read cached notes. Clearing browser data
-                can erase unsynced work.
-              </small>
-            )}
-          </>
+          <label className="row">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            Keep me signed in
+          </label>
         )}
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
@@ -108,7 +106,11 @@ function Root() {
     [login, setLogin] = useState(false)
   useEffect(() => {
     api<Session>('/api/session')
-      .then((s) => setSession({ ...s, trusted: same(remembered(), s) }))
+      .then((s) => {
+        s.trusted = same(remembered(), s)
+        if (s.trusted) localStorage.setItem(key, JSON.stringify(s))
+        setSession(s)
+      })
       .catch((e) => setSession(e.status === 401 ? null : remembered()))
   }, [])
   if (session === undefined) return <div className="loading">Opening Folio…</div>
@@ -119,11 +121,6 @@ function Root() {
         key={`${session.vaultId}:${session.ownerId}:${session.deviceId}:${session.trusted}`}
         session={session}
         signIn={() => setLogin(true)}
-        trust={() => {
-          const next = { ...session, trusted: true }
-          localStorage.setItem(key, JSON.stringify(next))
-          setSession(next)
-        }}
         signOut={() => {
           localStorage.removeItem(key)
           history.replaceState(null, '', '/')

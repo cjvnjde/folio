@@ -6,7 +6,8 @@ interface Request {
   documentId: string
   baseRevision: number
   text: string
-  mode: 'ask' | 'edit'
+  model?: string
+  reasoningEffort?: string
   prompt: string
   selection?: Range
   contextIds?: string[]
@@ -14,7 +15,6 @@ interface Request {
   conversationId?: string
 }
 interface Event {
-  progress?: string
   delta?: string
   reply?: string
   edits?: Edit[]
@@ -27,11 +27,7 @@ async function digest(text: string) {
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-export async function run(
-  request: Request,
-  signal: AbortSignal,
-  update: (event: Event) => void,
-): Promise<Event> {
+export async function run(request: Request, signal: AbortSignal): Promise<Event> {
   const requestId = crypto.randomUUID()
   const hash = await digest(request.text)
   signal.throwIfAborted()
@@ -50,6 +46,7 @@ export async function run(
     return await new Promise<Event>((resolve, reject) => {
       const stream = new EventSource(`${path}/events`)
       let disconnect: number | undefined
+      let reply = ''
       function close() {
         window.clearTimeout(disconnect)
         stream.close()
@@ -65,10 +62,11 @@ export async function run(
           const event: Event = JSON.parse(message.data)
           if (event.done) running = false
           if (event.error) throw new Error(event.error)
+          if (event.delta) reply += event.delta
           if (event.done) {
             close()
-            resolve(event)
-          } else update(event)
+            resolve({ ...event, reply: event.reply ?? reply })
+          }
         } catch (error) {
           close()
           reject(error)
@@ -77,7 +75,6 @@ export async function run(
       stream.onopen = () => {
         window.clearTimeout(disconnect)
         disconnect = undefined
-        update({ progress: '' })
       }
       stream.onerror = () => {
         // EventSource replays from the last event ID. Never repeat the POST.
@@ -87,7 +84,6 @@ export async function run(
         }
         if (stream.readyState === EventSource.CLOSED) fail()
         else if (!disconnect) {
-          update({ progress: 'Reconnecting…' })
           disconnect = window.setTimeout(fail, 15000)
         }
       }

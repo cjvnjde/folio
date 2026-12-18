@@ -1,6 +1,7 @@
 import { autocompletion, type CompletionContext, type Completion } from '@codemirror/autocomplete'
 import { syntaxTree } from '@codemirror/language'
-import { markdown } from '@codemirror/lang-markdown'
+import { insertNewlineContinueMarkupCommand, markdown } from '@codemirror/lang-markdown'
+import type { StateCommand } from '@codemirror/state'
 import { languages } from '@codemirror/language-data'
 import { GFM, type MarkdownConfig } from '@lezer/markdown'
 import { tags } from '@lezer/highlight'
@@ -9,6 +10,7 @@ import type { EditorProps, Entry } from '../types'
 import { resolve } from './embeds'
 
 const highlight = { resolve: 'Highlight', mark: 'HighlightMark' }
+const underline = { resolve: 'Underline', mark: 'UnderlineMark' }
 // Parse non-CommonMark spans in the Markdown parser so escaped markers,
 // examples in code fences and ordinary incomplete input stay literal.
 const extra: MarkdownConfig = {
@@ -20,6 +22,9 @@ const extra: MarkdownConfig = {
     { name: 'InlineMath', style: tags.special(tags.string) },
     { name: 'DisplayMath', block: true, style: tags.special(tags.string) },
     { name: 'Frontmatter', block: true, style: tags.meta },
+    'TaskShorthand',
+    'Underline',
+    { name: 'UnderlineMark', style: tags.processingInstruction },
     'Highlight',
     { name: 'HighlightMark', style: tags.processingInstruction },
   ],
@@ -50,8 +55,12 @@ const extra: MarkdownConfig = {
   parseInline: [
     {
       name: 'FolioInline',
-      before: 'Link',
+      before: 'HTMLTag',
       parse(cx, char, pos) {
+        if (char === 60) {
+          if (cx.slice(pos, pos + 3) === '<u>') return cx.addDelimiter(underline, pos, pos + 3, true, false)
+          if (cx.slice(pos, pos + 4) === '</u>') return cx.addDelimiter(underline, pos, pos + 4, false, true)
+        }
         if (char !== 91 && char !== 33 && char !== 61 && char !== 37 && char !== 36) return -1
         const i = pos - cx.offset
         const match = (name: string, re: RegExp) => {
@@ -62,6 +71,7 @@ const extra: MarkdownConfig = {
         if (char === 91) {
           if (cx.char(pos + 1) === 91) return match('Wiki', /\[\[[^\[\]\n]+\]\]/y)
           if (cx.char(pos + 1) === 94) return match('Footnote', /\[\^[^\s\[\]]+\]/y)
+          if (!i || cx.text[i - 1] === '\n') return match('TaskShorthand', /\[[ xX]?\](?=[ \t\n]|$)/y)
         }
         if (char === 33 && cx.char(pos + 1) === 91) return match('WikiEmbed', /!\[\[[^\[\]\n]+\]\]/y)
         if (char === 61 && cx.char(pos + 1) === 61)
@@ -79,9 +89,35 @@ const extra: MarkdownConfig = {
 
 export const markdownSupport = markdown({
   extensions: [GFM, extra],
+  addKeymap: false,
   codeLanguages: languages,
   completeHTMLTags: false,
 })
+
+const continueList = insertNewlineContinueMarkupCommand({ nonTightLists: false })
+
+// Standard Markdown lists, including nested and numbered lists, use the
+// Markdown command. Also continue shorthand without rewriting it on disk.
+export const continueMarkdown: StateCommand = (target) => {
+  const { state, dispatch } = target, { head, empty } = state.selection.main
+  if (!empty) return false
+  const line = state.doc.lineAt(head)
+  const match = /^([ \t]*)([-+*][ \t]+)?(\[[ xX]?\])([ \t]*)(?=\S|$)/.exec(line.text)
+  if (!match || head < line.from + match[0].length) return continueList(target)
+  const marker = line.from + match[1].length + (match[2]?.length ?? 0)
+  if (syntaxTree(state).resolve(marker + 1).name !== 'TaskShorthand') return continueList(target)
+  const prefix = match[0].replace(/[xX]/, ' ')
+  const exit = line.text.length === prefix.length
+  const from = exit ? line.from : head
+  const insert = exit ? '' : '\n' + prefix
+  dispatch(state.update({
+    changes: { from, to: head, insert },
+    selection: { anchor: from + insert.length },
+    scrollIntoView: true,
+    userEvent: 'input',
+  }))
+  return true
+}
 
 function wikiPath(path: string) {
   return path.replace(/[%#?\[\]|]/g, encodeURIComponent)

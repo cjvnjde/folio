@@ -14,7 +14,7 @@ export interface Change {
   threadId?: string
   prompt: string
   contextIds: string[]
-  state: 'proposed' | 'applied' | 'undone' | 'stale' | 'restoration'
+  state: 'applied' | 'undone' | 'stale' | 'restoration'
   inverse?: Patch[]
 }
 
@@ -146,7 +146,7 @@ export function applyChange(props: AssistantProps, id: string, change: Change): 
   const doc = props.vault.doc
   const undo = change.state === 'applied' || change.state === 'restoration'
   const conflict: Change = { ...change, state: undo ? 'restoration' : 'stale' }
-  if (!editor || !doc || doc.id !== id) return undo ? conflict : change
+  if (!editor || !doc || doc.id !== id || doc.deleted) return conflict
   const thread = change.threadId && doc.threads?.find((t) => t.id === change.threadId)
   const before = editor.getText()
   if (

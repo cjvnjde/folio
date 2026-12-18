@@ -175,14 +175,10 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const { props, signal } = ctx
   if (!target || unsafe.test(target)) throw new Error('Invalid image or embed target')
   if (scheme.test(target)) {
-    if (!/^https:\/\//i.test(target) || !URL.canParse(target))
-      throw new Error('Only HTTPS images can be loaded remotely')
+    if (!/^https?:\/\//i.test(target) || !URL.canParse(target))
+      throw new Error('Only HTTP and HTTPS images can be loaded remotely')
     const url = new URL(target)
-    if (url.username || url.password || url.origin === location.origin)
-      throw new Error('Invalid external image URL')
-    if (!props.allowedOrigins.includes(url.origin)) {
-      throw new Error(`Remote image blocked · Allow ${url.origin} in Settings to load it`)
-    }
+    if (url.username || url.password) throw new Error('Invalid external image URL')
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     picture(host, url.href, { alt, width }, signal)
     const original = link(url.href, false, ctx)!

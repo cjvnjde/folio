@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -7,32 +8,70 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { MessageSquare, PencilLine, Sparkles } from 'lucide-react'
-import type { AssistantHandle, AssistantProps, Range, Thread } from '../types'
-import { Book, errorMessage, type Mode } from './book'
+import { Menu } from '@base-ui/react/menu'
+import {
+  Bold,
+  ChevronDown,
+  Code,
+  Heading1,
+  Heading2,
+  Heading3,
+  Italic,
+  Link,
+  List,
+  ListChecks,
+  ListOrdered,
+  MessageSquarePlus,
+  Quote,
+  Strikethrough,
+  Type,
+  Underline,
+  type LucideIcon,
+} from 'lucide-react'
+import type { AssistantHandle, AssistantProps, Format, Range, Thread } from '../types'
+import { Book, errorMessage } from './book'
 import { anchor, matches } from './changes'
 import { Composer } from './Composer'
-import { Threads, type Filter } from './Threads'
+import { Popup } from './feedback'
+import { Threads } from './Threads'
 import './assistant.css'
 
+const inline: [Format, string, LucideIcon][] = [
+  ['bold', 'Bold', Bold],
+  ['italic', 'Italic', Italic],
+  ['underline', 'Underline', Underline],
+  ['strike', 'Strikethrough', Strikethrough],
+  ['code', 'Inline code', Code],
+  ['link', 'Link', Link],
+]
+const blocks: [Format, string, LucideIcon][] = [
+  ['text', 'Text', Type],
+  ['h1', 'Heading 1', Heading1],
+  ['h2', 'Heading 2', Heading2],
+  ['h3', 'Heading 3', Heading3],
+  ['bullet', 'Bulleted list', List],
+  ['number', 'Numbered list', ListOrdered],
+  ['task', 'Task list', ListChecks],
+  ['quote', 'Quote', Quote],
+]
+
 const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant(options, ref) {
-  const { vault, selection, rect, commentsHost, editor } = options
+  const { vault, selection, rect, commentsHost, chatHost, editor } = options
   const doc = vault.doc?.kind === 'note' && !vault.doc.deleted ? vault.doc : null
   const id = doc?.id ?? ''
   const [book] = useState(() => new Book(options))
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))
   const root = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   const [expanded, expand] = useState(false)
   const [active, activate] = useState<string | null>(null)
-  const [filter, filterBy] = useState<Filter>('open')
-  const [margin, setMargin] = useState(false)
   const [moving, reattach] = useState<Thread | null>(null)
   const [dismissed, dismiss] = useState<Range | null>(null)
   const [bounds, setBounds] = useState<DOMRect | null>(null)
   const unsaved = page.drafts.unsaved
-  const selected = active === unsaved?.id ? unsaved : doc?.threads?.find((t) => t.id === active)
-  const canFloat = () =>
-    !!bounds && bounds.width >= 1420 && !root.current?.closest('.document-area.wide') && !commentsHost
+  const room = !!bounds && bounds.width >= 920 && !commentsHost && !chatHost
+  const floating = room && (!!unsaved || doc?.threads?.some((t) => t.status === 'open' || t.id === active))
+  const wasFloating = useRef(false)
 
   useLayoutEffect(() => {
     book.props = options
@@ -42,8 +81,6 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     void book.open(id)
     expand(false)
     activate(null)
-    filterBy('open')
-    setMargin(false)
     reattach(null)
     dismiss(null)
   }, [book, id])
@@ -61,71 +98,73 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     }
   }, [id])
   useLayoutEffect(() => {
-    if (margin && !canFloat()) {
-      setMargin(false)
-      if (active && !commentsHost) options.showComments()
-    }
-  })
+    if (wasFloating.current && !room && active && !commentsHost && !chatHost) options.showComments()
+    wasFloating.current = !!floating
+  }, [room, floating, active, commentsHost, chatHost])
   useLayoutEffect(() => {
     if (!selection) dismiss(null)
   }, [selection])
-  useLayoutEffect(() => {
-    if (selected) filterBy(selected.status)
-  }, [selected?.id, selected?.status])
+  useEffect(() => {
+    if (!active) return
+    const blur = (event: Event) => {
+      if (!(event.target instanceof Element) || event.target.closest('.ai-card, .ai-menu-anchor')) return
+      const drafts = book.get(id).drafts
+      if (drafts.unsaved?.id === active && !drafts.inputs[active]?.text && !book.get(id).pending)
+        book.discard(id, active)
+      activate(null)
+    }
+    document.addEventListener('pointerdown', blur, true)
+    return () => document.removeEventListener('pointerdown', blur, true)
+  }, [active, book, id])
 
+  function deactivate() {
+    if (active && unsaved?.id === active && !page.drafts.inputs[active]?.text && !page.pending)
+      book.discard(id, active)
+    activate(null)
+  }
   function collapse() {
     expand(false)
-    setMargin(false)
-    activate(null)
+    if (chatHost) options.hideChat()
+    deactivate()
     reattach(null)
     dismiss(selection)
   }
-  function select(thread: Thread | null) {
-    activate(thread?.id ?? null)
-    if (!thread) {
-      setMargin(false)
-      return
-    }
-    filterBy(thread.status)
-    dismiss(thread)
-    if (thread.status !== 'detached' && doc && matches(doc.text, thread))
-      editor.current?.jump(thread.from, thread.to)
-  }
-  function reveal(key: string) {
+  function reveal(key: string, side = false) {
     activate(key)
     reattach(null)
     expand(false)
-    if (canFloat()) setMargin(true)
-    else options.showComments()
+    if ((!room || side) && !commentsHost) options.showComments()
   }
-  function comment(range: Range, mode: Mode) {
+  function select(thread: Thread | null) {
+    if (!thread) return activate(null)
+    dismiss(thread)
+    if (thread.status !== 'detached' && doc && matches(doc.text, thread))
+      editor.current?.jump(thread.from, thread.to)
+    reveal(thread.id, thread.status !== 'open')
+  }
+  function comment(range: Range) {
     if (!doc || !matches(doc.text, range)) return
-    const input = unsaved && page.drafts.inputs[unsaved.id]
-    if (input?.text && unsaved && (unsaved.from !== range.from || unsaved.quote !== range.quote)) {
-      options.onError('Finish or discard the current draft before starting another thread.')
-      reveal(unsaved.id)
+    if (unsaved && page.drafts.inputs[unsaved.id]?.text && (unsaved.from !== range.from || unsaved.quote !== range.quote)) {
+      options.onError('Finish or discard the current comment first.')
+      select(unsaved)
       return
     }
     dismiss(range)
-    filterBy('open')
-    reveal(book.newThread(doc, range, mode))
+    reveal(book.newThread(doc, range))
   }
   useImperativeHandle(ref, () => ({
     compose(range) {
       if (!doc) return
-      collapse()
+      dismiss(range)
+      deactivate()
       if (commentsHost && window.matchMedia('(max-width: 760px)').matches) options.hideComments()
-      if (!page.pending || page.pending.threadId) book.prompt(id, { selection: range })
-      root.current
-        ?.querySelector<HTMLTextAreaElement>('.ai-composer textarea')
-        ?.focus({ preventScroll: true })
+      if (!page.pending || page.pending.threadId) book.prompt(id, { selection: range ?? undefined })
+      input.current?.focus({ preventScroll: true })
     },
     comment,
     showThread(key) {
       const thread = doc?.threads?.find((t) => t.id === key)
-      if (!thread) return
-      select(thread)
-      reveal(key)
+      if (thread) select(thread)
     },
     collapse,
   }))
@@ -142,10 +181,9 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
           updatedAt: new Date().toISOString(),
           status: 'open',
         })
-      else if (moving.id === unsaved?.id) book.newThread(doc, range, page.drafts.inputs[moving.id].mode)
+      else if (moving.id === unsaved?.id) book.newThread(doc, range)
       if (book.props.vault.doc?.id === id) {
         dismiss(range)
-        filterBy('open')
         reveal(moving.id)
       }
     } catch (error) {
@@ -153,60 +191,53 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     }
   }
   const surface = { doc, options, page, book }
+  const composer = (
+    <Composer
+      {...surface}
+      key={id}
+      input={input}
+      expanded={expanded}
+      expand={expand}
+      close={() => {
+        collapse()
+        editor.current?.focus()
+      }}
+    />
+  )
   const threads = (
     <Threads
       {...surface}
       active={active}
-      filter={filter}
       select={select}
-      floating={margin && !commentsHost}
-      filterBy={filterBy}
+      floating={!!floating}
       reattach={(thread) => {
         reattach(thread)
-        setMargin(false)
+        dismiss(selection)
         activate(null)
-        options.hideComments()
+        if (commentsHost) options.hideComments()
         editor.current?.focus()
       }}
       close={() => {
-        collapse()
+        deactivate()
         if (commentsHost) options.hideComments()
         editor.current?.focus()
       }}
     />
   )
   const show =
-    selection &&
-    rect &&
-    bounds &&
-    (moving ||
-      dismissed?.from !== selection.from ||
-      dismissed.to !== selection.to ||
-      dismissed.quote !== selection.quote)
+    selection && rect && bounds &&
+    (dismissed?.from !== selection.from || dismissed.to !== selection.to || dismissed.quote !== selection.quote)
   const passageY = rect && bounds ? rect.top - bounds.top : 18
   return (
-    <div className="ai-layer" ref={root}>
-      <Composer
-        {...surface}
-        key={id}
-        expanded={expanded}
-        expand={expand}
-        close={() => {
-          collapse()
-          editor.current?.focus()
-        }}
-      />
-      {commentsHost
-        ? createPortal(threads, commentsHost)
-        : margin &&
-          selected && (
-            <aside
-              className="ai-margin"
-              style={{ top: `clamp(12px, ${passageY}px, max(12px, 100% - 440px))` }}
-            >
-              {threads}
-            </aside>
-          )}
+    <div
+      className="ai-layer"
+      ref={root}
+      onFocusCapture={(event) => {
+        if (event.target.closest('.ai-composer')) dismiss(selection)
+      }}
+    >
+      {chatHost ? createPortal(composer, chatHost) : composer}
+      {commentsHost ? createPortal(threads, commentsHost) : floating && threads}
       {moving && !show && (
         <div className="ai-toolbar row">
           Select a passage to reattach. <button onClick={() => reattach(null)}>Cancel</button>
@@ -218,8 +249,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
           aria-label="Passage actions"
           className="ai-toolbar row"
           style={{
-            left: `clamp(min(50%, 174px), ${rect.left + rect.width / 2 - bounds.left}px, max(50%, 100% - 174px))`,
-            top: `clamp(4px, ${passageY >= 48 ? passageY - 46 : rect.bottom - bounds.top + 8}px, 100% - var(--bottom-space) - 20px)`,
+            left: `clamp(min(50%, 196px), ${rect.left + rect.width / 2 - bounds.left}px, max(50%, 100% - 196px))`,
+            top: `clamp(4px, ${passageY >= 48 ? passageY - 46 : rect.bottom - bounds.top + 8}px, 100% - var(--bottom-space) - 14px)`,
           }}
           onMouseDown={(event) => event.preventDefault()}
         >
@@ -230,14 +261,21 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
             </>
           ) : (
             <>
-              <button className="row" onClick={() => comment(selection, 'comment')}>
-                <MessageSquare size={14} /> Comment
-              </button>
-              <button className="row" onClick={() => comment(selection, 'ask')}>
-                <Sparkles size={14} /> Ask AI
-              </button>
-              <button className="row" onClick={() => comment(selection, 'edit')}>
-                <PencilLine size={14} /> Edit selection
+              {inline.map(([kind, label, Icon]) => (
+                <button key={kind} title={label} aria-label={label} onClick={() => editor.current?.format(kind)}>
+                  <Icon size={16} />
+                </button>
+              ))}
+              <Popup label="Text type" trigger={<>Text <ChevronDown size={13} /></>} finalFocus={false}>
+                {blocks.map(([kind, label, Icon]) => (
+                  <Menu.Item key={kind} onClick={() => editor.current?.format(kind)}>
+                    <Icon size={16} /> {label}
+                  </Menu.Item>
+                ))}
+              </Popup>
+              <span className="ai-divider" />
+              <button title="Comment" aria-label="Comment" onClick={() => comment(selection)}>
+                <MessageSquarePlus size={16} /> <span>Comment</span>
               </button>
             </>
           )}

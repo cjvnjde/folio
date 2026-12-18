@@ -16,16 +16,28 @@ import (
 	"folio/internal/vault"
 )
 
-func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, input)) (*Service, *vault.Store, http.Handler) {
+type providerInput struct {
+	input
+	Model           string  `json:"model"`
+	ReasoningEffort *string `json:"reasoning_effort"`
+	Messages        []struct {
+		Role       string     `json:"role"`
+		Content    string     `json:"content"`
+		ToolCalls  []toolCall `json:"tool_calls"`
+		ToolCallID string     `json:"tool_call_id"`
+	} `json:"messages"`
+	Tools []struct {
+		Function struct {
+			Name string `json:"name"`
+		} `json:"function"`
+	} `json:"tools"`
+}
+
+func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, providerInput)) (*Service, *vault.Store, http.Handler) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var payload struct {
-			Messages []struct {
-				Content string `json:"content"`
-			} `json:"messages"`
-		}
-		var in input
-		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer synthetic" || json.UnmarshalRead(r.Body, &payload) != nil || len(payload.Messages) != 2 || json.Unmarshal([]byte(payload.Messages[1].Content), &in) != nil {
+		var in providerInput
+		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer synthetic" || json.UnmarshalRead(r.Body, &in) != nil || len(in.Messages) < 2 || json.Unmarshal([]byte(in.Messages[1].Content), &in.input) != nil {
 			t.Error("provider received malformed chat request")
 			w.WriteHeader(400)
 			return
@@ -35,6 +47,7 @@ func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, inp
 	}))
 	t.Cleanup(server.Close)
 	t.Setenv("AI_MODEL", "synthetic-model")
+	t.Setenv("AI_MODELS", `{"synthetic-model":["low","medium"],"other-model":["high"],"fast":[]}`)
 	t.Setenv("AI_API_KEY_FILE", "")
 	t.Setenv("AI_API_KEY", "synthetic")
 	t.Setenv("AI_BASE_URL", server.URL+"/v1/")
@@ -77,8 +90,17 @@ func sendChunks(w http.ResponseWriter, chunks ...string) {
 	io.WriteString(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 }
 
+func sendTool(w http.ResponseWriter, id, name string, args ...string) {
+	fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":%q,\"type\":\"function\",\"function\":{\"name\":%q,\"arguments\":\"\"}}]}}]}\n\n", id, name)
+	for _, chunk := range args {
+		body, _ := json.Marshal(chunk)
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":%s}}]}}]}\n\n", body)
+	}
+	io.WriteString(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n")
+}
+
 func snapshot(id, text string) request {
-	return request{ID: id, DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(text))), Text: &text, Mode: "ask", Prompt: "Explain"}
+	return request{ID: id, DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(text))), Text: &text, Prompt: "Explain"}
 }
 
 func call(t *testing.T, mux http.Handler, method, path string, q any, status int) []byte {
@@ -122,14 +144,14 @@ func runEvents(t *testing.T, mux http.Handler, q request) (string, event) {
 
 func TestScopedChatReplayAndClear(t *testing.T) {
 	var calls atomic.Int32
-	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in input) {
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		calls.Add(1)
-		if in.Editable != nil {
-			t.Error("ask had write scope")
+		if in.Model != "synthetic-model" || in.ReasoningEffort != nil {
+			t.Error("missing model or overridden provider thinking default")
 		}
 		switch in.Instruction {
 		case "Explain":
-			if len(in.ReadOnly) != 2 || in.ReadOnly[0].Text != "latest unsynced" || in.ReadOnly[1].Text != "explicit reference" || len(in.History) != 0 {
+			if in.Editable == nil || in.Editable.Text != "latest unsynced" || len(in.ReadOnly) != 1 || in.ReadOnly[0].Text != "explicit reference" || len(in.History) != 0 {
 				t.Errorf("wrong context: %+v", in)
 			}
 		case "Continue":
@@ -174,19 +196,26 @@ func TestScopedChatReplayAndClear(t *testing.T) {
 
 func TestInlineProposalAndInvalidScope(t *testing.T) {
 	var count atomic.Int32
-	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in input) {
+	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		count.Add(1)
-		if in.Editable == nil || in.Editable.Text != "two" || len(in.History) != 1 || in.History[0].Text != "earlier comment" {
+		if in.Editable == nil || in.Editable.Text != "two" || len(in.History) == 0 || in.History[0].Text != "earlier comment" || in.Instruction == "Explain" && len(in.History) != 1 {
 			t.Errorf("wrong inline scope: %+v", in)
 		}
-		sendChunks(w, `{"reply":"Reworded","edits":[`, `{"regionId":"part-1","expected":"two","replacement":"three"}]}`)
+		if len(in.Tools) != 1 || in.Tools[0].Function.Name != "apply_edits" {
+			t.Error("inline thread was offered other page comments")
+		}
+		if in.Instruction == "List comments" {
+			sendTool(w, "list", "list_comments", `{}`)
+			return
+		}
+		sendTool(w, "edit", "apply_edits", `{"reply":"Reworded","edits":[`, `{"regionId":"part-1","expected":"two","replacement":"three"}]}`)
 	})
 	thread := vault.Thread{ID: "passage", DocumentID: "main", From: 4, To: 7, Quote: "two", Status: "open", Messages: []vault.Message{{ID: "1", Author: "user", Text: "earlier comment"}, {ID: "2", Author: "user", Text: "Explain"}}}
 	if _, err := store.Apply(vault.Operation{OpID: "comment", DeviceID: "test", DeviceSequence: 4, EntityID: "main", Kind: "thread", BaseRevision: 1, Thread: &thread}); err != nil {
 		t.Fatal(err)
 	}
 	q := snapshot("inline", "one two")
-	q.Mode, q.ThreadID = "edit", "passage"
+	q.ThreadID = "passage"
 	call(t, mux, "POST", "/api/ai/runs", q, 400)
 	from := 0
 	q.Selection = &selection{From: &from, To: 3, Quote: "one"}
@@ -204,22 +233,26 @@ func TestInlineProposalAndInvalidScope(t *testing.T) {
 	if doc, err := store.Read("main"); err != nil || doc.Text != "one two" {
 		t.Fatal("proposal modified note")
 	}
+	q.ID, q.Prompt = "escape", "List comments"
+	if _, e := runEvents(t, mux, q); e.Error != errTool.Error() || count.Load() != 2 {
+		t.Fatalf("allowed a comment lookup from an inline thread: %+v", e)
+	}
 	if string(call(t, mux, "GET", "/api/files/main/chat", nil, 200)) != "[]" {
 		t.Fatal("inline conversation leaked into page chat")
 	}
 }
 
 func TestWholePageAtomicFailure(t *testing.T) {
-	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in input) {
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		if in.Editable.ID == "part-1" {
-			sendChunks(w, `{"reply":"Updated","edits":[{"regionId":"part-1","expected":"First","replacement":"Intro"}]}`)
+			sendTool(w, "first", "apply_edits", `{"reply":"Updated","edits":[{"regionId":"part-1","expected":"First","replacement":"Intro"}]}`)
 			return
 		}
 		// The model attempts to edit a region belonging to an earlier call.
-		sendChunks(w, `{"reply":"Wrong region","edits":[{"regionId":"part-1","expected":"Last","replacement":"End"}]}`)
+		sendTool(w, "last", "apply_edits", `{"reply":"Wrong region","edits":[{"regionId":"part-1","expected":"Last","replacement":"End"}]}`)
 	})
 	q := snapshot("all", "# First\n"+strings.Repeat("a", 6100)+"\n# Last\n"+strings.Repeat("b", 100))
-	q.Mode = "edit"
+	q.Prompt = "Change both headings"
 	delta, e := runEvents(t, mux, q)
 	if e.Error != errPatch.Error() || delta != "" || len(e.Edits) != 0 || e.Reply != "" {
 		t.Fatalf("partial results escaped: %+v", e)
@@ -228,7 +261,7 @@ func TestWholePageAtomicFailure(t *testing.T) {
 
 func TestCancelDisconnectsProvider(t *testing.T) {
 	entered, aborted := make(chan struct{}), make(chan struct{})
-	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in input) {
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		close(entered)
 		select {
 		case <-r.Context().Done():
