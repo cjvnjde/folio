@@ -120,7 +120,11 @@ For a native installation, stop the process and substitute `DATA_DIR=/absolute/p
 
 ## Upgrades and incident response
 
-Before upgrading, sync all devices, export pending work that cannot sync, stop the writer and take a [full backup](git.md#full-backup-and-restore). Keep the image version, deployment variables and secrets separately. Replace the image without changing the volume, start one writer and repeat the smoke checks. Close previous browser tabs after syncing to let a waiting service worker activate. If rollback is necessary, restore a matching snapshot into an empty volume rather than pointing older code at an upgraded database.
+Before upgrading, sync all devices, export pending work that cannot sync, stop the writer and take a [full backup](git.md#full-backup-and-restore). Keep the image version, deployment variables and secrets separately. Replace the image without changing the volume, start one writer and repeat the smoke checks. If rollback is necessary, restore a matching snapshot into an empty volume.
+
+**Settings** shows the web version and UTC build time. To display a public release identifier instead of the timestamp, pass a unique value such as `--build-arg FOLIO_BUILD_ID=abc1234` to `docker build`, or set `FOLIO_BUILD_ID` when running the web build. This value is public in `/version.json`.
+
+Open tabs keep running while the new service worker installs. If **Settings** shows a different **Deployed** version, finish syncing and choose **Reload Folio**. A normal refresh loads the deployed HTML online and falls back to the installed app offline. Browsers upgrading from the old cache-first worker may need one extra refresh. Leave site data intact to protect offline drafts.
 
 | Symptom | First actions |
 | --- | --- |

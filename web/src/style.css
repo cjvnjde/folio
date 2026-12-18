@@ -4,12 +4,14 @@
 :root {
   color-scheme: light;
   --bg: #fff;
-  --panel: #f8f8f7;
+  --panel: #fafafa;
+  --surface: #fff;
+  --focus: #2876dc;
   --raised: #fff;
   --fg: #242424;
   --muted: #696967;
   --line: #e7e7e5;
-  --hover: #efefed;
+  --hover: #ededed;
   --accent: #2268bd;
   --tint: #e6f0ff;
   --danger: #b22d41;
@@ -26,15 +28,17 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #191919;
-  --panel: #202020;
-  --raised: #2c2c2c;
-  --fg: #ededec;
-  --muted: #aaa9a7;
-  --line: #363636;
-  --hover: #353535;
-  --accent: #8abaff;
-  --tint: #233a55;
+  --bg: #050505;
+  --panel: #101010;
+  --raised: #242424;
+  --surface: #303030;
+  --fg: #ededed;
+  --muted: #adadad;
+  --line: #ffffff23;
+  --hover: #ffffff14;
+  --accent: #75b5ff;
+  --focus: #438bf2;
+  --tint: #10263e;
   --danger: #ff8d9f;
   --shadow: 0 10px 40px #0004, 0 1px 6px #0003;
 }
@@ -261,6 +265,7 @@ dialog::backdrop {
   margin: 0;
 }
 .workspace {
+  --comments-width: 306px;
   height: 100dvh;
   display: flex;
   overflow: hidden;
@@ -296,20 +301,60 @@ dialog::backdrop {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 .page {
+  container: page / inline-size;
   min-width: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
 }
 .topbar {
-  height: 46px;
+  height: 52px;
   flex-shrink: 0;
-  padding: 0 12px;
+  padding: 0 10px;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
+  --tool-size: 32px;
+}
+.topbar :is(.insert-tools, .page-tools, .crumbs:not(:empty)) {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: 0 1px 4px #00000008;
+}
+.topbar :is(.insert-tools, .page-tools) {
+  flex-shrink: 0;
+}
+.insert-tools {
+  margin-right: auto;
+}
+.topbar :is(.insert-tools, .page-tools) button,
+.topbar > button {
+  color: var(--fg);
+  width: var(--tool-size);
+  height: var(--tool-size);
+  padding: 0;
+  border-radius: 50%;
+}
+.topbar button[data-popup-open] {
+  background: var(--hover);
+}
+.topbar button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.topbar button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.topbar .crumbs:empty {
+  display: none;
 }
 .crumbs,
 .crumbs span {
@@ -320,9 +365,7 @@ dialog::backdrop {
 }
 .crumbs {
   flex: 0 1 auto;
-}
-.crumbs:last-child {
-  flex: 1;
+  min-width: calc(var(--tool-size) + 6px);
 }
 .crumbs span {
   flex-shrink: 2;
@@ -333,7 +376,13 @@ dialog::backdrop {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
-  padding: 4px 6px;
+  height: var(--tool-size);
+  border-radius: 99px;
+  padding: 0 7px;
+}
+.crumbs > .file-title:first-child,
+.crumbs > span:first-child button {
+  padding-left: 12px;
 }
 .crumbs svg {
   width: 12px;
@@ -342,13 +391,12 @@ dialog::backdrop {
 }
 .crumbs .file-title {
   color: var(--fg);
-  font-weight: 550;
+  font-weight: 500;
 }
 .crumbs .icon {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 24px;
+  width: var(--tool-size);
   padding: 0;
 }
 .menu,
@@ -442,7 +490,7 @@ dialog::backdrop {
   position: relative;
   flex: 1;
   min-height: 0;
-  --measure: 800px;
+  --measure: 740px;
   --bottom-space: 130px;
 }
 .document-area.medium {
@@ -480,9 +528,54 @@ dialog::backdrop {
   width: 18px;
   height: 18px;
 }
+.settings input[role='switch'] {
+  appearance: none;
+  flex: none;
+  width: 36px;
+  height: 21px;
+  margin: 0;
+  padding: 3px;
+  border-radius: 100px;
+  background: color-mix(in srgb, var(--fg) 28%, var(--surface));
+  cursor: pointer;
+}
+.settings input[role='switch']::before {
+  display: block;
+  content: '';
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+}
+.settings input[role='switch']:checked {
+  background: var(--focus);
+}
+.settings input[role='switch']:checked::before {
+  transform: translateX(15px);
+}
+.settings input[role='switch']:focus-visible {
+  outline-offset: 2px;
+}
 .settings small {
   display: block;
   margin-top: 8px;
+}
+.release {
+  font-size: 13px;
+}
+.release div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+.release span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.release button {
+  margin-top: 12px;
 }
 .page-heading {
   position: relative;
@@ -497,7 +590,7 @@ dialog::backdrop {
   outline: none;
   background: transparent;
   font:
-    700 clamp(29px, 3vw, 40px)/1.25 system-ui,
+    680 clamp(29px, 4cqw, 36px)/1.22 system-ui,
     sans-serif;
   letter-spacing: -0.035em;
   color: var(--fg);
@@ -585,9 +678,27 @@ dialog::backdrop {
   min-height: 0;
 }
 .context.chat-panel {
-  flex-basis: clamp(340px, 32vw, 520px);
+  flex-basis: clamp(346px, 32vw, 510px);
+  width: clamp(346px, 32vw, 510px);
   background: var(--bg);
   min-width: 0;
+}
+.context.comments-panel {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+}
+@media (min-width: 761px) {
+  .context.comments-panel {
+    flex: 0 0 var(--comments-width);
+    width: var(--comments-width);
+    margin: 52px 16px 14px 0;
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  .workspace:has(> .comments-panel) .topbar {
+    margin-right: calc(-1 * var(--comments-width) - 16px);
+  }
 }
 .tabs {
   display: flex;
@@ -653,7 +764,11 @@ dialog::backdrop {
 }
 .folio-dialog {
   padding: 0;
+  border-radius: 20px;
   width: 500px;
+}
+.folio-dialog header .icon {
+  border-radius: 50%;
 }
 .folio-dialog.large {
   width: 900px;
@@ -744,16 +859,32 @@ dialog::backdrop {
     padding: 0 6px;
   }
 }
-@media (max-width: 760px) {
+@container page (max-width: 550px) {
   .topbar {
-    padding: 0 6px;
-    gap: 0;
+    padding: 0 5px;
+    gap: 4px;
+    --tool-size: 30px;
   }
   .crumbs span {
     display: none;
   }
+}
+@container page (max-width: 368px) {
+  .topbar .crumbs .file-title {
+    display: none;
+  }
+}
+@container page (max-width: 348px) {
+  .topbar {
+    --tool-size: 28px;
+    gap: 2px;
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 760px) {
   .navigation,
-  .context {
+  .context,
+  .context.chat-panel {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 42;
@@ -764,7 +895,8 @@ dialog::backdrop {
     margin-left: 0;
     transform: translateX(-100%);
   }
-  .context {
+  .context,
+  .context.chat-panel {
     inset: auto 0 0 0;
     width: 100%;
     height: 68dvh;

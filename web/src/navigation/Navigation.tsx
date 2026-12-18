@@ -172,13 +172,16 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       </>
     )
   }
-  const quiet = vault.status === 'Synced' || (vault.status === 'Syncing' && !vault.pending && !vault.loading)
+  const needsAttention =
+    (vault.expired || vault.error || !vault.online) &&
+    vault.status !== 'Syncing' &&
+    vault.status !== 'Saving locally'
   const SyncIcon =
     vault.expired || vault.error
       ? CloudAlert
       : !vault.online
         ? CloudOff
-        : vault.status === 'Syncing' && !quiet
+        : vault.status === 'Syncing' && vault.pending
           ? RefreshCw
           : Cloud
   const name = session.vaultName
@@ -251,7 +254,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
           <Trash2 size={16} />
           Trash{tree.trash.length > 0 && <small>{tree.trash.length}</small>}
         </button>
-        {(!quiet || notice) && (
+        {(needsAttention || notice) && (
           <div className="fn-status" role="status">
             {notice || vault.status}
           </div>
@@ -259,10 +262,11 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         <div className="fn-bottom">
           {footer}
           <button
-            className="icon"
             onClick={() => void sync()}
             title={vault.error || `${vault.status} · Save and sync now`}
             aria-label="Save and sync now"
+            aria-description={vault.status}
+            className={vault.pending ? 'icon fn-pending' : 'icon'}
           >
             <SyncIcon size={16} />
           </button>

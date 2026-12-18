@@ -1,5 +1,6 @@
 import { Modal } from './Dialogs'
 import { ModelSettings } from './ModelSettings'
+import { release } from './release'
 import type { AIPreferences, Session } from './types'
 
 export interface SettingsValues {
@@ -13,12 +14,16 @@ export function Settings({
   session,
   values,
   onModels,
+  deployed,
+  pending,
   update,
   close,
 }: {
   session: Session
   values: SettingsValues
   onModels: (config: Session['ai']) => void
+  deployed?: string
+  pending: number
   update: (change: Partial<SettingsValues>) => void
   close: () => void
 }) {
@@ -60,7 +65,7 @@ export function Settings({
               onChange={(e) => update({ revealMarkup: e.target.checked })}
             />
           </label>
-          <small>Double-click a preview to edit its source, or switch to Source for the whole note.</small>
+          <small>Click a table cell to edit it. Switch to Source to see the full Markdown.</small>
         </section>
         <section>
           <h3>AI</h3>
@@ -79,6 +84,25 @@ export function Settings({
             <ModelSettings config={config} onSave={onModels} />
           ) : (
             <small>No AI provider is configured on the server.</small>
+          )}
+        </section>
+        <section className="release">
+          <div>
+            Folio <span>{release}</span>
+          </div>
+          {deployed && (
+            <>
+              <div>
+                Deployed <span>{deployed}</span>
+              </div>
+              {pending ? (
+                <small>Finish syncing your changes before reloading.</small>
+              ) : (
+                <button className="secondary" onClick={() => location.reload()}>
+                  Reload Folio
+                </button>
+              )}
+            </>
           )}
         </section>
       </div>

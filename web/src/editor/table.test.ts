@@ -1,12 +1,43 @@
 import { marked, type Tokens } from 'marked'
 import { describe, expect, it } from 'vitest'
-import { cellValue, changeTable, parseTable, serializeTable, setCell, type TableModel } from './tableModel'
+import {
+  cellChange,
+  cellValue,
+  changeTable,
+  parseTable,
+  serializeTable,
+  setCell,
+  type TableModel,
+} from './tableModel'
 
 function rendered(model: TableModel) {
   return marked.lexer(serializeTable(model))[0] as Tokens.Table
 }
 
 describe('visual Markdown tables', () => {
+  it('changes only the selected cell, keeping irregular padding, emoji and escaped delimiters', () => {
+    const source = 'L | R\n:--|--:\n  | a\\|b |  🌲  |\n  | x | y |'
+    const table = parseTable(source)!
+    setCell(table.rows[1], 1, 'wet|dry')
+    const { from, to, insert } = cellChange(source, 1, 1, table.rows[1])
+    expect(source.slice(from, to)).toBe('🌲')
+    expect(insert).toBe('wet\\|dry')
+    expect(parseTable(source.slice(0, from) + insert + source.slice(to))).toEqual(table)
+  })
+
+  it('adds delimiters when clearing a pipe-less edge or editing a missing cell', () => {
+    for (const [col, value] of [
+      [0, ''],
+      [2, 'added'],
+    ] as const) {
+      const source = 'A | B | C\n---|---|---\nx | y'
+      const table = parseTable(source)!
+      setCell(table.rows[1], col, value)
+      const { from, to, insert } = cellChange(source, 1, col, table.rows[1])
+      expect(parseTable(source.slice(0, from) + insert + source.slice(to))).toEqual(table)
+    }
+  })
+
   it('moves a column with its alignment, inline markup, links and escaped pipes intact', () => {
     const table = parseTable('Left | Code\n:--- | ---:\n**one** | `a\\|b`\n[link](x) | [[Note\\|Title]]')!
     changeTable(table, 'column', 1, 'previous')

@@ -2,14 +2,25 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import pkg from './package.json' with { type: 'json' }
+
+const build = process.env.FOLIO_BUILD_ID || new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
+const release = `v${pkg.version} · ${build}`
 
 export default defineConfig({
+  define: { 'import.meta.env.FOLIO_RELEASE': JSON.stringify(release) },
   plugins: [
     react(),
     tailwindcss(),
+    {
+      name: 'folio-release',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ release }) })
+      },
+    },
     VitePWA({
-      injectRegister: 'script',
-      registerType: 'prompt',
+      injectRegister: false,
+      registerType: 'autoUpdate',
       manifest: {
         name: 'Folio',
         short_name: 'Folio',
@@ -21,11 +32,23 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{html,js,mjs,css,svg,woff2,woff,ttf,wasm,webmanifest}'],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
-        navigateFallback: '/index.html',
-        navigateFallbackAllowlist: [/^\/$/, /^\/n\/[^/]+$/],
+        // Do not alias / to the precached index. Open the deployed HTML on
+        // navigation and use the installed shell only if the network fails.
+        directoryIndex: '',
+        navigateFallback: null,
+        runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, request, url }) =>
+              sameOrigin && request.mode === 'navigate' && /^\/(?:n\/[\w-]+)?$/.test(url.pathname),
+            handler: 'NetworkOnly',
+            options: {
+              precacheFallback: { fallbackURL: '/index.html' },
+            },
+          },
+        ],
         cleanupOutdatedCaches: true,
-        skipWaiting: false,
-        clientsClaim: false,
+        skipWaiting: true,
+        clientsClaim: true,
       },
     }),
   ],

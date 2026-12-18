@@ -364,15 +364,15 @@ function decorate(
 // Replacements spanning line breaks must come directly from state, not a
 // ViewPlugin. Keep a small overscan window so scrolling only occasionally
 // needs a decoration transaction, even in very large notes.
-export function preview(props: () => EditorProps) {
+export function preview(props: () => EditorProps, previous?: EditorView['viewport']) {
   const open = (target: string, wiki: boolean) => props().onLink(target, wiki)
   const { id, text } = props().doc
   const sizes = new PreviewSizes(id, text.length)
   const field = StateField.define({
     create(state) {
       const region = {
-        from: 0,
-        to: Math.min(state.doc.length, 6000),
+        from: previous ? Math.max(0, previous.from - 2400) : 0,
+        to: Math.min(state.doc.length, previous ? previous.to + 2400 : 6000),
         focused: false,
         ime: false,
         revealed: null,

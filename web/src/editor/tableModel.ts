@@ -9,19 +9,47 @@ export interface TableModel {
 
 // Only an even run of backslashes makes the following pipe a delimiter.
 // Keep the original inline Markdown, including escapes, out of the rendered DOM.
-function splitRow(line: string) {
-  line = line.trim()
-  const cells: string[] = []
-  let start = line.startsWith('|') ? 1 : 0
-  for (let i = start; i < line.length; i++) {
+function cellRanges(line: string) {
+  const cells: { from: number; to: number }[] = []
+  const end = line.trimEnd().length
+  let start = line.length - line.trimStart().length
+  if (line[start] === '|') start++
+  function push(stop: number) {
+    const raw = line.slice(start, stop)
+    const from = start + raw.length - raw.trimStart().length
+    cells.push({ from, to: from + raw.trim().length })
+  }
+  for (let i = start; i < end; i++) {
     if (line[i] === '\\') i++
     else if (line[i] === '|') {
-      cells.push(line.slice(start, i).trim())
+      push(i)
       start = i + 1
     }
   }
-  if (start < line.length || !cells.length) cells.push(line.slice(start).trim())
+  if (start < end || !cells.length) push(end)
   return cells
+}
+
+function splitRow(line: string) {
+  return cellRanges(line).map(({ from, to }) => line.slice(from, to))
+}
+
+// A cell edit should not reformat other rows or change their line endings.
+// A missing or newly empty edge cell can require additional pipe delimiters.
+export function cellChange(source: string, row: number, col: number, cells: string[]) {
+  let start = 0
+  for (let i = 0; i < (row ? row + 1 : 0); i++) start = source.indexOf('\n', start) + 1
+  const end = source.indexOf('\n', start)
+  const line = source.slice(start, end < 0 ? undefined : end)
+  const range = cellRanges(line)[col]
+  const insert = cells[col]
+  if (range) {
+    const next = splitRow(line.slice(0, range.from) + insert + line.slice(range.to))
+    if (next.length === cells.length && next.every((cell, i) => cell === cells[i]))
+      return { from: start + range.from, to: start + range.to, insert }
+  }
+  const indent = line.length - line.trimStart().length
+  return { from: start + indent, to: start + line.length, insert: `| ${cells.join(' | ')} |` }
 }
 
 export function parseTable(source: string): TableModel | undefined {

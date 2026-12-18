@@ -5,7 +5,7 @@ import type { EditorProps } from '../types'
 import { renderBlock, resolve } from './render'
 import { resizable, type PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
-import { tableEditor } from './table'
+import { tableEditor, updatingTable } from './table'
 
 function edit(view: EditorView, host: HTMLElement) {
   const anchor = view.posAtDOM(host)
@@ -60,6 +60,9 @@ export class Rendered extends WidgetType {
       a[0].path === b[0].path &&
       a[0].hash === b[0].hash
     )
+  }
+  updateDOM(host: HTMLElement) {
+    return this.kind === 'table' && !this.editing && updatingTable(host, this.source)
   }
   sourceEdge(doc: Text, from: number, down: boolean) {
     const to = from + this.length

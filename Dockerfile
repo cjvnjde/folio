@@ -3,6 +3,7 @@ WORKDIR /src/web
 COPY web/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+ARG FOLIO_BUILD_ID
 RUN npm run build
 
 FROM golang:1.27-bookworm AS backend

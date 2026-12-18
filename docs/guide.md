@@ -17,6 +17,8 @@ Right-click in the editor and choose **Attach files**, drop files into a note or
 
 **Toggle sidebar** opens the tree. Click a folder to expand or collapse it. Click the arrow next to the current filename for **Page actions**, including **Reveal in tree**. Back and Forward navigate opened notes and heading links.
 
+Folio keeps the editor state for up to six recent notes in this tab. Reopening an unchanged note restores the caret, scroll position and undo history. Very large notes and notes that changed on another device open with fresh editor state.
+
 Right-click a row, long-press it or press Shift+F10:
 
 - **Rename** edits the name in place. Press Enter to accept or Escape to cancel. You can also click the current filename in the header to focus the page title. Use a unique, visible name without a leading dot, slashes, colon or control characters.
@@ -66,7 +68,7 @@ With `VIM_MODE=true` in the server settings, the note body starts in Normal mode
 
 **Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type Markdown. Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. Switching modes doesn't convert the note.
 
-Click a table cell to select it. Type to replace it, or double-click to edit. Tab moves between cells; Escape cancels a cell edit. Open the row or column menu to insert, move or delete. Drag a column boundary to resize it or choose **Fit column to contents**. **Show source** opens the Markdown table.
+Click once in a table cell to place the caret and edit. The blue outline marks the active cell. Tab saves and moves to the next cell, Shift+Tab moves back and Escape cancels the current edit. Open the row or column menu to insert, move or delete. Drag a column boundary to resize it or choose **Fit column to contents**. **Show source** opens the Markdown table.
 
 Click or select code directly inside a code block. Use its language dropdown to search languages and its copy button to copy just the code.
 
@@ -185,7 +187,11 @@ If a preview fails, switch to source to fix the syntax or split a large block. P
 
 Finish selecting text or code and choose **Comment**. Enter sends a message; Shift+Enter adds a line. Click away to close the input. Click the card or highlight to reply. Hover over a card to resolve it or open more actions. When AI is configured and enabled, comments also request an AI reply. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
 
-Click the bottom composer for page chat. Type `/` or click **+** to search commands in the same input. For example, type `/mod`, press Enter, filter the models and press Enter again. Escape cancels a search, restores your draft and keeps focus in chat. Return to the note to minimize chat, or dock it in the right panel to keep it visible.
+Open **Comments** at the top right to see the page's discussions. Select a passage and choose **Add comment** in the panel. **Search comments** finds quoted passages and messages, including resolved threads.
+
+Click the bottom composer for page chat. Type `/` or click **+** to search commands in the same input. For example, type `/mod`, press Enter, filter the models and press Enter again. Escape cancels a search, restores your draft and keeps focus in chat.
+
+Hover over or focus the composer to see the chat controls. Choose **Open chat in right panel** to keep the conversation beside the note. **Minimize chat** turns either chat view into a small bubble. Click the bubble or press Ctrl/⌘ J to return to your draft.
 
 Select text to format it or use the same shortcuts as the note. Single backticks mark inline code. Inside an open triple-backtick fence, Enter adds a line; close the fence before sending. Otherwise Enter sends and Shift+Enter adds a line. **Expand prompt** gives a multiline draft more space. The current page is available by default. Use `@` for additional context or drop files anywhere in chat. Validated edits apply automatically; use Undo in the editor or restore a version.
 

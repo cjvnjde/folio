@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { Menu } from '@base-ui/react/menu'
 import { api } from './api'
+import { useDeployedRelease } from './release'
 import PageTitle from './title'
 import { useVault } from './sync/useVault'
 import { attachmentFolder } from './sync/model'
@@ -32,6 +33,7 @@ import Navigation from './navigation/Navigation'
 import { dirname } from './navigation/files'
 import Assistant from './assistant/Assistant'
 import Editor from './editor/Editor'
+import { RecentEditors } from './editor/recent'
 import { InsertTools } from './editor/InsertTools'
 import { Settings, type SettingsValues } from './Settings'
 import { resolve, previewAsset } from './editor/render'
@@ -53,6 +55,7 @@ interface Preferences extends SettingsValues {
   source: boolean
   left: boolean
   width: number
+  chatMinimized: boolean
   side: Side | 'Chat' | 'History' | null
 }
 type Jump = string | number
@@ -62,6 +65,7 @@ interface Props {
   signOut: () => void
 }
 const mobile = matchMedia('(max-width: 760px)'),
+  compact = matchMedia('(max-width: 1120px)'),
   darkScheme = matchMedia('(prefers-color-scheme: dark)')
 const defaults: Preferences = {
   contentWidth: 'narrow',
@@ -70,6 +74,7 @@ const defaults: Preferences = {
   source: false,
   left: true,
   width: 264,
+  chatMinimized: false,
   side: null,
 }
 function saved(key: string, fallback: string) {
@@ -152,7 +157,7 @@ function Context({
 }: {
   side: Side
   vault: Vault
-  host: (v: HTMLDivElement | null) => void
+  host: (v: HTMLElement | null) => void
   open: (id: string, anchor?: Jump) => void
   close: () => void
   select: (s: Side) => void
@@ -174,6 +179,8 @@ function Context({
       disposed = true
     }
   }, [side, doc.id, doc.revision, vault.links, notify])
+  if (side === 'Comments')
+    return <aside className="context comments-panel" ref={host} aria-label="Comments" />
   return (
     <aside className="context" aria-label="Document details">
       <div className="tabs">
@@ -186,42 +193,39 @@ function Context({
           <X />
         </button>
       </div>
-      {side === 'Comments' ? (
-        <div className="context-body" ref={host} />
-      ) : (
-        <div className="context-body outline">
-          {side === 'Outline' ? (
-            sections.length ? (
-              sections.map((h) => (
-                <button
-                  key={h.from}
-                  style={{ paddingLeft: 10 + Math.max(0, h.level - 1) * 12 }}
-                  onClick={() => open(doc.id, h.slug)}
-                >
-                  {h.title}
-                </button>
-              ))
-            ) : (
-              <p>No headings yet.</p>
-            )
-          ) : hits.length ? (
-            hits.map((h) => (
-              <button key={`${h.id}:${h.from}`} onClick={() => open(h.id, h.from)}>
-                {h.path}
-                <small>{h.excerpt}</small>
+      <div className="context-body outline">
+        {side === 'Outline' ? (
+          sections.length ? (
+            sections.map((h) => (
+              <button
+                key={h.from}
+                style={{ paddingLeft: 10 + Math.max(0, h.level - 1) * 12 }}
+                onClick={() => open(doc.id, h.slug)}
+              >
+                {h.title}
               </button>
             ))
           ) : (
-            <p>No incoming links.</p>
-          )}
-        </div>
-      )}
+            <p>No headings yet.</p>
+          )
+        ) : hits.length ? (
+          hits.map((h) => (
+            <button key={`${h.id}:${h.from}`} onClick={() => open(h.id, h.from)}>
+              {h.path}
+              <small>{h.excerpt}</small>
+            </button>
+          ))
+        ) : (
+          <p>No incoming links.</p>
+        )}
+      </div>
     </aside>
   )
 }
 
 export default function App({ session: initial, signIn, signOut }: Props) {
   const vault = useVault(initial)
+  const [recent] = useState(() => new RecentEditors())
   const session = useMemo(() => ({ ...initial, ai: vault.ai }), [initial, vault.ai])
   const key = `folio.${session.vaultId}.`
   const [prefs, setPrefs] = useState<Preferences>(() => {
@@ -236,6 +240,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         theme,
         contentWidth,
         side: null,
+        chatMinimized: stored.chatMinimized === true,
         revealMarkup: stored.revealMarkup === true,
         ai: { enabled: ai.enabled !== false },
       }
@@ -246,6 +251,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const update = (change: Partial<Preferences>) => setPrefs((prev) => ({ ...prev, ...change }))
   useEffect(() => write(key + 'preferences', JSON.stringify(prefs)), [prefs, key])
   const [small, setSmall] = useState(mobile.matches),
+    [narrow, setNarrow] = useState(compact.matches),
     [systemDark, setSystemDark] = useState(darkScheme.matches),
     [drawer, setDrawer] = useState(false)
   const theme = prefs.theme ?? session.theme
@@ -256,12 +262,15 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   useEffect(() => {
     const resize = () => {
       setSmall(mobile.matches)
+      setNarrow(compact.matches)
       setSystemDark(darkScheme.matches)
     }
     mobile.addEventListener('change', resize)
+    compact.addEventListener('change', resize)
     darkScheme.addEventListener('change', resize)
     return () => {
       mobile.removeEventListener('change', resize)
+      compact.removeEventListener('change', resize)
       darkScheme.removeEventListener('change', resize)
     }
   }, [])
@@ -271,11 +280,12 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     assistant = useRef<AssistantHandle>(null)
   const [selection, setSelection] = useState<Range | null>(null),
     [rect, setRect] = useState<DOMRect | null>(null),
-    [host, setHost] = useState<HTMLDivElement | null>(null),
+    [host, setHost] = useState<HTMLElement | null>(null),
     [chatHost, setChatHost] = useState<HTMLElement | null>(null),
     [scrollTop, setScrollTop] = useState(0)
   const [toast, setToast] = useState(''),
     [modal, setModal] = useState<'history' | 'link' | 'settings' | null>(null)
+  const deployed = useDeployedRelease(modal === 'settings')
   const [target, setTarget] = useState<{
     matches: Entry[]
     path: string
@@ -293,8 +303,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     scroll = useRef(new Map<string, number>())
   const doc = vault.doc?.deleted ? null : vault.doc
   const item = vault.entries.find((e) => e.id === (doc?.id ?? active))
-  const openTree = small ? drawer : prefs.left
   const side = doc && !drawer ? prefs.side : null
+  const openTree = small ? drawer : prefs.left && !(narrow && side)
   const notify = useCallback((s: string) => setToast(s), [])
   useEffect(() => {
     if (!toast) return
@@ -305,7 +315,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     if (small) {
       setDrawer(value)
       if (value) update({ side: null })
-    } else update({ left: value })
+    } else if (value && narrow) update({ left: true, side: null })
+    else update({ left: value })
   }
   const panel = (value: Preferences['side']) => {
     setDrawer(false)
@@ -543,6 +554,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           footer={
             <button className="fn-bin" onClick={() => setModal('settings')}>
               <SettingsIcon size={16} /> Settings
+              {deployed && <small>Update ready</small>}
             </button>
           }
           onShowTree={() => showTree(true)}
@@ -574,14 +586,16 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       </aside>
       <main className="page">
         <header className="topbar">
-          <button
-            className="icon"
-            title="Toggle sidebar"
-            aria-expanded={openTree}
-            onClick={() => showTree(!openTree)}
-          >
-            <PanelLeft />
-          </button>
+          {!openTree && (
+            <button
+              className="icon"
+              title="Toggle sidebar"
+              aria-expanded={openTree}
+              onClick={() => showTree(!openTree)}
+            >
+              <PanelLeft />
+            </button>
+          )}
           <div className="crumbs">
             {paths.slice(0, -1).map((p, i) => (
               <span key={i}>
@@ -679,30 +693,32 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           {doc && (
             <>
               <InsertTools editor={editor} />
-              <button
-                className="icon"
-                aria-pressed={prefs.source}
-                title="Toggle Live Preview / Source (Ctrl or ⌘ E)"
-                onClick={() => update({ source: !prefs.source })}
-              >
-                {prefs.source ? <CodeXml /> : <WrapText />}
-              </button>
-              <button
-                className="icon"
-                aria-pressed={side === 'History'}
-                title="Version history"
-                onClick={() => panel(side === 'History' ? null : 'History')}
-              >
-                <History />
-              </button>
-              <button
-                className="icon"
-                aria-pressed={side === 'Comments'}
-                title="Comments"
-                onClick={() => panel(side === 'Comments' ? null : 'Comments')}
-              >
-                <MessageSquare />
-              </button>
+              <div className="page-tools" role="group" aria-label="Page tools">
+                <button
+                  className="icon"
+                  aria-pressed={prefs.source}
+                  title="Toggle Live Preview / Source (Ctrl or ⌘ E)"
+                  onClick={() => update({ source: !prefs.source })}
+                >
+                  {prefs.source ? <CodeXml /> : <WrapText />}
+                </button>
+                <button
+                  className="icon"
+                  aria-pressed={side === 'History'}
+                  title="Version history"
+                  onClick={() => panel(side === 'History' ? null : 'History')}
+                >
+                  <History />
+                </button>
+                <button
+                  className="icon"
+                  aria-pressed={side === 'Comments'}
+                  title="Comments"
+                  onClick={() => panel(side === 'Comments' ? null : 'Comments')}
+                >
+                  <MessageSquare />
+                </button>
+              </div>
             </>
           )}
         </header>
@@ -732,12 +748,15 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             </button>
           </div>
         )}
-        <div className={`document-area ${prefs.contentWidth}${prefs.ai.enabled ? '' : ' no-ai'}`}>
+        <div
+          className={`document-area ${prefs.contentWidth}${!prefs.ai.enabled || prefs.chatMinimized || side === 'Chat' ? ' no-ai' : ''}`}
+        >
           {item && !item.deleted && item.kind === 'asset' ? (
             <Asset entry={item} vault={vault} />
           ) : doc?.kind === 'note' ? (
             <Editor
               key={doc.id}
+              recent={recent}
               ref={editor}
               doc={doc}
               source={prefs.source}
@@ -833,6 +852,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             rect={rect}
             scrollTop={scrollTop}
             chatHost={chatHost}
+            minimized={prefs.chatMinimized}
+            setMinimized={(chatMinimized) => update({ chatMinimized })}
             showChat={() => panel('Chat')}
             hideChat={() => panel(null)}
             commentsHost={host}
@@ -865,6 +886,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       )}
       {modal === 'settings' && (
         <Settings
+          deployed={deployed}
+          pending={vault.pending}
           session={session}
           onModels={vault.setAI}
           values={prefs}

@@ -30,6 +30,7 @@ const limits = {
 }
 const cache = new Map<string, string>()
 let cacheSize = 0
+let expiry: number | undefined
 let worker: Worker | undefined
 let idle: number | undefined
 let queue = Promise.resolve()
@@ -61,31 +62,58 @@ function run(job: Job) {
   })
 }
 
-// CM may remount a visible preview when switching between a replacement
-// and its editable source. Keep short, standalone media keys synchronous so
-// a warm preview never paints an empty frame waiting for the worker queue.
-function mediaKey(kind: keyof typeof limits, source: string, dark: boolean) {
-  if (kind === 'embed') return `embed:${source}`
+// Standalone previews can be restored before the first paint. Only embedded
+// documents need a digest and fragment. Count keys against the cache budget.
+function previewKey(kind: keyof typeof limits, source: string, dark: boolean) {
+  if (kind === 'embed' || kind === 'table' || kind === 'math' || kind === 'inlineMath')
+    return `${kind}:${source}`
   if (kind === 'mermaid') return `mermaid:${dark}:${source}`
 }
 
-async function compiled(kind: Job['kind'], source: string, ctx: Context, fragment = '') {
+function keepPreviews() {
+  clearTimeout(expiry)
+  expiry = window.setTimeout(() => {
+    cache.clear()
+    cacheSize = 0
+  }, 120_000)
+}
+
+function lookup(key: string) {
+  const value = cache.get(key)
+  if (value !== undefined) {
+    cache.delete(key)
+    cache.set(key, value)
+    keepPreviews()
+  }
+  return value
+}
+
+async function compiled(
+  kind: Job['kind'],
+  source: string,
+  signal: AbortSignal,
+  dark: boolean,
+  fragment = '',
+) {
   if (source.length > limits[kind]) throw new Error('Source is too large to preview')
-  const dark = ctx.props.dark
-  let key = mediaKey(kind, source, dark)
+  let key = previewKey(kind, source, dark)
   if (!key) {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
     key = `${kind}:${dark}:${String.fromCharCode(...new Uint8Array(digest))}:${fragment}`
   }
+  signal.throwIfAborted()
+  const hit = lookup(key)
+  if (hit !== undefined) return hit
   const pending = queue.then(async () => {
-    ctx.signal.throwIfAborted()
-    const cached = cache.get(key)
+    signal.throwIfAborted()
+    const cached = lookup(key)
     if (cached !== undefined) return cached
     clearTimeout(idle)
     try {
       const output = await run({ kind, source, dark, fragment })
       cache.set(key, output)
       cacheSize += key.length + output.length
+      keepPreviews()
       while (cacheSize > 2_000_000 || cache.size > 100) {
         const first = cache.keys().next().value!
         cacheSize -= first.length + cache.get(first)!.length
@@ -94,8 +122,6 @@ async function compiled(kind: Job['kind'], source: string, ctx: Context, fragmen
       return output
     } finally {
       idle = window.setTimeout(() => {
-        cache.clear()
-        cacheSize = 0
         worker?.terminate()
         worker = undefined
       }, 120_000)
@@ -107,8 +133,14 @@ async function compiled(kind: Job['kind'], source: string, ctx: Context, fragmen
     () => undefined,
   )
   const value = await pending
-  ctx.signal.throwIfAborted()
+  signal.throwIfAborted()
   return value
+}
+
+// Plain edits keep the live grid. Prepare the same sanitized-on-display
+// preview as a normal render for the next visit without replacing the input.
+export function primeTable(source: string, signal: AbortSignal) {
+  void compiled('table', source, signal, false).catch(() => {})
 }
 
 function diagram(host: HTMLElement, svg: string, signal: AbortSignal) {
@@ -139,7 +171,7 @@ async function formula(
   ctx: Context,
 ) {
   if (ctx.remaining.formulas-- <= 0) throw new Error('Too many formulas or diagrams to preview')
-  const output = await compiled(kind, source, ctx)
+  const output = await compiled(kind, source, ctx.signal, ctx.props.dark)
   if (kind === 'mermaid') {
     diagram(host, output, ctx.signal)
     return
@@ -246,7 +278,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
     if (entry.size > limits.note * 4) throw new Error('Note is too large to preview')
     const doc = entry.id === props.doc.id ? props.doc : await props.read(entry.id)
     signal.throwIfAborted()
-    const content = await compiled('note', doc.text, ctx, fragment)
+    const content = await compiled('note', doc.text, signal, props.dark, fragment)
     markup(
       body,
       content,
@@ -386,7 +418,7 @@ export function renderBlock(
     signal.throwIfAborted()
     if (source.length > limits[kind]) throw new Error('Source is too large to preview')
     if (cached !== undefined && kind === 'mermaid') diagram(body, cached, signal)
-    else if (cached !== undefined) markup(body, cached, ctx, true)
+    else if (cached !== undefined && (kind === 'table' || kind === 'embed')) markup(body, cached, ctx, true)
     else if (kind === 'interactive') body.replaceChildren(htmlPreview(source))
     else if (kind === 'srcdoc') {
       const frame = iframePreview(source)
@@ -398,7 +430,8 @@ export function renderBlock(
         body.replaceChildren(code)
       }
     } else if (kind === 'html') markup(body, source, ctx, false)
-    else if (kind === 'table' || kind === 'embed') markup(body, await compiled(kind, source, ctx), ctx, true)
+    else if (kind === 'table' || kind === 'embed')
+      markup(body, await compiled(kind, source, signal, props.dark), ctx, true)
     else await formula(body, kind, source, ctx)
   }
   function show(cached?: string) {
@@ -409,10 +442,14 @@ export function renderBlock(
       })
       .finally(() => root.removeAttribute('aria-busy'))
   }
-  const key = source.length <= limits[kind] && mediaKey(kind, source, props.dark)
-  const cached = key ? cache.get(key) : undefined
+  const key = source.length <= limits[kind] && previewKey(kind, source, props.dark)
+  const cached = key ? lookup(key) : undefined
   let observer: IntersectionObserver | undefined
-  if (cached !== undefined) show(cached)
+  // Let tableEditor attach its observer before the first DOM changes.
+  if (cached !== undefined)
+    queueMicrotask(() => {
+      if (!signal.aborted) show(cached)
+    })
   else {
     observer = new IntersectionObserver(
       (records, current) => {

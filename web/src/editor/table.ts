@@ -1,8 +1,10 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
+import { primeTable } from './render'
 import { revealBlock } from './reveal'
 import { tableMenu } from './tableMenu'
 import {
+  cellChange,
   cellValue,
   changeTable,
   parseTable,
@@ -19,6 +21,7 @@ interface Target {
   col: number
   menu?: Axis
   edit?: string
+  caret?: number
   selectText?: boolean
   reveal?: boolean
 }
@@ -33,6 +36,32 @@ interface Session {
 // Replacing Markdown destroys the widget synchronously. Carry the active cell
 // and local presentation to the asynchronous preview, not into the Markdown.
 const sessions = new WeakMap<EditorView, Map<number, Session>>()
+
+// During a plain cell transaction CodeMirror can keep the existing grid,
+// including its scroll position and grips. Only the originating DOM qualifies.
+const updating = new WeakMap<HTMLElement, string>()
+export function updatingTable(host: HTMLElement, source: string) {
+  return updating.get(host) === source
+}
+
+// Measure the clicked text before replacing it with the input. The editable
+// value is Markdown, so account for inline delimiters absent from the preview.
+function caretAt(cell: Cell, event: MouseEvent, value: string) {
+  const point = document.caretPositionFromPoint?.(event.clientX, event.clientY)
+  if (point && cell.contains(point.offsetNode)) {
+    const range = document.createRange()
+    range.selectNodeContents(cell)
+    range.setEnd(point.offsetNode, point.offset)
+    const prefix = range.toString()
+    let offset = 0
+    for (const char of prefix) {
+      const index = value.indexOf(char, offset)
+      if (index >= 0) offset = index + char.length
+    }
+    return offset
+  }
+  return value.length
+}
 
 function grid(
   table: HTMLTableElement,
@@ -131,13 +160,26 @@ function grid(
       input.className = 'fr-cell-editor'
       input.setAttribute('aria-label', `Edit row ${row + 1}, column ${col + 1}`)
       input.value = edit
+      // The editor overlays the preview so a click never changes column
+      // widths. Let the row grow with wrapping, including pasted Markdown.
+      const originalHeight = current.offsetHeight
+      function fitInput() {
+        input.style.height = '0'
+        const height = input.scrollHeight + 2
+        input.style.height = ''
+        current.style.height = height > originalHeight ? `min(${height}px, 50dvh)` : ''
+      }
       input.oninput = () => {
         next.edit = input.value
+        next.caret = input.selectionStart
         next.selectText = false
+        fitInput()
       }
       current.append(input)
+      fitInput()
       input.focus({ preventScroll: true })
       if (next.selectText) input.select()
+      else if (next.caret !== undefined) input.setSelectionRange(next.caret, next.caret)
     } else current.focus({ preventScroll: true })
   }
 
@@ -146,27 +188,51 @@ function grid(
   function select(next?: Target, changed = false, cancel = false) {
     closeMenu?.()
     closeMenu = undefined
+    let patch: ReturnType<typeof cellChange> | undefined
     if (field) {
       const { row, col } = position(current)
-      if (!cancel && setCell(model.rows[row], col, field.value)) changed = true
+      if (!cancel && setCell(model.rows[row], col, field.value) && !changed)
+        patch = cellChange(session.source, row, col, model.rows[row])
+      current.style.height = ''
       field.remove()
       field = undefined
     }
-    if (changed) {
-      const insert = serializeTable(model)
-      if (insert !== session.source) {
-        const from = start(),
-          to = from + session.source.length
+    if (changed || patch) {
+      const { from, to, insert } = patch ?? {
+        from: 0,
+        to: session.source.length,
+        insert: serializeTable(model),
+      }
+      const source = session.source.slice(0, from) + insert + session.source.slice(to)
+      if (source !== session.source) {
+        const anchor = start()
         session.target = next
         session.height = body.offsetHeight
         session.left = body.scrollLeft
-        session.source = insert
-        saved.set(from, session)
-        view.dispatch({
-          changes: { from, to, insert },
-          annotations: isolateHistory.of('full'),
-          userEvent: 'input.table',
-        })
+        session.source = source
+        saved.set(anchor, session)
+        const host = frame.closest<HTMLElement>('.folio-rendered, .folio-inline-rendered')!
+        // Rich cells still go through the isolated Markdown renderer.
+        const plain =
+          patch &&
+          /^[\p{L}\p{M}\p{N}\p{Extended_Pictographic} .,!?:+()-]*$/u.test(insert) &&
+          !/www\./i.test(insert) &&
+          !current.querySelector(':scope > :not(.fr-table-grip, .fr-column-resize)')
+        if (plain) updating.set(host, source)
+        try {
+          view.dispatch({
+            changes: { from: anchor + from, to: anchor + to, insert },
+            annotations: isolateHistory.of('full'),
+            userEvent: 'input.table',
+          })
+        } finally {
+          updating.delete(host)
+        }
+        if (plain && !signal.aborted && frame.isConnected) {
+          current.replaceChildren(document.createTextNode(insert), ...current.children)
+          activate(next)
+          primeTable(source, signal)
+        }
         return
       }
       applyWidths()
@@ -264,13 +330,10 @@ function grid(
   }
   table.onclick = (event) => {
     const cell = hit(event)
-    if (cell) select(position(cell))
-  }
-  table.ondblclick = (event) => {
-    const cell = hit(event)
     if (!cell) return
     const { row, col } = position(cell)
-    select({ row, col, edit: cellValue(model.rows[row], col), selectText: true })
+    const edit = cellValue(model.rows[row], col)
+    select({ row, col, edit, caret: caretAt(cell, event, edit) })
   }
   table.addEventListener(
     'focusin',
@@ -394,7 +457,7 @@ function grid(
   return () => {
     events.abort()
     closeMenu?.()
-    table.onpointerover = table.onpointerleave = table.onmousedown = table.onclick = table.ondblclick = null
+    table.onpointerover = table.onpointerleave = table.onmousedown = table.onclick = null
     table.onkeydown = table.onpaste = table.oncopy = null
     rowGrip.remove()
     columnGrip.remove()

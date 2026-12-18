@@ -13,6 +13,7 @@ import {
   Code,
   Italic,
   Link,
+  MessageCircle,
   MessageSquarePlus,
   Strikethrough,
   Underline,
@@ -83,6 +84,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLElement>(null)
+  const focusOnRestore = useRef(false)
   const [expanded, expand] = useState(false)
   const [active, activate] = useState<string | null>(null)
   const [moving, reattach] = useState<Thread | null>(null)
@@ -97,6 +99,12 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     book.props = options
   })
   useLayoutEffect(() => book.connect(), [book])
+  useLayoutEffect(() => {
+    if (!options.minimized && focusOnRestore.current) {
+      focusOnRestore.current = false
+      input.current?.focus({ preventScroll: true })
+    }
+  }, [options.minimized])
   useLayoutEffect(() => {
     if (!enabled) book.stop()
     void book.open(id)
@@ -174,6 +182,12 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     dismiss(range)
     reveal(book.newThread(doc, range))
   }
+  function focusChat() {
+    if (options.minimized) {
+      focusOnRestore.current = true
+      options.setMinimized(false)
+    } else input.current?.focus({ preventScroll: true })
+  }
   useImperativeHandle(ref, () => ({
     compose(range) {
       if (!doc || !enabled) return
@@ -181,7 +195,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       deactivate()
       if (commentsHost && window.matchMedia('(max-width: 760px)').matches) options.hideComments()
       if (!page.pending || page.pending.threadId) book.prompt(id, { selection: range ?? undefined })
-      input.current?.focus({ preventScroll: true })
+      focusChat()
     },
     comment,
     showThread(key) {
@@ -213,22 +227,36 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     }
   }
   const surface = { doc, options, page, book }
-  const composer = enabled && (
-    <Composer
-      {...surface}
-      key={id}
-      input={input}
-      expanded={expanded}
-      expand={expand}
-      close={() => {
-        collapse()
-        editor.current?.focus()
-      }}
-    />
-  )
+  const composer =
+    enabled &&
+    (options.minimized ? (
+      <button
+        className="ai-bubble"
+        aria-label="Restore page chat"
+        title="Restore page chat"
+        onClick={focusChat}
+      >
+        <MessageCircle size={18} />
+        {page.pending && !page.pending.threadId && <span role="status" aria-label="Working" />}
+      </button>
+    ) : (
+      <Composer
+        {...surface}
+        key={id}
+        input={input}
+        expanded={expanded}
+        expand={expand}
+        close={() => {
+          collapse()
+          editor.current?.focus()
+        }}
+      />
+    ))
   const threads = (
     <Threads
       {...surface}
+      key={`threads-${id}`}
+      comment={comment}
       active={active}
       select={select}
       floating={!!floating}

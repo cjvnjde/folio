@@ -22,6 +22,7 @@ import {
   EditorState,
   Prec,
   Transaction,
+  type Extension,
   type StateEffect,
   type TransactionSpec,
 } from '@codemirror/state'
@@ -35,6 +36,7 @@ import { formatKeys, formatSelection } from './format'
 import { clipboard } from './input'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { composing, preview, redraw } from './preview'
+import type { RecentEditors } from './recent'
 import { threads, updateThreads } from './threads'
 import './editor.css'
 
@@ -44,6 +46,7 @@ const darkTheme = EditorView.theme({}, { dark: true })
 
 interface MountedEditor {
   view: EditorView
+  restored: boolean
   attach(files: File[], point?: { x: number; y: number }): void
   destroy(): void
 }
@@ -53,8 +56,10 @@ function mount(
   spacer: HTMLElement,
   props: () => EditorProps,
   snapshots: Snapshots,
+  recent: RecentEditors,
 ): MountedEditor {
   const initial = props()
+  const cached = recent.take(initial.doc.id, initial.doc.text)
   const { extension, upload } = clipboard(props)
   let bottom = spacer.clientHeight
   let hadSelection = false
@@ -80,75 +85,74 @@ function mount(
       hadSelection = !!range
     },
   }
+  const extensions: Extension = [
+    cached ? buffer : buffer.init(() => new BufferText(initial.doc.text)),
+    history(),
+    initial.vimMode ? Prec.highest(vim({ status: true })) : [],
+    drawSelection(),
+    dropCursor(),
+    EditorView.lineWrapping,
+    indentUnit.of('  '),
+    EditorView.contentAttributes.of({
+      'aria-label': 'Markdown editor',
+      spellcheck: 'false',
+      autocapitalize: 'sentences',
+    }),
+    placeholder('Start writing…'),
+    theme.of(initial.dark ? darkTheme : []),
+    numbers.of(initial.source ? lineNumbers() : []),
+    threads(props),
+    EditorView.scrollMargins.of(() => ({ bottom, top: 10 })),
+    Prec.highest(
+      keymap.of([
+        { key: 'Enter', run: acceptCompletion },
+        { key: 'Enter', run: continueMarkdown },
+        { key: 'Backspace', run: deleteMarkupBackward },
+        { key: 'Tab', run: acceptCompletion },
+      ]),
+    ),
+    extension,
+    formatKeys,
+    preview(props, cached?.viewport),
+    wikiPicker(props),
+    markdownSupport,
+    syntaxHighlighting(classHighlighter),
+    imageSlot,
+    search({ top: true, createPanel: findPanel }),
+    keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
+    EditorView.domEventObservers({
+      scroll(_, editor) {
+        props().onScroll(editor.scrollDOM.scrollTop)
+        if (!editor.state.selection.main.empty) editor.requestMeasure(measure)
+      },
+      compositionstart(_, editor) {
+        editor.dispatch({ effects: composing.of(true) })
+      },
+      compositionend(_, editor) {
+        queueMicrotask(() => {
+          if (editor.dom.isConnected) editor.dispatch({ effects: composing.of(false) })
+        })
+      },
+    }),
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged) {
+        const remote = update.transactions.some((tr) => tr.annotation(Transaction.remote))
+        snapshots.update(update.changes, remote)
+        if (!remote) props().onChange(update.state.field(buffer).text)
+      }
+      if (
+        update.selectionSet ||
+        update.docChanged ||
+        (update.geometryChanged && !update.state.selection.main.empty)
+      ) {
+        update.view.requestMeasure(measure)
+      }
+    }),
+  ]
   const view = new EditorView({
     parent: host,
-    state: EditorState.create({
-      doc: initial.doc.text,
-      extensions: [
-        buffer.init(() => new BufferText(initial.doc.text)),
-        history(),
-        initial.vimMode ? Prec.highest(vim({ status: true })) : [],
-        drawSelection(),
-        dropCursor(),
-        EditorView.lineWrapping,
-        indentUnit.of('  '),
-        EditorView.contentAttributes.of({
-          'aria-label': 'Markdown editor',
-          spellcheck: 'false',
-          autocapitalize: 'sentences',
-        }),
-        placeholder('Start writing…'),
-        theme.of(initial.dark ? darkTheme : []),
-        numbers.of(initial.source ? lineNumbers() : []),
-        threads(props),
-        EditorView.scrollMargins.of(() => ({ bottom, top: 10 })),
-        Prec.highest(
-          keymap.of([
-            { key: 'Enter', run: acceptCompletion },
-            { key: 'Enter', run: continueMarkdown },
-            { key: 'Backspace', run: deleteMarkupBackward },
-            { key: 'Tab', run: acceptCompletion },
-          ]),
-        ),
-        extension,
-        formatKeys,
-        preview(props),
-        wikiPicker(props),
-        markdownSupport,
-        syntaxHighlighting(classHighlighter),
-        imageSlot,
-        search({ top: true, createPanel: findPanel }),
-        keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
-        EditorView.domEventObservers({
-          scroll(_, editor) {
-            props().onScroll(editor.scrollDOM.scrollTop)
-            if (!editor.state.selection.main.empty) editor.requestMeasure(measure)
-          },
-          compositionstart(_, editor) {
-            editor.dispatch({ effects: composing.of(true) })
-          },
-          compositionend(_, editor) {
-            queueMicrotask(() => {
-              if (editor.dom.isConnected) editor.dispatch({ effects: composing.of(false) })
-            })
-          },
-        }),
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
-            const remote = update.transactions.some((tr) => tr.annotation(Transaction.remote))
-            snapshots.update(update.changes, remote)
-            if (!remote) props().onChange(update.state.field(buffer).text)
-          }
-          if (
-            update.selectionSet ||
-            update.docChanged ||
-            (update.geometryChanged && !update.state.selection.main.empty)
-          ) {
-            update.view.requestMeasure(measure)
-          }
-        }),
-      ],
-    }),
+    state: cached ? cached.restore(extensions) : EditorState.create({ doc: initial.doc.text, extensions }),
+    scrollTo: cached?.scroll,
   })
   const cm = getCM(view)
   if (cm) cm.save = () => props().onSave()
@@ -169,6 +173,7 @@ function mount(
   observer.observe(view.scrollDOM)
   return {
     view,
+    restored: !!cached,
     attach(files, point) {
       if (point) view.dispatch({ selection: { anchor: view.posAtCoords(point, false) } })
       view.focus()
@@ -177,12 +182,17 @@ function mount(
     },
     destroy() {
       observer.disconnect()
+      recent.remember(initial.doc.id, {
+        state: view.state,
+        viewport: view.viewport,
+        scroll: view.scrollSnapshot(),
+      })
       view.destroy()
     },
   }
 }
 
-const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref) {
+const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>(function Editor(props, ref) {
   const host = useRef<HTMLDivElement>(null),
     spacer = useRef<HTMLDivElement>(null),
     heading = useRef<HTMLDivElement>(null)
@@ -202,7 +212,13 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
   }, [])
   useLayoutEffect(() => {
     snapshots.current = new Snapshots()
-    const editor = mount(host.current!, spacer.current!, () => latest.current, snapshots.current)
+    const editor = mount(
+      host.current!,
+      spacer.current!,
+      () => latest.current,
+      snapshots.current,
+      props.recent,
+    )
     current.current = editor
     setScroller(editor.view.scrollDOM)
     return editor.destroy
@@ -311,7 +327,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
         return view.scrollDOM.scrollTop
       },
       restoreScroll(top) {
-        view.scrollDOM.scrollTop = top
+        if (!current.current.restored) view.scrollDOM.scrollTop = top
       },
       jump(target, to) {
         const value = view.state.field(buffer)

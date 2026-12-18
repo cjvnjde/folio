@@ -199,6 +199,8 @@ export interface AssistantProps {
   rect: DOMRect | null
   scrollTop: number
   chatHost: HTMLElement | null
+  minimized: boolean
+  setMinimized: (value: boolean) => void
   showChat: () => void
   hideChat: () => void
   commentsHost: HTMLElement | null

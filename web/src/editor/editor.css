@@ -2,7 +2,7 @@
   --ed-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', 'Liberation Mono', monospace;
   --ed-gutter: 28px;
   --ed-edge: clamp(6px, 2vw, 40px);
-  --ed-top: clamp(32px, 6vh, 78px);
+  --ed-top: clamp(32px, 5vh, 64px);
   --ed-code: color-mix(in srgb, var(--fg) 5%, var(--bg));
   --ed-note: color-mix(in srgb, #f8b42e 26%, transparent);
   --ed-select: color-mix(in srgb, var(--accent) 21%, transparent);
@@ -19,6 +19,7 @@
   color: var(--fg);
 }
 [data-theme='dark'] .folio-editor {
+  --ed-code: #1c1c1c;
   --ed-purple: #d9a5f1;
   --ed-blue: #8ac4ff;
   --ed-green: #92caa5;
@@ -63,7 +64,7 @@
   justify-content: center;
   padding: 0 calc(var(--ed-edge) + var(--ed-gutter) + var(--ai-reserve, 0px)) 0 var(--ed-edge);
   font:
-    400 17px/1.64 system-ui,
+    400 15.5px/1.6 system-ui,
     sans-serif;
   font-kerning: normal;
   scrollbar-color: var(--line) transparent;
@@ -78,6 +79,9 @@
 }
 .folio-editor .cm-line {
   padding: 0 4px;
+}
+.folio-editor.is-live .cm-line:not(.folio-code-line, .folio-frontmatter):has(> br:only-child) {
+  line-height: 1;
 }
 .folio-editor .cm-editor .cm-gutters {
   border: 0;
@@ -145,16 +149,15 @@
   color: var(--muted);
 }
 .folio-editor .folio-heading {
-  font-weight: 650;
+  font-weight: 620;
   line-height: 1.32;
   letter-spacing: -0.024em;
-  padding-block: 0.38em 0.1em;
+  padding-block: 0.52em 0.08em;
   text-wrap: pretty;
 }
 .folio-editor .folio-h1 {
-  font-size: 1.95em;
-  font-weight: 700;
-  letter-spacing: -0.038em;
+  font-size: 1.78em;
+  letter-spacing: -0.03em;
 }
 .folio-editor .folio-h2 {
   font-size: 1.48em;
@@ -169,7 +172,7 @@
   color: var(--muted);
 }
 .folio-StrongEmphasis {
-  font-weight: 700;
+  font-weight: 620;
 }
 .folio-Emphasis {
   font-style: italic;
@@ -188,8 +191,8 @@
   border-radius: 3px;
 }
 .folio-InlineCode {
-  padding: 0.11em 0.27em;
-  border-radius: 4px;
+  padding: 0.09em 0.36em;
+  border-radius: 5px;
   background: var(--ed-code);
   font: 0.88em/1.4 var(--ed-mono);
   box-decoration-break: clone;
@@ -301,19 +304,20 @@
 }
 /* CodeMirror's selection layer is behind the text. Keep this fill translucent. */
 .folio-editor .folio-code-line {
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
   padding-inline: 17px;
-  line-height: 1.55;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 .folio-editor .folio-code-head {
   padding-top: 7px;
   padding-bottom: 4px;
-  border-radius: 17px 17px 0 0;
+  border-radius: 21px 21px 0 0;
 }
 .folio-editor .folio-code-tail {
   padding-bottom: 12px;
-  border-bottom-left-radius: 17px;
-  border-bottom-right-radius: 17px;
+  border-bottom-left-radius: 21px;
+  border-bottom-right-radius: 21px;
 }
 .folio-editor .folio-code-end {
   font-size: 0;
@@ -505,27 +509,6 @@
   color: var(--fg);
   padding-inline: 6px;
 }
-.insert-tools {
-  display: flex;
-  flex: none;
-  align-items: center;
-  border-radius: 99px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  padding: 1px 3px;
-  margin-right: auto;
-}
-.insert-tools button {
-  color: var(--muted);
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 50%;
-}
-.insert-tools button[data-popup-open] {
-  background: var(--hover);
-  color: var(--fg);
-}
 .image-slot {
   position: relative;
   display: flex;
@@ -628,9 +611,6 @@
   }
   .folio-editor .folio-find input {
     font-size: 16px;
-  }
-  .insert-tools button {
-    width: 27px;
   }
   .folio-editor .folio-open-link {
     padding: 4px 8px;

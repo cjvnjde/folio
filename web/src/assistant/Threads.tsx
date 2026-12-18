@@ -1,13 +1,27 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Menu } from '@base-ui/react/menu';
-import { Check, Ellipsis, Link, Pencil, RotateCcw, Sparkles, Trash2, UserRound } from 'lucide-react';
-import type { Message, Thread } from '../types';
-import { errorMessage, unavailable } from './book';
-import { matches } from './changes';
-import { CompactInput } from './CompactInput';
-import { Activity, Changes, Messages, Popup, TextInput, type Surface } from './feedback';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Menu } from '@base-ui/react/menu'
+import {
+  Check,
+  Ellipsis,
+  Link,
+  MessageSquarePlus,
+  MessageSquareText,
+  Pencil,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trash2,
+  UserRound,
+  X,
+} from 'lucide-react'
+import type { Message, Range, Thread } from '../types'
+import { errorMessage, unavailable } from './book'
+import { matches } from './changes'
+import { CompactInput } from './CompactInput'
+import { Activity, Changes, Messages, Popup, TextInput, type Surface } from './feedback'
 
 interface Props extends Surface {
+  comment: (selection: Range) => void
   active: string | null
   select: (thread: Thread | null) => void
   reattach: (thread: Thread) => void
@@ -268,16 +282,41 @@ export function Threads(props: Props) {
   const { active, floating, doc, page, close, options } = props
   const host = useRef<HTMLDivElement>(null)
   const drafts = page.drafts.comments
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLowerCase()
+  const passage = options.selection
+  function toggleSearch() {
+    setQuery('')
+    setSearching(!searching)
+  }
   const threads = useMemo(() => {
     const items = (doc.threads ?? []).filter(
       (thread) =>
-        thread.status === 'open' || thread.id === active || (!floating && thread.status === 'detached'),
+        thread.status === 'open' ||
+        thread.id === active ||
+        (!floating && (needle || thread.status === 'detached')),
     )
     for (const draft of drafts) {
       if ((!floating || draft.id === active) && !items.some((t) => t.id === draft.id)) items.push(draft)
     }
-    return items.sort((a, b) => a.from - b.from || a.to - b.to)
-  }, [doc.threads, drafts, floating, active])
+    return items
+      .filter(
+        (thread) =>
+          !needle ||
+          thread.quote.toLowerCase().includes(needle) ||
+          thread.messages.some((m) => m.text.toLowerCase().includes(needle)) ||
+          page.drafts.inputs[thread.id]?.text.toLowerCase().includes(needle),
+      )
+      .sort((a, b) => a.from - b.from || a.to - b.to)
+  }, [doc.threads, drafts, floating, active, needle, page.drafts.inputs])
+
+  useLayoutEffect(() => {
+    if (active && !floating) {
+      setSearching(false)
+      setQuery('')
+    }
+  }, [active, floating])
 
   const stack = useCallback(() => {
     if (!floating) return
@@ -318,21 +357,83 @@ export function Threads(props: Props) {
     return () => observer.disconnect()
   }, [floating, stack])
 
-  return (
-    <div
-      ref={host}
-      className={`ai-threads${floating ? ' ai-margin' : ''}`}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
-          event.preventDefault()
-          close()
-        }
-      }}
+  const add = (
+    <button
+      className="ai-add-comment"
+      title={passage ? 'Add comment' : 'Select a passage to comment'}
+      disabled={!passage}
+      onClick={() => passage && props.comment(passage)}
     >
-      {!floating && !threads.length && <p className="ai-empty">No open comments</p>}
-      {threads.map((thread) => (
-        <Card key={thread.id} thread={thread} {...props} />
-      ))}
-    </div>
+      <MessageSquarePlus size={16} /> Add comment
+    </button>
+  )
+  return (
+    <>
+      {!floating && (
+        <div className="comments-header">
+          <div className="row">
+            <h2>Comments</h2>
+            <button
+              className="icon"
+              title="Search comments"
+              aria-label="Search comments"
+              aria-expanded={searching}
+              onClick={toggleSearch}
+            >
+              <Search />
+            </button>
+            <button className="icon" title="Close comments" aria-label="Close comments" onClick={close}>
+              <X />
+            </button>
+          </div>
+          {searching && (
+            <input
+              type="search"
+              autoFocus
+              aria-label="Search all comments"
+              placeholder="Search all comments"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  toggleSearch()
+                }
+              }}
+            />
+          )}
+        </div>
+      )}
+      <div
+        ref={host}
+        className={`ai-threads${floating ? ' ai-margin' : ''}`}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            close()
+          }
+        }}
+      >
+        {!floating &&
+          (!threads.length ? (
+            <div className="ai-empty">
+              {needle ? <Search size={23} /> : <MessageSquareText size={23} />}
+              <strong>
+                {needle
+                  ? 'No matching comments'
+                  : doc.threads.length
+                    ? 'No open comments'
+                    : 'No comments yet'}
+              </strong>
+              {!needle && add}
+            </div>
+          ) : (
+            passage && !active && !needle && add
+          ))}
+        {threads.map((thread) => (
+          <Card key={thread.id} thread={thread} {...props} />
+        ))}
+      </div>
+    </>
   )
 }

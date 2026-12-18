@@ -24,6 +24,7 @@ import {
   FileText,
   Maximize2,
   Minimize2,
+  MessageCircle,
   MessageSquarePlus,
   Minus,
   PanelRight,
@@ -636,84 +637,100 @@ export function Composer(props: Props) {
         }
       }}
     >
-      {(focus || menu || open) && (
-        <div className="ai-header">
-          <IconPicker
-            chat
-            busy={page.loading}
-            icon={typeof icon === 'string' ? icon : ''}
-            image={icon instanceof File && <ChatImage file={icon} />}
-            select={(value) => void book.chatIcon(id, value)}
-            onOpenChange={setMenu}
-          />
-          <Popup
-            label="Page chat history"
-            align="start"
-            trigger={
-              <>
-                <span>{title}</span>
-                <ChevronDown size={13} />
-              </>
-            }
-            finalFocus={input}
-            onOpenChange={(show) => {
-              setMenu(show)
-              if (show) void book.refresh(id)
+      <div className="ai-header">
+        <IconPicker
+          chat
+          busy={page.loading}
+          icon={typeof icon === 'string' ? icon : ''}
+          image={icon instanceof File && <ChatImage file={icon} />}
+          select={(value) => void book.chatIcon(id, value)}
+          onOpenChange={setMenu}
+        />
+        <Popup
+          label="Page chat history"
+          align="start"
+          trigger={
+            <>
+              <span>{docked && !chat && !pending ? 'Chat' : title}</span>
+              <ChevronDown size={13} />
+            </>
+          }
+          finalFocus={input}
+          onOpenChange={(show) => {
+            setMenu(show)
+            if (show) void book.refresh(id)
+          }}
+        >
+          <Menu.Item
+            disabled={locked}
+            onClick={() => {
+              book.selectChat(id)
+              expand(false)
             }}
           >
+            <MessageSquarePlus size={16} /> New chat
+          </Menu.Item>
+          {pending && <Menu.Item onClick={() => expand(true)}>Current chat</Menu.Item>}
+          {page.conversations.map((item) => (
             <Menu.Item
+              key={item.id}
               disabled={locked}
               onClick={() => {
-                book.selectChat(id)
-                expand(false)
+                if (chat !== item) book.selectChat(id, item.id)
+                expand(true)
               }}
             >
-              <MessageSquarePlus size={16} /> New chat
+              {chatIcon(page.icons[item.id])}
+              <span>{item.messages[0]?.text}</span>
+              {chat === item && <Check className="ml-auto" size={15} />}
             </Menu.Item>
-            {pending && <Menu.Item onClick={() => expand(true)}>Current chat</Menu.Item>}
-            {page.conversations.map((item) => (
-              <Menu.Item
-                key={item.id}
-                disabled={locked}
-                onClick={() => {
-                  if (chat !== item) book.selectChat(id, item.id)
-                  expand(true)
-                }}
-              >
-                {chatIcon(page.icons[item.id])}
-                <span>{item.messages[0]?.text}</span>
-                {chat === item && <Check className="ml-auto" size={15} />}
-              </Menu.Item>
-            ))}
-            {page.historyError && (
-              <div className="ai-warning" role="alert">
-                {page.historyError}
-              </div>
-            )}
-          </Popup>
-          <button
-            title={docked ? 'Close chat' : 'Minimize chat'}
-            aria-label={docked ? 'Close chat' : 'Minimize chat'}
-            onClick={close}
-          >
-            {docked ? <X size={17} /> : <Minus size={17} />}
-          </button>
-          {!docked && (
-            <button
-              title="Open chat in right panel"
-              aria-label="Open chat in right panel"
-              onClick={() => {
-                expand(false)
-                options.showChat()
-              }}
-            >
-              <PanelRight size={16} />
-            </button>
+          ))}
+          {page.historyError && (
+            <div className="ai-warning" role="alert">
+              {page.historyError}
+            </div>
           )}
-        </div>
-      )}
+        </Popup>
+        <button
+          title="Minimize chat"
+          aria-label="Minimize chat"
+          onClick={() => {
+            options.setMinimized(true)
+            close()
+          }}
+        >
+          <Minus size={17} />
+        </button>
+        {docked ? (
+          <button title="Close chat" aria-label="Close chat" onClick={close}>
+            <X size={17} />
+          </button>
+        ) : (
+          <button
+            title="Open chat in right panel"
+            aria-label="Open chat in right panel"
+            onClick={() => {
+              expand(false)
+              options.showChat()
+            }}
+          >
+            <PanelRight size={16} />
+          </button>
+        )}
+      </div>
       {open && (
         <div className="ai-log" ref={log}>
+          {docked && !chat && !pending && !page.loading && !page.errors.page && (
+            <div className="ai-chat-empty">
+              <MessageCircle size={24} />
+              <strong>Chat about this page</strong>
+              <p>
+                {options.session.ai.configured
+                  ? 'Ask a question or select a passage in the note.'
+                  : 'Connect an AI provider to send messages.'}
+              </p>
+            </div>
+          )}
           {chat && <Messages items={chat.messages} doc={doc} options={options} />}
           {pending && (
             <>
