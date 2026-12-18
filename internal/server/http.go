@@ -23,6 +23,7 @@ import (
 type Config struct {
 	Origin, VaultName string
 	Theme, Assets     string
+	VimMode           bool
 	UploadLimit       int64
 }
 type Server struct {
@@ -102,6 +103,7 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 		respond(w, git.Status())
 	})
 	files := http.FileServerFS(web)
+	appPolicy := `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; manifest-src 'self'; frame-src ` + cfg.Origin + `/embed.html; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// Firefox can send Origin: null for same-origin POSTs under
@@ -109,7 +111,7 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
+		w.Header().Set("Content-Security-Policy", appPolicy)
 		if r.URL.Path == "/healthz" {
 			w.WriteHeader(200)
 			return
@@ -144,7 +146,12 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 			private.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/n/") {
+		if r.URL.Path == "/embed.html" {
+			// Only the isolated document may run inline scripts. Enforce an
+			// opaque origin even when the bootstrap is visited directly.
+			w.Header().Set("Content-Security-Policy", `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`)
+			w.Header().Set("Referrer-Policy", "no-referrer")
+		} else if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/n/") {
 			r.URL.Path = "/"
 		} else if strings.HasPrefix(r.URL.Path, "/assets/") {
 			w.Header().Set("Cache-Control", "public,max-age=31536000,immutable")

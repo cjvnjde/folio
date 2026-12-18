@@ -273,6 +273,15 @@ dialog::backdrop {
   min-height: 0;
   border-right: 1px solid var(--line);
 }
+.navigation[inert] {
+  margin-left: calc(-1 * var(--sidebar));
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .navigation {
+    transition: margin-left 180ms ease-out, transform 180ms ease-out, visibility 180ms;
+  }
+}
 .resize {
   position: absolute;
   right: -3px;
@@ -412,7 +421,7 @@ dialog::backdrop {
   --bottom-space: 130px;
 }
 .document-area.wide {
-  --measure: none;
+  --measure: 100%;
 }
 .page-heading {
   position: relative;
@@ -465,11 +474,6 @@ dialog::backdrop {
 }
 .icon-picker {
   max-width: calc(100vw - 20px);
-}
-.icon-picker .grid button {
-  font-size: 21px;
-  width: min(36px, 10vw);
-  padding: 4px;
 }
 .empty > div {
   max-width: min(92%, 370px);
@@ -563,6 +567,28 @@ dialog::backdrop {
 .outline p {
   color: var(--muted);
   padding: 8px;
+}
+.history-panel .tabs strong {
+  margin-right: auto;
+}
+.history-panel .outline p {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.history-panel .outline button {
+  margin-bottom: 4px;
+  padding: 10px;
+}
+.history-panel .outline button[aria-pressed='true'] {
+  opacity: 1;
+}
+.history-panel .outline span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  margin-top: 5px;
+  font-size: 13px;
 }
 .folio-dialog {
   padding: 0;
@@ -672,6 +698,10 @@ dialog::backdrop {
     z-index: 42;
     width: min(88vw, 340px);
     box-shadow: var(--shadow);
+  }
+  .navigation[inert] {
+    margin-left: 0;
+    transform: translateX(-100%);
   }
   .context {
     inset: auto 0 0 0;

@@ -38,30 +38,9 @@
   position: absolute;
   top: var(--ed-top);
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 0 4px;
   font-family: system-ui, sans-serif;
   z-index: 3;
-}
-.folio-editor-title {
-  flex: 1;
-  min-width: 0;
-}
-.folio-editor .folio-attach {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  color: var(--muted);
-  border-radius: 8px;
-}
-.folio-editor .folio-attach:hover {
-  color: var(--fg);
-  background: var(--hover);
 }
 .folio-editor-clearance {
   height: var(--bottom-space, 96px);
@@ -82,7 +61,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   justify-content: center;
-  padding: 0 calc(var(--ed-edge) + var(--ed-gutter)) 0 var(--ed-edge);
+  padding: 0 calc(var(--ed-edge) + var(--ed-gutter) + var(--ai-reserve, 0px)) 0 var(--ed-edge);
   font:
     400 17px/1.64 system-ui,
     sans-serif;
@@ -531,7 +510,7 @@
   background: var(--tint);
   color: var(--accent);
 }
-.folio-editor :is(button, input, pre):focus-visible {
+.folio-editor :is(button, input, pre):not(.page-heading input):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

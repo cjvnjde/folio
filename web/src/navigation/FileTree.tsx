@@ -26,6 +26,7 @@ import type { CollisionDetection, DragEndEvent } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
 import { ChevronDown, ChevronRight, Folder, Plus } from 'lucide-react'
 import type { Entry, NavigationProps, Vault } from '../types'
+import { pageImage } from '../pageIcons'
 import { basename, dirname, filename, join, label, message, pathError, presentation } from './files'
 import type { Tree } from './files'
 
@@ -40,13 +41,11 @@ interface TreeProps {
   tree: Tree
   active: string
   storageKey: string
-  move: Vault['move']
+  vault: Vault
   onOpen: NavigationProps['onOpen']
   onError: NavigationProps['onError']
   menu: (entry: Entry) => ReactNode
   trash: (entry: Entry) => void
-  loading: boolean
-  create: Vault['create']
   newNote: (parent: string) => void
   onDropNote: NavigationProps['onDropNote']
 }
@@ -152,7 +151,7 @@ function destination(tree: Tree, id: string) {
 }
 
 function useDrag(
-  { tree, move, onDropNote, onError }: TreeProps,
+  { tree, vault, onDropNote, onError }: TreeProps,
   expand: (path: string) => void,
 ) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 10 } }))
@@ -187,7 +186,7 @@ function useDrag(
     const error = pathError(tree, parent, name, item)
     if (error) return onError(error)
     try {
-      await move(item.id, join(parent, name))
+      await vault.move(item.id, join(parent, name))
       expand(parent)
     } catch (reason) {
       onError(message(reason))
@@ -217,6 +216,7 @@ function indent(level: number) {
 
 function TreeRow({
   row: { entry, level, position, count },
+  image,
   open,
   selected,
   tabStop,
@@ -229,6 +229,7 @@ function TreeRow({
   children,
 }: {
   row: Row
+  image: ReactNode
   open: boolean
   selected: boolean
   tabStop: boolean
@@ -276,7 +277,7 @@ function TreeRow({
     >
       {folder && <Chevron className="fn-arrow" size={14} />}
       <span className="fn-glyph" aria-hidden="true">
-        {icon && !children ? icon : <Glyph size={16} />}
+        {image || (icon && !children ? icon : <Glyph size={16} />)}
       </span>
       {children || (
         <>
@@ -314,7 +315,7 @@ function RootDrop({ active }: { active: boolean }) {
 
 export default memo(
   forwardRef<TreeHandle, TreeProps>(function FileTree(props, ref) {
-    const { tree, active, storageKey, move, menu, trash, onOpen, create, newNote } = props
+    const { tree, active, storageKey, vault, menu, trash, onOpen, newNote } = props
     const root = useRef<HTMLDivElement>(null)
     const [expanded, setExpanded] = useState(() => readExpanded(storageKey))
     const [focus, setFocus] = useState('')
@@ -500,7 +501,7 @@ export default memo(
             tree={tree}
             parent={parent}
             save={async (path, focus) => {
-              const entry = await create(path, 'folder')
+              const entry = await vault.create(path, 'folder')
               if (focus) setReveal({ path: entry.path, focus: true })
             }}
             finish={(focus) => {
@@ -544,7 +545,7 @@ export default memo(
           >
             <ContextMenu.Trigger ref={root} className="fn-tree" role="tree" aria-label="Files">
               {!rows.length && !draft && (
-                <p className="fn-tree-empty">{props.loading ? 'Loading files…' : 'No files yet'}</p>
+                <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>
               )}
               {draft?.parent === '' && placeholder(1)}
               {rows.map((row, index) => {
@@ -554,6 +555,7 @@ export default memo(
                   <Fragment key={entry.id}>
                     <TreeRow
                       row={row}
+                      image={pageImage(tree.paths, entry, vault)}
                       open={open}
                       selected={active === entry.id}
                       tabStop={tabStop === entry.id}
@@ -569,7 +571,7 @@ export default memo(
                           entry={entry}
                           parent={dirname(entry.path)}
                           tree={tree}
-                          save={(path) => move(entry.id, path)}
+                          save={(path) => vault.move(entry.id, path)}
                           finish={(restore) => {
                             setEditing('')
                             if (restore) rowElement(entry.id)?.focus()

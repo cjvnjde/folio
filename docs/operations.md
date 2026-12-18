@@ -64,6 +64,7 @@ The secret file contains the raw hash, without quotes. Set `OWNER_PASSWORD_HASH=
 | `OWNER_PASSWORD_HASH_FILE` | Unset | Takes precedence on first bootstrap. Replacing the file later does **not** rotate the stored password. |
 | `VAULT_NAME` | `Folio` | Display name, not a filesystem path or account identifier. |
 | `THEME` | `system` | `system`, `light` or `dark`. |
+| `VIM_MODE` | `false` | Set `true` for Vim keys in note bodies. Restart the server and reload the app. |
 | `ATTACHMENT_FOLDER` | Empty | Vault-relative directory for new attachments. Empty uses `assets/` beside the note. |
 | `UPLOAD_LIMIT_MIB` | `64` | Integer 1–512, per file. Uploads are read into memory; account for concurrent requests. Markdown has its own 4 MiB limit. |
 

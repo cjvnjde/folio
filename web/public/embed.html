@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">
+<script>
+  // The frame has an opaque origin. Only its Folio parent can supply a document.
+  window.addEventListener('message', (event) => {
+    if (parent === window || event.source !== parent || event.origin !== location.origin) return
+    const html = event.data?.folioHTML
+    if (typeof html !== 'string' || html.length > 2 * 1024 * 1024) return
+    const policy = document.querySelector('meta[http-equiv]').outerHTML
+    document.open()
+    document.write('<!doctype html>' + policy + html)
+    document.close()
+  }, { once: true })
+</script>

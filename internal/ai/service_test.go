@@ -3,6 +3,8 @@ package ai
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -35,7 +37,7 @@ type providerInput struct {
 
 func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, providerInput)) (*Service, *vault.Store, http.Handler) {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		var in providerInput
 		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer synthetic" || json.UnmarshalRead(r.Body, &in) != nil || len(in.Messages) < 2 || json.Unmarshal([]byte(in.Messages[1].Content), &in.input) != nil {
 			t.Error("provider received malformed chat request")
@@ -44,7 +46,12 @@ func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, pro
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		upstream(w, r, in)
-	}))
+	})
+}
+
+func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Store, http.Handler) {
+	t.Helper()
+	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	t.Setenv("AI_MODEL", "synthetic-model")
 	t.Setenv("AI_MODELS", `{"synthetic-model":["low","medium"],"other-model":["high"],"fast":[]}`)
@@ -142,9 +149,9 @@ func runEvents(t *testing.T, mux http.Handler, q request) (string, event) {
 	return "", event{}
 }
 
-func TestScopedChatReplayAndClear(t *testing.T) {
+func TestScopedChatReplay(t *testing.T) {
 	var calls atomic.Int32
-	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		calls.Add(1)
 		if in.Model != "synthetic-model" || in.ReasoningEffort != nil {
 			t.Error("missing model or overridden provider thinking default")
@@ -187,11 +194,115 @@ func TestScopedChatReplayAndClear(t *testing.T) {
 	if json.Unmarshal(data, &chats) != nil || len(chats) != 2 || chats[0].ID != "third" || len(chats[1].Messages) != 4 || chats[1].Messages[1].Text != "two chunks" {
 		t.Fatalf("invalid history: %s", data)
 	}
-	call(t, mux, "DELETE", "/api/files/main/chat", nil, 204)
-	if string(call(t, mux, "GET", "/api/files/main/chat", nil, 200)) != "[]" {
-		t.Error("history not cleared")
+	// A fresh service has no cached runs, but still rejects completed IDs.
+	restarted, err := New("", store)
+	if err != nil {
+		t.Fatal(err)
 	}
-	call(t, mux, "POST", "/api/ai/runs", q, 409)
+	defer restarted.Close()
+	fresh := http.NewServeMux()
+	restarted.Register(fresh)
+	call(t, fresh, "POST", "/api/ai/runs", q, 409)
+}
+
+func addAsset(t *testing.T, store *vault.Store, id, name string, data []byte) {
+	t.Helper()
+	_, err := store.Apply(vault.Operation{Kind: "asset", OpID: "upload-" + id, EntityID: id, DeviceID: id, DeviceSequence: 1, Path: name, Data: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMixedChatAttachments(t *testing.T) {
+	const source = `export const label = <span>café</span>`
+	const pdf = "%PDF-1.7\n%\xff\x00\n%%EOF\n"
+	const gif = "GIF89a\x01\x00\x01\x00"
+	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []struct {
+				Content jsontext.Value `json:"content"`
+			} `json:"messages"`
+		}
+		var parts []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+			File struct {
+				Name string `json:"filename"`
+				Data string `json:"file_data"`
+			} `json:"file"`
+			Image struct {
+				URL string `json:"url"`
+			} `json:"image_url"`
+		}
+		var in input
+		if json.UnmarshalRead(r.Body, &req) != nil || len(req.Messages) != 2 || json.Unmarshal(req.Messages[1].Content, &parts) != nil || len(parts) != 3 || parts[0].Type != "text" || json.Unmarshal([]byte(parts[0].Text), &in) != nil {
+			t.Error("expected scoped text and two media parts")
+			w.WriteHeader(400)
+			return
+		}
+		if in.Editable == nil || in.Editable.Text != "one" || len(in.ReadOnly) != 1 || in.ReadOnly[0].File != "label.TSX" || in.ReadOnly[0].Text != source {
+			t.Errorf("source attachment escaped read-only scope: %+v", in)
+		}
+		if parts[1].Type != "file" || parts[1].File.Name != "Brief.PDF" || parts[1].File.Data != "data:application/pdf;base64,"+base64.StdEncoding.EncodeToString([]byte(pdf)) {
+			t.Error("PDF not sent as a named, intact file part")
+		}
+		if parts[2].Type != "image_url" || parts[2].Image.URL != "data:image/gif;base64,"+base64.StdEncoding.EncodeToString([]byte(gif)) {
+			t.Error("lost image alongside PDF")
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		sendChunks(w, "Summary")
+	})
+	addAsset(t, store, "source", "label.TSX", []byte(source))
+	addAsset(t, store, "pdf", "files/Brief.PDF", []byte(pdf))
+	addAsset(t, store, "gif", "figure.gif", []byte(gif))
+	q := snapshot("mixed", "one two")
+	from := 0
+	q.Selection = &selection{From: &from, To: 3, Quote: "one"}
+	q.ContextIDs = []string{"source", "pdf", "gif"}
+	if _, e := runEvents(t, mux, q); e.Reply != "Summary" || e.Error != "" {
+		t.Fatalf("mixed attachments failed: %+v", e)
+	}
+}
+
+func TestAttachmentTypesAndBudget(t *testing.T) {
+	s, store, _ := fixture(t, func(http.ResponseWriter, *http.Request, providerInput) {
+		t.Error("unexpected provider request")
+	})
+	q := snapshot("bounded", "one two")
+	for i, invalid := range []struct {
+		name string
+		data string
+	}{
+		{"fake.pdf", "ordinary text"},
+		{"renamed.pdf", "GIF89a"},
+		{"renamed.go", "%PDF-1.7\n%%EOF"},
+		{"binary.py", "a\x00b"},
+		{"invalid.rs", "\xff"},
+		{"unknown.bin", "not source code"},
+		{"large.pdf", "%PDF-1.7\n" + strings.Repeat(" ", 2<<20)},
+	} {
+		id := fmt.Sprintf("asset-%d", i)
+		addAsset(t, store, id, invalid.name, []byte(invalid.data))
+		q.ContextIDs = []string{id}
+		if _, err := s.prepare(q); err != errContext {
+			t.Errorf("expected refusal for %s, got %v", invalid.name, err)
+		}
+	}
+
+	// Eight calls fit with just the 2 MiB PDF, but not with the image as well.
+	pdf := make([]byte, 2<<20)
+	copy(pdf, "%PDF-1.7\n")
+	addAsset(t, store, "pdf", "manual.pdf", pdf)
+	addAsset(t, store, "gif", "chart.gif", []byte("GIF89a"))
+	q = snapshot("long", strings.Repeat("a", 8*regionBytes))
+	q.ContextIDs = []string{"pdf"}
+	if w, err := s.prepare(q); err != nil || len(w.plan) != 8 {
+		t.Fatalf("exact-budget PDF prevented editing: %v", err)
+	}
+	q.ContextIDs = append(q.ContextIDs, "gif")
+	if w, err := s.prepare(q); err != nil || len(w.plan) != 0 || len(w.in.ReadOnly) == 0 {
+		t.Fatalf("expected read-only excerpts above combined media budget: %v", err)
+	}
 }
 
 func TestInlineProposalAndInvalidScope(t *testing.T) {

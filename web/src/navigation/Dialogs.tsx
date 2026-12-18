@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import Fuse from 'fuse.js'
 import { CornerDownLeft, RotateCcw, Search, X } from 'lucide-react'
 import type { Entry, Hit, NavigationProps, Vault } from '../types'
+import { pageImage } from '../pageIcons'
 import {
   basename,
   dirname,
@@ -202,7 +203,7 @@ export function Trash({ tree, vault, close }: Props) {
           const { icon, title, Glyph } = presentation(item)
           return (
             <div key={item.id} className="fn-result">
-              {icon || <Glyph size={17} />}
+              {pageImage(tree.paths, item, vault) || icon || <Glyph size={17} />}
               <div>
                 <strong>{title}</strong>
                 <small>{dirname(item.path)}</small>
@@ -391,7 +392,7 @@ export function Finder({
               key={item.id}
               onClick={() => open(item)}
             >
-              {icon || <Glyph size={17} />}
+              {pageImage(tree.paths, entry, vault) || icon || <Glyph size={17} />}
               <div>
                 <strong>{title}</strong>
                 <small>{dirname(entry.path)}</small>

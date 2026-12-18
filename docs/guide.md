@@ -5,11 +5,11 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 ## Start with a note or bring your own
 
 1. Choose **New note** for a blank page at the root. To organize it first, choose **New folder**, type `Projects` in the tree, press Enter and use the **+** beside `Projects`. Right-click a folder to create another folder inside it.
-2. Type `Launch` in the focused title and press Enter. Folio names the file `Launch.md`. **Add icon** puts a symbol at the start of the filename so it also appears on other devices. The title is independent of Markdown headings.
+2. Type `Launch` in the focused title and press Enter. Folio names the file `Launch.md`. **Add icon** lets you search emoji or upload an image. Emoji appear in the filename. Custom icons are static PNGs in `assets/page-icons/`, linked to the page even after a rename. The title is independent of Markdown headings.
 3. Type `# Release checklist`, a blank line, then `- [ ] Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
 4. Edits save automatically. Click the sidebar status to sync immediately. **Saved on device** is not a server acknowledgement.
 
-Use the paperclip, drop files into a note or paste an image. A `.md` file becomes a note; other files become attachments. Notes must be valid UTF-8 and at most **4 MiB**. The upload limit defaults to **64 MiB** per file. Uploads use available names instead of overwriting files; identical attachments at the same path can be reused. To bring an entire folder tree, [import a vault](operations.md#import-an-existing-vault).
+Right-click in the editor and choose **Attach files**, drop files into a note or paste an image. A `.md` file becomes a note; other files become attachments. Notes must be valid UTF-8 and at most **4 MiB**. The upload limit defaults to **64 MiB** per file. Uploads use available names instead of overwriting files; identical attachments at the same path can be reused. To bring an entire folder tree, [import a vault](operations.md#import-an-existing-vault).
 
 ## Organize and navigate
 
@@ -51,6 +51,8 @@ Right-click a row, long-press it or press Shift+F10:
 | Escape | Dismiss the current menu, drawer or panel, or collapse the composer and return to the editor |
 
 With a **tree row focused**, Up/Down move between visible rows, Home/End go to the ends, and typing a name prefix jumps to a matching row. Right expands or moves to the first child; Left collapses or moves to the parent. Enter or Space opens a file or toggles a folder. Use Shift+F10 or the context-menu key for **Actions**, F2 for **Rename**, and Delete for the trash confirmation.
+
+With `VIM_MODE=true` in the server settings, the note body starts in Normal mode. Use `i` to insert, Escape to return to Normal, `v` for Visual mode and `:w` to request a sync. The mode appears below the editor. Vim bindings take precedence inside the note; titles and chat use normal text input.
 
 ## Write and preview Markdown
 
@@ -121,14 +123,32 @@ A missing file can offer **Create linked note?** Check the proposed path before 
 
 ## Attachments and embeds
 
-- **Paste or drop a file into the editor** to insert a relative Markdown path. Image, audio and video MIME types get `!` embeds; other files get ordinary links. Edit the bracketed text for meaningful alt text. By default `Projects/Launch.md` uses `Projects/assets/`. The server can override this with `ATTACHMENT_FOLDER` for new files.
+- **Attach, paste or drop a file** to insert a relative Markdown path. Images, audio, video and HTML files get `!` embeds; other files get ordinary links. By default `Projects/Launch.md` uses `Projects/assets/`. The server can override this with `ATTACHMENT_FOLDER` for new files.
+- In Live Preview, hover over an image to zoom or edit its Markdown link from the top-right corner. The preview stays visible while you edit the link. Source mode shows just the Markdown.
 - **Drag a note from the tree into the editor** to insert a wiki link. Add `!` to embed instead. Removing a link doesn't trash its target.
 - **Embed a note** with `![[Projects/Launch]]`, a section with `![[Projects/Launch#release-checklist]]`, or a block with `![[Projects/Launch#^rollback]]`. A section includes subheadings up to the next heading of equal or higher rank. The preview is read-only. Use **Open original** to edit the target, **Show source** to edit the embed, or **Choose** / **Resolve** for ambiguous or missing targets.
 - **Embed media** with `![Build output](assets/build.png)`, `![[Projects/assets/build.png|480]]` for a width in pixels, or `![[Projects/assets/manual.pdf]]`. Use **Previous page** and **Next page** for PDFs. Audio and video use browser controls and depend on codec support. Open attachments from the note rather than the tree.
 
+### Interactive HTML
+
+Drop a self-contained HTML file into a note, reference an existing one with `![[assets/chart.html]]`, or use an `html-embed` fence in a note or AI reply:
+
+````markdown
+```html-embed
+<style>button { color: royalblue }</style>
+<button id="count">0</button>
+<script>
+  const counter = document.getElementById('count')
+  counter.onclick = () => counter.textContent = Number(counter.textContent) + 1
+</script>
+```
+````
+
+Standalone `<iframe srcdoc="…"></iframe>` blocks also work. Folio displays the `srcdoc` contents, not external frame URLs. Each preview runs in an isolated frame; keep scripts, styles and data inside the document. It cannot read the workspace, fetch dependencies or save its state back to the note. Reopening can reset the widget. HTML files are limited to 2 MiB, inline widgets to 2,097,152 UTF-16 units. Use a regular `html` fence to show code without running it.
+
 ### What previews can display
 
-Previews load as you scroll. Math uses strict KaTeX, and `mermaid` fences have **Expand diagram** / **Fit diagram** controls. Safe HTML such as `<details><summary>Notes</summary>Text</details>`, tables, `<kbd>`, `<mark>`, `<sup>` and `<sub>` can display. Scripts, forms, frames, executable attributes and arbitrary styles aren't active in the preview. Sanitized SVG may look different from the original. These display restrictions don't sanitize the underlying file or a download.
+Previews load as you scroll. Math uses strict KaTeX, and `mermaid` fences have **Expand diagram** / **Fit diagram** controls. Safe HTML such as `<details><summary>Notes</summary>Text</details>`, tables, `<kbd>`, `<mark>`, `<sup>` and `<sub>` can display. Outside isolated interactive previews, scripts, forms, frames, executable attributes and arbitrary styles aren't active. Sanitized SVG may look different from the original. These display restrictions don't sanitize the underlying file or a download.
 
 Remote images load automatically. Their hosts can see your IP address. Prefer local attachments for offline or confidential work.
 
@@ -147,7 +167,7 @@ If a preview fails, switch to source to fix the syntax or split a large block. P
 
 Select text or code and choose **Comment**. Enter sends a message to a separate AI thread on that passage. Select the card or highlight to reply, edit your comment, copy its link, resolve it or delete it. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
 
-Click the bottom composer to access page conversations. Type `/` anywhere for commands including `/page`, `/selection`, `/model` and `/new`. Enter sends; Shift+Enter adds a line. Describe the change you want or just ask a question. Validated edits apply automatically; use Undo in the editor. Expand a saved conversation from the title menu or move it to the right panel. Closing the panel doesn't erase the chat.
+Click the bottom composer to access page conversations. Type `/` for available commands including `/page`, `/selection`, `/model`, `/effort` and `/new`. Enter sends; Shift+Enter adds a line. Use `@` for context or drop files into the prompt. Validated edits apply automatically; use Undo in the editor or restore a version. Expand a saved conversation from the title menu or move it to the right panel. Escape collapses floating chat without erasing it.
 
 See [AI and data sharing](ai.md) for model configuration, scope and recovery.
 
@@ -159,7 +179,9 @@ See [AI and data sharing](ai.md) for model configuration, scope and recovery.
 
 ## Compare and recover versions
 
-1. Open the file online and choose **Page actions → Version history**, or follow **Review automatic merge** in a merge notice.
+Click **Version history** beside Comments. Select a timestamp to make that version's text current as a new edit to **this note only**. Later versions remain available. To inspect differences before restoring:
+
+1. Choose **Compare** in the history sidebar, **Page actions → Version history** for an attachment, or **Review automatic merge** in a merge notice.
 2. Choose a timestamp. Check its source, actor, recorded path and merge information. **Older versions** loads more. For notes the comparison runs from the current text to the selected version: deletions would go away and additions would come back. Attachments don't have a text diff.
 3. If offered, toggle **Review automatic merge · alternative** to compare the competing text. Keep the note open to restore that alternative. Download the current text first if you want a separate copy.
 4. Choose **Restore as new version** to make the selected content current without rolling back the whole vault. Wait for **Synced**.

@@ -1,0 +1,63 @@
+.page-icon-image {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 3px;
+  flex: none;
+}
+.page-icon .page-icon-image {
+  width: 1em;
+  height: 1em;
+  border-radius: 8px;
+}
+.icon-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 338px;
+  max-height: var(--available-height);
+  overflow-y: auto;
+}
+.icon-picker .emoji-groups,
+.icon-picker .icon-actions {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.icon-picker .emoji-groups button {
+  padding: 6px 0;
+  flex: 1;
+}
+.icon-picker .emoji-choices {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-content: start;
+  height: 228px;
+  min-height: 76px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.icon-picker .emoji-choices button {
+  padding: 0;
+  height: 38px;
+  font-size: min(23px, 7vw);
+  overflow: hidden;
+}
+.icon-picker .emoji-choices button[aria-selected='true'] {
+  background: var(--tint);
+}
+.icon-picker:has(input:focus-visible) .emoji-choices button[data-current] {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.icon-picker .emoji-choices p {
+  grid-column: 1 / -1;
+  text-align: center;
+  margin-block: 20px;
+}
+.icon-picker .icon-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
+  font-size: 13px;
+}

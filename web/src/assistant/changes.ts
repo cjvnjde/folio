@@ -1,4 +1,3 @@
-import { diffChars } from 'diff'
 import type { AssistantProps, Document, Patch, Range, Thread } from '../types'
 
 export interface Edit {
@@ -8,14 +7,9 @@ export interface Edit {
   replacement: string
 }
 export interface Change {
-  base: string
-  patches: Patch[]
-  selection?: Range
-  threadId?: string
+  applied: boolean
+  selection: boolean
   prompt: string
-  contextIds: string[]
-  state: 'applied' | 'undone' | 'stale' | 'restoration'
-  inverse?: Patch[]
 }
 
 // Offsets refer to exact UTF-16 source, not rendered text or CodeMirror's LF view.
@@ -81,101 +75,28 @@ export function validate(base: string, edits: Edit[], selection?: Range): Patch[
   return patches
 }
 
-// Providers can replace an entire section to change one word. Keep unchanged
-// spans outside the undo transaction so later typing in them survives.
-function changedSpans(patch: Patch): Patch[] {
-  const { quote, replacement } = patch
-  if (!quote || !replacement) return [patch]
-  const parts = diffChars(quote, replacement, { maxEditLength: 512 })
-  if (!parts) return [patch]
-  const result: Patch[] = []
-  let from = 0,
-    to = 0,
-    insert = ''
-  function emit() {
-    if (to !== from || insert)
-      result.push({
-        from: patch.from + from,
-        to: patch.from + to,
-        quote: quote.slice(from, to),
-        replacement: insert,
-      })
-    insert = ''
-  }
-  for (const part of parts) {
-    if (part.added) insert += part.value
-    else if (part.removed) to += part.value.length
-    else {
-      emit()
-      from = to += part.value.length
-    }
-  }
-  emit()
-  if (result.some((p) => !boundary(quote, p.from - patch.from) || !boundary(quote, p.to - patch.from)))
-    return [patch]
-  return result
-}
-
-function inverse(mapped: Patch[]) {
-  let offset = 0
-  const result: Patch[] = []
-  for (const { from, quote, replacement } of mapped) {
-    const at = from + offset
-    offset += replacement.length - quote.length
-    const patches = changedSpans({
-      from: at,
-      to: at + replacement.length,
-      quote: replacement,
-      replacement: quote,
-    })
-    for (const patch of patches) {
-      const prior = result.at(-1)
-      // Two adjacent deletions become insertions at the same offset.
-      if (prior && prior.from === patch.from) {
-        prior.to = patch.to
-        prior.quote += patch.quote
-        prior.replacement += patch.replacement
-      } else result.push(patch)
-    }
-  }
-  return result
-}
-
-export function applyChange(props: AssistantProps, id: string, change: Change): Change {
+export function applyChange(
+  props: AssistantProps,
+  id: string,
+  base: string,
+  patches: Patch[],
+  source?: Thread,
+) {
   const editor = props.editor.current
   const doc = props.vault.doc
-  const undo = change.state === 'applied' || change.state === 'restoration'
-  const conflict: Change = { ...change, state: undo ? 'restoration' : 'stale' }
-  if (!editor || !doc || doc.id !== id || doc.deleted) return conflict
-  const thread = change.threadId && doc.threads?.find((t) => t.id === change.threadId)
-  const before = editor.getText()
-  if (
-    !undo &&
-    change.threadId &&
-    (!thread ||
-      thread.status !== 'open' ||
-      thread.quote !== change.selection?.quote ||
-      !matches(before, thread))
-  )
-    return conflict
+  if (!editor || !doc || doc.id !== id || doc.deleted) return false
+  if (!source) return editor.apply(base, patches)
 
-  let base = change.base
-  let patches = change.inverse ?? change.patches
-  if (!undo && thread && change.selection) {
-    // The thread has a verified live anchor. Do not let a duplicate quote
-    // elsewhere in the document become a new target after a reattachment.
-    const offset = thread.from - change.selection.from
-    patches = patches.map((p) => ({ ...p, from: p.from + offset, to: p.to + offset }))
-    base = before
-  }
-  let result = conflict
-  const applied = editor.apply(base, patches, (mapped) => {
+  // Follow only a verified live anchor, not another copy of the original quote.
+  const thread = doc.threads?.find((t) => t.id === source.id)
+  const before = editor.getText()
+  if (!thread || thread.status !== 'open' || thread.quote !== source.quote || !matches(before, thread))
+    return false
+  const offset = thread.from - source.from
+  if (offset) patches = patches.map((p) => ({ ...p, from: p.from + offset, to: p.to + offset }))
+  return editor.apply(before, patches, (mapped) => {
     const after = editor.getText()
-    result = undo
-      ? { ...change, state: 'undone' }
-      : { ...change, state: 'applied', base: after, inverse: inverse(mapped) }
-    if (!thread) return
-    const updated = retarget(thread, before, after, mapped, undo)
+    const updated = retarget(thread, before, after, mapped)
     if (updated) {
       const next = {
         ...thread,
@@ -186,31 +107,10 @@ export function applyChange(props: AssistantProps, id: string, change: Change): 
       void props.vault.thread(next).catch((error) => props.onError(error.message))
     }
   })
-  return applied ? result : conflict
 }
 
-function retarget(
-  thread: Thread,
-  before: string,
-  after: string,
-  mapped: Patch[],
-  undo: boolean,
-): Range | undefined {
-  if (
-    thread.status === 'detached' &&
-    undo &&
-    mapped.length === 1 &&
-    mapped[0].replacement === thread.quote
-  ) {
-    const { from } = mapped[0]
-    return { from, to: from + thread.quote.length, quote: thread.quote }
-  }
-  if (
-    thread.status !== 'open' ||
-    !matches(before, thread) ||
-    mapped.some((p) => p.from < thread.from || p.to > thread.to)
-  )
-    return
+function retarget(thread: Thread, before: string, after: string, mapped: Patch[]): Range | undefined {
+  if (mapped.some((p) => p.from < thread.from || p.to > thread.to)) return
   const from = thread.from
   const to = thread.to + after.length - before.length
   if (to > from) return { from, to, quote: after.slice(from, to) }

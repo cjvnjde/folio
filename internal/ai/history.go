@@ -12,8 +12,8 @@ import (
 	"folio/internal/vault"
 )
 
-// The idempotency ledger holds no prompt or result. It survives both process
-// restarts and history deletion, including for inline (non-chat) requests.
+// The idempotency ledger survives restarts, including for inline requests
+// that have no associated chat turn.
 const schema = `
 CREATE TABLE IF NOT EXISTS ai_completed (
  request_id TEXT PRIMARY KEY
@@ -87,10 +87,6 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "Note not found.")
 		return
 	}
-	if r.Method == http.MethodDelete {
-		s.clear(w, id)
-		return
-	}
 	// Page by whole conversations so no prompt is separated from its answer.
 	limit, offset := -1, 0
 	query := r.URL.Query()
@@ -140,27 +136,6 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 			vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()})
 	}
 	return chats, rows.Err()
-}
-
-func (s *Service) clear(w http.ResponseWriter, id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, r := range s.runs {
-		if r.page == id && !r.done {
-			fail(w, 409, "Stop the active chat before clearing history.")
-			return
-		}
-	}
-	if _, err := s.db.Exec(`DELETE FROM ai_turns WHERE document_id=?`, id); err != nil {
-		fail(w, 500, errHistory.Error())
-		return
-	}
-	for key, r := range s.runs {
-		if r.page == id {
-			delete(s.runs, key)
-		}
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Service) completed(id string) (bool, error) {

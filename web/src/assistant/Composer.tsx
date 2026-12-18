@@ -1,11 +1,4 @@
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type RefObject,
-} from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import {
   Box,
@@ -13,7 +6,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Ellipsis,
   FileText,
   MessageSquarePlus,
   Minus,
@@ -21,28 +13,15 @@ import {
   Paperclip,
   Plus,
   ScanText,
-  Trash2,
+  Upload,
   X,
   type LucideIcon,
 } from 'lucide-react'
-import type { Entry } from '../types'
-import { conversation, modelSettings, unavailable } from './book'
+import { IconPicker } from '../IconPicker'
+import { attachmentFolder } from '../sync/model'
+import { conversation, errorMessage, modelSettings, unavailable } from './book'
+import { attachable, contextFiles, contextLimit, mentions } from './context'
 import { Activity, Changes, Messages, Popup, Send, TextInput, type Surface } from './feedback'
-
-function contextFiles(entries: Entry[], id: string, included: string[], query: string) {
-  const needle = query.toLowerCase()
-  return entries.filter(
-    (entry) =>
-      entry.id !== id &&
-      !entry.deleted &&
-      !included.includes(entry.id) &&
-      (entry.kind === 'note' ||
-        (entry.kind === 'asset' &&
-          entry.size <= 2 << 20 &&
-          /\.(?:txt|csv|tsv|json|yaml|yml|xml|html|md|log|png|jpe?g|gif|webp)$/i.test(entry.path))) &&
-      entry.path.toLowerCase().includes(needle),
-  )
-}
 
 type Props = Surface & {
   expanded: boolean
@@ -52,7 +31,7 @@ type Props = Surface & {
 }
 
 type Picker = {
-  kind: 'commands' | 'files' | 'models' | 'thinking'
+  kind: 'commands' | 'files' | 'models' | 'effort'
   query: string
   from?: number
   to?: number
@@ -66,139 +45,214 @@ interface Choice {
   choose: () => void
 }
 
-function Prompt({ book, page, doc, options, input, expand }: Props) {
+const search = {
+  commands: 'Search commands',
+  files: 'Search context files',
+  models: 'Search models',
+  effort: 'Search thinking levels',
+}
+
+function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
   const { id } = doc
-  const { vault, session: { ai }, editor } = options
+  const {
+    vault,
+    session: { ai, assets },
+    editor,
+    onError,
+  } = options
   const { prompt } = page.drafts
   const pending = page.pending?.threadId ? undefined : page.pending
-  const locked = !!pending || !!page.clearing
+  const [uploading, setUploading] = useState(false)
+  const locked = !!pending || uploading
   const { model, reasoningEffort } = modelSettings(options, prompt)
   const current = model ?? ai.model
   const levels = ai.models[current] ?? []
-  const included = prompt.contextIds.map((key) => vault.entries.find((e) => e.id === key && !e.deleted))
-  const disabled = unavailable(options) || (included.some((e) => !e) && 'Remove unavailable files before sending.')
   const [picker, setPicker] = useState<Picker | null>(null)
   const [cursor, setCursor] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const listId = useId()
+  const upload = useRef<HTMLInputElement>(null)
+  const ink = useRef<HTMLDivElement>(null)
   const caret = useRef<number | null>(null)
+  const entries =
+    prompt.text.includes('@') || picker?.kind === 'files' || picker?.kind === 'commands'
+      ? vault.entries
+      : null
+  const index = useMemo(() => contextFiles(entries ?? [], id), [entries, id])
+  const { ranges, ids } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
+  const disabled =
+    unavailable(options) || (ids.size > contextLimit && `Include at most ${contextLimit} files.`)
   const patch = (values: Partial<typeof prompt>) => book.prompt(id, values)
-  const focus = () => input.current?.focus({ preventScroll: true })
-  const open = (kind: Picker['kind']) => {
+  function open(kind: Picker['kind']) {
     setCursor(0)
     setPicker({ kind, query: '' })
-    if (kind !== 'files') focus()
+  }
+  function finish() {
+    setPicker(null)
+    input.current?.focus({ preventScroll: true })
   }
 
   function suggest(area: HTMLTextAreaElement) {
     if (locked) return
     const { value, selectionStart: to, selectionEnd } = area
-    const match = to === selectionEnd && /(?:\/([a-z]*)|(?:^|\s)@([^\s@]*))$/i.exec(value.slice(0, to))
-    if (!match || (match[2] !== undefined && included.length >= 6)) {
-      setPicker(null)
-      return
-    }
-    const query = match[1] ?? match[2]
-    setPicker({ kind: match[1] === undefined ? 'files' : 'commands', query, from: to - query.length - 1, to })
+    const before = value.slice(0, to)
+    const command = /(?:^|\s)\/([a-z]*)$/i.exec(before)
+    const file = !command && /(?:^|[\s([{"'“])@([^\n@]*)$/u.exec(before)
+    const query = command?.[1] ?? (file ? file[1] : undefined)
+    if (to !== selectionEnd || query === undefined) return setPicker(null)
+    setPicker({ kind: command ? 'commands' : 'files', query, from: to - query.length - 1, to })
     setCursor(0)
   }
 
-  function removeToken(replacement = '') {
-    setPicker(null)
-    focus()
+  function removeCommand() {
     if (picker?.from === undefined) return prompt.text
-    const before = prompt.text.slice(0, picker.from) + replacement
-    const after = prompt.text.slice(picker.to)
-    caret.current = before.length
-    return before + (before.endsWith(' ') && after.startsWith(' ') ? after.slice(1) : after)
+    caret.current = picker.from
+    return prompt.text.slice(0, picker.from) + prompt.text.slice(picker.to)
   }
 
-  useLayoutEffect(() => {
-    if (caret.current === null) return
-    input.current?.setSelectionRange(caret.current, caret.current)
-    caret.current = null
-  }, [prompt.text, input])
-
   function submenu(kind: Picker['kind']) {
-    const text = removeToken()
+    const text = removeCommand()
     if (text !== prompt.text) patch({ text })
     open(kind)
   }
 
+  function insert(paths: string[], from: number, to: number) {
+    const before = prompt.text.slice(0, from)
+    const after = prompt.text.slice(to)
+    const prefix = before && !/\s$/.test(before) ? ' ' : ''
+    const added = prefix + paths.map((path) => `@${path}`).join(' ') + ' '
+    caret.current = before.length + added.length
+    patch({ text: before + added + (after.startsWith(' ') ? after.slice(1) : after) })
+  }
+
+  async function uploadFiles(files: File[]) {
+    if (locked || !files.length) return
+    if (files.length + ids.size > contextLimit) return onError(`Include at most ${contextLimit} files.`)
+    const invalid = files.find((file) => !attachable(file.name, file.size))
+    if (invalid)
+      return onError(`${invalid.name}: choose a text file, PDF, PNG, JPEG, GIF or WebP up to 2 MiB.`)
+    const { selectionStart, selectionEnd } = input.current!
+    finish()
+    setUploading(true)
+    const paths: string[] = []
+    try {
+      const folder = attachmentFolder(assets, doc.path)
+      for (const file of files) paths.push((await vault.upload(file, folder)).path)
+    } catch (error) {
+      onError(errorMessage(error))
+    } finally {
+      setUploading(false)
+      if (paths.length && book.get(id).drafts.prompt === prompt) insert(paths, selectionStart, selectionEnd)
+    }
+  }
+
+  function syncScroll() {
+    if (ink.current && input.current) ink.current.scrollTop = input.current.scrollTop
+  }
+  useLayoutEffect(() => {
+    if (caret.current !== null) {
+      input.current?.setSelectionRange(caret.current, caret.current)
+      caret.current = null
+    }
+    syncScroll()
+  }, [prompt.text, ranges, input])
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0
+  }, [picker?.kind, picker?.query])
+
   function choices(): Choice[] {
     if (!picker) return []
+    const needle = picker.query.toLowerCase()
     if (picker.kind === 'files') {
-      return contextFiles(vault.entries, id, prompt.contextIds, picker.query).map((entry) => ({
-        icon: entry.kind === 'note' ? FileText : Paperclip,
-        label: entry.path,
-        choose: () => patch({
-          text: removeToken(`@${entry.path} `),
-          contextIds: [...prompt.contextIds, entry.id],
-        }),
-      }))
-    }
-    const thinking = {
-      icon: Brain,
-      label: 'Thinking',
-      hint: reasoningEffort ?? 'Default',
-      submenu: true,
-      choose: () => submenu('thinking'),
+      const files: Choice[] = []
+      if (ids.size >= contextLimit || ranges.some(({ from }) => from === picker.from)) return files
+      for (const entry of index.files.values()) {
+        if (ids.has(entry.id) || !entry.path.toLowerCase().includes(needle)) continue
+        files.push({
+          icon: entry.kind === 'note' ? FileText : Paperclip,
+          label: entry.path,
+          choose: () => {
+            const { selectionStart, selectionEnd } = input.current!
+            insert([entry.path], picker.from ?? selectionStart, picker.to ?? selectionEnd)
+            finish()
+          },
+        })
+      }
+      return files
     }
     if (picker.kind === 'models') {
-      const models: Choice[] = Object.keys(ai.models).map((name) => ({
-        icon: Box,
-        label: name,
-        selected: name === current,
-        choose: () => {
-          patch({
-            model: name === ai.model ? undefined : name,
-            reasoningEffort: name === current ? reasoningEffort : undefined,
-          })
-          if (ai.models[name].length) open('thinking')
-          else removeToken()
-        },
-      }))
-      if (levels.length) models.push(thinking)
-      return models
+      return Object.keys(ai.models)
+        .filter((name) => name.toLowerCase().includes(needle))
+        .map((name) => ({
+          icon: Box,
+          label: name,
+          selected: name === current,
+          choose: () => {
+            patch({
+              model: name === ai.model ? undefined : name,
+              reasoningEffort:
+                reasoningEffort && ai.models[name].includes(reasoningEffort) ? reasoningEffort : undefined,
+            })
+            finish()
+          },
+        }))
     }
-    if (picker.kind === 'thinking') {
-      return [undefined, ...levels].map((level) => ({
-        icon: Brain,
-        label: level ?? 'Default',
-        selected: level === reasoningEffort,
-        choose: () => {
-          patch({ reasoningEffort: level })
-          removeToken()
-        },
-      }))
+    if (picker.kind === 'effort') {
+      return [undefined, ...levels]
+        .filter((level) => (level ?? 'Default').toLowerCase().includes(needle))
+        .map((level) => ({
+          icon: Brain,
+          label: level ?? 'Default',
+          selected: level === reasoningEffort,
+          choose: () => {
+            patch({ reasoningEffort: level })
+            finish()
+          },
+        }))
     }
-    const commands: Choice[] = [
-      {
+    const commands: Choice[] = []
+    const selection = editor.current?.getSelection()
+    if (selection)
+      commands.push({
         icon: ScanText,
         label: 'Selection',
         hint: 'Use selected text',
         choose: () => {
-          const selection = editor.current?.getSelection()
-          if (!selection) return options.onError('Select text in the page first.')
-          patch({ text: removeToken(), selection })
+          patch({ text: removeCommand(), selection })
+          finish()
         },
-      },
-      {
-        icon: FileText,
-        label: 'Page',
-        hint: 'Use the whole page',
-        choose: () => patch({ text: removeToken(), selection: null }),
-      },
-    ]
-    if (included.length < 6)
-      commands.push({
-        icon: Paperclip,
-        label: 'Attach',
-        hint: 'Add a note or file',
-        submenu: true,
-        choose: () => submenu('files'),
       })
-    if (current)
+    commands.push({
+      icon: FileText,
+      label: 'Page',
+      hint: 'Use the whole page',
+      choose: () => {
+        patch({ text: removeCommand(), selection: null })
+        finish()
+      },
+    })
+    if (ids.size < contextLimit) {
+      if (index.files.size > ids.size)
+        commands.push({
+          icon: Paperclip,
+          label: 'Attach',
+          hint: 'Add a note or file',
+          submenu: true,
+          choose: () => submenu('files'),
+        })
+      commands.push({
+        icon: Upload,
+        label: 'Upload files',
+        hint: 'Add to the vault',
+        choose: () => {
+          const text = removeCommand()
+          if (text !== prompt.text) patch({ text })
+          finish()
+          upload.current?.click()
+        },
+      })
+    }
+    if (ai.configured && Object.keys(ai.models).length)
       commands.push({
         icon: Box,
         label: 'Model',
@@ -206,27 +260,36 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
         submenu: true,
         choose: () => submenu('models'),
       })
-    if (levels.length) commands.push(thinking)
+    if (ai.configured && levels.length)
+      commands.push({
+        icon: Brain,
+        label: 'Effort',
+        hint: reasoningEffort ?? 'Default',
+        submenu: true,
+        choose: () => submenu('effort'),
+      })
     commands.push({
       icon: MessageSquarePlus,
       label: 'New chat',
       hint: 'Start fresh',
       choose: () => {
-        book.selectChat(id, undefined, removeToken())
+        book.selectChat(id, undefined, removeCommand())
         expand(false)
+        finish()
       },
     })
-    return commands.filter((item) => item.label.toLowerCase().startsWith(picker.query.toLowerCase()))
+    return commands.filter((item) => item.label.toLowerCase().startsWith(needle))
   }
   const items = choices()
   const active = items[cursor] ? cursor : 0
-  const visible = !!picker && (picker.kind !== 'commands' || items.length > 0)
+  const visible = !!picker && (picker.from === undefined || items.length > 0)
   function keys(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing || event.keyCode === 229 || !visible) return
     if (event.key === 'Escape') {
+      // The expanded composer owns this Escape, including an open picker.
+      if (expanded && !options.chatHost) return setPicker(null)
       event.preventDefault()
-      setPicker(null)
-      focus()
+      finish()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       if (!items.length) return
@@ -240,11 +303,10 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
   }
   function send() {
     if (locked || page.pending || disabled || !prompt.text.trim()) return
-    if (picker?.kind === 'commands' && picker.from !== undefined && items.length)
-      return items[active].choose()
+    if (visible && picker.from !== undefined) return items[active].choose()
     setPicker(null)
     expand(true)
-    void book.submit(doc, prompt.selection)
+    void book.submit(doc, prompt.selection, undefined, [...ids])
   }
   const autocomplete = {
     'aria-controls': visible ? listId : undefined,
@@ -257,17 +319,42 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setPicker(null)
       }}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        event.stopPropagation()
+        event.dataTransfer.dropEffect = locked ? 'none' : 'copy'
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return
+        event.preventDefault()
+        event.stopPropagation()
+        void uploadFiles(Array.from(event.dataTransfer.files))
+      }}
     >
+      <input
+        hidden
+        multiple
+        type="file"
+        ref={upload}
+        onChange={(event) => {
+          void uploadFiles(Array.from(event.currentTarget.files!))
+          event.currentTarget.value = ''
+        }}
+      />
       {visible && (
-        <div className="ai-picker" onMouseDown={(event) => {
-          if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
-        }}>
-          {picker.kind === 'files' && picker.from === undefined && (
+        <div
+          className="ai-picker"
+          onMouseDown={(event) => {
+            if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
+          }}
+        >
+          {picker.from === undefined && (
             <input
               {...autocomplete}
               autoFocus
-              aria-label="Search context files"
-              placeholder="Find a note or attachment…"
+              aria-label={search[picker.kind]}
+              placeholder={`${search[picker.kind]}…`}
               value={picker.query}
               onKeyDown={keys}
               onChange={(event) => {
@@ -276,7 +363,7 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
               }}
             />
           )}
-          {picker.kind === 'thinking' && <div className="ai-picker-label">Thinking · {current}</div>}
+          {picker.kind === 'effort' && <div className="ai-picker-label">Thinking · {current}</div>}
           <div role="listbox" aria-label="Prompt options" id={listId} ref={list}>
             {items.map(({ label, icon: Icon, hint, submenu, selected, choose }, index) => (
               <button
@@ -285,7 +372,7 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
                 aria-selected={active === index}
                 tabIndex={-1}
                 id={`${listId}-${index}`}
-                onPointerEnter={() => setCursor(index)}
+                onPointerMove={() => setCursor(index)}
                 onClick={choose}
               >
                 <Icon size={17} />
@@ -295,32 +382,33 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
                 {selected && <Check className="ml-auto" size={15} />}
               </button>
             ))}
-            {!items.length && <div className="ai-picker-label">No matching notes or attachments</div>}
+            {!items.length && <div className="ai-picker-label">No matches</div>}
           </div>
         </div>
       )}
-      {!pending && (prompt.selection !== undefined || !!included.length) && (
+      {!pending && prompt.selection !== undefined && (
         <div className="ai-context row">
-          {prompt.selection !== undefined && (
-            <button title={prompt.selection?.quote ?? 'Whole page'} onClick={() => patch({ selection: undefined })}>
-              {prompt.selection ? <ScanText size={14} /> : <FileText size={14} />}
-              {prompt.selection ? 'Selection' : 'Page'}
-              <X size={12} />
-            </button>
-          )}
-          {included.map((file, index) => (
-            <button
-              key={prompt.contextIds[index]}
-              title={`Remove ${file?.path ?? 'missing file'}`}
-              onClick={() => patch({ contextIds: prompt.contextIds.filter((_, n) => n !== index) })}
-            >
-              <span>{file?.path ?? 'Unavailable'}</span>
-              <X size={12} />
-            </button>
-          ))}
+          <button
+            disabled={locked}
+            title={prompt.selection?.quote ?? 'Whole page'}
+            onClick={() => patch({ selection: undefined })}
+          >
+            {prompt.selection ? <ScanText size={14} /> : <FileText size={14} />}
+            {prompt.selection ? 'Selection' : 'Page'}
+            <X size={12} />
+          </button>
         </div>
       )}
-      {disabled && prompt.text && <div className="ai-hint" role="status">{disabled}</div>}
+      {uploading && (
+        <div className="ai-hint" role="status">
+          Adding files…
+        </div>
+      )}
+      {disabled && prompt.text && (
+        <div className="ai-hint" role="status">
+          {disabled}
+        </div>
+      )}
       <div className="ai-controls">
         <button
           className="ai-add"
@@ -328,36 +416,62 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
           title="Prompt options"
           aria-expanded={visible}
           disabled={locked}
-          onClick={() => visible ? setPicker(null) : open('commands')}
+          onClick={() => (visible ? finish() : open('commands'))}
         >
           <Plus size={21} />
         </button>
-        <TextInput
-          {...autocomplete}
-          inputRef={input}
-          expandable={!options.chatHost}
-          aria-label="Page prompt"
-          placeholder="Work with this page"
-          readOnly={locked}
-          value={pending ? '' : prompt.text}
-          send={send}
-          onKeyDown={keys}
-          onSelect={(event) => {
-            if (!picker || picker.from !== undefined) suggest(event.currentTarget)
-          }}
-          onChange={(event) => {
-            suggest(event.currentTarget)
-            patch({ text: event.target.value })
-          }}
-        />
-        {(model || reasoningEffort) && (
+        <div className="ai-prompt-field">
+          {!pending && ranges.length > 0 && (
+            <div className="ai-prompt-ink" ref={ink} aria-hidden="true">
+              {ranges.map(({ from, to }, n) => (
+                <span key={from}>
+                  {prompt.text.slice(n ? ranges[n - 1].to : 0, from)}
+                  <span className="ai-mention">{prompt.text.slice(from, to)}</span>
+                </span>
+              ))}
+              {prompt.text.slice(ranges.at(-1)!.to)}
+              {'\u200b'}
+            </div>
+          )}
+          <TextInput
+            {...(picker?.from !== undefined && autocomplete)}
+            inputRef={input}
+            expandable={!options.chatHost}
+            aria-label="Page prompt"
+            placeholder="Work with this page"
+            readOnly={locked}
+            value={pending ? '' : prompt.text}
+            send={send}
+            onKeyDown={keys}
+            onScroll={syncScroll}
+            onFocus={() => setPicker(null)}
+            onSelect={(event) => {
+              if (picker?.from !== undefined) suggest(event.currentTarget)
+            }}
+            onChange={(event) => {
+              suggest(event.currentTarget)
+              patch({ text: event.target.value })
+            }}
+          />
+        </div>
+        {model && (
           <button
             className="ai-model"
             disabled={locked}
-            aria-label="Change model and thinking"
+            aria-label="Change model"
             onClick={() => open('models')}
           >
-            <span>{[model, reasoningEffort].filter(Boolean).join(' ')}</span>
+            <span>{model}</span>
+          </button>
+        )}
+        {reasoningEffort && (
+          <button
+            className="ai-model"
+            disabled={locked}
+            aria-label="Change effort"
+            onClick={() => open('effort')}
+          >
+            <span>{reasoningEffort}</span>
           </button>
         )}
         <Send
@@ -371,6 +485,20 @@ function Prompt({ book, page, doc, options, input, expand }: Props) {
   )
 }
 
+function chatIcon(icon: string | File | undefined) {
+  return icon instanceof File ? <ChatImage file={icon} /> : icon
+}
+
+function ChatImage({ file }: { file: File }) {
+  const ref = useRef<HTMLImageElement>(null)
+  useLayoutEffect(() => {
+    const url = URL.createObjectURL(file)
+    ref.current!.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return <img className="page-icon-image" alt="" ref={ref} />
+}
+
 export function Composer(props: Props) {
   const { book, page, doc, options, expanded, expand, close, input } = props
   const { id } = doc
@@ -381,10 +509,12 @@ export function Composer(props: Props) {
   const docked = !!options.chatHost
   const open = docked || expanded
   const chat = conversation(page)
+  const icon = page.conversationId && page.icons[page.conversationId]
   const change = page.conversationId && page.changes[page.conversationId]
   const pending = page.pending?.threadId ? undefined : page.pending
-  const locked = !!pending || !!page.clearing
-  const title = chat?.messages[0]?.text || pending?.user.text || doc.path.split('/').at(-1)?.replace(/\.md$/i, '')
+  const locked = !!pending
+  const title =
+    chat?.messages[0]?.text || pending?.user.text || doc.path.split('/').at(-1)?.replace(/\.md$/i, '')
   useLayoutEffect(() => {
     if (docked) return
     const element = root.current!
@@ -421,20 +551,36 @@ export function Composer(props: Props) {
     >
       {(focus || menu || open) && (
         <div className="ai-header">
+          <IconPicker
+            chat
+            busy={page.loading}
+            icon={typeof icon === 'string' ? icon : ''}
+            image={icon instanceof File && <ChatImage file={icon} />}
+            select={(value) => void book.chatIcon(id, value)}
+            onOpenChange={setMenu}
+          />
           <Popup
             label="Page chat history"
             align="start"
-            trigger={<><span>{title}</span><ChevronDown size={13} /></>}
+            trigger={
+              <>
+                <span>{title}</span>
+                <ChevronDown size={13} />
+              </>
+            }
             finalFocus={input}
             onOpenChange={(show) => {
               setMenu(show)
               if (show) void book.refresh(id)
             }}
           >
-            <Menu.Item disabled={locked} onClick={() => {
-              book.selectChat(id)
-              expand(false)
-            }}>
+            <Menu.Item
+              disabled={locked}
+              onClick={() => {
+                book.selectChat(id)
+                expand(false)
+              }}
+            >
               <MessageSquarePlus size={16} /> New chat
             </Menu.Item>
             {pending && <Menu.Item onClick={() => expand(true)}>Current chat</Menu.Item>}
@@ -447,22 +593,16 @@ export function Composer(props: Props) {
                   expand(true)
                 }}
               >
+                {chatIcon(page.icons[item.id])}
                 <span>{item.messages[0]?.text}</span>
                 {chat === item && <Check className="ml-auto" size={15} />}
               </Menu.Item>
             ))}
-            {page.historyError && <div className="ai-warning" role="alert">{page.historyError}</div>}
-          </Popup>
-          <Popup label="Chat actions" trigger={<Ellipsis size={17} />} finalFocus={input} onOpenChange={setMenu}>
-            <Menu.Item
-              className="ai-danger"
-              disabled={!!page.pending || locked || !options.vault.online || !page.conversations.length}
-              onClick={() => {
-                if (window.confirm('Clear all chats for this page? Comments will be kept.')) void book.clear(id)
-              }}
-            >
-              <Trash2 size={15} /> Clear page chat history
-            </Menu.Item>
+            {page.historyError && (
+              <div className="ai-warning" role="alert">
+                {page.historyError}
+              </div>
+            )}
           </Popup>
           <button
             title={docked ? 'Close chat' : 'Minimize chat'}
@@ -472,10 +612,14 @@ export function Composer(props: Props) {
             {docked ? <X size={17} /> : <Minus size={17} />}
           </button>
           {!docked && (
-            <button title="Open chat in right panel" aria-label="Open chat in right panel" onClick={() => {
-              expand(false)
-              options.showChat()
-            }}>
+            <button
+              title="Open chat in right panel"
+              aria-label="Open chat in right panel"
+              onClick={() => {
+                expand(false)
+                options.showChat()
+              }}
+            >
               <PanelRight size={16} />
             </button>
           )}
@@ -486,7 +630,11 @@ export function Composer(props: Props) {
           {chat && <Messages items={chat.messages} doc={doc} options={options} />}
           {pending && (
             <>
-              <div className="ai-message ai-user"><div className="ai-user-text" dir="auto">{pending.user.text}</div></div>
+              <div className="ai-message ai-user">
+                <div className="ai-user-text" dir="auto">
+                  {pending.user.text}
+                </div>
+              </div>
               <Activity />
             </>
           )}
@@ -498,17 +646,21 @@ export function Composer(props: Props) {
               target={page.conversationId!}
               recalculate={() => {
                 const selection = options.editor.current?.getSelection()
-                if (change.selection && !selection) return options.onError('Select the current passage first.')
+                if (change.selection && !selection)
+                  return options.onError('Select the current passage first.')
                 book.prompt(id, {
                   text: change.prompt,
                   selection: change.selection ? selection : undefined,
-                  contextIds: change.contextIds,
                 })
                 input.current?.focus({ preventScroll: true })
               }}
             />
           )}
-          {page.errors.page && <div className="ai-warning" role="alert">{page.errors.page}</div>}
+          {page.errors.page && (
+            <div className="ai-warning" role="alert">
+              {page.errors.page}
+            </div>
+          )}
         </div>
       )}
       <Prompt {...props} />

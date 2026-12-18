@@ -259,14 +259,12 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         ref={treeRef}
         tree={tree}
         storageKey={storageKey}
-        move={vault.move}
+        vault={vault}
         active={active}
         menu={menu}
         trash={trash}
         onOpen={onOpen}
         onError={onError}
-        create={vault.create}
-        loading={vault.loading}
         newNote={(parent) => create('note', parent)}
         onDropNote={onDropNote}
       />

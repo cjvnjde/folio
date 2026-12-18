@@ -192,7 +192,7 @@ func (s *Server) session(w http.ResponseWriter, device string) {
 	respond(w, map[string]any{
 		"deviceId": device, "ownerId": s.auth.ownerID, "vaultId": s.auth.vaultID,
 		"serverTime": time.Now().UTC(), "vaultName": s.cfg.VaultName, "ai": s.ai.Config(),
-		"uploadLimit": s.cfg.UploadLimit, "theme": s.cfg.Theme, "assets": s.cfg.Assets,
+		"uploadLimit": s.cfg.UploadLimit, "theme": s.cfg.Theme, "vimMode": s.cfg.VimMode, "assets": s.cfg.Assets,
 	})
 }
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {

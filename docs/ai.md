@@ -5,14 +5,16 @@ Use one composer for questions and changes. The model can reply in Markdown, req
 ## Using the assistant
 
 - Click the bottom input or press Ctrl/⌘ J. Try “Which assumptions does this outline leave unexplained?” or “Shorten this paragraph without changing its links.” Enter sends; Shift+Enter inserts a newline.
-- Open **+** or type `/` anywhere in your message. Use `/selection` to work with selected text, `/page` for the whole page, and `/model` to choose a model and, if available, a thinking level. Extra context is read-only.
+- Open **+** or type `/` at the start of a word. Use `/selection` when text is selected, `/page` for the whole page, `/model` to choose a model and `/effort` for its thinking level when supported. Press Enter on a command, type to filter its choices and press Enter to select.
+- Use `@` or **Attach** for existing notes and files. Drop files on the prompt or choose **Upload files** to add them to the vault. Blue `@path` references include the file as read-only context. Delete a reference from the text to exclude it. That doesn't delete the uploaded file.
+- Use the chat icon beside the conversation title to choose an emoji or image. Chat icons are private to this browser and persist on trusted devices. Ask for an [interactive HTML embed](guide.md#interactive-html) to get a self-contained widget in a note or reply.
 - Use `/new` to start fresh without deleting earlier conversations. Open the chat title menu to restore one. Move chat to the right panel to keep writing alongside the conversation. Closing it returns to the small composer.
 - Select a passage, including code, and choose **Comment** to start a separate conversation. Comments and replies automatically request AI when available. Page chat doesn't inherit these messages. The model can request discussions on this page with its comment tools; paste a comment link into chat to point it at a particular thread.
 - Offline or without a provider, comments can still be saved. Sending to AI requires a live session, connectivity and a configured provider. Inline user messages are saved before requesting AI, so they can remain even if generation fails.
 
 ### Review, apply and undo
 
-The browser checks returned ranges against the submitted Markdown and requested scope, then maps them onto the live text. Inline edits require a matching passage. If an edit can no longer be applied safely, check the current selection and ask again. Use Undo in the editor or [version history](guide.md#compare-and-recover-versions) to recover earlier text. Clearing chat doesn't undo changes.
+The browser checks returned ranges against the submitted Markdown and requested scope, then maps them onto the live text. Inline edits require a matching passage. If an edit can no longer be applied safely, check the current selection and ask again. Use Undo in the editor or [version history](guide.md#compare-and-recover-versions) to recover earlier text.
 
 ## Configure an OpenAI-compatible provider
 
@@ -50,16 +52,16 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | --- | --- |
 | Request | 12 MiB JSON body; note text required, at most 4 MiB, no NUL; nonblank prompt at most 8,192 bytes |
 | Scope | A page or selected passage. Calls can include relevant excerpts, an outline, an editable region and nearby read-only text even outside the selection. |
-| Comment tools | Page chat can list or read discussions on this note on demand. Each follow-up call counts toward `AI_MAX_CALLS` and the image budget. Inline chats do not have these tools. |
+| Comment tools | Page chat can list or read discussions on this note on demand. Each follow-up call counts toward `AI_MAX_CALLS` and the image/PDF budget. Inline chats do not have these tools. |
 | Discussion | Most recent contiguous suffix of up to 12 messages and 8,192 bytes of message text. Page chat considers the last seven completed turns of this conversation on this note. Inline runs use the open thread, excluding a matching final user prompt already passed as the instruction. |
-| Additional files | Up to six distinct live entries other than this note. Each text source gets `floor(12 KiB / number of attached entries)` per call; images count in the divisor. Notes and supported text attachments are excerpted if necessary. |
-| Attachments | At most 2 MiB each. NUL-free UTF-8 `.txt`, `.csv`, `.tsv`, `.json`, `.yaml`, `.yml`, `.xml`, `.html`, `.md`, `.log`; or content detected as PNG, JPEG, GIF or WebP. Images are sent whole as base64 data URLs. Combined raw image bytes × planned calls must not exceed 16 MiB. Use a vision-capable model. |
+| Additional files | Up to six distinct live entries other than this note. Each text source gets `floor(12 KiB / number of attached entries)` per call; images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
+| Attachments | At most 2 MiB each. NUL-free UTF-8 text, data and common source files (including Python, TypeScript, Go, Rust, shell and SQL), PDF, PNG, JPEG, GIF or WebP. Images and PDFs are sent whole as base64 data URLs. Combined raw image and PDF bytes × planned calls must not exceed 16 MiB. Choose a provider and model that support the file types. |
 
 ### Long notes
 
 Read-only context can be excerpted by matching prompt words and headings. Name a relevant heading or select a passage if an answer misses context. For multipart edits Folio works through the original snapshot in sections, favoring headings and paragraph breaks. Attached context and images can be repeated. No partial edit set is returned if a part fails. If a task exceeds the call budget, select a smaller passage.
 
-Page prompts and final replies (including edit summaries, not the patch set) are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Deleting page chat does not delete threads, device backups, the provider's copies or the completed-request ID ledger. Check your provider's retention policy before sending private material. See [security](security.md).
+Page prompts and final replies (including edit summaries, not the patch set) are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
 
 ## Folio HTTP protocol
 
@@ -123,7 +125,7 @@ Answers can emit `{"delta":"Hello"}` fragments. Progress is status text, not ans
 ]}]
 ```
 
-`DELETE /api/files/{id}/chat` returns 204 and clears page turns and cached page runs for that note. It returns 409 while a page run is active. Both routes require a live note (404 otherwise). There is no single-turn delete or durable patch retrieval through chat.
+History requires a live note (404 otherwise). There is no deletion or durable patch retrieval through chat.
 
 ### Failure handling
 
@@ -141,7 +143,7 @@ HTTP failures use `{"error":"…"}`. Once the event stream is open, inspect its 
 
 ## Provider wire format and extension point
 
-The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy and scoped user content. An explicit thinking level is forwarded as `reasoning_effort` on every call. Images use `image_url` parts. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
+The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy and scoped user content. An explicit thinking level is forwarded as `reasoning_effort` on every call. Images use `image_url` parts. PDFs use `file` parts with `filename` and `file_data`. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
 
 A plain reply is Markdown, never an edit. Page runs can call `list_comments` and `read_comment` (with a `threadId` or current-page comment URL). Discussion and document contents are untrusted data. For an edit the provider calls `apply_edits` with JSON **arguments**, not prose. For example:
 

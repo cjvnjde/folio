@@ -1,5 +1,6 @@
 import { FileText, Folder, FolderOpen } from 'lucide-react'
 import { splitTitle } from '../title'
+import { iconFolder, iconPath } from '../pageIcons'
 import type { Entry, Vault } from '../types'
 
 const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
@@ -32,9 +33,15 @@ function storageFolders(entries: Entry[], assets: string) {
   const deleted = new Set<string>()
   const prefix = `${assets}/`
   for (const entry of entries) {
+    const storage = entry.deleted ? deleted : live
+    // Keep the reserved branch out of the tree even after its last icon is removed.
+    if (entry.kind === 'folder' && entry.path === iconFolder) {
+      storage.add(iconFolder)
+      storage.add(dirname(iconFolder))
+      continue
+    }
     if (entry.kind !== 'asset') continue
     if (assets ? !entry.path.startsWith(prefix) : !`/${entry.path}`.includes('/assets/')) continue
-    const storage = entry.deleted ? deleted : live
     for (let folder = dirname(entry.path); folder; folder = dirname(folder)) {
       if (storage.has(folder)) break
       storage.add(folder)
@@ -131,7 +138,12 @@ export async function duplicate(vault: Vault, tree: Tree, entry: Entry) {
   } while (tree.paths.has(destination))
 
   async function duplicateTo(source: Entry, path: string): Promise<Entry> {
-    if (source.kind === 'note') return vault.create(path, 'note', await noteText(vault, source.id))
+    if (source.kind === 'note') {
+      const note = await vault.create(path, 'note', await noteText(vault, source.id))
+      const image = tree.paths.get(iconPath(source.id))
+      if (image?.kind === 'asset') await duplicateTo(image, iconPath(note.id))
+      return note
+    }
     if (source.kind === 'asset') {
       const response = await fetch(await vault.assetURL(source.id))
       if (!response.ok) throw new Error(`Could not read ${source.path}.`)

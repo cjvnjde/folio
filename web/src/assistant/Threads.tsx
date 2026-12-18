@@ -31,13 +31,24 @@ const Author = memo(function Author({ message }: { message?: Message }) {
   )
 })
 
-function Card({ thread, book, page, doc, options, floating, select, reattach }: Props & { thread: Thread }) {
+function Card({
+  thread,
+  book,
+  page,
+  doc,
+  options,
+  floating,
+  select,
+  reattach,
+  active,
+}: Props & { thread: Thread }) {
   const input = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const [editing, edit] = useState<Message | null>(null)
   const [busy, setBusy] = useState(false)
   const { id } = doc
   const key = thread.id
+  const focused = active === key
   const { vault, editor, onError } = options
   const unsaved = !thread.messages.length
   const text = page.drafts.inputs[key]?.text ?? ''
@@ -48,24 +59,30 @@ function Card({ thread, book, page, doc, options, floating, select, reattach }: 
   const last = thread.messages.at(-1)
   const resolved = thread.status === 'resolved'
   const locked = !!pending || busy || !!editing
-  const canSend = !page.pending && !page.clearing && !busy && !!text.trim()
+  const canSend = !page.pending && !busy && !!text.trim()
   const submit = () => {
     if (canSend) void book.submit(doc, thread, thread)
   }
   useLayoutEffect(() => {
-    if (!floating) input.current?.closest('.ai-card')?.scrollIntoView({ block: 'nearest' })
+    if (!focused) {
+      edit(null)
+      return
+    }
+    if (!floating) log.current?.closest('.ai-card')?.scrollIntoView({ block: 'nearest' })
     input.current?.focus({ preventScroll: true })
-  }, [key, floating])
+  }, [key, floating, focused])
   useLayoutEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [last?.id, pending, error, change])
+    if (focused && log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [last?.id, pending, error, change, focused])
 
   async function update(action: 'resolve' | 'delete' | 'edit') {
     setBusy(true)
     const updatedAt = new Date().toISOString()
     try {
       if (action === 'edit' && editing) {
-        const messages = thread.messages.map((m) => m.id === editing.id ? { ...m, text: editing.text.trim() } : m)
+        const messages = thread.messages.map((m) =>
+          m.id === editing.id ? { ...m, text: editing.text.trim() } : m,
+        )
         await vault.thread({ ...thread, messages, updatedAt }, editing.id)
         edit(null)
       } else if (action === 'resolve') {
@@ -86,15 +103,35 @@ function Card({ thread, book, page, doc, options, floating, select, reattach }: 
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(`${location.origin}/n/${encodeURIComponent(id)}#comment-${encodeURIComponent(key)}`)
+      await navigator.clipboard.writeText(
+        `${location.origin}/n/${encodeURIComponent(id)}#comment-${encodeURIComponent(key)}`,
+      )
     } catch (reason) {
       onError(errorMessage(reason))
     }
   }
 
   return (
-    <article className="ai-card is-active" aria-label={unsaved ? 'New comment' : 'Passage discussion'}>
-      {!floating && (
+    <article
+      className={`ai-card${focused ? ' is-active' : ''}`}
+      aria-label={unsaved ? 'New comment' : 'Passage discussion'}
+      tabIndex={focused ? undefined : 0}
+      onClick={(event) => {
+        if (!focused && !(event.target as Element).closest('button, a')) select(thread)
+      }}
+      onKeyDown={(event) => {
+        if (
+          !focused &&
+          event.target === event.currentTarget &&
+          (event.key === 'Enter' || event.key === ' ')
+        ) {
+          event.preventDefault()
+          select(thread)
+        }
+      }}
+    >
+      {!floating && !focused && <span className="ai-quote">{thread.visible || thread.quote}</span>}
+      {!floating && focused && (
         <button
           className="ai-quote"
           disabled={!attached}
@@ -112,7 +149,7 @@ function Card({ thread, book, page, doc, options, floating, select, reattach }: 
           <div key={message.id} className="ai-thread-message">
             <div className="ai-author">
               <Author message={message} />
-              {index === 0 && attached && (
+              {focused && index === 0 && attached && (
                 <button
                   title={resolved ? 'Reopen' : 'Resolve'}
                   aria-label={resolved ? 'Reopen' : 'Resolve'}
@@ -122,25 +159,23 @@ function Card({ thread, book, page, doc, options, floating, select, reattach }: 
                   {resolved ? <RotateCcw size={15} /> : <Check size={16} />}
                 </button>
               )}
-              {(index === 0 || message.author === 'user') && (
+              {focused && (index === 0 || message.author === 'user') && (
                 <Popup label="Comment actions" trigger={<Ellipsis size={16} />} finalFocus={false}>
                   {message.author === 'user' && (
                     <Menu.Item disabled={locked} onClick={() => edit(message)}>
                       <Pencil size={15} /> Edit comment
                     </Menu.Item>
                   )}
-                  <Menu.Item onClick={copyLink}><Link size={15} /> Copy link</Menu.Item>
-                  <Menu.Item
-                    className="ai-danger"
-                    disabled={locked}
-                    onClick={() => void update('delete')}
-                  >
+                  <Menu.Item onClick={copyLink}>
+                    <Link size={15} /> Copy link
+                  </Menu.Item>
+                  <Menu.Item className="ai-danger" disabled={locked} onClick={() => void update('delete')}>
                     <Trash2 size={15} /> Delete thread
                   </Menu.Item>
                 </Popup>
               )}
             </div>
-            {editing?.id === message.id ? (
+            {focused && editing?.id === message.id ? (
               <div className="ai-comment-edit">
                 <TextInput
                   autoFocus
@@ -159,17 +194,22 @@ function Card({ thread, book, page, doc, options, floating, select, reattach }: 
                   }}
                 />
                 <div className="row">
-                  <button disabled={busy} onClick={() => edit(null)}>Cancel</button>
-                  <button disabled={busy || !editing.text.trim()} onClick={() => void update('edit')}>Save</button>
+                  <button disabled={busy} onClick={() => edit(null)}>
+                    Cancel
+                  </button>
+                  <button disabled={busy || !editing.text.trim()} onClick={() => void update('edit')}>
+                    Save
+                  </button>
                 </div>
               </div>
             ) : (
-              <Messages items={[message]} doc={doc} options={options} comment />
+              <Messages items={[message]} doc={doc} options={options} />
             )}
           </div>
         ))}
+        {!focused && unsaved && <div className="ai-thread-message">{text || 'New comment'}</div>}
         {pending && <Activity />}
-        {change && !pending && (
+        {focused && change && !pending && (
           <Changes
             id={id}
             target={key}
@@ -185,18 +225,18 @@ function Card({ thread, book, page, doc, options, floating, select, reattach }: 
         {error && (
           <div className="ai-warning" role="alert">
             {error}
-            {!pending && last?.author === 'user' && (
+            {focused && !pending && last?.author === 'user' && (
               <button onClick={() => book.input(id, key, last.text)}>Reuse message</button>
             )}
           </div>
         )}
       </div>
-      {!attached && (
+      {focused && !attached && (
         <button className="ai-reattach" disabled={locked} onClick={() => reattach(thread)}>
           Reattach to a passage
         </button>
       )}
-      {attached && !resolved && !editing && (
+      {focused && attached && !resolved && !editing && (
         <div className={`ai-reply${unsaved ? ' is-new' : ''}`}>
           <TextInput
             inputRef={input}
@@ -228,20 +268,22 @@ function Card({ thread, book, page, doc, options, floating, select, reattach }: 
           />
         </div>
       )}
-      {unavailable(options) && text && <div className="ai-hint">Comment only · AI unavailable</div>}
+      {focused && unavailable(options) && text && (
+        <div className="ai-hint">Comment only · AI unavailable</div>
+      )}
     </article>
   )
 }
 
 export function Threads(props: Props) {
-  const { active, select, floating, doc, page, close, options } = props
+  const { active, floating, doc, page, close, options } = props
   const host = useRef<HTMLDivElement>(null)
   const draft = page.drafts.unsaved
   const threads = useMemo(() => {
-    const items = (doc.threads ?? []).filter((thread) =>
-      thread.id !== draft?.id && (
-        thread.status === 'open' || thread.id === active || (!floating && thread.status === 'detached')
-      ),
+    const items = (doc.threads ?? []).filter(
+      (thread) =>
+        thread.id !== draft?.id &&
+        (thread.status === 'open' || thread.id === active || (!floating && thread.status === 'detached')),
     )
     if (draft) items.push(draft)
     return items.sort((a, b) => a.from - b.from || a.to - b.to)
@@ -253,17 +295,18 @@ export function Threads(props: Props) {
     const box = margin.getBoundingClientRect()
     const cards = threads.map((thread, index) => {
       const card = margin.children[index] as HTMLElement
-      const y = thread.status === 'open' && thread.from <= doc.text.length
-        ? options.editor.current?.coordsAt(thread.from)?.top
-        : undefined
+      const y =
+        thread.status === 'open' && thread.from <= doc.text.length
+          ? options.editor.current?.coordsAt(thread.from)?.top
+          : undefined
       return { card, y, height: card.offsetHeight }
     })
     let bottom = 0
     const selected = threads.findIndex((t) => t.id === active)
-    const top = selected < 0 ? Infinity : Math.max(0, Math.min(
-      (cards[selected].y ?? box.top) - box.top,
-      box.height - cards[selected].height,
-    ))
+    const top =
+      selected < 0
+        ? Infinity
+        : Math.max(0, Math.min((cards[selected].y ?? box.top) - box.top, box.height - cards[selected].height))
     for (const [index, { card, y, height }] of cards.entries()) {
       const start = index === selected ? top : Math.max(bottom, (y ?? 0) - box.top)
       const outside = y === undefined || y < box.top - height || start >= box.height
@@ -297,22 +340,9 @@ export function Threads(props: Props) {
       }}
     >
       {!floating && !threads.length && <p className="ai-empty">No open comments</p>}
-      {threads.map((thread) => {
-        if (thread.id === active) return <Card key={thread.id} thread={thread} {...props} />
-        const first = thread.messages[0]
-        return (
-          <button
-            className="ai-card ai-summary"
-            key={thread.id}
-            onClick={() => select(thread)}
-          >
-            {!floating && <span className="ai-quote">{thread.visible || thread.quote}</span>}
-            <span className="ai-author"><Author message={first} /></span>
-            <span className="ai-snippet">{first?.text ?? page.drafts.inputs[thread.id]?.text}</span>
-            {page.pending?.threadId === thread.id && <Activity />}
-          </button>
-        )
-      })}
+      {threads.map((thread) => (
+        <Card key={thread.id} thread={thread} {...props} />
+      ))}
     </div>
   )
 }

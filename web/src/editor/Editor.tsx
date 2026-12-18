@@ -1,7 +1,9 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useDropzone } from 'react-dropzone'
-import { Paperclip } from 'lucide-react'
+import { ContextMenu } from '@base-ui/react/context-menu'
+import { ClipboardPaste, Copy, Paperclip, Search, TextSelect } from 'lucide-react'
+import { getCM, vim } from '@replit/codemirror-vim'
 import { acceptCompletion } from '@codemirror/autocomplete'
 import {
   defaultKeymap,
@@ -9,6 +11,7 @@ import {
   historyKeymap,
   indentWithTab,
   isolateHistory,
+  selectAll,
 } from '@codemirror/commands'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { deleteMarkupBackward } from '@codemirror/lang-markdown'
@@ -21,14 +24,7 @@ import {
   type StateEffect,
   type TransactionSpec,
 } from '@codemirror/state'
-import {
-  drawSelection,
-  dropCursor,
-  EditorView,
-  keymap,
-  lineNumbers,
-  placeholder,
-} from '@codemirror/view'
+import { drawSelection, dropCursor, EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import { headings } from '../headings'
 import type { EditorHandle, EditorProps, Patch, Range } from '../types'
@@ -50,7 +46,12 @@ interface MountedEditor {
   destroy(): void
 }
 
-function mount(host: HTMLElement, spacer: HTMLElement, props: () => EditorProps, snapshots: Snapshots): MountedEditor {
+function mount(
+  host: HTMLElement,
+  spacer: HTMLElement,
+  props: () => EditorProps,
+  snapshots: Snapshots,
+): MountedEditor {
   const initial = props()
   const { extension, upload } = clipboard(props)
   let bottom = spacer.clientHeight
@@ -84,6 +85,7 @@ function mount(host: HTMLElement, spacer: HTMLElement, props: () => EditorProps,
       extensions: [
         buffer.init(() => new BufferText(initial.doc.text)),
         history(),
+        initial.vimMode ? Prec.highest(vim({ status: true })) : [],
         drawSelection(),
         dropCursor(),
         EditorView.lineWrapping,
@@ -144,6 +146,8 @@ function mount(host: HTMLElement, spacer: HTMLElement, props: () => EditorProps,
       ],
     }),
   })
+  const cm = getCM(view)
+  if (cm) cm.save = () => props().onSave()
   let floor = view.scrollDOM.getBoundingClientRect().bottom - bottom
   const observer = new ResizeObserver(() => {
     const previous = floor
@@ -182,14 +186,14 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
     current = useRef<MountedEditor>(null!),
     snapshots = useRef<Snapshots>(null!)
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
+  const [hasSelection, setHasSelection] = useState(false)
   const { getRootProps, getInputProps, open, isDragActive } = useDropzone({
     noClick: true,
     noKeyboard: true,
     noPaste: true,
     onDropAccepted(files, event) {
-      const point = event?.type === 'drop' && 'clientX' in event
-        ? { x: event.clientX, y: event.clientY }
-        : undefined
+      const point =
+        event?.type === 'drop' && 'clientX' in event ? { x: event.clientX, y: event.clientY } : undefined
       current.current.attach(files, point)
     },
     onError: (error) => latest.current.onError(error.message),
@@ -206,7 +210,8 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
     // A sibling of the editable content scrolls with it, without introducing
     // synthetic offsets into the document, selections or undo history.
     const { view } = current.current
-    const row = heading.current!, body = view.contentDOM
+    const row = heading.current!,
+      body = view.contentDOM
     const size = {
       read() {
         return { left: body.offsetLeft, width: body.offsetWidth, height: row.offsetHeight }
@@ -280,8 +285,15 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
       },
       dropNote(entry, x, y) {
         const bounds = view.scrollDOM.getBoundingClientRect()
-        if (entry.deleted || entry.kind === 'folder' ||
-            x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) return
+        if (
+          entry.deleted ||
+          entry.kind === 'folder' ||
+          x < bounds.left ||
+          x >= bounds.right ||
+          y < bounds.top ||
+          y >= bounds.bottom
+        )
+          return
         const from = view.posAtCoords({ x, y }, false)
         const insert = dragLink(entry)
         view.dispatch({
@@ -346,23 +358,75 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref)
       },
     }
   }, [])
+  async function pasteText() {
+    const { view } = current.current
+    try {
+      const text = await navigator.clipboard.readText()
+      if (!text || !view.dom.isConnected) return
+      view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input.paste', scrollIntoView: true })
+      view.focus()
+    } catch {
+      props.onError('Could not access the clipboard. Use Ctrl or ⌘ V to paste.')
+    }
+  }
   return (
     <div
       {...getRootProps()}
       className={`folio-editor ${props.source ? 'is-source' : 'is-live'}${isDragActive ? ' is-dropping' : ''}`}
     >
       <input {...getInputProps()} />
-      <div className="folio-editor-host" ref={host} />
-      {scroller && createPortal(
-        <div className="folio-editor-heading" ref={heading}>
-          <div className="folio-editor-title">{props.title}</div>
-          <button type="button" className="folio-attach" title="Attach files" aria-label="Attach files"
-            onMouseDown={(event) => event.preventDefault()} onClick={open}>
-            <Paperclip size={17} />
-          </button>
-        </div>,
-        scroller,
-      )}
+      <ContextMenu.Root
+        onOpenChange={(shown, { event }) => {
+          if (!shown) return
+          const { view } = current.current
+          const { from, to } = view.state.selection.main
+          if (event instanceof MouseEvent && event.button === 2) {
+            const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY }, false)
+            if (anchor < from || anchor > to) view.dispatch({ selection: { anchor } })
+          }
+          setHasSelection(!view.state.selection.main.empty)
+        }}
+      >
+        <ContextMenu.Trigger className="folio-editor-host" ref={host} />
+        <ContextMenu.Portal>
+          <ContextMenu.Positioner className="z-50">
+            <ContextMenu.Popup className="menu" aria-label="Editor actions">
+              <ContextMenu.Item onClick={open}>
+                <Paperclip /> Attach files…
+              </ContextMenu.Item>
+              {hasSelection && (
+                <ContextMenu.Item
+                  onClick={() => {
+                    const range = selection(current.current.view.state)
+                    if (range)
+                      void navigator.clipboard
+                        .writeText(range.quote)
+                        .catch(() => props.onError('Could not copy text.'))
+                  }}
+                >
+                  <Copy /> Copy
+                </ContextMenu.Item>
+              )}
+              <ContextMenu.Item onClick={pasteText}>
+                <ClipboardPaste /> Paste text
+              </ContextMenu.Item>
+              <ContextMenu.Item onClick={() => selectAll(current.current.view)}>
+                <TextSelect /> Select all
+              </ContextMenu.Item>
+              <ContextMenu.Item onClick={() => openSearchPanel(current.current.view)}>
+                <Search /> Find in note
+              </ContextMenu.Item>
+            </ContextMenu.Popup>
+          </ContextMenu.Positioner>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
+      {scroller &&
+        createPortal(
+          <div className="folio-editor-heading" ref={heading}>
+            {props.title}
+          </div>,
+          scroller,
+        )}
       <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
     </div>
   )

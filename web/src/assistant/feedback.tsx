@@ -2,17 +2,16 @@ import {
   useCallback,
   useLayoutEffect,
   useRef,
-  useState,
   type ReactNode,
   type RefObject,
   type TextareaHTMLAttributes,
 } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import DOMPurify from 'dompurify'
-import { Marked } from 'marked'
-import { ArrowUp, Check, Copy, FilePlus2, Square, Undo2, X } from 'lucide-react'
+import { Marked, Renderer, type Tokens } from 'marked'
+import { ArrowUp, Square, X } from 'lucide-react'
 import { resolve } from '../editor/embeds'
-import { availableName } from '../sync/model'
+import { htmlPreview, iframeSource } from '../editor/htmlPreview'
 import type { AssistantProps, Document, Message } from '../types'
 import { errorMessage, type Book, type Page } from './book'
 import type { Change } from './changes'
@@ -70,12 +69,11 @@ export function TextInput({
   const width = useRef(0)
   const size = useCallback(() => {
     const input = ref.current!
-    const parent = input.parentElement!
+    const parent = expandable ? input.closest('.ai-controls') : null
     // Measure the inline width even when expanded, so wrapping cannot oscillate.
-    if (expandable) parent.classList.remove('is-multiline')
+    parent?.classList.remove('is-multiline')
     input.style.height = 'auto'
-    if (expandable && input.scrollHeight > input.clientHeight + 1)
-      parent.classList.add('is-multiline')
+    if (parent && input.scrollHeight > input.clientHeight + 1) parent.classList.add('is-multiline')
     input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`
     width.current = input.clientWidth
   }, [expandable, ref])
@@ -135,49 +133,75 @@ export function Send({
 }
 
 export function Activity() {
-  return <span className="ai-activity" role="status">Thinking</span>
-}
-
-function FromAnswer({ text, doc, options }: { text: string; doc: Document; options: AssistantProps }) {
-  const [busy, setBusy] = useState(false)
-  const { vault, onCreated, onError } = options
   return (
-    <button
-      title="Create note from answer"
-      aria-label="Create note from answer"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true)
-        try {
-          const folder = doc.path.slice(0, Math.max(0, doc.path.lastIndexOf('/')))
-          const path = availableName(vault.entries, folder, 'Untitled.md')
-          onCreated(await vault.create(path, 'note', text))
-        } catch (error) {
-          onError(errorMessage(error))
-        } finally {
-          setBusy(false)
-        }
-      }}
-    >
-      <FilePlus2 size={16} />
-    </button>
+    <span className="ai-activity" role="status">
+      Thinking
+    </span>
   )
 }
 
-const markdown = new Marked({ gfm: true, renderer: { html: () => '' } })
+const markdown = new Marked({ gfm: true })
+
+class AnswerRenderer extends Renderer {
+  readonly previews: string[] = []
+
+  // Only a numbered marker goes through the sanitizer, never active HTML.
+  private embed(source: string) {
+    return `<pre title="preview-${this.previews.push(source) - 1}"></pre>`
+  }
+
+  code(token: Tokens.Code) {
+    if (token.lang === 'html-embed') {
+      const fence = /^ {0,3}(`{3,}|~{3,})/.exec(token.raw)?.[1]
+      const close = /\n {0,3}(`{3,}|~{3,})[ \t]*\n*$/.exec(token.raw)?.[1]
+      if (fence && close?.startsWith(fence)) return this.embed(token.text)
+    }
+    return super.code(token)
+  }
+
+  html(token: Tokens.HTML | Tokens.Tag) {
+    const source = token.block ? iframeSource(token.raw) : undefined
+    return source === undefined ? '' : this.embed(source)
+  }
+}
 
 function Markdown({ text, doc, options }: { text: string; doc: Document; options: AssistantProps }) {
   const ref = useRef<HTMLDivElement>(null)
   const { entries, assetURL } = options.vault
   useLayoutEffect(() => {
-    const content = DOMPurify.sanitize(markdown.parse(text, { async: false }), {
+    const renderer = new AnswerRenderer()
+    const content = DOMPurify.sanitize(markdown.parse(text, { async: false, renderer }), {
       RETURN_DOM_FRAGMENT: true,
       ALLOW_DATA_ATTR: false,
       ALLOW_ARIA_ATTR: false,
       ALLOWED_TAGS: [
-        'a', 'p', 'em', 'strong', 'del', 'blockquote', 'hr', 'br', 'img', 'ul', 'ol', 'li',
-        'pre', 'code', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tr',
-        'th', 'td', 'input',
+        'a',
+        'p',
+        'em',
+        'strong',
+        'del',
+        'blockquote',
+        'hr',
+        'br',
+        'img',
+        'ul',
+        'ol',
+        'li',
+        'pre',
+        'code',
+        'h1',
+        'h2',
+        'h3',
+        'h4',
+        'h5',
+        'h6',
+        'table',
+        'thead',
+        'tbody',
+        'tr',
+        'th',
+        'td',
+        'input',
       ],
       ALLOWED_ATTR: ['href', 'alt', 'src', 'title', 'start', 'type', 'disabled', 'checked'],
     })
@@ -206,6 +230,10 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
       } else if (src) image.dataset.asset = src
     }
     for (const pre of content.querySelectorAll('pre')) {
+      if (pre.title.startsWith('preview-')) {
+        pre.replaceWith(htmlPreview(renderer.previews[Number(pre.title.slice(8))]))
+        continue
+      }
       const copy = document.createElement('button')
       copy.className = 'ai-copy-code'
       copy.textContent = 'Copy code'
@@ -238,61 +266,42 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
       const version = `${entry.id}:${entry.hash}`
       if (image.dataset.version === version) continue
       image.dataset.version = version
-      void assetURL(entry.id).then((url) => {
-        if (image.isConnected && image.dataset.version === version) image.src = url
-      }, () => {
-        if (image.dataset.version === version) {
-          image.removeAttribute('src')
-          delete image.dataset.version
-        }
-      })
+      void assetURL(entry.id).then(
+        (url) => {
+          if (image.isConnected && image.dataset.version === version) image.src = url
+        },
+        () => {
+          if (image.dataset.version === version) {
+            image.removeAttribute('src')
+            delete image.dataset.version
+          }
+        },
+      )
     }
   }, [text, doc.path, entries, assetURL])
   return <div className="ai-markdown" ref={ref} dir="auto" />
 }
 
-export function Messages({ items, doc, options, comment = false }: {
+export function Messages({
+  items,
+  doc,
+  options,
+}: {
   items: Message[]
   doc: Document
   options: AssistantProps
-  comment?: boolean
 }) {
-  const [copied, setCopied] = useState('')
   return items.map((item) => (
     <div className={`ai-message ${item.author === 'ai' ? 'ai-answer' : 'ai-user'}`} key={item.id}>
       {item.author === 'ai' ? (
-        <>
-          <Markdown text={item.text} doc={doc} options={options} />
-          <div className="ai-answer-actions">
-            <button
-              title="Copy response"
-              aria-label={copied === item.id ? 'Copied' : 'Copy response'}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(item.text)
-                  setCopied(item.id)
-                } catch (error) {
-                  options.onError(errorMessage(error))
-                }
-              }}
-            >
-              {copied === item.id ? <Check size={16} /> : <Copy size={16} />}
-            </button>
-            {!comment && <FromAnswer text={item.text} doc={doc} options={options} />}
-          </div>
-        </>
+        <Markdown text={item.text} doc={doc} options={options} />
       ) : (
-        <div className="ai-user-text" dir="auto">{item.text}</div>
+        <div className="ai-user-text" dir="auto">
+          {item.text}
+        </div>
       )}
     </div>
   ))
-}
-
-const label = {
-  applied: 'Edited',
-  undone: 'Undone',
-  stale: 'The text changed. No edits applied.',
-  restoration: 'Your latest edits prevent undo.',
 }
 
 export function Changes({
@@ -308,21 +317,13 @@ export function Changes({
   change: Change
   recalculate: () => void
 }) {
-  const { state } = change
   return (
     <section className="ai-changes row" aria-label="Assistant changes">
-      <span role="status">{label[state]}</span>
-      {(state === 'applied' || state === 'restoration') && (
-        <button onClick={() => book.apply(id, target)}>
-          <Undo2 size={14} /> {state === 'applied' ? 'Undo' : 'Retry undo'}
-        </button>
-      )}
-      {state === 'stale' && <button onClick={recalculate}>Reuse request</button>}
-      {state !== 'applied' && (
-        <button title="Dismiss" aria-label="Dismiss" onClick={() => book.change(id, target)}>
-          <X size={14} />
-        </button>
-      )}
+      <span role="status">{change.applied ? 'Edited' : 'The text changed. No edits applied.'}</span>
+      {!change.applied && <button onClick={recalculate}>Reuse request</button>}
+      <button title="Dismiss" aria-label="Dismiss" onClick={() => book.change(id, target)}>
+        <X size={14} />
+      </button>
     </section>
   )
 }

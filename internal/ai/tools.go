@@ -189,12 +189,8 @@ func (s *Service) completeRegion(ctx context.Context, w *work, in input, continu
 		return completion{}, errProvider
 	}
 	var content any = string(text)
-	if len(w.images) != 0 {
-		parts := []any{map[string]any{"type": "text", "text": content}}
-		for _, image := range w.images {
-			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
-		}
-		content = parts
+	if len(w.media) != 0 {
+		content = append([]any{map[string]any{"type": "text", "text": content}}, w.media...)
 	}
 	instructions := policy
 	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}

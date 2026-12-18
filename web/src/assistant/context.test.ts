@@ -1,0 +1,43 @@
+import { expect, it } from 'vitest'
+import type { Entry } from '../types'
+import { contextFiles, mentions } from './context'
+
+function file(path: string, kind: Entry['kind'] = 'asset'): Entry {
+  return { id: path, kind, path, hash: '', revision: 1, size: 100 }
+}
+
+it('resolves whole paths with spaces, deduplicating context without dropping highlighted occurrences', () => {
+  const index = contextFiles(
+    [file('Research.md', 'note'), file('Research.md archive/Part 2.pdf'), file('src/App.tsx')],
+    'current',
+  )
+  const text = 'Compare @Research.md archive/Part 2.pdf, @src/App.tsx and (@src/App.tsx).'
+  const { ranges, ids } = mentions(text, index)
+  expect([...ids]).toEqual(['Research.md archive/Part 2.pdf', 'src/App.tsx'])
+  expect(ranges.map(({ from, to }) => text.slice(from, to))).toEqual([
+    '@Research.md archive/Part 2.pdf',
+    '@src/App.tsx',
+    '@src/App.tsx',
+  ])
+})
+
+it('does not send files for emails, partially edited paths, or unavailable entries', () => {
+  const index = contextFiles(
+    [
+      file('domain.md', 'note'),
+      file('Current.md', 'note'),
+      { ...file('gone.md', 'note'), deleted: true },
+      file('large.png'),
+      { ...file('oversize.png'), size: (2 << 20) + 1 },
+      file('binary.exe'),
+      file('assets/page-icons/current.png'),
+      file('app/Dockerfile'),
+    ],
+    'Current.md',
+  )
+  const text = 'user@domain.md @Current.md @gone.md @large.png.bak @oversize.png @binary.exe\n@app/Dockerfile'
+  expect([...mentions(text, index).ids]).toEqual(['app/Dockerfile'])
+  expect([...mentions('@large.png', index).ids]).toEqual(['large.png'])
+  expect([...mentions('@large.pn', index).ids]).toEqual([])
+  expect([...mentions('@assets/page-icons/current.png', index).ids]).toEqual([])
+})

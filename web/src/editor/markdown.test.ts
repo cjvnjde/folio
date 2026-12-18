@@ -30,6 +30,36 @@ describe('live Markdown', () => {
       formulas: [],
     })
   })
+  it.each(['"', "'"])(
+    'keeps multiline srcdoc isolated across blank lines and ends at the closing tag (%s)',
+    (q) => {
+      const raw = `<iframe title="a > b"\n srcdoc=${q}<style>p { margin: 0 }</style>\n\n# [[private]]\n![[private.png]]\n</iframe>\n<script>1 > 0</script>${q}></iframe>`
+      const text = `[[before]]\n${raw}\n![[after.png]]`
+      const tree = markdownSupport.language.parser.parse(text)
+      const frame = tree.topNode.getChild('FrameBlock')!
+      expect(text.slice(frame.from, frame.to)).toBe(raw)
+      expect(spans(text)).toEqual({ links: ['[[before]]'], embeds: ['![[after.png]]'], formulas: [] })
+    },
+  )
+  it('keeps wrapped iframe examples and regular fences inert alongside an actual embed', () => {
+    const raw = `<iframe srcdoc='<p>example</p>\n\n[[example]]'></iframe>`
+    const text = `\`${raw}\`\n\n\`\`\`html\n${raw}\n\`\`\`\n\n${raw}\n[[after]]`
+    const root = markdownSupport.language.parser.parse(text).topNode
+    expect(root.getChildren('FrameBlock').map((node) => node.from)).toEqual([text.lastIndexOf(raw)])
+    expect(root.firstChild?.name).toBe('FrameCode')
+    expect(root.firstChild?.nextSibling?.name).toBe('FencedCode')
+    expect(spans(text).links).toEqual(['[[after]]'])
+  })
+  it('does not activate a multiline code example with backticks on their own lines', () => {
+    const text = "`\n<iframe srcdoc='<p>[[not a link]]</p>'></iframe>\n`\n[[after]]"
+    const tree = markdownSupport.language.parser.parse(text)
+    expect(tree.topNode.firstChild?.name).toBe('FrameCode')
+    expect(spans(text).links).toEqual(['[[after]]'])
+  })
+  it('leaves markdown following an incomplete iframe or a prose example alone', () => {
+    const text = `<iframe srcdoc="unfinished\n\n[[after]]\n\nSee \`<iframe srcdoc='hi'></iframe>\` and [[more]].`
+    expect(spans(text).links).toEqual(['[[after]]', '[[more]]'])
+  })
   it('separates display math from nearby monetary values and inline math', () => {
     const text = 'It costs $5 or $7. Evaluate $x^2$.\n\n$$\n\\frac{1}{2}\n$$\n\nafter'
     expect(spans(text).formulas).toEqual(['$x^2$', '$$\n\\frac{1}{2}\n$$'])

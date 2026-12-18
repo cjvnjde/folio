@@ -106,6 +106,10 @@ func run() error {
 	if theme != "system" && theme != "dark" && theme != "light" {
 		return errors.New("THEME must be system, dark or light")
 	}
+	vim, err := strconv.ParseBool(env("VIM_MODE", "false"))
+	if err != nil {
+		return errors.New("VIM_MODE must be true or false")
+	}
 	assets := strings.TrimSuffix(os.Getenv("ATTACHMENT_FOLDER"), "/")
 	if assets != "" && !vault.ValidPath(assets) {
 		return errors.New("ATTACHMENT_FOLDER must be a vault-relative folder")
@@ -125,7 +129,10 @@ func run() error {
 		return err
 	}
 	defer worker.Close()
-	cfg := server.Config{Origin: origin, VaultName: env("VAULT_NAME", "Folio"), UploadLimit: limit << 20, Theme: theme, Assets: assets}
+	cfg := server.Config{
+		Origin: origin, VaultName: env("VAULT_NAME", "Folio"), UploadLimit: limit << 20,
+		Theme: theme, VimMode: vim, Assets: assets,
+	}
 	handler, err := server.New(ctx, cfg, store, provider, worker, web.Files())
 	if err != nil {
 		return err

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../types'
-import { organize, pathError } from './files'
+import { organize, pathError, presentation } from './files'
 
 function entry(path: string, kind: Entry['kind'] = 'folder'): Entry {
   return { id: path, path, kind, hash: '', revision: 1, size: 0 }
@@ -35,4 +35,22 @@ it('keeps the path to real notes inside configured storage but omits attachment-
   expect(tree.children.get('')).toEqual([entry('Library')])
   expect(tree.children.get('Library')).toEqual([entry('Library/media')])
   expect(tree.children.get('Library/media')).toEqual([note])
+})
+
+it('keeps icon storage hidden after removal without hiding notes in its parents', () => {
+  const folders = [entry('assets'), entry('assets/page-icons')]
+  const icon = entry('assets/page-icons/page-id.png', 'asset')
+  expect(organize([...folders, icon], 'Media').children.has('')).toBe(false)
+  const note = entry('assets/Design.md', 'note')
+  const tree = organize([...folders, { ...icon, deleted: true }, note], 'Media')
+  expect(tree.children.get('')).toEqual([folders[0]])
+  expect(tree.children.get('assets')).toEqual([note])
+  expect(tree.paths.has('assets/page-icons/page-id.png')).toBe(false)
+})
+
+it('separates complete emoji sequences from titles but keeps ordinary leading numbers', () => {
+  for (const icon of ['1\uFE0F\u20E3', '\u{1F1E8}\u{1F1E6}', '\u{1F469}\u{1F3FF}\u200D\u{1F4BB}']) {
+    expect(presentation(entry(`Folder/${icon} Plan.md`, 'note'))).toMatchObject({ icon, title: 'Plan' })
+  }
+  expect(presentation(entry('1 Plan.md', 'note'))).toMatchObject({ icon: '', title: '1 Plan' })
 })

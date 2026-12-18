@@ -22,7 +22,7 @@ The server routes are in [http.go](../internal/server/http.go) and [auth.go](../
 type Session = {
   vaultId: string; ownerId: string; deviceId: string; vaultName: string
   serverTime: string; uploadLimit: number
-  theme: 'system' | 'light' | 'dark'; assets: string
+  theme: 'system' | 'light' | 'dark'; vimMode: boolean; assets: string
   ai: { configured: boolean; endpoint: string; model: string; models: Record<string, string[]> }
 }
 ```
@@ -152,7 +152,6 @@ See [AI runs and chat](ai.md) for exact request fields, event frames, replay and
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
 | `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |
 | `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
-| `DELETE /api/files/{id}/chat` | Clear page chat → `204`; active page chat can cause `409`. Does not delete passage threads. |
 
 `/mcp` and its discovery routes use a separate authorization protocol. See [MCP](mcp.md) for transports, credentials, grants and tool schemas.
 

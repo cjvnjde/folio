@@ -32,6 +32,10 @@ export function validatePath(entries: Entry[], path: string, kind: Entry['kind']
   }
 }
 
+export function attachmentFolder(assets: string, path: string) {
+  return assets || path.slice(0, path.lastIndexOf('/') + 1) + 'assets'
+}
+
 export function availableName(entries: Entry[], folder: string, name: string) {
   const path = folder ? `${folder}/${name}` : name
   const taken = new Set(entries.filter((e) => !e.deleted).map((e) => e.path))

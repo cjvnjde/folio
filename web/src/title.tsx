@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type Ref } from 'react'
-import { Popover } from '@base-ui/react/popover'
-import { SmilePlus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { IconPicker } from './IconPicker'
+import { IconImage, iconFile, iconFolder, iconPath } from './pageIcons'
 import type { Entry, Vault } from './types'
 
 // Keep the icon in the portable filename, not in the note's Markdown.
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 export function splitTitle(name: string) {
-  if (/^[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(name)) {
+  if (/^(?:[\p{Extended_Pictographic}\p{Regional_Indicator}]|[0-9#*]\uFE0F?\u20E3)/u.test(name)) {
     const icon = graphemes.segment(name).containing(0)!.segment
     if (name[icon.length] === ' ' && name.length > icon.length + 1)
       return { icon, title: name.slice(icon.length + 1) }
@@ -14,60 +14,19 @@ export function splitTitle(name: string) {
   return { icon: '', title: name }
 }
 
-const icons = [
-  '📝',
-  '📚',
-  '📌',
-  '🗂️',
-  '🗓️',
-  '💡',
-  '🎯',
-  '✅',
-  '⭐',
-  '❤️',
-  '🔥',
-  '⚡',
-  '🌱',
-  '🌿',
-  '🌸',
-  '🌻',
-  '☀️',
-  '🌙',
-  '🌈',
-  '🌍',
-  '🌊',
-  '🏔️',
-  '🏠',
-  '🚀',
-  '💻',
-  '🎮',
-  '🎨',
-  '🎵',
-  '📷',
-  '🎬',
-  '💬',
-  '☕',
-  '🧠',
-  '🧪',
-  '🛠️',
-  '🔍',
-  '🔐',
-  '📊',
-  '💼',
-  '🧭',
-]
-
 export default function PageTitle({
   entry,
   fresh,
-  move,
+  vault,
+  uploadLimit,
   inputRef,
   focusEditor,
   onError,
 }: {
   entry: Entry
   fresh: boolean
-  move: Vault['move']
+  vault: Vault
+  uploadLimit: number
   inputRef: Ref<HTMLInputElement>
   focusEditor: () => void
   onError: (message: string) => void
@@ -75,7 +34,12 @@ export default function PageTitle({
   const folder = entry.path.slice(0, entry.path.lastIndexOf('/') + 1)
   const { title, icon } = splitTitle(entry.path.slice(folder.length, -3))
   const [draft, setDraft] = useState<string | null>(fresh ? '' : null)
-  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const path = iconPath(entry.id)
+  const image = useMemo(
+    () => vault.entries.find((item) => !item.deleted && item.kind === 'asset' && item.path === path),
+    [vault.entries, path],
+  )
   const saving = useRef('')
   const cancel = useRef(false)
 
@@ -84,75 +48,68 @@ export default function PageTitle({
     const path = folder + (nextIcon ? `${nextIcon} ` : '') + name + '.md'
     if (path === entry.path || path === saving.current) {
       if (finish && !saving.current) setDraft(null)
-      return
+      return path === entry.path
     }
     if (name.includes('/')) {
       if (finish) onError('A page title cannot contain a slash.')
-      return
+      return false
     }
     saving.current = path
     try {
-      await move(entry.id, path)
+      await vault.move(entry.id, path)
       if (saving.current === path && finish) setDraft((v) => (v === value ? null : v))
+      return true
     } catch (error) {
       if (finish) onError((error as Error).message)
+      return false
     } finally {
       if (saving.current === path) saving.current = ''
     }
   }
   useEffect(() => {
-    if (!draft?.trim() || draft === title) return
+    if (busy || !draft?.trim() || draft === title) return
     const timer = setTimeout(() => void save(draft, icon, false), 750)
     return () => clearTimeout(timer)
-  }, [draft, title, folder, icon])
+  }, [draft, title, folder, icon, busy])
+
+  async function changeIcon(next: string | File) {
+    setBusy(true)
+    try {
+      if (typeof next === 'string') {
+        if (await save(draft ?? title, next, true)) {
+          if (image) await vault.trash(image.id)
+        }
+        return
+      }
+
+      // Upload first: a failed decode or upload must leave the old icon intact.
+      // Identical uploads reuse the asset; replacements get a temporary suffix.
+      const file = await iconFile(next, entry.id, uploadLimit)
+      const replacement = await vault.upload(file, iconFolder)
+      if (icon && !(await save(draft ?? title, '', true))) {
+        if (replacement.id !== image?.id) await vault.trash(replacement.id)
+        return
+      }
+      if (image && image.id !== replacement.id) await vault.trash(image.id)
+      if (replacement.path !== path) await vault.move(replacement.id, path)
+    } catch (error) {
+      onError((error as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="page-heading">
-      <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger
-          aria-label={icon ? 'Change icon' : 'Add icon'}
-          className={icon ? 'page-icon' : 'add-icon'}
-        >
-          {icon || (
-            <>
-              <SmilePlus size={15} /> Add icon
-            </>
-          )}
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Positioner className="z-50" align="start" sideOffset={5}>
-            <Popover.Popup className="icon-picker rounded-2xl p-2" aria-label="Page icon">
-              <div className="grid grid-cols-8">
-                {icons.map((item) => (
-                  <button
-                    key={item}
-                    aria-pressed={item === icon}
-                    onClick={() => {
-                      setOpen(false)
-                      void save(draft ?? title, item, true)
-                    }}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-              {icon && (
-                <button
-                  className="w-full muted"
-                  onClick={() => {
-                    setOpen(false)
-                    void save(draft ?? title, '', true)
-                  }}
-                >
-                  Remove icon
-                </button>
-              )}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
+      <IconPicker
+        icon={icon}
+        image={image && <IconImage key={image.id} asset={image} vault={vault} />}
+        busy={busy}
+        select={changeIcon}
+      />
       <input
         ref={inputRef}
+        readOnly={busy}
         aria-label="Page title"
         autoFocus={fresh}
         placeholder="New page"

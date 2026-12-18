@@ -496,23 +496,19 @@ class Client {
   }
   private open = async (id: string | null) => {
     const turn = ++this.switchId
+    if (id === this.view?.id) return
+    await this.init()
+    if (turn !== this.switchId) return
+    const item = id && this.entries.find((entry) => entry.id === id)
+    // Keep the old buffer editable during I/O. Commit the switch only once
+    // the destination is ready and any intervening keystrokes are durable.
+    const next = item && !item.deleted && item.kind === 'note' ? await this.read(item.id) : null
     await this.order(async () => {
-      while (this.dirty) await this.persist()
-      if (turn !== this.switchId || id === this.view?.id) return
-      this.view = null
+      while (turn === this.switchId && this.dirty) await this.persist()
+      if (turn !== this.switchId) return
+      this.view = next
       this.emit()
     })
-    if (turn !== this.switchId || !id || this.view?.id === id) return
-    const item = this.entry(id)
-    if (item.deleted || item.kind !== 'note') return
-    try {
-      const doc = await this.read(id)
-      if (turn !== this.switchId) return
-      this.view = doc
-      this.emit()
-    } catch (error) {
-      if (turn === this.switchId) throw error
-    }
   }
 
   private async parents(path: string) {
@@ -603,15 +599,10 @@ class Client {
   }
   private move = (id: string, path: string) => this.change(id, 'move', path)
   private trash = (id: string) => this.change(id, 'trash')
-  private restore = async (id: string, revision?: number) => {
-    let text: string | undefined
-    if (revision && this.entry(id).kind === 'note') {
-      const history = await api<Revision[]>(`/api/files/${id}/history?before=${revision + 1}`)
-      const version = history.find((v) => v.revision === revision)
-      if (!version) throw new Error('Revision not found.')
-      text = version.text ?? ''
-    }
-    return this.change(id, 'restore', undefined, revision, text)
+  private restore = async (id: string, version?: Revision) => {
+    if (version && version.id !== id) throw new Error('This version belongs to a different file.')
+    const text = version?.kind === 'note' ? version.text ?? '' : undefined
+    return this.change(id, 'restore', undefined, version?.revision, text)
   }
   private deleteThread = (thread: Thread) => this.thread(thread, undefined, true)
   private thread = async (thread: Thread, editMessageId?: string, deleteThread?: boolean) => {

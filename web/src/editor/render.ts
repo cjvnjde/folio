@@ -2,12 +2,14 @@ import DOMPurify from 'dompurify'
 import type { EditorProps } from '../types'
 import type { Job } from './renderer.worker'
 import { action, asset, errorMessage, picture, resolve, svgImage } from './embeds'
+import { htmlLimit, htmlPreview, iframePreview } from './htmlPreview'
 import './render.css'
 
 export { previewAsset, resolve } from './embeds'
 
-type Block = Exclude<Job['kind'], 'note'> | 'html'
+type Block = Exclude<Job['kind'], 'note'> | 'html' | 'interactive' | 'srcdoc'
 interface Context {
+  editEmbed?: () => void
   props: EditorProps
   path: string
   trail: string[]
@@ -20,6 +22,8 @@ const limits = {
   math: 4096,
   inlineMath: 4096,
   html: 64_000,
+  interactive: htmlLimit,
+  srcdoc: htmlLimit,
   table: 64_000,
   embed: 8192,
   note: 128_000,
@@ -180,11 +184,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
     const url = new URL(target)
     if (url.username || url.password) throw new Error('Invalid external image URL')
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
-    picture(host, url.href, { alt, width }, signal)
-    const original = link(url.href, false, ctx)!
-    original.textContent = 'Open original'
-    original.className = 'fr-action'
-    host.append(original)
+    picture(host, url.href, { alt, width, edit: ctx.editEmbed }, signal)
     return
   }
   const wiki = node.hasAttribute('data-wiki')
@@ -198,7 +198,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const [entry] = matches
   if (entry.kind === 'asset') {
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
-    await asset(host, entry, props.assetURL, signal, { alt, width, open })
+    await asset(host, entry, props.assetURL, signal, { alt, width, open, edit: ctx.editEmbed })
     return
   }
   const hash = target.indexOf('#')
@@ -223,7 +223,12 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
     const doc = entry.id === props.doc.id ? props.doc : await props.read(entry.id)
     signal.throwIfAborted()
     const content = await compiled('note', doc.text, ctx, fragment)
-    markup(body, content, { ...ctx, path: entry.path, trail: [...ctx.trail, key] }, true)
+    markup(
+      body,
+      content,
+      { ...ctx, editEmbed: undefined, path: entry.path, trail: [...ctx.trail, key] },
+      true,
+    )
   } catch (err) {
     if (!signal.aborted) errorMessage(body, err)
   }
@@ -313,6 +318,7 @@ export function renderBlock(
   const controller = new AbortController()
   const { signal } = controller
   const ctx: Context = {
+    editEmbed: kind === 'embed' ? edit : undefined,
     props,
     path: props.doc.path,
     signal,
@@ -328,7 +334,7 @@ export function renderBlock(
   body.onclick = (event) => {
     if (
       event.target instanceof Element &&
-      event.target.closest('button,a,summary,audio,video,.fr-note,.fr-diagram')
+      event.target.closest('button,a,summary,audio,video,iframe,.fr-note,.fr-diagram')
     )
       return
     if (window.getSelection()?.isCollapsed) edit()
@@ -338,9 +344,18 @@ export function renderBlock(
   async function draw() {
     signal.throwIfAborted()
     if (source.length > limits[kind]) throw new Error('Source is too large to preview')
-    if (kind === 'html') markup(body, source, ctx, false)
-    else if (kind === 'table' || kind === 'embed')
-      markup(body, await compiled(kind, source, ctx), ctx, true)
+    if (kind === 'interactive') body.replaceChildren(htmlPreview(source))
+    else if (kind === 'srcdoc') {
+      const frame = iframePreview(source)
+      if (frame) body.replaceChildren(frame)
+      else {
+        const code = document.createElement('code')
+        code.className = 'fr-inert'
+        code.textContent = source
+        body.replaceChildren(code)
+      }
+    } else if (kind === 'html') markup(body, source, ctx, false)
+    else if (kind === 'table' || kind === 'embed') markup(body, await compiled(kind, source, ctx), ctx, true)
     else await formula(body, kind, source, ctx)
   }
   const observer = new IntersectionObserver(

@@ -14,6 +14,7 @@ const session = (vaultId: string): Session => ({
   trusted: true,
   ai: { configured: false, endpoint: '', model: '', models: {} },
   theme: 'system',
+  vimMode: false,
   assets: '',
   uploadLimit: 1000,
   serverTime: '2026-01-01T00:00:00Z',

@@ -81,6 +81,7 @@ export interface Session {
   serverTime: string
   ai: { configured: boolean; endpoint: string; model: string; models: Record<string, string[]> }
   theme: 'system' | 'light' | 'dark'
+  vimMode: boolean
   assets: string
   uploadLimit: number
   trusted: boolean
@@ -104,7 +105,7 @@ export interface Vault {
   create: (path: string, kind: 'folder' | 'note', text?: string) => Promise<Entry>
   move: (id: string, path: string) => Promise<void>
   trash: (id: string) => Promise<void>
-  restore: (id: string, revision?: number) => Promise<void>
+  restore: (id: string, version?: Revision) => Promise<void>
   upload: (file: File, folder: string) => Promise<Entry>
   assetURL: (id: string) => Promise<string>
   thread: (thread: Thread, editMessageId?: string) => Promise<void>
@@ -151,6 +152,8 @@ export interface EditorProps {
   doc: Document
   source: boolean
   dark: boolean
+  vimMode: boolean
+  onSave: () => void
   entries: Entry[]
   title: ReactNode
   onChange: (text: string) => void
@@ -182,7 +185,6 @@ export interface AssistantProps {
   commentsHost: HTMLElement | null
   showComments: () => void
   hideComments: () => void
-  onCreated: (entry: Entry) => void
   onError: (message: string) => void
 }
 export interface NavigationHandle {

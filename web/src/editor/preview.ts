@@ -4,6 +4,7 @@ import { Decoration, EditorView, keymap, type WidgetType } from '@codemirror/vie
 import { IterMode, type SyntaxNode } from '@lezer/common'
 import type { EditorProps } from '../types'
 import { CodeHeader } from './CodeHeader'
+import { imagePath, resolve } from './embeds'
 import { Checkbox, OpenLink, Rendered, SymbolWidget } from './widgets'
 
 export const redraw = StateEffect.define<null>()
@@ -57,14 +58,7 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
     replace(from, to, new Rendered(kind, source, block, props), block)
     covered = to
   }
-  function link(
-    from: number,
-    to: number,
-    labelFrom: number,
-    labelTo: number,
-    target: string,
-    wiki: boolean,
-  ) {
+  function link(from: number, to: number, labelFrom: number, labelTo: number, target: string, wiki: boolean) {
     if (!target) return
     const editing = active(from, to)
     links.push({ from, to, target, wiki })
@@ -81,6 +75,24 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
       replace(labelTo, to)
     }
   }
+  function embed(from: number, to: number, source: string, target: string, wiki: boolean) {
+    if (!active(from, to)) {
+      render(from, to, 'embed', source)
+      return
+    }
+    // Preserve the editable span, including its link behavior, but keep an
+    // image just after it instead of switching the whole preview to text.
+    link(from, to, from, to, target, wiki)
+    if (!live) return
+    const remote = /^https?:\/\//i.test(target)
+    if (!remote) {
+      const [entry] = resolve(target, wiki, props.doc.path, props.entries)
+      if (entry?.kind !== 'asset' || !imagePath.test(entry.path)) return
+    }
+    const block = doc.lineAt(from).from === from && doc.lineAt(to).to === to
+    const widget = new Rendered('embed', source, block, props)
+    ranges.push(Decoration.widget({ widget, block, side: 2 }).range(to))
+  }
   function reference(label: string) {
     if (!references) {
       references = new Map()
@@ -96,8 +108,7 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
             }
           }
           return (
-            ref.type.is('Block') ||
-            /^(Document|Blockquote|BulletList|OrderedList|ListItem)$/.test(ref.name)
+            ref.type.is('Block') || /^(Document|Blockquote|BulletList|OrderedList|ListItem)$/.test(ref.name)
           )
         },
       })
@@ -132,11 +143,17 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
           return false
         case 'FencedCode': {
           if (!live) return false
-          const head = doc.lineAt(from), close = node.getChildren('CodeMark')[1]
-          const info = node.getChild('CodeInfo'), language = info ? text(info).split(/\s/, 1)[0] : ''
+          const head = doc.lineAt(from),
+            close = node.getChildren('CodeMark')[1]
+          const info = node.getChild('CodeInfo')
+          const description = info ? text(info).trim() : ''
+          const language = description.split(/\s/, 1)[0]
           const tail = close && doc.lineAt(close.from)
-          if (tail && /^mermaid$/i.test(language) && !active(from, to) && head.from === from) {
-            render(from, to, 'mermaid', doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1)))
+          const html = /^html-embed$/i.test(description) && node.parent?.name === 'Document'
+          const diagram = /^mermaid$/i.test(language) && head.from === from
+          if (tail && (html || diagram) && !active(head.from, to)) {
+            const source = doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1))
+            render(head.from, to, html ? 'interactive' : 'mermaid', source)
             return false
           }
           // Only the delimiters are widgets. Never replace the code or change
@@ -156,25 +173,34 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
           }
           return false
         }
-        case 'Table':
-        case 'HTMLBlock':
-          if (live && !active(from, to))
-            render(from, to, name === 'Table' ? 'table' : 'html', text(node))
-          else if (live) lines(from, to, 'code-line')
+        case 'FrameCode':
+          if (live) {
+            lines(from, to, 'code-line')
+            if (!active(from, to))
+              for (const mark of node.getChildren('CodeMark')) replace(mark.from, mark.to)
+          }
           return false
+        case 'Table':
+        case 'FrameBlock':
+        case 'HTMLBlock': {
+          if (!live) return false
+          const incompleteFrame =
+            name === 'HTMLBlock' && /^<iframe\b/i.test(doc.lineAt(from).text.trimStart())
+          if (active(from, to) || incompleteFrame) lines(from, to, 'code-line')
+          else {
+            const kind = name === 'Table' ? 'table' : name === 'FrameBlock' ? 'srcdoc' : 'html'
+            render(from, to, kind, text(node))
+          }
+          return false
+        }
         case 'HTMLTag': {
           if (!live) return false
           const tag = /^<([a-z][\w-]*)\b/i.exec(text(node))?.[1]?.toLowerCase()
-          if (!tag) return false
-          if (/^(img|br|hr|wbr)$/.test(tag) || text(node).endsWith('/>'))
-            render(from, to, 'html', text(node))
+          if (!tag || tag === 'iframe') return false
+          if (/^(img|br|hr|wbr)$/.test(tag) || text(node).endsWith('/>')) render(from, to, 'html', text(node))
           else {
             let depth = 1
-            for (
-              let next = node.nextSibling;
-              next && next.from - from < 32_768;
-              next = next.nextSibling
-            ) {
+            for (let next = node.nextSibling; next && next.from - from < 32_768; next = next.nextSibling) {
               if (next.name !== 'HTMLTag') continue
               const token = /^<(\/?)([a-z][\w-]*)\b/i.exec(text(next))
               if (token?.[2].toLowerCase() !== tag) continue
@@ -197,9 +223,11 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
             render(from, to, display ? 'math' : 'inlineMath', raw.slice(n, -n).trim())
           return false
         }
-        case 'WikiEmbed':
-          if (live) render(from, to, 'embed', text(node))
+        case 'WikiEmbed': {
+          const source = text(node)
+          embed(from, to, source, source.slice(3, -2).split('|', 1)[0].trim(), true)
           return false
+        }
         case 'Wiki': {
           const value = text(node).slice(2, -2),
             pipe = value.indexOf('|')
@@ -214,7 +242,7 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
           const a = marks[0].to,
             b = marks[1].from,
             label = doc.sliceString(a, b)
-          if (label.startsWith('!') && node.parent?.parent?.name === 'Blockquote') {
+          if (name === 'Link' && label.startsWith('!') && node.parent?.parent?.name === 'Blockquote') {
             if (live) {
               mark(from, to, 'callout-label')
               if (!active(from, to)) {
@@ -228,24 +256,20 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
             key = node.getChild('LinkLabel')
           const target = url ? text(url) : reference((key && text(key).slice(1, -1)) || label)
           if (!target) return false
+          const path = target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1')
           if (name === 'Image') {
-            if (live) render(from, to, 'embed', url ? text(node) : `![${label}](${target})`)
+            embed(from, to, url ? text(node) : `![${label}](${target})`, path, false)
             return false
           }
-          link(from, to, a, b, target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1'), false)
+          link(from, to, a, b, path, false)
           return
         }
         case 'URL':
         case 'Autolink': {
-          if (name === 'URL' && /^(Link|Image|LinkReference)$/.test(node.parent?.name ?? ''))
-            return false
+          if (name === 'URL' && /^(Link|Image|LinkReference)$/.test(node.parent?.name ?? '')) return false
           const n = name === 'Autolink' ? 1 : 0,
             raw = doc.sliceString(from + n, to - n)
-          const target = /^www\./i.test(raw)
-            ? `https://${raw}`
-            : /^[^:/]+@/.test(raw)
-              ? `mailto:${raw}`
-              : raw
+          const target = /^www\./i.test(raw) ? `https://${raw}` : /^[^:/]+@/.test(raw) ? `mailto:${raw}` : raw
           link(from, to, from + n, to - n, target, false)
           return false
         }
@@ -293,9 +317,7 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
           lines(
             from,
             to,
-            /^>\s*\[!/.test(doc.sliceString(from, Math.min(from + 20, to)))
-              ? 'quote folio-callout'
-              : 'quote',
+            /^>\s*\[!/.test(doc.sliceString(from, Math.min(from + 20, to))) ? 'quote folio-callout' : 'quote',
           )
           break
         case 'QuoteMark':
@@ -303,11 +325,12 @@ function decorate(state: EditorState, region: Region, props: EditorProps, open: 
           break
         case 'ListMark': {
           const content = node.nextSibling
-          const end = content && (content.name === 'Task' || content.firstChild?.name === 'TaskShorthand')
-            ? content.from : to
+          const end =
+            content && (content.name === 'Task' || content.firstChild?.name === 'TaskShorthand')
+              ? content.from
+              : to
           if (!active(from, end) && end > to) replace(from, end)
-          else if (!active(from, to) && to === from + 1)
-            replace(from, to, new SymbolWidget('bullet', '•'))
+          else if (!active(from, to) && to === from + 1) replace(from, to, new SymbolWidget('bullet', '•'))
           break
         }
         case 'TaskShorthand':
@@ -405,9 +428,7 @@ export function preview(props: () => EditorProps) {
         return true
       },
       click(event, view) {
-        const element = (event.target as Element).closest<HTMLElement>(
-          '[data-folio-link],[data-footnote]',
-        )
+        const element = (event.target as Element).closest<HTMLElement>('[data-folio-link],[data-footnote]')
         if (!element) return false
         if (element.dataset.footnote && view.state.selection.main.empty) {
           const anchor = view.state.doc.toString().indexOf(`${element.dataset.footnote}:`)

@@ -1,20 +1,60 @@
 import { autocompletion, type CompletionContext, type Completion } from '@codemirror/autocomplete'
-import { syntaxTree } from '@codemirror/language'
-import { insertNewlineContinueMarkupCommand, markdown } from '@codemirror/lang-markdown'
+import { Language, syntaxTree } from '@codemirror/language'
+import { commonmarkLanguage, insertNewlineContinueMarkupCommand, markdown } from '@codemirror/lang-markdown'
 import type { StateCommand } from '@codemirror/state'
 import { languages } from '@codemirror/language-data'
-import { GFM, type MarkdownConfig } from '@lezer/markdown'
+import type { Input, PartialParse } from '@lezer/common'
+import { GFM, type MarkdownConfig, type MarkdownParser } from '@lezer/markdown'
 import { tags } from '@lezer/highlight'
 import { headings } from '../headings'
 import type { EditorProps, Entry } from '../types'
-import { resolve } from './embeds'
+import { imagePath, resolve } from './embeds'
+import { htmlLimit } from './htmlPreview'
+
+// CommonMark HTML blocks end at the next blank line. A quoted srcdoc can
+// contain those, headings and even fences. Look ahead before consuming any
+// lines so incomplete input can't swallow the rest of the note.
+const inputs = new WeakMap<PartialParse, Input>()
+const frameStart = /^ {0,3}(?:(`{1,2})[ \t]*)?<iframe(?=\s|$)/i
+const codeDelimiter = /^ {0,3}(`{1,2})[ \t]*$/
+
+function frameEnd(input: Input, from: number, ticks: string) {
+  const limit = Math.min(input.length, from + htmlLimit)
+  let quote = ''
+  for (let pos = from; pos < limit;) {
+    const chunk = input.chunk(pos)
+    for (let i = 0; i < chunk.length && pos < limit; i++, pos++) {
+      const ch = chunk[i]
+      if (quote) {
+        if (ch === quote) quote = ''
+      } else if (ch === '"' || ch === "'") quote = ch
+      else if (ch === '<') return
+      else if (ch === '>') {
+        const tail = input.read(pos, Math.min(limit, pos + 1024))
+        const close = ticks
+          ? /^>\s*<\/iframe\s*>[ \t]*(?:\r?\n[ \t]*)?(`{1,2})[ \t]*(?=\r?\n|$)/i.exec(tail)
+          : /^>\s*<\/iframe\s*>[ \t]*(?=\r?\n|$)/i.exec(tail)
+        if (!close || (close[1] ?? '') !== ticks) return
+        const end = pos + close[0].length
+        if (end === pos + tail.length && end !== input.length) return
+        return end
+      }
+    }
+  }
+}
 
 const highlight = { resolve: 'Highlight', mark: 'HighlightMark' }
 const underline = { resolve: 'Underline', mark: 'UnderlineMark' }
 // Parse non-CommonMark spans in the Markdown parser so escaped markers,
 // examples in code fences and ordinary incomplete input stay literal.
 const extra: MarkdownConfig = {
+  wrap(inner, input, _, ranges) {
+    if (ranges.length === 1 && ranges[0].from === 0 && ranges[0].to === input.length) inputs.set(inner, input)
+    return inner
+  },
   defineNodes: [
+    { name: 'FrameBlock', block: true },
+    { name: 'FrameCode', block: true },
     { name: 'Wiki', style: tags.link },
     { name: 'WikiEmbed', style: tags.url },
     { name: 'Footnote', style: tags.labelName },
@@ -29,6 +69,36 @@ const extra: MarkdownConfig = {
     { name: 'HighlightMark', style: tags.processingInstruction },
   ],
   parseBlock: [
+    {
+      name: 'FolioFrame',
+      before: 'HTMLBlock',
+      endLeaf: (cx, line) =>
+        cx.depth === 1 &&
+        (frameStart.test(line.text) || (codeDelimiter.test(line.text) && frameStart.test(cx.peekLine()))),
+      parse(cx, line) {
+        if (cx.depth !== 1) return false
+        const delimiter = codeDelimiter.exec(line.text)
+        const start = frameStart.exec(delimiter ? cx.peekLine() : line.text)
+        const input = start && inputs.get(cx)
+        if (!start || !input || (delimiter && start[1])) return false
+        const from = cx.lineStart,
+          ticks = delimiter?.[1] ?? start[1] ?? ''
+        const tickFrom = from + line.text.indexOf(ticks)
+        const tag = from + (delimiter ? line.text.length + 1 : 0) + start[0].length
+        const to = frameEnd(input, tag, ticks)
+        if (!to || (ticks && to <= from + line.text.length)) return false
+        const open = tag - '<iframe'.length
+        while (cx.lineStart + line.text.length < to) cx.nextLine()
+        const end = cx.lineStart + line.text.trimEnd().length - ticks.length
+        const html = cx.elt('HTMLBlock', open, end)
+        const children = ticks
+          ? [cx.elt('CodeMark', tickFrom, open), html, cx.elt('CodeMark', end, to)]
+          : [html]
+        cx.nextLine()
+        cx.addElement(cx.elt(ticks ? 'FrameCode' : 'FrameBlock', from, to, children))
+        return true
+      },
+    },
     {
       name: 'FolioBlock',
       before: 'HorizontalRule',
@@ -87,8 +157,11 @@ const extra: MarkdownConfig = {
   ],
 }
 
+// Install the input wrapper on the block parser itself, before markdown()
+// wraps it in the mixed-language parser for HTML and fenced code.
+const base = (commonmarkLanguage.parser as MarkdownParser).configure([GFM, extra])
 export const markdownSupport = markdown({
-  extensions: [GFM, extra],
+  base: new Language(commonmarkLanguage.data, base),
   addKeymap: false,
   codeLanguages: languages,
   completeHTMLTags: false,
@@ -99,7 +172,8 @@ const continueList = insertNewlineContinueMarkupCommand({ nonTightLists: false }
 // Standard Markdown lists, including nested and numbered lists, use the
 // Markdown command. Also continue shorthand without rewriting it on disk.
 export const continueMarkdown: StateCommand = (target) => {
-  const { state, dispatch } = target, { head, empty } = state.selection.main
+  const { state, dispatch } = target,
+    { head, empty } = state.selection.main
   if (!empty) return false
   const line = state.doc.lineAt(head)
   const match = /^([ \t]*)([-+*][ \t]+)?(\[[ xX]?\])([ \t]*)(?=\S|$)/.exec(line.text)
@@ -110,12 +184,14 @@ export const continueMarkdown: StateCommand = (target) => {
   const exit = line.text.length === prefix.length
   const from = exit ? line.from : head
   const insert = exit ? '' : '\n' + prefix
-  dispatch(state.update({
-    changes: { from, to: head, insert },
-    selection: { anchor: from + insert.length },
-    scrollIntoView: true,
-    userEvent: 'input',
-  }))
+  dispatch(
+    state.update({
+      changes: { from, to: head, insert },
+      selection: { anchor: from + insert.length },
+      scrollIntoView: true,
+      userEvent: 'input',
+    }),
+  )
   return true
 }
 
@@ -124,8 +200,8 @@ function wikiPath(path: string) {
 }
 
 export function dragLink(entry: Entry) {
-  const image = entry.kind === 'asset' && /\.(?:png|jpe?g|webp|gif|svg)$/i.test(entry.path)
-  return `${image ? '!' : ''}[[${wikiPath(entry.path)}]]`
+  const embed = entry.kind === 'asset' && (imagePath.test(entry.path) || /\.html?$/i.test(entry.path))
+  return `${embed ? '!' : ''}[[${wikiPath(entry.path)}]]`
 }
 
 export function wikiPicker(props: () => EditorProps) {
@@ -134,7 +210,7 @@ export function wikiPicker(props: () => EditorProps) {
     if (!match) return null
     for (let node = syntaxTree(context.state).resolve(match.from, 1); node;) {
       if (
-        /^(?:InlineCode|FencedCode|CodeBlock|Frontmatter|Comment|CommentBlock|NoteComment)$/.test(
+        /^(?:InlineCode|FencedCode|CodeBlock|FrameBlock|FrameCode|Frontmatter|Comment|CommentBlock|NoteComment)$/.test(
           node.name,
         )
       )

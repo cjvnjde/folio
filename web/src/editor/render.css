@@ -157,15 +157,113 @@
   max-width: none;
   max-height: none;
 }
-.fr-widget :is(.fr-media, .fr-embed) > :is(img, video, audio, canvas) {
+.fr-widget .fr-picture {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  min-width: min(100%, 4.8rem);
+  min-height: 2.6rem;
+}
+.fr-widget .fr-picture > img,
+.fr-widget .fr-media > :is(video, audio, canvas) {
   display: block;
   max-width: 100%;
   border-radius: 0.3rem;
 }
-.fr-widget :is(.fr-media, .fr-embed) > :is(img, video) {
+.fr-widget .fr-picture > img,
+.fr-widget .fr-media > video {
   height: auto;
   max-height: 68dvh;
   object-fit: contain;
+}
+.fr-widget .fr-picture-controls {
+  display: flex;
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  padding: 2px;
+  border-radius: 0.5rem;
+  background: #17191edb;
+  color: #fff;
+  box-shadow: 0 1px 5px #0003;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.fr-widget .fr-picture:is(:hover, :focus-within) .fr-picture-controls {
+  opacity: 1;
+}
+.fr-widget .fr-picture-controls button,
+.fr-lightbox > button:last-child {
+  padding: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.35rem;
+}
+.fr-widget .fr-picture-controls button:hover,
+.fr-lightbox > button:last-child:hover {
+  background: #ffffff24;
+}
+.fr-widget .fr-picture-controls svg,
+.fr-lightbox svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fr-lightbox {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 4dvh 3vw;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  color: #fff;
+  background: transparent;
+  overscroll-behavior: contain;
+}
+.fr-lightbox[open] {
+  display: flex;
+  overflow: auto;
+}
+.fr-lightbox::backdrop {
+  background: #080a0ee6;
+}
+.fr-lightbox > button:first-child {
+  display: block;
+  margin: auto;
+  padding: 0;
+  flex: none;
+  background: transparent;
+  cursor: zoom-in;
+}
+.fr-lightbox img {
+  display: block;
+  max-width: 94vw;
+  max-height: 92dvh;
+  object-fit: contain;
+}
+.fr-lightbox > button.fr-magnified {
+  cursor: zoom-out;
+}
+.fr-lightbox .fr-magnified img {
+  min-width: 94vw;
+  max-width: none;
+  max-height: none;
+}
+.fr-lightbox > button:last-child {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  background: #17191edb;
+  width: 2.6rem;
+  height: 2.6rem;
 }
 .fr-widget .fr-media canvas {
   margin-inline: auto;
@@ -197,7 +295,7 @@
   justify-content: center;
   padding-block: 0.6rem;
 }
-.fr-asset .fr-media > :is(img, video, audio) {
+.fr-asset .fr-media > :is(.fr-picture, video, audio) {
   margin-inline: auto;
 }
 .fr-widget .fr-file:empty {
@@ -306,6 +404,17 @@
   background: color-mix(in srgb, #e8b632 32%, transparent);
 }
 @media (hover: none), (max-width: 760px) {
+  .fr-widget .fr-picture {
+    min-width: min(100%, 6rem);
+    min-height: 3.4rem;
+  }
+  .fr-widget .fr-picture-controls {
+    opacity: 1;
+  }
+  .fr-widget .fr-picture-controls button {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
   .fr-widget .fr-action {
     min-height: 40px;
     padding-inline: 0.4rem;
@@ -327,4 +436,7 @@
   .fr-asset {
     padding: 0.5rem;
   }
+}
+.fr-widget.fr-embed:has(.fr-picture-edit) > .fr-edit {
+  display: none;
 }

@@ -2,6 +2,7 @@ import DOMPurify from 'dompurify'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
 import type { Entry, Vault } from '../types'
+import { htmlLimit, htmlPreview } from './htmlPreview'
 
 interface LinkIndex {
   paths: Map<string, Entry>
@@ -194,10 +195,62 @@ async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSi
   await draw(1)
 }
 
+export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
+
 export interface ImageOptions {
   alt: string
   width: number
   open?: () => void
+  edit?: () => void
+}
+
+function iconButton(label: string, path: string, click: () => void) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.title = label
+  button.setAttribute('aria-label', label)
+  button.onclick = click
+  // Keep the editor's selection and widget stable until the click lands.
+  button.onmousedown = (event) => event.preventDefault()
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  const stroke = document.createElementNS(svg.namespaceURI, 'path')
+  stroke.setAttribute('d', path)
+  svg.append(stroke)
+  button.append(svg)
+  return button
+}
+
+function zoom(image: HTMLImageElement) {
+  // Moving focus into the dialog can replace the editor widget. Keep the
+  // lightbox independent of it and do not inherit a wiki thumbnail width.
+  const dialog = document.createElement('dialog')
+  dialog.className = 'fr-lightbox'
+  dialog.setAttribute('aria-label', image.alt || 'Image preview')
+  const toggle = document.createElement('button')
+  toggle.type = 'button'
+  toggle.setAttribute('aria-label', 'Magnify image')
+  toggle.setAttribute('aria-pressed', 'false')
+  const full = image.cloneNode() as HTMLImageElement
+  full.removeAttribute('width')
+  toggle.append(full)
+  toggle.onclick = () => {
+    const large = toggle.classList.toggle('fr-magnified')
+    toggle.setAttribute('aria-pressed', String(large))
+  }
+  const close = () => dialog.close()
+  dialog.append(toggle, iconButton('Close image preview', 'M6 6l12 12M6 18L18 6', close))
+  dialog.onclick = (event) => {
+    if (event.target === dialog) close()
+  }
+  dialog.onclose = () => {
+    window.removeEventListener('popstate', close)
+    dialog.remove()
+  }
+  window.addEventListener('popstate', close)
+  document.body.append(dialog)
+  dialog.showModal()
 }
 
 export function picture(host: HTMLElement, url: string, options: ImageOptions, signal: AbortSignal) {
@@ -215,8 +268,23 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     },
     { once: true },
   )
+  const picture = document.createElement('span')
+  picture.className = 'fr-picture'
+  const controls = document.createElement('span')
+  controls.className = 'fr-picture-controls'
+  controls.append(
+    iconButton('Zoom image', 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6M7 10h6m-3-3v6', () =>
+      zoom(image),
+    ),
+  )
+  if (options.edit) {
+    const edit = iconButton('Edit image source', 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16', options.edit)
+    edit.className = 'fr-picture-edit'
+    controls.append(edit)
+  }
+  picture.append(image, controls)
   image.src = url
-  host.replaceChildren(image)
+  host.replaceChildren(picture)
 }
 
 export async function asset(
@@ -228,30 +296,36 @@ export async function asset(
 ) {
   const name = entry.path.slice(entry.path.lastIndexOf('/') + 1)
   const type = /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''
-  const image = /^(?:png|jpe?g|gif|webp|svg|avif)$/.test(type)
+  const image = imagePath.test(name)
+  // A raw <img> in a note or projection never opts an HTML asset into scripts.
+  const html = /^(?:html|htm)$/.test(type) && (!options || !!options.edit)
   const audio = /^(?:mp3|m4a|aac|wav|oga|ogg|flac|opus)$/.test(type)
   const video = /^(?:mp4|m4v|webm|ogv|mov)$/.test(type)
   const content = document.createElement('span')
   content.className = 'fr-media'
-  const actions = document.createElement('span')
-  actions.className = 'fr-actions'
-  const title = document.createElement('span')
-  title.className = 'fr-filename'
-  const size =
-    entry.size < 1024
-      ? `${entry.size} B`
-      : entry.size < 1024 ** 2
-        ? `${(entry.size / 1024).toFixed(1)} KB`
-        : `${(entry.size / 1024 ** 2).toFixed(1)} MB`
-  title.textContent = `${name} · ${size}`
-  if (!image || !options) actions.append(title)
-  if (options?.open) actions.append(action('Open original', options.open))
-  host.replaceChildren(content, actions)
-  if (!image && !audio && !video && type !== 'pdf') content.classList.add('fr-file')
+  host.replaceChildren(content)
+  let actions: HTMLElement | undefined
+  if (!image || !options) {
+    actions = document.createElement('span')
+    actions.className = 'fr-actions'
+    const title = document.createElement('span')
+    title.className = 'fr-filename'
+    const size =
+      entry.size < 1024
+        ? `${entry.size} B`
+        : entry.size < 1024 ** 2
+          ? `${(entry.size / 1024).toFixed(1)} KB`
+          : `${(entry.size / 1024 ** 2).toFixed(1)} MB`
+    title.textContent = `${name} · ${size}`
+    actions.append(title)
+    if (options?.open) actions.append(action('Open original', options.open))
+    host.append(actions)
+  }
+  if (!image && !html && !audio && !video && type !== 'pdf') content.classList.add('fr-file')
   try {
     const url = await assetURL(entry.id)
     signal.throwIfAborted()
-    actions.append(
+    actions?.append(
       action('Download', () => {
         const link = document.createElement('a')
         link.download = name
@@ -270,7 +344,23 @@ export async function asset(
         if (!response.ok) throw new Error('SVG unavailable')
         src = svgImage(await response.text(), signal)
       }
-      picture(content, src, { alt: options?.alt || name, width: options?.width || 0 }, signal)
+      picture(
+        content,
+        src,
+        { alt: options?.alt || name, width: options?.width || 0, edit: options?.edit },
+        signal,
+      )
+    } else if (html) {
+      if (entry.size > htmlLimit) throw new Error('HTML is too large to preview')
+      const response = await fetch(url, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      })
+      if (!response.ok) throw new Error('HTML unavailable')
+      const source = await response.text()
+      signal.throwIfAborted()
+      const frame = htmlPreview(source)
+      frame.title = options?.alt || name
+      content.replaceChildren(frame)
     } else if (audio || video) {
       const player = document.createElement(video ? 'video' : 'audio')
       player.controls = true

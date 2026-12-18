@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowLeft,
   ChevronDown,
@@ -32,6 +24,7 @@ import { Menu } from '@base-ui/react/menu'
 import { api } from './api'
 import PageTitle from './title'
 import { useVault } from './sync/useVault'
+import { attachmentFolder } from './sync/model'
 import Navigation from './navigation/Navigation'
 import Assistant from './assistant/Assistant'
 import Editor from './editor/Editor'
@@ -55,7 +48,7 @@ interface Preferences {
   source: boolean
   left: boolean
   width: number
-  side: Side | 'Chat' | null
+  side: Side | 'Chat' | 'History' | null
 }
 type Jump = string | number
 interface Props {
@@ -278,8 +271,8 @@ export default function App({ session, signIn, signOut }: Props) {
     nextJump = useRef<Jump | undefined>(fragment() || undefined),
     nextEnd = useRef<number | undefined>(undefined),
     scroll = useRef(new Map<string, number>())
-  const item = vault.entries.find((e) => e.id === active),
-    doc = vault.doc?.id === active && !item?.deleted ? vault.doc : null
+  const doc = vault.doc?.deleted ? null : vault.doc
+  const item = vault.entries.find((e) => e.id === (doc?.id ?? active))
   const openTree = small ? drawer : prefs.left
   const side = doc && !drawer ? prefs.side : null
   const notify = useCallback((s: string) => setToast(s), [])
@@ -311,15 +304,19 @@ export default function App({ session, signIn, signOut }: Props) {
   const open = useCallback(
     async (id: string, anchor?: Jump, push = true, to?: number) => {
       const intent = ++navigationId.current
-      if (editor.current && id !== active) {
-        try {
-          await vault.flush()
-        } catch (error) {
-          notify((error as Error).message)
-          return
-        }
+      const sameNote = id === doc?.id
+      nextJump.current = sameNote ? undefined : anchor
+      nextEnd.current = to
+      try {
+        await vault.open(id || null)
+      } catch (error) {
         if (intent !== navigationId.current) return
+        const message = (error as Error).message
+        if (doc) notify(message)
+        else setFailed(message)
+        return
       }
+      if (intent !== navigationId.current) return
       const url = id
         ? `/n/${id}${typeof anchor === 'string' && anchor ? '#' + encodeURIComponent(anchor) : ''}`
         : '/'
@@ -330,19 +327,13 @@ export default function App({ session, signIn, signOut }: Props) {
       setModal(null)
       setFailed('')
       write(key + 'last', id)
-      if (id === active && editor.current) {
-        if (anchor !== undefined) jumpTo(anchor, to)
-        else editor.current.focus()
-        return
-      }
-      setSelection(null)
-      setRect(null)
       setActive(id)
-      nextJump.current = anchor
-      nextEnd.current = to
-      void vault.open(id || null).catch((e) => setFailed(e.message))
+      if (sameNote) {
+        if (anchor !== undefined) jumpTo(anchor, to)
+        else editor.current?.focus()
+      }
     },
-    [active, key, vault.open, vault.flush, notify, jumpTo],
+    [doc?.id, key, vault.open, notify, jumpTo],
   )
   useEffect(() => {
     if (vault.loading || ready.current) return
@@ -359,6 +350,8 @@ export default function App({ session, signIn, signOut }: Props) {
     return () => window.removeEventListener('popstate', pop)
   }, [open])
   useLayoutEffect(() => {
+    setSelection(null)
+    setRect(null)
     if (!doc) return
     const jump = nextJump.current
     const end = nextEnd.current
@@ -382,6 +375,7 @@ export default function App({ session, signIn, signOut }: Props) {
     const keydown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open],.signin')) return
       if (e.key === 'Escape') {
+        if ((e.target as HTMLElement).closest('.ai-menu-anchor, [role="menu"]')) return
         if (drawer) setDrawer(false)
         else if (side) panel(null)
         else {
@@ -428,8 +422,7 @@ export default function App({ session, signIn, signOut }: Props) {
         notify('Cannot open this link')
         return
       }
-      const parts =
-        (wiki && name.includes('/')) || name.startsWith('/') ? [] : source.split('/').slice(0, -1)
+      const parts = (wiki && name.includes('/')) || name.startsWith('/') ? [] : source.split('/').slice(0, -1)
       for (const part of name.split('/')) {
         if (!part || part === '.') continue
         if (part === '..') {
@@ -445,13 +438,13 @@ export default function App({ session, signIn, signOut }: Props) {
   }
   async function attach(files: File[]) {
     if (!doc) return ''
-    const folder = session.assets || [...doc.path.split('/').slice(0, -1), 'assets'].join('/')
+    const folder = attachmentFolder(session.assets, doc.path)
     const links = []
     for (const file of files) {
       const entry = await vault.upload(file, folder)
       const label = file.name.replace(/\.[^.]+$/, '').replace(/[[\]\\]/g, '\\$&')
       links.push(
-        `${/^(image|audio|video)\//.test(file.type) ? '!' : ''}[${label}](${relative(doc.path, entry.path)})`,
+        `${/^(image|audio|video)\//.test(file.type) || /\.html?$/i.test(file.name) ? '!' : ''}[${label}](${relative(doc.path, entry.path)})`,
       )
     }
     return links.join('\n')
@@ -486,7 +479,27 @@ export default function App({ session, signIn, signOut }: Props) {
   }
   const changeWidth = (width: number) => update({ width: Math.max(200, Math.min(width, 420)) })
   return (
-    <div className="workspace" style={{ '--sidebar': prefs.width + 'px' } as CSSProperties}>
+    <div
+      className="workspace"
+      style={{ '--sidebar': prefs.width + 'px' } as CSSProperties}
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.button ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return
+        const link = (event.target as Element).closest('a')
+        if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return
+        const id = link.pathname.match(/^\/n\/([\w-]+)$/)?.[1]
+        if (!id) return
+        event.preventDefault()
+        void open(id, link.hash.slice(1) || undefined)
+      }}
+    >
       {small && (drawer || side) && (
         <button
           className="veil"
@@ -497,7 +510,7 @@ export default function App({ session, signIn, signOut }: Props) {
           }}
         />
       )}
-      <aside className="navigation" hidden={!openTree}>
+      <aside className="navigation" inert={!openTree}>
         <Navigation
           ref={nav}
           session={session}
@@ -534,7 +547,12 @@ export default function App({ session, signIn, signOut }: Props) {
       </aside>
       <main className="page">
         <header className="topbar">
-          <button className="icon" title="Toggle sidebar" onClick={() => showTree(!openTree)}>
+          <button
+            className="icon"
+            title="Toggle sidebar"
+            aria-expanded={openTree}
+            onClick={() => showTree(!openTree)}
+          >
             <PanelLeft />
           </button>
           <div className="crumbs">
@@ -581,9 +599,7 @@ export default function App({ session, signIn, signOut }: Props) {
                             <Menu.Item onClick={() => update({ wide: !prefs.wide })}>
                               <Columns2 /> {prefs.wide ? 'Readable width' : 'Full width'}
                             </Menu.Item>
-                            <Menu.Item
-                              onClick={() => download(doc, editor.current?.getText() ?? doc.text)}
-                            >
+                            <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
                               <Download /> Download Markdown
                             </Menu.Item>
                           </>
@@ -591,7 +607,7 @@ export default function App({ session, signIn, signOut }: Props) {
                         <Menu.Item onClick={() => reveal(item.path)}>
                           <FolderOpen /> Reveal in tree
                         </Menu.Item>
-                        <Menu.Item onClick={() => setModal('history')}>
+                        <Menu.Item onClick={() => (doc ? panel('History') : setModal('history'))}>
                           <History /> Version history
                         </Menu.Item>
                       </Menu.Popup>
@@ -610,6 +626,14 @@ export default function App({ session, signIn, signOut }: Props) {
                 onClick={() => update({ source: !prefs.source })}
               >
                 {prefs.source ? <CodeXml /> : <WrapText />}
+              </button>
+              <button
+                className="icon"
+                aria-pressed={side === 'History'}
+                title="Version history"
+                onClick={() => panel(side === 'History' ? null : 'History')}
+              >
+                <History />
               </button>
               <button
                 className="icon"
@@ -653,19 +677,22 @@ export default function App({ session, signIn, signOut }: Props) {
             <Asset entry={item} vault={vault} />
           ) : doc?.kind === 'note' ? (
             <Editor
-              key={active}
+              key={doc.id}
               ref={editor}
               doc={doc}
               source={prefs.source}
               dark={dark}
+              vimMode={session.vimMode}
+              onSave={() => void vault.sync().catch((e) => notify(e.message))}
               entries={vault.entries}
               title={
                 <PageTitle
                   entry={doc}
                   inputRef={title}
-                  fresh={fresh === active}
+                  fresh={fresh === doc.id}
                   focusEditor={() => editor.current?.focus()}
-                  move={vault.move}
+                  vault={vault}
+                  uploadLimit={session.uploadLimit}
                   onError={notify}
                 />
               }
@@ -677,7 +704,7 @@ export default function App({ session, signIn, signOut }: Props) {
               assetURL={vault.assetURL}
               onFiles={attach}
               onScroll={(top) => {
-                scroll.current.set(active, top)
+                scroll.current.set(doc.id, top)
                 if (doc.threads.length || selection) setScrollTop(top)
               }}
               onError={notify}
@@ -747,15 +774,21 @@ export default function App({ session, signIn, signOut }: Props) {
             commentsHost={host}
             showComments={() => panel('Comments')}
             hideComments={() => panel(null)}
-            onCreated={openCreated}
             onError={notify}
           />
         </div>
       </main>
-      {side === 'Chat' && doc && (
-        <aside className="context chat-panel" ref={setChatHost} aria-label="Chat" />
+      {side === 'Chat' && doc && <aside className="context chat-panel" ref={setChatHost} aria-label="Chat" />}
+      {side === 'History' && doc && (
+        <Versions
+          key={doc.id}
+          item={doc}
+          vault={vault}
+          close={() => panel(null)}
+          compare={() => setModal('history')}
+        />
       )}
-      {side && side !== 'Chat' && doc && (
+      {side && side !== 'Chat' && side !== 'History' && doc && (
         <Context
           side={side}
           vault={vault}
@@ -767,7 +800,7 @@ export default function App({ session, signIn, signOut }: Props) {
         />
       )}
       {modal === 'history' && item && (
-        <Versions item={item} vault={vault} close={() => setModal(null)} />
+        <Versions key={item.id} item={item} vault={vault} close={() => setModal(null)} />
       )}
       {modal === 'link' && (
         <Modal

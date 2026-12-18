@@ -1,4 +1,5 @@
 import { api } from '../api'
+import { iconFile } from '../pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
 import type { AssistantProps, Document, Message, Range, Thread } from '../types'
 import { anchor, applyChange, matches, scope, validate, type Change } from './changes'
@@ -9,7 +10,6 @@ interface Prompt {
   model?: string
   reasoningEffort?: string
   selection?: Range | null
-  contextIds: string[]
 }
 interface Drafts {
   prompt: Prompt
@@ -29,17 +29,18 @@ export interface Page {
   drafts: Drafts
   conversations: Conversation[]
   conversationId?: string
+  icons: Record<string, string | File>
   loading?: boolean
-  clearing?: boolean
   historyError?: string
   pending?: Pending
   errors: Record<string, string>
   changes: Record<string, Change>
 }
-const blank: Prompt = { text: '', contextIds: [] }
+const blank: Prompt = { text: '' }
 const initial: Page = {
   drafts: { prompt: blank, inputs: {} },
   conversations: [],
+  icons: {},
   errors: {},
   changes: {},
 }
@@ -116,11 +117,13 @@ export class Book {
       const { session } = this.props
       if (session.trusted) {
         try {
-          const [drafts, conversations] = await Promise.all([
+          const [drafts, conversations, icons] = await Promise.all([
             getPrivate<Drafts>(session, `drafts:${id}`),
             getPrivate<Conversation[]>(session, `chat:${id}`),
+            getPrivate<Page['icons']>(session, `chat-icons:${id}`),
           ])
           const page = this.get(id)
+          if (icons && page.icons === initial.icons) this.set(id, { icons })
           if (drafts && page.drafts === initial.drafts) this.set(id, { drafts })
           if (conversations && page.conversations === initial.conversations) {
             this.set(id, { conversations, conversationId: page.conversationId ?? conversations[0]?.id })
@@ -136,20 +139,12 @@ export class Book {
   async refresh(id: string) {
     const { vault } = this.props
     const start = this.get(id)
-    if (
-      !id ||
-      !vault.online ||
-      vault.expired ||
-      start.loading ||
-      start.pending ||
-      start.clearing ||
-      !vault.doc?.revision
-    )
+    if (!id || !vault.online || vault.expired || start.loading || start.pending || !vault.doc?.revision)
       return
     try {
       const conversations = (await api<Conversation[]>(chatURL(id))) ?? []
       const page = this.get(id)
-      if (page.pending || page.clearing || page.conversations !== start.conversations) return
+      if (page.pending || page.conversations !== start.conversations) return
       this.set(id, {
         historyError: '',
         conversations,
@@ -175,6 +170,22 @@ export class Book {
   }
   prompt(id: string, patch: Partial<Prompt>) {
     this.drafts(id, { prompt: { ...this.get(id).drafts.prompt, ...patch } })
+  }
+  async chatIcon(id: string, value: string | File) {
+    const page = this.get(id)
+    const key = page.conversationId ?? crypto.randomUUID()
+    if (!page.conversationId) this.set(id, { conversationId: key })
+    try {
+      const icon =
+        typeof value === 'string' ? value : await iconFile(value, key, this.props.session.uploadLimit)
+      const icons = { ...this.get(id).icons }
+      if (icon) icons[key] = icon
+      else delete icons[key]
+      this.set(id, { icons })
+      this.persist(`chat-icons:${id}`, icons)
+    } catch (error) {
+      this.props.onError(errorMessage(error))
+    }
   }
   selectChat(id: string, conversationId: string = crypto.randomUUID(), text = '') {
     const { drafts, errors } = this.get(id)
@@ -205,46 +216,20 @@ export class Book {
     const { [key]: removed, ...rest } = inputs
     this.drafts(id, { inputs: rest, unsaved: key === unsaved?.id ? undefined : unsaved })
   }
-  async clear(id: string) {
-    if (this.get(id).pending || this.get(id).clearing) return
-    this.set(id, { clearing: true })
-    try {
-      await api(chatURL(id), { method: 'DELETE' })
-      const { changes, conversations } = this.get(id)
-      const kept = { ...changes }
-      for (const chat of conversations) delete kept[chat.id]
-      this.set(id, {
-        conversations: [],
-        changes: kept,
-        historyError: '',
-      })
-      this.selectChat(id)
-      this.persist(`chat:${id}`, undefined)
-    } catch (error) {
-      this.props.onError(errorMessage(error))
-    } finally {
-      this.set(id, { clearing: false })
-    }
-  }
   change(id: string, key: string, value?: Change) {
     const changes = { ...this.get(id).changes }
     if (value) changes[key] = value
     else delete changes[key]
     this.set(id, { changes })
   }
-  apply(id: string, key: string) {
-    const value = this.get(id).changes[key]
-    if (!value || (value.state !== 'applied' && value.state !== 'restoration')) return
-    this.change(id, key, applyChange(this.props, id, value))
-  }
   private error(id: string, key: string, text: string) {
     this.set(id, { errors: { ...this.get(id).errors, [key]: text } })
   }
-  async submit(doc: Document, selection?: Range | null, thread?: Thread) {
+  async submit(doc: Document, selection?: Range | null, thread?: Thread, contextIds: string[] = []) {
     const { id } = doc
     const page = this.get(id)
     const { editor, vault } = this.props
-    if (!editor.current || vault.doc?.id !== id || page.pending || page.clearing) return
+    if (!editor.current || vault.doc?.id !== id || page.pending) return
     const { prompt, inputs } = page.drafts
     const question = thread ? inputs[thread.id]?.text : prompt.text
     const ai = !unavailable(this.props)
@@ -254,7 +239,6 @@ export class Book {
     const text = editor.current.getText()
     const target = thread ?? selection
     const settings = modelSettings(this.props, prompt)
-    const contextIds = thread ? [] : prompt.contextIds
     if ((target && !matches(text, target)) || (thread && thread.status !== 'open')) {
       this.error(id, lane, 'The passage changed. Select it again before sending.')
       return
@@ -326,16 +310,8 @@ export class Book {
       if (result.edits?.length) {
         const patches = validate(text, result.edits, target ?? undefined)
         if (!patches.length) return
-        const change: Change = {
-          base: text,
-          patches,
-          prompt: question,
-          contextIds,
-          state: 'stale',
-          threadId: thread?.id,
-          selection: target ? scope(target) : undefined,
-        }
-        this.change(id, key, visit === this.visit ? applyChange(this.props, id, change) : change)
+        const applied = visit === this.visit && applyChange(this.props, id, text, patches, thread)
+        this.change(id, key, { applied, prompt: question, selection: !!target })
       }
     } catch (error) {
       this.error(id, lane, signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error))

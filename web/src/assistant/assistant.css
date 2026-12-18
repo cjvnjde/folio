@@ -24,10 +24,8 @@
 }
 .document-area:has(.ai-margin) {
   --ai-rail: clamp(284px, 30%, 372px);
-}
-.document-area:has(.ai-margin) > .folio-editor {
-  width: calc(100% - var(--ai-rail));
-  flex: none;
+  /* Use the blank margin first; shift the editor only when the cards need it. */
+  --ai-reserve: clamp(0px, var(--measure) + 2 * var(--ai-rail) + 48px - 100%, var(--ai-rail));
 }
 .ai-composer,
 .ai-toolbar,
@@ -38,15 +36,14 @@
   box-shadow: var(--shadow);
   color: var(--fg);
 }
-.ai-composer,
-.ai-card.is-active {
+.ai-composer {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
 .ai-composer:not(.is-docked) {
-  --ai-width: calc(100% - var(--ai-rail, 0px));
+  --ai-width: calc(100% - var(--ai-reserve, 0px));
   position: absolute;
   bottom: max(20px, env(safe-area-inset-bottom));
   left: calc(var(--ai-width) / 2);
@@ -76,7 +73,6 @@
   flex-shrink: 0;
 }
 .ai-header button,
-.ai-answer-actions button,
 .ai-author button,
 .ai-reply button:not(.ai-send),
 .ai-add {
@@ -86,7 +82,7 @@
   width: 32px;
   height: 32px;
 }
-.ai-header button:first-of-type {
+.ai-header .ai-menu-trigger {
   width: auto;
   min-width: 0;
   padding: 0 9px;
@@ -97,19 +93,16 @@
   gap: 4px;
 }
 .ai-header span,
-.ai-context span,
 .ai-picker span,
 .ai-picker small,
 .ai-model span,
 .ai-menu span,
-.ai-snippet,
 .ai-quote {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .ai-header button:hover,
-.ai-answer-actions button:hover,
 .ai-author button:hover,
 .ai-menu-trigger[data-popup-open] {
   color: var(--fg);
@@ -159,7 +152,38 @@
   gap: 4px;
   padding: 8px;
 }
+.ai-prompt-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.ai-prompt-field textarea,
+.ai-prompt-ink {
+  width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.ai-prompt-ink {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  scrollbar-color: transparent transparent;
+  user-select: none;
+  pointer-events: none;
+}
+.ai-prompt-ink + textarea {
+  position: relative;
+  color: transparent;
+  caret-color: var(--fg);
+}
+.ai-prompt-ink + textarea::selection {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.ai-mention {
+  color: var(--accent);
+}
 .ai-controls textarea,
+.ai-prompt-ink,
 .ai-reply textarea {
   display: block;
   flex: 1;
@@ -214,10 +238,13 @@
   flex-wrap: wrap;
   row-gap: 9px;
 }
-.is-docked .ai-controls textarea,
-.ai-controls.is-multiline textarea {
+.is-docked .ai-prompt-field,
+.ai-controls.is-multiline .ai-prompt-field {
   order: -1;
   flex-basis: 100%;
+}
+.is-docked .ai-controls :is(textarea, .ai-prompt-ink),
+.ai-controls.is-multiline :is(textarea, .ai-prompt-ink) {
   padding: 4px 9px;
 }
 .is-docked .ai-controls textarea {
@@ -353,7 +380,7 @@
 .ai-log > :not(:first-child) {
   margin-top: 23px;
 }
-.ai-user {
+.ai-log .ai-user {
   display: flex;
   justify-content: flex-end;
 }
@@ -370,18 +397,16 @@
   display: block;
   color: var(--muted);
 }
+@keyframes ai-thinking {
+  50% { color: var(--accent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-activity {
+    animation: ai-thinking 1.6s ease-in-out infinite;
+  }
+}
 .ai-log .ai-activity {
   margin-top: 40px;
-}
-.ai-answer-actions {
-  display: flex;
-  align-items: center;
-  margin: 10px 0 0 -6px;
-  color: var(--muted);
-}
-.ai-answer-actions > button {
-  width: 29px;
-  height: 29px;
 }
 .ai-log > .ai-changes,
 .ai-changes {
@@ -487,6 +512,8 @@
   margin: 16px auto;
 }
 .ai-card {
+  display: flex;
+  flex-direction: column;
   padding: 11px 12px;
   width: 100%;
   background: var(--raised);
@@ -504,8 +531,8 @@
   position: absolute;
   top: 10px;
   bottom: 12px;
-  right: 14px;
-  width: calc(var(--ai-rail) - 28px);
+  left: min(100% - var(--ai-rail), (100% - var(--ai-reserve) + var(--measure)) / 2 + 24px);
+  width: calc(var(--ai-rail) - 18px);
   padding: 0;
   pointer-events: none;
   overflow: clip;
@@ -513,18 +540,15 @@
 }
 .ai-margin .ai-card {
   position: absolute;
-  max-height: min(100%, 540px);
+  max-height: 100%;
 }
 .ai-thread-log {
-  max-height: 54dvh;
   min-height: 0;
 }
-.ai-summary {
-  display: block;
-  text-align: left;
+.ai-card:not(.is-active) {
+  cursor: pointer;
 }
-.ai-summary:hover {
-  background: var(--raised);
+.ai-card:not(.is-active):hover {
   border-color: var(--muted);
 }
 .ai-author {
@@ -563,7 +587,6 @@
 .ai-thread-message + .ai-thread-message {
   margin-top: 13px;
 }
-.ai-snippet,
 .ai-thread-message .ai-message,
 .ai-thread-message .ai-comment-edit,
 .ai-card .ai-activity {
@@ -572,9 +595,6 @@
 }
 .ai-card .ai-activity {
   margin-top: 8px;
-}
-.ai-card .ai-answer-actions {
-  margin-top: 0;
 }
 .ai-quote {
   display: block;

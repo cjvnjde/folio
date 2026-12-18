@@ -220,7 +220,7 @@
   }
 }
 .fn-item:has(.fn-rename:focus-within) {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: none;
   background: var(--bg);
 }
 .fn-nav .fn-rename input,

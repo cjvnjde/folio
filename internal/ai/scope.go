@@ -65,6 +65,7 @@ type input struct {
 	History     []exchange `json:"discussion,omitempty"`
 	ReadOnly    []fragment `json:"readOnly,omitempty"`
 	Images      []string   `json:"imageNames,omitempty"`
+	PDFs        []string   `json:"pdfNames,omitempty"`
 	Selection   bool       `json:"selection,omitempty"`
 	Before      string     `json:"readOnlyBefore,omitempty"`
 	After       string     `json:"readOnlyAfter,omitempty"`
@@ -79,7 +80,7 @@ type work struct {
 	scope        string
 	start        int // byte offset in the submitted snapshot
 	plan         []section
-	images       []string
+	media        []any // Chat Completions image_url and file parts in attachment order
 	callsLeft    int
 	threads      []vault.Thread // page snapshot, never sent without a comment tool call
 	toolHistory  []message
@@ -89,7 +90,7 @@ type work struct {
 var (
 	errSnapshot = errors.New("The editor snapshot or selection no longer matches. Sync and send again.")
 	errRequest  = errors.New("Invalid AI request, document, or scope.")
-	errContext  = errors.New("Choose up to six live notes, UTF-8 text attachments, or PNG, JPEG, GIF and WebP images (2 MiB per attachment).")
+	errContext  = errors.New("Choose up to six live notes, UTF-8 text or source files, PDFs, or PNG, JPEG, GIF and WebP images (2 MiB per attachment).")
 )
 
 func (s *Service) prepare(q request) (*work, error) {
@@ -156,7 +157,7 @@ func (s *Service) prepare(q request) (*work, error) {
 		}
 	}
 	seen := map[string]bool{q.DocumentID: true}
-	imageBytes := 0
+	mediaBytes := 0
 	for _, id := range q.ContextIDs {
 		if !vault.ValidID(id) || seen[id] {
 			return nil, errContext
@@ -175,29 +176,39 @@ func (s *Service) prepare(q request) (*work, error) {
 			if err != nil {
 				return nil, err
 			}
-			switch mime := http.DetectContentType(data); mime {
+			mime := http.DetectContentType(data)
+			if (mime == "application/pdf") != strings.EqualFold(path.Ext(other.Path), ".pdf") {
+				return nil, errContext
+			}
+			switch mime {
 			case "image/png", "image/jpeg", "image/gif", "image/webp":
-				imageBytes += len(data)
-				w.images = append(w.images, "data:"+mime+";base64,"+base64.StdEncoding.EncodeToString(data))
+				w.media = append(w.media, map[string]any{
+					"type": "image_url", "image_url": map[string]string{"url": dataURL(mime, data)},
+				})
 				w.in.Images = append(w.in.Images, other.Path)
+			case "application/pdf":
+				w.media = append(w.media, map[string]any{
+					"type": "file", "file": map[string]string{
+						"filename":  path.Base(other.Path),
+						"file_data": dataURL(mime, data),
+					},
+				})
+				w.in.PDFs = append(w.in.PDFs, other.Path)
 			default:
-				switch strings.ToLower(path.Ext(other.Path)) {
-				case ".txt", ".csv", ".tsv", ".json", ".yaml", ".yml", ".xml", ".html", ".md", ".log":
-					if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-						return nil, errContext
-					}
-					w.include(other.Path, string(data), budget)
-				default:
+				if !textFile(other.Path) || !strings.HasPrefix(mime, "text/") || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 					return nil, errContext
 				}
+				w.include(other.Path, string(data), budget)
+				continue
 			}
+			mediaBytes += len(data)
 		default:
 			return nil, errContext
 		}
 	}
-	// Account for every transmission, including follow-ups after reading comments.
-	if imageBytes > 0 {
-		w.callsLeft = min(w.callsLeft, (16<<20)/imageBytes)
+	// Charge whole images and PDFs on every call, including comment follow-ups.
+	if mediaBytes > 0 {
+		w.callsLeft = min(w.callsLeft, (16<<20)/mediaBytes)
 	}
 	// Large scopes can still answer questions. Never offer a partial edit.
 	if len(w.scope) <= regionBytes*w.callsLeft {
@@ -215,6 +226,35 @@ func (s *Service) prepare(q request) (*work, error) {
 		}
 	}
 	return w, nil
+}
+
+func textFile(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".txt", ".csv", ".tsv", ".json", ".jsonc", ".jsonl", ".yaml", ".yml", ".xml", ".html", ".htm", ".md", ".mdx", ".log", ".rst",
+		".toml", ".ini", ".cfg", ".conf", ".css", ".scss", ".sass", ".less", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte",
+		".py", ".pyi", ".rb", ".php", ".go", ".rs", ".c", ".h", ".cc", ".hh", ".cpp", ".hpp", ".cxx", ".hxx", ".cs", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".scala",
+		".sh", ".bash", ".zsh", ".fish", ".ps1", ".sql", ".lua", ".r", ".dart", ".ex", ".exs", ".erl", ".hrl", ".hs", ".clj", ".pl", ".pm", ".jl", ".groovy", ".zig",
+		".proto", ".graphql", ".gql", ".diff", ".patch", ".tex", ".mod", ".sum":
+		return true
+	case "":
+		switch strings.ToLower(path.Base(name)) {
+		case "makefile", "dockerfile", "containerfile", "gemfile", "rakefile":
+			return true
+		}
+	}
+	return false
+}
+
+func dataURL(mime string, data []byte) string {
+	var url strings.Builder
+	url.Grow(len("data:;base64,") + len(mime) + base64.StdEncoding.EncodedLen(len(data)))
+	url.WriteString("data:")
+	url.WriteString(mime)
+	url.WriteString(";base64,")
+	encoder := base64.NewEncoder(base64.StdEncoding, &url)
+	encoder.Write(data)
+	encoder.Close()
+	return url.String()
 }
 
 func (s *Service) attachment(entry vault.Entry) ([]byte, error) {

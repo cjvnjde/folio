@@ -31,7 +31,6 @@ type event struct {
 
 type run struct {
 	digest  [32]byte
-	page    string // empty for inline threads
 	cancel  context.CancelFunc
 	frames  [][]byte
 	wake    chan struct{}
@@ -53,7 +52,7 @@ type Service struct {
 	maxCalls int
 	config   config
 
-	mu      sync.Mutex // guards run lifecycle, append-only frame lists, and clear vs record
+	mu      sync.Mutex // guards run lifecycle and append-only frame lists
 	runs    map[string]*run
 	active  int
 	closed  bool
@@ -110,7 +109,6 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
 	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)
-	mux.HandleFunc("DELETE /api/files/{id}/chat", s.chat)
 }
 
 func (s *Service) Close() {
@@ -210,9 +208,6 @@ func (s *Service) launch(job *work, digest [32]byte) (int, string) {
 	// and this deadline cancel the actual upstream HTTP request.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	r := &run{digest: digest, cancel: cancel}
-	if job.ThreadID == "" {
-		r.page = job.DocumentID
-	}
 	// Bound cached results even with a very fast local provider.
 	if len(s.runs) >= 32 {
 		var oldest string
