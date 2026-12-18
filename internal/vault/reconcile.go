@@ -354,10 +354,10 @@ func (s *Store) reconcile(full bool) error {
 					t := &h.Threads[i]
 					t.DocumentID = id
 					q, e := merge.Slice(h.Text, t.From, t.To)
-					if e != nil || q != t.Quote || entry.Hash != f.token {
-						t.Status = "detached"
-					} else {
+					if e == nil && q == t.Quote && entry.Hash == f.token {
 						t.BaseRevision = h.Revision
+					} else if t.Status != "resolved" {
+						t.Status = "detached"
 					}
 				}
 			}

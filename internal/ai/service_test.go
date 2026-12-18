@@ -431,6 +431,55 @@ func (s linkOnlyStore) Asset(id string) (*os.File, vault.Entry, error) {
 	return s.Store.Asset(id)
 }
 
+func TestReadAttachmentOnDemand(t *testing.T) {
+	var calls atomic.Int32
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if len(in.Files) != 2 || !in.Files[0].LinkOnly || !in.Files[1].OnDemand || strings.Contains(in.Messages[1].Content, "not attached") {
+			t.Errorf("unexpected file scope: %+v", in.Files)
+		}
+		if calls.Add(1) == 1 {
+			if len(in.ReadOnly) > 0 || strings.Contains(in.Messages[1].Content, "explicit reference") {
+				t.Error("file content sent before a read")
+			}
+			sendTool(w, "read", "read_attachment", `{"path":"Extra.md"}`)
+			return
+		}
+		if len(in.ReadOnly) != 1 || in.ReadOnly[0].Text != "explicit reference" {
+			t.Errorf("wrong context: %+v", in.ReadOnly)
+		}
+		sendChunks(w, "done")
+	})
+	q := snapshot("on-demand", "one two")
+	q.AutoIDs = []string{"extra"}
+	q.LinkIDs = []string{"other"}
+	if _, done := runEvents(t, mux, q); done.Error != "" || done.Reply != "done" || calls.Load() != 2 {
+		t.Fatal(done)
+	}
+	work, err := s.prepare(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var call toolCall
+	call.Function.Name = "read_attachment"
+	for _, args := range []string{`{"path":"Other.md"}`, `{"path":"../Extra.md"}`, `{"path":"Main.md"}`} {
+		call.Function.Arguments = args
+		if _, err := work.lookup(call); err != errTool {
+			t.Fatalf("read outside scope: %s, %v", args, err)
+		}
+	}
+	if _, err := store.Apply(vault.Operation{DeviceID: "test", DeviceSequence: 4, OpID: "changed", EntityID: "extra", Kind: "edit", BaseRevision: 1, Text: "new contents"}); err != nil {
+		t.Fatal(err)
+	}
+	call.Function.Arguments = `{"path":"Extra.md"}`
+	if _, err := work.lookup(call); err != errSnapshot {
+		t.Fatalf("read a changed file: %v", err)
+	}
+	image := describeFile("Main.md", vault.Entry{Path: "assets/Test image.PNG"})
+	if image.Image != "![Test image.PNG](assets/Test%20image.PNG)" {
+		t.Fatal(image)
+	}
+}
+
 func TestLinkOnlyChat(t *testing.T) {
 	const link = "[Guide (1).zip](assets/Guide%20%281%29.zip)"
 	service, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {

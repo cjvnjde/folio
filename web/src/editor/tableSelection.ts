@@ -51,15 +51,59 @@ function selectedText(table: HTMLTableElement): [CellPoint, CellPoint] | undefin
   if (first && last) return [first, last]
 }
 
+// A native drag selects the rendered glyphs, not CodeMirror's replacement
+// widget. Keep a single browser selection and map it back only for actions.
+const grids = new WeakMap<HTMLTableElement, () => { start: number; markdown: string } | undefined>()
+
+export function selectedCells(view: EditorView) {
+  const field = document.activeElement
+  const table = field?.closest<HTMLTableElement>('.fr-grid')
+  if (!table || !view.contentDOM.contains(table)) return
+  const points = selectedText(table)
+  if (!points) return
+  const grid = grids.get(table)?.()
+  if (!grid) return
+  const span = tableSpan(grid.markdown, ...points)
+  if (!span) return
+  const anchor = grid.start + span.from,
+    head = grid.start + span.to
+  const source = view.state.field(buffer)
+  const from = source.raw(anchor),
+    to = source.raw(head)
+  const [a, b] = points
+  const single = a.row === b.row && a.col === b.col
+  return {
+    selection: { anchor, head },
+    range: { from, to, quote: source.text.slice(from, to) },
+    single,
+    bounds() {
+      const rects =
+        field instanceof HTMLTextAreaElement
+          ? field.getClientRects()
+          : window.getSelection()?.getRangeAt(0).getClientRects()
+      const viewport = view.scrollDOM.getBoundingClientRect()
+      const rect = Array.from(rects ?? []).find(
+        (r) => r.width && r.bottom > viewport.top && r.top < viewport.bottom,
+      )
+      return rect ? Object.assign(rect, { table: single ? 'cell' : 'cells' }) : null
+    },
+  }
+}
+
 export function tableSelection(
   table: HTMLTableElement,
   frame: HTMLElement,
   view: EditorView,
   start: () => number,
+  source: () => string | undefined,
   commit: () => string,
   comment: EditorProps['onMediaComment'],
   signal: AbortSignal,
 ) {
+  grids.set(table, () => {
+    const markdown = source()
+    if (markdown && !signal.aborted) return { start: start(), markdown }
+  })
   function discuss(create: boolean) {
     const points = selectedText(table)
     const anchor = start()
@@ -94,6 +138,7 @@ export function tableSelection(
   table.addEventListener(
     'contextmenu',
     (event) => {
+      if (!selectedText(table)) return
       if ((event.target as Element).closest('button, a, .fr-column-resize')) return
       event.preventDefault()
       event.stopPropagation()

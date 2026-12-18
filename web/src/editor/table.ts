@@ -251,6 +251,7 @@ function grid(
     const saved = sizes.get(from, 'table')
     sizes.set(from, from + session.source.length, 'table', {
       width: 0,
+      fullWidth: saved?.fullWidth,
       height: saved?.height ?? 0,
       columns: session.widths,
     })
@@ -258,7 +259,7 @@ function grid(
   function loadLayout() {
     const size = sizes?.get(start(), 'table')
     table.style.height = size?.height ? size.height + 'px' : ''
-    table.style.width = size?.width ? size.width + 'px' : ''
+    table.style.width = size?.fullWidth ? 'calc(var(--ed-full) - 17px)' : size?.width ? size.width + 'px' : ''
     table.style.tableLayout = ''
     for (const cell of header) cell.style.width = ''
     session.widths = size?.columns?.length === header.length ? size.columns.slice() : undefined
@@ -272,7 +273,12 @@ function grid(
       header[col].style.width = `${width}px`
       total += width
     })
-    table.style.width = `${total}px`
+    if (sizes?.get(start(), 'table')?.fullWidth) {
+      Array.from(header).forEach((cell, i) => {
+        cell.style.width = (100 * session.widths![i]) / total + '%'
+      })
+      table.style.width = 'calc(var(--ed-full) - 17px)'
+    } else table.style.width = `${total}px`
   }
   function fit(col: number) {
     const sizes = (session.widths ??= Array.from(header, (cell) => cell.offsetWidth))
@@ -358,6 +364,14 @@ function grid(
     frame,
     view,
     start,
+    () => {
+      // A dirty textarea must be committed before it has source offsets.
+      if (field) {
+        const { row, col } = position(current)
+        if (field.value !== cellValue(model.rows[row], col)) return
+      }
+      return session.source
+    },
     () => {
       select()
       return session.source

@@ -25,7 +25,7 @@ Open `http://127.0.0.1:8080`. Data defaults to `./data`. The password hash initi
 ## Start writing
 
 1. Choose **New note** or the **+** beside a folder. Enter a title, then press Enter to write. Use Ctrl/⌘ K to search and Ctrl/⌘ E to switch between Live Preview and Source. Type `@` to insert a relative Markdown link or `[[` for a wiki link.
-2. Click an image or diagram to select it, or click a table cell to edit it. Drag across cells to select a passage. Right-click to start a discussion, or use the comment icon in the top-right controls. **Show source** (`</>`) opens the underlying Markdown.
+2. Click an image or diagram to select it, or click a table cell to edit it. Drag across cells to select a passage. Right-click and choose **Comment** to start a discussion, or use the comment icon in the top-right controls. **Show source** (`</>`) opens the underlying Markdown.
 3. Press Ctrl/⌘ J for page chat. With [AI](docs/ai.md) enabled, you can ask for changes and undo them in the editor. Ask about a local PNG or JPEG or request a change in the same [image comment](docs/ai.md#image-comments). AI sees the picture, and edits keep the original.
 4. Open **Settings** to adjust the theme, editor font size and page width. Under **AI**, review enabled models and thinking levels, change defaults or refresh the provider catalog.
 5. **Keep me signed in** enables [offline work](docs/sync.md) by default. The cache is unencrypted. On a shared device, uncheck it and wait for the sidebar cloud to show **Synced** on hover before closing the tab.
@@ -41,7 +41,7 @@ The screenshots use sample notes. The image edit ran through a connected image m
 
 ## Attach files in page chat
 
-Drop a ZIP into chat or choose **+ → From device**. Ask “Add a download link under Reference files.” Folio stores the archive in the vault and gives the model its path, size and a relative Markdown link. For a supported document, click **Share content** to switch to **Link only** before sending.
+Drop a ZIP into chat or choose **+ → From device**. Ask “Add a download link under Reference files.” Folio stores the archive in the vault and gives the model its path, size and a relative Markdown link. For supported files, **Auto** lets the model request the contents when needed. Click the chip to choose **Link only** for metadata alone. Attach a screenshot to see its preview and ask Folio to insert it as an inline image.
 
 | Choose what to share | Open the link in the note |
 | --- | --- |

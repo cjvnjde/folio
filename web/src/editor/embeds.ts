@@ -242,6 +242,8 @@ function zoom(image: HTMLImageElement) {
 export function picture(host: HTMLElement, url: string, options: ImageOptions, signal: AbortSignal) {
   const image = new Image()
   image.alt = options.alt
+  image.className = 'fr-loading'
+  image.addEventListener('load', () => image.classList.remove('fr-loading'), { once: true, signal })
   image.draggable = false
   image.referrerPolicy = 'no-referrer'
   if (options.width) image.width = options.width
@@ -264,7 +266,16 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     edit: options.edit,
     editing: !!host.closest('.fr-editing'),
   })
-  picture.append(image, controls)
+  // Keep the image toolbar outside the horizontal scroll container.
+  const frame = host.closest('.fr-frame')
+  const toolbar = frame?.querySelector(':scope > .fr-block-tools')
+  if (
+    toolbar &&
+    host.matches('.fr-body > .fr-embed:only-child, .fr-body > .fr-embed:only-child > .fr-media')
+  ) {
+    toolbar.replaceWith(controls)
+    picture.append(image)
+  } else picture.append(controls, image)
   image.src = url
   host.replaceChildren(picture)
 }

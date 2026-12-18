@@ -12,6 +12,7 @@ export interface Change {
   edits?: Pick<Patch, 'quote' | 'replacement'>[]
   selection: boolean
   prompt: string
+  linkOnly?: string[]
 }
 
 // Offsets refer to exact UTF-16 source, not rendered text or CodeMirror's LF view.

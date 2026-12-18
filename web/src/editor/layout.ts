@@ -85,5 +85,6 @@ export function dimensions(layout: BlockLayout, measured: Size, previous?: Saved
     (!count || columns?.length !== count || columns.some((n) => !Number.isInteger(n) || n < 64 || n > 4096))
   )
     throw new Error('Use one width per table column, between 64 and 4096 pixels.')
-  return { width: w, height: h, columns }
+  const fullWidth = layout.fullWidth || (!width && !widthScale && previous?.fullWidth)
+  return { width: w, height: h, columns, ...(fullWidth && { fullWidth: true }) }
 }

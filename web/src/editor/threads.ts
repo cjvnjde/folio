@@ -136,6 +136,20 @@ export function threads(props: () => EditorProps) {
     field,
     rememberWidgetEdit,
     gutter({ class: 'folio-thread-gutter', markers: (view) => view.state.field(field).markers }),
+    // Replaced blocks do not have a text line in CodeMirror's gutter.
+    // Collect discussions anchored anywhere in the replaced source.
+    gutter({
+      class: 'folio-block-gutter',
+      side: 'after',
+      lineMarkerChange: ({ startState, state }) => startState.field(field) !== state.field(field),
+      widgetMarker(view, _, block) {
+        const items: Thread[] = []
+        view.state.field(field).markers.between(block.from, block.to, (pos, _end, marker) => {
+          if (pos >= block.from && pos < block.to && marker instanceof Discussion) items.push(...marker.items)
+        })
+        return items.length ? new Discussion(items, open) : null
+      },
+    }),
     EditorView.domEventHandlers({
       click(event, view) {
         if (event.metaKey || event.ctrlKey || !view.state.selection.main.empty) return false

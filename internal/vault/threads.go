@@ -28,6 +28,9 @@ func mapAnchor(t *Thread, before, after string, rev int64) {
 	}
 	from, to, ok := merge.Reanchor(before, after, t.From, t.To, t.Quote, t.Prefix, t.Suffix)
 	if !ok {
+		if t.Status == "resolved" {
+			return
+		}
 		t.Status = "detached"
 		return
 	}
@@ -88,7 +91,7 @@ func (w *work) thread(h *item, in *Thread) error {
 	changeAnchor := newThread || in.Quote != "" && (origin.From != in.From || origin.To != in.To || origin.Quote != in.Quote || origin.Status == "detached" && in.Status == "open")
 	if changeAnchor && w.wins(clock.Anchor, baseClock.Anchor) {
 		var base string
-		if w.b.Source == "git" && in.Status == "detached" && in.Quote != "" {
+		if w.b.Source == "git" && (in.Status == "detached" || in.Status == "resolved") && in.Quote != "" {
 			t.BaseRevision = in.BaseRevision
 		} else {
 			var err error
@@ -178,9 +181,10 @@ func (w *work) thread(h *item, in *Thread) error {
 			clock.Reply = w.stamp
 		}
 	}
+	wasResolved := t.Status == "resolved"
 	// A reply can undo a resolution, but sending an old thread snapshot cannot
 	// undo a newer status change or silently reattach a detached quote.
-	if t.Status != "detached" && w.wins(clock.Status, baseClock.Status) {
+	if (t.Status != "detached" || in.Status == "resolved") && w.wins(clock.Status, baseClock.Status) {
 		if newThread || in.Status != origin.Status {
 			if in.Status != "resolved" || w.wins(clock.Reply, baseClock.Reply) || clock.Reply == w.stamp {
 				t.Status = in.Status
@@ -189,6 +193,12 @@ func (w *work) thread(h *item, in *Thread) error {
 		} else if replied {
 			t.Status = "open"
 			clock.Status = w.stamp
+		}
+	}
+	// Reopening (including with a reply) cannot revive a missing anchor.
+	if wasResolved && t.Status == "open" {
+		if quote, err := merge.Slice(h.Text, t.From, t.To); err != nil || quote != t.Quote {
+			t.Status = "detached"
 		}
 	}
 	if w.stamp.At.After(t.UpdatedAt) {

@@ -146,11 +146,13 @@ export type Format =
   | 'quote'
 export type BlockKind = 'image' | 'table' | 'code' | 'diagram' | 'html' | 'math' | 'file'
 export interface ChatAttachments {
+  autoIds?: string[]
   contextIds?: string[]
   linkIds?: string[]
 }
 
 export interface BlockLayout {
+  fullWidth?: boolean
   width?: number
   height?: number
   widthScale?: number
@@ -230,7 +232,7 @@ export interface AssistantProps {
   vault: Vault
   editor: RefObject<EditorHandle | null>
   selection: Range | null
-  rect: DOMRect | null
+  rect: (DOMRect & { table?: 'cell' | 'cells' }) | null
   chatHost: HTMLElement | null
   minimized: boolean
   setMinimized: (value: boolean) => void

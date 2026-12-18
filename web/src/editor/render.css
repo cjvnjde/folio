@@ -31,9 +31,9 @@
 .fr-asset .fr-frame {
   margin-inline: auto;
 }
-.fr-widget:has(> .fr-sized) {
-  overflow: auto;
-  overscroll-behavior-inline: contain;
+/* Scroll just the content. The controls stick to the editor scroller. */
+.fr-sized > .fr-body > :is(.fr-embed, .fr-diagram, .fr-note) {
+  min-width: var(--frame-width, 0px);
 }
 .fr-widget:not(.fr-editing, .fr-asset) .fr-body {
   cursor: text;
@@ -149,11 +149,25 @@
   max-height: none;
   object-fit: contain;
 }
+.fr-widget .fr-auto-height > .fr-body,
+.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child {
+  display: block;
+  height: auto;
+}
+.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child,
+.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child .fr-picture,
+.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child .fr-picture > img {
+  height: auto;
+  max-height: none;
+}
 .fr-widget .fr-sized .fr-picture > img {
   object-fit: fill;
 }
 .fr-sized .fr-media > canvas {
   flex: 1 1 0;
+}
+.fr-sized > .fr-body > .fr-html-preview {
+  min-width: calc(var(--frame-width, 0px) - 16px);
 }
 .fr-sized .fr-html-preview {
   /* Explicit srcdoc dimensions apply only until the user resizes it. */
@@ -303,6 +317,11 @@
 .fr-widget button, .fr-handles {
   user-select: none;
 }
+.folio-rendered:has(> .fr-widget > .fr-frame > .fr-body:empty),
+.folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child > .fr-media:empty),
+.folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child .fr-loading) {
+  min-height: var(--preview-height, 0px);
+}
 .fr-mermaid > .fr-frame:not(.fr-sized) > .fr-body:empty {
   height: var(--diagram-height, min(60dvh, 432px));
   overflow: clip;
@@ -318,7 +337,9 @@
   max-width: 100%;
 }
 .fr-widget.fr-mermaid > .fr-frame > .fr-body {
-  overflow: clip;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 .fr-widget .fr-diagram.fr-expanded {
   overflow: clip;
@@ -383,9 +404,11 @@
   position: relative;
 }
 .fr-widget .fr-block-tools {
-  position: absolute;
-  top: 6px;
-  right: 16px;
+  position: sticky;
+  top: 2px;
+  height: 34px;
+  margin: 0 16px -34px auto;
+  translate: 0 6px;
   z-index: 4;
   opacity: 0;
   pointer-events: none;
@@ -398,8 +421,9 @@
 .fr-math > .fr-frame:not(.fr-sized) > .fr-block-tools {
   top: min(6px, 50% - 17px);
 }
-:is(.fr-frame, .fr-picture, .fr-diagram-preview):is(:hover, :focus-within) > .fr-block-tools,
-.fr-selected > .fr-widget:not(.fr-html) .fr-block-tools,
+.fr-widget:not(.fr-table) > .fr-frame:is(:hover, :focus-within) > .fr-block-tools,
+:is(.fr-picture, .fr-diagram-preview):is(:hover, :focus-within) > .fr-block-tools,
+.fr-selected > .fr-widget:not(.fr-html, .fr-table) .fr-block-tools,
 .fr-current-picture .fr-block-tools {
   pointer-events: auto;
   opacity: 1;
@@ -651,6 +675,8 @@
     min-height: 3.4rem;
   }
   .fr-widget .fr-block-tools {
+    height: 42px;
+    margin-bottom: -42px;
     pointer-events: auto;
     opacity: 1;
   }
@@ -661,6 +687,7 @@
   .fr-widget .fr-frame:not(.fr-sized) > .fr-block-tools {
     position: relative;
     inset: auto;
+    translate: none;
     margin: 0 6px 4px auto;
   }
   .fr-widget .fr-action {

@@ -1,7 +1,17 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ContextMenu } from '@base-ui/react/context-menu'
-import { ClipboardPaste, Copy, MessageSquarePlus, Paperclip, Search, TextSelect } from 'lucide-react'
+import {
+  ClipboardPaste,
+  Copy,
+  MessageSquarePlus,
+  Paperclip,
+  Search,
+  TextSelect,
+  MoveHorizontal,
+  RotateCcw,
+  Code,
+} from 'lucide-react'
 import { getCM, vim } from '@replit/codemirror-vim'
 import { acceptCompletion } from '@codemirror/autocomplete'
 import {
@@ -32,11 +42,13 @@ import { headings } from '../headings'
 import { fileDrop } from '../fileDrop'
 import type { EditorHandle, EditorProps, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
+import { selectedCells } from './tableSelection'
 import { formatKeys, formatSelection } from './format'
 import { clipboard } from './input'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { applyLayout, composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
+import { blockMenus, type BlockMenu } from './widgets'
 import { widgetThreads, threads, updateThreads } from './threads'
 import './editor.css'
 
@@ -66,6 +78,8 @@ function mount(
   let selectedByUser = false
   const measure = {
     read(view: EditorView) {
+      const cells = selectedCells(view)
+      if (cells) return { range: cells.range, rect: cells.bounds() }
       const main = view.state.selection.main,
         range = selection(view.state)
       if (!range || !selectedByUser) return { range, rect: null }
@@ -75,11 +89,18 @@ function mount(
       const visible = (point: typeof first) =>
         point && point.bottom >= bounds.top && point.top <= bounds.bottom - bottom
       const top = visible(first) ? first! : visible(last) ? last! : null
-      if (!top) return { range, rect: null }
+      if (!top) {
+        // A long selection can span both viewport edges. Both endpoints
+        // can also belong to CodeMirror lines that are no longer mounted.
+        const pos = view.lineBlockAtHeight(bounds.top + 16 - view.documentTop).from
+        if (pos < main.from || pos > main.to) return { range, rect: null }
+        const body = view.contentDOM.getBoundingClientRect()
+        return { range, rect: new DOMRect(body.left, bounds.top + 8, body.width, 20) }
+      }
       const end = visible(last) ? last! : top
       const left = Math.min(top.left, end.left),
         right = Math.max(top.right, end.right)
-      return { range, rect: new DOMRect(left, top.top, right - left, end.bottom - top.top) }
+      return { range, rect: new DOMRect(left, top.top, right - left, top.bottom - top.top) }
     },
     write({ range, rect }: { range: Range | null; rect: DOMRect | null }) {
       if (range || hadSelection) props().onSelection(range, rect)
@@ -126,7 +147,7 @@ function mount(
     EditorView.domEventObservers({
       scroll(_, editor) {
         props().onScroll(editor.scrollDOM.scrollTop)
-        if (!editor.state.selection.main.empty) editor.requestMeasure(measure)
+        if (hadSelection || !editor.state.selection.main.empty) editor.requestMeasure(measure)
       },
       compositionstart(_, editor) {
         editor.dispatch({ effects: composing.of(true) })
@@ -169,6 +190,14 @@ function mount(
     state: cached ? cached.restore(extensions) : EditorState.create({ doc: initial.doc.text, extensions }),
     scrollTo: cached?.scroll,
   })
+  const events = new AbortController()
+  const measureGrid = () => {
+    if (hadSelection || document.activeElement?.closest('.fr-grid')) view.requestMeasure(measure)
+  }
+  document.addEventListener('selectionchange', measureGrid, { signal: events.signal })
+  view.contentDOM.addEventListener('select', measureGrid, { signal: events.signal })
+  view.contentDOM.addEventListener('focusout', measureGrid, { signal: events.signal })
+  view.contentDOM.addEventListener('scroll', measureGrid, { signal: events.signal, capture: true })
   const cm = getCM(view)
   if (cm) cm.save = () => props().onSave()
   let floor = view.scrollDOM.getBoundingClientRect().bottom - bottom
@@ -197,6 +226,7 @@ function mount(
     },
     destroy() {
       observer.disconnect()
+      events.abort()
       recent.remember(initial.doc.id, {
         state: view.state,
         viewport: view.viewport,
@@ -216,6 +246,15 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     snapshots = useRef<Snapshots>(null!)
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   const [hasSelection, setHasSelection] = useState(false)
+  const [block, setBlock] = useState<BlockMenu>()
+  function resizeBlock(reset: boolean) {
+    if (!block) return
+    const { view } = current.current
+    const base = view.state.field(buffer).text
+    const layout = reset ? { reset: true } : { fullWidth: true }
+    if (!applyLayout(view, props, base, [{ ...block.block, layout }]))
+      props.onError('Select a single block to resize.')
+  }
   const [image, setImage] = useState<HTMLElement | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const open = () => picker.current?.click()
@@ -249,15 +288,41 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       read() {
         const left = body.offsetLeft
         const width = body.offsetWidth
-        const reserve = parseFloat(getComputedStyle(scroller).paddingRight)
+        const style = getComputedStyle(scroller)
+        const reserve = parseFloat(style.paddingRight)
         const rail = body.closest('.document-area')?.querySelector('.ai-margin')
         const right = rail
           ? rail.getBoundingClientRect().left - scroller.getBoundingClientRect().left - 16
           : scroller.clientWidth - reserve
         const space = Math.min(left - 36, right - left - width)
-        return { left, width, height: row.offsetHeight, wide: width + 2 * Math.max(0, space) }
+        // A margin thread changes the available space, and the comments
+        // sidebar also changes the scroller itself. Keep the same canvas in
+        // both cases and let the individual block scroll when necessary.
+        const panel = scroller.closest('.workspace')?.querySelector<HTMLElement>(':scope > .comments-panel')
+        const panelStyle = panel && getComputedStyle(panel)
+        const panelWidth =
+          panel && panelStyle && panelStyle.position === 'static'
+            ? panel.offsetWidth + parseFloat(panelStyle.marginRight)
+            : 0
+        const edge = parseFloat(style.paddingLeft) + parseFloat(style.getPropertyValue('--ed-gutter'))
+        const full = Math.min(8192, Math.max(width, scroller.clientWidth + panelWidth - 2 * edge))
+        return { left, width, height: row.offsetHeight, wide: width + 2 * Math.max(0, space), full }
       },
-      write({ left, width, height, wide }: { left: number; width: number; height: number; wide: number }) {
+      write({
+        left,
+        width,
+        height,
+        wide,
+        full,
+      }: {
+        left: number
+        width: number
+        height: number
+        wide: number
+        full: number
+      }) {
+        scroller.style.setProperty('--ed-full', full + 'px')
+        scroller.style.setProperty('--ed-text', width + 'px')
         scroller.style.setProperty('--ed-wide', wide + 'px')
         row.style.left = `${left}px`
         row.style.width = `${width}px`
@@ -322,7 +387,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         return applyLayout(view, latest.current, base, edits)
       },
       getSelection() {
-        return selection(view.state)
+        return selectedCells(view)?.range ?? selection(view.state)
       },
       watchLayout(update) {
         const observer = new ResizeObserver(update)
@@ -337,6 +402,14 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         const source = view.state.field(buffer)
         if (offset < 0 || offset > source.text.length) return null
         const pos = source.cm(offset)
+        function visibleBlock(element: Element) {
+          const bounds = element.getBoundingClientRect()
+          const top = Math.min(
+            bounds.bottom,
+            Math.max(bounds.top, view.scrollDOM.getBoundingClientRect().top + 8),
+          )
+          return new DOMRect(bounds.left, top, bounds.width, bounds.bottom - top)
+        }
         // CodeMirror treats an entire HTML figure as a single replacement.
         // Multiple pictures in it can have different vertical positions.
         if (/^<img\b/i.test(view.state.sliceDoc(pos, pos + 5))) {
@@ -347,24 +420,28 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
               !slot.closest('.fr-editing') &&
               view.posAtDOM(host) + Number(slot.dataset.imageOffset) === pos
             )
-              return slot.getBoundingClientRect()
+              return visibleBlock(slot)
           }
         }
         for (const host of view.contentDOM.querySelectorAll<HTMLElement>('.folio-rendered')) {
           if (view.posAtDOM(host) !== pos) continue
-          const bounds = host.getBoundingClientRect()
-          const top = Math.min(
-            bounds.bottom,
-            Math.max(bounds.top, view.scrollDOM.getBoundingClientRect().top + 8),
-          )
-          return new DOMRect(bounds.left, top, bounds.width, bounds.bottom - top)
+          return visibleBlock(host)
         }
         const rect = view.coordsAtPos(pos)
         if (!rect) return null
         return new DOMRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
       },
       format(kind) {
-        view.dispatch(formatSelection(view.state, kind))
+        const cells = selectedCells(view)
+        if (cells) {
+          if (!cells.single) return
+          const state = view.state.update({ selection: cells.selection }).state
+          view.dispatch({
+            ...formatSelection(state, kind),
+            scrollIntoView: false,
+            effects: view.scrollSnapshot(),
+          })
+        } else view.dispatch(formatSelection(view.state, kind))
         view.focus()
       },
       dropNote(entry, x, y) {
@@ -476,6 +553,14 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
           if (!shown) return
           const { view } = current.current
           const { from, to } = view.state.selection.main
+          const target = event.target instanceof Element ? event.target : null
+          const host = target?.closest<HTMLElement>('.folio-rendered, .folio-inline-rendered')
+          const actions =
+            host && target && !target.closest('button, a, textarea, .fr-projection')
+              ? blockMenus.get(host)?.(target)
+              : undefined
+          setBlock(actions)
+          if (actions) return
           if (event instanceof MouseEvent && event.button === 2) {
             const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY }, false)
             if (anchor < from || anchor > to) view.dispatch({ selection: { anchor } })
@@ -487,41 +572,69 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         <ContextMenu.Portal>
           <ContextMenu.Positioner className="z-50">
             <ContextMenu.Popup className="menu" aria-label="Editor actions">
-              <ContextMenu.Item onClick={open}>
-                <Paperclip /> Attach files…
-              </ContextMenu.Item>
-              {hasSelection && (
-                <ContextMenu.Item
-                  onClick={() => {
-                    const range = selection(current.current.view.state)
-                    if (range) props.onMediaComment(range, true)
-                  }}
-                >
-                  <MessageSquarePlus /> Comment
-                </ContextMenu.Item>
-              )}
-              {hasSelection && (
-                <ContextMenu.Item
-                  onClick={() => {
-                    const range = selection(current.current.view.state)
-                    if (range)
+              {block ? (
+                <>
+                  <ContextMenu.Item onClick={block.comment}>
+                    <MessageSquarePlus /> Comment
+                  </ContextMenu.Item>
+                  <ContextMenu.Item onClick={() => resizeBlock(false)}>
+                    <MoveHorizontal /> Full width
+                  </ContextMenu.Item>
+                  <ContextMenu.Item onClick={() => resizeBlock(true)}>
+                    <RotateCcw /> Reset size
+                  </ContextMenu.Item>
+                  <ContextMenu.Item onClick={block.edit}>
+                    <Code /> Show source
+                  </ContextMenu.Item>
+                  <ContextMenu.Item
+                    onClick={() =>
                       void navigator.clipboard
-                        .writeText(range.quote)
+                        .writeText(block.range.quote)
                         .catch(() => props.onError('Could not copy text.'))
-                  }}
-                >
-                  <Copy /> Copy
-                </ContextMenu.Item>
+                    }
+                  >
+                    <Copy /> Copy Markdown
+                  </ContextMenu.Item>
+                </>
+              ) : (
+                <>
+                  <ContextMenu.Item onClick={open}>
+                    <Paperclip /> Attach files…
+                  </ContextMenu.Item>
+                  {hasSelection && (
+                    <ContextMenu.Item
+                      onClick={() => {
+                        const range = selection(current.current.view.state)
+                        if (range) props.onMediaComment(range, true)
+                      }}
+                    >
+                      <MessageSquarePlus /> Comment
+                    </ContextMenu.Item>
+                  )}
+                  {hasSelection && (
+                    <ContextMenu.Item
+                      onClick={() => {
+                        const range = selection(current.current.view.state)
+                        if (range)
+                          void navigator.clipboard
+                            .writeText(range.quote)
+                            .catch(() => props.onError('Could not copy text.'))
+                      }}
+                    >
+                      <Copy /> Copy
+                    </ContextMenu.Item>
+                  )}
+                  <ContextMenu.Item onClick={pasteText}>
+                    <ClipboardPaste /> Paste text
+                  </ContextMenu.Item>
+                  <ContextMenu.Item onClick={() => selectAll(current.current.view)}>
+                    <TextSelect /> Select all
+                  </ContextMenu.Item>
+                  <ContextMenu.Item onClick={() => openSearchPanel(current.current.view)}>
+                    <Search /> Find in note
+                  </ContextMenu.Item>
+                </>
               )}
-              <ContextMenu.Item onClick={pasteText}>
-                <ClipboardPaste /> Paste text
-              </ContextMenu.Item>
-              <ContextMenu.Item onClick={() => selectAll(current.current.view)}>
-                <TextSelect /> Select all
-              </ContextMenu.Item>
-              <ContextMenu.Item onClick={() => openSearchPanel(current.current.view)}>
-                <Search /> Find in note
-              </ContextMenu.Item>
             </ContextMenu.Popup>
           </ContextMenu.Positioner>
         </ContextMenu.Portal>

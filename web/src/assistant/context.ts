@@ -33,13 +33,13 @@ export function contextFiles(entries: Entry[], id: string): ContextFiles {
 
 export function attachments(ranges: { entry: Entry }[], linkOnly: string[] = []) {
   const unique = new Map(ranges.map(({ entry }) => [entry.id, entry]))
-  const contextIds: string[] = [],
+  const autoIds: string[] = [],
     linkIds: string[] = []
   for (const [id, entry] of unique) {
-    if (readable(entry) && !linkOnly.includes(id)) contextIds.push(id)
+    if (readable(entry) && !linkOnly.includes(id)) autoIds.push(id)
     else linkIds.push(id)
   }
-  return { entries: [...unique.values()], contextIds, linkIds }
+  return { entries: [...unique.values()], autoIds, linkIds }
 }
 
 export function codeAt(tree: Tree, pos: number) {

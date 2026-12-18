@@ -71,7 +71,7 @@ it('keeps ZIP and large files link-only, including repeated mentions and opt-out
     'current',
   )
   const { ranges } = mentions('@files/NestJS guide.zip @big.png @notes.md @small.pdf @big.png', index)
-  const { contextIds, linkIds } = attachments(ranges, ['small.pdf'])
-  expect(contextIds).toEqual(['notes.md'])
+  const { autoIds, linkIds } = attachments(ranges, ['small.pdf'])
+  expect(autoIds).toEqual(['notes.md'])
   expect(linkIds).toEqual(['files/NestJS guide.zip', 'big.png', 'small.pdf'])
 })

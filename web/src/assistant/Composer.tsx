@@ -41,7 +41,7 @@ import { IconPicker } from '../IconPicker'
 import { attachmentFolder } from '../sync/model'
 import { conversation, errorMessage, modelSettings, unavailable } from './book'
 import { attachments, codeAt, contextFiles, contextLimit, mentions, readable } from './context'
-import { Activity, Changes, Messages, Popup, Send, type Surface } from './feedback'
+import { Activity, Changes, Messages, Popup, Send, Thumbnail, hasThumbnail, type Surface } from './feedback'
 import { PromptEditor } from './PromptEditor'
 
 type Props = Surface & {
@@ -126,7 +126,7 @@ function Prompt({
       : null
   const index = useMemo(() => contextFiles(entries ?? [], id), [entries, id])
   const { ranges, ids } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
-  const { entries: files, contextIds, linkIds } = attachments(ranges, prompt.linkOnly)
+  const { entries: files, autoIds, linkIds } = attachments(ranges, prompt.linkOnly)
   const disabled =
     unavailable(options) || (ids.size > contextLimit && `Include at most ${contextLimit} files.`)
   const patch = (values: Partial<typeof prompt>) => book.prompt(id, values)
@@ -404,7 +404,7 @@ function Prompt({
     resize(false)
     view.current!.focus()
     expand(true)
-    void book.submit(doc, prompt.selection, undefined, { contextIds, linkIds })
+    void book.submit(doc, prompt.selection, undefined, { autoIds, linkIds })
   }
   return (
     <div
@@ -454,13 +454,16 @@ function Prompt({
           {files.map((file) => {
             const link = linkIds.includes(file.id)
             const canRead = readable(file)
-            const mode = link ? 'Link only' : 'Share content'
+            const mode = link ? 'Link only' : 'Auto'
+            const preview = hasThumbnail(file)
             return (
               <button
                 type="button"
                 key={file.id}
+                className={preview ? 'ai-thumbnail-toggle' : undefined}
+                aria-label={file.path + ' · ' + mode}
                 aria-pressed={link}
-                title={`${file.path} · ${link ? 'Only the name, size and link go to AI' : 'File content goes to AI'}${canRead ? (link ? '. Click to share content' : '. Click to send only a link') : ''}`}
+                title={`${file.path} · ${link ? 'Only the name, size and link go to AI' : 'AI can read this file when needed'}${canRead ? (link ? '. Click to allow reading when needed' : '. Click to send only a link') : ''}`}
                 aria-disabled={!canRead || locked}
                 disabled={locked}
                 onMouseDown={(e) => e.preventDefault()}
@@ -474,8 +477,14 @@ function Prompt({
                   view.current?.focus()
                 }}
               >
-                {link ? <Link2 size={14} /> : <Paperclip size={14} />}
-                <span>{file.path.split('/').at(-1)}</span>
+                {preview ? (
+                  <Thumbnail file={file} vault={vault} />
+                ) : (
+                  <>
+                    {link ? <Link2 size={14} /> : <Paperclip size={14} />}
+                    <span>{file.path.split('/').at(-1)}</span>
+                  </>
+                )}
                 <small>{mode}</small>
               </button>
             )
@@ -800,10 +809,10 @@ export function Composer(props: Props) {
               </p>
             </div>
           )}
-          {chat && <Messages items={chat.messages} doc={doc} options={options} />}
+          {chat && <Messages chat items={chat.messages} doc={doc} options={options} />}
           {pending && (
             <>
-              <Messages items={[pending.user]} doc={doc} options={options} />
+              <Messages chat items={[pending.user]} doc={doc} options={options} />
               <Activity />
             </>
           )}
@@ -816,6 +825,7 @@ export function Composer(props: Props) {
                   return options.onError('Select the current passage first.')
                 book.prompt(id, {
                   text: change.prompt,
+                  linkOnly: change.linkOnly,
                   selection: change.selection ? selection : undefined,
                 })
                 input.current?.focus({ preventScroll: true })

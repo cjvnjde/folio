@@ -218,7 +218,7 @@ function diagram(host: HTMLElement, svg: string, { signal, showTools }: Context)
   if (showTools) showTools('diagram', toggle)
   else {
     host.classList.add('fr-diagram-preview')
-    host.append(blockTools('diagram', { primary: toggle }))
+    host.prepend(blockTools('diagram', { primary: toggle }))
   }
 }
 
@@ -492,7 +492,7 @@ export function renderBlock(
   props: EditorProps,
   edit: () => void,
   editing: boolean,
-  interact: (action: 'select' | 'comment' | 'new', range?: { from: number; to: number }) => void,
+  interact: (action: 'select' | 'comment', range?: { from: number; to: number }) => void,
 ) {
   const comment = () => interact('comment')
   const controller = new AbortController()
@@ -549,12 +549,7 @@ export function renderBlock(
   function bind(element: HTMLElement, range?: { from: number; to: number }) {
     const accepts = (event: MouseEvent) =>
       event.target instanceof Element && !event.target.closest('button, a, summary, .fr-projection')
-    element.oncontextmenu = (event) => {
-      if (!accepts(event)) return
-      event.preventDefault()
-      event.stopPropagation()
-      interact('new', range)
-    }
+    if (range) element.dataset.imageLength = String(range.to - range.from)
     element.addEventListener('click', (event) => {
       if (!accepts(event) || event.detail > 1 || event.button !== 0) return
       if (kind !== 'mermaid' && kind !== 'math' && !(event.target as Element).closest('.fr-picture, canvas'))

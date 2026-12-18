@@ -118,7 +118,7 @@ export function mapThreads(threads: Thread[], before: string, after: string) {
     let from = thread.from + offset
     if (touched || after.slice(from, from + thread.quote.length) !== thread.quote)
       from = locate(thread, after)
-    if (from < 0) return { ...thread, status: 'detached' as const }
+    if (from < 0) return thread.status === 'resolved' ? thread : { ...thread, status: 'detached' as const }
     return from === thread.from ? thread : { ...thread, from, to: from + thread.quote.length }
   })
 }

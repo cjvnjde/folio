@@ -11,11 +11,19 @@ import (
 	"folio/internal/vault"
 )
 
-const layoutProperties = `"width":{"type":"integer","minimum":48,"maximum":8192},
+const layoutProperties = `"fullWidth":{"type":"boolean","description":"Fill the usable page width, preserving the natural aspect ratio for pictures."},
+  "width":{"type":"integer","minimum":48,"maximum":8192},
   "height":{"type":"integer","minimum":32,"maximum":8192},
   "widthScale":{"type":"number","minimum":0.1,"maximum":10},
   "heightScale":{"type":"number","minimum":0.1,"maximum":10},
   "reset":{"type":"boolean"}`
+
+var readAttachment = jsontext.Value(`{
+  "type":"function","function":{
+    "name":"read_attachment",
+    "description":"Read an onDemand attachment only when its contents are necessary. Use the exact files[].path. For images and PDFs this adds media to the user message. For text this adds readOnly excerpts. Linking, embedding or resizing does not require this call.",
+    "parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}
+  }}`)
 
 var applyEdits = jsontext.Value(`{
   "type":"function", "function":{
@@ -170,6 +178,22 @@ func readMessages(t *vault.Thread, cursor commentCursor) (any, error) {
 
 func (w *work) lookup(call toolCall) (any, error) {
 	switch call.Function.Name {
+	case "read_attachment":
+		var args struct {
+			Path string `json:"path"`
+		}
+		if json.Unmarshal([]byte(call.Function.Arguments), &args, json.RejectUnknownMembers(true)) != nil {
+			return nil, errTool
+		}
+		entry, ok := w.available[args.Path]
+		if !ok {
+			return nil, errTool
+		}
+		delete(w.available, args.Path)
+		if err := w.load(entry); err != nil {
+			return nil, err
+		}
+		return map[string]string{"path": args.Path, "result": "Attached to user message as read-only context."}, nil
 	case "search_page", "read_page":
 		if w.in.Lines == 0 {
 			return nil, errTool
@@ -217,14 +241,6 @@ func (w *work) addResults(answer completion) error {
 }
 
 func (s *Service) complete(ctx context.Context, w *work, stream func(string)) (completion, error) {
-	text, err := json.Marshal(w.in)
-	if err != nil {
-		return completion{}, errProvider
-	}
-	var content any = string(text)
-	if len(w.media) != 0 {
-		content = append([]any{map[string]any{"type": "text", "text": content}}, w.media...)
-	}
 	instructions := policy
 	switch w.Theme {
 	case "light":
@@ -242,11 +258,30 @@ func (s *Service) complete(ctx context.Context, w *work, stream func(string)) (c
 		instructions += commentPolicy
 		query.Tools = append(query.Tools, listComments, readComment)
 	}
-	query.Messages = []message{{Role: "system", Content: instructions}, {Role: "user", Content: content}}
+	if len(w.available) > 0 {
+		query.Tools = append(query.Tools, readAttachment)
+	}
+	query.Messages = []message{{Role: "system", Content: instructions}, {Role: "user"}}
+	remaining := 16 << 20
 	for {
 		if err := ctx.Err(); err != nil {
 			return completion{}, err
 		}
+		// Rebuild the multimodal message after a tool read. Charge the bytes
+		// actually sent on each call, including subsequent tool follow-ups.
+		if w.mediaBytes > remaining {
+			return completion{}, errCalls
+		}
+		remaining -= w.mediaBytes
+		text, err := json.Marshal(w.in)
+		if err != nil {
+			return completion{}, errProvider
+		}
+		var content any = string(text)
+		if len(w.media) > 0 {
+			content = append([]any{map[string]any{"type": "text", "text": content}}, w.media...)
+		}
+		query.Messages[1].Content = content
 		w.callsLeft--
 		query.Messages = append(query.Messages[:2], w.toolHistory...)
 		answer, err := s.provider.complete(ctx, query, stream)

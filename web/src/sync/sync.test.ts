@@ -240,6 +240,7 @@ it('maps local comment ranges in UTF-16 without guessing between ambiguous repla
     status: 'detached',
     quote: 'word',
   })
+  expect(mapThreads([{ ...thread, status: 'resolved' }], 'a\r\nword', 'removed')[0].status).toBe('resolved')
   expect(mapThreads([{ ...thread, from: 1, to: 5 }], 'missing', 'word or word')[0].status).toBe(
     'detached',
   )

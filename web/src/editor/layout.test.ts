@@ -10,6 +10,11 @@ describe('visual proposals', () => {
       columns: [300, 300, 300],
     })
   })
+  it('preserves full width across height changes until an explicit width is chosen', () => {
+    const full = { ...measured, fullWidth: true, from: 0, to: 10, kind: 'image' }
+    expect(dimensions({ height: 320 }, measured, full).fullWidth).toBe(true)
+    expect(dimensions({ width: 640 }, measured, full).fullWidth).toBeUndefined()
+  })
   it('keeps existing column proportions when widening a table', () => {
     expect(
       dimensions(

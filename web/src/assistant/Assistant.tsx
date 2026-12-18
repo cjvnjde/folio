@@ -328,18 +328,19 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
             </>
           ) : (
             <>
-              {inline.map(([kind, label, Icon]) => (
-                <button
-                  key={kind}
-                  title={label}
-                  aria-label={label}
-                  onClick={() => editor.current?.format(kind)}
-                >
-                  <Icon size={16} />
-                </button>
-              ))}
-              <TextMenu editor={editor} />
-              <span className="ai-divider" />
+              {rect.table !== 'cells' &&
+                inline.map(([kind, label, Icon]) => (
+                  <button
+                    key={kind}
+                    title={label}
+                    aria-label={label}
+                    onClick={() => editor.current?.format(kind)}
+                  >
+                    <Icon size={16} />
+                  </button>
+                ))}
+              {!rect.table && <TextMenu editor={editor} />}
+              {rect.table !== 'cells' && <span className="ai-divider" />}
               <button title="Comment" aria-label="Comment" onClick={() => comment(selection)}>
                 <MessageSquarePlus size={16} /> <span>Comment</span>
               </button>

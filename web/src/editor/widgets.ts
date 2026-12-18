@@ -1,7 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import type { Text } from '@codemirror/state'
 import { EditorView, WidgetType } from '@codemirror/view'
-import type { EditorProps } from '../types'
+import type { EditorProps, Range } from '../types'
 import { buffer } from './buffer'
 import { htmlImages } from './htmlImages'
 import { renderBlock, resolve } from './render'
@@ -15,7 +15,14 @@ function edit(view: EditorView, host: HTMLElement) {
   view.focus()
 }
 
+export interface BlockMenu {
+  range: Range
+  comment: () => void
+  edit: () => void
+  block: Range
+}
 // CodeMirror can reuse DOM for an equivalent widget description.
+export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMenu>()
 const cleanup = new WeakMap<HTMLElement, () => void>()
 export class Rendered extends WidgetType {
   constructor(
@@ -108,14 +115,15 @@ export class Rendered extends WidgetType {
     host.contentEditable = 'false'
     host.className = this.block ? 'folio-rendered' : 'folio-inline-rendered'
     this.markSelection(host)
-    if (this.kind === 'mermaid') {
-      const cached = this.sizes.measure(this.source)
-      if (cached) host.style.setProperty('--diagram-height', cached + 'px')
-    }
+    // CodeMirror measures recycled widgets before the renderer's first
+    // microtask. Reserve the previous height until the actual media arrives.
+    const cached = this.sizes.measure(this.source)
+    if (this.block && cached)
+      host.style.setProperty(this.kind === 'mermaid' ? '--diagram-height' : '--preview-height', cached + 'px')
     const resize = new ResizeObserver(([entry]) => {
       if (
         this.block &&
-        !host.querySelector('.fr-sized') &&
+        !host.querySelector('.fr-sized:not(.fr-auto-height)') &&
         entry.contentRect.height > 40 &&
         this.source.length < 32000
       ) {
@@ -154,7 +162,7 @@ export class Rendered extends WidgetType {
         requestAnimationFrame(pin)
       })
     }
-    const interact = (action: 'select' | 'comment' | 'new', range?: { from: number; to: number }) => {
+    const interact = (action: 'select' | 'comment', range?: { from: number; to: number }) => {
       const source = view.state.field(buffer)
       const pos = start()
       const anchor = pos + (range?.from ?? 0)
@@ -166,7 +174,7 @@ export class Rendered extends WidgetType {
       }
       const from = source.raw(anchor),
         to = source.raw(head)
-      comment({ from, to, quote: source.text.slice(from, to) }, action === 'new')
+      comment({ from, to, quote: source.text.slice(from, to) }, false)
     }
     const { frame, stop } = renderBlock(
       host,
@@ -188,6 +196,24 @@ export class Rendered extends WidgetType {
             this.sizes.set(from, from + this.length, this.kind, size)
           })
         : undefined
+    if (!this.editing)
+      blockMenus.set(host, (target) => {
+        const pos = start()
+        const source = view.state.field(buffer)
+        const image = target.closest<HTMLElement>('[data-image-offset]')
+        const anchor = pos + Number(image?.dataset.imageOffset ?? 0)
+        const from = source.raw(anchor)
+        const to = source.raw(anchor + Number(image?.dataset.imageLength ?? this.length))
+        const range = { from, to, quote: source.text.slice(from, to) }
+        const blockFrom = source.raw(pos)
+        const blockTo = source.raw(pos + this.length)
+        return {
+          range,
+          comment: () => comment(range, true),
+          edit: toggle,
+          block: { from: blockFrom, to: blockTo, quote: source.text.slice(blockFrom, blockTo) },
+        }
+      })
     const unwatch = this.sizes.listen(() => apply?.(this.sizes.get(start(), this.kind)))
     cleanup.set(host, () => {
       unwatch()

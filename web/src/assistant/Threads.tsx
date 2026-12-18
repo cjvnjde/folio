@@ -48,7 +48,7 @@ const Author = memo(function Author({ message }: { message?: Message }) {
 
 function previewCaption(thread: Thread) {
   const text = thread.quote.trimStart()
-  if (/^<img\b/i.test(text)) return 'Image'
+  if (/^<img\b/i.test(text) || isImageReference(text)) return 'Image'
   if (/^[^\n]*\|[^\n]*\n\s*\|?\s*:?-+:?\s*\|/.test(text)) return 'Table'
   if (/^(?:`{3,}|~{3,})mermaid\b/i.test(text)) return 'Mermaid diagram'
   if (/^(?:(?:`{3,}|~{3,})html-embed\b|<iframe\b)/i.test(text)) return 'HTML preview'
@@ -117,7 +117,11 @@ function Card({
     const updatedAt = new Date().toISOString()
     try {
       if (action === 'resolve') {
-        await vault.thread({ ...thread, status: resolved ? 'open' : 'resolved', updatedAt })
+        await vault.thread({
+          ...thread,
+          status: resolved ? (attached ? 'open' : 'detached') : 'resolved',
+          updatedAt,
+        })
         if (!resolved) select(null)
       } else if (action === 'delete') {
         await vault.deleteThread(thread)
@@ -164,45 +168,47 @@ function Card({
         }
       }}
     >
-      {!floating && !focused && <span className="ai-quote">{caption}</span>}
-      {!floating && focused && (
-        <button
-          className="ai-quote"
-          disabled={!attached}
-          title="Jump to passage"
-          onClick={() => {
-            editor.current?.jump(thread.from, thread.to)
-            if (window.matchMedia('(max-width: 760px)').matches) options.hideComments()
-          }}
-        >
-          {caption}
-        </button>
+      {!unsaved && (
+        <header className="ai-thread-header">
+          {!attached ? (
+            <span className="ai-quote" title={caption}>
+              Unattached · {caption}
+            </span>
+          ) : (
+            <button
+              className="ai-quote"
+              title="Jump to passage"
+              onClick={() => {
+                editor.current?.jump(thread.from, thread.to)
+                if (window.matchMedia('(max-width: 760px)').matches) options.hideComments()
+              }}
+            >
+              {caption}
+            </button>
+          )}
+          <button
+            title={resolved ? 'Reopen' : 'Resolve'}
+            aria-label={resolved ? 'Reopen' : 'Resolve'}
+            disabled={locked}
+            onClick={() => void update('resolve')}
+          >
+            {resolved ? <RotateCcw size={15} /> : <Check size={16} />}
+          </button>
+          <Popup label="Comment actions" trigger={<Ellipsis size={16} />} finalFocus={false}>
+            <Menu.Item onClick={copyLink}>
+              <Link size={15} /> Copy link
+            </Menu.Item>
+            <Menu.Item className="ai-danger" disabled={locked} onClick={() => void update('delete')}>
+              <Trash2 size={15} /> Delete thread
+            </Menu.Item>
+          </Popup>
+        </header>
       )}
       <div className="ai-thread-log" ref={log}>
-        {thread.messages.map((message, index) => (
+        {thread.messages.map((message) => (
           <div key={message.id} className="ai-thread-message">
             <div className="ai-author">
               <Author message={message} />
-              {index === 0 && attached && (
-                <button
-                  title={resolved ? 'Reopen' : 'Resolve'}
-                  aria-label={resolved ? 'Reopen' : 'Resolve'}
-                  disabled={locked}
-                  onClick={() => void update('resolve')}
-                >
-                  {resolved ? <RotateCcw size={15} /> : <Check size={16} />}
-                </button>
-              )}
-              {index === 0 && (
-                <Popup label="Comment actions" trigger={<Ellipsis size={16} />} finalFocus={false}>
-                  <Menu.Item onClick={copyLink}>
-                    <Link size={15} /> Copy link
-                  </Menu.Item>
-                  <Menu.Item className="ai-danger" disabled={locked} onClick={() => void update('delete')}>
-                    <Trash2 size={15} /> Delete thread
-                  </Menu.Item>
-                </Popup>
-              )}
             </div>
             <Messages items={[message]} doc={doc} options={options} />
           </div>
@@ -228,7 +234,7 @@ function Card({
           </div>
         )}
       </div>
-      {focused && !attached && !pending && (
+      {focused && !attached && !resolved && !pending && (
         <button className="ai-reattach" disabled={locked} onClick={() => reattach(thread)}>
           Reattach to a passage
         </button>

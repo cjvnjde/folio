@@ -1,6 +1,7 @@
 import {
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   type ReactNode,
   type RefObject,
@@ -12,7 +13,8 @@ import { Marked, Renderer, type Tokens } from 'marked'
 import { ArrowUp, ChevronRight, Square } from 'lucide-react'
 import { resolve } from '../editor/embeds'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
-import type { AssistantProps, Document, Message } from '../types'
+import { attachments, contextFiles, mentions } from './context'
+import type { AssistantProps, Document, Entry, Message, Vault } from '../types'
 import { errorMessage, type Book, type Page } from './book'
 import type { Change } from './changes'
 
@@ -302,10 +304,56 @@ const userMarkdown = new Marked({
   },
 })
 
-function UserMessage({ text }: { text: string }) {
+export function hasThumbnail(file: Entry) {
+  return (
+    file.kind === 'asset' && file.size <= 32 * 1024 ** 2 && /\.(png|webp|jpe?g|avif|gif)$/i.test(file.path)
+  )
+}
+
+export function Thumbnail({ file, vault }: { file: Entry; vault: Vault }) {
+  const ref = useRef<HTMLImageElement>(null)
+  useLayoutEffect(() => {
+    const image = ref.current!
+    let active = true
+    void vault.assetURL(file.id).then(
+      (url) => {
+        if (active) image.src = url
+      },
+      () => {
+        if (active) image.removeAttribute('src')
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [file.id, file.hash, vault.assetURL])
+  return <img className="ai-thumbnail" loading="lazy" ref={ref} alt={file.path.split('/').at(-1)} />
+}
+
+function UserMessage({
+  text,
+  doc,
+  vault,
+  index,
+}: {
+  text: string
+  doc: Document
+  vault: Vault
+  index?: ReturnType<typeof contextFiles>
+}) {
+  const { formatted, pictures } = useMemo(() => {
+    const ranges = index ? mentions(text, index).ranges : []
+    let formatted = text
+    for (const { from, to, entry } of ranges.toReversed()) {
+      const label = entry.path.replace(/[\\[\]*_`~<>&|]/g, '\\$&')
+      formatted =
+        formatted.slice(0, from) + `[@${label}](/n/${encodeURIComponent(entry.id)})` + formatted.slice(to)
+    }
+    return { formatted, pictures: attachments(ranges).entries.filter(hasThumbnail) }
+  }, [text, index])
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const content = DOMPurify.sanitize(userMarkdown.parse(text, { async: false }), {
+    const content = DOMPurify.sanitize(userMarkdown.parse(formatted, { async: false }), {
       RETURN_DOM_FRAGMENT: true,
       ALLOWED_TAGS: [
         'a',
@@ -336,36 +384,67 @@ function UserMessage({ text }: { text: string }) {
         'td',
       ],
       ALLOWED_ATTR: ['href', 'start'],
-      ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:|\/n\/)/i,
+      ALLOW_DATA_ATTR: false,
     })
     if (!content) {
       ref.current!.textContent = text
       return
     }
     for (const link of content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+      const href = link.getAttribute('href')!
+      if (!/^(https?:\/\/|mailto:|\/n\/)/i.test(href)) {
+        const [entry] = resolve(href, false, doc.path, vault.entries)
+        if (entry) link.href = '/n/' + encodeURIComponent(entry.id)
+        else link.removeAttribute('href')
+      }
       link.target = '_blank'
       link.rel = 'noreferrer noopener'
     }
     ref.current!.replaceChildren(content)
-  }, [text])
-  return <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
+  }, [formatted, doc.path, vault.entries])
+  return (
+    <>
+      {!!pictures.length && (
+        <div className="ai-sent-images">
+          {pictures.map((file) => (
+            <a
+              key={file.id}
+              href={`/n/${encodeURIComponent(file.id)}`}
+              title={file.path}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Thumbnail file={file} vault={vault} />
+            </a>
+          ))}
+        </div>
+      )}
+      <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
+    </>
+  )
 }
 
 export function Messages({
   items,
   doc,
   options,
+  chat,
 }: {
+  chat?: boolean
   items: Message[]
   doc: Document
   options: AssistantProps
 }) {
+  const index = useMemo(
+    () => (chat ? contextFiles(options.vault.entries, doc.id) : undefined),
+    [chat, options.vault.entries, doc.id],
+  )
   return items.map((item) => (
     <div className={`ai-message ${item.author === 'ai' ? 'ai-answer' : 'ai-user'}`} key={item.id}>
       {item.author === 'ai' ? (
         <Markdown text={item.text} doc={doc} options={options} />
       ) : (
-        <UserMessage text={item.text} />
+        <UserMessage text={item.text} doc={doc} vault={options.vault} index={index} />
       )}
     </div>
   ))

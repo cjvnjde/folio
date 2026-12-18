@@ -392,6 +392,37 @@ func TestPortableRestoreAndSymlinkBoundary(t *testing.T) {
 	}
 }
 
+func TestResolveDetachedThread(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "n", "note.md", "quote")
+	c := op("n", "thread", "A", 8, 1)
+	c.Thread = &Thread{ID: "t", From: 0, To: 5, Quote: "quote", Status: "open", Messages: []Message{{ID: "m1", Author: "owner", Text: "first"}}}
+	apply(t, s, c)
+	check := func(status string) {
+		t.Helper()
+		doc, err := s.Read("n")
+		if err != nil || len(doc.Threads) != 1 || doc.Threads[0].Status != status {
+			t.Fatalf("want %s: %+v, %v", status, doc.Threads, err)
+		}
+	}
+	edit := op("n", "edit", "A", 9, 2)
+	edit.Text = "absent"
+	apply(t, s, edit)
+	check("detached")
+	resolve := op("n", "thread", "A", 10, 3)
+	resolve.Thread = &Thread{ID: "t", Status: "resolved"}
+	apply(t, s, resolve)
+	check("resolved")
+	edit = op("n", "edit", "A", 11, 4)
+	edit.Text = "short"
+	apply(t, s, edit)
+	check("resolved")
+	reopen := op("n", "thread", "A", 12, 5)
+	reopen.Thread = &Thread{ID: "t", Status: "open"}
+	apply(t, s, reopen)
+	check("detached")
+}
+
 func TestThreadRebaseAndConcurrentReply(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	create(t, s, "n", "note.md", "\U0001F30D\r\nquote")

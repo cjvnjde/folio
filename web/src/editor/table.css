@@ -28,16 +28,29 @@
   user-select: text;
   outline: none;
 }
-/* Keep the toolbar aligned with short tables and outside the scrolling grid.
-   Leave the column handles and the first row available for direct editing. */
+/* The grid starts after the 11px grip clearance. Let the toolbar float
+   above it, with a small sloping bridge only while the grid owns hover. */
 .fr-table > .fr-frame {
   width: fit-content;
   max-width: 100%;
-  padding-top: 30px;
 }
-.fr-table > .fr-frame > .fr-block-tools {
-  top: -6px;
-  right: 6px;
+@media (hover: hover) and (min-width: 761px) {
+  .fr-table > .fr-frame > .fr-block-tools {
+    margin-right: 6px;
+    top: 42px;
+    translate: 0 -34px;
+  }
+  .fr-table > .fr-frame:has(.fr-grid:hover, .fr-block-tools:hover, .fr-block-tools:focus-within) > .fr-block-tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .fr-table > .fr-frame > .fr-block-tools::after {
+    content: '';
+    position: absolute;
+    inset: calc(100% - 1px) 0 auto -38px;
+    height: 14px;
+    clip-path: polygon(38px 0, 100% 0, 100% 100%, 0 100%);
+  }
 }
 .fr-widget .fr-grid th {
   /* Let auto-sized columns fit a whole header word before splitting it. */
@@ -193,9 +206,6 @@
   margin: 5px 10px;
 }
 @media (hover: none), (max-width: 760px) {
-  .fr-table > .fr-frame {
-    padding-top: 0;
-  }
   .fr-table > .fr-frame > .fr-body {
     padding-bottom: 3px;
   }

@@ -1,6 +1,7 @@
 import type { ChangeDesc } from '@codemirror/state'
 
 export interface Size {
+  fullWidth?: boolean
   width: number
   height: number
 }
@@ -68,6 +69,7 @@ export class PreviewSizes {
               Number.isInteger(s.to) &&
               s.from < s.to &&
               s.to <= length &&
+              (s.fullWidth === undefined || typeof s.fullWidth === 'boolean') &&
               Number.isInteger(s.width) &&
               s.width >= 0 &&
               s.width <= 16384 &&
@@ -100,6 +102,7 @@ export class PreviewSizes {
         to,
         kind,
         width: size.width,
+        fullWidth: size.fullWidth,
         height: size.height,
         columns: size.columns?.slice(),
       })
@@ -162,7 +165,10 @@ export function resizable(frame: HTMLElement, initial: Size | undefined, save: (
   let saved = initial
   function apply(size?: Size) {
     frame.classList.toggle('fr-sized', !!size)
-    frame.style.width = size?.width ? `${size.width}px` : ''
+    const width = size?.fullWidth ? 'var(--ed-full)' : size?.width ? `${size.width}px` : ''
+    frame.style.width = width
+    frame.style.setProperty('--frame-width', width)
+    frame.classList.toggle('fr-auto-height', !!width && !size?.height)
     frame.style.height = size?.height ? `${size.height}px` : ''
   }
   function commit(size?: Size) {

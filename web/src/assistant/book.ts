@@ -266,6 +266,7 @@ export class Book {
     selection?: Range | null,
     thread?: Thread,
     {
+      autoIds = [],
       contextIds = [],
       linkIds = [],
       image,
@@ -303,7 +304,7 @@ export class Book {
       }
       if (!ai) return
       signal.throwIfAborted()
-      if (thread || contextIds.length || linkIds.length || !doc.revision) {
+      if (thread || autoIds.length || contextIds.length || linkIds.length || !doc.revision) {
         await vault.flush()
         await vault.sync()
       }
@@ -329,6 +330,7 @@ export class Book {
                 prompt: question,
                 theme: this.props.dark ? 'dark' : 'light',
                 selection: target ? scope(target) : undefined,
+                autoIds,
                 contextIds,
                 linkIds,
                 conversationId: thread ? undefined : key,
@@ -389,7 +391,8 @@ export class Book {
         if (this.get(id).drafts.prompt === prompt) this.drafts(id, { prompt: resetPrompt(prompt) })
       }
       signal.throwIfAborted()
-      if (layout) this.change(id, key, { applied: true, prompt: question, selection: !!target })
+      if (layout)
+        this.change(id, key, { applied: true, prompt: question, linkOnly: linkIds, selection: !!target })
       else if (result.edits?.length) {
         const patches = validate(text, result.edits, target ?? undefined)
         if (!patches.length) return
@@ -409,6 +412,7 @@ export class Book {
         this.change(id, key, {
           applied,
           prompt: question,
+          linkOnly: linkIds,
           selection: !!target,
           edits: applied ? patches.map(({ quote, replacement }) => ({ quote, replacement })) : undefined,
         })

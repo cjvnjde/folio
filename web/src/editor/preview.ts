@@ -438,12 +438,27 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
         sizes.measure(block.source) ||
         (model ? model.rows.length * 40 : kind === 'mermaid' ? Math.min(window.innerHeight * 0.6, 432) : 0),
     }
+    const fullWidth = Math.round(
+      parseFloat(getComputedStyle(view.scrollDOM).getPropertyValue('--ed-full')) || measured.width,
+    )
+    const request = layout.fullWidth ? { ...layout, width: fullWidth } : layout
     const after = layout.reset
       ? undefined
-      : { ...anchor, ...dimensions(layout, measured, before, model?.rules.length) }
+      : { ...anchor, ...dimensions(request, measured, before, model?.rules.length) }
     if (after && !model) {
       if (!after.width) after.width = Math.round(measured.width)
-      if (!after.height && measured.width)
+      // An image's natural aspect ratio can differ from its previous
+      // frame. Let the browser determine the height after decoding it.
+      const image = frame?.querySelector<HTMLImageElement>(
+        '.fr-body > .fr-embed:only-child .fr-picture > img',
+      )
+      const picture = image || (!frame && (kind === 'embed' || /^<img\b/i.test(block.source)))
+      if (picture && (request.width || request.widthScale)) after.height = 0
+      else if (image?.naturalHeight && after.height) {
+        after.width = Math.min(8192, Math.round((after.height * image.naturalWidth) / image.naturalHeight))
+        after.height = 0
+        after.fullWidth = false
+      } else if (!after.height && measured.width)
         after.height = Math.min(8192, Math.round((measured.height * after.width) / measured.width))
     }
     updates.push({ ...anchor, before, after })
@@ -484,7 +499,8 @@ function pinnedCodeComment(view: EditorView, props: () => EditorProps) {
       const visible = !!fence()
       button.hidden = !visible
       if (visible) {
-        button.style.left = view.contentDOM.offsetLeft + view.contentDOM.clientWidth - button.offsetWidth - 16 + 'px'
+        button.style.left =
+          view.contentDOM.offsetLeft + view.contentDOM.clientWidth - button.offsetWidth - 16 + 'px'
         button.style.top = view.scrollDOM.offsetTop + 8 + 'px'
       }
     },
@@ -603,47 +619,25 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
         } else if (!target.isConnected || target.closest('.folio-language-layer')) return
         view.dispatch({ effects: revealBlock.of(null) })
       }
-      // The controls can be inside a clipped frame or a horizontally
-      // scrolling table. Pin them to the page scroller, not that inner box.
+      // Only fenced code needs a substitute when CodeMirror unmounts its
+      // opening line. Widget toolbars stick inside their own frame in CSS.
       const code = pinnedCodeComment(view, props)
       let frame = 0
       const position = () => {
         frame = 0
-        if (!view.dom.isConnected) return
-        const top = view.scrollDOM.getBoundingClientRect().top + 8
-        const targets = Array.from(
-          view.contentDOM.querySelectorAll<HTMLElement>('.fr-widget .fr-block-tools'),
-          (tools) => {
-            const box = tools.parentElement!.getBoundingClientRect()
-            return {
-              tools,
-              offset: Math.max(
-                0,
-                Math.min(
-                  top - box.top - tools.offsetTop,
-                  box.height - tools.offsetHeight - tools.offsetTop - 4,
-                ),
-              ),
-            }
-          },
-        )
-        code.position()
-        for (const { tools, offset } of targets) tools.style.translate = offset ? '0 ' + offset + 'px' : ''
+        if (view.dom.isConnected) code.position()
       }
       const pin = () => {
         if (!frame) frame = requestAnimationFrame(position)
       }
       const resize = new ResizeObserver(pin)
       resize.observe(view.contentDOM)
-      const controls = new MutationObserver(pin)
-      controls.observe(view.contentDOM, { childList: true, subtree: true })
       view.scrollDOM.addEventListener('scroll', pin, { passive: true })
       document.addEventListener('click', outside, true)
       window.addEventListener('pagehide', sizes.flush)
       return {
         destroy() {
           code.destroy()
-          controls.disconnect()
           resize.disconnect()
           view.scrollDOM.removeEventListener('scroll', pin)
           cancelAnimationFrame(frame)

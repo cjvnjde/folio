@@ -635,7 +635,9 @@ class Client {
       const previous = base.threads.find((t) => t.id === thread.id)
       if (
         !deleteThread &&
-        (!previous || mapped.status !== 'detached') &&
+        (!previous ||
+          mapped.status === 'open' ||
+          (mapped.status === 'resolved' && mapped.quote !== previous.quote)) &&
         (!mapped.quote || base.text.slice(mapped.from, mapped.to) !== mapped.quote)
       ) {
         throw new Error('The passage changed. Select it again before commenting.')

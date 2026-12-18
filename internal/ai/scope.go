@@ -49,6 +49,7 @@ type request struct {
 	Prompt          string     `json:"prompt"`
 	Theme           string     `json:"theme,omitempty"`
 	Selection       *selection `json:"selection"`
+	AutoIDs         []string   `json:"autoIds,omitempty"`
 	LinkIDs         []string   `json:"linkIds,omitempty"`
 	ContextIDs      []string   `json:"contextIds"`
 	ThreadID        string     `json:"threadId"`
@@ -67,6 +68,8 @@ type exchange struct {
 }
 
 type fileLink struct {
+	Image    string `json:"image,omitempty"`
+	OnDemand bool   `json:"onDemand,omitempty"`
 	Path     string `json:"path"`
 	Bytes    int64  `json:"bytes"`
 	Markdown string `json:"markdown"`
@@ -91,7 +94,19 @@ type input struct {
 	Omissions   []string   `json:"omissions,omitempty"`
 }
 
+func describeFile(from string, entry vault.Entry) fileLink {
+	f := fileLink{Path: entry.Path, Bytes: entry.Size, Markdown: links.Markdown(from, entry.Path)}
+	switch strings.ToLower(path.Ext(entry.Path)) {
+	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg":
+		f.Image = "!" + f.Markdown
+	}
+	return f
+}
+
 type work struct {
+	available  map[string]vault.Entry
+	load       func(vault.Entry) error
+	mediaBytes int
 	request
 	in            input
 	scope         string
@@ -112,7 +127,7 @@ var (
 
 func (s *Service) prepare(q request) (*work, error) {
 	if !vault.ValidID(q.DocumentID) || q.Text == nil || len(*q.Text) > maxNoteBytes || strings.ContainsRune(*q.Text, 0) ||
-		strings.TrimSpace(q.Prompt) == "" || len(q.ContextIDs)+len(q.LinkIDs) > 6 || q.Theme != "" && q.Theme != "light" && q.Theme != "dark" {
+		strings.TrimSpace(q.Prompt) == "" || len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > 6 || q.Theme != "" && q.Theme != "light" && q.Theme != "dark" {
 		return nil, errRequest
 	}
 	cfg := s.Config()
@@ -179,69 +194,79 @@ func (s *Service) prepare(q request) (*work, error) {
 		}
 	}
 	seen := map[string]bool{q.DocumentID: true}
-	// Link-only attachments are metadata. Never open their blob, inspect MIME
-	// types or include note text, even for formats the model could read.
-	for _, id := range q.LinkIDs {
-		entry, ok := s.docs.Lookup(id)
-		if !ok || seen[id] || entry.Deleted || entry.Kind == "folder" {
-			return nil, errContext
+	// Capture immutable metadata first. Only the explicitly requested files
+	// can be read, and a changed or replaced file must be attached again.
+	w.available = make(map[string]vault.Entry)
+	w.load = func(entry vault.Entry) error {
+		if now, ok := s.docs.Lookup(entry.ID); !ok || now != entry {
+			return errSnapshot
 		}
-		seen[id] = true
-		w.in.Files = append(w.in.Files, fileLink{entry.Path, entry.Size, links.Markdown(doc.Path, entry.Path), true})
-	}
-	mediaBytes := 0
-	for _, id := range q.ContextIDs {
-		if !vault.ValidID(id) || seen[id] {
-			return nil, errContext
-		}
-		seen[id] = true
-		other, err := s.docs.Read(id)
-		if err != nil || other.Deleted {
-			return nil, errContext
-		}
-		w.in.Files = append(w.in.Files, fileLink{other.Path, other.Size, links.Markdown(doc.Path, other.Path), false})
-		budget := (12 << 10) / len(q.ContextIDs)
-		switch other.Kind {
+		budget := (12 << 10) / (len(q.ContextIDs) + len(q.AutoIDs))
+		switch entry.Kind {
 		case "note":
-			w.include(other.Path, other.Text, budget)
+			other, err := s.docs.Read(entry.ID)
+			if err != nil || other.Entry != entry {
+				return errSnapshot
+			}
+			w.include(entry.Path, other.Text, budget)
 		case "asset":
-			data, err := s.attachment(other.Entry)
+			data, err := s.attachment(entry)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			mime := http.DetectContentType(data)
-			if (mime == "application/pdf") != strings.EqualFold(path.Ext(other.Path), ".pdf") {
-				return nil, errContext
+			if (mime == "application/pdf") != strings.EqualFold(path.Ext(entry.Path), ".pdf") {
+				return errContext
 			}
 			switch mime {
 			case "image/png", "image/jpeg", "image/gif", "image/webp":
 				w.media = append(w.media, map[string]any{
 					"type": "image_url", "image_url": map[string]string{"url": dataURL(mime, data)},
 				})
-				w.in.Images = append(w.in.Images, other.Path)
+				w.in.Images = append(w.in.Images, entry.Path)
 			case "application/pdf":
 				w.media = append(w.media, map[string]any{
 					"type": "file", "file": map[string]string{
-						"filename":  path.Base(other.Path),
+						"filename":  path.Base(entry.Path),
 						"file_data": dataURL(mime, data),
 					},
 				})
-				w.in.PDFs = append(w.in.PDFs, other.Path)
+				w.in.PDFs = append(w.in.PDFs, entry.Path)
 			default:
-				if !textFile(other.Path) || !strings.HasPrefix(mime, "text/") || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-					return nil, errContext
+				if !textFile(entry.Path) || !strings.HasPrefix(mime, "text/") || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+					return errContext
 				}
-				w.include(other.Path, string(data), budget)
-				continue
+				w.include(entry.Path, string(data), budget)
+				return nil
 			}
-			mediaBytes += len(data)
+			w.mediaBytes += len(data)
 		default:
+			return errContext
+		}
+		return nil
+	}
+	for _, id := range slices.Concat(q.LinkIDs, q.AutoIDs, q.ContextIDs) {
+		entry, ok := s.docs.Lookup(id)
+		if !ok || seen[id] || entry.Deleted || entry.Kind == "folder" {
 			return nil, errContext
 		}
+		seen[id] = true
+		f := describeFile(doc.Path, entry)
+		switch {
+		case slices.Contains(q.LinkIDs, id):
+			f.LinkOnly = true
+		case slices.Contains(q.AutoIDs, id):
+			f.OnDemand = true
+			w.available[entry.Path] = entry
+		default:
+			if err := w.load(entry); err != nil {
+				return nil, err
+			}
+		}
+		w.in.Files = append(w.in.Files, f)
 	}
-	// Charge whole images and PDFs on every call, including tool follow-ups.
-	if mediaBytes > 0 {
-		w.callsLeft = min(w.callsLeft, (16<<20)/mediaBytes)
+	if w.mediaBytes > 0 {
+		w.callsLeft = min(w.callsLeft, (16<<20)/w.mediaBytes)
 	}
 	w.regions = make(map[string]*region)
 	if len(w.scope) <= wholeScopeBytes {

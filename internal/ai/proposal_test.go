@@ -52,7 +52,10 @@ func TestLayoutEdits(t *testing.T) {
 	if err != nil || len(edits) != 1 || !edits[0].Layout.EqualColumns || edits[0].From != 9 || edits[0].Replacement != "Name" {
 		t.Fatalf("%+v %v", edits, err)
 	}
-	for _, args := range []string{`{}`, `{"reset":true,"width":120}`, `{"height":999999}`, `{"heightScale":-1}`, `{"columnWidths":[12,88]}`, `{"style":"foo"}`} {
+	if _, edits, err := validate(regions, request(`{"fullWidth":true}`)); err != nil || len(edits) != 1 || !edits[0].Layout.FullWidth {
+		t.Fatalf("full width: %+v %v", edits, err)
+	}
+	for _, args := range []string{`{}`, `{"fullWidth":true,"widthScale":1.1}`, `{"fullWidth":true,"width":400}`, `{"reset":true,"width":120}`, `{"height":999999}`, `{"heightScale":-1}`, `{"columnWidths":[12,88]}`, `{"style":"foo"}`} {
 		if _, _, err := validate(regions, request(args)); err == nil {
 			t.Errorf("accepted %s", args)
 		}

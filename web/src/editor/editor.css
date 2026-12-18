@@ -104,6 +104,22 @@
 .folio-editor .folio-thread-gutter {
   width: var(--ed-gutter);
 }
+.folio-editor .folio-block-gutter {
+  width: 0;
+}
+.folio-editor .folio-block-gutter .cm-gutterElement {
+  width: var(--ed-gutter);
+  margin-left: calc((var(--ed-wide, 0px) - var(--ed-text, 0px)) / 2);
+}
+.folio-editor .folio-block-gutter .cm-gutterElement > span {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  margin-top: 6px;
+}
 .folio-thread-gutter .cm-gutterElement > span {
   display: flex;
   gap: 1px;
