@@ -66,6 +66,8 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
   const locked = !!pending || uploading
   const { model, reasoningEffort } = modelSettings(options, prompt)
   const current = model ?? ai.model
+  const defaultEffort = current === ai.model ? ai.defaultEffort : undefined
+  const effort = reasoningEffort ?? defaultEffort
   const levels = ai.models[current] ?? []
   const [picker, setPicker] = useState<Picker | null>(null)
   const [cursor, setCursor] = useState(0)
@@ -203,6 +205,7 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
         .map((level) => ({
           icon: Brain,
           label: level ?? 'Default',
+          hint: level === undefined ? defaultEffort : undefined,
           selected: level === reasoningEffort,
           choose: () => {
             patch({ reasoningEffort: level })
@@ -264,7 +267,7 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
       commands.push({
         icon: Brain,
         label: 'Effort',
-        hint: reasoningEffort ?? 'Default',
+        hint: effort ?? 'Default',
         submenu: true,
         choose: () => submenu('effort'),
       })
@@ -464,14 +467,14 @@ function Prompt({ book, page, doc, options, input, expand, expanded }: Props) {
             <span>{model}</span>
           </button>
         )}
-        {reasoningEffort && (
+        {effort && (
           <button
             className="ai-model"
             disabled={locked}
             aria-label="Change effort"
             onClick={() => open('effort')}
           >
-            <span>{reasoningEffort}</span>
+            <span>{effort}</span>
           </button>
         )}
         <Send

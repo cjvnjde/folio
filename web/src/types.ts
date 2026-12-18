@@ -79,7 +79,13 @@ export interface Session {
   deviceId: string
   vaultName: string
   serverTime: string
-  ai: { configured: boolean; endpoint: string; model: string; models: Record<string, string[]> }
+  ai: {
+    configured: boolean
+    endpoint: string
+    model: string
+    defaultEffort?: string
+    models: Record<string, string[]>
+  }
   theme: 'system' | 'light' | 'dark'
   vimMode: boolean
   assets: string

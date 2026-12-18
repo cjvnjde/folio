@@ -23,7 +23,7 @@ type Session = {
   vaultId: string; ownerId: string; deviceId: string; vaultName: string
   serverTime: string; uploadLimit: number
   theme: 'system' | 'light' | 'dark'; vimMode: boolean; assets: string
-  ai: { configured: boolean; endpoint: string; model: string; models: Record<string, string[]> }
+  ai: { configured: boolean; endpoint: string; model: string; defaultEffort?: string; models: Record<string, string[]> }
 }
 ```
 

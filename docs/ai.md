@@ -33,7 +33,9 @@ Replace the root and model with those supported by your provider. Use the API ro
 
 `AI_API_KEY` is the alternative deployment secret. A nonempty `AI_API_KEY_FILE` takes precedence even when unreadable or empty. Ensure the service can read the file; setting the variable does not mount it. The key and default model must be nonempty. `configured` checks local settings only, not reachability, tool support, model availability, vision or credentials.
 
-`AI_MODELS` is a JSON object mapping each allowed provider model ID to its allowed thinking levels. Use unique, nonblank strings supported by that provider. An empty array means no thinking-level choice. `AI_MODEL` is the default and is also available if omitted from the map. Leaving a level unset lets the provider decide. Invalid maps prevent startup. The session exposes the allowlist, default model and endpoint host, never the provider key.
+`AI_MODELS` is a JSON object mapping each allowed provider model ID to its allowed thinking levels. Use unique, nonblank strings supported by that provider. An empty array means no thinking-level choice. `AI_MODEL` is the default and is also available if omitted from the map. Invalid maps prevent startup. The session exposes the allowlist, defaults and endpoint host, never the provider key.
+
+Set `AI_REASONING_EFFORT` to choose a default thinking level for `AI_MODEL` only. It must be listed for that model in `AI_MODELS`. Use `/effort` to override it or choose **Default** to reset it. Without a configured level, the provider decides.
 
 | Setting | Default | Allowed | Meaning |
 | --- | ---: | ---: | --- |

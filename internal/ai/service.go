@@ -39,10 +39,11 @@ type run struct {
 }
 
 type config struct {
-	Configured bool                `json:"configured"`
-	Model      string              `json:"model"`
-	Models     map[string][]string `json:"models"`
-	Endpoint   string              `json:"endpoint"`
+	Configured    bool                `json:"configured"`
+	Model         string              `json:"model"`
+	DefaultEffort string              `json:"defaultEffort,omitempty"`
+	Models        map[string][]string `json:"models"`
+	Endpoint      string              `json:"endpoint"`
 }
 
 type Service struct {
@@ -92,6 +93,10 @@ func New(_ string, store *vault.Store) (*Service, error) {
 		return nil, err
 	}
 	s.config.Models = models
+	s.config.DefaultEffort = strings.TrimSpace(os.Getenv("AI_REASONING_EFFORT"))
+	if s.config.DefaultEffort != "" && !slices.Contains(models[s.config.Model], s.config.DefaultEffort) {
+		return nil, errors.New("AI_REASONING_EFFORT must be listed for AI_MODEL in AI_MODELS")
+	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}

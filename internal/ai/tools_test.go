@@ -49,6 +49,29 @@ func TestAllowedThinkingLevels(t *testing.T) {
 	}
 }
 
+func TestDefaultReasoningEffort(t *testing.T) {
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		effort := "unset"
+		if in.ReasoningEffort != nil {
+			effort = *in.ReasoningEffort
+		}
+		sendChunks(w, effort)
+	})
+	s.config.DefaultEffort = "medium"
+	for _, tc := range []struct{ model, effort, want string }{
+		{"", "", "medium"},
+		{"synthetic-model", "", "medium"},
+		{"", "low", "low"},
+		{"fast", "", "unset"},
+	} {
+		q := snapshot("default-"+tc.model+"-"+tc.effort, "one two")
+		q.Model, q.ReasoningEffort = tc.model, tc.effort
+		if _, e := runEvents(t, mux, q); e.Reply != tc.want {
+			t.Errorf("model %q, effort %q: got %+v, want %q", tc.model, tc.effort, e, tc.want)
+		}
+	}
+}
+
 func TestPageCommentsOnDemand(t *testing.T) {
 	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		if in.Model != "other-model" || in.ReasoningEffort == nil || *in.ReasoningEffort != "high" {

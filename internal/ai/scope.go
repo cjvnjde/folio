@@ -101,6 +101,9 @@ func (s *Service) prepare(q request) (*work, error) {
 	if q.Model == "" {
 		q.Model = s.config.Model
 	}
+	if q.Model == s.config.Model && q.ReasoningEffort == "" {
+		q.ReasoningEffort = s.config.DefaultEffort
+	}
 	levels, allowed := s.config.Models[q.Model]
 	if !allowed || q.ReasoningEffort != "" && !slices.Contains(levels, q.ReasoningEffort) {
 		return nil, errors.New("Choose an available AI model and thinking level.")
