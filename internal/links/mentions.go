@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/yuin/goldmark/util"
+	"github.com/yuin/goldmark/v2/util"
 )
 
 // Mentions is deliberately broader than the navigation index: deleting an
@@ -44,6 +44,7 @@ func (m Mentions) Add(id, filename string) {
 	m[key] = append(m[key], mention{name, id})
 }
 
+var escapedPunctuation = regexp.MustCompile(`\\([[:punct:]])`)
 var escapes = regexp.MustCompile(`(?:%[[:xdigit:]]{2})+`)
 
 func (m Mentions) Scan(text string, keep func(string)) {
@@ -51,7 +52,7 @@ func (m Mentions) Scan(text string, keep func(string)) {
 	// A stray percent elsewhere in the document must not defeat decoding.
 	raw := text
 	if strings.Contains(text, `\`) {
-		text = util.BytesToReadOnlyString(util.UnescapePunctuations(util.StringToReadOnlyBytes(text)))
+		text = escapedPunctuation.ReplaceAllString(text, "$1")
 	}
 	if strings.Contains(text, "&") {
 		text = html.UnescapeString(text)

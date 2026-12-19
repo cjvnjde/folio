@@ -28,7 +28,7 @@ Press **Ctrl/⌘ E** to switch between Live Preview and [Source](#the-same-note-
 
 One Go process serves the React and CodeMirror app, watches the vault and coordinates writes to a single persistent volume. You can write notes without an AI provider, external database or Git remote.
 
-Install Go 1.27.5 or later, a C compiler for SQLite, Git, Node 24 or later and npm. Run these commands in Bash from the repository root.
+Install Go 1.27.5 or later, a C compiler for SQLite, Git, Node 26 LTS and npm 12 to match the container build. Run these commands in Bash from the repository root.
 
 ```bash
 npm ci --prefix web

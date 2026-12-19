@@ -9,7 +9,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/yuin/goldmark/util"
+	"github.com/yuin/goldmark/v2/text"
+	"github.com/yuin/goldmark/v2/util"
 )
 
 type Reference struct {
@@ -74,11 +75,12 @@ func (idx *Index) resolve(source, name string, wiki bool) string {
 	return id
 }
 
+var markdownDecoder = text.NewDecoder()
+
 func decode(raw string, wiki bool) (string, bool) {
 	slashes := strings.Count(raw, "/")
 	if !wiki && strings.ContainsAny(raw, `\&`) {
-		b := util.UnescapePunctuations(util.StringToReadOnlyBytes(raw))
-		raw = util.BytesToReadOnlyString(util.ResolveEntityNames(util.ResolveNumericReferences(b)))
+		raw = util.BytesToReadOnlyString(markdownDecoder.Decode(util.StringToReadOnlyBytes(raw)))
 	}
 	name, err := url.PathUnescape(raw)
 	if err != nil || strings.Count(name, "/") != slashes ||

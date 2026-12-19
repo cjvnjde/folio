@@ -10,9 +10,9 @@ import (
 
 	"folio/internal/links"
 	"folio/internal/vault"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/parser"
+	"github.com/yuin/goldmark/v2/text"
 )
 
 type pathArgs struct {
@@ -102,15 +102,15 @@ func (a access) outline(in backlinksArgs) result {
 		return failure("not_found")
 	}
 	source := []byte(doc.Text)
-	root := goldmark.DefaultParser().Parse(text.NewReader(source))
+	root := parser.New().Parse(source)
 	var headings []result
 	prev, offset := 0, 0
 	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if h, ok := n.(*ast.Heading); entering && ok && h.Lines().Len() > 0 {
-			start := h.Lines().At(0).Start
+		if h, ok := n.(*ast.Heading); entering && ok && len(h.Source()) > 0 {
+			start := h.Source()[0].Start
 			offset += units(doc.Text[prev:start])
 			prev = start
-			headings = append(headings, result{"level": h.Level, "text": string(h.Lines().Value(source)), "from": offset})
+			headings = append(headings, result{"level": h.Level, "text": text.NewLines(h.Source()).Str(source), "from": offset})
 		}
 		return ast.WalkContinue, nil
 	})

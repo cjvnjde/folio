@@ -7,6 +7,27 @@ import (
 	"testing"
 )
 
+func TestOutlineKeepsMarkdownAndUTF16Offsets(t *testing.T) {
+	localWorkspace(t)
+	client := localClient(t, "editor")
+	const body = "😀\r\n\r\n## A **B** ##\r\n\r\nÜberblick\r\n---------\r\n\r\n" +
+		"~~~md\n# example\n~~~\n"
+	note := call(t, client, "create_note", createArgs{change{0, "outline"}, "Shared/outline.md", body}, "")
+	rows := call(t, client, "outline", noteArgs{note["id"].(string)}, "")["headings"].([]any)
+	if len(rows) != 2 {
+		t.Fatal(rows)
+	}
+	for i, want := range []struct {
+		text string
+		from json.Number
+	}{{"A **B**", "9"}, {"Überblick", "23"}} {
+		h := rows[i].(map[string]any)
+		if h["text"] != want.text || h["level"] != json.Number("2") || h["from"] != want.from {
+			t.Fatal(h)
+		}
+	}
+}
+
 func TestAttachmentRoundTrip(t *testing.T) {
 	_, entries := localWorkspace(t)
 	editor := localClient(t, "editor")

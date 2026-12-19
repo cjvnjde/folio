@@ -71,7 +71,7 @@ Schema initialization lives with each subsystem: [vault](../internal/vault/store
 
 ## Development loop
 
-Use a disposable data directory, not your production mount. From the repository root, install Go 1.27.5 or later, a C toolchain for `go-sqlite3`, Git, Node 24+ and npm. Both launch methods need a bootstrap hash on the first run; see [native setup](../README.md#run-locally).
+Use a disposable data directory, not your production mount. From the repository root, install Go 1.27.5 or later, a C toolchain for `go-sqlite3`, Git, Node 26 LTS and npm 12. Both launch methods need a bootstrap hash on the first run; see [native setup](../README.md#run-locally).
 
 - **Fast iteration:** run `APP_ORIGIN=http://127.0.0.1:5173 go run ./cmd/workspace` and, in another shell, `npm run dev --prefix web`. Browse `http://127.0.0.1:5173`. Vite proxies `/api` to `127.0.0.1:8080`. If Vite chooses another port, fix the mismatch before login. Without `-tags embed` the Go static handler reads `web/dist` relative to the working directory; it does not run Vite.
 - **Production parity:** run `npm ci --prefix web`, `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Rebuild the binary after changing the frontend. Exercise the service worker on this build over loopback or HTTPS, not on the Vite dev server.

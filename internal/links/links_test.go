@@ -76,6 +76,17 @@ func TestCodeCommentsAndHTML(t *testing.T) {
 	}
 }
 
+func TestCommentedReferenceDefinitionStaysLiteral(t *testing.T) {
+	const input = "---\nstatus: active\n---\n[read][id]\n\n%%\n\n[id]: <Old.md>\n\n%%\n"
+	before := map[string]string{"o": "Old.md"}
+	if refs := Parse(input, "Index.md", before); len(refs) != 0 {
+		t.Fatal(refs)
+	}
+	if got := Rewrite(input, "Index.md", "Index.md", before, map[string]string{"o": "New.md"}); got != input {
+		t.Fatalf("rewrote a comment: %q", got)
+	}
+}
+
 func TestReferenceLinksAndUTF16(t *testing.T) {
 	input := "\U0001D11Eé [first][Note] ![Note][]\r\n\r\n[NOTE]:\r\n  <Old.md#top> \"Old.md\"\r\n[Note]: Old.md\r\n"
 	before := map[string]string{"o": "Old.md"}
@@ -126,6 +137,20 @@ func TestEncodingAndNestedLinks(t *testing.T) {
 	}
 	if !slices.Equal(ids, []string{"n", "p"}) {
 		t.Fatalf("got target IDs %v", ids)
+	}
+}
+
+func TestRenameUsesOriginalSourceSpans(t *testing.T) {
+	before := map[string]string{"a": "R&D.md"}
+	after := map[string]string{"a": "Plan B.md"}
+	input := "\uFEFF---\r\nrelated: ['😀', '[[R&D]]'] # [[R&D]]\r\n---\r\n" +
+		"[R&D][] and ![R&D] and [here](R&amp;D.md) [^1]\r\n\r\n" +
+		"[R&D]: <R&D.md#section> \"R&D.md\"\r\n\r\n[^1]: [[R&D]]\n"
+	want := "\uFEFF---\r\nrelated: ['😀', '[[Plan B]]'] # [[R&D]]\r\n---\r\n" +
+		"[R&D][] and ![R&D] and [here](Plan%20B.md) [^1]\r\n\r\n" +
+		"[R&D]: <Plan B.md#section> \"R&D.md\"\r\n\r\n[^1]: [[Plan B]]\n"
+	if got := Rewrite(input, "Index.md", "Index.md", before, after); got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 

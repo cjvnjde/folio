@@ -27,7 +27,7 @@ For current behavior, use the [documentation index](docs/README.md) and [archite
 
 ## Run locally
 
-From the repository root, use Go 1.27.5+, a C compiler for SQLite, Git, Node 24+ and npm. Run `npm ci --prefix web` once. Use a disposable `DATA_DIR`, never a live vault. On first startup, set `OWNER_PASSWORD_HASH` using the [password setup instructions](README.md#run-locally). Changing that variable later does not reset the owner password.
+From the repository root, use Go 1.27.5+, a C compiler for SQLite, Git, Node 26 LTS and npm 12. Run `npm ci --prefix web` once. Use a disposable `DATA_DIR`, never a live vault. On first startup, set `OWNER_PASSWORD_HASH` using the [password setup instructions](README.md#run-locally). Changing that variable later does not reset the owner password.
 
 ```bash
 # Terminal 1: Go API on port 8080

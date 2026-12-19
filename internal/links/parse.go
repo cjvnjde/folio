@@ -2,17 +2,16 @@ package links
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
-	"go.yaml.in/yaml/v3"
-
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
+	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/extension"
+	"github.com/yuin/goldmark/v2/parser"
+	"github.com/yuin/goldmark/v2/text"
+	"github.com/yuin/goldmark/v2/util"
+	"go.yaml.in/yaml/v4"
 )
 
 // A use and its editable path need not be adjacent: several reference links
@@ -20,7 +19,6 @@ import (
 type site struct {
 	at int
 	span
-	label    string
 	property bool
 }
 
@@ -29,72 +27,19 @@ type span struct {
 	wiki, angle bool
 }
 
-var markdown = newParser()
+var markdown = parser.New(
+	parser.WithInlineParsers(util.Prioritized[parser.InlineParser](wikiParser{}, 150)),
+	parser.WithExtensions(extension.FootnoteParser),
+)
 
-func newParser() parser.Parser {
-	links := parser.NewLinkParser()
-	p := parser.NewParser(
-		parser.WithBlockParsers(parser.DefaultBlockParsers()...),
-		parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
-		parser.WithInlineParsers(
-			util.Prioritized(parser.NewCodeSpanParser(), 100),
-			util.Prioritized(wikiParser{}, 150),
-			util.Prioritized(linkParser{links, links.(parser.CloseBlocker)}, 200),
-			util.Prioritized(parser.NewAutoLinkParser(), 300),
-			util.Prioritized(parser.NewRawHTMLParser(), 400),
-			util.Prioritized(parser.NewEmphasisParser(), 500),
-		),
-	)
-	return goldmark.New(goldmark.WithParser(p), goldmark.WithExtensions(extension.Footnote)).Parser()
-}
-
-// Goldmark exposes the link's opening bracket and the raw destination, but
-// not the offset of the destination. Capture the closing bracket as it is
-// parsed, rather than searching captions, code spans or titles for "](".
-type linkParser struct {
-	parser.InlineParser
-	parser.CloseBlocker
-}
-
-func (p linkParser) Parse(parent ast.Node, r text.Reader, ctx parser.Context) ast.Node {
-	line, pos := r.Position()
-	n := p.InlineParser.Parse(parent, r, ctx)
-	if n == nil || !bytes.HasPrefix(r.Source()[pos.Start:], []byte("](")) {
-		return n
-	}
-	var dest []byte
-	switch v := n.(type) {
-	case *ast.Link:
-		if v.Reference == nil {
-			dest = v.Destination
-		}
-	case *ast.Image:
-		if v.Reference == nil {
-			dest = v.Destination
-		}
-	}
-	if len(dest) > 0 {
-		last, end := r.Position()
-		r.SetPosition(line, pos)
-		r.Advance(2)
-		n.SetAttributeString("path", destination(r, dest))
-		r.SetPosition(last, end)
-	}
-	return n
-}
-
-func destination(r text.Reader, dest []byte) span {
-	r.SkipSpaces()
-	_, pos := r.Position()
-	angle := r.Peek() == '<'
-	start := pos.Start
-	if angle {
-		start++
-	}
-	if !bytes.HasPrefix(r.Source()[start:], dest) {
+// Goldmark retains the original destination span even for reference links.
+// Multiple uses can share one destination elsewhere in the document.
+func destination(src []byte, dest text.SingleLineValue) span {
+	if dest.IsOwned() || dest.IsEmpty() {
 		return span{}
 	}
-	return pathSpan(start, dest, false, angle)
+	start := dest.Index().Start
+	return pathSpan(start, dest.Bytes(src), false, start > 0 && src[start-1] == '<')
 }
 
 func pathSpan(start int, raw []byte, wiki, angle bool) span {
@@ -117,10 +62,10 @@ func pathSpan(start int, raw []byte, wiki, angle bool) span {
 
 type wikiParser struct{}
 type wikiLink struct {
-	*ast.Link
+	ast.Link
 	path span
 }
-type commentMark struct{ *ast.String }
+type commentMark struct{ *ast.Text }
 
 func (wikiParser) Trigger() []byte { return []byte{'!', '[', '%'} }
 
@@ -128,7 +73,7 @@ func (wikiParser) Parse(_ ast.Node, r text.Reader, _ parser.Context) ast.Node {
 	line, pos := r.PeekLine()
 	if bytes.HasPrefix(line, []byte("%%")) {
 		r.Advance(2)
-		return &commentMark{ast.NewString(line[:2])}
+		return &commentMark{ast.NewText(text.NewSingleLineValue(text.NewIndex(pos.Start, pos.Start+2), nil))}
 	}
 	start := 2
 	if line[0] == '!' {
@@ -142,7 +87,9 @@ func (wikiParser) Parse(_ ast.Node, r text.Reader, _ parser.Context) ast.Node {
 		return nil
 	}
 	r.Advance(start + end + 2)
-	return &wikiLink{ast.NewLink(), pathSpan(pos.Start+start, line[start:start+end], true, false)}
+	n := &wikiLink{path: pathSpan(pos.Start+start, line[start:start+end], true, false)}
+	n.Init(n)
+	return n
 }
 
 func frontmatter(s string) int {
@@ -194,9 +141,9 @@ func sites(input string) []site {
 	}
 	base := frontmatter(input)
 	src := util.StringToReadOnlyBytes(input[base:])
-	doc := markdown.Parse(text.NewReader(src))
+	doc := markdown.Parse(src)
 	var out []site
-	var defs map[string]span
+	var hidden map[int]bool
 	var comment bool
 	var tags []tag
 	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -207,54 +154,40 @@ func sites(input string) []site {
 			comment = !comment
 		}
 		if comment {
+			// Goldmark resolves references before this walk. A visible link
+			// must never rewrite a definition inside a %% comment.
+			if def, ok := n.(*ast.LinkReferenceDefinition); ok {
+				if hidden == nil {
+					hidden = make(map[int]bool)
+				}
+				hidden[base+def.Destination.Index().Start] = true
+			}
 			return ast.WalkContinue, nil
 		}
-		var ref *ast.ReferenceLink
 		s := site{at: n.Pos() + base}
 		switch v := n.(type) {
 		case *wikiLink:
 			s.span = v.path
 		case *ast.Link:
-			ref = v.Reference
+			s.span = destination(src, v.Destination)
 		case *ast.Image:
-			ref = v.Reference
-		case *ast.LinkReferenceDefinition:
-			key := util.ToLinkReference(v.Label)
-			if defs == nil {
-				defs = make(map[string]span)
-			}
-			if _, exists := defs[key]; !exists {
-				r := text.NewBlockReader(src, v.Lines())
-				r.Advance(1)
-				r.FindClosure('[', ']', text.FindClosureOptions{Advance: true, Newline: true})
-				r.Advance(1) // ':'
-				defs[key] = destination(r, v.Destination)
-			}
-			return ast.WalkSkipChildren, nil
+			s.span = destination(src, v.Destination)
 		case *ast.RawHTML:
-			raw := util.BytesToReadOnlyString(v.Segments.Value(src))
+			raw := v.Value.Str(src)
 			tags, out = inlineHTML(raw, tags, out)
 			return ast.WalkSkipChildren, nil
 		default:
 			return ast.WalkContinue, nil
 		}
-		if ref != nil {
-			s.label = util.ToLinkReference(ref.Value)
-		} else if a, ok := n.AttributeString("path"); ok {
-			s.span = a.(span)
-		}
-		out = append(out, s)
-		return ast.WalkContinue, nil
-	})
-	for i := range out {
-		s := &out[i]
-		if s.label != "" {
-			s.span = defs[s.label]
-		}
 		if s.start > 0 {
 			s.start += base
 			s.end += base
 		}
+		out = append(out, s)
+		return ast.WalkContinue, nil
+	})
+	if len(hidden) != 0 {
+		out = slices.DeleteFunc(out, func(s site) bool { return hidden[s.start] })
 	}
 	if base > 0 {
 		out = append(out, propertySites(input[:base])...)
@@ -267,7 +200,8 @@ func sites(input string) []site {
 // Only rewrite a literal single-line value with an exact source match.
 func propertySites(header string) []site {
 	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(header), &doc); err != nil {
+	// A closing Markdown fence ("---") begins a second document in YAML.
+	if err := yaml.Load([]byte(header), &doc, yaml.WithSingleDocument()); err != nil {
 		return nil
 	}
 	starts := []int{0}
