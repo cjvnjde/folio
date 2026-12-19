@@ -846,20 +846,6 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   padding-top: 6px;
   font-size: 14px;
 }
-.ai-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 13px;
-  margin-top: 38px;
-}
-.ai-empty strong {
-  font-weight: 600;
-}
-.ai-empty > svg {
-  color: var(--muted);
-  stroke-width: 1.65px;
-}
 .ai-add-comment {
   border-radius: 20px;
   border: 1px solid var(--line);

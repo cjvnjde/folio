@@ -457,7 +457,7 @@ dialog::backdrop {
  .page-menu .danger {
    color: var(--danger);
  }
-.note-outline button,
+.note-navigation button,
 .empty button,
 .versions aside button {
   width: 100%;
@@ -721,45 +721,45 @@ dialog::backdrop {
     margin-right: calc(-1 * var(--review-width) - 16px);
   }
 }
-.tabs {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px;
-  padding: 0 10px;
-  height: 44px;
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--line);
-}
-.tabs button {
-  font-size: 13px;
-  padding: 5px 7px;
-  color: var(--muted);
-}
-.tabs button[aria-pressed='true'] {
-  color: var(--accent);
-}
 .context-body {
   min-height: 0;
   overflow: auto;
   flex: 1;
+  padding: 6px 12px 12px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
 }
-.note-outline {
-  padding: 12px;
-}
-.note-outline button {
+.note-navigation button {
   display: block;
   text-align: left;
+  border-radius: 9px;
   overflow-wrap: anywhere;
 }
-.note-outline small,
+.backlinks-panel .note-navigation button + button {
+  margin-top: 10px;
+}
+.note-navigation small,
 .versions small {
   display: block;
   margin-top: 3px;
 }
-.note-outline p {
+.note-navigation p {
   color: var(--muted);
   padding: 8px;
+}
+.review-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 13px;
+  margin-top: 38px;
+}
+.review-empty strong {
+  font-weight: 600;
+}
+.review-empty > svg {
+  color: var(--muted);
+  stroke-width: 1.65px;
 }
 .review-header {
   flex: none;
@@ -806,7 +806,8 @@ dialog::backdrop {
   --card-surface: color-mix(in srgb, var(--surface) 90%, var(--fg) 4%);
   --card-active: color-mix(in srgb, var(--focus) 50%, var(--line));
 }
-.history-panel .history-group button {
+.history-panel .history-group button,
+.backlinks-panel .note-navigation button {
   border: 1px solid var(--line);
   border-radius: 13px;
   background: var(--card-surface);
@@ -814,7 +815,8 @@ dialog::backdrop {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-.history-panel .history-group button:hover:enabled {
+.history-panel .history-group button:hover:enabled,
+.backlinks-panel .note-navigation button:hover:enabled {
   background: var(--hover);
 }
 .history-panel .history-group button[aria-pressed='true'] {
@@ -918,15 +920,6 @@ dialog::backdrop {
 .toast:hover {
   background: var(--fg);
 }
-@media (max-width: 1000px) {
-  .context {
-    width: 290px;
-    flex-basis: 290px;
-  }
-  .tabs {
-    padding: 0 6px;
-  }
-}
 @container page (max-width: 550px) {
   .topbar {
     padding: 0 5px;
@@ -942,12 +935,12 @@ dialog::backdrop {
     display: none;
   }
   .topbar {
-    --tool-size: 34px;
+    --tool-size: 32px;
   }
 }
 @container page (max-width: 375px) {
   .topbar {
-    --tool-size: 32px;
+    --tool-size: 30px;
     gap: 3px;
     padding-inline: 4px;
   }
@@ -955,14 +948,16 @@ dialog::backdrop {
     padding-inline: 8px 0;
   }
 }
+@container page (max-width: 350px) {
+  .topbar {
+    --tool-size: min(28px, 9cqi);
+    gap: 2px;
+    padding-inline: 2px;
+  }
+}
 @container page (max-width: 310px) {
   .topbar .crumbs .file-title {
     display: none;
-  }
-  .topbar {
-    --tool-size: 28px;
-    gap: 2px;
-    padding-inline: 2px;
   }
 }
 @media (max-width: 760px) {
@@ -992,6 +987,9 @@ dialog::backdrop {
     z-index: 40;
     background: #17172a44;
     border-radius: 0;
+  }
+  .workspace:has(> .review-panel:not([inert])) .page-tools {
+    z-index: 41;
   }
   .versions {
     flex-direction: column;
@@ -1031,7 +1029,6 @@ dialog::backdrop {
   }
 }
 
-.history-list { padding: 6px 12px 12px; scrollbar-width: thin; overscroll-behavior: contain; }
 .history-list p, .history-group small, .history-group summary { color: var(--muted); }
 .history-group { margin-bottom: 10px; }
 .history-group button { display: block; text-align: left; width: 100%; border-radius: 10px; }
@@ -1088,7 +1085,7 @@ dialog::backdrop {
   overflow-wrap: anywhere;
   font-size: 13px;
 }
-.note-hover strong, .note-hover span {
+.note-hover strong, .note-hover span, .note-hover small {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1099,6 +1096,10 @@ dialog::backdrop {
   color: var(--muted);
   margin-top: 4px;
   -webkit-line-clamp: 5;
+}
+.note-hover span + small {
+  margin-top: 8px;
+  font-size: 12px;
 }
 .note-fields, .property-row {
   display: grid;

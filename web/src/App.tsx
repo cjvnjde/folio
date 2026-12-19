@@ -53,14 +53,22 @@ import type {
   Vault,
 } from './types'
 
-type Side = 'Comments' | 'Outline' | 'Backlinks'
+const reviewTools = [
+  ['Outline', ListTree],
+  ['Backlinks', Link2],
+  ['History', History],
+  ['Comments', MessageSquare],
+] as const
+type ReviewPanel = (typeof reviewTools)[number][0]
+const panelTitle = (kind: ReviewPanel) => (kind === 'History' ? 'Version history' : kind)
+
 interface Preferences extends SettingsValues {
   source: boolean
   left: boolean
   width: number
   chatWidth?: number
   chatMinimized: boolean
-  side: Side | 'Chat' | 'History' | null
+  side: ReviewPanel | 'Chat' | null
 }
 type Jump = string | number
 interface Props {
@@ -145,7 +153,7 @@ function Asset({ entry, vault }: { entry: Entry; vault: Vault }) {
 // Keep the same panel and its portal mounted until the exit finishes.
 // A quick reopen cancels the pending removal and reverses the transition.
 function useReviewPanel(side: Preferences['side']) {
-  const open = side === 'Comments' || side === 'History' ? side : null
+  const open = side === 'Chat' ? null : side
   const [last, retain] = useState(open)
   const [element, ref] = useState<HTMLElement | null>(null)
   useLayoutEffect(() => {
@@ -190,7 +198,13 @@ function Backlinks({
   }, [id, entries, links])
   if (!hits) return <p>Loading backlinks…</p>
   if (typeof hits === 'string') return <p role="alert">{hits}</p>
-  if (!hits.length) return <p>No incoming links.</p>
+  if (!hits.length)
+    return (
+      <div className="review-empty">
+        <Link2 size={23} />
+        <strong>No incoming links.</strong>
+      </div>
+    )
   return hits.map((h) => (
     <button key={h.id + ':' + h.from} onClick={() => open(h.id, h.from)}>
       {h.path}
@@ -199,53 +213,51 @@ function Backlinks({
   ))
 }
 
-function Context({
+function NoteNavigation({
   side,
   vault,
   open,
   close,
-  select,
 }: {
   side: 'Outline' | 'Backlinks'
   vault: Vault
   open: (id: string, anchor?: Jump) => void
   close: () => void
-  select: (s: Side) => void
 }) {
   const doc = vault.doc!
   const sections = useMemo(() => (side === 'Outline' ? headings(doc.text) : []), [doc.text, side])
+  const closeLabel = `Close ${side.toLowerCase()}`
   return (
-    <aside className="context" aria-label="Document details">
-      <div className="tabs">
-        {(['Comments', 'Outline', 'Backlinks'] as const).map((s) => (
-          <button key={s} aria-pressed={s === side} onClick={() => select(s)}>
-            {s}
-          </button>
-        ))}
-        <button className="icon" title="Close panel" onClick={close}>
+    <>
+      <div className="review-header row">
+        <h2>{side}</h2>
+        <button className="icon" title={closeLabel} aria-label={closeLabel} onClick={close}>
           <X />
         </button>
       </div>
-      <div className="context-body note-outline">
+      <div className="context-body note-navigation">
         {side === 'Outline' ? (
           sections.length ? (
             sections.map((h) => (
               <button
                 key={h.from}
-                style={{ paddingLeft: 10 + Math.max(0, h.level - 1) * 12 }}
+                style={{ paddingLeft: 6 + (h.level - 1) * 12 }}
                 onClick={() => open(doc.id, h.slug)}
               >
                 {h.title}
               </button>
             ))
           ) : (
-            <p>No headings yet.</p>
+            <div className="review-empty">
+              <ListTree size={23} />
+              <strong>No headings yet.</strong>
+            </div>
           )
         ) : (
           <Backlinks key={doc.id} id={doc.id} vault={vault} open={open} />
         )}
       </div>
-    </aside>
+    </>
   )
 }
 
@@ -749,12 +761,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                             <Menu.Item onClick={() => editor.current?.find()}>
                               <Search /> Find in note
                             </Menu.Item>
-                            <Menu.Item onClick={() => panel('Outline')}>
-                              <ListTree /> Outline
-                            </Menu.Item>
-                            <Menu.Item onClick={() => panel('Backlinks')}>
-                              <Link2 /> Backlinks
-                            </Menu.Item>
                             {prefs.ai.enabled && (
                               <Menu.Item onClick={() => assistant.current?.compose(selection)}>
                                 <TextCursorInput /> Chat about page
@@ -796,22 +802,18 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                 >
                   {prefs.source ? <CodeXml /> : <WrapText />}
                 </button>
-                <button
-                  className="icon"
-                  aria-pressed={side === 'History'}
-                  title="Version history"
-                  onClick={() => panel(side === 'History' ? null : 'History')}
-                >
-                  <History />
-                </button>
-                <button
-                  className="icon"
-                  aria-pressed={side === 'Comments'}
-                  title="Comments"
-                  onClick={() => panel(side === 'Comments' ? null : 'Comments')}
-                >
-                  <MessageSquare />
-                </button>
+                {reviewTools.map(([kind, Icon]) => (
+                  <button
+                    key={kind}
+                    className="icon"
+                    aria-pressed={side === kind}
+                    aria-label={panelTitle(kind)}
+                    title={panelTitle(kind)}
+                    onClick={() => panel(side === kind ? null : kind)}
+                  >
+                    <Icon />
+                  </button>
+                ))}
               </div>
             </>
           )}
@@ -990,11 +992,14 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       {reviewPanel.kind && doc && (
         <aside
           key={reviewPanel.kind}
-          className={`context review-panel ${reviewPanel.kind === 'History' ? 'history-panel' : 'comments-panel'}`}
+          className={`context review-panel ${reviewPanel.kind.toLowerCase()}-panel`}
           ref={reviewPanel.ref}
-          aria-label={reviewPanel.kind === 'History' ? 'Version history' : 'Comments'}
+          aria-label={panelTitle(reviewPanel.kind)}
           inert={!side}
         >
+          {(reviewPanel.kind === 'Outline' || reviewPanel.kind === 'Backlinks') && (
+            <NoteNavigation side={reviewPanel.kind} vault={vault} open={open} close={() => panel(null)} />
+          )}
           {reviewPanel.kind === 'History' && (
             <Versions
               key={doc.id}
@@ -1007,9 +1012,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             />
           )}
         </aside>
-      )}
-      {(side === 'Outline' || side === 'Backlinks') && doc && (
-        <Context side={side} vault={vault} open={open} close={() => panel(null)} select={panel} />
       )}
       {modal === 'properties' && doc && (
         <PropertiesDialog key={doc.id} editor={editor} close={() => setModal(null)} />

@@ -10,6 +10,7 @@ import { commitLayout, dimensions, layouts, sizesFor } from './layout'
 import { namedTable, tableInput } from './liveData'
 import { parseTable } from './tableModel'
 import { markdownSupport } from './markdown'
+import { isLocalTarget, openHint } from './noteHover'
 import { CodeHeader } from './CodeHeader'
 import { formatting, type InlineSpan, type Link } from './format'
 import { revealBlock } from './reveal'
@@ -154,10 +155,11 @@ function decorate(
     if (!target) return
     const editing = active(from, to)
     links.push({ from, to, start: labelFrom, end: labelTo, target, wiki })
+    // A native title would cover the note preview, which includes the shortcut.
     mark(from, to, 'link', {
       'data-folio-link': target,
       'data-wiki': String(wiki),
-      title: `Ctrl/⌘ + click to open ${target}`,
+      [isLocalTarget(target) ? 'aria-description' : 'title']: `${openHint} ${target}`,
     })
     if (editing) {
       if (live && selection.main.empty)

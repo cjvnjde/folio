@@ -2,6 +2,12 @@ import type { EditorProps } from '../types'
 import { excerpt } from '../properties'
 import { resolve } from './embeds'
 
+export const openHint = 'Ctrl/⌘ + click to open'
+
+export function isLocalTarget(target: string) {
+  return !!target && !/^(?:#|[a-z]+:|\/\/)/i.test(target)
+}
+
 export function noteHover(host: HTMLElement, props: () => EditorProps, signal: AbortSignal) {
   let active: HTMLElement | undefined
   let timer: number | undefined
@@ -23,22 +29,31 @@ export function noteHover(host: HTMLElement, props: () => EditorProps, signal: A
       const { doc, entries, read } = props()
       const { folioLink, noteTarget, wiki, noteSource } = link.dataset
       const target = folioLink ?? noteTarget ?? ''
-      if (!target || target.startsWith('#') || /^(?:[a-z]+:|\/\/)/i.test(target)) return
+      if (!isLocalTarget(target)) return
       const matches = resolve(target, wiki === 'true', noteSource ?? doc.path, entries)
-      if (matches.length !== 1 || matches[0].kind !== 'note') return
+      const entry = matches.length === 1 && matches[0].kind === 'note' ? matches[0] : null
+      if (!entry && !folioLink) return
       active = link
-      const entry = matches[0]
       timer = window.setTimeout(async () => {
-        const heading = document.createElement('strong')
-        heading.textContent = entry.path.replace(/\.md$/i, '')
-        const preview = document.createElement('span')
-        try {
-          preview.textContent = excerpt((await read(entry.id)).text)
-        } catch {
-          preview.textContent = 'Preview unavailable on this device.'
+        const content = document.createDocumentFragment()
+        if (entry) {
+          const heading = document.createElement('strong')
+          heading.textContent = entry.path.replace(/\.md$/i, '')
+          const preview = document.createElement('span')
+          try {
+            preview.textContent = excerpt((await read(entry.id)).text)
+          } catch {
+            preview.textContent = 'Preview unavailable on this device.'
+          }
+          content.append(heading, preview)
         }
         if (active !== link || !link.isConnected || signal.aborted) return
-        card.replaceChildren(heading, preview)
+        if (folioLink) {
+          const hint = document.createElement('small')
+          hint.textContent = entry ? openHint : `${openHint} ${target}`
+          content.append(hint)
+        }
+        card.replaceChildren(content)
         document.body.append(card)
         const box = link.getBoundingClientRect()
         card.style.left = Math.max(8, Math.min(box.left, innerWidth - card.offsetWidth - 8)) + 'px'

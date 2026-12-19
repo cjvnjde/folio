@@ -411,7 +411,7 @@ export function Threads(props: Props) {
       >
         {!floating &&
           (!threads.length ? (
-            <div className="ai-empty">
+            <div className="review-empty">
               {needle ? <Search size={23} /> : <MessageSquareText size={23} />}
               <strong>
                 {needle

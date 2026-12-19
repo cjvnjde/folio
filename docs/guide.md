@@ -34,7 +34,9 @@ Daily cleanup removes unreferenced attachments, including images. Keep a link in
 
 **Search** covers the whole vault. Note and folder names rank before matches in Markdown. A few typing mistakes are fine. Enter opens the first result; use Up/Down to change the selection. Choosing a folder reveals it in the tree. Offline, results depend on cached documents.
 
-**Page actions → Find in note** searches the full Markdown source. Enter steps through matches, Shift+Enter goes back. Expand the arrow to reveal **Replace with**, **Replace** and **Replace all**. Use **Outline** to jump to headings or **Backlinks** to open incoming references.
+**Page actions → Find in note** searches the full Markdown source. Enter steps through matches, Shift+Enter goes back. Expand the arrow to reveal **Replace with**, **Replace** and **Replace all**.
+
+In the top-right toolbar, choose **Outline** to jump to a heading or **Backlinks** to open a note that links here. Choose another panel to switch to it, or click the active button again to close it.
 
 ### Keyboard map
 
