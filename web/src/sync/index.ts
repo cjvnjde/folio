@@ -1,4 +1,5 @@
 import type { Document, Entry, Hit } from '../types'
+import { properties } from '../properties'
 import Fuse from 'fuse.js'
 import { resolve } from '../editor/embeds'
 import { markdownSupport } from '../editor/markdown'
@@ -13,24 +14,23 @@ interface Indexed {
   links?: Target[]
 }
 
-// Use the editor's grammar so examples in comments, frontmatter and code do
+// Use the editor's grammar so examples in comments and code do
 // not create backlinks. Resolve against the current (possibly offline) tree.
-function parse(text: string) {
+function parse(text: string, header = true) {
   const links: Target[] = []
+  if (header) {
+    for (const ref of properties(text).references)
+      for (const link of parse(ref.text, false)) links.push({ ...link, from: link.from + ref.from })
+  }
   markdownSupport.language.parser.parse(text).iterate({
     enter(node) {
+      if (node.name === 'Frontmatter') return false
       if (node.name === 'Wiki' || node.name === 'WikiEmbed') {
-        const target = text
-          .slice(node.from + (node.name === 'Wiki' ? 2 : 3), node.to - 2)
-          .split('|', 1)[0]
+        const target = text.slice(node.from + (node.name === 'Wiki' ? 2 : 3), node.to - 2).split('|', 1)[0]
         links.push({ target, wiki: true, from: node.from })
-      } else if (
-        node.name === 'URL' &&
-        /^(Link|Image|LinkReference)$/.test(node.node.parent?.name ?? '')
-      ) {
+      } else if (node.name === 'URL' && /^(Link|Image|LinkReference)$/.test(node.node.parent?.name ?? '')) {
         const target = text.slice(node.from, node.to).replace(/^<|>$/g, '')
-        if (!/^(?:\w+:|\/\/)/.test(target))
-          links.push({ target, wiki: false, from: node.node.parent!.from })
+        if (!/^(?:\w+:|\/\/)/.test(target)) links.push({ target, wiki: false, from: node.node.parent!.from })
       }
     },
   })
@@ -56,8 +56,7 @@ export class LocalIndex {
     let partial = false
     const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu')
     for (const entry of entries) {
-      if (entry.deleted || entry.kind !== 'note' || (folder && !entry.path.startsWith(folder + '/')))
-        continue
+      if (entry.deleted || entry.kind !== 'note' || (folder && !entry.path.startsWith(folder + '/'))) continue
       const doc = this.contents.get(entry.id)
       if (!doc) {
         partial = true

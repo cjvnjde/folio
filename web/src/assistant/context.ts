@@ -47,6 +47,7 @@ export function attachments(ranges: { entry: Entry }[]) {
 export function codeAt(tree: Tree, pos: number) {
   for (let node = tree.resolve(pos, -1); ;) {
     if (node.name === 'InlineCode') return pos < node.to ? 'inline' : null
+    if (node.name === 'CodeBlock') return 'indented'
     if (node.name === 'FencedCode') {
       const end = node.lastChild
       return end?.name === 'CodeMark' && end.from > node.from && pos >= end.to ? null : 'fence'
@@ -60,7 +61,7 @@ export function mentions(text: string, { files, longest }: ContextFiles) {
   const ranges: { from: number; to: number; entry: Entry }[] = []
   const ids = new Set<string>()
   // Examples in Markdown code are not requests to share matching vault files.
-  const tree = longest && text.includes('@') && /[`~]/.test(text) ? parser.parse(text) : null
+  const tree = longest && text.includes('@') ? parser.parse(text) : null
   // Match the longest complete vault path, not just the first word or extension.
   const start = /(?:^|[\s([{"'“])(?:[*~]+|<u>)?@/gu
   while (start.exec(text)) {
@@ -112,7 +113,7 @@ export function addPassage(passages: Passage[] = [], range: Range) {
 // Retain their original numbers across deletion, reordering and undo.
 export function passageMentions(text: string, passages: Passage[] = []) {
   if (!passages.length || !text.includes('@selection:')) return []
-  const tree = /[`~]/.test(text) ? parser.parse(text) : null
+  const tree = parser.parse(text)
   const refs = []
   for (const match of text.matchAll(/(?<![\p{L}\p{N}_@/])@selection:([1-9]\d*)(?![\p{L}\p{N}_/])/gu)) {
     const from = match.index

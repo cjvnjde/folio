@@ -60,6 +60,12 @@ export interface Receipt extends Entry {
   merge?: string
   text?: string
 }
+export interface SyncFailure {
+  error: string
+  failedOpId: string
+  receipts: Receipt[]
+  purged?: boolean
+}
 export interface Operation {
   opId: string
   deviceId: string
@@ -100,6 +106,29 @@ export interface Session {
   uploadLimit: number
   trusted: boolean
 }
+export interface ProposedEdit {
+  layout?: BlockLayout
+  from: number
+  to: number
+  expected: string
+  replacement: string
+}
+export type VaultAction =
+  | { kind: 'edit'; path: string; entry: Entry; edits: ProposedEdit[] }
+  | { kind: 'move'; path: string; entry: Entry; to: string }
+  | { kind: 'create_note'; path: string; text: string }
+  | { kind: 'create_folder'; path: string }
+export type EditOutcome = 'applied' | 'skipped' | 'partial'
+export interface AssistantEvent {
+  requestId?: string
+  progress?: string
+  delta?: string
+  reply?: string
+  edits?: ProposedEdit[]
+  actions?: VaultAction[]
+  done?: boolean
+  error?: string
+}
 export interface Vault {
   ai: Session['ai']
   setAI: (config: Session['ai']) => void
@@ -117,6 +146,7 @@ export interface Vault {
   open: (id: string | null) => Promise<void>
   read: (id: string) => Promise<Document>
   edit: (text: string) => void
+  editOther: (base: Document, text: string) => Promise<void>
   flush: () => Promise<void>
   sync: () => Promise<void>
   create: (path: string, kind: 'folder' | 'note', text?: string) => Promise<Entry>
@@ -127,8 +157,9 @@ export interface Vault {
   assetURL: (id: string) => Promise<string>
   thread: (thread: Thread, editMessageId?: string) => Promise<void>
   deleteThread: (thread: Thread) => Promise<void>
-  search: (query: string, folder: string) => Promise<{ hits: Hit[]; partial: boolean }>
+  search: (query: string, folder: string, signal?: AbortSignal) => Promise<{ hits: Hit[]; partial: boolean }>
   links: (id: string) => Promise<{ inbound: Hit[]; outbound: Hit[] }>
+  recovery?: { path: string; save: () => Promise<Entry> }
   exportPending: () => Promise<void>
   forget: () => Promise<void>
 }
@@ -150,7 +181,7 @@ export type Format =
   | 'number'
   | 'task'
   | 'quote'
-export type BlockKind = 'image' | 'table' | 'code' | 'diagram' | 'html' | 'chart' | 'math' | 'file'
+export type BlockKind = 'image' | 'table' | 'code' | 'diagram' | 'html' | 'view' | 'chart' | 'math' | 'file'
 export interface ChatAttachments {
   autoIds?: string[]
   contextIds?: string[]
@@ -193,6 +224,7 @@ export interface EditorProps {
   doc: Document
   source: boolean
   revealMarkup: boolean
+  onProperties: () => void
   dark: boolean
   vimMode: boolean
   onSave: () => void
@@ -233,6 +265,7 @@ export interface AIPreferences {
   enabled: boolean
 }
 export interface AssistantProps {
+  recent: import('./editor/recent').RecentEditors
   dark: boolean
   session: Session
   preferences: AIPreferences

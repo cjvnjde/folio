@@ -465,3 +465,147 @@ test('a conflicting edit that emptied a note can be previewed and recovered', as
   await synced(page)
   assert.equal((await read(page)).text, '')
 })
+
+test('Recoverability when a second trusted profile permanently deletes the first of two offline edits', async (t) => {
+  const laptop = await profile(t)
+  const live = await create(laptop, 'Live', 'Server base')
+  const old = await create(laptop, 'Obsolete', 'Original')
+  const phone = await profile(t)
+  await phone.goto(old)
+  await editor(phone).getByText('Original').waitFor()
+  await synced(phone)
+  await laptop.context().setOffline(true)
+  await editor(laptop).press('ControlOrMeta+End')
+  await laptop.keyboard.insertText(' + offline A')
+  await laptop.locator('[aria-description^="Offline ·"]').waitFor()
+  await laptop.getByRole('treeitem', { name: 'Live', exact: true }).click()
+  await editor(laptop).getByText('Server base').waitFor()
+  await editor(laptop).press('ControlOrMeta+End')
+  await laptop.keyboard.insertText(' + offline B')
+  await laptop.locator('[aria-description="Offline · 2 pending"]').waitFor()
+  await button(phone, 'Page actions').click()
+  await menu(phone, 'Move to trash').click()
+  await button(phone, 'Restore from trash').waitFor()
+  await synced(phone)
+  await phone.locator('footer > .fn-bin').click()
+  await button(phone, 'Clear trash').click()
+  await button(phone, 'Delete permanently').click()
+  await phone.getByText('Trash is empty.').waitFor()
+  await laptop.context().setOffline(false)
+  await laptop.locator('[aria-description="Needs recovery"]').waitFor()
+  await laptop.reload()
+  await laptop.locator('[aria-description="Needs recovery"]').waitFor()
+  const download = laptop.waitForEvent('download')
+  await button(laptop, 'Export pending work').click()
+  const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'))
+  const body = await (await phone.request.get(origin + '/api/files/' + live.split('/').at(-1))).json()
+  assert.equal(body.text, 'Server base + offline B')
+  assert.deepEqual(
+    exported.operations.map((o) => o.text),
+    ['Original + offline A'],
+  )
+  await button(laptop, 'Save as new note').click()
+  await editor(laptop).getByText('Original + offline A').waitFor()
+  await synced(laptop)
+  const recovered = await read(laptop)
+  assert.equal(recovered.text, 'Original + offline A')
+  assert.notEqual(recovered.id, old.split('/').at(-1))
+  assert.equal(recovered.path, 'Obsolete (recovered).md')
+})
+
+test('a trusted deep link opens through a gateway error and a stalled session lookup', async (t) => {
+  const page = await profile(t)
+  const url = await create(page, 'Gateway note', 'Cached before the outage')
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  let hit = false
+  const ctx = page.context()
+  await ctx.route(url, async (route) => {
+    hit = true
+    await route.fulfill({ status: 503, contentType: 'text/html', body: 'Unavailable' })
+  })
+  const release = Promise.withResolvers()
+  await ctx.route('**/api/session', async (route) => {
+    await release.promise
+    await route.continue()
+  })
+  try {
+    const response = await page.reload()
+    assert.ok(hit)
+    assert.equal(response.status(), 200)
+    await editor(page).getByText('Cached before the outage').waitFor()
+  } finally {
+    release.resolve()
+  }
+})
+
+test('properties, reference preview and dynamic views use real Markdown and survive undo', async (t) => {
+  const page = await profile(t)
+  const id = crypto.randomUUID()
+  const raw =
+    '\uFEFF---\r\nstatus: open # leave this\r\ntags:\r\n  - demo\r\n---\r\n# Plans\nPreview 😀\r\n- [ ] Call Sam'
+  await submit(page, [{ entityId: id, kind: 'create', path: 'Project A.md', text: raw }])
+  await page.goto(origin + '/n/' + id)
+  await synced(page)
+  await button(page, 'Page actions').click()
+  await menu(page, 'Properties').click()
+  const dialog = page.getByRole('dialog', { name: 'Properties' })
+  await dialog.getByLabel('Property value').first().fill('active')
+  await button(dialog, 'Add property').click()
+  assert.ok(
+    await dialog
+      .getByLabel('Property name')
+      .last()
+      .evaluate((el) => el === document.activeElement),
+  )
+  await button(dialog, 'Save properties').click()
+  await save(page)
+  assert.equal((await read(page)).text, raw.replace('open', '"active"'))
+  await editor(page).press('ControlOrMeta+z')
+  await save(page)
+  assert.equal((await read(page)).text, raw)
+  await create(
+    page,
+    'Reading room',
+    [
+      '[[Project A]]',
+      '',
+      '~~~folio-view',
+      'source: tasks',
+      'filters: {status: open, tags: demo, done: false}',
+      '~~~',
+      '',
+      '~~~folio-view',
+      'layout: list',
+      'filters: {tags: demo}',
+      '~~~',
+      '',
+      'End',
+    ].join('\n'),
+  )
+  await page.locator('table.view-rows').getByText('Call Sam').waitFor()
+  await page.locator('table.view-rows').getByText('Open', { exact: true }).waitFor()
+  await page.locator('ul.view-rows').getByText('Project A').waitFor()
+  await page.locator('[data-folio-link="Project A"]').first().hover()
+  await page
+    .locator('.note-hover')
+    .getByText(/Preview 😀/)
+    .waitFor()
+  await editor(page).press('ControlOrMeta+e')
+  await page.locator('.is-source').waitFor()
+  await editor(page).press('ControlOrMeta+e')
+  await page.locator('table.view-rows').getByText('Call Sam').waitFor()
+  assert.match((await read(page)).text, /source: tasks/)
+  const other = await profile(t)
+  const original = await (await other.request.get(origin + '/api/files/' + id)).json()
+  await submit(other, [
+    {
+      entityId: id,
+      kind: 'edit',
+      baseRevision: original.revision,
+      baseText: original.text,
+      text: original.text.replace('Call Sam', 'Call Alex'),
+    },
+  ])
+  await page.locator('table.view-rows').getByText('Call Alex').waitFor()
+  assert.equal(await page.locator('table.view-rows').getByText('Call Sam').count(), 0)
+})

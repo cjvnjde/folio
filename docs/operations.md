@@ -72,7 +72,7 @@ Use [.env.example](../.env.example) as the configuration inventory. These option
 
 | Integration | Variables |
 | --- | --- |
-| [AI](ai.md) | `AI_BASE_URL`, `AI_API_KEY` or `AI_API_KEY_FILE`, `AI_MAX_CALLS`, `AI_MAX_OUTPUT_BYTES` |
+| [AI](ai.md) | `AI_BASE_URL`, `AI_API_KEY` or `AI_API_KEY_FILE`, `AI_MAX_CALLS`, `AI_MAX_OUTPUT_BYTES`, optional [web search](ai.md#web-access) through `AI_SEARCH_API_KEY` or `AI_SEARCH_URL` |
 | [MCP](mcp.md) | `MCP_GRANTS`, `MCP_ISSUER`, `MCP_CLIENT_ID`, `MCP_CLIENT_SECRET`; optional `MCP_SOCKET` override on both ends and `MCP_TOKEN` on the stdio client only. Set `MCP_UPLOAD_DIR` on that client to opt into local file import. Add any socket override and mount to your deployment explicitly. |
 | [Git](git.md) | `GIT_IDLE`, `GIT_INTERVAL`, `GIT_MODE`, `GIT_URL`, `GIT_BRANCH`, `GIT_USERNAME`, `GIT_TOKEN_FILE`, `GIT_PIN`, `GIT_CA_FILE` |
 

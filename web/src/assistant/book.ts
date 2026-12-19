@@ -3,6 +3,8 @@ import { iconFile } from '../pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
 import type {
   AssistantProps,
+  AssistantEvent,
+  EditOutcome,
   ChatAttachments,
   Document,
   Entry,
@@ -15,6 +17,7 @@ import { anchor, applyChange, matches, scope, validate, within, type Edit, type 
 import { commentOnImage } from './images'
 import { addPassage, passageLabel, passageMentions } from './context'
 import { run } from './run'
+import { prepareWorkspace } from './workspace'
 
 interface Prompt {
   passages?: Passage[]
@@ -32,6 +35,8 @@ interface Conversation {
   messages: Message[]
 }
 interface Pending {
+  stream?: string
+  progress?: string
   ai: boolean
   threadId?: string
   image?: boolean
@@ -337,7 +342,7 @@ export class Book {
       signal.throwIfAborted()
       const baseRevision = doc.revision || (await this.props.vault.read(id)).revision
       if (!baseRevision) throw new Error('Sync this note before sending to AI.')
-      const result =
+      const result: AssistantEvent =
         image && thread
           ? await commentOnImage(
               () => (visit === this.visit ? this.props : undefined),
@@ -364,32 +369,92 @@ export class Book {
                 threadId: thread?.id,
               },
               signal,
+              (update) => this.set(id, { pending: { ...pending, ...update } }),
             )
       signal.throwIfAborted()
-      const edits: Edit[] = result.edits ?? []
-      const layout = edits.some((e) => e.layout)
-      if (layout) {
-        const sizes = edits.map(({ from, to, expected: quote, layout }) => {
-          if (!layout || !quote || !matches(text, { from, to, quote }) || !within(from, to, limits))
-            throw new Error('The layout request does not match the selected block.')
-          return { from, to, quote, layout }
-        })
-        if (
-          visit !== this.visit ||
-          this.props.vault.doc?.id !== id ||
-          (thread &&
-            !this.props.vault.doc.threads.some(
-              (t) =>
-                t.id === thread.id &&
-                t.status === 'open' &&
-                t.from === thread.from &&
-                t.quote === thread.quote,
-            )) ||
-          !editor.current?.applyLayout(text, sizes)
-        )
-          throw new Error('Could not resize this block. Check the selection and try again.')
+      let reply = result.reply ?? ''
+      if (result.edits?.length || result.actions?.length) {
+        this.set(id, { pending: { ...pending, progress: 'Applying changes…' } })
+        let applied = false
+        let outcome: EditOutcome = 'skipped'
+        try {
+          const steps = result.actions?.length
+            ? await prepareWorkspace(() => this.props, result.actions, signal)
+            : []
+          if (visit !== this.visit || this.props.vault.doc?.id !== id)
+            throw new Error('The original page is no longer open.')
+          const edits: Edit[] = result.edits ?? []
+          const layout = edits.some((e) => e.layout)
+          if (layout) {
+            const sizes = edits.map(({ from, to, expected: quote, layout }) => {
+              if (!layout || !quote || !matches(text, { from, to, quote }) || !within(from, to, limits))
+                throw new Error('The layout request does not match the selected block.')
+              return { from, to, quote, layout }
+            })
+            if (
+              (thread &&
+                !this.props.vault.doc.threads.some(
+                  (t) =>
+                    t.id === thread.id &&
+                    t.status === 'open' &&
+                    t.from === thread.from &&
+                    t.quote === thread.quote,
+                )) ||
+              !editor.current?.applyLayout(text, sizes)
+            )
+              throw new Error('Could not resize this block. Check the selection and try again.')
+            applied = true
+            this.change(id, key, { applied, prompt: question, passages })
+          } else if (result.edits?.length) {
+            const patches = validate(text, result.edits, limits)
+            if (!patches.length) throw new Error('Empty edit.')
+            const current = this.props.vault
+            const applicable =
+              !image ||
+              (current.doc?.path === doc.path &&
+                current.entries.some(
+                  (entry) =>
+                    !entry.deleted &&
+                    entry.id === image.id &&
+                    entry.hash === image.hash &&
+                    entry.path === image.path,
+                ))
+            applied = applicable && applyChange(this.props, id, text, patches, thread)
+            this.change(id, key, {
+              applied,
+              prompt: question,
+              passages,
+              edits: applied ? patches.map(({ quote, replacement }) => ({ quote, replacement })) : undefined,
+            })
+          }
+
+          if (!edits.length || applied) {
+            for (const step of steps) {
+              signal.throwIfAborted()
+              await step()
+              applied = true
+            }
+          }
+          if (applied) outcome = 'applied'
+        } catch (error) {
+          outcome = applied ? 'partial' : 'skipped'
+          this.error(id, lane, errorMessage(error))
+        }
+        if (outcome === 'skipped') reply = 'Changes skipped. Nothing was applied.'
+        if (outcome === 'partial') reply = 'Some changes were applied. Check the affected notes.'
+        if (!thread && result.requestId) {
+          try {
+            await api('/api/ai/runs/' + result.requestId + '/outcome', {
+              method: 'PUT',
+              body: JSON.stringify({ outcome }),
+              signal: AbortSignal.timeout(5000),
+            })
+          } catch {
+            this.error(id, lane, 'Could not confirm the change status in chat history.')
+          }
+        }
       }
-      const answer = message(result.reply ?? '', 'ai')
+      const answer = message(reply, 'ai')
       if (thread) {
         const current = this.props.vault
         const latest = current.doc?.id === id ? current.doc : await current.read(id)
@@ -411,31 +476,6 @@ export class Book {
         this.set(id, { conversations })
         this.persist(`chat:${id}`, conversations)
         if (this.get(id).drafts.prompt === prompt) this.drafts(id, { prompt: resetPrompt(prompt) })
-      }
-      signal.throwIfAborted()
-      if (layout) this.change(id, key, { applied: true, prompt: question, passages })
-      else if (result.edits?.length) {
-        const patches = validate(text, result.edits, limits)
-        if (!patches.length) return
-        const current = this.props.vault
-        const applicable =
-          !image ||
-          (current.doc?.path === doc.path &&
-            current.entries.some(
-              (entry) =>
-                !entry.deleted &&
-                entry.id === image.id &&
-                entry.hash === image.hash &&
-                entry.path === image.path,
-            ))
-        const applied =
-          applicable && visit === this.visit && applyChange(this.props, id, text, patches, thread)
-        this.change(id, key, {
-          applied,
-          prompt: question,
-          passages,
-          edits: applied ? patches.map(({ quote, replacement }) => ({ quote, replacement })) : undefined,
-        })
       }
     } catch (error) {
       if (!signal.aborted || this.props.preferences.enabled)

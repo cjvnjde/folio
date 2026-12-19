@@ -969,6 +969,7 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   display: block;
   margin-left: 31px;
 }
+.ai-card .ai-stream,
 .ai-card .ai-activity {
   margin-top: 8px;
 }

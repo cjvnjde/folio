@@ -101,3 +101,10 @@ it('rejects a proposal that crosses the unselected gap', () => {
   expect(validate(text, edits, ranges)).toHaveLength(2)
   expect(() => validate(text, [{ from: 0, to: 14, expected: text, replacement: 'new' }], ranges)).toThrow()
 })
+
+it('ignores indented Markdown examples in both file and passage references', () => {
+  const index = contextFiles([file('Private.md', 'note')], 'current')
+  const text = 'An example\n\n    @Private.md @selection:1\n\nContinue'
+  expect(mentions(text, index).ranges).toEqual([])
+  expect(passageMentions(text, [{id:1,from:0,to:1,quote:'x'}])).toEqual([])
+})

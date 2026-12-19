@@ -18,12 +18,13 @@ import (
 )
 
 type event struct {
-	Delta    string  `json:"delta,omitempty"`
-	Progress string  `json:"progress,omitempty"`
-	Error    string  `json:"error,omitempty"`
-	Done     bool    `json:"done,omitempty"`
-	Reply    string  `json:"reply,omitempty"`
-	Edits    []patch `json:"edits,omitempty"`
+	Actions  []vaultAction `json:"actions,omitempty"`
+	Delta    string        `json:"delta,omitempty"`
+	Progress string        `json:"progress,omitempty"`
+	Error    string        `json:"error,omitempty"`
+	Done     bool          `json:"done,omitempty"`
+	Reply    string        `json:"reply,omitempty"`
+	Edits    []patch       `json:"edits,omitempty"`
 }
 
 type run struct {
@@ -43,6 +44,7 @@ type config struct {
 
 type Service struct {
 	docs     documents
+	web      webAccess
 	db       *sql.DB
 	provider provider
 	maxCalls int
@@ -59,7 +61,7 @@ type Service struct {
 func New(_ string, store *vault.Store) (*Service, error) {
 	p, calls := configuredProvider()
 	s := &Service{
-		docs: store, db: store.DB(), provider: p, maxCalls: calls,
+		docs: store, web: configuredWeb(), db: store.DB(), provider: p, maxCalls: calls,
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
@@ -70,6 +72,9 @@ func New(_ string, store *vault.Store) (*Service, error) {
 		return nil, err
 	}
 	if err := ensurePassages(s.db); err != nil {
+		return nil, err
+	}
+	if err := ensureOutcome(s.db); err != nil {
 		return nil, err
 	}
 	if s.config.Configured {
@@ -96,6 +101,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/image-comment", s.imageComment)
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
+	mux.HandleFunc("PUT /api/ai/runs/{id}/outcome", s.outcome)
 	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)
 }
 
@@ -269,7 +275,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 		final = event{Error: "AI run canceled."}
 	case err != nil:
 		final = event{Error: err.Error()}
-	case s.record(job.request, start, final.Reply) != nil:
+	case s.record(job.request, start, final) != nil:
 		final = event{Error: errHistory.Error()}
 	}
 	final.Done = true

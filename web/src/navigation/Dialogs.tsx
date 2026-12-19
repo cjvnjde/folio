@@ -292,7 +292,7 @@ export function Finder({
     () => new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'iu'),
     [query],
   )
-  const search = useEffectEvent((q: string) => vault.search(q, ''))
+  const search = useEffectEvent((q: string, signal: AbortSignal) => vault.search(q, '', signal))
   const openPending = useRef(false)
   const openFirstHit = useEffectEvent((hits: Hit[]) => {
     const hit = hits.find((item) => tree.byId.get(item.id)?.kind === 'note')
@@ -300,10 +300,11 @@ export function Finder({
   })
   useEffect(() => {
     if (!query) return
+    const controller = new AbortController()
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
-        const result = await search(query)
+        const result = await search(query, controller.signal)
         if (cancelled) return
         setFound(result)
         if (openPending.current) {
@@ -318,6 +319,7 @@ export function Finder({
     }, 160)
     return () => {
       cancelled = true
+      controller.abort()
       clearTimeout(timer)
     }
   }, [query, vault.online])

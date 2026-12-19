@@ -3,6 +3,9 @@ package links
 import (
 	"bytes"
 	"strings"
+	"unicode/utf8"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -17,7 +20,8 @@ import (
 type site struct {
 	at int
 	span
-	label string
+	label    string
+	property bool
 }
 
 type span struct {
@@ -252,5 +256,62 @@ func sites(input string) []site {
 			s.end += base
 		}
 	}
+	if base > 0 {
+		out = append(out, propertySites(input[:base])...)
+	}
 	return out
+}
+
+// Obsidian links are quoted property values, including list items. Walk
+// the syntax tree to avoid keys, comments, block literals and YAML aliases.
+// Only rewrite a literal single-line value with an exact source match.
+func propertySites(header string) []site {
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(header), &doc); err != nil {
+		return nil
+	}
+	starts := []int{0}
+	for i, c := range header {
+		if c == '\n' {
+			starts = append(starts, i+1)
+		}
+	}
+	var result []site
+	var walk func(*yaml.Node)
+	walk = func(n *yaml.Node) {
+		for i, child := range n.Content {
+			if n.Kind != yaml.MappingNode || i%2 == 1 {
+				walk(child)
+			}
+		}
+		if n.Kind != yaml.ScalarNode || n.Style&(yaml.SingleQuotedStyle|yaml.DoubleQuotedStyle) == 0 ||
+			n.Line < 1 || n.Line > len(starts) || !strings.HasPrefix(strings.TrimPrefix(n.Value, "!"), "[") ||
+			strings.ContainsAny(n.Value, "\n\r") {
+			return
+		}
+		at := starts[n.Line-1]
+		for i := 1; i < n.Column && at < len(header); i++ {
+			_, size := utf8.DecodeRuneInString(header[at:])
+			at += size
+		}
+		if at >= len(header) || (header[at] != '\'' && header[at] != '"') {
+			return
+		}
+		at++
+		if !strings.HasPrefix(header[at:], n.Value) {
+			return
+		}
+		for _, s := range sites(n.Value) {
+			if s.start <= 0 {
+				continue
+			}
+			s.at += at
+			s.start += at
+			s.end += at
+			s.property = true
+			result = append(result, s)
+		}
+	}
+	walk(&doc)
+	return result
 }

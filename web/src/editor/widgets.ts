@@ -59,6 +59,8 @@ export class Rendered extends WidgetType {
       other.length !== this.length
     )
       return false
+    if (this.kind === 'view')
+      return this.props.entries === other.props.entries && this.props.doc.path === other.props.doc.path
     if (this.kind === 'mermaid') return this.props.dark === other.props.dark
     if (this.kind !== 'embed' && this.kind !== 'html' && this.kind !== 'table') return true
     if (this.props.doc.path !== other.props.doc.path) return false
@@ -105,7 +107,12 @@ export class Rendered extends WidgetType {
   }
   sourceEdge(doc: Text, from: number, down: boolean) {
     const to = from + this.length
-    if (this.kind === 'mermaid' || this.kind === 'interactive' || this.kind === 'math') {
+    if (
+      this.kind === 'mermaid' ||
+      this.kind === 'interactive' ||
+      this.kind === 'view' ||
+      this.kind === 'math'
+    ) {
       const first = doc.lineAt(from).to + 1,
         last = doc.lineAt(to).from - 1
       if (first <= last) return down ? first : last
@@ -194,7 +201,7 @@ export class Rendered extends WidgetType {
         ? tableEditor(frame, view, start, this.source, comment)
         : undefined
     const apply =
-      this.kind !== 'table'
+      this.kind !== 'table' && this.kind !== 'view'
         ? resizable(frame, this.sizes.get(this.from, this.kind), (size) => {
             const from = start()
             this.sizes.set(from, from + this.length, this.kind, size)

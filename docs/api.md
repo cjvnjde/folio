@@ -123,7 +123,7 @@ For a new or moved anchor, send a nonempty `quote` equal to the exact source sli
 
 Operations run sequentially, **not as an atomic request**. Success returns one explicit receipt per input, in order, plus the maximum of those receipt cursors. Verify count and `opId` before acknowledging the queue. Use the receipt's `id`, `path`, `revision`, `hash` and `deleted`, not assumptions about the submitted values. `merge` is human-readable when present, not a machine status. A stale base can yield `200` with merged or retained content, not `409`. Inspect history for alternatives.
 
-An error stops the batch without returning its successful prefix; earlier writes can already be durable. A dropped connection also leaves the outcome unknown. Keep the original operations. Retry unchanged operations with their original IDs, identity, timestamps, base and attachment bytes. An identical replay returns the **original** receipt even after further edits, unless the item was permanently deleted (`409`). Reusing the ID with different input gives `422` while the receipt exists. For a rejected batch, replay unchanged items individually to identify the accepted prefix before correcting a failed intent. Give a changed intent a new ID and update dependent operations accordingly.
+An operation error stops the batch. Its JSON response contains `error`, `failedOpId`, `receipts` for the committed prefix and optional `purged: true` when the failed entity ID has been permanently retired. Verify the receipt IDs against the submitted prefix and the failed ID against the next operation. A malformed request or dropped connection may leave the outcome unknown. Retry unchanged operations with their original IDs, identity, timestamps, base and attachment bytes. Identical replays return the original receipt while retained. Reusing an operation ID with different input gives 422 while the receipt exists. A recovered note requires a new entity ID and fresh operation IDs. See [recovery](sync.md#delivery-and-causality).
 
 ## Attachments
 
@@ -159,8 +159,22 @@ See [AI runs and chat](ai.md) for exact request fields, event frames, replay and
 | `POST /api/ai/images` | `{prompt: string, model?: string, source?: {id: string, hash: string}}`, up to 12 MiB → raw PNG or JPEG bytes. Supply a live asset ID and matching content hash to [edit an image](ai.md#generate-one-image). A stale hash returns 409. Upload separately to save. |
 | `POST /api/ai/runs` | [Scoped request](ai.md#folio-http-protocol) up to 12 MiB, including optional `passages: {id: number, from: number, to: number, quote: string}[]` for numbered page references (up to 16, mutually exclusive with `selection` and `threadId`), `autoIds: string[]` for on-demand reads, `contextIds: string[]` for immediate content and `linkIds: string[]` for metadata only (six distinct files combined) → `{id: string}`. |
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
+| `PUT /api/ai/runs/{id}/outcome` | Report `{"outcome":"applied"}`, `{"outcome":"skipped"}` or `{"outcome":"partial"}` for a page edit. Returns the same JSON. Invalid values return 400. Missing proposals or conflicting confirmations return 409. |
 | `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |
 | `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. User messages can include `passages` with the original IDs, offsets and quoted text for that turn. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
+
+The event stream sends provisional `delta` text and `progress` labels. A progress label replaces provisional text. Use the terminal `reply` when `done` is true. With a successful page proposal, optional `edits` target the current editor and optional `actions` target the workspace. The browser must validate and save them through the usual file operations before reporting the outcome. A confirmed browser edit can still be waiting for sync.
+
+```ts
+type ProposedEdit = {from: number, to: number, expected: string, replacement: string, layout?: BlockLayout}
+type VaultAction =
+  | {kind: 'edit', path: string, entry: Entry, edits: ProposedEdit[]}
+  | {kind: 'create_note', path: string, text: string}
+  | {kind: 'create_folder', path: string}
+  | {kind: 'move', path: string, entry: Entry, to: string}
+```
+
+Check the original `entry` identity, path, revision and hash. Apply each note's validated UTF-16 edits in one transaction. Send the outcome only for page turns that proposed changes. Replaying SSE frames must never replay a mutation. See the [assistant protocol](ai.md#folio-http-protocol).
 
 Final run events can carry visual changes in `edits[].layout`. Each targets the rendered block containing the exact `expected` excerpt at `from` and `to`. The server echoes `expected` as `replacement` for these edits. A run proposes either layout or Markdown changes. `BlockLayout` accepts optional pixel `width` (48–8192), `height` (32–8192), or relative `widthScale` and `heightScale` (0.1–10). Use `fullWidth: true` to follow the full editor width. It excludes `width` and `widthScale`. Use only one unit per axis. Give images one axis so the browser can preserve the aspect ratio. Tables also accept `equalColumns: true` or `columnWidths` (one integer of 64–4096 pixels per column, up to 256). Use `reset: true` alone to clear sizing. The browser validates and stores the presentation locally.
 

@@ -42,6 +42,16 @@ export default defineConfig({
               sameOrigin && request.mode === 'navigate' && /^\/(?:n\/[\w-]+)?$/.test(url.pathname),
             handler: 'NetworkOnly',
             options: {
+              plugins: [
+                {
+                  requestWillFetch: async ({ request }) =>
+                    new Request(request, { signal: AbortSignal.timeout(4000) }),
+                  fetchDidSucceed: async ({ response }) => {
+                    if ([502, 503, 504].includes(response.status)) throw new Error('Gateway unavailable')
+                    return response
+                  },
+                },
+              ],
               precacheFallback: { fallbackURL: '/index.html' },
             },
           },

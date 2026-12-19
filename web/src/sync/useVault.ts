@@ -16,7 +16,7 @@ import {
   type View,
 } from './model'
 import { fill, pinned, saveExport } from './offline'
-import { namespace, Repository, type Draft, type Snapshot } from './storage'
+import { namespace, recoverable, Repository, type Draft, type Snapshot } from './storage'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const quota = (error: unknown) => error instanceof DOMException && error.name === 'QuotaExceededError'
@@ -78,6 +78,7 @@ class Client {
     if (this.expired) return 'Sign in to sync'
     if (!this.online) return this.pending ? `Offline · ${this.pending} pending` : 'Offline'
     if (this.flight || this.loading) return 'Syncing'
+    if (this.data.blocked?.length) return 'Needs recovery'
     if (this.error) return 'Sync failed'
     if (this.pending) return this.session.trusted ? 'Saved on device' : `${this.pending} pending`
     return this.checked ? 'Synced' : 'Connecting'
@@ -100,13 +101,23 @@ class Client {
       review: this.review,
       online: this.online,
       expired: this.expired,
-      error: this.storageError || this.error,
+      error:
+        this.storageError ||
+        this.error ||
+        (this.data.blocked?.length
+          ? 'Could not sync ' +
+            this.data.blocked.map((b) => b.path + (b.purged ? ' (permanently deleted)' : '')).join(', ') +
+            (this.session.trusted
+              ? '. Drafts kept on this device.'
+              : '. Keep this tab open or export pending work.')
+          : ''),
       status: this.label(),
       open: this.open,
       read: this.read,
       flush: this.flush,
       sync: this.sync,
       edit: this.edit,
+      editOther: this.editOther,
       move: this.move,
       create: this.create,
       restore: this.restore,
@@ -117,6 +128,7 @@ class Client {
       assetURL: this.assetURL,
       links: this.links,
       search: this.search,
+      recovery: this.recovery(),
       exportPending: this.exportPending,
       forget: this.forget,
     })
@@ -139,6 +151,7 @@ class Client {
       this.stream = undefined
     } else if (
       !navigator.onLine ||
+      [502, 503, 504].includes(Number(status(error))) ||
       error instanceof TypeError ||
       (error instanceof DOMException && error.name === 'TimeoutError')
     ) {
@@ -409,7 +422,11 @@ class Client {
         this.loading = false
         this.emit()
       }
-      if (changed) this.channel?.postMessage('head')
+      if (
+        changed &&
+        (snapshot.cursor !== this.data.cursor || snapshot.pending.length !== this.data.pending.length)
+      )
+        this.channel?.postMessage('head')
     })
     const { cursor, entries, pins } = this.data
     if (this.session.trusted && !pins?.includes('')) {
@@ -531,6 +548,32 @@ class Client {
       throw error
     }
   }
+  private editOther = (base: Document, text: string) =>
+    this.order(async () => {
+      const entry = this.entry(base.id)
+      if (
+        entry.deleted ||
+        entry.kind !== 'note' ||
+        entry.path !== base.path ||
+        entry.revision !== base.revision ||
+        entry.hash !== base.hash ||
+        this.view?.id === entry.id ||
+        this.data.pending.some((op) => op.entityId === entry.id)
+      )
+        throw new Error('The target note changed. Try again.')
+      validateText(text)
+      await this.append({
+        kind: 'edit',
+        entityId: entry.id,
+        path: entry.path,
+        text,
+        baseRevision: base.revision,
+        baseText: base.text,
+      })
+      this.index?.update({ ...base, text })
+      this.emit()
+    })
+
   private open = async (id: string | null) => {
     const turn = ++this.switchId
     if (id === this.view?.id) return
@@ -717,10 +760,11 @@ class Client {
     if (this.view) this.index.update(this.view)
     return this.index
   }
-  private search = async (query: string, folder: string) => {
+  private search = async (query: string, folder: string, signal?: AbortSignal) => {
     if (this.online && !this.expired) {
       try {
-        const hits = await api<Hit[]>(`/api/search?${new URLSearchParams({ q: query, folder })}`)
+        const hits = await api<Hit[]>(`/api/search?${new URLSearchParams({ q: query, folder })}`, { signal })
+        signal?.throwIfAborted()
         if (!this.pending) return { hits, partial: false }
         const changed = new Set(this.data.pending.map((op) => op.entityId))
         if (this.dirty) changed.add(this.dirty.base.id)
@@ -734,6 +778,7 @@ class Client {
           partial: local.partial,
         }
       } catch (error) {
+        signal?.throwIfAborted()
         this.failed(error)
         if (this.online && !this.expired) throw error
       }
@@ -750,6 +795,31 @@ class Client {
       }
     }
     return (await this.localIndex()).links(id, this.entries)
+  }
+  private recovery() {
+    const item = this.data.blocked?.find(
+      (b) => b.purged && recoverable(this.data.pending.filter((op) => op.entityId === b.id)),
+    )
+    if (!item) return
+    const save = async () => {
+      const run = () =>
+        this.order(async () => {
+          await this.persist()
+          const id = crypto.randomUUID()
+          const slash = item.path.lastIndexOf('/')
+          const folder = slash < 0 ? '' : item.path.slice(0, slash)
+          const name = item.path.slice(slash + 1).replace(/\.md$/i, '')
+          const path = availableName(this.entries, folder, name + ' (recovered).md')
+          validatePath(this.entries, path, 'note')
+          await this.repo.recover(item.id, id, path)
+          await this.reload()
+          this.channel?.postMessage('write')
+          this.planSync()
+          return this.entry(id)
+        })
+      return navigator.locks ? navigator.locks.request(namespace(this.session), run) : run()
+    }
+    return { path: item.path, save }
   }
   private exportPending = async () => {
     await this.serial

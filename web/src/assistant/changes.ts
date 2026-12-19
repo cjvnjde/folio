@@ -1,12 +1,6 @@
-import type { BlockLayout, AssistantProps, Document, Passage, Patch, Range, Thread } from '../types'
+import type { ProposedEdit, AssistantProps, Document, Passage, Patch, Range, Thread } from '../types'
 
-export interface Edit {
-  layout?: BlockLayout
-  from: number
-  to: number
-  expected: string
-  replacement: string
-}
+export type Edit = ProposedEdit
 export interface Change {
   applied: boolean
   edits?: Pick<Patch, 'quote' | 'replacement'>[]

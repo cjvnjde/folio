@@ -59,7 +59,7 @@ func TestRelativeMovesAndAmbiguity(t *testing.T) {
 }
 
 func TestCodeCommentsAndHTML(t *testing.T) {
-	literal := "---\ntitle: '[[Old]]'\n---\n" +
+	literal := "---\ntitle: 'Example [[Old]]'\n---\n" +
 		"`[[Old]]` `` [code](Old.md) ` `` \\[[Old]] \\[x](Old.md)\n\n" +
 		"> ~~~md\n> [[Old]] [x](Old.md)\n> ~~~\n\n    [x](Old.md)\n\n" +
 		"a <!-- [[Old]] [x](Old.md) --> b <code>[[Old]]</code>\n" +
@@ -126,5 +126,18 @@ func TestEncodingAndNestedLinks(t *testing.T) {
 	}
 	if !slices.Equal(ids, []string{"n", "p"}) {
 		t.Fatalf("got target IDs %v", ids)
+	}
+}
+
+func TestPropertyLinksAndShadowedNames(t *testing.T) {
+	before := map[string]string{"n": "P/Topic.md", "o": "Old.md"}
+	after := map[string]string{"n": "P/Topic.md", "o": "New.md", "r": "Topic.md"}
+	input := "---\r\nproject: \"[[Old#Plan|p]]\" # [[Old]]\r\nrelated: ['[[Topic]]', \"![[Old]]\"]\r\n---\r\n[[Topic]]"
+	want := "---\r\nproject: \"[[New#Plan|p]]\" # [[Old]]\r\nrelated: ['[[P/Topic]]', \"![[New]]\"]\r\n---\r\n[[P/Topic]]"
+	if got := Rewrite(input, "P/Index.md", "P/Index.md", before, after); got != want {
+		t.Fatalf("got %q", got)
+	}
+	if got := Parse(input, "P/Index.md", before); len(got) != 4 {
+		t.Fatal(got)
 	}
 }

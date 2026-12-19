@@ -22,11 +22,12 @@ flowchart LR
   Client <-->|HTTPS and invalidations| API
   Assistant <-->|snapshot and streamed proposal| AI
   Assistant -->|validated changes| Editor
+  AI <-->|public pages and search| Web[Web sources]
   AI <-->|explicit requests| Provider[Optional model endpoint]
   Git <--> Remote[Optional private remote]
 ```
 
-The arrows to AI and the browser API share the same origin and session checks. AI has a **read-only** vault interface. An accepted suggestion becomes an editor transaction and follows the browser's normal save path. MCP writes and two-way Git imports, by contrast, call the server's mutation service directly.
+The arrows to AI and the browser API share the same origin and session checks. AI has a **read-only** vault interface. The assistant can look up live files across the vault. The browser validates edits, stages background notes in CodeMirror states and sends file changes through the normal outbox. Browser outcomes control the reply shown in private history. MCP writes and two-way Git imports, by contrast, call the server's mutation service directly.
 
 ## Where to make a change
 
@@ -57,7 +58,7 @@ Paths below are relative to `DATA_DIR` (`data` in a native checkout, `/data` in 
 | `recovery/blobs/` | Content-addressed bytes of saved versions, bases and alternatives. | References from the journal and history depend on these blobs. Do not prune them by age or Git reachability. |
 | Browser profile | UI preferences, app shell, and on trusted browsers the IndexedDB catalog, pins, documents, outbox, blobs and private assistant cache. | Only the profile can contain a not-yet-uploaded draft. A server backup cannot recover it. |
 
-Current Markdown is readable without SQLite. The server also holds loaded heads and reference indexes in memory; server text search scans live notes rather than querying a separate search service. Plan memory for the working set, concurrent uploads and model requests. A very large vault is not equivalent to a directory of lazily opened files.
+Current Markdown is readable without SQLite. The server also holds loaded heads and reference indexes in memory; server text search uses adjacent character pairs to skip unlikely ASCII candidates before matching immutable snapshots. Canceled HTTP requests stop the scan between notes. Unicode content retains full matching. Plan memory for the working set, concurrent uploads and model requests. A very large vault is not equivalent to a directory of lazily opened files.
 
 ## Lifecycle and invariants
 

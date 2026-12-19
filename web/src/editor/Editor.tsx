@@ -27,6 +27,7 @@ import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { findPanel } from './FindPanel'
 import { liveData } from './liveData'
+import { noteHover } from './noteHover'
 import { ImagePlaceholder, imageSlot, insertBlock, showImage } from './insert'
 import {
   Compartment,
@@ -195,6 +196,7 @@ function mount(
     scrollTo: cached?.scroll,
   })
   const events = new AbortController()
+  noteHover(view.contentDOM, props, events.signal)
   const measureGrid = () => {
     if (hadSelection || document.activeElement?.closest('.fr-grid')) view.requestMeasure(measure)
   }

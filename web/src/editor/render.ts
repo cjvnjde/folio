@@ -1,3 +1,4 @@
+import { renderView } from './views'
 import DOMPurify from 'dompurify'
 import type { EditorProps } from '../types'
 import type { Job } from './renderer.worker'
@@ -9,7 +10,7 @@ import './render.css'
 
 export { previewAsset, resolve } from './embeds'
 
-type Block = Exclude<Job['kind'], 'note'> | 'html' | 'interactive' | 'srcdoc'
+type Block = Exclude<Job['kind'], 'note'> | 'html' | 'interactive' | 'srcdoc' | 'view'
 interface Context {
   connectData?: () => MessagePort | undefined
   showTools?: (subject: string, primary?: HTMLButtonElement) => void
@@ -28,6 +29,7 @@ const limits = {
   math: 4096,
   inlineMath: 4096,
   html: 64_000,
+  view: 8192,
   interactive: htmlLimit,
   srcdoc: htmlLimit,
   table: 64_000,
@@ -283,6 +285,9 @@ function link(target: string, wiki: boolean, ctx: Context) {
   }
   const button = action('', linkAction(target, wiki, ctx))
   button.className = 'fr-link'
+  button.dataset.noteTarget = target
+  button.dataset.wiki = String(wiki)
+  button.dataset.noteSource = ctx.path
   return button
 }
 
@@ -528,6 +533,7 @@ export function renderBlock(
       mermaid: 'diagram',
       math: 'formula',
       table: 'table',
+      view: 'dynamic view',
       interactive: 'HTML preview',
       srcdoc: 'HTML preview',
       html: 'HTML block',
@@ -593,6 +599,7 @@ export function renderBlock(
     if (source.length > limits[kind]) throw new Error('Source is too large to preview')
     if (cached !== undefined && kind === 'mermaid') diagram(body, cached, ctx)
     else if (cached !== undefined && (kind === 'table' || kind === 'embed')) markup(body, cached, ctx, true)
+    else if (kind === 'view') await renderView(body, source, props, signal)
     else if (kind === 'interactive') body.replaceChildren(htmlPreview(source, ctx.connectData))
     else if (kind === 'srcdoc') {
       const frame = iframePreview(source, ctx.connectData)

@@ -54,6 +54,7 @@ type Store struct {
 	cursor      int64
 	purgeCursor int64
 	index       *links.Index
+	filters     map[string]*pairFilter
 	paths       map[string]string
 	refs        map[string][]links.Reference
 	inbound     map[string]map[string]bool

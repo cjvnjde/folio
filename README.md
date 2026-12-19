@@ -94,7 +94,15 @@ Open [elevation.html](docs/examples/elevation.html), download the raw file and d
 
 [See the elevation chart and calculator in Folio](#a-chart-and-a-calculator-in-live-preview). Each preview runs in an isolated frame. Keep scripts and styles in the file. The widget can't fetch dependencies or write changes back to the note. Its state can reset when you reopen it. Use a regular `html` code fence to [display the code](docs/guide.md#interactive-html) without running it.
 
+## Properties and views
+
+Use **Page actions → Properties** for YAML fields and **Insert block → Dynamic view** for live tables or lists of matching notes and tasks. Hover over a note link to preview it. [See examples](docs/guide.md#properties-and-dynamic-views).
+
 ## Reference passages and files in page chat
+
+Folio intentionally uses one chat and one send action for questions and changes. Replies stream as they arrive. The assistant can look up other notes, open links and [search the web](docs/ai.md#web-access). Ask it to create a brief from this page, update several notes or move a folder. It organizes files on request and applies validated changes automatically. Posting a passage comment also asks the assistant when AI is enabled and available.
+
+Mentions help locate files. With AI enabled, the provider can receive content from across the vault without a separate approval. See [what leaves the note](docs/ai.md#what-leaves-the-note).
 
 With [AI configured](docs/ai.md), press **Ctrl/⌘ J** to open page chat. Select a passage and choose **Ask**, then repeat with a second passage. You can write “Connect @selection:1 and @selection:2 in a single sentence.” Hover over a reference to preview the text or click it to jump there. The references stay in the draft as you move around the page.
 

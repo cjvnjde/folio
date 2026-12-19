@@ -79,7 +79,7 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 	})
 	private.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		hits := store.Search(q.Get("q"), q.Get("folder"))
+		hits := store.SearchContext(r.Context(), q.Get("q"), q.Get("folder"))
 		respond(w, nonnull(hits))
 	})
 	private.HandleFunc("DELETE /api/trash", func(w http.ResponseWriter, r *http.Request) {
@@ -182,16 +182,28 @@ func fail(w http.ResponseWriter, code int, msg string) {
 	w.WriteHeader(code)
 	_ = json.MarshalWrite(w, map[string]string{"error": msg})
 }
-func problem(w http.ResponseWriter, err error) {
+func problemDetails(err error) (int, string) {
 	switch {
 	case errors.Is(err, vault.ErrNotFound):
-		fail(w, 404, "Item not found")
+		return 404, "Item not found"
 	case errors.Is(err, vault.ErrStale):
-		fail(w, 409, "Revision changed")
+		return 409, "Revision changed"
 	default:
-		fail(w, 422, "Operation rejected: "+err.Error())
+		return 422, "Operation rejected: " + err.Error()
 	}
 }
+func problem(w http.ResponseWriter, err error) {
+	status, message := problemDetails(err)
+	fail(w, status, message)
+}
+
+type syncFailure struct {
+	Error      string          `json:"error"`
+	FailedOpID string          `json:"failedOpId"`
+	Receipts   []vault.Receipt `json:"receipts"`
+	Purged     bool            `json:"purged,omitempty"`
+}
+
 func decode(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if json.UnmarshalRead(http.MaxBytesReader(w, r.Body, limit), v, json.RejectUnknownMembers(true)) != nil {
 		fail(w, 400, "Invalid request or size limit exceeded")
@@ -237,13 +249,25 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 		if r.Context().Err() != nil {
 			return
 		}
+		var receipt vault.Receipt
+		var err error
 		if op.Kind == "asset" {
-			fail(w, 400, "Use /api/assets")
-			return
+			err = errors.New("Use /api/assets")
+		} else {
+			receipt, err = s.apply(r, op)
 		}
-		receipt, err := s.apply(r, op)
 		if err != nil {
-			problem(w, err)
+			status, message := problemDetails(err)
+			if op.Kind == "asset" {
+				status, message = 400, "Use /api/assets"
+			}
+			purged, _ := s.store.Purged(op.EntityID)
+			if purged {
+				message = "Item permanently deleted"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_ = json.MarshalWrite(w, syncFailure{Error: message, FailedOpID: op.OpID, Receipts: receipts, Purged: purged})
 			return
 		}
 		receipts = append(receipts, receipt)

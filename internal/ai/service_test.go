@@ -328,8 +328,10 @@ func TestInlineProposalAndInvalidScope(t *testing.T) {
 		if in.Editable == nil || in.Editable.Text != "two" || len(in.History) == 0 || in.History[0].Text != "earlier comment" || in.Instruction == "Explain" && len(in.History) != 1 {
 			t.Errorf("wrong inline scope: %+v", in)
 		}
-		if len(in.Tools) != 1 || in.Tools[0].Function.Name != "apply_edits" {
-			t.Error("inline thread was offered other page comments")
+		for _, tool := range in.Tools {
+			if tool.Function.Name == "list_comments" || tool.Function.Name == "read_comment" || tool.Function.Name == "update_vault" {
+				t.Error("inline thread was offered page-only tools")
+			}
 		}
 		if in.Instruction == "List comments" {
 			sendTool(w, "list", "list_comments", `{}`)

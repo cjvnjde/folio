@@ -1,8 +1,9 @@
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState, type Range } from '@codemirror/state'
-import { Decoration, EditorView, keymap, ViewPlugin, type WidgetType } from '@codemirror/view'
+import { Decoration, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view'
 import { IterMode, type SyntaxNode } from '@lezer/common'
 import type { EditorProps, LayoutEdit } from '../types'
+import { properties } from '../properties'
 import { buffer } from './buffer'
 import { blockTools } from './blockTools'
 import { commitLayout, dimensions, layouts, sizesFor } from './layout'
@@ -14,6 +15,38 @@ import { formatting, type InlineSpan, type Link } from './format'
 import { revealBlock } from './reveal'
 import { PreviewSizes } from './resize'
 import { Checkbox, OpenLink, Rendered, SymbolWidget } from './widgets'
+
+// Selection-only transactions keep the same immutable CodeMirror text.
+const headers = new WeakMap<EditorState['doc'], ReturnType<typeof properties>>()
+class PropertySummary extends WidgetType {
+  constructor(
+    readonly raw: string,
+    readonly header: ReturnType<typeof properties>,
+    readonly open: () => void,
+  ) {
+    super()
+  }
+  eq(other: PropertySummary) {
+    return this.raw === other.raw
+  }
+  toDOM() {
+    const button = document.createElement('button')
+    button.className = 'property-summary'
+    button.type = 'button'
+    button.title = 'Edit properties'
+    button.onclick = this.open
+    const data = this.header
+    for (const field of data.fields.slice(0, 6)) {
+      const row = document.createElement('span')
+      const key = document.createElement('span')
+      key.textContent = field.name
+      row.append(key, field.value || '—')
+      button.append(row)
+    }
+    if (data.keys.size > Math.min(6, data.fields.length)) button.append('More properties…')
+    return button
+  }
+}
 
 export const redraw = StateEffect.define<null>()
 export const composing = StateEffect.define<boolean>()
@@ -179,7 +212,18 @@ function decorate(
       }
       switch (name) {
         case 'Frontmatter':
-          if (live) lines(from, to, 'frontmatter')
+          if (live) {
+            const raw = doc.sliceString(from, to)
+            if (!active(from, to) && raw.length <= 65536) {
+              const data = headers.get(doc) ?? properties(raw)
+              headers.set(doc, data)
+              if (data.fields.length) {
+                replace(from, to, new PropertySummary(raw, data, props.onProperties), true)
+                return false
+              }
+            }
+            lines(from, to, 'frontmatter')
+          }
           return false
         case 'CodeBlock':
           if (live) lines(from, to, 'code-line')
@@ -196,10 +240,13 @@ function decorate(
             node.parent?.name === 'Document' &&
             /^html-embed(?:[ \t]+table=(previous|[1-9]\d{0,5}))?$/i.exec(description)
           const diagram = /^mermaid$/i.test(language) && head.from === from
-          if (tail && (html || diagram)) {
+          const dynamic =
+            description === 'folio-view' && head.from === from && node.parent?.name === 'Document'
+          if (tail && (html || diagram || dynamic)) {
             const source = doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1))
             const input = html ? tableInput(tree, from, html[1]) : undefined
-            if (!render(head.from, to, html ? 'interactive' : 'mermaid', source, input)) return false
+            if (!render(head.from, to, dynamic ? 'view' : html ? 'interactive' : 'mermaid', source, input))
+              return false
           }
           // Only the delimiters are widgets. Never replace the code or change
           // its geometry as a pointer selection grows through the block.

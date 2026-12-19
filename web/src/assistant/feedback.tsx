@@ -134,10 +134,100 @@ export function Send({
   )
 }
 
-export function Activity({ image }: { image?: boolean }) {
+// Follow new text until the reader scrolls up. Re-enable following for a
+// newly opened conversation or a new request, including inline discussions.
+export function useFollowLog(
+  log: RefObject<HTMLDivElement | null>,
+  active: string | null,
+  pending: Page['pending'],
+  messages: unknown,
+) {
+  const following = useRef(true)
+  const request = useRef<AbortController | undefined>(undefined)
+  useLayoutEffect(() => {
+    const el = log.current
+    if (active === null || !el) return
+    following.current = true
+    function track() {
+      if (el) following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+    }
+    el.addEventListener('scroll', track, { passive: true })
+    return () => el.removeEventListener('scroll', track)
+  }, [active, log])
+  useLayoutEffect(() => {
+    if (pending && pending.controller !== request.current) following.current = true
+    request.current = pending?.controller
+    const el = log.current
+    if (active !== null && el && following.current) el.scrollTop = el.scrollHeight
+  }, [active, log, pending, messages])
+}
+
+// Partial replies are display-only. Never fetch images, follow links or
+// instantiate an interactive preview while a tool call can still replace text.
+const previewMarkdown = new Marked({
+  gfm: true,
+  renderer: {
+    html() {
+      return ''
+    },
+    image({ text }) {
+      return literal(text)
+    },
+    link({ tokens }) {
+      return this.parser.parseInline(tokens)
+    },
+  },
+})
+function StreamingAnswer({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const host = ref.current!
+    try {
+      const fragment = DOMPurify.sanitize(previewMarkdown.parse(text, { async: false }), {
+        RETURN_DOM_FRAGMENT: true,
+        ALLOWED_TAGS: [
+          'p',
+          'strong',
+          'em',
+          'del',
+          'h1',
+          'h2',
+          'h3',
+          'h4',
+          'h5',
+          'h6',
+          'pre',
+          'code',
+          'ul',
+          'ol',
+          'li',
+          'blockquote',
+          'br',
+          'hr',
+          'table',
+          'thead',
+          'tbody',
+          'tr',
+          'th',
+          'td',
+        ],
+        ALLOWED_ATTR: ['start'],
+        ALLOW_DATA_ATTR: false,
+        ALLOW_ARIA_ATTR: false,
+      })
+      host.replaceChildren(fragment ?? text)
+    } catch {
+      host.textContent = text
+    }
+  }, [text])
+  return <div className="ai-stream ai-message ai-markdown" ref={ref} dir="auto" />
+}
+
+export function Activity({ pending }: { pending: NonNullable<Page['pending']> }) {
+  if (pending.stream) return <StreamingAnswer text={pending.stream} />
   return (
     <span className="ai-activity" role="status">
-      {image ? 'Editing image…' : 'Thinking'}
+      {pending.image ? 'Editing image…' : pending.progress || 'Thinking'}
     </span>
   )
 }
@@ -254,10 +344,20 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
   }, [text])
   useLayoutEffect(() => {
     const host = ref.current!
-    for (const link of host.querySelectorAll<HTMLAnchorElement>('a[data-note]')) {
-      const [entry] = resolve(link.dataset.note!, false, doc.path, entries)
-      if (entry) link.href = `/n/${encodeURIComponent(entry.id)}`
-      else link.removeAttribute('href')
+    for (const link of host.querySelectorAll<HTMLAnchorElement>('a[data-note], a[href^="/n/"]')) {
+      let entry: Entry | undefined
+      if (link.dataset.note) {
+        const matches = resolve(link.dataset.note, false, doc.path, entries)
+        if (matches.length === 1) {
+          entry = matches[0]
+          link.href = '/n/' + encodeURIComponent(entry.id)
+        } else link.removeAttribute('href')
+      } else {
+        const id = link.pathname.split('/')[2]
+        entry = entries.find((e) => e.id === id && !e.deleted)
+      }
+      if (entry?.kind === 'note') link.dataset.preview = entry.path
+      else delete link.dataset.preview
     }
     for (const image of host.querySelectorAll<HTMLImageElement>('img[data-asset]')) {
       const [entry] = resolve(image.dataset.asset!, false, doc.path, entries)

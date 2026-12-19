@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react'
+import { excerpt } from '../properties'
 import { createPortal, flushSync } from 'react-dom'
 import { insertNewline, insertNewlineAndIndent, isolateHistory } from '@codemirror/commands'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
@@ -53,7 +54,17 @@ import {
   passageLimit,
   passageMentions,
 } from './context'
-import { Activity, Changes, Messages, Popup, Send, Thumbnail, hasThumbnail, type Surface } from './feedback'
+import {
+  Activity,
+  useFollowLog,
+  Changes,
+  Messages,
+  Popup,
+  Send,
+  Thumbnail,
+  hasThumbnail,
+  type Surface,
+} from './feedback'
 import { PromptEditor } from './PromptEditor'
 
 type Props = Surface & {
@@ -699,20 +710,37 @@ export function Composer(props: Props) {
     pinned: boolean
   } | null>(null)
   function previewReference(target: EventTarget) {
-    const token = target instanceof Element && target.closest<HTMLElement>('.ai-passage, .ai-mention')
+    const token =
+      target instanceof Element &&
+      target.closest<HTMLElement>('.ai-passage, .ai-mention, .ai-markdown a[data-preview]')
     if (!token || !token.dataset.preview) return
     const pinned = token.matches('button.ai-mention:focus')
     if (preview?.pinned && !pinned) return
     const box = token.getBoundingClientRect()
     const above = pinned ? box.top > innerHeight - box.bottom : box.top > 180
     const margin = Math.min(165, innerWidth * 0.45) + 6
-    showPreview({
+    const detail = {
       text: token.dataset.preview,
       pinned,
       left: Math.max(margin, Math.min(innerWidth - margin, box.left + box.width / 2)),
       top: above ? box.top - 7 : box.bottom + 7,
       above,
-    })
+    }
+    showPreview(detail)
+    if (!token.classList.contains('ai-passage')) {
+      const file = options.vault.entries.find(
+        (e) => !e.deleted && e.kind === 'note' && e.path === detail.text,
+      )
+      if (file)
+        void options.vault
+          .read(file.id)
+          .then((doc) => {
+            showPreview((current) =>
+              current === detail ? { ...detail, text: detail.text + '\n' + excerpt(doc.text) } : current,
+            )
+          })
+          .catch(() => {})
+    }
   }
   const [large, setLarge] = useState(false)
   const docked = !!options.chatHost
@@ -741,9 +769,7 @@ export function Composer(props: Props) {
       area.style.removeProperty('--bottom-space')
     }
   }, [docked])
-  useLayoutEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [open, page.conversationId, chat, pending, change, page.errors.page])
+  useFollowLog(log, open ? (docked ? 'side:' : 'inline:') + (page.conversationId ?? id) : null, pending, chat)
 
   function internal(target: EventTarget | null) {
     return (
@@ -948,7 +974,7 @@ export function Composer(props: Props) {
           {pending && (
             <>
               <Messages chat items={[pending.user]} doc={doc} options={options} />
-              <Activity />
+              <Activity pending={pending} />
             </>
           )}
           {change && !pending && (

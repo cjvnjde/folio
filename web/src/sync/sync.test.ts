@@ -144,9 +144,7 @@ it('only releases unpinned attachment bytes after the upload is acknowledged', a
 it('pulls the entire tail even if a size-limited page contains just one receipt', async () => {
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce(
-      Response.json({ cursor: 2, receipts: [{ ...entry, cursor: 2, revision: 2 }] }),
-    )
+    .mockResolvedValueOnce(Response.json({ cursor: 2, receipts: [{ ...entry, cursor: 2, revision: 2 }] }))
     .mockResolvedValueOnce(
       Response.json({ cursor: 3, receipts: [{ ...entry, cursor: 3, revision: 3, path: 'Renamed.md' }] }),
     )
@@ -173,29 +171,33 @@ it('refreshes a reset cursor without replacing offline moves or text', async () 
   expect(overlay(moved, base, pending)).toMatchObject({ path: 'B.md', text: 'one' })
 })
 
-it.each([true, false])('drops purged offline content but keeps trashed references (trusted: %s)', async (trusted) => {
-  const s = { ...session(`purge-${trusted}`), trusted }
-  const repo = new Repository()
-  await repo.start(s)
-  const asset: Entry = { ...entry, id: 'img', kind: 'asset', path: 'assets/photo.png' }
-  const trashed = { ...entry, deleted: true }
-  await repo.accept(-1, { ...head, entries: [trashed, asset] }, [base], [])
-  await repo.pin(asset, new Blob(['photo']))
-  if (trusted) await putPrivate(s, 'chat:n', ['private'])
-  const fetch = vi.fn()
-    .mockResolvedValueOnce(Response.json({}, { status: 410 }))
-    .mockResolvedValueOnce(Response.json({ entries: [asset], cursor: 2 }))
-    .mockResolvedValueOnce(Response.json({}, { status: 410 }))
-    .mockResolvedValueOnce(Response.json({ entries: [], cursor: 3 }))
-  vi.stubGlobal('fetch', fetch)
-  await exchange(repo, await repo.snapshot(), 0, signal)
-  expect(await repo.document('n')).toBeUndefined()
-  if (trusted) expect(await getPrivate(s, 'chat:n')).toBeUndefined()
-  expect(await (await repo.blob('img'))?.blob.text()).toBe('photo')
-  await exchange(repo, await repo.snapshot(), 0, signal)
-  expect(await repo.blob('img')).toBeUndefined()
-  expect((await repo.snapshot()).entries).toEqual([])
-})
+it.each([true, false])(
+  'drops purged offline content but keeps trashed references (trusted: %s)',
+  async (trusted) => {
+    const s = { ...session(`purge-${trusted}`), trusted }
+    const repo = new Repository()
+    await repo.start(s)
+    const asset: Entry = { ...entry, id: 'img', kind: 'asset', path: 'assets/photo.png' }
+    const trashed = { ...entry, deleted: true }
+    await repo.accept(-1, { ...head, entries: [trashed, asset] }, [base], [])
+    await repo.pin(asset, new Blob(['photo']))
+    if (trusted) await putPrivate(s, 'chat:n', ['private'])
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({}, { status: 410 }))
+      .mockResolvedValueOnce(Response.json({ entries: [asset], cursor: 2 }))
+      .mockResolvedValueOnce(Response.json({}, { status: 410 }))
+      .mockResolvedValueOnce(Response.json({ entries: [], cursor: 3 }))
+    vi.stubGlobal('fetch', fetch)
+    await exchange(repo, await repo.snapshot(), 0, signal)
+    expect(await repo.document('n')).toBeUndefined()
+    if (trusted) expect(await getPrivate(s, 'chat:n')).toBeUndefined()
+    expect(await (await repo.blob('img'))?.blob.text()).toBe('photo')
+    await exchange(repo, await repo.snapshot(), 0, signal)
+    expect(await repo.blob('img')).toBeUndefined()
+    expect((await repo.snapshot()).entries).toEqual([])
+  },
+)
 
 it('maps typing over disjoint accepted changes but leaves overlapping edits for server arbitration', () => {
   const submitted = 'Threshold 70%\\r\\nReviewer: Pat'
@@ -241,9 +243,7 @@ it('maps local comment ranges in UTF-16 without guessing between ambiguous repla
     quote: 'word',
   })
   expect(mapThreads([{ ...thread, status: 'resolved' }], 'a\r\nword', 'removed')[0].status).toBe('resolved')
-  expect(mapThreads([{ ...thread, from: 1, to: 5 }], 'missing', 'word or word')[0].status).toBe(
-    'detached',
-  )
+  expect(mapThreads([{ ...thread, from: 1, to: 5 }], 'missing', 'word or word')[0].status).toBe('detached')
 })
 
 it('projects only the original trash group when a folder path is reused', () => {
@@ -271,4 +271,99 @@ it('waits for the server to identify descendants of a legacy tombstone', () => {
   const restored = project({ entries: [folder, child], pending })
   expect(restored[0].deleted).toBe(false)
   expect(restored[1]).toEqual(child)
+})
+
+it('isolates a rejected operation, retains its children and acknowledges an independent edit', async () => {
+  const repo = new Repository()
+  await repo.start(session('isolated'))
+  const other = { ...base, id: 'b', path: 'B.md' }
+  await repo.accept(-1, { ...head, entries: [entry, other] }, [base, other], [])
+  const first = await repo.append(edit)
+  const child = await repo.append({ ...edit, opId: 'child', parentOpId: first.opId, text: 'child' })
+  const ok = await repo.append({ ...edit, opId: 'independent', entityId: other.id, path: other.path })
+  const attempts: string[][] = []
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (path.startsWith('/api/changes')) return Response.json({ receipts: [], cursor: 1 })
+    const { operations } = JSON.parse(String(init.body)) as { operations: Draft[] }
+    attempts.push(operations.map((o) => o.opId))
+    return operations.some((o) => o.opId === first.opId)
+      ? Response.json({ error: 'rejected' }, { status: 409 })
+      : Response.json({ receipts: [ok] })
+  })
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(attempts).toEqual([[first.opId, child.opId, ok.opId], [first.opId], [ok.opId]])
+  const saved = await repo.snapshot()
+  expect(saved.blocked).toEqual([{ id: 'n', path: 'A.md', purged: false }])
+  expect(saved.pending).toEqual([first, child])
+})
+
+it('accepts a verified prefix once and rekeys a purged edit chain without losing another upload', async () => {
+  const repo = new Repository()
+  await repo.start(session('recover'))
+  await repo.accept(-1, head, [base], [])
+  const prefix = await repo.append({ ...edit, entityId: 'live', opId: 'accepted' })
+  const retired = await repo.append(edit)
+  const asset = await repo.append(
+    { ...edit, entityId: 'blob', opId: 'upload', kind: 'asset', path: 'image.png', fileKind: 'asset' },
+    new Blob(['test']),
+  )
+  const child = await repo.append({
+    ...edit,
+    opId: 'end',
+    parentOpId: retired.opId,
+    text: 'one\n![test](image.png)',
+  })
+  let prefixCalls = 0
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path === '/api/sync') {
+      prefixCalls++
+      return Response.json(
+        { error: 'Item permanently deleted', receipts: [prefix], failedOpId: retired.opId, purged: true },
+        { status: 404 },
+      )
+    }
+    if (path === '/api/assets') return Response.json({ error: 'invalid' }, { status: 422 })
+    return Response.json({ receipts: [], cursor: 1 })
+  })
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(prefixCalls).toBe(1)
+  const stored = await repo.snapshot()
+  expect(stored.pending).toEqual([retired, asset, child])
+  expect(stored.blocked?.[0].purged).toBe(true)
+  await repo.recover('n', 'fresh', 'Recovered.md')
+  const snapshot = await new Repository().start(session('recover'))
+  const [create, upload, editAgain] = snapshot.pending
+  expect(create).toMatchObject({ entityId: 'fresh', path: 'Recovered.md', kind: 'create', text: 'one' })
+  expect(create.opId).not.toBe(retired.opId)
+  expect(upload).toEqual(asset)
+  expect(editAgain).toMatchObject({
+    kind: 'edit',
+    parentOpId: create.opId,
+    entityId: 'fresh',
+    text: child.text,
+  })
+  expect(snapshot.blocked?.map((b) => b.id)).toEqual(['blob'])
+})
+
+it('holds dependent references to rejected assets and lets unrelated text sync', async () => {
+  const repo = new Repository()
+  await repo.start(session('asset-block'))
+  await repo.accept(-1, head, [base], [])
+  const asset = await repo.append(
+    { ...edit, entityId: 'blob', opId: 'upload', kind: 'asset', path: 'a file.png', fileKind: 'asset' },
+    new Blob(['test']),
+  )
+  const linked = await repo.append({ ...edit, text: '![x](a%20file.png)' })
+  const different = await repo.append({ ...edit, opId: 'other', entityId: 'different', text: 'independent' })
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (path === '/api/assets') return Response.json({ error: 'invalid' }, { status: 422 })
+    if (path === '/api/sync') {
+      expect(JSON.parse(String(init.body)).operations).toEqual([different])
+      return Response.json({ receipts: [different] })
+    }
+    return Response.json({ receipts: [], cursor: 1 })
+  })
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect((await repo.snapshot()).pending).toEqual([asset, linked])
 })

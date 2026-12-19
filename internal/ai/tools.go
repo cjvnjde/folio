@@ -21,7 +21,7 @@ const layoutProperties = `"fullWidth":{"type":"boolean","description":"Fill the 
 var readAttachment = jsontext.Value(`{
   "type":"function","function":{
     "name":"read_attachment",
-    "description":"Read an onDemand attachment only when its contents are necessary. Use the exact files[].path. For images and PDFs this adds media to the user message. For text this adds readOnly excerpts. Linking, embedding or resizing does not require this call.",
+    "description":"Read a supported attachment when necessary. Use an onDemand files[].path or an exact asset path discovered through search_vault. For images and PDFs this adds media to the user message. For text this adds readOnly excerpts. Linking, embedding or resizing does not require this call.",
     "parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}
   }}`)
 
@@ -177,7 +177,18 @@ func readMessages(t *vault.Thread, cursor commentCursor) (any, error) {
 }
 
 func (w *work) lookup(call toolCall) (any, error) {
+	w.lookups++
+	if w.lookups > 64 {
+		return nil, errCalls
+	}
+	if w.progress != nil {
+		w.progress(activity(call.Function.Name))
+	}
 	switch call.Function.Name {
+	case "search_vault", "read_note":
+		return w.vaultResult(call)
+	case "web_search", "open_url":
+		return w.web.result(w.ctx, call)
 	case "read_attachment":
 		var args struct {
 			Path string `json:"path"`
@@ -187,7 +198,25 @@ func (w *work) lookup(call toolCall) (any, error) {
 		}
 		entry, ok := w.available[args.Path]
 		if !ok {
-			return nil, errTool
+			if len(w.in.Files) >= 6 || !vault.ValidPath(args.Path) {
+				return nil, errTool
+			}
+			for _, file := range w.in.Files {
+				if file.Path == args.Path {
+					return nil, errTool
+				}
+			}
+			tree, _ := w.docs.Tree()
+			for _, e := range tree {
+				if e.Kind == "asset" && !e.Deleted && e.Path == args.Path {
+					entry = e
+					break
+				}
+			}
+			if entry.ID == "" {
+				return nil, errTool
+			}
+			w.in.Files = append(w.in.Files, describeFile(w.in.Document, entry))
 		}
 		delete(w.available, args.Path)
 		if err := w.load(entry); err != nil {
@@ -249,7 +278,11 @@ func (s *Service) complete(ctx context.Context, w *work, stream func(string)) (c
 		instructions += "Folio is currently in dark mode. "
 	}
 	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}
-	query.Tools = append(query.Tools, applyEdits)
+	query.Tools = append(query.Tools, applyEdits, searchVault, readNote, readAttachment, openURL)
+	if w.web.searchEnabled() {
+		query.Tools = append(query.Tools, webSearch)
+	}
+	instructions += vaultPolicy
 	if len(w.in.Passages) > 0 {
 		instructions += " The numbered @selection:N references in this instruction identify passages by regionId. Each passages[].text is separately editable. Only edit passages requested by the user. Keep comparison and reference passages unchanged. Never insert reference tokens into the note."
 	} else if len(w.Passages) == 1 {
@@ -260,11 +293,8 @@ func (s *Service) complete(ctx context.Context, w *work, stream func(string)) (c
 		query.Tools = append(query.Tools, searchPage, readPage)
 	}
 	if w.ThreadID == "" {
-		instructions += commentPolicy
-		query.Tools = append(query.Tools, listComments, readComment)
-	}
-	if len(w.available) > 0 {
-		query.Tools = append(query.Tools, readAttachment)
+		instructions += commentPolicy + updatePolicy
+		query.Tools = append(query.Tools, listComments, readComment, updateVault)
 	}
 	query.Messages = []message{{Role: "system", Content: instructions}, {Role: "user"}}
 	remaining := 16 << 20
@@ -293,7 +323,7 @@ func (s *Service) complete(ctx context.Context, w *work, stream func(string)) (c
 		if err != nil || len(answer.ToolCalls) == 0 {
 			return answer, err
 		}
-		if len(answer.ToolCalls) == 1 && answer.ToolCalls[0].Function.Name == "apply_edits" {
+		if len(answer.ToolCalls) == 1 && (answer.ToolCalls[0].Function.Name == "apply_edits" || (answer.ToolCalls[0].Function.Name == "update_vault" && w.ThreadID == "")) {
 			return answer, nil
 		}
 		if w.callsLeft == 0 {

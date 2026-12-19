@@ -170,6 +170,13 @@ func TestPrivateWorkspace(t *testing.T) {
 	if err := json.Unmarshal(call("GET", "/api/tree", origin, "", "", 200).Body.Bytes(), &tree); err != nil || len(tree.Entries) != 1 || tree.Entries[0].Path != "Example.svg" {
 		t.Fatalf("clearing trash should leave the live upload: %+v, %v", tree, err)
 	}
+	prefix := vault.Operation{EntityID: random(), OpID: random(), DeviceID: device, DeviceSequence: 5, Kind: "create", FileKind: "note", Path: "Independent.md", Text: "saved"}
+	stale := vault.Operation{EntityID: first.ID, OpID: random(), DeviceID: device, DeviceSequence: 6, Kind: "edit", BaseRevision: 1, Text: "kept locally"}
+	batch, _ := json.Marshal(map[string]any{"operations": []vault.Operation{prefix, stale}})
+	var rejected syncFailure
+	if err := json.Unmarshal(call("POST", "/api/sync", origin, string(batch), "application/json", 404).Body.Bytes(), &rejected); err != nil || rejected.FailedOpID != stale.OpID || !rejected.Purged || len(rejected.Receipts) != 1 || rejected.Receipts[0].OpID != prefix.OpID {
+		t.Fatalf("missing partial acknowledgements: %+v %v", rejected, err)
+	}
 	if _, err := store.DB().Exec(`UPDATE folio_sessions SET expires=0`); err != nil {
 		t.Fatal(err)
 	}

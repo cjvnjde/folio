@@ -116,6 +116,44 @@ flowchart LR
 - Backslash-escape punctuation to keep it literal. Use backticks for inline code and a fenced block with a language name for highlighted code. `%%…%%` and HTML comments collapse to dots in preview. **They are still in the note**, unlike passage discussions.
 - Pasting prefers Markdown clipboard content, then converts cleaned rich HTML to Markdown. HTML over 500,000 UTF-16 units skips conversion. For literal text use Mod+Shift+V. Clipboard files are handled as uploads.
 
+### Properties and dynamic views
+
+Choose **Page actions → Properties** to add or change text, dates, numbers, checkboxes and lists. Enter list items separated by commas. Click the properties at the top of Live Preview to edit them again. Headers up to 64 KiB with simple fields support this editor. The values are ordinary YAML front matter. Source mode lets you edit nested values and other YAML directly. A properties save is one editor Undo step.
+
+```markdown
+---
+status: active
+tags: [launch, work]
+due: 2027-01-12
+related: "[[Release checklist]]"
+---
+
+- [ ] Confirm the release date
+```
+
+Choose **Insert block → Dynamic view**. Edit the fenced YAML to change the collection. Live Preview builds the rows from other live notes, including available offline copies. Click a title to open its note. Only the definition is stored in Markdown.
+
+```folio-view
+source: notes
+layout: table
+folder: Projects
+columns: [note, due, status]
+filters: {tags: work, status: active}
+sort: due
+```
+
+For an open-task list, use the following block.
+
+```folio-view
+source: tasks
+layout: list
+columns: [task, note]
+filters: {done: false}
+sort: note
+```
+
+Omit `folder` to include all folders. Filters must all match a property value or a list item. Columns accept property names, `note`, `path`, `folder`, and for task rows `task` and `done`. Prefix the sort name with a minus sign for descending order. Views show 100 results by default. Set `limit` from 1 to 500. A count identifies notes unavailable on the device.
+
 ### Links, headings and blocks
 
 Type `@` in prose to search other notes by name or folder. Click a result or press Enter or Tab to insert a relative Markdown link such as `[Trip plan](Travel/Trip%20plan.md)`. Escape closes the picker. This works offline with the local catalog. In chat, `@` still attaches context to a prompt.
@@ -136,6 +174,8 @@ From `Projects/Review.md`, with the example note above:
 Reference-style links such as `[Checklist][release]` with a separate `[release]: Launch.md` definition also work. HTTP(S) and `mailto:` links open outside the vault. Use forward slashes, exact filename case and `%20` for spaces in Markdown paths. Don't encode path separators. A heading can be addressed by title or a lowercase slug with punctuation removed and whitespace replaced by hyphens. Repeated slugs get `-1`, `-2`, and so on. Give blocks distinct IDs using letters, digits, `_` or `-` after `^` at the end of a line.
 
 **Which `Launch` opens?** Markdown paths start beside the source file unless prefixed with `/`. Wiki paths start at the vault root unless prefixed with `./` or `../`. Folio tries the exact path, then adds `.md`. For a short `[[Launch]]`, a root match wins **even over a sibling**. Next comes a sibling, then a vault-wide filename match. Multiple remaining matches open **Choose a destination**. Use the full path to make the choice permanent.
+
+Hover over a Markdown link or wiki link to preview a uniquely resolved note. A rename updates recognized links, embeds and quoted property links. Folio expands short links when a new filename would redirect them.
 
 A missing file can offer **Create linked note?** Check the proposed path before accepting. A bare missing name creates beside the source. Wiki paths beginning with `./` or `../` are relative to the source folder. Other wiki paths with a slash start at the vault root. A missing heading or block in an existing note doesn't create one. On server-accepted moves and renames, Folio adjusts recognized links that previously resolved, including relative paths inside moved notes. Don't rely on rewriting ambiguous names, code samples or plain text.
 
@@ -250,6 +290,10 @@ If a preview fails, switch to source to fix the syntax or split a large block. P
 | Local images / PDF | PNG, JPEG, GIF, WebP and AVIF up to 32 MiB; SVG up to 768 KiB with complexity checks; PDF up to 64 MiB, 15 seconds to load and 12 seconds per page. |
 
 ## Discuss a passage or ask AI
+
+**One chat handles questions and changes.** Folio streams answers and shows activity during searches and edits. The assistant can search notes without a mention, open links, and [search the web when configured](ai.md#web-access). Ask “Create Projects/Brief.md from this note” or “Rename the planning folder to Roadmap.” File organization is on request. There is no approval step.
+
+**Comments are for the assistant.** Posting one intentionally sends the request when AI is enabled and available. Offline comments still save as threads. The assistant uses the selected passage as the edit target.
 
 Finish selecting text or code and choose **Comment**. Enter sends a message; Shift+Enter adds a line. Click away to close the input. Click the card or highlight to reply. Posted messages are read-only. Use the thread header to resolve the discussion, copy a link or delete the thread. You can also resolve an unattached comment. Search comments to find a resolved discussion and reopen it. When AI is configured and enabled, comments also request an AI reply. Paste a comment link into page chat to refer to that discussion. Comments are stored outside Markdown and travel with [Git checkpoints](git.md).
 

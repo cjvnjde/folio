@@ -12,6 +12,7 @@ export async function request(path: string, init: RequestInit = {}) {
     const body = await response.json().catch(() => null)
     throw Object.assign(new Error(body?.error || `Request failed (${response.status})`), {
       status: response.status,
+      failure: body?.failedOpId ? body : undefined,
     })
   }
   return response

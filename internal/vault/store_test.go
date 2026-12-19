@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"os"
@@ -46,6 +47,11 @@ func TestSearchRanksExactBeforeTyposWithSourceOffsets(t *testing.T) {
 	create(t, s, "typo", "a.md", "𐐀\r\ninstalation")
 	create(t, s, "exact", "sub/z.md", "Installation")
 	create(t, s, "other", "ignore.md", "unrelated")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if hits := s.SearchContext(ctx, "installation", ""); len(hits) != 0 {
+		t.Fatal("canceled search returned results")
+	}
 	for _, query := range []string{"installation", "instxllation"} {
 		hits := s.Search(query, "")
 		if len(hits) != 2 || hits[0].ID != "exact" || hits[1].ID != "typo" || hits[1].From != 4 {
@@ -528,5 +534,18 @@ func TestHistoryDistinguishesClearedAlternativeFromAbsentAlternative(t *testing.
 	}
 	if wire[0].Alternative == nil || *wire[0].Alternative != "" || wire[1].Alternative != nil {
 		t.Fatalf("incorrect history alternatives: %s", raw)
+	}
+}
+
+func TestIntroducingARootNotePreservesShortLinkIdentity(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "origin", "P/Weekly.md", "original")
+	create(t, s, "doc", "P/Index.md", "[[Weekly]] and ![[Weekly#Plan]]")
+	create(t, s, "other", "Scratch.md", "new")
+	mv := op("other", "move", "A", 10, 1)
+	mv.Path = "Weekly.md"
+	apply(t, s, mv)
+	if links := s.Links("origin"); len(links.Inbound) != 2 {
+		t.Fatalf("lost destinations %+v", links)
 	}
 }

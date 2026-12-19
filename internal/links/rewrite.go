@@ -24,8 +24,8 @@ func (before *Index) Rewrite(text, oldSource, newSource string, after *Index) st
 			continue
 		}
 		id, old := before.lookup(text, oldSource, s.span)
-		target, exists := after.paths[id]
-		if id == "" || !exists || oldSource == newSource && before.paths[id] == target {
+		_, exists := after.paths[id]
+		if id == "" || !exists {
 			continue
 		}
 		if after.resolve(newSource, old, s.wiki) == id {
@@ -40,7 +40,11 @@ func (before *Index) Rewrite(text, oldSource, newSource string, after *Index) st
 			out.Grow(len(text))
 		}
 		out.WriteString(text[last:s.start])
-		out.WriteString(s.encode(text[s.start:s.end], old, name))
+		value := s.encode(text[s.start:s.end], old, name)
+		if s.property {
+			value = strings.NewReplacer("'", "%27", "\"", "%22").Replace(value)
+		}
+		out.WriteString(value)
 		last = s.end
 	}
 	if last == 0 {

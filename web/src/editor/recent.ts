@@ -1,7 +1,8 @@
-import { historyField } from '@codemirror/commands'
-import { StateEffect, type EditorState, type Extension } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
-import { buffer } from './buffer'
+import { history, historyField, isolateHistory } from '@codemirror/commands'
+import { StateEffect, EditorState, type Extension } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import type { Patch } from '../types'
+import { buffer, BufferText, exact, Snapshots } from './buffer'
 import { markdownSupport } from './markdown'
 
 type Page = {
@@ -23,6 +24,37 @@ export class RecentEditors {
     }).state
     this.pages.set(id, { ...page, state })
     if (this.pages.size > 6) this.pages.delete(this.pages.keys().next().value!)
+  }
+
+  // Stage background edits in a real editor state. Publish its undo stack
+  // only after the normal outbox accepts the corresponding source.
+  prepare(id: string, text: string, patches: Patch[]) {
+    const source = new BufferText(text)
+    const change = new Snapshots().prepare(text, patches, source)
+    if (!change) throw new Error('The proposed change no longer matches the note.')
+    const page = this.pages.get(id)
+    const base =
+      page?.state.field(buffer).text === text
+        ? page.state
+        : EditorState.create({
+            doc: text,
+            extensions: [buffer.init(() => source), history(), markdownSupport],
+          })
+    const state = base.update({
+      changes: change.edits,
+      effects: exact.of(change.source),
+      annotations: isolateHistory.of('full'),
+      userEvent: 'input.ai',
+    }).state
+    return {
+      text: change.source.text,
+      remember: () =>
+        this.remember(id, {
+          state,
+          viewport: { from: 0, to: 0 },
+          scroll: EditorView.scrollIntoView(0),
+        }),
+    }
   }
 
   take(id: string, text: string) {

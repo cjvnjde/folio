@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS ai_turns (
  conversation_id TEXT NOT NULL,
  prompt TEXT NOT NULL,
  reply TEXT NOT NULL,
+ outcome TEXT NOT NULL DEFAULT '',
  started INTEGER NOT NULL,
  finished INTEGER NOT NULL,
  passages TEXT NOT NULL DEFAULT '[]'
@@ -55,7 +56,43 @@ type conversation struct {
 	Messages []chatMessage `json:"messages"`
 }
 
-func (s *Service) record(q request, started time.Time, reply string) error {
+func ensureOutcome(db *sql.DB) error {
+	var present bool
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('ai_turns') WHERE name='outcome')`).Scan(&present); err != nil || present {
+		return err
+	}
+	_, err := db.Exec(`ALTER TABLE ai_turns ADD COLUMN outcome TEXT NOT NULL DEFAULT ''`)
+	return err
+}
+
+// Never replay an unconfirmed success, including in the model's next turn.
+const recordedReply = `CASE outcome
+ WHEN 'pending' THEN 'Changes proposed. Application unconfirmed.'
+ WHEN 'skipped' THEN 'Changes skipped. Nothing was applied.'
+ WHEN 'partial' THEN 'Some changes were applied. Check the affected notes.'
+ ELSE reply END`
+
+func (s *Service) outcome(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Outcome string `json:"outcome"`
+	}
+	if json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 256), &q, json.RejectUnknownMembers(true)) != nil || (q.Outcome != "applied" && q.Outcome != "skipped" && q.Outcome != "partial") {
+		fail(w, 400, "Invalid edit outcome.")
+		return
+	}
+	res, err := s.db.ExecContext(r.Context(), `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN ('pending',?)`, q.Outcome, r.PathValue("id"), q.Outcome)
+	if err != nil {
+		fail(w, 500, errHistory.Error())
+		return
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		fail(w, 409, "No matching proposed edit.")
+		return
+	}
+	respond(w, 200, q)
+}
+
+func (s *Service) record(q request, started time.Time, final event) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return errHistory
@@ -65,11 +102,15 @@ func (s *Service) record(q request, started time.Time, reply string) error {
 		return errHistory
 	}
 	if q.ThreadID == "" {
+		outcome := ""
+		if len(final.Edits)+len(final.Actions) > 0 {
+			outcome = "pending"
+		}
 		refs, err := json.Marshal(q.Passages)
 		if err != nil {
 			return errHistory
 		}
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages) VALUES (?,?,?,?,?,?,?,?)`, q.ID, q.DocumentID, q.ConversationID, q.Prompt, reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs)); err != nil {
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome) VALUES (?,?,?,?,?,?,?,?,?)`, q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome); err != nil {
 			return errHistory
 		}
 	}
@@ -83,7 +124,7 @@ func (s *Service) prior(ctx context.Context, w *work) error {
 	// Retain the complete prompt in history, but don't load megabytes of old
 	// instructions to build a bounded discussion. One extra byte lets discussion
 	// discard an oversized message rather than forwarding a truncated string.
-	rows, err := s.db.QueryContext(ctx, `SELECT substr(CAST(prompt AS BLOB),1,?),reply
+	rows, err := s.db.QueryContext(ctx, `SELECT substr(CAST(prompt AS BLOB),1,?),`+recordedReply+`
  FROM ai_turns WHERE document_id=? AND conversation_id=? ORDER BY seq DESC LIMIT 7`, discussionBytes+1, w.DocumentID, w.ConversationID)
 	if err != nil {
 		return errHistory
@@ -140,7 +181,7 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]conversation, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
-) SELECT t.conversation_id,request_id,prompt,reply,started,finished,passages FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
+) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
 	if err != nil {
 		return nil, err
 	}

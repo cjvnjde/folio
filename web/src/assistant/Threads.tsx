@@ -18,7 +18,7 @@ import { errorMessage, unavailable } from './book'
 import { imageTarget, isImageReference } from './images'
 import { matches } from './changes'
 import { CompactInput } from './CompactInput'
-import { Activity, Changes, Messages, Popup, type Surface } from './feedback'
+import { Activity, useFollowLog, Changes, Messages, Popup, type Surface } from './feedback'
 
 interface Props extends Surface {
   comment: (selection: Range) => void
@@ -108,9 +108,7 @@ function Card({
     if (!floating) log.current?.closest('.ai-card')?.scrollIntoView({ block: 'nearest' })
     input.current?.focus({ preventScroll: true })
   }, [key, floating, focused])
-  useLayoutEffect(() => {
-    if (focused && log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [last?.id, pending, error, change, focused])
+  useFollowLog(log, focused ? key : null, pending, last?.id)
 
   async function update(action: 'resolve' | 'delete') {
     setBusy(true)
@@ -214,7 +212,7 @@ function Card({
           </div>
         ))}
         {!focused && unsaved && <div className="ai-thread-message">Draft · {text}</div>}
-        {aiPending && <Activity image={pending?.image} />}
+        {aiPending && <Activity pending={aiPending} />}
         {focused && change && !pending && (
           <Changes
             change={change}

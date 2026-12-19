@@ -7,6 +7,7 @@ export interface Catalog {
   entries: Entry[]
   cursor: number
   offset: number
+  blocked?: { id: string; path: string; purged?: boolean }[]
 }
 export interface Snapshot extends Catalog {
   pending: Operation[]
@@ -64,6 +65,16 @@ export async function putPrivate(session: Session, key: string, value: unknown) 
   else await db.put('private', value, key)
 }
 
+export function recoverable(chain: Operation[]) {
+  return (
+    (chain[0]?.kind === 'edit' || (chain[0]?.kind === 'create' && chain[0]?.fileKind === 'note')) &&
+    chain.every(
+      (op) =>
+        op.kind === 'thread' || ((op.kind === 'edit' || op.kind === 'create') && typeof op.text === 'string'),
+    )
+  )
+}
+
 const empty = (): Catalog => ({ entries: [], cursor: -1, offset: 0 })
 
 // A shared browser uses only this instance's maps. IndexedDB is never opened.
@@ -111,6 +122,58 @@ export class Repository {
       tx.done,
     ])
     return { ...draft, deviceSequence }
+  }
+
+  // A retired ID can never be accepted again. Re-key the queued snapshots
+  // in place so an attachment or unrelated edit cannot jump the queue. Keep
+  // the original draft until the entire replacement transaction commits.
+  async recover(oldId: string, id: string, path: string) {
+    function replace(catalog: Catalog | undefined, queue: Operation[]) {
+      const chain = queue.filter((op) => op.entityId === oldId)
+      if (!catalog?.blocked?.some((b) => b.id === oldId && b.purged) || !recoverable(chain))
+        throw new Error('Pending work changed. Refresh before recovering this note.')
+      let parent: string | undefined
+      const ops = chain.map((op, index): Operation => {
+        const opId = crypto.randomUUID()
+        const next: Operation = {
+          ...op,
+          entityId: id,
+          opId,
+          path,
+          baseRevision: 0,
+          parentOpId: parent,
+          kind: index === 0 ? 'create' : op.kind,
+          fileKind: index === 0 ? 'note' : undefined,
+          baseText: undefined,
+          thread: op.thread ? { ...op.thread, documentId: id, baseRevision: 0 } : undefined,
+        }
+        if (op.kind !== 'thread') parent = opId
+        return next
+      })
+      const head = {
+        ...catalog,
+        entries: catalog.entries.filter((e) => e.id !== oldId),
+        blocked: catalog.blocked.filter((b) => b.id !== oldId),
+      }
+      return { ops, head }
+    }
+    if (!this.db) {
+      const { ops, head } = replace(this.catalog, [...this.queue.values()])
+      this.catalog = head
+      for (const op of ops) this.queue.set(op.deviceSequence, op)
+      this.docs.delete(oldId)
+      return
+    }
+    const tx = this.db.transaction(['catalog', 'outbox', 'documents'], 'readwrite', { durability: 'strict' })
+    const outbox = tx.objectStore('outbox')
+    const [catalog, queue] = await Promise.all([tx.objectStore('catalog').get('head'), outbox.getAll()])
+    const { ops, head } = replace(catalog, queue as Operation[])
+    await Promise.all([
+      tx.objectStore('catalog').put(head, 'head'),
+      tx.objectStore('documents').delete(oldId),
+      ...ops.map((op) => outbox.put(op)),
+      tx.done,
+    ])
   }
 
   async document(id: string) {
@@ -170,11 +233,30 @@ export class Repository {
 
   // Advance only from the catalog actually compared with the server. Web Locks
   // avoid duplicate uploads, but correctness does not depend on lock support.
-  async accept(after: number, head: Catalog, docs: Document[], acknowledged: Operation[], removed?: Iterable<Entry>) {
+  async accept(
+    after: number,
+    head: Catalog,
+    docs: Document[],
+    acknowledged: Operation[],
+    removed?: Iterable<Entry>,
+  ) {
+    // A concurrent tab can append after the upload snapshot. Keep its base
+    // and file metadata even if a full tree refresh omitted the purged ID.
+    const preserve = (pending: Draft[]) => {
+      const done = new Set(acknowledged.map((op) => op.opId))
+      const needed = new Set(pending.filter((op) => !done.has(op.opId)).map((op) => op.entityId))
+      const discard: Entry[] = []
+      for (const entry of removed ?? []) {
+        if (needed.has(entry.id)) head = { ...head, entries: [...head.entries, entry] }
+        else discard.push(entry)
+      }
+      return discard
+    }
     if (!this.db) {
       if (this.catalog.cursor !== after) return false
+      const discard = preserve([...this.queue.values()])
       this.catalog = head
-      if (removed) for (const { id } of removed) {
+      for (const { id } of discard) {
         this.blobs.delete(id)
         this.docs.delete(id)
       }
@@ -182,9 +264,13 @@ export class Repository {
       for (const op of acknowledged) this.queue.delete(op.deviceSequence)
       return true
     }
-    const tx = this.db.transaction(['catalog', 'documents', 'outbox', 'blobs', 'pins', 'private'], 'readwrite', {
-      durability: 'strict',
-    })
+    const tx = this.db.transaction(
+      ['catalog', 'documents', 'outbox', 'blobs', 'pins', 'private'],
+      'readwrite',
+      {
+        durability: 'strict',
+      },
+    )
     const catalog = tx.objectStore('catalog')
     const [previous, folders] = await Promise.all([
       catalog.get('head'),
@@ -195,7 +281,8 @@ export class Repository {
       return false
     }
     const deletions: Promise<unknown>[] = []
-    if (removed) for (const { id, kind } of removed) {
+    const discard = preserve(removed ? await tx.objectStore('outbox').getAll() : [])
+    for (const { id, kind } of discard) {
       if (kind === 'asset') deletions.push(tx.objectStore('blobs').delete(id))
       if (kind === 'note') {
         deletions.push(tx.objectStore('documents').delete(id))

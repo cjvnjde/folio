@@ -115,7 +115,7 @@ function Root() {
     return () => system.removeEventListener('change', apply)
   }, [session])
   useEffect(() => {
-    api<Session>('/api/session')
+    api<Session>('/api/session', remembered() ? { signal: AbortSignal.timeout(4000) } : {})
       .then((s) => {
         s.trusted = same(remembered(), s)
         if (s.trusted) localStorage.setItem(key, JSON.stringify(s))

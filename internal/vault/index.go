@@ -2,8 +2,10 @@ package vault
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -26,6 +28,7 @@ func pathsFor(heads map[string]*item) map[string]string {
 func (s *Store) reindex() {
 	s.paths = pathsFor(s.items)
 	s.index = links.NewIndex(s.paths)
+	s.filters = make(map[string]*pairFilter)
 	s.refs = map[string][]links.Reference{}
 	s.inbound = map[string]map[string]bool{}
 	for _, h := range s.items {
@@ -39,6 +42,7 @@ func (s *Store) indexNote(h *item) {
 	for _, r := range s.refs[h.ID] {
 		delete(s.inbound[r.ID], h.ID)
 	}
+	s.filters[h.ID] = indexPairs(h.Text)
 	rs := s.index.Parse(h.Text, h.Path)
 	s.refs[h.ID] = rs
 	for _, r := range rs {
@@ -122,7 +126,45 @@ func (p fuzzyPattern) find(text string) (int, int) {
 	return start, best
 }
 
+// A single substitution/deletion/insertion can destroy at most two
+// adjacent pairs. Collisions only admit extra candidates to the real matcher.
+// Skip filtering non-ASCII notes and queries to preserve Unicode folding.
+type pairFilter [32]uint64
+
+func pair(a, b byte) (int, uint64) {
+	n := (uint16(a|32)*131 + uint16(b|32)) % 2048
+	return int(n >> 6), 1 << (n & 63)
+}
+func indexPairs(text string) *pairFilter {
+	f := new(pairFilter)
+	for i := 0; i < len(text); i++ {
+		if text[i] >= 128 {
+			return nil
+		}
+		if i > 0 {
+			j, m := pair(text[i-1], text[i])
+			f[j] |= m
+		}
+	}
+	return f
+}
+func (f *pairFilter) possible(q string, limit int) bool {
+	if f == nil || len(q)-1 <= limit*2 {
+		return true
+	}
+	missing := 0
+	for i := 1; i < len(q); i++ {
+		j, m := pair(q[i-1], q[i])
+		if f[j]&m == 0 {
+			missing++
+		}
+	}
+	return missing <= limit*2
+}
 func (s *Store) Search(query, folder string) []Hit {
+	return s.SearchContext(context.Background(), query, folder)
+}
+func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 	out := []Hit{}
 	query = strings.TrimSpace(query)
 	folder = strings.TrimSuffix(folder, "/")
@@ -133,15 +175,32 @@ func (s *Store) Search(query, folder string) []Hit {
 	if err != nil {
 		return out
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 	fuzzy := compileFuzzy(query)
+	ascii := strings.IndexFunc(query, func(r rune) bool { return r >= 128 }) < 0
+	// Store heads are immutable after publication. Writers don't wait for the scan.
+	type candidate struct {
+		head   *item
+		filter *pairFilter
+	}
+	s.mu.RLock()
+	candidates := make([]candidate, 0, len(s.items))
 	var ranked [4][]Hit
 	if h := s.items[folder]; h != nil && h.Kind == "folder" {
 		folder = h.Path
 	}
 	for id, h := range s.items {
 		if h.Kind != "note" || h.Deleted || !nested(h.Path, folder) {
+			continue
+		}
+		candidates = append(candidates, candidate{h, s.filters[id]})
+	}
+	s.mu.RUnlock()
+	for _, c := range candidates {
+		if ctx.Err() != nil {
+			return nil
+		}
+		h := c.head
+		if ascii && !c.filter.possible(query, fuzzy.limit) {
 			continue
 		}
 		loc := pattern.FindStringIndex(h.Text)
@@ -173,7 +232,7 @@ func (s *Store) Search(query, folder string) []Hit {
 			_, n := utf8.DecodeRuneInString(h.Text[hi:])
 			hi += n
 		}
-		ranked[distance] = append(ranked[distance], Hit{id, h.Path, strings.TrimSpace(h.Text[lo:hi]), from})
+		ranked[distance] = append(ranked[distance], Hit{h.ID, h.Path, strings.TrimSpace(h.Text[lo:hi]), from})
 	}
 	for _, hits := range ranked {
 		sortHits(hits)
@@ -183,8 +242,15 @@ func (s *Store) Search(query, folder string) []Hit {
 }
 func (w *work) rewriteMoves() error {
 	affected := map[string]bool{}
+	// A newly introduced basename can shadow a previously unique short
+	// link even when neither the original destination nor the source moved.
+	names := map[string]bool{}
 	for id, h := range w.heads {
 		old := w.s.items[id]
+		if h.Kind != "folder" && !h.Deleted && (old == nil || old.Deleted || old.Path != h.Path) {
+			name := path.Base(h.Path)
+			names[name], names[name+".md"], names[strings.TrimSuffix(name, ".md")] = true, true, true
+		}
 		if old == nil || h.Deleted || old.Path == h.Path {
 			continue
 		}
@@ -195,13 +261,22 @@ func (w *work) rewriteMoves() error {
 			affected[src] = true
 		}
 	}
+	if len(names) > 0 {
+		for id, sources := range w.s.inbound {
+			if names[path.Base(w.s.paths[id])] {
+				for src := range sources {
+					affected[src] = true
+				}
+			}
+		}
+	}
 	if len(affected) == 0 {
 		return nil
 	}
 	after := links.NewIndex(pathsFor(w.heads))
 	for id := range affected {
 		h := w.heads[id]
-		if h.Deleted {
+		if h == nil || h.Deleted {
 			continue
 		}
 		text := w.s.index.Rewrite(h.Text, w.s.items[id].Path, h.Path, after)

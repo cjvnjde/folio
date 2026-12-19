@@ -1,6 +1,5 @@
 import { api } from '../api'
-import type { ChatAttachments, Passage, Range } from '../types'
-import type { Edit } from './changes'
+import type { AssistantEvent, ChatAttachments, Passage, Range } from '../types'
 
 interface Request extends ChatAttachments {
   documentId: string
@@ -15,20 +14,16 @@ interface Request extends ChatAttachments {
   threadId?: string
   conversationId?: string
 }
-interface Event {
-  delta?: string
-  reply?: string
-  edits?: Edit[]
-  done?: boolean
-  error?: string
-}
-
 async function digest(text: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-export async function run(request: Request, signal: AbortSignal): Promise<Event> {
+export async function run(
+  request: Request,
+  signal: AbortSignal,
+  update?: (value: { stream: string; progress: string }) => void,
+): Promise<AssistantEvent> {
   const requestId = crypto.randomUUID()
   const hash = await digest(request.text)
   signal.throwIfAborted()
@@ -44,11 +39,17 @@ export async function run(request: Request, signal: AbortSignal): Promise<Event>
     running = true
     signal.throwIfAborted()
     // The workspace targets ES2023, before Promise.withResolvers.
-    return await new Promise<Event>((resolve, reject) => {
+    return await new Promise<AssistantEvent>((resolve, reject) => {
       const stream = new EventSource(`${path}/events`)
       let disconnect: number | undefined
       let reply = ''
+      let preview: number | undefined
+      function cancelPreview() {
+        window.clearTimeout(preview)
+        preview = undefined
+      }
       function close() {
+        cancelPreview()
         window.clearTimeout(disconnect)
         stream.close()
         signal.removeEventListener('abort', stop)
@@ -60,13 +61,26 @@ export async function run(request: Request, signal: AbortSignal): Promise<Event>
       signal.addEventListener('abort', stop, { once: true })
       stream.onmessage = (message) => {
         try {
-          const event: Event = JSON.parse(message.data)
+          const event: AssistantEvent = JSON.parse(message.data)
           if (event.done) running = false
           if (event.error) throw new Error(event.error)
-          if (event.delta) reply += event.delta
+          if (event.progress) {
+            cancelPreview()
+            reply = ''
+            update?.({ stream: '', progress: event.progress })
+          }
+          if (event.delta) {
+            reply += event.delta
+            // Coalesce fast provider chunks and reconnect bursts before
+            // re-rendering an increasingly long Markdown answer.
+            preview ??= window.setTimeout(() => {
+              preview = undefined
+              update?.({ stream: reply, progress: '' })
+            }, 50)
+          }
           if (event.done) {
             close()
-            resolve({ ...event, reply: event.reply ?? reply })
+            resolve({ ...event, requestId, reply: event.reply ?? reply })
           }
         } catch (error) {
           close()

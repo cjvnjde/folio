@@ -1,0 +1,190 @@
+import { isMap, isScalar, isSeq, parseDocument, visit } from 'yaml'
+import type { Patch } from './types'
+
+export type PropertyType = 'Text' | 'Date' | 'Number' | 'Checkbox' | 'List'
+export interface Field {
+  name: string
+  type: PropertyType
+  value: string
+}
+type Stored = Field & { start: number; from: number; to: number; end: number }
+const invalid = 'Edit this YAML header in Source mode before changing properties.'
+
+// Work with source spans, never serialize the entire mapping. Unknown fields,
+// whitespace, comments and the Markdown body survive unrelated property edits.
+export function properties(text: string) {
+  const opening = /^\uFEFF?---[ \t]*(\r\n|\n|\r)/.exec(text)
+  const start = opening?.[0].length ?? (text.startsWith('\uFEFF') ? 1 : 0)
+  const newline = opening?.[1] ?? /\r\n?|\n/.exec(text)?.[0] ?? '\n'
+  const close = opening ? /^(?:---|\.\.\.)[ \t]*$/m.exec(text.slice(start, start + 65536)) : null
+  const end = start + (close?.index ?? 0)
+  const fields: Stored[] = []
+  const keys = new Set<string>()
+  const references: { from: number; text: string }[] = []
+  const result = { fields, keys, references, start, end, newline, existing: !!opening, error: '' }
+  if (!opening) return result
+  if (!close) return { ...result, error: invalid }
+  const body = text.slice(start, end)
+  try {
+    const doc = parseDocument(body, { logLevel: 'silent' })
+    const map = doc.contents
+    if (doc.errors.length || (map && (!isMap(map) || map.flow))) return { ...result, error: invalid }
+    if (!map) return result
+    visit(doc, {
+      Scalar(key, node) {
+        if (
+          key !== 'key' &&
+          node.range &&
+          typeof node.value === 'string' &&
+          /^!?\[/.test(node.value) &&
+          (node.type === 'QUOTE_SINGLE' || node.type === 'QUOTE_DOUBLE') &&
+          body.slice(node.range[0] + 1, node.range[1] - 1) === node.value
+        )
+          references.push({ from: start + node.range[0] + 1, text: node.value })
+      },
+    })
+    for (const { key, value } of map.items) {
+      if (!isScalar(key) || !key.range || typeof key.value !== 'string') return { ...result, error: invalid }
+      const name = key.value
+      keys.add(name)
+      if (
+        (!isScalar(value) && !isSeq(value)) ||
+        !value.range ||
+        value.anchor ||
+        value.tag ||
+        key.anchor ||
+        key.tag
+      )
+        continue
+      const block = isSeq(value) && !value.flow
+      const line = start + key.range[0]
+      if (line > start && !/[\n\r]/.test(text[line - 1])) continue
+      const startValue = start + value.range[0]
+      const from = block ? start + key.range[1] + 1 : startValue
+      const to = block
+        ? start +
+          value.range[1] -
+          (/(?:\r\n?|\n)$/.exec(text.slice(startValue, start + value.range[1]))?.[0]?.length ?? 0)
+        : start + value.range[1]
+      const raw = text.slice(from, to)
+      if (
+        (block ? /#/.test(raw) || text[from - 1] !== ':' : /[\r\n]/.test(raw)) ||
+        !/^:\s*$/.test(text.slice(start + key.range[1], startValue)) ||
+        !/^[ \t]*(?:#.*)?(?:\r\n?|\n|$)/.test(text.slice(to))
+      )
+        continue
+      let field: Field
+      if (isSeq(value)) {
+        if (
+          value.items.some(
+            (v) => !isScalar(v) || v.anchor || v.tag || typeof v.value !== 'string' || v.value.includes(','),
+          )
+        )
+          continue
+        field = { name, type: 'List', value: value.items.map((v) => (isScalar(v) ? v.value : '')).join(', ') }
+      } else {
+        const v = value.value
+        if (v != null && !['string', 'boolean', 'number'].includes(typeof v)) continue
+        const type =
+          typeof v === 'number'
+            ? 'Number'
+            : typeof v === 'boolean'
+              ? 'Checkbox'
+              : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+                ? 'Date'
+                : 'Text'
+        field = { name, type, value: String(v ?? '') }
+      }
+      const stop = to + /^[^\r\n]*(?:\r\n?|\n|$)/.exec(text.slice(to))![0].length
+      fields.push({ ...field, start: line, from, to, end: stop })
+    }
+    return result
+  } catch {
+    return { ...result, error: invalid }
+  }
+}
+
+export function encodeValue(field: Field) {
+  const { type, value } = field
+  if (type === 'Checkbox') return String(value === 'true')
+  if (type === 'Number') {
+    if (!value.trim() || !Number.isFinite(Number(value))) throw new Error('Enter a number for ' + field.name)
+    return String(Number(value))
+  }
+  if (type === 'List')
+    return JSON.stringify(
+      value
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+  return JSON.stringify(value)
+}
+
+export function propertyPatches(text: string, fields: Field[]): Patch[] {
+  const { fields: original, start, end, newline, existing, error, keys } = properties(text)
+  if (error) throw new Error(error)
+  const patches: Patch[] = []
+  const put = (from: number, to: number, replacement: string) =>
+    patches.push({ from, to, quote: text.slice(from, to), replacement })
+  const used = new Set<string>()
+  const added: string[] = []
+  for (const f of fields) {
+    const name = f.name.trim()
+    if (!name && !f.value) continue
+    if (!name || /[\r\n:]/.test(name) || used.has(name))
+      throw new Error('Choose a unique property name without a colon.')
+    used.add(name)
+    const prior = original.find((p) => p.name === name)
+    if (prior) {
+      if (prior.type !== f.type || prior.value !== f.value)
+        put(prior.from, prior.to, (text[prior.from - 1] === ':' ? ' ' : '') + encodeValue(f))
+    } else {
+      if (keys.has(name)) throw new Error('This property already exists in Source mode.')
+      const key =
+        /^[a-z_][\w.-]*$/i.test(name) && !/^(true|false|null)$/i.test(name) ? name : JSON.stringify(name)
+      added.push(key + ': ' + encodeValue(f))
+    }
+  }
+  for (const prior of original) if (!used.has(prior.name)) put(prior.start, prior.end, '')
+  if (added.length) {
+    const rows = added.join(newline) + newline
+    put(end, end, existing ? rows : '---' + newline + rows + '---' + newline)
+  }
+  if (existing && original.length && original.length === keys.size && !used.size) {
+    const rest = original.reduceRight((s, p) => s.slice(0, p.start) + s.slice(p.end), text.slice(0, end))
+    if (!rest.slice(start).trim()) {
+      const closing = /^(?:---|\.\.\.)[ \t]*(?:\r\n?|\n|$)/.exec(text.slice(end))!
+      return [
+        {
+          from: text.startsWith('\uFEFF') ? 1 : 0,
+          to: end + closing[0].length,
+          quote: text.slice(text.startsWith('\uFEFF') ? 1 : 0, end + closing[0].length),
+          replacement: '',
+        },
+      ]
+    }
+  }
+  return patches
+}
+
+export function excerpt(text: string) {
+  const header = properties(text)
+  if (header.existing && !header.error) text = text.slice(header.end).replace(/^(?:---|\.\.\.)[^\r\n]*/, '')
+  return (
+    text
+      .slice(0, 1400)
+      .split(/\r\n?|\n/)
+      .map((line) =>
+        line
+          .trim()
+          .replace(/^#{1,6}\s+/, '')
+          .replace(/^[-*+]\s+\[([ xX])\]\s+/, (_, mark) => (mark === ' ' ? '☐ ' : '☑ '))
+          .replace(/^[-*+]\s+/, '• ')
+          .replace(/\s+/g, ' '),
+      )
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 300) || 'Empty note'
+  )
+}

@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -27,6 +28,8 @@ const (
 )
 
 type documents interface {
+	Tree() ([]vault.Entry, int64)
+	SearchContext(context.Context, string, string) []vault.Hit
 	Lookup(string) (vault.Entry, bool)
 	Read(string) (vault.Document, error)
 	Asset(string) (*os.File, vault.Entry, error)
@@ -115,6 +118,12 @@ func describeFile(from string, entry vault.Entry) fileLink {
 }
 
 type work struct {
+	docs       documents
+	web        webAccess
+	ctx        context.Context
+	progress   func(string)
+	foreign    map[string]noteRegion
+	lookups    int
 	available  map[string]vault.Entry
 	load       func(vault.Entry) error
 	mediaBytes int
@@ -173,7 +182,11 @@ func (s *Service) prepare(q request) (*work, error) {
 	if q.BaseRevision < 1 || q.BaseRevision > doc.Revision {
 		return nil, errSnapshot
 	}
-	w := &work{request: q, scope: text, callsLeft: s.maxCalls, in: input{Instruction: q.Prompt, Document: doc.Path}}
+	w := &work{
+		docs: s.docs, web: s.web, foreign: make(map[string]noteRegion),
+		request: q, scope: text, callsLeft: s.maxCalls,
+		in: input{Instruction: q.Prompt, Document: doc.Path},
+	}
 	if q.ThreadID == "" {
 		w.threads = doc.Threads
 		w.in.Page = "/n/" + q.DocumentID
@@ -218,14 +231,17 @@ func (s *Service) prepare(q request) (*work, error) {
 		}
 	}
 	seen := map[string]bool{q.DocumentID: true}
-	// Capture immutable metadata first. Only the explicitly requested files
-	// can be read, and a changed or replaced file must be attached again.
+	// Capture attachment metadata before reads. A changed or replaced file
+	// must be looked up again in a fresh request.
 	w.available = make(map[string]vault.Entry)
 	w.load = func(entry vault.Entry) error {
 		if now, ok := s.docs.Lookup(entry.ID); !ok || now != entry {
 			return errSnapshot
 		}
-		budget := (12 << 10) / (len(q.ContextIDs) + len(q.AutoIDs))
+		budget := (12 << 10) / max(1, len(q.ContextIDs)+len(q.AutoIDs))
+		if !seen[entry.ID] {
+			budget = 2048
+		}
 		switch entry.Kind {
 		case "note":
 			other, err := s.docs.Read(entry.ID)

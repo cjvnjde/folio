@@ -12,6 +12,10 @@ import { sampleChart } from './liveChart'
 import { revealBlock } from './reveal'
 
 const templates = {
+  view: [
+    '```folio-view\nsource: notes\nlayout: table\ncolumns: [note, status, tags]\nsort: note\n```',
+    undefined,
+  ],
   table: ['| Column 1 | Column 2 |\n| --- | --- |\n|  |  |', undefined],
   code: ['```\n\n```', ''],
   diagram: ['```mermaid\nflowchart LR\n  A --> B\n```', 'A --> B'],
