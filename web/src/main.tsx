@@ -1,11 +1,31 @@
-import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Button } from '@base-ui/react/button'
 import './style.css'
 import { api } from './api'
-import App from './App'
 import type { Session } from './types'
+
+// A deployment can replace the workspace bundle while the sign-in page is open.
+function WorkspaceUnavailable() {
+  return (
+    <div className="loading">
+      <div>
+        <p role="alert">Couldn’t load the workspace. Check your connection and reload.</p>
+        <button className="primary" onClick={() => location.reload()}>
+          Reload Folio
+        </button>
+      </div>
+    </div>
+  )
+}
+
+const App = lazy(() => import('./App').catch(() => ({ default: WorkspaceUnavailable })))
+const opening = (
+  <div className="loading" role="status">
+    Opening Folio…
+  </div>
+)
 
 const key = 'folio.trusted'
 function remembered(): Session | null {
@@ -123,10 +143,10 @@ function Root() {
       })
       .catch((e) => setSession(e.status === 401 ? null : remembered()))
   }, [])
-  if (session === undefined) return <div className="loading">Opening Folio…</div>
+  if (session === undefined) return opening
   if (!session) return <SignIn onLogin={setSession} />
   return (
-    <>
+    <Suspense fallback={opening}>
       <App
         key={`${session.vaultId}:${session.ownerId}:${session.deviceId}:${session.trusted}`}
         session={session}
@@ -150,7 +170,7 @@ function Root() {
           />
         </div>
       )}
-    </>
+    </Suspense>
   )
 }
 createRoot(document.getElementById('root')!).render(<Root />)

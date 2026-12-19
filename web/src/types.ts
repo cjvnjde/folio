@@ -158,7 +158,7 @@ export interface Vault {
   thread: (thread: Thread, editMessageId?: string) => Promise<void>
   deleteThread: (thread: Thread) => Promise<void>
   search: (query: string, folder: string, signal?: AbortSignal) => Promise<{ hits: Hit[]; partial: boolean }>
-  links: (id: string) => Promise<{ inbound: Hit[]; outbound: Hit[] }>
+  links: (id: string, signal?: AbortSignal) => Promise<{ inbound: Hit[]; outbound: Hit[] }>
   recovery?: { path: string; save: () => Promise<Entry> }
   exportPending: () => Promise<void>
   forget: () => Promise<void>

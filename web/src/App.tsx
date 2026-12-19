@@ -164,37 +164,56 @@ function useReviewPanel(side: Preferences['side']) {
   return { kind, ref, commentsHost: kind === 'Comments' ? element : null }
 }
 
+function Backlinks({
+  id,
+  vault,
+  open,
+}: {
+  id: string
+  vault: Vault
+  open: (id: string, anchor: number) => void
+}) {
+  const { entries, links } = vault
+  const [hits, setHits] = useState<Hit[] | string>()
+  // Editing another note can change the incoming links without changing this note's revision.
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    void links(id, signal)
+      .then((refs) => {
+        if (!signal.aborted) setHits(refs.inbound)
+      })
+      .catch((error) => {
+        if (!signal.aborted) setHits(error.message || 'Couldn’t load backlinks.')
+      })
+    return () => controller.abort()
+  }, [id, entries, links])
+  if (!hits) return <p>Loading backlinks…</p>
+  if (typeof hits === 'string') return <p role="alert">{hits}</p>
+  if (!hits.length) return <p>No incoming links.</p>
+  return hits.map((h) => (
+    <button key={h.id + ':' + h.from} onClick={() => open(h.id, h.from)}>
+      {h.path}
+      <small>{h.excerpt}</small>
+    </button>
+  ))
+}
+
 function Context({
   side,
   vault,
   open,
   close,
   select,
-  notify,
 }: {
   side: 'Outline' | 'Backlinks'
   vault: Vault
   open: (id: string, anchor?: Jump) => void
   close: () => void
   select: (s: Side) => void
-  notify: (s: string) => void
 }) {
-  const doc = vault.doc!,
-    [hits, setHits] = useState<Hit[]>([])
+  const doc = vault.doc!
   const sections = useMemo(() => (side === 'Outline' ? headings(doc.text) : []), [doc.text, side])
-  useEffect(() => {
-    let disposed = false
-    if (side === 'Backlinks')
-      void vault
-        .links(doc.id)
-        .then((refs) => {
-          if (!disposed) setHits(refs.inbound)
-        })
-        .catch((e) => notify(e.message))
-    return () => {
-      disposed = true
-    }
-  }, [side, doc.id, doc.revision, vault.links, notify])
   return (
     <aside className="context" aria-label="Document details">
       <div className="tabs">
@@ -222,15 +241,8 @@ function Context({
           ) : (
             <p>No headings yet.</p>
           )
-        ) : hits.length ? (
-          hits.map((h) => (
-            <button key={`${h.id}:${h.from}`} onClick={() => open(h.id, h.from)}>
-              {h.path}
-              <small>{h.excerpt}</small>
-            </button>
-          ))
         ) : (
-          <p>No incoming links.</p>
+          <Backlinks key={doc.id} id={doc.id} vault={vault} open={open} />
         )}
       </div>
     </aside>
@@ -997,14 +1009,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         </aside>
       )}
       {(side === 'Outline' || side === 'Backlinks') && doc && (
-        <Context
-          side={side}
-          vault={vault}
-          open={open}
-          close={() => panel(null)}
-          select={panel}
-          notify={notify}
-        />
+        <Context side={side} vault={vault} open={open} close={() => panel(null)} select={panel} />
       )}
       {modal === 'properties' && doc && (
         <PropertiesDialog key={doc.id} editor={editor} close={() => setModal(null)} />

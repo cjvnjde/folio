@@ -166,7 +166,7 @@ func serve(t *testing.T, w *Worker) git {
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		user, token, ok := r.BasicAuth()
 		if !ok || user != "git" || token != "local-test" {
-			http.Error(rw, "denied", 401)
+			http.Error(rw, "denied", http.StatusUnauthorized)
 			return
 		}
 		h.ServeHTTP(rw, r)

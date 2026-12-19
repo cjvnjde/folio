@@ -92,9 +92,9 @@ func TestImageProviderFailure(t *testing.T) {
 		}
 		switch q.Prompt {
 		case "status":
-			http.Error(w, "secret", 403)
+			http.Error(w, "secret", http.StatusForbidden)
 		case "redirect":
-			http.Redirect(w, r, "/secret", 307)
+			http.Redirect(w, r, "/secret", http.StatusTemporaryRedirect)
 		case "url":
 			fmt.Fprintf(w, `{"data":[{"url":"http://%s/secret"}]}`, r.Host)
 		case "invalid":

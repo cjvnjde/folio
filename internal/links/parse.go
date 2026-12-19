@@ -29,7 +29,7 @@ type span struct {
 
 var markdown = parser.New(
 	parser.WithInlineParsers(util.Prioritized[parser.InlineParser](wikiParser{}, 150)),
-	parser.WithExtensions(extension.FootnoteParser),
+	parser.WithExtensions(extension.NewFootnoteParser()),
 )
 
 // Goldmark retains the original destination span even for reference links.

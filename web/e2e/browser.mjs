@@ -26,9 +26,30 @@ async function submit(page, operations) {
   assert.equal(response.status(), 200)
 }
 
+test('sign-in defers the workspace and a failed bundle load is recoverable', async (t) => {
+  const context = await browser.newContext()
+  t.after(() => context.close())
+  const page = await context.newPage()
+  page.setDefaultTimeout(10000)
+  await page.goto(origin)
+  await page.locator('#password').fill(password)
+  // A deployment can replace the workspace script after the sign-in form loads.
+  await page.route('**/assets/*.js', (route) => route.abort())
+  await button(page, 'Sign in').click()
+  await button(page, 'Reload Folio').waitFor()
+  await page.unroute('**/assets/*.js')
+  await button(page, 'Reload Folio').click()
+  await synced(page)
+  await page.getByRole('status', { name: 'Files' }).getByText('No files yet').waitFor()
+  assert.equal(await page.getByRole('tree', { name: 'Files' }).count(), 0)
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+})
+
 test('a shared browser creates, edits, finds and restores a note without persisting a vault', async (t) => {
   const page = await profile(t, { trusted: false })
   const url = await create(page, 'Checklist', '- [ ] Ship package')
+  const tree = page.getByRole('tree', { name: 'Files' })
+  await tree.getByRole('treeitem', { name: 'Checklist', exact: true }).waitFor()
   await page.locator('input.folio-task').check()
   await save(page)
   assert.equal((await read(page)).text, '- [x] Ship package')
@@ -416,6 +437,22 @@ test('equations, diagrams, note embeds, headings and backlinks survive a mode sw
   await page.locator('.note-outline button').filter({ hasText: 'Journey.md' }).click()
   await page.waitForURL(url)
   assert.equal((await read(page)).text, source)
+})
+
+test('an open Backlinks panel follows edits made on another device', async (t) => {
+  const reader = await profile(t)
+  const writer = await profile(t)
+  await create(reader, 'Lisbon', 'Weekend in the city')
+  await button(reader, 'Page actions').click()
+  await menu(reader, 'Backlinks').click()
+  const panel = reader.locator('.note-outline')
+  await panel.getByText('No incoming links.').waitFor()
+  await create(writer, 'Itinerary', 'Visit [[Lisbon]]')
+  await panel.getByRole('button', { name: /Itinerary\.md/ }).waitFor()
+  await editor(writer).press('ControlOrMeta+a')
+  await writer.keyboard.insertText('Destination undecided')
+  await save(writer)
+  await panel.getByText('No incoming links.').waitFor()
 })
 
 test('duplicating and downloading a note keeps its contents and the original identity', async (t) => {

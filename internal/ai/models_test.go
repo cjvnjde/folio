@@ -144,9 +144,9 @@ func TestModelDiscoveryFailure(t *testing.T) {
 		}
 		switch next.Add(1) {
 		case 1:
-			http.Redirect(w, r, "/private", 302)
+			http.Redirect(w, r, "/private", http.StatusFound)
 		case 2:
-			http.Error(w, "synthetic", 401)
+			http.Error(w, "synthetic", http.StatusUnauthorized)
 		case 3:
 			io.WriteString(w, `{"data":[{"id":"a"},{"id":"a"}]}`)
 		case 4:

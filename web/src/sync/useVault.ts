@@ -785,16 +785,19 @@ class Client {
     }
     return (await this.localIndex()).search(query, folder, this.entries)
   }
-  private links = async (id: string) => {
+  private links = async (id: string, signal?: AbortSignal) => {
     if (this.online && !this.expired && !this.pending) {
       try {
-        return await api<{ inbound: Hit[]; outbound: Hit[] }>(`/api/files/${id}/links`)
+        return await api<{ inbound: Hit[]; outbound: Hit[] }>(`/api/files/${id}/links`, { signal })
       } catch (error) {
+        signal?.throwIfAborted()
         this.failed(error)
         if (this.online && !this.expired) throw error
       }
     }
-    return (await this.localIndex()).links(id, this.entries)
+    const index = await this.localIndex()
+    signal?.throwIfAborted()
+    return index.links(id, this.entries)
   }
   private recovery() {
     const item = this.data.blocked?.find(
@@ -839,7 +842,7 @@ class Client {
 
 export function useVault(session: Session): Vault {
   const [client] = useState(() => new Client(session))
-  useEffect(client.start, [client])
+  useEffect(() => client.start(), [client])
   useEffect(() => client.renew(session), [client, session])
   return useSyncExternalStore(client.subscribe, client.snapshot)
 }

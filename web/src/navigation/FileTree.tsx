@@ -338,6 +338,7 @@ export default memo(
       walk('', 1)
       return result
     }, [tree, expanded])
+    const empty = !rows.length && !draft
     const tabStop = rows.some((row) => row.entry.id === focus)
       ? focus
       : rows.some((row) => row.entry.id === active)
@@ -543,10 +544,13 @@ export default memo(
               setContext(item.dataset.entry)
             }}
           >
-            <ContextMenu.Trigger ref={root} className="fn-tree" role="tree" aria-label="Files">
-              {!rows.length && !draft && (
-                <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>
-              )}
+            <ContextMenu.Trigger
+              ref={root}
+              className="fn-tree"
+              role={empty ? 'status' : 'tree'}
+              aria-label="Files"
+            >
+              {empty && <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>}
               {draft?.parent === '' && placeholder(1)}
               {rows.map((row, index) => {
                 const { entry, level } = row

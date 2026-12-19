@@ -26,7 +26,8 @@ export function useDeployedRelease(settingsOpen: boolean) {
 }
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', async () => {
+  // The workspace is loaded on demand, often after the sign-in page's load event.
+  const register = async () => {
     try {
       const worker = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       const update = () => {
@@ -38,5 +39,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     } catch {
       // Keep the online editor usable if service workers are unavailable.
     }
-  })
+  }
+  if (document.readyState === 'complete') void register()
+  else window.addEventListener('load', register, { once: true })
 }
