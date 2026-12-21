@@ -212,7 +212,69 @@ function guardDelete(tr: Transaction): Filtered {
   if (a && b && !blank(a) && !blank(b) && needsGap(state, a, b)) return go(backward ? end(a) : start(b))
   if (above?.fence && !above.fence.empty) return remove(from, to, above.fence.end)
   if (below?.fence && !below.fence.empty) return remove(from, to, below.fence.start + from - to)
+  // Spaces left on an empty line would indent the block below it.
+  if (below && blank(upper) && upper.length) return remove(upper.from, to, upper.from)
   return tr
+}
+
+// Replacing a selection that covers a hidden block only in part, or just the line
+// break beside it, would join text to the block or cut off one of its fences.
+// The rest of the selection goes, and the block keeps its own lines.
+function guardReplace(tr: Transaction): Filtered {
+  const state = tr.startState,
+    { doc } = state,
+    { from, to } = state.selection.main
+  let count = 0,
+    text = ''
+  tr.changes.iterChanges((a, b, _c, _d, insert) => {
+    count += a === from && b === to ? 1 : 2
+    text = insert.toString()
+  })
+  if (count !== 1) return tr
+  // The lines of these hidden parts, with the breaks and the gap around them.
+  const kept: { from: number; to: number }[] = []
+  let at = from
+  // Selected blank lines may go where Markdown doesn't need them.
+  const empty = !text && !/\S/.test(doc.sliceString(from, to))
+  const gap = (number: number) =>
+    number > 0 &&
+    number + 2 <= doc.lines &&
+    blank(doc.line(number + 1)) &&
+    (!empty || needsGap(state, doc.line(number), doc.line(number + 2)))
+  const keep = (first: number, last: number, start?: number, end?: number) => {
+    const upper = doc.lineAt(first),
+      lower = doc.lineAt(last)
+    // Whole lines above can go without a trace.
+    if (!text && to === upper.from && from === doc.lineAt(from).from) return
+    const a = end ?? upper.from - (gap(upper.number - 2) ? 2 : 1)
+    const b = start ?? lower.to + (gap(lower.number) ? 2 : 1)
+    if (a >= to || b <= from) return
+    kept.push({ from: Math.max(a, from), to: Math.min(b, to) })
+    // From the blank line below a block, the text goes to what is left after it.
+    if (from > a && from < b) at = start ?? end ?? (from > lower.to ? b : from)
+  }
+  state.facet(formatting)!.hidden.between(Math.max(0, from - 1), Math.min(doc.length, to + 1), (a, b, { spec }) => {
+    const { part, fence } = spec as Hidden
+    if (!part || (from <= (fence ?? { from: a }).from && to >= (fence ?? { to: b }).to)) return
+    if (!fence || fence.empty) keep((fence ?? { from: a }).from, (fence ?? { to: b }).to)
+    else if (part === 'head') keep(fence.from, fence.from, fence.start)
+    else keep(fence.to, fence.to, undefined, fence.end)
+  })
+  if (!kept.length) return tr
+  kept.sort((a, b) => a.from - b.from)
+  const changes: { from: number; to: number; insert?: string }[] = text ? [{ from: at, to: at, insert: text }] : []
+  let pos = from
+  for (const part of [...kept, { from: to, to }]) {
+    if (part.from > pos) changes.push({ from: pos, to: part.from })
+    pos = Math.max(pos, part.to)
+  }
+  const set = ChangeSet.of(changes, doc.length)
+  return {
+    changes: set,
+    selection: { anchor: set.mapPos(at, 1) },
+    userEvent: tr.annotation(Transaction.userEvent),
+    scrollIntoView: true,
+  }
 }
 
 // Keep the caret out of hidden fences, and keep Backspace and Delete from
@@ -222,10 +284,11 @@ export const blockEdges = EditorState.transactionFilter.of((tr): Filtered => {
   const state = tr.startState
   if (!state.facet(formatting) || state.selection.ranges.length !== 1 || tr.annotation(Transaction.remote))
     return tr
-  if (tr.docChanged)
-    return state.selection.main.empty && (tr.isUserEvent('delete.backward') || tr.isUserEvent('delete.forward'))
-      ? guardDelete(tr)
-      : tr
+  if (tr.docChanged) {
+    if (!state.selection.main.empty)
+      return replaced.test(tr.annotation(Transaction.userEvent) ?? '') ? guardReplace(tr) : tr
+    return tr.isUserEvent('delete.backward') || tr.isUserEvent('delete.forward') ? guardDelete(tr) : tr
+  }
   if (tr.selection?.ranges.length !== 1 || !tr.selection.main.empty || !tr.isUserEvent('select')) return tr
   const { head, goalColumn } = tr.selection.main
   const forward = tr.isUserEvent('select.pointer') ? null : head >= state.selection.main.head
@@ -239,6 +302,7 @@ export const blockEdges = EditorState.transactionFilter.of((tr): Filtered => {
   }
 })
 
+const replaced = /^(?:input(?:\.type|\.paste)?|delete\.(?:selection|cut|backward|forward))$/
 const written = /^input(?:\.(?:type|paste|drop|upload|format|complete))?$/
 
 // Text added next to a block on its own line gets a blank line where Markdown
@@ -250,7 +314,9 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
   if (!tr.docChanged || !state.facet(formatting) || tr.annotation(Transaction.remote)) return tr
   const next = tr.newDoc
   const breaks = new Set<number>()
-  if (written.test(event)) {
+  // Single characters are left to guardDelete.
+  const cut = tr.isUserEvent('delete') && !(state.selection.main.empty && /^delete\.(?:back|for)ward$/.test(event))
+  if (cut || written.test(event)) {
     const back = tr.changes.invertedDesc
     // The line this one was before the edit, unless it is new or was empty.
     const before = (line: Line, side: 'from' | 'to') => {

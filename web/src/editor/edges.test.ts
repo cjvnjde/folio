@@ -54,6 +54,58 @@ const math = '$$\nx\n$$'
 const image = '![a](a.png)'
 const html = '<div>a</div>'
 
+// Two "‸" mark a selection.
+function replace(marked: string, text: string) {
+  const from = marked.indexOf('‸')
+  const state = apply(editor(marked.replace('‸', '\0').replace('‸', '').replace('\0', '‸')), {
+    selection: { anchor: from, head: marked.lastIndexOf('‸') - 1 },
+    userEvent: 'select',
+  })
+  const userEvent = text ? 'input.type' : 'delete.selection'
+  return show(apply(state, { ...state.replaceSelection(text), userEvent }))
+}
+
+describe('a selection that covers part of a hidden block', () => {
+  it('leaves the fences around code in place', () => {
+    expect(replace('up\n```js‸\n‸let a\n```\ndown', 'x')).toBe('up\n```js\nx‸let a\n```\ndown')
+    expect(replace('up\n```js‸\n‸let a\n```\ndown', '')).toBe('up\n```js\n‸let a\n```\ndown')
+    expect(replace('up\n```js\nlet a‸\n‸```\ndown', 'x')).toBe('up\n```js\nlet ax‸\n```\ndown')
+    expect(replace('up\n```js\nlet‸ a\n```\ndo‸wn', 'x')).toBe('up\n```js\nletx‸\n```\nwn')
+    expect(replace('u‸p\n```js\nlet‸ a\n```\ndown', 'x')).toBe('ux‸\n```js\n a\n```\ndown')
+    expect(replace('```js\nlet‸ a\n```\n\nmid\n\n```js\nlet‸ b\n```', '')).toBe('```js\nlet‸\n```\n\n\n\n```js\n b\n```')
+  })
+
+  it('keeps the text beside other blocks on its own line', () => {
+    for (const block of [math, html, '| A |\n| --- |\n| 1 |']) {
+      expect(replace(`u‸p\n\n‸${block}`, 'x')).toBe(`ux‸\n\n${block}`)
+      expect(replace(`up\n\n${block}‸\n\ndo‸wn`, '')).toBe(`up\n\n${block}‸\n\nwn`)
+    }
+  })
+
+  it('removes a blank line only where the block can do without it', () => {
+    expect(replace(`up‸\n‸\n${math}`, '')).toBe(`up‸\n${math}`)
+    expect(replace('| A |\n| --- |\n| 1 |‸\n‸\ndown', '')).toBe('| A |\n| --- |\n| 1 |‸\n\ndown')
+  })
+
+  it('does not pull the text below into a table or HTML', () => {
+    for (const block of [html, '| A |\n| --- |\n| 1 |'])
+      expect(replace(`${block}\n‸\n${image}\ndo‸wn`, '')).toBe(`${block}\n\n‸wn`)
+    expect(replace(`${html}\n‸\n${image}\ndo‸wn`, 'x')).toBe(`${html}\n\nx‸wn`)
+    expect(replace('up\n‸\ndo‸wn', '')).toBe('up\n‸wn')
+  })
+
+  it('does not indent a block with the spaces of an empty line', () => {
+    expect(del(`up\n\n ‸\n${math}`)).toBe(`up\n\n‸${math}`)
+  })
+
+  it('still removes whole lines and whole blocks', () => {
+    expect(replace('```js\nlet a\n‸let b\n‸```', '')).toBe('```js\nlet a\n‸```')
+    expect(replace(`‸up\n‸${code}`, '')).toBe(`‸${code}`)
+    expect(replace(`u‸p\n${code}\ndo‸wn`, 'x')).toBe('ux‸wn')
+    expect(replace('```js\n‸let a‸\n```', 'x')).toBe('```js\nx‸\n```')
+  })
+})
+
 describe('the caret and hidden code fences', () => {
   it('passes over a fence in the direction it moves', () => {
     expect(move(`‸up\n${code}\ndown`, 5)).toBe('up\n```js\n‸let a\n```\ndown')

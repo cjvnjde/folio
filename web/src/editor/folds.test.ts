@@ -259,4 +259,10 @@ describe('collapsible blocks', () => {
     expect(step(`${note}\n‸`)).toBe(note.length + 1)
     expect(step(`${note}‸`)).toBe(end)
   })
+
+  it('keeps text below a block out of it when a selection goes', () => {
+    const one = block('One', 'text')
+    expect(show(cut(editor(`${one}\n‸\nab‸cd`)))).toBe(`${one}\n\n‸cd`)
+    expect(show(type(editor(`${one}\n‸\nab‸cd`), 'x'))).toBe(`${one}\n\nx‸cd`)
+  })
 })
