@@ -22,6 +22,7 @@ const templates = {
   diagram: ['```mermaid\nflowchart LR\n  A --> B\n```', 'A --> B'],
   html: ['```html-embed\n<p>Hello</p>\n```', 'Hello'],
   math: ['$$\nx^2\n$$', 'x^2'],
+  divider: ['---', undefined],
 } as const
 
 function insertionPoint(state: EditorState) {

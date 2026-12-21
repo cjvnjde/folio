@@ -758,6 +758,32 @@
   background: linear-gradient(currentColor, currentColor) center 4px/6px 1px no-repeat,
     linear-gradient(currentColor, currentColor) center 8px/6px 1px no-repeat;
 }
+.folio-editor .cm-completionIcon-slash {
+  display: none;
+}
+.folio-slash-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 10px;
+  vertical-align: middle;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.folio-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section {
+  display: block;
+  padding: 8px 10px 4px;
+  border: 0;
+  color: var(--muted);
+  font-size: 12px;
+  opacity: 1;
+}
 .folio-editor .cm-completionDetail {
   margin-left: 12px;
   color: var(--muted);

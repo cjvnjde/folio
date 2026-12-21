@@ -1,4 +1,9 @@
-import { autocompletion, type CompletionContext, type Completion } from '@codemirror/autocomplete'
+import {
+  autocompletion,
+  type CompletionContext,
+  type Completion,
+  type CompletionSource,
+} from '@codemirror/autocomplete'
 import { Language, syntaxTree } from '@codemirror/language'
 import { commonmarkLanguage, insertNewlineContinueMarkupCommand, markdown } from '@codemirror/lang-markdown'
 import type { StateCommand } from '@codemirror/state'
@@ -285,7 +290,11 @@ export function noteMentions(context: CompletionContext, path: string, entries: 
   return { from: match.from, options, validFor: /^@[^@\[\]\n`]*$/ }
 }
 
-export function wikiPicker(props: () => EditorProps) {
+export function wikiPicker(
+  props: () => EditorProps,
+  extra: CompletionSource[] = [],
+  render?: (completion: Completion) => Node | null,
+) {
   async function suggest(context: CompletionContext) {
     const match = context.matchBefore(/\[\[[^\[\]\n|]*/)
     if (!match) return noteMentions(context, props().doc.path, props().entries)
@@ -341,5 +350,10 @@ export function wikiPicker(props: () => EditorProps) {
     }
     return { from, options, validFor: /^[^\[\]\n#|]*$/ }
   }
-  return autocompletion({ override: [suggest], activateOnTypingDelay: 65, maxRenderedOptions: 30 })
+  return autocompletion({
+    override: [suggest, ...extra],
+    activateOnTypingDelay: 65,
+    maxRenderedOptions: 30,
+    addToOptions: render ? [{ render, position: 20 }] : [],
+  })
 }

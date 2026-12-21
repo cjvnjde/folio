@@ -29,6 +29,7 @@ import { findPanel } from './FindPanel'
 import { liveData } from './liveData'
 import { noteHover } from './noteHover'
 import { ImagePlaceholder, imageSlot, insertBlock, showImage } from './insert'
+import { slashCommands, slashIcon } from './slash'
 import {
   Compartment,
   EditorState,
@@ -42,7 +43,7 @@ import { drawSelection, dropCursor, EditorView, keymap, lineNumbers, placeholder
 import { classHighlighter } from '@lezer/highlight'
 import { headings } from '../headings'
 import { fileDrop } from '../fileDrop'
-import type { EditorHandle, EditorProps, Patch, Range } from '../types'
+import type { BlockKind, EditorHandle, EditorProps, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { highlightCells, selectedCells } from './tableSelection'
 import { currentBlock, formatKeys, formatSelection } from './format'
@@ -72,6 +73,7 @@ function mount(
   props: () => EditorProps,
   snapshots: Snapshots,
   recent: RecentEditors,
+  insert: (view: EditorView, kind: BlockKind) => void,
 ): MountedEditor {
   const initial = props()
   const cached = recent.take(initial.doc.id, initial.doc.text)
@@ -144,7 +146,7 @@ function mount(
     formatKeys,
     liveData,
     preview(props, cached?.viewport),
-    wikiPicker(props),
+    wikiPicker(props, [slashCommands(insert)], slashIcon),
     markdownSupport,
     syntaxHighlighting(classHighlighter),
     imageSlot,
@@ -268,6 +270,12 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
   const [image, setImage] = useState<HTMLElement | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const open = () => picker.current?.click()
+  // Both the insert menu and "/" commands add blocks; images and files need this component.
+  const insertKind = (view: EditorView, kind: BlockKind) => {
+    if (kind === 'file') open()
+    else if (kind === 'image') setImage(showImage(view))
+    else insertBlock(view, kind)
+  }
   useLayoutEffect(() => {
     const root = host.current!.closest<HTMLElement>('.folio-editor')!
     return fileDrop(root, (files, event) => {
@@ -282,6 +290,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       () => latest.current,
       snapshots.current,
       props.recent,
+      insertKind,
     )
     current.current = editor
     setScroller(editor.view.scrollDOM)
@@ -545,9 +554,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         view.focus()
       },
       insertBlock(kind) {
-        if (kind === 'file') open()
-        else if (kind === 'image') setImage(showImage(view))
-        else insertBlock(view, kind)
+        insertKind(view, kind)
       },
       apply(base, patches, mapped?: (patches: Patch[]) => void) {
         const change = snapshots.current.prepare(base, patches, view.state.field(buffer))
