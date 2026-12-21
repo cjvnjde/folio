@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language'
-import { countColumn, StateEffect, StateField, type EditorState, type Range, type Text } from '@codemirror/state'
+import { countColumn, EditorSelection, StateEffect, StateField, type EditorState, type Range, type Text } from '@codemirror/state'
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view'
 import { IterMode, type SyntaxNode, type Tree } from '@lezer/common'
 import type { EditorProps, LayoutEdit } from '../types'
@@ -750,28 +750,43 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     const { selection, doc } = view.state
     const { ranges, ime, hidden } = view.state.field(field)
     if (ime || selection.ranges.length !== 1 || !selection.main.empty) return false
-    const line = doc.lineAt(selection.main.head)
+    const { head } = selection.main
+    const line = doc.lineAt(head)
+    // Formatted pictures are one row: the caret stops at their near edge, where
+    // it is drawn, and the next press leaves them.
+    const media = (widget: unknown) =>
+      !!hidden && widget instanceof Rendered && widget.block && (widget.kind === 'embed' || widget.kind === 'html')
+    let leave: number | undefined
+    ranges.between(line.from, line.to, (from, to, decoration) => {
+      if (media(decoration.spec.widget) && from === line.from && to === line.to && (head === from || head === to))
+        leave = down ? to : from
+    })
+    if (leave !== undefined) {
+      const target = view.moveVertically(EditorSelection.cursor(leave), down)
+      if (target.head === leave) return false
+      view.dispatch({ selection: target, userEvent: 'select', scrollIntoView: true })
+      return true
+    }
     const boundary = down ? line.to : line.from
     const next = boundary + (down ? 1 : -1)
     if (next < 0 || next > doc.length) return false
-    let anchor: number | undefined
+    let anchor: number | undefined,
+      reveal = false
     ranges.between(next, next, (from, to, decoration) => {
       const widget = decoration.spec.widget
-      if (
-        widget instanceof Rendered &&
-        widget.block &&
-        from < to &&
-        (down ? from : to) === next &&
-        (!hidden || widget.kind === 'mermaid')
-      )
+      if (!(widget instanceof Rendered) || !widget.block || from >= to || (down ? from : to) !== next) return
+      if (media(widget)) anchor = down ? from : to
+      else if (!hidden || widget.kind === 'mermaid') {
         anchor = widget.sourceEdge(doc, from + widget.lead, down)
+        reveal = !!hidden
+      }
     })
     // Let CodeMirror handle wrapped lines until the last visual row.
     if (anchor === undefined || view.moveToLineBoundary(selection.main, down, true).head !== boundary)
       return false
     view.dispatch({
       selection: { anchor },
-      effects: hidden ? revealBlock.of(anchor) : undefined,
+      effects: reveal ? revealBlock.of(anchor) : undefined,
       userEvent: 'select',
       scrollIntoView: true,
     })

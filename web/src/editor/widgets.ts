@@ -246,6 +246,27 @@ export class Rendered extends WidgetType {
           block: { from: blockFrom, to: blockTo, quote: source.text.slice(blockFrom, blockTo) },
         }
       })
+    // The browser puts a click beside a picture on the nearest text, often
+    // the line above. Put the caret on the picture's near edge instead.
+    if (this.block && !this.editing && (this.kind === 'embed' || this.kind === 'html'))
+      (host as HTMLElement).addEventListener('mousedown', (event) => {
+        const target = event.target as Element
+        if (
+          event.button !== 0 ||
+          event.detail > 1 ||
+          target.closest('button, a, input, textarea, audio, video, iframe, .fr-picture, .fr-projection')
+        )
+          return
+        const pictures = [...host.querySelectorAll('.fr-picture')]
+        if (!pictures.length) return
+        event.preventDefault()
+        const left = Math.min(...pictures.map((picture) => picture.getBoundingClientRect().left))
+        const line = view.posAtDOM(host)
+        const head = event.clientX < left ? line : line + this.lead + this.length
+        const anchor = event.shiftKey ? view.state.selection.main.anchor : head
+        view.dispatch({ selection: { anchor, head }, userEvent: 'select.pointer' })
+        view.focus()
+      })
     const unwatch = this.sizes.listen(() => apply?.(this.sizes.get(start(), this.kind)))
     cleanup.set(host, () => {
       unwatch()
