@@ -103,7 +103,7 @@ All of these tools require `read`. A question mark marks an optional field. List
 | `outline` | `id, offset?` | `revision` and `headings` with level, text and UTF-16 offset |
 | `backlinks` | `id, offset?` | Inbound `hits` for a note or attachment |
 | `outbound_links` | `id, offset?` | Linked and embedded vault files as `hits` |
-| `read_asset` | `id, offset?, expectedRevision?` | `entry`, up to 512 KiB as `dataBase64`, and optional `nextOffset` in bytes. Pin the revision across pages |
+| `read_asset` | `id, offset?, expectedRevision?` | `entry`, up to 512 KiB as `dataBase64`, and optional `nextOffset` in bytes. Pin the revision across pages. The first page of a PNG, JPEG, GIF or WebP file up to 4 MiB also carries the whole picture as MCP image content, so clients can show it to the model; its text block then omits `dataBase64` |
 | `list_threads` | `id` | Note ID, revision and anchored `threads` with messages |
 | `history` | `id, before?, limit?` | `entry` and `versions`, newest first, including Markdown, merge alternatives and branch parents. Pass `nextBefore` as `before` for more, even after an empty filtered page. Limit 1–100 |
 | `list_trash` | `folder?, offset?` | Recoverable deleted `entries`. Unrestricted, unfiltered calls also return the vault `cursor` |

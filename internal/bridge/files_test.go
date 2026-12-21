@@ -1,10 +1,16 @@
 package bridge
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	imagepkg "image"
+	"image/png"
+	"math/rand/v2"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestOutlineKeepsMarkdownAndUTF16Offsets(t *testing.T) {
@@ -206,5 +212,73 @@ func TestThreadOnRepeatedText(t *testing.T) {
 			a["quote"] = "🌱"
 		}
 		thread["revision"] = call(t, client, method, a, "")["revision"]
+	}
+}
+
+func TestReadAssetShowsImages(t *testing.T) {
+	localWorkspace(t)
+	client := localClient(t, "editor")
+	encode := func(w, h int, noise bool) []byte {
+		img := imagepkg.NewRGBA(imagepkg.Rect(0, 0, w, h))
+		if noise {
+			rand.NewChaCha8([32]byte{}).Read(img.Pix)
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	upload := func(path string, raw []byte) string {
+		return call(t, client, "upload_asset", map[string]any{"path": path, "dataBase64": base64.StdEncoding.EncodeToString(raw), "expectedRevision": 0, "idempotencyKey": path}, "")["id"].(string)
+	}
+	read := func(args map[string]any) *mcp.CallToolResult {
+		r, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "read_asset", Arguments: args})
+		if err != nil || r.IsError {
+			t.Fatal(err, r)
+		}
+		return r
+	}
+	shown := func(r *mcp.CallToolResult) []byte {
+		for _, c := range r.Content {
+			if img, ok := c.(*mcp.ImageContent); ok {
+				if img.MIMEType != "image/png" {
+					t.Fatal(img.MIMEType)
+				}
+				return img.Data
+			}
+		}
+		return nil
+	}
+
+	small := encode(4, 4, false)
+	r := read(map[string]any{"id": upload("Shared/small.png", small)})
+	if !bytes.Equal(shown(r), small) {
+		t.Fatal("small image not shown")
+	}
+	if text := r.Content[0].(*mcp.TextContent).Text; strings.Contains(text, "dataBase64") || !strings.Contains(text, "small.png") {
+		t.Fatal("text summary should describe the entry without repeating bytes:", text)
+	}
+	if r.StructuredContent.(map[string]any)["dataBase64"] != base64.StdEncoding.EncodeToString(small) {
+		t.Fatal("structured output lost the bytes")
+	}
+
+	// A paged image is shown whole on the first page only.
+	large := encode(400, 400, true)
+	if len(large) <= 512<<10 {
+		t.Fatal("test image fits in one page")
+	}
+	id := upload("Shared/large.png", large)
+	first := read(map[string]any{"id": id})
+	if !bytes.Equal(shown(first), large) {
+		t.Fatal("paged image not shown whole")
+	}
+	next := first.StructuredContent.(map[string]any)["nextOffset"]
+	if next == nil || shown(read(map[string]any{"id": id, "offset": next})) != nil {
+		t.Fatal("image repeated on a later page")
+	}
+
+	if shown(read(map[string]any{"id": upload("Shared/manual.zip", []byte("PK\x03\x04"))})) != nil {
+		t.Fatal("non-image shown as image")
 	}
 }

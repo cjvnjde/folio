@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"unicode/utf16"
@@ -178,7 +179,39 @@ func (a access) readAsset(in assetArgs) result {
 	if next := in.Offset + int64(len(data)); next < entry.Size {
 		out["nextOffset"] = next
 	}
+	if in.Offset == 0 {
+		if img, ok := viewable(f, entry.Size, data); ok {
+			out[imageKey] = img
+		}
+	}
 	return out
+}
+
+// Images a model client can display. SVG is text and stays in dataBase64.
+var imageTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
+
+const imageLimit = 4 << 20
+
+type image struct {
+	data []byte
+	mime string
+}
+
+// viewable returns the whole file as image content on the first page, so a
+// client can show it even when dataBase64 is paged.
+func viewable(f io.ReaderAt, size int64, first []byte) (image, bool) {
+	mime := http.DetectContentType(first)
+	if size > imageLimit || !slices.Contains(imageTypes, mime) {
+		return image{}, false
+	}
+	data := first
+	if int64(len(data)) < size {
+		data = make([]byte, size)
+		if _, err := io.ReadFull(io.NewSectionReader(f, 0, size), data); err != nil {
+			return image{}, false
+		}
+	}
+	return image{data, mime}, true
 }
 
 type folderArgs struct {

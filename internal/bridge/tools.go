@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -13,6 +14,9 @@ import (
 )
 
 type result map[string]any
+
+// imageKey carries an image out of a tool result; it is never serialized.
+const imageKey = "\x00image"
 
 func failure(code string) result { return result{"code": code} }
 
@@ -51,6 +55,18 @@ func register[In any](server *mcp.Server, store *vault.Store, scope, name, descr
 				Content: []mcp.Content{&mcp.TextContent{Text: string(text)}},
 			}, nil, err
 		}
+		if img, ok := out[imageKey].(image); ok {
+			// Show the picture to the model; structured output keeps the bytes for
+			// programs, so the text block omits them instead of sending them twice.
+			delete(out, imageKey)
+			summary := maps.Clone(out)
+			delete(summary, "dataBase64")
+			text, err := json.Marshal(summary)
+			return &mcp.CallToolResult{Content: []mcp.Content{
+				&mcp.TextContent{Text: string(text)},
+				&mcp.ImageContent{Data: img.data, MIMEType: img.mime},
+			}}, out, err
+		}
 		return nil, out, nil
 	})
 }
@@ -72,7 +88,7 @@ func newServer(s *vault.Store, uploadLimit int64, git *backup.Worker) *mcp.Serve
 	register(server, s, "read", "history", "Read versions newest first including Markdown, merge alternatives and branch parents. Pass nextBefore as before for more.", access.history)
 	register(server, s, "read", "outbound_links", "Find visible files linked or embedded in this note.", access.outbound)
 	register(server, s, "read", "outline", "List note headings with depth and UTF-16 source offsets.", access.outline)
-	register(server, s, "read", "read_asset", "Download attachment bytes as base64 in pages. Use list or lookup for metadata alone.", access.readAsset)
+	register(server, s, "read", "read_asset", "Download attachment bytes as base64 in pages. PNG, JPEG, GIF and WebP images up to 4 MiB are also returned as viewable image content on the first page. Use list or lookup for metadata alone.", access.readAsset)
 	register(server, s, "comment", "create_thread", "Start a discussion on exact Markdown text, including a table, diagram or image. Use from for repeated quotes.", access.createThread)
 	register(server, s, "comment", "reanchor_thread", "Reattach an existing discussion to a new quote and reopen it.", access.reanchor)
 	register(server, s, "comment", "reopen", "Reopen a resolved discussion.", access.reopen)
