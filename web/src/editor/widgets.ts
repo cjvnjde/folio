@@ -20,12 +20,19 @@ function edit(view: EditorView, host: HTMLElement) {
 export interface BlockMenu {
   range: Range
   comment: () => void
+  // Set when the picture under the pointer can be drawn on.
+  draw?: () => void
   edit: () => void
   block: Range
 }
 // CodeMirror can reuse DOM for an equivalent widget description.
 export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMenu>()
 const cleanup = new WeakMap<HTMLElement, () => void>()
+// The editor component owns the drawing dialog. Raw offsets, like comments.
+export const drawEvent = 'folio-draw'
+function drawOn(view: EditorView, range: Range) {
+  view.dom.dispatchEvent(new CustomEvent<Range>(drawEvent, { bubbles: true, detail: range }))
+}
 export class Rendered extends WidgetType {
   constructor(
     readonly kind: Parameters<typeof renderBlock>[1],
@@ -193,7 +200,7 @@ export class Rendered extends WidgetType {
         requestAnimationFrame(pin)
       })
     }
-    const interact = (action: 'select' | 'comment', range?: { from: number; to: number }) => {
+    const interact = (action: 'select' | 'comment' | 'draw', range?: { from: number; to: number }) => {
       const source = view.state.field(buffer)
       const pos = start()
       const anchor = pos + (range?.from ?? 0)
@@ -205,7 +212,9 @@ export class Rendered extends WidgetType {
       }
       const from = source.raw(anchor),
         to = source.raw(head)
-      comment({ from, to, quote: source.text.slice(from, to) }, false)
+      const picked = { from, to, quote: source.text.slice(from, to) }
+      if (action === 'draw') drawOn(view, picked)
+      else comment(picked, false)
     }
     const { frame, stop } = renderBlock(
       host,
@@ -243,6 +252,7 @@ export class Rendered extends WidgetType {
         return {
           range,
           comment: () => comment(range, true),
+          draw: (image ?? host).querySelector('.fr-draw') ? () => drawOn(view, range) : undefined,
           edit: toggle,
           block: { from: blockFrom, to: blockTo, quote: source.text.slice(blockFrom, blockTo) },
         }

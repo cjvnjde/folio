@@ -633,21 +633,25 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       notify('Invalid link target')
     }
   }
+  async function upload(file: File) {
+    if (!doc) throw new Error('Open a note first.')
+    const entry = await vault.upload(file, attachmentFolder(session.assets, doc.path))
+    // Reserve the picture's shape before its first preview decodes it.
+    if (file.type.startsWith('image/') && entry.hash)
+      await createImageBitmap(file).then(
+        (bitmap) => {
+          rememberPicture(entry.hash, bitmap.width, bitmap.height)
+          bitmap.close()
+        },
+        () => undefined,
+      )
+    return entry
+  }
   async function attach(files: File[]) {
     if (!doc) return ''
-    const folder = attachmentFolder(session.assets, doc.path)
     const links = []
     for (const file of files) {
-      const entry = await vault.upload(file, folder)
-      // Reserve the picture's shape before its first preview decodes it.
-      if (file.type.startsWith('image/') && entry.hash)
-        await createImageBitmap(file).then(
-          (bitmap) => {
-            rememberPicture(entry.hash, bitmap.width, bitmap.height)
-            bitmap.close()
-          },
-          () => undefined,
-        )
+      const entry = await upload(file)
       const label = file.name.replace(/\.[^.]+$/, '').replace(/[[\]\\]/g, '\\$&')
       links.push(
         `${/^(image|audio|video)\//.test(file.type) || /\.html?$/i.test(file.name) ? '!' : ''}[${label}](${relative(doc.path, entry.path)})`,
@@ -968,6 +972,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               read={vault.read}
               assetURL={vault.assetURL}
               onFiles={attach}
+              onUpload={upload}
               imageModel={prefs.ai.enabled ? session.ai.imageModel : undefined}
               onScroll={(top) => {
                 scroll.current.set(doc.id, top)

@@ -17,6 +17,7 @@ interface Context {
   editEmbed?: () => void
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void
+  draw?: () => void
   props: Pick<EditorProps, 'onLink' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'>
   path: string
   trail: string[]
@@ -326,6 +327,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
       allowHtml: !ctx.htmlImage && !!ctx.editEmbed,
       connectData: ctx.connectData,
       comment: ctx.comment,
+      draw: ctx.draw,
     })
     return
   }
@@ -362,6 +364,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
         editEmbed: undefined,
         connectData: undefined,
         comment: undefined,
+        draw: undefined,
         htmlImage: undefined,
         path: entry.path,
         trail: [...ctx.trail, key],
@@ -500,7 +503,7 @@ export function renderBlock(
   props: EditorProps,
   edit: () => void,
   editing: boolean,
-  interact: (action: 'select' | 'comment', range?: { from: number; to: number }) => void,
+  interact: (action: 'select' | 'comment' | 'draw', range?: { from: number; to: number }) => void,
   connect: (signal: AbortSignal) => MessagePort | undefined,
 ) {
   const comment = () => interact('comment')
@@ -510,6 +513,7 @@ export function renderBlock(
     connectData: () => connect(signal),
     editEmbed: kind === 'embed' ? edit : undefined,
     comment: kind === 'embed' ? comment : undefined,
+    draw: kind === 'embed' ? () => interact('draw') : undefined,
     props,
     path: props.doc.path,
     signal,
@@ -554,7 +558,12 @@ export function renderBlock(
       slot.dataset.imageOffset = String(tag.from)
       slot.classList.toggle('fr-current-picture', host.dataset.selectedOffset === String(tag.from))
       bind(slot, tag)
-      return { ...ctx, editEmbed: edit, comment: () => interact('comment', tag) }
+      return {
+        ...ctx,
+        editEmbed: edit,
+        comment: () => interact('comment', tag),
+        draw: () => interact('draw', tag),
+      }
     }
   }
   function bind(element: HTMLElement, range?: { from: number; to: number }) {

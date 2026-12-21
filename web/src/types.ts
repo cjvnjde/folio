@@ -252,6 +252,8 @@ export interface EditorProps {
   read: Vault['read']
   assetURL: Vault['assetURL']
   onFiles: (files: File[]) => Promise<string>
+  // Store one file beside the note's other attachments.
+  onUpload: (file: File) => Promise<Entry>
   imageModel?: string
   onScroll: (top: number) => void
   onError: (message: string) => void

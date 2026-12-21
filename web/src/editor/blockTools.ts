@@ -27,13 +27,14 @@ function commentButton(subject: string, click: () => void) {
 interface BlockActions {
   comment?: () => void
   primary?: HTMLButtonElement
+  draw?: () => void
   edit?: () => void
   editing?: boolean
 }
 
 // A single order and pointer/focus policy for every rendered block. The table
 // editor refines the comment target once the grid is ready for interaction.
-export function blockTools(subject: string, { comment, primary, edit, editing }: BlockActions) {
+export function blockTools(subject: string, { comment, primary, draw, edit, editing }: BlockActions) {
   const tools = document.createElement('span')
   tools.className = 'fr-block-tools'
   tools.setAttribute('role', 'group')
@@ -44,6 +45,15 @@ export function blockTools(subject: string, { comment, primary, edit, editing }:
     tools.append(button)
   }
   if (primary) tools.append(primary)
+  if (draw) {
+    const button = iconButton(
+      'Draw on image',
+      'M12 20h9M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z',
+      draw,
+    )
+    button.className = 'fr-draw'
+    tools.append(button)
+  }
   if (edit) {
     let label = editing ? 'Hide source' : 'Show source'
     if (subject === 'image') label = editing ? 'Hide image source' : 'Edit image source'

@@ -204,6 +204,8 @@ export interface ImageOptions {
   allowHtml?: boolean
   connectData?: () => MessagePort | undefined
   comment?: () => void
+  // Open the drawing tools. Only offered for PNG, JPEG and WebP files in the vault.
+  draw?: () => void
 }
 
 function zoom(image: HTMLImageElement) {
@@ -277,6 +279,7 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
       zoom(image),
     ),
     comment: options.comment,
+    draw: options.draw,
     edit: options.edit,
     editing: !!host.closest('.fr-editing'),
   })
@@ -360,6 +363,7 @@ export async function asset(
           key: entry.hash,
           edit: options?.edit,
           comment: options?.comment,
+          draw: /^(?:png|jpe?g|webp)$/.test(type) ? options?.draw : undefined,
         },
         signal,
       )

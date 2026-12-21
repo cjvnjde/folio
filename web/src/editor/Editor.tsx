@@ -11,6 +11,7 @@ import {
   MoveHorizontal,
   RotateCcw,
   Code,
+  PenLine,
 } from 'lucide-react'
 import { getCM, vim } from '@replit/codemirror-vim'
 import { acceptCompletion } from '@codemirror/autocomplete'
@@ -44,7 +45,7 @@ import { drawSelection, dropCursor, EditorView, keymap, lineNumbers, placeholder
 import { classHighlighter } from '@lezer/highlight'
 import { headings } from '../headings'
 import { fileDrop } from '../fileDrop'
-import type { BlockKind, EditorHandle, EditorProps, Patch, Range } from '../types'
+import type { BlockKind, EditorHandle, EditorProps, Entry, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { highlightCells, selectedCells } from './tableSelection'
 import { currentBlock, formatKeys, formatSelection } from './format'
@@ -53,7 +54,9 @@ import { lineHints } from './hints'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { applyLayout, composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
-import { blockMenus, type BlockMenu } from './widgets'
+import { blockMenus, drawEvent, type BlockMenu } from './widgets'
+import { Annotator } from './Annotator'
+import { imageTarget } from '../assistant/images'
 import { markPassages, passageHighlights, widgetThreads, threads, updateThreads } from './threads'
 import { invisibles } from './invisibles'
 import { sourcePreview } from './sourcePreview'
@@ -282,6 +285,40 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       props.onError('Select a single block to resize.')
   }
   const [image, setImage] = useState<HTMLElement | null>(null)
+  const [drawing, setDrawing] = useState<{ range: Range; entry: Entry }>()
+  const drawable = /\.(png|jpe?g|webp)$/i
+  useLayoutEffect(() => {
+    const element = host.current!
+    const listener = (event: Event) => {
+      const range = (event as CustomEvent<Range>).detail
+      const { doc, entries, onError } = latest.current
+      const target = imageTarget(range.quote, doc.path, entries, drawable)
+      if (target) setDrawing({ range, entry: target.entry })
+      else onError('Only PNG, JPEG and WebP pictures stored in the vault can be drawn on.')
+    }
+    element.addEventListener(drawEvent, listener)
+    return () => element.removeEventListener(drawEvent, listener)
+  }, [])
+  // Point the picture's link at another file in one undoable edit. Find the
+  // link again if the note changed while the drawing dialog was open.
+  function relink(range: Range, path: string) {
+    const { view } = current.current
+    const { doc, entries } = latest.current
+    const source = view.state.field(buffer)
+    let from = range.from
+    if (source.text.slice(from, range.to) !== range.quote) {
+      from = source.text.indexOf(range.quote)
+      if (from < 0 || source.text.includes(range.quote, from + 1)) return false
+    }
+    const target = imageTarget(range.quote, doc.path, entries, drawable)
+    if (!target) return false
+    view.dispatch({
+      changes: { from: source.cm(from), to: source.cm(from + range.quote.length), insert: target.replace(path) },
+      annotations: isolateHistory.of('full'),
+      userEvent: 'input.draw',
+    })
+    return true
+  }
   const picker = useRef<HTMLInputElement>(null)
   const open = () => picker.current?.click()
   // Both the insert menu and "/" commands add blocks; images and files need this component.
@@ -665,6 +702,11 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                       <MessageSquarePlus /> Comment
                     </ContextMenu.Item>
                   )}
+                  {block.draw && (
+                    <ContextMenu.Item onClick={block.draw}>
+                      <PenLine /> Draw on image
+                    </ContextMenu.Item>
+                  )}
                   <ContextMenu.Item onClick={() => resizeBlock(false)}>
                     <MoveHorizontal /> Full width
                   </ContextMenu.Item>
@@ -744,6 +786,26 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
           />,
           image,
         )}
+      {drawing && (
+        <Annotator
+          key={drawing.range.from + drawing.range.quote}
+          entry={drawing.entry}
+          entries={props.entries}
+          assetURL={props.assetURL}
+          save={async (file) => {
+            const saved = await props.onUpload(file)
+            if (!relink(drawing.range, saved.path))
+              throw new Error(`The picture moved while you were drawing. The drawing is saved as ${saved.path}.`)
+            setDrawing(undefined)
+          }}
+          restore={(original) => {
+            if (!relink(drawing.range, original.path))
+              props.onError('The picture moved while you were drawing, so its link was not changed.')
+            setDrawing(undefined)
+          }}
+          close={() => setDrawing(undefined)}
+        />
+      )}
       <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
     </div>
   )

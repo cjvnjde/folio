@@ -38,13 +38,13 @@ export function isImageReference(quote: string) {
   return imagePath.test(span.target.split(/[?#]/, 1)[0]) || /^https?:\/\//i.test(span.target)
 }
 
-export function imageTarget(quote: string, path: string, entries: Entry[]) {
+export function imageTarget(quote: string, path: string, entries: Entry[], types = /\.(png|jpe?g)$/i) {
   const span = destination(quote)
   if (!span) return
   const { from, to, target, wiki, html } = span
   const found = resolve(target, wiki, path, entries)
   const entry = found[0]
-  if (found.length !== 1 || entry.kind !== 'asset' || !/\.(png|jpe?g)$/i.test(entry.path)) return
+  if (found.length !== 1 || entry.kind !== 'asset' || !types.test(entry.path)) return
   return {
     entry,
     from,
