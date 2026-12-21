@@ -80,7 +80,7 @@
 .folio-editor .cm-line {
   padding: 0 4px;
 }
-.folio-editor.is-live .cm-line:not(.folio-code-line, .folio-frontmatter):has(> br:only-child) {
+.folio-editor.is-live .cm-line:not(.folio-code-line, .folio-frontmatter):is(:has(> br:only-child), .folio-blank) {
   line-height: 1;
 }
 .folio-editor .cm-editor .cm-gutters {
@@ -842,4 +842,27 @@ html.folio-moving-media,
 html.folio-moving-media * {
   cursor: grabbing !important;
   user-select: none;
+}
+/* Invisible characters, when shown in Settings. */
+.folio-editor.show-invisibles {
+  --invisible: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+.folio-editor.show-invisibles .cm-highlightSpace {
+  background-image: radial-gradient(circle at 50% 55%, var(--invisible) 14%, transparent 16%);
+}
+.folio-line-end::after {
+  content: '¬';
+  color: var(--invisible);
+  pointer-events: none;
+}
+.folio-editor.show-invisibles .cm-specialChar {
+  color: var(--accent);
+}
+/* Keep a marked blank line as short as an unmarked one. */
+.folio-editor .folio-blank > * {
+  vertical-align: top;
+}
+/* A rule fills the line. Leave room for its line break mark. */
+.folio-rule:has(~ .folio-line-end) {
+  width: calc(100% - 1ch);
 }

@@ -55,10 +55,12 @@ import { applyLayout, composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
 import { blockMenus, type BlockMenu } from './widgets'
 import { markPassages, passageHighlights, widgetThreads, threads, updateThreads } from './threads'
+import { invisibles } from './invisibles'
 import './editor.css'
 
 const numbers = new Compartment(),
-  theme = new Compartment()
+  theme = new Compartment(),
+  whitespace = new Compartment()
 const darkTheme = EditorView.theme({}, { dark: true })
 
 interface MountedEditor {
@@ -134,6 +136,7 @@ function mount(
     placeholder('Start writing…'),
     theme.of(initial.dark ? darkTheme : []),
     numbers.of(initial.source ? lineNumbers() : []),
+    whitespace.of(invisibles(initial.invisibles)),
     threads(props),
     EditorView.scrollMargins.of(() => ({ bottom, top: 10 })),
     Prec.highest(
@@ -386,6 +389,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       effects.push(view.scrollSnapshot(), numbers.reconfigure(props.source ? lineNumbers() : []))
     }
     if (props.dark !== prev.dark) effects.push(theme.reconfigure(props.dark ? darkTheme : []))
+    if (props.invisibles !== prev.invisibles) effects.push(whitespace.reconfigure(invisibles(props.invisibles)))
     if (
       prev.source !== props.source ||
       prev.revealMarkup !== props.revealMarkup ||
@@ -614,7 +618,9 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     }
   }
   return (
-    <div className={`folio-editor ${props.source ? 'is-source' : 'is-live'}${props.comments ? '' : ' no-comments'}`}>
+    <div
+      className={`folio-editor ${props.source ? 'is-source' : 'is-live'}${props.comments ? '' : ' no-comments'}${props.invisibles ? ' show-invisibles' : ''}`}
+    >
       <input
         ref={picker}
         type="file"

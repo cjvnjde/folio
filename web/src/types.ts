@@ -234,6 +234,8 @@ export interface EditorProps {
   doc: Document
   source: boolean
   revealMarkup: boolean
+  // Show spaces, tabs, line ends and other invisible characters.
+  invisibles: boolean
   // Comments are AI threads. Without AI, hide every way to start one.
   comments: boolean
   dark: boolean

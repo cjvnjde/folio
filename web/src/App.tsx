@@ -88,6 +88,7 @@ const defaults: Preferences = {
   contentWidth: 'narrow',
   ai: { enabled: true },
   revealMarkup: false,
+  invisibles: false,
   source: false,
   left: true,
   width: 264,
@@ -390,6 +391,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         chatMinimized: stored.chatMinimized ?? !session.ai.configured,
         chatWidth: Number.isFinite(stored.chatWidth) ? stored.chatWidth : undefined,
         revealMarkup: stored.revealMarkup === true,
+        invisibles: stored.invisibles === true,
         ai: { enabled: ai.enabled !== false },
       }
     } catch {
@@ -932,6 +934,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               doc={doc}
               source={prefs.source}
               revealMarkup={prefs.revealMarkup}
+              invisibles={prefs.invisibles}
               comments={prefs.ai.enabled}
               dark={dark}
               vimMode={session.vimMode}

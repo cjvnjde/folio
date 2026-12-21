@@ -8,6 +8,7 @@ export interface SettingsValues {
   fontSize: number
   contentWidth: 'narrow' | 'medium' | 'wide'
   revealMarkup: boolean
+  invisibles: boolean
   ai: AIPreferences
 }
 
@@ -78,6 +79,16 @@ export function Settings({
             />
           </label>
           <small>Click a table cell to edit it. Switch to Source to see the full Markdown.</small>
+          <label>
+            Show invisible characters
+            <input
+              type="checkbox"
+              role="switch"
+              checked={values.invisibles}
+              onChange={(e) => update({ invisibles: e.target.checked })}
+            />
+          </label>
+          <small>Mark spaces, tabs, line breaks and non-breaking or zero-width spaces.</small>
         </section>
         <section>
           <h3>AI</h3>

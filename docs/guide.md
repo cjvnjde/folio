@@ -71,7 +71,7 @@ With `VIM_MODE=true` in the server settings, the note body starts in Normal mode
 
 ## Write and preview Markdown
 
-**Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type Markdown. Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. Switching modes doesn't convert the note.
+**Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type Markdown. Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. Switching modes doesn't convert the note. Turn on **Settings → Appearance → Show invisible characters** to mark spaces with dots, tabs with arrows and line breaks with ¬ in either mode. Non-breaking and zero-width spaces are highlighted too.
 
 Drag across text in one or more cells to select it. Right-click the selection or use the table’s comment icon to discuss the selected passage. With no text selected, right-click and choose **Comment** or use the icon to discuss the entire table. For a selection within one cell, the toolbar also offers inline formatting. A selection spanning multiple cells includes the intervening Markdown separators.
 
