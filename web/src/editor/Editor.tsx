@@ -48,13 +48,15 @@ import { fileDrop } from '../fileDrop'
 import type { BlockKind, EditorHandle, EditorProps, Entry, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { highlightCells, selectedCells } from './tableSelection'
+import { FOLD_MOTION, foldMotion } from './foldMotion'
 import { currentBlock, formatKeys, formatSelection } from './format'
 import { blockEdges, separateBlocks } from './edges'
 import { clipboard, edgeTyping } from './input'
 import { lineHints } from './hints'
 import { literalTyping } from './literal'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
-import { applyLayout, composing, preview, redraw } from './preview'
+import { applyLayout, composing, preview } from './preview'
+import { redraw } from './reveal'
 import type { RecentEditors } from './recent'
 import { blockMenus, drawEvent, type BlockMenu } from './widgets'
 import { imageTarget } from '../assistant/images'
@@ -508,12 +510,18 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         return selectedCells(view)?.range ?? selection(view.state)
       },
       watchLayout(update) {
-        const observer = new ResizeObserver(update)
+        const layout = () => {
+          if (!view.plugin(foldMotion)?.moving) update()
+        }
+        const fold = (event: Event) => update((event as CustomEvent).detail ?? undefined)
+        const observer = new ResizeObserver(layout)
         observer.observe(view.contentDOM)
-        view.scrollDOM.addEventListener('scroll', update, { passive: true })
+        view.scrollDOM.addEventListener('scroll', layout, { passive: true })
+        view.scrollDOM.addEventListener(FOLD_MOTION, fold)
         return () => {
           observer.disconnect()
-          view.scrollDOM.removeEventListener('scroll', update)
+          view.scrollDOM.removeEventListener('scroll', layout)
+          view.scrollDOM.removeEventListener(FOLD_MOTION, fold)
         }
       },
       readingOffset() {

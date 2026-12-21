@@ -9,7 +9,7 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 3. Type `# Release checklist`, a blank line, then `- [ ] Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
 4. Edits save automatically. Click the sidebar cloud to sync immediately or hover to check for **Synced**. **Saved on device** is not a server acknowledgement.
 
-Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation or file. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type or block, such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. The image placeholder accepts a dropped image or **Attach**. With image generation enabled, choose **Generate**, describe the image and press Enter. Only the prompt and model go to the provider. The resulting image is saved as an ordinary attachment.
+Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a [collapsible block](#collapse-headings-and-long-text), diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation or file. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type or block, such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. The image placeholder accepts a dropped image or **Attach**. With image generation enabled, choose **Generate**, describe the image and press Enter. Only the prompt and model go to the provider. The resulting image is saved as an ordinary attachment.
 
 Right-click in the editor and choose **Attach files**, drop files into a note or paste an image. A `.md` file becomes a note; other files become attachments. Notes must be valid UTF-8 and at most **4 MiB**. The upload limit defaults to **64 MiB** per file. Uploads use available names instead of overwriting files; identical attachments at the same path can be reused. To bring an entire folder tree, [import a vault](operations.md#import-an-existing-vault).
 
@@ -55,6 +55,7 @@ Open the menu next to the page name in the breadcrumbs and choose **Show outline
 | Mod+F | **Find in note** |
 | F3 or Mod+G; add Shift for previous | Next or previous match in the note |
 | Mod+Alt+G | Go to a line in the editor |
+| ⌘⌥[ / ⌘⌥] on macOS, Ctrl+Shift+[ / Ctrl+Shift+] elsewhere | Collapse / expand the heading or block around the caret |
 | Mod+E | Switch **Live Preview** / **Source** in the header |
 | Mod+click or Mod+Enter with the caret on a link | Follow the link; in Live Preview you can also place the caret in it and choose **Open** |
 | Mod+Shift+V | Paste text without the rich-text conversion |
@@ -120,6 +121,24 @@ flowchart LR
 - Use numbered or bulleted lists. Enter continues a list; Tab and Shift+Tab adjust indentation. Task boxes toggle `[ ]` and `[x]`. Click a footnote marker to jump to its `[^1]:` definition.
 - Backslash-escape punctuation to keep it literal. Use backticks for inline code and a fenced block with a language name for highlighted code. `%%…%%` and HTML comments collapse to dots in preview. **They are still in the note**, unlike passage discussions.
 - Pasting prefers Markdown clipboard content, then converts cleaned rich HTML to Markdown. HTML over 500,000 UTF-16 units skips conversion. For literal text use Mod+Shift+V. Clipboard files are handled as uploads.
+
+### Collapse headings and long text
+
+In Live Preview, hover over a heading and click the arrow beside it to hide everything up to the next heading of the same or a higher level. On a touch screen the arrow is always visible.
+
+For long text that should stay out of the way, choose **Insert block → Collapsible** or type `/collapsible`. Type a title, press Enter and write the text. It can hold any Markdown, including lists, tables, images, code and other collapsible blocks. Press ↓ on its last line or click below it to continue after the block. Backspace at the start of the title turns the block back into ordinary text.
+
+A block is standard HTML around Markdown, so GitHub and many other apps fold it too. Keep the blank lines next to the tags:
+
+```html
+<details><summary>Full log</summary>
+
+Any **Markdown** here.
+
+</details>
+```
+
+Blocks start collapsed, or open with `<details open>`; headings start open. What you open or collapse is remembered per note in this browser. It isn't written to the note or synced. Find in note, links to a heading and comments open the section they lead to. Source always shows the full text.
 
 ### Properties and dynamic views
 

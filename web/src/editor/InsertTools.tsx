@@ -4,6 +4,7 @@ import {
   CodeXml,
   FileCode,
   Image,
+  ListCollapse,
   ListFilter,
   Paperclip,
   PlusSquare,
@@ -18,6 +19,7 @@ import type { AssistantProps, BlockKind } from '../types'
 const more: [BlockKind, string, LucideIcon][] = [
   ['image', 'Image', Image],
   ['table', 'Table', Table2],
+  ['details', 'Collapsible', ListCollapse],
   ['view', 'Dynamic view', ListFilter],
   ['diagram', 'Diagram', Workflow],
   ['code', 'Code block', CodeXml],

@@ -29,6 +29,7 @@ const commands: Command[] = [
   { label: 'Checklist', action: 'task', icon: '☐', section: 'Text', detail: '[ ]', aliases: 'todo to-do task check' },
   { label: 'Quote', action: 'quote', icon: '❝', section: 'Text', detail: '>', aliases: 'blockquote citation' },
   { label: 'Divider', action: 'divider', icon: '—', section: 'Insert', detail: '---', aliases: 'hr rule line separator' },
+  { label: 'Collapsible', action: 'details', icon: '▸', section: 'Insert', aliases: 'expand toggle details fold accordion spoiler' },
   { label: 'Table', action: 'table', icon: '▦', section: 'Insert', aliases: 'grid columns rows' },
   { label: 'Image', action: 'image', icon: '▣', section: 'Insert', aliases: 'picture photo media generate' },
   { label: 'Code block', action: 'code', icon: '{}', section: 'Insert', detail: '```', aliases: 'snippet pre' },

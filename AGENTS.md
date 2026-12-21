@@ -32,6 +32,7 @@ Folio should feel clean, calm and stylish. Give the note the attention and keep 
 - **No clutter.** Every control and label must earn its place. Prefer a small, clear cue over extra text, and don't add UI that nobody asked for.
 - **Consistent.** Similar things look and behave the same. Reuse the existing colors, spacing, icons and components before inventing new ones.
 - **Polished.** Aim for a modern look with care for small details. Nothing should flicker, jump or shift while someone is working, in light or dark theme.
+- **Animated.** When part of the interface appears, disappears, moves or changes size, animate it instead of letting it snap into place. Keep it short (about 100–200 ms), reuse the existing transitions and easings, and turn it off for `prefers-reduced-motion`. An animation never delays the action itself, and typing always shows at once.
 
 ## Run locally
 

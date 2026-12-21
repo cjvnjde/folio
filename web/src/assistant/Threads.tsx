@@ -345,7 +345,21 @@ export function Threads(props: Props) {
     const observer = new ResizeObserver(stack)
     observer.observe(margin)
     for (const card of margin.children) observer.observe(card)
-    const stop = options.editor.current?.watchLayout(stack)
+    const stop = options.editor.current?.watchLayout((motion) => {
+      const cards = [...margin.children] as HTMLElement[]
+      const { top } = margin.getBoundingClientRect()
+      const before = cards.map((card) => (card.style.visibility ? null : card.getBoundingClientRect().top))
+      stack()
+      if (!motion) return
+      // The cards keep pace with the text beside them.
+      for (const [index, card] of cards.entries()) {
+        if (card.style.visibility) continue
+        const old = before[index]
+        const from =
+          old === null ? { opacity: 0 } : { transform: `translateY(${old - top - card.offsetTop}px)` }
+        card.animate([from, {}], motion)
+      }
+    })
     return () => {
       stop?.()
       observer.disconnect()

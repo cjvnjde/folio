@@ -8,6 +8,7 @@ import type { EditorProps, ImageRequest } from '../types'
 import { request } from '../api'
 import { CompactInput } from '../assistant/CompactInput'
 import { imagePath } from './embeds'
+import { setOpen } from './folds'
 import { mediaPad, placeMedia } from './input'
 import { sampleChart } from './liveChart'
 import { revealBlock } from './reveal'
@@ -24,6 +25,7 @@ const templates = {
   math: ['$$\nx^2\n$$', 'x^2'],
   divider: ['---', undefined],
 } as const
+const details = '<details><summary>'
 
 function insertionPoint(state: EditorState) {
   const pos = state.selection.main.to
@@ -77,7 +79,8 @@ export function showImage(view: EditorView) {
   return slot.widget.host
 }
 
-function put(view: EditorView, pos: number, text: string, select?: string, image = false) {
+// Selects some of the new text, or puts the caret at an offset in it.
+function put(view: EditorView, pos: number, text: string, select?: string | number, image = false) {
   const line = view.state.doc.lineAt(pos)
   // An image placed in a list stays inside its item, on its own line.
   const pad = image && line.length ? mediaPad(view.state, pos) : ''
@@ -106,11 +109,13 @@ function put(view: EditorView, pos: number, text: string, select?: string, image
   const anchor =
     select === undefined
       ? pos + insert.length
-      : start + (select ? text.indexOf(select) : text.indexOf('\n') + 1)
+      : start +
+        (typeof select === 'number' ? select : select ? text.indexOf(select) : text.indexOf('\n') + 1)
+  const length = typeof select === 'string' ? select.length : 0
   view.dispatch({
     changes: { from: pos, insert },
-    effects: image ? place.of(null) : select ? revealBlock.of(anchor) : undefined,
-    selection: { anchor, head: anchor + (select?.length ?? 0) },
+    effects: image ? place.of(null) : length ? revealBlock.of(anchor) : undefined,
+    selection: { anchor, head: anchor + length },
     annotations: isolateHistory.of('full'),
     userEvent: 'input.insert',
     scrollIntoView: true,
@@ -118,7 +123,15 @@ function put(view: EditorView, pos: number, text: string, select?: string, image
   view.focus()
 }
 
-export function insertBlock(view: EditorView, kind: keyof typeof templates | 'chart') {
+// A new block starts open, with the caret in its title.
+function insertDetails(view: EditorView) {
+  put(view, insertionPoint(view.state), details + '</summary>\n\n\n\n</details>', details.length)
+  const line = view.state.selection.main.head - details.length
+  view.dispatch({ effects: setOpen.of({ line, open: true }) })
+}
+
+export function insertBlock(view: EditorView, kind: keyof typeof templates | 'chart' | 'details') {
+  if (kind === 'details') return insertDetails(view)
   if (kind === 'chart') return put(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]
   put(view, insertionPoint(view.state), text, select)

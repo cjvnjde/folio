@@ -12,6 +12,7 @@ import {
 } from '@codemirror/state'
 import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
 import type { EditorProps, Format } from '../types'
+import { titleAt } from './folds'
 import { editLink, linkEditor, linkTools } from './linkEditor'
 import './formatting.css'
 
@@ -123,6 +124,8 @@ function blockFormat(state: EditorState, kind: keyof typeof blocks): Transaction
   let toggle = kind !== 'text'
   for (let n = first; n <= last; ++n) {
     const line = doc.line(n)
+    // The title of a collapsible block is no text block of its own.
+    if (titleAt(state, line.from)) continue
     const { prefix, existing } = linePrefix(line.text)
     if (existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
     const insert = kind === 'number' ? `${n - first + 1}. ` : blocks[kind]
@@ -137,6 +140,8 @@ function inlineFormat(state: EditorState, kind: keyof typeof spans): Transaction
   const { doc } = state,
     live = state.facet(formatting)
   let { from, to } = state.selection.main
+  // The title of a collapsible block is HTML, which has no Markdown styles.
+  if (titleAt(state, from) || titleAt(state, to)) return {}
   let [name, left, right = left] = spans[kind]
   if (live && from !== to) {
     // A selection dragged from the left edge of a heading or task can

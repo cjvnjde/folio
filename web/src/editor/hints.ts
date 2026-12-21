@@ -6,7 +6,7 @@ import { formatting } from './format'
 // Muted text on the caret's empty block, such as "Heading 1" on an empty
 // heading, so a block whose markup is concealed still shows what it is. An
 // empty line suggests the "/" commands.
-class Hint extends WidgetType {
+export class Hint extends WidgetType {
   constructor(readonly text: string) {
     super()
   }

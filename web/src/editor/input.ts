@@ -4,6 +4,7 @@ import { type ChangeDesc, type EditorState } from '@codemirror/state'
 import TurndownService from 'turndown'
 import type { EditorProps } from '../types'
 import { hiddenAt } from './edges'
+import { formatting } from './format'
 import { mediaLine } from './markdown'
 import { listColumn } from './preview'
 
@@ -64,6 +65,20 @@ export const edgeTyping = [
   // A note with nothing but hidden blocks has no line the browser can type in,
   // so it drops the key. Only the key press itself still arrives.
   EditorView.domEventHandlers({
+    // Typing over a selection makes the browser join its first and last line,
+    // and it drops the hidden Markdown between them. Replace the text instead.
+    beforeinput(event, view) {
+      const { state } = view,
+        text = event.data
+      const { from, to } = state.selection.main
+      if (event.inputType !== 'insertText' || !text || event.isComposing || view.composing) return false
+      if (event.target !== view.contentDOM || state.readOnly || state.selection.ranges.length !== 1) return false
+      if (!state.facet(formatting) || state.doc.lineAt(from).to >= to) return false
+      const insert = () => state.update({ ...state.replaceSelection(text), userEvent: 'input.type', scrollIntoView: true })
+      if (!state.facet(EditorView.inputHandler).some((handler) => handler(view, from, to, text, insert)))
+        view.dispatch(insert())
+      return true
+    },
     keypress(event, view) {
       if (event.target !== view.contentDOM || view.contentDOM.querySelector('.cm-line')) return false
       if (view.state.readOnly || event.ctrlKey || event.metaKey || event.isComposing) return false

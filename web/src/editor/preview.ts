@@ -14,7 +14,10 @@ import { isLocalTarget, openHint } from './noteHover'
 import { CodeHeader } from './CodeHeader'
 import { fenceAt, type Fence, type Hidden } from './edges'
 import { formatting, type InlineSpan, type Link } from './format'
-import { revealBlock } from './reveal'
+import { foldMotion } from './foldMotion'
+import { collapsed, folding, parsed, SectionEnd, sectionTags, SectionToggle, shownSections } from './folds'
+import { Hint } from './hints'
+import { redraw, revealBlock } from './reveal'
 import { PreviewSizes } from './resize'
 import { Checkbox, marginClicks, OpenLink, Rendered, SymbolWidget } from './widgets'
 import { PropertyTable } from './PropertyTable'
@@ -25,6 +28,8 @@ const headers = new WeakMap<EditorState['doc'], ReturnType<typeof properties>>()
 // items, continuation lines and media line up with their item's text.
 const COLUMN = 0.75
 const BULLETS = ['•', '◦', '▪']
+// Characters that the title of a collapsible block spells out, being HTML.
+const CHARACTERS: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', '#39': "'" }
 
 // The column where a list item's own content starts, as CommonMark counts it.
 export function itemColumn(doc: Text, item: SyntaxNode) {
@@ -56,7 +61,6 @@ export function listColumn(tree: Tree, doc: Text, pos: number) {
   return /^[ \t]*$/.test(doc.sliceString(line.from, item.from)) ? itemColumn(doc, item) : 0
 }
 
-export const redraw = StateEffect.define<null>()
 export const composing = StateEffect.define<boolean>()
 const focus = StateEffect.define<boolean>()
 const viewport = StateEffect.define<{ from: number; to: number }>()
@@ -74,7 +78,9 @@ function decorate(
   props: EditorProps,
   open: EditorProps['onLink'],
   sizes: PreviewSizes,
-  tree = syntaxTree(state),
+  // Whether to leave out what is collapsed.
+  folded = true,
+  tree = parsed(state),
 ) {
   const { doc, selection } = state,
     live = !props.source,
@@ -84,6 +90,17 @@ function decorate(
     links: Link[] = []
   let revealed = region.revealed
   const blocks = new Set<number>()
+  const folds = folded ? collapsed(state) : [],
+    tags = sectionTags(state)
+  // Whether a position is in collapsed text. Ask in document order.
+  function skipper() {
+    let i = 0
+    return (pos: number) => {
+      while (i < folds.length && folds[i].to < pos) i++
+      return i < folds.length && folds[i].from <= pos ? folds[i] : null
+    }
+  }
+  const skip = skipper()
   let edge = false
   let covered = -1,
     references: Map<string, string> | undefined
@@ -235,7 +252,7 @@ function decorate(
     mode: IterMode.IgnoreMounts,
     enter(ref) {
       const { from, to, name } = ref
-      if (from < covered || from >= to) return false
+      if (from < covered || from >= to || skip(from)) return false
       const node = ref.node
       if (/^(?:ATX|Setext)Heading/.test(name)) {
         if (!live) return
@@ -342,7 +359,7 @@ function decorate(
         case 'Table':
         case 'FrameBlock':
         case 'HTMLBlock': {
-          if (!live) return false
+          if (!live || (name === 'HTMLBlock' && tags.has(from))) return false
           const incompleteFrame =
             name === 'HTMLBlock' && /^<iframe\b/i.test(doc.lineAt(from).text.trimStart())
           const kind = name === 'Table' ? 'table' : name === 'FrameBlock' ? 'srcdoc' : 'html'
@@ -528,10 +545,44 @@ function decorate(
       }
     },
   })
+  if (live && folded) {
+    let framed = 0
+    for (const { section, open } of shownSections(state)) {
+      const { from, to, line, head, hide, details } = section
+      if (from > region.to) break
+      if (to < region.from) continue
+      const button = new SectionToggle(open, !!details)
+      if (!details || (!formatted && focused(from, to)))
+        ranges.push(Decoration.widget({ widget: button, side: -1 }).range(line))
+      if (!details) {
+        if (from < framed) ranges.push(Decoration.line({ class: 'folio-framed' }).range(line))
+        continue
+      }
+      framed = Math.max(framed, to)
+      ranges.push(Decoration.line({ class: 'folio-details-title' }).range(line))
+      if (!formatted && focused(from, to)) continue
+      if (from < line) replace(from, line - 1, undefined, true)
+      replace(line, details.title, button, false, 'prefix')
+      if (head === details.title)
+        ranges.push(Decoration.widget({ widget: new Hint('Title'), side: 1 }).range(head))
+      for (const code of doc.sliceString(details.title, head).matchAll(/&(lt|gt|amp|quot|#39);/g)) {
+        const at = details.title + code.index
+        replace(at, at + code[0].length, new SymbolWidget('character', CHARACTERS[code[1]]))
+      }
+      replace(head, open ? details.body - 1 : hide - 1)
+      if (open) replace(details.tail, to, new SectionEnd(), true)
+    }
+  }
   if (live) {
     const last = doc.lineAt(region.to).number
+    const skip = skipper()
     for (let n = doc.lineAt(region.from).number; n <= last; n++) {
       const line = doc.line(n)
+      const fold = skip(line.from)
+      if (fold) {
+        n = doc.lineAt(fold.to).number
+        continue
+      }
       const space = /^[ \t]*/.exec(line.text)![0].length
       if (space === line.length || blocks.has(line.from)) continue
       const item = innerItem(tree.resolve(line.from + space, 1))
@@ -588,6 +639,7 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
       { ...props, source: false, revealMarkup: false },
       props.onLink,
       sizes,
+      false,
       tree,
     )
     const matches: Rendered[] = []
@@ -690,9 +742,12 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
   const sizes = new PreviewSizes(id, text.length)
   const field = StateField.define({
     create(state) {
+      let end = previous ? previous.to + 2400 : 6000
+      // Collapsed text takes no room on the first screen.
+      if (!previous) for (const { from, to } of collapsed(state)) if (from < end) end += to - from
       const region = {
         from: previous ? Math.max(0, previous.from - 2400) : 0,
-        to: Math.min(state.doc.length, previous ? previous.to + 2400 : 6000),
+        to: Math.min(state.doc.length, end),
         focused: false,
         ime: false,
         revealed: null,
@@ -702,7 +757,10 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     update(value, tr) {
       let { from, to, focused, ime, revealed } = value
       let changed =
-        tr.docChanged || tr.selection != null || syntaxTree(tr.startState) !== syntaxTree(tr.state)
+        tr.docChanged ||
+        tr.selection != null ||
+        syntaxTree(tr.startState) !== syntaxTree(tr.state) ||
+        shownSections(tr.startState) !== shownSections(tr.state)
       if (tr.docChanged) {
         from = tr.changes.mapPos(from, -1)
         to = tr.changes.mapPos(to, 1)
@@ -781,7 +839,9 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       }
     }
     const boundary = down ? line.to : line.from
-    const next = boundary + (down ? 1 : -1)
+    let next = boundary + (down ? 1 : -1)
+    // The row below collapsed text is the next one.
+    if (down) for (const { from, to } of collapsed(view.state)) if (from === next) next = to + 1
     if (next < 0 || next > doc.length) return false
     let anchor: number | undefined,
       reveal = false
@@ -807,6 +867,8 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
   }
   let pending = 0
   return [
+    folding(props),
+    foldMotion,
     field,
     layouts(sizes),
     ViewPlugin.define((view) => {

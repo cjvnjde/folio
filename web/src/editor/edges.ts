@@ -8,6 +8,7 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { leaveGap } from './folds'
 import { formatting } from './format'
 
 // Live Preview draws some blocks in place of their Markdown: pictures,
@@ -73,11 +74,14 @@ function leaveFence(state: EditorState, pos: number, forward: boolean | null) {
     if (forward === null) return pos
     if (forward) {
       if (last) return fence.to
-      pos = doc.lineAt(fence.to).to + 1
+      const below = doc.lineAt(fence.to).to
+      pos = leaveGap(state, below + 1, true, below)
+      // The code ends a collapsible block with nothing after it.
+      if (pos <= below) return fence.end
     } else {
       const { number } = doc.lineAt(fence.from)
       if (number === 1) return fence.from
-      pos = doc.line(number - 1).to
+      pos = leaveGap(state, doc.line(number - 1).to, false, fence.from)
     }
   }
 }
@@ -160,8 +164,10 @@ function guardDelete(tr: Transaction): Filtered {
     insert = text.toString()
   })
   if (count !== 1 || insert || (backward ? to : from) !== head) return tr
-  const go = (pos: number): Filtered =>
-    pos === head ? [] : { selection: { anchor: pos }, userEvent: 'select', scrollIntoView: true }
+  const go = (target: number): Filtered => {
+    const pos = leaveGap(state, target, !backward, head)
+    return pos === head ? [] : { selection: { anchor: pos }, userEvent: 'select', scrollIntoView: true }
+  }
   const remove = (a: number, b: number, anchor: number): Filtered => ({
     changes: { from: a, to: b },
     selection: { anchor },

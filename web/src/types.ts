@@ -181,7 +181,17 @@ export type Format =
   | 'number'
   | 'task'
   | 'quote'
-export type BlockKind = 'image' | 'table' | 'code' | 'diagram' | 'html' | 'view' | 'chart' | 'math' | 'file'
+export type BlockKind =
+  | 'image'
+  | 'table'
+  | 'details'
+  | 'code'
+  | 'diagram'
+  | 'html'
+  | 'view'
+  | 'chart'
+  | 'math'
+  | 'file'
 export interface ChatAttachments {
   autoIds?: string[]
   contextIds?: string[]
@@ -216,7 +226,8 @@ export interface EditorHandle {
   // The text type the selected lines share, or null when they differ.
   blockType(): Format | null
   dropNote(entry: Entry, x: number, y: number): void
-  watchLayout(update: () => void): () => void
+  // Comes with a timing when text is about to slide to its new place.
+  watchLayout(update: (motion?: KeyframeAnimationOptions) => void): () => void
   // Where the reader is: the caret while it is on screen, else the middle
   // of the visible text. A file offset; watchReading reports changes.
   readingOffset(): number

@@ -210,6 +210,108 @@
 .folio-editor .folio-h6 {
   color: var(--muted);
 }
+/* Collapsing headings and blocks. The arrow of a heading hangs in the page
+   margin and only shows on hover, unless the heading is collapsed. */
+.folio-editor .folio-heading {
+  position: relative;
+}
+.folio-editor .folio-fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted);
+  border-radius: 5px;
+  cursor: pointer;
+  user-select: none;
+}
+.folio-editor .folio-fold:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.folio-editor .folio-fold svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-editor .folio-fold {
+    transition: opacity 120ms ease, background-color 100ms;
+  }
+  .folio-editor .folio-fold svg {
+    transition: rotate 180ms cubic-bezier(.2,.75,.25,1);
+  }
+}
+.folio-editor .folio-fold[aria-expanded='true'] svg {
+  rotate: 90deg;
+}
+.folio-editor .folio-heading > .folio-fold {
+  position: absolute;
+  left: -17px;
+  top: calc(0.52em + 0.66em - 11px);
+  font-size: inherit;
+}
+/* A frame leaves the arrow no room in the margin. */
+.folio-editor .folio-framed:has(> .folio-fold) {
+  padding-right: 26px;
+}
+.folio-editor .folio-framed > .folio-fold {
+  left: auto;
+  right: 0;
+}
+@media (hover: hover) {
+  .folio-editor .folio-heading:not(:hover) > .folio-fold[aria-expanded='true']:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+.folio-editor .cm-line.folio-details-title {
+  font-weight: 550;
+  padding-block: 6px;
+}
+.folio-editor .folio-fold-title {
+  margin-right: 4px;
+  vertical-align: middle;
+  margin-top: -2px;
+}
+.folio-editor .folio-details {
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.folio-editor .folio-details-end {
+  height: 8px;
+}
+/* The text of a section while it is being covered. */
+.folio-editor .cm-content.folio-fold-ghost {
+  position: absolute;
+  min-height: 0;
+  padding-block: 0;
+  pointer-events: none;
+}
+.folio-fold-ghost > .folio-details {
+  position: absolute;
+}
+@media (max-width: 900px) {
+  /* Neither does a narrow page. */
+  .folio-editor .folio-heading:has(> .folio-fold) {
+    padding-right: 26px;
+  }
+  .folio-editor .folio-heading > .folio-fold {
+    left: auto;
+    right: 0;
+  }
+}
+@media (hover: none) {
+  .folio-editor .folio-heading > .folio-fold[aria-expanded='true'] {
+    opacity: 0.55;
+  }
+}
 .folio-StrongEmphasis {
   font-weight: 620;
 }
