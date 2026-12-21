@@ -8,6 +8,7 @@ import { htmlImages } from './htmlImages'
 import { renderBlock, resolve } from './render'
 import { resizable, type PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
+import { dragMedia } from './mediaDrag'
 import { tableEditor, updatingTable } from './table'
 
 function edit(view: EditorView, host: HTMLElement) {
@@ -267,6 +268,17 @@ export class Rendered extends WidgetType {
         view.dispatch({ selection: { anchor, head }, userEvent: 'select.pointer' })
         view.focus()
       })
+    // A picture on a line of its own can be dragged to another line.
+    if (this.block && !this.editing && this.kind === 'embed') {
+      const own = (pos: number) => view.state.doc.lineAt(pos).text.trim() === this.source.trim()
+      const element = host as HTMLElement
+      element.addEventListener('pointerdown', (event) => {
+        const target = event.target as Element
+        if (event.button !== 0 || event.pointerType === 'touch' || !target.closest('.fr-picture')) return
+        if (target.closest('button') || !own(start())) return
+        dragMedia(view, host, event, () => (own(start()) ? start() : null))
+      })
+    }
     const unwatch = this.sizes.listen(() => apply?.(this.sizes.get(start(), this.kind)))
     cleanup.set(host, () => {
       unwatch()

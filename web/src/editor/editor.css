@@ -826,3 +826,20 @@
     height: 18px;
   }
 }
+/* Moving a picture: the original fades and a line marks where it will go. */
+.folio-drop-line {
+  position: fixed;
+  z-index: 60;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.folio-rendered.fr-moving {
+  opacity: 0.45;
+}
+html.folio-moving-media,
+html.folio-moving-media * {
+  cursor: grabbing !important;
+  user-select: none;
+}
