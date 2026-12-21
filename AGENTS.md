@@ -1,1 +1,48 @@
-AGENST.md
+# Working on Folio
+
+Folio is a private Markdown workspace for one owner across multiple devices. The owner can edit ordinary `.md` files, link notes, attach files, comment on passages and work offline. A single Go process serves the React/CodeMirror app and API, watches the files and coordinates writes to one persistent volume. Writing notes must work without an AI provider, MCP client, Git remote or external database.
+
+## Where to start
+
+| Change | Relevant code |
+| --- | --- |
+| Startup, configuration and admin commands | `cmd/workspace/main.go` |
+| HTTP routes, owner sessions and origin checks | `internal/server/` |
+| Storage, revisions, filesystem changes and recovery | `internal/vault/` — start with `mutation.go` for writes, `disk.go` for crash recovery and `reconcile.go` for external edits |
+| Text merges and link rewriting | `internal/merge/`, `internal/links/` |
+| Browser shell, file tree and Markdown editor | `web/src/App.tsx`, `web/src/navigation/`, `web/src/editor/` |
+| Offline cache, pending edits and sync | `web/src/sync/` |
+| AI, MCP and Git | `web/src/assistant/`, `internal/ai/`, `internal/bridge/`, `internal/backup/` |
+
+For current behavior, use the [documentation index](docs/README.md) and [architecture guide](docs/architecture.md). The original specification is a design brief, not the current API contract. See [implementation limits](docs/coverage.md) for differences.
+
+## Rules that protect user data
+
+- **One writer per volume.** Route changes through the vault store, not direct file or SQL writes. Keep file IDs stable across moves so note URLs, links and history survive renames.
+- **Preserve pending edits.** A trusted browser's IndexedDB outbox may hold the only copy of a draft. A change notification is not a save receipt. Keep operation IDs, per-file revisions and the global change cursor distinct. Read [sync and recovery](docs/sync.md) before changing retries, merges or storage formats.
+- **Preserve Markdown bytes.** Live Preview and Source share a CodeMirror buffer. Display positions can differ from stored offsets. Switching modes without editing must not rewrite whitespace, line endings or unfamiliar syntax.
+- **Keep private data separate.** Passage comments live in `vault/.workspace/threads/` and can travel with Git. Private page chat belongs in `state/app.sqlite`. Git is not a full backup: recovery needs `vault/`, `state/` and `recovery/` together. Never commit local `.env` files, credentials or vault data.
+- **Keep AI read-only on the server.** The browser validates and applies proposed edits as undoable editor transactions through the normal save path. See the [AI protocol](docs/ai.md).
+- **Update both sides of API changes.** Go and TypeScript types are maintained by hand. Change the relevant Go types and handlers, `web/src/types.ts`, the calling client and the [HTTP reference](docs/api.md) together.
+
+## Run locally
+
+From the repository root, use Go 1.27.5+, a C compiler for SQLite, Git, Node 26 LTS and npm 12. Run `npm ci --prefix web` once. Use a disposable `DATA_DIR`, never a live vault. On first startup, set `OWNER_PASSWORD_HASH` using the [password setup instructions](README.md#run-locally). Changing that variable later does not reset the owner password.
+
+```bash
+# Terminal 1: Go API on port 8080
+export DATA_DIR="$(mktemp -d)"
+APP_ORIGIN=http://127.0.0.1:5173 go run ./cmd/workspace
+
+# Terminal 2: Vite proxies /api to Go
+npm run dev --prefix web
+```
+
+Open `http://127.0.0.1:5173`. The browser origin must match `APP_ORIGIN`. Reuse the same `DATA_DIR` when restarting against the same test notes.
+
+## Verify changes
+
+- **Go:** run `go test` on the changed packages and their callers. For example, `go test ./internal/merge ./internal/links ./internal/vault ./internal/server` covers the main note-editing path.
+- **Web:** run `npm run check --prefix web` for types and `npm test --prefix web` for Vitest. For editor changes, check mixed line endings, emoji, undo and mode switches in the browser.
+- **Offline:** build the production shell with `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Run `./workspace` on loopback to exercise the service worker. Test reconnects in two independent browser profiles, not two tabs sharing storage.
+- **Optional integrations:** verify that the workspace still works with the changed integration disabled.
