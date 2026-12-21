@@ -25,6 +25,14 @@ For current behavior, use the [documentation index](docs/README.md) and [archite
 - **Keep AI read-only on the server.** The browser validates and applies proposed edits as undoable editor transactions through the normal save path. See the [AI protocol](docs/ai.md).
 - **Update both sides of API changes.** Go and TypeScript types are maintained by hand. Change the relevant Go types and handlers, `web/src/types.ts`, the calling client and the [HTTP reference](docs/api.md) together.
 
+## Design style
+
+Folio should feel clean, calm and stylish. Give the note the attention and keep everything around it quiet.
+
+- **No clutter.** Every control and label must earn its place. Prefer a small, clear cue over extra text, and don't add UI that nobody asked for.
+- **Consistent.** Similar things look and behave the same. Reuse the existing colors, spacing, icons and components before inventing new ones.
+- **Polished.** Aim for a modern look with care for small details. Nothing should flicker, jump or shift while someone is working, in light or dark theme.
+
 ## Run locally
 
 From the repository root, use Go 1.27.5+, a C compiler for SQLite, Git, Node 26 LTS and npm 12. Run `npm ci --prefix web` once. Use a disposable `DATA_DIR`, never a live vault. On first startup, set `OWNER_PASSWORD_HASH` using the [password setup instructions](README.md#run-locally). Changing that variable later does not reset the owner password.
