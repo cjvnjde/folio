@@ -35,6 +35,9 @@ type grant struct {
 	Subject     string   `json:"subject"`
 	Scopes      []string `json:"scopes"`
 	Folder      string   `json:"folder"`
+	// Remote also accepts a token grant at the public HTTPS endpoint, for an
+	// owner who wants a static bearer token instead of an OAuth issuer.
+	Remote bool `json:"remote"`
 }
 
 func digest(s string) string {
@@ -47,44 +50,49 @@ func inside(folder, p string) bool {
 	return (folder == "" || p == folder || strings.HasPrefix(p, folder+"/")) && vault.ValidPath(p)
 }
 
-func parseGrants(raw string) (local []grant, remote map[string]grant, err error) {
+// parseGrants returns token grants (served on the private socket), OAuth
+// subjects and the token grants also accepted at the public endpoint.
+func parseGrants(raw string) (local []grant, remote map[string]grant, tokens []grant, err error) {
 	var grants []grant
-	invalid := errors.New("invalid MCP_GRANTS: expected unique token hashes or subjects, scopes and optional relative folder")
+	invalid := errors.New("invalid MCP_GRANTS: expected unique token hashes or subjects, scopes, optional relative folder and optional remote on token grants")
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&grants) != nil || dec.Decode(new(any)) != io.EOF {
-		return nil, nil, invalid
+		return nil, nil, nil, invalid
 	}
 	remote = make(map[string]grant)
 	for _, g := range grants {
-		if (g.Subject == "") == (g.TokenSHA256 == "") || len(g.Scopes) == 0 || (g.Folder != "" && !vault.ValidPath(g.Folder)) {
-			return nil, nil, invalid
+		if (g.Subject == "") == (g.TokenSHA256 == "") || g.Remote && g.Subject != "" || len(g.Scopes) == 0 || (g.Folder != "" && !vault.ValidPath(g.Folder)) {
+			return nil, nil, nil, invalid
 		}
 		for _, scope := range g.Scopes {
 			if !slices.Contains(scopes, scope) || g.Folder != "" && (scope == "purge" || scope == "git") {
-				return nil, nil, invalid
+				return nil, nil, nil, invalid
 			}
 		}
 		if g.Subject != "" {
 			if _, exists := remote[g.Subject]; exists {
-				return nil, nil, invalid
+				return nil, nil, nil, invalid
 			}
 			remote[g.Subject] = g
 			continue
 		}
 		hash, err := hex.DecodeString(g.TokenSHA256)
 		if err != nil || len(hash) != sha256.Size {
-			return nil, nil, invalid
+			return nil, nil, nil, invalid
 		}
 		g.TokenSHA256 = strings.ToLower(g.TokenSHA256)
 		for _, old := range local {
 			if g.TokenSHA256 == old.TokenSHA256 {
-				return nil, nil, invalid
+				return nil, nil, nil, invalid
 			}
 		}
 		local = append(local, g)
+		if g.Remote {
+			tokens = append(tokens, g)
+		}
 	}
-	return local, remote, nil
+	return local, remote, tokens, nil
 }
 
 func (g grant) info(principal string, expires time.Time) *auth.TokenInfo {
@@ -167,34 +175,57 @@ func (p *provider) verify(ctx context.Context, token string, _ *http.Request) (*
 	return g.info(p.issuer+"\x00"+claims.Subject, time.Unix(claims.Expires, 0)), nil
 }
 
-func remoteHandler(ctx context.Context, tools http.Handler, origin string, grants map[string]grant, client *http.Client) (http.Handler, error) {
-	p := provider{
-		client: client,
-		issuer: os.Getenv("MCP_ISSUER"), id: os.Getenv("MCP_CLIENT_ID"), secret: os.Getenv("MCP_CLIENT_SECRET"),
-		resource: origin + "/mcp", grants: grants,
+// remoteHandler serves the public endpoint. OAuth subjects are introspected at
+// the issuer; remote token grants are checked against their configured hash.
+func remoteHandler(ctx context.Context, tools http.Handler, origin string, subjects map[string]grant, tokens []grant, client *http.Client) (http.Handler, error) {
+	if !https(origin) {
+		return nil, errors.New("remote MCP requires an HTTPS APP_ORIGIN")
 	}
-	if !https(origin) || !https(p.issuer) || p.id == "" || p.secret == "" {
-		return nil, errors.New("remote MCP requires HTTPS APP_ORIGIN, HTTPS MCP_ISSUER, MCP_CLIENT_ID and MCP_CLIENT_SECRET")
-	}
-	discovery, err := oidc.NewProvider(oidc.ClientContext(ctx, p.client), p.issuer)
-	if err != nil {
-		return nil, errors.New("MCP OIDC issuer discovery failed")
-	}
-	var config struct {
-		Endpoint string `json:"introspection_endpoint"`
-	}
-	if discovery.Claims(&config) != nil || !https(config.Endpoint) {
-		return nil, errors.New("MCP issuer must advertise an HTTPS introspection_endpoint")
-	}
-	p.endpoint = config.Endpoint
-	metadata := auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
-		Resource: p.resource, AuthorizationServers: []string{p.issuer},
-		ScopesSupported: scopes, BearerMethodsSupported: []string{"header"},
-	})
-	secured := auth.RequireBearerToken(p.verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: origin + metadataPath})(tools)
 	mux := http.NewServeMux()
-	mux.Handle(metadataPath, metadata)
-	mux.Handle("/.well-known/oauth-protected-resource", metadata)
+	var p *provider
+	if len(subjects) > 0 {
+		p = &provider{
+			client: client,
+			issuer: os.Getenv("MCP_ISSUER"), id: os.Getenv("MCP_CLIENT_ID"), secret: os.Getenv("MCP_CLIENT_SECRET"),
+			resource: origin + "/mcp", grants: subjects,
+		}
+		if !https(p.issuer) || p.id == "" || p.secret == "" {
+			return nil, errors.New("remote MCP subjects require HTTPS MCP_ISSUER, MCP_CLIENT_ID and MCP_CLIENT_SECRET")
+		}
+		discovery, err := oidc.NewProvider(oidc.ClientContext(ctx, p.client), p.issuer)
+		if err != nil {
+			return nil, errors.New("MCP OIDC issuer discovery failed")
+		}
+		var config struct {
+			Endpoint string `json:"introspection_endpoint"`
+		}
+		if discovery.Claims(&config) != nil || !https(config.Endpoint) {
+			return nil, errors.New("MCP issuer must advertise an HTTPS introspection_endpoint")
+		}
+		p.endpoint = config.Endpoint
+		metadata := auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
+			Resource: p.resource, AuthorizationServers: []string{p.issuer},
+			ScopesSupported: scopes, BearerMethodsSupported: []string{"header"},
+		})
+		mux.Handle(metadataPath, metadata)
+		mux.Handle("/.well-known/oauth-protected-resource", metadata)
+	}
+	byHash := localVerifier(tokens)
+	verify := func(ctx context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
+		if info, err := byHash(ctx, token, r); err == nil {
+			return info, nil
+		}
+		if p == nil {
+			return nil, auth.ErrInvalidToken
+		}
+		return p.verify(ctx, token, r)
+	}
+	// Static tokens carry no expiry; introspected tokens always do.
+	options := &auth.RequireBearerTokenOptions{AllowMissingExpiration: len(tokens) > 0}
+	if p != nil {
+		options.ResourceMetadataURL = origin + metadataPath
+	}
+	secured := auth.RequireBearerToken(verify, options)(tools)
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if origins := r.Header.Values("Origin"); len(origins) > 1 || len(origins) == 1 && origins[0] != origin {
@@ -213,21 +244,21 @@ func streamable(server *mcp.Server) http.Handler {
 }
 
 // New starts the private socket only for local grants. The public handler is
-// disabled unless remote subjects are explicitly configured.
+// disabled unless remote subjects or remote token grants are configured.
 func New(ctx context.Context, s *vault.Store, origin string, uploadLimit int64, git *backup.Worker) (http.Handler, error) {
 	raw := os.Getenv("MCP_GRANTS")
 	if raw == "" {
 		return http.NotFoundHandler(), nil
 	}
-	local, remote, err := parseGrants(raw)
+	local, remote, tokens, err := parseGrants(raw)
 	if err != nil {
 		return nil, err
 	}
 	tools := streamable(newServer(s, uploadLimit, git))
 	public := http.NotFoundHandler()
-	if len(remote) > 0 {
+	if len(remote) > 0 || len(tokens) > 0 {
 		client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: noRedirect}
-		public, err = remoteHandler(ctx, tools, strings.TrimSuffix(origin, "/"), remote, client)
+		public, err = remoteHandler(ctx, tools, strings.TrimSuffix(origin, "/"), remote, tokens, client)
 		if err != nil {
 			return nil, err
 		}

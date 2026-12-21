@@ -2,7 +2,7 @@
 
 Prefer MCP for live changes. The workspace process checks revisions and on-disk changes before committing through the same file service as the editor. A direct filesystem writer cannot participate in those checks and can race another writer. The stdio command is a client, not a second vault process.
 
-Without `MCP_GRANTS`, there is no listener for local clients and the public MCP endpoints return 404. `MCP_GRANTS` is a JSON array of grants. Each must specify either a local `tokenSha256` or an OAuth `subject`, a nonempty `scopes` array, and optionally one vault-relative `folder`. Use distinct credentials per agent. Restart the server to change grants. Do not grant the agent access to the workspace data volume, server environment, browser cookie or Docker daemon.
+Without `MCP_GRANTS`, there is no listener for local clients and the public MCP endpoints return 404. `MCP_GRANTS` is a JSON array of grants. Each must specify either a `tokenSha256` or an OAuth `subject`, a nonempty `scopes` array, and optionally one vault-relative `folder`. A token grant works on the private socket; add `"remote": true` to also accept it at the public HTTPS endpoint. Use distinct credentials per agent. Restart the server to change grants. Do not grant the agent access to the workspace data volume, server environment, browser cookie or Docker daemon.
 
 ## Local stdio
 
@@ -50,7 +50,25 @@ async def main():
 asyncio.run(main())
 ```
 
-## Remote Streamable HTTP
+## Remote with a static token
+
+For a single owner who wants to connect a client over HTTPS without an identity provider, mark a token grant as `remote`. This grant has full access to the whole vault:
+
+```sh
+export MCP_TOKEN="$(openssl rand -hex 32)"
+hash=$(printf %s "$MCP_TOKEN" | shasum -a 256 | cut -d' ' -f1)
+printf 'MCP_GRANTS=[{"tokenSha256":"%s","scopes":["read","write","comment","purge","git"],"remote":true}]\n' "$hash"
+```
+
+Put the printed line in the server environment and recreate the service. `APP_ORIGIN` must be HTTPS. Point the client at `APP_ORIGIN/mcp` and send the original secret as `Authorization: Bearer <MCP_TOKEN>`. For example, in Claude Code:
+
+```sh
+claude mcp add --transport http folio https://notes.example.org/mcp --header "Authorization: Bearer $MCP_TOKEN"
+```
+
+The token does not expire and grants whatever its scopes say to anyone who holds it. Generate it randomly as above and keep it in the client's secret store. Remove the grant and restart to revoke it. Clients that only support OAuth (no custom headers) need the issuer setup below. `import_asset` is not available over HTTP; use `upload_asset`.
+
+## Remote Streamable HTTP (OAuth)
 
 Configure an existing OAuth authorization server with OIDC discovery. Set `APP_ORIGIN` to the public HTTPS origin and add one grant per permitted issuer subject. Local and remote grants can coexist in the same array. For example:
 
@@ -64,7 +82,7 @@ Supply `MCP_CLIENT_SECRET` from the server's secret store. The client ID and sec
 
 - Point an OAuth-capable MCP client at `APP_ORIGIN/mcp`. Clients discover the issuer from the 401 `WWW-Authenticate` challenge and `/.well-known/oauth-protected-resource/mcp` (also available at `/.well-known/oauth-protected-resource`). Only this public metadata allows cross-origin discovery. Requests with `Origin` set must match `APP_ORIGIN` at the tool endpoint.
 - The issuer must advertise an HTTPS RFC 7662 `introspection_endpoint` in its OIDC discovery document, accept `client_secret_basic` and return JSON with `active: true`, `token_type: "Bearer"`, `iss`, `sub`, `aud` (string or array), future numeric `exp` and space-separated `scope`. If present, `nbf` must not be in the future. The issuer must match exactly and the audience must include the exact public MCP endpoint URL. Use access tokens, not ID or refresh tokens.
-- The server intersects token scopes with the subject's grant. It checks the bearer token on **every request**, including calls after initialization. Revoke the access token at the issuer; once introspection reports it inactive the next request is denied. Introspection failure also denies access. Delete the subject grant and restart to remove access independent of issuer state. A local grant never enables remote access.
+- The server intersects token scopes with the subject's grant. It checks the bearer token on **every request**, including calls after initialization. Revoke the access token at the issuer; once introspection reports it inactive the next request is denied. Introspection failure also denies access. Delete the subject grant and restart to remove access independent of issuer state. A token grant is accepted remotely only with `"remote": true`.
 
 ## Tool contract
 
