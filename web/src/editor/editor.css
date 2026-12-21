@@ -866,3 +866,38 @@ html.folio-moving-media * {
 .folio-rule:has(~ .folio-line-end) {
   width: calc(100% - 1ch);
 }
+/* Source mode shows a rendered preview when hovering media or diagrams. */
+.cm-tooltip:has(> .folio-source-preview) {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.folio-source-preview {
+  width: max-content;
+  max-width: min(520px, 80vw);
+  max-height: 420px;
+  overflow: auto;
+  padding: 8px;
+  font-family: var(--ed-font, inherit);
+}
+.folio-source-preview .fr-block-tools,
+.folio-source-preview .fr-edit,
+.folio-source-preview .fr-resize {
+  display: none;
+}
+.folio-source-preview .folio-rendered {
+  margin: 0;
+}
+.folio-source-preview img {
+  max-width: 100%;
+  max-height: 400px;
+  width: auto;
+  height: auto;
+}
+.folio-source-preview .fr-hover-mermaid,
+.folio-source-preview .fr-hover-interactive,
+.folio-source-preview .fr-hover-view {
+  width: min(500px, 78vw);
+}

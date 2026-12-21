@@ -56,6 +56,7 @@ import type { RecentEditors } from './recent'
 import { blockMenus, type BlockMenu } from './widgets'
 import { markPassages, passageHighlights, widgetThreads, threads, updateThreads } from './threads'
 import { invisibles } from './invisibles'
+import { sourcePreview } from './sourcePreview'
 import './editor.css'
 
 const numbers = new Compartment(),
@@ -153,6 +154,7 @@ function mount(
     formatKeys,
     liveData,
     preview(props, cached?.viewport),
+    sourcePreview(props),
     wikiPicker(props, [slashCommands(insert)], slashIcon),
     markdownSupport,
     syntaxHighlighting(classHighlighter),
