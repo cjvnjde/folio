@@ -1,7 +1,7 @@
 import { api, request } from '../api'
 import { imagePath, resolve } from '../editor/embeds'
 import { htmlImages } from '../editor/htmlImages'
-import { markdownSupport } from '../editor/markdown'
+import { markdownSupport, wikiPath } from '../editor/markdown'
 import { primeImage } from '../editor/render'
 import { relative } from '../paths'
 import { attachmentFolder } from '../sync/model'
@@ -51,8 +51,9 @@ export function imageTarget(quote: string, path: string, entries: Entry[], types
     to,
     link(newPath: string) {
       const encoded = relative(path, newPath)
-      const next = html ? encoded.replaceAll("'", '%27') : encoded
-      return wiki && !next.startsWith('../') ? './' + next : next
+      if (!wiki) return html ? encoded.replaceAll("'", '%27') : encoded
+      const plain = wikiPath(decodeURIComponent(encoded))
+      return plain.startsWith('../') ? plain : './' + plain
     },
     replace(newPath: string) {
       return quote.slice(0, from) + this.link(newPath) + quote.slice(to)

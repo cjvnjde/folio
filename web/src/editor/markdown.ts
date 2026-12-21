@@ -251,7 +251,8 @@ export const continueMarkdown: StateCommand = (target) => {
   return true
 }
 
-function wikiPath(path: string) {
+// Wiki links keep names as written, escaping only what would end or split them.
+export function wikiPath(path: string) {
   return path.replace(/[%#?\[\]|]/g, encodeURIComponent)
 }
 
