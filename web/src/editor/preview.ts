@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
-import { StateEffect, StateField, type EditorState, type Range } from '@codemirror/state'
+import { countColumn, StateEffect, StateField, type EditorState, type Range, type Text } from '@codemirror/state'
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view'
-import { IterMode, type SyntaxNode } from '@lezer/common'
+import { IterMode, type SyntaxNode, type Tree } from '@lezer/common'
 import type { EditorProps, LayoutEdit } from '../types'
 import { properties } from '../properties'
 import { buffer } from './buffer'
@@ -49,6 +49,41 @@ class PropertySummary extends WidgetType {
   }
 }
 
+// Live Preview draws list indentation in fixed Markdown columns, so nested
+// items, continuation lines and media line up with their item's text.
+const COLUMN = 0.75
+const BULLETS = ['•', '◦', '▪']
+
+// The column where a list item's own content starts, as CommonMark counts it.
+export function itemColumn(doc: Text, item: SyntaxNode) {
+  const line = doc.lineAt(item.from)
+  const offset = item.from - line.from
+  const mark = /^[ \t]*(?:[-+*]|\d{1,9}[.)])/.exec(line.text.slice(offset))
+  if (!mark) return 0
+  const end = offset + mark[0].length
+  const space = /^[ \t]*/.exec(line.text.slice(end))![0].length
+  const markEnd = countColumn(line.text, 4, end)
+  const gap = countColumn(line.text, 4, end + space) - markEnd
+  return markEnd + (gap < 1 || gap > 4 || end + space === line.length ? 1 : gap)
+}
+
+function innerItem(node: SyntaxNode | null) {
+  for (; node; node = node.parent) {
+    if (node.name === 'ListItem') return node
+    if (/^(?:Blockquote|FencedCode|CodeBlock|HTMLBlock|Table|FrameBlock|FrameCode|DisplayMath)$/.test(node.name))
+      return null
+  }
+  return null
+}
+
+// The content column of the list item that holds pos, or 0 outside lists.
+export function listColumn(tree: Tree, doc: Text, pos: number) {
+  const item = innerItem(tree.resolve(pos, 1))
+  if (!item) return 0
+  const line = doc.lineAt(item.from)
+  return /^[ \t]*$/.test(doc.sliceString(line.from, item.from)) ? itemColumn(doc, item) : 0
+}
+
 export const redraw = StateEffect.define<null>()
 export const composing = StateEffect.define<boolean>()
 const focus = StateEffect.define<boolean>()
@@ -76,6 +111,8 @@ function decorate(
     hidden: Range<Decoration>[] = [],
     links: Link[] = []
   let revealed = region.revealed
+  const blocks = new Set<number>()
+  let edge = false
   let covered = -1,
     references: Map<string, string> | undefined
   const focused = (from: number, to: number) =>
@@ -120,6 +157,14 @@ function decorate(
     const explicit = revealed !== null && revealed.from >= from && revealed.from <= to
     if (explicit) revealed = { from, to }
     const { main } = selection
+    // Media alone on an indented or lazy list line is a block of that item.
+    const line = doc.lineAt(from)
+    const media = kind === 'embed' || kind === 'html'
+    const lead =
+      media && line.to === to && from > line.from && /^[ \t]+$/.test(doc.sliceString(line.from, from))
+        ? from - line.from
+        : 0
+    const indent = media && (lead || line.from === from) ? listColumn(tree, doc, from) : 0
     const selected =
       !main.empty &&
       (((kind === 'embed' || kind === 'mermaid' || kind === 'math') &&
@@ -131,7 +176,18 @@ function decorate(
           main.to <= to &&
           /^<img\b/i.test(doc.sliceString(main.from, main.from + 5))))
     const editing = explicit || (!selected && active(from, to))
-    const block = kind !== 'inlineMath' && doc.lineAt(from).from === from && doc.lineAt(to).to === to
+    const block =
+      kind !== 'inlineMath' && (line.from === from || lead > 0) && doc.lineAt(to).to === to
+    // The native caret can't sit beside a block widget. Draw it on the media.
+    const caret =
+      block && !editing && region.focused && main.empty && selection.ranges.length === 1
+        ? main.head === from - lead
+          ? 'start'
+          : main.head === to
+            ? 'end'
+            : null
+        : null
+    if (caret) edge = true
     const widget = new Rendered(
       kind,
       source,
@@ -143,11 +199,17 @@ function decorate(
       editing,
       selected ? main.from - from : null,
       target,
+      editing ? 0 : lead,
+      block ? indent : 0,
+      caret,
     )
     // Keep the same preview alongside the actual editable Markdown, after
     // any inline controls (such as the Open link button).
     if (editing) ranges.push(Decoration.widget({ widget, block, side: 2 }).range(to))
-    else replace(from, to, widget, block)
+    else {
+      replace(from - lead, to, widget, block)
+      if (block) blocks.add(line.from)
+    }
     covered = to
     return editing
   }
@@ -419,9 +481,29 @@ function decorate(
             content && (content.name === 'Task' || content.firstChild?.name === 'TaskShorthand')
               ? content.from
               : to
+          const line = doc.lineAt(from)
+          const plain = /^[ \t]*$/.test(doc.sliceString(line.from, from))
+          let start = to + /^[ \t]*/.exec(doc.sliceString(to, line.to))![0].length
+          if (start - to > 4) start = to + 1
+          // The marker fills the columns up to the item's text, so wrapped and
+          // continuation lines align with it.
+          const width = plain
+            ? (countColumn(line.text, 4, start - line.from) - countColumn(line.text, 4, from - line.from)) *
+              COLUMN
+            : 0
+          let depth = 0
+          for (let up = node.parent; up; up = up.parent) if (up.name === 'ListItem') depth++
           if (!active(from, end) && end > to) replace(from, end, undefined, false, 'prefix')
-          else if (!active(from, to) && to === from + 1) prefix(from, to, new SymbolWidget('bullet', '•'))
-          else if (formatted) prefix(from, to, new SymbolWidget('number', text(node)))
+          else if (!active(from, to) && to === from + 1)
+            replace(
+              from,
+              width ? start : to,
+              new SymbolWidget('bullet', BULLETS[(depth - 1) % BULLETS.length], width),
+              false,
+              'prefix',
+            )
+          else if (formatted)
+            replace(from, width ? start : to, new SymbolWidget('number', text(node), width), false, 'prefix')
           break
         }
         case 'TaskShorthand':
@@ -435,11 +517,32 @@ function decorate(
       }
     },
   })
+  if (live) {
+    const last = doc.lineAt(region.to).number
+    for (let n = doc.lineAt(region.from).number; n <= last; n++) {
+      const line = doc.line(n)
+      const space = /^[ \t]*/.exec(line.text)![0].length
+      if (space === line.length || blocks.has(line.from)) continue
+      const item = innerItem(tree.resolve(line.from + space, 1))
+      if (!item || !/^[ \t]*$/.test(doc.sliceString(doc.lineAt(item.from).from, item.from))) continue
+      const column = itemColumn(doc, item)
+      const indent = countColumn(line.text, 4, space)
+      const hang = item.from >= line.from ? column : Math.min(indent, column)
+      if (space) mark(line.from, line.from + space, 'indent', { style: `width:${indent * COLUMN}em` })
+      ranges.push(
+        Decoration.line({
+          class: 'folio-li',
+          attributes: { style: `--li-pad:${column * COLUMN}em;--li-hang:${-hang * COLUMN}em` },
+        }).range(line.from),
+      )
+    }
+  }
   return {
     ranges: Decoration.set(ranges, true),
     hidden: formatted ? Decoration.set(hidden, true) : null,
     links,
     revealed,
+    edge,
   }
 }
 
@@ -623,6 +726,9 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     provide: (field) => [
       EditorView.decorations.from(field, (v) => v.ranges),
       EditorView.atomicRanges.of((view) => view.state.field(field).hidden ?? Decoration.none),
+      EditorView.contentAttributes.from(field, (v): Record<string, string> =>
+        v.edge ? { class: 'folio-media-caret' } : {},
+      ),
       formatting.from(field, (v) =>
         v.hidden && !v.ime ? { hidden: v.hidden, links: v.links, focused: v.focused, open } : null,
       ),
@@ -646,7 +752,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
         (down ? from : to) === next &&
         (!hidden || widget.kind === 'mermaid')
       )
-        anchor = widget.sourceEdge(doc, from, down)
+        anchor = widget.sourceEdge(doc, from + widget.lead, down)
     })
     // Let CodeMirror handle wrapped lines until the last visual row.
     if (anchor === undefined || view.moveToLineBoundary(selection.main, down, true).head !== boundary)

@@ -1,7 +1,61 @@
 import { EditorView } from '@codemirror/view'
-import { type ChangeDesc } from '@codemirror/state'
+import { syntaxTree } from '@codemirror/language'
+import { type ChangeDesc, type EditorState } from '@codemirror/state'
 import TurndownService from 'turndown'
 import type { EditorProps } from '../types'
+import { mediaLine } from './markdown'
+import { listColumn } from './preview'
+
+// The prefix that keeps a new line in the same block: a list item's text
+// column, or the quote marks and indentation of the line.
+export function mediaPad(state: EditorState, pos: number) {
+  const line = state.doc.lineAt(pos)
+  const space = /^[ \t]*/.exec(line.text)![0].length
+  const column = listColumn(syntaxTree(state), state.doc, line.from + space)
+  return column ? ' '.repeat(column) : /^[ \t]*(?:>[ \t]?)*/.exec(line.text)![0]
+}
+
+// Images and embeds go on their own line, indented into the list item or
+// quote they are placed in, and never split text into inline media.
+export function placeMedia(state: EditorState, from: number, to: number, text: string) {
+  if (!text.startsWith('!')) return { changes: { from, to, insert: text }, anchor: from + text.length }
+  const { doc } = state,
+    line = doc.lineAt(from),
+    end = doc.lineAt(to)
+  const prefix = mediaPad(state, from)
+  const before = doc.sliceString(line.from, from),
+    after = doc.sliceString(to, end.to)
+  const own = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?$/.test(before)
+  const start = own ? from : from - /[ \t]*$/.exec(before)![0].length
+  const head = (own ? '' : state.lineBreak + prefix) + text.split('\n').join(state.lineBreak + prefix)
+  const rest = /\S/.test(after) ? state.lineBreak + prefix + after.replace(/^[ \t]+/, '') : ''
+  return {
+    changes: { from: start, to: rest ? end.to : to, insert: head + rest },
+    anchor: start + head.length + (rest ? state.lineBreak.length + prefix.length : 0),
+  }
+}
+
+// Typing beside an image starts a line next to it, so the image never
+// becomes inline media inside the text being written.
+export const mediaTyping = EditorView.inputHandler.of((view, at, to, text) => {
+  if (at !== to || !text || text.includes('\n')) return false
+  const { state } = view
+  const { main } = state.selection
+  // The browser shows the caret beside a block image on the next or previous
+  // line and types there. Use the caret's actual position instead.
+  const from = main.empty && main.head !== at ? main.head : at
+  const line = state.doc.lineAt(from)
+  if (!mediaLine.test(line.text)) return false
+  const space = /^[ \t]*/.exec(line.text)![0].length
+  const prefix = mediaPad(state, line.from)
+  let change
+  if (from === line.to) change = { from, insert: state.lineBreak + prefix + text }
+  else if (from <= line.from + space) change = { from: line.from, insert: prefix + text + state.lineBreak }
+  else return false
+  const anchor = change.from + (from === line.to ? change.insert.length : prefix.length + text.length)
+  view.dispatch({ changes: change, selection: { anchor }, scrollIntoView: true, userEvent: 'input.type' })
+  return true
+})
 
 const markdown = new TurndownService({
   headingStyle: 'atx',
@@ -47,10 +101,11 @@ export function clipboard(props: () => EditorProps) {
       const insert = await props().onFiles(files)
       if (!insert || !view.dom.isConnected) return
       const follow = view.hasFocus && view.state.selection.main.head === span.to
+      const placed = placeMedia(view.state, span.from, span.to, insert)
       view.dispatch({
-        changes: { ...span, insert },
+        changes: placed.changes,
         userEvent: 'input.upload',
-        selection: follow ? { anchor: span.from + view.state.toText(insert).length } : undefined,
+        selection: follow ? { anchor: placed.anchor } : undefined,
         scrollIntoView: follow,
       })
     } catch (error) {

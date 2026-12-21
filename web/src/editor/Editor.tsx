@@ -46,7 +46,7 @@ import type { EditorHandle, EditorProps, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { highlightCells, selectedCells } from './tableSelection'
 import { formatKeys, formatSelection } from './format'
-import { clipboard } from './input'
+import { clipboard, mediaTyping } from './input'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { applyLayout, composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
@@ -138,6 +138,7 @@ function mount(
       ]),
     ),
     extension,
+    mediaTyping,
     formatKeys,
     liveData,
     preview(props, cached?.viewport),

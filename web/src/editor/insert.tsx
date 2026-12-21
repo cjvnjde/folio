@@ -8,6 +8,7 @@ import type { EditorProps, ImageRequest } from '../types'
 import { request } from '../api'
 import { CompactInput } from '../assistant/CompactInput'
 import { imagePath } from './embeds'
+import { mediaPad, placeMedia } from './input'
 import { sampleChart } from './liveChart'
 import { revealBlock } from './reveal'
 
@@ -77,6 +78,21 @@ export function showImage(view: EditorView) {
 
 function put(view: EditorView, pos: number, text: string, select?: string, image = false) {
   const line = view.state.doc.lineAt(pos)
+  // An image placed in a list stays inside its item, on its own line.
+  const pad = image && line.length ? mediaPad(view.state, pos) : ''
+  if (pad && !pad.trim()) {
+    const placed = placeMedia(view.state, pos, pos, text)
+    view.dispatch({
+      changes: placed.changes,
+      effects: place.of(null),
+      selection: { anchor: placed.anchor },
+      annotations: isolateHistory.of('full'),
+      userEvent: 'input.insert',
+      scrollIntoView: true,
+    })
+    view.focus()
+    return
+  }
   const prefix = line.length
     ? '\n\n'
     : line.number > 1 && view.state.doc.line(line.number - 1).length

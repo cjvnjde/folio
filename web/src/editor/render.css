@@ -388,10 +388,10 @@
   max-width: 100%;
   border-radius: 0.3rem;
 }
+/* Pictures scale with the page width only, never the window height. */
 .fr-widget .fr-picture > img,
 .fr-widget .fr-media > video {
   height: auto;
-  max-height: 68dvh;
   object-fit: contain;
 }
 .fr-block-tools {

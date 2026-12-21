@@ -632,15 +632,23 @@ export function renderBlock(
       if (!signal.aborted) show(cached)
     })
   else {
-    observer = new IntersectionObserver(
-      (records, current) => {
-        if (!records.some((entry) => entry.isIntersecting)) return
-        current.disconnect()
-        show()
-      },
-      { rootMargin: '1500px' },
-    )
-    observer.observe(root)
+    // Watch the whole host, including the height it reserves while loading.
+    // Its first line can be off screen while the rest of it is visible.
+    const watch = () => {
+      if (signal.aborted) return
+      observer = new IntersectionObserver(
+        (records, current) => {
+          if (!records.some((entry) => entry.isIntersecting)) return
+          current.disconnect()
+          show()
+        },
+        // The scroller clips its content, so measure the margin against it.
+        { root: host.closest('.cm-scroller'), rootMargin: '1500px 0px' },
+      )
+      observer.observe(host)
+    }
+    if (host.isConnected) watch()
+    else requestAnimationFrame(watch)
   }
   return {
     frame,

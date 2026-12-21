@@ -37,6 +37,12 @@ export class Rendered extends WidgetType {
     readonly editing: boolean,
     readonly selected: number | null,
     readonly target?: string,
+    // Leading indentation the replacement covers before the Markdown source.
+    readonly lead = 0,
+    // The list column that indents media placed inside a list item.
+    readonly indent = 0,
+    // A collapsed selection right before or after this block.
+    readonly caret: 'start' | 'end' | null = null,
   ) {
     super()
   }
@@ -46,7 +52,7 @@ export class Rendered extends WidgetType {
     return saved?.height || this.sizes.measure(this.source) || (this.kind === 'mermaid' ? 432 : -1)
   }
   eq(other: Rendered) {
-    return this.selected === other.selected && this.samePreview(other)
+    return this.selected === other.selected && this.caret === other.caret && this.samePreview(other)
   }
   private samePreview(other: Rendered) {
     if (
@@ -56,7 +62,9 @@ export class Rendered extends WidgetType {
       other.block !== this.block ||
       other.editing !== this.editing ||
       other.props.revealMarkup !== this.props.revealMarkup ||
-      other.length !== this.length
+      other.length !== this.length ||
+      other.lead !== this.lead ||
+      other.indent !== this.indent
     )
       return false
     if (this.kind === 'view')
@@ -92,6 +100,15 @@ export class Rendered extends WidgetType {
   }
   private markSelection(host: HTMLElement) {
     host.classList.toggle('fr-selected', this.selected !== null)
+    host.classList.toggle('fr-caret-start', this.caret === 'start')
+    host.classList.toggle('fr-caret-end', this.caret === 'end')
+    if (this.caret === 'end') {
+      const picture = host.querySelector<HTMLElement>('.fr-picture')
+      host.style.setProperty(
+        '--fr-picture-width',
+        picture ? picture.offsetWidth + 'px' : 'calc(100% - var(--li-pad, 0px) - 6px)',
+      )
+    }
     if (this.kind === 'html') {
       host.dataset.selectedOffset = String(this.selected)
       for (const slot of host.querySelectorAll<HTMLElement>('[data-image-offset]'))
@@ -123,6 +140,10 @@ export class Rendered extends WidgetType {
     const host = document.createElement(this.block ? 'div' : 'span')
     host.contentEditable = 'false'
     host.className = this.block ? 'folio-rendered' : 'folio-inline-rendered'
+    if (this.indent) {
+      host.classList.add('folio-list-media')
+      host.style.setProperty('--li-pad', this.indent * 0.75 + 'em')
+    }
     this.markSelection(host)
     // CodeMirror measures recycled widgets before the renderer's first
     // microtask. Reserve the previous height until the actual media arrives.
@@ -143,7 +164,7 @@ export class Rendered extends WidgetType {
       view.requestMeasure()
     })
     resize.observe(host)
-    const start = () => view.posAtDOM(host) - (this.editing ? this.length : 0)
+    const start = () => view.posAtDOM(host) + this.lead - (this.editing ? this.length : 0)
     const toggle = () => {
       const scroll = view.scrollSnapshot()
       if (this.editing) {
@@ -274,15 +295,21 @@ export class SymbolWidget extends WidgetType {
   constructor(
     readonly name: string,
     readonly label: string,
+    // A fixed width in em, such as the list columns a marker stands for.
+    readonly width = 0,
   ) {
     super()
   }
   eq(other: SymbolWidget) {
-    return this.name === other.name && this.label === other.label
+    return this.name === other.name && this.label === other.label && this.width === other.width
   }
   toDOM(view: EditorView) {
     const span = document.createElement('span')
     span.className = `folio-${this.name}`
+    if (this.width) {
+      span.classList.add('folio-marker')
+      span.style.width = this.width + 'em'
+    }
     span.textContent = this.label
     span.onclick = () => edit(view, span)
     return span

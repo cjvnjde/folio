@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { formatSelection } from './format'
 import { continueMarkdown, markdownSupport, noteMentions } from './markdown'
+import { placeMedia } from './input'
 
 // These ranges determine which characters may turn into interactive widgets.
 function spans(text: string) {
@@ -87,6 +88,40 @@ describe('live Markdown', () => {
       },
     })
     expect(state.doc.toString()).toBe(expected)
+  })
+
+  it.each([
+    ['- one\n![a](a.png)', '- one\n![a](a.png)\n- '],
+    ['- one\n  ![a](a.png)', '- one\n  ![a](a.png)\n- '],
+    ['- one\n  - two\n    ![a](a.png)', '- one\n  - two\n    ![a](a.png)\n  - '],
+    ['- [x] one\n  ![a](a.png)', '- [x] one\n  ![a](a.png)\n- [ ] '],
+    ['1. one\n   ![a](a.png)|\n2. two', '1. one\n   ![a](a.png)\n2. \n3. two'],
+  ])('starts the next item after the last line of a list item: %s', (input, expected) => {
+    const doc = input.replace('|', '')
+    const at = input.includes('|') ? input.indexOf('|') : doc.length
+    let state = EditorState.create({ doc, selection: { anchor: at }, extensions: [markdownSupport] })
+    continueMarkdown({
+      state,
+      dispatch: (tr) => {
+        state = tr.state
+      },
+    })
+    expect(state.doc.toString()).toBe(expected)
+  })
+
+  it.each([
+    ['- one|', '- one\n  ![p](p.png)'],
+    ['- one| two', '- one\n  ![p](p.png)\n  two'],
+    ['- |', '- ![p](p.png)'],
+    ['text|', 'text\n![p](p.png)'],
+    ['> quoted|', '> quoted\n> ![p](p.png)'],
+    ['1. one|', '1. one\n   ![p](p.png)'],
+  ])('puts pasted media on its own line in its block: %s', (input, expected) => {
+    const doc = input.replace('|', '')
+    const state = EditorState.create({ doc, extensions: [markdownSupport] })
+    const at = input.indexOf('|')
+    const placed = placeMedia(state, at, at, '![p](p.png)')
+    expect(state.update({ changes: placed.changes }).state.doc.toString()).toBe(expected)
   })
 
   it('keeps task shorthand in code and bracketed link labels literal', () => {

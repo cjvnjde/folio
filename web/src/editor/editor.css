@@ -289,6 +289,73 @@
   width: 1em;
   text-align: center;
 }
+/* List lines hang their marker in fixed Markdown columns, so wrapped text,
+   continuation lines and nested items align with the item's text. */
+.folio-editor .cm-line.folio-li {
+  padding-left: calc(4px + var(--li-pad));
+  text-indent: var(--li-hang);
+}
+.folio-editor .cm-line.folio-li * {
+  text-indent: 0;
+}
+.folio-editor .folio-indent,
+.folio-editor .folio-marker {
+  display: inline-block;
+  white-space: pre;
+}
+.folio-editor .folio-bullet.folio-marker {
+  text-align: left;
+  padding-left: 0.2em;
+  box-sizing: border-box;
+}
+.folio-editor .folio-number.folio-marker {
+  margin-right: 0;
+  padding-right: 0.4em;
+  box-sizing: border-box;
+  text-align: right;
+}
+/* The native caret can't sit beside a block widget, so draw it on the media. */
+.folio-editor .cm-content.folio-media-caret {
+  caret-color: transparent;
+}
+.folio-editor .folio-rendered:is(.fr-caret-start, .fr-caret-end) {
+  position: relative;
+}
+.folio-editor .folio-rendered:is(.fr-caret-start, .fr-caret-end)::after {
+  content: '';
+  position: absolute;
+  width: 2px;
+  height: 1.3em;
+  background: var(--fg);
+  pointer-events: none;
+  animation: folio-caret 1.06s steps(1) infinite;
+}
+.folio-editor .folio-rendered.fr-caret-start::after {
+  top: 0.45em;
+  left: calc(var(--li-pad, 0px) - 5px);
+}
+.folio-editor .folio-rendered.fr-caret-end::after {
+  bottom: 0.45em;
+  left: calc(var(--li-pad, 0px) + var(--fr-picture-width, 100%) + 3px);
+}
+@keyframes folio-caret {
+  50% {
+    opacity: 0;
+  }
+}
+.folio-editor .folio-rendered.folio-list-media {
+  box-sizing: border-box;
+  padding-left: var(--li-pad);
+}
+.folio-editor .folio-rendered.folio-list-media:has(> .fr-widget > .fr-sized) {
+  margin-left: 0;
+  width: 100%;
+}
+.folio-editor .folio-rendered.folio-list-media > .fr-widget:has(> .fr-sized) {
+  min-width: 0;
+  max-width: 100%;
+  translate: none;
+}
 .folio-editor input.folio-task {
   width: 16px;
   height: 16px;

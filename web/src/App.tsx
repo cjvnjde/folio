@@ -40,6 +40,7 @@ import { RecentEditors } from './editor/recent'
 import { InsertTools } from './editor/InsertTools'
 import { Settings, type SettingsValues } from './Settings'
 import { resolve, previewAsset } from './editor/render'
+import { rememberPicture } from './editor/embeds'
 import { headings } from './headings'
 import { Modal, Versions } from './Dialogs'
 import type {
@@ -577,6 +578,15 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     const links = []
     for (const file of files) {
       const entry = await vault.upload(file, folder)
+      // Reserve the picture's shape before its first preview decodes it.
+      if (file.type.startsWith('image/') && entry.hash)
+        await createImageBitmap(file).then(
+          (bitmap) => {
+            rememberPicture(entry.hash, bitmap.width, bitmap.height)
+            bitmap.close()
+          },
+          () => undefined,
+        )
       const label = file.name.replace(/\.[^.]+$/, '').replace(/[[\]\\]/g, '\\$&')
       links.push(
         `${/^(image|audio|video)\//.test(file.type) || /\.html?$/i.test(file.name) ? '!' : ''}[${label}](${relative(doc.path, entry.path)})`,

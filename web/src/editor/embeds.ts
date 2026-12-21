@@ -184,9 +184,21 @@ async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSi
 
 export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
 
+// Natural picture sizes by asset hash or URL. A picture reserves its final
+// shape before it decodes, so the page doesn't shift when it arrives.
+const natural = new Map<string, [number, number]>()
+export function rememberPicture(key: string, width: number, height: number) {
+  if (!key || !(width > 0) || !(height > 0)) return
+  natural.delete(key)
+  natural.set(key, [width, height])
+  if (natural.size > 2000) natural.delete(natural.keys().next().value!)
+}
+
 export interface ImageOptions {
   alt: string
   width: number
+  // Identifies the picture's bytes for the natural size cache.
+  key?: string
   open?: () => void
   edit?: () => void
   allowHtml?: boolean
@@ -206,6 +218,7 @@ function zoom(image: HTMLImageElement) {
   toggle.setAttribute('aria-pressed', 'false')
   const full = image.cloneNode() as HTMLImageElement
   full.removeAttribute('width')
+  full.removeAttribute('height')
   toggle.append(full)
   toggle.onclick = () => {
     const large = toggle.classList.toggle('fr-magnified')
@@ -229,10 +242,25 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
   const image = new Image()
   image.alt = options.alt
   image.className = 'fr-loading'
-  image.addEventListener('load', () => image.classList.remove('fr-loading'), { once: true, signal })
+  const key = options.key ?? url
+  image.addEventListener(
+    'load',
+    () => {
+      image.classList.remove('fr-loading')
+      rememberPicture(key, image.naturalWidth, image.naturalHeight)
+    },
+    { once: true, signal },
+  )
   image.draggable = false
   image.referrerPolicy = 'no-referrer'
-  if (options.width) image.width = options.width
+  const known = natural.get(key)
+  if (options.width) {
+    image.width = options.width
+    if (known) image.height = Math.round((options.width * known[1]) / known[0])
+  } else if (known) {
+    image.width = known[0]
+    image.height = known[1]
+  }
   image.onerror = () => errorMessage(host, `Image unavailable: ${options.alt}`)
   signal.addEventListener(
     'abort',
@@ -329,6 +357,7 @@ export async function asset(
         {
           alt: options?.alt || name,
           width: options?.width || 0,
+          key: entry.hash,
           edit: options?.edit,
           comment: options?.comment,
         },
