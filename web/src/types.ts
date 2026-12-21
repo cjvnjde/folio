@@ -217,6 +217,10 @@ export interface EditorHandle {
   blockType(): Format | null
   dropNote(entry: Entry, x: number, y: number): void
   watchLayout(update: () => void): () => void
+  // Where the reader is: the caret while it is on screen, else the middle
+  // of the visible text. A file offset; watchReading reports changes.
+  readingOffset(): number
+  watchReading(update: () => void): () => void
   coordsAt(offset: number): DOMRect | null
   getText(): string
   getSelection(): Range | null

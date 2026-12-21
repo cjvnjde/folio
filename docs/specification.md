@@ -21,7 +21,8 @@ Build a site first. One owner, one private vault, multiple browsers and devices.
 | Center header | 44 px | Sidebar toggle, clickable breadcrumbs, current file, unobtrusive save status, Live Preview / Source, comments and history menu |
 | Document | Centered, about 760–840 px of readable content | One continuous editable surface, generous margins, no enclosing card. Offer full width for wide tables and technical documents |
 | Bottom of center | Compact floating composer, up to page width | One line at rest, grows as needed, opens page history upward and collapses without losing the draft |
-| Right | Hidden by default, about 320 px when open | Contextual tabs for Comments, Outline and Backlinks. Only one panel at a time |
+| Outline | Hidden by default, about 250 px left of the document when open | Headings of the current note. Opened from the page menu next to the breadcrumbs |
+| Right | Hidden by default, about 320 px when open | Contextual tabs for Comments, History and Backlinks. Only one panel at a time |
 
 The center owns its scroll position. Sidebars scroll independently. Opening a thread keeps the highlighted passage in view. Keep enough bottom padding to scroll the final line above the composer and on-screen keyboard. Never let a floating control cover the current caret. On narrow screens replace the tree with a drawer and comments with a sheet. Only show one overlay at a time. Closing it restores focus and the previous scroll position.
 
@@ -36,7 +37,7 @@ When empty, offer **New note**, **New folder** and **Open file**. With an existi
 - Drag within the tree to move. Expand a hovered folder after a short delay, show the exact drop destination, auto-scroll at edges and reject cycles. Drag a note into the editor to insert a link, an image to embed it, or a file from the OS to upload it. Dropping on a folder uploads there.
 - Use a quick switcher for fuzzy filename/path lookup and a separate full-text search with snippets, folder filters and highlight navigation. Index content locally for offline search. Clearly label partial results when only part of the vault is cached.
 - Give every file a stable authenticated URL such as `/n/{id}#heading`. Copying a URL never grants access. Breadcrumbs reflect the current filesystem path. The filename can be renamed in the header and is independent of the first H1. Never inject a duplicate title into Markdown.
-- The outline follows headings and jumps to the corresponding line. Backlinks show the referring path and a short excerpt. Clicking a backlink focuses its source.
+- The outline follows headings and jumps to the corresponding line. It marks the section being read: the caret's section while the caret is on screen, otherwise the section in the middle of the page. Backlinks show the referring path and a short excerpt. Clicking a backlink focuses its source.
 
 Suggested keyboard map, using Cmd on macOS and Ctrl elsewhere. Provide visible menu alternatives and avoid trapping browser shortcuts outside the editor.
 

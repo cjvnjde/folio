@@ -36,7 +36,7 @@ Daily cleanup removes unreferenced attachments, including images. Keep a link in
 
 **Page actions → Find in note** searches the full Markdown source. Enter steps through matches, Shift+Enter goes back. Expand the arrow to reveal **Replace with**, **Replace** and **Replace all**.
 
-In the top-right toolbar, choose **Outline** to jump to a heading or **Backlinks** to open a note that links here. Choose another panel to switch to it, or click the active button again to close it.
+Open the menu next to the page name in the breadcrumbs and choose **Show outline** to list the note's headings left of the text. Click a heading to jump to it. The outline marks the section you are in: the caret's section while the caret is on screen, otherwise the section in the middle of the page. In the top-right toolbar, choose **Backlinks** to open a note that links here. Choose another panel to switch to it, or click the active button again to close it.
 
 ### Keyboard map
 

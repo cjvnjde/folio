@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from 'react'
 import {
   ArrowLeft,
   ChevronDown,
@@ -53,7 +62,6 @@ import type {
 } from './types'
 
 const reviewTools = [
-  ['Outline', ListTree],
   ['Backlinks', Link2],
   ['History', History],
   ['Comments', MessageSquare],
@@ -68,6 +76,7 @@ interface Preferences extends SettingsValues {
   chatWidth?: number
   chatMinimized: boolean
   side: ReviewPanel | 'Chat' | null
+  outline: boolean
 }
 type Jump = string | number
 interface Props {
@@ -88,6 +97,7 @@ const defaults: Preferences = {
   width: 264,
   chatMinimized: false,
   side: null,
+  outline: false,
 }
 function saved(key: string, fallback: string) {
   try {
@@ -213,47 +223,94 @@ function Backlinks({
 }
 
 function NoteNavigation({
-  side,
   vault,
   open,
   close,
 }: {
-  side: 'Outline' | 'Backlinks'
   vault: Vault
   open: (id: string, anchor?: Jump) => void
   close: () => void
 }) {
   const doc = vault.doc!
-  const sections = useMemo(() => (side === 'Outline' ? headings(doc.text) : []), [doc.text, side])
-  const closeLabel = `Close ${side.toLowerCase()}`
   return (
     <>
       <div className="review-header row">
-        <h2>{side}</h2>
-        <button className="icon" title={closeLabel} aria-label={closeLabel} onClick={close}>
+        <h2>Backlinks</h2>
+        <button className="icon" title="Close backlinks" aria-label="Close backlinks" onClick={close}>
           <X />
         </button>
       </div>
       <div className="context-body note-navigation">
-        {side === 'Outline' ? (
-          sections.length ? (
-            sections.map((h) => (
-              <button
-                key={h.from}
-                style={{ paddingLeft: 6 + (h.level - 1) * 12 }}
-                onClick={() => open(doc.id, h.slug)}
-              >
-                {h.title}
-              </button>
-            ))
-          ) : (
-            <div className="review-empty">
-              <ListTree size={23} />
-              <strong>No headings yet.</strong>
-            </div>
-          )
+        <Backlinks key={doc.id} id={doc.id} vault={vault} open={open} />
+      </div>
+    </>
+  )
+}
+
+// The outline marks the section being read: the caret's while the caret is on
+// screen, otherwise the one in the middle of the page.
+function Outline({
+  doc,
+  editor,
+  open,
+  close,
+}: {
+  doc: NonNullable<Vault['doc']>
+  editor: RefObject<EditorHandle | null>
+  open: (id: string, anchor?: Jump) => void
+  close: () => void
+}) {
+  const sections = useMemo(() => headings(doc.text), [doc.text])
+  const [offset, setOffset] = useState(-1)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let frame = 0,
+      stop: (() => void) | undefined
+    const read = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => setOffset(editor.current?.readingOffset() ?? -1))
+    }
+    // A note that is still loading has no editor yet.
+    const attach = () => {
+      if (!editor.current) return void (frame = requestAnimationFrame(attach))
+      stop = editor.current.watchReading(read)
+      read()
+    }
+    attach()
+    return () => {
+      cancelAnimationFrame(frame)
+      stop?.()
+    }
+  }, [editor, doc.id])
+  const active = sections.findLast((h) => h.from <= offset)
+  useEffect(() => {
+    list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [active?.from])
+  return (
+    <>
+      <div className="review-header row">
+        <h2>Outline</h2>
+        <button className="icon" title="Close outline" aria-label="Close outline" onClick={close}>
+          <X />
+        </button>
+      </div>
+      <div className="context-body note-navigation" ref={list}>
+        {sections.length ? (
+          sections.map((h) => (
+            <button
+              key={h.from}
+              aria-current={h === active ? 'location' : undefined}
+              style={{ paddingLeft: 8 + (h.level - 1) * 12 }}
+              onClick={() => open(doc.id, h.slug)}
+            >
+              {h.title}
+            </button>
+          ))
         ) : (
-          <Backlinks key={doc.id} id={doc.id} vault={vault} open={open} />
+          <div className="review-empty">
+            <ListTree size={23} />
+            <strong>No headings yet.</strong>
+          </div>
         )}
       </div>
     </>
@@ -333,6 +390,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         fontSize: Number.isInteger(fontSize) && fontSize >= 12 && fontSize <= 24 ? fontSize : 0,
         contentWidth,
         side: null,
+        outline: stored.outline === true,
         chatMinimized: stored.chatMinimized ?? !session.ai.configured,
         chatWidth: Number.isFinite(stored.chatWidth) ? stored.chatWidth : undefined,
         revealMarkup: stored.revealMarkup === true,
@@ -416,7 +474,14 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   }
   const panel = (value: Preferences['side']) => {
     setDrawer(false)
-    update({ side: value })
+    // A small screen shows one panel at a time.
+    update(small && value ? { side: value, outline: false } : { side: value })
+    if (!value) editor.current?.focus()
+  }
+  const outline = !!doc && doc.kind === 'note' && prefs.outline && !drawer
+  const showOutline = (value: boolean) => {
+    setDrawer(false)
+    update(small && value ? { outline: true, side: null } : { outline: value })
     if (!value) editor.current?.focus()
   }
   const onSelection = useCallback((r: Range | null, b: DOMRect | null) => {
@@ -643,13 +708,13 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         void open(id, link.hash.slice(1) || undefined)
       }}
     >
-      {small && (drawer || side) && (
+      {small && (drawer || side || outline) && (
         <button
           className="veil"
           aria-label="Close sidebar"
           onClick={() => {
             setDrawer(false)
-            panel(null)
+            update({ side: null, outline: false })
           }}
         />
       )}
@@ -694,6 +759,19 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           />
         )}
       </aside>
+      {outline && (
+        <aside className="context outline-panel" aria-label="Outline">
+          <Outline
+            doc={doc}
+            editor={editor}
+            open={(id, anchor) => {
+              if (small) update({ outline: false })
+              void open(id, anchor)
+            }}
+            close={() => showOutline(false)}
+          />
+        </aside>
+      )}
       <main className="page">
         <header className="topbar">
           {!openTree && (
@@ -735,6 +813,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                       <Menu.Popup className="menu page-menu" aria-label="Page actions">
                         {doc && (
                           <>
+                            <Menu.Item onClick={() => showOutline(!outline)}>
+                              <ListTree /> {outline ? 'Hide outline' : 'Show outline'}
+                            </Menu.Item>
+                            <Menu.Separator />
                             <Menu.Item onClick={() => nav.current?.rename(doc)}>
                               <Pencil /> Rename
                             </Menu.Item>
@@ -1004,8 +1086,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           aria-label={panelTitle(reviewPanel.kind)}
           inert={!side}
         >
-          {(reviewPanel.kind === 'Outline' || reviewPanel.kind === 'Backlinks') && (
-            <NoteNavigation side={reviewPanel.kind} vault={vault} open={open} close={() => panel(null)} />
+          {reviewPanel.kind === 'Backlinks' && (
+            <NoteNavigation vault={vault} open={open} close={() => panel(null)} />
           )}
           {reviewPanel.kind === 'History' && (
             <Versions

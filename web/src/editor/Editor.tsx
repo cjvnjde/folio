@@ -68,6 +68,9 @@ interface MountedEditor {
   destroy(): void
 }
 
+// Panels that follow the reading position, such as the outline.
+const readers = new WeakMap<EditorView, Set<() => void>>()
+
 function mount(
   host: HTMLElement,
   spacer: HTMLElement,
@@ -152,6 +155,10 @@ function mount(
     syntaxHighlighting(classHighlighter),
     imageSlot,
     propertyDraft,
+    EditorView.updateListener.of((update) => {
+      if (update.selectionSet || update.docChanged || update.geometryChanged)
+        readers.get(update.view)?.forEach((read) => read())
+    }),
     search({ top: true, createPanel: findPanel }),
     keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
     EditorView.domEventObservers({
@@ -449,6 +456,25 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         view.scrollDOM.addEventListener('scroll', update, { passive: true })
         return () => {
           observer.disconnect()
+          view.scrollDOM.removeEventListener('scroll', update)
+        }
+      },
+      readingOffset() {
+        const bounds = view.scrollDOM.getBoundingClientRect()
+        const caret = view.coordsAtPos(view.state.selection.main.head)
+        const pos =
+          caret && caret.bottom > bounds.top && caret.top < bounds.bottom
+            ? view.state.selection.main.head
+            : view.lineBlockAtHeight((bounds.top + bounds.bottom) / 2 - view.documentTop).from
+        return view.state.field(buffer).raw(pos)
+      },
+      watchReading(update) {
+        const listeners = readers.get(view) ?? new Set()
+        readers.set(view, listeners)
+        listeners.add(update)
+        view.scrollDOM.addEventListener('scroll', update, { passive: true })
+        return () => {
+          listeners.delete(update)
           view.scrollDOM.removeEventListener('scroll', update)
         }
       },
