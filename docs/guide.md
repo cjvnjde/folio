@@ -24,9 +24,12 @@ Right-click a row, long-press it or press Shift+F10:
 - **Rename** edits the name in place. Press Enter to accept or Escape to cancel. You can also click the current filename in the header to focus the page title. Use a unique, visible name without a leading dot, slashes, colon or control characters.
 - **Move to…** lets you choose a folder or **Vault root**. Alternatively, drag within the tree. Hover to expand a folder; drop on a file to use its parent, or on empty tree space for the root. A folder cannot move into itself or its descendants.
 - **Duplicate** makes a sibling such as `Launch copy.md`. Folder copies include children and can be partial if interrupted. Copying a note creates a new note from its text, not a second copy of its history or discussions.
+- **Copy path** copies the item's path in the vault, such as `Projects/Launch.md`.
 - **Copy link** copies a signed-in browser URL of the form `/n/{id}` for a file. It survives a rename and doesn't grant access. For a particular heading, jump there from **Outline** and copy the resulting URL from the address bar.
 - **Download original** saves a file. **Page actions → Download Markdown** saves the editor text, not a bundle with its attachments or comments.
 - **Move to trash** immediately moves the item and folder contents. Open **Trash** at the foot of the sidebar to restore it within 30 days. **Clear trash** permanently deletes all trashed items after confirmation and requires a connection.
+
+Select several items as in a file manager: Cmd-click (Ctrl-click elsewhere) adds or removes one, Shift-click or Shift+Up/Down selects a range, Cmd/Ctrl+A in the tree selects every visible row and Escape clears the selection. Right-click the selection to **Copy paths** or move every item to trash, press Delete to trash them, or drag one of them to move them all. A plain click opens an item and clears the selection.
 
 Daily cleanup removes unreferenced attachments, including images. Keep a link in a note for files you want to keep. Links in trashed notes still count until the notes expire or you clear Trash. After the last reference is gone, the next daily cleanup can remove the file. A backup or earlier Git checkpoint may still contain it.
 

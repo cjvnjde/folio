@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../types'
-import { organize, pathError, presentation } from './files'
+import { organize, outermost, pathError, presentation } from './files'
 
 function entry(path: string, kind: Entry['kind'] = 'folder'): Entry {
   return { id: path, path, kind, hash: '', revision: 1, size: 0 }
@@ -61,4 +61,15 @@ it('separates complete emoji sequences from titles but keeps ordinary leading nu
     expect(presentation(entry(`Folder/${icon} Plan.md`, 'note'))).toMatchObject({ icon, title: 'Plan' })
   }
   expect(presentation(entry('1 Plan.md', 'note'))).toMatchObject({ icon: '', title: '1 Plan' })
+})
+
+it('skips selected entries whose folder is selected too', () => {
+  const picked = [
+    entry('A'),
+    entry('A/one.md', 'note'),
+    entry('A/B/two.md', 'note'),
+    entry('AB/three.md', 'note'),
+    entry('C.md', 'note'),
+  ]
+  expect(outermost(picked).map((entry) => entry.path)).toEqual(['A', 'AB/three.md', 'C.md'])
 })

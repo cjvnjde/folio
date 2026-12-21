@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import {
@@ -27,7 +27,7 @@ import { useCombinedRefs } from '@dnd-kit/utilities'
 import { ChevronDown, ChevronRight, Folder, Plus } from 'lucide-react'
 import type { Entry, NavigationProps, Vault } from '../types'
 import { pageImage } from '../pageIcons'
-import { basename, dirname, filename, join, label, message, pathError, presentation } from './files'
+import { basename, dirname, filename, join, label, message, outermost, pathError, presentation } from './files'
 import type { Tree } from './files'
 
 export interface TreeHandle {
@@ -44,8 +44,9 @@ interface TreeProps {
   vault: Vault
   onOpen: NavigationProps['onOpen']
   onError: NavigationProps['onError']
-  menu: (entry: Entry) => ReactNode
-  trash: (entry: Entry) => void
+  // Several entries when the menu opens on a multiple selection.
+  menu: (entries: Entry[]) => ReactNode
+  trash: (entries: Entry[]) => void
   newNote: (parent: string) => void
   onDropNote: NavigationProps['onDropNote']
 }
@@ -153,14 +154,21 @@ function destination(tree: Tree, id: string) {
 function useDrag(
   { tree, vault, onDropNote, onError }: TreeProps,
   expand: (path: string) => void,
+  group: (id: string) => Entry[],
 ) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 10 } }))
   const [source, setSource] = useState('')
   const [over, setOver] = useState('')
   const entry = tree.byId.get(source)
+  const moving = source ? outermost(group(source)) : []
   const folder = destination(tree, over)
   const problem =
-    entry && folder !== undefined ? pathError(tree, folder, basename(entry.path), entry) : undefined
+    folder !== undefined
+      ? moving
+          .filter((item) => dirname(item.path) !== folder)
+          .map((item) => pathError(tree, folder, basename(item.path), item))
+          .find(Boolean)
+      : undefined
   useEffect(() => {
     if (!folder || problem) return
     const timer = setTimeout(() => expand(folder), 550)
@@ -181,18 +189,20 @@ function useDrag(
       return
     }
     const parent = destination(tree, String(hit.id))
-    if (parent === undefined || dirname(item.path) === parent) return
-    const name = basename(item.path)
-    const error = pathError(tree, parent, name, item)
-    if (error) return onError(error)
+    if (parent === undefined) return
+    const items = outermost(group(item.id)).filter((entry) => dirname(entry.path) !== parent)
+    for (const entry of items) {
+      const error = pathError(tree, parent, basename(entry.path), entry)
+      if (error) return onError(error)
+    }
     try {
-      await vault.move(item.id, join(parent, name))
-      expand(parent)
+      for (const entry of items) await vault.move(entry.id, join(parent, basename(entry.path)))
+      if (items.length) expand(parent)
     } catch (reason) {
       onError(message(reason))
     }
   }
-  return { sensors, entry, folder, problem, setSource, setOver, reset, drop }
+  return { sensors, entry, moving, folder, problem, setSource, setOver, reset, drop }
 }
 
 function readExpanded(key: string): Set<string> {
@@ -219,6 +229,7 @@ function TreeRow({
   image,
   open,
   selected,
+  picked,
   tabStop,
   context,
   target,
@@ -232,12 +243,13 @@ function TreeRow({
   image: ReactNode
   open: boolean
   selected: boolean
+  picked: boolean
   tabStop: boolean
   context: boolean
   target: boolean
   onFocus: () => void
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
-  activate: () => void
+  activate: (event: MouseEvent) => void
   newNote: TreeProps['newNote']
   children?: ReactNode
 }) {
@@ -256,6 +268,7 @@ function TreeRow({
       aria-label={title}
       className="fn-item"
       data-context={context || undefined}
+      data-picked={picked || undefined}
       data-target={target || undefined}
       data-dragging={drag.isDragging || undefined}
       tabIndex={!children && tabStop ? 0 : -1}
@@ -323,7 +336,17 @@ export default memo(
     const draftId = useRef(0)
     const [draft, setDraft] = useState<{ parent: string; id: number }>()
     const [context, setContext] = useState('')
-    const contextEntry = tree.byId.get(context)
+    // Entries picked with Cmd/Ctrl- or Shift-click, apart from the open note.
+    const [picks, setPicks] = useState<Set<string>>(() => new Set())
+    const picked = useMemo(() => new Set([...picks].filter((id) => tree.byId.has(id))), [picks, tree])
+    const anchor = useRef('')
+    const group = (id: string) =>
+      picked.has(id) && picked.size > 1
+        ? [...picked].map((pick) => tree.byId.get(pick)!).sort((a, b) => a.path.localeCompare(b.path))
+        : tree.byId.has(id)
+          ? [tree.byId.get(id)!]
+          : []
+    const contextEntries = context ? group(context) : []
     const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
     const activePath = tree.byId.get(active)?.path
     const rows = useMemo(() => {
@@ -369,7 +392,7 @@ export default memo(
       },
       [tree],
     )
-    const drag = useDrag(props, expand)
+    const drag = useDrag(props, expand, group)
     function rowElement(id: string) {
       return root.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`)
     }
@@ -417,11 +440,47 @@ export default memo(
         return next
       })
     }
+    function pickRange(from: number, to: number) {
+      setPicks(new Set(rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((row) => row.entry.id)))
+    }
+    // Cmd/Ctrl-click toggles an entry, Shift-click selects a range and a plain
+    // click opens the entry as before and clears the selection.
+    function click(event: MouseEvent, entry: Entry, index: number) {
+      if (event.metaKey || event.ctrlKey) {
+        // The open note starts a new selection, as in a file manager.
+        const next = new Set(
+          picked.size ? picked : rows.some((row) => row.entry.id === active) ? [active] : [],
+        )
+        if (!next.delete(entry.id)) next.add(entry.id)
+        setPicks(next)
+        anchor.current = entry.id
+        return
+      }
+      if (event.shiftKey) {
+        const from = rows.findIndex((row) => row.entry.id === (anchor.current || active))
+        pickRange(from === -1 ? index : from, index)
+        return
+      }
+      setPicks(new Set())
+      anchor.current = entry.id
+      if (entry.kind === 'folder') toggle(entry)
+      else onOpen(entry.id)
+    }
     function keys(event: KeyboardEvent<HTMLDivElement>, index: number) {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'a') {
+        event.preventDefault()
+        event.stopPropagation()
+        pickRange(0, rows.length - 1)
+        return
+      }
       if (event.altKey || event.ctrlKey || event.metaKey) return
       const entry = rows[index].entry
       let next = index
       switch (event.key) {
+        case 'Escape':
+          if (!picked.size) return
+          setPicks(new Set())
+          break
         case 'ArrowUp':
           next--
           break
@@ -448,7 +507,7 @@ export default memo(
           setEditing(entry.id)
           break
         case 'Delete':
-          trash(entry)
+          trash(group(entry.id))
           break
         case 'ContextMenu':
         case 'F10': {
@@ -487,7 +546,14 @@ export default memo(
       }
       event.preventDefault()
       event.stopPropagation()
-      if (next !== index && rows[next]) rowElement(rows[next].entry.id)?.focus()
+      if (next !== index && rows[next]) {
+        rowElement(rows[next].entry.id)?.focus()
+        if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+          if (!picked.size) anchor.current = entry.id
+          const from = rows.findIndex((row) => row.entry.id === anchor.current)
+          pickRange(from === -1 ? index : from, next)
+        }
+      }
     }
 
     function placeholder(level: number) {
@@ -541,6 +607,7 @@ export default memo(
                 return
               }
               item.focus({ preventScroll: true })
+              if (!picked.has(item.dataset.entry)) setPicks(new Set())
               setContext(item.dataset.entry)
             }}
           >
@@ -548,6 +615,7 @@ export default memo(
               ref={root}
               className="fn-tree"
               role={empty ? 'status' : 'tree'}
+              aria-multiselectable={empty ? undefined : true}
               aria-label="Files"
             >
               {empty && <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>}
@@ -561,13 +629,14 @@ export default memo(
                       row={row}
                       image={pageImage(tree.paths, entry, vault)}
                       open={open}
-                      selected={active === entry.id}
+                      selected={picked.size ? picked.has(entry.id) : active === entry.id}
+                      picked={picked.has(entry.id)}
                       tabStop={tabStop === entry.id}
                       context={context === entry.id}
                       target={drag.folder === entry.path && !drag.problem}
                       onFocus={() => setFocus(entry.id)}
                       onKeyDown={(event) => keys(event, index)}
-                      activate={() => (entry.kind === 'folder' ? toggle(entry) : onOpen(entry.id))}
+                      activate={(event) => click(event, entry, index)}
                       newNote={newNote}
                     >
                       {editing === entry.id && (
@@ -592,10 +661,14 @@ export default memo(
               <ContextMenu.Positioner className="fn-context" sideOffset={3}>
                 <ContextMenu.Popup
                   className="fn-menu"
-                  aria-label={contextEntry && label(contextEntry)}
+                  aria-label={
+                    contextEntries.length > 1
+                      ? `${contextEntries.length} items`
+                      : contextEntries[0] && label(contextEntries[0])
+                  }
                   finalFocus={false}
                 >
-                  {contextEntry && menu(contextEntry)}
+                  {contextEntries.length > 0 && menu(contextEntries)}
                 </ContextMenu.Popup>
               </ContextMenu.Positioner>
             </ContextMenu.Portal>
@@ -606,7 +679,7 @@ export default memo(
           <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
             {drag.entry && (
               <div className="fn-drag" data-invalid={!!drag.problem || undefined}>
-                {drag.problem || label(drag.entry)}
+                {drag.problem || (drag.moving.length > 1 ? `${drag.moving.length} items` : label(drag.entry))}
               </div>
             )}
           </DragOverlay>,

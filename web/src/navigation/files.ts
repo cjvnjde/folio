@@ -172,3 +172,14 @@ export async function duplicate(vault: Vault, tree: Tree, entry: Entry) {
     throw new Error(`Copy incomplete. Check ${destination}. ${message(error)}`)
   }
 }
+
+// Entries without a selected ancestor: moving or trashing a folder already
+// takes its contents along.
+export function outermost(entries: Entry[]) {
+  const folders = new Set(entries.filter((e) => e.kind === 'folder').map((e) => e.path))
+  return entries.filter((entry) => {
+    for (let parent = dirname(entry.path); parent; parent = dirname(parent))
+      if (folders.has(parent)) return false
+    return true
+  })
+}

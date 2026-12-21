@@ -3,6 +3,7 @@ import { ContextMenu } from '@base-ui/react/context-menu'
 import { flushSync } from 'react-dom'
 import {
   ChevronsDownUp,
+  ClipboardCopy,
   Cloud,
   CloudAlert,
   CloudOff,
@@ -25,7 +26,7 @@ import { Finder, Operation, Trash } from './Dialogs'
 import type { OperationDialog } from './Dialogs'
 import FileTree from './FileTree'
 import type { TreeHandle } from './FileTree'
-import { download, duplicate, join, message, organize } from './files'
+import { download, duplicate, join, message, organize, outermost } from './files'
 import './navigation.css'
 
 type Panel = OperationDialog | { type: 'search' | 'bin' }
@@ -50,6 +51,18 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       void vault.trash(entry.id).catch((error) => onError(message(error)))
     },
     [vault.trash, onError],
+  )
+  const trashAll = useCallback(
+    async (entries: Entry[]) => {
+      if (entries.length === 1) return trash(entries[0])
+      try {
+        for (const entry of outermost(entries)) await vault.trash(entry.id)
+        setNotice(`Moved ${entries.length} items to trash`)
+      } catch (error) {
+        onError(message(error))
+      }
+    },
+    [trash, vault.trash, onError],
   )
   const rename = useCallback(
     (entry: Entry) => {
@@ -105,6 +118,14 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
     return () => clearTimeout(timer)
   }, [notice])
 
+  async function copyPaths(entries: Entry[]) {
+    try {
+      await navigator.clipboard.writeText(entries.map((entry) => entry.path).join('\n'))
+      setNotice(entries.length > 1 ? 'Paths copied' : 'Path copied')
+    } catch {
+      onError('Could not copy the path. Allow clipboard access and try again.')
+    }
+  }
   async function copyLink(entry: Entry) {
     try {
       await navigator.clipboard.writeText(new URL(`/n/${encodeURIComponent(entry.id)}`, location.origin).href)
@@ -130,7 +151,20 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       onError(message(error))
     }
   }
-  function menu(entry: Entry) {
+  function menu(entries: Entry[]) {
+    if (entries.length > 1)
+      return (
+        <>
+          <ContextMenu.Item onClick={() => copyPaths(entries)}>
+            <ClipboardCopy size={16} /> Copy paths
+          </ContextMenu.Item>
+          <ContextMenu.Separator />
+          <ContextMenu.Item className="fn-delete" onClick={() => trashAll(entries)}>
+            <Trash2 size={16} /> Move {entries.length} items to trash
+          </ContextMenu.Item>
+        </>
+      )
+    const [entry] = entries
     return (
       <>
         {entry.kind === 'folder' && (
@@ -152,6 +186,9 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         </ContextMenu.Item>
         <ContextMenu.Item onClick={() => copy(entry)}>
           <Copy size={16} /> Duplicate
+        </ContextMenu.Item>
+        <ContextMenu.Item onClick={() => copyPaths([entry])}>
+          <ClipboardCopy size={16} /> Copy path
         </ContextMenu.Item>
         {entry.kind === 'note' && (
           <>
@@ -237,7 +274,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         vault={vault}
         active={active}
         menu={menu}
-        trash={trash}
+        trash={trashAll}
         onOpen={onOpen}
         onError={onError}
         newNote={(parent) => create('note', parent)}
