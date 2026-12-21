@@ -24,7 +24,8 @@ class LineEnd extends WidgetType {
     return false
   }
 }
-const lineEnd = Decoration.widget({ widget: new LineEnd(), side: 1 }),
+// After the hint on an empty line, which is part of that line.
+const lineEnd = Decoration.widget({ widget: new LineEnd(), side: 2 }),
   // The mark replaces the <br> that otherwise identifies a blank line.
   blank = Decoration.line({ class: 'folio-blank' })
 

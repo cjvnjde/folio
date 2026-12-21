@@ -572,6 +572,8 @@ export function renderBlock(
     if (range) element.dataset.imageLength = String(range.to - range.from)
     element.addEventListener('click', (event) => {
       if (!accepts(event) || event.detail > 1 || event.button !== 0) return
+      // The space beside a centered formula isn't part of it.
+      if (kind === 'math' && !(event.target as Element).closest('.katex-base')) return
       if (kind !== 'mermaid' && kind !== 'math' && !(event.target as Element).closest('.fr-picture, canvas'))
         return
       event.preventDefault()

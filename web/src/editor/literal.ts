@@ -1,10 +1,9 @@
-import { syntaxTree, ensureSyntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree } from '@codemirror/language'
 import {
   ChangeSet,
   EditorSelection,
   EditorState,
   Transaction,
-  type Line,
   type Text,
   type TransactionSpec,
 } from '@codemirror/state'
@@ -113,20 +112,6 @@ function within(tree: Tree, pos: number, pattern: RegExp) {
   return false
 }
 
-// Whether text typed on this empty line would join the paragraph above it in
-// a list item or quote, as a lazy continuation line, and move into that block.
-export function lazyLine(state: EditorState, line: Line) {
-  if (line.length || line.number === 1) return false
-  const above = state.doc.line(line.number - 1)
-  if (!/\S/.test(above.text)) return false
-  let paragraph = false
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(above.to, -1); node; node = node.parent) {
-    if (node.name === 'Paragraph') paragraph = true
-    else if (paragraph && (node.name === 'ListItem' || node.name === 'Blockquote')) return true
-  }
-  return false
-}
-
 // Characters that can start or finish Markdown markup. Letters never do.
 const markupish = /[^\p{L}]/u
 const prefixOnly = /^[\s>#*+\-=_`~|\d.)[\]]*$/
@@ -167,12 +152,6 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
         changed = true
       },
     })
-  // Text typed on the empty line under a list item or quote stays where the
-  // caret is: a blank line keeps it out of that block.
-  if (typing && from === to && !insert.startsWith(state.lineBreak) && lazyLine(state, doc.lineAt(from))) {
-    insert = state.lineBreak + insert
-    changed = true
-  }
   if (typing && within(tree, from, raw)) return changed ? rebuild() : tr
   // Only look for new markup when the edit could have made some.
   const line = doc.lineAt(from)
@@ -207,7 +186,7 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   return { ...spec(), changes: changes.compose(escape), selection }
 
   function caret(changes: ChangeSet) {
-    return EditorSelection.single(changes.mapPos(typing ? to : from, 1))
+    return EditorSelection.single(changes.mapPos(from, 1))
   }
   function spec() {
     return {

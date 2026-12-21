@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { Decoration } from '@codemirror/view'
 import { formatting } from './format'
-import { lazyLine, literalTyping } from './literal'
+import { lazyLine, separateBlocks } from './edges'
+import { literalTyping } from './literal'
 import { markdownSupport } from './markdown'
 
 const live = formatting.of({ hidden: Decoration.none, links: [], focused: true, open: () => {} })
@@ -11,7 +12,7 @@ function create(doc: string, at = doc.length, preview = true) {
   return EditorState.create({
     doc,
     selection: { anchor: at },
-    extensions: [markdownSupport, literalTyping, preview ? live : []],
+    extensions: [markdownSupport, literalTyping, separateBlocks, preview ? live : []],
   })
 }
 

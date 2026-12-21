@@ -12,10 +12,11 @@ import { parseTable } from './tableModel'
 import { markdownSupport } from './markdown'
 import { isLocalTarget, openHint } from './noteHover'
 import { CodeHeader } from './CodeHeader'
+import { fenceAt, type Fence, type Hidden } from './edges'
 import { formatting, type InlineSpan, type Link } from './format'
 import { revealBlock } from './reveal'
 import { PreviewSizes } from './resize'
-import { Checkbox, OpenLink, Rendered, SymbolWidget } from './widgets'
+import { Checkbox, marginClicks, OpenLink, Rendered, SymbolWidget } from './widgets'
 import { PropertyTable } from './PropertyTable'
 
 // Selection-only transactions keep the same immutable CodeMirror text.
@@ -100,9 +101,11 @@ function decorate(
     widget?: WidgetType,
     block = false,
     guard?: InlineSpan | 'prefix',
+    // Set on what edges.ts keeps the caret and ordinary keys out of.
+    hides?: { part: Hidden['part']; fence?: Fence },
   ) {
     if (from >= to) return
-    const range = Decoration.replace({ widget, block, guard }).range(from, to)
+    const range = Decoration.replace({ widget, block, guard, ...hides }).range(from, to)
     ranges.push(range)
     if (formatted) hidden.push(range)
   }
@@ -178,7 +181,7 @@ function decorate(
     // any inline controls (such as the Open link button).
     if (editing) ranges.push(Decoration.widget({ widget, block, side: 2 }).range(to))
     else {
-      replace(from - lead, to, widget, block)
+      replace(from - lead, to, widget, block, undefined, block ? { part: 'block' } : undefined)
       if (block) blocks.add(line.from)
     }
     covered = to
@@ -299,14 +302,31 @@ function decorate(
           // its geometry as a pointer selection grows through the block.
           lines(from, to, 'code-line')
           ranges.push(Decoration.line({ class: 'folio-code-head' }).range(head.from))
+          const empty = head.to >= to || tail?.from === head.to + 1
+          const first = empty ? head : doc.line(head.number + 1)
+          const fence: Fence = {
+            from,
+            to,
+            // Code in a list item starts below its fence, not at the margin.
+            start: empty ? to : first.from + Math.min(/^[ \t]*/.exec(first.text)![0].length, from - head.from),
+            end: tail ? tail.from - 1 : to,
+            empty,
+          }
           if (!selection.main.empty || !active(from + 1, head.to))
-            replace(from, head.to, new CodeHeader(language, props.onError, props.onMediaComment))
+            replace(from, head.to, new CodeHeader(language, props.onError, props.onMediaComment), false, undefined, {
+              part: 'head',
+              fence,
+            })
           if (tail) {
             const raw = selection.main.empty && active(tail.from, tail.to)
-            const empty = tail.from === head.to + 1
-            const style = raw ? '' : empty ? ' folio-code-empty' : ' folio-code-end'
+            let style = raw ? '' : empty ? ' folio-code-empty' : ' folio-code-end'
+            // Below code that ends the note, the caret has no line of its own.
+            if (formatted && region.focused && selection.main.empty && selection.main.head === tail.to) {
+              edge = true
+              style += ' folio-code-caret'
+            }
             ranges.push(Decoration.line({ class: 'folio-code-tail' + style }).range(tail.from))
-            if (!raw) replace(close.from, tail.to)
+            if (!raw) replace(close.from, tail.to, undefined, false, undefined, { part: 'tail', fence })
           } else {
             ranges.push(Decoration.line({ class: 'folio-code-tail' }).range(doc.lineAt(to).from))
           }
@@ -438,7 +458,15 @@ function decorate(
           if (!active(from, to)) replace(from, from + 1)
           break
         case 'HorizontalRule':
-          if (!active(from, to)) replace(from, to, new SymbolWidget('rule', ''))
+          if (!active(from, to)) {
+            // The browser draws no caret on a line without any text.
+            const { empty, head } = selection.main
+            const caret = !formatted || !region.focused || !empty ? '' : head === from ? 'start' : head === to ? 'end' : ''
+            if (caret) edge = true
+            const rule = new SymbolWidget(caret ? `rule folio-rule-${caret}` : 'rule', '')
+            const top = doc.lineAt(from).from === from
+            replace(from, to, rule, false, undefined, top ? { part: 'rule' } : undefined)
+          }
           break
         case 'NoteComment':
         case 'Comment':
@@ -512,6 +540,9 @@ function decorate(
       const indent = countColumn(line.text, 4, space)
       const hang = item.from >= line.from ? column : Math.min(indent, column)
       if (space) mark(line.from, line.from + space, 'indent', { style: `width:${indent * COLUMN}em` })
+      // The indentation before a nested marker belongs to that marker.
+      if (formatted && space && item.from >= line.from)
+        hidden.push(Decoration.replace({ guard: 'prefix' }).range(line.from, line.from + space))
       ranges.push(
         Decoration.line({
           class: 'folio-li',
@@ -738,6 +769,17 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       view.dispatch({ selection: target, userEvent: 'select', scrollIntoView: true })
       return true
     }
+    if (hidden) {
+      // Pass over hidden code fences and keep the column.
+      let target = view.moveVertically(selection.main, down)
+      if (fenceAt(view.state, target.head)) {
+        for (let i = 0; i < 4 && fenceAt(view.state, target.head); i++) target = view.moveVertically(target, down)
+        // At the end of the note there may be nothing to move on to. The
+        // blockEdges filter then finds the nearest place for the caret.
+        view.dispatch({ selection: target, userEvent: 'select', scrollIntoView: true })
+        return true
+      }
+    }
     const boundary = down ? line.to : line.from
     const next = boundary + (down ? 1 : -1)
     if (next < 0 || next > doc.length) return false
@@ -840,6 +882,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
           view.dispatch({ effects: viewport.of({ from: start, to: end }) })
       })
     }),
+    marginClicks,
     keymap.of([
       { key: 'ArrowDown', run: (view) => enterBlock(view, true) },
       { key: 'ArrowUp', run: (view) => enterBlock(view, false) },

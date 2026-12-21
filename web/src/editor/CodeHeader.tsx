@@ -132,6 +132,13 @@ export class CodeHeader extends WidgetType {
   toDOM(view: EditorView) {
     const host = document.createElement('span')
     host.className = 'folio-code-tools'
+    // A click between the controls goes to the code below them.
+    host.onmousedown = (event) => {
+      if (event.target !== host || event.button !== 0) return
+      event.preventDefault()
+      view.dispatch({ selection: { anchor: view.posAtDOM(host) }, userEvent: 'select.pointer' })
+      view.focus()
+    }
     const root = createRoot(host)
     roots.set(host, root)
     root.render(<Controls view={view} host={host} language={this.language} onError={this.onError} comment={this.comment} />)

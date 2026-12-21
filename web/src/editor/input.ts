@@ -3,6 +3,7 @@ import { syntaxTree } from '@codemirror/language'
 import { type ChangeDesc, type EditorState } from '@codemirror/state'
 import TurndownService from 'turndown'
 import type { EditorProps } from '../types'
+import { hiddenAt } from './edges'
 import { mediaLine } from './markdown'
 import { listColumn } from './preview'
 
@@ -35,27 +36,45 @@ export function placeMedia(state: EditorState, from: number, to: number, text: s
   }
 }
 
-// Typing beside an image starts a line next to it, so the image never
-// becomes inline media inside the text being written.
-export const mediaTyping = EditorView.inputHandler.of((view, at, to, text) => {
+// Typing beside a hidden block, such as an image, a formula or a table, starts
+// a line next to it, so the text never becomes part of the block's Markdown.
+function typeBeside(view: EditorView, at: number, to: number, text: string) {
   if (at !== to || !text || text.includes('\n')) return false
   const { state } = view
   const { main } = state.selection
-  // The browser shows the caret beside a block image on the next or previous
+  // The browser shows the caret beside a hidden block on the next or previous
   // line and types there. Use the caret's actual position instead.
   const from = main.empty && main.head !== at ? main.head : at
   const line = state.doc.lineAt(from)
-  if (!mediaLine.test(line.text)) return false
+  const media = mediaLine.test(line.text)
   const space = /^[ \t]*/.exec(line.text)![0].length
-  const prefix = mediaPad(state, line.from)
-  let change
-  if (from === line.to) change = { from, insert: state.lineBreak + prefix + text }
-  else if (from <= line.from + space) change = { from: line.from, insert: prefix + text + state.lineBreak }
-  else return false
-  const anchor = change.from + (from === line.to ? change.insert.length : prefix.length + text.length)
+  const after = media ? from === line.to : !!hiddenAt(state, from, 'to')
+  if (!after && !(media ? from <= line.from + space : hiddenAt(state, from, 'from'))) return false
+  const prefix = media ? mediaPad(state, line.from) : ''
+  const change = after
+    ? { from, insert: state.lineBreak + prefix + text }
+    : { from: media ? line.from : from, insert: prefix + text + state.lineBreak }
+  const anchor = change.from + (after ? change.insert.length : prefix.length + text.length)
   view.dispatch({ changes: change, selection: { anchor }, scrollIntoView: true, userEvent: 'input.type' })
   return true
-})
+}
+
+export const edgeTyping = [
+  EditorView.inputHandler.of(typeBeside),
+  // A note with nothing but hidden blocks has no line the browser can type in,
+  // so it drops the key. Only the key press itself still arrives.
+  EditorView.domEventHandlers({
+    keypress(event, view) {
+      if (event.target !== view.contentDOM || view.contentDOM.querySelector('.cm-line')) return false
+      if (view.state.readOnly || event.ctrlKey || event.metaKey || event.isComposing) return false
+      if ([...event.key].length !== 1) return false
+      const { from, to } = view.state.selection.main
+      if (!typeBeside(view, from, to, event.key))
+        view.dispatch(view.state.replaceSelection(event.key), { scrollIntoView: true, userEvent: 'input.type' })
+      return true
+    },
+  }),
+]
 
 const markdown = new TurndownService({
   headingStyle: 'atx',

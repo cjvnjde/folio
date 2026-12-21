@@ -49,7 +49,8 @@ import type { BlockKind, EditorHandle, EditorProps, Entry, Patch, Range } from '
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { highlightCells, selectedCells } from './tableSelection'
 import { currentBlock, formatKeys, formatSelection } from './format'
-import { clipboard, mediaTyping } from './input'
+import { blockEdges, separateBlocks } from './edges'
+import { clipboard, edgeTyping } from './input'
 import { lineHints } from './hints'
 import { literalTyping } from './literal'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
@@ -159,11 +160,15 @@ function mount(
       ]),
     ),
     extension,
-    mediaTyping,
+    edgeTyping,
     lineHints,
-    // Before formatKeys, so it sees typing after that filter has placed it.
+    // The last of these filters sees an edit first: blockEdges stops edits that
+    // would break a block, formatKeys places the text, separateBlocks adds blank
+    // lines around it and literalTyping escapes its markers.
     literalTyping,
+    separateBlocks,
     formatKeys,
+    blockEdges,
     liveData,
     preview(props, cached?.viewport),
     sourcePreview(props),

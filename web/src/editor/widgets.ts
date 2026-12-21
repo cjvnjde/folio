@@ -1,6 +1,6 @@
 import { isolateHistory } from '@codemirror/commands'
 import type { Text } from '@codemirror/state'
-import { EditorView, WidgetType } from '@codemirror/view'
+import { EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { EditorProps, Range } from '../types'
 import { liveData } from './liveData'
 import { buffer } from './buffer'
@@ -33,6 +33,63 @@ export const drawEvent = 'folio-draw'
 function drawOn(view: EditorView, range: Range) {
   view.dom.dispatchEvent(new CustomEvent<Range>(drawEvent, { bubbles: true, detail: range }))
 }
+// The drawn content that a caret or a click is beside. It can be narrower than
+// the block, such as a small picture, a table or a centered formula.
+function drawn(host: HTMLElement) {
+  for (const part of ['.fr-picture', '.fr-grid', '.katex-base', '.fr-body']) {
+    const boxes = [...host.querySelectorAll(part)].map((element) => element.getBoundingClientRect())
+    if (!boxes.length) continue
+    const left = Math.min(...boxes.map((box) => box.left)),
+      top = Math.min(...boxes.map((box) => box.top))
+    return new DOMRect(
+      left,
+      top,
+      Math.max(...boxes.map((box) => box.right)) - left,
+      Math.max(...boxes.map((box) => box.bottom)) - top,
+    )
+  }
+  return host.getBoundingClientRect()
+}
+function placeCaret(host: HTMLElement) {
+  const end = host.classList.contains('fr-caret-end')
+  if (!end && !host.classList.contains('fr-caret-start')) return
+  const box = drawn(host)
+  const x = (end ? box.right + 3 : box.left - 5) - host.getBoundingClientRect().left
+  host.style.setProperty('--fr-caret', `${x}px`)
+}
+const controls = 'button, a, summary, input, select, textarea, audio, video, iframe, canvas, .fr-picture, .fr-grid'
+
+// A press in the page margin counts as one at the near edge of its row. The
+// browser drops the focus there, or picks a line above or below a block.
+export const marginClicks = ViewPlugin.define((view) => {
+  const { scrollDOM } = view
+  const press = (event: MouseEvent) => {
+    const { clientX: x, clientY: y, target } = event
+    if (target !== scrollDOM || x - scrollDOM.getBoundingClientRect().left >= scrollDOM.clientWidth) return
+    const row = [...view.contentDOM.children].find((element) => {
+      const box = element.getBoundingClientRect()
+      return y >= box.top && y < box.bottom
+    })
+    if (!row || event.button !== 0) return
+    event.preventDefault()
+    const copy = (clientX: number) =>
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        detail: event.detail,
+        shiftKey: event.shiftKey,
+        clientX,
+        clientY: y,
+      })
+    if (row.matches('.folio-rendered')) return void row.dispatchEvent(copy(x))
+    const { left, right } = view.contentDOM.getBoundingClientRect()
+    view.contentDOM.dispatchEvent(copy(Math.min(Math.max(x, left + 1), right - 1)))
+  }
+  scrollDOM.addEventListener('mousedown', press)
+  return { destroy: () => scrollDOM.removeEventListener('mousedown', press) }
+})
+
 export class Rendered extends WidgetType {
   constructor(
     readonly kind: Parameters<typeof renderBlock>[1],
@@ -110,13 +167,7 @@ export class Rendered extends WidgetType {
     host.classList.toggle('fr-selected', this.selected !== null)
     host.classList.toggle('fr-caret-start', this.caret === 'start')
     host.classList.toggle('fr-caret-end', this.caret === 'end')
-    if (this.caret === 'end') {
-      const picture = host.querySelector<HTMLElement>('.fr-picture')
-      host.style.setProperty(
-        '--fr-picture-width',
-        picture ? picture.offsetWidth + 'px' : 'calc(100% - var(--li-pad, 0px) - 6px)',
-      )
-    }
+    placeCaret(host)
     if (this.kind === 'html') {
       host.dataset.selectedOffset = String(this.selected)
       for (const slot of host.querySelectorAll<HTMLElement>('[data-image-offset]'))
@@ -169,6 +220,7 @@ export class Rendered extends WidgetType {
         if (this.kind !== 'mermaid' || diagram)
           this.sizes.measure(this.source, diagram?.offsetHeight ?? entry.contentRect.height)
       }
+      placeCaret(host)
       view.requestMeasure()
     })
     resize.observe(host)
@@ -257,27 +309,46 @@ export class Rendered extends WidgetType {
           block: { from: blockFrom, to: blockTo, quote: source.text.slice(blockFrom, blockTo) },
         }
       })
-    // The browser puts a click beside a picture on the nearest text, often
-    // the line above. Put the caret on the picture's near edge instead.
-    if (this.block && !this.editing && (this.kind === 'embed' || this.kind === 'html'))
-      (host as HTMLElement).addEventListener('mousedown', (event) => {
-        const target = event.target as Element
-        if (
-          event.button !== 0 ||
-          event.detail > 1 ||
-          target.closest('button, a, input, textarea, audio, video, iframe, .fr-picture, .fr-projection')
-        )
-          return
-        const pictures = [...host.querySelectorAll('.fr-picture')]
-        if (!pictures.length) return
-        event.preventDefault()
-        const left = Math.min(...pictures.map((picture) => picture.getBoundingClientRect().left))
-        const line = view.posAtDOM(host)
-        const head = event.clientX < left ? line : line + this.lead + this.length
+    // The browser puts a click beside a block on the nearest text, often the
+    // line above, or nowhere. Put the caret on the block's near edge instead.
+    if (!this.editing) {
+      const element = host as HTMLElement
+      const place = (event: MouseEvent, before: boolean) => {
+        const pos = view.posAtDOM(host)
+        const head = before ? pos : pos + this.lead + this.length
         const anchor = event.shiftKey ? view.state.selection.main.anchor : head
         view.dispatch({ selection: { anchor, head }, userEvent: 'select.pointer' })
         view.focus()
+      }
+      element.addEventListener('mousedown', (event) => {
+        const target = event.target as Element
+        if (event.button !== 0 || event.detail > 1 || target.closest(controls)) return
+        if (this.props.revealMarkup && !host.querySelector('.fr-picture')) return
+        const box = drawn(host)
+        // Text in the block can be selected and copied. See the click below.
+        if (target.closest('.fr-projection')) return
+        if (
+          this.block &&
+          this.kind !== 'math' &&
+          target.closest('.fr-body') &&
+          !host.querySelector('.fr-picture, .fr-grid')
+        )
+          return
+        event.preventDefault()
+        // A click on the formula itself selects it.
+        if (this.block && target.closest('.katex-base')) return
+        const { clientX: x, clientY: y } = event
+        if (!this.block) place(event, x < box.left + box.width / 2)
+        else place(event, x < box.left || (x <= box.right && y < box.top + box.height / 2))
       })
+      if (this.block && this.kind !== 'math' && this.kind !== 'mermaid' && this.kind !== 'table')
+        element.addEventListener('click', (event) => {
+          const target = event.target as Element
+          if (event.defaultPrevented || event.button !== 0 || event.detail > 1 || this.props.revealMarkup) return
+          if (!target.closest('.fr-body') || target.closest(controls) || host.querySelector('.fr-picture')) return
+          if (window.getSelection()?.isCollapsed) place(event, false)
+        })
+    }
     // A picture on a line of its own can be dragged to another line.
     if (this.block && !this.editing && this.kind === 'embed') {
       const own = (pos: number) => view.state.doc.lineAt(pos).text.trim() === this.source.trim()

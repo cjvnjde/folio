@@ -2,7 +2,6 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { Decoration, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate, type EditorView } from '@codemirror/view'
 import { formatting } from './format'
-import { lazyLine } from './literal'
 
 // Muted text on the caret's empty block, such as "Heading 1" on an empty
 // heading, so a block whose markup is concealed still shows what it is. An
@@ -26,11 +25,12 @@ class Hint extends WidgetType {
   }
 }
 
-const gap = Decoration.line({ class: 'folio-gap' })
+// The hint replaces the <br> that otherwise identifies a blank line.
+const blank = Decoration.line({ class: 'folio-blank' })
 
 const code = /^(?:FencedCode|CodeBlock|HTMLBlock|Frontmatter|DisplayMath|FrameBlock|FrameCode|Table)$/
 
-export function lineHint(state: EditorState): { at: number; text: string; gap?: boolean } | null {
+export function lineHint(state: EditorState): { at: number; text: string } | null {
   const { main } = state.selection
   if (!state.facet(formatting) || state.selection.ranges.length > 1 || !main.empty || !state.doc.length)
     return null
@@ -46,16 +46,15 @@ export function lineHint(state: EditorState): { at: number; text: string; gap?: 
   else if (/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+$/.test(text)) hint = 'List'
   else if (/^[ \t]*>[ \t]*$/.test(text) && text.includes(' ')) hint = 'Quote'
   else if (/^[ \t]*$/.test(text)) hint = 'Write, or type / for commands'
-  // Typing here starts a new paragraph after a blank line, so the caret
-  // already sits where that text will go.
-  return hint ? { at: line.to, text: hint, gap: lazyLine(state, line) } : null
+  return hint ? { at: line.to, text: hint } : null
 }
 
 function build(view: EditorView): DecorationSet {
   const hint = view.hasFocus ? lineHint(view.state) : null
   if (!hint) return Decoration.none
   const widget = Decoration.widget({ widget: new Hint(hint.text), side: 1 }).range(hint.at)
-  return Decoration.set(hint.gap ? [gap.range(hint.at), widget] : [widget], true)
+  // An empty line keeps its height when the caret enters it.
+  return Decoration.set(view.state.doc.lineAt(hint.at).length ? [widget] : [blank.range(hint.at), widget])
 }
 
 export const lineHints = ViewPlugin.fromClass(
