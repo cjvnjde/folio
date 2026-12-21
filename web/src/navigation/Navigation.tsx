@@ -208,10 +208,8 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       </>
     )
   }
-  const needsAttention =
-    (vault.expired || vault.error || !vault.online) &&
-    vault.status !== 'Syncing' &&
-    vault.status !== 'Saving locally'
+  // Online edits sync within moments, so only count changes that have to wait.
+  const waiting = vault.expired || vault.error || !vault.online ? vault.pending : 0
   const SyncIcon =
     vault.expired || vault.error
       ? CloudAlert
@@ -285,9 +283,9 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
           <Trash2 size={16} />
           Trash{tree.trash.length > 0 && <small>{tree.trash.length}</small>}
         </button>
-        {(needsAttention || notice) && (
+        {notice && (
           <div className="fn-status" role="status">
-            {notice || vault.status}
+            {notice}
           </div>
         )}
         <div className="fn-bottom">
@@ -300,6 +298,11 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
             className={vault.pending ? 'icon fn-pending' : 'icon'}
           >
             <SyncIcon size={16} />
+            {waiting > 0 && (
+              <span className="fn-badge" aria-hidden="true">
+                {waiting > 99 ? '99+' : waiting}
+              </span>
+            )}
           </button>
           <button className="icon" title="Sign out" aria-label="Sign out" onClick={onSignOut}>
             <LogOut size={17} />
