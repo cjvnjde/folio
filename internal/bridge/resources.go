@@ -75,7 +75,7 @@ func (a access) resources(cursor string) (*mcp.ListResourcesResult, error) {
 	entries = slices.DeleteFunc(entries, func(e vault.Entry) bool {
 		return e.Deleted || e.Kind == "folder" || !inside(a.folder, e.Path)
 	})
-	out := &mcp.ListResourcesResult{Resources: []*mcp.Resource{}}
+	out := &mcp.ListResourcesResult{Resources: []*mcp.Resource{}, Cacheable: private}
 	entries = entries[min(offset, len(entries)):]
 	if len(entries) > resourcePage {
 		entries = entries[:resourcePage]
@@ -133,8 +133,13 @@ func (a access) readResource(uri string) (*mcp.ReadResourceResult, error) {
 	default:
 		return nil, mcp.ResourceNotFoundError(uri)
 	}
-	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{contents}}, nil
+	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{contents}, Cacheable: private}, nil
 }
+
+// The middleware bypasses the SDK step that fills these required fields.
+// Results depend on the caller's grant and change with the vault, so they are
+// private and immediately stale.
+var private = mcp.Cacheable{CacheScope: "private"}
 
 func invalidParams(msg string) error {
 	return &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: msg}
@@ -156,7 +161,7 @@ func registerResources(server *mcp.Server, s *vault.Store) {
 			case "resources/list":
 				a, ok := readAccess(ctx, s, req)
 				if !ok {
-					return &mcp.ListResourcesResult{Resources: []*mcp.Resource{}}, nil
+					return &mcp.ListResourcesResult{Resources: []*mcp.Resource{}, Cacheable: private}, nil
 				}
 				params, _ := req.GetParams().(*mcp.ListResourcesParams)
 				cursor := ""

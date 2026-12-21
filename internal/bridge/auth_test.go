@@ -205,6 +205,27 @@ func TestRemoteStaticToken(t *testing.T) {
 		t.Errorf("OAuth metadata served without an issuer: %d", code)
 	}
 
+	// Raw JSON-RPC like curl: resource results must carry a valid cacheScope.
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"resources/list"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"` + resourceURI("Shared/note.md") + `"}}`,
+	} {
+		r := httptest.NewRequest(http.MethodPost, origin+"/mcp", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+secret)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "application/json, text/event-stream")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		var reply struct {
+			Result struct {
+				CacheScope string `json:"cacheScope"`
+			} `json:"result"`
+		}
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.Result.CacheScope != "private" {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
+		}
+	}
+
 	remote := httptest.NewTLSServer(handler)
 	defer remote.Close()
 	httpClient := remote.Client()
