@@ -18,14 +18,23 @@ export DATA_DIR="${DATA_DIR:-./data}"
 export APP_ORIGIN="${APP_ORIGIN:-http://127.0.0.1:5173}"
 export LISTEN_ADDR="${LISTEN_ADDR:-127.0.0.1:8080}"
 
-# A new data directory needs the owner password once. Ask instead of failing.
-if [[ ! -e "$DATA_DIR/state/app.sqlite" && -z "${OWNER_PASSWORD_HASH:-}" && -z "${OWNER_PASSWORD_HASH_FILE:-}" ]]; then
-	read -rsp "New workspace in $DATA_DIR. Choose an owner password (12+ characters): " pass
-	echo
-	OWNER_PASSWORD_HASH="$(printf %s "$pass" | go run ./cmd/workspace hash-password)"
+# A new data directory needs the owner password once. DEV_OWNER_PASSWORD from
+# .env sets it without a prompt; otherwise ask instead of failing. The password
+# only applies on first start: later changes need ./workspace reset-password.
+if [[ ! -e "$DATA_DIR/state/app.sqlite" ]]; then
+	if [[ -n "${DEV_OWNER_PASSWORD:-}" ]]; then
+		OWNER_PASSWORD_HASH="$(printf %s "$DEV_OWNER_PASSWORD" | go run ./cmd/workspace hash-password)"
+		unset OWNER_PASSWORD_HASH_FILE
+	elif [[ -z "${OWNER_PASSWORD_HASH:-}" && -z "${OWNER_PASSWORD_HASH_FILE:-}" ]]; then
+		read -rsp "New workspace in $DATA_DIR. Choose an owner password (12+ characters): " pass
+		echo
+		OWNER_PASSWORD_HASH="$(printf %s "$pass" | go run ./cmd/workspace hash-password)"
+		unset pass
+	fi
 	export OWNER_PASSWORD_HASH
-	unset pass
 fi
+# The server does not need the plain password.
+unset DEV_OWNER_PASSWORD
 
 [[ -d web/node_modules ]] || npm ci --prefix web
 
