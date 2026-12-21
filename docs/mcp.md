@@ -136,6 +136,10 @@ For repeated quotes supply the zero-based UTF-16 `from` offset in the exact Mark
 
 If a response is lost, retry with the original key and arguments. Failures set `isError` and a `structuredContent.code`. For `stale_revision`, reread the entry, reconsider the edit and use a **new key**. Other errors include `insufficient_scope`, `not_found` (including outside the grant), `text_mismatch`, `idempotency_conflict` and `mutation_rejected`.
 
+### Resources
+
+Live notes and attachments visible to a grant with `read` are also listed as MCP resources, so clients can offer them for mentions (for example `@` in Claude Code). Each URI is `folio://vault/` followed by the percent-encoded vault path, such as `folio://vault/Notes/My%20note.md`. Reading a note returns its exact Markdown as `text/markdown`. Reading an attachment of up to 4 MiB returns its bytes as a blob with a MIME type from the file extension; use `read_asset` for larger files. Folders are not listed. Resource URIs follow the path, so a mention made before a move no longer resolves after it. Use the tools for IDs, revisions and edits. A grant without `read` sees an empty list.
+
 ### Attach a ZIP without sharing its contents with the model
 
 1. Use `lookup` to find the destination note and its revision. For a file already in Folio, find its ID the same way and skip the upload.

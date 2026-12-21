@@ -101,6 +101,7 @@ func newServer(s *vault.Store, uploadLimit int64, git *backup.Worker) *mcp.Serve
 	register(server, s, "write", "restore_version", "Apply a saved note or attachment version as a new branch. Use the current expectedRevision.", access.restoreVersion)
 	register(server, s, "write", "attach_file", "Insert an existing vault file as a Markdown link without reading its contents. Use upload_asset for new files first. Defaults to appending a paragraph.", access.attach)
 	registerUploads(server, s, uploadLimit)
+	registerResources(server, s)
 	register(server, s, "purge", "clear_trash", "Permanently empty all trash after explicit confirmation. Supply the current cursor from an unfiltered list_trash.", access.clearTrash)
 	register(server, s, "git", "git_status", "Get the vault checkpoint and remote sync status.", func(a access, _ struct{}) result {
 		if git == nil {

@@ -95,6 +95,9 @@ func Stdio(ctx context.Context) error {
 			return upstream.CallTool(ctx, &mcp.CallToolParams{Name: tool.Name, Arguments: req.Params.Arguments})
 		})
 	}
+	if upstream.InitializeResult().Capabilities.Resources != nil {
+		forwardResources(ctx, proxy, upstream)
+	}
 	if dir := os.Getenv("MCP_UPLOAD_DIR"); dir != "" {
 		root, err := os.OpenRoot(dir)
 		if err != nil {
