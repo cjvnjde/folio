@@ -42,6 +42,8 @@ unset pass
 
 Open [Folio on localhost](http://127.0.0.1:8080). Data defaults to `./data`. The password hash initializes the first owner **once**. To [reset the password](docs/operations.md#reset-access) and revoke all sessions, stop the server, set the original `DATA_DIR` and pipe a new password into `./workspace reset-password`. Both password commands read from standard input so you can keep passwords out of shell history.
 
+For development with hot reload, copy `.env.example` to `.env` (gitignored), set `APP_ORIGIN=http://127.0.0.1:5173` and run `./scripts/dev.sh`. It loads `.env`, starts the Go API and Vite together and asks for an owner password on the first start of a new `DATA_DIR`. Open `http://127.0.0.1:5173`. Values in `.env` must be valid shell syntax, so quote values containing spaces.
+
 ## Start writing
 
 - **Create and link notes.** Choose **New note** or **+** beside a folder. Type `@` to insert a relative Markdown link or `[[` for a wiki link. Press **Ctrl/⌘ K** to search the vault.

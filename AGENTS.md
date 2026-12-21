@@ -30,15 +30,10 @@ For current behavior, use the [documentation index](docs/README.md) and [archite
 From the repository root, use Go 1.27.5+, a C compiler for SQLite, Git, Node 26 LTS and npm 12. Run `npm ci --prefix web` once. Use a disposable `DATA_DIR`, never a live vault. On first startup, set `OWNER_PASSWORD_HASH` using the [password setup instructions](README.md#run-locally). Changing that variable later does not reset the owner password.
 
 ```bash
-# Terminal 1: Go API on port 8080
-export DATA_DIR="$(mktemp -d)"
-APP_ORIGIN=http://127.0.0.1:5173 go run ./cmd/workspace
-
-# Terminal 2: Vite proxies /api to Go
-npm run dev --prefix web
+./scripts/dev.sh
 ```
 
-Open `http://127.0.0.1:5173`. The browser origin must match `APP_ORIGIN`. Reuse the same `DATA_DIR` when restarting against the same test notes.
+It loads the gitignored `.env` (variables already set in the shell win), starts the Go API on port 8080 and Vite on port 5173, and asks for an owner password on the first start of a new `DATA_DIR`. Open `http://127.0.0.1:5173`. The browser origin must match `APP_ORIGIN`. For a throwaway vault run `DATA_DIR="$(mktemp -d)" ./scripts/dev.sh`.
 
 ## Verify changes
 
