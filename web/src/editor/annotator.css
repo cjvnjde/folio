@@ -86,45 +86,12 @@
   position: relative;
   box-shadow: 0 0 0 1px var(--line);
 }
-.annotator-canvas img,
-.annotator-canvas canvas {
+.annotator-canvas > img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-.annotator-canvas img {
-  pointer-events: none;
   user-select: none;
-}
-.annotator-canvas canvas {
-  cursor: crosshair;
-  touch-action: none;
-}
-.annotator-canvas canvas[data-mode='select'] {
-  cursor: default;
-}
-.annotator-canvas canvas[data-mode='text'] {
-  cursor: text;
-}
-/* Sits where the canvas will draw the text: line boxes add 0.1em above it. */
-.annotator .annotator-text {
-  position: absolute;
-  z-index: 1;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 2px;
-  outline: 1px dashed var(--accent);
-  outline-offset: 2px;
-  background: transparent;
-  resize: none;
-  overflow: hidden;
-  white-space: pre;
-  transform: translateY(-0.1em);
-  text-shadow:
-    0 0 2px #0009,
-    0 0 1px #0009;
 }
 .annotator-footer {
   display: flex;

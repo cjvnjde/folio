@@ -1,218 +1,42 @@
-// Drawings on a picture, kept as shapes in image pixels. A saved copy embeds
-// them with a reference to the original file, so the drawing stays editable
-// and the original can be shown or restored later.
-
-export type Tool = 'arrow' | 'rect' | 'ellipse' | 'pen' | 'marker' | 'text'
-type Point = [number, number]
-interface Base {
-  color: string
-  // Stroke width in image pixels. Text uses it for its size.
-  width: number
-}
-export interface Outline extends Base {
-  kind: 'arrow' | 'rect' | 'ellipse'
-  from: Point
-  to: Point
-}
-export interface Stroke extends Base {
-  kind: 'pen' | 'marker'
-  points: Point[]
-}
-export interface Label extends Base {
-  kind: 'text'
-  at: Point
-  text: string
-}
-export type Shape = Outline | Stroke | Label
-export const isStroke = (shape: Shape): shape is Stroke => shape.kind === 'pen' || shape.kind === 'marker'
+// A drawing on a picture, kept as Fabric.js objects in image pixels. A saved
+// copy embeds them with a reference to the original file, so the drawing
+// stays editable and the original can be shown or restored later.
 
 export interface Annotations {
   version: 1
   original: { id: string; path: string }
-  shapes: Shape[]
+  // As FabricObject.toObject() writes them.
+  objects: Record<string, unknown>[]
 }
 
 const keyword = 'folio-annotations'
 
-export const fontSize = (shape: { width: number }) => shape.width * 5
-export const font = (shape: { width: number }) => `600 ${fontSize(shape)}px system-ui, sans-serif`
+// Only the kinds of mark the drawing tools make. A file from elsewhere must
+// not make Fabric load images, patterns or other objects that fetch URLs.
+const kinds = new Set(['Path', 'Rect', 'Ellipse', 'IText'])
+const plain = (value: unknown): boolean =>
+  value === null ||
+  ['string', 'number', 'boolean'].includes(typeof value) ||
+  (Array.isArray(value) && value.length <= 100_000 && value.every(plain))
 
-function arrowHead(context: CanvasRenderingContext2D, from: Point, to: Point, width: number) {
-  const angle = Math.atan2(to[1] - from[1], to[0] - from[0])
-  const size = Math.max(10, width * 4)
-  context.beginPath()
-  context.moveTo(to[0], to[1])
-  context.lineTo(to[0] - size * Math.cos(angle - 0.45), to[1] - size * Math.sin(angle - 0.45))
-  context.lineTo(to[0] - size * Math.cos(angle + 0.45), to[1] - size * Math.sin(angle + 0.45))
-  context.closePath()
-  context.fill()
-}
-
-// Where an arrow's shaft ends, so its round cap stays under the head.
-function shaftEnd(from: Point, to: Point, width: number): Point {
-  const length = Math.hypot(to[0] - from[0], to[1] - from[1])
-  const back = Math.min(length, Math.max(10, width * 4) * 0.8)
-  return length ? [to[0] - ((to[0] - from[0]) * back) / length, to[1] - ((to[1] - from[1]) * back) / length] : to
-}
-
-export function drawShape(context: CanvasRenderingContext2D, shape: Shape) {
-  context.save()
-  context.strokeStyle = context.fillStyle = shape.color
-  context.lineWidth = shape.width
-  context.lineCap = context.lineJoin = 'round'
-  switch (shape.kind) {
-    case 'arrow': {
-      const end = shaftEnd(shape.from, shape.to, shape.width)
-      context.beginPath()
-      context.moveTo(...shape.from)
-      context.lineTo(...end)
-      context.stroke()
-      arrowHead(context, shape.from, shape.to, shape.width)
-      break
+// Copies the objects with only plain values, or returns undefined.
+export function safeObjects(value: unknown) {
+  if (!Array.isArray(value) || value.length > 2000) return
+  const objects: Record<string, unknown>[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return
+    const object = item as Record<string, unknown>
+    if (typeof object.type !== 'string' || !kinds.has(object.type)) return
+    const copy: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(object)) {
+      // Text keeps per-character styles in objects. The tools never set any.
+      if (key === 'styles' || key === '__proto__') continue
+      if (!plain(entry)) return
+      copy[key] = entry
     }
-    case 'rect': {
-      const [x, y] = shape.from
-      context.strokeRect(x, y, shape.to[0] - x, shape.to[1] - y)
-      break
-    }
-    case 'ellipse': {
-      const [x1, y1] = shape.from,
-        [x2, y2] = shape.to
-      context.beginPath()
-      context.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2)
-      context.stroke()
-      break
-    }
-    case 'pen':
-    case 'marker': {
-      if (shape.kind === 'marker') {
-        context.globalAlpha = 0.4
-        context.lineCap = 'butt'
-      }
-      const [first, ...rest] = shape.points
-      context.beginPath()
-      context.moveTo(...first)
-      if (!rest.length) context.lineTo(first[0] + 0.01, first[1])
-      // Curve through midpoints for a smooth line.
-      for (let i = 0; i < rest.length - 1; i++)
-        context.quadraticCurveTo(rest[i][0], rest[i][1], (rest[i][0] + rest[i + 1][0]) / 2, (rest[i][1] + rest[i + 1][1]) / 2)
-      if (rest.length) context.lineTo(...rest[rest.length - 1])
-      context.stroke()
-      break
-    }
-    case 'text': {
-      context.font = font(shape)
-      context.textBaseline = 'top'
-      // A contrasting outline keeps text readable on any background.
-      context.lineWidth = Math.max(2, shape.width * 0.9)
-      context.strokeStyle = isLight(shape.color) ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.85)'
-      shape.text.split('\n').forEach((line, index) => {
-        const y = shape.at[1] + index * fontSize(shape) * 1.2
-        context.strokeText(line, shape.at[0], y)
-        context.fillText(line, shape.at[0], y)
-      })
-      break
-    }
+    objects.push(copy)
   }
-  context.restore()
-}
-
-function isLight(color: string) {
-  const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1]
-  if (!hex) return false
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16))
-  return r * 0.299 + g * 0.587 + b * 0.114 > 150
-}
-
-// The shape's box in image pixels, for selection.
-export function bounds(shape: Shape, measure?: (shape: Label) => number) {
-  let points: Point[]
-  if (shape.kind === 'text') {
-    const lines = shape.text.split('\n')
-    const width = measure ? measure(shape) : Math.max(...lines.map((line) => line.length)) * fontSize(shape) * 0.6
-    points = [shape.at, [shape.at[0] + width, shape.at[1] + lines.length * fontSize(shape) * 1.2]]
-  } else points = isStroke(shape) ? shape.points : [shape.from, shape.to]
-  const xs = points.map((p) => p[0]),
-    ys = points.map((p) => p[1])
-  const pad = shape.kind === 'text' ? 0 : shape.width / 2
-  return {
-    left: Math.min(...xs) - pad,
-    top: Math.min(...ys) - pad,
-    right: Math.max(...xs) + pad,
-    bottom: Math.max(...ys) + pad,
-  }
-}
-
-function segmentDistance(p: Point, a: Point, b: Point) {
-  const dx = b[0] - a[0],
-    dy = b[1] - a[1]
-  const t = dx || dy ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))) : 0
-  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
-}
-
-// The topmost shape under a point, within `slack` image pixels of its line.
-export function hit(shapes: Shape[], point: Point, slack: number, measure?: Parameters<typeof bounds>[1]) {
-  for (let i = shapes.length - 1; i >= 0; i--) {
-    const shape = shapes[i]
-    const near = slack + shape.width / 2
-    if (shape.kind === 'text') {
-      const box = bounds(shape, measure)
-      if (point[0] >= box.left - slack && point[0] <= box.right + slack && point[1] >= box.top - slack && point[1] <= box.bottom + slack)
-        return i
-    } else if (shape.kind === 'arrow') {
-      if (segmentDistance(point, shape.from, shape.to) <= near) return i
-    } else if (shape.kind === 'rect') {
-      const [x1, y1] = shape.from,
-        [x2, y2] = shape.to
-      const corners: Point[] = [
-        [x1, y1],
-        [x2, y1],
-        [x2, y2],
-        [x1, y2],
-      ]
-      if (corners.some((corner, k) => segmentDistance(point, corner, corners[(k + 1) % 4]) <= near)) return i
-    } else if (shape.kind === 'ellipse') {
-      const cx = (shape.from[0] + shape.to[0]) / 2,
-        cy = (shape.from[1] + shape.to[1]) / 2
-      const rx = Math.abs(shape.to[0] - shape.from[0]) / 2,
-        ry = Math.abs(shape.to[1] - shape.from[1]) / 2
-      if (rx && ry) {
-        const r = Math.hypot((point[0] - cx) / rx, (point[1] - cy) / ry)
-        if (Math.abs(r - 1) * Math.min(rx, ry) <= near) return i
-      }
-    } else if (isStroke(shape)) {
-      const { points } = shape
-      if (points.length === 1 && Math.hypot(point[0] - points[0][0], point[1] - points[0][1]) <= near) return i
-      for (let k = 1; k < points.length; k++) if (segmentDistance(point, points[k - 1], points[k]) <= near) return i
-    }
-  }
-  return -1
-}
-
-export function moveShape(shape: Shape, dx: number, dy: number): Shape {
-  const shift = (p: Point): Point => [p[0] + dx, p[1] + dy]
-  if (shape.kind === 'text') return { ...shape, at: shift(shape.at) }
-  if (isStroke(shape)) return { ...shape, points: shape.points.map(shift) }
-  return { ...shape, from: shift(shape.from), to: shift(shape.to) }
-}
-
-// Drop points closer than `step` so a long stroke stays small in metadata.
-export function thin(points: Point[], step: number) {
-  const kept: Point[] = []
-  for (const point of points) {
-    const last = kept[kept.length - 1]
-    if (!last || Math.hypot(point[0] - last[0], point[1] - last[1]) >= step) kept.push(point)
-  }
-  const end = points[points.length - 1]
-  if (end && kept[kept.length - 1] !== end) kept.push(end)
-  return kept
-}
-
-const round = (shape: Shape): Shape => {
-  const r = (p: Point): Point => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]
-  if (shape.kind === 'text') return { ...shape, at: r(shape.at) }
-  if (isStroke(shape)) return { ...shape, points: shape.points.map(r) }
-  return { ...shape, from: r(shape.from), to: r(shape.to) }
+  return objects
 }
 
 export function isAnnotations(value: unknown): value is Annotations {
@@ -222,17 +46,7 @@ export function isAnnotations(value: unknown): value is Annotations {
     data.version === 1 &&
     typeof data.original?.id === 'string' &&
     typeof data.original.path === 'string' &&
-    Array.isArray(data.shapes) &&
-    data.shapes.every(
-      (shape) =>
-        typeof shape?.color === 'string' &&
-        Number.isFinite(shape.width) &&
-        (['arrow', 'rect', 'ellipse'].includes(shape.kind)
-          ? 'from' in shape && 'to' in shape
-          : shape.kind === 'text'
-            ? typeof shape.text === 'string' && Array.isArray(shape.at)
-            : (shape.kind === 'pen' || shape.kind === 'marker') && Array.isArray(shape.points) && shape.points.length > 0),
-    )
+    !!safeObjects(data.objects)
   )
 }
 
@@ -284,7 +98,7 @@ const startsWith = (data: Uint8Array, prefix: Uint8Array) => prefix.every((byte,
 
 // Replace any previous annotations in an encoded PNG or JPEG.
 export function embed(bytes: Uint8Array, annotations: Annotations): Uint8Array {
-  const json = new TextEncoder().encode(JSON.stringify({ ...annotations, shapes: annotations.shapes.map(round) }))
+  const json = new TextEncoder().encode(JSON.stringify(annotations))
   if (isPNG(bytes)) {
     const chunks = pngChunks(bytes).filter(
       (chunk) => !(chunk.type === 'iTXt' && startsWith(chunk.data, new TextEncoder().encode(keyword + '\0'))),
@@ -355,7 +169,7 @@ export function extract(bytes: Uint8Array): Annotations | undefined {
   if (text === undefined) return
   try {
     const value: unknown = JSON.parse(text)
-    return isAnnotations(value) ? value : undefined
+    return isAnnotations(value) ? { ...value, objects: safeObjects(value.objects)! } : undefined
   } catch {
     return
   }

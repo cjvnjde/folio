@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, forwardRef, lazy, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import {
@@ -55,12 +55,14 @@ import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markd
 import { applyLayout, composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
 import { blockMenus, drawEvent, type BlockMenu } from './widgets'
-import { Annotator } from './Annotator'
 import { imageTarget } from '../assistant/images'
 import { markPassages, passageHighlights, widgetThreads, threads, updateThreads } from './threads'
 import { invisibles } from './invisibles'
 import { sourcePreview } from './sourcePreview'
 import './editor.css'
+
+// The drawing tools load Fabric.js only when someone opens them.
+const Annotator = lazy(() => import('./Annotator').then((module) => ({ default: module.Annotator })))
 
 const numbers = new Compartment(),
   theme = new Compartment(),
@@ -787,24 +789,26 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
           image,
         )}
       {drawing && (
-        <Annotator
-          key={drawing.range.from + drawing.range.quote}
-          entry={drawing.entry}
-          entries={props.entries}
-          assetURL={props.assetURL}
-          save={async (file) => {
-            const saved = await props.onUpload(file)
-            if (!relink(drawing.range, saved.path))
-              throw new Error(`The picture moved while you were drawing. The drawing is saved as ${saved.path}.`)
-            setDrawing(undefined)
-          }}
-          restore={(original) => {
-            if (!relink(drawing.range, original.path))
-              props.onError('The picture moved while you were drawing, so its link was not changed.')
-            setDrawing(undefined)
-          }}
-          close={() => setDrawing(undefined)}
-        />
+        <Suspense fallback={null}>
+          <Annotator
+            key={drawing.range.from + drawing.range.quote}
+            entry={drawing.entry}
+            entries={props.entries}
+            assetURL={props.assetURL}
+            save={async (file) => {
+              const saved = await props.onUpload(file)
+              if (!relink(drawing.range, saved.path))
+                throw new Error(`The picture moved while you were drawing. The drawing is saved as ${saved.path}.`)
+              setDrawing(undefined)
+            }}
+            restore={(original) => {
+              if (!relink(drawing.range, original.path))
+                props.onError('The picture moved while you were drawing, so its link was not changed.')
+              setDrawing(undefined)
+            }}
+            close={() => setDrawing(undefined)}
+          />
+        </Suspense>
       )}
       <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
     </div>

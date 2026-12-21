@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bounds, embed, extract, hit, moveShape, thin, type Annotations, type Shape } from './annotations'
+import { embed, extract, safeObjects, type Annotations } from './annotations'
 
 // A 2×1 RGB PNG and the smallest JPEG header with one existing comment.
 const png = new Uint8Array([
@@ -14,10 +14,10 @@ const jpeg = new Uint8Array([
 const drawing: Annotations = {
   version: 1,
   original: { id: 'asset-1', path: 'assets/photo.png' },
-  shapes: [
-    { kind: 'arrow', from: [1, 2], to: [30.04, 40], color: '#e5383b', width: 3 },
-    { kind: 'pen', points: [[0, 0], [5, 5], [10, 0]], color: '#2f7fe0', width: 2 },
-    { kind: 'text', at: [4, 4], text: 'Look\nhere', color: '#111111', width: 3 },
+  objects: [
+    { type: 'Path', path: [['M', 1, 2], ['L', 30, 40]], stroke: '#e5383b', fill: '#e5383b', strokeWidth: 3 },
+    { type: 'Rect', left: 4, top: 4, width: 20, height: 10, stroke: '#2f7fe0', fill: 'transparent', shadow: null },
+    { type: 'IText', text: 'Look\nhere', fill: '#111111', fontSize: 15, styles: [] },
   ],
 }
 
@@ -47,10 +47,11 @@ describe('annotations', () => {
     expect(once.subarray(0, png.length - 12)).toEqual(png.subarray(0, png.length - 12))
     const read = extract(once)!
     expect(read.original).toEqual(drawing.original)
-    expect(read.shapes[0]).toEqual({ ...drawing.shapes[0], to: [30, 40] })
-    expect(read.shapes[2]).toEqual(drawing.shapes[2])
-    const twice = embed(once, { ...drawing, shapes: drawing.shapes.slice(1) })
-    expect(extract(twice)!.shapes).toHaveLength(2)
+    expect(read.objects[0]).toEqual(drawing.objects[0])
+    // Per-character text styles are dropped; the tools never set any.
+    expect(read.objects[2]).toEqual({ type: 'IText', text: 'Look\nhere', fill: '#111111', fontSize: 15 })
+    const twice = embed(once, { ...drawing, objects: drawing.objects.slice(1) })
+    expect(extract(twice)!.objects).toHaveLength(2)
     expect(twice.length).toBeLessThan(once.length)
     expect(extract(png)).toBeUndefined()
   })
@@ -60,14 +61,14 @@ describe('annotations', () => {
     expect(Array.from(once.subarray(0, 10))).toEqual([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xfe])
     // Everything after the JFIF header, the other comment included, is unchanged.
     expect(Array.from(once.subarray(once.length - jpeg.length + 8))).toEqual(Array.from(jpeg.subarray(8)))
-    expect(extract(once)!.shapes).toHaveLength(3)
+    expect(extract(once)!.objects).toHaveLength(3)
     const big: Annotations = {
       ...drawing,
-      shapes: [{ kind: 'pen', points: Array.from({ length: 9000 }, (_, i) => [i, i % 7]), color: '#000000', width: 1 }],
+      objects: [{ type: 'Path', path: Array.from({ length: 9000 }, (_, i) => ['L', i, i % 7]), stroke: '#000000' }],
     }
     const split = embed(once, big)
     expect(split.length).toBeGreaterThan(65536)
-    expect(extract(split)!.shapes[0]).toEqual(big.shapes[0])
+    expect(extract(split)!.objects[0]).toEqual(big.objects[0])
     expect(Array.from(split.subarray(0, 8))).toEqual(Array.from(jpeg.subarray(0, 8)))
     expect(Array.from(split.subarray(split.length - jpeg.length + 8))).toEqual(Array.from(jpeg.subarray(8)))
   })
@@ -79,23 +80,18 @@ describe('annotations', () => {
     expect(() => embed(new Uint8Array([1, 2, 3]), drawing)).toThrow()
   })
 
-  it('finds, moves and thins shapes', () => {
-    const shapes: Shape[] = [
-      { kind: 'rect', from: [10, 10], to: [50, 50], color: '#000', width: 2 },
-      { kind: 'arrow', from: [0, 100], to: [100, 100], color: '#000', width: 4 },
-    ]
-    expect(hit(shapes, [30, 11], 3)).toBe(0)
-    // Inside a rectangle is not on it.
-    expect(hit(shapes, [30, 30], 3)).toBe(-1)
-    expect(hit(shapes, [60, 102], 3)).toBe(1)
-    const moved = moveShape(shapes[0], 5, -5)
-    expect(moved).toMatchObject({ from: [15, 5], to: [55, 45] })
-    expect(bounds(moved)).toEqual({ left: 14, top: 4, right: 56, bottom: 46 })
-    const points = thin(
-      Array.from({ length: 50 }, (_, i) => [i / 10, 0] as [number, number]),
-      1,
-    )
-    expect(points.length).toBeLessThan(8)
-    expect(points[points.length - 1]).toEqual([4.9, 0])
+  it('only accepts the marks the tools make, with plain values', () => {
+    expect(safeObjects(drawing.objects)).toHaveLength(3)
+    // Images, patterns and clip paths could load URLs or hide content.
+    expect(safeObjects([{ type: 'Image', src: 'https://example.com/x.png' }])).toBeUndefined()
+    expect(safeObjects([{ type: 'Rect', fill: { type: 'pattern', source: 'https://example.com' } }])).toBeUndefined()
+    expect(safeObjects([{ type: 'Path', path: [], clipPath: { type: 'Rect' } }])).toBeUndefined()
+    expect(safeObjects([{ type: 'Group', objects: [] }])).toBeUndefined()
+    expect(safeObjects('nope')).toBeUndefined()
+    const [polluted] = safeObjects(JSON.parse('[{"type":"Rect","__proto__":[1]}]'))!
+    expect(Object.getPrototypeOf(polluted)).toBe(Object.prototype)
+    expect(safeObjects(Array.from({ length: 2001 }, () => ({ type: 'Rect' })))).toBeUndefined()
+    const broken = new TextDecoder().decode(embed(png, drawing)).replace('"type":"Rect"', '"type":"Image"')
+    expect(extract(new TextEncoder().encode(broken))).toBeUndefined()
   })
 })

@@ -1,4 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  ActiveSelection,
+  Canvas,
+  Ellipse,
+  FabricImage,
+  IText,
+  Path,
+  PencilBrush,
+  Rect,
+  StaticCanvas,
+  util,
+  type FabricObject,
+} from 'fabric'
 import {
   ArrowUpRight,
   Circle,
@@ -16,25 +29,11 @@ import {
   X,
 } from 'lucide-react'
 import type { Entry } from '../types'
-import {
-  bounds,
-  drawShape,
-  embed,
-  extract,
-  font,
-  fontSize,
-  hit,
-  moveShape,
-  thin,
-  isStroke,
-  type Label,
-  type Shape,
-  type Tool,
-} from './annotations'
+import { embed, extract } from './annotations'
 import './annotator.css'
 
-type Mode = Tool | 'select'
-type Point = [number, number]
+type Mode = 'select' | 'arrow' | 'rect' | 'ellipse' | 'pen' | 'marker' | 'text'
+type Point = { x: number; y: number }
 
 const tools: { mode: Mode; label: string; key: string; icon: typeof Pencil }[] = [
   { mode: 'select', label: 'Select and move', key: 'V', icon: MousePointer2 },
@@ -60,22 +59,58 @@ const sizes = [
   ['Medium', 3],
   ['Thick', 6],
 ] as const
+// Highlighter strokes are wider and let the picture show through.
+const marker = { opacity: 0.4, widen: 4 }
+
+function rgba(hex: string, alpha: number) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  return `rgba(${r},${g},${b},${alpha})`
+}
+// A contrasting outline keeps text readable on any background.
+function outline(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.85)'
+}
+const textStyle = (color: string, width: number) => ({
+  fill: color,
+  fontSize: width * 5,
+  fontFamily: 'system-ui, sans-serif',
+  fontWeight: 600,
+  stroke: outline(color),
+  strokeWidth: width * 0.9,
+  strokeLineJoin: 'round' as const,
+  paintFirst: 'stroke' as const,
+})
+
+// A shaft that stops under a filled head, so its round cap never shows.
+function arrow(from: Point, to: Point, color: string, width: number) {
+  const angle = Math.atan2(to.y - from.y, to.x - from.x)
+  const head = Math.max(10, width * 4)
+  const back = Math.min(Math.hypot(to.x - from.x, to.y - from.y), head * 0.8)
+  const wing = (side: number) =>
+    `${to.x - head * Math.cos(angle + side)} ${to.y - head * Math.sin(angle + side)}`
+  const d =
+    `M ${from.x} ${from.y} L ${to.x - Math.cos(angle) * back} ${to.y - Math.sin(angle) * back} ` +
+    `M ${to.x} ${to.y} L ${wing(-0.45)} L ${wing(0.45)} Z`
+  return new Path(d, {
+    stroke: color,
+    fill: color,
+    strokeWidth: width,
+    strokeLineCap: 'round',
+    strokeLineJoin: 'round',
+    strokeUniform: true,
+  })
+}
 
 interface Loaded {
   // The picture under the drawing: the original when the link already
   // points to a saved drawing whose original is still in the vault.
   base: Entry
-  image: ImageBitmap
+  image: HTMLImageElement
   url: string
-  shapes: Shape[]
+  objects: Record<string, unknown>[]
   annotated: boolean
   lost: boolean
-}
-
-interface TextDraft {
-  at: Point
-  value: string
-  index: number | null
 }
 
 export function Annotator({
@@ -95,28 +130,27 @@ export function Annotator({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const stage = useRef<HTMLDivElement>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
+  const host = useRef<HTMLDivElement>(null)
+  const board = useRef<Canvas | null>(null)
   const [loaded, setLoaded] = useState<Loaded>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<Mode>('arrow')
   const [color, setColor] = useState(colors[0][0])
   const [size, setSize] = useState(1)
-  const [history, setHistory] = useState<{ stack: Shape[][]; index: number }>({ stack: [[]], index: 0 })
-  const [selected, setSelected] = useState<number | null>(null)
+  const [selected, setSelected] = useState(0)
   const [original, setOriginal] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [text, setText] = useState<TextDraft | null>(null)
   const [scale, setScale] = useState(0)
-  const shapes = history.stack[history.index]
-  const dirty = shapes !== history.stack[0]
-  const latest = useRef({ shapes, selected, text, scale })
-  latest.current = { shapes, selected, text, scale }
-  const gesture = useRef<
-    | { kind: 'draw'; shape: Shape; start: Point }
-    | { kind: 'move'; index: number; start: Point; origin: Shape; moved: boolean }
-    | null
-  >(null)
+  // Snapshots of every mark as JSON; the first is the drawing as opened.
+  const history = useRef({ stack: [] as string[], index: 0, restoring: false })
+  const [, setRevision] = useState(0)
+  const unit = loaded ? Math.max(1, Math.max(loaded.image.naturalWidth, loaded.image.naturalHeight) / 500) : 1
+  const width = sizes[size][1] * unit
+  const settings = useRef({ mode, color, width })
+  settings.current = { mode, color, width }
+  const { stack, index } = history.current
+  const dirty = stack.length > 0 && stack[index] !== stack[0]
 
   useLayoutEffect(() => {
     const element = dialog.current!
@@ -143,12 +177,19 @@ export function Annotator({
         : undefined
       const annotated = !!source && source.id !== entry.id
       const blob = annotated ? await blobOf(source.id) : linked
-      const image = await createImageBitmap(blob)
-      signal.throwIfAborted()
       url = URL.createObjectURL(blob)
-      const shapes = annotated ? data!.shapes : []
-      setHistory({ stack: [shapes], index: 0 })
-      setLoaded({ base: annotated ? source : entry, image, url, shapes, annotated, lost: !!data && !annotated })
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      signal.throwIfAborted()
+      setLoaded({
+        base: annotated ? source : entry,
+        image,
+        url,
+        objects: annotated ? data!.objects : [],
+        annotated,
+        lost: !!data && !annotated,
+      })
     })().catch((err: unknown) => {
       if (!signal.aborted) setError(err instanceof Error ? err.message : 'The picture could not be loaded.')
     })
@@ -158,14 +199,237 @@ export function Annotator({
     }
   }, [])
 
+  // Keep shortcuts working once a text box or a clicked control goes away.
+  function refocus() {
+    const active = document.activeElement
+    if (!active || active === document.body || !dialog.current?.contains(active))
+      dialog.current?.focus({ preventScroll: true })
+  }
+  // Only the current tool's marks react to the pointer.
+  function interactive(object: FabricObject) {
+    const { mode } = settings.current
+    const on = mode === 'select' || (mode === 'text' && object instanceof IText)
+    object.set({ selectable: on, evented: on })
+  }
+  // Selection frames and handles in the app's accent color.
+  function decorate(object: FabricObject) {
+    const accent = getComputedStyle(dialog.current!).getPropertyValue('--accent').trim() || '#2268bd'
+    object.set({
+      borderColor: accent,
+      cornerColor: accent,
+      cornerStrokeColor: '#ffffff',
+      cornerStyle: 'circle',
+      transparentCorners: false,
+      padding: 4,
+    })
+  }
+  function prepare(object: FabricObject) {
+    decorate(object)
+    if (object instanceof IText) object.hiddenTextareaContainer = dialog.current
+    else object.set({ strokeUniform: true })
+    interactive(object)
+  }
+  // The canvas, unlike each mark, writes marks inside a multiple selection
+  // with their place on the picture rather than within the selection.
+  function marks(canvas: Canvas): Record<string, unknown>[] {
+    return canvas.toObject().objects
+  }
+  function snapshot(canvas: Canvas) {
+    return JSON.stringify(marks(canvas))
+  }
+  function record() {
+    const canvas = board.current
+    const state = history.current
+    if (!canvas || state.restoring) return
+    const next = snapshot(canvas)
+    if (next === state.stack[state.index]) return
+    state.stack = [...state.stack.slice(0, state.index + 1), next]
+    state.index = state.stack.length - 1
+    setRevision((value) => value + 1)
+  }
+  async function travel(step: number) {
+    const canvas = board.current
+    const state = history.current
+    const target = state.index + step
+    if (!canvas || state.restoring || target < 0 || target >= state.stack.length) return
+    state.restoring = true
+    try {
+      canvas.discardActiveObject()
+      const objects = await util.enlivenObjects<FabricObject>(JSON.parse(state.stack[target]))
+      canvas.remove(...canvas.getObjects())
+      objects.forEach(prepare)
+      canvas.add(...objects)
+      canvas.requestRenderAll()
+      state.index = target
+    } finally {
+      state.restoring = false
+      setRevision((value) => value + 1)
+    }
+  }
+
+  // One Fabric canvas per dialog. Marks use image pixels; zoom fits the stage.
+  useLayoutEffect(() => {
+    const parent = host.current
+    if (!loaded || !parent) return
+    const element = document.createElement('canvas')
+    parent.append(element)
+    const canvas = new Canvas(element, {
+      preserveObjectStacking: true,
+      uniformScaling: false,
+      stopContextMenu: true,
+    })
+    board.current = canvas
+    const accent = getComputedStyle(dialog.current!).getPropertyValue('--accent').trim() || '#2268bd'
+    canvas.selectionColor = rgba('#7aa7e0', 0.15)
+    canvas.selectionBorderColor = accent
+    canvas.backgroundImage = new FabricImage(loaded.image, {
+      originX: 'left',
+      originY: 'top',
+      left: 0,
+      top: 0,
+      excludeFromExport: true,
+    })
+    canvas.freeDrawingBrush = new PencilBrush(canvas)
+    let alive = true
+    void util
+      .enlivenObjects<FabricObject>(loaded.objects)
+      .catch(() => [] as FabricObject[])
+      .then((objects) => {
+        if (!alive) return
+        objects.forEach(prepare)
+        canvas.add(...objects)
+        canvas.requestRenderAll()
+        history.current = { stack: [snapshot(canvas)], index: 0, restoring: false }
+        setRevision((value) => value + 1)
+      })
+
+    const { naturalWidth: w, naturalHeight: h } = loaded.image
+    const clamp = (point: Point): Point => ({
+      x: Math.max(0, Math.min(w, point.x)),
+      y: Math.max(0, Math.min(h, point.y)),
+    })
+    let draft: { kind: 'arrow' | 'rect' | 'ellipse'; start: Point; end: Point; object: FabricObject } | null = null
+    // A click that only ends text editing does not start another text.
+    let finishing = false
+    canvas.on('mouse:down:before', () => {
+      const active = canvas.getActiveObject()
+      finishing = active instanceof IText && active.isEditing
+    })
+    canvas.on('mouse:down', ({ scenePoint, target }) => {
+      const { mode, color, width } = settings.current
+      const at = clamp(scenePoint)
+      if (mode === 'text') {
+        if (target instanceof IText || finishing) return
+        const text = new IText('', { left: at.x, top: at.y, originX: 'left', originY: 'top', ...textStyle(color, width) })
+        prepare(text)
+        canvas.add(text)
+        canvas.setActiveObject(text)
+        text.enterEditing()
+        return
+      }
+      if (mode !== 'arrow' && mode !== 'rect' && mode !== 'ellipse') return
+      const style = { stroke: color, strokeWidth: width, fill: 'transparent', strokeUniform: true }
+      const position = { left: at.x, top: at.y, originX: 'left' as const, originY: 'top' as const }
+      const object =
+        mode === 'arrow'
+          ? arrow(at, at, color, width)
+          : mode === 'rect'
+            ? new Rect({ ...position, ...style, width: 0, height: 0, strokeLineJoin: 'round' })
+            : new Ellipse({ ...position, ...style, rx: 0, ry: 0 })
+      object.set({ selectable: false, evented: false })
+      canvas.add(object)
+      draft = { kind: mode, start: at, end: at, object }
+    })
+    canvas.on('mouse:move', ({ scenePoint, e }) => {
+      if (!draft) return
+      const { start } = draft
+      let end = clamp(scenePoint)
+      const dx = end.x - start.x,
+        dy = end.y - start.y
+      // Shift keeps arrows at 45° steps and makes squares and circles.
+      if (e.shiftKey && draft.kind === 'arrow') {
+        const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
+        const length = Math.hypot(dx, dy)
+        end = clamp({ x: start.x + Math.cos(angle) * length, y: start.y + Math.sin(angle) * length })
+      } else if (e.shiftKey) {
+        const side = Math.max(Math.abs(dx), Math.abs(dy))
+        end = clamp({ x: start.x + Math.sign(dx || 1) * side, y: start.y + Math.sign(dy || 1) * side })
+      }
+      draft.end = end
+      const { color, width } = settings.current
+      if (draft.kind === 'arrow') {
+        canvas.remove(draft.object)
+        draft.object = arrow(start, end, color, width)
+        draft.object.set({ selectable: false, evented: false })
+        canvas.add(draft.object)
+      } else {
+        const left = Math.min(start.x, end.x),
+          top = Math.min(start.y, end.y)
+        const size = { width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) }
+        draft.object.set(
+          draft.kind === 'rect' ? { left, top, ...size } : { left, top, rx: size.width / 2, ry: size.height / 2 },
+        )
+        draft.object.setCoords()
+      }
+      canvas.requestRenderAll()
+    })
+    canvas.on('mouse:up', ({ target }) => {
+      if (settings.current.mode === 'text' && target instanceof IText && !target.isEditing && !finishing) {
+        target.enterEditing()
+        target.selectAll()
+      }
+      if (!draft) return
+      const { object, start, end } = draft
+      draft = null
+      if (Math.hypot(end.x - start.x, end.y - start.y) * canvas.getZoom() < 4) {
+        canvas.remove(object)
+        return
+      }
+      prepare(object)
+      record()
+    })
+    canvas.on('path:created', ({ path }) => {
+      const { mode, color } = settings.current
+      if (mode === 'marker') path.set({ stroke: color, opacity: marker.opacity })
+      prepare(path)
+      record()
+    })
+    canvas.on('object:modified', record)
+    canvas.on('text:editing:exited', ({ target }) => {
+      if (history.current.restoring) return
+      if (!target.text.trim()) canvas.remove(target)
+      record()
+      requestAnimationFrame(refocus)
+    })
+    const count = () => {
+      const active = canvas.getActiveObject()
+      if (active instanceof ActiveSelection) decorate(active)
+      setSelected(canvas.getActiveObjects().length)
+    }
+    canvas.on('selection:created', count)
+    canvas.on('selection:updated', count)
+    canvas.on('selection:cleared', count)
+    return () => {
+      alive = false
+      board.current = null
+      void canvas.dispose().then(() => element.remove())
+    }
+  }, [loaded])
+
   // Fit the picture in the stage. Small pictures may grow to twice their size.
   useLayoutEffect(() => {
     const element = stage.current
     if (!element || !loaded) return
+    const { naturalWidth: w, naturalHeight: h } = loaded.image
     const fit = () => {
       const { width, height } = element.getBoundingClientRect()
-      const next = Math.min((width - 2) / loaded.image.width, (height - 2) / loaded.image.height, 2)
-      setScale(next > 0 ? next : 0)
+      const next = Math.max(0, Math.min((width - 2) / w, (height - 2) / h, 2))
+      setScale(next)
+      const canvas = board.current
+      if (!canvas || !next) return
+      canvas.setDimensions({ width: Math.round(w * next), height: Math.round(h * next) })
+      canvas.setZoom(next)
+      canvas.requestRenderAll()
     }
     fit()
     const observer = new ResizeObserver(fit)
@@ -173,212 +437,73 @@ export function Annotator({
     return () => observer.disconnect()
   }, [loaded])
 
-  const unit = loaded ? Math.max(1, Math.max(loaded.image.width, loaded.image.height) / 500) : 1
-  const width = sizes[size][1] * unit
+  useEffect(() => {
+    const canvas = board.current
+    if (!canvas) return
+    canvas.isDrawingMode = mode === 'pen' || mode === 'marker'
+    canvas.selection = mode === 'select'
+    canvas.defaultCursor = mode === 'select' ? 'default' : mode === 'text' ? 'text' : 'crosshair'
+    canvas.getObjects().forEach(interactive)
+    if (mode !== 'select' && mode !== 'text') canvas.discardActiveObject()
+    canvas.requestRenderAll()
+  }, [mode, loaded])
 
-  function measure(shape: Label) {
-    const context = canvas.current?.getContext('2d')
-    if (!context) return 0
-    context.save()
-    context.font = font(shape)
-    const widest = Math.max(...shape.text.split('\n').map((line) => context.measureText(line).width))
-    context.restore()
-    return widest
-  }
+  useEffect(() => {
+    const brush = board.current?.freeDrawingBrush
+    if (!brush) return
+    brush.color = mode === 'marker' ? rgba(color, marker.opacity) : color
+    brush.width = mode === 'marker' ? width * marker.widen : width
+  }, [mode, color, width, loaded])
 
-  function paint() {
-    const element = canvas.current
-    const { shapes, selected, text, scale } = latest.current
-    if (!element || !loaded || !scale) return
-    const ratio = window.devicePixelRatio || 1
-    const w = Math.round(loaded.image.width * scale),
-      h = Math.round(loaded.image.height * scale)
-    if (element.width !== Math.round(w * ratio) || element.height !== Math.round(h * ratio)) {
-      element.width = Math.round(w * ratio)
-      element.height = Math.round(h * ratio)
-    }
-    const context = element.getContext('2d')!
-    context.setTransform(1, 0, 0, 1, 0, 0)
-    context.clearRect(0, 0, element.width, element.height)
-    context.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
-    shapes.forEach((shape, index) => {
-      if (text?.index !== index) drawShape(context, shape)
-    })
-    const current = gesture.current
-    if (current?.kind === 'draw') drawShape(context, current.shape)
-    if (selected !== null && shapes[selected]) {
-      const box = bounds(shapes[selected], measure)
-      const pad = 5 / scale
-      context.save()
-      context.strokeStyle = getComputedStyle(element).getPropertyValue('--accent') || '#2268bd'
-      context.lineWidth = 1.5 / scale
-      context.setLineDash([5 / scale, 4 / scale])
-      context.strokeRect(box.left - pad, box.top - pad, box.right - box.left + pad * 2, box.bottom - box.top + pad * 2)
-      context.restore()
-    }
-  }
-  useLayoutEffect(paint)
-
-  function commit(next: Shape[]) {
-    setHistory(({ stack, index }) => ({ stack: [...stack.slice(0, index + 1), next], index: index + 1 }))
-  }
-  function undo() {
-    setSelected(null)
-    setHistory((value) => ({ ...value, index: Math.max(0, value.index - 1) }))
-  }
-  function redo() {
-    setSelected(null)
-    setHistory((value) => ({ ...value, index: Math.min(value.stack.length - 1, value.index + 1) }))
-  }
-  function remove(index: number) {
-    commit(shapes.filter((_, i) => i !== index))
-    setSelected(null)
-  }
   function choose(next: Mode) {
-    finishText()
+    const active = board.current?.getActiveObject()
+    if (active instanceof IText && active.isEditing) active.exitEditing()
     setMode(next)
-    if (next !== 'select') setSelected(null)
   }
-  // Restyle the selected shape, and use the style for the next ones.
-  function restyle(change: Partial<Pick<Shape, 'color' | 'width'>>) {
-    if (selected === null || !shapes[selected]) return
-    commit(shapes.map((shape, i) => (i === selected ? ({ ...shape, ...change } as Shape) : shape)))
-  }
-
-  function point(event: { clientX: number; clientY: number }): Point {
-    const rect = canvas.current!.getBoundingClientRect()
-    const { width: w, height: h } = loaded!.image
-    return [
-      Math.max(0, Math.min(w, ((event.clientX - rect.left) / rect.width) * w)),
-      Math.max(0, Math.min(h, ((event.clientY - rect.top) / rect.height) * h)),
-    ]
-  }
-
-  function constrain(kind: Shape['kind'], start: Point, end: Point, shift: boolean): Point {
-    if (!shift) return end
-    const dx = end[0] - start[0],
-      dy = end[1] - start[1]
-    if (kind === 'arrow') {
-      const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
-      const length = Math.hypot(dx, dy)
-      return [start[0] + Math.cos(angle) * length, start[1] + Math.sin(angle) * length]
+  // Restyle the selected marks, and use the style for the next ones.
+  function restyle(change: { color?: string; width?: number }) {
+    const canvas = board.current
+    const objects = canvas?.getActiveObjects() ?? []
+    if (!canvas || !objects.length) return
+    for (const object of objects) {
+      if (object instanceof IText) {
+        const style = textStyle(change.color ?? (object.fill as string), change.width ?? object.fontSize / 5)
+        object.set(
+          change.color
+            ? { fill: style.fill, stroke: style.stroke }
+            : { fontSize: style.fontSize, strokeWidth: style.strokeWidth },
+        )
+      } else {
+        if (change.color) {
+          object.set({ stroke: change.color })
+          if (object.fill && object.fill !== 'transparent') object.set({ fill: change.color })
+        }
+        if (change.width)
+          object.set({ strokeWidth: object.opacity < 1 ? change.width * marker.widen : change.width })
+      }
+      object.setCoords()
     }
-    const side = Math.max(Math.abs(dx), Math.abs(dy))
-    return [start[0] + Math.sign(dx || 1) * side, start[1] + Math.sign(dy || 1) * side]
+    canvas.requestRenderAll()
+    record()
   }
-
-  function startText(at: Point, index: number | null) {
-    const shape = index === null ? undefined : shapes[index]
-    setSelected(null)
-    setText({ at: shape?.kind === 'text' ? shape.at : at, value: shape?.kind === 'text' ? shape.text : '', index })
-    if (shape) {
-      setColor(shape.color)
-      const nearest = sizes.reduce(
-        (best, [, factor], i) => (Math.abs(factor * unit - shape.width) < Math.abs(sizes[best][1] * unit - shape.width) ? i : best),
-        0,
-      )
-      setSize(nearest)
-    }
-  }
-  // Keep shortcuts working once the text box or a clicked control goes away.
-  function refocus() {
-    const active = document.activeElement
-    if (!active || active === document.body || !dialog.current?.contains(active))
-      dialog.current?.focus({ preventScroll: true })
-  }
-  function finishText() {
-    const draft = latest.current.text
-    if (!draft) return
-    latest.current.text = null
-    setText(null)
-    requestAnimationFrame(refocus)
-    const value = draft.value.replace(/\s+$/, '')
-    const current = latest.current.shapes
-    if (draft.index === null) {
-      if (value) commit([...current, { kind: 'text', at: draft.at, text: value, color, width }])
-    } else if (!value) commit(current.filter((_, i) => i !== draft.index))
-    else {
-      const old = current[draft.index]
-      if (old?.kind === 'text' && (old.text !== value || old.color !== color || old.width !== width))
-        commit(current.map((shape, i) => (i === draft.index ? { ...old, text: value, color, width } : shape)))
-    }
-  }
-
-  function down(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (event.button !== 0 || !loaded) return
-    if (mode !== 'text') dialog.current?.focus({ preventScroll: true })
-    if (text) {
-      finishText()
-      return
-    }
-    const at = point(event)
-    const slack = 8 / scale
-    if (mode === 'select') {
-      const index = hit(shapes, at, slack, measure)
-      setSelected(index >= 0 ? index : null)
-      if (index < 0) return
-      gesture.current = { kind: 'move', index, start: at, origin: shapes[index], moved: false }
-    } else if (mode === 'text') {
-      event.preventDefault()
-      const index = hit(shapes, at, slack, measure)
-      startText(at, index >= 0 && shapes[index].kind === 'text' ? index : null)
-      return
-    } else {
-      const shape: Shape =
-        mode === 'pen' || mode === 'marker'
-          ? { kind: mode, points: [at], color, width: mode === 'marker' ? width * 4 : width }
-          : { kind: mode, from: at, to: at, color, width }
-      gesture.current = { kind: 'draw', shape, start: at }
-    }
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-  function move(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const current = gesture.current
-    if (!current) return
-    const at = point(event)
-    if (current.kind === 'move') {
-      const dx = at[0] - current.start[0],
-        dy = at[1] - current.start[1]
-      current.moved ||= Math.hypot(dx, dy) * scale > 2
-      if (!current.moved) return
-      latest.current.shapes = shapes.map((shape, i) => (i === current.index ? moveShape(current.origin, dx, dy) : shape))
-      paint()
-      return
-    }
-    const { shape } = current
-    if (isStroke(shape)) {
-      const events = 'getCoalescedEvents' in event.nativeEvent ? event.nativeEvent.getCoalescedEvents() : []
-      for (const item of events.length ? events : [event.nativeEvent]) shape.points.push(point(item))
-    } else if (shape.kind !== 'text') shape.to = constrain(shape.kind, current.start, at, event.shiftKey)
-    paint()
-  }
-  function up(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const current = gesture.current
-    gesture.current = null
-    if (!current) return
-    if (current.kind === 'move') {
-      if (current.moved) commit(latest.current.shapes)
-      return
-    }
-    const { shape } = current
-    if (isStroke(shape)) {
-      commit([...shapes, { ...shape, points: thin(shape.points, Math.max(0.5, unit / 2)) }])
-    } else if (shape.kind !== 'text') {
-      if (event.type === 'pointerup' && Math.hypot(shape.to[0] - shape.from[0], shape.to[1] - shape.from[1]) * scale > 4)
-        commit([...shapes, shape])
-      else paint()
-    }
+  function removeSelected() {
+    const canvas = board.current
+    const active = canvas?.getActiveObject()
+    if (!canvas || !active || (active instanceof IText && active.isEditing)) return
+    const objects = canvas.getActiveObjects()
+    canvas.discardActiveObject()
+    canvas.remove(...objects)
+    canvas.requestRenderAll()
+    record()
   }
 
   function keys(event: React.KeyboardEvent) {
     if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
     const mod = event.metaKey || event.ctrlKey
     const key = event.key.toLowerCase()
-    if (mod && key === 'z') {
-      if (event.shiftKey) redo()
-      else undo()
-    } else if (mod && key === 'y') redo()
-    else if ((event.key === 'Backspace' || event.key === 'Delete') && selected !== null) remove(selected)
+    if (mod && key === 'z') void travel(event.shiftKey ? 1 : -1)
+    else if (mod && key === 'y') void travel(1)
+    else if (event.key === 'Backspace' || event.key === 'Delete') removeSelected()
     else if (!mod && !event.altKey && tools.some((tool) => tool.key.toLowerCase() === key))
       choose(tools.find((tool) => tool.key.toLowerCase() === key)!.mode)
     else return
@@ -392,42 +517,51 @@ export function Annotator({
   }
 
   async function finish() {
-    if (!loaded || busy) return
-    finishText()
-    const final = latest.current.shapes
-    if (!final.length) {
+    const canvas = board.current
+    if (!loaded || !canvas || busy) return
+    const active = canvas.getActiveObject()
+    if (active instanceof IText && active.isEditing) active.exitEditing()
+    canvas.discardActiveObject()
+    const objects = marks(canvas)
+    if (!objects.length) {
       if (loaded.annotated) restore(loaded.base)
       else close()
       return
     }
     setBusy(true)
     setError('')
+    let output: StaticCanvas | undefined
     try {
       const { image, base } = loaded
-      const output = document.createElement('canvas')
-      output.width = image.width
-      output.height = image.height
-      const context = output.getContext('2d')!
-      context.drawImage(image, 0, 0)
-      for (const shape of final) drawShape(context, shape)
+      // Render at the picture's own size, independent of the zoomed view.
+      output = new StaticCanvas(undefined, {
+        width: image.naturalWidth,
+        height: image.naturalHeight,
+        enableRetinaScaling: false,
+        renderOnAddRemove: false,
+      })
+      output.backgroundImage = new FabricImage(image, { originX: 'left', originY: 'top', left: 0, top: 0 })
+      output.add(...(await util.enlivenObjects<FabricObject>(objects)))
+      const element = output.toCanvasElement(1)
       const jpeg = /\.jpe?g$/i.test(base.path)
       const type = jpeg ? 'image/jpeg' : 'image/png'
-      const blob = await new Promise<Blob | null>((done) => output.toBlob(done, type, 0.92))
+      const blob = await new Promise<Blob | null>((done) => element.toBlob(done, type, 0.92))
       if (!blob) throw new Error('The picture could not be encoded.')
       const bytes = embed(new Uint8Array(await blob.arrayBuffer()), {
         version: 1,
         original: { id: base.id, path: base.path },
-        shapes: final,
+        objects,
       })
       const name = base.path.slice(base.path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
       await save(new File([bytes as Uint8Array<ArrayBuffer>], `${name}-drawing.${jpeg ? 'jpg' : 'png'}`, { type }))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The drawing could not be saved.')
       setBusy(false)
+    } finally {
+      void output?.dispose()
     }
   }
 
-  const textShape = text && { width }
   const baseName = loaded?.base.path.slice(loaded.base.path.lastIndexOf('/') + 1)
   return (
     <dialog
@@ -437,9 +571,13 @@ export function Annotator({
       aria-label="Draw on image"
       onCancel={(event) => {
         event.preventDefault()
-        if (text) setText(null)
-        else if (selected !== null) setSelected(null)
-        else requestClose()
+        const canvas = board.current
+        const active = canvas?.getActiveObject()
+        if (active instanceof IText && active.isEditing) active.exitEditing()
+        else if (canvas && active) {
+          canvas.discardActiveObject()
+          canvas.requestRenderAll()
+        } else requestClose()
       }}
       onKeyDown={keys}
       // The browser may still close the dialog on a repeated Escape.
@@ -495,8 +633,7 @@ export function Annotator({
                 aria-checked={size === index}
                 onClick={() => {
                   setSize(index)
-                  const shape = selected === null ? undefined : shapes[selected]
-                  restyle({ width: factor * unit * (shape?.kind === 'marker' ? 4 : 1) })
+                  restyle({ width: factor * unit })
                 }}
               >
                 <span style={{ height: 1 + index * 2 }} />
@@ -504,15 +641,15 @@ export function Annotator({
             ))}
           </div>
           <div className="annotator-group">
-            <button className="icon" title="Undo (⌘Z)" aria-label="Undo" disabled={!history.index} onClick={undo}>
+            <button className="icon" title="Undo (⌘Z)" aria-label="Undo" disabled={!index} onClick={() => void travel(-1)}>
               <Undo2 />
             </button>
             <button
               className="icon"
               title="Redo (⇧⌘Z)"
               aria-label="Redo"
-              disabled={history.index === history.stack.length - 1}
-              onClick={redo}
+              disabled={index >= stack.length - 1}
+              onClick={() => void travel(1)}
             >
               <Redo2 />
             </button>
@@ -520,13 +657,13 @@ export function Annotator({
               className="icon"
               title="Delete selected (⌫)"
               aria-label="Delete selected"
-              disabled={selected === null}
-              onClick={() => selected !== null && remove(selected)}
+              disabled={!selected}
+              onClick={removeSelected}
             >
               <Trash2 />
             </button>
           </div>
-          {loaded && (shapes.length > 0 || loaded.annotated) && (
+          {loaded && ((stack[index] ?? '[]') !== '[]' || loaded.annotated) && (
             <button
               className="annotator-original"
               aria-pressed={original}
@@ -546,66 +683,11 @@ export function Annotator({
           ) : (
             <div
               className="annotator-canvas"
-              style={{ width: loaded.image.width * scale, height: loaded.image.height * scale }}
+              style={{ width: loaded.image.naturalWidth * scale, height: loaded.image.naturalHeight * scale }}
             >
-              <img src={loaded.url} alt={original ? 'Original picture' : ''} draggable={false} />
-              <canvas
-                ref={canvas}
-                hidden={original}
-                data-mode={mode}
-                onPointerDown={down}
-                onPointerMove={move}
-                onPointerUp={up}
-                onPointerCancel={up}
-                onDoubleClick={(event) => {
-                  if (mode !== 'select') return
-                  const index = hit(shapes, point(event), 8 / scale, measure)
-                  if (index >= 0 && shapes[index].kind === 'text') startText(shapes[index].at, index)
-                }}
-              />
-              {text && textShape && (
-                <textarea
-                  className="annotator-text"
-                  autoFocus
-                  rows={1}
-                  aria-label="Text on image"
-                  value={text.value}
-                  style={{
-                    left: text.at[0] * scale,
-                    top: text.at[1] * scale,
-                    color,
-                    font: font({ width: textShape.width * scale }),
-                    lineHeight: 1.2,
-                    minWidth: fontSize(textShape) * scale * 4,
-                  }}
-                  onChange={(event) => {
-                    const value = event.target.value
-                    setText((draft) => draft && { ...draft, value })
-                  }}
-                  onKeyDown={(event) => {
-                    event.stopPropagation()
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault()
-                      finishText()
-                    } else if (event.key === 'Escape') {
-                      event.preventDefault()
-                      latest.current.text = null
-                      setText(null)
-                      requestAnimationFrame(refocus)
-                    }
-                  }}
-                  onBlur={finishText}
-                  // Typing replaces an existing label; Shift+Enter adds a line.
-                  onFocus={(event) => event.currentTarget.select()}
-                  ref={(element) => {
-                    if (!element) return
-                    element.style.height = '0'
-                    element.style.height = element.scrollHeight + 'px'
-                    element.style.width = '0'
-                    element.style.width = element.scrollWidth + 4 + 'px'
-                  }}
-                />
-              )}
+              <div ref={host} />
+              {/* Covers the canvas, so nothing can be drawn while comparing. */}
+              <img src={loaded.url} alt="Original picture" hidden={!original} draggable={false} />
             </div>
           )}
         </div>
@@ -622,7 +704,10 @@ export function Annotator({
             </>
           ) : (
             <>
-              <span className={error && loaded ? 'annotator-error' : 'muted'} role={error && loaded ? 'alert' : undefined}>
+              <span
+                className={error && loaded ? 'annotator-error' : 'muted'}
+                role={error && loaded ? 'alert' : undefined}
+              >
                 {error && loaded
                   ? error
                   : loaded?.lost
