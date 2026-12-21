@@ -47,6 +47,8 @@ interface TreeProps {
   // Several entries when the menu opens on a multiple selection.
   menu: (entries: Entry[]) => ReactNode
   trash: (entries: Entry[]) => void
+  // The keyboard alternative to dragging an entry.
+  move: (entry: Entry) => void
   newNote: (parent: string) => void
   onDropNote: NavigationProps['onDropNote']
 }
@@ -328,7 +330,7 @@ function RootDrop({ active }: { active: boolean }) {
 
 export default memo(
   forwardRef<TreeHandle, TreeProps>(function FileTree(props, ref) {
-    const { tree, active, storageKey, vault, menu, trash, onOpen, newNote } = props
+    const { tree, active, storageKey, vault, menu, trash, move, onOpen, newNote } = props
     const root = useRef<HTMLDivElement>(null)
     const [expanded, setExpanded] = useState(() => readExpanded(storageKey))
     const [focus, setFocus] = useState('')
@@ -471,6 +473,12 @@ export default memo(
         event.preventDefault()
         event.stopPropagation()
         pickRange(0, rows.length - 1)
+        return
+      }
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyM') {
+        event.preventDefault()
+        event.stopPropagation()
+        move(rows[index].entry)
         return
       }
       if (event.altKey || event.ctrlKey || event.metaKey) return

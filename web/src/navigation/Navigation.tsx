@@ -11,7 +11,6 @@ import {
   Crosshair,
   Download,
   FilePlus2,
-  FolderInput,
   FolderPlus,
   Link,
   LogOut,
@@ -178,12 +177,12 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
             <ContextMenu.Separator />
           </>
         )}
-        <ContextMenu.Item onClick={() => rename(entry)}>
-          <Pencil size={16} /> Rename<kbd>F2</kbd>
-        </ContextMenu.Item>
-        <ContextMenu.Item onClick={() => setPanel({ type: 'move', entry })}>
-          <FolderInput size={16} /> Move to…
-        </ContextMenu.Item>
+        {/* A note is renamed through its title; drag an item to move it. */}
+        {entry.kind !== 'note' && (
+          <ContextMenu.Item onClick={() => rename(entry)}>
+            <Pencil size={16} /> Rename<kbd>F2</kbd>
+          </ContextMenu.Item>
+        )}
         <ContextMenu.Item onClick={() => copy(entry)}>
           <Copy size={16} /> Duplicate
         </ContextMenu.Item>
@@ -275,6 +274,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         active={active}
         menu={menu}
         trash={trashAll}
+        move={(entry) => setPanel({ type: 'move', entry })}
         onOpen={onOpen}
         onError={onError}
         newNote={(parent) => create('note', parent)}

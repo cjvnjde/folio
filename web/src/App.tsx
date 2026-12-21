@@ -13,18 +13,15 @@ import {
   ChevronDown,
   ChevronRight,
   CodeXml,
-  Copy,
   ClipboardCopy,
   Download,
   FilePlus2,
   FolderPlus,
-  FolderOpen,
   History,
   Link2,
   ListTree,
   MessageSquare,
   PanelLeft,
-  Pencil,
   Search,
   Settings as SettingsIcon,
   TextCursorInput,
@@ -40,7 +37,6 @@ import PageTitle from './title'
 import { useVault } from './sync/useVault'
 import { attachmentFolder } from './sync/model'
 import Navigation, { mod } from './navigation/Navigation'
-import { dirname } from './navigation/files'
 import Assistant from './assistant/Assistant'
 import Editor from './editor/Editor'
 import { RecentEditors } from './editor/recent'
@@ -811,18 +807,17 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   <Menu.Portal>
                     <Menu.Positioner className="z-50" align="start" sideOffset={4}>
                       <Menu.Popup className="menu page-menu" aria-label="Page actions">
-                        {doc && (
+                        {doc ? (
                           <>
                             <Menu.Item onClick={() => showOutline(!outline)}>
                               <ListTree /> {outline ? 'Hide outline' : 'Show outline'}
                             </Menu.Item>
+                            {prefs.ai.enabled && (
+                              <Menu.Item onClick={() => assistant.current?.compose(selection)}>
+                                <TextCursorInput /> Chat about page
+                              </Menu.Item>
+                            )}
                             <Menu.Separator />
-                            <Menu.Item onClick={() => nav.current?.rename(doc)}>
-                              <Pencil /> Rename
-                            </Menu.Item>
-                            <Menu.Item onClick={() => nav.current?.copyLink(doc)}>
-                              <Link2 /> Copy link
-                            </Menu.Item>
                             <Menu.Item
                               onClick={() =>
                                 navigator.clipboard
@@ -834,40 +829,15 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                             >
                               <ClipboardCopy /> Copy as Markdown
                             </Menu.Item>
-                            <Menu.Separator />
-                            <Menu.Item onClick={() => nav.current?.create('note', dirname(doc.path))}>
-                              <FilePlus2 /> New note
-                            </Menu.Item>
-                            <Menu.Item onClick={() => nav.current?.copy(doc)}>
-                              <Copy /> Duplicate
-                            </Menu.Item>
                             <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
                               <Download /> Download Markdown
                             </Menu.Item>
-                            <Menu.Separator />
-                            <Menu.Item onClick={() => editor.current?.find()}>
-                              <Search /> Find in note
-                            </Menu.Item>
-                            {prefs.ai.enabled && (
-                              <Menu.Item onClick={() => assistant.current?.compose(selection)}>
-                                <TextCursorInput /> Chat about page
-                              </Menu.Item>
-                            )}
                           </>
-                        )}
-                        <Menu.Item onClick={() => reveal(item.path)}>
-                          <FolderOpen /> Reveal in tree
-                        </Menu.Item>
-                        <Menu.Item onClick={() => (doc ? panel('History') : setModal('history'))}>
-                          <History /> Version history
-                        </Menu.Item>
-                        {doc && (
-                          <>
-                            <Menu.Separator />
-                            <Menu.Item className="danger" onClick={() => nav.current?.trash(doc)}>
-                              <Trash2 /> Move to trash
-                            </Menu.Item>
-                          </>
+                        ) : (
+                          // An attachment has no history button in the page tools.
+                          <Menu.Item onClick={() => setModal('history')}>
+                            <History /> Version history
+                          </Menu.Item>
                         )}
                       </Menu.Popup>
                     </Menu.Positioner>

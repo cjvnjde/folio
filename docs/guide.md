@@ -15,14 +15,14 @@ Right-click in the editor and choose **Attach files**, drop files into a note or
 
 ## Organize and navigate
 
-**Toggle sidebar** opens the tree. Click a folder to expand or collapse it. Click the arrow next to the current filename for **Page actions**, including **Reveal in tree**. Back and Forward navigate opened notes and heading links.
+**Toggle sidebar** opens the tree. Click a folder to expand or collapse it. Click the arrow next to the current filename for **Page actions**: show the outline, chat about the page, **Copy as Markdown** and **Download Markdown**. **Reveal active file** at the top of the tree shows the open note there. Back and Forward navigate opened notes and heading links.
 
 Folio keeps the editor state for up to six recent notes in this tab. Reopening an unchanged note restores the caret, scroll position and undo history. Very large notes and notes that changed on another device open with fresh editor state.
 
 Right-click a row, long-press it or press Shift+F10:
 
-- **Rename** edits the name in place. Press Enter to accept or Escape to cancel. You can also click the current filename in the header to focus the page title. Use a unique, visible name without a leading dot, slashes, colon or control characters.
-- **Move to…** lets you choose a folder or **Vault root**. Alternatively, drag within the tree. Hover to expand a folder; drop on a file to use its parent, or on empty tree space for the root. A folder cannot move into itself or its descendants.
+- **Rename** edits a folder or attachment name in place. Press Enter to accept or Escape to cancel. Rename a note through its page title; click the current filename in the header to focus it. Use a unique, visible name without a leading dot, slashes, colon or control characters.
+- To move an item, drag it within the tree. Hover to expand a folder; drop on a file to use its parent, or on empty tree space for the root. A folder cannot move into itself or its descendants. From the keyboard, press Alt+M on a focused row to choose a folder or **Vault root**.
 - **Duplicate** makes a sibling such as `Launch copy.md`. Folder copies include children and can be partial if interrupted. Copying a note creates a new note from its text, not a second copy of its history or discussions.
 - **Copy path** copies the item's path in the vault, such as `Projects/Launch.md`.
 - **Copy link** copies a signed-in browser URL of the form `/n/{id}` for a file. It survives a rename and doesn't grant access. For a particular heading, jump there from **Outline** and copy the resulting URL from the address bar.
@@ -37,7 +37,7 @@ Daily cleanup removes unreferenced attachments, including images. Keep a link in
 
 **Search** covers the whole vault. Note and folder names rank before matches in Markdown. A few typing mistakes are fine. Enter opens the first result; use Up/Down to change the selection. Choosing a folder reveals it in the tree. Offline, results depend on cached documents.
 
-**Page actions → Find in note** searches the full Markdown source. Enter steps through matches, Shift+Enter goes back. Expand the arrow to reveal **Replace with**, **Replace** and **Replace all**.
+Press Mod+F to **Find in note**. It searches the full Markdown source. Enter steps through matches, Shift+Enter goes back. Expand the arrow to reveal **Replace with**, **Replace** and **Replace all**.
 
 Open the menu next to the page name in the breadcrumbs and choose **Show outline** to list the note's headings left of the text. Click a heading to jump to it. The outline marks the section you are in: the caret's section while the caret is on screen, otherwise the section in the middle of the page. In the top-right toolbar, choose **Backlinks** to open a note that links here. Choose another panel to switch to it, or click the active button again to close it.
 
@@ -65,7 +65,7 @@ Open the menu next to the page name in the breadcrumbs and choose **Show outline
 | Mod+S | Attempt to save and sync, not a Git checkpoint |
 | Escape | Dismiss the current menu, drawer or panel, or collapse the composer and return to the editor |
 
-With a **tree row focused**, Up/Down move between visible rows, Home/End go to the ends, and typing a name prefix jumps to a matching row. Right expands or moves to the first child; Left collapses or moves to the parent. Enter or Space opens a file or toggles a folder. Use Shift+F10 or the context-menu key for **Actions**, F2 for **Rename**, and Delete to move an item to Trash.
+With a **tree row focused**, Up/Down move between visible rows, Home/End go to the ends, and typing a name prefix jumps to a matching row. Right expands or moves to the first child; Left collapses or moves to the parent. Enter or Space opens a file or toggles a folder. Use Shift+F10 or the context-menu key for **Actions**, F2 for **Rename**, Alt+M to move, and Delete to move an item to Trash.
 
 With `VIM_MODE=true` in the server settings, the note body starts in Normal mode. Use `i` to insert, Escape to return to Normal, `v` for Visual mode and `:w` to request a sync. The mode appears below the editor. Vim bindings take precedence inside the note; titles and chat use normal text input.
 
