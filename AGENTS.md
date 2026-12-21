@@ -45,6 +45,8 @@ It loads the gitignored `.env` (variables already set in the shell win), starts 
 
 ## Verify changes
 
+Automated tests are unit tests only. Do not add browser or end-to-end tests, Playwright or a similar tool. Try interface changes by hand in a browser instead.
+
 - **Go:** run `go test` on the changed packages and their callers. For example, `go test ./internal/merge ./internal/links ./internal/vault ./internal/server` covers the main note-editing path.
 - **Web:** run `npm run check --prefix web` for types and `npm test --prefix web` for Vitest. For editor changes, check mixed line endings, emoji, undo and mode switches in the browser.
 - **Offline:** build the production shell with `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Run `./workspace` on loopback to exercise the service worker. Test reconnects in two independent browser profiles, not two tabs sharing storage.
