@@ -5,6 +5,7 @@ import Fuse from 'fuse.js'
 import { CornerDownLeft, RotateCcw, Search, X } from 'lucide-react'
 import type { Entry, Hit, NavigationProps, Vault } from '../types'
 import { api } from '../api'
+import { closeOnBackdrop } from '../backdrop'
 import { pageImage } from '../pageIcons'
 import {
   basename,
@@ -35,13 +36,19 @@ function Dialog({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const latest = useRef(close)
+  latest.current = close
   useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
     const input = el.querySelector<HTMLElement>('[data-focus]')
     input?.focus({ preventScroll: true })
     if (input instanceof HTMLInputElement) input.select()
-    return () => el.close()
+    const release = closeOnBackdrop(el, () => latest.current())
+    return () => {
+      release()
+      el.close()
+    }
   }, [])
 
   return createPortal(
@@ -54,9 +61,6 @@ function Dialog({
         close()
       }}
       onKeyDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) close()
-      }}
     >
       <div className="fn-panel">
         <header>
@@ -148,9 +152,6 @@ export function Operation({
           <p role="alert">{stale ? 'This item moved or was deleted. Reopen it to continue.' : error}</p>
         )}
         <footer>
-          <button type="button" disabled={busy} onClick={close}>
-            Cancel
-          </button>
           <button className="primary" type="submit" disabled={busy || stale || path === original.path}>
             Move
           </button>

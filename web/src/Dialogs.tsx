@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { diffLines } from 'diff'
 import { Check, GitBranch, X } from 'lucide-react'
 import { api } from './api'
+import { closeOnBackdrop } from './backdrop'
 import type { EditorProps, Entry, Revision, Vault } from './types'
 
 export function Modal({
@@ -19,10 +20,16 @@ export function Modal({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const latest = useRef(close)
+  latest.current = close
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
-    return () => dialog.close()
+    const release = closeOnBackdrop(dialog, () => latest.current())
+    return () => {
+      release()
+      dialog.close()
+    }
   }, [])
   return (
     <dialog
@@ -30,9 +37,6 @@ export function Modal({
       aria-label={title}
       ref={ref}
       onCancel={close}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close()
-      }}
     >
       <div>
         <header>

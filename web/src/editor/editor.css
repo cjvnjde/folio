@@ -2,7 +2,8 @@
   --ed-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', 'Liberation Mono', monospace;
   --ed-gutter: 28px;
   --ed-edge: clamp(6px, 2vw, 40px);
-  --ed-top: clamp(32px, 5vh, 64px);
+  /* Room for the top bar that floats over the note. */
+  --ed-top: calc(var(--bar-space, 0px) + clamp(32px, 5vh, 64px));
   --ed-code: color-mix(in srgb, var(--fg) 5%, var(--bg));
   --ed-note: color-mix(in srgb, #f8b42e 26%, transparent);
   --ed-select: color-mix(in srgb, var(--accent) 21%, transparent);
@@ -113,7 +114,7 @@
 }
 .folio-editor .folio-block-gutter .cm-gutterElement > span {
   position: sticky;
-  top: 8px;
+  top: calc(var(--bar-space, 0px) + 8px);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -185,6 +186,10 @@
 .folio-editor .folio-hint {
   pointer-events: none;
   user-select: none;
+}
+/* As tall as the blank line that typing here will add above. */
+.folio-editor .folio-gap {
+  padding-top: 1em;
 }
 .folio-editor .folio-heading {
   font-weight: 620;
@@ -586,7 +591,7 @@
 }
 .folio-editor .cm-editor .cm-panels-top:has(.folio-find) {
   position: absolute;
-  inset: 6px 12px auto auto;
+  inset: calc(var(--bar-space, 0px) + 6px) 12px auto auto;
   width: min(385px, calc(100% - 24px));
   border: none;
   z-index: 5;
@@ -645,7 +650,7 @@
     flex-shrink: 0;
     position: static;
     width: 100%;
-    padding: 2px 8px 6px;
+    padding: calc(var(--bar-space, 0px) + 2px) 8px 6px;
     max-height: 45dvh;
     overflow: auto;
   }
@@ -800,7 +805,7 @@
 }
 @media (max-width: 760px) {
   .folio-editor {
-    --ed-top: 24px;
+    --ed-top: calc(var(--bar-space, 0px) + 24px);
     --ed-edge: 2px;
     --ed-gutter: 20px;
   }

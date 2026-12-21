@@ -51,6 +51,7 @@ import { highlightCells, selectedCells } from './tableSelection'
 import { currentBlock, formatKeys, formatSelection } from './format'
 import { clipboard, mediaTyping } from './input'
 import { lineHints } from './hints'
+import { literalTyping } from './literal'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { applyLayout, composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
@@ -144,7 +145,11 @@ function mount(
     numbers.of(initial.source ? lineNumbers() : []),
     whitespace.of(invisibles(initial.invisibles)),
     threads(props),
-    EditorView.scrollMargins.of(() => ({ bottom, top: 10 })),
+    // Keep the caret clear of the top bar that floats over the note.
+    EditorView.scrollMargins.of((view) => ({
+      bottom,
+      top: 10 + (parseFloat(getComputedStyle(view.dom).getPropertyValue('--bar-space')) || 0),
+    })),
     Prec.highest(
       keymap.of([
         { key: 'Enter', run: acceptCompletion },
@@ -156,6 +161,8 @@ function mount(
     extension,
     mediaTyping,
     lineHints,
+    // Before formatKeys, so it sees typing after that filter has placed it.
+    literalTyping,
     formatKeys,
     liveData,
     preview(props, cached?.viewport),

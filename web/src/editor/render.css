@@ -414,7 +414,7 @@
 }
 .fr-widget .fr-block-tools {
   position: sticky;
-  top: 2px;
+  top: calc(var(--bar-space, 0px) + 2px);
   height: 34px;
   margin: 0 16px -34px auto;
   translate: 0 6px;
@@ -500,6 +500,7 @@
 }
 .fr-lightbox::backdrop {
   background: #080a0ee6;
+  backdrop-filter: blur(6px);
 }
 .fr-lightbox > button:first-child {
   display: block;

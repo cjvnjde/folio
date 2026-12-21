@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { Decoration, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate, type EditorView } from '@codemirror/view'
 import { formatting } from './format'
+import { lazyLine } from './literal'
 
 // Muted text on the caret's empty block, such as "Heading 1" on an empty
 // heading, so a block whose markup is concealed still shows what it is. An
@@ -25,9 +26,11 @@ class Hint extends WidgetType {
   }
 }
 
+const gap = Decoration.line({ class: 'folio-gap' })
+
 const code = /^(?:FencedCode|CodeBlock|HTMLBlock|Frontmatter|DisplayMath|FrameBlock|FrameCode|Table)$/
 
-export function lineHint(state: EditorState): { at: number; text: string } | null {
+export function lineHint(state: EditorState): { at: number; text: string; gap?: boolean } | null {
   const { main } = state.selection
   if (!state.facet(formatting) || state.selection.ranges.length > 1 || !main.empty || !state.doc.length)
     return null
@@ -43,14 +46,16 @@ export function lineHint(state: EditorState): { at: number; text: string } | nul
   else if (/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+$/.test(text)) hint = 'List'
   else if (/^[ \t]*>[ \t]*$/.test(text) && text.includes(' ')) hint = 'Quote'
   else if (/^[ \t]*$/.test(text)) hint = 'Write, or type / for commands'
-  return hint ? { at: line.to, text: hint } : null
+  // Typing here starts a new paragraph after a blank line, so the caret
+  // already sits where that text will go.
+  return hint ? { at: line.to, text: hint, gap: lazyLine(state, line) } : null
 }
 
 function build(view: EditorView): DecorationSet {
   const hint = view.hasFocus ? lineHint(view.state) : null
-  return hint
-    ? Decoration.set(Decoration.widget({ widget: new Hint(hint.text), side: 1 }).range(hint.at))
-    : Decoration.none
+  if (!hint) return Decoration.none
+  const widget = Decoration.widget({ widget: new Hint(hint.text), side: 1 }).range(hint.at)
+  return Decoration.set(hint.gap ? [gap.range(hint.at), widget] : [widget], true)
 }
 
 export const lineHints = ViewPlugin.fromClass(

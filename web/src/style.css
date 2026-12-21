@@ -182,8 +182,29 @@ small {
   overflow: auto;
   padding: 20px;
 }
+/* All modal dialogs share one backdrop. A click on it closes the dialog. */
 dialog::backdrop {
-  background: #18172a44;
+  background: rgb(10 11 20 / 0.42);
+  backdrop-filter: blur(3px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: folio-dialog 170ms cubic-bezier(.2,.75,.25,1);
+  }
+  dialog[open]::backdrop {
+    animation: folio-fade 170ms ease-out;
+  }
+}
+@keyframes folio-dialog {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+@keyframes folio-fade {
+  from {
+    opacity: 0;
+  }
 }
 [role='alert'] {
   color: var(--danger);
@@ -274,6 +295,7 @@ dialog::backdrop {
   margin: 0;
 }
 .workspace {
+  --sidebar: 264px;
   --review-width: 306px;
   --outline-width: 248px;
   height: 100dvh;
@@ -299,27 +321,61 @@ dialog::backdrop {
 }
 .resize {
   position: absolute;
-  right: -3px;
   top: 0;
   bottom: 0;
-  width: 6px;
+  width: 9px;
   cursor: col-resize;
   z-index: 6;
   touch-action: none;
+  outline: none;
 }
-.resize:is(:hover, :active) {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+.resize-right {
+  right: -5px;
+}
+.resize-left {
+  left: -5px;
+}
+/* Every panel edge shows the same thin line while it is being resized. */
+.resize::after {
+  content: '';
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 3px;
+}
+.resize:is(:hover, :active, :focus-visible)::after {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .resize::after {
+    transition: background 120ms ease-out;
+  }
+}
+/* Floating panels clip their content, so their handles sit inside. */
+.context.outline-panel > .resize {
+  right: 0;
+}
+.context.review-panel > .resize {
+  left: 0;
+}
+.context:is(.outline-panel, .review-panel) > .resize::after {
+  inset: 20px 3px;
 }
 .page {
   container: page / inline-size;
+  position: relative;
   min-width: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
+  /* The top bar floats over the note, which scrolls beneath it. */
+  --bar-space: 52px;
 }
 .topbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  pointer-events: none;
   height: 52px;
-  flex-shrink: 0;
   padding: 0 10px;
   display: flex;
   align-items: center;
@@ -327,6 +383,27 @@ dialog::backdrop {
   color: var(--muted);
   font-size: 14px;
   --tool-size: 32px;
+}
+.topbar > * {
+  pointer-events: auto;
+}
+.page > .topbar + :is(.alert, .merge-notice) {
+  margin-top: var(--bar-space);
+}
+.page > .history-host:not(:empty) {
+  padding-top: 52px;
+  --bar-space: 0px;
+}
+.topbar > button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 4px #00000008;
+}
+.topbar > button:hover {
+  background: color-mix(in srgb, var(--surface) 90%, var(--fg));
 }
 .topbar :is(.insert-tools, .page-tools, .crumbs:not(:empty)) {
   display: flex;
@@ -682,7 +759,7 @@ dialog::backdrop {
   font: 12px/1.5 system-ui;
 }
 .asset-view {
-  padding: 30px;
+  padding: calc(var(--bar-space, 0px) + 30px) 30px 30px;
   height: 100%;
   overflow: auto;
   text-align: center;
@@ -711,16 +788,7 @@ dialog::backdrop {
   background: var(--bg);
   min-width: 0;
 }
-.chat-panel > .resize {
-  left: -5px;
-  right: auto;
-  width: 9px;
-}
-.context.review-panel {
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  border: 1px solid var(--line);
-}
+.context.review-panel,
 .context.outline-panel {
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -728,6 +796,7 @@ dialog::backdrop {
 }
 @media (min-width: 761px) {
   .context.outline-panel {
+    position: relative;
     flex: 0 0 var(--outline-width);
     width: var(--outline-width);
     margin: 52px 0 14px 12px;
@@ -735,7 +804,7 @@ dialog::backdrop {
     overflow: hidden;
   }
   .workspace:has(> .outline-panel) .topbar {
-    margin-left: calc(-1 * var(--outline-width) - 12px);
+    left: calc(-1 * var(--outline-width) - 12px);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -751,6 +820,7 @@ dialog::backdrop {
 }
 @media (min-width: 761px) {
   .context.review-panel {
+    position: relative;
     flex: 0 0 var(--review-width);
     width: var(--review-width);
     margin: 52px 16px 14px 0;
@@ -758,7 +828,7 @@ dialog::backdrop {
     overflow: hidden;
   }
   .workspace:has(> .review-panel) .topbar {
-    margin-right: calc(-1 * var(--review-width) - 16px);
+    right: calc(-1 * var(--review-width) - 16px);
   }
 }
 .context-body {
@@ -1049,7 +1119,7 @@ dialog::backdrop {
     background: #17172a44;
     border-radius: 0;
   }
-  .workspace:has(> .review-panel:not([inert])) .page-tools {
+  .workspace:has(> .review-panel:not([inert])) .topbar {
     z-index: 41;
   }
   .versions {

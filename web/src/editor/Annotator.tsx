@@ -28,6 +28,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
+import { closeOnBackdrop } from '../backdrop'
 import type { Entry } from '../types'
 import { embed, extract } from './annotations'
 import './annotator.css'
@@ -152,10 +153,15 @@ export function Annotator({
   const { stack, index } = history.current
   const dirty = stack.length > 0 && stack[index] !== stack[0]
 
+  const dismiss = useRef(() => {})
   useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
-    return () => element.close()
+    const release = closeOnBackdrop(element, () => dismiss.current())
+    return () => {
+      release()
+      element.close()
+    }
   }, [])
 
   useEffect(() => {
@@ -422,7 +428,8 @@ export function Annotator({
     if (!element || !loaded) return
     const { naturalWidth: w, naturalHeight: h } = loaded.image
     const fit = () => {
-      const { width, height } = element.getBoundingClientRect()
+      // Layout size, not the on-screen box, which the opening animation scales.
+      const { clientWidth: width, clientHeight: height } = element
       const next = Math.max(0, Math.min((width - 2) / w, (height - 2) / h, 2))
       setScale(next)
       const canvas = board.current
@@ -515,6 +522,7 @@ export function Annotator({
     if (dirty && !confirming) setConfirming(true)
     else close()
   }
+  dismiss.current = requestClose
 
   async function finish() {
     const canvas = board.current
@@ -721,9 +729,6 @@ export function Annotator({
                   Restore original
                 </button>
               )}
-              <button className="secondary" disabled={busy} onClick={requestClose}>
-                Cancel
-              </button>
               <button className="primary" disabled={!loaded || busy || !dirty} onClick={() => void finish()}>
                 {busy && <LoaderCircle className="animate-spin" />} Save
               </button>

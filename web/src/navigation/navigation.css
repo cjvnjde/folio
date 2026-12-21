@@ -315,9 +315,6 @@
   box-shadow: var(--shadow);
   overscroll-behavior: contain;
 }
-.fn-dialog::backdrop {
-  background: rgb(14 16 30 / 0.28);
-}
 .fn-dialog .fn-panel {
   padding: 17px 19px 19px;
 }

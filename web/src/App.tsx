@@ -24,7 +24,6 @@ import {
   PanelLeft,
   Search,
   Settings as SettingsIcon,
-  TextCursorInput,
   Trash2,
   WrapText,
   X,
@@ -70,6 +69,8 @@ interface Preferences extends SettingsValues {
   left: boolean
   width: number
   chatWidth?: number
+  outlineWidth?: number
+  reviewWidth?: number
   chatMinimized: boolean
   side: ReviewPanel | 'Chat' | null
   outline: boolean
@@ -244,8 +245,8 @@ function NoteNavigation({
   )
 }
 
-// The outline marks the section being read: the caret's while the caret is on
-// screen, otherwise the one in the middle of the page.
+// The contents list marks the section being read: the caret's while the caret
+// is on screen, otherwise the one in the middle of the page.
 function Outline({
   doc,
   editor,
@@ -286,8 +287,8 @@ function Outline({
   return (
     <>
       <div className="review-header row">
-        <h2>Outline</h2>
-        <button className="icon" title="Close outline" aria-label="Close outline" onClick={close}>
+        <h2>Contents</h2>
+        <button className="icon" title="Close contents" aria-label="Close contents" onClick={close}>
           <X />
         </button>
       </div>
@@ -314,52 +315,78 @@ function Outline({
   )
 }
 
-function ChatResize({ left, width, save }: { left: number; width?: number; save: (width?: number) => void }) {
-  const [viewport, setViewport] = useState(window.innerWidth)
-  const [drag, setDrag] = useState<number>()
-  useEffect(() => {
-    const resize = () => setViewport(window.innerWidth)
-    window.addEventListener('resize', resize)
-    return () => window.removeEventListener('resize', resize)
-  }, [])
-  const max = Math.min(900, viewport - left - 360)
-  const clamp = (n: number) => Math.max(320, Math.min(max, Math.round(n)))
-  const size = clamp(drag ?? width ?? Math.min(510, Math.max(346, viewport * 0.32)))
+// A handle on a panel's edge. Dragging or the arrow keys change the width,
+// which a CSS variable on the workspace applies. A double-click or Enter
+// restores the default. The note keeps at least 360px.
+function PanelResize({
+  label,
+  edge,
+  width,
+  fallback,
+  min,
+  max,
+  variable,
+  save,
+}: {
+  label: string
+  // The edge of the panel that holds the handle.
+  edge: 'left' | 'right'
+  width?: number
+  fallback: number
+  min: number
+  max: number
+  variable: string
+  save: (width?: number) => void
+}) {
   const ref = useRef<HTMLDivElement>(null)
+  const [drag, setDrag] = useState<number>()
+  const room = useRef(Infinity),
+    anchor = useRef(0)
+  const size = Math.max(min, Math.min(max, Math.round(drag ?? width ?? fallback)))
+  const clamp = (n: number) => Math.max(min, Math.min(max, room.current, Math.round(n)))
   useLayoutEffect(() => {
-    const panel = ref.current!.parentElement!
-    panel.style.setProperty('--chat-width', size + 'px')
-    return () => {
-      panel.style.removeProperty('--chat-width')
-    }
-  }, [size])
+    const host = ref.current!.closest<HTMLElement>('.workspace')!
+    host.style.setProperty(variable, size + 'px')
+    return () => void host.style.removeProperty(variable)
+  }, [variable, size])
+  function measure() {
+    const panel = ref.current!.parentElement!.getBoundingClientRect()
+    const page = document.querySelector('.page')?.getBoundingClientRect().width ?? Infinity
+    room.current = Math.max(min, panel.width + page - 360)
+    anchor.current = edge === 'left' ? panel.right : panel.left
+  }
+  // Which way ArrowRight moves the edge: wider for a handle on the right.
+  const grow = edge === 'right' ? 1 : -1
   return (
     <div
       ref={ref}
-      className="resize"
+      className={`resize resize-${edge}`}
       role="separator"
-      aria-label="Resize chat"
+      aria-label={`Resize ${label}`}
       aria-orientation="vertical"
-      title="Resize chat · Double-click to reset"
+      title={`Resize ${label} · Double-click to reset`}
       tabIndex={0}
-      aria-valuemin={320}
+      aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={size}
       onKeyDown={(event) => {
         if (event.key === 'Enter') save()
         else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
-          save(clamp(size + (event.key === 'ArrowLeft' ? 12 : -12)))
+          measure()
+          save(clamp(size + (event.key === 'ArrowRight' ? 12 : -12) * grow))
         }
       }}
       onDoubleClick={() => save()}
       onPointerDown={(event) => {
         if (!event.isPrimary || event.button !== 0) return
         event.preventDefault()
+        measure()
         event.currentTarget.setPointerCapture(event.pointerId)
       }}
       onPointerMove={(event) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) setDrag(clamp(viewport - event.clientX))
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+        setDrag(clamp(edge === 'left' ? anchor.current - event.clientX : event.clientX - anchor.current))
       }}
       onPointerUp={() => {
         if (drag !== undefined) save(drag)
@@ -390,6 +417,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         outline: stored.outline === true,
         chatMinimized: stored.chatMinimized ?? !session.ai.configured,
         chatWidth: Number.isFinite(stored.chatWidth) ? stored.chatWidth : undefined,
+        outlineWidth: Number.isFinite(stored.outlineWidth) ? stored.outlineWidth : undefined,
+        reviewWidth: Number.isFinite(stored.reviewWidth) ? stored.reviewWidth : undefined,
         revealMarkup: stored.revealMarkup === true,
         invisibles: stored.invisibles === true,
         ai: { enabled: ai.enabled !== false },
@@ -687,11 +716,9 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     showTree(true)
     nav.current?.reveal(p)
   }
-  const changeWidth = (width: number) => update({ width: Math.max(200, Math.min(width, 420)) })
   return (
     <div
       className="workspace"
-      style={{ '--sidebar': prefs.width + 'px' } as CSSProperties}
       onClick={(event) => {
         if (
           event.defaultPrevented ||
@@ -741,28 +768,20 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           onError={notify}
         />
         {!small && (
-          <div
-            className="resize"
-            role="separator"
-            aria-label="Resize sidebar"
-            aria-orientation="vertical"
-            tabIndex={0}
-            aria-valuemin={200}
-            aria-valuemax={420}
-            aria-valuenow={prefs.width}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
-                changeWidth(prefs.width + (e.key === 'ArrowLeft' ? -12 : 12))
-            }}
-            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-            onPointerMove={(e) => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId)) changeWidth(e.clientX)
-            }}
+          <PanelResize
+            label="sidebar"
+            edge="right"
+            width={prefs.width}
+            fallback={defaults.width}
+            min={200}
+            max={420}
+            variable="--sidebar"
+            save={(width) => update({ width: width ?? defaults.width })}
           />
         )}
       </aside>
       {outline && (
-        <aside className="context outline-panel" aria-label="Outline">
+        <aside className="context outline-panel" aria-label="Contents">
           <Outline
             doc={doc}
             editor={editor}
@@ -772,6 +791,18 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             }}
             close={() => showOutline(false)}
           />
+          {!small && (
+            <PanelResize
+              label="contents"
+              edge="right"
+              width={prefs.outlineWidth}
+              fallback={248}
+              min={200}
+              max={420}
+              variable="--outline-width"
+              save={(outlineWidth) => update({ outlineWidth })}
+            />
+          )}
         </aside>
       )}
       <main className="page">
@@ -816,13 +847,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                         {doc ? (
                           <>
                             <Menu.Item onClick={() => showOutline(!outline)}>
-                              <ListTree /> {outline ? 'Hide outline' : 'Show outline'}
+                              <ListTree /> {outline ? 'Hide contents' : 'Show contents'}
                             </Menu.Item>
-                            {prefs.ai.enabled && (
-                              <Menu.Item onClick={() => assistant.current?.compose(selection)}>
-                                <TextCursorInput /> Chat about page
-                              </Menu.Item>
-                            )}
                             <Menu.Separator />
                             <Menu.Item
                               onClick={() =>
@@ -1056,9 +1082,14 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       {side === 'Chat' && doc && (
         <aside className="context chat-panel" ref={setChatHost} aria-label="Chat">
           {!small && (
-            <ChatResize
-              left={openTree ? prefs.width : 0}
+            <PanelResize
+              label="chat"
+              edge="left"
               width={prefs.chatWidth}
+              fallback={Math.min(510, Math.max(346, window.innerWidth * 0.32))}
+              min={320}
+              max={900}
+              variable="--chat-width"
               save={(chatWidth) => update({ chatWidth })}
             />
           )}
@@ -1084,6 +1115,18 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               dark={dark}
               onLink={link}
               previewHost={historyHost}
+            />
+          )}
+          {!small && (
+            <PanelResize
+              label={panelTitle(reviewPanel.kind).toLowerCase()}
+              edge="left"
+              width={prefs.reviewWidth}
+              fallback={306}
+              min={260}
+              max={560}
+              variable="--review-width"
+              save={(reviewWidth) => update({ reviewWidth })}
             />
           )}
         </aside>

@@ -71,6 +71,11 @@ const pending = StateField.define<Pending | null>({
   },
 })
 
+// Whether text typed next gets the styles chosen with an empty selection.
+export function stylePending(state: EditorState) {
+  return !!state.field(pending, false)?.styles.length
+}
+
 // The block prefix of a line and the kind of block it marks: task, number,
 // bullet, or the bare marker of a heading or quote ('#', '>'), '' for text.
 function linePrefix(text: string) {

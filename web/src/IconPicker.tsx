@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
-import { ArrowLeft, ImagePlus, LoaderCircle, RotateCcw, SmilePlus, Sparkles, WandSparkles } from 'lucide-react'
+import { ArrowLeft, ImagePlus, LoaderCircle, RotateCcw, SmilePlus, Sparkles, Trash2, WandSparkles } from 'lucide-react'
 import { request } from './api'
 import { cutOut, iconPrompt } from './pageIcons'
 import './pageIcons.css'
@@ -75,16 +75,20 @@ export function IconPicker({
                 <Suspense fallback={<p className="muted">Loading emoji…</p>}>
                   <EmojiPicker icon={icon} select={choose} suggest={ai?.suggest} />
                 </Suspense>
-                <div className="icon-actions">
-                  <button onClick={() => upload.current?.click()}>
-                    <ImagePlus size={16} /> Upload image
+                <div className="icon-footer" role="group" aria-label="Icon actions">
+                  <button title="Upload image" aria-label="Upload image" onClick={() => upload.current?.click()}>
+                    <ImagePlus size={17} />
                   </button>
                   {ai?.imageModel && (
-                    <button onClick={() => setPainting(true)}>
-                      <WandSparkles size={16} /> Generate icon
+                    <button title="Generate icon" aria-label="Generate icon" onClick={() => setPainting(true)}>
+                      <WandSparkles size={17} />
                     </button>
                   )}
-                  {(icon || image) && <button onClick={() => choose('')}>Remove icon</button>}
+                  {(icon || image) && (
+                    <button className="danger" title="Remove icon" aria-label="Remove icon" onClick={() => choose('')}>
+                      <Trash2 size={17} />
+                    </button>
+                  )}
                 </div>
               </>
             )}

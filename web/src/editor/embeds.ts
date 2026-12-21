@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
+import { closeOnBackdrop } from '../backdrop'
 import { linkPath } from '../paths'
 import type { Entry, Vault } from '../types'
 import { blockTools, iconButton } from './blockTools'
@@ -228,9 +229,7 @@ function zoom(image: HTMLImageElement) {
   }
   const close = () => dialog.close()
   dialog.append(toggle, iconButton('Close image preview', 'M6 6l12 12M6 18L18 6', close))
-  dialog.onclick = (event) => {
-    if (event.target === dialog) close()
-  }
+  closeOnBackdrop(dialog, close)
   dialog.onclose = () => {
     window.removeEventListener('popstate', close)
     dialog.remove()
