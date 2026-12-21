@@ -265,6 +265,18 @@ function decorate(
       const node = ref.node
       if (/^(?:ATX|Setext)Heading/.test(name)) {
         if (!live) return
+        // A bare "#" is still being typed, or is just a hash. Keep it plain
+        // text until a space makes it a heading the writer can see.
+        const marker = node.firstChild
+        if (
+          name.startsWith('ATX') &&
+          marker?.name === 'HeaderMark' &&
+          marker.from === from &&
+          !doc.sliceString(marker.to, doc.lineAt(from).to)
+        ) {
+          mark(from, to, 'plain')
+          return
+        }
         lines(from, to, `heading folio-h${name.at(-1)}`)
         if (!active(from, to))
           for (const delimiter of node.getChildren('HeaderMark')) {

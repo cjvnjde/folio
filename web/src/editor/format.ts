@@ -71,6 +71,44 @@ const pending = StateField.define<Pending | null>({
   },
 })
 
+// The block prefix of a line and the kind of block it marks: task, number,
+// bullet, or the bare marker of a heading or quote ('#', '>'), '' for text.
+function linePrefix(text: string) {
+  const prefix =
+    /^([ \t]*)(?:(?:#{1,6}|>)[ \t]+|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
+      text,
+    )!
+  const current = prefix[0].slice(prefix[1].length).trimEnd()
+  const existing = /\[[ xX]?\]$/.test(current)
+    ? 'task'
+    : /^\d+[.)]$/.test(current)
+      ? 'number'
+      : /^[-+*]$/.test(current)
+        ? 'bullet'
+        : current
+  return { prefix, existing }
+}
+
+export type TextBlock = keyof typeof blocks
+const kinds = Object.entries(blocks) as [TextBlock, string][]
+
+// The block type the selected lines share, or null when they differ or use
+// a type the text menu doesn't offer, such as a fourth level heading.
+export function currentBlock(state: EditorState): TextBlock | null {
+  const { doc } = state,
+    { from, to } = state.selection.main
+  const first = doc.lineAt(from).number,
+    last = doc.lineAt(Math.max(from, to - 1)).number
+  let found: TextBlock | null = null
+  for (let n = first; n <= last; ++n) {
+    const { existing } = linePrefix(doc.line(n).text)
+    const kind = kinds.find(([kind, marker]) => existing === kind || existing === marker.trimEnd())?.[0]
+    if (!kind || (found && kind !== found)) return null
+    found = kind
+  }
+  return found
+}
+
 function blockFormat(state: EditorState, kind: keyof typeof blocks): TransactionSpec {
   const { doc } = state,
     { from, to } = state.selection.main
@@ -80,18 +118,7 @@ function blockFormat(state: EditorState, kind: keyof typeof blocks): Transaction
   let toggle = kind !== 'text'
   for (let n = first; n <= last; ++n) {
     const line = doc.line(n)
-    const prefix =
-      /^([ \t]*)(?:(?:#{1,6}|>)[ \t]+|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
-        line.text,
-      )!
-    const current = prefix[0].slice(prefix[1].length).trimEnd()
-    const existing = /\[[ xX]?\]$/.test(current)
-      ? 'task'
-      : /^\d+[.)]$/.test(current)
-        ? 'number'
-        : /^[-+*]$/.test(current)
-          ? 'bullet'
-          : current
+    const { prefix, existing } = linePrefix(line.text)
     if (existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
     const insert = kind === 'number' ? `${n - first + 1}. ` : blocks[kind]
     edits.push({ from: line.from + prefix[1].length, to: line.from + prefix[0].length, insert })

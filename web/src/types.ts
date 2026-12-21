@@ -204,11 +204,15 @@ export interface LayoutEdit extends Range {
 export interface EditorHandle {
   applyLayout(base: string, edits: LayoutEdit[]): boolean
   focus(): void
+  // Start a new empty first line and put the caret on it.
+  openFirstLine(): void
   find(): void
   jump(target: string | number, to?: number): void
   insert(text: string): void
   insertBlock(kind: BlockKind): void
   format(kind: Format): void
+  // The text type the selected lines share, or null when they differ.
+  blockType(): Format | null
   dropNote(entry: Entry, x: number, y: number): void
   watchLayout(update: () => void): () => void
   coordsAt(offset: number): DOMRect | null

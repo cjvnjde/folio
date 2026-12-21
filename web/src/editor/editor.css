@@ -174,8 +174,17 @@
 .folio-editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
   background: var(--ed-select);
 }
-.folio-editor .cm-placeholder {
+.folio-editor .cm-placeholder,
+.folio-editor .folio-hint {
   color: var(--muted);
+}
+.folio-editor .folio-plain,
+.folio-editor .folio-plain * {
+  color: inherit;
+}
+.folio-editor .folio-hint {
+  pointer-events: none;
+  user-select: none;
 }
 .folio-editor .folio-heading {
   font-weight: 620;

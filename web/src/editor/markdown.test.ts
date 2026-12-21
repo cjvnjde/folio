@@ -2,7 +2,7 @@ import { CompletionContext } from '@codemirror/autocomplete'
 import type { Entry } from '../types'
 import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
-import { formatSelection } from './format'
+import { currentBlock, formatSelection } from './format'
 import { continueMarkdown, markdownSupport, noteMentions } from './markdown'
 import { placeMedia } from './input'
 
@@ -122,6 +122,20 @@ describe('live Markdown', () => {
     const at = input.indexOf('|')
     const placed = placeMedia(state, at, at, '![p](p.png)')
     expect(state.update({ changes: placed.changes }).state.doc.toString()).toBe(expected)
+  })
+
+  it.each([
+    ['# Title', 0, 3, 'h1'],
+    ['### Deep', 4, 4, 'h3'],
+    ['#### Four', 5, 5, null],
+    ['- one\n- two', 2, 9, 'bullet'],
+    ['- one\n2. two', 2, 9, null],
+    ['  - [x] done', 8, 8, 'task'],
+    ['> quoted', 3, 3, 'quote'],
+    ['plain', 1, 2, 'text'],
+  ])('names the shared text type of %j', (doc, anchor, head, expected) => {
+    const state = EditorState.create({ doc, selection: { anchor, head } })
+    expect(currentBlock(state)).toBe(expected)
   })
 
   it('keeps task shorthand in code and bracketed link labels literal', () => {

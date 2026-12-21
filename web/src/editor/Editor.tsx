@@ -45,8 +45,9 @@ import { fileDrop } from '../fileDrop'
 import type { EditorHandle, EditorProps, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { highlightCells, selectedCells } from './tableSelection'
-import { formatKeys, formatSelection } from './format'
+import { currentBlock, formatKeys, formatSelection } from './format'
 import { clipboard, mediaTyping } from './input'
+import { lineHints } from './hints'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { applyLayout, composing, preview, redraw } from './preview'
 import type { RecentEditors } from './recent'
@@ -139,6 +140,7 @@ function mount(
     ),
     extension,
     mediaTyping,
+    lineHints,
     formatKeys,
     liveData,
     preview(props, cached?.viewport),
@@ -389,8 +391,29 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       focus() {
         view.focus()
       },
+      openFirstLine() {
+        const { doc } = view.state
+        // Properties stay first. The new line goes right after them.
+        const front = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(doc.toString())
+        const at = front ? front[0].length : 0
+        // An empty page needs no new line, only the caret.
+        const empty = !doc.sliceString(at).trim()
+        view.dispatch({
+          changes: empty ? undefined : { from: at, insert: view.state.lineBreak },
+          selection: { anchor: at },
+          scrollIntoView: true,
+          // Not plain input: that would move the line break past a hidden
+          // list or heading marker on the first line.
+          userEvent: 'input.title',
+          annotations: isolateHistory.of('full'),
+        })
+        view.focus()
+      },
       find() {
         openSearchPanel(view)
+      },
+      blockType() {
+        return currentBlock(view.state)
       },
       getText() {
         return snapshots.current.capture(view.state.field(buffer))

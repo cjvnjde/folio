@@ -28,7 +28,7 @@ export default function PageTitle({
   vault: Vault
   uploadLimit: number
   inputRef: Ref<HTMLInputElement>
-  focusEditor: () => void
+  focusEditor: (newLine?: boolean) => void
   onError: (message: string) => void
 }) {
   const folder = entry.path.slice(0, entry.path.lastIndexOf('/') + 1)
@@ -134,7 +134,14 @@ export default function PageTitle({
             setDraft(null)
           } else if (e.key !== 'Enter' && !(e.key === 's' && (e.ctrlKey || e.metaKey))) return
           e.preventDefault()
-          focusEditor()
+          // Enter at the end of the title starts a new first line, like a
+          // line break would; elsewhere it just moves into the page.
+          const input = e.currentTarget
+          focusEditor(
+            e.key === 'Enter' &&
+              input.selectionStart === input.value.length &&
+              input.selectionEnd === input.value.length,
+          )
         }}
       />
       {invalid && (

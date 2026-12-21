@@ -560,7 +560,7 @@
   max-height: min(48dvh, var(--available-height));
   outline: none;
 }
-.ai-menu [role='menuitem'],
+.ai-menu :is([role='menuitem'], [role='menuitemradio']),
 .ai-picker button {
   cursor: pointer;
   display: flex;
@@ -575,6 +575,12 @@
 }
 .ai-menu svg {
   flex-shrink: 0;
+}
+.ai-menu-check {
+  display: flex;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--accent, var(--fg));
 }
 .ai-menu [data-disabled] {
   cursor: default;

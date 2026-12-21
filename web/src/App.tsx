@@ -892,7 +892,9 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   entry={doc}
                   inputRef={title}
                   fresh={fresh === doc.id}
-                  focusEditor={() => editor.current?.focus()}
+                  focusEditor={(newLine) =>
+                    newLine ? editor.current?.openFirstLine() : editor.current?.focus()
+                  }
                   vault={vault}
                   uploadLimit={session.uploadLimit}
                   onError={notify}
