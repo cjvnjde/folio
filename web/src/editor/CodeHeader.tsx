@@ -108,7 +108,7 @@ function Controls({ view, host, language, onError, comment }: {
         </Combobox.Portal>
       </Combobox.Root>
       <span role="group" aria-label="Code actions" className="fr-block-tools">
-        <button type="button" title="Comment on code" aria-label="Comment on code" onClick={discuss}>
+        <button type="button" className="fr-comment" title="Comment on code" aria-label="Comment on code" onClick={discuss}>
           <MessageSquareText size={15} />
         </button>
         <button type="button" title={copied ? 'Copied' : 'Copy code'} aria-label={copied ? 'Copied' : 'Copy code'} onClick={copy}>

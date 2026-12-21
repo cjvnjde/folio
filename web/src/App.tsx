@@ -607,7 +607,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       else if (k === 'e' && doc) update({ source: !prefs.source })
       else if (k === 'j' && doc && prefs.ai.enabled)
         assistant.current?.compose(editor.current?.getSelection() ?? null)
-      else if (k === 'm' && e.altKey && selection) assistant.current?.comment(selection)
+      else if (k === 'm' && e.altKey && selection && prefs.ai.enabled) assistant.current?.comment(selection)
       else return
       e.preventDefault()
     }
@@ -889,18 +889,20 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                 >
                   {prefs.source ? <CodeXml /> : <WrapText />}
                 </button>
-                {reviewTools.map(([kind, Icon]) => (
-                  <button
-                    key={kind}
-                    className="icon"
-                    aria-pressed={side === kind}
-                    aria-label={panelTitle(kind)}
-                    title={panelTitle(kind)}
-                    onClick={() => panel(side === kind ? null : kind)}
-                  >
-                    <Icon />
-                  </button>
-                ))}
+                {reviewTools
+                  .filter(([kind]) => kind !== 'Comments' || prefs.ai.enabled)
+                  .map(([kind, Icon]) => (
+                    <button
+                      key={kind}
+                      className="icon"
+                      aria-pressed={side === kind}
+                      aria-label={panelTitle(kind)}
+                      title={panelTitle(kind)}
+                      onClick={() => panel(side === kind ? null : kind)}
+                    >
+                      <Icon />
+                    </button>
+                  ))}
               </div>
             </>
           )}
@@ -960,6 +962,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               doc={doc}
               source={prefs.source}
               revealMarkup={prefs.revealMarkup}
+              comments={prefs.ai.enabled}
               dark={dark}
               vimMode={session.vimMode}
               onSave={() => void vault.sync().catch((e) => notify(e.message))}
@@ -1110,7 +1113,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           onModels={vault.setAI}
           values={prefs}
           update={(change) => {
-            if (change.ai && !change.ai.enabled && prefs.side === 'Chat') update({ ...change, side: null })
+            if (change.ai && !change.ai.enabled && (prefs.side === 'Chat' || prefs.side === 'Comments'))
+              update({ ...change, side: null })
             else update(change)
           }}
           close={() => setModal(null)}

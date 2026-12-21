@@ -464,6 +464,12 @@
   position: absolute;
   z-index: 4;
 }
+/* Comments are AI threads. Without AI, hide their buttons and any toolbar
+   left empty without them. */
+.folio-editor.no-comments :is(.fr-comment, .folio-pinned-comment),
+.folio-editor.no-comments .fr-block-tools:not(:has(> :not(.fr-comment))) {
+  display: none;
+}
 .fr-block-tools svg,
 .fr-lightbox svg {
   width: 16px;

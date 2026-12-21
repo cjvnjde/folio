@@ -216,6 +216,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     compose,
     comment,
     commentMedia(range, create) {
+      // Comments are AI threads; they're off with AI.
+      if (!enabled) return
       if (create) return comment(range)
       if (!doc || !matches(doc.text, range)) return
       const existing = doc.threads.find(
@@ -306,6 +308,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     selection &&
     rect &&
     bounds &&
+    // Selected table cells offer only AI actions.
+    (enabled || moving || rect.table !== 'cells') &&
     (dismissed?.from !== selection.from ||
       dismissed.to !== selection.to ||
       dismissed.quote !== selection.quote)
@@ -355,7 +359,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                   </button>
                 ))}
               {!rect.table && <TextMenu editor={editor} />}
-              {rect.table !== 'cells' && <span className="ai-divider" />}
+              {rect.table !== 'cells' && enabled && <span className="ai-divider" />}
               {enabled && (
                 <button
                   title="Add to chat"
@@ -366,9 +370,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                   <ScanText size={16} /> <span>Ask</span>
                 </button>
               )}
-              <button title="Comment" aria-label="Comment" onClick={() => comment(selection)}>
-                <MessageSquarePlus size={16} /> <span>Comment</span>
-              </button>
+              {enabled && (
+                <button title="Comment" aria-label="Comment" onClick={() => comment(selection)}>
+                  <MessageSquarePlus size={16} /> <span>Comment</span>
+                </button>
+              )}
             </>
           )}
         </div>

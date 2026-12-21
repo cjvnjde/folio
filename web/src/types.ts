@@ -234,6 +234,8 @@ export interface EditorProps {
   doc: Document
   source: boolean
   revealMarkup: boolean
+  // Comments are AI threads. Without AI, hide every way to start one.
+  comments: boolean
   dark: boolean
   vimMode: boolean
   onSave: () => void

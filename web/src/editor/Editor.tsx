@@ -614,7 +614,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     }
   }
   return (
-    <div className={`folio-editor ${props.source ? 'is-source' : 'is-live'}`}>
+    <div className={`folio-editor ${props.source ? 'is-source' : 'is-live'}${props.comments ? '' : ' no-comments'}`}>
       <input
         ref={picker}
         type="file"
@@ -652,9 +652,11 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
             <ContextMenu.Popup className="menu" aria-label="Editor actions">
               {block ? (
                 <>
-                  <ContextMenu.Item onClick={block.comment}>
-                    <MessageSquarePlus /> Comment
-                  </ContextMenu.Item>
+                  {props.comments && (
+                    <ContextMenu.Item onClick={block.comment}>
+                      <MessageSquarePlus /> Comment
+                    </ContextMenu.Item>
+                  )}
                   <ContextMenu.Item onClick={() => resizeBlock(false)}>
                     <MoveHorizontal /> Full width
                   </ContextMenu.Item>
@@ -679,7 +681,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                   <ContextMenu.Item onClick={open}>
                     <Paperclip /> Attach files…
                   </ContextMenu.Item>
-                  {hasSelection && (
+                  {hasSelection && props.comments && (
                     <ContextMenu.Item
                       onClick={() => {
                         const range = selection(current.current.view.state)
