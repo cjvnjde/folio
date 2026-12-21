@@ -1,9 +1,20 @@
-import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
-import { ImagePlus, SmilePlus } from 'lucide-react'
+import { ArrowLeft, ImagePlus, LoaderCircle, RotateCcw, SmilePlus, Sparkles, WandSparkles } from 'lucide-react'
+import { request } from './api'
+import { cutOut, iconPrompt } from './pageIcons'
 import './pageIcons.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
+
+// What AI can do for this icon: suggest emoji with the chat model and paint
+// an icon with the image model.
+export interface IconAI {
+  suggest: boolean
+  imageModel?: string
+  // The page title, as a starting description.
+  subject?: string
+}
 
 export function IconPicker({
   icon,
@@ -12,6 +23,7 @@ export function IconPicker({
   select,
   onOpenChange,
   chat = false,
+  ai,
 }: {
   icon: string
   image?: ReactNode
@@ -19,12 +31,15 @@ export function IconPicker({
   select: (value: string | File) => void
   onOpenChange?: (open: boolean) => void
   chat?: boolean
+  ai?: IconAI
 }) {
   const [open, setOpen] = useState(false)
+  const [painting, setPainting] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
   const label = `${image || icon ? 'Change' : 'Add'} ${chat ? 'chat icon' : 'icon'}`
   function toggle(value: boolean) {
     setOpen(value)
+    if (!value) setPainting(false)
     onOpenChange?.(value)
   }
   function choose(value: string | File) {
@@ -53,15 +68,26 @@ export function IconPicker({
             aria-label={chat ? 'Chat icon' : 'Page icon'}
             initialFocus={false}
           >
-            <Suspense fallback={<p className="muted">Loading emoji…</p>}>
-              <EmojiPicker icon={icon} select={choose} />
-            </Suspense>
-            <div className="icon-actions">
-              <button onClick={() => upload.current?.click()}>
-                <ImagePlus size={16} /> Upload image
-              </button>
-              {(icon || image) && <button onClick={() => choose('')}>Remove icon</button>}
-            </div>
+            {painting && ai?.imageModel ? (
+              <Painter model={ai.imageModel} subject={ai.subject ?? ''} use={choose} back={() => setPainting(false)} />
+            ) : (
+              <>
+                <Suspense fallback={<p className="muted">Loading emoji…</p>}>
+                  <EmojiPicker icon={icon} select={choose} suggest={ai?.suggest} />
+                </Suspense>
+                <div className="icon-actions">
+                  <button onClick={() => upload.current?.click()}>
+                    <ImagePlus size={16} /> Upload image
+                  </button>
+                  {ai?.imageModel && (
+                    <button onClick={() => setPainting(true)}>
+                      <WandSparkles size={16} /> Generate icon
+                    </button>
+                  )}
+                  {(icon || image) && <button onClick={() => choose('')}>Remove icon</button>}
+                </div>
+              </>
+            )}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -77,5 +103,108 @@ export function IconPicker({
         }}
       />
     </Popover.Root>
+  )
+}
+
+// Describe an icon, let the image model paint it and keep the result only
+// when the user picks it. The plain background becomes transparent.
+function Painter({
+  model,
+  subject,
+  use,
+  back,
+}: {
+  model: string
+  subject: string
+  use: (file: File) => void
+  back: () => void
+}) {
+  const [description, setDescription] = useState(subject)
+  const [result, setResult] = useState<{ file: File; url: string }>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const active = useRef<AbortController>(null)
+  useEffect(() => () => active.current?.abort(), [])
+  useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result])
+
+  async function paint() {
+    if (!description.trim() || active.current) return
+    const controller = new AbortController()
+    active.current = controller
+    setBusy(true)
+    setError('')
+    try {
+      const response = await request('/api/ai/images', {
+        method: 'POST',
+        signal: controller.signal,
+        body: JSON.stringify({ prompt: iconPrompt(description), model }),
+      })
+      const png = await cutOut(await response.blob())
+      controller.signal.throwIfAborted()
+      const file = new File([png], 'icon.png', { type: 'image/png' })
+      setResult({ file, url: URL.createObjectURL(file) })
+    } catch (reason) {
+      if (!controller.signal.aborted) setError((reason as Error).message)
+    } finally {
+      if (active.current === controller) active.current = null
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="icon-painter">
+      <div className="icon-painter-head">
+        <button aria-label="Back to emoji" title="Back to emoji" onClick={back}>
+          <ArrowLeft size={16} />
+        </button>
+        <strong>Generate icon</strong>
+      </div>
+      <textarea
+        autoFocus
+        aria-label="Describe the icon"
+        placeholder="Describe the icon, for example “a paper plane with a sparkle”"
+        rows={2}
+        maxLength={400}
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            void paint()
+          }
+        }}
+      />
+      <div className="icon-preview" aria-live="polite">
+        {busy ? (
+          <span className="muted">
+            <LoaderCircle size={18} className="animate-spin" /> Painting…
+          </span>
+        ) : result ? (
+          <img src={result.url} alt={`Generated icon: ${description}`} />
+        ) : error ? (
+          <span className="error" role="alert">
+            {error}
+          </span>
+        ) : (
+          <span className="muted">The image model paints one icon. Nothing changes until you use it.</span>
+        )}
+      </div>
+      <div className="icon-actions">
+        {result ? (
+          <>
+            <button disabled={busy} onClick={() => void paint()}>
+              <RotateCcw size={16} /> Try again
+            </button>
+            <button className="primary" disabled={busy} onClick={() => use(result.file)}>
+              Use icon
+            </button>
+          </>
+        ) : (
+          <button className="primary" disabled={busy || !description.trim()} onClick={() => void paint()}>
+            <Sparkles size={16} /> Generate
+          </button>
+        )}
+      </div>
+    </div>
   )
 }

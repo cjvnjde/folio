@@ -5,7 +5,7 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 ## Start with a note or bring your own
 
 1. Choose **New note** for a blank page at the root. To organize it first, choose **New folder**, type `Projects` in the tree, press Enter and use the **+** beside `Projects`. Right-click a folder to create another folder inside it.
-2. Type `Launch` in the focused title and press Enter. Folio names the file `Launch.md`. **Add icon** lets you search emoji or upload an image. Emoji appear in the filename. Custom icons are static PNGs in `assets/page-icons/`, linked to the page even after a rename. The title is independent of Markdown headings.
+2. Type `Launch` in the focused title and press Enter. Folio names the file `Launch.md`. **Add icon** lets you search emoji or upload an image. Search tolerates typos and finds related ideas: *budget* finds money and *deadline* finds clocks. With AI enabled, **Suggest emoji** (Ctrl+Enter in the search) asks the chat model for emoji that fit your words and shows them first. **Generate icon** has the image model paint a custom icon from a description, the page title by default. Its plain background becomes transparent, and nothing changes until you choose **Use icon**. Emoji appear in the filename. Custom icons are static PNGs in `assets/page-icons/`, linked to the page even after a rename. The title is independent of Markdown headings.
 3. Type `# Release checklist`, a blank line, then `- [ ] Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
 4. Edits save automatically. Click the sidebar cloud to sync immediately or hover to check for **Synced**. **Saved on device** is not a server acknowledgement.
 

@@ -61,3 +61,80 @@
   padding-top: 5px;
   font-size: 13px;
 }
+.icon-picker .emoji-choices button[data-suggested] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.icon-picker .emoji-ask {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+.icon-picker .emoji-ask:not(:disabled):hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.icon-picker .emoji-ask svg {
+  flex: none;
+  color: var(--accent);
+}
+.icon-picker .icon-actions button.primary {
+  margin-left: auto;
+}
+.icon-painter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.icon-painter-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.icon-painter-head button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.icon-painter textarea {
+  resize: none;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  font: inherit;
+  font-size: 14px;
+}
+/* A checkerboard shows which parts of the icon are transparent. */
+.icon-preview {
+  display: grid;
+  place-items: center;
+  height: 176px;
+  padding: 8px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 13px;
+  background: repeating-conic-gradient(var(--hover) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+.icon-preview img {
+  max-width: 152px;
+  max-height: 152px;
+  object-fit: contain;
+}
+.icon-preview span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--raised);
+}

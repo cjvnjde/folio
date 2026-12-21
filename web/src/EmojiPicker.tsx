@@ -1,6 +1,8 @@
-import { useId, useMemo, useRef, useState } from 'react'
-import { getEmojis, type Emoji, type Group } from 'unicode-emoji'
-import { Apple, Bike, Cat, Flag, Hand, Hash, Lightbulb, Smile, Trophy } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { Group } from 'unicode-emoji'
+import { Apple, Bike, Cat, Flag, Hand, Hash, Lightbulb, LoaderCircle, Smile, Sparkles, Trophy } from 'lucide-react'
+import { api } from './api'
+import { choices, findEmoji, searchEmoji, type Choice } from './emojiSearch'
 
 const groups = {
   'smileys-emotion': [Smile, 'Smileys and emotion'],
@@ -14,29 +16,22 @@ const groups = {
   flags: [Flag, 'Flags'],
 } as const
 
-const normalize = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-const choices: { item: Emoji; group: Group; text: string }[] = []
-for (const base of getEmojis()) {
-  const words = normalize(`${base.subgroup} ${base.keywords.join(' ')}`)
-  function add(item: Emoji) {
-    choices.push({
-      item,
-      group: base.group,
-      text: `${item.emoji} ${normalize(item.description)} ${words}`,
-    })
-  }
-  add(base)
-  base.variations?.forEach(add)
-}
-
 const columns = 8
 const batch = columns * 12
 
-export default function EmojiPicker({ icon, select }: { icon: string; select: (emoji: string) => void }) {
+// Emoji the chat model suggested for a query, kept only when known.
+type Suggestions = { query: string; list: Choice[] } | { query: string; busy: true } | { query: string; error: string }
+
+export default function EmojiPicker({
+  icon,
+  select,
+  suggest = false,
+}: {
+  icon: string
+  select: (emoji: string) => void
+  // The chat model can suggest emoji for a description.
+  suggest?: boolean
+}) {
   const id = useId()
   const searchInput = useRef<HTMLInputElement>(null)
   const grid = useRef<HTMLDivElement>(null)
@@ -44,13 +39,40 @@ export default function EmojiPicker({ icon, select }: { icon: string; select: (e
   const [group, setGroup] = useState<Group>()
   const [limit, setLimit] = useState(batch)
   const [cursor, setCursor] = useState(0)
+  const [ai, setAI] = useState<Suggestions>()
+  const asking = useRef<AbortController>(null)
+  useEffect(() => () => asking.current?.abort(), [])
+  const suggested = ai && 'list' in ai && ai.query === query.trim() && !group ? ai.list : []
   const results = useMemo(() => {
     if (group) return choices.filter((choice) => choice.group === group)
-    const search = normalize(query.trim())
-    if (!search) return choices
-    const terms = search.split(/\s+/)
-    return choices.filter(({ text }) => terms.every((term) => text.includes(term)))
-  }, [group, query])
+    const found = searchEmoji(query)
+    if (!suggested.length) return found
+    const shown = new Set(suggested)
+    return [...suggested, ...found.filter((choice) => !shown.has(choice))]
+  }, [group, query, suggested])
+
+  async function askAI() {
+    const text = query.trim()
+    if (!text || asking.current) return
+    const controller = new AbortController()
+    asking.current = controller
+    setAI({ query: text, busy: true })
+    try {
+      const { emoji } = await api<{ emoji: string[] }>('/api/ai/emoji', {
+        method: 'POST',
+        body: JSON.stringify({ query: text }),
+        signal: controller.signal,
+      })
+      const list = [...new Set(emoji.map(findEmoji).filter((choice) => choice !== undefined))]
+      setAI(list.length ? { query: text, list } : { query: text, error: 'No emoji suggested. Try other words.' })
+      setCursor(0)
+      grid.current?.scrollTo({ top: 0 })
+    } catch (error) {
+      if (!controller.signal.aborted) setAI({ query: text, error: (error as Error).message })
+    } finally {
+      if (asking.current === controller) asking.current = null
+    }
+  }
 
   function filter(value: string, category?: Group) {
     setQuery(value)
@@ -76,7 +98,13 @@ export default function EmojiPicker({ icon, select }: { icon: string; select: (e
         value={query}
         onChange={(event) => filter(event.target.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || !results.length) return
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && suggest) {
+            event.preventDefault()
+            void askAI()
+            return
+          }
+          if (!results.length) return
           if (event.key === 'Enter') {
             event.preventDefault()
             select(results[cursor].item.emoji)
@@ -134,8 +162,9 @@ export default function EmojiPicker({ icon, select }: { icon: string; select: (e
             tabIndex={-1}
             aria-selected={icon === item.emoji}
             aria-label={item.description}
-            title={item.description}
+            title={index < suggested.length ? `${item.description} · suggested by AI` : item.description}
             data-current={cursor === index || undefined}
+            data-suggested={index < suggested.length || undefined}
             onClick={() => select(item.emoji)}
           >
             {item.emoji}
@@ -147,6 +176,23 @@ export default function EmojiPicker({ icon, select }: { icon: string; select: (e
           </p>
         )}
       </div>
+      {suggest && query.trim() && !group && (
+        <button
+          className="emoji-ask"
+          disabled={ai && 'busy' in ai}
+          title={`Ask AI for emoji that fit “${query.trim()}” (Ctrl+Enter)`}
+          onClick={() => void askAI()}
+        >
+          {ai && 'busy' in ai ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}
+          {ai && 'busy' in ai
+            ? 'Asking AI…'
+            : suggested.length
+              ? `AI suggestions are shown first`
+              : ai && 'error' in ai && ai.query === query.trim()
+                ? ai.error
+                : `Suggest emoji for “${query.trim()}”`}
+        </button>
+      )}
     </>
   )
 }

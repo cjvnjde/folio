@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { ListPlus } from 'lucide-react'
-import { IconPicker } from './IconPicker'
+import { IconPicker, type IconAI } from './IconPicker'
 import { IconImage, iconFile, iconFolder, iconPath } from './pageIcons'
 import type { Entry, Vault } from './types'
 
@@ -24,6 +24,7 @@ export default function PageTitle({
   focusEditor,
   addProperties,
   onError,
+  ai,
 }: {
   entry: Entry
   fresh: boolean
@@ -33,6 +34,8 @@ export default function PageTitle({
   focusEditor: (newLine?: boolean) => void
   addProperties: () => void
   onError: (message: string) => void
+  // AI suggestions and generated icons, when available.
+  ai?: Omit<IconAI, 'subject'>
 }) {
   const folder = entry.path.slice(0, entry.path.lastIndexOf('/') + 1)
   const { title, icon } = splitTitle(entry.path.slice(folder.length, -3))
@@ -108,7 +111,7 @@ export default function PageTitle({
   return (
     <div className="page-heading">
       <div className="page-heading-actions">
-        {!icon && !image && <IconPicker icon="" busy={busy} select={changeIcon} />}
+        {!icon && !image && <IconPicker icon="" busy={busy} select={changeIcon} ai={ai && { ...ai, subject: title }} />}
         <button type="button" className="add-icon add-properties" onClick={addProperties}>
           <ListPlus size={15} /> Add properties
         </button>
@@ -119,6 +122,7 @@ export default function PageTitle({
           image={image && <IconImage key={image.id} asset={image} vault={vault} />}
           busy={busy}
           select={changeIcon}
+          ai={ai && { ...ai, subject: title }}
         />
       )}
       <input

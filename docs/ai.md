@@ -72,7 +72,7 @@ Only use a trusted search endpoint. Search terms go to that service. Requested s
 
 ## What leaves the note
 
-[Image generation](#generate-one-image) sends only the image prompt and chosen image model. [Image comments](#image-comments) send the selected image bytes, including any embedded metadata, to the chat model and, for edits, to the image model. The following scope rules apply to chat and Markdown edits.
+[Image generation](#generate-one-image) sends only the image prompt and chosen image model. A generated page icon sends only its description, inside a fixed icon prompt. [Emoji suggestions](#suggest-emoji) send only the words typed in the icon search. [Image comments](#image-comments) send the selected image bytes, including any embedded metadata, to the chat model and, for edits, to the image model. The following scope rules apply to chat and Markdown edits.
 
 The browser sends the **full current Markdown snapshot** to Folio even for a selection, including unsynced text. Folio verifies its hash and selection and reads the live note's path, thread and any requested context from the vault. It does not require the snapshot to equal the stored revision. The provider receives the instruction, document path, scoped content and applicable discussion/context below, not the request's full transport envelope. A selection limits the editable range **on the current page**. The provider can also receive nearby text, previous exchanges, search hits, paths and content from elsewhere in the vault. Use a provider you trust with the workspace.
 
@@ -112,6 +112,10 @@ For visual changes the provider can call `apply_edits` with a unique excerpt ins
 Right-click a local PNG or JPEG and choose **Comment**, or use its comment icon. Markdown images, wiki embeds and HTML `<img>` tags share one input. When AI is available, sending a comment calls `POST /api/ai/image-comment`. This endpoint checks the attachment ID, content hash, format and size before sending the image, your message and up to eight prior messages from this thread to the default chat model. A request to resize the display can use `resize_preview` without generating an image. The chat model needs vision and function tools. The request excludes the rest of the note and page chat.
 
 A question gets a text reply. For a clear edit request the chat model can propose one `edit_image` instruction. The browser checks the anchor and file again before sending the instruction and the same image to the default image model through `POST /api/ai/images`. This adds a second provider call for edits. The browser saves the result as a new attachment and updates only the selected link in one undoable edit. The reply links both files. If you switch pages or the target changes, Folio skips the replacement. A provider error, invalid proposal or unchanged image leaves the original intact. Turn off AI on this device to save comments without sending images to a provider.
+
+### Suggest emoji
+
+`POST /api/ai/emoji` takes `{"query":"…"}`, nonblank, up to 200 characters and at most 4 KiB, and returns `{"emoji":["🧾","📊"]}`. The default chat model receives only a fixed instruction and the query, with the lowest thinking level it offers (none, minimal or low) because the answer is short. Folio keeps up to 24 tokens that contain a symbol and no letters; the browser shows only those it knows as emoji. An unknown field or invalid query returns 400, no chat model 503 and a provider failure 502. The request shares the active AI slots with chat and images.
 
 ### Generate one image
 

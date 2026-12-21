@@ -949,6 +949,11 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                     newLine ? editor.current?.openFirstLine() : editor.current?.focus()
                   }
                   addProperties={() => editor.current?.addProperties()}
+                  ai={
+                    prefs.ai.enabled && session.ai.configured
+                      ? { suggest: !!session.ai.model, imageModel: session.ai.imageModel || undefined }
+                      : undefined
+                  }
                   vault={vault}
                   uploadLimit={session.uploadLimit}
                   onError={notify}

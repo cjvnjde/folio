@@ -35,6 +35,85 @@ export async function iconFile(file: File, id: string, uploadLimit: number) {
   }
 }
 
+// Image models paint on an opaque background. Ask for a plain one.
+export const iconPrompt = (description: string) =>
+  `A single emoji-style icon of ${description.trim()}. One centered subject with bold, simple shapes, ` +
+  'smooth shading and a clear silhouette, like a modern emoji. Plain pure white background, generous margin. ' +
+  'No text, no letters, no border, no frame.'
+
+// Make a plain background transparent: flood from the edges through pixels
+// close to the border color, feathering the outline, then crop to the
+// subject on a square canvas. A busy background is kept as it is.
+export async function cutOut(blob: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob)
+  const scale = Math.min(1, 384 / Math.max(bitmap.width, bitmap.height))
+  const width = Math.max(1, Math.round(bitmap.width * scale)),
+    height = Math.max(1, Math.round(bitmap.height * scale))
+  const canvas = new OffscreenCanvas(width, height)
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return blob
+  context.drawImage(bitmap, 0, 0, width, height)
+  bitmap.close()
+  const image = context.getImageData(0, 0, width, height)
+  const px = image.data
+  const border: number[] = []
+  for (let x = 0; x < width; x++) border.push(x, x + (height - 1) * width)
+  for (let y = 1; y < height - 1; y++) border.push(y * width, y * width + width - 1)
+  const median = (channel: number) => {
+    const values = border.map((i) => px[i * 4 + channel]).sort((a, b) => a - b)
+    return values[values.length >> 1]
+  }
+  const background = [median(0), median(1), median(2)]
+  const away = (i: number) =>
+    Math.hypot(px[i * 4] - background[0], px[i * 4 + 1] - background[1], px[i * 4 + 2] - background[2])
+  const limit = 54
+  if (border.filter((i) => away(i) < limit / 2).length < border.length * 0.7) return blob
+  const seen = new Uint8Array(width * height)
+  const queue = border.filter((i) => away(i) < limit)
+  for (const i of queue) seen[i] = 1
+  while (queue.length) {
+    const i = queue.pop()!
+    const distance = away(i)
+    px[i * 4 + 3] = Math.round(px[i * 4 + 3] * Math.min(1, Math.max(0, (distance - limit / 2) / (limit / 2))))
+    const x = i % width
+    for (const next of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width])
+      if (next >= 0 && next < seen.length && !seen[next] && away(next) < limit) {
+        seen[next] = 1
+        queue.push(next)
+      }
+  }
+  let left = width,
+    top = height,
+    right = -1,
+    bottom = -1
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (px[(y * width + x) * 4 + 3] > 24) {
+        left = Math.min(left, x)
+        right = Math.max(right, x)
+        top = Math.min(top, y)
+        bottom = Math.max(bottom, y)
+      }
+  if (right < 0) return blob
+  context.putImageData(image, 0, 0)
+  const side = Math.ceil(Math.max(right - left + 1, bottom - top + 1) * 1.08)
+  const square = new OffscreenCanvas(side, side)
+  square
+    .getContext('2d')
+    ?.drawImage(
+      canvas,
+      left,
+      top,
+      right - left + 1,
+      bottom - top + 1,
+      Math.round((side - (right - left + 1)) / 2),
+      Math.round((side - (bottom - top + 1)) / 2),
+      right - left + 1,
+      bottom - top + 1,
+    )
+  return square.convertToBlob({ type: 'image/png' })
+}
+
 export function IconImage({ asset, vault }: { asset: Entry; vault: Vault }) {
   const [url, setURL] = useState<string | null>()
   useEffect(() => {
