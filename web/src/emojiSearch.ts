@@ -1,3 +1,4 @@
+import Fuse from 'fuse.js'
 import { getEmojis, type Emoji, type Group } from 'unicode-emoji'
 
 export const normalize = (text: string) =>
@@ -116,42 +117,45 @@ for (const [names, phrases] of concepts) {
   for (const name of names) conceptIndex.set(name, patterns)
 }
 
-// Optimal string alignment distance, stopping once it exceeds `limit`.
-function distance(a: string, b: string, limit: number) {
-  if (Math.abs(a.length - b.length) > limit) return limit + 1
-  let before: number[] = [],
-    previous = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    const current = [i]
-    let best = i
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1
-      let value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) value = Math.min(value, before[j - 2] + 1)
-      current[j] = value
-      best = Math.min(best, value)
-    }
-    if (best > limit) return limit + 1
-    before = previous
-    previous = current
-  }
-  return previous[b.length]
+// Close spellings come from Fuse.js: about one typo per three letters, as
+// in note search, starting at the beginning of a word. Words under four
+// letters must match exactly.
+const fuzzy = (term: string) => term.length >= 4
+let vocabulary: Fuse<string> | undefined
+function words() {
+  const all = new Set(choices.flatMap((choice) => choice.words).filter(Boolean))
+  return (vocabulary ??= new Fuse([...all], {
+    location: 0,
+    distance: 10,
+    threshold: 0.34,
+    ignoreFieldNorm: true,
+    includeScore: true,
+  }))
 }
-
-const tolerance = (term: string) => (term.length >= 8 ? 2 : term.length >= 4 ? 1 : 0)
+// Closer spellings rank higher, then words of about the query's length.
+function closeWords(term: string) {
+  const close = new Map<string, number>()
+  if (fuzzy(term))
+    for (const { item, score = 1 } of words().search(term))
+      close.set(item, 4 - 3 * score - Math.abs(item.length - term.length) / 10)
+  return close
+}
+// A misspelled idea pulls in every emoji for it, so allow fewer typos there:
+// one below eight letters, two from eight, in a name of about the same length.
+const conceptNames = new Fuse([...conceptIndex.keys()].filter(fuzzy), {
+  ignoreLocation: true,
+  ignoreFieldNorm: true,
+  includeScore: true,
+  threshold: 0.25,
+})
 
 // How well one query word matches a word: exact, prefix, inside the word,
 // or a close spelling of the word or of its beginning.
-function match(term: string, word: string) {
-  if (word === term) return 10
-  if (word.startsWith(term)) return 8
-  if (term.length >= 3 && word.includes(term)) return 5
-  const limit = tolerance(term)
-  if (!limit) return 0
-  const close =
-    distance(term, word, limit) <= limit ||
-    (word.length > term.length && distance(term, word.slice(0, term.length), limit) <= limit)
-  return close ? 4 : 0
+function match(term: Term, word: string) {
+  if (word === term.text) return 10
+  if (word.startsWith(term.text)) return 8
+  if (term.text.length >= 3 && word.includes(term.text)) return 5
+  return term.close.get(word) ?? 0
 }
 
 interface Term {
@@ -159,6 +163,8 @@ interface Term {
   phrases?: RegExp[]
   // The word names the concept itself, not a close spelling of it.
   exact: boolean
+  // Words from emoji names and keywords spelled close to this one, by score.
+  close: Map<string, number>
   // Scores by word. Most words recur across thousands of emoji.
   cache: Map<string, number>
 }
@@ -167,7 +173,7 @@ function wordScore(term: Term, words: string[]) {
   let score = 0
   for (const word of words) {
     let value = term.cache.get(word)
-    if (value === undefined) term.cache.set(word, (value = match(term.text, word)))
+    if (value === undefined) term.cache.set(word, (value = match(term, word)))
     if (value === 10) return 10
     score = Math.max(score, value)
   }
@@ -177,9 +183,13 @@ function wordScore(term: Term, words: string[]) {
 // The concept a query word stands for, allowing a typo in longer words.
 function concept(term: string): RegExp[] | undefined {
   const exact = conceptIndex.get(term)
-  if (exact || term.length < 4) return exact
-  for (const [name, phrases] of conceptIndex)
-    if (name.length >= 4 && distance(term, name, tolerance(term)) <= tolerance(term)) return phrases
+  if (exact || !fuzzy(term)) return exact
+  const typos = term.length >= 8 ? 2 : 1
+  // Fuse scores typos per letter when location is ignored.
+  const found = conceptNames
+    .search(term)
+    .find(({ item, score = 1 }) => Math.round(score * term.length) <= typos && Math.abs(item.length - term.length) <= typos)
+  return found && conceptIndex.get(found.item)
 }
 
 function termScore(term: Term, choice: Choice) {
@@ -214,7 +224,13 @@ export function searchEmoji(query: string, pool: Choice[] = choices) {
   const terms: Term[] = search
     .split(/[\s,]+/)
     .filter(Boolean)
-    .map((text) => ({ text, phrases: concept(text), exact: conceptIndex.has(text), cache: new Map() }))
+    .map((text) => ({
+      text,
+      phrases: concept(text),
+      exact: conceptIndex.has(text),
+      close: closeWords(text),
+      cache: new Map(),
+    }))
   const tones = /skin|tone|hair|light|dark|medium/.test(search)
   const scored: { choice: Choice; score: number; index: number; last: boolean; matched: number }[] = []
   pool.forEach((choice, index) => {

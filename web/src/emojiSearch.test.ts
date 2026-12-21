@@ -17,6 +17,14 @@ describe('searchEmoji', () => {
     expect(top('calender')).toContain('📅')
     expect(top('lightbulb')).toContain('💡')
     expect(top('umbrel')).toContain('☂️')
+    expect(top('rocet', 1)).toEqual(['🚀'])
+    expect(top('piza', 1)).toEqual(['🍕'])
+    expect(top('compter', 3)).toContain('🖥️')
+    // A typo is close to the start of a word, not to a piece inside it:
+    // "rokcet" is not "(g)rocery", so no shopping carts.
+    expect(top('rokcet', 12)).not.toContain('🛒')
+    // Short idea names need the exact word: "kart" is not "art".
+    expect(top('kart', 12)).not.toContain('🎨')
   })
 
   it('finds related ideas', () => {
