@@ -79,6 +79,10 @@ export function workspace(provider) {
 
 export const button = (page, name) => page.getByRole('button', { name, exact: true })
 export const menu = (page, name) => page.getByRole('menuitem', { name, exact: true })
+export async function treeMenu(page, file, action) {
+  await page.getByRole('treeitem', { name: file, exact: true }).click({ button: 'right' })
+  await menu(page, action).click()
+}
 export const editor = (page) => page.getByRole('textbox', { name: 'Markdown editor' })
 export const synced = (page) => page.locator('[aria-description="Synced"]').waitFor({ state: 'attached' })
 
@@ -114,7 +118,14 @@ export async function create(page, name, text = '') {
   const title = page.getByLabel('Page title', { exact: true })
   await title.fill(name)
   await title.press('Enter')
-  if (text) await page.keyboard.insertText(text)
+  if (text) {
+    // Live Preview escapes typed Markdown, so enter it in Source.
+    await editor(page).press('ControlOrMeta+e')
+    await page.locator('.is-source').waitFor()
+    await page.keyboard.insertText(text)
+    await editor(page).press('ControlOrMeta+e')
+    await page.locator('.is-live').waitFor()
+  }
   await page.locator('.file-title').filter({ hasText: name }).waitFor()
   await save(page)
   return page.url()

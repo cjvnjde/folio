@@ -13,6 +13,7 @@ import {
   read,
   save,
   synced,
+  treeMenu,
   workspace,
 } from './fixture.mjs'
 
@@ -61,8 +62,7 @@ test('a shared browser creates, edits, finds and restores a note without persist
   await button(page, 'Close find').click()
   await save(page)
   assert.equal((await read(page)).text, '- [x] Ship release')
-  await button(page, 'Page actions').click()
-  await menu(page, 'Move to trash').click()
+  await treeMenu(page, 'Checklist', 'Move to trash')
   await button(page, 'Restore from trash').waitFor()
   await synced(page)
   await page.reload()
@@ -250,6 +250,7 @@ test('the phone toolbar and expanded find controls fit without covering a match'
   await button(page, 'Page actions').click()
   await menu(page, 'Show contents').click()
   await page.getByText('No headings yet.').waitFor()
+  await button(page, 'Close contents').click()
   await button(tools, 'Backlinks').click()
   await page.getByText('No incoming links.').waitFor()
   await button(tools, 'Backlinks').click()
@@ -434,7 +435,7 @@ test('equations, diagrams, note embeds, headings and backlinks survive a mode sw
   await button(page, 'Switch to Live Preview').click()
   await preview()
   await button(page, 'Page actions').click()
-  await menu(page, 'Find in note').waitFor()
+  await menu(page, 'Show contents').waitFor()
   assert.equal(await menu(page, 'Chat about page').count(), 0)
   assert.equal(await menu(page, 'Backlinks').count(), 0)
   await page.keyboard.press('Escape')
@@ -479,8 +480,7 @@ test('duplicating and downloading a note keeps its contents and the original ide
   const page = await profile(t)
   const text = '# Café 😀  \n\n*Alpha*\n\n%% retained %%'
   const original = await create(page, 'Journal', text)
-  await button(page, 'Page actions').click()
-  await menu(page, 'Duplicate').click()
+  await treeMenu(page, 'Journal', 'Duplicate')
   await page.locator('.file-title').filter({ hasText: 'Journal copy' }).waitFor()
   await synced(page)
   assert.notEqual(page.url(), original)
@@ -540,8 +540,7 @@ test('Recoverability when a second trusted profile permanently deletes the first
   await editor(laptop).press('ControlOrMeta+End')
   await laptop.keyboard.insertText(' + offline B')
   await laptop.locator('[aria-description="Offline · 2 pending"]').waitFor()
-  await button(phone, 'Page actions').click()
-  await menu(phone, 'Move to trash').click()
+  await treeMenu(phone, 'Obsolete', 'Move to trash')
   await button(phone, 'Restore from trash').waitFor()
   await synced(phone)
   await phone.locator('footer > .fn-bin').click()
@@ -603,18 +602,13 @@ test('properties, reference preview and dynamic views use real Markdown and surv
   await submit(page, [{ entityId: id, kind: 'create', path: 'Project A.md', text: raw }])
   await page.goto(origin + '/n/' + id)
   await synced(page)
-  await button(page, 'Page actions').click()
-  await menu(page, 'Properties').click()
-  const dialog = page.getByRole('dialog', { name: 'Properties' })
-  await dialog.getByLabel('Property value').first().fill('active')
-  await button(dialog, 'Add property').click()
-  assert.ok(
-    await dialog
-      .getByLabel('Property name')
-      .last()
-      .evaluate((el) => el === document.activeElement),
-  )
-  await button(dialog, 'Save properties').click()
+  await page.locator('.properties-toggle').click()
+  const table = page.getByRole('group', { name: 'Properties' })
+  await table.getByLabel('Property value').first().fill('active')
+  await button(table, 'Add property').click()
+  await table.locator('[data-row="2"][data-part="name"]:focus').waitFor()
+  // Leaving the table saves it and drops the row that has no name.
+  await editor(page).focus()
   await save(page)
   assert.equal((await read(page)).text, raw.replace('open', '"active"'))
   await editor(page).press('ControlOrMeta+z')
