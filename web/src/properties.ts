@@ -6,8 +6,10 @@ export interface Field {
   name: string
   type: PropertyType
   value: string
+  // The name this field has in the file, when the name is being changed.
+  was?: string
 }
-type Stored = Field & { start: number; from: number; to: number; end: number }
+type Stored = Field & { start: number; key: number; from: number; to: number; end: number }
 const invalid = 'Edit this YAML header in Source mode before changing properties.'
 
 // Work with source spans, never serialize the entire mapping. Unknown fields,
@@ -96,7 +98,7 @@ export function properties(text: string) {
         field = { name, type, value: String(v ?? '') }
       }
       const stop = to + /^[^\r\n]*(?:\r\n?|\n|$)/.exec(text.slice(to))![0].length
-      fields.push({ ...field, start: line, from, to, end: stop })
+      fields.push({ ...field, start: line, key: start + key.range[1], from, to, end: stop })
     }
     return result
   } catch {
@@ -127,26 +129,38 @@ export function propertyPatches(text: string, fields: Field[]): Patch[] {
   const patches: Patch[] = []
   const put = (from: number, to: number, replacement: string) =>
     patches.push({ from, to, quote: text.slice(from, to), replacement })
-  const used = new Set<string>()
+  const used = new Set<string>(),
+    kept = new Set<string>()
   const added: string[] = []
+  const encodeKey = (name: string) =>
+    /^[a-z_][\w.-]*$/i.test(name) && !/^(true|false|null)$/i.test(name) ? name : JSON.stringify(name)
+  // Fields that name their stored key keep it, even when renamed. A stored
+  // key that a rename frees may be used again by another field.
+  const claimed = new Set(fields.flatMap((f) => (f.was ? [f.was] : [])))
+  const freed = (name: string) => fields.some((f) => f.was === name && f.name.trim() !== name)
   for (const f of fields) {
     const name = f.name.trim()
     if (!name && !f.value) continue
     if (!name || /[\r\n:]/.test(name) || used.has(name))
       throw new Error('Choose a unique property name without a colon.')
     used.add(name)
-    const prior = original.find((p) => p.name === name)
+    const stored = f.was ?? name
+    const prior = original.find(
+      (p) => p.name === stored && !kept.has(p.name) && (f.was === p.name || !claimed.has(p.name)),
+    )
+    if (prior && prior.name !== name && keys.has(name) && !freed(name))
+      throw new Error('This property already exists in Source mode.')
     if (prior) {
+      kept.add(prior.name)
+      if (prior.name !== name) put(prior.start, prior.key, encodeKey(name))
       if (prior.type !== f.type || prior.value !== f.value)
         put(prior.from, prior.to, (text[prior.from - 1] === ':' ? ' ' : '') + encodeValue(f))
     } else {
-      if (keys.has(name)) throw new Error('This property already exists in Source mode.')
-      const key =
-        /^[a-z_][\w.-]*$/i.test(name) && !/^(true|false|null)$/i.test(name) ? name : JSON.stringify(name)
-      added.push(key + ': ' + encodeValue(f))
+      if (keys.has(name) && !freed(name)) throw new Error('This property already exists in Source mode.')
+      added.push(encodeKey(name) + ': ' + encodeValue(f))
     }
   }
-  for (const prior of original) if (!used.has(prior.name)) put(prior.start, prior.end, '')
+  for (const prior of original) if (!kept.has(prior.name)) put(prior.start, prior.end, '')
   if (added.length) {
     const rows = added.join(newline) + newline
     put(end, end, existing ? rows : '---' + newline + rows + '---' + newline)

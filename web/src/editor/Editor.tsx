@@ -30,6 +30,7 @@ import { liveData } from './liveData'
 import { noteHover } from './noteHover'
 import { ImagePlaceholder, imageSlot, insertBlock, showImage } from './insert'
 import { slashCommands, slashIcon } from './slash'
+import { drafting, propertyDraft } from './PropertyTable'
 import {
   Compartment,
   EditorState,
@@ -150,6 +151,7 @@ function mount(
     markdownSupport,
     syntaxHighlighting(classHighlighter),
     imageSlot,
+    propertyDraft,
     search({ top: true, createPanel: findPanel }),
     keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
     EditorView.domEventObservers({
@@ -417,6 +419,10 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
           annotations: isolateHistory.of('full'),
         })
         view.focus()
+      },
+      addProperties() {
+        if (/^\uFEFF?---[ \t]*\r?\n/.test(view.state.doc.sliceString(0, 8))) return
+        view.dispatch({ effects: [drafting.of(true), EditorView.scrollIntoView(0)] })
       },
       find() {
         openSearchPanel(view)

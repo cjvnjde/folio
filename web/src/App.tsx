@@ -13,7 +13,6 @@ import {
   History,
   Link2,
   ListTree,
-  ListFilter,
   MessageSquare,
   PanelLeft,
   Pencil,
@@ -28,7 +27,6 @@ import { Menu } from '@base-ui/react/menu'
 import { api } from './api'
 import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
-import PropertiesDialog from './PropertiesDialog'
 import PageTitle from './title'
 import { useVault } from './sync/useVault'
 import { attachmentFolder } from './sync/model'
@@ -379,7 +377,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     [historyHost, setHistoryHost] = useState<HTMLElement | null>(null),
     [chatHost, setChatHost] = useState<HTMLElement | null>(null)
   const [toast, setToast] = useState(''),
-    [modal, setModal] = useState<'history' | 'link' | 'settings' | 'properties' | null>(null)
+    [modal, setModal] = useState<'history' | 'link' | 'settings' | null>(null)
   const deployed = useDeployedRelease(modal === 'settings')
   const [target, setTarget] = useState<{
     matches: Entry[]
@@ -740,9 +738,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                             <Menu.Item onClick={() => nav.current?.rename(doc)}>
                               <Pencil /> Rename
                             </Menu.Item>
-                            <Menu.Item onClick={() => setModal('properties')}>
-                              <ListFilter /> Properties
-                            </Menu.Item>
                             <Menu.Item onClick={() => nav.current?.copyLink(doc)}>
                               <Link2 /> Copy link
                             </Menu.Item>
@@ -895,6 +890,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   focusEditor={(newLine) =>
                     newLine ? editor.current?.openFirstLine() : editor.current?.focus()
                   }
+                  addProperties={() => editor.current?.addProperties()}
                   vault={vault}
                   uploadLimit={session.uploadLimit}
                   onError={notify}
@@ -906,7 +902,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
               saveThread={vault.thread}
               onThread={(id) => assistant.current?.showThread(id)}
-              onProperties={() => setModal('properties')}
               read={vault.read}
               assetURL={vault.assetURL}
               onFiles={attach}
@@ -1024,9 +1019,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             />
           )}
         </aside>
-      )}
-      {modal === 'properties' && doc && (
-        <PropertiesDialog key={doc.id} editor={editor} close={() => setModal(null)} />
       )}
       {modal === 'settings' && (
         <Settings

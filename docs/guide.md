@@ -120,7 +120,7 @@ flowchart LR
 
 ### Properties and dynamic views
 
-Choose **Page actions → Properties** to add or change text, dates, numbers, checkboxes and lists. Enter list items separated by commas. Click the properties at the top of Live Preview to edit them again. Headers up to 64 KiB with simple fields support this editor. The values are ordinary YAML front matter. Source mode lets you edit nested values and other YAML directly. A properties save is one editor Undo step.
+Live Preview shows a note's properties as a table above the text. Click **Properties** to open or close it; Folio remembers that choice for all notes, and a closed table lists the property names. Change a name, type or value right in the table. A type or checkbox change saves at once, and other changes save when you press Enter or leave the table. Enter list items separated by commas. On a note without properties, hover over the title and choose **Add properties**. Removing the last property removes the header. Headers up to 64 KiB with simple fields support this editor. The values are ordinary YAML front matter. Source mode lets you edit nested values and other YAML directly. Each properties save is one editor Undo step.
 
 ```markdown
 ---

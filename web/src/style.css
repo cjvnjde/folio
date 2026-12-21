@@ -613,10 +613,17 @@ dialog::backdrop {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.page-heading .add-icon {
+.page-heading-actions {
   position: absolute;
   bottom: 100%;
   left: -5px;
+  display: flex;
+  gap: 2px;
+}
+.page-heading .add-icon {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font:
     13px/1.4 system-ui,
     sans-serif;
@@ -627,6 +634,10 @@ dialog::backdrop {
 .folio-editor-heading:is(:hover, :focus-within) .add-icon,
 .add-icon[data-popup-open] {
   opacity: 1;
+}
+/* A note with a YAML header already shows its properties table. */
+.folio-editor:is(.is-source, :has(.folio-properties, .folio-frontmatter)) .add-properties {
+  display: none;
 }
 @media (hover: none) {
   .page-heading .add-icon {
@@ -1101,50 +1112,96 @@ dialog::backdrop {
   margin-top: 8px;
   font-size: 12px;
 }
-.note-fields, .property-row {
+.folio-properties {
+  margin-bottom: 14px;
+  font: 14px/1.5 system-ui, sans-serif;
+  white-space: normal;
+}
+.properties-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-left: -6px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.properties-toggle svg {
+  flex: none;
+  transition: transform 120ms ease-out;
+}
+.properties-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.properties-names {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+.properties-body {
   display: grid;
-  gap: 8px;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 .property-row {
-  grid-template-columns: minmax(0, 1fr) 106px minmax(0, 1.45fr) auto;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) 104px minmax(0, 1.6fr) 30px;
+  gap: 6px;
   align-items: center;
+}
+.folio-properties :is(input:not([type='checkbox']), select) {
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+}
+.folio-properties [data-part='name'],
+.folio-properties select {
+  color: var(--muted);
+}
+.folio-properties :is(input, select):hover {
+  border-color: var(--line);
+}
+.folio-properties :is(input, select):focus-visible {
+  border-color: var(--accent);
+  outline: none;
+  background: var(--bg);
 }
 .property-row input[type='checkbox'], .add-field {
   justify-self: start;
 }
-.add-field, .note-fields p {
-  color: var(--muted);
+.property-row .icon {
+  opacity: 0;
 }
-.note-fields footer {
-  margin-top: 14px;
+.property-row:is(:hover, :focus-within) .icon {
+  opacity: 1;
+}
+.add-field {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.note-fields [role='alert'] {
-  color: var(--danger);
-}
-.property-summary {
-  width: 100%;
-  padding: 12px 14px;
-  display: grid;
-  justify-content: stretch;
-  text-align: left;
-  line-height: 1.5;
-  font: 14px/1.5 system-ui, sans-serif;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  margin-bottom: 16px;
-  overflow-wrap: anywhere;
-}
-.property-summary > span {
-  display: grid;
-  grid-template-columns: minmax(85px, 24%) minmax(0, 1fr);
-  gap: 12px;
-  white-space: normal;
-}
-.property-summary > span > span {
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 7px;
   color: var(--muted);
+  font-size: 13px;
+}
+.folio-properties p {
+  margin: 2px 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.folio-properties [role='alert'] {
+  color: var(--danger);
 }
 @media (max-width: 480px) {
   .property-row { grid-template-columns: minmax(0, 1fr) 105px 30px; }

@@ -16,39 +16,10 @@ import { formatting, type InlineSpan, type Link } from './format'
 import { revealBlock } from './reveal'
 import { PreviewSizes } from './resize'
 import { Checkbox, OpenLink, Rendered, SymbolWidget } from './widgets'
+import { PropertyTable } from './PropertyTable'
 
 // Selection-only transactions keep the same immutable CodeMirror text.
 const headers = new WeakMap<EditorState['doc'], ReturnType<typeof properties>>()
-class PropertySummary extends WidgetType {
-  constructor(
-    readonly raw: string,
-    readonly header: ReturnType<typeof properties>,
-    readonly open: () => void,
-  ) {
-    super()
-  }
-  eq(other: PropertySummary) {
-    return this.raw === other.raw
-  }
-  toDOM() {
-    const button = document.createElement('button')
-    button.className = 'property-summary'
-    button.type = 'button'
-    button.title = 'Edit properties'
-    button.onclick = this.open
-    const data = this.header
-    for (const field of data.fields.slice(0, 6)) {
-      const row = document.createElement('span')
-      const key = document.createElement('span')
-      key.textContent = field.name
-      row.append(key, field.value || '—')
-      button.append(row)
-    }
-    if (data.keys.size > Math.min(6, data.fields.length)) button.append('More properties…')
-    return button
-  }
-}
-
 // Live Preview draws list indentation in fixed Markdown columns, so nested
 // items, continuation lines and media line up with their item's text.
 const COLUMN = 0.75
@@ -293,8 +264,8 @@ function decorate(
             if (!active(from, to) && raw.length <= 65536) {
               const data = headers.get(doc) ?? properties(raw)
               headers.set(doc, data)
-              if (data.fields.length) {
-                replace(from, to, new PropertySummary(raw, data, props.onProperties), true)
+              if (!data.error) {
+                replace(from, to, new PropertyTable(raw, data), true)
                 return false
               }
             }

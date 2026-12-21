@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { ListPlus } from 'lucide-react'
 import { IconPicker } from './IconPicker'
 import { IconImage, iconFile, iconFolder, iconPath } from './pageIcons'
 import type { Entry, Vault } from './types'
@@ -21,6 +22,7 @@ export default function PageTitle({
   uploadLimit,
   inputRef,
   focusEditor,
+  addProperties,
   onError,
 }: {
   entry: Entry
@@ -29,6 +31,7 @@ export default function PageTitle({
   uploadLimit: number
   inputRef: Ref<HTMLInputElement>
   focusEditor: (newLine?: boolean) => void
+  addProperties: () => void
   onError: (message: string) => void
 }) {
   const folder = entry.path.slice(0, entry.path.lastIndexOf('/') + 1)
@@ -104,12 +107,20 @@ export default function PageTitle({
 
   return (
     <div className="page-heading">
-      <IconPicker
-        icon={icon}
-        image={image && <IconImage key={image.id} asset={image} vault={vault} />}
-        busy={busy}
-        select={changeIcon}
-      />
+      <div className="page-heading-actions">
+        {!icon && !image && <IconPicker icon="" busy={busy} select={changeIcon} />}
+        <button type="button" className="add-icon add-properties" onClick={addProperties}>
+          <ListPlus size={15} /> Add properties
+        </button>
+      </div>
+      {(icon || image) && (
+        <IconPicker
+          icon={icon}
+          image={image && <IconImage key={image.id} asset={image} vault={vault} />}
+          busy={busy}
+          select={changeIcon}
+        />
+      )}
       <input
         ref={inputRef}
         readOnly={busy}

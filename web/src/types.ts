@@ -206,6 +206,8 @@ export interface EditorHandle {
   focus(): void
   // Start a new empty first line and put the caret on it.
   openFirstLine(): void
+  // Show an empty properties table on a note without a YAML header.
+  addProperties(): void
   find(): void
   jump(target: string | number, to?: number): void
   insert(text: string): void
@@ -228,7 +230,6 @@ export interface EditorProps {
   doc: Document
   source: boolean
   revealMarkup: boolean
-  onProperties: () => void
   dark: boolean
   vimMode: boolean
   onSave: () => void
