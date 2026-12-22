@@ -53,7 +53,7 @@ export function fenceAt(state: EditorState, pos: number) {
 }
 
 // Where the visible text of a line starts, after its hidden markers.
-function pastPrefix(state: EditorState, pos: number) {
+export function pastPrefix(state: EditorState, pos: number) {
   state.facet(formatting)?.hidden.between(pos, state.doc.lineAt(pos).to, (from, to, { spec }) => {
     if (from === pos && spec.guard === 'prefix') pos = to
   })

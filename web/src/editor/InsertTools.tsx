@@ -1,6 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
 import {
   ChartBar,
+  Code,
   CodeXml,
   FileCode,
   Image,
@@ -8,6 +9,7 @@ import {
   ListFilter,
   Paperclip,
   PlusSquare,
+  Radical,
   Sigma,
   Table2,
   Workflow,
@@ -22,10 +24,12 @@ const more: [BlockKind, string, LucideIcon][] = [
   ['details', 'Collapsible', ListCollapse],
   ['view', 'Dynamic view', ListFilter],
   ['diagram', 'Diagram', Workflow],
+  ['inlineCode', 'Inline code', Code],
   ['code', 'Code block', CodeXml],
   ['html', 'HTML preview', FileCode],
   ['chart', 'Live chart', ChartBar],
-  ['math', 'Equation', Sigma],
+  ['equation', 'Equation', Radical],
+  ['math', 'Equation block', Sigma],
   ['file', 'Attach files…', Paperclip],
 ]
 

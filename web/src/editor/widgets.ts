@@ -183,6 +183,7 @@ export class Rendered extends WidgetType {
   }
   sourceEdge(doc: Text, from: number, down: boolean) {
     const to = from + this.length
+    if (this.kind === 'inlineMath') return to - 1
     if (
       this.kind === 'mermaid' ||
       this.kind === 'interactive' ||

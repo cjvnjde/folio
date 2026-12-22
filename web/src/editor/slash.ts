@@ -32,9 +32,11 @@ const commands: Command[] = [
   { label: 'Collapsible', action: 'details', icon: '▸', section: 'Insert', aliases: 'expand toggle details fold accordion spoiler' },
   { label: 'Table', action: 'table', icon: '▦', section: 'Insert', aliases: 'grid columns rows' },
   { label: 'Image', action: 'image', icon: '▣', section: 'Insert', aliases: 'picture photo media generate' },
+  { label: 'Inline code', action: 'inlineCode', icon: '‹›', section: 'Insert', detail: '`', aliases: 'monospace' },
   { label: 'Code block', action: 'code', icon: '{}', section: 'Insert', detail: '```', aliases: 'snippet pre' },
   { label: 'Diagram', action: 'diagram', icon: '⇄', section: 'Insert', aliases: 'mermaid flowchart chart' },
-  { label: 'Equation', action: 'math', icon: '∑', section: 'Insert', detail: '$$', aliases: 'math formula latex' },
+  { label: 'Equation', action: 'equation', icon: 'x²', section: 'Insert', detail: '$', aliases: 'math formula latex inline' },
+  { label: 'Equation block', action: 'math', icon: '∑', section: 'Insert', detail: '$$', aliases: 'math formula latex display' },
   { label: 'Live chart', action: 'chart', icon: '▥', section: 'Insert', aliases: 'graph plot data' },
   { label: 'Dynamic view', action: 'view', icon: '☰', section: 'Insert', aliases: 'query database list notes' },
   { label: 'HTML preview', action: 'html', icon: '</>', section: 'Insert', aliases: 'embed web page' },
@@ -44,6 +46,8 @@ const commands: Command[] = [
 // Sections sort by name unless ranked.
 const sections = { Text: { name: 'Text', rank: 0 }, Insert: { name: 'Insert', rank: 1 } }
 const blocks = new Set<Action>(['text', 'h1', 'h2', 'h3', 'bullet', 'number', 'task', 'quote'])
+// These go into the line's own text.
+const inline = new Set<Action>(['equation', 'inlineCode'])
 const excluded =
   /^(?:InlineCode|FencedCode|CodeBlock|FrameBlock|FrameCode|Frontmatter|Comment|CommentBlock|NoteComment|HTMLBlock|HTMLTag|Link|Image|URL|Autolink|Wiki|WikiEmbed|InlineMath|DisplayMath|Table)$/
 
@@ -103,7 +107,7 @@ export function slashCommands(insert: (view: EditorView, kind: BlockKind) => voi
         return
       }
       // A block replaces a line that only held its list or quote marker.
-      const bare = /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]?\][ \t]*)?|>[ \t]*|#{1,6}[ \t]*)?$/.test(rest)
+      const bare = !inline.has(command.action) && /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]?\][ \t]*)?|>[ \t]*|#{1,6}[ \t]*)?$/.test(rest)
       view.dispatch({
         changes: bare ? { from: line.from, to: line.to } : { from, to },
         selection: { anchor: bare ? line.from : from },

@@ -300,6 +300,10 @@
 .fr-math > .fr-frame:not(.fr-sized) :is(.fr-n, .fr-s) {
   display: none;
 }
+/* Beside its open source. */
+.fr-inlineMath.fr-editing {
+  margin-inline-start: 0.45em;
+}
 .fr-inlineMath .fr-body {
   display: inline;
   overflow-wrap: normal;

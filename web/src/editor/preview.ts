@@ -17,6 +17,7 @@ import { formatting, type InlineSpan, type Link } from './format'
 import { foldMotion } from './foldMotion'
 import { collapsed, folding, parsed, SectionEnd, sectionTags, SectionToggle, shownSections } from './folds'
 import { Hint } from './hints'
+import { equationSource } from './equation'
 import { redraw, revealBlock } from './reveal'
 import { PreviewSizes } from './resize'
 import { Checkbox, marginClicks, OpenLink, Rendered, SymbolWidget } from './widgets'
@@ -246,12 +247,22 @@ function decorate(
     }
     return references.get(label.trim().replace(/\s+/g, ' ').toLowerCase())
   }
+  // An equation being typed keeps its preview while it isn't valid Markdown.
+  const equation = live && revealed && equationSource(doc, revealed) !== null ? revealed : null
+  if (equation) {
+    const { from, to } = equation
+    // The color that the syntax highlighter gives a valid one.
+    ranges.push(Decoration.mark({ class: 'tok-string2' }).range(from, to))
+    render(from, to, 'inlineMath', equationSource(doc, equation)!.trim())
+    covered = -1
+  }
   tree.iterate({
     from: region.from,
     to: region.to,
     mode: IterMode.IgnoreMounts,
     enter(ref) {
       const { from, to, name } = ref
+      if (equation && from >= equation.from && to <= equation.to) return false
       if (from < covered || from >= to || skip(from)) return false
       const node = ref.node
       if (/^(?:ATX|Setext)Heading/.test(name)) {
@@ -802,7 +813,9 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
         v.edge ? { class: 'folio-media-caret' } : {},
       ),
       formatting.from(field, (v) =>
-        v.hidden && !v.ime ? { hidden: v.hidden, links: v.links, focused: v.focused, open } : null,
+        v.hidden && !v.ime
+          ? { hidden: v.hidden, links: v.links, focused: v.focused, revealed: v.revealed, open }
+          : null,
       ),
     ],
   })

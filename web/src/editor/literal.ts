@@ -152,7 +152,9 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
         changed = true
       },
     })
-  if (typing && within(tree, from, raw)) return changed ? rebuild() : tr
+  const { revealed } = state.facet(formatting)!
+  const open = !!revealed && revealed.from < from && to < revealed.to
+  if (typing && (open || within(tree, from, raw))) return changed ? rebuild() : tr
   // Only look for new markup when the edit could have made some.
   const line = doc.lineAt(from)
   const before = doc.sliceString(line.from, from)

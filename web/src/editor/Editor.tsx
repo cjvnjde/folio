@@ -29,6 +29,7 @@ import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { findPanel } from './FindPanel'
 import { liveData } from './liveData'
 import { noteHover } from './noteHover'
+import { equations, leaveEquation } from './equation'
 import { ImagePlaceholder, imageSlot, insertBlock, showImage } from './insert'
 import { slashCommands, slashIcon } from './slash'
 import { drafting, propertyDraft } from './PropertyTable'
@@ -156,6 +157,7 @@ function mount(
     Prec.highest(
       keymap.of([
         { key: 'Enter', run: acceptCompletion },
+        { key: 'Enter', run: leaveEquation },
         { key: 'Enter', run: continueMarkdown },
         { key: 'Backspace', run: deleteMarkupBackward },
         { key: 'Tab', run: acceptCompletion },
@@ -164,13 +166,15 @@ function mount(
     extension,
     edgeTyping,
     lineHints,
-    // The last of these filters sees an edit first: blockEdges stops edits that
-    // would break a block, formatKeys places the text, separateBlocks adds blank
-    // lines around it and literalTyping escapes its markers.
+    // The last of these filters sees an edit first: equations keeps an open one
+    // whole, blockEdges stops edits that would break a block, formatKeys places
+    // the text, separateBlocks adds blank lines around it and literalTyping
+    // escapes its markers.
     literalTyping,
     separateBlocks,
     formatKeys,
     blockEdges,
+    equations,
     liveData,
     preview(props, cached?.viewport),
     sourcePreview(props),

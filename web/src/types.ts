@@ -181,7 +181,11 @@ export type Format =
   | 'number'
   | 'task'
   | 'quote'
+// What the insert menu and the "/" commands add. An equation and inline code
+// go into the text; the others are blocks of their own.
 export type BlockKind =
+  | 'equation'
+  | 'inlineCode'
   | 'image'
   | 'table'
   | 'details'

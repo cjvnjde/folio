@@ -30,6 +30,8 @@ interface Presentation {
   hidden: DecorationSet
   links: Link[]
   focused: boolean
+  // The block or equation whose Markdown is open for editing.
+  revealed?: { from: number; to: number } | null
   open: EditorProps['onLink']
 }
 // Only Live Preview with concealed markup contributes this facet. Input

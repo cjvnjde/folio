@@ -527,6 +527,8 @@ dialog::backdrop {
   font-size: 14px;
   overflow-y: auto;
   max-height: var(--available-height);
+  /* Pressing a label would select it, and the note would lose its caret. */
+  user-select: none;
 }
 .menu.select-menu {
   width: auto;

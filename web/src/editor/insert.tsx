@@ -4,11 +4,15 @@ import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
+import type { SyntaxNode } from '@lezer/common'
 import type { EditorProps, ImageRequest } from '../types'
 import { request } from '../api'
 import { CompactInput } from '../assistant/CompactInput'
 import { imagePath } from './embeds'
+import { hiddenAt, pastPrefix } from './edges'
+import { leaveEquation } from './equation'
 import { setOpen } from './folds'
+import { formatSelection, formatting } from './format'
 import { mediaPad, placeMedia } from './input'
 import { sampleChart } from './liveChart'
 import { revealBlock } from './reveal'
@@ -130,7 +134,74 @@ function insertDetails(view: EditorView) {
   view.dispatch({ effects: setOpen.of({ line, open: true }) })
 }
 
-export function insertBlock(view: EditorView, kind: keyof typeof templates | 'chart' | 'details') {
+const rawBlock =
+  /^(?:FencedCode|CodeBlock|FrameCode|FrameBlock|Table|HTMLBlock|DisplayMath|Frontmatter|CommentBlock)$/
+const rawInline =
+  /^(?:InlineCode|InlineMath|Link|Image|URL|Autolink|Wiki|WikiEmbed|Footnote|HTMLTag|NoteComment|Comment)$/
+
+// The selected words as LaTeX, without the backslashes that Live Preview hides.
+// Empty when nothing is selected, or when the words hold other Markdown.
+function selectedFormula(state: EditorState, from: number, to: number) {
+  let text = state.sliceDoc(from, to)
+  let plain = !/[$\n]/.test(text)
+  const escapes: number[] = []
+  syntaxTree(state).iterate({
+    from,
+    to,
+    enter(node) {
+      if (node.from >= to || node.to <= from) return
+      if (node.name === 'Escape' && node.from >= from) escapes.unshift(node.from - from)
+      else if (node.from > from || node.to < to) plain = false
+    },
+  })
+  if (!plain) return ''
+  if (state.facet(formatting)) for (const at of escapes) text = text.slice(0, at) + text.slice(at + 1)
+  return text.trim()
+}
+
+// Goes into the text at the caret, open for editing, or replaces the selected
+// words. In a block that shows its text as written, it goes below the block.
+function insertEquation(view: EditorView) {
+  leaveEquation(view)
+  const { state } = view,
+    { main } = state.selection
+  const sample = 'x^2'
+  let to = pastPrefix(state, main.to)
+  let formula = selectedFormula(state, main.from, main.to)
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(to, -1); node; node = node.parent) {
+    if (rawBlock.test(node.name)) return put(view, state.doc.lineAt(node.to).to, `$${sample}$`, sample)
+    if (!rawInline.test(node.name) || node.from >= to || to >= node.to) continue
+    to = node.to
+    formula = ''
+  }
+  if (hiddenAt(state, to, 'to') || hiddenAt(state, to, 'from'))
+    return put(view, insertionPoint(state), `$${sample}$`, sample)
+  const from = formula ? main.from : to
+  // A dollar sign or a digit right beside it would change what `$` means.
+  const before = /[$\\]/.test(state.sliceDoc(Math.max(0, from - 1), from)) ? ' ' : '',
+    after = /[$\d]/.test(state.sliceDoc(to, to + 1)) ? ' ' : ''
+  const start = from + before.length + 1
+  view.dispatch({
+    changes: { from, to, insert: `${before}$${formula || sample}$${after}` },
+    selection: formula ? { anchor: start + formula.length + 1 } : { anchor: start, head: start + sample.length },
+    effects: formula ? undefined : revealBlock.of(start),
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input.insert',
+    scrollIntoView: true,
+  })
+  view.focus()
+}
+
+export function insertBlock(
+  view: EditorView,
+  kind: keyof typeof templates | 'chart' | 'details' | 'equation' | 'inlineCode',
+) {
+  if (kind === 'equation') return insertEquation(view)
+  if (kind === 'inlineCode') {
+    view.dispatch(formatSelection(view.state, 'code'))
+    view.focus()
+    return
+  }
   if (kind === 'details') return insertDetails(view)
   if (kind === 'chart') return put(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]

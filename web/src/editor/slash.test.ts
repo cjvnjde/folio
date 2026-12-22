@@ -23,9 +23,9 @@ function commands(text: string, formatted = true) {
 }
 
 // Picks a command by name and returns the document with the caret as "|".
-function pick(text: string, label: string) {
+function pick(text: string, label: string, insert: Parameters<typeof slashCommands>[0] = () => {}) {
   let current = state(text)
-  const result = slashCommands(() => {})(new CompletionContext(current, current.selection.main.head, false))!
+  const result = slashCommands(insert)(new CompletionContext(current, current.selection.main.head, false))!
   const option = result.options.find((option) => option.label === label)!
   const view = {
     get state() {
@@ -71,5 +71,16 @@ describe('slash commands', () => {
     expect(pick('- item /check|', 'Checklist')).toBe('- [ ] item |')
     expect(pick('# Title /h1|', 'Heading 1')).toBe('# Title |')
     expect(pick('## Old /text|', 'Text')).toBe('Old |')
+  })
+
+  it('puts inline equations and code into the line, and blocks in place of a bare marker', () => {
+    const inserted: string[] = []
+    const insert = (_: EditorView, kind: string) => void inserted.push(kind)
+    expect(pick('- /equ|', 'Equation', insert)).toBe('- |')
+    expect(pick('So /code|', 'Inline code', insert)).toBe('So |')
+    expect(pick('- /equ|', 'Equation block', insert)).toBe('|')
+    expect(inserted).toEqual(['equation', 'inlineCode', 'math'])
+    const found = commands('/equation|')!.options.map((option) => option.label)
+    expect(found.slice(0, 2)).toEqual(['Equation', 'Equation block'])
   })
 })
