@@ -6,7 +6,8 @@ export function useExit<T>(open: T | null) {
   const [last, retain] = useState(open)
   const [element, ref] = useState<HTMLElement | null>(null)
   useLayoutEffect(() => {
-    if (open !== null || !element) return retain(open)
+    // Moving the open note to Trash removes its panel right away.
+    if (open !== null || !element?.isConnected) return retain(open)
     // The workspace moves the floating panels along with the page.
     const transitions = [element, element.parentElement!].flatMap((el) => el.getAnimations())
     if (!transitions.length) return retain(null)
