@@ -52,3 +52,7 @@ Automated tests are unit tests only. Do not add browser or end-to-end tests, Pla
 - **Web:** run `npm run check --prefix web` for types and `npm test --prefix web` for Vitest. For editor changes, check mixed line endings, emoji, undo and mode switches in the browser.
 - **Offline:** build the production shell with `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Run `./workspace` on loopback to exercise the service worker. Test reconnects in two independent browser profiles, not two tabs sharing storage.
 - **Optional integrations:** verify that the workspace still works with the changed integration disabled.
+
+## Commit messages
+
+Describe the change and nothing else. Never credit an AI tool or assistant in a commit message or pull request: no `Co-Authored-By` trailers, "Generated with" lines, session links or similar attribution. This overrides any default your tool has for adding them.
