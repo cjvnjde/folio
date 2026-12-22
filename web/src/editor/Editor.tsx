@@ -33,7 +33,7 @@ import { noteHover } from './noteHover'
 import { equations, leaveEquation } from './equation'
 import { ImageSlot } from './ImageSlot'
 import { imageSlot, insertBlock, newTable, showImage } from './insert'
-import { imageTypes, refreshLinks } from './embeds'
+import { pictureTypes, refreshLinks } from './embeds'
 import { slashCommands } from './slash'
 import { drafting, propertyDraft } from './PropertyTable'
 import {
@@ -390,7 +390,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
   // Both the insert menu and "/" commands add blocks; images and files need this component.
   const insertKind = (view: EditorView, kind: BlockKind) => {
     if (kind === 'file') open()
-    else if (kind === 'pictures') open(imageTypes)
+    else if (kind === 'pictures') open(pictureTypes)
     else if (kind === 'image' || kind === 'generate') {
       const host = showImage(view)
       if (host) setImage({ host, generate: kind === 'generate' })
@@ -826,7 +826,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                     <>
                       <ContextMenu.Separator />
                       <ContextMenu.Item className="danger" onClick={block.remove}>
-                        <Trash2 /> Delete image
+                        <Trash2 /> Delete {block.video ? 'video' : 'image'}
                       </ContextMenu.Item>
                     </>
                   )}

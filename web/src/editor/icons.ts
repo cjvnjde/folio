@@ -13,6 +13,7 @@ import { __iconData as file } from 'lucide-react/icons/file'
 import { __iconData as fileCode } from 'lucide-react/icons/file-code'
 import { __iconData as note } from 'lucide-react/icons/file-text'
 import { __iconData as fit } from 'lucide-react/icons/arrows-to-axis-dashed-vertical'
+import { __iconData as film } from 'lucide-react/icons/film'
 import { __iconData as heading } from 'lucide-react/icons/letter-h'
 import { __iconData as heading1 } from 'lucide-react/icons/heading-1'
 import { __iconData as heading2 } from 'lucide-react/icons/heading-2'
@@ -66,6 +67,7 @@ const icons = {
   divider,
   file,
   fileCode,
+  film,
   filter,
   fit,
   heading,

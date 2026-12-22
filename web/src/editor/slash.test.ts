@@ -82,8 +82,9 @@ describe('slash commands', () => {
     }
     expect(labels('/gen|', true)).toEqual(['Generate image'])
     expect(labels('/gen|', false)).toBeUndefined()
-    expect(labels('/image|', true)?.slice(0, 2)).toEqual(['Image', 'Generate image'])
-    expect(labels('/image|', false)).toEqual(['Image'])
+    expect(labels('/image|', true)?.slice(0, 2)).toEqual(['Image or video', 'Generate image'])
+    expect(labels('/image|', false)).toEqual(['Image or video'])
+    expect(labels('/video|', true)).toEqual(['Image or video'])
   })
 
   it('turns the line into the chosen block and removes the query', () => {

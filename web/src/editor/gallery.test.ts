@@ -38,6 +38,14 @@ describe('a gallery', () => {
     ])
     expect(found(`- item\n  ${a} ${b}`, 9)).toHaveLength(2)
   })
+  it('mixes images and videos', () => {
+    expect(found(`${a} ![clip](assets/clip.mp4) ![[Trip.MOV|300]]`)).toEqual([
+      ['a.png', 'a', 0],
+      ['assets/clip.mp4', 'clip', 0],
+      ['Trip.MOV', '', 300],
+    ])
+    expect(found(`${a} ![song](song.mp3)`)).toBeUndefined()
+  })
   it('is not a single picture, a line with text or pictures on several lines', () => {
     expect(found(a)).toBeUndefined()
     expect(found(`${a} and ${b}`)).toBeUndefined()

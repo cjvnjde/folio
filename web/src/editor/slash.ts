@@ -27,7 +27,7 @@ const commands: Command[] = [
   { label: 'Numbered list', action: 'number', icon: 'numbers', section: 'Text', aliases: 'ol ordered' },
   { label: 'Checklist', action: 'task', icon: 'checklist', section: 'Text', aliases: 'todo to-do task check' },
   { label: 'Quote', action: 'quote', icon: 'quote', section: 'Text', aliases: 'blockquote citation' },
-  { label: 'Image', action: 'pictures', icon: 'image', section: 'Insert', aliases: 'picture photo media' },
+  { label: 'Image or video', action: 'pictures', icon: 'image', section: 'Insert', aliases: 'picture photo media movie clip' },
   { label: 'Generate image', action: 'generate', icon: 'sparkles', section: 'Insert', aliases: 'ai picture create' },
   { label: 'Table', action: 'table', icon: 'table', section: 'Insert', aliases: 'grid columns rows' },
   { label: 'Divider', action: 'divider', icon: 'divider', section: 'Insert', aliases: 'hr rule line separator' },

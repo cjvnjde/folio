@@ -21,7 +21,7 @@ import { TextMenu } from '../assistant/TextMenu'
 import type { AssistantProps, BlockKind } from '../types'
 
 export const insertBlocks: [BlockKind, string, LucideIcon][] = [
-  ['image', 'Image', Image],
+  ['image', 'Image or video', Image],
   ['table', 'Table', Table2],
   ['divider', 'Divider', Minus],
   ['callout', 'Callout', Info],

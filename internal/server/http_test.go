@@ -147,6 +147,12 @@ func TestPrivateWorkspace(t *testing.T) {
 	if !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") || w.Body.String() != "<svg></svg>" {
 		t.Fatal("unsafe SVG delivery")
 	}
+	// Browsers, above all Safari, only play a video that is served as one.
+	for ext, typ := range map[string]string{".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".ogv": "video/ogg"} {
+		if inlineMedia[ext] != typ {
+			t.Fatalf("%s served as %q", ext, inlineMedia[ext])
+		}
+	}
 	const chat = `INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished) VALUES(?,?,'chat','@Example.svg','answer',1,2)`
 	if _, err := store.DB().Exec(chat, "initial", first.ID); err != nil {
 		t.Fatal(err)

@@ -46,7 +46,8 @@ import { RecentEditors } from './editor/recent'
 import { InsertTools } from './editor/InsertTools'
 import { Settings, type SettingsValues } from './Settings'
 import { resolve, previewAsset } from './editor/render'
-import { imagePath, rememberPicture } from './editor/embeds'
+import { imagePath, rememberPicture, videoPath } from './editor/embeds'
+import { videoSize } from './editor/video'
 import { headings } from './headings'
 import { Versions } from './Dialogs'
 import { Modal } from './Modal'
@@ -697,6 +698,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         },
         () => undefined,
       )
+    else if (videoPath.test(file.name)) rememberPicture(entry.hash || entry.id, ...(await videoSize(file)))
     return entry
   }
   async function attach(files: File[]) {
@@ -709,12 +711,13 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       try {
         const entry = await upload(file)
         const label = file.name.replace(/\.[^.]+$/, '').replace(/[[\]\\]/g, '\\$&')
-        const image = file.type.startsWith('image/') || imagePath.test(file.name)
-        const embed = image || /^(audio|video)\//.test(file.type) || /\.html?$/i.test(file.name)
+        const picture =
+          file.type.startsWith('image/') || imagePath.test(file.name) || videoPath.test(file.name)
+        const embed = picture || /^(audio|video)\//.test(file.type) || /\.html?$/i.test(file.name)
         // Pictures side by side on one line show as a gallery.
-        if (links) links += image && gallery ? ' ' : '\n'
+        if (links) links += picture && gallery ? ' ' : '\n'
         links += `${embed ? '!' : ''}[${label}](${relative(doc.path, entry.path)})`
-        gallery = image
+        gallery = picture
       } catch (reason) {
         failed.push(file.name)
         error = reason

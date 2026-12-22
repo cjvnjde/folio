@@ -16,7 +16,7 @@ import {
 import { pageAddress } from '../address'
 import type { Message, Range, Thread } from '../types'
 import { errorMessage, unavailable } from './book'
-import { imageTarget, isImageReference } from './images'
+import { imageTarget, isImageReference, isVideoReference } from './images'
 import { matches } from './changes'
 import { CompactInput } from './CompactInput'
 import { Activity, useFollowLog, useHighlight, Changes, Messages, Popup, type Surface } from './feedback'
@@ -49,6 +49,7 @@ const Author = memo(function Author({ message }: { message?: Message }) {
 
 function previewCaption(thread: Thread) {
   const text = thread.quote.trimStart()
+  if (isVideoReference(text)) return 'Video'
   if (/^<img\b/i.test(text) || isImageReference(text)) return 'Image'
   if (/^[^\n]*\|[^\n]*\n\s*\|?\s*:?-+:?\s*\|/.test(text)) return 'Table'
   if (/^(?:`{3,}|~{3,})mermaid\b/i.test(text)) return 'Mermaid diagram'

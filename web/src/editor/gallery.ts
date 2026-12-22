@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type Text as Doc } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
-import { imagePath } from './embeds'
+import { picturePath } from './embeds'
 import { reel } from './reel'
 
 export interface Span {
@@ -16,7 +16,7 @@ export interface Picture extends Span {
 }
 
 export const isPicture = (target: string) =>
-  /^https?:\/\//i.test(target) || imagePath.test(target.split(/[?#]/, 1)[0])
+  /^https?:\/\//i.test(target) || picturePath.test(target.split(/[?#]/, 1)[0])
 
 // The pictures of a line that holds several of them and nothing else. Such a
 // line shows as a gallery that scrolls sideways.

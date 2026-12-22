@@ -134,7 +134,7 @@ An operation error stops the batch. Its JSON response contains `error`, `failedO
 
 An upload to the same live path with identical bytes under a fresh ID can return the existing asset's ID. Use the receipt's canonical identity and path for subsequent references. A distinct file at an occupied name can receive a suffix. Save the bytes before publishing Markdown links.
 
-`GET /api/assets/{id}` returns live asset bytes; `HEAD` gets headers. `ETag` is the quoted content hash. Conditional and byte-range requests are supported (for example `Range: bytes=0-1023` → `206` when satisfiable; `304` for an unchanged conditional read; `416` for an unsatisfiable range). Only JPEG/JPG, GIF, PNG, WebP, MP3, WAV, OGG, M4A, MP4 and WebM extensions are served inline. Other types, including SVG, or any request with `?download` use `application/octet-stream` and attachment disposition. These are private routes, unrelated to public app bundles under `/assets/`.
+`GET /api/assets/{id}` returns live asset bytes; `HEAD` gets headers. `ETag` is the quoted content hash. Conditional and byte-range requests are supported (for example `Range: bytes=0-1023` → `206` when satisfiable; `304` for an unchanged conditional read; `416` for an unsatisfiable range). Only JPEG/JPG, GIF, PNG, WebP, MP3, WAV, OGG, M4A, MP4, M4V, MOV, WebM and OGV extensions are served inline. Other types, including SVG, or any request with `?download` use `application/octet-stream` and attachment disposition. These are private routes, unrelated to public app bundles under `/assets/`.
 
 ## Git, AI and tools
 

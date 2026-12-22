@@ -3,7 +3,7 @@ import { ImagePlus, Paperclip, RectangleHorizontal, RectangleVertical, Sparkles,
 import type { EditorView } from '@codemirror/view'
 import { Send, TextInput } from '../assistant/feedback'
 import type { EditorProps } from '../types'
-import { imagePath, imageTypes } from './embeds'
+import { picturePath, pictureTypes } from './embeds'
 import { dropImage, fillImage, generateImage, imageSlot } from './insert'
 
 const shapes = [
@@ -98,8 +98,8 @@ export function ImageSlot({
     const files = Array.from(list ?? [])
     if (!files.length) return
     void fill('Attaching…', () => {
-      if (!files.every((file) => imagePath.test(file.name)))
-        throw new Error('Choose PNG, JPEG, GIF, WebP, SVG or AVIF images.')
+      if (!files.every((file) => picturePath.test(file.name)))
+        throw new Error('Choose PNG, JPEG, GIF, WebP, SVG or AVIF images, or MP4, MOV, WebM or OGV videos.')
       return files
     })
   }
@@ -189,7 +189,7 @@ export function ImageSlot({
             hidden
             type="file"
             multiple
-            accept={imageTypes}
+            accept={pictureTypes}
             onChange={(event) => {
               use(event.target.files)
               event.target.value = ''

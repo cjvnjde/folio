@@ -266,6 +266,8 @@ describe('wiki links to files', () => {
   it('embeds dropped pictures and links dropped notes', () => {
     expect(dragLink(entry('Work/Sink.md'), 'Index.md', entries)).toBe('[[Sink]]')
     expect(dragLink(entry('Trips/assets/lake.png'), 'Index.md', entries)).toBe('![[lake.png]]')
+    const boat = { ...entry('Trips/assets/lake.png'), id: 'boat', path: 'Trips/assets/boat.mov' }
+    expect(dragLink(boat, 'Index.md', [...entries, boat])).toBe('![[boat.mov]]')
   })
 
   it('suggests names with their folder, notes before files', async () => {

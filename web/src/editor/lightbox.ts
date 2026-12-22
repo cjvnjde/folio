@@ -1,13 +1,14 @@
 import { closeOnBackdrop } from '../backdrop'
 import { iconButton } from './blockTools'
 import { arrows, showPicture } from './reel'
+import { firstFrame, player, playSign, stillLabel, unload, type Still } from './video'
 
-// Show a picture over the page. From a gallery, the arrows, the arrow keys and
-// the thumbnails go through all of its pictures.
-export function zoom(image: HTMLImageElement) {
-  const strip = image.closest('.fr-strip')
-  const images = strip ? [...strip.querySelectorAll<HTMLImageElement>('.fr-picture > img')] : [image]
-  let index = Math.max(0, images.indexOf(image))
+// Show a picture over the page, or play it if it is a video. From a gallery,
+// the arrows, the arrow keys and the thumbnails go through all of its pictures.
+export function zoom(still: Still) {
+  const strip = still.closest('.fr-strip')
+  const stills = strip ? [...strip.querySelectorAll<Still>('.fr-picture > :is(img, video)')] : [still]
+  let index = Math.max(0, stills.indexOf(still))
   // Moving focus into the dialog can replace the editor widget. Keep the
   // lightbox independent of it and do not inherit a wiki thumbnail width.
   const copy = ({ src, alt }: HTMLImageElement) => {
@@ -17,7 +18,7 @@ export function zoom(image: HTMLImageElement) {
     full.src = src
     return full
   }
-  const pictures = images.map(copy)
+  const pictures = stills.map((one) => (one instanceof HTMLVideoElement ? player(one) : copy(one)))
   const dialog = document.createElement('dialog')
   dialog.className = 'fr-lightbox'
   dialog.tabIndex = -1
@@ -31,17 +32,28 @@ export function zoom(image: HTMLImageElement) {
   }
   toggle.onclick = () => magnify(!toggle.classList.contains('fr-magnified'))
   const close = () => dialog.close()
-  const exit = iconButton('Close image preview', 'M6 6l12 12M6 18L18 6', close)
+  const exit = iconButton('Close preview', 'M6 6l12 12M6 18L18 6', close)
   exit.className = 'fr-close'
-  dialog.append(toggle)
+  // An image is in a button that magnifies it. A video has controls of its own.
+  let stage: HTMLElement = toggle
+  dialog.append(stage)
   let mark = () => {}
-  const show = (next: number) => {
-    if (!pictures[next]) return
+  // A video that leaves the page pauses, and waits there for its next turn.
+  const show = (next: number, play = false) => {
+    const picture = pictures[next]
+    if (!picture) return
     index = next
     magnify(false)
-    toggle.replaceChildren(pictures[index])
-    dialog.setAttribute('aria-label', pictures[index].alt || 'Image preview')
+    const video = picture instanceof HTMLVideoElement ? picture : undefined
+    if (video) video.preload = 'metadata'
+    else toggle.replaceChildren(picture)
+    const shown = video ?? toggle
+    if (shown !== stage) stage.replaceWith(shown)
+    stage = shown
+    dialog.setAttribute('aria-label', stillLabel(picture) || (video ? 'Video' : 'Image preview'))
     mark()
+    // Without permission to play, the controls are still there.
+    if (play) video?.play().catch(() => {})
   }
   if (pictures.length > 1) {
     dialog.classList.add('fr-lightbox-gallery')
@@ -56,14 +68,17 @@ export function zoom(image: HTMLImageElement) {
     thumbs.className = 'fr-thumbs'
     thumbs.setAttribute('role', 'group')
     thumbs.setAttribute('aria-label', 'Pictures in this gallery')
-    const buttons = images.map((one, i) => {
+    const buttons = stills.map((one, i) => {
       const button = document.createElement('button')
       button.type = 'button'
-      button.setAttribute('aria-label', one.alt || `Picture ${i + 1}`)
+      button.setAttribute('aria-label', stillLabel(one) || `Picture ${i + 1}`)
       button.onclick = () => show(i)
-      const small = copy(one)
-      small.alt = ''
-      button.append(small)
+      if (one instanceof HTMLVideoElement) button.append(firstFrame(one.src, ''), playSign())
+      else {
+        const small = copy(one)
+        small.alt = ''
+        button.append(small)
+      }
       return button
     })
     thumbs.append(...buttons)
@@ -81,25 +96,34 @@ export function zoom(image: HTMLImageElement) {
       if ([previous, next].some((arrow) => arrow.hidden && arrow === focused)) dialog.focus()
     }
     dialog.append(previous, next, count, thumbs)
-    dialog.onkeydown = (event) => {
-      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
-      if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  }
+  dialog.onkeydown = (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    // A video with the focus uses these keys itself.
+    if (event.target instanceof HTMLVideoElement) return
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+    if (step && pictures.length > 1) {
       event.preventDefault()
       show(index + step)
+    } else if (event.key === ' ' && event.target === dialog && stage instanceof HTMLVideoElement) {
+      event.preventDefault()
+      if (stage.paused) stage.play().catch(() => {})
+      else stage.pause()
     }
   }
   dialog.append(exit)
   closeOnBackdrop(dialog, close)
   dialog.onclose = () => {
     window.removeEventListener('popstate', close)
+    dialog.querySelectorAll('video').forEach(unload)
     dialog.remove()
     // Leave the gallery at the picture last looked at.
-    if (strip?.isConnected) showPicture(images[index])
+    if (strip?.isConnected) showPicture(stills[index])
   }
   window.addEventListener('popstate', close)
   document.body.append(dialog)
   dialog.showModal()
   // The dialog itself takes the focus, so no control starts out highlighted.
   dialog.focus()
-  show(index)
+  show(index, true)
 }

@@ -378,7 +378,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	respond(w, v)
 }
 
-var inlineMedia = map[string]string{".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".gif": "image/gif", ".png": "image/png", ".webp": "image/webp", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".mp4": "video/mp4", ".webm": "video/webm"}
+var inlineMedia = map[string]string{".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".gif": "image/gif", ".png": "image/png", ".webp": "image/webp", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".ogv": "video/ogg"}
 
 func (s *Server) asset(w http.ResponseWriter, r *http.Request) {
 	f, entry, err := s.store.Asset(r.PathValue("id"))

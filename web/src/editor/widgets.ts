@@ -34,6 +34,8 @@ export interface BlockMenu {
   resizes: boolean
   // Set when the pointer is on a picture.
   remove?: () => void
+  // Whether that picture is a video.
+  video: boolean
 }
 // CodeMirror can reuse DOM for an equivalent widget description.
 export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMenu>()
@@ -370,6 +372,7 @@ export class Rendered extends WidgetType {
           edit: toggle,
           block: { from: blockFrom, to: blockTo, quote: source.text.slice(blockFrom, blockTo) },
           resizes: this.kind !== 'gallery',
+          video: !!(target.closest('.fr-picture') ?? image ?? host).querySelector('video'),
           remove: picture
             ? () => {
                 const inside = this.kind === 'html' || this.kind === 'table'

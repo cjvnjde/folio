@@ -7,6 +7,7 @@ import { blockTools, iconButton } from './blockTools'
 import { htmlLimit, htmlPreview } from './htmlPreview'
 import { zoom } from './lightbox'
 import { PreviewSizes, resizable } from './resize'
+import { firstFrame, playButton, stillSize, unload } from './video'
 
 interface LinkIndex {
   paths: Map<string, Entry>
@@ -198,8 +199,13 @@ async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSi
 }
 
 export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
+export const videoPath = /\.(?:mp4|m4v|webm|ogv|mov)$/i
+// A video shows as a picture too: its first frame, with a button to play it.
+export const picturePath = new RegExp(`${imagePath.source}|${videoPath.source}`, 'i')
 // The same types for a file picker. A phone then converts its photos to one of them.
-export const imageTypes = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/avif'
+export const pictureTypes =
+  'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/avif,' +
+  'video/mp4,video/x-m4v,video/webm,video/ogg,video/quicktime'
 
 // Natural picture sizes by asset hash or URL, or by ID while an upload has no
 // hash yet. A picture reserves its final shape before it decodes, so the page
@@ -215,6 +221,7 @@ export function rememberPicture(key: string, width: number, height: number) {
 export interface ImageOptions {
   alt: string
   width: number
+  video?: boolean
   // Identifies the picture's bytes for the natural size cache.
   key?: string
   open?: () => void
@@ -227,22 +234,24 @@ export interface ImageOptions {
 }
 
 export function picture(host: HTMLElement, url: string, options: ImageOptions, signal: AbortSignal) {
-  const image = new Image()
-  image.alt = options.alt
+  const image = options.video ? firstFrame(url, options.alt) : new Image()
   image.className = 'fr-loading'
   const key = options.key ?? url
   image.addEventListener(
-    'load',
+    options.video ? 'loadedmetadata' : 'load',
     () => {
       image.classList.remove('fr-loading')
-      const { naturalWidth: width, naturalHeight: height } = image
+      const [width, height] = stillSize(image)
       rememberPicture(key, width, height)
       if (width) shape(width, height)
     },
     { once: true, signal },
   )
   image.draggable = false
-  image.referrerPolicy = 'no-referrer'
+  if (image instanceof HTMLImageElement) {
+    image.alt = options.alt
+    image.referrerPolicy = 'no-referrer'
+  }
   const known = natural.get(key)
   // A gallery gives its pictures one height, but doesn't blow small ones up or
   // let wide ones leave the page.
@@ -258,10 +267,16 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     image.width = known[0]
     image.height = known[1]
   }
-  image.onerror = () => errorMessage(host, `Image unavailable: ${options.alt}`)
+  image.onerror = () => {
+    if (!options.video) return errorMessage(host, `Image unavailable: ${options.alt}`)
+    // The file may well be fine, but not for this browser.
+    errorMessage(host, `Video unavailable or unsupported by this browser: ${options.alt}`)
+    if (options.open) host.append(action('Open original', options.open))
+  }
   signal.addEventListener(
     'abort',
     () => {
+      if (image instanceof HTMLVideoElement) return unload(image)
       image.onerror = null
       image.removeAttribute('src')
     },
@@ -275,10 +290,13 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     event.stopPropagation()
     zoom(image)
   }
-  const controls = blockTools('image', {
-    primary: iconButton('Zoom image', 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6M7 10h6m-3-3v6', () =>
-      zoom(image),
-    ),
+  const controls = blockTools(options.video ? 'video' : 'image', {
+    // A video has its button in the middle of the picture.
+    primary: options.video
+      ? undefined
+      : iconButton('Zoom image', 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6M7 10h6m-3-3v6', () =>
+          zoom(image),
+        ),
     comment: options.comment,
     draw: options.draw,
     edit: options.edit,
@@ -294,7 +312,8 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     toolbar.replaceWith(controls)
     picture.append(image)
   } else picture.append(controls, image)
-  image.src = url
+  if (options.video) picture.append(playButton(() => zoom(image)))
+  else image.src = url
   host.replaceChildren(picture)
 }
 
@@ -311,12 +330,14 @@ export async function asset(
   // A raw <img> in a note or projection never opts an HTML asset into scripts.
   const html = /^(?:html|htm)$/.test(type) && (!options || options.allowHtml)
   const audio = /^(?:mp3|m4a|aac|wav|oga|ogg|flac|opus)$/.test(type)
-  const video = /^(?:mp4|m4v|webm|ogv|mov)$/.test(type)
+  const video = videoPath.test(name)
+  // A video in a note is a picture. On a page of its own it plays in place.
+  const still = image || (video && !!options)
   const content = document.createElement('span')
   content.className = 'fr-media'
   host.replaceChildren(content)
   let actions: HTMLElement | undefined
-  if (!image || !options) {
+  if (!still || !options) {
     actions = document.createElement('span')
     actions.className = 'fr-actions'
     const title = document.createElement('span')
@@ -344,8 +365,8 @@ export async function asset(
         link.click()
       }),
     )
-    if (image) {
-      if (entry.size > 32 * 1024 ** 2 || (type === 'svg' && entry.size > 768 * 1024))
+    if (still) {
+      if (image && entry.size > (type === 'svg' ? 768 * 1024 : 32 * 1024 ** 2))
         throw new Error('Image is too large to preview')
       let src = url
       if (type === 'svg') {
@@ -361,7 +382,9 @@ export async function asset(
         {
           alt: options?.alt || name,
           width: options?.width || 0,
+          video,
           key: entry.hash || entry.id,
+          open: options?.open,
           edit: options?.edit,
           comment: options?.comment,
           draw: /^(?:png|jpe?g|webp)$/.test(type) ? options?.draw : undefined,
@@ -385,16 +408,7 @@ export async function asset(
       player.preload = 'metadata'
       player.setAttribute('aria-label', name)
       player.onerror = () => errorMessage(content, 'Media unavailable or unsupported by this browser')
-      signal.addEventListener(
-        'abort',
-        () => {
-          player.onerror = null
-          player.pause()
-          player.removeAttribute('src')
-          player.load()
-        },
-        { once: true },
-      )
+      signal.addEventListener('abort', () => unload(player), { once: true })
       player.src = url
       content.replaceChildren(player)
     } else if (type === 'pdf') {

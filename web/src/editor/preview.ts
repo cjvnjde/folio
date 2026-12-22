@@ -23,6 +23,7 @@ import { Hint } from './hints'
 import { equationSource } from './equation'
 import { redraw, revealBlock } from './reveal'
 import { PreviewSizes } from './resize'
+import { stillSize, type Still } from './video'
 import { CalloutIcon, Checkbox, marginClicks, OpenLink, Rendered, SymbolWidget } from './widgets'
 import { PropertyTable } from './PropertyTable'
 
@@ -741,13 +742,14 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
       if (!after.width) after.width = Math.round(measured.width)
       // An image's natural aspect ratio can differ from its previous
       // frame. Let the browser determine the height after decoding it.
-      const image = frame?.querySelector<HTMLImageElement>(
-        '.fr-body > .fr-embed:only-child .fr-picture > img',
+      const image = frame?.querySelector<Still>(
+        '.fr-body > .fr-embed:only-child .fr-picture > :is(img, video)',
       )
+      const [wide, high] = image ? stillSize(image) : [0, 0]
       const picture = image || (!frame && (kind === 'embed' || /^<img\b/i.test(block.source)))
       if (picture && (request.width || request.widthScale)) after.height = 0
-      else if (image?.naturalHeight && after.height) {
-        after.width = Math.min(8192, Math.round((after.height * image.naturalWidth) / image.naturalHeight))
+      else if (high && after.height) {
+        after.width = Math.min(8192, Math.round((after.height * wide) / high))
         after.height = 0
         after.fullWidth = false
       } else if (!after.height && measured.width)

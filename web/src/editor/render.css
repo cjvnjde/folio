@@ -149,7 +149,7 @@
 }
 .fr-widget .fr-sized .fr-media > :is(video, audio, canvas),
 .fr-sized > .fr-body > .fr-embed:only-child .fr-picture,
-.fr-sized > .fr-body > .fr-embed:only-child .fr-picture > img,
+.fr-sized > .fr-body > .fr-embed:only-child .fr-picture > :is(img, video),
 .fr-sized > .fr-body > .fr-diagram:not(.fr-expanded) > img,
 .fr-asset .fr-sized .fr-picture,
 .fr-asset .fr-sized .fr-picture > img {
@@ -166,11 +166,11 @@
 }
 .fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child,
 .fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child .fr-picture,
-.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child .fr-picture > img {
+.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child .fr-picture > :is(img, video) {
   height: auto;
   max-height: none;
 }
-.fr-widget .fr-sized .fr-picture > img {
+.fr-widget .fr-sized .fr-picture > :is(img, video) {
   object-fit: fill;
 }
 .fr-sized .fr-media > canvas {
@@ -331,7 +331,7 @@
   min-width: max-content;
   padding: 0.12em;
 }
-.fr-widget :is(.fr-picture, .fr-diagram) > img,
+.fr-widget :is(.fr-picture, .fr-diagram) > :is(img, video),
 .fr-widget.fr-math .fr-body {
   cursor: default;
 }
@@ -398,7 +398,7 @@
   min-width: min(100%, 116px);
   min-height: 2.6rem;
 }
-.fr-widget .fr-picture > img,
+.fr-widget .fr-picture > :is(img, video),
 .fr-widget .fr-media > :is(video, audio, canvas) {
   display: block;
   max-width: 100%;
@@ -424,7 +424,8 @@
   position: relative;
   display: block;
 }
-.fr-arrow {
+.fr-arrow,
+.fr-play {
   display: grid;
   place-items: center;
   padding: 0;
@@ -435,15 +436,23 @@
   background: #17191ee6;
   box-shadow: 0 1px 5px #0003, inset 0 0 0 1px #ffffff1a;
 }
-.fr-arrow:is(:hover, :focus-visible) {
+:is(.fr-arrow, .fr-play):is(:hover, :focus-visible) {
   background: #3a3d44;
 }
+.fr-widget .fr-play:focus-visible,
 .fr-arrow:focus-visible {
   outline: 2px solid white;
   outline-offset: -2px;
 }
 .fr-arrow[hidden] {
   display: none;
+}
+/* In the middle of the first frame of a video. */
+.fr-play {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  margin: auto;
 }
 .fr-previous {
   left: 10px;
@@ -468,7 +477,7 @@
   border-radius: var(--corner-s);
   background: color-mix(in srgb, var(--muted) 12%, transparent);
 }
-.fr-widget .fr-strip .fr-picture > img {
+.fr-widget .fr-strip .fr-picture > :is(img, video) {
   width: auto;
   max-width: none;
   margin-inline: auto;
@@ -485,7 +494,7 @@
   }
 }
 /* Pictures scale with the page width only, never the window height. */
-.fr-widget .fr-picture > img,
+.fr-widget .fr-picture > :is(img, video),
 .fr-widget .fr-media > video {
   height: auto;
   object-fit: contain;
@@ -502,7 +511,7 @@
   box-shadow: 0 1px 5px #0003, inset 0 0 0 1px #ffffff0d;
   user-select: none;
 }
-.fr-block-tools[hidden] {
+.fr-block-tools:is([hidden], :empty) {
   display: none;
 }
 .fr-diagram-preview {
@@ -571,7 +580,7 @@
   display: none;
 }
 .fr-block-tools svg,
-.fr-arrow svg,
+:is(.fr-arrow, .fr-play) svg,
 .fr-lightbox svg {
   width: 16px;
   height: 16px;
@@ -580,6 +589,9 @@
   stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.fr-play svg {
+  fill: currentColor;
 }
 .fr-lightbox {
   position: fixed;
@@ -622,6 +634,16 @@
 }
 .fr-lightbox > .fr-zoomed.fr-magnified {
   cursor: zoom-out;
+}
+/* A video takes its place before it has loaded. */
+.fr-lightbox > video {
+  margin: auto;
+  flex: none;
+  width: min(94vw, (92dvh - var(--thumbs, 0px)) * var(--ratio), var(--wide));
+  aspect-ratio: var(--ratio);
+  max-width: 94vw;
+  max-height: calc(92dvh - var(--thumbs, 0px));
+  background: black;
 }
 /* The thumbnails take the bottom of the page until the picture is magnified. */
 .fr-lightbox-gallery:not(:has(> .fr-magnified)) {
@@ -666,6 +688,7 @@
   scrollbar-width: none;
 }
 .fr-thumbs > button {
+  position: relative;
   flex: none;
   padding: 0;
   width: 66px;
@@ -682,11 +705,19 @@
   outline: 2px solid white;
   outline-offset: 1px;
 }
-.fr-thumbs img {
+.fr-thumbs :is(img, video) {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.fr-thumbs .fr-play {
+  width: 20px;
+  height: 20px;
+}
+.fr-thumbs .fr-play svg {
+  width: 10px;
+  height: 10px;
 }
 .fr-lightbox .fr-magnified img {
   min-width: 94vw;

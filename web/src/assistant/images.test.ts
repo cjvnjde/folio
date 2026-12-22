@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Entry, AssistantProps, Thread } from '../types'
-import { commentOnImage, imageTarget, isImageReference } from './images'
+import { commentOnImage, imageTarget, isImageReference, isVideoReference } from './images'
 
 const asset: Entry = {
   id: 'pic',
@@ -74,6 +74,14 @@ it('keeps unsupported image comments out of text editing without disabling diagr
   expect(isImageReference('![cat](../files/My%20cat.gif)')).toBe(true)
   expect(isImageReference('![[journal.md]]')).toBe(false)
   expect(isImageReference('```mermaid\ngraph LR\nA --> B\n```')).toBe(false)
+})
+
+it('tells a video from an image', () => {
+  expect(isVideoReference('![[Trip.MOV|500]]')).toBe(true)
+  expect(isVideoReference('![trip](../files/My%20trip.mp4)')).toBe(true)
+  expect(isImageReference('![trip](../files/My%20trip.mp4)')).toBe(false)
+  expect(isVideoReference('![cat](cat.gif)')).toBe(false)
+  expect(isVideoReference('See ![[Trip.mp4]]')).toBe(false)
 })
 
 // The picture itself is read before each request, to find marks on it.

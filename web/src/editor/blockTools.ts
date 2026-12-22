@@ -1,3 +1,13 @@
+export function glyph(path: string) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  const stroke = document.createElementNS(svg.namespaceURI, 'path')
+  stroke.setAttribute('d', path)
+  svg.append(stroke)
+  return svg
+}
+
 export function iconButton(label: string, path: string, click: () => void) {
   const button = document.createElement('button')
   button.type = 'button'
@@ -6,13 +16,7 @@ export function iconButton(label: string, path: string, click: () => void) {
   button.onclick = click
   // Keep the editor's selection and widget stable until the click lands.
   button.onmousedown = (event) => event.preventDefault()
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('aria-hidden', 'true')
-  const stroke = document.createElementNS(svg.namespaceURI, 'path')
-  stroke.setAttribute('d', path)
-  svg.append(stroke)
-  button.append(svg)
+  button.append(glyph(path))
   return button
 }
 
@@ -55,7 +59,7 @@ export function blockTools(subject: string, { comment, primary, draw, edit, edit
     tools.append(button)
   }
   // A picture has little room, so its source opens from the right-click menu.
-  if (edit && (subject !== 'image' || editing)) {
+  if (edit && (!/^(?:image|video)$/.test(subject) || editing)) {
     const label = editing ? 'Hide source' : 'Show source'
     const button = iconButton(label, 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16', edit)
     button.className = 'fr-source'

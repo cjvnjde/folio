@@ -16,7 +16,7 @@ import { noteLink } from '../paths'
 import { headings } from '../headings'
 import { yamlStart } from '../properties'
 import type { EditorProps, Entry } from '../types'
-import { imagePath, resolve } from './embeds'
+import { imagePath, picturePath, resolve, videoPath } from './embeds'
 import { htmlLimit } from './htmlPreview'
 import { icon, type IconName } from './icons'
 
@@ -294,7 +294,7 @@ export function wikiTarget(entry: Entry, source: string, entries: Entry[]) {
 }
 
 export function dragLink(entry: Entry, source: string, entries: Entry[]) {
-  const embed = entry.kind === 'asset' && (imagePath.test(entry.path) || /\.html?$/i.test(entry.path))
+  const embed = entry.kind === 'asset' && (picturePath.test(entry.path) || /\.html?$/i.test(entry.path))
   return `${embed ? '!' : ''}[[${wikiTarget(entry, source, entries)}]]`
 }
 
@@ -311,7 +311,14 @@ function suggestFile(entry: Entry, query: string, prefix = ''): Suggestion {
     label: prefix + (folder && !query.includes('/') ? `${name} ${folder}` : path),
     displayLabel: name,
     detail: folder,
-    icon: entry.kind === 'note' ? 'note' : imagePath.test(entry.path) ? 'image' : 'file',
+    icon:
+      entry.kind === 'note'
+        ? 'note'
+        : imagePath.test(entry.path)
+          ? 'image'
+          : videoPath.test(entry.path)
+            ? 'film'
+            : 'file',
   }
 }
 
