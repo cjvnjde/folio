@@ -64,7 +64,7 @@ declare module 'lucide-react/icons/info' {
 }
 
 // The same icons as in the React menus, for what the editor draws itself.
-const icons = {
+export const icons = {
   arrowDown,
   arrowLeft,
   arrowRight,

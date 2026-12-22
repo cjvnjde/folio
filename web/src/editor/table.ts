@@ -147,6 +147,8 @@ function grid(
     button.setAttribute('aria-haspopup', 'menu')
     button.setAttribute('aria-keyshortcuts', axis === 'row' ? 'Shift+Space' : 'Control+Space')
     button.setAttribute('aria-expanded', 'false')
+    // A press would take the focus from an open menu and close it before the click.
+    button.onmousedown = (event) => event.preventDefault()
     button.onclick = () => {
       const cell = button.parentElement as Cell
       select({ ...position(cell), menu: button.getAttribute('aria-expanded') === 'true' ? undefined : axis })

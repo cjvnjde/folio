@@ -53,6 +53,7 @@ import { imagePath, rememberPicture, videoPath } from './editor/embeds'
 import { videoFileSize } from './editor/video'
 import { headings } from './headings'
 import { Versions } from './Dialogs'
+import { MenuPopup } from './MenuPopup'
 import { Modal } from './Modal'
 import { PanelHeader } from './PanelHeader'
 import { keys } from './shortcuts'
@@ -910,43 +911,39 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   <Menu.Trigger className="icon" aria-label="Page actions" title="Page actions">
                     <ChevronDown />
                   </Menu.Trigger>
-                  <Menu.Portal>
-                    <Menu.Positioner className="z-50" align="start" sideOffset={4}>
-                      <Menu.Popup className="menu" aria-label="Page actions">
-                        {doc ? (
-                          <>
-                            <Menu.Item onClick={() => showOutline(!outline)}>
-                              <ListTree /> {outline ? 'Hide contents' : 'Show contents'}
-                            </Menu.Item>
-                            {inMenu.map(([kind, Icon]) => (
-                              <Menu.Item key={kind} onClick={() => panel(kind)}>
-                                <Icon /> {panelTitle(kind)}
-                              </Menu.Item>
-                            ))}
-                            <Menu.Separator />
-                            <Menu.Item
-                              onClick={() => void copyText(editor.current?.getText() ?? doc.text, notify)}
-                            >
-                              <ClipboardCopy /> Copy as Markdown
-                            </Menu.Item>
-                            <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
-                              <Download /> Download Markdown
-                            </Menu.Item>
-                            {!isTemplate(doc.path) && (
-                              <Menu.Item onClick={saveTemplate}>
-                                <LayoutTemplate /> Save as template
-                              </Menu.Item>
-                            )}
-                          </>
-                        ) : (
-                          // An attachment has no history button in the page tools.
-                          <Menu.Item onClick={() => setModal('history')}>
-                            <History /> Version history
+                  <MenuPopup label="Page actions" align="start">
+                    {doc ? (
+                      <>
+                        <Menu.Item onClick={() => showOutline(!outline)}>
+                          <ListTree /> {outline ? 'Hide contents' : 'Show contents'}
+                        </Menu.Item>
+                        {inMenu.map(([kind, Icon]) => (
+                          <Menu.Item key={kind} onClick={() => panel(kind)}>
+                            <Icon /> {panelTitle(kind)}
+                          </Menu.Item>
+                        ))}
+                        <Menu.Separator />
+                        <Menu.Item
+                          onClick={() => void copyText(editor.current?.getText() ?? doc.text, notify)}
+                        >
+                          <ClipboardCopy /> Copy as Markdown
+                        </Menu.Item>
+                        <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
+                          <Download /> Download Markdown
+                        </Menu.Item>
+                        {!isTemplate(doc.path) && (
+                          <Menu.Item onClick={saveTemplate}>
+                            <LayoutTemplate /> Save as template
                           </Menu.Item>
                         )}
-                      </Menu.Popup>
-                    </Menu.Positioner>
-                  </Menu.Portal>
+                      </>
+                    ) : (
+                      // An attachment has no history button in the page tools.
+                      <Menu.Item onClick={() => setModal('history')}>
+                        <History /> Version history
+                      </Menu.Item>
+                    )}
+                  </MenuPopup>
                 </Menu.Root>
               </>
             )}

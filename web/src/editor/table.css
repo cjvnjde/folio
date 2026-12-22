@@ -187,11 +187,6 @@
   inset: 0 4px;
   background: var(--accent);
 }
-.menu.fr-table-menu {
-  position: fixed;
-  z-index: 100;
-  max-height: calc(100dvh - 12px);
-}
 @media (hover: none), (max-width: 760px) {
   .fr-table > .fr-frame > .fr-body {
     padding-bottom: 3px;

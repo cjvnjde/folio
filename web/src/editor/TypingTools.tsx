@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
-import { textBlocks } from '../assistant/TextMenu'
 import type { AssistantProps, Format } from '../types'
-import { insertBlocks } from './InsertTools'
+import { BlockIcon } from './BlockIcon'
+import { insertBlocks, textBlocks } from './blocks'
 
 // Stands in for the chat bar while a touch keyboard is open: the same text types
 // and blocks as the "/" commands, one tap away. Menus would take the focus from
@@ -45,28 +45,28 @@ export function TypingTools({
         </>
       )}
       <div className="typing-list row">
-        {textBlocks.map(([kind, label, Icon]) => (
+        {textBlocks.map(({ action, label, icon }) => (
           <button
-            key={kind}
+            key={action}
             className="icon"
             aria-label={label}
             title={label}
-            aria-pressed={kind === current}
-            onClick={() => editor.current?.format(kind)}
+            aria-pressed={action === current}
+            onClick={() => editor.current?.format(action)}
           >
-            <Icon />
+            <BlockIcon name={icon} />
           </button>
         ))}
         <span className="ai-divider" />
-        {insertBlocks.map(([kind, label, Icon]) => (
+        {insertBlocks.map(({ action, label, icon }) => (
           <button
-            key={kind}
+            key={action}
             className="icon"
             aria-label={label}
             title={label}
-            onClick={() => editor.current?.insertBlock(kind)}
+            onClick={() => editor.current?.insertBlock(action)}
           >
-            <Icon />
+            <BlockIcon name={icon} />
           </button>
         ))}
       </div>

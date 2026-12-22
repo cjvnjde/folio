@@ -12,6 +12,7 @@ import DOMPurify from 'dompurify'
 import { Marked, Renderer, type Tokens } from 'marked'
 import { ArrowUp, ChevronRight, Square } from 'lucide-react'
 import { findPage } from '../address'
+import { MenuPopup } from '../MenuPopup'
 import { resolve } from '../editor/embeds'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
 import { attachments, contextFiles, mentions, passageMentions } from './context'
@@ -55,13 +56,9 @@ export function Popup({
       <Menu.Trigger className="ai-menu-trigger" aria-label={label} title={label}>
         {trigger}
       </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner className="ai-menu-anchor" align={align} sideOffset={5}>
-          <Menu.Popup finalFocus={finalFocus} className="menu ai-menu">
-            {children}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
+      <MenuPopup layer="ai-menu-anchor" className="ai-menu" align={align} finalFocus={finalFocus}>
+        {children}
+      </MenuPopup>
     </Menu.Root>
   )
 }
