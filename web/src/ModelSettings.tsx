@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Image, MessageSquare, RefreshCw } from 'lucide-react'
 import { getPrivate, putPrivate } from './sync/storage'
 import { api } from './api'
+import { Select } from './Select'
 import type { Session } from './types'
 import './model-settings.css'
 
@@ -363,43 +364,33 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
         <>
           <label>
             Chat model
-            <select
+            <Select
               value={draft.model}
-              onChange={(e) => setDraft({ ...draft, model: e.target.value, defaultEffort: '' })}
-            >
-              {!draft.model && <option value="">Choose default</option>}
-              {ids.map((id) => (
-                <option key={id}>{id}</option>
-              ))}
-            </select>
+              options={ids}
+              placeholder="Choose default"
+              onChange={(model) => setDraft({ ...draft, model, defaultEffort: '' })}
+            />
           </label>
           <label>
             Thinking level
-            <select
+            <Select
               disabled={!levels.length}
               value={draft.defaultEffort}
-              onChange={(e) => setDraft({ ...draft, defaultEffort: e.target.value })}
-            >
-              <option value="">Provider default</option>
-              {levels.map((level) => (
-                <option key={level}>{level}</option>
-              ))}
-            </select>
+              options={[{ value: '', label: 'Provider default' }, ...levels]}
+              onChange={(defaultEffort) => setDraft({ ...draft, defaultEffort })}
+            />
           </label>
         </>
       )}
       {draft.imageModels.length > 0 && (
         <label>
           Image model
-          <select
+          <Select
             value={draft.imageModel}
-            onChange={(e) => setDraft({ ...draft, imageModel: e.target.value })}
-          >
-            {!draft.imageModel && <option value="">Choose default</option>}
-            {draft.imageModels.map((id) => (
-              <option key={id}>{id}</option>
-            ))}
-          </select>
+            options={draft.imageModels}
+            placeholder="Choose default"
+            onChange={(imageModel) => setDraft({ ...draft, imageModel })}
+          />
         </label>
       )}
       {notice && <small role="status">{notice}</small>}

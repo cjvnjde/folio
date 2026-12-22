@@ -1070,10 +1070,10 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   .ai-picker {
     transform-origin: bottom center;
   }
-  .ai-menu {
+  .ai-menu, .select-menu {
     transform-origin: var(--transform-origin);
   }
-  .ai-picker, .ai-menu, .ai-toolbar, .ai-bubble, .ai-diff, .ai-card.is-draft,
+  .ai-picker, .ai-menu, .select-menu, .ai-toolbar, .ai-bubble, .ai-diff, .ai-card.is-draft,
   .ai-composer:not(.is-docked) .ai-log, .comments-header input {
     animation: folio-pop 155ms cubic-bezier(.2,.75,.25,1);
   }

@@ -7,6 +7,7 @@ import type { Entry, Hit, NavigationProps, Vault } from '../types'
 import { api } from '../api'
 import { closeOnBackdrop } from '../backdrop'
 import { pageImage } from '../pageIcons'
+import { Select } from '../Select'
 import {
   basename,
   dirname,
@@ -130,23 +131,18 @@ export function Operation({
         <p className="fn-path">{original.path}</p>
         <label>
           Folder
-          <select
+          <Select
             data-focus
             value={folder}
-            onChange={(event) => {
-              setFolder(event.target.value)
+            options={[
+              { value: '', label: 'Vault root' },
+              ...tree.folders.filter((item) => !invalidParent(original, item.path)).map((item) => item.path),
+            ]}
+            onChange={(path) => {
+              setFolder(path)
               setError('')
             }}
-          >
-            <option value="">Vault root</option>
-            {tree.folders.map((item) =>
-              !invalidParent(original, item.path) ? (
-                <option key={item.id} value={item.path}>
-                  {item.path}
-                </option>
-              ) : null,
-            )}
-          </select>
+          />
         </label>
         {(stale || error) && (
           <p role="alert">{stale ? 'This item moved or was deleted. Reopen it to continue.' : error}</p>

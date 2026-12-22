@@ -1,6 +1,7 @@
 import { Modal } from './Dialogs'
 import { ModelSettings } from './ModelSettings'
 import { release } from './release'
+import { Select } from './Select'
 import type { AIPreferences, Session } from './types'
 
 export interface SettingsValues {
@@ -11,6 +12,21 @@ export interface SettingsValues {
   invisibles: boolean
   ai: AIPreferences
 }
+
+const themes: { value: Session['theme']; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+const fontSizes = [
+  { value: 0, label: 'Default' },
+  ...Array.from({ length: 13 }, (_, i) => ({ value: i + 12, label: `${i + 12} px` })),
+]
+const widths: { value: SettingsValues['contentWidth']; label: string }[] = [
+  { value: 'narrow', label: 'Narrow' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'wide', label: 'Wide' },
+]
 
 export function Settings({
   session,
@@ -38,36 +54,27 @@ export function Settings({
           <h3>Appearance</h3>
           <label>
             Theme
-            <select
+            <Select
               value={values.theme ?? session.theme}
-              onChange={(e) => update({ theme: e.target.value as Session['theme'] })}
-            >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
+              options={themes}
+              onChange={(theme) => update({ theme })}
+            />
           </label>
           <label>
             Editor font size
-            <select value={values.fontSize} onChange={(e) => update({ fontSize: Number(e.target.value) })}>
-              <option value={0}>Default</option>
-              {Array.from({ length: 13 }, (_, i) => i + 12).map((size) => (
-                <option value={size} key={size}>
-                  {size} px
-                </option>
-              ))}
-            </select>
+            <Select
+              value={values.fontSize}
+              options={fontSizes}
+              onChange={(fontSize) => update({ fontSize })}
+            />
           </label>
           <label>
             Content width
-            <select
+            <Select
               value={values.contentWidth}
-              onChange={(e) => update({ contentWidth: e.target.value as SettingsValues['contentWidth'] })}
-            >
-              <option value="narrow">Narrow</option>
-              <option value="medium">Medium</option>
-              <option value="wide">Wide</option>
-            </select>
+              options={widths}
+              onChange={(contentWidth) => update({ contentWidth })}
+            />
           </label>
           <label>
             Reveal Markdown on focus

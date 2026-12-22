@@ -16,7 +16,7 @@
   background: var(--panel);
   container-type: inline-size;
 }
-:is(.fn-nav, .fn-dialog) :is(button, select) {
+:is(.fn-nav, .fn-dialog) button {
   cursor: pointer;
 }
 :is(.fn-nav, .fn-dialog) button:disabled {
@@ -361,7 +361,7 @@
   font-size: 13px;
   color: var(--muted);
 }
-.fn-dialog :is(input, select) {
+.fn-dialog :is(input, .select) {
   min-width: 0;
   max-width: 100%;
   font-size: 14px;
@@ -552,7 +552,7 @@
   .fn-access kbd {
     display: none;
   }
-  .fn-dialog :is(input, select),
+  .fn-dialog :is(input, .select),
   .fn-rename input {
     font-size: 16px;
   }

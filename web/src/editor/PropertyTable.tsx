@@ -5,6 +5,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { properties, propertyPatches, type Field, type PropertyType } from '../properties'
+import { Select } from '../Select'
 import { buffer, exact, Snapshots } from './buffer'
 
 type Header = ReturnType<typeof properties>
@@ -133,17 +134,18 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
                   })
                 }
               />
-              <select
+              <Select
                 aria-label="Property type"
                 data-row={i}
                 data-part="type"
                 value={row.type}
-                onChange={(e) => change(i, { type: e.target.value as PropertyType }, !!row.name.trim())}
-              >
-                {types.map((type) => (
-                  <option key={type}>{type}</option>
-                ))}
-              </select>
+                options={types}
+                onChange={(type) => {
+                  // The focus is still in the list of types.
+                  restore = { row: String(i), part: 'type', at: Date.now() }
+                  change(i, { type }, !!row.name.trim())
+                }}
+              />
               {row.type === 'Checkbox' ? (
                 <input
                   type="checkbox"
