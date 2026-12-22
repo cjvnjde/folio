@@ -829,7 +829,9 @@ export function Composer(props: Props) {
         }
       }}
       onFocus={() => setFocus(true)}
-      onPointerDown={() => setFocus(true)}
+      // Not on pointerdown: Safari drops a tap that changes the page before it
+      // ends, and only a second one would bring up the keyboard.
+      onClickCapture={() => setFocus(true)}
       onBlur={(event) => {
         if (!internal(event.relatedTarget) && !menu) minimize()
       }}

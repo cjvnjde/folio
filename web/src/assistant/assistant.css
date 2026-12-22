@@ -99,13 +99,28 @@
   height: 42px;
   overflow: clip;
 }
-.ai-composer:not(.is-docked, .is-focused, .has-draft, :hover) .ai-header {
+.ai-composer:not(.is-docked, .is-focused, .has-draft) .ai-header {
   visibility: hidden;
   pointer-events: none;
   padding-block: 0;
   height: 0;
   opacity: 0;
   translate: 0 5px;
+}
+/* A mouse opens the bar by resting on it. On touch, Safari would take the first
+   tap for that and only the second would bring up the keyboard. */
+@media (hover: hover) {
+  .ai-composer:not(.is-docked, .is-focused, .has-draft):hover .ai-header {
+    visibility: visible;
+    pointer-events: auto;
+    padding-block: 5px;
+    height: 42px;
+    opacity: 1;
+    translate: none;
+  }
+  .ai-composer:hover:not(.is-docked) .ai-prompt {
+    border-top: 1px solid var(--ai-edge);
+  }
 }
 .is-docked .ai-header {
   height: 52px;
@@ -198,7 +213,7 @@
 .ai-composer:not(.is-docked, .is-writing, .is-expanded) .ai-prompt {
   position: static;
 }
-.ai-composer:is(.is-focused, .has-draft, :hover):not(.is-docked) .ai-prompt {
+.ai-composer:is(.is-focused, .has-draft):not(.is-docked) .ai-prompt {
   border-top: 1px solid var(--ai-edge);
 }
 .is-docked .ai-prompt {
