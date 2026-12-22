@@ -4,9 +4,9 @@ Folio is a private, self-hosted notebook for one person across multiple devices.
 
 [Run locally](#run-locally) · [Install with Docker](docs/operations.md) · [User guide](docs/guide.md) · [HTML examples](#embed-interactive-html) · [Screenshots](#screenshots)
 
-[![Demo of Folio: editing a note, drawing on a picture with AI, a picture gallery, a live chart, interactive HTML, an AI comment, page chat and version history](docs/demo/demo.webp)](docs/demo/demo.mp4)
+![Demo of Folio: editing a note, drawing on a picture with AI, a picture gallery, a live chart, interactive HTML, an AI comment, page chat and version history](docs/demo/demo.webp)
 
-[Watch the demo in full quality](docs/demo/demo.mp4). Its AI replies come from a local test provider.
+[Download the demo in full quality](docs/demo/demo.mp4?raw=true) (MP4, 8 MB). Its AI replies come from a local test provider.
 
 ## What's in a note?
 
