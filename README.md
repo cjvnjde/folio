@@ -1,8 +1,8 @@
 # Folio
 
-Folio is a private, self-hosted notebook for one person across multiple devices. Write offline, link notes, comment on a passage and compare earlier drafts. Under the hood, each note is **a plain Markdown file** (`.md`) you can open in any text editor.
+Folio is a private, self-hosted notebook for one person across computers, phones and tablets. Write offline, link notes, comment on a passage and compare earlier drafts. Under the hood, each note is **a plain Markdown file** (`.md`) you can open in any text editor.
 
-[Run locally](#run-locally) · [Install with Docker](docs/operations.md) · [User guide](docs/guide.md) · [HTML examples](#embed-interactive-html) · [Screenshots](#screenshots)
+[Run locally](#run-locally) · [Install with Docker](docs/operations.md) · [On your phone](#on-your-phone) · [User guide](docs/guide.md) · [HTML examples](#embed-interactive-html) · [Screenshots](#screenshots)
 
 ![Demo of Folio: editing a note, drawing on a picture with AI, a picture gallery, a live chart, interactive HTML, an AI comment, page chat and version history](docs/demo/demo.webp)
 
@@ -27,6 +27,22 @@ Meet at the **west shore** before sunrise. Walk up to the ridge while the valley
 ```
 
 Press **Ctrl/⌘ E** to switch between Live Preview and [Source](#the-same-note-in-source-mode). Both edit the same text. Check a box and Folio changes `[ ]` to `[x]`. You can copy the folder into another editor with the relative links intact. Folio keeps comments, page chat and version history outside the Markdown file.
+
+## On your phone
+
+Folio works on iPhone and Android with the same notes, comments and page chat. [Install it as an app](docs/guide.md#install-it-as-an-app) to open it from your home screen without the browser's bars.
+
+<p align="center">
+  <img src="docs/screenshots/phone-note.jpg" alt="Alpine escape on a phone with the lake illustration, a checklist and the chat bar at the bottom" width="24%">
+  <img src="docs/screenshots/phone-files.png" alt="The folder tree over the note, with the Trips folder open" width="24%">
+  <img src="docs/screenshots/phone-comments.png" alt="The Comments panel over the lower part of Trail notes, with the birch grove highlighted in the note above it" width="24%">
+  <img src="docs/screenshots/phone-chat.jpg" alt="Page chat over the lower part of the note, answering what to pack for Saturday" width="24%">
+</p>
+
+- **Swipe right** to bring in the files, and left to put them away.
+- **Swipe a panel up** to fill the screen, down to make it smaller and down again to close it. Comments, page chat, contents and version history all work this way.
+- **Press and hold a word** to select it. The row at the bottom then has comments, chat and text styles.
+- **Swipe between pictures** after you open one from a [gallery](docs/guide.md#picture-galleries).
 
 ## Run locally
 
@@ -138,7 +154,7 @@ See the [documentation index](docs/README.md) and [implementation limits](docs/c
 
 ## Screenshots
 
-These screenshots follow one sample trip through Folio. The chat and comment examples use a local test provider.
+These screenshots follow one sample trip through Folio. The chat and comment examples use a local test provider. For Folio on a phone, see [On your phone](#on-your-phone).
 
 ### The same note in Source mode
 
