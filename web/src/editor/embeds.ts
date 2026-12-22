@@ -299,6 +299,12 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
   )
   const picture = document.createElement('span')
   picture.className = 'fr-picture'
+  picture.ondblclick = (event) => {
+    if ((event.target as Element).closest('button, a')) return
+    event.preventDefault()
+    event.stopPropagation()
+    zoom(image)
+  }
   const controls = blockTools('image', {
     primary: iconButton('Zoom image', 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6M7 10h6m-3-3v6', () =>
       zoom(image),

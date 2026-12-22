@@ -54,9 +54,9 @@ export function blockTools(subject: string, { comment, primary, draw, edit, edit
     button.className = 'fr-draw'
     tools.append(button)
   }
-  if (edit) {
-    let label = editing ? 'Hide source' : 'Show source'
-    if (subject === 'image') label = editing ? 'Hide image source' : 'Edit image source'
+  // A picture has little room, so its source opens from the right-click menu.
+  if (edit && (subject !== 'image' || editing)) {
+    const label = editing ? 'Hide source' : 'Show source'
     const button = iconButton(label, 'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16', edit)
     button.className = 'fr-source'
     button.setAttribute('aria-expanded', String(!!editing))
