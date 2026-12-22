@@ -40,33 +40,31 @@
   width: fit-content;
   max-width: 100%;
 }
-@media (hover: hover) and (min-width: 761px) {
-  /* Reserve the hover toolbar's clearance below the title when a table
-     is the very first block. Keep it stable as the pointer moves. */
-  .cm-content > .folio-rendered:first-child:has(> .fr-table:not(.fr-editing)) {
-    padding-top: 24px;
-  }
-  .fr-table > .fr-frame > .fr-block-tools {
-    margin-right: 6px;
-    top: 42px;
-    translate: 0 -34px;
-  }
-  /* Raise floating actions above the preceding line. */
-  .fr-table:has(.fr-grid:hover, .fr-block-tools:hover, .fr-block-tools:focus-within) {
-    position: relative;
-    z-index: 4;
-  }
-  .fr-table > .fr-frame:has(.fr-grid:hover, .fr-block-tools:hover, .fr-block-tools:focus-within) > .fr-block-tools {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .fr-table > .fr-frame > .fr-block-tools::after {
-    content: '';
-    position: absolute;
-    inset: calc(100% - 1px) 0 auto -38px;
-    height: 14px;
-    clip-path: polygon(38px 0, 100% 0, 100% 100%, 0 100%);
-  }
+/* Reserve the toolbar's clearance below the title when a table is the very
+   first block. Keep it stable as the pointer moves. */
+.cm-content > .folio-rendered:first-child:has(> .fr-table:not(.fr-editing)) {
+  padding-top: 24px;
+}
+.fr-table > .fr-frame > .fr-block-tools {
+  margin-right: 6px;
+  top: calc(var(--bar-space, 0px) + 36px);
+  translate: 0 -34px;
+}
+/* Raise floating actions above the preceding line. */
+.fr-table:has(.fr-grid:hover, .fr-block-tools:hover, .fr-block-tools:focus-within) {
+  position: relative;
+  z-index: 4;
+}
+.fr-table > .fr-frame:has(.fr-grid:hover, .fr-block-tools:hover, .fr-block-tools:focus-within) > .fr-block-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+.fr-table > .fr-frame > .fr-block-tools::after {
+  content: '';
+  position: absolute;
+  inset: calc(100% - 1px) 0 auto -38px;
+  height: 14px;
+  clip-path: polygon(38px 0, 100% 0, 100% 100%, 0 100%);
 }
 .fr-widget .fr-grid th {
   /* Let auto-sized columns fit a whole header word before splitting it. */
@@ -230,10 +228,21 @@
   }
 }
 @media (hover: none) {
-  .fr-grid .fr-table-grip {
+  .fr-table:has(.fr-grid:focus-within) {
+    position: relative;
+    z-index: 4;
+  }
+  .fr-table > .fr-frame:has(.fr-grid:focus-within) > .fr-block-tools {
     opacity: 1;
-    height: 20px;
+    pointer-events: auto;
+  }
+  .fr-grid .fr-table-grip {
+    height: 18px;
     width: 30px;
+  }
+  /* Clear of the text in the first cell. */
+  .fr-grid .fr-row-options {
+    left: -2px;
   }
   .fr-table-menu button {
     min-height: 42px;

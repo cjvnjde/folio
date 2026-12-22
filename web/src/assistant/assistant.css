@@ -1031,6 +1031,12 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
     padding: 10px 14px;
   }
 }
+@container assistant (max-width: 480px) {
+  /* The + menu has both. */
+  .ai-composer:not(.is-docked) .ai-models {
+    display: none;
+  }
+}
 @container assistant (max-width: 394px) {
   .ai-toolbar button {
     padding: 0 5px;

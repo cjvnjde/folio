@@ -597,6 +597,15 @@
   text-overflow: ellipsis;
   border-radius: 99px;
 }
+@media (hover: none) {
+  .folio-code-tools .fr-block-tools {
+    transition: opacity 120ms ease, pointer-events 0s 120ms allow-discrete;
+  }
+  .folio-code-head:not(.is-used) .fr-block-tools {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
 .folio-code-tools > button:hover,
 .folio-code-tools > button[data-popup-open] {
   color: var(--fg);

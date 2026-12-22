@@ -85,6 +85,7 @@ interface Props {
   signOut: () => void
 }
 const mobile = matchMedia('(max-width: 760px)'),
+  phone = matchMedia('(max-width: 480px)'),
   compact = matchMedia('(max-width: 1120px)'),
   touch = matchMedia('(pointer: coarse)'),
   darkScheme = matchMedia('(prefers-color-scheme: dark)')
@@ -412,6 +413,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const update = (change: Partial<Preferences>) => setPrefs((prev) => ({ ...prev, ...change }))
   useEffect(() => write(key + 'preferences', JSON.stringify(prefs)), [prefs, key])
   const [small, setSmall] = useState(mobile.matches),
+    [onPhone, setOnPhone] = useState(phone.matches),
     [narrow, setNarrow] = useState(compact.matches),
     [systemDark, setSystemDark] = useState(darkScheme.matches),
     [drawer, setDrawer] = useState(false)
@@ -421,14 +423,17 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   useEffect(() => {
     const resize = () => {
       setSmall(mobile.matches)
+      setOnPhone(phone.matches)
       setNarrow(compact.matches)
       setSystemDark(darkScheme.matches)
     }
     mobile.addEventListener('change', resize)
+    phone.addEventListener('change', resize)
     compact.addEventListener('change', resize)
     darkScheme.addEventListener('change', resize)
     return () => {
       mobile.removeEventListener('change', resize)
+      phone.removeEventListener('change', resize)
       compact.removeEventListener('change', resize)
       darkScheme.removeEventListener('change', resize)
     }
@@ -464,6 +469,9 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const item = vault.entries.find((e) => e.id === (doc?.id ?? active))
   const side = doc && !drawer ? prefs.side : null
   const reviewPanel = useExit(side === 'Chat' ? null : side)
+  const tools = reviewTools.filter(([kind]) => kind !== 'Comments' || prefs.ai.enabled)
+  // A phone's top bar has no room for all of them.
+  const inMenu = onPhone ? tools.filter(([kind]) => kind !== 'Comments') : []
   const chatPanel = useExit(side === 'Chat' || null)
   const openTree = small ? drawer : prefs.left && !(narrow && side)
   const showTree = (value: boolean) => {
@@ -841,6 +849,11 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                             <Menu.Item onClick={() => showOutline(!outline)}>
                               <ListTree /> {outline ? 'Hide contents' : 'Show contents'}
                             </Menu.Item>
+                            {inMenu.map(([kind, Icon]) => (
+                              <Menu.Item key={kind} onClick={() => panel(kind)}>
+                                <Icon /> {panelTitle(kind)}
+                              </Menu.Item>
+                            ))}
                             <Menu.Separator />
                             <Menu.Item
                               onClick={() =>
@@ -883,8 +896,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                 >
                   {prefs.source ? <CodeXml /> : <WrapText />}
                 </button>
-                {reviewTools
-                  .filter(([kind]) => kind !== 'Comments' || prefs.ai.enabled)
+                {tools
+                  .filter((tool) => !inMenu.includes(tool))
                   .map(([kind, Icon]) => (
                     <button
                       key={kind}

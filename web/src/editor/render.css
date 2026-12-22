@@ -445,6 +445,10 @@
 .fr-math > .fr-frame:not(.fr-sized) > .fr-block-tools {
   top: min(6px, 50% - 17px);
 }
+/* These stick inside a scroll box of the block, clear of the top bar. */
+:is(.fr-picture, .fr-diagram-preview) > .fr-block-tools {
+  top: 2px;
+}
 .fr-widget:not(.fr-table) > .fr-frame:is(:hover, :focus-within) > .fr-block-tools,
 :is(.fr-picture, .fr-diagram-preview):is(:hover, :focus-within) > .fr-block-tools,
 .fr-selected > .fr-widget:not(.fr-html, .fr-table) .fr-block-tools,
@@ -693,6 +697,12 @@
     pointer-events: none;
   }
 }
+@media (hover: none) {
+  /* The tap that shows the actions must not also press one of them. */
+  .fr-widget .fr-block-tools {
+    transition: opacity 120ms ease, pointer-events 0s 120ms allow-discrete;
+  }
+}
 @media (hover: none), (max-width: 760px) {
   .fr-editing .fr-handles {
     opacity: 1;
@@ -708,14 +718,25 @@
   .fr-widget .fr-block-tools {
     height: 42px;
     margin-bottom: -42px;
-    pointer-events: auto;
-    opacity: 1;
   }
   .fr-block-tools > button {
     height: 38px;
     width: 38px;
   }
-  .fr-widget .fr-frame:not(.fr-sized) > .fr-block-tools {
+  /* The actions of a tapped block float above it, so nothing moves and
+     nothing in the block is covered. */
+  .fr-widget:not(.fr-interactive, .fr-srcdoc, .fr-editing) > .fr-frame > .fr-block-tools {
+    top: calc(var(--bar-space, 0px) + 40px);
+    margin-right: 6px;
+    translate: 0 -38px;
+  }
+  /* A framed page keeps taps to itself and an open source needs a way back.
+     Their actions stay, in a row of their own. */
+  .fr-widget:is(.fr-interactive, .fr-srcdoc, .fr-editing) > .fr-frame > .fr-block-tools {
+    pointer-events: auto;
+    opacity: 1;
+  }
+  .fr-widget:is(.fr-interactive, .fr-srcdoc, .fr-editing) > .fr-frame:not(.fr-sized) > .fr-block-tools {
     position: relative;
     inset: auto;
     translate: none;

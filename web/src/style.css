@@ -1184,6 +1184,11 @@ dialog::backdrop {
     translate: 0 10px;
   }
 }
+@media (pointer: coarse) {
+  .topbar {
+    --tool-size: 40px;
+  }
+}
 @container page (max-width: 550px) {
   .topbar {
     padding: 0 5px;
@@ -1217,6 +1222,12 @@ dialog::backdrop {
     --tool-size: min(28px, 9cqi);
     gap: 2px;
     padding-inline: 2px;
+  }
+}
+@media (max-width: 480px) {
+  /* The page menu takes over two of the buttons, so the rest can be larger. */
+  .topbar {
+    --tool-size: min(40px, 12cqi);
   }
 }
 @container page (max-width: 310px) {
@@ -1423,9 +1434,7 @@ dialog::backdrop {
   margin-inline: 0;
   margin-bottom: 0;
 }
-.folio-properties [data-part='name'],
-.folio-properties :is(dt, dd:not([data-part])),
-.folio-properties .select {
+.folio-properties :is(input[data-part='name'], .select, dt, dd:not([data-part])) {
   color: var(--muted);
 }
 .folio-properties :is(input, .select):hover {

@@ -330,7 +330,8 @@ function decorate(
           // Only the delimiters are widgets. Never replace the code or change
           // its geometry as a pointer selection grows through the block.
           lines(from, to, 'code-line')
-          ranges.push(Decoration.line({ class: 'folio-code-head' }).range(head.from))
+          const used = selected(state, from, to) ? ' is-used' : ''
+          ranges.push(Decoration.line({ class: 'folio-code-head' + used }).range(head.from))
           const empty = head.to >= to || tail?.from === head.to + 1
           const first = empty ? head : doc.line(head.number + 1)
           const fence: Fence = {
@@ -706,19 +707,26 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
   return true
 }
 
+const selected = ({ selection }: EditorState, from: number, to: number) =>
+  selection.ranges.some((range) => range.to >= from && range.from <= to)
+
 // CodeMirror can recycle the first line of a long fence while the rest of
 // the code is on screen. Keep a single independent comment action for it.
 function pinnedCodeComment(view: EditorView, props: () => EditorProps) {
+  const touch = matchMedia('(hover: none)')
+  // Just below the bar that floats over the note.
+  const top = () => (parseFloat(getComputedStyle(view.dom).getPropertyValue('--bar-space')) || 0) + 2
   function fence() {
     if (props().source) return
-    const at = view.lineBlockAtHeight(view.scrollDOM.getBoundingClientRect().top + 8 - view.documentTop).from
+    const at = view.lineBlockAtHeight(view.scrollDOM.getBoundingClientRect().top + top() - view.documentTop).from
     const { node } = view.domAtPos(at)
     const line = (node instanceof Element ? node : node.parentElement)?.closest('.folio-code-line')
     if (!line || line.classList.contains('folio-code-head') || line.classList.contains('folio-code-tail'))
       return
     let block = syntaxTree(view.state).resolve(at, 1)
     while (block.parent && block.name !== 'FencedCode') block = block.parent
-    if (block.name === 'FencedCode') return block
+    // Without a pointer to hover with, only the code in use shows its actions.
+    if (block.name === 'FencedCode' && (!touch.matches || selected(view.state, block.from, block.to))) return block
   }
   const button = blockTools('code', {
     comment: () => {
@@ -740,7 +748,7 @@ function pinnedCodeComment(view: EditorView, props: () => EditorProps) {
       if (visible) {
         button.style.left =
           view.contentDOM.offsetLeft + view.contentDOM.clientWidth - button.offsetWidth - 16 + 'px'
-        button.style.top = view.scrollDOM.offsetTop + 8 + 'px'
+        button.style.top = view.scrollDOM.offsetTop + top() + 'px'
       }
     },
     destroy() {
@@ -917,6 +925,9 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       document.addEventListener('click', outside, true)
       window.addEventListener('pagehide', sizes.flush)
       return {
+        update({ selectionSet }) {
+          if (selectionSet) pin()
+        },
         destroy() {
           code.destroy()
           resize.disconnect()
