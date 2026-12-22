@@ -422,6 +422,18 @@ function callout(quote: Element, el: HTMLElement) {
   return label
 }
 
+// Strikes the text of a finished task, but not the list or lines below it.
+function completed(box: HTMLInputElement) {
+  if (!box.checked) return
+  const text = document.createElement('span')
+  text.className = 'folio-completed'
+  const end = 'ul, ol, p, blockquote, pre, table, hr, div, details, h1, h2, h3, h4, h5, h6, br'
+  while (box.nextSibling && !(box.nextSibling instanceof Element && box.nextSibling.matches(end)))
+    text.append(box.nextSibling)
+  if (text.firstChild instanceof Text) text.firstChild.data = text.firstChild.data.trimStart()
+  box.after(' ', text)
+}
+
 // A template has an inert owner document: parsing cannot fetch <img>, activate
 // custom elements, or submit forms. Never transplant anything from it. Only new
 // nodes and validated attributes cross into the live document.
@@ -470,6 +482,16 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
       })
       return
     }
+    if (markdown && tag === 'input' && node.getAttribute('type') === 'checkbox') {
+      const box = document.createElement('input')
+      box.className = 'folio-task'
+      box.type = 'checkbox'
+      box.disabled = true
+      box.checked = node.hasAttribute('checked')
+      box.setAttribute('aria-label', box.checked ? 'Completed task' : 'Incomplete task')
+      parent.append(box)
+      return
+    }
     const el =
       tag === 'a'
         ? link(node.getAttribute('href')?.trim() ?? '', markdown && node.hasAttribute('data-wiki'), ctx)
@@ -501,6 +523,7 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
     parent.append(el)
   }
   for (const node of template.content.childNodes) copy(result, node, 0)
+  result.querySelectorAll<HTMLInputElement>('.folio-task').forEach(completed)
   host.replaceChildren(result)
   for (const start of pending) start()
 }

@@ -16,6 +16,7 @@ describe('plain text', () => {
     ['[[Trips/Lake.md#Boats]], [[#Next steps]] and ![[assets/lake.png|300]]', 'Lake#Boats, Next steps and lake.png'],
     ['```js\nconst a = b ** c\n```\nand `x_y_z`', 'const a = b ** c\nand x_y_z'],
     ['<details><summary>More</summary>\n\nInside ==this==[^1]\n\n</details>', 'More\nInside this'],
+    ['[] Call\n[x] Pay\n\n- [] Pack', '☐ Call\n☑ Pay\n☐ Pack'],
     ['1. First\n2. a\\*b, list[0] and 2 * 3 * 4', '1. First\n2. a*b, list[0] and 2 * 3 * 4'],
   ])('reads %j as text', (source, text) => {
     expect(plainText(source)).toBe(text)

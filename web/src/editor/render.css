@@ -639,6 +639,17 @@
   border: 0;
   border-top: 1px solid var(--line);
 }
+/* The box takes the place of the bullet, and can't be ticked here. */
+.fr-widget li:has(> .folio-task:first-child, > p:first-child > .folio-task:first-child) {
+  list-style: none;
+}
+.fr-widget input.folio-task {
+  pointer-events: none;
+}
+.fr-widget li > .folio-task:first-child,
+.fr-widget li > p:first-child > .folio-task:first-child {
+  margin-inline-start: calc(-1 * var(--box) - 0.55em);
+}
 .fr-widget blockquote {
   color: var(--muted);
   margin-inline: 0;

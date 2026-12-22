@@ -22,11 +22,26 @@ const parser = new Marked({
       if (lang?.trim().toLowerCase() !== 'mermaid') return false
       return `<span data-render="mermaid">${escape(text)}</span>`
     },
-    checkbox({ checked }) {
-      return checked ? '[x] ' : '[ ] '
-    },
   },
   extensions: [
+    {
+      // A task on a line of its own, without a list, as in the editor.
+      name: 'task',
+      level: 'inline',
+      start: (src) => src.search(/\[[ xX]?\]/),
+      tokenizer(src, before) {
+        const match = /^(\[[ xX]?\])(?=[ \t\n]|$)(.*)(\n?)/.exec(src)
+        const last = before.at(-1)
+        if (!match || (last && last.type !== 'br' && !last.raw.endsWith('\n'))) return
+        const [raw, mark, text, more] = match
+        const tokens = this.lexer.inlineTokens(text)
+        return { type: 'task', raw, mark, tokens, wrap: last?.type === 'text', more: !!more }
+      },
+      renderer({ mark, tokens, wrap, more }) {
+        const box = `<input${/x/i.test(mark) ? ' checked' : ''} type="checkbox">`
+        return (wrap ? '<br>' : '') + box + this.parser.parseInline(tokens!) + (more ? '<br>' : '')
+      },
+    },
     {
       name: 'wiki',
       level: 'inline',
@@ -148,6 +163,15 @@ async function render({ kind, source, dark, fragment }: Job) {
   }
   if (kind === 'embed') return parser.parseInline(source, { async: false })
   const tokens = parser.lexer(source)
+  // The editor's own tables keep the brackets, too.
+  parser.walkTokens(tokens, (token) => {
+    if (token.type !== 'table') return
+    for (const { tokens } of [token.header, ...token.rows].flat() as Tokens.TableCell[]) {
+      const [first] = tokens
+      if (first?.type === 'task')
+        tokens.splice(0, 1, { type: 'text', raw: first.mark, text: first.mark }, ...first.tokens!)
+    }
+  })
   return parser.parser(section(tokens, fragment))
 }
 

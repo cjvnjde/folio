@@ -487,9 +487,10 @@
   max-width: 100%;
   translate: none;
 }
-.folio-editor input.folio-task {
-  width: 16px;
-  height: 16px;
+:is(.folio-editor, .fr-widget) input.folio-task {
+  --box: 16px;
+  width: var(--box);
+  height: var(--box);
   padding: 0;
   margin: 0 0.28em 0 0.12em;
   cursor: pointer;
@@ -949,9 +950,8 @@
   .folio-editor .folio-open-link {
     padding: 4px 8px;
   }
-  .folio-editor input.folio-task {
-    width: 18px;
-    height: 18px;
+  :is(.folio-editor, .fr-widget) input.folio-task {
+    --box: 18px;
   }
 }
 /* Moving a picture: the original fades and a line marks where it will go. */

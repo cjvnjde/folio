@@ -24,9 +24,11 @@ export function plainText(source: string) {
       else if (name === 'HTMLBlock') replace(from, to, value.replace(/<!--[\s\S]*?-->|<[^>]*>?/g, ' '))
       else if (name === 'TableDelimiter') replace(from, to, value === '|' ? ' · ' : '')
       else if (name === 'ListMark') {
-        if (node.nextSibling?.name === 'Task') replace(from, to)
+        const next = node.nextSibling
+        if (next?.name === 'Task' || next?.firstChild?.name === 'TaskShorthand') replace(from, to)
         else if (/^[-+*]$/.test(value)) replace(from, to, '•')
-      } else if (name === 'TaskMarker') replace(from, to, /x/i.test(value) ? '☑' : '☐')
+      } else if (name === 'TaskMarker' || name === 'TaskShorthand')
+        replace(from, to, /x/i.test(value) ? '☑' : '☐')
       else if (name === 'Wiki' || name === 'WikiEmbed') {
         const [target, label] = value.slice(name === 'Wiki' ? 2 : 3, -2).split('|')
         const file = target.split('/').at(-1)!.replace(/\.md(?=#|$)/i, '')
