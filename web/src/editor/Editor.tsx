@@ -60,7 +60,7 @@ import { copyImage, copyText } from '../clipboard'
 import { headings } from '../headings'
 import { bodyStart } from '../properties'
 import { fileDrop } from '../fileDrop'
-import { shareTouch, touchMenu } from '../typing'
+import { keyboardClosed, shareTouch, touchMenu } from '../typing'
 import type { BlockKind, EditorHandle, EditorProps, Entry, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { openTable } from './table'
@@ -886,7 +886,8 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
           className="folio-editor-host"
           ref={host}
           onPointerDown={(event) => {
-            reading.current = event.pointerType === 'touch' && !current.current.view.hasFocus
+            reading.current =
+              event.pointerType === 'touch' && (keyboardClosed() || !current.current.view.hasFocus)
           }}
           onTouchStart={(event) => {
             shareTouch(event)

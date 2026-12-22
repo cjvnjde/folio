@@ -36,6 +36,14 @@ export function keyboardMeter() {
   }
 }
 
+// The last state of the touch keyboard, and whether keys arrive without it: from
+// a keyboard that is attached, or one that floats over the page.
+const keyboard = { open: false, attached: false }
+
+/** Whether a touch keyboard is closed and would come up with the focus. What
+    only shows something then leaves the focus alone. */
+export const keyboardClosed = () => coarse().matches && !keyboard.open && !keyboard.attached
+
 // The title and the fields inside a note are part of writing it.
 const writing = () => {
   const field = document.activeElement
@@ -52,9 +60,8 @@ export function useTouchTyping() {
     if (!view) return
     const touch = coarse()
     const meter = keyboardMeter()
-    let open = false,
-      timer = 0
-    const focus = () => setTyping(open && writing())
+    let timer = 0
+    const focus = () => setTyping(keyboard.open && writing())
     // The focus is nowhere for a moment while it moves between two fields.
     const blur = () => {
       clearTimeout(timer)
@@ -63,23 +70,30 @@ export function useTouchTyping() {
     const measure = () => {
       const { height, scale, offsetTop } = view
       const page = document.documentElement
-      open = meter(page.clientWidth, height * scale) && touch.matches
+      const open = meter(page.clientWidth, height * scale) && touch.matches
+      keyboard.open = open
+      if (open) keyboard.attached = false
       // Chrome makes the page shorter. Safari puts the keyboard over it.
       const hidden = page.clientHeight - height - offsetTop
       setCovered(open && scale === 1 ? Math.max(0, Math.round(hidden)) : 0)
       focus()
+    }
+    const key = () => {
+      keyboard.attached = !keyboard.open
     }
     measure()
     view.addEventListener('resize', measure)
     view.addEventListener('scroll', measure)
     document.addEventListener('focusin', focus)
     document.addEventListener('focusout', blur)
+    document.addEventListener('keydown', key, true)
     return () => {
       clearTimeout(timer)
       view.removeEventListener('resize', measure)
       view.removeEventListener('scroll', measure)
       document.removeEventListener('focusin', focus)
       document.removeEventListener('focusout', blur)
+      document.removeEventListener('keydown', key, true)
     }
   }, [])
   const leave = useCallback(() => flushSync(() => setTyping(false)), [])

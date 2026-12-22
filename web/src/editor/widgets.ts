@@ -16,11 +16,17 @@ import { dragMedia, removePicture } from './mediaDrag'
 import { tableEditor, updatingTable } from './table'
 import { keys } from '../shortcuts'
 import { sameContent } from '../sync/model'
+import { keyboardClosed } from '../typing'
 
 function edit(view: EditorView, host: HTMLElement) {
   const anchor = view.posAtDOM(host)
   view.dispatch({ selection: { anchor }, scrollIntoView: true })
   view.focus()
+}
+// Selecting a picture isn't writing yet, so a phone keeps its keyboard closed.
+function settle(view: EditorView) {
+  if (keyboardClosed()) view.contentDOM.blur()
+  else view.focus()
 }
 
 export interface BlockMenu {
@@ -314,7 +320,7 @@ export class Rendered extends WidgetType {
       const head = pos + (range?.to ?? this.length)
       if (action === 'select') {
         view.dispatch({ selection: { anchor, head }, userEvent: 'media' })
-        view.focus()
+        settle(view)
         return
       }
       const picked = passage(view.state, anchor, head)
@@ -375,7 +381,7 @@ export class Rendered extends WidgetType {
                 const inside = this.kind === 'html' || this.kind === 'table'
                 const block = inside ? { from: pos, to: pos + this.length } : undefined
                 view.dispatch(removePicture(view.state, picture, block))
-                view.focus()
+                settle(view)
               }
             : undefined,
         }
@@ -408,6 +414,8 @@ export class Rendered extends WidgetType {
         event.preventDefault()
         // A click on the formula itself selects it.
         if (this.block && target.closest('.katex-base')) return
+        // So does a tap on a picture.
+        if (keyboardClosed() && target.closest('.fr-picture')) return
         const { clientX: x, clientY: y } = event
         if (!this.block) place(event, x < box.left + box.width / 2)
         else place(event, x < box.left || (x <= box.right && y < box.top + box.height / 2))

@@ -1,4 +1,5 @@
 import { closeOnBackdrop } from '../backdrop'
+import { keyboardClosed } from '../typing'
 import { iconButton } from './blockTools'
 import { arrows, showPicture } from './reel'
 import { firstFrame, isVideo, player, playSign, SitePlayer, stillLabel, unload, type Still } from './video'
@@ -173,6 +174,8 @@ export function zoom(still: Still) {
   }
   window.addEventListener('popstate', close)
   document.body.append(dialog)
+  // Closing gives the focus back, which would open the keyboard of a phone.
+  if (keyboardClosed() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
   dialog.showModal()
   // The dialog itself takes the focus, so no control starts out highlighted.
   dialog.focus()
