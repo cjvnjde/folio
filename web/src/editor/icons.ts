@@ -1,0 +1,119 @@
+import { __iconData as arrowDown } from 'lucide-react/icons/arrow-down'
+import { __iconData as arrowLeft } from 'lucide-react/icons/arrow-left'
+import { __iconData as arrowRight } from 'lucide-react/icons/arrow-right'
+import { __iconData as arrowUp } from 'lucide-react/icons/arrow-up'
+import { __iconData as rowAbove } from 'lucide-react/icons/between-horizontal-start'
+import { __iconData as rowBelow } from 'lucide-react/icons/between-horizontal-end'
+import { __iconData as columnLeft } from 'lucide-react/icons/between-vertical-start'
+import { __iconData as columnRight } from 'lucide-react/icons/between-vertical-end'
+import { __iconData as chart } from 'lucide-react/icons/chart-bar'
+import { __iconData as code } from 'lucide-react/icons/code'
+import { __iconData as codeBlock } from 'lucide-react/icons/code-xml'
+import { __iconData as file } from 'lucide-react/icons/file'
+import { __iconData as fileCode } from 'lucide-react/icons/file-code'
+import { __iconData as note } from 'lucide-react/icons/file-text'
+import { __iconData as fit } from 'lucide-react/icons/arrows-to-axis-dashed-vertical'
+import { __iconData as heading } from 'lucide-react/icons/letter-h'
+import { __iconData as heading1 } from 'lucide-react/icons/heading-1'
+import { __iconData as heading2 } from 'lucide-react/icons/heading-2'
+import { __iconData as heading3 } from 'lucide-react/icons/heading-3'
+import { __iconData as image } from 'lucide-react/icons/image'
+import { __iconData as info } from 'lucide-react/icons/info'
+import { __iconData as lightbulb } from 'lucide-react/icons/lightbulb'
+import { __iconData as link } from 'lucide-react/icons/link'
+import { __iconData as bullets } from 'lucide-react/icons/list'
+import { __iconData as checklist } from 'lucide-react/icons/list-checks'
+import { __iconData as collapsible } from 'lucide-react/icons/list-collapse'
+import { __iconData as filter } from 'lucide-react/icons/list-filter'
+import { __iconData as numbers } from 'lucide-react/icons/list-ordered'
+import { __iconData as important } from 'lucide-react/icons/message-square-exclamation-point'
+import { __iconData as divider } from 'lucide-react/icons/minus'
+import { __iconData as caution } from 'lucide-react/icons/octagon-exclamation-point'
+import { __iconData as paperclip } from 'lucide-react/icons/paperclip'
+import { __iconData as quote } from 'lucide-react/icons/quote'
+import { __iconData as radical } from 'lucide-react/icons/radical'
+import { __iconData as sigma } from 'lucide-react/icons/sigma'
+import { __iconData as table } from 'lucide-react/icons/table-2'
+import { __iconData as trash } from 'lucide-react/icons/trash'
+import { __iconData as warning } from 'lucide-react/icons/triangle-exclamation-point'
+import { __iconData as type } from 'lucide-react/icons/type'
+import { __iconData as workflow } from 'lucide-react/icons/workflow'
+import type { LucideIconData, LucideIconNode } from 'lucide-react/types'
+
+// The package exports the shape of each icon next to its component, but only
+// has types for the component. They all share one declaration file. Files that
+// just rename an icon, such as trash-2, don't have the shape.
+declare module 'lucide-react/icons/info' {
+  export const __iconData: LucideIconData
+}
+
+// The same icons as in the React menus, for what the editor draws itself.
+const icons = {
+  arrowDown,
+  arrowLeft,
+  arrowRight,
+  arrowUp,
+  bullets,
+  caution,
+  chart,
+  checklist,
+  code,
+  codeBlock,
+  collapsible,
+  columnLeft,
+  columnRight,
+  divider,
+  file,
+  fileCode,
+  filter,
+  fit,
+  heading,
+  heading1,
+  heading2,
+  heading3,
+  image,
+  important,
+  info,
+  lightbulb,
+  link,
+  note,
+  numbers,
+  paperclip,
+  quote,
+  radical,
+  rowAbove,
+  rowBelow,
+  sigma,
+  table,
+  trash,
+  type,
+  warning,
+  workflow,
+}
+export type IconName = keyof typeof icons
+
+function shape(name: string, attributes: Record<string, unknown>, children: readonly LucideIconNode[] = []) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', name)
+  for (const [key, value] of Object.entries(attributes))
+    if (key !== 'key') element.setAttribute(key, String(value))
+  for (const [child, props, inner] of children) element.append(shape(child, props, inner))
+  return element
+}
+
+export function icon(name: IconName) {
+  return shape(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      width: 17,
+      height: 17,
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.75,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': true,
+    },
+    icons[name].node,
+  )
+}

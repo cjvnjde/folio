@@ -500,7 +500,7 @@ function Prompt({
       />
       {listed && (
         <div
-          className="ai-picker"
+          className="menu ai-picker"
           ref={pickerRef}
           inert={inert}
           onMouseDown={(event) => {

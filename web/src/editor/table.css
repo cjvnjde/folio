@@ -2,10 +2,16 @@
   padding: 11px 6px 12px 11px;
   scrollbar-width: thin;
 }
+/* A wide table covers the frame of the collapsible block around it. */
+.folio-inset .fr-table table {
+  background: var(--bg);
+}
 .fr-table:not(.fr-editing) {
-  margin: 0 -2px 0 -7px;
+  /* The room around the grid, which stays outside the text's edges. */
+  --around: 17px;
+  margin: 0 -6px 0 -11px;
   width: fit-content;
-  max-width: calc(100% + 9px);
+  max-width: calc(100% + var(--around));
 }
 .fr-widget table.fr-grid {
   width: auto;
@@ -20,7 +26,7 @@
    clips its scroll frame. Explicit column widths still take precedence. */
 .folio-rendered table.fr-grid:not([style*='width']) {
   width: max-content;
-  max-width: calc(var(--ed-full) - 17px);
+  max-width: var(--ed-full);
 }
 .fr-widget .fr-grid:focus {
   outline: none;
@@ -125,7 +131,7 @@
   padding: 0;
   width: 24px;
   height: 15px;
-  border-radius: 6px;
+  border-radius: var(--corner-s);
   border: 1px solid var(--line);
   color: var(--muted);
   background: var(--raised);
@@ -179,45 +185,10 @@
   inset: 0 4px;
   background: var(--accent);
 }
-.fr-table-menu {
+.menu.fr-table-menu {
   position: fixed;
   z-index: 100;
-  padding: 6px;
-  width: min(228px, 100vw - 12px);
   max-height: calc(100dvh - 12px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  color: var(--fg);
-  background: var(--raised);
-  box-shadow: var(--shadow);
-}
-.fr-table-menu button {
-  width: 100%;
-  min-height: 35px;
-  justify-content: start;
-  padding: 6px 10px;
-  border-radius: 8px;
-}
-.fr-table-menu button span {
-  color: var(--muted);
-  width: 18px;
-  font-size: 17px;
-  line-height: 1;
-}
-.fr-table-menu button[data-action='delete'],
-.fr-table-menu button[data-action='delete'] span {
-  color: var(--danger);
-}
-.fr-table-menu button:focus-visible {
-  outline: none;
-  background: var(--hover);
-}
-.fr-table-menu hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 5px 10px;
 }
 @media (hover: none), (max-width: 760px) {
   .fr-table > .fr-frame > .fr-body {
@@ -243,8 +214,5 @@
   /* Clear of the text in the first cell. */
   .fr-grid .fr-row-options {
     left: -2px;
-  }
-  .fr-table-menu button {
-    min-height: 42px;
   }
 }

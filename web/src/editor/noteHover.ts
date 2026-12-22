@@ -1,8 +1,9 @@
 import type { EditorProps } from '../types'
 import { excerpt } from '../properties'
 import { resolve } from './embeds'
+import { keys } from '../shortcuts'
 
-export const openHint = 'Ctrl/⌘ + click to open'
+export const openHint = `${keys('Mod-click')} to open`
 
 export function isLocalTarget(target: string) {
   return !!target && !/^(?:#|[a-z]+:|\/\/)/i.test(target)

@@ -670,7 +670,7 @@ export default memo(
             <ContextMenu.Portal>
               <ContextMenu.Positioner className="fn-context" sideOffset={3}>
                 <ContextMenu.Popup
-                  className="fn-menu"
+                  className="menu"
                   aria-label={
                     menuEntries.current.length > 1
                       ? `${menuEntries.current.length} items`

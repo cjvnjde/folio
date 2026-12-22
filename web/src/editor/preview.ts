@@ -6,7 +6,8 @@ import type { EditorProps, LayoutEdit } from '../types'
 import { properties } from '../properties'
 import { buffer } from './buffer'
 import { blockTools } from './blockTools'
-import { resolve } from './embeds'
+import { calloutMark, calloutStyle } from './callouts'
+import { missing, resolve } from './embeds'
 import { commitLayout, dimensions, layouts, sizesFor } from './layout'
 import { namedTable, tableInput } from './liveData'
 import { parseTable } from './tableModel'
@@ -16,12 +17,12 @@ import { CodeHeader } from './CodeHeader'
 import { fenceAt, type Fence, type Hidden } from './edges'
 import { formatting, type InlineSpan, type Link } from './format'
 import { foldMotion } from './foldMotion'
-import { collapsed, folding, parsed, SectionEnd, sectionTags, SectionToggle, shownSections } from './folds'
+import { collapsed, folding, FRAME_ROOM, parsed, SectionEnd, sectionTags, SectionToggle, shownSections } from './folds'
 import { Hint } from './hints'
 import { equationSource } from './equation'
 import { redraw, revealBlock } from './reveal'
 import { PreviewSizes } from './resize'
-import { Checkbox, marginClicks, OpenLink, Rendered, SymbolWidget } from './widgets'
+import { CalloutIcon, Checkbox, marginClicks, OpenLink, Rendered, SymbolWidget } from './widgets'
 import { PropertyTable } from './PropertyTable'
 
 // Selection-only transactions keep the same immutable CodeMirror text.
@@ -114,6 +115,23 @@ function decorate(
     )
   const active = (from: number, to: number) => !live || (!formatted && focused(from, to))
   const text = (node: SyntaxNode) => doc.sliceString(node.from, node.to)
+  // How far the frames of collapsible blocks move each line in.
+  const insets = new Map<number, number>()
+  if (live && folded)
+    for (const { section, open } of shownSections(state)) {
+      const { from, to, line, head, details } = section
+      if (!details) continue
+      if (from > region.to) break
+      if (to < region.from) continue
+      const raw = !formatted && focused(from, to)
+      // The tags inside another block aren't lines on the page.
+      if (!raw)
+        for (const pos of insets.keys())
+          if ((pos >= from && pos < line) || (open && pos >= details.tail && pos <= to)) insets.delete(pos)
+      const end = Math.min(region.to, raw ? to : open ? details.tail - 1 : head)
+      for (let pos = Math.max(region.from, raw ? from : line); pos <= end; pos = doc.lineAt(pos).to + 1)
+        insets.set(doc.lineAt(pos).from, (details.depth + 1) * FRAME_ROOM)
+    }
   function replace(
     from: number,
     to: number,
@@ -195,6 +213,7 @@ function decorate(
       editing ? 0 : lead,
       block ? indent : 0,
       caret,
+      block ? insets.get(line.from) : 0,
     )
     // Keep the same preview alongside the actual editable Markdown, after
     // any inline controls (such as the Open link button).
@@ -210,8 +229,9 @@ function decorate(
     if (!target) return
     const editing = active(from, to)
     links.push({ from, to, start: labelFrom, end: labelTo, target, wiki })
+    const lost = isLocalTarget(target) && missing(target, wiki, props.doc.path, props.entries)
     // A native title would cover the note preview, which includes the shortcut.
-    mark(from, to, 'link', {
+    mark(from, to, lost ? 'link is-missing' : 'link', {
       'data-folio-link': target,
       'data-wiki': String(wiki),
       [isLocalTarget(target) ? 'aria-description' : 'title']: `${openHint} ${target}`,
@@ -428,10 +448,16 @@ function decorate(
           const a = marks[0].to,
             b = marks[1].from,
             label = doc.sliceString(a, b)
-          if (name === 'Link' && label.startsWith('!') && node.parent?.parent?.name === 'Blockquote') {
-            if (live) {
-              mark(from, to, 'callout-label')
+          const quote = name === 'Link' && label.startsWith('!') && node.parent?.parent
+          if (quote && quote.name === 'Blockquote' && /^>[ \t]*$/.test(doc.sliceString(quote.from, from))) {
+            const mark = calloutMark.exec(`[${label}]`)
+            if (live && mark) {
+              ranges.push(Decoration.mark({ class: 'callout-label' }).range(from, to))
+              ranges.push(
+                Decoration.widget({ widget: new CalloutIcon(calloutStyle(mark[1]).icon), side: -1 }).range(from),
+              )
               if (!active(from, to)) {
+                ranges.push(Decoration.mark({ class: 'callout-name' }).range(a + 1, b))
                 pair(from, a + 1, b, to)
               }
             }
@@ -509,13 +535,16 @@ function decorate(
             replace(from, to, new SymbolWidget('comment', id ? 'Shared table · ' + id : '···'))
           } else mark(from, to, 'comment-source')
           return false
-        case 'Blockquote':
-          lines(
-            from,
-            to,
-            /^>\s*\[!/.test(doc.sliceString(from, Math.min(from + 20, to))) ? 'quote folio-callout' : 'quote',
-          )
+        case 'Blockquote': {
+          const start = /^>[ \t]*/.exec(doc.sliceString(from, Math.min(from + 80, to)))
+          const mark = start && calloutMark.exec(start.input.slice(start[0].length))
+          if (mark) {
+            lines(from, to, `callout callout callout-${calloutStyle(mark[1]).kind}`)
+            lines(from, from, 'callout-head')
+            lines(to, to, 'callout-tail')
+          } else lines(from, to, 'quote')
           break
+        }
         case 'QuoteMark':
           if (!active(from, to)) prefix(from, to)
           break
@@ -599,8 +628,14 @@ function decorate(
         n = doc.lineAt(fold.to).number
         continue
       }
+      if (blocks.has(line.from)) continue
+      const inset = insets.get(line.from)
+      if (inset)
+        ranges.push(
+          Decoration.line({ class: 'folio-inset', attributes: { style: `--inset:${inset}px` } }).range(line.from),
+        )
       const space = /^[ \t]*/.exec(line.text)![0].length
-      if (space === line.length || blocks.has(line.from)) continue
+      if (space === line.length) continue
       const item = innerItem(tree.resolve(line.from + space, 1))
       if (!item || !/^[ \t]*$/.test(doc.sliceString(doc.lineAt(item.from).from, item.from))) continue
       const column = itemColumn(doc, item)

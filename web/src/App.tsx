@@ -37,7 +37,7 @@ import PageTitle from './title'
 import { useExit } from './useExit'
 import { useVault } from './sync/useVault'
 import { attachmentFolder } from './sync/model'
-import Navigation, { mod } from './navigation/Navigation'
+import Navigation from './navigation/Navigation'
 import Assistant from './assistant/Assistant'
 import Editor from './editor/Editor'
 import { RecentEditors } from './editor/recent'
@@ -46,7 +46,9 @@ import { Settings, type SettingsValues } from './Settings'
 import { resolve, previewAsset } from './editor/render'
 import { rememberPicture } from './editor/embeds'
 import { headings } from './headings'
-import { Modal, Versions } from './Dialogs'
+import { Versions } from './Dialogs'
+import { Modal } from './Modal'
+import { keys } from './shortcuts'
 import { notify, Toasts } from './Toasts'
 import type {
   AssistantHandle,
@@ -843,7 +845,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   </Menu.Trigger>
                   <Menu.Portal>
                     <Menu.Positioner className="z-50" align="start" sideOffset={4}>
-                      <Menu.Popup className="menu page-menu" aria-label="Page actions">
+                      <Menu.Popup className="menu" aria-label="Page actions">
                         {doc ? (
                           <>
                             <Menu.Item onClick={() => showOutline(!outline)}>
@@ -891,7 +893,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   className="icon"
                   aria-pressed={prefs.source}
                   aria-label={prefs.source ? 'Switch to Live Preview' : 'Switch to Source'}
-                  title={`Switch to ${prefs.source ? 'Live Preview' : 'Source'} (${mod}+E)`}
+                  title={`Switch to ${prefs.source ? 'Live Preview' : 'Source'} (${keys('Mod-e')})`}
                   onClick={() => update({ source: !prefs.source })}
                 >
                   {prefs.source ? <CodeXml /> : <WrapText />}
@@ -1056,7 +1058,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                 </button>
                 <button onClick={() => nav.current?.search()}>
                   <Search />
-                  Search vault <kbd>{mod} K</kbd>
+                  Search vault <kbd>{keys('Mod-k')}</kbd>
                 </button>
               </div>
             </div>

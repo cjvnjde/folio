@@ -196,7 +196,7 @@ function Card({
             <Menu.Item onClick={copyLink}>
               <Link size={15} /> Copy link
             </Menu.Item>
-            <Menu.Item className="ai-danger" disabled={locked} onClick={() => void update('delete')}>
+            <Menu.Item className="danger" disabled={locked} onClick={() => void update('delete')}>
               <Trash2 size={15} /> Delete thread
             </Menu.Item>
           </Popup>

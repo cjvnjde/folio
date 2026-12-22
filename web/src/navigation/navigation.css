@@ -1,6 +1,4 @@
-.fn-nav,
-.fn-dialog,
-.fn-menu {
+.fn-nav {
   color: var(--fg);
   font-size: 14px;
   line-height: 1.4;
@@ -16,34 +14,27 @@
   background: var(--panel);
   container-type: inline-size;
 }
-:is(.fn-nav, .fn-dialog) button {
+.fn-nav button {
   cursor: pointer;
 }
-:is(.fn-nav, .fn-dialog) button:disabled {
+.fn-nav button:disabled {
   opacity: 0.55;
   cursor: default;
 }
-:is(.fn-nav, .fn-dialog, .fn-menu) svg {
+:is(.fn-nav, .fn-result, .fn-query) svg {
   flex: none;
   stroke-width: 1.75;
 }
-:is(.fn-nav, .fn-dialog) :focus-visible {
+.fn-nav :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-:is(.fn-nav, .fn-menu) kbd {
+.fn-nav kbd {
   margin-inline-start: auto;
-  font:
-    500 11px/1.4 system-ui,
-    sans-serif;
-  color: var(--muted);
-  white-space: nowrap;
 }
 .fn-nav > header,
 .fn-tools,
-.fn-bottom,
-.fn-dialog header,
-.fn-dialog footer {
+.fn-bottom {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -81,7 +72,6 @@
 }
 .fn-access button,
 .fn-bin,
-.fn-menu [role='menuitem'],
 .fn-result button {
   display: flex;
   justify-content: flex-start;
@@ -90,7 +80,7 @@
   padding: 0 9px;
   min-width: 0;
   min-height: 36px;
-  border-radius: 10px;
+  border-radius: var(--corner-m);
   color: inherit;
   text-align: left;
   white-space: nowrap;
@@ -99,7 +89,6 @@
   color: var(--fg);
 }
 .fn-access button svg,
-.fn-menu svg,
 .fn-bin svg,
 .fn-tools,
 .fn-item svg {
@@ -107,7 +96,6 @@
 }
 .fn-access button:hover,
 .fn-bin:hover,
-.fn-menu [data-highlighted],
 .fn-result button:hover,
 .fn-item:hover {
   background: var(--hover);
@@ -123,8 +111,8 @@
   font-weight: 550;
 }
 .fn-tools .icon {
-  width: 27px;
-  height: 27px;
+  width: var(--button-s);
+  height: var(--button-s);
 }
 .fn-tree-empty {
   margin: 10px;
@@ -151,7 +139,7 @@
   min-height: 35px;
   padding-inline-end: 4px;
   margin-bottom: 1px;
-  border-radius: 10px;
+  border-radius: var(--corner-m);
   user-select: none;
   cursor: pointer;
   position: relative;
@@ -200,8 +188,8 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 38%, transparent);
 }
 .fn-item .fn-add {
-  width: 25px;
-  height: 25px;
+  width: var(--button-s);
+  height: var(--button-s);
 }
 .fn-item .fn-add:hover {
   background: color-mix(in srgb, var(--muted) 15%, transparent);
@@ -241,7 +229,7 @@
   color: var(--muted);
   text-align: center;
   border: 1px dashed var(--line);
-  border-radius: 7px;
+  border-radius: var(--corner-m);
 }
 .fn-tree-wrap [data-target] {
   box-shadow: inset 0 0 0 1px var(--accent);
@@ -259,7 +247,7 @@
   color: var(--fg);
   box-shadow: var(--shadow);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--corner-m);
   font-size: 13px;
 }
 .fn-nav > footer {
@@ -299,7 +287,7 @@
   min-width: 14px;
   height: 14px;
   padding-inline: 3px;
-  border-radius: 7px;
+  border-radius: var(--corner-full);
   background: var(--accent);
   box-shadow: 0 0 0 2px var(--panel);
   color: var(--panel);
@@ -310,7 +298,7 @@
   text-align: center;
   pointer-events: none;
 }
-.fn-dialog .fn-trash-tools {
+.folio-dialog .fn-trash-tools {
   justify-content: space-between;
   flex-wrap: wrap;
   margin-top: 10px;
@@ -322,73 +310,13 @@
   color: var(--danger);
 }
 
-.fn-dialog {
-  width: min(420px, calc(100vw - 24px));
-  max-width: none;
-  max-height: calc(100dvh - 24px);
-  padding: 0;
-  border: 1px solid var(--line);
-  color: var(--fg);
-  background: var(--raised);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
-  overscroll-behavior: contain;
-}
-.fn-dialog .fn-panel {
-  padding: 17px 19px 19px;
-}
-.fn-dialog header {
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-.fn-dialog h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-.fn-dialog p {
-  margin: 10px 0;
-  overflow-wrap: anywhere;
-}
-.fn-dialog .fn-path {
+.fn-path {
   font-weight: 550;
 }
-.fn-dialog form label {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 12px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.fn-dialog :is(input, .select) {
-  min-width: 0;
-  max-width: 100%;
-  font-size: 14px;
-  color: var(--fg);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  padding: 8px 10px;
-  border-radius: 7px;
-}
-.fn-dialog footer {
-  justify-content: flex-end;
-  margin-top: 18px;
-}
-.fn-dialog footer button {
-  padding: 8px 13px;
-  border-radius: 7px;
-}
-.fn-dialog footer button:not(.primary):hover {
-  background: var(--hover);
-}
-.fn-dialog .primary.fn-destructive {
+.primary.fn-destructive {
   background: var(--danger);
   color: var(--bg);
 }
-.fn-menu .fn-delete[role='menuitem'],
-.fn-menu .fn-delete svg,
-.fn-dialog [role='alert'],
 .fn-nav [role='alert'],
 .fn-drag[data-invalid] {
   color: var(--danger);
@@ -396,43 +324,12 @@
 .fn-context {
   z-index: 100;
 }
-.fn-menu {
-  width: min(205px, calc(100vw - 16px));
-  max-height: var(--available-height);
-  overflow: auto;
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--raised);
-  box-shadow: var(--shadow);
-  outline: none;
-  user-select: none;
-}
-.fn-menu [role='menuitem'] {
-  cursor: pointer;
-  outline: none;
-}
-.fn-menu [role='separator'] {
-  margin: 5px;
-  border-top: 1px solid var(--line);
-}
-.fn-dialog.fn-wide {
-  width: min(580px, calc(100vw - 24px));
-  margin: min(14dvh, 140px) auto auto;
-  max-height: 82dvh;
-}
-.fn-wide .fn-panel {
-  display: flex;
-  flex-direction: column;
-  max-height: 81dvh;
-  padding-bottom: 10px;
-}
 .fn-query {
   display: flex;
   gap: 8px;
   align-items: center;
   padding: 5px 6px 5px 11px;
-  border-radius: 9px;
+  border-radius: var(--corner-m);
   border: 1px solid var(--line);
   color: var(--muted);
   background: var(--bg);
@@ -440,21 +337,14 @@
 .fn-query:focus-within {
   border-color: var(--accent);
 }
-.fn-dialog .fn-query input {
+.folio-dialog .fn-query input {
   flex: 1;
   border: none;
   padding: 4px 2px;
   height: 32px;
 }
-.fn-dialog .fn-query input:focus {
+.folio-dialog .fn-query input:focus {
   outline: none;
-}
-.fn-wide [role='status'],
-.fn-wide [role='alert'] {
-  font-size: 13px;
-}
-.fn-wide [role='status'] {
-  color: var(--muted);
 }
 .fn-results {
   overflow-y: auto;
@@ -467,23 +357,16 @@
   align-items: center;
   gap: 10px;
   padding: 9px;
-  border-radius: 8px;
+  border-radius: var(--corner-m);
 }
 .fn-result[role='option'] {
   cursor: pointer;
 }
-.fn-result[role='option']:hover {
+.fn-result:is([role='option']:hover, [aria-selected='true']) {
   background: var(--hover);
-}
-.fn-result[aria-selected='true'] {
-  background: var(--tint);
 }
 .fn-result > svg {
   color: var(--muted);
-}
-.fn-result[aria-selected='true'] > svg,
-.fn-result[aria-selected='true'] strong {
-  color: var(--accent);
 }
 .fn-result > div {
   flex: 1;
@@ -515,7 +398,7 @@
   font-size: 13px;
   gap: 6px;
 }
-.fn-wide .fn-empty {
+.folio-dialog .fn-empty {
   margin: 16px 0 24px;
   text-align: center;
 }
@@ -527,23 +410,18 @@
   .fn-tools {
     padding-inline-start: 5px;
   }
-  .fn-tools .icon {
-    width: 25px;
-  }
 }
 @media (max-width: 760px), (pointer: coarse) {
   .fn-item,
   .fn-access button,
   .fn-bin,
-  .fn-menu [role='menuitem'],
   .fn-result button {
     min-height: 42px;
   }
   .fn-item .fn-add,
-  .fn-nav .icon,
-  .fn-dialog .icon {
-    min-height: 36px;
-    min-width: 36px;
+  .fn-nav .icon {
+    min-height: var(--button-touch);
+    min-width: var(--button-touch);
   }
   .fn-nav .fn-tools {
     justify-content: flex-end;
@@ -552,17 +430,9 @@
   .fn-access kbd {
     display: none;
   }
-  .fn-dialog :is(input, .select),
+  .fn-query input,
   .fn-rename input {
     font-size: 16px;
-  }
-  .fn-dialog.fn-wide {
-    margin-top: max(12px, env(safe-area-inset-top));
-    max-height: calc(100dvh - 24px);
-  }
-  .fn-wide .fn-panel {
-    max-height: calc(100dvh - 26px);
-    padding-inline: 13px;
   }
 }
 @media (max-height: 540px) {

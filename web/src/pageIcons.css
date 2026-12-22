@@ -2,18 +2,19 @@
   width: 16px;
   height: 16px;
   object-fit: contain;
-  border-radius: 3px;
+  border-radius: var(--corner-s);
   flex: none;
 }
 .page-icon .page-icon-image {
   width: 1em;
   height: 1em;
-  border-radius: 8px;
+  border-radius: var(--corner-m);
 }
 .icon-picker {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  padding: 8px;
   width: 338px;
   max-height: var(--available-height);
   overflow-y: auto;
@@ -71,10 +72,10 @@
 .icon-picker .icon-footer button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--button-m);
+  height: var(--button-m);
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--corner-m);
   color: var(--muted);
 }
 .icon-picker .icon-footer button:hover {
@@ -96,7 +97,7 @@
   justify-content: flex-start;
   gap: 6px;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--corner-m);
   color: var(--muted);
   font-size: 13px;
   text-align: left;
@@ -126,16 +127,16 @@
 .icon-painter-head button {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: var(--button-m);
+  height: var(--button-m);
+  border-radius: var(--corner-m);
   color: var(--muted);
 }
 .icon-painter textarea {
   resize: none;
   padding: 7px 9px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--corner-m);
   background: var(--bg);
   font: inherit;
   font-size: 14px;
@@ -146,7 +147,7 @@
   place-items: center;
   height: 176px;
   padding: 8px;
-  border-radius: 10px;
+  border-radius: var(--corner-m);
   text-align: center;
   font-size: 13px;
   background: repeating-conic-gradient(var(--hover) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
@@ -161,6 +162,6 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--corner-m);
   background: var(--raised);
 }

@@ -1,3 +1,4 @@
+import { icon, type IconName } from './icons'
 import type { Axis, Change } from './tableModel'
 
 // Use the page's coordinate space, not the horizontally scrolling table or the
@@ -10,37 +11,43 @@ export function tableMenu(
   choose: (action?: Change | 'fit') => void,
 ) {
   const menu = document.createElement('div')
-  menu.className = 'fr-table-menu'
+  menu.className = 'menu fr-table-menu'
   menu.setAttribute('role', 'menu')
   menu.setAttribute('aria-label', anchor.getAttribute('aria-label')!)
   const items: HTMLButtonElement[] = []
   const column = axis === 'column'
-  function option(action: Change | 'fit', label: string, icon: string, disabled = false) {
+  function option(action: Change | 'fit', label: string, name: IconName, disabled = false) {
     const item = document.createElement('button')
     item.type = 'button'
     item.setAttribute('role', 'menuitem')
-    item.setAttribute('aria-label', label)
-    item.dataset.action = action
+    if (action === 'delete') item.className = 'danger'
     item.tabIndex = -1
     item.disabled = disabled
-    const glyph = document.createElement('span')
-    glyph.setAttribute('aria-hidden', 'true')
-    glyph.textContent = icon
-    item.append(glyph, label)
+    item.append(icon(name), label)
     item.onclick = () => choose(action)
     menu.append(item)
     if (!disabled) items.push(item)
   }
-  option('before', column ? 'Insert column left' : 'Insert row above', '+')
-  option('after', column ? 'Insert column right' : 'Insert row below', '+')
-  option('previous', column ? 'Move column left' : 'Move row up', column ? '←' : '↑', index === 0)
-  option('next', column ? 'Move column right' : 'Move row down', column ? '→' : '↓', index === count - 1)
-  if (column) {
-    menu.append(document.createElement('hr'))
-    option('fit', 'Fit column to contents', '↔')
+  function separator() {
+    const line = document.createElement('div')
+    line.setAttribute('role', 'separator')
+    menu.append(line)
   }
-  menu.append(document.createElement('hr'))
-  option('delete', `Delete ${axis}`, '−', count === 1)
+  option('before', column ? 'Insert column left' : 'Insert row above', column ? 'columnLeft' : 'rowAbove')
+  option('after', column ? 'Insert column right' : 'Insert row below', column ? 'columnRight' : 'rowBelow')
+  option('previous', column ? 'Move column left' : 'Move row up', column ? 'arrowLeft' : 'arrowUp', index === 0)
+  option(
+    'next',
+    column ? 'Move column right' : 'Move row down',
+    column ? 'arrowRight' : 'arrowDown',
+    index === count - 1,
+  )
+  if (column) {
+    separator()
+    option('fit', 'Fit column to contents', 'fit')
+  }
+  separator()
+  option('delete', `Delete ${axis}`, 'trash', count === 1)
 
   menu.onkeydown = (event) => {
     const current = items.indexOf(event.target as HTMLButtonElement)

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { closeOnBackdrop } from '../backdrop'
 import type { Entry } from '../types'
+import { keys as shortcut } from '../shortcuts'
 import {
   arrow,
   box,
@@ -681,12 +682,18 @@ export function Annotator({
               </button>
             ))}
           </Choices>
-          <button className="icon" title="Undo (⌘Z)" aria-label="Undo" disabled={!index} onClick={() => void travel(-1)}>
+          <button
+            className="icon"
+            title={`Undo (${shortcut('Mod-z')})`}
+            aria-label="Undo"
+            disabled={!index}
+            onClick={() => void travel(-1)}
+          >
             <Undo2 />
           </button>
           <button
             className="icon"
-            title="Redo (⇧⌘Z)"
+            title={`Redo (${shortcut('Mod-Shift-z')})`}
             aria-label="Redo"
             disabled={index >= stack.length - 1}
             onClick={() => void travel(1)}

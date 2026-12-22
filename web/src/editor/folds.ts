@@ -576,8 +576,12 @@ function writeBelow(view: EditorView) {
   return true
 }
 
-// The frame around each block, drawn behind the text so that nothing inside
-// has to move or know about it.
+// The room between the frame of a block and the text in it. Lines and blocks
+// inside are moved in by it, once for every frame around them.
+export const FRAME_ROOM = 16
+
+// The frame around each block, drawn behind the text. It starts where the text
+// around the block does, like code and tables.
 const frames = layer({
   above: false,
   class: 'folio-details-layer',
@@ -592,15 +596,14 @@ const frames = layer({
       content = view.contentDOM.getBoundingClientRect()
     const x = content.left - scroller.left + view.scrollDOM.scrollLeft
     const y = view.documentTop - scroller.top + view.scrollDOM.scrollTop
-    const room = Math.max(2, Math.min(12, x - 2))
     return shownSections(view.state)
       .filter(isBlock)
       .filter(({ section: s }) => s.from <= to && s.to >= from)
       .map(({ section: s }) => {
-        const grow = Math.max(0, room - s.details.depth * 6)
+        const inset = s.details.depth * FRAME_ROOM
         const top = view.lineBlockAt(s.line).top,
           { bottom } = view.lineBlockAt(s.to)
-        return new RectangleMarker('folio-details', x - grow, y + top, content.width + 2 * grow, bottom - top)
+        return new RectangleMarker('folio-details', x + inset, y + top, content.width - 2 * inset, bottom - top)
       })
   },
 })

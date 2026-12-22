@@ -67,7 +67,7 @@
   color: var(--fg);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: var(--corner-xl);
   box-shadow: var(--shadow);
   pointer-events: auto;
 }
@@ -80,8 +80,8 @@
   pointer-events: none;
 }
 .annotator-island .icon {
-  width: 36px;
-  height: 36px;
+  width: var(--button-l);
+  height: var(--button-l);
   border-radius: 50%;
   color: var(--fg);
 }
@@ -99,13 +99,13 @@
 }
 .annotator-line {
   width: 17px;
-  border-radius: 9px;
+  border-radius: var(--corner-full);
   background: currentColor;
 }
 .annotator-island > button:not(.icon) {
-  height: 36px;
+  height: var(--button-l);
   padding: 0 14px;
-  border-radius: 18px;
+  border-radius: var(--corner-full);
 }
 .annotator-save {
   display: grid;
@@ -144,7 +144,7 @@
   color: var(--fg);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--corner-xl);
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
 }

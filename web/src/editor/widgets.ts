@@ -5,11 +5,13 @@ import type { EditorProps, Range } from '../types'
 import { liveData } from './liveData'
 import { buffer } from './buffer'
 import { htmlImages } from './htmlImages'
+import { icon, type IconName } from './icons'
 import { renderBlock, resolve } from './render'
 import { resizable, type PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
 import { dragMedia } from './mediaDrag'
 import { tableEditor, updatingTable } from './table'
+import { keys } from '../shortcuts'
 
 function edit(view: EditorView, host: HTMLElement) {
   const anchor = view.posAtDOM(host)
@@ -108,6 +110,8 @@ export class Rendered extends WidgetType {
     readonly indent = 0,
     // A collapsed selection right before or after this block.
     readonly caret: 'start' | 'end' | null = null,
+    // How far the frames of collapsible blocks around it move it in.
+    readonly inset = 0,
   ) {
     super()
   }
@@ -129,7 +133,8 @@ export class Rendered extends WidgetType {
       other.props.revealMarkup !== this.props.revealMarkup ||
       other.length !== this.length ||
       other.lead !== this.lead ||
-      other.indent !== this.indent
+      other.indent !== this.indent ||
+      other.inset !== this.inset
     )
       return false
     if (this.kind === 'view')
@@ -203,6 +208,10 @@ export class Rendered extends WidgetType {
     if (this.indent) {
       host.classList.add('folio-list-media')
       host.style.setProperty('--li-pad', this.indent * 0.75 + 'em')
+    }
+    if (this.inset) {
+      host.classList.add('folio-inset')
+      host.style.setProperty('--inset', this.inset + 'px')
     }
     this.markSelection(host)
     // CodeMirror measures recycled widgets before the renderer's first
@@ -431,6 +440,24 @@ export class SymbolWidget extends WidgetType {
   }
 }
 
+export class CalloutIcon extends WidgetType {
+  constructor(readonly name: IconName) {
+    super()
+  }
+  eq(other: CalloutIcon) {
+    return this.name === other.name
+  }
+  toDOM() {
+    const span = document.createElement('span')
+    span.className = 'callout-icon'
+    span.append(icon(this.name))
+    return span
+  }
+  ignoreEvent() {
+    return false
+  }
+}
+
 export class OpenLink extends WidgetType {
   constructor(
     readonly target: string,
@@ -446,7 +473,7 @@ export class OpenLink extends WidgetType {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'folio-open-link'
-    button.title = `Open ${this.target} (Ctrl/⌘ + Enter)`
+    button.title = `Open ${this.target} (${keys('Mod-Enter')})`
     button.textContent = 'Open'
     button.onmousedown = (event) => event.preventDefault()
     button.onclick = () => this.open(this.target, this.wiki)

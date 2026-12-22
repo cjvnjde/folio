@@ -23,6 +23,8 @@ import type { AssistantHandle, AssistantProps, Format, Range, Thread } from '../
 import { Book, errorMessage } from './book'
 import { anchor, matches } from './changes'
 import { Composer } from './Composer'
+import { formatTitle } from '../editor/format'
+import { keys } from '../shortcuts'
 import { TextMenu } from './TextMenu'
 import { Threads } from './Threads'
 import './assistant.css'
@@ -363,7 +365,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                 inline.map(([kind, label, Icon]) => (
                   <button
                     key={kind}
-                    title={label}
+                    title={formatTitle(kind, label)}
                     aria-label={label}
                     aria-pressed={!!formats?.includes(kind)}
                     onClick={() => editor.current?.format(kind)}
@@ -374,7 +376,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
               {rect.table !== 'cells' && enabled && <span className="ai-divider" />}
               {enabled && (
                 <button
-                  title="Add to chat"
+                  title={`Add to chat (${keys('Mod-j')})`}
                   aria-label="Add to chat"
                   disabled={!!page.pending && !page.pending.threadId}
                   onClick={() => compose(selection)}
@@ -383,7 +385,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                 </button>
               )}
               {enabled && (
-                <button title="Comment" aria-label="Comment" onClick={() => comment(selection)}>
+                <button
+                  title={`Comment (${keys('Mod-Alt-m')})`}
+                  aria-label="Comment"
+                  onClick={() => comment(selection)}
+                >
                   <MessageSquarePlus size={16} /> <span>Comment</span>
                 </button>
               )}

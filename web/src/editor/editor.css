@@ -1,15 +1,15 @@
 .folio-editor {
   --ed-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', 'Liberation Mono', monospace;
   --ed-gutter: 28px;
-  --ed-edge: clamp(6px, 2vw, 40px);
+  --ed-edge: clamp(10px, 2vw + 4px, 44px);
   /* Room for the top bar that floats over the note. */
   --ed-top: calc(var(--bar-space, 0px) + clamp(32px, 5vh, 64px));
   --ed-code: color-mix(in srgb, var(--fg) 5%, var(--bg));
   --ed-note: color-mix(in srgb, #f8b42e 26%, transparent);
   --ed-select: color-mix(in srgb, var(--accent) 21%, transparent);
-  --ed-purple: #8452a1;
+  --ed-purple: var(--purple);
   --ed-blue: #245f9a;
-  --ed-green: #3e7654;
+  --ed-green: var(--green);
   --ed-umber: #a15228;
   position: relative;
   height: 100%;
@@ -21,9 +21,7 @@
 }
 [data-theme='dark'] .folio-editor {
   --ed-code: #1c1c1c;
-  --ed-purple: #d9a5f1;
   --ed-blue: #8ac4ff;
-  --ed-green: #92caa5;
   --ed-umber: #f4ae83;
 }
 .folio-editor.is-dropping::after {
@@ -33,14 +31,13 @@
   z-index: 5;
   pointer-events: none;
   border: 2px dashed var(--accent);
-  border-radius: 16px;
+  border-radius: var(--corner-l);
   background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 .folio-editor-heading {
   position: absolute;
   top: var(--ed-top);
   box-sizing: border-box;
-  padding: 0 4px;
   font-family: system-ui, sans-serif;
   z-index: 3;
 }
@@ -78,8 +75,12 @@
   padding: calc(var(--ed-top) + var(--ed-title-height, 0px) + 16px) 0 calc(var(--bottom-space, 96px) + 48px);
   caret-color: var(--fg);
 }
+/* Text and every kind of block start and end at the same edges. */
 .folio-editor .cm-line {
-  padding: 0 4px;
+  padding: 0;
+}
+.folio-editor .cm-line.folio-inset {
+  margin-inline: var(--inset);
 }
 .folio-editor.is-live .cm-line:not(.folio-code-line, .folio-frontmatter, .folio-new-line):is(:has(> br:only-child), .folio-blank) {
   line-height: 1;
@@ -138,7 +139,7 @@
   height: 24px;
   max-width: 20px;
   color: #c88a14;
-  border-radius: 5px;
+  border-radius: var(--corner-s);
   padding: 0;
 }
 .folio-thread-marker::before {
@@ -219,7 +220,7 @@
   height: 22px;
   padding: 0;
   color: var(--muted);
-  border-radius: 5px;
+  border-radius: var(--corner-s);
   cursor: pointer;
   user-select: none;
 }
@@ -249,7 +250,7 @@
 }
 .folio-editor .folio-heading > .folio-fold {
   position: absolute;
-  left: -17px;
+  left: -21px;
   top: calc(0.52em + 0.66em - 11px);
   font-size: inherit;
 }
@@ -278,7 +279,7 @@
 .folio-editor .folio-details {
   box-sizing: border-box;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--corner-m);
 }
 .folio-editor .folio-details-end {
   height: 8px;
@@ -325,11 +326,11 @@
 }
 .folio-Highlight {
   background: color-mix(in srgb, #efcc59 38%, transparent);
-  border-radius: 3px;
+  border-radius: var(--corner-s);
 }
 .folio-InlineCode {
   padding: 0.09em 0.36em;
-  border-radius: 5px;
+  border-radius: var(--corner-s);
   background: var(--ed-code);
   font: 0.88em/1.4 var(--ed-mono);
   box-decoration-break: clone;
@@ -349,7 +350,7 @@
 }
 .folio-editor .folio-reference {
   background: none;
-  padding-inline: 4px;
+  padding-inline: 0;
   font-size: var(--ed-size, 13px);
 }
 .folio-editor .folio-quote {
@@ -357,16 +358,21 @@
   border-left: 3px solid var(--line);
   color: color-mix(in srgb, var(--fg) 82%, var(--muted));
 }
+/* The shadow covers the hairline between two lines at fractional positions. */
 .folio-editor .folio-callout {
-  background: var(--tint);
-  border-left-color: var(--accent);
-  padding-block: 0.15em;
+  padding-inline: 16px;
+  background: var(--callout-surface);
+  box-shadow: 0 1px var(--callout-surface);
 }
-.folio-editor .folio-callout-label {
-  font-size: 0.83em;
-  color: var(--accent);
-  font-weight: 700;
-  letter-spacing: 0.04em;
+.folio-editor .folio-callout-head {
+  padding-top: 10px;
+  border-radius: var(--corner-l) var(--corner-l) 0 0;
+}
+.folio-editor .folio-callout-tail {
+  padding-bottom: 10px;
+  border-bottom-left-radius: var(--corner-l);
+  border-bottom-right-radius: var(--corner-l);
+  box-shadow: none;
 }
 .folio-editor .folio-footnote {
   font-size: 0.75em;
@@ -392,7 +398,7 @@
   color: var(--muted);
   cursor: pointer;
   padding: 1px 4px;
-  border-radius: 5px;
+  border-radius: var(--corner-s);
 }
 .folio-bullet {
   display: inline-block;
@@ -403,7 +409,7 @@
 /* List lines hang their marker in fixed Markdown columns, so wrapped text,
    continuation lines and nested items align with the item's text. */
 .folio-editor .cm-line.folio-li {
-  padding-left: calc(4px + var(--li-pad));
+  padding-left: var(--li-pad);
   text-indent: var(--li-hang);
 }
 .folio-editor .cm-line.folio-li * {
@@ -473,8 +479,8 @@
   padding-left: var(--li-pad);
 }
 .folio-editor .folio-rendered.folio-list-media:has(> .fr-widget > .fr-sized) {
-  margin-left: 0;
-  width: 100%;
+  margin-left: var(--inset, 0px);
+  width: auto;
 }
 .folio-editor .folio-rendered.folio-list-media > .fr-widget:has(> .fr-sized) {
   min-width: 0;
@@ -496,6 +502,13 @@
   text-decoration-color: color-mix(in srgb, var(--accent) 42%, transparent);
   text-underline-offset: 0.17em;
 }
+/* A link to a note that isn't there yet. */
+.folio-editor .folio-link.is-missing,
+.fr-widget .fr-link.is-missing {
+  color: var(--muted);
+  text-decoration: underline dashed color-mix(in srgb, var(--muted) 60%, transparent);
+  text-underline-offset: 0.17em;
+}
 .folio-editor .folio-link:hover {
   text-decoration-color: currentColor;
 }
@@ -506,7 +519,7 @@
     sans-serif;
   background: var(--tint);
   padding: 2px 7px;
-  border-radius: 5px;
+  border-radius: var(--corner-s);
   margin-left: 5px;
 }
 .folio-editor .folio-open-link:hover {
@@ -518,6 +531,10 @@
   width: 100%;
   min-width: 0;
   white-space: normal;
+}
+.folio-editor .folio-rendered.folio-inset {
+  width: auto;
+  margin-inline: var(--inset);
 }
 .folio-inline-rendered {
   white-space: normal;
@@ -531,40 +548,44 @@
 }
 /* Lay out wide blocks against the whole page. Comments only clip the
    right edge of the scrollable frame, leaving the original left edge alone. */
-.folio-rendered:has(> .fr-table:not(.fr-editing), > .fr-widget > .fr-sized) {
+.folio-editor .folio-rendered:has(> .fr-table:not(.fr-editing), > .fr-widget > .fr-sized) {
   margin-left: calc(-1 * var(--ed-inset, 0px));
   width: var(--ed-visible, 100%);
   overflow-x: clip;
-  overflow-clip-margin: 8px;
+  overflow-clip-margin: 12px;
 }
 .folio-rendered > .fr-widget:has(> .fr-sized),
 .folio-rendered > .fr-table:not(.fr-editing) {
   width: max-content;
-  min-width: var(--ed-text, 100%);
-  max-width: var(--ed-full, 100%);
-  --indent: clamp(0px, calc(var(--ed-full) / 2 - 50%), var(--ed-inset));
+  min-width: calc(var(--ed-text, 100%) - 2 * var(--inset, 0px));
+  max-width: calc(var(--ed-full, 100%) + var(--around, 0px));
+  --indent: clamp(
+    0px,
+    calc((var(--ed-full) + var(--around, 0px)) / 2 - 50%),
+    calc(var(--ed-inset) + var(--inset, 0px))
+  );
   translate: var(--indent) 0;
 }
 .folio-rendered > .fr-widget > .fr-sized,
 .folio-rendered > .fr-table:not(.fr-editing) > .fr-frame {
-  max-width: min(100%, var(--ed-visible) - var(--indent));
+  max-width: min(100%, var(--ed-visible) + var(--around, 0px) - var(--indent));
 }
 
 .folio-editor .folio-code-line {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
-  padding-inline: 17px;
+  padding-inline: 16px;
   font-size: var(--ed-size, 13.5px);
   line-height: 1.5;
 }
 .folio-editor .folio-code-head {
   padding-top: 7px;
   padding-bottom: 4px;
-  border-radius: 21px 21px 0 0;
+  border-radius: var(--corner-l) var(--corner-l) 0 0;
 }
 .folio-editor .folio-code-tail {
   padding-bottom: 12px;
-  border-bottom-left-radius: 21px;
-  border-bottom-right-radius: 21px;
+  border-bottom-left-radius: var(--corner-l);
+  border-bottom-right-radius: var(--corner-l);
 }
 .folio-editor .folio-code-end {
   font-size: 0;
@@ -585,8 +606,8 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
-  border-radius: 8px;
+  min-height: var(--button-s);
+  border-radius: var(--corner-m);
   padding: 4px 7px;
   margin-right: -7px;
 }
@@ -595,7 +616,7 @@
   max-width: calc(100% - 80px);
   overflow: hidden;
   text-overflow: ellipsis;
-  border-radius: 99px;
+  border-radius: var(--corner-full);
 }
 @media (hover: none) {
   .folio-code-tools .fr-block-tools {
@@ -614,28 +635,21 @@
 .folio-language-layer {
   z-index: 100;
 }
-.folio-language-popup {
+.menu.folio-language-popup {
   display: flex;
   flex-direction: column;
   width: min(240px, var(--available-width));
   max-height: min(330px, var(--available-height));
-  color: var(--fg);
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  box-shadow: var(--shadow);
-  padding: 6px;
-  font: 14px/1.4 system-ui, sans-serif;
 }
 .folio-language-popup label {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--muted);
-  padding: 7px 9px;
-  margin: 6px 6px 8px;
+  padding: 6px 9px;
+  margin-bottom: 5px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--corner-m);
 }
 .folio-language-popup label:focus-within {
   border-color: var(--muted);
@@ -654,17 +668,6 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-}
-.folio-language-popup [role='option'] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 11px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-.folio-language-popup [data-highlighted] {
-  background: var(--hover);
 }
 .folio-editor.is-source .cm-editor .cm-scroller {
   font: var(--ed-size, 15px)/1.67 var(--ed-mono);
@@ -736,7 +739,7 @@
 .folio-find {
   background: var(--raised);
   border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent);
-  border-radius: 22px;
+  border-radius: var(--corner-xl);
   box-shadow: var(--shadow);
   color: var(--muted);
   font: 14px/1.45 system-ui, sans-serif;
@@ -790,7 +793,7 @@
     overflow: auto;
   }
   .folio-find {
-    border-radius: 14px;
+    border-radius: var(--corner-l);
     box-shadow: none;
   }
   .find-row,
@@ -813,11 +816,11 @@
   gap: 6px;
   background: var(--panel);
   color: var(--muted);
-  margin: 12px 4px 36px;
+  margin: 12px 0 36px;
   padding: 24px;
   min-height: 142px;
   border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent);
-  border-radius: 12px;
+  border-radius: var(--corner-l);
   font: 14px/1.4 system-ui, sans-serif;
   white-space: normal;
 }
@@ -841,11 +844,11 @@
   display: flex;
   border: 1px solid var(--line);
   padding: 4px;
-  border-radius: 99px;
+  border-radius: var(--corner-full);
 }
 .image-actions button {
   padding: 7px 13px;
-  border-radius: 99px;
+  border-radius: var(--corner-full);
 }
 .image-slot [role='status'] {
   display: flex;
@@ -865,7 +868,7 @@
   color: var(--fg);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
-  border-radius: 14px;
+  border-radius: var(--corner-l);
   overflow: hidden;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -873,66 +876,51 @@
     animation: folio-pop 140ms ease-out;
   }
 }
+/* Suggestions look like the other menus. */
 .folio-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
   max-height: min(300px, 36dvh);
   scrollbar-width: thin;
   font:
-    14px/1.6 system-ui,
+    14px/1.4 system-ui,
     sans-serif;
+  min-width: 224px;
   max-width: min(440px, 80vw);
-  padding: 4px;
+  padding: 5px;
 }
 .folio-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
-  line-height: 1.6;
-  padding: 6px 10px;
-  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  line-height: 1.4;
+  padding: 6px 9px;
+  border-radius: var(--corner-m);
 }
-.folio-editor .cm-completionIcon-note {
-  vertical-align: -2px;
-  width: 11px;
-  height: 14px;
-  padding: 0;
-  margin-inline: 1px 11px;
-  border: 1.25px solid currentColor;
-  border-radius: 2px;
-  background: linear-gradient(currentColor, currentColor) center 4px/6px 1px no-repeat,
-    linear-gradient(currentColor, currentColor) center 8px/6px 1px no-repeat;
+.folio-editor .cm-editor .cm-tooltip-autocomplete li[aria-selected] {
+  background: var(--hover);
+  color: inherit;
 }
-.folio-editor .cm-completionIcon-slash {
-  display: none;
-}
-.folio-slash-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  margin-right: 10px;
-  vertical-align: middle;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
+.cm-tooltip-autocomplete svg {
+  flex: none;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
 }
-.folio-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section {
-  display: block;
-  padding: 8px 10px 4px;
-  border: 0;
-  color: var(--muted);
-  font-size: 12px;
-  opacity: 1;
+.cm-tooltip-autocomplete .cm-completionLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .folio-editor .cm-completionDetail {
-  margin-left: 12px;
+  margin-inline: auto 0;
   color: var(--muted);
   font-size: 12px;
   font-style: normal;
 }
-.folio-editor .cm-editor .cm-tooltip-autocomplete li[aria-selected] {
-  background: var(--tint);
-  color: var(--accent);
+.folio-editor .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section {
+  display: block;
+  padding: 8px 9px 4px;
+  border: 0;
+  color: var(--muted);
+  font-size: 12px;
+  opacity: 1;
 }
 .folio-editor :is(button, input, pre):not(.page-heading input):focus-visible {
   outline: 2px solid var(--accent);
@@ -941,16 +929,16 @@
 @media (max-width: 760px) {
   .folio-editor {
     --ed-top: calc(var(--bar-space, 0px) + 24px);
-    --ed-edge: 2px;
+    --ed-edge: 6px;
     --ed-gutter: 20px;
   }
   .folio-editor .cm-editor .cm-scroller {
     font-size: var(--ed-size, 16px);
-    padding-right: 14px;
+    padding-right: 18px;
   }
   .folio-editor.is-source .cm-editor .cm-scroller {
     font-size: var(--ed-size, 16px);
-    padding-right: 6px;
+    padding-right: 10px;
   }
   .folio-editor .folio-h1 {
     font-size: 1.72em;
@@ -971,7 +959,7 @@
   position: fixed;
   z-index: 60;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--corner-full);
   background: var(--accent);
   pointer-events: none;
 }
@@ -1013,7 +1001,7 @@ html.folio-moving-media * {
 /* Source mode shows a rendered preview when hovering media or diagrams. */
 .cm-tooltip:has(> .folio-source-preview) {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--corner-l);
   background: var(--raised);
   box-shadow: var(--shadow);
   overflow: hidden;

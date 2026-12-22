@@ -3,83 +3,12 @@ import { renderVersion } from './editor/render'
 import { PropertyList } from './editor/PropertyTable'
 import { excerpt } from './properties'
 import { historyBranches } from './history'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
 import { Check, GitBranch, X } from 'lucide-react'
 import { api } from './api'
-import { closeOnBackdrop } from './backdrop'
+import { Modal } from './Modal'
 import type { EditorProps, Entry, Revision, Vault } from './types'
-
-// A dialog that gets more or less content grows to its new height instead of
-// jumping there. This runs after layout and before the browser paints.
-function smoothHeight(dialog: HTMLDialogElement) {
-  let motion: Animation | undefined
-  let height = dialog.offsetHeight,
-    screen = innerHeight
-  const observer = new ResizeObserver(() => {
-    const from = motion?.playState === 'running' ? dialog.offsetHeight : height
-    motion?.cancel()
-    height = dialog.offsetHeight
-    const resized = screen !== innerHeight
-    screen = innerHeight
-    if (resized || Math.abs(height - from) < 2) return
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    motion = dialog.animate(
-      [
-        { height: from + 'px', overflow: 'hidden' },
-        { height: height + 'px', overflow: 'hidden' },
-      ],
-      { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' },
-    )
-  })
-  observer.observe(dialog.firstElementChild!)
-  return () => observer.disconnect()
-}
-
-export function Modal({
-  title,
-  close,
-  children,
-  wide = false,
-}: {
-  title: string
-  close: () => void
-  children: ReactNode
-  wide?: boolean
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const latest = useRef(close)
-  latest.current = close
-  useEffect(() => {
-    const dialog = ref.current!
-    dialog.showModal()
-    const release = closeOnBackdrop(dialog, () => latest.current())
-    const settle = smoothHeight(dialog)
-    return () => {
-      release()
-      settle()
-      dialog.close()
-    }
-  }, [])
-  return (
-    <dialog
-      className={'dialog folio-dialog' + (wide ? ' large' : '')}
-      aria-label={title}
-      ref={ref}
-      onCancel={close}
-    >
-      <div>
-        <header>
-          <h2>{title}</h2>
-          <button className="icon" title="Close" onClick={close}>
-            <X />
-          </button>
-        </header>
-        {children}
-      </div>
-    </dialog>
-  )
-}
 
 type RenderOptions = { dark: boolean; onLink: EditorProps['onLink']; vault: Vault }
 function VersionContent({ row, text, vault, dark, onLink }: RenderOptions & { row: Revision; text: string }) {
@@ -348,7 +277,7 @@ export function Versions({
       </>
     )
   return (
-    <Modal title="Version history" close={close} wide>
+    <Modal title="Version history" close={close} size="large">
       {error && !row && <p role="alert">{error}</p>}
       <div className="versions">
         <aside>{list}</aside>

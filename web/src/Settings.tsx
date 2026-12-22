@@ -1,4 +1,4 @@
-import { Modal } from './Dialogs'
+import { Modal } from './Modal'
 import { ModelSettings } from './ModelSettings'
 import { release } from './release'
 import { Select } from './Select'

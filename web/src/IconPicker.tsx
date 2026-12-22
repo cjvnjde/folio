@@ -64,7 +64,7 @@ export function IconPicker({
       <Popover.Portal>
         <Popover.Positioner className="z-50" align="start" sideOffset={5}>
           <Popover.Popup
-            className="icon-picker rounded-2xl p-2"
+            className="icon-picker"
             aria-label={chat ? 'Chat icon' : 'Page icon'}
             initialFocus={false}
           >

@@ -6,41 +6,41 @@ import type { EditorView } from '@codemirror/view'
 import type { BlockKind } from '../types'
 import { currentBlock, formatSelection, formatting, type TextBlock } from './format'
 import { insertBlock } from './insert'
+import type { IconName } from './icons'
 
 type Action = TextBlock | BlockKind | 'divider'
 
 interface Command {
   label: string
   action: Action
-  icon: string
+  icon: IconName
   section: 'Text' | 'Insert'
-  // The Markdown that makes the same block, shown beside the name.
-  detail?: string
   aliases?: string
 }
 
+// In the order of the text type and Insert menus of the top bar.
 const commands: Command[] = [
-  { label: 'Text', action: 'text', icon: 'T', section: 'Text', aliases: 'paragraph plain normal body' },
-  { label: 'Heading 1', action: 'h1', icon: 'H1', section: 'Text', detail: '#', aliases: 'title h1 header' },
-  { label: 'Heading 2', action: 'h2', icon: 'H2', section: 'Text', detail: '##', aliases: 'subtitle h2 header' },
-  { label: 'Heading 3', action: 'h3', icon: 'H3', section: 'Text', detail: '###', aliases: 'h3 header' },
-  { label: 'Bulleted list', action: 'bullet', icon: '•', section: 'Text', detail: '-', aliases: 'ul unordered' },
-  { label: 'Numbered list', action: 'number', icon: '1.', section: 'Text', detail: '1.', aliases: 'ol ordered' },
-  { label: 'Checklist', action: 'task', icon: '☐', section: 'Text', detail: '[ ]', aliases: 'todo to-do task check' },
-  { label: 'Quote', action: 'quote', icon: '❝', section: 'Text', detail: '>', aliases: 'blockquote citation' },
-  { label: 'Divider', action: 'divider', icon: '—', section: 'Insert', detail: '---', aliases: 'hr rule line separator' },
-  { label: 'Collapsible', action: 'details', icon: '▸', section: 'Insert', aliases: 'expand toggle details fold accordion spoiler' },
-  { label: 'Table', action: 'table', icon: '▦', section: 'Insert', aliases: 'grid columns rows' },
-  { label: 'Image', action: 'image', icon: '▣', section: 'Insert', aliases: 'picture photo media generate' },
-  { label: 'Inline code', action: 'inlineCode', icon: '‹›', section: 'Insert', detail: '`', aliases: 'monospace' },
-  { label: 'Code block', action: 'code', icon: '{}', section: 'Insert', detail: '```', aliases: 'snippet pre' },
-  { label: 'Diagram', action: 'diagram', icon: '⇄', section: 'Insert', aliases: 'mermaid flowchart chart' },
-  { label: 'Equation', action: 'equation', icon: 'x²', section: 'Insert', detail: '$', aliases: 'math formula latex inline' },
-  { label: 'Equation block', action: 'math', icon: '∑', section: 'Insert', detail: '$$', aliases: 'math formula latex display' },
-  { label: 'Live chart', action: 'chart', icon: '▥', section: 'Insert', aliases: 'graph plot data' },
-  { label: 'Dynamic view', action: 'view', icon: '☰', section: 'Insert', aliases: 'query database list notes' },
-  { label: 'HTML preview', action: 'html', icon: '</>', section: 'Insert', aliases: 'embed web page' },
-  { label: 'Attach files', action: 'file', icon: '⎘', section: 'Insert', aliases: 'upload attachment pdf' },
+  { label: 'Text', action: 'text', icon: 'type', section: 'Text', aliases: 'paragraph plain normal body' },
+  { label: 'Heading 1', action: 'h1', icon: 'heading1', section: 'Text', aliases: 'title h1 header' },
+  { label: 'Heading 2', action: 'h2', icon: 'heading2', section: 'Text', aliases: 'subtitle h2 header' },
+  { label: 'Heading 3', action: 'h3', icon: 'heading3', section: 'Text', aliases: 'h3 header' },
+  { label: 'Bulleted list', action: 'bullet', icon: 'bullets', section: 'Text', aliases: 'ul unordered' },
+  { label: 'Numbered list', action: 'number', icon: 'numbers', section: 'Text', aliases: 'ol ordered' },
+  { label: 'Checklist', action: 'task', icon: 'checklist', section: 'Text', aliases: 'todo to-do task check' },
+  { label: 'Quote', action: 'quote', icon: 'quote', section: 'Text', aliases: 'blockquote citation' },
+  { label: 'Image', action: 'image', icon: 'image', section: 'Insert', aliases: 'picture photo media generate' },
+  { label: 'Table', action: 'table', icon: 'table', section: 'Insert', aliases: 'grid columns rows' },
+  { label: 'Divider', action: 'divider', icon: 'divider', section: 'Insert', aliases: 'hr rule line separator' },
+  { label: 'Collapsible', action: 'details', icon: 'collapsible', section: 'Insert', aliases: 'expand toggle details fold accordion spoiler' },
+  { label: 'Dynamic view', action: 'view', icon: 'filter', section: 'Insert', aliases: 'query database list notes' },
+  { label: 'Diagram', action: 'diagram', icon: 'workflow', section: 'Insert', aliases: 'mermaid flowchart chart' },
+  { label: 'Inline code', action: 'inlineCode', icon: 'code', section: 'Insert', aliases: 'monospace' },
+  { label: 'Code block', action: 'code', icon: 'codeBlock', section: 'Insert', aliases: 'snippet pre' },
+  { label: 'HTML preview', action: 'html', icon: 'fileCode', section: 'Insert', aliases: 'embed web page' },
+  { label: 'Live chart', action: 'chart', icon: 'chart', section: 'Insert', aliases: 'graph plot data' },
+  { label: 'Equation', action: 'equation', icon: 'radical', section: 'Insert', aliases: 'math formula latex inline' },
+  { label: 'Equation block', action: 'math', icon: 'sigma', section: 'Insert', aliases: 'math formula latex display' },
+  { label: 'Attach files…', action: 'file', icon: 'paperclip', section: 'Insert', aliases: 'upload attachment pdf' },
 ]
 
 // Sections sort by name unless ranked.
@@ -129,10 +129,8 @@ export function slashCommands(insert: (view: EditorView, kind: BlockKind) => voi
     if (query.trim()) found.sort((a, b) => b.score - a.score)
     if (!found.length) return null
     const options = found.map(
-      ({ command }): Completion & { icon: string } => ({
+      ({ command }): Completion & { icon: IconName } => ({
         label: command.label,
-        detail: command.detail,
-        type: 'slash',
         section: query.trim() ? undefined : sections[command.section],
         apply: apply(command),
         icon: command.icon,
@@ -140,14 +138,4 @@ export function slashCommands(insert: (view: EditorView, kind: BlockKind) => voi
     )
     return { from: match.from, to: context.pos, options, filter: false }
   }
-}
-
-export function slashIcon(completion: Completion) {
-  const icon = (completion as Completion & { icon?: string }).icon
-  if (!icon) return null
-  const span = document.createElement('span')
-  span.className = 'folio-slash-icon'
-  span.setAttribute('aria-hidden', 'true')
-  span.textContent = icon
-  return span
 }

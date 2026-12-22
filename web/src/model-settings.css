@@ -13,7 +13,7 @@
   margin: 6px 0;
   padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--corner-m);
   max-height: min(32dvh, 270px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -73,7 +73,7 @@
 .selected-models {
   margin: 8px 0;
   padding: 0 12px;
-  border-radius: 14px;
+  border-radius: var(--corner-l);
   border: 1px solid var(--line);
   list-style: none;
 }
@@ -115,7 +115,7 @@
   line-height: 1.5;
   padding: 1px 6px;
   background: var(--hover);
-  border-radius: 6px;
+  border-radius: var(--corner-s);
 }
 .model-default {
   flex: none;

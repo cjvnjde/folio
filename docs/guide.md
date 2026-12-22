@@ -41,7 +41,7 @@ Right-click a row, long-press it or press Shift+F10:
 - **Download original** saves a file. **Page actions → Download Markdown** saves the editor text, not a bundle with its attachments or comments.
 - **Move to trash** immediately moves the item and folder contents. Open **Trash** at the foot of the sidebar to restore it within 30 days. **Clear trash** permanently deletes all trashed items after confirmation and requires a connection.
 
-Select several items as in a file manager: Cmd-click (Ctrl-click elsewhere) adds or removes one, Shift-click or Shift+Up/Down selects a range, Cmd/Ctrl+A in the tree selects every visible row and Escape clears the selection. Right-click the selection to **Copy paths** or move every item to trash, press Delete to trash them, or drag one of them to move them all. A plain click opens an item and clears the selection.
+Select several items as in a file manager: Cmd-click (Ctrl-click elsewhere) adds or removes one, Shift-click or Shift+Up/Down selects a range, Mod+A in the tree selects every visible row and Escape clears the selection. Right-click the selection to **Copy paths** or move every item to trash, press Delete to trash them, or drag one of them to move them all. A plain click opens an item and clears the selection.
 
 Daily cleanup removes unreferenced attachments, including images. Keep a link in a note for files you want to keep. Links in trashed notes still count until the notes expire or you clear Trash. After the last reference is gone, the next daily cleanup can remove the file. A backup or earlier Git checkpoint may still contain it.
 
@@ -129,7 +129,7 @@ flowchart LR
 %%This annotation is part of the file.%%
 ````
 
-- Use `#` through `######` for headings, `---` between paragraphs for a rule, `>` for a quote, and `> [!NOTE]` for callout styling. At the very start of a file, `---` followed by a YAML key or comment opens frontmatter; close it with `---` or `...`.
+- Use `#` through `######` for headings, `---` between paragraphs for a rule, `>` for a quote, and `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` for a callout. At the very start of a file, `---` followed by a YAML key or comment opens frontmatter; close it with `---` or `...`.
 - Use numbered or bulleted lists. Enter continues a list; Tab and Shift+Tab adjust indentation. Task boxes toggle `[ ]` and `[x]`. Click a footnote marker to jump to its `[^1]:` definition.
 - Backslash-escape punctuation to keep it literal. Use backticks for inline code and a fenced block with a language name for highlighted code. `%%…%%` and HTML comments collapse to dots in preview. **They are still in the note**, unlike passage discussions.
 - Pasting prefers Markdown clipboard content, then converts cleaned rich HTML to Markdown. HTML over 500,000 UTF-16 units skips conversion. For literal text use Mod+Shift+V. Clipboard files are handled as uploads.
@@ -194,7 +194,7 @@ Omit `folder` to include all folders. Filters must all match a property value or
 
 Type `@` in prose to search other notes by name or folder. Click a result or press Enter or Tab to insert a relative Markdown link such as `[Trip plan](Travel/Trip%20plan.md)`. Escape closes the picker. This works offline with the local catalog. In chat, `@` still attaches context to a prompt.
 
-Type `[[` to look up a note or attachment. Type `#` **inside the brackets** after a unique note target, or immediately after `[[` for this note, to suggest headings and block IDs. Accept with Enter or Tab. Add `|label` before `]]` to change the display text, not the target.
+Type `[[` to look up a note or attachment. Type `#` **inside the brackets** after a unique note target, or immediately after `[[` for this note, to suggest headings and block IDs. Accept with Enter or Tab. Add `|label` before `]]` to change the display text, not the target. A link whose note or file does not exist is gray with a dashed underline.
 
 From `Projects/Review.md`, with the example note above:
 
@@ -351,7 +351,7 @@ Click the bottom composer for page chat. Multiline drafts keep their height when
 
 When no AI provider is configured, page chat starts minimized unless you have saved a different preference. Hover over or focus the composer to see the chat controls. Choose **Expand chat** to grow the conversation upward, or **Expand prompt** to give your draft more height. Both stay anchored in place. **Open chat in right panel** keeps the conversation beside the note. Drag the panel’s left edge to resize it or focus the divider and press Left or Right. Double-click the divider to reset its width. In this panel, **Expand prompt** grows the input in place. **Minimize chat** turns either chat view into a small bubble. Click the bubble or press Ctrl/⌘ J to return to your draft.
 
-To refer to specific passages, select text in the note or table and choose **Chat** or press Ctrl/⌘ J. Folio inserts a numbered reference at the prompt cursor. You can also type `@sel` and choose **Selection**. Repeat with another passage to write “Rewrite @selection:1 in the style of @selection:2.” Hover over a reference to preview its text or click to jump to it. Only the current selection stays highlighted. Earlier references remain in your draft. Remove a reference from the prompt to exclude it from the request. If the text or its position changed, select it again.
+To refer to specific passages, select text in the note or table and choose **Chat** or press Mod+J. Folio inserts a numbered reference at the prompt cursor. You can also type `@sel` and choose **Selection**. Repeat with another passage to write “Rewrite @selection:1 in the style of @selection:2.” Hover over a reference to preview its text or click to jump to it. Only the current selection stays highlighted. Earlier references remain in your draft. Remove a reference from the prompt to exclude it from the request. If the text or its position changed, select it again.
 
 Select text to format it or use the same shortcuts as the note. Single backticks mark inline code. Inside an open triple-backtick fence, Enter adds a line; close the fence before sending. Otherwise Enter sends and Shift+Enter adds a line. **Expand prompt** gives a multiline draft more space. The current page is available by default. Use `@` for additional context or drop files anywhere in chat. Validated edits apply automatically; use Undo in the editor or restore a version.
 

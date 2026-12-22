@@ -17,6 +17,7 @@ import { yamlStart } from '../properties'
 import type { EditorProps, Entry } from '../types'
 import { imagePath, resolve } from './embeds'
 import { htmlLimit } from './htmlPreview'
+import { icon, type IconName } from './icons'
 
 // CommonMark HTML blocks end at the next blank line. A quoted srcdoc can
 // contain those, headings and even fences. Look ahead before consuming any
@@ -262,6 +263,8 @@ export function dragLink(entry: Entry) {
   return `${embed ? '!' : ''}[[${wikiPath(entry.path)}]]`
 }
 
+type Suggestion = Completion & { icon?: IconName }
+
 export function noteMentions(context: CompletionContext, path: string, entries: Entry[]) {
   const match = context.matchBefore(/@[^@\[\]\n`]*$/)
   if (!match) return null
@@ -277,7 +280,7 @@ export function noteMentions(context: CompletionContext, path: string, entries: 
     if (!node.parent) break
     node = node.parent
   }
-  const options: Completion[] = []
+  const options: Suggestion[] = []
   for (const entry of entries) {
     if (entry.deleted || entry.kind !== 'note' || entry.path === path) continue
     const label = entry.path.replace(/\.md$/i, '')
@@ -285,18 +288,14 @@ export function noteMentions(context: CompletionContext, path: string, entries: 
       label: `@${label}`,
       displayLabel: label.split('/').at(-1),
       detail: label.includes('/') ? label.slice(0, label.lastIndexOf('/')) : undefined,
-      type: 'note',
+      icon: 'note',
       apply: noteLink(path, entry.path),
     })
   }
   return { from: match.from, options, validFor: /^@[^@\[\]\n`]*$/ }
 }
 
-export function wikiPicker(
-  props: () => EditorProps,
-  extra: CompletionSource[] = [],
-  render?: (completion: Completion) => Node | null,
-) {
+export function wikiPicker(props: () => EditorProps, extra: CompletionSource[] = []) {
   async function suggest(context: CompletionContext) {
     const match = context.matchBefore(/\[\[[^\[\]\n|]*/)
     if (!match) return noteMentions(context, props().doc.path, props().entries)
@@ -316,14 +315,14 @@ export function wikiPicker(
       hash = query.indexOf('#')
     const close = after.startsWith('|') || after === ']]' ? '' : after.startsWith(']') ? ']' : ']]'
     let from = match.from + 2
-    const options: Completion[] = []
+    const options: Suggestion[] = []
     if (hash === -1) {
       for (const entry of entries) {
         if (entry.deleted || entry.kind === 'folder') continue
         const path = wikiPath(entry.path)
         options.push({
           label: entry.path,
-          type: entry.kind === 'note' ? 'text' : 'file',
+          icon: entry.kind === 'note' ? 'note' : imagePath.test(entry.path) ? 'image' : 'file',
           apply: path + close,
         })
       }
@@ -344,11 +343,11 @@ export function wikiPicker(
           label: heading.title,
           detail: `H${heading.level}`,
           apply: heading.slug + close,
-          type: 'property',
+          icon: 'heading',
         })
       }
       for (const block of text.matchAll(/(?:^|\s)(\^[\w-]+)[ \t]*$/gm))
-        options.push({ label: block[1], apply: block[1] + close, type: 'reference' })
+        options.push({ label: block[1], apply: block[1] + close, icon: 'link' })
     }
     return { from, options, validFor: /^[^\[\]\n#|]*$/ }
   }
@@ -356,6 +355,7 @@ export function wikiPicker(
     override: [suggest, ...extra],
     activateOnTypingDelay: 65,
     maxRenderedOptions: 30,
-    addToOptions: render ? [{ render, position: 20 }] : [],
+    icons: false,
+    addToOptions: [{ render: ({ icon: name }: Suggestion) => (name ? icon(name) : null), position: 20 }],
   })
 }

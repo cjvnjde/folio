@@ -3,6 +3,7 @@ import type { Group } from 'unicode-emoji'
 import { Apple, Bike, Cat, Flag, Hand, Hash, Lightbulb, LoaderCircle, Smile, Sparkles, Trophy } from 'lucide-react'
 import { api } from './api'
 import { choices, findEmoji, searchEmoji, type Choice } from './emojiSearch'
+import { keys } from './shortcuts'
 
 const groups = {
   'smileys-emotion': [Smile, 'Smileys and emotion'],
@@ -180,7 +181,7 @@ export default function EmojiPicker({
         <button
           className="emoji-ask"
           disabled={ai && 'busy' in ai}
-          title={`Ask AI for emoji that fit “${query.trim()}” (Ctrl+Enter)`}
+          title={`Ask AI for emoji that fit “${query.trim()}” (${keys('Mod-Enter')})`}
           onClick={() => void askAI()}
         >
           {ai && 'busy' in ai ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}

@@ -4,9 +4,11 @@ import type { EditorProps } from '../types'
 import { bodyStart } from '../properties'
 import type { Job } from './renderer.worker'
 import { blockTools, iconButton } from './blockTools'
-import { action, asset, errorMessage, picture, resolve, svgImage } from './embeds'
+import { calloutMark, calloutStyle } from './callouts'
+import { action, asset, errorMessage, missing, picture, resolve, svgImage } from './embeds'
 import { htmlLimit, htmlPreview, iframePreview } from './htmlPreview'
 import { htmlImages } from './htmlImages'
+import { icon } from './icons'
 import './render.css'
 
 export { previewAsset, resolve } from './embeds'
@@ -301,6 +303,7 @@ function link(target: string, wiki: boolean, ctx: Context) {
   }
   const button = action('', linkAction(target, wiki, ctx))
   button.className = 'fr-link'
+  button.classList.toggle('is-missing', missing(target, wiki, ctx.path, ctx.props.entries))
   button.dataset.noteTarget = target
   button.dataset.wiki = String(wiki)
   button.dataset.noteSource = ctx.path
@@ -398,6 +401,27 @@ const allowedTags = new Set(
   ).split(' '),
 )
 
+// Turns the "[!NOTE]" of a quote into the label of a callout, on a line of its
+// own with any title.
+function callout(quote: Element, el: HTMLElement) {
+  const text = quote.firstElementChild?.firstChild
+  const mark = text?.nodeType === Node.TEXT_NODE && calloutMark.exec(text.textContent!)
+  if (!mark) return
+  const style = calloutStyle(mark[1])
+  el.className = `callout callout-${style.kind}`
+  const label = document.createElement('span')
+  label.className = 'callout-label'
+  const name = document.createElement('span')
+  name.className = 'callout-name'
+  name.textContent = mark[1]
+  label.append(icon(style.icon), name)
+  const [title, ...lines] = text.textContent!.slice(mark[0].length).split('\n')
+  text.textContent = lines.join('\n')
+  if (title) text.before(' ' + title)
+  if (lines.length) text.before(document.createElement('br'))
+  return label
+}
+
 // A template has an inert owner document: parsing cannot fetch <img>, activate
 // custom elements, or submit forms. Never transplant anything from it. Only new
 // nodes and validated attributes cross into the live document.
@@ -471,7 +495,9 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
         if (Number.isInteger(size) && size > 0 && size <= 100) el.setAttribute(attr, String(size))
       }
     }
+    const label = markdown && tag === 'blockquote' && callout(node, el)
     for (const child of node.childNodes) copy(el, child, depth + 1)
+    if (label) (el.firstElementChild ?? el).prepend(label)
     parent.append(el)
   }
   for (const node of template.content.childNodes) copy(result, node, 0)

@@ -1,13 +1,18 @@
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps } from '../types'
+import type { EditorProps, Entry } from '../types'
 import { formatKeys, formatSelection, formatting } from './format'
 import { markdownSupport } from './markdown'
 import { preview } from './preview'
 import { revealBlock } from './reveal'
 
 function editor(text: string, anchor = 0, head = anchor) {
-  const props = { doc: { id: 'note', text }, source: false, revealMarkup: false } as EditorProps
+  const props = {
+    doc: { id: 'note', text },
+    entries: [] as Entry[],
+    source: false,
+    revealMarkup: false,
+  } as EditorProps
   return EditorState.create({
     doc: text,
     selection: { anchor, head },

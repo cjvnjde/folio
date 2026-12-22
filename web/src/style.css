@@ -15,7 +15,22 @@
   --accent: #2268bd;
   --tint: #e6f0ff;
   --danger: #b22d41;
+  --green: #3e7654;
+  --purple: #8452a1;
+  --amber: #8f5f00;
   --shadow: 0 8px 36px #24234119, 0 1px 5px #2423410b;
+  /* Corners of marks in text, controls and rows, popups and blocks, and dialogs and bars. */
+  --corner-s: 5px;
+  --corner-m: 9px;
+  --corner-l: 14px;
+  --corner-xl: 22px;
+  --corner-full: 999px;
+  /* Icon buttons inside a row, on their own, and the main ones of a panel. */
+  --button-s: 26px;
+  --button-m: 30px;
+  --button-l: 36px;
+  /* Any of them where a finger has to hit it. */
+  --button-touch: 40px;
   font:
     14px/1.5 -apple-system,
     BlinkMacSystemFont,
@@ -28,6 +43,9 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --green: #92caa5;
+  --purple: #d9a5f1;
+  --amber: #e9bf63;
   --bg: #050505;
   --panel: #101010;
   --raised: #242424;
@@ -73,7 +91,7 @@ button {
   background: transparent;
   cursor: pointer;
   padding: 6px 9px;
-  border-radius: 6px;
+  border-radius: var(--corner-m);
   transition: background-color 100ms;
 }
 button:hover:where(:enabled) {
@@ -100,7 +118,7 @@ input:not([type='checkbox'], [type='radio']),
 textarea,
 .select {
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--corner-m);
   padding: 7px 10px;
   min-width: 0;
   background: var(--bg);
@@ -144,8 +162,8 @@ input[type='radio'] {
   accent-color: var(--accent);
 }
 .icon {
-  width: 30px;
-  height: 30px;
+  width: var(--button-m);
+  height: var(--button-m);
   padding: 0;
   flex-shrink: 0;
   color: var(--muted);
@@ -184,7 +202,7 @@ small {
 }
 .popover,
 .dialog {
-  border-radius: 12px;
+  border-radius: var(--corner-l);
   border: 1px solid var(--line);
   background: var(--raised);
   box-shadow: var(--shadow);
@@ -391,7 +409,7 @@ dialog::backdrop {
   content: '';
   position: absolute;
   inset: 0 3px;
-  border-radius: 3px;
+  border-radius: var(--corner-full);
 }
 .resize:is(:hover, :active, :focus-visible)::after {
   background: color-mix(in srgb, var(--accent) 55%, transparent);
@@ -433,7 +451,7 @@ dialog::backdrop {
   gap: 6px;
   color: var(--muted);
   font-size: 14px;
-  --tool-size: 32px;
+  --tool-size: var(--button-m);
 }
 .topbar > * {
   pointer-events: auto;
@@ -463,7 +481,7 @@ dialog::backdrop {
   gap: 2px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--corner-full);
   box-shadow: 0 1px 4px #00000008;
 }
 .topbar :is(.insert-tools, .page-tools) {
@@ -515,7 +533,7 @@ dialog::backdrop {
   white-space: nowrap;
   overflow: hidden;
   height: var(--tool-size);
-  border-radius: 99px;
+  border-radius: var(--corner-full);
   padding: 0 7px;
 }
 .crumbs > .file-title:first-child,
@@ -540,16 +558,20 @@ dialog::backdrop {
 .menu,
 .icon-picker {
   border: 1px solid var(--line);
+  border-radius: var(--corner-l);
   background: var(--raised);
   box-shadow: var(--shadow);
   color: var(--fg);
 }
+/* Every list of actions, choices or suggestions that opens over the page. */
 .menu {
-  border-radius: 12px;
   padding: 5px;
-  width: 224px;
+  width: min(224px, calc(100vw - 16px));
   font-size: 14px;
+  line-height: 1.4;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   max-height: var(--available-height);
   /* Pressing a label would select it, and the note would lose its caret. */
   user-select: none;
@@ -560,52 +582,61 @@ dialog::backdrop {
   max-width: min(420px, var(--available-width));
   max-height: min(340px, var(--available-height));
 }
+.menu :is([role='menuitem'], [role='menuitemradio'], [role='option']) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 9px;
+  border-radius: var(--corner-m);
+  text-align: start;
+  cursor: pointer;
+}
 /* The highlight already shows where the focus is. */
 .menu:focus-visible,
-.menu.select-menu [role='option'] {
+.menu :is([role='menuitem'], [role='menuitemradio'], [role='option']) {
   outline: none;
 }
-.select-menu [role='option'] > :last-child:not(:first-child) {
+.menu :is([data-highlighted], [role='menuitem']:focus-visible) {
+  background: var(--hover);
+}
+.menu :is(:disabled, [data-disabled]) {
+  cursor: default;
+  opacity: 0.5;
+}
+.menu [role='separator'] {
+  height: 1px;
+  margin: 5px 9px;
+  background: var(--line);
+}
+.menu svg {
+  flex: none;
+}
+.menu :is(.danger, .danger svg) {
+  color: var(--danger);
+}
+.menu kbd {
+  margin-inline-start: auto;
+}
+/* The mark of the current choice. */
+.menu :is([role='option'], [role='menuitemradio']) > span:has(> svg) {
   display: flex;
   margin-inline-start: auto;
 }
-.select-menu [role='option'] svg {
+.menu :is([role='option'], [role='menuitemradio']) > span > svg {
+  width: 15px;
+  height: 15px;
   color: var(--accent);
 }
-.menu :is([role='menuitem'], [role='option']) {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 9px;
-  border-radius: 7px;
-  cursor: pointer;
-  outline: none;
+kbd {
+  font:
+    500 12px/1.4 system-ui,
+    sans-serif;
+  color: var(--muted);
+  white-space: nowrap;
 }
-.menu [data-highlighted] {
-  background: var(--hover);
-}
- .page-menu {
-   width: min(240px, var(--available-width));
-   border-radius: 16px;
-   padding: 7px;
- }
- .page-menu [role='menuitem'] {
-   padding: 7px 10px;
-   border-radius: 9px;
-   gap: 11px;
- }
- .page-menu [role='separator'] {
-   height: 1px;
-   margin: 6px 10px;
-   background: color-mix(in srgb, var(--fg) 14%, transparent);
- }
- .page-menu svg {
-   color: inherit;
-   stroke-width: 1.6;
- }
- .page-menu .danger {
-   color: var(--danger);
- }
 .note-navigation button,
 .empty button,
 .versions aside button {
@@ -660,6 +691,41 @@ dialog::backdrop {
 .document-area.no-ai {
   --bottom-space: 44px;
 }
+/* Callouts, in the editor and wherever a note is only shown. */
+.callout {
+  --callout: var(--accent);
+  --callout-surface: color-mix(in srgb, var(--callout) 8%, var(--bg));
+}
+.callout-tip {
+  --callout: var(--green);
+}
+.callout-important {
+  --callout: var(--purple);
+}
+.callout-warning {
+  --callout: var(--amber);
+}
+.callout-caution {
+  --callout: var(--danger);
+}
+.callout-label {
+  color: var(--callout);
+  font-weight: 600;
+}
+.callout-name {
+  display: inline-block;
+  text-transform: lowercase;
+}
+.callout-name::first-letter {
+  text-transform: uppercase;
+}
+.callout-label svg,
+.callout-icon svg {
+  display: inline-block;
+  margin-right: 7px;
+  vertical-align: -3px;
+  color: var(--callout);
+}
 .settings section + section {
   border-top: 1px solid var(--line);
   padding-top: 16px;
@@ -692,7 +758,7 @@ dialog::backdrop {
   height: 21px;
   margin: 0;
   padding: 3px;
-  border-radius: 100px;
+  border-radius: var(--corner-full);
   background: color-mix(in srgb, var(--fg) 28%, var(--surface));
   cursor: pointer;
 }
@@ -725,6 +791,9 @@ dialog::backdrop {
 .settings small {
   display: block;
   margin-top: 8px;
+}
+.settings label + small {
+  margin: 0 0 6px;
 }
 .release {
   font-size: 13px;
@@ -812,17 +881,14 @@ dialog::backdrop {
 }
 /* Every menu opens from its button and closes the same way. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.menu, .fn-menu, .ai-menu, .ai-picker, .icon-picker, .folio-language-popup, .fr-table-menu) {
+  :is(.menu, .icon-picker) {
     transform-origin: var(--transform-origin);
     transition:
       opacity 120ms ease-out,
       scale 155ms cubic-bezier(.2,.75,.25,1),
       translate 155ms cubic-bezier(.2,.75,.25,1);
   }
-  :is(.menu, .fn-menu, .ai-menu, .icon-picker, .folio-language-popup, .fr-table-menu):is(
-      [data-starting-style],
-      [data-ending-style]
-    ),
+  :is(.menu, .icon-picker):is([data-starting-style], [data-ending-style]),
   .ai-picker[inert] {
     opacity: 0;
     scale: 0.975;
@@ -861,8 +927,6 @@ dialog::backdrop {
 }
 .empty kbd {
   margin-left: auto;
-  color: var(--muted);
-  font: 12px/1.5 system-ui;
 }
 .asset-view {
   padding: calc(var(--bar-space, 0px) + 30px) 30px 30px;
@@ -907,7 +971,7 @@ dialog::backdrop {
     width: var(--outline-width);
     margin: 52px 0 14px calc(12px - (1 - var(--outline-open)) * (var(--outline-width) + 12px));
     opacity: var(--outline-open);
-    border-radius: 18px;
+    border-radius: var(--corner-xl);
     overflow: hidden;
   }
   .context.review-panel {
@@ -916,7 +980,7 @@ dialog::backdrop {
     width: var(--review-width);
     margin: 52px calc(16px - (1 - var(--review-open)) * (var(--review-width) + 16px)) 14px 0;
     opacity: var(--review-open);
-    border-radius: 18px;
+    border-radius: var(--corner-xl);
     overflow: hidden;
   }
   .context.chat-panel[inert] {
@@ -947,7 +1011,7 @@ dialog::backdrop {
 .note-navigation button {
   display: block;
   text-align: left;
-  border-radius: 9px;
+  border-radius: var(--corner-m);
   overflow-wrap: anywhere;
 }
 .outline-panel .note-navigation button {
@@ -968,7 +1032,7 @@ dialog::backdrop {
   top: 7px;
   bottom: 7px;
   width: 2px;
-  border-radius: 2px;
+  border-radius: var(--corner-full);
   background: var(--accent);
 }
 .backlinks-panel .note-navigation button + button {
@@ -1008,7 +1072,7 @@ dialog::backdrop {
 }
 .review-header button {
   color: var(--muted);
-  border-radius: 18px;
+  border-radius: var(--corner-m);
   font-size: 13px;
 }
 @media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
@@ -1039,7 +1103,7 @@ dialog::backdrop {
 .history-panel .history-group button,
 .backlinks-panel .note-navigation button {
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: var(--corner-l);
   background: var(--card-surface);
   padding: 11px 12px;
   font-size: 14px;
@@ -1061,38 +1125,67 @@ dialog::backdrop {
   margin-top: 5px;
   font-size: 13px;
 }
+/* Every dialog has the same box, title and close button, in one of three widths. */
 .folio-dialog {
   padding: 0;
-  border-radius: 20px;
+  border-radius: var(--corner-xl);
   width: 500px;
-}
-.folio-dialog header .icon {
-  border-radius: 50%;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overscroll-behavior: contain;
 }
 .folio-dialog.large {
   width: 900px;
-  max-width: 95vw;
+}
+.folio-dialog.list {
+  width: 580px;
+  margin-top: min(14dvh, 140px);
+  max-height: 82dvh;
 }
 .folio-dialog > div {
   padding: 20px;
   overflow-wrap: anywhere;
+}
+.folio-dialog.list > div {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(82dvh - 2px);
+  padding-bottom: 10px;
 }
 .folio-dialog header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.folio-dialog header {
   margin-bottom: 14px;
 }
 .folio-dialog h2 {
   font-size: 18px;
+  font-weight: 600;
   letter-spacing: -0.3px;
 }
 .folio-dialog p {
   margin: 5px 0 10px;
-  overflow-wrap: anywhere;
+}
+.folio-dialog p[role='status'] {
+  color: var(--muted);
+}
+.folio-dialog form label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.folio-dialog label .select {
+  font-size: 14px;
+  color: var(--fg);
+}
+.folio-dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 18px;
 }
 .versions {
   display: flex;
@@ -1122,7 +1215,7 @@ dialog::backdrop {
   overflow-wrap: anywhere;
   background: var(--panel);
   padding: 12px;
-  border-radius: 8px;
+  border-radius: var(--corner-l);
 }
 .history-preview ins,
 .history-preview del {
@@ -1150,7 +1243,7 @@ dialog::backdrop {
   max-width: 560px;
   min-width: 0;
   padding: 5px 6px 5px 16px;
-  border-radius: 14px;
+  border-radius: var(--corner-l);
   background: var(--fg);
   color: var(--bg);
   font-size: 14px;
@@ -1186,14 +1279,14 @@ dialog::backdrop {
 }
 @media (pointer: coarse) {
   .topbar {
-    --tool-size: 40px;
+    --tool-size: var(--button-touch);
   }
 }
 @container page (max-width: 550px) {
   .topbar {
     padding: 0 5px;
     gap: 4px;
-    --tool-size: 30px;
+    --tool-size: var(--button-m);
   }
   .crumbs span {
     display: none;
@@ -1203,13 +1296,9 @@ dialog::backdrop {
   .insert-shortcut {
     display: none;
   }
-  .topbar {
-    --tool-size: 32px;
-  }
 }
 @container page (max-width: 375px) {
   .topbar {
-    --tool-size: 30px;
     gap: 3px;
     padding-inline: 4px;
   }
@@ -1227,7 +1316,7 @@ dialog::backdrop {
 @media (max-width: 480px) {
   /* The page menu takes over two of the buttons, so the rest can be larger. */
   .topbar {
-    --tool-size: min(40px, 12cqi);
+    --tool-size: min(var(--button-touch), 12cqi);
   }
 }
 @container page (max-width: 310px) {
@@ -1254,7 +1343,7 @@ dialog::backdrop {
     inset: auto 0 0 0;
     width: 100%;
     height: 68dvh;
-    border-radius: 14px 14px 0 0;
+    border-radius: var(--corner-xl) var(--corner-xl) 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
   .veil,
@@ -1282,14 +1371,27 @@ dialog::backdrop {
   .empty kbd {
     display: none;
   }
-  .menu :is([role='menuitem'], [role='option']) {
-    min-height: 42px;
-  }
   .folio-dialog > div {
     padding: 14px;
   }
+  .folio-dialog.list {
+    margin-top: max(12px, env(safe-area-inset-top));
+    max-height: calc(100dvh - 24px);
+  }
+  .folio-dialog.list > div {
+    max-height: calc(100dvh - 26px);
+  }
   .document-area {
     --bottom-space: 150px;
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .folio-dialog header .icon {
+    width: var(--button-touch);
+    height: var(--button-touch);
+  }
+  .menu :is([role='menuitem'], [role='menuitemradio'], [role='option']) {
+    min-height: 42px;
   }
 }
 @media (max-height: 500px) {
@@ -1306,7 +1408,7 @@ dialog::backdrop {
 
 .history-list p, .history-group small, .history-group summary { color: var(--muted); }
 .history-group { margin-bottom: 10px; }
-.history-group button { display: block; text-align: left; width: 100%; border-radius: 10px; }
+.history-group button { display: block; text-align: left; width: 100%; border-radius: var(--corner-m); }
 .history-group small { display: block; margin-top: 3px; }
 .history-group details { margin: 0 0 8px 11px; padding-left: 10px; border-left: 1px solid var(--line); }
 .history-group summary { padding: 3px 0 5px; font-size: 12px; cursor: pointer; }
@@ -1354,7 +1456,7 @@ dialog::backdrop {
   width: min(328px, calc(100vw - 18px));
   padding: 12px 15px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--corner-l);
   background: var(--raised);
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
@@ -1389,7 +1491,7 @@ dialog::backdrop {
   max-width: 100%;
   margin-left: -6px;
   padding: 3px 6px;
-  border-radius: 8px;
+  border-radius: var(--corner-m);
   color: var(--muted);
   font-size: 13px;
 }
@@ -1425,7 +1527,7 @@ dialog::backdrop {
   min-width: 0;
   padding: 4px 8px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--corner-m);
   background: transparent;
   color: var(--fg);
   font: inherit;
@@ -1459,7 +1561,7 @@ dialog::backdrop {
   align-items: center;
   gap: 6px;
   padding: 4px 6px;
-  border-radius: 7px;
+  border-radius: var(--corner-m);
   color: var(--muted);
   font-size: 13px;
 }

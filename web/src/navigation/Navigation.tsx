@@ -27,10 +27,10 @@ import type { OperationDialog } from './Dialogs'
 import FileTree from './FileTree'
 import type { TreeHandle } from './FileTree'
 import { download, duplicate, join, message, organize, outermost, presentation } from './files'
+import { keys } from '../shortcuts'
 import './navigation.css'
 
 type Panel = OperationDialog | { type: 'search' | 'bin' }
-export const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
 const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Navigation(
   { session, vault, active, onOpen, onCreated, onDropNote, onShowTree, onSignOut, onClose, onError, footer },
@@ -163,7 +163,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
             <ClipboardCopy size={16} /> Copy paths
           </ContextMenu.Item>
           <ContextMenu.Separator />
-          <ContextMenu.Item className="fn-delete" onClick={() => trash(entries)}>
+          <ContextMenu.Item className="danger" onClick={() => trash(entries)}>
             <Trash2 size={16} /> Move {entries.length} items to trash
           </ContextMenu.Item>
         </>
@@ -207,7 +207,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
           </>
         )}
         <ContextMenu.Separator />
-        <ContextMenu.Item className="fn-delete" onClick={() => trash([entry])}>
+        <ContextMenu.Item className="danger" onClick={() => trash([entry])}>
           <Trash2 size={16} /> Move to trash
         </ContextMenu.Item>
       </>
@@ -235,9 +235,9 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         </button>
       </header>
       <div className="fn-access">
-        <button onClick={search} title={`Search vault (${mod}+K)`}>
+        <button onClick={search} title={`Search vault (${keys('Mod-k')})`}>
           <Search size={16} />
-          Search vault<kbd>{mod} K</kbd>
+          Search vault<kbd>{keys('Mod-k')}</kbd>
         </button>
         <button onClick={() => create('note')}>
           <FilePlus2 size={16} />

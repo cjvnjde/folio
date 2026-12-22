@@ -1,11 +1,10 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import type { KeyboardEvent } from 'react'
 import Fuse from 'fuse.js'
-import { CornerDownLeft, RotateCcw, Search, X } from 'lucide-react'
+import { CornerDownLeft, RotateCcw, Search } from 'lucide-react'
 import type { Entry, Hit, NavigationProps, Vault } from '../types'
 import { api } from '../api'
-import { closeOnBackdrop } from '../backdrop'
+import { Modal } from '../Modal'
 import { pageImage } from '../pageIcons'
 import { Select } from '../Select'
 import {
@@ -23,58 +22,6 @@ interface Props {
   tree: Tree
   vault: Vault
   close: () => void
-}
-
-function Dialog({
-  title,
-  close,
-  children,
-  wide,
-}: {
-  title: string
-  close: () => void
-  children: ReactNode
-  wide?: boolean
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const latest = useRef(close)
-  latest.current = close
-  useLayoutEffect(() => {
-    const el = ref.current!
-    el.showModal()
-    const input = el.querySelector<HTMLElement>('[data-focus]')
-    input?.focus({ preventScroll: true })
-    if (input instanceof HTMLInputElement) input.select()
-    const release = closeOnBackdrop(el, () => latest.current())
-    return () => {
-      release()
-      el.close()
-    }
-  }, [])
-
-  return createPortal(
-    <dialog
-      ref={ref}
-      aria-label={title}
-      className={`fn-dialog${wide ? ' fn-wide' : ''}`}
-      onCancel={(event) => {
-        event.preventDefault()
-        close()
-      }}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      <div className="fn-panel">
-        <header>
-          <h2>{title}</h2>
-          <button type="button" className="icon" title="Close" aria-label="Close" onClick={close}>
-            <X size={17} />
-          </button>
-        </header>
-        {children}
-      </div>
-    </dialog>,
-    document.body,
-  )
 }
 
 export type OperationDialog = { type: 'move'; entry: Entry }
@@ -116,7 +63,7 @@ export function Operation({
   }
 
   return (
-    <Dialog
+    <Modal
       title="Move to"
       close={() => {
         if (!busy) close()
@@ -153,7 +100,7 @@ export function Operation({
           </button>
         </footer>
       </form>
-    </Dialog>
+    </Modal>
   )
 }
 
@@ -179,7 +126,7 @@ export function Trash({ tree, vault, close }: Props) {
     }
   }
   return (
-    <Dialog title="Trash" close={close} wide>
+    <Modal title="Trash" close={close} size="list">
       {error && <p role="alert">{error}</p>}
       <div className="fn-results">
         {tree.trash.length === 0 && (
@@ -228,7 +175,7 @@ export function Trash({ tree, vault, close }: Props) {
           )}
         </footer>
       )}
-    </Dialog>
+    </Modal>
   )
 }
 
@@ -350,7 +297,7 @@ export function Finder({
     }
   }
   return (
-    <Dialog title="Search vault" close={close} wide>
+    <Modal title="Search vault" close={close} size="list">
       <div className="fn-query">
         <Search size={17} />
         <input
@@ -418,6 +365,6 @@ export function Finder({
           {query && !found ? 'Searching…' : 'No matches found.'}
         </p>
       )}
-    </Dialog>
+    </Modal>
   )
 }

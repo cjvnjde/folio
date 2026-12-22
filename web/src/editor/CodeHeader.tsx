@@ -89,7 +89,7 @@ function Controls({ view, host, language, onError, comment }: {
         </Combobox.Trigger>
         <Combobox.Portal>
           <Combobox.Positioner align="start" sideOffset={4} className="folio-language-layer">
-            <Combobox.Popup className="folio-language-popup">
+            <Combobox.Popup className="menu folio-language-popup">
               <label>
                 <Search size={15} />
                 <Combobox.Input aria-label="Search languages" placeholder="Search languages" />

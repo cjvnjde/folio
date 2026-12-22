@@ -15,6 +15,7 @@ import type { SyntaxNode } from '@lezer/common'
 import type { EditorProps, Format } from '../types'
 import { titleAt } from './folds'
 import { editLink, linkEditor, linkTools } from './linkEditor'
+import { keys } from '../shortcuts'
 import './formatting.css'
 
 export interface InlineSpan {
@@ -543,6 +544,12 @@ const shortcuts: Record<string, Format> = {
   'Mod-Shift-8': 'bullet',
   'Mod-Shift-9': 'task',
   'Mod-Shift-.': 'quote',
+}
+
+/** The name of a format with its shortcut, for tooltips. */
+export function formatTitle(kind: Format, label: string) {
+  const shortcut = Object.keys(shortcuts).find((key) => shortcuts[key] === kind)
+  return shortcut ? `${label} (${keys(shortcut)})` : label
 }
 
 export const formatKeys = [

@@ -31,7 +31,8 @@ import { liveData } from './liveData'
 import { noteHover } from './noteHover'
 import { equations, leaveEquation } from './equation'
 import { ImagePlaceholder, imageSlot, insertBlock, showImage } from './insert'
-import { slashCommands, slashIcon } from './slash'
+import { refreshLinks } from './embeds'
+import { slashCommands } from './slash'
 import { drafting, propertyDraft } from './PropertyTable'
 import {
   Compartment,
@@ -66,6 +67,7 @@ import { imageTarget } from '../assistant/images'
 import { markPassages, passageHighlights, widgetThreads, threads, updateThreads } from './threads'
 import { invisibles } from './invisibles'
 import { sourcePreview } from './sourcePreview'
+import { keys } from '../shortcuts'
 import './editor.css'
 
 // The drawing tools load Fabric.js only when someone opens them.
@@ -189,7 +191,7 @@ function mount(
     liveData,
     preview(props, cached?.viewport),
     sourcePreview(props),
-    wikiPicker(props, [slashCommands(insert)], slashIcon),
+    wikiPicker(props, [slashCommands(insert)]),
     markdownSupport,
     syntaxHighlighting(classHighlighter),
     imageSlot,
@@ -484,6 +486,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     }
     if (doc.threads !== prev.doc.threads || external) effects.push(updateThreads.of(doc.threads ?? []))
     if (effects.length) view.dispatch(tr)
+    if (props.entries !== prev.entries) refreshLinks(view.contentDOM, props.entries)
   }, [props])
   useImperativeHandle(ref, () => {
     const { view } = current.current
@@ -703,7 +706,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input.paste', scrollIntoView: true })
       view.focus()
     } catch {
-      props.onError('Could not access the clipboard. Use Ctrl or ⌘ V to paste.')
+      props.onError(`Could not access the clipboard. Use ${keys('Mod-v')} to paste.`)
     }
   }
   return (

@@ -12,7 +12,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { Bold, Italic, Link } from 'lucide-react'
-import { formatKeys, formatSelection } from '../editor/format'
+import { formatKeys, formatSelection, formatTitle } from '../editor/format'
 import { markdownSupport } from '../editor/markdown'
 import type { Format, Passage } from '../types'
 import { codeAt } from './context'
@@ -365,13 +365,13 @@ function SelectionTools({
     >
       <TextMenu editor={{ current: { format } }} onOpenChange={onMenu} />
       <span className="ai-divider" />
-      <button title="Link" aria-label="Link" onClick={() => format('link')}>
+      <button title={formatTitle('link', 'Link')} aria-label="Link" onClick={() => format('link')}>
         <Link size={16} />
       </button>
-      <button title="Bold" aria-label="Bold" onClick={() => format('bold')}>
+      <button title={formatTitle('bold', 'Bold')} aria-label="Bold" onClick={() => format('bold')}>
         <Bold size={16} />
       </button>
-      <button title="Italic" aria-label="Italic" onClick={() => format('italic')}>
+      <button title={formatTitle('italic', 'Italic')} aria-label="Italic" onClick={() => format('italic')}>
         <Italic size={16} />
       </button>
     </div>

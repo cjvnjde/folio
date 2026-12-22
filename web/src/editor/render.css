@@ -78,7 +78,7 @@
 .fr-current-picture .fr-picture {
   outline: 1.5px solid var(--accent);
   outline-offset: -1.5px;
-  border-radius: 0.3rem;
+  border-radius: var(--corner-s);
 }
 .fr-selected > .fr-widget:not(.fr-html) > .fr-frame > .fr-handles,
 .fr-frame:is(:hover, :focus-within, .fr-resizing) > .fr-handles {
@@ -103,7 +103,7 @@
   width: 9px;
   height: 9px;
   border: 1.5px solid var(--bg);
-  border-radius: 2px;
+  border-radius: var(--corner-full);
   background: var(--accent);
   box-shadow: 0 0 2px #0004;
 }
@@ -207,7 +207,7 @@
   background: var(--hover);
   width: 4em;
   height: 0.5em;
-  border-radius: 0.25em;
+  border-radius: var(--corner-s);
 }
 .fr-widget .fr-actions {
   display: flex;
@@ -240,7 +240,7 @@
     sans-serif;
   padding: 0.3rem 0.48rem;
   margin-inline: 0.1rem;
-  border-radius: 0.4rem;
+  border-radius: var(--corner-s);
 }
 .fr-widget .fr-action:hover {
   background: var(--hover);
@@ -401,7 +401,7 @@
 .fr-widget .fr-media > :is(video, audio, canvas) {
   display: block;
   max-width: 100%;
-  border-radius: 0.3rem;
+  border-radius: var(--corner-s);
 }
 /* Pictures scale with the page width only, never the window height. */
 .fr-widget .fr-picture > img,
@@ -415,7 +415,7 @@
   width: fit-content;
   align-items: center;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: var(--corner-m);
   background: #17191ee6;
   color: white;
   box-shadow: 0 1px 5px #0003, inset 0 0 0 1px #ffffff0d;
@@ -459,10 +459,10 @@
 .fr-block-tools > button,
 .fr-lightbox > button:last-child {
   padding: 0;
-  width: 30px;
-  height: 30px;
+  width: var(--button-m);
+  height: var(--button-m);
   color: inherit;
-  border-radius: 7px;
+  border-radius: calc(var(--corner-m) - 2px);
 }
 .fr-block-tools > button:is([aria-pressed='true'], [aria-expanded='true']) {
   color: white;
@@ -566,7 +566,7 @@
   width: 0.78rem;
   height: 0.98rem;
   flex-shrink: 0;
-  border-radius: 0.14rem;
+  border-radius: var(--corner-s);
   border: 1.5px solid currentColor;
   background:
     linear-gradient(currentColor 0 0) center 57% / 58% 1px no-repeat,
@@ -645,6 +645,19 @@
   padding-inline-start: 0.9em;
   border-inline-start: 3px solid var(--line);
 }
+.fr-widget .callout {
+  color: inherit;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--corner-l);
+  background: var(--callout-surface);
+}
+.fr-widget .callout > :first-child {
+  margin-block-start: 0;
+}
+.fr-widget .callout > :last-child {
+  margin-block-end: 0;
+}
 .fr-widget table {
   border-collapse: collapse;
   min-width: min(100%, 20em);
@@ -668,7 +681,7 @@
   font:
     0.9em/1.55 ui-monospace,
     monospace;
-  border-radius: 0.28em;
+  border-radius: var(--corner-s);
   padding: 0.12em 0.3em;
 }
 .fr-widget kbd {
@@ -716,19 +729,19 @@
     min-height: 3.4rem;
   }
   .fr-widget .fr-block-tools {
-    height: 42px;
-    margin-bottom: -42px;
+    height: 44px;
+    margin-bottom: -44px;
   }
   .fr-block-tools > button {
-    height: 38px;
-    width: 38px;
+    height: var(--button-touch);
+    width: var(--button-touch);
   }
   /* The actions of a tapped block float above it, so nothing moves and
      nothing in the block is covered. */
   .fr-widget:not(.fr-interactive, .fr-srcdoc, .fr-editing) > .fr-frame > .fr-block-tools {
-    top: calc(var(--bar-space, 0px) + 40px);
+    top: calc(var(--bar-space, 0px) + 42px);
     margin-right: 6px;
-    translate: 0 -38px;
+    translate: 0 -40px;
   }
   /* A framed page keeps taps to itself and an open source needs a way back.
      Their actions stay, in a row of their own. */

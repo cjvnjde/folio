@@ -47,7 +47,7 @@ export function Popup({
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner className="ai-menu-anchor" align={align} sideOffset={5}>
-          <Menu.Popup finalFocus={finalFocus} className="ai-menu">
+          <Menu.Popup finalFocus={finalFocus} className="menu ai-menu">
             {children}
           </Menu.Popup>
         </Menu.Positioner>

@@ -284,7 +284,7 @@ function grid(
   function loadLayout() {
     const size = sizes?.get(start(), 'table')
     table.style.height = size?.height ? size.height + 'px' : ''
-    table.style.width = size?.fullWidth ? 'calc(var(--ed-full) - 17px)' : size?.width ? size.width + 'px' : ''
+    table.style.width = size?.fullWidth ? 'var(--ed-full)' : size?.width ? size.width + 'px' : ''
     table.style.tableLayout = ''
     for (const cell of header) cell.style.width = ''
     session.widths = size?.columns?.length === header.length ? size.columns.slice() : undefined
@@ -302,7 +302,7 @@ function grid(
       Array.from(header).forEach((cell, i) => {
         cell.style.width = (100 * session.widths![i]) / total + '%'
       })
-      table.style.width = 'calc(var(--ed-full) - 17px)'
+      table.style.width = 'var(--ed-full)'
     } else table.style.width = `${total}px`
   }
   function fit(col: number) {

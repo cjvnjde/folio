@@ -49,6 +49,20 @@ export function resolve(target: string, wiki: boolean, sourcePath: string, entri
   return names.get(path) ?? names.get(path + '.md') ?? []
 }
 
+/** Whether a link to a file in the vault leads nowhere. */
+export function missing(target: string, wiki: boolean, sourcePath: string, entries: Entry[]) {
+  return entries.length > 0 && !resolve(target, wiki, sourcePath, entries).length
+}
+
+/** Rendered links keep their elements when another note appears or goes away. */
+export function refreshLinks(host: HTMLElement, entries: Entry[]) {
+  for (const link of host.querySelectorAll<HTMLElement>('.fr-link')) {
+    const { noteTarget, wiki, noteSource } = link.dataset
+    if (noteSource !== undefined)
+      link.classList.toggle('is-missing', missing(noteTarget!, wiki === 'true', noteSource, entries))
+  }
+}
+
 export function action(label: string, click: () => void) {
   const button = document.createElement('button')
   button.type = 'button'
