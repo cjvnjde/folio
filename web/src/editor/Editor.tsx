@@ -60,6 +60,7 @@ import { copyImage, copyText } from '../clipboard'
 import { headings } from '../headings'
 import { bodyStart } from '../properties'
 import { fileDrop } from '../fileDrop'
+import { touchMenu } from '../typing'
 import type { BlockKind, EditorHandle, EditorProps, Entry, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { openTable } from './table'
@@ -123,6 +124,16 @@ const pressable = '.fr-picture, .fr-diagram, .fr-math, .fr-inlineMath'
 function selectable(target: EventTarget | null) {
   if (!(target instanceof Element)) return true
   return !target.closest(pressable) || !!target.closest('.fr-projection')
+}
+
+// The first long press also focuses the editor. CodeMirror would then set a
+// selection of its own: the same one again if an earlier redraw asked for it,
+// which makes Android hide the handles, or the old caret if the pressed text is
+// rendered and can't be edited.
+function keepSelection(view: EditorView, target: EventTarget | null) {
+  const { docView } = view as unknown as { docView?: { forceSelection: boolean } }
+  if (docView) docView.forceSelection = false
+  if (target instanceof HTMLElement && !target.isContentEditable) view.contentDOM.blur()
 }
 
 // Panels that follow the reading position, such as the outline.
@@ -376,6 +387,9 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   const [hasSelection, setHasSelection] = useState(false)
   const [block, setBlock] = useState<BlockMenu>()
+  // Back in the editor, a phone opens its keyboard. After a long press on a
+  // picture that is only wanted if the note was being written.
+  const reading = useRef(false)
   function resizeBlock(reset: boolean) {
     if (!block) return
     const { view } = current.current
@@ -398,7 +412,10 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     }
     // The menu listens further up, also to keep the phone from showing its own.
     const press = (event: MouseEvent) => {
-      if ((event as PointerEvent).pointerType === 'touch' && selectable(event.target)) event.stopPropagation()
+      const touch = touchMenu(event)
+      if (!touch || (touch === 'press' && !selectable(event.target))) return
+      event.stopPropagation()
+      keepSelection(current.current.view, event.target)
     }
     element.addEventListener(drawEvent, listener)
     element.addEventListener('contextmenu', press)
@@ -868,13 +885,16 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         <ContextMenu.Trigger
           className="folio-editor-host"
           ref={host}
+          onPointerDown={(event) => {
+            reading.current = event.pointerType === 'touch' && !current.current.view.hasFocus
+          }}
           onTouchStart={(event) => {
             if (selectable(event.target)) event.preventBaseUIHandler()
           }}
         />
         <ContextMenu.Portal>
           <ContextMenu.Positioner className="z-50">
-            <ContextMenu.Popup className="menu" aria-label="Editor actions">
+            <ContextMenu.Popup className="menu" aria-label="Editor actions" finalFocus={() => !reading.current}>
               {block ? (
                 <>
                   {props.comments && (

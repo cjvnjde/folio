@@ -10,6 +10,14 @@ const watchTouch = (update: () => void) => {
 /** Whether the screen is mainly used by touch. */
 export const useTouch = () => useSyncExternalStore(watchTouch, () => coarse().matches)
 
+/** How a phone asked for a menu over text: with a long press, or by letting go
+    of a selection handle. Android sends the second as a mouse that pressed no
+    button, from the middle of the selection. */
+export function touchMenu(event: MouseEvent) {
+  if ((event as PointerEvent).pointerType === 'touch') return 'press'
+  return event.button !== 2 && coarse().matches ? 'handle' : null
+}
+
 // Browsers don't say when a touch keyboard is open. It takes far more of the
 // page than their own bars do, so compare with the tallest the page has been
 // at this width, which changes when the phone turns.

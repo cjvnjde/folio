@@ -1,5 +1,26 @@
-import { describe, expect, it } from 'vitest'
-import { keyboardMeter } from './typing'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { keyboardMeter, touchMenu } from './typing'
+
+describe('touchMenu', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const menu = (pointerType: string, button: number, coarse: boolean) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: coarse }))
+    return touchMenu({ pointerType, button } as unknown as MouseEvent)
+  }
+
+  it('tells a long press from a released selection handle', () => {
+    expect(menu('touch', -1, true)).toBe('press')
+    expect(menu('mouse', -1, true)).toBe('handle')
+  })
+
+  it('leaves mice and keyboards alone', () => {
+    expect(menu('mouse', 2, true)).toBe(null)
+    expect(menu('mouse', 2, false)).toBe(null)
+    // Control-click on a Mac, and the menu key.
+    expect(menu('mouse', 0, false)).toBe(null)
+    expect(menu('', -1, false)).toBe(null)
+  })
+})
 
 describe('keyboardMeter', () => {
   it('tells a keyboard from a browser bar', () => {

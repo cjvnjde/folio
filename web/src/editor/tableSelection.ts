@@ -1,5 +1,6 @@
 import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
+import { touchMenu } from '../typing'
 import { relabel } from './blockTools'
 import { buffer, passage } from './buffer'
 import { cellOffsets, cellRanges, tableSpan, type CellPoint } from './tableModel'
@@ -209,8 +210,8 @@ export function tableSelection(
   table.addEventListener(
     'contextmenu',
     (event) => {
-      // A long press has only just selected a word.
-      if ((event as PointerEvent).pointerType === 'touch' || !selectedText(table)) return
+      // On a phone the text is still being selected.
+      if (touchMenu(event) || !selectedText(table)) return
       if ((event.target as Element).closest('button, a, .fr-column-resize')) return
       event.preventDefault()
       event.stopPropagation()
