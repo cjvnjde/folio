@@ -96,9 +96,14 @@
 }
 .fn-access button:hover,
 .fn-bin:hover,
-.fn-result button:hover,
-.fn-item:hover {
+.fn-result button:hover {
   background: var(--hover);
+}
+/* Touch screens would keep it on a row the finger has long left. */
+@media (hover: hover) {
+  .fn-item:hover {
+    background: var(--hover);
+  }
 }
 .fn-tools {
   gap: 0;

@@ -333,6 +333,7 @@ export default memo(
   forwardRef<TreeHandle, TreeProps>(function FileTree(props, ref) {
     const { tree, active, storageKey, vault, menu, trash, move, onOpen, newNote } = props
     const root = useRef<HTMLDivElement>(null)
+    const menuActions = useRef<ContextMenu.Root.Actions>(null)
     const [expanded, setExpanded] = useState(() => readExpanded(storageKey))
     const [focus, setFocus] = useState('')
     const [editing, setEditing] = useState('')
@@ -598,13 +599,18 @@ export default memo(
       <DndContext
         sensors={drag.sensors}
         collisionDetection={collision}
-        onDragStart={({ active }) => drag.setSource(String(active.id))}
+        onDragStart={({ active }) => {
+          // Holding an icon before dragging it has opened its menu.
+          menuActions.current?.close()
+          drag.setSource(String(active.id))
+        }}
         onDragOver={({ over }) => drag.setOver(over ? String(over.id) : '')}
         onDragEnd={drag.drop}
         onDragCancel={drag.reset}
       >
         <div className="fn-tree-wrap">
           <ContextMenu.Root
+            actionsRef={menuActions}
             onOpenChange={(open, details) => {
               if (!open) {
                 if (details.reason === 'escape-key') rowElement(context)?.focus()
