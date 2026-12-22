@@ -33,6 +33,7 @@ import { __iconData as paperclip } from 'lucide-react/icons/paperclip'
 import { __iconData as quote } from 'lucide-react/icons/quote'
 import { __iconData as radical } from 'lucide-react/icons/radical'
 import { __iconData as sigma } from 'lucide-react/icons/sigma'
+import { __iconData as sparkles } from 'lucide-react/icons/sparkles'
 import { __iconData as table } from 'lucide-react/icons/table-2'
 import { __iconData as trash } from 'lucide-react/icons/trash'
 import { __iconData as warning } from 'lucide-react/icons/triangle-exclamation-point'
@@ -84,6 +85,7 @@ const icons = {
   rowAbove,
   rowBelow,
   sigma,
+  sparkles,
   table,
   trash,
   type,

@@ -1,14 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, LoaderCircle, Paperclip, Sparkles, X } from 'lucide-react'
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import type { EditorProps, ImageRequest } from '../types'
+import type { ImageRequest } from '../types'
 import { request } from '../api'
-import { CompactInput } from '../assistant/CompactInput'
-import { imagePath } from './embeds'
 import { hiddenAt, pastPrefix } from './edges'
 import { leaveEquation } from './equation'
 import { setOpen } from './folds'
@@ -47,6 +43,8 @@ function insertionPoint(state: EditorState) {
 
 class Slot extends WidgetType {
   readonly host = document.createElement('div')
+  // Waiting for a file or the provider: stays where it is.
+  busy = false
   private resize?: ResizeObserver
   toDOM(view: EditorView) {
     this.resize = new ResizeObserver(() => view.requestMeasure())
@@ -57,7 +55,7 @@ class Slot extends WidgetType {
     this.resize?.disconnect()
   }
   get estimatedHeight() {
-    return 184
+    return 400
   }
 }
 
@@ -80,10 +78,45 @@ export const imageSlot = StateField.define<{ pos: number; widget: Slot } | null>
     ),
 })
 
+// Returns the element to fill, or nothing while an earlier picture is on its way.
 export function showImage(view: EditorView) {
-  const slot = view.state.field(imageSlot) ?? { pos: insertionPoint(view.state), widget: new Slot() }
+  const pending = view.state.field(imageSlot)
+  const slot = pending?.widget.busy ? pending : { pos: insertionPoint(view.state), widget: new Slot() }
   view.dispatch({ effects: [place.of(slot), EditorView.scrollIntoView(slot.pos, { y: 'center' })] })
-  return slot.widget.host
+  return slot === pending ? undefined : slot.widget.host
+}
+
+export function dropImage(view: EditorView, focus = true) {
+  view.dispatch({ effects: place.of(null) })
+  if (focus) view.focus()
+}
+
+// Puts an attached picture where its slot is, unless the slot was closed.
+export function fillImage(view: EditorView, link: string) {
+  const slot = view.state.field(imageSlot)
+  if (!slot || !view.dom.isConnected) return
+  put(view, slot.pos, link.startsWith('!') ? link : '!' + link, undefined, true)
+}
+
+// A file name, and so the alt text, from the first words of a prompt.
+export function pictureName(prompt: string) {
+  const words = prompt
+    .replace(/[^\p{L}\p{N}\p{M} ,'’-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const name = words.length > 60 ? words.slice(0, 61).replace(/\s+\S*$/, '').slice(0, 60) : words
+  return name.replace(/[ ,'’-]+$/, '') || 'Generated image'
+}
+
+export async function generateImage(prompt: string, model: string, signal: AbortSignal, shape = '') {
+  const response = await request('/api/ai/images', {
+    method: 'POST',
+    signal,
+    body: JSON.stringify({ prompt: prompt.trim() + shape, model } satisfies ImageRequest),
+  })
+  const blob = await response.blob()
+  signal.throwIfAborted()
+  return new File([blob], `${pictureName(prompt)}.${blob.type.split('/')[1]}`, { type: blob.type })
 }
 
 // Selects some of the new text, or puts the caret at an offset in it. Returns
@@ -211,151 +244,4 @@ export function insertBlock(
   if (kind === 'chart') return put(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]
   return put(view, insertionPoint(view.state), text, select)
-}
-
-export function ImagePlaceholder({
-  view,
-  model,
-  attach,
-  close,
-}: {
-  view: EditorView
-  model?: string
-  attach: EditorProps['onFiles']
-  close: () => void
-}) {
-  const input = useRef<HTMLInputElement>(null)
-  const active = useRef<AbortController | null>(null)
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
-  const [prompt, setPrompt] = useState('')
-  const [generate, setGenerate] = useState(false)
-  useEffect(() => () => active.current?.abort(), [])
-  useEffect(() => {
-    if (!model) {
-      if (generate) active.current?.abort()
-      setGenerate(false)
-    }
-  }, [model, generate])
-
-  function cancel() {
-    active.current?.abort()
-    view.dispatch({ effects: place.of(null) })
-    close()
-    view.focus()
-  }
-  async function insert(file?: File) {
-    if (active.current || (!file && (!model || !prompt.trim()))) return
-    const controller = new AbortController()
-    active.current = controller
-    const { signal } = controller
-    setError('')
-    setBusy(file ? 'Attaching…' : 'Generating…')
-    try {
-      if (!file) {
-        const response = await request('/api/ai/images', {
-          method: 'POST',
-          signal,
-          body: JSON.stringify({ prompt: prompt.trim(), model } satisfies ImageRequest),
-        })
-        const blob = await response.blob()
-        signal.throwIfAborted()
-        file = new File([blob], `Generated image.${blob.type.split('/')[1]}`, { type: blob.type })
-      }
-      if (!imagePath.test(file.name)) throw new Error('Choose a PNG, JPEG, GIF, WebP, SVG or AVIF image.')
-      const link = await attach([file])
-      const slot = view.state.field(imageSlot)
-      if (signal.aborted || !slot || !view.dom.isConnected) return
-      put(view, slot.pos, link.startsWith('!') ? link : '!' + link, undefined, true)
-      close()
-    } catch (reason) {
-      if (!signal.aborted) setError((reason as Error).message)
-    } finally {
-      active.current = null
-      setBusy('')
-    }
-  }
-  return (
-    <div
-      className="image-slot"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented) {
-          e.preventDefault()
-          cancel()
-        }
-        e.stopPropagation()
-      }}
-      onDragOver={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-      }}
-      onDrop={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        if (e.dataTransfer.files[0]) void insert(e.dataTransfer.files[0])
-      }}
-      onPaste={(e) => {
-        if (!e.clipboardData.files[0]) return
-        e.preventDefault()
-        e.stopPropagation()
-        void insert(e.clipboardData.files[0])
-      }}
-    >
-      <button
-        className="icon"
-        title="Cancel image insertion"
-        aria-label="Cancel image insertion"
-        onClick={cancel}
-      >
-        <X />
-      </button>
-      <input
-        ref={input}
-        hidden
-        type="file"
-        accept="image/*"
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) void insert(file)
-          e.target.value = ''
-        }}
-      />
-      {busy ? (
-        <span role="status">
-          <LoaderCircle size={17} /> {busy}
-        </span>
-      ) : (
-        <ImagePlus size={21} />
-      )}
-      {error && <span role="alert">{error}</span>}
-      {!busy &&
-        (generate && model ? (
-          <CompactInput
-            autoFocus
-            placeholder="Generate an image"
-            value={prompt}
-            onChange={setPrompt}
-            onSend={() => void insert()}
-            sendLabel="Generate image"
-            onEscape={() => setGenerate(false)}
-          />
-        ) : (
-          <div className="image-actions">
-            {model && (
-              <button
-                onClick={() => {
-                  setError('')
-                  setGenerate(true)
-                }}
-              >
-                <Sparkles size={15} /> Generate
-              </button>
-            )}
-            <button onClick={() => input.current?.click()}>
-              <Paperclip size={15} /> Attach
-            </button>
-          </div>
-        ))}
-    </div>
-  )
 }

@@ -808,53 +808,151 @@
     white-space: nowrap;
   }
 }
+/* An empty frame in the shape of the picture that will take its place. */
 .image-slot {
+  --ai-blue: #2a68c8;
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex-direction: column;
-  gap: 6px;
+  width: min(100%, var(--ratio) * 60dvh);
+  aspect-ratio: var(--ratio);
+  margin: 8px 0;
+  scroll-margin-block: calc(var(--bar-space, 0px) + 12px) calc(var(--bottom-space, 96px) + 12px);
+  padding: 24px 40px 48px;
+  overflow: hidden;
+  color: var(--fg);
   background: var(--panel);
-  color: var(--muted);
-  margin: 12px 0 36px;
-  padding: 24px;
-  min-height: 142px;
   border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent);
   border-radius: var(--corner-l);
   font: 14px/1.4 system-ui, sans-serif;
   white-space: normal;
 }
-.image-slot > .icon {
-  position: absolute;
-  top: 5px;
-  right: 5px;
+.image-slot.is-asking {
+  border: 1px solid var(--line);
+  cursor: text;
 }
-.image-slot > :is(.image-actions, .ai-compact) {
-  position: absolute;
-  bottom: -21px;
+.image-slot .icon {
+  color: var(--muted);
+}
+.image-slot .icon[aria-pressed='true'] {
   color: var(--fg);
-  box-shadow: var(--shadow);
-  background: var(--raised);
-  z-index: 2;
 }
-.image-slot > .ai-compact {
-  width: min(420px, 96%);
+.image-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.image-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: var(--muted);
+  transition: opacity var(--quick) var(--ease);
+}
+.image-choice[inert] {
+  opacity: 0;
 }
 .image-actions {
   display: flex;
-  border: 1px solid var(--line);
   padding: 4px;
+  color: var(--fg);
+  background: var(--raised);
+  border: 1px solid var(--line);
   border-radius: var(--corner-full);
+  box-shadow: var(--shadow);
 }
 .image-actions button {
   padding: 7px 13px;
   border-radius: var(--corner-full);
 }
-.image-slot [role='status'] {
+.image-slot textarea {
+  display: block;
+  width: 100%;
+  max-height: 100%;
+  padding: 0;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 19px;
+  line-height: 28px;
+  text-align: center;
+  scrollbar-width: thin;
+}
+.image-slot textarea::placeholder {
+  color: var(--muted);
+}
+/* A centered caret would stand in the middle of the hint. */
+.image-slot textarea:placeholder-shown {
+  width: 9.5em;
+  max-width: 100%;
+  text-align: left;
+}
+.image-tools {
+  position: absolute;
+  inset: auto 10px 10px;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  min-height: var(--button-m);
+}
+.image-shapes {
+  display: flex;
+  gap: 2px;
+}
+.image-tools p {
+  flex: 1;
+  padding-left: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.image-tools [role='alert'] {
+  color: var(--danger);
+}
+.image-tools .ai-send {
+  width: var(--button-m);
+  height: var(--button-m);
+}
+/* A slow band of light while the picture is on its way. */
+.image-slot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(
+      105deg,
+      transparent 30%,
+      color-mix(in srgb, var(--accent) 16%, transparent) 46%,
+      color-mix(in srgb, var(--purple) 16%, transparent) 54%,
+      transparent 70%
+    )
+    0 0 / 300% 100%;
+  transition: opacity var(--smooth) var(--ease);
+}
+.image-slot.is-busy::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .image-slot {
+    animation: folio-pop var(--smooth) var(--ease);
+    transition: width var(--smooth) var(--ease), aspect-ratio var(--smooth) var(--ease);
+  }
+  .image-slot.is-busy::before {
+    animation: image-light 2.8s linear infinite;
+  }
+}
+@keyframes image-light {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
 }
 .folio-editor .cm-editor .cm-searchMatch {
   background: var(--ed-note);

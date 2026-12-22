@@ -30,7 +30,8 @@ import { findPanel } from './FindPanel'
 import { liveData } from './liveData'
 import { noteHover } from './noteHover'
 import { equations, leaveEquation } from './equation'
-import { ImagePlaceholder, imageSlot, insertBlock, newTable, showImage } from './insert'
+import { ImageSlot } from './ImageSlot'
+import { imageSlot, insertBlock, newTable, showImage } from './insert'
 import { refreshLinks } from './embeds'
 import { slashCommands } from './slash'
 import { drafting, propertyDraft } from './PropertyTable'
@@ -210,7 +211,7 @@ function mount(
     liveData,
     preview(props, cached?.viewport),
     sourcePreview(props),
-    wikiPicker(props, [slashCommands(insert)]),
+    wikiPicker(props, [slashCommands(insert, (action) => action !== 'generate' || !!props().imageModel)]),
     markdownSupport,
     syntaxHighlighting(classHighlighter),
     imageSlot,
@@ -344,7 +345,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     if (!applyLayout(view, props, base, [{ ...block.block, layout }]))
       props.onError('Select a single block to resize.')
   }
-  const [image, setImage] = useState<HTMLElement | null>(null)
+  const [image, setImage] = useState<{ host: HTMLElement; generate: boolean } | null>(null)
   const [drawing, setDrawing] = useState<{ range: Range; entry: Entry }>()
   const drawable = /\.(png|jpe?g|webp)$/i
   useLayoutEffect(() => {
@@ -384,7 +385,10 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
   // Both the insert menu and "/" commands add blocks; images and files need this component.
   const insertKind = (view: EditorView, kind: BlockKind) => {
     if (kind === 'file') open()
-    else if (kind === 'image') setImage(showImage(view))
+    else if (kind === 'image' || kind === 'generate') {
+      const host = showImage(view)
+      if (host) setImage({ host, generate: kind === 'generate' })
+    }
     else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, latest.current.source)
     else insertBlock(view, kind)
   }
@@ -852,13 +856,14 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         )}
       {image &&
         createPortal(
-          <ImagePlaceholder
+          <ImageSlot
             view={current.current.view}
+            prompt={image.generate}
             model={props.imageModel}
             attach={props.onFiles}
             close={() => setImage(null)}
           />,
-          image,
+          image.host,
         )}
       {drawing && (
         <Suspense fallback={null}>

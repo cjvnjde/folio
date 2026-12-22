@@ -27,7 +27,8 @@ const commands: Command[] = [
   { label: 'Numbered list', action: 'number', icon: 'numbers', section: 'Text', aliases: 'ol ordered' },
   { label: 'Checklist', action: 'task', icon: 'checklist', section: 'Text', aliases: 'todo to-do task check' },
   { label: 'Quote', action: 'quote', icon: 'quote', section: 'Text', aliases: 'blockquote citation' },
-  { label: 'Image', action: 'image', icon: 'image', section: 'Insert', aliases: 'picture photo media generate' },
+  { label: 'Image', action: 'image', icon: 'image', section: 'Insert', aliases: 'picture photo media' },
+  { label: 'Generate image', action: 'generate', icon: 'sparkles', section: 'Insert', aliases: 'ai picture create' },
   { label: 'Table', action: 'table', icon: 'table', section: 'Insert', aliases: 'grid columns rows' },
   { label: 'Divider', action: 'divider', icon: 'divider', section: 'Insert', aliases: 'hr rule line separator' },
   { label: 'Callout', action: 'callout', icon: 'info', section: 'Insert', aliases: 'note tip important warning caution alert admonition' },
@@ -85,7 +86,11 @@ function opens(state: EditorState, from: number) {
   return true
 }
 
-export function slashCommands(insert: (view: EditorView, kind: BlockKind) => void) {
+export function slashCommands(
+  insert: (view: EditorView, kind: BlockKind) => void,
+  // Some commands need a model that may not be set up.
+  available: (action: Action) => boolean = () => true,
+) {
   function apply(command: Command) {
     return (view: EditorView, completion: Completion, from: number, to: number) => {
       const { state } = view
@@ -123,6 +128,7 @@ export function slashCommands(insert: (view: EditorView, kind: BlockKind) => voi
     const query = match.text.slice(1)
     // The full list keeps its sections; a search lists the best names first.
     const found = commands
+      .filter((command) => available(command.action))
       .map((command) => ({ command, score: rank(command, query) }))
       .filter((entry) => entry.score > 0)
     if (query.trim()) found.sort((a, b) => b.score - a.score)

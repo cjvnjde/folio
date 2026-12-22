@@ -71,6 +71,21 @@ describe('slash commands', () => {
     expect(commands('/|', false)).toBeNull()
   })
 
+  it('offers to generate an image only with a model for it', () => {
+    const labels = (text: string, model: boolean) => {
+      const current = state(text)
+      const source = slashCommands(
+        () => {},
+        (action) => action !== 'generate' || model,
+      )
+      return source(new CompletionContext(current, current.selection.main.head, false))?.options.map((o) => o.label)
+    }
+    expect(labels('/gen|', true)).toEqual(['Generate image'])
+    expect(labels('/gen|', false)).toBeUndefined()
+    expect(labels('/image|', true)?.slice(0, 2)).toEqual(['Image', 'Generate image'])
+    expect(labels('/image|', false)).toEqual(['Image'])
+  })
+
   it('turns the line into the chosen block and removes the query', () => {
     expect(pick('/h2|', 'Heading 2')).toBe('## |')
     expect(pick('Intro /quo|', 'Quote')).toBe('> Intro |')
