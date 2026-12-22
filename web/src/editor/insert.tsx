@@ -17,12 +17,13 @@ import { mediaPad, placeMedia } from './input'
 import { sampleChart } from './liveChart'
 import { revealBlock } from './reveal'
 
+export const newTable = '| Column 1 | Column 2 |\n| --- | --- |\n|  |  |'
 const templates = {
   view: [
     '```folio-view\nsource: notes\nlayout: table\ncolumns: [note, status, tags]\nsort: note\n```',
     undefined,
   ],
-  table: ['| Column 1 | Column 2 |\n| --- | --- |\n|  |  |', undefined],
+  table: [newTable, undefined],
   code: ['```\n\n```', ''],
   diagram: ['```mermaid\nflowchart LR\n  A --> B\n```', 'A --> B'],
   html: ['```html-embed\n<p>Hello</p>\n```', 'Hello'],
@@ -83,7 +84,8 @@ export function showImage(view: EditorView) {
   return slot.widget.host
 }
 
-// Selects some of the new text, or puts the caret at an offset in it.
+// Selects some of the new text, or puts the caret at an offset in it. Returns
+// where a new block starts.
 function put(view: EditorView, pos: number, text: string, select?: string | number, image = false) {
   const line = view.state.doc.lineAt(pos)
   // An image placed in a list stays inside its item, on its own line.
@@ -125,6 +127,7 @@ function put(view: EditorView, pos: number, text: string, select?: string | numb
     scrollIntoView: true,
   })
   view.focus()
+  return start
 }
 
 // A new block starts open, with the caret in its title.
@@ -205,7 +208,7 @@ export function insertBlock(
   if (kind === 'details') return insertDetails(view)
   if (kind === 'chart') return put(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]
-  put(view, insertionPoint(view.state), text, select)
+  return put(view, insertionPoint(view.state), text, select)
 }
 
 export function ImagePlaceholder({

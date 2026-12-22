@@ -6,6 +6,7 @@ import type { Entry, Hit, NavigationProps, Vault } from '../types'
 import { api } from '../api'
 import { Modal } from '../Modal'
 import { pageImage } from '../pageIcons'
+import { snippet } from '../plain'
 import { Select } from '../Select'
 import {
   basename,
@@ -353,7 +354,7 @@ export function Finder({
               <div>
                 <strong>{title}</strong>
                 <small>{dirname(entry.path)}</small>
-                {'excerpt' in item && item.excerpt && <span>{highlight(item.excerpt, pattern)}</span>}
+                {'excerpt' in item && item.excerpt && <span>{highlight(snippet(item.excerpt, pattern), pattern)}</span>}
               </div>
               {index === current && <CornerDownLeft size={15} />}
             </div>

@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react'
-import { excerpt } from '../properties'
+import { excerpt } from '../plain'
 import { createPortal, flushSync } from 'react-dom'
 import { insertNewline, insertNewlineAndIndent, isolateHistory } from '@codemirror/commands'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
@@ -58,6 +58,7 @@ import {
 import {
   Activity,
   useFollowLog,
+  useHighlight,
   Changes,
   Messages,
   Popup,
@@ -162,17 +163,9 @@ function Prompt({
     if (options.selection || !focused) remember(options.selection)
   }, [focused, options.selection])
   const selection = options.selection ?? (focused ? last : null)
-  useLayoutEffect(() => {
-    const active = editor.current
-    if (!active) return
-    // Only the current browser selection needs a temporary highlight while
-    // chat owns focus. Attached passages stay in the prompt independently.
-    active.highlightPassages(focused && selection ? [selection] : [])
-  }, [focused, selection, editor, doc.text])
-  useLayoutEffect(() => {
-    const active = editor.current
-    return () => active?.highlightPassages([])
-  }, [editor])
+  // Only the current browser selection needs a temporary highlight while
+  // chat owns focus. Attached passages stay in the prompt independently.
+  useHighlight(editor, focused ? selection : null, doc.text)
   const disabled =
     unavailable(options) ||
     (unique.size > passageLimit && `Include at most ${passageLimit} different selections.`) ||

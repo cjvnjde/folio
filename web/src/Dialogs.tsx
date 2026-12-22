@@ -1,14 +1,29 @@
 import { createPortal } from 'react-dom'
 import { renderVersion } from './editor/render'
 import { PropertyList } from './editor/PropertyTable'
-import { excerpt } from './properties'
-import { historyBranches } from './history'
+import { describeChange, historyBranches, mergeNote, type Change } from './history'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
 import { Check, GitBranch, X } from 'lucide-react'
 import { api } from './api'
 import { Modal } from './Modal'
 import type { EditorProps, Entry, Revision, Vault } from './types'
+
+const sources: Record<string, string> = {
+  external: 'Edited outside Folio',
+  git: 'Synced from Git',
+  mcp: 'Edited over MCP',
+}
+
+function day(at: string) {
+  const date = new Date(at),
+    now = new Date()
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+  return date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year })
+}
 
 type RenderOptions = { dark: boolean; onLink: EditorProps['onLink']; vault: Vault }
 function VersionContent({ row, text, vault, dark, onLink }: RenderOptions & { row: Revision; text: string }) {
@@ -108,8 +123,22 @@ export function Versions({
     setAlternative(false)
     if (!version) setMode('preview')
   }
-  function choice(r: Revision) {
+  // Versions never change, so each one is compared only once.
+  const described = useRef(new Map<string, Change[]>())
+  function changesSince(r: Revision, first = r) {
+    const before = first.branchFrom
+      ? rows.find((other) => other.revision === first.branchFrom)
+      : rows[rows.indexOf(first) + 1]
+    const key = `${r.revision}-${before?.revision}`
+    const found = described.current.get(key) ?? describeChange(r, before)
+    described.current.set(key, found)
+    return found
+  }
+  // An entry for several saves says what they changed together.
+  function choice(r: Revision, first?: Revision) {
     const date = new Date(r.at)
+    const notes = [r.revision === item.revision && 'Current', sources[r.source], mergeNote(r) && 'Merged']
+    const change = changesSince(r, first)
     return (
       <button
         key={r.revision}
@@ -117,12 +146,26 @@ export function Versions({
         disabled={busy}
         onClick={() => choose(r)}
       >
-        {date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })} ·{' '}
-        {date.toLocaleTimeString()}
-        <small title={r.actor}>
-          v{r.revision} · {r.revision === item.revision ? 'Current' : r.source} {r.merge && '· merged'}
-        </small>
-        {sidebar && <span>{excerpt(r.text ?? '')}</span>}
+        <span className="history-save">
+          <time dateTime={r.at} title={date.toLocaleString()}>
+            {date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+          </time>
+          <small title={r.actor}>{notes.filter(Boolean).join(' · ')}</small>
+          <small>v{r.revision}</small>
+        </span>
+        {!!change.length && (
+          <span className="history-change">
+            {change.map(({ text, kind }, i) =>
+              kind === 'added' ? (
+                <ins key={i}>{text}</ins>
+              ) : kind === 'removed' ? (
+                <del key={i}>{text}</del>
+              ) : (
+                text
+              ),
+            )}
+          </span>
+        )}
       </button>
     )
   }
@@ -154,15 +197,16 @@ export function Versions({
                 )}
               </div>
             )}
-            {groups.map((group) => (
+            {groups.map((group, i) => (
               <div className="history-group" key={group[0].revision}>
-                {choice(group[0])}
+                {(!i || day(group[0].at) !== day(groups[i - 1][0].at)) && <h3>{day(group[0].at)}</h3>}
+                {choice(group[0], group.at(-1))}
                 {group.length > 1 && (
                   <details>
                     <summary>
                       {group.length - 1} earlier {group.length === 2 ? 'save' : 'saves'}
                     </summary>
-                    {group.slice(1).map(choice)}
+                    {group.slice(1).map((r) => choice(r))}
                   </details>
                 )}
               </div>
@@ -216,7 +260,7 @@ export function Versions({
       <article key={row.revision + '-' + mode}>
         {error && <p role="alert">{error}</p>}
         <h2 title={row.path}>{row.path.split('/').at(-1)?.replace(/\.md$/i, '')}</h2>
-        {row.merge && <p>{row.merge}</p>}
+        {mergeNote(row) && <p>{mergeNote(row)}</p>}
         {row.alternative !== undefined && (
           <label className="row">
             <input type="checkbox" checked={alternative} onChange={(e) => setAlternative(e.target.checked)} />

@@ -1038,8 +1038,7 @@ kbd {
 .backlinks-panel .note-navigation button + button {
   margin-top: 10px;
 }
-.note-navigation small,
-.versions small {
+.note-navigation small {
   display: block;
   margin-top: 3px;
 }
@@ -1117,7 +1116,30 @@ kbd {
   background: var(--raised);
   border-color: var(--card-active);
 }
-.history-panel .history-list span {
+.history-group h3 {
+  margin: 16px 0 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+:first-child > .history-group:first-child h3 {
+  margin-top: 0;
+}
+.history-save {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.history-save small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-save small:last-child {
+  flex: none;
+  margin-left: auto;
+}
+.history-change {
   display: block;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1217,15 +1239,19 @@ kbd {
   padding: 12px;
   border-radius: var(--corner-l);
 }
-.history-preview ins,
-.history-preview del {
+.history-preview :is(ins, del) {
   display: block;
+}
+:is(.history-preview, .history-change) :is(ins, del) {
   text-decoration: none;
 }
-.history-preview ins {
+.history-change del + ins {
+  margin-left: 4px;
+}
+:is(.history-preview, .history-change) ins {
   background: #28a44b33;
 }
-.history-preview del {
+:is(.history-preview, .history-change) del {
   background: #df394233;
 }
 .toasts {
@@ -1289,11 +1315,6 @@ kbd {
     --tool-size: var(--button-m);
   }
   .crumbs span {
-    display: none;
-  }
-}
-@container page (max-width: 450px) {
-  .insert-shortcut {
     display: none;
   }
 }
@@ -1409,7 +1430,6 @@ kbd {
 .history-list p, .history-group small, .history-group summary { color: var(--muted); }
 .history-group { margin-bottom: 10px; }
 .history-group button { display: block; text-align: left; width: 100%; border-radius: var(--corner-m); }
-.history-group small { display: block; margin-top: 3px; }
 .history-group details { margin: 0 0 8px 11px; padding-left: 10px; border-left: 1px solid var(--line); }
 .history-group summary { padding: 3px 0 5px; font-size: 12px; cursor: pointer; }
 .history-group summary:hover { color: var(--fg); }

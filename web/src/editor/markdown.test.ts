@@ -1,9 +1,9 @@
 import { CompletionContext } from '@codemirror/autocomplete'
-import type { Entry } from '../types'
+import type { EditorProps, Entry } from '../types'
 import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { currentBlock, formatSelection } from './format'
-import { continueMarkdown, markdownSupport, noteMentions } from './markdown'
+import { continueMarkdown, dragLink, fileSuggestions, markdownSupport, noteMentions, wikiTarget } from './markdown'
 import { placeMedia } from './input'
 
 // These ranges determine which characters may turn into interactive widgets.
@@ -209,5 +209,61 @@ describe('note mentions', () => {
     'Hi @name\n',
   ])('leaves %s alone', (text) => {
     expect(complete(text)).toBeNull()
+  })
+})
+
+describe('wiki links to files', () => {
+  const entries = [
+    'Launch.md',
+    'Trips/Lake.md',
+    'Trips/Map #1.md',
+    'Trips/assets/lake.png',
+    'Work/Launch.md',
+    'Work/Lake.md',
+    'Work/Sink.md',
+    'Work/Sink.md.png',
+  ].map((path): Entry => ({
+    id: path,
+    path,
+    revision: 1,
+    hash: '',
+    kind: path.endsWith('.md') ? 'note' : 'asset',
+    size: 1,
+  }))
+  const entry = (path: string) => entries.find((e) => e.path === path)!
+
+  it.each([
+    ['Work/Sink.md', 'Index.md', 'Sink'],
+    ['Trips/Map #1.md', 'Index.md', 'Map %231'],
+    ['Trips/assets/lake.png', 'Index.md', 'lake.png'],
+    // Another note has the same name.
+    ['Trips/Lake.md', 'Index.md', 'Trips/Lake'],
+    ['Trips/Lake.md', 'Trips/Plan.md', 'Lake'],
+    // A note at the vault root wins, even over one in the same folder.
+    ['Work/Launch.md', 'Work/Plan.md', 'Work/Launch'],
+    ['Launch.md', 'Work/Plan.md', 'Launch'],
+  ])('writes %s in %s as %s', (path, source, target) => {
+    expect(wikiTarget(entry(path), source, entries)).toBe(target)
+  })
+
+  it('embeds dropped pictures and links dropped notes', () => {
+    expect(dragLink(entry('Work/Sink.md'), 'Index.md', entries)).toBe('[[Sink]]')
+    expect(dragLink(entry('Trips/assets/lake.png'), 'Index.md', entries)).toBe('![[lake.png]]')
+  })
+
+  it('suggests names with their folder, notes before files', async () => {
+    const suggest = async (text: string) => {
+      const state = EditorState.create({ doc: text, extensions: [markdownSupport] })
+      const props = { entries, doc: { path: 'Index.md' } } as unknown as EditorProps
+      return fileSuggestions(() => props)(new CompletionContext(state, text.length, false))
+    }
+    const { options } = (await suggest('See [[si'))!
+    const sink = options.find((o) => o.label === 'Sink Work')!
+    expect(sink).toMatchObject({ displayLabel: 'Sink', detail: 'Work', apply: 'Sink]]' })
+    const picture = options.find((o) => o.label === 'lake.png Trips/assets')!
+    expect(sink.boost).toBeGreaterThan(picture.boost!)
+    expect((await suggest('[[work/si'))!.options.map((o) => o.label)).toContain('Work/Sink')
+    const embed = (await suggest('![[la'))!.options
+    expect(embed.find((o) => o.label === picture.label)!.boost).toBeGreaterThan(embed[0].boost!)
   })
 })

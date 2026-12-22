@@ -30,7 +30,7 @@ import { findPanel } from './FindPanel'
 import { liveData } from './liveData'
 import { noteHover } from './noteHover'
 import { equations, leaveEquation } from './equation'
-import { ImagePlaceholder, imageSlot, insertBlock, showImage } from './insert'
+import { ImagePlaceholder, imageSlot, insertBlock, newTable, showImage } from './insert'
 import { refreshLinks } from './embeds'
 import { slashCommands } from './slash'
 import { drafting, propertyDraft } from './PropertyTable'
@@ -50,6 +50,7 @@ import { bodyStart } from '../properties'
 import { fileDrop } from '../fileDrop'
 import type { BlockKind, EditorHandle, EditorProps, Entry, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
+import { openTable } from './table'
 import { highlightCells, selectedCells } from './tableSelection'
 import { FOLD_MOTION, foldMotion } from './foldMotion'
 import { activeFormats, currentBlock, formatKeys, formatSelection } from './format'
@@ -366,6 +367,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
   const insertKind = (view: EditorView, kind: BlockKind) => {
     if (kind === 'file') open()
     else if (kind === 'image') setImage(showImage(view))
+    else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, latest.current.source)
     else insertBlock(view, kind)
   }
   useLayoutEffect(() => {
@@ -632,7 +634,8 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         )
           return
         const from = view.posAtCoords({ x, y }, false)
-        const insert = dragLink(entry)
+        const { doc, entries } = latest.current
+        const insert = dragLink(entry, doc.path, entries)
         view.dispatch({
           changes: { from, insert },
           selection: { anchor: from + insert.length },

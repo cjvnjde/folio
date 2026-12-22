@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { excerpt, properties, propertyPatches, type Field } from './properties'
+import { properties, propertyPatches, type Field } from './properties'
 import { BufferText, Snapshots } from './editor/buffer'
 import { definition, selectRows, summarize } from './editor/views'
 import type { Entry } from './types'
@@ -41,12 +41,6 @@ it('adds a portable typed header and removes it without changing the body', () =
   expect(header.references[0].from).toBe(result.indexOf('[[Other]]'))
   expect(apply(result, [])).toBe(body)
   expect(() => apply('---\nkey: [\n---\n', fields)).toThrow()
-})
-
-it('keeps note previews readable without exposing YAML or Markdown checkbox syntax', () => {
-  expect(excerpt('---\r\nstatus: open\r\n---\n## Plan\n\n- [ ] Pack\n- [X] Book\n- Later')).toBe(
-    'Plan\n☐ Pack\n☑ Book\n• Later',
-  )
 })
 
 it('matches individual items only in list properties', () => {

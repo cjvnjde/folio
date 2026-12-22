@@ -38,7 +38,7 @@ function parse(text: string, header = true) {
 }
 
 function hit(entry: Entry, text: string, from: number): Hit {
-  const excerpt = text.slice(Math.max(0, from - 48), from + 112).replace(/\s+/g, ' ')
+  const excerpt = text.slice(Math.max(0, from - 48), from + 112).trim()
   return { id: entry.id, path: entry.path, from, excerpt }
 }
 

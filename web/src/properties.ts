@@ -191,23 +191,3 @@ export function bodyStart(text: string) {
   const closing = existing && yamlStart.test(text.slice(start, end)) && /^(?:---|\.\.\.)[^\r\n]*/.exec(text.slice(end))
   return closing ? end + closing[0].length : 0
 }
-
-export function excerpt(text: string) {
-  const start = bodyStart(text)
-  return (
-    text
-      .slice(start, start + 1400)
-      .split(/\r\n?|\n/)
-      .map((line) =>
-        line
-          .trim()
-          .replace(/^#{1,6}\s+/, '')
-          .replace(/^[-*+]\s+\[([ xX])\]\s+/, (_, mark) => (mark === ' ' ? '☐ ' : '☑ '))
-          .replace(/^[-*+]\s+/, '• ')
-          .replace(/\s+/g, ' '),
-      )
-      .filter(Boolean)
-      .join('\n')
-      .slice(0, 300) || 'Empty note'
-  )
-}

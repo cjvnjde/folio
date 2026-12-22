@@ -258,12 +258,41 @@ export function wikiPath(path: string) {
   return path.replace(/[%#?\[\]|]/g, encodeURIComponent)
 }
 
-export function dragLink(entry: Entry) {
+// The shortest wiki path that opens this file and no other: its name if possible.
+export function wikiTarget(entry: Entry, source: string, entries: Entry[]) {
+  const path = wikiPath(entry.kind === 'note' ? entry.path.replace(/\.md$/i, '') : entry.path)
+  const target = [path.slice(path.lastIndexOf('/') + 1), path].find((target) => {
+    const found = resolve(target, true, source, entries)
+    return found.length === 1 && found[0].id === entry.id
+  })
+  return target ?? wikiPath(entry.path)
+}
+
+export function dragLink(entry: Entry, source: string, entries: Entry[]) {
   const embed = entry.kind === 'asset' && (imagePath.test(entry.path) || /\.html?$/i.test(entry.path))
-  return `${embed ? '!' : ''}[[${wikiPath(entry.path)}]]`
+  return `${embed ? '!' : ''}[[${wikiTarget(entry, source, entries)}]]`
 }
 
 type Suggestion = Completion & { icon?: IconName }
+
+// Shows the name of a file with its folder beside it. The start of the name
+// matches best, until a slash asks for a path.
+function suggestFile(entry: Entry, query: string, prefix = ''): Suggestion {
+  const path = entry.kind === 'note' ? entry.path.replace(/\.md$/i, '') : entry.path
+  const at = path.lastIndexOf('/')
+  const name = path.slice(at + 1),
+    folder = at > 0 ? path.slice(0, at) : undefined
+  return {
+    label: prefix + (folder && !query.includes('/') ? `${name} ${folder}` : path),
+    displayLabel: name,
+    detail: folder,
+    icon: entry.kind === 'note' ? 'note' : imagePath.test(entry.path) ? 'image' : 'file',
+  }
+}
+
+function sameSearch(query: string, valid: RegExp) {
+  return (text: string) => valid.test(text) && text.includes('/') === query.includes('/')
+}
 
 export function noteMentions(context: CompletionContext, path: string, entries: Entry[]) {
   const match = context.matchBefore(/@[^@\[\]\n`]*$/)
@@ -283,20 +312,13 @@ export function noteMentions(context: CompletionContext, path: string, entries: 
   const options: Suggestion[] = []
   for (const entry of entries) {
     if (entry.deleted || entry.kind !== 'note' || entry.path === path) continue
-    const label = entry.path.replace(/\.md$/i, '')
-    options.push({
-      label: `@${label}`,
-      displayLabel: label.split('/').at(-1),
-      detail: label.includes('/') ? label.slice(0, label.lastIndexOf('/')) : undefined,
-      icon: 'note',
-      apply: noteLink(path, entry.path),
-    })
+    options.push({ ...suggestFile(entry, match.text, '@'), apply: noteLink(path, entry.path) })
   }
-  return { from: match.from, options, validFor: /^@[^@\[\]\n`]*$/ }
+  return { from: match.from, options, validFor: sameSearch(match.text, /^@[^@\[\]\n`]*$/) }
 }
 
-export function wikiPicker(props: () => EditorProps, extra: CompletionSource[] = []) {
-  async function suggest(context: CompletionContext) {
+export function fileSuggestions(props: () => EditorProps) {
+  return async function suggest(context: CompletionContext) {
     const match = context.matchBefore(/\[\[[^\[\]\n|]*/)
     if (!match) return noteMentions(context, props().doc.path, props().entries)
     for (let node = syntaxTree(context.state).resolve(match.from, 1); node;) {
@@ -317,15 +339,17 @@ export function wikiPicker(props: () => EditorProps, extra: CompletionSource[] =
     let from = match.from + 2
     const options: Suggestion[] = []
     if (hash === -1) {
+      // Links mostly go to notes, and embeds to files.
+      const first = context.state.sliceDoc(Math.max(0, match.from - 1), match.from) === '!' ? 'asset' : 'note'
       for (const entry of entries) {
         if (entry.deleted || entry.kind === 'folder') continue
-        const path = wikiPath(entry.path)
         options.push({
-          label: entry.path,
-          icon: entry.kind === 'note' ? 'note' : imagePath.test(entry.path) ? 'image' : 'file',
-          apply: path + close,
+          ...suggestFile(entry, query),
+          boost: entry.kind === first ? 1 : 0,
+          apply: wikiTarget(entry, doc.path, entries) + close,
         })
       }
+      return { from, options, validFor: sameSearch(query, /^[^\[\]\n#|]*$/) }
     } else {
       const name = query.slice(0, hash)
       const matches = name ? resolve(name, true, doc.path, entries) : [doc]
@@ -351,8 +375,11 @@ export function wikiPicker(props: () => EditorProps, extra: CompletionSource[] =
     }
     return { from, options, validFor: /^[^\[\]\n#|]*$/ }
   }
+}
+
+export function wikiPicker(props: () => EditorProps, extra: CompletionSource[] = []) {
   return autocompletion({
-    override: [suggest, ...extra],
+    override: [fileSuggestions(props), ...extra],
     activateOnTypingDelay: 65,
     maxRenderedOptions: 30,
     icons: false,

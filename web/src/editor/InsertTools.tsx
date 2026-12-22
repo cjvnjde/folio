@@ -38,22 +38,6 @@ export function InsertTools({ editor }: Pick<AssistantProps, 'editor'>) {
   return (
     <div role="group" aria-label="Insert" className="insert-tools">
       <TextMenu editor={editor} compact />
-      <button
-        className="icon insert-shortcut"
-        title="Insert image"
-        aria-label="Insert image"
-        onClick={() => add('image')}
-      >
-        <Image />
-      </button>
-      <button
-        className="icon insert-shortcut"
-        title="Insert table"
-        aria-label="Insert table"
-        onClick={() => add('table')}
-      >
-        <Table2 />
-      </button>
       <Menu.Root>
         <Menu.Trigger className="icon" title="Insert block" aria-label="Insert block">
           <PlusSquare />

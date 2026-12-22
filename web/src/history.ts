@@ -1,6 +1,20 @@
+import { diffLines, diffWordsWithSpace } from 'diff'
+import { fragment } from './plain'
 import type { Revision } from './types'
 
-// The sync log is lossless. Collapse uninterrupted typing only in the viewer.
+// A pause this long starts another entry in the list.
+const pause = 10 * 60_000
+
+// What a merge did. Every save made outside Folio also carries a note about its
+// time, which is no merge.
+export function mergeNote({ merge = '' }: Revision) {
+  return merge
+    .split('; ')
+    .filter((note) => note !== 'external edit (observed time)')
+    .join('; ')
+}
+
+// The sync log is lossless. Collapse a stretch of edits only in the viewer.
 // Keep fork points, merges and the original creation individually addressable.
 export function historyGroups(rows: Revision[]) {
   const forks = new Set(rows.map((r) => r.branchFrom).filter(Boolean))
@@ -16,17 +30,16 @@ export function historyGroups(rows: Revision[]) {
       !next.branchFrom &&
       !forks.has(row.revision) &&
       !forks.has(next.revision) &&
-      !next.merge &&
-      !row.merge &&
+      !mergeNote(next) &&
+      !mergeNote(row) &&
       next.alternative === undefined &&
       row.alternative === undefined &&
-      row.source === 'browser' &&
       next.source === row.source &&
       next.actor === row.actor &&
       row.path === next.path &&
       row.deleted === next.deleted &&
       row.kind === 'note' &&
-      Math.abs(Date.parse(next.at) - Date.parse(row.at)) < 60_000
+      Math.abs(Date.parse(next.at) - Date.parse(row.at)) < pause
     ) {
       group.push(row)
     } else groups.push([row])
@@ -52,4 +65,65 @@ export function historyBranches(rows: Revision[]) {
     }
   }
   return branches
+}
+
+export interface Change {
+  text: string
+  kind?: 'added' | 'removed'
+}
+
+// The first visible difference from the version before, with a few words around
+// it. The rest of the changes are in the preview.
+export function describeChange(row: Revision, before?: Revision): Change[] {
+  if (row.revision === 1) return [{ text: 'Created' }]
+  if (!before) return []
+  if (row.deleted !== before.deleted) return [{ text: row.deleted ? 'Moved to Trash' : 'Restored from Trash' }]
+  if (row.kind !== 'note') return [{ text: row.path === before.path ? 'File replaced' : moved(row, before) }]
+  const old = before.text ?? '',
+    text = row.text ?? ''
+  if (old === text) {
+    if (row.path !== before.path) return [{ text: moved(row, before) }]
+    return [{ text: row.branchFrom ? `Restored v${row.branchFrom}` : 'No changes to the text' }]
+  }
+  const lines = diffLines(old, text, { maxEditLength: 500 })
+  if (!lines) return [{ text: 'Rewritten' }]
+  const edits: [string, string][] = []
+  lines.forEach(({ added, removed, value }, i) => {
+    if (!added && !removed) return
+    const together = i > 0 && (lines[i - 1].added || lines[i - 1].removed)
+    if (!together) edits.push(['', ''])
+    edits.at(-1)![added ? 1 : 0] += value
+  })
+  // Markup, link addresses and code languages only show as Markdown.
+  return firstEdit(edits, fragment) ?? firstEdit(edits, oneLine) ?? [{ text: 'Spacing' }]
+}
+
+function oneLine(source: string) {
+  return source.replace(/\s+/g, ' ').trim()
+}
+
+function firstEdit(edits: [string, string][], read: (source: string) => string): Change[] | undefined {
+  for (const edit of edits) {
+    const [removed, added] = edit.map((source) => read(source.slice(0, 1000)).slice(0, 300))
+    const parts = diffWordsWithSpace(removed, added)
+    const first = parts.findIndex((part) => (part.added || part.removed) && part.value.trim())
+    if (first < 0) continue
+    const start = parts[first - 1]?.value ?? ''
+    return [
+      ...(start ? [{ text: start.length > 24 ? '…' + start.slice(-20).replace(/^\S*\s/, '') : start }] : []),
+      ...parts.slice(first).map(({ value, added, removed }) => ({
+        text: value,
+        kind: added ? ('added' as const) : removed ? ('removed' as const) : undefined,
+      })),
+    ]
+  }
+}
+
+function moved(row: Revision, before: Revision) {
+  const [folder, name] = split(before.path)
+  return name === split(row.path)[1] ? `Moved from ${folder || 'the vault root'}` : `Renamed from ${name}`
+}
+function split(path: string) {
+  const at = path.lastIndexOf('/')
+  return [path.slice(0, Math.max(0, at)), path.slice(at + 1).replace(/\.md$/i, '')]
 }

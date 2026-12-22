@@ -30,11 +30,15 @@ function cellPoint(node: Node, offset: number): CellPoint | undefined {
   }
 }
 
+// Moving to a cell selects its text for typing over. That is not a passage the
+// user picked, so it opens no toolbar.
+export const preselected = new WeakSet<Element>()
+
 function selectedText(table: HTMLTableElement): [CellPoint, CellPoint] | undefined {
   const field = document.activeElement
   if (field instanceof HTMLTextAreaElement && table.contains(field)) {
     const point = cellPoint(field, 0)
-    if (!point || field.selectionStart === field.selectionEnd) return
+    if (!point || field.selectionStart === field.selectionEnd || preselected.has(field)) return
     const text = field.value.trim()
     const at = (pos: number) => ({
       ...point,

@@ -32,6 +32,7 @@ import { Menu } from '@base-ui/react/menu'
 import { api } from './api'
 import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
+import { snippet } from './plain'
 import { showTheme } from './theme'
 import PageTitle from './title'
 import { useExit } from './useExit'
@@ -199,8 +200,8 @@ function Backlinks({
     )
   return hits.map((h) => (
     <button key={h.id + ':' + h.from} onClick={() => open(h.id, h.from)}>
-      {h.path}
-      <small>{h.excerpt}</small>
+      {h.path.replace(/\.md$/i, '')}
+      <small>{snippet(h.excerpt)}</small>
     </button>
   ))
 }

@@ -1,5 +1,5 @@
 import type { EditorProps } from '../types'
-import { excerpt } from '../properties'
+import { excerpt } from '../plain'
 import { resolve } from './embeds'
 import { keys } from '../shortcuts'
 

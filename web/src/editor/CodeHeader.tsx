@@ -14,13 +14,19 @@ interface LanguageOption {
   value: string
   alias: readonly string[]
 }
+// The languages people reach for most come first, then all others by name.
+const common = ['javascript', 'typescript', 'python', 'html', 'css', 'json', 'shell', 'sql', 'yaml', 'markdown', 'mermaid']
+function place({ value }: LanguageOption) {
+  const at = common.indexOf(value)
+  return at < 0 ? common.length : at
+}
 const plain = { label: 'Plain text', value: '', alias: ['text', 'txt', 'plaintext'] }
 const options: LanguageOption[] = [plain, ...languages.flatMap(({ name, alias }) => {
   // A Markdown info string names the language with its first word only.
   const value = /\s/.test(name) ? alias.find((a) => !/\s/.test(a)) : name.toLowerCase()
   return value ? [{ label: name, value, alias }] : []
 }).concat({ label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] })
-  .sort((a, b) => a.label.localeCompare(b.label))]
+  .sort((a, b) => place(a) - place(b) || a.label.localeCompare(b.label))]
 
 function Controls({ view, host, language, onError, comment }: {
   view: EditorView

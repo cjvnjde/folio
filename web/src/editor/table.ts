@@ -1,11 +1,12 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
+import type { Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
 import { iconButton } from './blockTools'
 import { chartTable, tableAt } from './liveChart'
 import { liveData, maxTableCells } from './liveData'
 import { sizesFor } from './layout'
-import { tableSelection } from './tableSelection'
+import { preselected, tableSelection } from './tableSelection'
 import { primeTable } from './render'
 import { revealBlock } from './reveal'
 import { tableMenu } from './tableMenu'
@@ -37,11 +38,27 @@ interface Session {
   widths?: number[]
   height?: number
   left?: number
+  // The note right after the table was inserted.
+  inserted?: Text
 }
 
 // Replacing Markdown destroys the widget synchronously. Carry the active cell
 // and local presentation to the asynchronous preview, not into the Markdown.
 const sessions = new WeakMap<EditorView, Map<number, Session>>()
+
+// Puts the caret in the first cell of a new table. In Live Preview the grid
+// takes it as soon as it is drawn, unless the user is already typing below.
+export function openTable(view: EditorView, from: number, source: string, asSource: boolean) {
+  const edit = cellValue(parseTable(source)!.rows[0], 0)
+  if (asSource) {
+    const anchor = from + source.indexOf(edit)
+    return view.dispatch({ selection: { anchor, head: anchor + edit.length } })
+  }
+  const saved = sessions.get(view) ?? new Map<number, Session>()
+  sessions.set(view, saved)
+  const target = { row: 0, col: 0, edit, selectText: true }
+  saved.set(from, { source, target, inserted: view.state.doc })
+}
 
 // During a plain cell transaction CodeMirror can keep the existing grid,
 // including its scroll position and grips. Only the originating DOM qualifies.
@@ -206,8 +223,13 @@ function grid(
       current.append(input)
       fitInput()
       input.focus({ preventScroll: true })
-      if (next.selectText) input.select()
-      else if (next.caret !== undefined) input.setSelectionRange(next.caret, next.caret)
+      if (next.selectText) {
+        input.select()
+        preselected.add(input)
+        const release = () => preselected.delete(input)
+        input.addEventListener('keydown', release, { once: true })
+        input.addEventListener('pointerdown', release, { once: true })
+      } else if (next.caret !== undefined) input.setSelectionRange(next.caret, next.caret)
     } else current.focus({ preventScroll: true })
   }
 
@@ -449,6 +471,9 @@ function grid(
     const { row, col } = position(current),
       { key, shiftKey } = event
     const mod = event.metaKey || event.ctrlKey
+    // With nothing typed in the cell, undo goes on with the note.
+    const history =
+      mod && /^(z|y)$/i.test(key) && (!field || field.value === cellValue(model.rows[row], col))
     const last = model.rows.length - 1,
       end = model.rules.length - 1
     if (key === 'Escape') {
@@ -476,10 +501,11 @@ function grid(
       }
     } else if (key === 'Enter' && field) {
       select({ row: Math.min(last, Math.max(0, row + (shiftKey ? -1 : 1))), col, reveal: true })
-    } else if (field) {
+    } else if (field && !history) {
       if (mod && /^[es]$/i.test(key)) select({ row, col })
       return
-    } else if (mod && /^(z|y)$/i.test(key)) {
+    } else if (history) {
+      if (field) select({ row, col }, false, true)
       const command = shiftKey || key.toLowerCase() === 'y' ? redo : undo
       command({
         state: view.state,
@@ -497,6 +523,11 @@ function grid(
           }
           view.dispatch(tr)
           if (snapshot) view.dispatch({ effects: snapshot })
+          // Undoing the table itself hands the caret back to the text.
+          if (!session.source.trim()) {
+            saved.delete(tr.changes.mapPos(from, -1))
+            view.focus()
+          }
         },
       })
     } else if (key === ' ' && (shiftKey || mod)) select({ row, col, menu: shiftKey ? 'row' : 'column' })
@@ -529,7 +560,9 @@ function grid(
   const unwatch = sizes?.listen(loadLayout)
   if (session.left) body.scrollLeft = session.left
   placeGrips(current)
-  if (session.target && document.activeElement === document.body) {
+  const fresh = view.hasFocus && session.inserted === view.state.doc
+  session.inserted = undefined
+  if (session.target && (fresh || document.activeElement === document.body)) {
     // Undo can remove the selected row or column.
     session.target.row = Math.min(session.target.row, table.rows.length - 1)
     session.target.col = Math.min(session.target.col, header.length - 1)

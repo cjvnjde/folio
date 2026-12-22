@@ -88,9 +88,9 @@ With `VIM_MODE=true` in the server settings, the note body starts in Normal mode
 
 Drag across text in one or more cells to select it. Right-click the selection or use the table’s comment icon to discuss the selected passage. With no text selected, right-click and choose **Comment** or use the icon to discuss the entire table. For a selection within one cell, the toolbar also offers inline formatting. A selection spanning multiple cells includes the intervening Markdown separators.
 
-Wide tables can use the space on either side of the text column. Column widths are saved in this browser. Click once in a table cell to place the caret and edit. The blue outline marks the active cell. Tab saves and moves to the next cell, Shift+Tab moves back and Escape cancels the current edit. Open the row or column menu to insert, move or delete. Drag a column boundary to resize it or choose **Fit column to contents**. **Show source** opens the Markdown table.
+Wide tables can use the space on either side of the text column. Column widths are saved in this browser. Click once in a table cell to place the caret and edit. The blue outline marks the active cell. A new table starts in its first cell. Tab saves and moves to the next cell, Shift+Tab moves back and Escape cancels the current edit. Open the row or column menu to insert, move or delete. Drag a column boundary to resize it or choose **Fit column to contents**. **Show source** opens the Markdown table.
 
-Click or select code directly inside a code block. Use its language dropdown to search languages and its copy button to copy just the code.
+Click or select code directly inside a code block. Use its language dropdown to pick a common language or search all of them, and its copy button to copy just the code.
 
 Try this in `Projects/Launch.md`:
 
@@ -194,7 +194,7 @@ Omit `folder` to include all folders. Filters must all match a property value or
 
 Type `@` in prose to search other notes by name or folder. Click a result or press Enter or Tab to insert a relative Markdown link such as `[Trip plan](Travel/Trip%20plan.md)`. Escape closes the picker. This works offline with the local catalog. In chat, `@` still attaches context to a prompt.
 
-Type `[[` to look up a note or attachment. Type `#` **inside the brackets** after a unique note target, or immediately after `[[` for this note, to suggest headings and block IDs. Accept with Enter or Tab. Add `|label` before `]]` to change the display text, not the target. A link whose note or file does not exist is gray with a dashed underline.
+Type `[[` to look up a note or attachment by name, or by path after a `/`. Folio inserts just the name, such as `[[Launch]]`, or the path when another file has the same name. Type `#` **inside the brackets** after a unique note target, or immediately after `[[` for this note, to suggest headings and block IDs. Accept with Enter or Tab. Add `|label` before `]]` to change the display text, not the target. A link whose note or file does not exist is gray with a dashed underline.
 
 From `Projects/Review.md`, with the example note above:
 
@@ -365,7 +365,7 @@ Open **Settings → Appearance** to choose the theme, editor font size (Default 
 
 ## Compare and recover versions
 
-Open **Version history** beside Comments, or from **Page actions** on a phone. Selecting a timestamp previews the saved note with its properties and leaves the current draft untouched. Consecutive browser saves less than a minute apart are grouped. Expand **earlier saves** to inspect each one. **Older versions** loads another page.
+Open **Version history** beside Comments, or from **Page actions** on a phone. Selecting a timestamp previews the saved note with its properties and leaves the current draft untouched. Versions are listed by day. Each one shows the first thing that changed and says when the edit came from outside Folio, from Git or over MCP. Saves less than 10 minutes apart are grouped. Expand **earlier saves** to inspect each one. **Older versions** loads another page.
 
 1. Select a version. **Source** shows its Markdown. **Compare** shows what applying it would remove and add to your current text. **Back** returns to your draft. For an attachment, use **Page actions → Version history**.
 2. If offered, toggle **Review automatic merge · alternative** to compare the competing text. Keep the note open to restore that alternative.

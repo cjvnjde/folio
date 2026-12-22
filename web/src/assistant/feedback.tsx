@@ -14,7 +14,7 @@ import { ArrowUp, ChevronRight, Square } from 'lucide-react'
 import { resolve } from '../editor/embeds'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
 import { attachments, contextFiles, mentions, passageMentions } from './context'
-import type { AssistantProps, Document, Entry, Message, Passage, Vault } from '../types'
+import type { AssistantProps, Document, EditorHandle, Entry, Message, Passage, Range, Vault } from '../types'
 import { errorMessage, type Book, type Page } from './book'
 import { matches, type Change } from './changes'
 
@@ -135,6 +135,17 @@ export function Send({
       {pending ? <Square fill="currentColor" size={12} /> : <ArrowUp size={19} />}
     </button>
   )
+}
+
+// Keep a passage marked in the note while an input elsewhere has the focus.
+// The editor drops the mark when its text changes, so it is made again.
+export function useHighlight(editor: RefObject<EditorHandle | null>, range: Range | null, text: string) {
+  useLayoutEffect(() => {
+    const active = editor.current
+    if (!active || !range) return
+    active.highlightPassages([range])
+    return () => active.highlightPassages([])
+  }, [editor, range?.from, range?.to, range?.quote, text])
 }
 
 // Follow new text until the reader scrolls up. Re-enable following for a

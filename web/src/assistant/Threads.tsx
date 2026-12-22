@@ -18,7 +18,7 @@ import { errorMessage, unavailable } from './book'
 import { imageTarget, isImageReference } from './images'
 import { matches } from './changes'
 import { CompactInput } from './CompactInput'
-import { Activity, useFollowLog, Changes, Messages, Popup, type Surface } from './feedback'
+import { Activity, useFollowLog, useHighlight, Changes, Messages, Popup, type Surface } from './feedback'
 
 interface Props extends Surface {
   comment: (selection: Range) => void
@@ -109,6 +109,8 @@ function Card({
     input.current?.focus({ preventScroll: true })
   }, [key, floating, focused])
   useFollowLog(log, focused ? key : null, pending, last?.id)
+  // A comment only gets its own mark once it is sent.
+  useHighlight(editor, unsaved && focused && attached ? thread : null, doc.text)
 
   async function update(action: 'resolve' | 'delete') {
     setBusy(true)
