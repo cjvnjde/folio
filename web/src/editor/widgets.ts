@@ -1,16 +1,17 @@
 import { isolateHistory } from '@codemirror/commands'
-import type { Text } from '@codemirror/state'
+import { syntaxTree } from '@codemirror/language'
+import type { EditorState, Text } from '@codemirror/state'
 import { EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { EditorProps, Range } from '../types'
 import { liveData } from './liveData'
 import { buffer } from './buffer'
-import { isPicture, showPicture, type Picture } from './gallery'
+import { isPicture, showPicture, type Picture, type Span } from './gallery'
 import { htmlImages } from './htmlImages'
 import { icon, type IconName } from './icons'
 import { renderBlock, resolve } from './render'
 import { resizable, type PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
-import { dragMedia } from './mediaDrag'
+import { dragMedia, removePicture } from './mediaDrag'
 import { tableEditor, updatingTable } from './table'
 import { keys } from '../shortcuts'
 import { sameContent } from '../sync/model'
@@ -30,6 +31,8 @@ export interface BlockMenu {
   block: Range
   // Set when the block has a size to choose.
   resizes: boolean
+  // Set when the pointer is on a picture.
+  remove?: () => void
 }
 // CodeMirror can reuse DOM for an equivalent widget description.
 export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMenu>()
@@ -163,6 +166,28 @@ export class Rendered extends WidgetType {
       )
     }
     return this.sameAsset(other, this.target, this.source.startsWith('![['))
+  }
+  // The Markdown of the picture under the pointer in a block at `pos`.
+  private pictureAt(state: EditorState, host: HTMLElement, target: Element, pos: number): Span | null {
+    const end = pos + this.length
+    if (this.kind === 'embed') return isPicture(this.target ?? '') ? { from: pos, to: end } : null
+    const { imageOffset, imageLength } = target.closest<HTMLElement>('[data-image-offset]')?.dataset ?? {}
+    if (imageOffset) return { from: pos + +imageOffset, to: pos + +imageOffset + +imageLength! }
+    if (this.kind !== 'table') return null
+    // The cells show their embeds in the order they are written.
+    const slot = target.closest('[data-picture]')
+    const slots = [...host.querySelectorAll('.fr-embed')].filter((one) => !one.parentElement!.closest('.fr-embed'))
+    const spans: Span[] = []
+    syntaxTree(state).iterate({
+      from: pos,
+      to: end,
+      enter({ name, from, to }) {
+        if (name !== 'Image' && name !== 'WikiEmbed') return
+        spans.push({ from, to })
+        return false
+      },
+    })
+    return (slot && spans.length === slots.length && spans[slots.indexOf(slot)]) || null
   }
   private sameAsset(other: Rendered, target: string, wiki: boolean) {
     if (/^https?:\/\//i.test(target)) return true
@@ -328,6 +353,7 @@ export class Rendered extends WidgetType {
         const from = source.raw(anchor)
         const to = source.raw(anchor + Number(image?.dataset.imageLength ?? this.length))
         const range = { from, to, quote: source.text.slice(from, to) }
+        const picture = this.pictureAt(view.state, host as HTMLElement, target, pos)
         const blockFrom = source.raw(pos)
         const blockTo = source.raw(pos + this.length)
         return {
@@ -337,6 +363,14 @@ export class Rendered extends WidgetType {
           edit: toggle,
           block: { from: blockFrom, to: blockTo, quote: source.text.slice(blockFrom, blockTo) },
           resizes: this.kind !== 'gallery',
+          remove: picture
+            ? () => {
+                const inside = this.kind === 'html' || this.kind === 'table'
+                const block = inside ? { from: pos, to: pos + this.length } : undefined
+                view.dispatch(removePicture(view.state, picture, block))
+                view.focus()
+              }
+            : undefined,
         }
       })
     // The browser puts a click beside a block on the nearest text, often the

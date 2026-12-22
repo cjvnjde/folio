@@ -1,7 +1,7 @@
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { expect, it } from 'vitest'
 import { markdownSupport } from './markdown'
-import { joinPicture, moveMedia } from './mediaDrag'
+import { joinPicture, moveMedia, removePicture } from './mediaDrag'
 
 type Change = (state: EditorState, find: (media: string) => { from: number; to: number }) => TransactionSpec | null
 // Applies a change to `media`, which stays selected, and returns the text.
@@ -78,4 +78,47 @@ it('moves a picture out of a gallery', () => {
     apply(['One', '', `${a} ${b} ${c}`, '', 'Two'], media, (state, find) => moveMedia(state, find(media), after))
   expect(out(b, 3)).toEqual(['One', '', `${a} ${c}`, '', b, '', 'Two'])
   expect(out(c, 0)).toEqual([c, '', 'One', '', `${a} ${b}`, '', 'Two'])
+})
+
+// Deletes a picture and marks the caret with "‸". `block` is the table or HTML
+// around it.
+function remove(lines: string[], media: string, block?: string) {
+  const doc = lines.join('\n')
+  const state = EditorState.create({ doc, extensions: markdownSupport })
+  const find = (text: string) => ({ from: doc.indexOf(text), to: doc.indexOf(text) + text.length })
+  const next = state.update(removePicture(state, find(media), block ? find(block) : undefined)).state
+  const { head } = next.selection.main
+  return (next.sliceDoc(0, head) + '‸' + next.sliceDoc(head)).split('\n')
+}
+
+it('deletes a picture with its line and one of the blank lines around it', () => {
+  expect(remove(['One', '', a, '', 'Two'], a)).toEqual(['One', '', '‸Two'])
+  expect(remove([a, '', 'One'], a)).toEqual(['‸One'])
+  expect(remove(['One', '', a], a)).toEqual(['One', '‸'])
+  expect(remove([a], a)).toEqual(['‸'])
+  expect(remove([a, b, c], b)).toEqual([a, '‸' + c])
+  expect(remove(['> One', '> ' + a, '> Two'], a)).toEqual(['> One', '‸> Two'])
+})
+
+it('deletes a picture from a gallery, a list item and text', () => {
+  expect(remove([`${a} ${b} ${c}`], b)).toEqual([`${a} ${c}‸`])
+  expect(remove([`${a} ${b}`], b)).toEqual([`${a}‸`])
+  expect(remove(['- one', '  ' + a, '- two'], a)).toEqual(['- one', '‸- two'])
+  expect(remove(['- ' + a, '- two'], a)).toEqual(['- ‸', '- two'])
+  expect(remove([`See ${a} here`], a)).toEqual(['See ‸here'])
+  expect(remove([`${a} here`], a)).toEqual(['‸here'])
+  expect(remove([`See ${a}`], a)).toEqual(['See‸'])
+  expect(remove([`See [${a}](https://example.com) here`], a)).toEqual(['See ‸here'])
+})
+
+it('deletes a picture from a table and from HTML', () => {
+  const table = ['| A | B |', '| - | - |', `| ${a} | ${b} |`]
+  expect(remove(table, a, table.join('\n'))).toEqual(['| A | B |', '| - | - |', `| | ${b} |‸`])
+  const img = '<img src="a.png">'
+  const pair = `<p>${img}<img src="b.png"></p>`
+  expect(remove([pair, '', 'One'], img, pair)).toEqual(['<p><img src="b.png"></p>‸', '', 'One'])
+  const alone = `<p align="center">\n  ${img}\n</p>`
+  expect(remove(['One', '', alone, '', 'Two'], img, alone)).toEqual(['One', '', '‸Two'])
+  const caption = `<figure>\n${img}\n<figcaption>Hi</figcaption>\n</figure>`
+  expect(remove([caption], img, caption)).toEqual(['<figure>', '<figcaption>Hi</figcaption>', '</figure>‸'])
 })

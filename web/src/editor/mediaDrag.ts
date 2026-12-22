@@ -5,6 +5,8 @@ import type { EditorView } from '@codemirror/view'
 import { galleryAt, leaves, type Span } from './gallery'
 
 const listItem = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/
+// All there is before the text of a quote or list item.
+const marker = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?$/
 // Blocks whose lines must stay together: media never lands inside them.
 const solid = /^(FencedCode|CodeBlock|FrameBlock|Frontmatter|Table|HTMLBlock|CommentBlock|DisplayMath|FolioBlock)$/
 
@@ -33,6 +35,7 @@ const blank = (state: EditorState, line: number) =>
 function take(state: EditorState, { from, to }: Span) {
   const { doc } = state,
     line = doc.lineAt(from),
+    end = doc.lineAt(to),
     media = doc.sliceString(from, to)
   const pictures = galleryAt(syntaxTree(state), doc, from)
   if (pictures) {
@@ -41,12 +44,52 @@ function take(state: EditorState, { from, to }: Span) {
   }
   // Take one blank neighbour along so the old place doesn't keep two.
   const collapse =
-    blank(state, line.number - 1) && blank(state, line.number + 1) && line.number + 1 < doc.lines
+    (line.number === 1 || blank(state, line.number - 1)) &&
+    blank(state, end.number + 1) &&
+    end.number + 1 < doc.lines
   const remove =
-    line.number < doc.lines
-      ? { from: line.from, to: (collapse ? doc.line(line.number + 1).to : line.to) + 1 }
-      : { from: Math.max(0, line.from - 1), to: line.to }
+    end.number < doc.lines
+      ? { from: line.from, to: (collapse ? doc.line(end.number + 1).to : end.to) + 1 }
+      : { from: Math.max(0, line.from - 1), to: end.to }
   return { media, line: line.number, remove }
+}
+
+// Tags that only hold a picture. Without it, nothing of them would be left.
+const wrappers = /<\/?(?:a|center|div|figure|p|picture|source|span)\b[^>]*>/gi
+
+// Remove a picture and what only belonged to it: its line, its place in a
+// gallery, or the space beside it in text. `block` is the table or the HTML
+// it is part of.
+export function removePicture(state: EditorState, picture: Span, block?: Span): TransactionSpec {
+  const { doc } = state
+  const text = (from: number, to: number) => doc.sliceString(from, to)
+  let { from, to } = picture
+  let within = block
+  if (block && !(text(block.from, from) + text(to, block.to)).replace(wrappers, '').trim()) {
+    ;({ from, to } = block)
+    within = undefined
+  }
+  // A link around nothing but the picture.
+  for (let node = syntaxTree(state).resolveInner(from, 1); node.parent; node = node.parent)
+    if (node.name === 'Link' && text(node.from + 1, node.to).startsWith(text(from, to) + ']'))
+      ({ from, to } = node)
+  const before = text(doc.lineAt(from).from, from),
+    after = text(to, doc.lineAt(to).to)
+  const pictures = galleryAt(syntaxTree(state), doc, from)
+  let remove = { from, to }
+  if (pictures) {
+    remove = take(state, remove).remove
+    within = { from: pictures[0].from, to: pictures.at(-1)!.to }
+  } else if (/^[ \t]*(?:>[ \t]?)*$/.test(before) && !after.trim()) remove = take(state, remove).remove
+  else if (/(?:^|[ \t])$/.test(before) && /^[ \t]/.test(after)) remove.to++
+  else if (/[ \t]$/.test(before) && !after && !marker.test(before)) remove.from--
+  return {
+    changes: remove,
+    // Nothing can be typed inside a hidden block.
+    selection: { anchor: within ? within.to - (remove.to - remove.from) : remove.from },
+    annotations: isolateHistory.of('full'),
+    userEvent: 'delete.picture',
+  }
 }
 
 function drop(state: EditorState, { media, remove }: ReturnType<typeof take>, at: number, insert: string) {

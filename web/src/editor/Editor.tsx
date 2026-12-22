@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Code,
   PenLine,
+  Trash2,
 } from 'lucide-react'
 import { getCM, vim } from '@replit/codemirror-vim'
 import { acceptCompletion } from '@codemirror/autocomplete'
@@ -761,10 +762,11 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
           const { from, to } = view.state.selection.main
           const target = event.target instanceof Element ? event.target : null
           const host = target?.closest<HTMLElement>('.folio-rendered, .folio-inline-rendered')
-          const actions =
-            host && target && !target.closest('button, a, textarea, .fr-projection')
-              ? blockMenus.get(host)?.(target)
-              : undefined
+          // A picture can be a link, and its own toolbar covers most of a small one.
+          const own =
+            !target?.closest('.fr-projection') &&
+            (target?.closest('.fr-picture, .fr-block-tools') || !target?.closest('button, a, textarea'))
+          const actions = host && target && own ? blockMenus.get(host)?.(target) : undefined
           setBlock(actions)
           if (actions) return
           if (event instanceof MouseEvent && event.button === 2) {
@@ -812,6 +814,14 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                   >
                     <Copy /> Copy Markdown
                   </ContextMenu.Item>
+                  {block.remove && (
+                    <>
+                      <ContextMenu.Separator />
+                      <ContextMenu.Item className="danger" onClick={block.remove}>
+                        <Trash2 /> Delete image
+                      </ContextMenu.Item>
+                    </>
+                  )}
                 </>
               ) : (
                 <>
