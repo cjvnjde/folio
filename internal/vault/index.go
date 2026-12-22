@@ -31,6 +31,7 @@ func (s *Store) reindex() {
 	s.filters = make(map[string]*pairFilter)
 	s.refs = map[string][]links.Reference{}
 	s.inbound = map[string]map[string]bool{}
+	s.tags = map[string][]links.Tag{}
 	for _, h := range s.items {
 		s.indexNote(h)
 	}
@@ -51,6 +52,61 @@ func (s *Store) indexNote(h *item) {
 		}
 		s.inbound[r.ID][h.ID] = true
 	}
+	if tags := links.Tags(h.Text); len(tags) > 0 {
+		s.tags[h.ID] = tags
+	} else {
+		delete(s.tags, h.ID)
+	}
+}
+
+// Tags lists the tags in use by name. Two spellings that differ in case are one tag.
+func (s *Store) Tags() []Tag {
+	type group struct {
+		spellings map[string]int
+		notes     []string
+	}
+	groups := map[string]*group{}
+	s.mu.RLock()
+	for id := range s.paths {
+		for _, t := range s.tags[id] {
+			key := strings.ToLower(t.Name)
+			g := groups[key]
+			if g == nil {
+				g = &group{spellings: map[string]int{}}
+				groups[key] = g
+			}
+			g.spellings[t.Name]++
+			g.notes = append(g.notes, id)
+		}
+	}
+	s.mu.RUnlock()
+	out := make([]Tag, 0, len(groups))
+	for _, g := range groups {
+		names := slices.SortedFunc(maps.Keys(g.spellings), func(a, b string) int {
+			return cmp.Or(cmp.Compare(g.spellings[b], g.spellings[a]), strings.Compare(a, b))
+		})
+		slices.Sort(g.notes)
+		out = append(out, Tag{names[0], g.notes})
+	}
+	slices.SortFunc(out, func(a, b Tag) int { return cmp.Or(natural(a.Name, b.Name), strings.Compare(a.Name, b.Name)) })
+	return out
+}
+
+// Tagged finds the first use of a tag, or of one nested below it, in every note.
+func (s *Store) Tagged(name string) []Hit {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []Hit{}
+	for id, path := range s.paths {
+		for _, t := range s.tags[id] {
+			if links.HasTag(t.Name, name) {
+				out = append(out, Hit{id, path, t.Excerpt, t.From})
+				break
+			}
+		}
+	}
+	sortHits(out)
+	return out
 }
 func (s *Store) Links(id string) References {
 	s.mu.RLock()

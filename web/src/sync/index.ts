@@ -1,5 +1,7 @@
-import type { Document, Entry, Hit } from '../types'
+import type { Document, Entry, Hit, Tag } from '../types'
+import { noteTags, type TagUse } from '../noteTags'
 import { properties } from '../properties'
+import { hasTag } from '../tags'
 import Fuse from 'fuse.js'
 import { resolve } from '../editor/embeds'
 import { markdownSupport } from '../editor/markdown'
@@ -12,6 +14,7 @@ interface Target {
 interface Indexed {
   text: string
   links?: Target[]
+  tags?: TagUse[]
 }
 
 // Use the editor's grammar so examples in comments and code do
@@ -40,6 +43,14 @@ function parse(text: string, header = true) {
 function hit(entry: Entry, text: string, from: number): Hit {
   const excerpt = text.slice(Math.max(0, from - 48), from + 112).trim()
   return { id: entry.id, path: entry.path, from, excerpt }
+}
+
+// The line with a tag, cut as in internal/links/tags.go.
+function tagLine(text: string, at: number) {
+  const start = Math.max(text.lastIndexOf('\n', at - 1), text.lastIndexOf('\r', at - 1)) + 1
+  let line = at ? text.slice(start, at) : ''
+  if (line.length > 100) line = '…' + line.slice(-100).replace(/^\S*\s/, '')
+  return (line + text.slice(at, at + 100).split(/[\r\n]/, 1)[0]).trim()
 }
 
 export class LocalIndex {
@@ -78,6 +89,30 @@ export class LocalIndex {
     }
     fuzzy.sort((a, b) => a.score - b.score)
     for (const result of fuzzy) hits.push(result.hit)
+    return { hits, partial }
+  }
+  private tagged(entries: Entry[]) {
+    const notes: { entry: Entry; text: string; tags: TagUse[] }[] = []
+    let partial = false
+    for (const entry of entries) {
+      if (entry.deleted || entry.kind !== 'note') continue
+      const doc = this.contents.get(entry.id)
+      if (doc) notes.push({ entry, text: doc.text, tags: (doc.tags ??= noteTags(doc.text)) })
+      else partial = true
+    }
+    return { notes, partial }
+  }
+  tags(entries: Entry[]) {
+    const { notes, partial } = this.tagged(entries)
+    const tags = notes.flatMap(({ entry, tags }) => tags.map(({ name }): Tag => ({ name, notes: [entry.id] })))
+    return { tags, partial }
+  }
+  withTag(name: string, entries: Entry[]) {
+    const { notes, partial } = this.tagged(entries)
+    const hits = notes.flatMap(({ entry, text, tags }) => {
+      const use = tags.find((tag) => hasTag(tag.name, name))
+      return use ? [{ id: entry.id, path: entry.path, from: use.from, excerpt: tagLine(text, use.from) }] : []
+    })
     return { hits, partial }
   }
   links(id: string, entries: Entry[]) {

@@ -1,9 +1,10 @@
-import { pickedCompletion, type Completion, type CompletionContext } from '@codemirror/autocomplete'
+import { closeCompletion, pickedCompletion, type Completion, type CompletionContext } from '@codemirror/autocomplete'
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import type { BlockKind } from '../types'
+import { label } from '../navigation/files'
+import type { BlockKind, Entry } from '../types'
 import { currentBlock, formatSelection, formatting, type TextBlock } from './format'
 import type { IconName } from './icons'
 
@@ -46,7 +47,17 @@ const commands: Command[] = [
 ]
 
 // Sections sort by name unless ranked.
-const sections = { Text: { name: 'Text', rank: 0 }, Insert: { name: 'Insert', rank: 1 } }
+const sections = {
+  Text: { name: 'Text', rank: 0 },
+  Insert: { name: 'Insert', rank: 1 },
+  Templates: { name: 'Templates', rank: 2 },
+}
+// Notes that can be added to this one, in place of the command between two positions.
+export interface TemplateCommands {
+  list: () => Entry[]
+  insert: (view: EditorView, entry: Entry, from: number, to: number) => void
+  preview: (entry: Entry) => Exclude<Completion['info'], string | undefined>
+}
 const blocks = new Set<Action>(['text', 'h1', 'h2', 'h3', 'bullet', 'number', 'task', 'quote'])
 // These go into the line's own text.
 const inline = new Set<Action>(['equation', 'inlineCode'])
@@ -91,6 +102,7 @@ export function slashCommands(
   insert: (view: EditorView, kind: BlockKind) => void,
   // Some commands need a model that may not be set up.
   available: (action: Action) => boolean = () => true,
+  templates?: TemplateCommands,
 ) {
   function apply(command: Command) {
     return (view: EditorView, completion: Completion, from: number, to: number) => {
@@ -128,20 +140,33 @@ export function slashCommands(
     if (!match || /^\/\s|\s\s/.test(match.text) || !opens(context.state, match.from)) return null
     const query = match.text.slice(1)
     // The full list keeps its sections; a search lists the best names first.
-    const found = commands
+    const section = (name: keyof typeof sections) => (query.trim() ? undefined : sections[name])
+    const all: { option: Completion & { icon: IconName }; aliases?: string }[] = commands
       .filter((command) => available(command.action))
-      .map((command) => ({ command, score: rank(command, query) }))
+      .map((command) => ({
+        option: { label: command.label, section: section(command.section), apply: apply(command), icon: command.icon },
+        aliases: command.aliases,
+      }))
+    for (const entry of templates?.list() ?? [])
+      all.push({
+        option: {
+          label: label(entry),
+          section: section('Templates'),
+          apply(view, _, from, to) {
+            closeCompletion(view)
+            templates!.insert(view, entry, from, to)
+          },
+          info: templates!.preview(entry),
+          icon: 'template',
+        },
+        aliases: 'templates',
+      })
+    const found = all
+      .map(({ option, aliases }) => ({ option, score: rank({ label: option.label, aliases }, query) }))
       .filter((entry) => entry.score > 0)
     if (query.trim()) found.sort((a, b) => b.score - a.score)
     if (!found.length) return null
-    const options = found.map(
-      ({ command }): Completion & { icon: IconName } => ({
-        label: command.label,
-        section: query.trim() ? undefined : sections[command.section],
-        apply: apply(command),
-        icon: command.icon,
-      }),
-    )
+    const options = found.map(({ option }) => option)
     return { from: match.from, to: context.pos, options, filter: false }
   }
 }

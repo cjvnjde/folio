@@ -29,9 +29,10 @@ import FileTree from './FileTree'
 import type { TreeHandle } from './FileTree'
 import { download, duplicate, join, message, organize, outermost, presentation } from './files'
 import { keys } from '../shortcuts'
+import { newNote } from '../templates'
 import './navigation.css'
 
-type Panel = OperationDialog | { type: 'search' | 'bin' }
+type Panel = OperationDialog | { type: 'search'; tag?: string } | { type: 'bin' }
 
 const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Navigation(
   { session, vault, active, onOpen, onCreated, onDropNote, onShowTree, onSignOut, onClose, onError, footer },
@@ -46,7 +47,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
   const activeEntry = tree.byId.get(active)
   // Release the native modal's focus trap before opening a result.
   const close = useCallback(() => flushSync(() => setPanel(undefined)), [])
-  const search = useCallback(() => setPanel({ type: 'search' }), [])
+  const search = useCallback((tag?: string) => setPanel({ type: 'search', tag }), [])
   const trash = useCallback(
     async (entries: Entry[]) => {
       const moved: Entry[] = []
@@ -90,7 +91,8 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       }
       pendingNames.current.add(path)
       try {
-        const entry = await vault.create(path, 'note', '')
+        const text = await newNote(path, '', vault.entries, vault.read)
+        const entry = await vault.create(path, 'note', text)
         treeRef.current?.reveal(entry.path, false)
         onCreated(entry)
       } catch (error) {
@@ -99,7 +101,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         pendingNames.current.delete(path)
       }
     },
-    [tree, vault.create, onShowTree, onCreated, onError],
+    [tree, vault.entries, vault.create, vault.read, onShowTree, onCreated, onError],
   )
 
   useImperativeHandle(ref, () => ({
@@ -234,7 +236,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         </button>
       </header>
       <div className="fn-access">
-        <button onClick={search} title={`Search vault (${keys('Mod-k')})`}>
+        <button onClick={() => search()} title={`Search vault (${keys('Mod-k')})`}>
           <Search size={16} />
           Search vault<kbd>{keys('Mod-k')}</kbd>
         </button>
@@ -316,6 +318,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       {panel?.type === 'search' && (
         <Finder
           {...shared}
+          tag={panel.tag}
           onOpen={onOpen}
           onFolder={(path) => {
             onShowTree()

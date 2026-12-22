@@ -110,6 +110,29 @@ button[aria-pressed='true'] {
   color: var(--accent);
   background: var(--tint);
 }
+/* A tag in a note, and the one a search is about. */
+.folio-tag {
+  padding: 0.05em 0.36em 0.1em;
+  border-radius: var(--corner-s);
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 0.94em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color var(--quick);
+}
+/* A place to fill in, with the color of a placeholder. */
+.folio-field {
+  padding: 0.05em 0.36em 0.1em;
+  border-radius: var(--corner-s);
+  background: var(--tint);
+  color: var(--muted);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.folio-field.is-selected {
+  outline: 2px solid var(--accent);
+}
 button svg {
   flex-shrink: 0;
 }

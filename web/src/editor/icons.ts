@@ -14,6 +14,7 @@ import { __iconData as fileCode } from 'lucide-react/icons/file-code'
 import { __iconData as note } from 'lucide-react/icons/file-text'
 import { __iconData as fit } from 'lucide-react/icons/arrows-to-axis-dashed-vertical'
 import { __iconData as film } from 'lucide-react/icons/film'
+import { __iconData as hash } from 'lucide-react/icons/hash'
 import { __iconData as heading } from 'lucide-react/icons/letter-h'
 import { __iconData as heading1 } from 'lucide-react/icons/heading-1'
 import { __iconData as heading2 } from 'lucide-react/icons/heading-2'
@@ -31,11 +32,13 @@ import { __iconData as important } from 'lucide-react/icons/message-square-excla
 import { __iconData as divider } from 'lucide-react/icons/minus'
 import { __iconData as caution } from 'lucide-react/icons/octagon-exclamation-point'
 import { __iconData as paperclip } from 'lucide-react/icons/paperclip'
+import { __iconData as plus } from 'lucide-react/icons/plus'
 import { __iconData as quote } from 'lucide-react/icons/quote'
 import { __iconData as radical } from 'lucide-react/icons/radical'
 import { __iconData as sigma } from 'lucide-react/icons/sigma'
 import { __iconData as sparkles } from 'lucide-react/icons/sparkles'
 import { __iconData as table } from 'lucide-react/icons/table-2'
+import { __iconData as template } from 'lucide-react/icons/layout-template'
 import { __iconData as trash } from 'lucide-react/icons/trash'
 import { __iconData as warning } from 'lucide-react/icons/triangle-exclamation-point'
 import { __iconData as type } from 'lucide-react/icons/type'
@@ -70,6 +73,7 @@ const icons = {
   film,
   filter,
   fit,
+  hash,
   heading,
   heading1,
   heading2,
@@ -82,6 +86,7 @@ const icons = {
   note,
   numbers,
   paperclip,
+  plus,
   quote,
   radical,
   rowAbove,
@@ -89,6 +94,7 @@ const icons = {
   sigma,
   sparkles,
   table,
+  template,
   trash,
   type,
   warning,

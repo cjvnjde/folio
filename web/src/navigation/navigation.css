@@ -347,13 +347,26 @@
   border-color: var(--accent);
 }
 .folio-dialog .fn-query input {
-  flex: 1;
+  flex: 1 1 90px;
   border: none;
   padding: 4px 2px;
   height: 32px;
 }
 .folio-dialog .fn-query input:focus {
   outline: none;
+}
+.fn-query .fn-tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 5px;
+  padding: 2px 6px 2px 8px;
+  font-size: inherit;
+  line-height: 22px;
+}
+.fn-tag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .fn-results {
   overflow-y: auto;
@@ -410,6 +423,15 @@
 .folio-dialog .fn-empty {
   margin: 16px 0 24px;
   text-align: center;
+}
+/* Only a slow answer needs words. */
+.fn-wait {
+  animation: fn-wait var(--quick) 250ms both;
+}
+@keyframes fn-wait {
+  from {
+    opacity: 0;
+  }
 }
 
 @container (max-width: 210px) {

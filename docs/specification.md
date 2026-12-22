@@ -199,6 +199,7 @@ Provide typed requests, consistent errors, size limits, pagination and cancellat
 | `GET /api/events` | Authenticated server-sent invalidations with reconnect support |
 | `POST /api/assets`, `GET /api/assets/{id}` | Authenticated upload, deduplication, download and range reads |
 | `GET /api/search`, `GET /api/files/{id}/links` | Search, inbound and outbound references |
+| `GET /api/tags`, `GET /api/tags/{name}` | Tags with their notes, and the notes with one tag |
 | `GET /api/files/{id}/threads` | Read threads. Send mutations through the shared revision service |
 | `POST /api/ai/runs`, `GET /api/ai/runs/{id}/events`, `DELETE /api/ai/runs/{id}` | Start, stream and cancel a scoped request |
 | `GET /api/files/{id}/history`, `POST /api/files/{id}/restore` | Compare and restore revisions as new edits |

@@ -94,6 +94,12 @@ type Hit struct {
 	From    int    `json:"from"`
 }
 
+// Tag is a tag as most notes spell it, with the notes that use it.
+type Tag struct {
+	Name  string   `json:"name"`
+	Notes []string `json:"notes"`
+}
+
 type References struct {
 	Inbound  []Hit `json:"inbound"`
 	Outbound []Hit `json:"outbound"`

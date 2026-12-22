@@ -9,7 +9,7 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 3. Type `/h1`, press Enter and type `Release checklist`. On the next line type `/todo`, press Enter and type `Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
 4. Edits save automatically. Click the sidebar cloud to sync immediately or hover to check for **Synced**. **Saved on device** is not a server acknowledgement.
 
-Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a callout, a [collapsible block](#collapse-headings-and-long-text), diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type or block, such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. Type `/image` or `/video` to pick one or more pictures or videos from your device, or to [add one from a link](#images-and-videos-from-the-web). **Insert block → Image or video** opens an empty frame that accepts dropped files, **Attach** or **Link**. With image generation enabled, choose **Generate** there, or type `/generate` to start with the description. Write what you want to see, pick landscape, square or portrait and press Enter. Escape stops a picture that is being made and keeps your words; without one it goes back. Only the prompt, with the chosen shape, and the model go to the provider. The resulting image is saved as an ordinary attachment named after the first words of the prompt.
+Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a callout, a [collapsible block](#collapse-headings-and-long-text), diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type, block or [template](#templates), such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. Type `/image` or `/video` to pick one or more pictures or videos from your device, or to [add one from a link](#images-and-videos-from-the-web). **Insert block → Image or video** opens an empty frame that accepts dropped files, **Attach** or **Link**. With image generation enabled, choose **Generate** there, or type `/generate` to start with the description. Write what you want to see, pick landscape, square or portrait and press Enter. Escape stops a picture that is being made and keeps your words; without one it goes back. Only the prompt, with the chosen shape, and the model go to the provider. The resulting image is saved as an ordinary attachment named after the first words of the prompt.
 
 On a phone or tablet, a row of the same text types and blocks replaces the chat bar while the on-screen keyboard is open. Swipe it sideways for the rest. Its first button opens the page chat over the note. Tap the note to bring the row back, or close the keyboard to return to the chat bar.
 
@@ -31,7 +31,7 @@ On an iPhone or iPad the app keeps its own data, separate from Safari's. Sign in
 
 ## Organize and navigate
 
-**Toggle sidebar** opens the tree. Click a folder to expand or collapse it. Click the arrow next to the current filename for **Page actions**: show the contents, chat about the page, **Copy as Markdown** and **Download Markdown**. **Reveal active file** at the top of the tree shows the open note there. Back and Forward navigate opened notes and heading links.
+**Toggle sidebar** opens the tree. Click a folder to expand or collapse it. Click the arrow next to the current filename for **Page actions**: show the contents, chat about the page, **Copy as Markdown**, **Download Markdown** and **Save as [template](#templates)**. **Reveal active file** at the top of the tree shows the open note there. Back and Forward navigate opened notes and heading links.
 
 Folio keeps the editor state for up to six recent notes in this tab. Reopening an unchanged note restores the caret, scroll position and undo history. Very large notes and notes that changed on another device open with fresh editor state.
 
@@ -51,7 +51,7 @@ Daily cleanup removes unreferenced attachments, including images. Keep a link in
 
 ### Find a file, a phrase or a reference
 
-**Search** covers the whole vault. Note and folder names rank before matches in Markdown. A few typing mistakes are fine. Enter opens the first result; use Up/Down to change the selection. Choosing a folder reveals it in the tree. Offline, results depend on cached documents.
+**Search** covers the whole vault. Note and folder names rank before matches in Markdown. A few typing mistakes are fine. Enter opens the first result; use Up/Down to change the selection. Choosing a folder reveals it in the tree. Type `#` to list your [tags](#tags), then choose one to search only the notes that have it. Offline, results depend on cached documents.
 
 Press Mod+F to **Find in note**. It searches the full Markdown source. Enter steps through matches, Shift+Enter goes back. Expand the arrow to reveal **Replace with**, **Replace** and **Replace all**.
 
@@ -74,8 +74,9 @@ Open the menu next to the page name in the breadcrumbs and choose **Show content
 | ⌘⌥[ / ⌘⌥] on macOS, Ctrl+Shift+[ / Ctrl+Shift+] elsewhere | Collapse / expand the heading or block around the caret |
 | Mod+E | Switch **Live Preview** / **Source** in the header |
 | Mod+click or Mod+Enter with the caret on a link | Follow the link; in Live Preview you can also place the caret in it and choose **Open** |
+| Click a tag in Live Preview, Mod+click it in Source, or Mod+Enter with the caret in it | Show the notes with this tag |
 | Mod+Shift+V | Paste text without the rich-text conversion |
-| Tab / Shift+Tab | Indent / outdent lines; in a list, move the item under the one above or back out, and renumber; Tab or Enter accepts an active completion |
+| Tab / Shift+Tab | Indent / outdent lines; in a list, move the item under the one above or back out, and renumber; while filling in a template, go to the next or previous blank; Tab or Enter accepts an active completion |
 | Mod+Z / Mod+Shift+Z | Undo / redo in the current editor |
 | Mod+Alt+M | **Comment** on selected text |
 | Mod+J | Focus the page composer with the current selection, if any |
@@ -88,7 +89,7 @@ With `VIM_MODE=true` in the server settings, the note body starts in Normal mode
 
 ## Write and preview Markdown
 
-**Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type `/` for a command. A `#`, `- ` or `**` typed there stays a visible character; write Markdown as text in **Source**. Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. In Source, hover over a picture, a Mermaid diagram, an HTML chart, a dynamic view or a formula to see it rendered. Diagrams and charts appear above their code block, or below it when there is no room. Switching modes doesn't convert the note. Turn on **Settings → Appearance → Show invisible characters** to mark spaces with dots, tabs with arrows and line breaks with ¬ in either mode. Non-breaking and zero-width spaces are highlighted too.
+**Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type `/` for a command. A `# `, `- ` or `**` typed there stays a visible character; write Markdown as text in **Source**. A `#` right before a word starts a [tag](#tags). Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. In Source, hover over a picture, a Mermaid diagram, an HTML chart, a dynamic view or a formula to see it rendered. Diagrams and charts appear above their code block, or below it when there is no room. Switching modes doesn't convert the note. Turn on **Settings → Appearance → Show invisible characters** to mark spaces with dots, tabs with arrows and line breaks with ¬ in either mode. Non-breaking and zero-width spaces are highlighted too.
 
 Drag across text in one or more cells to select it. Right-click the selection or use the table’s comment icon to discuss the selected passage. With no text selected, right-click and choose **Comment** or use the icon to discuss the entire table. For a selection within one cell, the toolbar also offers inline formatting. A selection spanning multiple cells includes the intervening Markdown separators.
 
@@ -193,6 +194,43 @@ sort: note
 ```
 
 Omit `folder` to include all folders. Filters must all match a property value or a list item. Columns accept property names, `note`, `path`, `folder`, and for task rows `task` and `done`. Prefix the sort name with a minus sign for descending order. Views show 100 results by default. Set `limit` from 1 to 500. A count identifies notes unavailable on the device.
+
+### Templates
+
+A template is an ordinary note in a folder named `Templates` at the root of the vault. Write one there, or open a note you like and choose **Page actions → Save as template**. Then use it in one of these ways:
+
+- **On an empty page**, choose it under **Or start from a template**. Hover over a name to see the page it makes. The row is gone as soon as you write something.
+- **Anywhere in a note**, type `/` and a part of its name, or `/template` for all of them. The text goes where the caret is.
+- **For every new note in a folder**, add the property `folder: Trips` to the template. Subfolders are included, and the template of the closest folder wins. Use a list for several folders, or `/` for the whole vault.
+
+```markdown
+---
+folder: Trips
+tags: [trip]
+---
+
+**Where:** {{Where to?}}
+**Planned on:** {{date}}
+
+- [ ] Book transport
+- {{First idea}}
+```
+
+Words in double braces are a **blank** to fill in. The first one is selected: type over it, then press Tab for the next. A blank you skip stays in the note as `{{…}}`. Click it to fill it in later, or select it and press Backspace to remove it.
+
+`{{date}}`, `{{time}}` and `{{title}}` fill themselves in, as `2026-12-22`, `09:05` and the title of the page. For another form, add a [format](https://day.js.org/docs/en/display/format), such as `{{date:D MMMM YYYY}}` or `{{date:[Week] W}}`. On a page without a title yet, the title is filled in once you type one.
+
+A template's properties go to the note, except for `folder`. A note that has properties keeps its own values, and lists such as `tags` get the new items. A blank in a property becomes an empty value. Relative links still lead to the same files. One Undo removes everything a template added.
+
+### Tags
+
+Type `#` and a word, such as `#trip`, anywhere in the text. Folio suggests the tags you already use; choose **New tag** or just keep typing for another one. A tag can hold letters of any language, numbers, emoji, `_` and `-`, but needs more than digits, so `#12` stays text. Write `#trip/hiking` for a tag inside another: `#trip` finds it too. Upper and lower case are the same.
+
+The `tags` property works as well, for tags that don't belong in the text: `tags: [trip, family]`.
+
+**Click a tag** to search the notes that have it. Type to narrow them down. Press Backspace in the empty field, or the × on the tag, to search everything again. Type `#` there to see all tags and how many notes have each.
+
+A `#` in code, in a web address or in the middle of a word is not a tag. Neither is `# ` with a space, which is a heading in Source. To write a visible `#word` that isn't a tag, use `\#word` in Source.
 
 ### Links, headings and blocks
 

@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api } from '../api'
 import { imagePath } from '../editor/embeds'
-import type { Document, Entry, Hit, Operation, Revision, Session, Thread, Vault } from '../types'
+import { groupTags, withoutNotes } from '../tags'
+import type { Document, Entry, Hit, Operation, Revision, Session, Tag, Thread, Vault } from '../types'
 import { eachLimited, exchange, identify, status } from './exchange'
 import { LocalIndex } from './index'
 import {
@@ -129,6 +130,8 @@ class Client {
       assetURL: this.assetURL,
       links: this.links,
       search: this.search,
+      tags: this.tags,
+      tagged: this.tagged,
       recovery: this.recovery(),
       exportPending: this.exportPending,
       forget: this.forget,
@@ -766,40 +769,70 @@ class Client {
     if (this.view) this.index.update(this.view)
     return this.index
   }
-  private search = async (query: string, folder: string, signal?: AbortSignal) => {
-    if (this.online && !this.expired) {
-      try {
-        const hits = await api<Hit[]>(`/api/search?${new URLSearchParams({ q: query, folder })}`, { signal })
-        signal?.throwIfAborted()
-        if (!this.pending) return { hits, partial: false }
-        const changed = new Set(this.data.pending.map((op) => op.entityId))
-        if (this.dirty) changed.add(this.dirty.base.id)
-        const local = (await this.localIndex()).search(
-          query,
-          folder,
-          this.entries.filter((e) => changed.has(e.id)),
-        )
-        return {
-          hits: [...local.hits, ...hits.filter((hit) => !changed.has(hit.id))],
-          partial: local.partial,
-        }
-      } catch (error) {
-        signal?.throwIfAborted()
-        this.failed(error)
-        if (this.online && !this.expired) throw error
-      }
+  // Asks the server while it can be reached. Otherwise the answer has to come
+  // from the notes on this device.
+  private async ask<T>(path: string, signal?: AbortSignal) {
+    if (!this.online || this.expired) return
+    try {
+      const result = await api<T>(path, { signal })
+      signal?.throwIfAborted()
+      return result
+    } catch (error) {
+      signal?.throwIfAborted()
+      this.failed(error)
+      if (this.online && !this.expired) throw error
     }
-    return (await this.localIndex()).search(query, folder, this.entries)
+  }
+  // The notes with edits that the server doesn't have yet.
+  private changed() {
+    const ids = new Set(this.data.pending.map((op) => op.entityId))
+    if (this.dirty) ids.add(this.dirty.base.id)
+    return ids
+  }
+  // Combines the server's hits with those in notes it has yet to receive.
+  private async hits(
+    path: string,
+    local: (index: LocalIndex, entries: Entry[]) => { hits: Hit[]; partial: boolean },
+    signal?: AbortSignal,
+  ) {
+    const hits = await this.ask<Hit[]>(path, signal)
+    if (!hits) return local(await this.localIndex(), this.entries)
+    if (!this.pending) return { hits, partial: false }
+    const changed = this.changed()
+    const found = local(
+      await this.localIndex(),
+      this.entries.filter((e) => changed.has(e.id)),
+    )
+    return { hits: [...found.hits, ...hits.filter((hit) => !changed.has(hit.id))], partial: found.partial }
+  }
+  private search = (query: string, folder: string, signal?: AbortSignal) =>
+    this.hits(
+      `/api/search?${new URLSearchParams({ q: query, folder })}`,
+      (index, entries) => index.search(query, folder, entries),
+      signal,
+    )
+  private tagged = (name: string, signal?: AbortSignal) =>
+    this.hits(
+      `/api/tags/${name.split('/').map(encodeURIComponent).join('/')}`,
+      (index, entries) => index.withTag(name, entries),
+      signal,
+    )
+  private tags = async (signal?: AbortSignal) => {
+    const tags = await this.ask<Tag[]>('/api/tags', signal)
+    if (tags && !this.pending) return { tags: groupTags(tags), partial: false }
+    const changed = tags && this.changed()
+    const local = (await this.localIndex()).tags(
+      changed ? this.entries.filter((e) => changed.has(e.id)) : this.entries,
+    )
+    return {
+      tags: groupTags([...(tags && changed ? withoutNotes(tags, changed) : []), ...local.tags]),
+      partial: local.partial,
+    }
   }
   private links = async (id: string, signal?: AbortSignal) => {
-    if (this.online && !this.expired && !this.pending) {
-      try {
-        return await api<{ inbound: Hit[]; outbound: Hit[] }>(`/api/files/${id}/links`, { signal })
-      } catch (error) {
-        signal?.throwIfAborted()
-        this.failed(error)
-        if (this.online && !this.expired) throw error
-      }
+    if (!this.pending) {
+      const links = await this.ask<{ inbound: Hit[]; outbound: Hit[] }>(`/api/files/${id}/links`, signal)
+      if (links) return links
     }
     const index = await this.localIndex()
     signal?.throwIfAborted()

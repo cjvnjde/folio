@@ -82,6 +82,10 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 		hits := store.SearchContext(r.Context(), q.Get("q"), q.Get("folder"))
 		respond(w, nonnull(hits))
 	})
+	private.HandleFunc("GET /api/tags", func(w http.ResponseWriter, r *http.Request) { respond(w, store.Tags()) })
+	private.HandleFunc("GET /api/tags/{name...}", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, store.Tagged(r.PathValue("name")))
+	})
 	private.HandleFunc("DELETE /api/trash", func(w http.ResponseWriter, r *http.Request) {
 		if err := store.ClearTrash(); err != nil {
 			fail(w, 500, "Could not empty trash")

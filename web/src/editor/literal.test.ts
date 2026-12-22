@@ -73,6 +73,12 @@ describe('typing in Live Preview', () => {
     expect(state.selection.main.head).toBe(3)
   })
 
+  it('leaves a hash alone while it can become a tag', () => {
+    expect(type(create(''), '#trip #7 {{#a}}').doc.toString()).toBe('#trip #7 {{#a}}')
+    expect(type(create('Text\n', 5), '#').doc.toString()).toBe('Text\n#')
+    expect(type(create(''), '## b').doc.toString()).toBe('\\## b')
+  })
+
   it('removes the hidden backslash with the character it escapes', () => {
     expect(backspace(type(create(''), '#')).doc.toString()).toBe('')
   })

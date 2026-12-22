@@ -51,6 +51,7 @@ For development with hot reload, copy `.env.example` to `.env` (gitignored), set
 ## Start writing
 
 - **Create and link notes.** Choose **New note** or **+** beside a folder. Type `@` to insert a relative Markdown link or `[[` for a wiki link. Press **Ctrl/⌘ K** to search the vault.
+- **Tags and templates.** Write `#trip` and click it to see every note with that [tag](docs/guide.md#tags). Start a page from a [template](docs/guide.md#templates) and fill in its blanks with Tab.
 - **Edit in place.** Click a table cell to type or drag across cells to select text. Select an image or diagram to resize it. Use **Show source** (`</>`) to edit a single block's markup.
 - **Leave a comment.** Select text and choose **Comment**, or use the comment icon on an image, table or diagram. Find and resolve discussions in the **Comments** sidebar.
 - **Revisit a draft.** Open **Version history** to preview or compare a saved version. Browsing leaves the note unchanged. **Apply version** starts a new branch and keeps the earlier edits available.

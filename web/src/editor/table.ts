@@ -1,6 +1,7 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
 import type { Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { blankAt } from '../blank'
 import type { EditorProps } from '../types'
 import { iconButton } from './blockTools'
 import { chartTable, tableAt } from './liveChart'
@@ -29,6 +30,8 @@ interface Target {
   menu?: Axis
   edit?: string
   caret?: number
+  // Selects from the caret to here.
+  end?: number
   selectText?: boolean
   reveal?: boolean
 }
@@ -84,6 +87,18 @@ function caretAt(cell: Cell, event: MouseEvent, value: string) {
     return offset
   }
   return value.length
+}
+
+// A click on a blank selects it, so that typing fills it in.
+function blankIn(cell: Cell, event: MouseEvent, value: string) {
+  const field = (event.target as Element).closest('.folio-field')
+  if (!field) return
+  const words = field.textContent
+  let nth = [...cell.querySelectorAll('.folio-field')].filter((one) => one.textContent === words).indexOf(field)
+  for (let at = value.indexOf('{{'); at >= 0; at = value.indexOf('{{', at + 1)) {
+    const found = blankAt(value, at)
+    if (found?.[1] === words && !nth--) return { caret: at, end: at + found[0].length }
+  }
 }
 
 function grid(
@@ -217,14 +232,16 @@ function grid(
         preview()
         next.edit = input.value
         next.caret = input.selectionStart
+        next.end = undefined
         next.selectText = false
         fitInput()
       }
       current.append(input)
       fitInput()
       input.focus({ preventScroll: true })
-      if (next.selectText) {
-        input.select()
+      if (next.selectText || next.end) {
+        if (next.end) input.setSelectionRange(next.caret!, next.end)
+        else input.select()
         preselected.add(input)
         const release = () => preselected.delete(input)
         input.addEventListener('keydown', release, { once: true })
@@ -268,7 +285,7 @@ function grid(
           patch &&
           /^[\p{L}\p{M}\p{N}\p{Extended_Pictographic} .,!?:+()-]*$/u.test(insert) &&
           !/www\./i.test(insert) &&
-          !current.querySelector(':scope > :not(.fr-table-grip, .fr-column-resize)')
+          !current.querySelector(':scope > :not(.fr-table-grip, .fr-column-resize, .folio-field)')
         if (plain) updating.set(host, source)
         try {
           view.dispatch({
@@ -280,7 +297,8 @@ function grid(
           updating.delete(host)
         }
         if (plain && !signal.aborted && frame.isConnected) {
-          current.replaceChildren(document.createTextNode(insert), ...current.children)
+          const tools = current.querySelectorAll(':scope > .fr-table-grip, :scope > .fr-column-resize')
+          current.replaceChildren(document.createTextNode(insert), ...tools)
           activate(next)
           primeTable(source, signal)
         }
@@ -434,7 +452,7 @@ function grid(
     if (!cell || hasText()) return
     const { row, col } = position(cell)
     const edit = cellValue(model.rows[row], col)
-    select({ row, col, edit, caret: caretAt(cell, event, edit) })
+    select({ row, col, edit, ...(blankIn(cell, event, edit) ?? { caret: caretAt(cell, event, edit) }) })
   }
   table.addEventListener(
     'focusin',

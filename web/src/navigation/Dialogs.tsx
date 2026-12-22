@@ -1,13 +1,14 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import Fuse from 'fuse.js'
-import { CornerDownLeft, RotateCcw, Search } from 'lucide-react'
-import type { Entry, Hit, NavigationProps, Vault } from '../types'
+import { CornerDownLeft, Hash, RotateCcw, Search, X } from 'lucide-react'
+import type { Entry, Hit, NavigationProps, Tag, Vault } from '../types'
 import { api } from '../api'
 import { Modal } from '../Modal'
 import { pageImage } from '../pageIcons'
 import { snippet } from '../plain'
 import { Select } from '../Select'
+import { matchTags, noteCount } from '../tags'
 import {
   basename,
   dirname,
@@ -190,22 +191,38 @@ interface Matches {
   partial: boolean
   error?: string
 }
+type Row = Entry | Hit | Tag
 
 export function Finder({
   tree,
   vault,
+  tag: initial,
   close,
   onOpen,
   onFolder,
-}: Props & { onOpen: NavigationProps['onOpen']; onFolder: (path: string) => void }) {
+}: Props & { tag?: string; onOpen: NavigationProps['onOpen']; onFolder: (path: string) => void }) {
   const [text, setText] = useState('')
   const [cursor, setCursor] = useState(0)
   const [limit, setLimit] = useState(50)
   const [found, setFound] = useState<Matches>()
+  // The tag to search in, and the notes that have it.
+  const [tag, setTag] = useState(initial)
+  const [tagged, setTagged] = useState<Matches>()
+  const [tags, setTags] = useState<Awaited<ReturnType<Vault['tags']>>>()
+  const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const query = text.trim()
-  const files = useMemo(() => Array.from(tree.byId.values()), [tree])
+  // A "#" lists the tags. What isn't one is ordinary text to look for.
+  const typed = tag ? null : /^#(\S*)$/.exec(text.trim())?.[1]
+  const listed = useMemo(() => (typed == null || !tags ? [] : matchTags(tags.tags, typed)), [typed, tags])
+  const listing = typed != null && (!typed || !tags || listed.length > 0)
+  const query = listing ? '' : text.trim()
+  const files = useMemo(() => {
+    const all = Array.from(tree.byId.values())
+    if (!tag) return all
+    const ids = new Set(tagged?.hits.map((hit) => hit.id))
+    return all.filter((entry) => ids.has(entry.id))
+  }, [tree, tag, tagged])
   const fuse = useMemo(
     () =>
       new Fuse(files, {
@@ -215,21 +232,26 @@ export function Finder({
       }),
     [files],
   )
-  const names = useMemo(
-    () => (query ? fuse.search(query).map((hit) => hit.item) : files),
-    [query, files, fuse],
-  )
-  const results = useMemo(() => {
+  const matches = useMemo((): Row[] => {
+    if (listing) return listed
+    if (!query && tagged) return tagged.hits.filter((hit) => tree.byId.has(hit.id))
+    const names = query ? fuse.search(query).map((hit) => hit.item) : files
     if (!found?.hits.length) return names
+    const live = new Map(files.map((entry) => [entry.id, entry.kind]))
     const seen = new Set(names.map((entry) => entry.id))
-    const items: (Entry | Hit)[] = [...names]
+    const items: Row[] = [...names]
     for (const hit of found.hits) {
-      if (seen.has(hit.id) || tree.byId.get(hit.id)?.kind !== 'note') continue
+      if (seen.has(hit.id) || live.get(hit.id) !== 'note') continue
       items.push(hit)
       seen.add(hit.id)
     }
     return items
-  }, [tree, names, found])
+  }, [listing, listed, query, tagged, tree, fuse, files, found])
+  // The list stays as it is until there is something else to show.
+  const loading = listing ? !tags : !!tag && !tagged
+  const last = useRef(matches)
+  const results = loading ? last.current : matches
+  useLayoutEffect(() => void (last.current = results))
   const current = Math.min(cursor, results.length - 1)
   const shown = Math.max(limit, current + 1)
   const visible = shown >= results.length ? results : results.slice(0, shown)
@@ -240,7 +262,7 @@ export function Finder({
   const search = useEffectEvent((q: string, signal: AbortSignal) => vault.search(q, '', signal))
   const openPending = useRef(false)
   const openFirstHit = useEffectEvent((hits: Hit[]) => {
-    const hit = hits.find((item) => tree.byId.get(item.id)?.kind === 'note')
+    const hit = hits.find((item) => files.some((entry) => entry.id === item.id && entry.kind === 'note'))
     if (hit) open(hit)
   })
   useEffect(() => {
@@ -268,11 +290,43 @@ export function Finder({
       clearTimeout(timer)
     }
   }, [query, vault.online])
+  const { tagged: notesWith, tags: allTags } = vault
+  useEffect(() => {
+    if (!tag) return
+    const controller = new AbortController()
+    notesWith(tag, controller.signal).then(setTagged, (reason) => {
+      if (!controller.signal.aborted) setTagged({ hits: [], partial: false, error: message(reason) })
+    })
+    return () => controller.abort()
+  }, [tag, vault.online])
+  const tagging = typed != null
+  useEffect(() => {
+    if (!tagging) return
+    const controller = new AbortController()
+    allTags(controller.signal).then(setTags, () => {
+      if (!controller.signal.aborted) setTags({ tags: [], partial: false })
+    })
+    return () => controller.abort()
+  }, [tagging, vault.online])
   useLayoutEffect(() => {
     list.current?.children[current]?.scrollIntoView({ block: 'nearest' })
   }, [current, query, found])
 
-  function open(item: Entry | Hit) {
+  function type(value: string) {
+    openPending.current = false
+    if (text.trim() !== value.trim()) setFound(undefined)
+    setText(value)
+    setCursor(0)
+    setLimit(50)
+  }
+  function choose(name?: string) {
+    type('')
+    setTag(name)
+    setTagged(undefined)
+    input.current?.focus()
+  }
+  function open(item: Row) {
+    if ('notes' in item) return choose(item.name)
     close()
     // Approximate hits provide a useful jump position, not an exact selection.
     if ('from' in item) onOpen(item.id, item.from)
@@ -281,7 +335,12 @@ export function Finder({
   }
   function navigate(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return
-    if (!results.length) {
+    if (event.key === 'Backspace' && tag && !text && !event.repeat) {
+      event.preventDefault()
+      choose()
+      return
+    }
+    if (loading || !results.length) {
       if (event.key === 'Enter' && query && !found) {
         event.preventDefault()
         openPending.current = true
@@ -297,33 +356,36 @@ export function Finder({
       open(results[current])
     }
   }
+  const source = listing ? tags : query ? found : tagged
+  const error = found?.error || (tag && tagged?.error)
   return (
     <Modal title="Search vault" close={close} size="list">
       <div className="fn-query">
         <Search size={17} />
+        {tag && (
+          <button type="button" className="folio-tag fn-tag" aria-label={`Remove tag ${tag}`} onClick={() => choose()}>
+            <span>#{tag}</span>
+            <X size={13} />
+          </button>
+        )}
         <input
           data-focus
-          aria-label="Search notes and folders"
+          ref={input}
+          aria-label={tag ? `Search notes with the tag ${tag}` : 'Search notes and folders, or # for tags'}
           role="combobox"
           autoComplete="off"
           spellCheck={false}
           aria-expanded={results.length > 0}
           aria-controls={listId}
           aria-activedescendant={current < 0 ? undefined : `${listId}-${current}`}
-          placeholder="Search notes and folders…"
+          placeholder={tag ? 'Search in these notes…' : 'Search notes, or # for tags…'}
           value={text}
           onKeyDown={navigate}
-          onChange={(event) => {
-            openPending.current = false
-            if (query !== event.target.value.trim()) setFound(undefined)
-            setText(event.target.value)
-            setCursor(0)
-            setLimit(50)
-          }}
+          onChange={(event) => type(event.target.value)}
         />
       </div>
-      {found?.partial && <p role="status">Only cached notes were searched.</p>}
-      {found?.error && <p role="alert">{found.error}</p>}
+      {source?.partial && <p role="status">Only cached notes were searched.</p>}
+      {error && <p role="alert">{error}</p>}
       <div
         className="fn-results"
         role="listbox"
@@ -337,33 +399,46 @@ export function Finder({
         }}
       >
         {visible.map((item, index) => {
-          const entry = 'kind' in item ? item : tree.byId.get(item.id)!
+          const option = {
+            className: 'fn-result',
+            role: 'option',
+            'aria-selected': index === current,
+            id: `${listId}-${index}`,
+            'aria-posinset': index + 1,
+            'aria-setsize': results.length,
+            onClick: () => open(item),
+          }
+          if ('notes' in item)
+            return (
+              <div key={'#' + item.name} {...option}>
+                <Hash size={17} />
+                <div>{item.name}</div>
+                <small>{noteCount(item)}</small>
+              </div>
+            )
+          const entry = 'kind' in item ? item : tree.byId.get(item.id)
+          if (!entry) return
           const { icon, title, Glyph } = presentation(entry)
           return (
-            <div
-              className="fn-result"
-              role="option"
-              aria-selected={index === current}
-              id={`${listId}-${index}`}
-              aria-posinset={index + 1}
-              aria-setsize={results.length}
-              key={item.id}
-              onClick={() => open(item)}
-            >
+            <div key={item.id} {...option}>
               {pageImage(tree.paths, entry, vault) || icon || <Glyph size={17} />}
               <div>
                 <strong>{title}</strong>
                 <small>{dirname(entry.path)}</small>
-                {'excerpt' in item && item.excerpt && <span>{highlight(snippet(item.excerpt, pattern), pattern)}</span>}
+                {'excerpt' in item && item.excerpt && (
+                  <span>
+                    {query ? highlight(snippet(item.excerpt, pattern), pattern) : snippet(item.excerpt)}
+                  </span>
+                )}
               </div>
               {index === current && <CornerDownLeft size={15} />}
             </div>
           )
         })}
       </div>
-      {!results.length && !found?.error && (
-        <p className="fn-empty" role="status">
-          {query && !found ? 'Searching…' : 'No matches'}
+      {!results.length && !error && (
+        <p className={'fn-empty' + (loading ? ' fn-wait' : '')} role="status">
+          {loading || (query && !found) ? 'Searching…' : listing ? 'No tags yet' : 'No matches'}
         </p>
       )}
     </Modal>

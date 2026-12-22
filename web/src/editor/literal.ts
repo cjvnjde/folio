@@ -49,6 +49,10 @@ function marks(tree: Tree, doc: Text, from: number, to: number) {
     enter(ref) {
       const { name, from: a, to: b } = ref
       const parent = ref.node.parent?.name
+      // A "#" alone shows as it is and can become a tag. A space after it
+      // would start a heading, and only then is it escaped.
+      if (name === 'HeaderMark' && parent?.startsWith('ATX') && b === doc.lineAt(a).to && /^[ \t>]*$/.test(doc.sliceString(doc.lineAt(a).from, a)))
+        return
       let escape: number[]
       if (
         blockMarks.has(name) ||

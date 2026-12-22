@@ -3,7 +3,12 @@ import { countColumn, EditorSelection, StateEffect, StateField, type EditorState
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view'
 import { IterMode, type SyntaxNode, type Tree } from '@lezer/common'
 import type { EditorProps, LayoutEdit } from '../types'
+import { blankAt } from '../blank'
+import { inLink } from '../noteTags'
 import { properties } from '../properties'
+import { keys } from '../shortcuts'
+import { isTemplate } from '../templates'
+import { BlankWidget } from './blanks'
 import { buffer } from './buffer'
 import { blockTools } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
@@ -500,6 +505,22 @@ function decorate(
             raw = doc.sliceString(from + n, to - n)
           const target = /^www\./i.test(raw) ? `https://${raw}` : /^[^:/]+@/.test(raw) ? `mailto:${raw}` : raw
           link(from, to, from + n, to - n, target, false)
+          return false
+        }
+        case 'Tag':
+          if (!inLink(node))
+            mark(from, to, 'tag', {
+              'data-tag': doc.sliceString(from + 1, to),
+              ...(live ? {} : { title: `${keys('Mod-click')} to show notes with this tag` }),
+            })
+          return false
+        case 'Blank': {
+          const { main } = selection
+          const selected = main.from === from && main.to === to
+          // The words of a blank in a template are ordinary text.
+          if (!isTemplate(props.doc.path) && live && (selected || !active(from, to)))
+            replace(from, to, new BlankWidget(blankAt(text(node), 0)![1], selected))
+          else mark(from, to, 'field')
           return false
         }
         case 'LinkReference':
@@ -1054,6 +1075,12 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
         key: 'Mod-Enter',
         run(view) {
           const pos = view.state.selection.main.head
+          const tag = [-1, 1].map((side) => syntaxTree(view.state).resolveInner(pos, side as -1 | 1))
+            .find((node) => node.name === 'Tag')
+          if (tag) {
+            props().onTag(view.state.sliceDoc(tag.from + 1, tag.to))
+            return true
+          }
           const link = view.state.field(field).links.find((l) => l.from <= pos && pos <= l.to)
           if (!link) return false
           open(link.target, link.wiki)
@@ -1071,14 +1098,22 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
           view.focus()
           return true
         }
-        if (!(event.ctrlKey || event.metaKey) || !(event.target as Element).closest('[data-folio-link]'))
+        if (!(event.ctrlKey || event.metaKey) || !(event.target as Element).closest('[data-folio-link],[data-tag]'))
           return false
         event.preventDefault()
         return true
       },
       click(event, view) {
-        const element = (event.target as Element).closest<HTMLElement>('[data-folio-link],[data-footnote]')
+        const element = (event.target as Element).closest<HTMLElement>(
+          '.folio-tag,[data-folio-link],[data-footnote]',
+        )
         if (!element) return false
+        if (element.dataset.tag) {
+          const { source, onTag } = props()
+          if (source ? !(event.ctrlKey || event.metaKey) : !view.state.selection.main.empty) return false
+          onTag(element.dataset.tag)
+          return true
+        }
         if (element.dataset.footnote && view.state.selection.main.empty) {
           const anchor = view.state.doc.toString().indexOf(`${element.dataset.footnote}:`)
           if (anchor < 0) return false

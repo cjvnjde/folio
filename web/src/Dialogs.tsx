@@ -25,12 +25,12 @@ function day(at: string) {
   return date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year })
 }
 
-type RenderOptions = { dark: boolean; onLink: EditorProps['onLink']; vault: Vault }
-function VersionContent({ row, text, vault, dark, onLink }: RenderOptions & { row: Revision; text: string }) {
+type RenderOptions = { dark: boolean; vault: Vault } & Pick<EditorProps, 'onLink' | 'onTag'>
+function VersionContent({ row, text, vault, dark, onLink, onTag }: RenderOptions & { row: Revision; text: string }) {
   const host = useRef<HTMLDivElement>(null)
   const { entries, assetURL, read } = vault
-  const link = useRef(onLink)
-  link.current = onLink
+  const latest = useRef({ onLink, onTag })
+  latest.current = { onLink, onTag }
   useEffect(
     () =>
       renderVersion(host.current!, {
@@ -39,7 +39,8 @@ function VersionContent({ row, text, vault, dark, onLink }: RenderOptions & { ro
         entries,
         assetURL,
         read,
-        onLink: (...args) => link.current(...args),
+        onLink: (...args) => latest.current.onLink(...args),
+        onTag: (name) => latest.current.onTag(name),
       }),
     [row, text, dark, entries, assetURL, read],
   )
@@ -58,6 +59,7 @@ export function Versions({
   previewHost,
   dark,
   onLink,
+  onTag,
 }: {
   item: Entry
   close: () => void
@@ -271,7 +273,7 @@ export function Versions({
         {row.kind === 'note' &&
           (mode === 'preview' ? (
             text ? (
-              <VersionContent row={row} text={text} vault={vault} dark={dark} onLink={onLink} />
+              <VersionContent row={row} text={text} vault={vault} dark={dark} onLink={onLink} onTag={onTag} />
             ) : (
               <p>Empty note</p>
             )

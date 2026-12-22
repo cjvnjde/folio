@@ -6,15 +6,17 @@ import {
 } from '@codemirror/autocomplete'
 import { Language, syntaxTree } from '@codemirror/language'
 import { commonmarkLanguage, insertNewlineContinueMarkupCommand, markdown } from '@codemirror/lang-markdown'
-import type { StateCommand } from '@codemirror/state'
+import type { EditorState, StateCommand } from '@codemirror/state'
 import { languages } from '@codemirror/language-data'
-import type { Input, PartialParse } from '@lezer/common'
+import type { Input, PartialParse, SyntaxNode } from '@lezer/common'
 import { GFM, type MarkdownConfig, type MarkdownParser } from '@lezer/markdown'
 import { tags } from '@lezer/highlight'
 import { iconFolder } from '../pageIcons'
 import { noteLink } from '../paths'
 import { headings } from '../headings'
 import { yamlStart } from '../properties'
+import { blankAt } from '../blank'
+import { tagAt } from '../tags'
 import type { EditorProps, Entry } from '../types'
 import { imagePath, picturePath, resolve, videoPath } from './embeds'
 import { htmlLimit } from './htmlPreview'
@@ -67,6 +69,8 @@ const extra: MarkdownConfig = {
     { name: 'Wiki', style: tags.link },
     { name: 'WikiEmbed', style: tags.url },
     { name: 'Footnote', style: tags.labelName },
+    'Tag',
+    'Blank',
     { name: 'NoteComment', style: tags.comment },
     { name: 'InlineMath', style: tags.special(tags.string) },
     { name: 'DisplayMath', block: true, style: tags.special(tags.string) },
@@ -140,12 +144,21 @@ const extra: MarkdownConfig = {
           if (cx.slice(pos, pos + 3) === '<u>') return cx.addDelimiter(underline, pos, pos + 3, true, false)
           if (cx.slice(pos, pos + 4) === '</u>') return cx.addDelimiter(underline, pos, pos + 4, false, true)
         }
-        if (char !== 91 && char !== 33 && char !== 61 && char !== 37 && char !== 36) return -1
+        if (char !== 91 && char !== 33 && char !== 61 && char !== 37 && char !== 36 && char !== 35 && char !== 123)
+          return -1
         const i = pos - cx.offset
+        if (char === 35) {
+          const name = tagAt(cx.text, i)
+          return name ? cx.addElement(cx.elt('Tag', pos, pos + 1 + name.length)) : -1
+        }
         const match = (name: string, re: RegExp) => {
           re.lastIndex = i
           const found = re.exec(cx.text)
           return found ? cx.addElement(cx.elt(name, pos, pos + found[0].length)) : -1
+        }
+        if (char === 123) {
+          const found = blankAt(cx.text, i)
+          return found ? cx.addElement(cx.elt('Blank', pos, pos + found[0].length)) : -1
         }
         if (char === 91) {
           if (cx.char(pos + 1) === 91) return match('Wiki', /\[\[[^\[\]\n]+\]\]/y)
@@ -298,7 +311,7 @@ export function dragLink(entry: Entry, source: string, entries: Entry[]) {
   return `${embed ? '!' : ''}[[${wikiTarget(entry, source, entries)}]]`
 }
 
-type Suggestion = Completion & { icon?: IconName }
+export type Suggestion = Completion & { icon?: IconName }
 
 // Shows the name of a file with its folder beside it. The start of the name
 // matches best, until a slash asks for a path.
@@ -326,21 +339,24 @@ function sameSearch(query: string, valid: RegExp) {
   return (text: string) => valid.test(text) && text.includes('/') === query.includes('/')
 }
 
-export function noteMentions(context: CompletionContext, path: string, entries: Entry[]) {
-  const match = context.matchBefore(/@[^@\[\]\n`]*$/)
-  if (!match) return null
-  const { state } = context
-  if (match.from && !/[\s([{“‘"']/.test(state.sliceDoc(match.from - 1, match.from))) return null
-  for (let node = syntaxTree(state).resolve(match.from, 1); node;) {
+// Whether the text here is code, a link or another part that is taken as written.
+export function literal(state: EditorState, pos: number) {
+  for (let node: SyntaxNode | null = syntaxTree(state).resolve(pos, 1); node; node = node.parent)
     if (
       /^(InlineCode|FencedCode|CodeBlock|FrameBlock|FrameCode|Frontmatter|Comment|CommentBlock|NoteComment|HTMLBlock|HTMLTag|Link|Image|URL|Autolink|Wiki|WikiEmbed|InlineMath|DisplayMath)$/.test(
         node.name,
       )
     )
-      return null
-    if (!node.parent) break
-    node = node.parent
-  }
+      return true
+  return false
+}
+
+export function noteMentions(context: CompletionContext, path: string, entries: Entry[]) {
+  const match = context.matchBefore(/@[^@\[\]\n`]*$/)
+  if (!match) return null
+  const { state } = context
+  if (match.from && !/[\s([{“‘"']/.test(state.sliceDoc(match.from - 1, match.from))) return null
+  if (literal(state, match.from)) return null
   const options: Suggestion[] = []
   for (const entry of entries) {
     if (entry.deleted || entry.kind !== 'note' || entry.path === path) continue

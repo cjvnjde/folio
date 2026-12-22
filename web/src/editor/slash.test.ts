@@ -2,6 +2,7 @@ import { CompletionContext, type Completion } from '@codemirror/autocomplete'
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { Decoration, type EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
+import type { Entry } from '../types'
 import { formatting } from './format'
 import { markdownSupport } from './markdown'
 import { rank, slashCommands } from './slash'
@@ -106,5 +107,18 @@ describe('slash commands', () => {
     expect(inserted).toEqual(['equation', 'inlineCode', 'math'])
     const found = commands('/equation|')!.options.map((option) => option.label)
     expect(found.slice(0, 2)).toEqual(['Equation', 'Equation block'])
+  })
+
+  it('lists templates after the blocks, and finds them by name or as a template', () => {
+    const list = () =>
+      ['Trip plan', 'Meeting notes'].map((name) => ({ id: name, path: `Templates/${name}.md`, kind: 'note' }) as Entry)
+    const labels = (text: string) => {
+      const current = state(text)
+      const source = slashCommands(() => {}, () => true, { list, insert: () => {}, preview: () => () => null })
+      return source(new CompletionContext(current, current.selection.main.head, false))?.options.map((o) => o.label)
+    }
+    expect(labels('/|')?.slice(-3)).toEqual(['Attach files…', 'Trip plan', 'Meeting notes'])
+    expect(labels('/template|')).toEqual(['Trip plan', 'Meeting notes'])
+    expect(labels('/meet|')?.[0]).toBe('Meeting notes')
   })
 })

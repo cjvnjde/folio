@@ -65,7 +65,7 @@ func TestPrivateWorkspace(t *testing.T) {
 		}
 		return w
 	}
-	for _, route := range []string{"/api/tree", "/api/search", "/api/files/id", "/api/events", "/api/git/status", "/api/assets/id", "/api/ai/models", "/api/ai/runs/id/events", "/api/files/id/chat", "/api/files/id/history"} {
+	for _, route := range []string{"/api/tree", "/api/search", "/api/tags", "/api/tags/x", "/api/files/id", "/api/events", "/api/git/status", "/api/assets/id", "/api/ai/models", "/api/ai/runs/id/events", "/api/files/id/chat", "/api/files/id/history"} {
 		call("GET", route, origin, "", "", 401)
 	}
 	// A phone reads the manifest before sign-in to offer installing the app.
@@ -105,7 +105,7 @@ func TestPrivateWorkspace(t *testing.T) {
 	call("PUT", "/api/ai/models", "", `{}`, "application/json", 403)
 	call("PUT", "/api/ai/models", origin, `{}`, "application/json", 503)
 	call("POST", "/api/sync", "", `{}`, "application/json", 403)
-	op := vault.Operation{EntityID: random(), OpID: random(), DeviceID: device, DeviceSequence: 1, Kind: "create", FileKind: "note", Text: "# Test\r\n\r\nEmoji: 🌱  \r\n", Path: "Draft.md", EditedAt: time.Now().UTC()}
+	op := vault.Operation{EntityID: random(), OpID: random(), DeviceID: device, DeviceSequence: 1, Kind: "create", FileKind: "note", Text: "# Test\r\n\r\nEmoji: 🌱 #été/a \r\n", Path: "Draft.md", EditedAt: time.Now().UTC()}
 	syncOp := func(code int) string {
 		t.Helper()
 		raw, _ := json.Marshal(map[string]any{"operations": []vault.Operation{op}})
@@ -128,6 +128,14 @@ func TestPrivateWorkspace(t *testing.T) {
 	var saved vault.Document
 	if err := json.Unmarshal(call("GET", "/api/files/"+op.EntityID, origin, "", "", 200).Body.Bytes(), &saved); err != nil || saved.Text != op.Text || saved.Revision != 1 {
 		t.Fatal("note bytes or revision changed")
+	}
+	var tags []vault.Tag
+	if err := json.Unmarshal(call("GET", "/api/tags", origin, "", "", 200).Body.Bytes(), &tags); err != nil || len(tags) != 1 || tags[0].Name != "été/a" {
+		t.Fatalf("tags: %+v", tags)
+	}
+	var tagged []vault.Hit
+	if err := json.Unmarshal(call("GET", "/api/tags/%C3%A9t%C3%A9/a", origin, "", "", 200).Body.Bytes(), &tagged); err != nil || len(tagged) != 1 || tagged[0].ID != op.EntityID {
+		t.Fatalf("tagged notes: %+v", tagged)
 	}
 	op.DeviceID = "some-other-browser"
 	syncOp(422)

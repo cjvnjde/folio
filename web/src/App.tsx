@@ -18,6 +18,7 @@ import {
   FilePlus2,
   FolderPlus,
   History,
+  LayoutTemplate,
   Link2,
   ListTree,
   MessageSquare,
@@ -34,11 +35,12 @@ import { api } from './api'
 import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
 import { snippet } from './plain'
+import { isTemplate, newNote, relocate, templateFolder } from './templates'
 import { rememberTheme, showTheme } from './theme'
-import PageTitle from './title'
+import PageTitle, { pageTitle } from './title'
 import { useExit } from './useExit'
 import { useVault } from './sync/useVault'
-import { attachmentFolder } from './sync/model'
+import { attachmentFolder, availableName } from './sync/model'
 import Navigation from './navigation/Navigation'
 import Assistant from './assistant/Assistant'
 import Editor from './editor/Editor'
@@ -686,6 +688,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       notify('Invalid link target')
     }
   }
+  function showTag(name: string) {
+    setModal(null)
+    nav.current?.search(name)
+  }
   async function upload(file: File) {
     if (!doc) throw new Error('Open a note first.')
     const entry = await vault.upload(file, attachmentFolder(session.assets, doc.path))
@@ -727,6 +733,25 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     if (error && !links) throw error
     if (error) notify(`Could not attach ${failed.join(', ')}. ${(error as Error).message}`)
     return links
+  }
+  async function saveTemplate() {
+    if (!doc) return
+    const name = doc.path.slice(doc.path.lastIndexOf('/') + 1)
+    const path = availableName(vault.entries, templateFolder(vault.entries), name)
+    try {
+      const text = relocate(editor.current?.getText() ?? doc.text, doc.path, path)
+      const entry = await vault.create(path, 'note', text)
+      await open(entry.id)
+      notify('Saved as a template. Write {{Where to?}} for a blank to fill in.')
+    } catch (error) {
+      notify((error as Error).message)
+    }
+  }
+  // Creates the note a link leads to.
+  async function createLinked({ path, anchor }: typeof target) {
+    const name = pageTitle(path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''))
+    const entry = await vault.create(path, 'note', await newNote(path, name, vault.entries, vault.read))
+    await open(entry.id, anchor)
   }
   function openCreated(entry: Entry) {
     setFresh(entry.id)
@@ -921,6 +946,11 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                             <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
                               <Download /> Download Markdown
                             </Menu.Item>
+                            {!isTemplate(doc.path) && (
+                              <Menu.Item onClick={saveTemplate}>
+                                <LayoutTemplate /> Save as template
+                              </Menu.Item>
+                            )}
                           </>
                         ) : (
                           // An attachment has no history button in the page tools.
@@ -1032,9 +1062,13 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   entry={doc}
                   inputRef={title}
                   fresh={fresh === doc.id}
-                  focusEditor={(newLine) =>
-                    newLine ? editor.current?.openFirstLine() : editor.current?.focus()
-                  }
+                  focusEditor={(newLine) => {
+                    // A new page from a template starts with its first blank.
+                    if (fresh === doc.id && editor.current?.focusBlank()) return
+                    if (newLine) editor.current?.openFirstLine()
+                    else editor.current?.focus()
+                  }}
+                  onTitled={(title) => editor.current?.fillTitle(title)}
                   addProperties={() => editor.current?.addProperties()}
                   ai={
                     prefs.ai.enabled && session.ai.configured
@@ -1046,9 +1080,12 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   onError={notify}
                 />
               }
+              pageTitle={() => title.current?.value ?? ''}
               onChange={vault.edit}
               onSelection={onSelection}
               onLink={link}
+              onTag={showTag}
+              tags={vault.tags}
               onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
               saveThread={vault.thread}
               onThread={(id) => assistant.current?.showThread(id)}
@@ -1175,6 +1212,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               close={() => panel(null)}
               dark={dark}
               onLink={link}
+              onTag={showTag}
               previewHost={historyHost}
             />
           )}
@@ -1211,6 +1249,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         <Versions
           dark={dark}
           onLink={link}
+          onTag={showTag}
           key={`compare-${item.id}`}
           item={item}
           vault={vault}
@@ -1232,10 +1271,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             <button
               className="primary"
               onClick={() =>
-                vault
-                  .create(target.path, 'note')
-                  .then((e) => open(e.id, target.anchor))
-                  .catch((e) => setTarget({ ...target, error: e.message }))
+                createLinked(target).catch((e) => setTarget({ ...target, error: e.message }))
               }
             >
               Create {target.path}

@@ -15,6 +15,9 @@ export function splitTitle(name: string) {
   return { icon: '', title: name }
 }
 
+// The name of a new page isn't a title yet.
+export const pageTitle = (name: string) => (/^Untitled(?: \(\d+\))?$/.test(name.trim()) ? '' : name.trim())
+
 export default function PageTitle({
   entry,
   fresh,
@@ -22,6 +25,7 @@ export default function PageTitle({
   uploadLimit,
   inputRef,
   focusEditor,
+  onTitled,
   addProperties,
   onError,
   ai,
@@ -32,6 +36,8 @@ export default function PageTitle({
   uploadLimit: number
   inputRef: Ref<HTMLInputElement>
   focusEditor: (newLine?: boolean) => void
+  // An untitled page got its title.
+  onTitled: (title: string) => void
   addProperties: () => void
   onError: (message: string) => void
   // AI suggestions and generated icons, when available.
@@ -50,6 +56,7 @@ export default function PageTitle({
   )
   const saving = useRef('')
   const cancel = useRef(false)
+  const untitled = useRef(!pageTitle(title))
 
   async function save(value: string, nextIcon: string, finish: boolean) {
     const name = value.trim().replace(/\.md$/i, '').trim() || title
@@ -140,7 +147,14 @@ export default function PageTitle({
         }}
         onBlur={() => {
           if (cancel.current) cancel.current = false
-          else if (draft !== null) void save(draft, icon, true)
+          else if (draft !== null) {
+            const name = pageTitle(draft)
+            if (untitled.current && name) {
+              untitled.current = false
+              onTitled(name)
+            }
+            void save(draft, icon, true)
+          }
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return

@@ -34,7 +34,7 @@ import { equations, leaveEquation } from './equation'
 import { ImageSlot, type Ask } from './ImageSlot'
 import { imageSlot, insertBlock, newTable, showImage } from './insert'
 import { pictureTypes, refreshLinks } from './embeds'
-import { slashCommands } from './slash'
+import { slashCommands, type TemplateCommands } from './slash'
 import { drafting, propertyDraft } from './PropertyTable'
 import {
   Compartment,
@@ -79,16 +79,33 @@ import { imageTarget } from '../assistant/images'
 import { markPassages, passageHighlights, widgetThreads, threads, updateThreads } from './threads'
 import { invisibles } from './invisibles'
 import { sourcePreview } from './sourcePreview'
+import { tagSuggestions } from './tagInput'
+import {
+  blankClicks,
+  blankKeys,
+  emptyPage,
+  emptyPageSlot,
+  filling,
+  fillTitle,
+  focusBlank,
+  templateEdit,
+} from './blanks'
+import { previewTemplate, TemplateOffer } from './TemplateOffer'
 import { keys } from '../shortcuts'
+import { isTemplate, readTemplate, templates } from '../templates'
+import { pageTitle } from '../title'
 import './editor.css'
 
 // The drawing tools load Fabric.js only when someone opens them.
 const Annotator = lazy(() => import('./Annotator').then((module) => ({ default: module.Annotator })))
 
-const numbers = new Compartment(),
+const mode = new Compartment(),
   theme = new Compartment(),
   whitespace = new Compartment()
 const darkTheme = EditorView.theme({}, { dark: true })
+// "/" is an ordinary character in Source.
+const modeExtensions = (source: boolean) =>
+  source ? [lineNumbers(), placeholder('Start writing…')] : placeholder('Write, or type / for commands')
 
 interface MountedEditor {
   view: EditorView
@@ -118,6 +135,9 @@ function mount(
   snapshots: Snapshots,
   recent: RecentEditors,
   insert: (view: EditorView, kind: BlockKind) => void,
+  // Shown on an empty page.
+  offer: HTMLElement,
+  templates: TemplateCommands,
 ): MountedEditor {
   const initial = props()
   const cached = recent.take(initial.doc.id, initial.doc.text)
@@ -171,9 +191,9 @@ function mount(
       spellcheck: 'false',
       autocapitalize: 'sentences',
     }),
-    placeholder('Start writing…'),
     theme.of(initial.dark ? darkTheme : []),
-    numbers.of(initial.source ? lineNumbers() : []),
+    mode.of(modeExtensions(initial.source)),
+    emptyPageSlot(offer),
     whitespace.of(invisibles(initial.invisibles)),
     threads(props),
     // Keep the caret clear of the top bar that floats over the note.
@@ -192,10 +212,13 @@ function mount(
         { key: 'Enter', run: continueMarkdown },
         { key: 'Backspace', run: deleteMarkupBackward },
         { key: 'Tab', run: acceptCompletion },
+        blankKeys(props),
         { key: 'Tab', run: indentItems, shift: outdentItems },
       ]),
     ),
     extension,
+    filling,
+    blankClicks,
     edgeTyping,
     lineHints,
     newLines,
@@ -213,7 +236,10 @@ function mount(
     liveData,
     preview(props, cached?.viewport),
     sourcePreview(props),
-    wikiPicker(props, [slashCommands(insert, (action) => action !== 'generate' || !!props().imageModel)]),
+    wikiPicker(props, [
+      tagSuggestions(props),
+      slashCommands(insert, (action) => action !== 'generate' || !!props().imageModel, templates),
+    ]),
     markdownSupport,
     syntaxHighlighting(classHighlighter),
     imageSlot,
@@ -398,6 +424,20 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, latest.current.source)
     else insertBlock(view, kind)
   }
+  const [offer] = useState(() => document.createElement('div'))
+  async function addTemplate(view: EditorView, entry: Entry, from: number, to: number) {
+    const { doc, read } = latest.current
+    const typed = view.state.sliceDoc(from, to)
+    try {
+      const text = await readTemplate(entry, doc.path, read)
+      if (!view.dom.isConnected || view.state.sliceDoc(from, to) !== typed) return
+      const title = pageTitle(latest.current.pageTitle())
+      view.dispatch(templateEdit(view.state, text, { title }, { from, to }))
+      view.focus()
+    } catch (error) {
+      latest.current.onError((error as Error).message)
+    }
+  }
   useLayoutEffect(() => {
     const root = host.current!.closest<HTMLElement>('.folio-editor')!
     return fileDrop(root, (files, event) => {
@@ -413,6 +453,22 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       snapshots.current,
       props.recent,
       insertKind,
+      offer,
+      {
+        list: () => templates(latest.current.entries).filter((entry) => entry.id !== latest.current.doc.id),
+        insert: (view, entry, from, to) => void addTemplate(view, entry, from, to),
+        // The menu places it once, so wait for its size.
+        preview: (entry) => () =>
+          new Promise((resolve) => {
+            const dom = document.createElement('div')
+            dom.className = 'fr-widget'
+            const destroy = previewTemplate(dom, entry, latest.current)
+            new MutationObserver((_, observer) => {
+              observer.disconnect()
+              resolve({ dom, destroy })
+            }).observe(dom, { childList: true })
+          }),
+      },
     )
     current.current = editor
     setScroller(editor.view.scrollDOM)
@@ -504,7 +560,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       source = view.state.field(buffer)
     const tr: TransactionSpec = { effects }
     if (props.source !== prev.source) {
-      effects.push(view.scrollSnapshot(), numbers.reconfigure(props.source ? lineNumbers() : []))
+      effects.push(view.scrollSnapshot(), mode.reconfigure(modeExtensions(props.source)))
     }
     if (props.dark !== prev.dark) effects.push(theme.reconfigure(props.dark ? darkTheme : []))
     if (props.invisibles !== prev.invisibles) effects.push(whitespace.reconfigure(invisibles(props.invisibles)))
@@ -549,6 +605,12 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
           annotations: isolateHistory.of('full'),
         })
         view.focus()
+      },
+      fillTitle(title) {
+        fillTitle(view, title, latest.current)
+      },
+      focusBlank() {
+        return !isTemplate(latest.current.doc.path) && focusBlank(view, latest.current.source)
       },
       addProperties() {
         if (/^\uFEFF?---[ \t]*\r?\n/.test(view.state.doc.sliceString(0, 8))) return
@@ -880,6 +942,19 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
             {props.title}
           </div>,
           scroller,
+        )}
+      {!isTemplate(props.doc.path) &&
+        emptyPage(props.doc.text) &&
+        createPortal(
+          <TemplateOffer
+            props={props}
+            pick={(entry) => {
+              const { view } = current.current
+              const end = view.state.doc.length
+              void addTemplate(view, entry, end, end)
+            }}
+          />,
+          offer,
         )}
       {image &&
         createPortal(

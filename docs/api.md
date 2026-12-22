@@ -43,6 +43,7 @@ type Entry = {
 }
 type Document = Entry & { text: string; threads: Thread[] }
 type Hit = { id: string; path: string; excerpt: string; from: number }
+type Tag = { name: string; notes: string[] }
 type Message = { id: string; author: string; text: string; at: string }
 type Thread = {
   id: string; documentId: string; baseRevision: number
@@ -65,6 +66,8 @@ type Page = { receipts: Receipt[]; cursor: number }
 | `/api/files/{id}/threads` | `Thread[]` for a live entry, including resolved and detached threads. |
 | `/api/files/{id}/history?before=N` | `Revision[]`, newest first, including history for trashed items. Omit `before` or use `0` for newest; otherwise only revisions **below** `N`. Continue with the last `revision` until `[]`. At most 30 rows and 16 MiB of combined text and alternatives per page. A present `alternative` holds note text, including `""` when a competing edit cleared the note. A restore records `branchFrom`, the revision chosen as its parent. Other revisions continue the previous revision. |
 | `/api/search?q=term&folder=dir` | `Hit[]`. One content hit per live note. Exact case-insensitive matches first, then approximate matches for 4–64 characters by distance, then path. The browser ranks names separately. Optional folder ID or path includes its subtree. Blank or over 4,096 bytes after trimming → `[]`. |
+| `/api/tags` | `Tag[]`. Every tag in the text or the `tags` property of live notes, by name, with the IDs of the notes that use it. Tags that differ in case are one, with the most common spelling. A tag such as `trip/hiking` is listed as written; its notes are not repeated under `trip`. |
+| `/api/tags/{name}` | `Hit[]`, by path: the first use in each live note of this tag or one nested in it, so `trip` includes `trip/hiking`. Send the name without `#` and keep its slashes. A tag from the properties points at the first line of text. An unknown name → `[]`. |
 | `/api/files/{id}/links` | `{inbound: Hit[], outbound: Hit[]}`. Inbound hits identify the referring note; outbound hits identify the target. Excerpt and offset refer to the link in its **source**. An unknown ID can yield empty arrays. |
 | `/api/changes?after=N` | `Page` of changes strictly after the required nonnegative cursor. See below. |
 | `/api/events` | Authenticated `text/event-stream` invalidations, not document data. |

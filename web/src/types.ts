@@ -45,6 +45,11 @@ export interface Hit {
   excerpt: string
   from: number
 }
+// A tag as most notes spell it, with the notes that use it.
+export interface Tag {
+  name: string
+  notes: string[]
+}
 export interface Revision extends Entry {
   branchFrom?: number
   at: string
@@ -158,6 +163,9 @@ export interface Vault {
   thread: (thread: Thread, editMessageId?: string) => Promise<void>
   deleteThread: (thread: Thread) => Promise<void>
   search: (query: string, folder: string, signal?: AbortSignal) => Promise<{ hits: Hit[]; partial: boolean }>
+  tags: (signal?: AbortSignal) => Promise<{ tags: Tag[]; partial: boolean }>
+  // The first use in every note of a tag or one nested below it.
+  tagged: (name: string, signal?: AbortSignal) => Promise<{ hits: Hit[]; partial: boolean }>
   links: (id: string, signal?: AbortSignal) => Promise<{ inbound: Hit[]; outbound: Hit[] }>
   recovery?: { path: string; save: () => Promise<Entry> }
   exportPending: () => Promise<void>
@@ -225,6 +233,10 @@ export interface EditorHandle {
   focus(): void
   // Start a new empty first line and put the caret on it.
   openFirstLine(): void
+  // Writes the title into the places a template left for it.
+  fillTitle(title: string): void
+  // Selects the first blank to fill in, or returns false.
+  focusBlank(): boolean
   // Show an empty properties table on a note without a YAML header.
   addProperties(): void
   find(): void
@@ -265,9 +277,14 @@ export interface EditorProps {
   onSave: () => void
   entries: Entry[]
   title: ReactNode
+  // The title as typed so far.
+  pageTitle: () => string
   onChange: (text: string) => void
   onSelection: (range: Range | null, rect: DOMRect | null) => void
   onLink: (target: string, wiki: boolean, sourcePath?: string) => void
+  // Shows the notes with a tag.
+  onTag: (name: string) => void
+  tags: Vault['tags']
   onMediaComment: (range: Range, create: boolean) => void
   saveThread: Vault['thread']
   onThread: (id: string) => void
@@ -343,7 +360,8 @@ export interface AssistantProps {
   onError: (message: string) => void
 }
 export interface NavigationHandle {
-  search(): void
+  // Opens the search, in the notes with a tag if there is one.
+  search(tag?: string): void
   reveal(path: string): void
   create(kind: 'note' | 'folder', parent?: string): void
   rename(entry: Entry): void

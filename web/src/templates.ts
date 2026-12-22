@@ -1,0 +1,156 @@
+import dayjs from 'dayjs'
+import advancedFormat from 'dayjs/plugin/advancedFormat'
+import isoWeek from 'dayjs/plugin/isoWeek'
+import weekOfYear from 'dayjs/plugin/weekOfYear'
+import weekYear from 'dayjs/plugin/weekYear'
+import { markdownSupport } from './editor/markdown'
+import { htmlImages } from './editor/htmlImages'
+import { dirname, label } from './navigation/files'
+import { linkPath, relative } from './paths'
+import { bodyStart, properties, propertyPatches, type Field } from './properties'
+import type { Entry, Vault } from './types'
+
+// Week numbers and years for formats such as {{date:[Week] W}}.
+for (const plugin of [advancedFormat, isoWeek, weekOfYear, weekYear]) dayjs.extend(plugin)
+
+// A template is an ordinary note in this folder at the root of the vault.
+const folder = 'Templates'
+const inside = /^templates\//i
+export const isTemplate = (path: string) => inside.test(path)
+
+const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+export function templates(entries: Entry[]) {
+  return entries
+    .filter((entry) => entry.kind === 'note' && !entry.deleted && isTemplate(entry.path))
+    .sort((a, b) => order.compare(label(a), label(b)))
+}
+
+export function templateFolder(entries: Entry[]) {
+  return entries.find((entry) => entry.kind === 'folder' && !entry.deleted && isTemplate(entry.path + '/') && !entry.path.includes('/'))
+    ?.path ?? folder
+}
+
+export interface Values {
+  // Empty while the page has no title of its own.
+  title: string
+  now?: Date
+}
+const automatic = /\{\{[ \t]*(date|time|title)[ \t]*(?::[ \t]*([^{}\r\n]*[^{}\s])[ \t]*)?\}\}/gi
+const formats: Record<string, string> = { date: 'YYYY-MM-DD', time: 'HH:mm' }
+
+function fill(text: string, { title, now }: Values, write = (value: string, _at: number, _end: number) => value) {
+  return text.replace(automatic, (all, name: string, format: string | undefined, at: number) => {
+    const kind = name.toLowerCase()
+    if (kind === 'title') return title ? write(title, at, at + all.length) : all
+    return dayjs(now).format(format ?? formats[kind])
+  })
+}
+
+// Properties have no place to select, so a blank there leaves an empty value.
+function fillHeader(header: string, values: Values) {
+  const filled = fill(header, values, (title, at, end) => {
+    const before = header[at - 1],
+      quoted = before === '"' || before === "'"
+    if (quoted) return before === '"' ? JSON.stringify(title).slice(1, -1) : title.replaceAll("'", "''")
+    const whole = /:[ \t]*$/.test(header.slice(0, at)) && /^[ \t]*(?:\r?\n|$)/.test(header.slice(end))
+    return whole && !/^\p{L}[\p{L}\p{N} _-]*$/u.test(title) ? JSON.stringify(title) : title
+  })
+  return filled.replace(/[ \t]*(["']?)\{\{[^{}\r\n]+\}\}\1/g, '')
+}
+
+const folderField = (text: string) => properties(text).fields.find((field) => field.name === 'folder')
+
+// The folders whose new notes start from a template, without slashes around them.
+function folders(text: string) {
+  const field = folderField(text)
+  if (!field?.value.trim()) return []
+  return (field.type === 'List' ? field.value.split(',') : [field.value]).map((path) =>
+    path.trim().replace(/^\/+|\/+$/g, '').toLowerCase(),
+  )
+}
+
+// The properties and the text of a template with everything filled in that
+// Folio knows. Where its own notes go stays with the template.
+export function fillTemplate(text: string, values: Values) {
+  text = text.replace(/^\uFEFF/, '')
+  const start = bodyStart(text)
+  let header = start ? fillHeader(text.slice(0, start), values) : '',
+    body = fill(text.slice(start), values)
+  const own = header && folderField(header)
+  if (own) header = header.slice(0, own.start) + header.slice(own.end)
+  if (header && !properties(header).keys.size) {
+    header = ''
+    body = body.replace(/^(?:[ \t]*(?:\r\n?|\n))+/, '')
+  }
+  return { header, body }
+}
+
+// Adds a template's properties to a note. Its own values stay, and lists get
+// the new items.
+export function headerChanges(text: string, header: string) {
+  if (!header) return []
+  if (!bodyStart(text)) return [{ from: 0, to: 0, insert: header + '\n' + (/^\s*(?:\n|$)/.test(text) ? '' : '\n') }]
+  const { fields, keys, error } = properties(text)
+  if (error) return []
+  const items = (field: Field) => field.value.split(/,\s*/).filter(Boolean)
+  const merged: Field[] = fields.map(({ name, type, value }) => ({ name, type, value }))
+  for (const { name, type, value } of properties(header).fields) {
+    const own = merged.find((field) => field.name === name)
+    if (!own) {
+      if (!keys.has(name)) merged.push({ name, type, value })
+    } else if (!own.value) Object.assign(own, { type, value })
+    else if (own.type === 'List' && type === 'List') {
+      const known = new Set(items(own).map((item) => item.toLowerCase()))
+      const added = items({ name, type, value }).filter((item) => !known.has(item.toLowerCase()))
+      if (added.length) own.value = [...items(own), ...added].join(', ')
+    }
+  }
+  return propertyPatches(text, merged).map(({ from, to, replacement }) => ({ from, to, insert: replacement }))
+}
+
+// Text copied to another folder keeps its relative links working.
+export function relocate(text: string, from: string, to: string) {
+  if (dirname(from) === dirname(to)) return text
+  const edits: { from: number; to: number; insert: string }[] = []
+  const move = (start: number, end: number, target: string) => {
+    if (/^(?:[a-z][a-z\d+.-]*:|[/#?])|\{\{/i.test(target)) return
+    const path = linkPath(target, false, from)?.path
+    if (path) edits.push({ from: start, to: end, insert: relative(to, path) + (/[?#].*$/.exec(target)?.[0] ?? '') })
+  }
+  markdownSupport.language.parser.parse(text).iterate({
+    enter({ name, from: start, to: end, node }) {
+      if (name !== 'URL' || !/^(?:Link|Image|LinkReference)$/.test(node.parent?.name ?? '')) return
+      const angle = text[start] === '<' ? 1 : 0
+      move(start + angle, end - angle, text.slice(start + angle, end - angle))
+    },
+  })
+  for (const image of htmlImages(text)) move(image.start, image.end, image.src)
+  return edits
+    .sort((a, b) => b.from - a.from)
+    .reduce((result, edit) => result.slice(0, edit.from) + edit.insert + result.slice(edit.to), text)
+}
+
+export async function readTemplate(entry: Entry, path: string, read: Vault['read']) {
+  return relocate((await read(entry.id)).text, entry.path, path)
+}
+
+// What a new note at this path starts with: the template of its folder, or of
+// the closest folder around it. A slow connection doesn't hold back the page.
+export async function newNote(path: string, title: string, entries: Entry[], read: Vault['read']) {
+  if (isTemplate(path)) return ''
+  const parent = `${dirname(path)}/`.toLowerCase()
+  let best: { depth: number; entry: Entry; text: string } | undefined
+  const found = Promise.allSettled(
+    templates(entries).map(async (entry) => {
+      const { text } = await read(entry.id)
+      for (const folder of folders(text)) {
+        const depth = folder.length
+        if ((!folder || parent.startsWith(folder + '/')) && depth > (best?.depth ?? -1)) best = { depth, entry, text }
+      }
+    }),
+  )
+  await Promise.race([found, new Promise((resolve) => setTimeout(resolve, 2000))])
+  if (!best) return ''
+  const { header, body } = fillTemplate(relocate(best.text, best.entry.path, path), { title })
+  return header + body
+}

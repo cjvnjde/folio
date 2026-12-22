@@ -58,6 +58,7 @@ type Store struct {
 	paths       map[string]string
 	refs        map[string][]links.Reference
 	inbound     map[string]map[string]bool
+	tags        map[string][]links.Tag
 	pending     *batch
 	subscribers map[chan struct{}]struct{}
 	watcher     *fsnotify.Watcher

@@ -24,7 +24,7 @@ interface Context {
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void
   draw?: () => void
-  props: Pick<EditorProps, 'onLink' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'>
+  props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'>
   path: string
   trail: string[]
   remaining: { notes: number; media: number; formulas: number }
@@ -314,6 +314,12 @@ function link(target: string, wiki: boolean, ctx: Context) {
   return button
 }
 
+function tagButton(name: string, ctx: Context) {
+  const button = action('', () => ctx.props.onTag(name))
+  button.className = 'folio-tag'
+  return button
+}
+
 async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const target = node.getAttribute('src')?.trim() ?? ''
   const alt = node.getAttribute('alt') ?? ''
@@ -510,8 +516,10 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
       parent.append(box)
       return
     }
-    const el =
-      tag === 'a'
+    const name = markdown && node.localName === 'a' && node.getAttribute('data-tag')
+    const el = name
+      ? tagButton(name, ctx)
+      : tag === 'a'
         ? link(node.getAttribute('href')?.trim() ?? '', markdown && node.hasAttribute('data-wiki'), ctx)
         : allowedTags.has(tag)
           ? document.createElement(tag)
@@ -523,6 +531,7 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
       parent.append(inert)
       return
     }
+    if (markdown && node.hasAttribute('data-blank')) el.className = 'folio-field'
     if (node.hasAttribute('title')) el.title = node.getAttribute('title')!
     if (tag === 'details' && node.hasAttribute('open')) el.setAttribute('open', '')
     if (tag === 'ol' && /^-?\d{1,6}$/.test(node.getAttribute('start') ?? ''))
