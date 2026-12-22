@@ -922,6 +922,12 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                             <Icon /> {panelTitle(kind)}
                           </Menu.Item>
                         ))}
+                        {/* Elsewhere it has a shortcut and is in the editor's menu. */}
+                        {touch.matches && (
+                          <Menu.Item onClick={() => editor.current?.find()}>
+                            <Search /> Find in note
+                          </Menu.Item>
+                        )}
                         <Menu.Separator />
                         <Menu.Item
                           onClick={() => void copyText(editor.current?.getText() ?? doc.text, notify)}

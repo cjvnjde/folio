@@ -55,7 +55,7 @@ Daily cleanup removes unreferenced attachments, including images. Keep a link in
 
 **Search** covers the whole vault. Note and folder names rank before matches in Markdown. A few typing mistakes are fine. Enter opens the first result; use Up/Down to change the selection. Choosing a folder reveals it in the tree. Type `#` to list your [tags](#tags), then choose one to search only the notes that have it. Offline, results depend on cached documents.
 
-Press Mod+F to **Find in note**. It searches the full Markdown source. Enter steps through matches, Shift+Enter goes back. Expand the arrow to reveal **Replace with**, **Replace** and **Replace all**.
+Press Mod+F to **Find in note**, or choose it in the menu next to the page name on a phone or tablet. It searches the full Markdown source. Enter steps through matches, Shift+Enter goes back. Expand the arrow to reveal **Replace with**, **Replace** and **Replace all**.
 
 Open the menu next to the page name in the breadcrumbs and choose **Show contents** to list the note's headings left of the text. Click a heading to jump to it. The outline marks the section you are in: the caret's section while the caret is on screen, otherwise the section in the middle of the page. In the top-right toolbar, choose **Backlinks** to open a note that links here. On a phone, **Backlinks** and **Version history** are in the menu next to the page name. Choose another panel to switch to it, or click the active button again to close it.
 
