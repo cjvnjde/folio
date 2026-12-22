@@ -374,6 +374,8 @@ dialog::backdrop {
 .navigation {
   background: var(--panel);
   position: relative;
+  /* Contents slides out from under the file tree. */
+  z-index: 1;
   flex: 0 0 var(--sidebar);
   width: var(--sidebar);
   min-height: 0;
