@@ -4,6 +4,7 @@ import { ContextMenu } from '@base-ui/react/context-menu'
 import {
   ClipboardPaste,
   Copy,
+  Images,
   MessageSquarePlus,
   Paperclip,
   Search,
@@ -55,7 +56,7 @@ import {
   tooltips,
 } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
-import { copyText } from '../clipboard'
+import { copyImage, copyText } from '../clipboard'
 import { headings } from '../headings'
 import { bodyStart } from '../properties'
 import { fileDrop } from '../fileDrop'
@@ -113,6 +114,15 @@ interface MountedEditor {
   restored: boolean
   attach(files: File[], point?: { x: number; y: number }): void
   destroy(): void
+}
+
+// A long press on text selects it, and the phone brings its handles and a menu.
+// Ours would cover both and close the keyboard, so there it is only for blocks
+// without text of their own.
+const pressable = '.fr-picture, .fr-diagram, .fr-math, .fr-inlineMath'
+function selectable(target: EventTarget | null) {
+  if (!(target instanceof Element)) return true
+  return !target.closest(pressable) || !!target.closest('.fr-projection')
 }
 
 // Panels that follow the reading position, such as the outline.
@@ -386,8 +396,16 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       if (target) setDrawing({ range, entry: target.entry })
       else onError('Only PNG, JPEG and WebP pictures stored in the vault can be drawn on.')
     }
+    // The menu listens further up, also to keep the phone from showing its own.
+    const press = (event: MouseEvent) => {
+      if ((event as PointerEvent).pointerType === 'touch' && selectable(event.target)) event.stopPropagation()
+    }
     element.addEventListener(drawEvent, listener)
-    return () => element.removeEventListener(drawEvent, listener)
+    element.addEventListener('contextmenu', press)
+    return () => {
+      element.removeEventListener(drawEvent, listener)
+      element.removeEventListener('contextmenu', press)
+    }
   }, [])
   // Point the picture's link at another file in one undoable edit. Find the
   // link again if the note changed while the drawing dialog was open.
@@ -847,7 +865,13 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
           setHasSelection(!view.state.selection.main.empty)
         }}
       >
-        <ContextMenu.Trigger className="folio-editor-host" ref={host} />
+        <ContextMenu.Trigger
+          className="folio-editor-host"
+          ref={host}
+          onTouchStart={(event) => {
+            if (selectable(event.target)) event.preventBaseUIHandler()
+          }}
+        />
         <ContextMenu.Portal>
           <ContextMenu.Positioner className="z-50">
             <ContextMenu.Popup className="menu" aria-label="Editor actions">
@@ -861,6 +885,11 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                   {block.draw && (
                     <ContextMenu.Item onClick={block.draw}>
                       <PenLine /> Draw on image
+                    </ContextMenu.Item>
+                  )}
+                  {block.image && (
+                    <ContextMenu.Item onClick={() => void copyImage(block.image!, props.onError)}>
+                      <Images /> Copy image
                     </ContextMenu.Item>
                   )}
                   {block.resizes && (

@@ -569,7 +569,7 @@
 .ai-picker small {
   font-size: 13px;
 }
-body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
+body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools) {
   display: none;
 }
 .ai-toolbar {
@@ -597,7 +597,8 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   height: 18px;
   background: var(--ai-edge);
 }
-/* Takes the place of the chat bar while a touch keyboard is open. */
+/* Takes the place of the chat bar on a touch screen, while its keyboard is open
+   or text is selected. */
 .typing-tools {
   height: 54px;
   padding-left: 6px;
@@ -611,6 +612,11 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
 .typing-tools .ai-divider {
   flex-shrink: 0;
 }
+.typing-tools svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+}
 .typing-tools button {
   position: relative;
   flex-shrink: 0;
@@ -619,6 +625,11 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   padding: 0;
   color: inherit;
   border-radius: 50%;
+}
+.typing-tools .typing-text {
+  width: auto;
+  padding: 0 14px;
+  border-radius: var(--corner-full);
 }
 /* The last tap would otherwise keep its button shaded, as if it were on. */
 .typing-tools button:hover {
@@ -649,7 +660,8 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   mask-image: linear-gradient(to left, transparent, #000 32px);
 }
 .typing-tools[inert],
-.ai-layer.is-typing > :is(.ai-composer, .ai-bubble) {
+.ai-layer.is-typing > :is(.ai-composer, .ai-bubble),
+body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-composer, .ai-bubble) {
   visibility: hidden;
   opacity: 0;
 }
@@ -1097,7 +1109,10 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   .typing-tools[inert] {
     transition: opacity var(--quick) var(--ease), visibility var(--quick);
   }
-  .ai-layer.is-typing > :is(.ai-composer, .ai-bubble) {
+  .typing-list {
+    animation: folio-fade var(--quick) var(--ease);
+  }
+  .ai-layer:is(.is-typing, .is-selecting) > :is(.ai-composer, .ai-bubble) {
     transition: opacity var(--quick) var(--ease) var(--quick), visibility 0s calc(2 * var(--quick));
   }
   .ai-picker {

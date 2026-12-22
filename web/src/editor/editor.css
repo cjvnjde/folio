@@ -881,7 +881,7 @@
   aspect-ratio: var(--ratio);
   margin: 8px 0;
   scroll-margin-block: calc(var(--bar-space, 0px) + 12px) calc(var(--bottom-space, 96px) + 12px);
-  padding: 24px 40px 48px;
+  padding: 24px 12px;
   overflow: hidden;
   color: var(--fg);
   background: var(--panel);
@@ -891,6 +891,7 @@
   white-space: normal;
 }
 .image-slot.is-asking {
+  padding: 24px 40px 48px;
   border: 1px solid var(--line);
   cursor: text;
 }
@@ -928,6 +929,17 @@
 .image-actions button {
   padding: 7px 13px;
   border-radius: var(--corner-full);
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .image-actions button {
+    padding-inline: clamp(6px, 3vw - 1px, 13px);
+  }
+}
+@media (pointer: coarse) {
+  .image-actions button {
+    min-height: var(--button-touch);
+  }
 }
 .image-slot textarea {
   display: block;

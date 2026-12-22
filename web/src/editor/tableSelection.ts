@@ -209,7 +209,8 @@ export function tableSelection(
   table.addEventListener(
     'contextmenu',
     (event) => {
-      if (!selectedText(table)) return
+      // A long press has only just selected a word.
+      if ((event as PointerEvent).pointerType === 'touch' || !selectedText(table)) return
       if ((event.target as Element).closest('button, a, .fr-column-resize')) return
       event.preventDefault()
       event.stopPropagation()

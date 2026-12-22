@@ -32,6 +32,8 @@ export interface BlockMenu {
   block: Range
   // Set when the block has a size to choose.
   resizes: boolean
+  // The picture under the pointer, unless it is a video.
+  image?: HTMLImageElement
   // Set when the pointer is on a picture.
   remove?: () => void
   // Whether that picture is a video.
@@ -357,6 +359,8 @@ export class Rendered extends WidgetType {
         const anchor = pos + Number(image?.dataset.imageOffset ?? 0)
         const range = passage(view.state, anchor, anchor + Number(image?.dataset.imageLength ?? this.length))
         const picture = this.pictureAt(view.state, host as HTMLElement, target, pos)
+        const shown = target.closest('.fr-picture') ?? image ?? host
+        const video = !!shown.querySelector('video, [data-player]')
         return {
           range,
           comment: () => comment(range, true),
@@ -364,7 +368,8 @@ export class Rendered extends WidgetType {
           edit: toggle,
           block: passage(view.state, pos, pos + this.length),
           resizes: this.kind !== 'gallery',
-          video: !!(target.closest('.fr-picture') ?? image ?? host).querySelector('video, [data-player]'),
+          video,
+          image: (picture && !video && shown.querySelector<HTMLImageElement>('.fr-picture > img')) || undefined,
           remove: picture
             ? () => {
                 const inside = this.kind === 'html' || this.kind === 'table'

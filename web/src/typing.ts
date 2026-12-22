@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
+
+const coarse = () => matchMedia('(pointer: coarse)')
+const watchTouch = (update: () => void) => {
+  const touch = coarse()
+  touch.addEventListener('change', update)
+  return () => touch.removeEventListener('change', update)
+}
+/** Whether the screen is mainly used by touch. */
+export const useTouch = () => useSyncExternalStore(watchTouch, () => coarse().matches)
 
 // Browsers don't say when a touch keyboard is open. It takes far more of the
 // page than their own bars do, so compare with the tallest the page has been
@@ -27,7 +36,7 @@ export function useTouchTyping() {
   useEffect(() => {
     const view = window.visualViewport
     if (!view) return
-    const touch = matchMedia('(pointer: coarse)')
+    const touch = coarse()
     const meter = keyboardMeter()
     let open = false,
       timer = 0

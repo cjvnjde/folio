@@ -13,6 +13,7 @@ import {
 } from '@codemirror/view'
 import { formatKeys, formatSelection } from '../editor/format'
 import { markdownSupport } from '../editor/markdown'
+import { useTouch } from '../typing'
 import type { Format, Passage } from '../types'
 import { codeAt } from './context'
 import { FormatButtons } from './FormatButtons'
@@ -195,6 +196,7 @@ export function PromptEditor(props: Props) {
   const mode = useRef<string | undefined>(undefined)
   const text = useRef(prompt.text)
   const [selection, select] = useState<EditorState['selection']['main'] | null>(null)
+  const touch = useTouch()
   useLayoutEffect(() => {
     latest.current = props
   })
@@ -313,7 +315,8 @@ export function PromptEditor(props: Props) {
   return (
     <div className="ai-prompt-field">
       <div className="ai-input" ref={host} />
-      {focused && !locked && !hint && selection && (
+      {/* On touch it would cover the selection handles. */}
+      {focused && !touch && !locked && !hint && selection && (
         <SelectionTools view={view.current!} selection={selection} onMenu={props.onMenu} />
       )}
     </div>

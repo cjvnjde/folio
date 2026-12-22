@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { MessageCircle, MessageSquarePlus } from 'lucide-react'
 import type { AssistantHandle, AssistantProps, Range, Thread } from '../types'
 import { Book, errorMessage } from './book'
@@ -15,7 +15,7 @@ import { anchor, matches } from './changes'
 import { Composer } from './Composer'
 import { TypingTools } from '../editor/TypingTools'
 import { keys } from '../shortcuts'
-import { useTouchTyping } from '../typing'
+import { useTouch, useTouchTyping } from '../typing'
 import { FormatButtons } from './FormatButtons'
 import { TextMenu } from './TextMenu'
 import { Threads } from './Threads'
@@ -84,6 +84,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const [bounds, setBounds] = useState<DOMRect | null>(null)
   const enabled = options.preferences.enabled
   const { typing, covered, leave } = useTouchTyping()
+  const touch = useTouch()
   // Open local drafts immediately. Refresh history when a new or restored
   // note is also available to the server, including after reconnecting.
   const available = !!doc?.revision && !vault.restoring && vault.online && !vault.expired
@@ -297,8 +298,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       }}
     />
   )
-  const show =
-    settled &&
+  const passage =
     selection &&
     rect &&
     bounds &&
@@ -306,12 +306,17 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     (enabled || moving || rect.table !== 'cells') &&
     (dismissed?.from !== selection.from ||
       dismissed.to !== selection.to ||
-      dismissed.quote !== selection.quote)
+      dismissed.quote !== selection.quote) &&
+    selection
+  // On touch, the handles and the phone's own menu are around the text. The
+  // actions stay out of their way, in the bar at the bottom.
+  const docked = touch && passage
+  const show = !touch && settled && passage
   const passageY = rect && bounds ? rect.top - bounds.top : 18
-  const formats = show ? editor.current?.formats() : undefined
+  const formats = (passage && editor.current?.formats()) || []
   return (
     <div
-      className={`ai-layer${typing ? ' is-typing' : ''}`}
+      className={`ai-layer${typing ? ' is-typing' : ''}${docked ? ' is-selecting' : ''}`}
       ref={root}
       onFocusCapture={(event) => {
         if (event.target.closest('.ai-composer')) dismiss(selection)
@@ -325,15 +330,28 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         chat={
           enabled
             ? () => {
+                const range = editor.current?.getSelection() ?? null
                 // The chat bar has to be back before it can take the focus.
                 leave()
-                compose(editor.current?.getSelection() ?? null)
+                flushSync(() => dismiss(range))
+                compose(range)
+              }
+            : undefined
+        }
+        passage={
+          docked
+            ? {
+                formats,
+                table: rect?.table,
+                comment: enabled ? () => comment(docked) : undefined,
+                reattach: moving ? () => void attach(docked) : undefined,
+                cancel: () => reattach(null),
               }
             : undefined
         }
       />
       {commentsHost ? createPortal(threads, commentsHost) : floating && threads}
-      {moving && !show && (
+      {moving && !passage && (
         <div className="ai-toolbar row">
           Select a passage to reattach. <button onClick={() => reattach(null)}>Cancel</button>
         </div>
@@ -363,7 +381,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                 </>
               )}
               {rect.table !== 'cells' && (
-                <FormatButtons current={formats ?? []} format={(kind) => editor.current?.format(kind)} />
+                <FormatButtons current={formats} format={(kind) => editor.current?.format(kind)} />
               )}
               {rect.table !== 'cells' && enabled && <span className="ai-divider" />}
               {enabled && (
