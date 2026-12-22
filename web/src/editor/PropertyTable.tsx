@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ChevronRight, Plus, X } from 'lucide-react'
 import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
-import { properties, propertyPatches, type Field, type PropertyType } from '../properties'
+import { bodyStart, properties, propertyPatches, type Field, type PropertyType } from '../properties'
 import { Select } from '../Select'
 import { buffer, exact, Snapshots } from './buffer'
 
@@ -54,12 +54,66 @@ function save(view: EditorView, fields: Field[]) {
   }
 }
 
+function useOpen(draft = false) {
+  const [open, setOpen] = useState(() => draft || localStorage.getItem(OPEN) === '1')
+  function toggle() {
+    localStorage.setItem(OPEN, open ? '0' : '1')
+    setOpen(!open)
+  }
+  return { open, toggle }
+}
+
+function Toggle({ open, toggle, names }: ReturnType<typeof useOpen> & { names: string[] }) {
+  return (
+    <button type="button" className="properties-toggle" aria-expanded={open} onClick={toggle}>
+      <ChevronRight size={15} aria-hidden="true" />
+      Properties
+      {!open && names.length > 0 && <span className="properties-names">{names.join(' · ')}</span>}
+    </button>
+  )
+}
+
+// The properties of an older version, which can't be edited.
+export function PropertyList({ text }: { text: string }) {
+  const start = useMemo(() => bodyStart(text), [text])
+  const { fields, keys, error } = useMemo(() => properties(text), [text])
+  const { open, toggle } = useOpen()
+  if (!start) return null
+  if (error) return <pre>{text.slice(0, start)}</pre>
+  if (!keys.size) return null
+  return (
+    <div className="folio-properties">
+      <Toggle open={open} toggle={toggle} names={fields.map((field) => field.name)} />
+      {open && (
+        <dl className="properties-body">
+          {fields.map(({ name, type, value }) => (
+            <div className="property-row" key={name}>
+              <dt>{name}</dt>
+              <dd>{type}</dd>
+              <dd data-part="value">
+                {type === 'Checkbox' ? (
+                  <input type="checkbox" aria-label={name} checked={value === 'true'} disabled />
+                ) : type === 'Date' ? (
+                  new Date(value + 'T00:00').toLocaleDateString()
+                ) : (
+                  value
+                )}
+              </dd>
+            </div>
+          ))}
+          {keys.size > fields.length && <p>Other YAML fields are shown in Source.</p>}
+        </dl>
+      )}
+    </div>
+  )
+}
+
 function Table({ header, view }: { header: Header | null; view: EditorView }) {
   const draft = !header
   const stored = header?.fields ?? []
   const fromFile = (): Field[] => stored.map(({ name, type, value }) => ({ name, type, value, was: name }))
   const [rows, setRows] = useState<Field[]>(() => (draft ? [blank()] : fromFile()))
-  const [open, setOpen] = useState(() => draft || localStorage.getItem(OPEN) === '1')
+  const { open, toggle } = useOpen(draft)
   const [error, setError] = useState('')
   const box = useRef<HTMLDivElement>(null)
   // Follow the file; keep rows the user is still adding.
@@ -83,10 +137,6 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     const next = rows.map((row, i) => (i === index ? { ...row, ...value } : row))
     setRows(next)
     if (now) commit(next)
-  }
-  function toggle() {
-    localStorage.setItem(OPEN, open ? '0' : '1')
-    setOpen(!open)
   }
   function leave(event: FocusEvent) {
     if (box.current?.contains(event.relatedTarget as Node | null)) return
@@ -112,11 +162,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
   const names = stored.map((field) => field.name)
   return (
     <div className="folio-properties" ref={box} onBlur={leave} onKeyDown={key}>
-      <button type="button" className="properties-toggle" aria-expanded={open} onClick={toggle}>
-        <ChevronRight size={15} aria-hidden="true" />
-        Properties
-        {!open && names.length > 0 && <span className="properties-names">{names.join(' · ')}</span>}
-      </button>
+      <Toggle open={open} toggle={toggle} names={names} />
       {open && (
         <div className="properties-body" role="group" aria-label="Properties">
           {rows.map((row, i) => (

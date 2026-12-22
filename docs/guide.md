@@ -220,7 +220,7 @@ A missing file can offer **Create linked note?** Check the proposed path before 
 - **Attach, paste or drop a file** to insert a relative Markdown path. Images, audio, video and HTML files get `!` embeds; other files get ordinary links. By default `Projects/Launch.md` uses `Projects/assets/`. The server can override this with `ATTACHMENT_FOLDER` for new files.
 - In Live Preview, hover over an image to zoom or edit its Markdown link from the top-right corner. The preview stays visible while you edit the link. Source mode shows just the Markdown.
 - **Drag a note from the tree into the editor** to insert a wiki link. Add `!` to embed instead. Removing a link doesn't trash its target.
-- **Embed a note** with `![[Projects/Launch]]`, a section with `![[Projects/Launch#release-checklist]]`, or a block with `![[Projects/Launch#^rollback]]`. A section includes subheadings up to the next heading of equal or higher rank. The preview is read-only. Use **Open original** to edit the target, **Show source** to edit the embed, or **Choose** / **Resolve** for ambiguous or missing targets.
+- **Embed a note** with `![[Projects/Launch]]`, a section with `![[Projects/Launch#release-checklist]]`, or a block with `![[Projects/Launch#^rollback]]`. A section includes subheadings up to the next heading of equal or higher rank. The preview is read-only and leaves out the note's properties. Use **Open original** to edit the target, **Show source** to edit the embed, or **Choose** / **Resolve** for ambiguous or missing targets.
 - **Embed media** with `![Build output](assets/build.png)`, `![[Projects/assets/build.png|480]]` for a width in pixels, or `![[Projects/assets/manual.pdf]]`. Use **Previous page** and **Next page** for PDFs. Audio and video use browser controls and depend on codec support. Open attachments from the note rather than the tree.
 
 ### Interactive HTML
@@ -365,7 +365,7 @@ Open **Settings → Appearance** to choose the theme, editor font size (Default 
 
 ## Compare and recover versions
 
-Open **Version history** beside Comments. Selecting a timestamp previews the saved note and leaves the current draft untouched. Consecutive browser saves less than a minute apart are grouped. Expand **earlier saves** to inspect each one. **Older versions** loads another page.
+Open **Version history** beside Comments. Selecting a timestamp previews the saved note with its properties and leaves the current draft untouched. Consecutive browser saves less than a minute apart are grouped. Expand **earlier saves** to inspect each one. **Older versions** loads another page.
 
 1. Select a version. **Source** shows its Markdown. **Compare** shows what applying it would remove and add to your current text. **Back** returns to your draft. For an attachment, use **Page actions → Version history**.
 2. If offered, toggle **Review automatic merge · alternative** to compare the competing text. Keep the note open to restore that alternative.

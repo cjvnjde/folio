@@ -10,5 +10,6 @@ it('leaves the YAML header out and keeps file offsets', () => {
 
 it('reads a note that starts with a rule', () => {
   expect(headings('---\n\nTitle\n===\n').map((h) => h.title)).toEqual(['Title'])
+  expect(headings('---\n\n# One\n\n---\n\n# Two\n').map((h) => h.title)).toEqual(['One', 'Two'])
   expect(headings('# Only').map((h) => h.from)).toEqual([0])
 })

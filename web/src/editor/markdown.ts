@@ -13,6 +13,7 @@ import { GFM, type MarkdownConfig, type MarkdownParser } from '@lezer/markdown'
 import { tags } from '@lezer/highlight'
 import { noteLink } from '../paths'
 import { headings } from '../headings'
+import { yamlStart } from '../properties'
 import type { EditorProps, Entry } from '../types'
 import { imagePath, resolve } from './embeds'
 import { htmlLimit } from './htmlPreview'
@@ -113,7 +114,7 @@ const extra: MarkdownConfig = {
         const yaml =
           cx.lineStart === 0 &&
           /^\uFEFF?---\s*$/.test(line.text) &&
-          /^\s*(?:#|(?:[\w.-]+|".+?"|'.+?')\s*:)/.test(cx.peekLine())
+          yamlStart.test(cx.peekLine())
         if (!yaml && !/^\$\$\s*$/.test(line.text)) return false
         const end = yaml ? /^(?:---|\.\.\.)\s*$/ : /^\$\$\s*$/
         const from = cx.lineStart

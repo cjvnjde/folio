@@ -1,6 +1,7 @@
 import { renderView } from './views'
 import DOMPurify from 'dompurify'
 import type { EditorProps } from '../types'
+import { bodyStart } from '../properties'
 import type { Job } from './renderer.worker'
 import { blockTools, iconButton } from './blockTools'
 import { action, asset, errorMessage, picture, resolve, svgImage } from './embeds'
@@ -104,6 +105,8 @@ async function compiled(
   dark: boolean,
   fragment = '',
 ) {
+  // The last property would become a heading.
+  if (kind === 'note') source = source.slice(bodyStart(source))
   if (source.length > limits[kind]) throw new Error('Source is too large to preview')
   let key = previewKey(kind, source, dark)
   if (!key) {

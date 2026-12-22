@@ -1410,7 +1410,7 @@ dialog::backdrop {
   gap: 6px;
   align-items: center;
 }
-.folio-properties :is(input:not([type='checkbox']), .select) {
+.folio-properties :is(input:not([type='checkbox']), .select, dt, dd) {
   min-width: 0;
   padding: 4px 8px;
   border: 1px solid transparent;
@@ -1419,7 +1419,12 @@ dialog::backdrop {
   color: var(--fg);
   font: inherit;
 }
+.folio-properties :is(dl, dd) {
+  margin-inline: 0;
+  margin-bottom: 0;
+}
 .folio-properties [data-part='name'],
+.folio-properties :is(dt, dd:not([data-part])),
 .folio-properties .select {
   color: var(--muted);
 }

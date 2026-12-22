@@ -10,6 +10,9 @@ export interface Field {
   was?: string
 }
 type Stored = Field & { start: number; key: number; from: number; to: number; end: number }
+// Only a key or a comment after the opening line makes it a YAML header.
+// Otherwise the note starts with a rule.
+export const yamlStart = /^[ \t]*(?:#|(?:[\w.-]+|".+?"|'.+?')[ \t]*:)/
 const invalid = 'Edit this YAML header in Source mode before changing properties.'
 
 // Work with source spans, never serialize the entire mapping. Unknown fields,
@@ -184,8 +187,8 @@ export function propertyPatches(text: string, fields: Field[]): Patch[] {
 
 // Where the Markdown starts, after the YAML header and its closing line.
 export function bodyStart(text: string) {
-  const { existing, end } = properties(text)
-  const closing = existing && /^(?:---|\.\.\.)[^\r\n]*/.exec(text.slice(end))
+  const { existing, start, end } = properties(text)
+  const closing = existing && yamlStart.test(text.slice(start, end)) && /^(?:---|\.\.\.)[^\r\n]*/.exec(text.slice(end))
   return closing ? end + closing[0].length : 0
 }
 

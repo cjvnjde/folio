@@ -1,5 +1,7 @@
 import { createPortal } from 'react-dom'
 import { renderVersion } from './editor/render'
+import { PropertyList } from './editor/PropertyTable'
+import { excerpt } from './properties'
 import { historyBranches } from './history'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { diffLines } from 'diff'
@@ -97,7 +99,12 @@ function VersionContent({ row, text, vault, dark, onLink }: RenderOptions & { ro
       }),
     [row, text, dark, entries, assetURL, read],
   )
-  return <div className="fr-widget" ref={host} />
+  return (
+    <>
+      <PropertyList text={text} />
+      <div className="fr-widget" ref={host} />
+    </>
+  )
 }
 
 export function Versions({
@@ -186,7 +193,7 @@ export function Versions({
         <small title={r.actor}>
           v{r.revision} · {r.revision === item.revision ? 'Current' : r.source} {r.merge && '· merged'}
         </small>
-        {sidebar && <span>{r.text?.slice(0, 120).trim() || 'Empty note'}</span>}
+        {sidebar && <span>{excerpt(r.text ?? '')}</span>}
       </button>
     )
   }
