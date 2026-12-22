@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type Text as Doc } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
 import { imagePath } from './embeds'
+import { reel } from './reel'
 
 export interface Span {
   from: number
@@ -83,16 +84,6 @@ export function leaves(pictures: Span[], index: number): Span {
   return next ? { from, to: next.from } : { from: pictures[index - 1].to, to }
 }
 
-// Scroll a gallery just enough to show all of one picture.
-export function showPicture(slot: HTMLElement) {
-  const strip = slot.closest('.fr-strip')
-  if (!strip) return
-  const box = strip.getBoundingClientRect(),
-    { left, right } = slot.getBoundingClientRect()
-  if (left < box.left) strip.scrollBy({ left: left - box.left })
-  else if (right > box.right) strip.scrollBy({ left: Math.min(right - box.right, left - box.left) })
-}
-
 // The same galleries in a note that is only shown, such as an embedded one.
 export function showGalleries(root: HTMLElement) {
   const parents = new Set(Array.from(root.querySelectorAll('[data-picture]'), (slot) => slot.parentElement!))
@@ -105,12 +96,14 @@ export function showGalleries(root: HTMLElement) {
       if (slots.length > 1 && slots.every((slot) => slot instanceof HTMLElement && 'picture' in slot.dataset)) {
         const strip = document.createElement('span')
         strip.className = 'fr-strip'
-        ;(slots[0] as HTMLElement).before(strip)
+        const place = document.createComment('')
+        ;(slots[0] as HTMLElement).before(place)
         // A block of its own needs no line break after it.
         const last = line.at(-1)!.nextSibling
         if (last instanceof HTMLBRElement) last.remove()
         for (const node of line) if (!slots.includes(node)) (node as ChildNode).remove()
         strip.append(...slots)
+        place.replaceWith(reel(strip))
       }
       line = []
     }

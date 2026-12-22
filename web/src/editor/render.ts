@@ -7,7 +7,8 @@ import { blockTools, iconButton } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
 import { action, asset, errorMessage, missing, picture, resolve, svgImage } from './embeds'
 import { htmlLimit, htmlPreview, iframePreview } from './htmlPreview'
-import { isPicture, showGalleries, showPicture, type Picture } from './gallery'
+import { isPicture, showGalleries, type Picture } from './gallery'
+import { reel, showPicture } from './reel'
 import { htmlImages } from './htmlImages'
 import { icon } from './icons'
 import './render.css'
@@ -559,7 +560,7 @@ function gallery(host: HTMLElement, { pictures, left, scrolled }: Gallery, ctx: 
     })
     return slot
   })
-  host.replaceChildren(strip)
+  host.replaceChildren(reel(strip))
   // The pictures make room as they arrive. Until then, keep the old place.
   const settle = new ResizeObserver(() => {
     strip.scrollTo({ left, behavior: 'instant' })
@@ -709,7 +710,8 @@ export function renderBlock(
       event.preventDefault()
       edit()
     }
-    body.ondblclick = showSource
+    // A gallery is as wide as the page, so most of it can be empty.
+    if (kind !== 'gallery') body.ondblclick = showSource
     if (props.revealMarkup && kind !== 'mermaid' && kind !== 'math')
       body.onclick = (event) => {
         if (!event.defaultPrevented && event.detail === 1 && window.getSelection()?.isCollapsed)

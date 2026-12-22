@@ -5,9 +5,10 @@ import { EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { EditorProps, Range } from '../types'
 import { liveData } from './liveData'
 import { buffer } from './buffer'
-import { isPicture, showPicture, type Picture, type Span } from './gallery'
+import { isPicture, type Picture, type Span } from './gallery'
 import { htmlImages } from './htmlImages'
 import { icon, type IconName } from './icons'
+import { showPicture } from './reel'
 import { renderBlock, resolve } from './render'
 import { resizable, type PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
@@ -65,8 +66,11 @@ function placeCaret(host: HTMLElement) {
   const end = host.classList.contains('fr-caret-end')
   if (!end && !host.classList.contains('fr-caret-start')) return
   const box = drawn(host)
-  const x = (end ? box.right + 3 : box.left - 5) - host.getBoundingClientRect().left
-  host.style.setProperty('--fr-caret', `${x}px`)
+  const { left, width } = host.getBoundingClientRect()
+  const x = (end ? box.right + 3 : box.left - 5) - left
+  // A gallery can reach the edge of the page.
+  const inside = host.querySelector('.fr-strip') ? Math.min(Math.max(x, 2), width - 4) : x
+  host.style.setProperty('--fr-caret', `${inside}px`)
 }
 const controls = 'button, a, summary, input, select, textarea, audio, video, iframe, canvas, .fr-picture, .fr-grid'
 
@@ -330,7 +334,10 @@ export class Rendered extends WidgetType {
         pictures: this.pictures,
         // An edit draws the gallery again, where it was scrolled to.
         left: this.sizes.scrolled.get(this.from) ?? 0,
-        scrolled: (left) => this.sizes.scrolled.set(start(), left),
+        scrolled: (left) => {
+          this.sizes.scrolled.set(start(), left)
+          placeCaret(host)
+        },
       },
     )
     const grid =
@@ -388,8 +395,6 @@ export class Rendered extends WidgetType {
         const target = event.target as Element
         if (event.button !== 0 || event.detail > 1 || target.closest(controls)) return
         if (this.props.revealMarkup && !host.querySelector('.fr-picture')) return
-        // The scrollbar of a gallery.
-        if (target.matches('.fr-strip') && event.offsetY >= target.clientHeight) return
         const box = drawn(host)
         // Text in the block can be selected and copied. See the click below.
         if (target.closest('.fr-projection')) return

@@ -571,6 +571,18 @@
 .folio-rendered > .fr-table:not(.fr-editing) > .fr-frame {
   max-width: min(100%, var(--ed-visible) + var(--around, 0px) - var(--indent));
 }
+/* A gallery starts at the text and scrolls to both edges of the page. Inside
+   a collapsible block it stays within the frame. */
+.folio-editor .folio-rendered:not(.folio-inset):has(> .fr-gallery) {
+  --lead: calc(var(--ed-inset, 0px) + var(--ed-margin, 0px));
+  margin-left: calc(-1 * var(--lead));
+  padding-left: 0;
+  width: var(--ed-bleed, 100%);
+}
+.folio-editor .folio-rendered:not(.folio-inset) > .fr-gallery .fr-strip {
+  --column: calc(var(--ed-text, 100cqw) - var(--li-pad, 0px));
+  padding-inline: calc(var(--lead) + var(--li-pad, 0px)) var(--ed-margin, 0px);
+}
 
 .folio-editor .folio-code-line {
   background: color-mix(in srgb, var(--fg) 7%, transparent);

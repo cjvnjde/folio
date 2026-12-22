@@ -404,20 +404,57 @@
   max-width: 100%;
   border-radius: var(--corner-s);
 }
-/* A gallery: pictures of one height on a line that scrolls sideways. */
+/* A gallery: pictures of one height on a line that scrolls sideways, with an
+   arrow at each side that has more to show. */
 .fr-gallery,
 .fr-widget:has(.fr-strip) {
   container-type: inline-size;
 }
 .fr-widget .fr-strip {
-  --height: clamp(min(50cqw, 200px), 34cqw, 260px);
+  --column: 100cqw;
+  --height: clamp(min(0.5 * var(--column), 200px), 0.34 * var(--column), 260px);
   display: flex;
   align-items: flex-start;
   gap: 8px;
   overflow: auto hidden;
   overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent) transparent;
+  scrollbar-width: none;
+}
+.fr-reel {
+  position: relative;
+  display: block;
+}
+.fr-arrow {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: white;
+  background: #17191ee6;
+  box-shadow: 0 1px 5px #0003, inset 0 0 0 1px #ffffff1a;
+}
+.fr-arrow:is(:hover, :focus-visible) {
+  background: #3a3d44;
+}
+.fr-arrow:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+.fr-arrow[hidden] {
+  display: none;
+}
+.fr-previous {
+  left: 10px;
+}
+.fr-next {
+  right: 10px;
+}
+.fr-reel > .fr-arrow {
+  position: absolute;
+  top: calc(50% - 18px);
+  z-index: 3;
 }
 .fr-widget .fr-strip > .fr-embed {
   flex: none;
@@ -435,7 +472,7 @@
   width: auto;
   max-width: none;
   margin-inline: auto;
-  height: min(var(--height), var(--tall, 100vh), 100cqw / var(--ratio, 1));
+  height: min(var(--height), var(--tall, 100vh), var(--column) / var(--ratio, 1));
 }
 /* The tools stay in view on a picture that is partly scrolled away. */
 .fr-widget .fr-strip .fr-block-tools {
@@ -501,7 +538,7 @@
   opacity: 1;
 }
 .fr-block-tools > button,
-.fr-lightbox > button:last-child {
+.fr-lightbox > .fr-close {
   padding: 0;
   width: var(--button-m);
   height: var(--button-m);
@@ -513,7 +550,7 @@
   background: #ffffff30;
 }
 .fr-block-tools > button:is(:hover, :focus-visible),
-.fr-lightbox > button:last-child:hover {
+.fr-lightbox > .fr-close:hover {
   background: #ffffff24;
 }
 .fr-block-tools > button:active {
@@ -534,6 +571,7 @@
   display: none;
 }
 .fr-block-tools svg,
+.fr-arrow svg,
 .fr-lightbox svg {
   width: 16px;
   height: 16px;
@@ -561,11 +599,14 @@
   display: flex;
   overflow: auto;
 }
+.fr-lightbox:focus {
+  outline: none;
+}
 .fr-lightbox::backdrop {
   background: #080a0ee6;
   backdrop-filter: blur(6px);
 }
-.fr-lightbox > button:first-child {
+.fr-lightbox > .fr-zoomed {
   display: block;
   margin: auto;
   padding: 0;
@@ -573,21 +614,86 @@
   background: transparent;
   cursor: zoom-in;
 }
-.fr-lightbox img {
+.fr-lightbox .fr-zoomed img {
   display: block;
   max-width: 94vw;
-  max-height: 92dvh;
+  max-height: calc(92dvh - var(--thumbs, 0px));
   object-fit: contain;
 }
-.fr-lightbox > button.fr-magnified {
+.fr-lightbox > .fr-zoomed.fr-magnified {
   cursor: zoom-out;
+}
+/* The thumbnails take the bottom of the page until the picture is magnified. */
+.fr-lightbox-gallery:not(:has(> .fr-magnified)) {
+  --thumbs: 72px;
+  padding-bottom: calc(4dvh + var(--thumbs));
+}
+.fr-lightbox-gallery:has(> .fr-magnified) > .fr-thumbs {
+  display: none;
+}
+.fr-lightbox > :is(.fr-arrow, .fr-count, .fr-thumbs) {
+  position: fixed;
+}
+.fr-lightbox > .fr-arrow {
+  top: calc(50dvh - 21px - var(--thumbs, 0px) / 2);
+  width: 42px;
+  height: 42px;
+}
+.fr-lightbox > .fr-previous {
+  left: 1rem;
+}
+.fr-lightbox > .fr-next {
+  right: 1rem;
+}
+.fr-count {
+  top: 1rem;
+  left: 1rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--corner-m);
+  background: #17191edb;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.fr-thumbs {
+  bottom: 1rem;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 6px;
+  padding: 3px;
+  max-width: calc(100vw - 2rem);
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.fr-thumbs > button {
+  flex: none;
+  padding: 0;
+  width: 66px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: var(--corner-s);
+  opacity: 0.5;
+  transition: opacity var(--quick) var(--ease);
+}
+.fr-thumbs > button:is(:hover, :focus-visible, [aria-current]) {
+  opacity: 1;
+}
+.fr-thumbs > button:is(:focus-visible, [aria-current]) {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+.fr-thumbs img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .fr-lightbox .fr-magnified img {
   min-width: 94vw;
   max-width: none;
   max-height: none;
 }
-.fr-lightbox > button:last-child {
+.fr-lightbox > .fr-close {
   position: fixed;
   top: 1rem;
   right: 1rem;
@@ -781,6 +887,10 @@
   }
 }
 @media (hover: none) {
+  /* A finger scrolls the pictures itself. */
+  .fr-reel > .fr-arrow {
+    display: none;
+  }
   /* The tap that shows the actions must not also press one of them. */
   .fr-widget .fr-block-tools {
     transition: opacity var(--quick) var(--ease), pointer-events 0s var(--quick) allow-discrete;

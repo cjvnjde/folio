@@ -229,13 +229,15 @@ A missing file can offer **Create linked note?** Check the proposed path before 
 
 ### Picture galleries
 
-Two or more pictures on one line, with nothing else beside them, show as a gallery that scrolls sideways:
+Two or more pictures on one line, with nothing else beside them, show as a gallery. It starts at the text and scrolls sideways to the edges of the page:
 
 ```markdown
 ![Lake](assets/lake.jpg) ![Boat](assets/boat.jpg) ![Camp](assets/camp.jpg)
 ```
 
-Pictures on lines of their own stay below each other. A gallery works in lists, embedded notes and earlier versions too, but not in table cells. Its pictures share one height, so they have no resize handles.
+Scroll with a trackpad or a finger, or use the arrows at the sides. Double-click a picture to zoom in, then go through the gallery with ← and →, the arrows or the thumbnails.
+
+Pictures on lines of their own stay below each other. A gallery works in lists, embedded notes and earlier versions too, but not in table cells. Inside a collapsible block or an embedded note, it stays within the frame. Its pictures share one height, so they have no resize handles.
 
 Attach several pictures at once to start a gallery, or drag a picture to the side of another one. Drag within the gallery to change the order, or between two lines of text to take a picture out. Click a picture or step through them with ← and → to select one. Backspace removes one picture at a time, and so does right-clicking a picture and choosing **Delete image**.
 

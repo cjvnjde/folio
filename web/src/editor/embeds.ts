@@ -1,11 +1,11 @@
 import DOMPurify from 'dompurify'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
-import { closeOnBackdrop } from '../backdrop'
 import { linkPath } from '../paths'
 import type { Entry, Vault } from '../types'
 import { blockTools, iconButton } from './blockTools'
 import { htmlLimit, htmlPreview } from './htmlPreview'
+import { zoom } from './lightbox'
 import { PreviewSizes, resizable } from './resize'
 
 interface LinkIndex {
@@ -224,36 +224,6 @@ export interface ImageOptions {
   comment?: () => void
   // Open the drawing tools. Only offered for PNG, JPEG and WebP files in the vault.
   draw?: () => void
-}
-
-function zoom(image: HTMLImageElement) {
-  // Moving focus into the dialog can replace the editor widget. Keep the
-  // lightbox independent of it and do not inherit a wiki thumbnail width.
-  const dialog = document.createElement('dialog')
-  dialog.className = 'fr-lightbox'
-  dialog.setAttribute('aria-label', image.alt || 'Image preview')
-  const toggle = document.createElement('button')
-  toggle.type = 'button'
-  toggle.setAttribute('aria-label', 'Magnify image')
-  toggle.setAttribute('aria-pressed', 'false')
-  const full = image.cloneNode() as HTMLImageElement
-  full.removeAttribute('width')
-  full.removeAttribute('height')
-  toggle.append(full)
-  toggle.onclick = () => {
-    const large = toggle.classList.toggle('fr-magnified')
-    toggle.setAttribute('aria-pressed', String(large))
-  }
-  const close = () => dialog.close()
-  dialog.append(toggle, iconButton('Close image preview', 'M6 6l12 12M6 18L18 6', close))
-  closeOnBackdrop(dialog, close)
-  dialog.onclose = () => {
-    window.removeEventListener('popstate', close)
-    dialog.remove()
-  }
-  window.addEventListener('popstate', close)
-  document.body.append(dialog)
-  dialog.showModal()
 }
 
 export function picture(host: HTMLElement, url: string, options: ImageOptions, signal: AbortSignal) {

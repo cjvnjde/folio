@@ -448,7 +448,9 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         const full = Math.min(8192, Math.max(width, scroller.clientWidth + panelWidth - 2 * edge))
         const inset = Math.max(0, left - edge)
         const visible = Math.max(width + inset, right - edge)
-        return { left, width, height: row.offsetHeight, full, inset, visible }
+        // A gallery goes past the page's margins, up to its edges or the comments.
+        const bleed = rail ? right : scroller.clientWidth
+        return { left, width, height: row.offsetHeight, full, inset, visible, edge, bleed }
       },
       write({
         left,
@@ -457,6 +459,8 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         full,
         inset,
         visible,
+        edge,
+        bleed,
       }: {
         left: number
         width: number
@@ -464,11 +468,15 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         full: number
         inset: number
         visible: number
+        edge: number
+        bleed: number
       }) {
         scroller.style.setProperty('--ed-full', full + 'px')
         scroller.style.setProperty('--ed-text', width + 'px')
         scroller.style.setProperty('--ed-inset', inset + 'px')
         scroller.style.setProperty('--ed-visible', visible + 'px')
+        scroller.style.setProperty('--ed-margin', edge + 'px')
+        scroller.style.setProperty('--ed-bleed', bleed + 'px')
         row.style.left = `${left}px`
         row.style.width = `${width}px`
         scroller.style.setProperty('--ed-title-height', `${height}px`)
