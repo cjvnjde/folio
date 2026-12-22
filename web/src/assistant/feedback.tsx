@@ -75,6 +75,9 @@ export function TextInput({
     // Measure the inline width even when expanded, so wrapping cannot oscillate.
     parent?.classList.remove('is-multiline')
     input.style.height = 'auto'
+    width.current = input.clientWidth
+    // Without text it stays one line, however long its placeholder is.
+    if (!input.value) return
     if (parent && input.scrollHeight > input.clientHeight + 1) parent.classList.add('is-multiline')
     input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`
     width.current = input.clientWidth

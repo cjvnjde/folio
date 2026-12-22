@@ -112,6 +112,19 @@ select:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
+/* A hint never wraps in an input that grows, so it can't change its size. */
+.ai-controls textarea::placeholder,
+.cm-editor .cm-placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-editor .cm-placeholder {
+  max-width: 100%;
+}
+input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--accent);
