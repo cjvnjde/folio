@@ -1,11 +1,36 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { VitePWA } from 'vite-plugin-pwa'
+import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa'
 import pkg from './package.json' with { type: 'json' }
 
 const build = process.env.FOLIO_BUILD_ID || new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
 const release = `v${pkg.version} · ${build}`
+
+// Android takes the color of the bar below the installed app, and of its opening
+// screen, from the manifest and not from the page. A manifest has one color, so
+// each theme has its own. The page links the one it shows (see theme.ts).
+const manifest = (color: string): Partial<ManifestOptions> => ({
+  id: '/',
+  name: 'Folio',
+  short_name: 'Folio',
+  description: 'A private Markdown workspace.',
+  lang: 'en',
+  start_url: '/',
+  scope: '/',
+  display: 'standalone',
+  // The same as --bg in style.css.
+  theme_color: color,
+  background_color: color,
+  // Phones need PNG icons. They are folio.svg at each size; the maskable
+  // one, like apple-touch-icon.png, fills the square for the system to cut.
+  icons: [
+    { src: '/folio.svg', type: 'image/svg+xml', sizes: 'any' },
+    { src: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+    { src: '/icon-512.png', type: 'image/png', sizes: '512x512' },
+    { src: '/icon-maskable-512.png', type: 'image/png', sizes: '512x512', purpose: 'maskable' },
+  ],
+})
 
 export default defineConfig({
   define: { 'import.meta.env.FOLIO_RELEASE': JSON.stringify(release) },
@@ -16,30 +41,17 @@ export default defineConfig({
       name: 'folio-release',
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ release }) })
+        this.emitFile({
+          type: 'asset',
+          fileName: 'manifest-dark.webmanifest',
+          source: JSON.stringify(manifest('#050505')),
+        })
       },
     },
     VitePWA({
       injectRegister: false,
       registerType: 'autoUpdate',
-      manifest: {
-        id: '/',
-        name: 'Folio',
-        short_name: 'Folio',
-        description: 'A private Markdown workspace.',
-        start_url: '/',
-        display: 'standalone',
-        // The opening screen has the icon's color. Once open, the page sets its own.
-        theme_color: '#5a55c9',
-        background_color: '#5a55c9',
-        // Phones need PNG icons. They are folio.svg at each size; the maskable
-        // one, like apple-touch-icon.png, fills the square for the system to cut.
-        icons: [
-          { src: '/folio.svg', type: 'image/svg+xml', sizes: 'any' },
-          { src: '/icon-192.png', type: 'image/png', sizes: '192x192' },
-          { src: '/icon-512.png', type: 'image/png', sizes: '512x512' },
-          { src: '/icon-maskable-512.png', type: 'image/png', sizes: '512x512', purpose: 'maskable' },
-        ],
-      },
+      manifest: manifest('#ffffff'),
       workbox: {
         globPatterns: ['**/*.{html,js,mjs,css,svg,woff2,woff,ttf,wasm,webmanifest}'],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,

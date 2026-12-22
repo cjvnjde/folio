@@ -65,14 +65,15 @@
   border-radius: 50%;
   background: var(--focus);
 }
-.ai-composer:not(.is-docked) {
+.ai-composer:not(.is-docked),
+.typing-tools {
   --ai-width: calc(100% - var(--ai-reserve, 0px));
   position: absolute;
-  bottom: max(20px, env(safe-area-inset-bottom));
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--keyboard, 0px));
   left: calc(var(--ai-width) / 2);
   transform: translateX(-50%);
   width: min(560px, var(--ai-width) - 40px);
-  max-height: calc(100% - 36px);
+  max-height: calc(100% - 36px - var(--keyboard, 0px));
   border-radius: var(--corner-xl);
   z-index: 5;
 }
@@ -597,6 +598,66 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   height: 18px;
   background: var(--ai-edge);
 }
+/* Takes the place of the chat bar while a touch keyboard is open. */
+.typing-tools {
+  height: 54px;
+  padding-left: 6px;
+  gap: 0;
+  overflow: clip;
+  background: var(--ai-surface);
+  border: 1px solid var(--ai-edge);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+}
+.typing-tools .ai-divider {
+  flex-shrink: 0;
+}
+.typing-tools button {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--button-touch);
+  height: var(--button-touch);
+  padding: 0;
+  color: inherit;
+  border-radius: 50%;
+}
+/* The last tap would otherwise keep its button shaded, as if it were on. */
+.typing-tools button:hover {
+  background: none;
+}
+.typing-tools button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.typing-tools button [role='status'] {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--focus);
+}
+.typing-list {
+  flex: 1;
+  min-width: 0;
+  gap: 0;
+  padding-right: 32px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  /* More tools follow to the right. */
+  mask-image: linear-gradient(to left, transparent, #000 32px);
+}
+.typing-tools[inert],
+.ai-layer.is-typing > :is(.ai-composer, .ai-bubble) {
+  visibility: hidden;
+  opacity: 0;
+}
+.document-area:has(> .ai-layer.is-typing) {
+  /* The chat bar sets its own height here. */
+  --bottom-space: calc(88px + var(--keyboard, 0px)) !important;
+}
 .ai-message,
 .ai-activity,
 .ai-changes {
@@ -982,9 +1043,10 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   color: var(--accent);
 }
 @container assistant (max-width: 580px) {
-  .ai-composer:not(.is-docked) {
+  .ai-composer:not(.is-docked),
+  .typing-tools {
     width: calc(100% - 18px);
-    bottom: max(9px, env(safe-area-inset-bottom));
+    bottom: calc(max(9px, env(safe-area-inset-bottom)) + var(--keyboard, 0px));
   }
   .ai-log {
     padding: 10px 14px;
@@ -1029,6 +1091,17 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   }
   .ai-changes summary svg {
     transition: rotate var(--smooth) var(--ease);
+  }
+  /* The writing tools fade over the chat bar, which stays solid below them
+     until they cover it. What comes in can take the focus at once. */
+  .typing-tools {
+    transition: opacity var(--quick) var(--ease);
+  }
+  .typing-tools[inert] {
+    transition: opacity var(--quick) var(--ease), visibility var(--quick);
+  }
+  .ai-layer.is-typing > :is(.ai-composer, .ai-bubble) {
+    transition: opacity var(--quick) var(--ease) var(--quick), visibility 0s calc(2 * var(--quick));
   }
   .ai-picker {
     --transform-origin: bottom center;

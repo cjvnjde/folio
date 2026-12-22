@@ -91,6 +91,12 @@ export function project({ entries, pending }: Pick<Snapshot, 'entries' | 'pendin
   return [...tree.values()]
 }
 
+// Whether two states of one file have the same content. A new upload has no
+// hash until the server stores it, unchanged, as the file's first revision.
+export function sameContent(a: Pick<Entry, 'hash' | 'revision'>, b: Pick<Entry, 'hash' | 'revision'>) {
+  return a.hash === b.hash || (!a.hash !== !b.hash && a.revision + b.revision === 1)
+}
+
 function locate(thread: Thread, text: string) {
   const { quote, prefix, suffix } = thread
   if (!quote) return -1

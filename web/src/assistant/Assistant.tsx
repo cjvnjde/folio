@@ -24,7 +24,9 @@ import { Book, errorMessage } from './book'
 import { anchor, matches } from './changes'
 import { Composer } from './Composer'
 import { formatTitle } from '../editor/format'
+import { TypingTools } from '../editor/TypingTools'
 import { keys } from '../shortcuts'
+import { useTouchTyping } from '../typing'
 import { TextMenu } from './TextMenu'
 import { Threads } from './Threads'
 import './assistant.css'
@@ -100,6 +102,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const [moving, reattach] = useState<Thread | null>(null)
   const [bounds, setBounds] = useState<DOMRect | null>(null)
   const enabled = options.preferences.enabled
+  const { typing, covered, leave } = useTouchTyping()
   // Open local drafts immediately. Refresh history when a new or restored
   // note is also available to the server, including after reconnecting.
   const available = !!doc?.revision && !vault.restoring && vault.online && !vault.expired
@@ -145,6 +148,9 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       window.visualViewport?.removeEventListener('resize', measure)
     }
   }, [id])
+  useLayoutEffect(() => {
+    root.current?.closest<HTMLElement>('.document-area')?.style.setProperty('--keyboard', `${covered}px`)
+  }, [id, covered])
   useLayoutEffect(() => {
     if (wasFloating.current && !room && active && !commentsHost && !chatHost) options.showComments()
     wasFloating.current = !!floating
@@ -324,13 +330,27 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const formats = show ? editor.current?.formats() : undefined
   return (
     <div
-      className="ai-layer"
+      className={`ai-layer${typing ? ' is-typing' : ''}`}
       ref={root}
       onFocusCapture={(event) => {
         if (event.target.closest('.ai-composer')) dismiss(selection)
       }}
     >
       {chatHost ? createPortal(composer, chatHost) : composer}
+      <TypingTools
+        editor={editor}
+        typing={typing}
+        working={!!page.pending && !page.pending.threadId}
+        chat={
+          enabled
+            ? () => {
+                // The chat bar has to be back before it can take the focus.
+                leave()
+                compose(editor.current?.getSelection() ?? null)
+              }
+            : undefined
+        }
+      />
       {commentsHost ? createPortal(threads, commentsHost) : floating && threads}
       {moving && !show && (
         <div className="ai-toolbar row">

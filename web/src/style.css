@@ -135,12 +135,18 @@ textarea:focus {
 }
 /* A hint never wraps in an input that grows, so it can't change its size. */
 .ai-controls textarea::placeholder,
-.cm-editor .cm-placeholder {
+.cm-editor :is(.cm-placeholder, .folio-hint) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cm-editor .cm-placeholder {
+/* It takes no room in its line. A tap on a phone can put the browser's own
+   caret after it, which then still shows where the text will start. */
+.cm-editor .cm-line:has(> :is(.cm-placeholder, .folio-hint)) {
+  position: relative;
+}
+.cm-editor :is(.cm-placeholder, .folio-hint) {
+  position: absolute;
   max-width: 100%;
 }
 input:placeholder-shown {

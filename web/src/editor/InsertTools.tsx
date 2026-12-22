@@ -20,7 +20,7 @@ import {
 import { TextMenu } from '../assistant/TextMenu'
 import type { AssistantProps, BlockKind } from '../types'
 
-const more: [BlockKind, string, LucideIcon][] = [
+export const insertBlocks: [BlockKind, string, LucideIcon][] = [
   ['image', 'Image', Image],
   ['table', 'Table', Table2],
   ['divider', 'Divider', Minus],
@@ -49,7 +49,7 @@ export function InsertTools({ editor }: Pick<AssistantProps, 'editor'>) {
         <Menu.Portal>
           <Menu.Positioner className="z-50" sideOffset={5}>
             <Menu.Popup className="menu" finalFocus={false}>
-              {more.map(([kind, label, Icon]) => (
+              {insertBlocks.map(([kind, label, Icon]) => (
                 <Menu.Item key={kind} onClick={() => add(kind)}>
                   <Icon />
                   {label}

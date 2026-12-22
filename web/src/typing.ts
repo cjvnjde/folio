@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
+
+// Browsers don't say when a touch keyboard is open. It takes far more of the
+// page than their own bars do, so compare with the tallest the page has been
+// at this width, which changes when the phone turns.
+export function keyboardMeter() {
+  const tallest = new Map<number, number>()
+  return (width: number, height: number) => {
+    const full = Math.max(height, tallest.get(width) ?? 0)
+    tallest.set(width, full)
+    return full - height > 150
+  }
+}
+
+// The title and the fields inside a note are part of writing it.
+const writing = () => {
+  const field = document.activeElement
+  return !!field?.closest('.folio-editor') && !field.closest('.folio-find')
+}
+
+/** Whether the note is being written with a touch keyboard, how much of the
+    page that keyboard covers, and a way to leave before the focus moves. */
+export function useTouchTyping() {
+  const [typing, setTyping] = useState(false)
+  const [covered, setCovered] = useState(0)
+  useEffect(() => {
+    const view = window.visualViewport
+    if (!view) return
+    const touch = matchMedia('(pointer: coarse)')
+    const meter = keyboardMeter()
+    let open = false,
+      timer = 0
+    const focus = () => setTyping(open && writing())
+    // The focus is nowhere for a moment while it moves between two fields.
+    const blur = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(focus)
+    }
+    const measure = () => {
+      const { height, scale, offsetTop } = view
+      const page = document.documentElement
+      open = meter(page.clientWidth, height * scale) && touch.matches
+      // Chrome makes the page shorter. Safari puts the keyboard over it.
+      const hidden = page.clientHeight - height - offsetTop
+      setCovered(open && scale === 1 ? Math.max(0, Math.round(hidden)) : 0)
+      focus()
+    }
+    measure()
+    view.addEventListener('resize', measure)
+    view.addEventListener('scroll', measure)
+    document.addEventListener('focusin', focus)
+    document.addEventListener('focusout', blur)
+    return () => {
+      clearTimeout(timer)
+      view.removeEventListener('resize', measure)
+      view.removeEventListener('scroll', measure)
+      document.removeEventListener('focusin', focus)
+      document.removeEventListener('focusout', blur)
+    }
+  }, [])
+  const leave = useCallback(() => flushSync(() => setTyping(false)), [])
+  return { typing, covered, leave }
+}

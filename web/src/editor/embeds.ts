@@ -199,8 +199,9 @@ async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSi
 
 export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
 
-// Natural picture sizes by asset hash or URL. A picture reserves its final
-// shape before it decodes, so the page doesn't shift when it arrives.
+// Natural picture sizes by asset hash or URL, or by ID while an upload has no
+// hash yet. A picture reserves its final shape before it decodes, so the page
+// doesn't shift when it arrives.
 const natural = new Map<string, [number, number]>()
 export function rememberPicture(key: string, width: number, height: number) {
   if (!key || !(width > 0) || !(height > 0)) return
@@ -373,7 +374,7 @@ export async function asset(
         {
           alt: options?.alt || name,
           width: options?.width || 0,
-          key: entry.hash,
+          key: entry.hash || entry.id,
           edit: options?.edit,
           comment: options?.comment,
           draw: /^(?:png|jpe?g|webp)$/.test(type) ? options?.draw : undefined,

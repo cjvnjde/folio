@@ -12,6 +12,7 @@ import { revealBlock } from './reveal'
 import { dragMedia } from './mediaDrag'
 import { tableEditor, updatingTable } from './table'
 import { keys } from '../shortcuts'
+import { sameContent } from '../sync/model'
 
 function edit(view: EditorView, host: HTMLElement) {
   const anchor = view.posAtDOM(host)
@@ -165,7 +166,7 @@ export class Rendered extends WidgetType {
       a[0].kind === 'asset' &&
       a[0].id === b[0].id &&
       a[0].path === b[0].path &&
-      a[0].hash === b[0].hash
+      sameContent(a[0], b[0])
     )
   }
   private markSelection(host: HTMLElement) {

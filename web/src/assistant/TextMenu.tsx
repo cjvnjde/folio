@@ -16,7 +16,7 @@ import {
 import type { EditorHandle, Format } from '../types'
 import { Popup } from './feedback'
 
-const blocks: [Format, string, LucideIcon][] = [
+export const textBlocks: [Format, string, LucideIcon][] = [
   ['text', 'Text', Type],
   ['h1', 'Heading 1', Heading1],
   ['h2', 'Heading 2', Heading2],
@@ -40,7 +40,7 @@ export function TextMenu({
   const [, refresh] = useState(0)
   const current = editor.current?.blockType?.()
   // Mixed or unlisted types show the plain text icon.
-  const [, name, Current] = blocks.find(([kind]) => kind === current) ?? [null, null, Type]
+  const [, name, Current] = textBlocks.find(([kind]) => kind === current) ?? [null, null, Type]
   return (
     <Popup
       label={name ? `Text type: ${name}` : 'Text type'}
@@ -67,7 +67,7 @@ export function TextMenu({
       finalFocus={false}
     >
       <Menu.RadioGroup value={current ?? null}>
-        {blocks.map(([kind, label, Icon]) => (
+        {textBlocks.map(([kind, label, Icon]) => (
           <Menu.RadioItem
             key={kind}
             value={kind}

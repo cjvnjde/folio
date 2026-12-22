@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Document, Entry, Session, Thread } from '../types'
 import { compare, exchange } from './exchange'
 import { LocalIndex } from './index'
-import { mapThreads, overlay, project, rebaseDraft } from './model'
+import { mapThreads, overlay, project, rebaseDraft, sameContent } from './model'
 import { getPrivate, putPrivate, Repository, type Draft } from './storage'
 
 const session = (vaultId: string): Session => ({
@@ -244,6 +244,18 @@ it('maps local comment ranges in UTF-16 without guessing between ambiguous repla
   })
   expect(mapThreads([{ ...thread, status: 'resolved' }], 'a\r\nword', 'removed')[0].status).toBe('resolved')
   expect(mapThreads([{ ...thread, from: 1, to: 5 }], 'missing', 'word or word')[0].status).toBe('detached')
+})
+
+it('treats an upload and its first stored revision as the same content', () => {
+  const upload = { ...edit, kind: 'asset', entityId: 'p', path: 'a.png', fileKind: 'asset', deviceSequence: 1 } as const
+  const [, pending] = project({ entries: [entry], pending: [upload] })
+  const stored: Entry = { ...pending, revision: 1, hash: 'b', size: 9 }
+  expect(sameContent(pending, stored)).toBe(true)
+  expect(sameContent(stored, pending)).toBe(true)
+  expect(sameContent(stored, { ...stored, revision: 4 })).toBe(true)
+  // Someone replaced the file before this device heard back.
+  expect(sameContent(pending, { ...stored, revision: 2 })).toBe(false)
+  expect(sameContent(stored, { ...stored, hash: 'c', revision: 2 })).toBe(false)
 })
 
 it('projects only the original trash group when a folder path is reused', () => {

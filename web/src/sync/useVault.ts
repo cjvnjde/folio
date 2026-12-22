@@ -10,6 +10,7 @@ import {
   overlay,
   project,
   rebaseDraft,
+  sameContent,
   validatePath,
   validateText,
   withThread,
@@ -200,10 +201,15 @@ class Client {
     this.entries = entries
     this.index = undefined
     if (this.urls.size) {
-      const keep = new Set(entries.filter((e) => e.kind === 'asset' && !e.deleted).map((e) => e.id))
-      for (const [id, { url }] of this.urls) {
-        if (keep.has(id)) continue
-        URL.revokeObjectURL(url)
+      const keep = new Map(entries.filter((e) => e.kind === 'asset' && !e.deleted).map((e) => [e.id, e]))
+      for (const [id, shown] of this.urls) {
+        const file = keep.get(id)
+        if (file) {
+          // A picture on the page keeps its URL when its upload is confirmed.
+          if (sameContent({ hash: shown.hash, revision: 0 }, file)) shown.hash = file.hash
+          continue
+        }
+        URL.revokeObjectURL(shown.url)
         this.urls.delete(id)
       }
     }

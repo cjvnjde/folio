@@ -658,10 +658,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     if (!doc) throw new Error('Open a note first.')
     const entry = await vault.upload(file, attachmentFolder(session.assets, doc.path))
     // Reserve the picture's shape before its first preview decodes it.
-    if (file.type.startsWith('image/') && entry.hash)
+    if (file.type.startsWith('image/'))
       await createImageBitmap(file).then(
         (bitmap) => {
-          rememberPicture(entry.hash, bitmap.width, bitmap.height)
+          rememberPicture(entry.hash || entry.id, bitmap.width, bitmap.height)
           bitmap.close()
         },
         () => undefined,

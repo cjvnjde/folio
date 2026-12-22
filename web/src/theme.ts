@@ -5,6 +5,11 @@ export function showTheme(dark: boolean) {
   const color = getComputedStyle(root).getPropertyValue('--bg').trim()
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
     meta.content = color
+  // The bar below the installed app has the color of the linked manifest. The
+  // phone updates the app some time after the link changes.
+  const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')
+  const href = dark ? '/manifest-dark.webmanifest' : '/manifest.webmanifest'
+  if (manifest && manifest.getAttribute('href') !== href) manifest.setAttribute('href', href)
 }
 
 // The sign-in page has no preferences to read, so it opens in the theme that

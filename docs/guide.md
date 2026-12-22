@@ -11,6 +11,8 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 
 Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a callout, a [collapsible block](#collapse-headings-and-long-text), diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type or block, such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. The image placeholder accepts a dropped image or **Attach**. With image generation enabled, choose **Generate**, describe the image and press Enter. Only the prompt and model go to the provider. The resulting image is saved as an ordinary attachment.
 
+On a phone or tablet, a row of the same text types and blocks replaces the chat bar while the on-screen keyboard is open. Swipe it sideways for the rest. Its first button opens the page chat over the note. Tap the note to bring the row back, or close the keyboard to return to the chat bar.
+
 An **Equation** opens as LaTeX with its rendering beside it. Press Enter or Escape, or click elsewhere, to close it and keep writing on the same line. Click it to edit it again. Select existing LaTeX first to turn it into an equation. An **Equation block** sits on its own line.
 
 Right-click in the editor and choose **Attach files**, drop files into a note or paste an image. A `.md` file becomes a note; other files become attachments. In Live Preview an image gets a line of its own: text typed, pasted or dropped right beside it goes on the line above or below. **Source** leaves text exactly where you put it. Notes must be valid UTF-8 and at most **4 MiB**. The upload limit defaults to **64 MiB** per file. Uploads use available names instead of overwriting files; identical attachments at the same path can be reused. To bring an entire folder tree, [import a vault](operations.md#import-an-existing-vault).
@@ -22,6 +24,8 @@ Folio can open from an icon in its own window, without the browser's bars. The s
 - **iPhone and iPad:** open Folio in Safari and choose **Share → Add to Home Screen**.
 - **Android:** open Folio in Chrome and choose **Install app** or **Add to Home screen** in its menu.
 - **Computer:** use the install icon in the address bar of Chrome or Edge, or **File → Add to Dock** in Safari.
+
+On Android, the bar below the app and its opening screen use the background color of the theme you last had open. Chrome applies a change of theme there later: it checks about once a day and updates the app while it is closed. To see it at once, wait for **Synced**, then remove the app and install it again.
 
 On an iPhone or iPad the app keeps its own data, separate from Safari's. Sign in there once and wait for **Synced** before [working offline](sync.md#before-going-offline).
 
