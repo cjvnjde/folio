@@ -285,8 +285,30 @@ export interface ImageComment {
   source: Pick<Entry, 'id' | 'hash'>
   prompt: string
   history: Pick<Message, 'author' | 'text'>[]
+  // Marks already drawn on the picture, which the assistant may replace.
+  marks?: PlacedMark[]
 }
-export type ImageDecision = { reply: string; layout?: BlockLayout } | { edit: string }
+export type ImageDecision = { reply: string; layout?: BlockLayout } | { edit: string } | { draw: Drawing }
+// Points run from 0 to 1000 along each side of the picture.
+export interface Mark {
+  kind: 'line' | 'arrow' | 'rect' | 'ellipse' | 'pen' | 'highlighter' | 'text'
+  color?: string
+  size?: string
+  points: { x: number; y: number }[]
+  text?: string
+}
+export interface PlacedMark {
+  id: number
+  kind: Mark['kind']
+  color: string
+  from: { x: number; y: number }
+  to: { x: number; y: number }
+  text?: string
+}
+export interface Drawing {
+  marks: Mark[]
+  remove?: number[]
+}
 export interface AIPreferences {
   enabled: boolean
 }

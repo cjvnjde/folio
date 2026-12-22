@@ -110,7 +110,7 @@ With [AI configured](docs/ai.md), press **Ctrl/⌘ J** to open page chat. Select
 
 Drop a file into chat, choose **+ → From device** or type `@` to reference a file in the vault. Click its filename in the draft to see the full path. Ask Folio to insert a screenshot as an inline image or add a download link to a ZIP. The model gets file metadata and a Markdown link first. It can request [supported content](docs/ai.md#what-leaves-the-note) during that turn. Archives stay in the vault.
 
-You can also [ask about a local PNG or JPEG](docs/ai.md#image-comments) or request an edit from its comment box. Edits keep the original image. You can undo AI changes in the editor and choose models and thinking levels in **Settings → AI**.
+You can also [ask about a local PNG or JPEG](docs/ai.md#image-comments) from its comment box, have AI draw arrows, boxes and labels on it, or request an edit. Drawings and edits keep the original image. You can undo AI changes in the editor and choose models and thinking levels in **Settings → AI**.
 
 ## Connect an agent
 

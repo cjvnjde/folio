@@ -456,12 +456,15 @@ export class Book {
       }
       const answer = message(reply, 'ai')
       if (thread) {
-        const current = this.props.vault
-        const latest = current.doc?.id === id ? current.doc : await current.read(id)
+        // An edit moves the thread to its new text. Wait until that is saved
+        // and read the store, since the rendered copy can still be behind.
+        const { vault } = this.props
+        await vault.flush()
+        const latest = await vault.read(id)
         signal.throwIfAborted()
         const live = latest.threads?.find((t) => t.id === thread.id)
         if (!live) throw new Error('The original thread is unavailable.')
-        await this.props.vault.thread({
+        await vault.thread({
           ...live,
           messages: [...live.messages, answer],
           updatedAt: answer.at,

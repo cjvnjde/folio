@@ -1,14 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Popover } from '@base-ui/react/popover'
 import {
   ActiveSelection,
   Canvas,
-  Ellipse,
   FabricImage,
   IText,
-  Path,
   PencilBrush,
-  Rect,
-  StaticCanvas,
   util,
   type FabricObject,
 } from 'fabric'
@@ -22,6 +19,7 @@ import {
   MousePointer2,
   Pencil,
   Redo2,
+  Slash,
   Square,
   Trash2,
   Type,
@@ -30,88 +28,96 @@ import {
 } from 'lucide-react'
 import { closeOnBackdrop } from '../backdrop'
 import type { Entry } from '../types'
-import { embed, extract } from './annotations'
+import {
+  arrow,
+  box,
+  colors,
+  frame,
+  highlighter,
+  label,
+  line,
+  openPicture,
+  renderPicture,
+  rgba,
+  sizes,
+  textStyle,
+  unitOf,
+  type Objects,
+  type Picture,
+  type Position,
+} from './drawing'
 import './annotator.css'
 
-type Mode = 'select' | 'arrow' | 'rect' | 'ellipse' | 'pen' | 'marker' | 'text'
-type Point = { x: number; y: number }
+type Shape = 'line' | 'arrow' | 'rect' | 'ellipse'
+type Mode = 'select' | 'pen' | 'marker' | Shape | 'text'
+interface Tool {
+  mode: Mode
+  label: string
+  key: string
+  icon: typeof Pencil
+}
 
-const tools: { mode: Mode; label: string; key: string; icon: typeof Pencil }[] = [
-  { mode: 'select', label: 'Select and move', key: 'V', icon: MousePointer2 },
+const select: Tool = { mode: 'select', label: 'Select and move', key: 'V', icon: MousePointer2 }
+const pens: Tool[] = [
+  { mode: 'pen', label: 'Pen', key: 'P', icon: Pencil },
+  { mode: 'marker', label: 'Highlighter', key: 'H', icon: Highlighter },
+]
+const shapes: Tool[] = [
+  { mode: 'line', label: 'Line', key: 'L', icon: Slash },
   { mode: 'arrow', label: 'Arrow', key: 'A', icon: ArrowUpRight },
   { mode: 'rect', label: 'Rectangle', key: 'R', icon: Square },
   { mode: 'ellipse', label: 'Ellipse', key: 'O', icon: Circle },
-  { mode: 'pen', label: 'Pen', key: 'P', icon: Pencil },
-  { mode: 'marker', label: 'Highlighter', key: 'H', icon: Highlighter },
-  { mode: 'text', label: 'Text', key: 'T', icon: Type },
 ]
-const colors = [
-  ['#e5383b', 'Red'],
-  ['#f77f00', 'Orange'],
-  ['#ffd60a', 'Yellow'],
-  ['#2a9d4b', 'Green'],
-  ['#2f7fe0', 'Blue'],
-  ['#9b5de5', 'Purple'],
-  ['#111111', 'Black'],
-  ['#ffffff', 'White'],
-]
-const sizes = [
-  ['Thin', 1.5],
-  ['Medium', 3],
-  ['Thick', 6],
-] as const
-// Highlighter strokes are wider and let the picture show through.
-const marker = { opacity: 0.4, widen: 4 }
+const text: Tool = { mode: 'text', label: 'Text', key: 'T', icon: Type }
+const tools = [select, ...pens, ...shapes, text]
+const isShape = (mode: Mode): mode is Shape => shapes.some((tool) => tool.mode === mode)
 
-function rgba(hex: string, alpha: number) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-  return `rgba(${r},${g},${b},${alpha})`
-}
-// A contrasting outline keeps text readable on any background.
-function outline(hex: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.85)'
-}
-const textStyle = (color: string, width: number) => ({
-  fill: color,
-  fontSize: width * 5,
-  fontFamily: 'system-ui, sans-serif',
-  fontWeight: 600,
-  stroke: outline(color),
-  strokeWidth: width * 0.9,
-  strokeLineJoin: 'round' as const,
-  paintFirst: 'stroke' as const,
-})
+const accentOf = (element: HTMLElement) =>
+  getComputedStyle(element).getPropertyValue('--accent').trim() || '#2268bd'
 
-// A shaft that stops under a filled head, so its round cap never shows.
-function arrow(from: Point, to: Point, color: string, width: number) {
-  const angle = Math.atan2(to.y - from.y, to.x - from.x)
-  const head = Math.max(10, width * 4)
-  const back = Math.min(Math.hypot(to.x - from.x, to.y - from.y), head * 0.8)
-  const wing = (side: number) =>
-    `${to.x - head * Math.cos(angle + side)} ${to.y - head * Math.sin(angle + side)}`
-  const d =
-    `M ${from.x} ${from.y} L ${to.x - Math.cos(angle) * back} ${to.y - Math.sin(angle) * back} ` +
-    `M ${to.x} ${to.y} L ${wing(-0.45)} L ${wing(0.45)} Z`
-  return new Path(d, {
-    stroke: color,
-    fill: color,
-    strokeWidth: width,
-    strokeLineCap: 'round',
-    strokeLineJoin: 'round',
-    strokeUniform: true,
-  })
-}
-
-interface Loaded {
-  // The picture under the drawing: the original when the link already
-  // points to a saved drawing whose original is still in the vault.
-  base: Entry
-  image: HTMLImageElement
-  url: string
-  objects: Record<string, unknown>[]
-  annotated: boolean
-  lost: boolean
+// A button of the island that opens its choices in a smaller island above it.
+function Choices({
+  name,
+  open,
+  setOpen,
+  container,
+  pressed,
+  onPress,
+  icon,
+  children,
+}: {
+  name: string
+  open: boolean
+  setOpen: (open: boolean) => void
+  container: RefObject<HTMLElement | null>
+  pressed?: boolean
+  onPress?: () => void
+  icon: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <Popover.Root
+      open={open}
+      onOpenChange={(next, { reason, event }) => {
+        // The dialog itself closes the choices on a press outside of them.
+        if (reason === 'outside-press') return
+        // Escape closes only the choices, not the drawing.
+        if (reason === 'escape-key') event.preventDefault()
+        setOpen(next)
+      }}
+    >
+      <Popover.Trigger className="icon" title={name} aria-label={name} aria-pressed={pressed} onClick={onPress}>
+        {icon}
+      </Popover.Trigger>
+      <Popover.Portal container={container}>
+        <Popover.Positioner side="top" sideOffset={12} collisionPadding={10}>
+          <Popover.Popup className="annotator-island annotator-choices" aria-label={name} initialFocus={false}>
+            {children}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  )
 }
 
 export function Annotator({
@@ -133,10 +139,13 @@ export function Annotator({
   const stage = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const board = useRef<Canvas | null>(null)
-  const [loaded, setLoaded] = useState<Loaded>()
+  const [loaded, setLoaded] = useState<Picture>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [mode, setMode] = useState<Mode>('arrow')
+  const [mode, setMode] = useState<Mode>('pen')
+  // The pen and shape that their buttons show and choose.
+  const [recent, setRecent] = useState({ pen: pens[0], shape: shapes[0] })
+  const [panel, setPanel] = useState<'' | 'pen' | 'shape' | 'color' | 'size'>('')
   const [color, setColor] = useState(colors[0][0])
   const [size, setSize] = useState(1)
   const [selected, setSelected] = useState(0)
@@ -146,17 +155,21 @@ export function Annotator({
   // Snapshots of every mark as JSON; the first is the drawing as opened.
   const history = useRef({ stack: [] as string[], index: 0, restoring: false })
   const [, setRevision] = useState(0)
-  const unit = loaded ? Math.max(1, Math.max(loaded.image.naturalWidth, loaded.image.naturalHeight) / 500) : 1
+  const unit = loaded ? unitOf(loaded.image) : 1
   const width = sizes[size][1] * unit
   const settings = useRef({ mode, color, width })
   settings.current = { mode, color, width }
   const { stack, index } = history.current
   const dirty = stack.length > 0 && stack[index] !== stack[0]
+  const drawn = (stack[index] ?? '[]') !== '[]'
 
   const dismiss = useRef(() => {})
+  // Set when a press outside only closed the open choices.
+  const absorbed = useRef(false)
   useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
+    element.focus({ preventScroll: true })
     const release = closeOnBackdrop(element, () => dismiss.current())
     return () => {
       release()
@@ -166,39 +179,17 @@ export function Annotator({
 
   useEffect(() => {
     const controller = new AbortController()
-    const { signal } = controller
     let url = ''
-    async function blobOf(id: string) {
-      const response = await fetch(await assetURL(id), { signal })
-      if (!response.ok) throw new Error('The picture could not be loaded.')
-      return response.blob()
-    }
-    void (async () => {
-      const linked = await blobOf(entry.id)
-      const data = extract(new Uint8Array(await linked.arrayBuffer()))
-      const live = (item?: Entry) => (item && item.kind === 'asset' && !item.deleted ? item : undefined)
-      const source = data
-        ? (live(entries.find((item) => item.id === data.original.id)) ??
-          live(entries.find((item) => item.path === data.original.path)))
-        : undefined
-      const annotated = !!source && source.id !== entry.id
-      const blob = annotated ? await blobOf(source.id) : linked
-      url = URL.createObjectURL(blob)
-      const image = new Image()
-      image.src = url
-      await image.decode()
-      signal.throwIfAborted()
-      setLoaded({
-        base: annotated ? source : entry,
-        image,
-        url,
-        objects: annotated ? data!.objects : [],
-        annotated,
-        lost: !!data && !annotated,
+    openPicture(entry, entries, assetURL, controller.signal)
+      .then((picture) => {
+        url = picture.url
+        if (controller.signal.aborted) URL.revokeObjectURL(url)
+        else setLoaded(picture)
       })
-    })().catch((err: unknown) => {
-      if (!signal.aborted) setError(err instanceof Error ? err.message : 'The picture could not be loaded.')
-    })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted)
+          setError(err instanceof Error ? err.message : 'The picture could not be loaded.')
+      })
     return () => {
       controller.abort()
       if (url) URL.revokeObjectURL(url)
@@ -219,7 +210,7 @@ export function Annotator({
   }
   // Selection frames and handles in the app's accent color.
   function decorate(object: FabricObject) {
-    const accent = getComputedStyle(dialog.current!).getPropertyValue('--accent').trim() || '#2268bd'
+    const accent = accentOf(dialog.current!)
     object.set({
       borderColor: accent,
       cornerColor: accent,
@@ -237,7 +228,7 @@ export function Annotator({
   }
   // The canvas, unlike each mark, writes marks inside a multiple selection
   // with their place on the picture rather than within the selection.
-  function marks(canvas: Canvas): Record<string, unknown>[] {
+  function marks(canvas: Canvas): Objects {
     return canvas.toObject().objects
   }
   function snapshot(canvas: Canvas) {
@@ -285,9 +276,8 @@ export function Annotator({
       stopContextMenu: true,
     })
     board.current = canvas
-    const accent = getComputedStyle(dialog.current!).getPropertyValue('--accent').trim() || '#2268bd'
     canvas.selectionColor = rgba('#7aa7e0', 0.15)
-    canvas.selectionBorderColor = accent
+    canvas.selectionBorderColor = accentOf(dialog.current!)
     canvas.backgroundImage = new FabricImage(loaded.image, {
       originX: 'left',
       originY: 'top',
@@ -310,38 +300,38 @@ export function Annotator({
       })
 
     const { naturalWidth: w, naturalHeight: h } = loaded.image
-    const clamp = (point: Point): Point => ({
+    const clamp = (point: Position): Position => ({
       x: Math.max(0, Math.min(w, point.x)),
       y: Math.max(0, Math.min(h, point.y)),
     })
-    let draft: { kind: 'arrow' | 'rect' | 'ellipse'; start: Point; end: Point; object: FabricObject } | null = null
+    let draft: { kind: Shape; start: Position; end: Position; object: FabricObject } | null = null
+    const shape = (kind: Shape, from: Position, to: Position, color: string, width: number) =>
+      kind === 'line'
+        ? line(from, to, color, width)
+        : kind === 'arrow'
+          ? arrow(from, to, color, width)
+          : box(kind, from, to, color, width)
     // A click that only ends text editing does not start another text.
     let finishing = false
     canvas.on('mouse:down:before', () => {
       const active = canvas.getActiveObject()
       finishing = active instanceof IText && active.isEditing
+      setConfirming(false)
     })
     canvas.on('mouse:down', ({ scenePoint, target }) => {
       const { mode, color, width } = settings.current
       const at = clamp(scenePoint)
       if (mode === 'text') {
         if (target instanceof IText || finishing) return
-        const text = new IText('', { left: at.x, top: at.y, originX: 'left', originY: 'top', ...textStyle(color, width) })
+        const text = label('', at, color, width)
         prepare(text)
         canvas.add(text)
         canvas.setActiveObject(text)
         text.enterEditing()
         return
       }
-      if (mode !== 'arrow' && mode !== 'rect' && mode !== 'ellipse') return
-      const style = { stroke: color, strokeWidth: width, fill: 'transparent', strokeUniform: true }
-      const position = { left: at.x, top: at.y, originX: 'left' as const, originY: 'top' as const }
-      const object =
-        mode === 'arrow'
-          ? arrow(at, at, color, width)
-          : mode === 'rect'
-            ? new Rect({ ...position, ...style, width: 0, height: 0, strokeLineJoin: 'round' })
-            : new Ellipse({ ...position, ...style, rx: 0, ry: 0 })
+      if (!isShape(mode)) return
+      const object = shape(mode, at, at, color, width)
       object.set({ selectable: false, evented: false })
       canvas.add(object)
       draft = { kind: mode, start: at, end: at, object }
@@ -352,8 +342,9 @@ export function Annotator({
       let end = clamp(scenePoint)
       const dx = end.x - start.x,
         dy = end.y - start.y
-      // Shift keeps arrows at 45° steps and makes squares and circles.
-      if (e.shiftKey && draft.kind === 'arrow') {
+      // Shift keeps lines and arrows at 45° steps and makes squares and circles.
+      const straight = draft.kind === 'line' || draft.kind === 'arrow'
+      if (e.shiftKey && straight) {
         const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
         const length = Math.hypot(dx, dy)
         end = clamp({ x: start.x + Math.cos(angle) * length, y: start.y + Math.sin(angle) * length })
@@ -363,18 +354,13 @@ export function Annotator({
       }
       draft.end = end
       const { color, width } = settings.current
-      if (draft.kind === 'arrow') {
+      if (draft.kind === 'line' || draft.kind === 'arrow') {
         canvas.remove(draft.object)
-        draft.object = arrow(start, end, color, width)
+        draft.object = shape(draft.kind, start, end, color, width)
         draft.object.set({ selectable: false, evented: false })
         canvas.add(draft.object)
       } else {
-        const left = Math.min(start.x, end.x),
-          top = Math.min(start.y, end.y)
-        const size = { width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) }
-        draft.object.set(
-          draft.kind === 'rect' ? { left, top, ...size } : { left, top, rx: size.width / 2, ry: size.height / 2 },
-        )
+        draft.object.set(frame(draft.kind, start, end))
         draft.object.setCoords()
       }
       canvas.requestRenderAll()
@@ -396,7 +382,7 @@ export function Annotator({
     })
     canvas.on('path:created', ({ path }) => {
       const { mode, color } = settings.current
-      if (mode === 'marker') path.set({ stroke: color, opacity: marker.opacity })
+      if (mode === 'marker') path.set({ stroke: color, opacity: highlighter.opacity })
       prepare(path)
       record()
     })
@@ -458,14 +444,18 @@ export function Annotator({
   useEffect(() => {
     const brush = board.current?.freeDrawingBrush
     if (!brush) return
-    brush.color = mode === 'marker' ? rgba(color, marker.opacity) : color
-    brush.width = mode === 'marker' ? width * marker.widen : width
+    brush.color = mode === 'marker' ? rgba(color, highlighter.opacity) : color
+    brush.width = mode === 'marker' ? width * highlighter.widen : width
   }, [mode, color, width, loaded])
 
   function choose(next: Mode) {
     const active = board.current?.getActiveObject()
     if (active instanceof IText && active.isEditing) active.exitEditing()
     setMode(next)
+    const pen = pens.find((tool) => tool.mode === next)
+    const shape = shapes.find((tool) => tool.mode === next)
+    if (pen) setRecent((value) => ({ ...value, pen }))
+    if (shape) setRecent((value) => ({ ...value, shape }))
   }
   // Restyle the selected marks, and use the style for the next ones.
   function restyle(change: { color?: string; width?: number }) {
@@ -486,18 +476,19 @@ export function Annotator({
           if (object.fill && object.fill !== 'transparent') object.set({ fill: change.color })
         }
         if (change.width)
-          object.set({ strokeWidth: object.opacity < 1 ? change.width * marker.widen : change.width })
+          object.set({ strokeWidth: object.opacity < 1 ? change.width * highlighter.widen : change.width })
       }
       object.setCoords()
     }
     canvas.requestRenderAll()
     record()
   }
-  function removeSelected() {
+  function remove(all = false) {
     const canvas = board.current
     const active = canvas?.getActiveObject()
-    if (!canvas || !active || (active instanceof IText && active.isEditing)) return
-    const objects = canvas.getActiveObjects()
+    if (!canvas || (active instanceof IText && active.isEditing)) return
+    const objects = active ? canvas.getActiveObjects() : all ? canvas.getObjects() : []
+    if (!objects.length) return
     canvas.discardActiveObject()
     canvas.remove(...objects)
     canvas.requestRenderAll()
@@ -510,10 +501,11 @@ export function Annotator({
     const key = event.key.toLowerCase()
     if (mod && key === 'z') void travel(event.shiftKey ? 1 : -1)
     else if (mod && key === 'y') void travel(1)
-    else if (event.key === 'Backspace' || event.key === 'Delete') removeSelected()
-    else if (!mod && !event.altKey && tools.some((tool) => tool.key.toLowerCase() === key))
+    else if (event.key === 'Backspace' || event.key === 'Delete') remove()
+    else if (!mod && !event.altKey && tools.some((tool) => tool.key.toLowerCase() === key)) {
       choose(tools.find((tool) => tool.key.toLowerCase() === key)!.mode)
-    else return
+      setPanel('')
+    } else return
     event.preventDefault()
   }
 
@@ -522,7 +514,15 @@ export function Annotator({
     if (dirty && !confirming) setConfirming(true)
     else close()
   }
-  dismiss.current = requestClose
+  // The picture is surrounded by backdrop, so a press there can also just end
+  // what is open. A second one never throws a drawing away.
+  dismiss.current = () => {
+    const active = board.current?.getActiveObject()
+    if (absorbed.current) return
+    if (active instanceof IText && active.isEditing) active.exitEditing()
+    else if (confirming) setConfirming(false)
+    else requestClose()
+  }
 
   async function finish() {
     const canvas = board.current
@@ -538,45 +538,54 @@ export function Annotator({
     }
     setBusy(true)
     setError('')
-    let output: StaticCanvas | undefined
     try {
-      const { image, base } = loaded
-      // Render at the picture's own size, independent of the zoomed view.
-      output = new StaticCanvas(undefined, {
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-        enableRetinaScaling: false,
-        renderOnAddRemove: false,
-      })
-      output.backgroundImage = new FabricImage(image, { originX: 'left', originY: 'top', left: 0, top: 0 })
-      output.add(...(await util.enlivenObjects<FabricObject>(objects)))
-      const element = output.toCanvasElement(1)
-      const jpeg = /\.jpe?g$/i.test(base.path)
-      const type = jpeg ? 'image/jpeg' : 'image/png'
-      const blob = await new Promise<Blob | null>((done) => element.toBlob(done, type, 0.92))
-      if (!blob) throw new Error('The picture could not be encoded.')
-      const bytes = embed(new Uint8Array(await blob.arrayBuffer()), {
-        version: 1,
-        original: { id: base.id, path: base.path },
-        objects,
-      })
-      const name = base.path.slice(base.path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
-      await save(new File([bytes as Uint8Array<ArrayBuffer>], `${name}-drawing.${jpeg ? 'jpg' : 'png'}`, { type }))
+      await save(await renderPicture(loaded, objects))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The drawing could not be saved.')
       setBusy(false)
-    } finally {
-      void output?.dispose()
     }
   }
 
-  const baseName = loaded?.base.path.slice(loaded.base.path.lastIndexOf('/') + 1)
+  const note = loaded
+    ? error ||
+      (loaded.lost && !dirty
+        ? 'The original of this drawing is no longer in the vault. New marks go on top of the saved picture.'
+        : '')
+    : error
+  const button = ({ mode: value, label, key, icon: Icon }: Tool) => (
+    <button
+      key={value}
+      className="icon"
+      title={`${label} (${key})`}
+      aria-label={label}
+      aria-pressed={mode === value}
+      onClick={() => {
+        choose(value)
+        setPanel('')
+      }}
+    >
+      <Icon />
+    </button>
+  )
+  const choices = (name: Exclude<typeof panel, ''>) => ({
+    open: panel === name,
+    setOpen: (open: boolean) => setPanel(open ? name : ''),
+    container: dialog,
+  })
+  const Pen = recent.pen.icon
+  const ShapeIcon = recent.shape.icon
+  const bar = (index: number) => <span className="annotator-line" style={{ height: 2 + index * 2 }} />
   return (
     <dialog
       ref={dialog}
-      className="dialog folio-dialog large annotator"
+      className="annotator"
       tabIndex={-1}
       aria-label="Draw on image"
+      onPointerDownCapture={(event) => {
+        const inside = (event.target as Element).closest('.annotator-choices, [data-popup-open]')
+        absorbed.current = !!panel && !inside
+        if (absorbed.current) setPanel('')
+      }}
       onCancel={(event) => {
         event.preventDefault()
         const canvas = board.current
@@ -591,150 +600,140 @@ export function Annotator({
       // The browser may still close the dialog on a repeated Escape.
       onClose={close}
     >
-      <div>
-        <header>
-          <h2>Draw on image</h2>
-          <button className="icon" title="Close" onClick={requestClose}>
-            <X />
-          </button>
-        </header>
-        <div className="annotator-tools" role="toolbar" aria-label="Drawing tools">
-          <div className="annotator-group">
-            {tools.map(({ mode: value, label, key, icon: Icon }) => (
+      <div className="annotator-stage" ref={stage}>
+        {loaded ? (
+          <div
+            className="annotator-canvas"
+            style={{ width: loaded.image.naturalWidth * scale, height: loaded.image.naturalHeight * scale }}
+          >
+            <div ref={host} />
+            {/* Covers the canvas, so nothing can be drawn while comparing. */}
+            <img src={loaded.url} alt="Original picture" hidden={!original} draggable={false} />
+          </div>
+        ) : (
+          !error && <LoaderCircle className="animate-spin" aria-label="Loading picture" />
+        )}
+      </div>
+      <div className="annotator-dock">
+        {note && (
+          <p className="annotator-note" role={error ? 'alert' : 'status'}>
+            {note}
+          </p>
+        )}
+        <div className="annotator-island" role="toolbar" aria-label="Drawing tools" inert={confirming}>
+          {button(select)}
+          <Choices
+            {...choices('pen')}
+            name={`${recent.pen.label} (${recent.pen.key})`}
+            pressed={mode === recent.pen.mode}
+            onPress={() => choose(recent.pen.mode)}
+            icon={<Pen />}
+          >
+            {pens.map(button)}
+          </Choices>
+          <Choices
+            {...choices('shape')}
+            name={`${recent.shape.label} (${recent.shape.key})`}
+            pressed={mode === recent.shape.mode}
+            onPress={() => choose(recent.shape.mode)}
+            icon={<ShapeIcon />}
+          >
+            {shapes.map(button)}
+          </Choices>
+          {button(text)}
+          <Choices
+            {...choices('color')}
+            name="Color"
+            icon={<span className="annotator-swatch" style={{ background: color }} />}
+          >
+            {colors.map(([value, name]) => (
               <button
                 key={value}
                 className="icon"
-                title={`${label} (${key})`}
-                aria-label={label}
-                aria-pressed={mode === value}
-                onClick={() => choose(value)}
-              >
-                <Icon />
-              </button>
-            ))}
-          </div>
-          <div className="annotator-group" role="radiogroup" aria-label="Color">
-            {colors.map(([value, label]) => (
-              <button
-                key={value}
-                className="annotator-color"
-                role="radio"
-                title={label}
-                aria-label={label}
-                aria-checked={color === value}
-                style={{ '--swatch': value } as React.CSSProperties}
+                title={name}
+                aria-label={name}
+                aria-pressed={color === value}
                 onClick={() => {
                   setColor(value)
                   restyle({ color: value })
+                  setPanel('')
                 }}
-              />
+              >
+                <span className="annotator-swatch" style={{ background: value }} />
+              </button>
             ))}
-          </div>
-          <div className="annotator-group" role="radiogroup" aria-label="Line width">
-            {sizes.map(([label, factor], index) => (
+          </Choices>
+          <Choices {...choices('size')} name="Line width" icon={bar(size)}>
+            {sizes.map(([name, factor], index) => (
               <button
-                key={label}
-                className="icon annotator-size"
-                role="radio"
-                title={label}
-                aria-label={label}
-                aria-checked={size === index}
+                key={name}
+                className="icon"
+                title={name}
+                aria-label={name}
+                aria-pressed={size === index}
                 onClick={() => {
                   setSize(index)
                   restyle({ width: factor * unit })
+                  setPanel('')
                 }}
               >
-                <span style={{ height: 1 + index * 2 }} />
+                {bar(index)}
               </button>
             ))}
-          </div>
-          <div className="annotator-group">
-            <button className="icon" title="Undo (⌘Z)" aria-label="Undo" disabled={!index} onClick={() => void travel(-1)}>
-              <Undo2 />
-            </button>
+          </Choices>
+          <button className="icon" title="Undo (⌘Z)" aria-label="Undo" disabled={!index} onClick={() => void travel(-1)}>
+            <Undo2 />
+          </button>
+          <button
+            className="icon"
+            title="Redo (⇧⌘Z)"
+            aria-label="Redo"
+            disabled={index >= stack.length - 1}
+            onClick={() => void travel(1)}
+          >
+            <Redo2 />
+          </button>
+          <button
+            className="icon"
+            title={selected ? 'Delete selected (⌫)' : 'Delete all marks'}
+            aria-label={selected ? 'Delete selected' : 'Delete all marks'}
+            disabled={!drawn}
+            onClick={() => remove(true)}
+          >
+            <Trash2 />
+          </button>
+          {loaded?.annotated && (
             <button
               className="icon"
-              title="Redo (⇧⌘Z)"
-              aria-label="Redo"
-              disabled={index >= stack.length - 1}
-              onClick={() => void travel(1)}
-            >
-              <Redo2 />
-            </button>
-            <button
-              className="icon"
-              title="Delete selected (⌫)"
-              aria-label="Delete selected"
-              disabled={!selected}
-              onClick={removeSelected}
-            >
-              <Trash2 />
-            </button>
-          </div>
-          {loaded && ((stack[index] ?? '[]') !== '[]' || loaded.annotated) && (
-            <button
-              className="annotator-original"
+              title={original ? 'Show drawing' : 'Show original'}
+              aria-label="Show original"
               aria-pressed={original}
               onClick={() => setOriginal((value) => !value)}
             >
-              {original ? <EyeOff /> : <Eye />} {original ? 'Show drawing' : 'Show original'}
+              {original ? <EyeOff /> : <Eye />}
             </button>
           )}
+          <button
+            className="annotator-save"
+            title="Save a copy with your drawing. The original stays unchanged."
+            aria-busy={busy}
+            disabled={!loaded || busy || !dirty}
+            onClick={() => void finish()}
+          >
+            <span>Save</span>
+            {busy && <LoaderCircle className="animate-spin" />}
+          </button>
+          <button className="icon" title="Close" aria-label="Close" onClick={requestClose}>
+            <X />
+          </button>
         </div>
-        <div className="annotator-stage" ref={stage}>
-          {!loaded ? (
-            error ? (
-              <p role="alert">{error}</p>
-            ) : (
-              <LoaderCircle className="animate-spin" aria-label="Loading picture" />
-            )
-          ) : (
-            <div
-              className="annotator-canvas"
-              style={{ width: loaded.image.naturalWidth * scale, height: loaded.image.naturalHeight * scale }}
-            >
-              <div ref={host} />
-              {/* Covers the canvas, so nothing can be drawn while comparing. */}
-              <img src={loaded.url} alt="Original picture" hidden={!original} draggable={false} />
-            </div>
-          )}
+        <div className="annotator-island annotator-confirm" role="group" aria-label="Unsaved drawing" inert={!confirming}>
+          <span>Discard your drawing?</span>
+          <button onClick={() => setConfirming(false)}>Keep drawing</button>
+          <button className="annotator-discard" onClick={close}>
+            Discard
+          </button>
         </div>
-        <footer className="annotator-footer">
-          {confirming ? (
-            <>
-              <span>Discard your drawing?</span>
-              <button className="secondary" onClick={() => setConfirming(false)}>
-                Keep drawing
-              </button>
-              <button className="primary danger" onClick={close}>
-                Discard
-              </button>
-            </>
-          ) : (
-            <>
-              <span
-                className={error && loaded ? 'annotator-error' : 'muted'}
-                role={error && loaded ? 'alert' : undefined}
-              >
-                {error && loaded
-                  ? error
-                  : loaded?.lost
-                    ? 'The original of this drawing is no longer in the vault. New marks go on top of the saved picture.'
-                    : loaded?.annotated
-                      ? `Editing the drawing on ${baseName}. The original stays unchanged.`
-                      : 'Saving adds a copy with your drawing. The original stays unchanged.'}
-              </span>
-              {loaded?.annotated && (
-                <button className="secondary" disabled={busy} onClick={() => restore(loaded.base)}>
-                  Restore original
-                </button>
-              )}
-              <button className="primary" disabled={!loaded || busy || !dirty} onClick={() => void finish()}>
-                {busy && <LoaderCircle className="animate-spin" />} Save
-              </button>
-            </>
-          )}
-        </footer>
       </div>
     </dialog>
   )

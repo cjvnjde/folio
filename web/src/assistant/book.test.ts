@@ -1,6 +1,9 @@
-import { expect, it } from 'vitest'
-import type { AssistantProps, Document } from '../types'
+import { expect, it, vi } from 'vitest'
+import type { AssistantProps, Document, Entry, Patch, Thread } from '../types'
 import { Book, modelSettings } from './book'
+import { commentOnImage } from './images'
+
+vi.mock('./images', () => ({ commentOnImage: vi.fn() }))
 
 const ai: AssistantProps['session']['ai'] = {
   configured: true,
@@ -60,4 +63,71 @@ it('preserves independent comment drafts without a separate image mode', () => {
   book.input('page', 'image', 'make blue')
   book.input('page', 'other', 'plain comment')
   expect(book.get('page').drafts.inputs.image).toEqual({ text: 'make blue' })
+})
+
+it('adds the reply to the thread as the edit left it, not as last rendered', async () => {
+  const quote = '![[cat.png]]'
+  const thread: Thread = {
+    id: 'a',
+    documentId: 'page',
+    baseRevision: 1,
+    from: 0,
+    to: quote.length,
+    quote,
+    visible: quote,
+    prefix: '',
+    suffix: '',
+    status: 'open',
+    updatedAt: '',
+    messages: [],
+  }
+  const image = { id: 'pic', path: 'cat.png', kind: 'asset', hash: 'one' } as Entry
+  // The store changes at once. The rendered copy in `doc` stays behind.
+  let live: Document = {
+    id: 'page',
+    kind: 'note',
+    path: 'Page.md',
+    text: quote,
+    size: 12,
+    hash: '',
+    revision: 1,
+    threads: [thread],
+  }
+  const vault = {
+    doc: live,
+    entries: [image],
+    online: true,
+    flush: async () => {},
+    sync: async () => {},
+    read: async () => live,
+    thread: async (next: Thread) => {
+      if (live.text.slice(next.from, next.to) !== next.quote) throw new Error('The passage changed.')
+      live = { ...live, threads: [next] }
+    },
+  }
+  const editor = {
+    getText: () => live.text,
+    apply(_base: string, patches: Patch[], mapped: (patches: Patch[]) => void) {
+      const [{ from, to, replacement }] = patches
+      const text = live.text.slice(0, from) + replacement + live.text.slice(to)
+      live = { ...live, text, threads: [{ ...live.threads[0], status: 'detached' }] }
+      mapped(patches)
+      return true
+    },
+  }
+  vi.mocked(commentOnImage).mockImplementationOnce(async () => {
+    // The posted comment renders while the assistant works, its edit does not.
+    vault.doc = live
+    return {
+      reply: 'Done.',
+      edits: [{ from: 3, to: 10, expected: 'cat.png', replacement: 'cat-drawing.png' }],
+    }
+  })
+  const book = new Book({ ...fixture, vault, editor: { current: editor }, onError: vi.fn() } as unknown as AssistantProps)
+  book.input('page', 'a', 'Underline the title')
+  await book.submit(live, thread, { image })
+  expect(book.get('page').errors.a).toBe('')
+  expect(live.text).toBe('![[cat-drawing.png]]')
+  expect(live.threads[0]).toMatchObject({ quote: '![[cat-drawing.png]]', status: 'open' })
+  expect(live.threads[0].messages.map((m) => m.text)).toEqual(['Underline the title', 'Done.'])
 })

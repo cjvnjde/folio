@@ -231,7 +231,7 @@ func TestImageCommentOnlyProposesEdits(t *testing.T) {
 		body, err := io.ReadAll(r.Body)
 		var q completionRequest
 		if err != nil || r.URL.Path != "/v1/chat/completions" || json.Unmarshal(body, &q) != nil ||
-			q.Model != "synthetic-model" || len(q.Tools) != 2 || !bytes.Contains(q.Tools[1], []byte("resize_preview")) || !bytes.Contains(q.Tools[0], []byte("edit_image")) ||
+			q.Model != "synthetic-model" || len(q.Tools) != 3 || !bytes.Contains(q.Tools[1], []byte("resize_preview")) || !bytes.Contains(q.Tools[0], []byte("edit_image")) || !bytes.Contains(q.Tools[2], []byte("draw_on_image")) ||
 			len(q.Messages) != 3 || q.Messages[1].Role != "assistant" || q.Messages[1].Content != "Last reply" ||
 			!bytes.Contains(body, []byte(dataURL("image/png", imageBytes.Bytes()))) || bytes.Contains(body, []byte("private.png")) {
 			t.Error("unexpected vision request")
@@ -282,5 +282,74 @@ func TestImageCommentOnlyProposesEdits(t *testing.T) {
 	after, err := store.Read("photo")
 	if calls != 5 || err != nil || doc.Revision != after.Revision || doc.Hash != after.Hash {
 		t.Fatal("invalid input forwarded or original modified")
+	}
+}
+
+func TestImageCommentDrawsMarks(t *testing.T) {
+	var imageBytes bytes.Buffer
+	if err := png.Encode(&imageBytes, image.NewGray(image.Rect(0, 0, 8, 6))); err != nil {
+		t.Fatal(err)
+	}
+	var arguments, sent string
+	calls := 0
+	s, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		body, _ := io.ReadAll(r.Body)
+		sent = string(body)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"choices":[{"message":{"tool_calls":[{"id":"one","function":{"name":"draw_on_image","arguments":%q}}]},"finish_reason":"tool_calls"}]}`, arguments)
+	})
+	addAsset(t, store, "photo", "private.png", imageBytes.Bytes())
+	doc, err := store.Read("photo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Drawing needs no image model.
+	s.config.ImageModel = ""
+	const path = "/api/ai/image-comment"
+	q := map[string]any{
+		"prompt": "Point at the corner",
+		"source": imageSource{ID: "photo", Hash: doc.Hash},
+		"marks":  []placedMark{{ID: 1, Kind: "text", Color: "red", To: point{120, 40}, Text: "Old label"}},
+	}
+	for _, tc := range []struct{ arguments, want string }{
+		{
+			`{"marks":[{"kind":"arrow","color":"blue","size":"thick","points":[{"x":500,"y":500},{"x":-4,"y":1002.5}]}],"remove":[1]}`,
+			`{"draw":{"marks":[{"kind":"arrow","color":"blue","size":"thick","points":[{"x":500,"y":500},{"x":0,"y":1000}]}],"remove":[1]}}`,
+		},
+		{`{"marks":[],"remove":[1]}`, `{"draw":{"marks":[],"remove":[1]}}`},
+		{
+			`{"marks":[{"kind":"arrow","text":"Here","points":[{"x":1,"y":1},{"x":90,"y":1}]}]}`,
+			`{"draw":{"marks":[{"kind":"arrow","points":[{"x":1,"y":1},{"x":90,"y":1}],"text":"Here"}]}}`,
+		},
+	} {
+		arguments = tc.arguments
+		if got := string(call(t, mux, "POST", path, q, 200)); got != tc.want {
+			t.Errorf("got %s", got)
+		}
+	}
+	if !strings.Contains(sent, "8 × 6 pixels") || !strings.Contains(sent, "15 units of x per character and 48 units of y") || !strings.Contains(sent, "Old label") || strings.Contains(sent, "private.png") {
+		t.Error("unexpected picture details")
+	}
+	for _, invalid := range []string{
+		`{"marks":[]}`,
+		`{"marks":[],"remove":[2]}`,
+		`{"marks":[],"remove":[1,1]}`,
+		`{"marks":[{"kind":"image","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
+		`{"marks":[{"kind":"line","points":[{"x":1,"y":1}]}]}`,
+		`{"marks":[{"kind":"rect","points":[{"x":1,"y":1},{"x":1,"y":1}]}]}`,
+		`{"marks":[{"kind":"pen","color":"url(#x)","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
+		`{"marks":[{"kind":"text","text":" ","points":[{"x":1,"y":1}]}]}`,
+		`{"marks":[{"kind":"line","text":"no","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
+		`{"marks":[{"kind":"line","src":"x","points":[{"x":1,"y":1},{"x":2,"y":2}]}]}`,
+	} {
+		arguments = invalid
+		call(t, mux, "POST", path, q, 502)
+	}
+	before := calls
+	q["marks"] = []placedMark{{ID: 7, Kind: "line"}}
+	call(t, mux, "POST", path, q, 400)
+	if calls != before {
+		t.Error("invalid marks reached the provider")
 	}
 }

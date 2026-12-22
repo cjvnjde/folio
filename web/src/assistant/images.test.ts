@@ -76,6 +76,18 @@ it('keeps unsupported image comments out of text editing without disabling diagr
   expect(isImageReference('```mermaid\ngraph LR\nA --> B\n```')).toBe(false)
 })
 
+// The picture itself is read before each request, to find marks on it.
+const picture = 'blob:cat'
+function respond(...responses: (Response | (() => Response))[]) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    if (url === picture) return new Response('no marks')
+    const next = responses.shift()
+    if (!next) throw new Error('Unexpected request')
+    return typeof next === 'function' ? next() : next
+  })
+}
+const sent = (fetch: ReturnType<typeof respond>) => fetch.mock.calls.filter(([url]) => url !== picture)
+
 function pictureThread() {
   const quote = '<img src="../files/My%20cat.png" width="360">'
   const thread = {
@@ -93,7 +105,7 @@ function pictureThread() {
       doc: { id: 'doc', text: quote, path, threads: [thread] },
       entries: [asset],
       upload: vi.fn(),
-      assetURL: vi.fn(),
+      assetURL: vi.fn(async () => picture),
     },
   } as unknown as AssistantProps
   return { thread, props }
@@ -101,7 +113,7 @@ function pictureThread() {
 
 it('answers a question in the same image thread without calling the image model', async () => {
   const { thread, props } = pictureThread()
-  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ reply: 'Orange.' }))
+  const fetch = respond(Response.json({ reply: 'Orange.' }))
   try {
     const answer = await commentOnImage(
       () => props,
@@ -111,9 +123,9 @@ it('answers a question in the same image thread without calling the image model'
       new AbortController().signal,
     )
     expect(answer).toEqual({ reply: 'Orange.', edits: [] })
-    expect(fetch).toHaveBeenCalledTimes(1)
-    expect(fetch.mock.calls[0][0]).toBe('/api/ai/image-comment')
-    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+    expect(sent(fetch)).toHaveLength(1)
+    expect(sent(fetch)[0][0]).toBe('/api/ai/image-comment')
+    expect(JSON.parse(String(sent(fetch)[0][1]?.body))).toEqual({
       source: { id: asset.id, hash: asset.hash },
       prompt: 'What color is the cat?',
       history: [{ author: 'user', text: 'I like hats.' }],
@@ -126,7 +138,7 @@ it('answers a question in the same image thread without calling the image model'
 
 it('rechecks the image after the vision turn and before requesting an edit', async () => {
   const { thread, props } = pictureThread()
-  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => {
+  const fetch = respond(() => {
     props.vault.entries = [{ ...asset, hash: 'changed' }]
     return Response.json({ edit: 'Add a hat' })
   })
@@ -134,7 +146,7 @@ it('rechecks the image after the vision turn and before requesting an edit', asy
     await expect(
       commentOnImage(() => props, thread, asset, 'Add a hat', new AbortController().signal),
     ).rejects.toThrow(/changed/)
-    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(sent(fetch)).toHaveLength(1)
     expect(props.vault.upload).not.toHaveBeenCalled()
   } finally {
     fetch.mockRestore()
@@ -148,10 +160,10 @@ it('applies a tool request to the verified image and patches just the destinatio
     props.vault.entries = [asset, copy]
     return copy
   })
-  const fetch = vi
-    .spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(Response.json({ edit: 'Add a red hat' }))
-    .mockResolvedValueOnce(new Response(new Blob(['sample'], { type: 'image/png' })))
+  const fetch = respond(
+    Response.json({ edit: 'Add a red hat' }),
+    new Response(new Blob(['sample'], { type: 'image/png' })),
+  )
   const onEdit = vi.fn()
   try {
     const result = await commentOnImage(
@@ -163,8 +175,8 @@ it('applies a tool request to the verified image and patches just the destinatio
       onEdit,
     )
     expect(onEdit).toHaveBeenCalledOnce()
-    expect(fetch.mock.calls[1][0]).toBe('/api/ai/images')
-    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({
+    expect(sent(fetch)[1][0]).toBe('/api/ai/images')
+    expect(JSON.parse(String(sent(fetch)[1][1]?.body))).toEqual({
       model: 'paint',
       prompt: 'Add a red hat',
       source: { id: 'pic', hash: 'one' },

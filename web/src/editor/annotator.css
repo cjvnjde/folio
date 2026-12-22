@@ -1,90 +1,45 @@
-.annotator.folio-dialog.large {
-  width: min(1100px, 96vw);
+/* The picture on the same backdrop as the image preview, tools below it. */
+.annotator {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: max(4dvh, env(safe-area-inset-top)) 3vw max(20px, env(safe-area-inset-bottom));
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: #fff;
+}
+.annotator[open] {
+  display: flex;
+  flex-direction: column;
 }
 .annotator:focus-visible {
   outline: none;
 }
-/* The stage gives up height first, so the actions always stay in view. */
-.annotator > div {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: calc(90dvh - 2px);
+.annotator::backdrop {
+  background: #080a0ee6;
+  backdrop-filter: blur(6px);
 }
-.annotator header {
-  margin-bottom: 0;
-}
-.annotator-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.annotator-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding-right: 8px;
-  margin-right: 2px;
-  border-right: 1px solid var(--line);
-}
-.annotator-group:nth-last-child(1 of .annotator-group) {
-  border-right: 0;
-}
-.annotator-color {
-  width: 22px;
-  height: 22px;
-  margin: 0 2px;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--swatch);
-  box-shadow: inset 0 0 0 1px #00000033;
-}
-.annotator-color:hover:where(:enabled) {
-  background: var(--swatch);
-  transform: scale(1.12);
-}
-.annotator-color[aria-checked='true'] {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.annotator-size span {
-  display: block;
-  width: 16px;
-  border-radius: 2px;
-  background: currentColor;
-}
-.annotator-size[aria-checked='true'] {
-  color: var(--accent);
-  background: var(--tint);
-}
-.annotator-original {
-  margin-left: auto;
-  color: var(--muted);
-}
-.annotator-original svg {
-  width: 16px;
-  height: 16px;
-}
+/* Presses around the picture and the tools reach the dialog and close it. */
 .annotator-stage {
+  flex: 1;
+  min-height: 0;
   display: grid;
   place-items: center;
-  flex: 0 1 auto;
-  height: min(66dvh, 760px);
-  min-height: 160px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: repeating-conic-gradient(var(--panel) 0 25%, color-mix(in srgb, var(--panel), var(--fg) 5%) 0 50%) 0 0 /
-    16px 16px;
+  pointer-events: none;
 }
 .annotator-stage > svg {
   width: 24px;
   height: 24px;
-  color: var(--muted);
+  opacity: 0.7;
 }
 .annotator-canvas {
   position: relative;
-  box-shadow: 0 0 0 1px var(--line);
+  pointer-events: auto;
 }
 .annotator-canvas > img {
   position: absolute;
@@ -93,26 +48,123 @@
   height: 100%;
   user-select: none;
 }
-.annotator-footer {
+/* The tools and the question about unsaved marks take turns in one place. */
+.annotator-dock {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-top: 20px;
+  pointer-events: none;
+}
+.annotator-island {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
+  padding: 5px;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
 }
-.annotator-footer > span {
-  flex: 1;
-  min-width: 200px;
-  font-size: 13px;
+.annotator-dock > .annotator-island {
+  grid-area: 1 / 1;
 }
-.annotator-error {
+.annotator-island[inert] {
+  opacity: 0;
+  scale: 0.97;
+  pointer-events: none;
+}
+.annotator-island .icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--fg);
+}
+.annotator-island .icon[aria-pressed='true'] {
+  color: var(--accent);
+}
+.annotator-island .icon[data-popup-open]:not([aria-pressed='true']) {
+  background: var(--hover);
+}
+.annotator-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent);
+}
+.annotator-line {
+  width: 17px;
+  border-radius: 9px;
+  background: currentColor;
+}
+.annotator-island > button:not(.icon) {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+}
+.annotator-save {
+  display: grid;
+  margin-left: 4px;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--surface) 88%, var(--fg));
+}
+.annotator-save:hover:where(:enabled) {
+  background: color-mix(in srgb, var(--surface) 80%, var(--fg));
+}
+.annotator-save > * {
+  grid-area: 1 / 1;
+  place-self: center;
+}
+/* The spinner replaces the word without changing the button's width. */
+.annotator-save[aria-busy='true'] > span {
+  visibility: hidden;
+}
+.annotator-save svg {
+  width: 17px;
+  height: 17px;
+}
+.annotator-confirm > span {
+  padding: 0 10px 0 14px;
+}
+.annotator-discard {
   color: var(--danger);
 }
-.annotator .primary.danger {
-  background: var(--danger);
+.annotator-note {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  max-width: min(520px, 94vw);
+  padding: 8px 14px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
 }
-@media (max-width: 600px) {
-  .annotator-group {
-    padding-right: 0;
-    border-right: 0;
+.annotator-note[role='alert'] {
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .annotator-island {
+    transition:
+      opacity 140ms ease-out,
+      scale 140ms ease-out;
+  }
+  .annotator-choices {
+    transform-origin: var(--transform-origin);
+  }
+  .annotator-choices:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    scale: 0.95;
+  }
+  .annotator-note {
+    animation: folio-fade 140ms ease-out;
   }
 }

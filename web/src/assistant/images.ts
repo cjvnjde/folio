@@ -1,11 +1,22 @@
 import { api, request } from '../api'
+import { extract } from '../editor/annotations'
+import type { Picture } from '../editor/drawing'
 import { imagePath, resolve } from '../editor/embeds'
 import { htmlImages } from '../editor/htmlImages'
 import { markdownSupport, wikiPath } from '../editor/markdown'
 import { primeImage } from '../editor/render'
 import { relative } from '../paths'
 import { attachmentFolder } from '../sync/model'
-import type { AssistantProps, Entry, ImageComment, ImageDecision, ImageRequest, Thread } from '../types'
+import type {
+  AssistantProps,
+  Drawing,
+  Entry,
+  ImageComment,
+  ImageDecision,
+  ImageRequest,
+  Thread,
+  Vault,
+} from '../types'
 import { matches } from './changes'
 
 // Accept only the exact image, never other content in the same passage.
@@ -61,6 +72,41 @@ export function imageTarget(quote: string, path: string, entries: Entry[], types
   }
 }
 
+// Open the picture with the drawing tools, which load Fabric.js on demand.
+async function withPicture<T>(
+  { entries, assetURL }: Vault,
+  entry: Entry,
+  signal: AbortSignal,
+  use: (tools: typeof import('../editor/drawing'), picture: Picture) => Promise<T>,
+) {
+  const tools = await import('../editor/drawing')
+  const picture = await tools.openPicture(entry, entries, assetURL, signal)
+  try {
+    return await use(tools, picture)
+  } finally {
+    URL.revokeObjectURL(picture.url)
+  }
+}
+
+// Marks saved with a drawing, so a comment can ask to move or delete them.
+async function savedMarks(vault: Vault, entry: Entry, signal: AbortSignal) {
+  const response = await fetch(await vault.assetURL(entry.id), { signal })
+  if (!response.ok) throw new Error('The picture could not be loaded.')
+  if (!extract(new Uint8Array(await response.arrayBuffer()))) return
+  return withPicture(vault, entry, signal, async ({ describe }, { objects, image }) =>
+    objects.length ? describe(objects, image) : undefined,
+  )
+}
+
+// Draw on the original below an earlier drawing. Without any marks left, the
+// original itself takes the place of the drawing.
+function draw(vault: Vault, entry: Entry, drawing: Drawing, signal: AbortSignal) {
+  return withPicture(vault, entry, signal, async ({ change, renderPicture }, picture) => {
+    const objects = change(picture.objects, drawing, picture.image)
+    return objects.length ? renderPicture(picture, objects) : picture.base
+  })
+}
+
 export async function commentOnImage(
   current: () => AssistantProps | undefined,
   thread: Thread,
@@ -93,10 +139,13 @@ export async function commentOnImage(
     return { props, doc, target }
   }
   const { props } = check()
+  const marks = await savedMarks(props.vault, original, signal)
+  check()
   const comment: ImageComment = {
     prompt,
     source: { id: original.id, hash: original.hash },
     history: thread.messages.slice(-8).map(({ author, text }) => ({ author, text })),
+    marks,
   }
   const decision = await api<ImageDecision>('/api/ai/image-comment', {
     method: 'POST',
@@ -119,17 +168,26 @@ export async function commentOnImage(
           ]
         : [],
     }
-  const model = props.session.ai.imageModel
-  if (!model || model !== live.session.ai.imageModel)
-    throw new Error('Check the image model in Settings and try again.')
-  onEdit?.()
-  const body: ImageRequest = { prompt: decision.edit, model, source: comment.source }
-  const response = await request('/api/ai/images', { method: 'POST', body: JSON.stringify(body), signal })
-  const blob = await response.blob()
-  if (!['image/png', 'image/jpeg'].includes(blob.type)) throw new Error('Invalid image response.')
+  let result: File | Entry
+  if ('draw' in decision) {
+    onEdit?.()
+    result = await draw(live.vault, original, decision.draw, signal)
+  } else {
+    const model = props.session.ai.imageModel
+    if (!model || model !== live.session.ai.imageModel)
+      throw new Error('Check the image model in Settings and try again.')
+    onEdit?.()
+    const body: ImageRequest = { prompt: decision.edit, model, source: comment.source }
+    const response = await request('/api/ai/images', { method: 'POST', body: JSON.stringify(body), signal })
+    const blob = await response.blob()
+    if (!['image/png', 'image/jpeg'].includes(blob.type)) throw new Error('Invalid image response.')
+    result = new File([blob], 'Edited image.' + blob.type.split('/')[1], { type: blob.type })
+  }
   const before = check()
-  const file = new File([blob], 'Edited image.' + blob.type.split('/')[1], { type: blob.type })
-  const copy = await before.props.vault.upload(file, attachmentFolder(props.session.assets, before.doc.path))
+  const copy =
+    result instanceof File
+      ? await before.props.vault.upload(result, attachmentFolder(props.session.assets, before.doc.path))
+      : result
   // Warm the URL under the final content hash. A pending upload can still
   // be previewed from the outbox if the connection drops.
   if (!copy.hash) await before.props.vault.sync().catch(() => {})
@@ -149,7 +207,10 @@ export async function commentOnImage(
   )
     throw new Error('The note or edited copy moved. Reopen the image to try again.')
   return {
-    reply: `[Original image](${relative(doc.path, original.path)}) · [Edited copy](${relative(doc.path, copy.path)})`,
+    reply:
+      result instanceof File
+        ? `[Original image](${relative(doc.path, original.path)}) · [Edited copy](${relative(doc.path, copy.path)})`
+        : `Removed the drawing. [Original image](${relative(doc.path, copy.path)})`,
     edits: [
       // Keep the occurrence's resize handles anchored across the edit.
       {
