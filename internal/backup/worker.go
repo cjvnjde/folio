@@ -85,7 +85,7 @@ func New(dataDir string, s *vault.Store) (*Worker, error) {
 		mode = "local"
 	}
 	w := &Worker{store: s, repo: git{dir: filepath.Join(dir, "vault")}, state: filepath.Join(dir, "state"), idle: idle, interval: interval,
-		remote: remote{mode: mode, url: os.Getenv("GIT_URL"), branch: os.Getenv("GIT_BRANCH"), pin: os.Getenv("GIT_PIN"), user: os.Getenv("GIT_USERNAME"), tokenFile: os.Getenv("GIT_TOKEN_FILE"), caFile: os.Getenv("GIT_CA_FILE")},
+		remote: remote{mode: mode, url: os.Getenv("GIT_URL"), branch: os.Getenv("GIT_BRANCH"), pin: os.Getenv("GIT_PIN"), user: os.Getenv("GIT_USERNAME"), token: os.Getenv("GIT_TOKEN"), tokenFile: os.Getenv("GIT_TOKEN_FILE"), caFile: os.Getenv("GIT_CA_FILE")},
 		serial: make(chan struct{}, 1), status: status{Mode: mode, Pending: true, Commits: []commit{}, Preview: []string{}}}
 	w.stop, w.cancel = context.WithCancel(context.Background())
 	w.changes, w.unsubscribe = s.Subscribe()

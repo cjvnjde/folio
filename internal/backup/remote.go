@@ -12,11 +12,11 @@ import (
 )
 
 type remote struct {
-	mode, url, branch, pin, user, tokenFile, caFile string
+	mode, url, branch, pin, user, token, tokenFile, caFile string
 }
 
 var (
-	errNetwork   = errors.New("Git remote unavailable; check the URL, TLS pin, credentials and connectivity, then retry")
+	errNetwork   = errors.New("Git remote unavailable; check the URL, credentials, any TLS pin and connectivity, then retry")
 	errDiverged  = errors.New("remote has diverged; local checkpoints continue. Enable two-way mode to integrate")
 	errUnrelated = errors.New("remote history is unrelated; choose an empty branch or a related repository")
 )
@@ -29,9 +29,13 @@ func (r remote) validate(ctx context.Context, g git) error {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(r.url, "\r\n\t \\#") {
 		return errors.New("GIT_URL must be an HTTPS repository URL without credentials, query or fragment")
 	}
-	pin, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(r.pin, "sha256//"))
-	if !strings.HasPrefix(r.pin, "sha256//") || err != nil || len(pin) != 32 || strings.ContainsAny(r.pin, "\r\n") {
-		return errors.New("GIT_PIN must be a sha256// public key pin for the HTTPS host")
+	// The pin is optional: public hosts rotate their keys, and CA and hostname
+	// verification always apply. A malformed one must not silently disable it.
+	if r.pin != "" {
+		pin, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(r.pin, "sha256//"))
+		if !strings.HasPrefix(r.pin, "sha256//") || err != nil || len(pin) != 32 || strings.ContainsAny(r.pin, "\r\n") {
+			return errors.New("GIT_PIN must be empty or a sha256// public key pin for the HTTPS host")
+		}
 	}
 	if strings.ContainsAny(r.user, ":\r\n") || r.tokenFile != "" && !filepath.IsAbs(r.tokenFile) {
 		return errors.New("use GIT_USERNAME and an absolute GIT_TOKEN_FILE secret path")
@@ -46,20 +50,27 @@ func (r remote) validate(ctx context.Context, g git) error {
 }
 
 func (r remote) client(g git) (git, error) {
-	settings := []string{"http.pinnedPubkey", r.pin, "http.sslVerify", "true", "http.followRedirects", "false", "fetch.fsckObjects", "true", "credential.helper", ""}
+	settings := []string{"http.sslVerify", "true", "http.followRedirects", "false", "fetch.fsckObjects", "true", "credential.helper", ""}
+	if r.pin != "" {
+		settings = append(settings, "http.pinnedPubkey", r.pin)
+	}
 	if r.caFile != "" {
 		settings = append(settings, "http.sslCAInfo", r.caFile)
 	}
+	token := strings.TrimSpace(r.token)
 	if r.tokenFile != "" {
-		token, err := os.ReadFile(r.tokenFile)
-		if err != nil || len(token) > 8192 || strings.TrimSpace(string(token)) == "" {
+		b, err := os.ReadFile(r.tokenFile)
+		token = strings.TrimSpace(string(b))
+		if err != nil || len(b) > 8192 || token == "" {
 			return git{}, errors.New("cannot read Git authentication secret; check GIT_TOKEN_FILE")
 		}
+	}
+	if token != "" {
 		user := r.user
 		if user == "" {
 			user = "git"
 		}
-		basic := base64.StdEncoding.EncodeToString([]byte(user + ":" + strings.TrimSpace(string(token))))
+		basic := base64.StdEncoding.EncodeToString([]byte(user + ":" + token))
 		settings = append(settings, "http.extraHeader", "Authorization: Basic "+basic)
 	}
 	// Pass the header only in the child environment, never argv or a file.

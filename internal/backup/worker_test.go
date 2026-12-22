@@ -40,7 +40,7 @@ func write(t *testing.T, dir, name, text string) {
 }
 func worker(t *testing.T, root string) *Worker {
 	t.Helper()
-	for _, key := range []string{"GIT_IDLE", "GIT_INTERVAL", "GIT_MODE", "GIT_BRANCH", "GIT_URL", "GIT_TOKEN_FILE", "GIT_USERNAME", "GIT_PIN", "GIT_CA_FILE"} {
+	for _, key := range []string{"GIT_IDLE", "GIT_INTERVAL", "GIT_MODE", "GIT_BRANCH", "GIT_URL", "GIT_TOKEN", "GIT_TOKEN_FILE", "GIT_USERNAME", "GIT_PIN", "GIT_CA_FILE"} {
 		t.Setenv(key, "")
 	}
 	s, err := vault.Open(root)
@@ -335,9 +335,61 @@ func TestTransportPolicy(t *testing.T) {
 	}
 	r.url = "https://example.org/repo"
 	r.pin = ""
-	if err := r.validate(t.Context(), w.repo); err == nil {
-		t.Fatal("accepted an unpinned host")
+	if err := r.validate(t.Context(), w.repo); err != nil {
+		t.Fatalf("the pin is optional: %v", err)
 	}
+	for _, s := range []string{"sha256//", "sha256//c2hvcnQ=", base64.StdEncoding.EncodeToString(make([]byte, 32))} {
+		r.pin = s
+		if err := r.validate(t.Context(), w.repo); err == nil {
+			t.Fatalf("a malformed pin %q must not disable pinning", s)
+		}
+	}
+}
+
+// Hosts such as Dokploy only offer variables, so the remote must work without
+// a mounted token or a pin, while certificate checks stay on.
+func TestRemoteFromVariablesAlone(t *testing.T) {
+	root := t.TempDir()
+	w := worker(t, root)
+	repo := serve(t, w)
+	t.Setenv("GIT_MODE", "backup")
+	t.Setenv("GIT_URL", w.remote.url)
+	t.Setenv("GIT_CA_FILE", w.remote.caFile)
+	t.Setenv("GIT_TOKEN", " local-test\n")
+	w, err := New(root, w.store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { w.cancel(); w.unsubscribe() })
+	submit(t, w, vault.Operation{OpID: "seed", EntityID: "doc", Kind: "create", Path: "doc.md", Text: "alpha\n"})
+	syncNow(t, w, false)
+	if !w.Status().(status).NeedsConfirm || run(t, repo, "for-each-ref") != "" {
+		t.Fatal("first push bypassed preview")
+	}
+	syncNow(t, w, true)
+	if run(t, repo, "rev-parse", "HEAD") != w.Status().(status).Head {
+		t.Fatal("remote was not updated")
+	}
+
+	good := w.remote
+	for name, change := range map[string]func(*remote){
+		"untrusted certificate":          func(r *remote) { r.caFile = "" },
+		"wrong token":                    func(r *remote) { r.token = "wrong-secret" },
+		"missing token":                  func(r *remote) { r.token = "" },
+		"unreadable file is no fallback": func(r *remote) { r.tokenFile = filepath.Join(root, "missing") },
+	} {
+		w.remote = good
+		change(&w.remote)
+		err := w.Sync(t.Context(), false)
+		if err == nil {
+			t.Fatalf("%s: accepted", name)
+		}
+		if s := w.Status().(status).Error; s == "" || strings.Contains(s, "wrong-secret") || strings.Contains(s, "local-test") {
+			t.Fatalf("%s: incorrect or private error status %q", name, s)
+		}
+	}
+	w.remote = good
+	syncNow(t, w, false)
 }
 
 func TestIdleCheckpoint(t *testing.T) {

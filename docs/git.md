@@ -23,23 +23,27 @@ Pass these environment variables into the workspace service and redeploy. `GIT_M
 | `GIT_MODE` | `local`, `backup` (push only) or `two-way` (integrate before pushing). |
 | `GIT_URL` | Direct HTTPS clone URL of a **private** Git repository. No embedded username, password, query token, redirects, SSH, local paths or external helpers. |
 | `GIT_BRANCH` | Remote branch name, e.g. `main`. Defaults to the current local branch. Does not change the local branch. |
-| `GIT_PIN` | Required for network modes: `sha256//` followed by the base64 SHA-256 digest of the TLS leaf certificate's DER SubjectPublicKeyInfo. Normal CA and hostname verification still apply. |
+| `GIT_PIN` | Optional extra check: `sha256//` followed by the base64 SHA-256 digest of the TLS leaf certificate's DER SubjectPublicKeyInfo. CA and hostname verification always apply, with or without it. Leave it empty for hosts such as GitHub that change their keys without notice: sync stops when the key changes. |
 | `GIT_CA_FILE` | Optional absolute path to a mounted private CA bundle instead of the system CA store. |
 | `GIT_USERNAME` | HTTPS Basic username, default `git`. Check your provider's token authentication convention. |
-| `GIT_TOKEN_FILE` | Absolute path to a read-only mounted secret containing a narrowly scoped repository read/write token, e.g. `/run/secrets/git_token`. Omit for an endpoint not requiring Basic authentication. Not a token value. |
+| `GIT_TOKEN` | Repository read/write token, limited to this one repository. Omit for an endpoint not requiring Basic authentication. |
+| `GIT_TOKEN_FILE` | Absolute path to a read-only mounted secret containing the token, e.g. `/run/secrets/git_token`. Not a token value. Overrides `GIT_TOKEN` and keeps the token out of the container environment. |
 
-For example, add this to the service's existing `environment` mapping and mount the token as a Compose or platform secret readable by the application user:
+For example, set these in the deployment environment (`.env` or the environment settings in Dokploy). `compose.yaml` passes them to the service:
 
-```yaml
-GIT_MODE: backup
-GIT_URL: https://git.example.org/owner/private-notes.git
-GIT_BRANCH: main
-GIT_PIN: ${GIT_PIN:?verify the Git host public key}
-GIT_USERNAME: owner
-GIT_TOKEN_FILE: /run/secrets/git_token
+```sh
+GIT_MODE=backup
+GIT_URL=https://github.com/owner/private-notes.git
+GIT_BRANCH=main
+GIT_USERNAME=owner
+GIT_TOKEN=github_pat_...
 ```
 
-For a certificate obtained and verified through a trusted channel, compute the pin on an administration machine:
+On GitHub, use a fine-grained token with access to only this repository and the **Contents: Read and write** permission. Anyone who can inspect the container or the deployment settings can read `GIT_TOKEN`. To avoid that, mount the token as a Compose or platform secret readable by the application user and set `GIT_TOKEN_FILE` instead.
+
+The first push waits for approval. After redeploying, review and confirm it as described in [Replication and failures](#replication-and-failures).
+
+To pin the key of a host you administer, start from a certificate obtained and verified through a trusted channel and compute the pin on an administration machine:
 
 ```sh
 printf 'sha256//'
@@ -58,7 +62,7 @@ Start with a new empty private repository or a branch sharing history. Check the
 - **Backup** accepts a fast-forward only. Divergence pauses replication, not local checkpoints or editing. To integrate intentionally, take a full backup, set `GIT_MODE=two-way`, redeploy and retry. Alternatively choose an empty private destination. No force-push is used.
 - **Two-way** treats the remote as an authorized source of edits. It compares with the common ancestor, validates incoming entries and applies changes through the vault. Portable edit times are preferred; foreign timestamps are estimates. Keep `.workspace` together with the documents. A foreign editor that renames and changes a file without updating the manifest can lose the ID association. Review file history for alternatives. A merge checkpoint preserves both parents, followed by a normal push. If another writer advances the branch during push the worker fetches again. No live `pull`, checkout, hook execution, symlinks, submodule installation or remote configuration is needed.
 - **Rejected remote**: check the status and last successful replication. For unrelated histories choose a related branch or a new empty repository. For unsafe files, have the remote owner remove unsupported changes or select a clean destination; don't bypass checks. Split large imports: notes are limited to 4 MiB, other blobs to 256 MiB, each portable metadata file to 32 MiB and a candidate set to 1 GiB. Ensure space for the Git object store, temporary files and recovery history.
-- **Connectivity or permissions**: check network, direct HTTPS URL, certificate chain, pin, token mount and repository permissions. Rotate an expired secret and retry. On storage errors free space elsewhere or grow the volume. Do not delete recovery blobs, SQLite journals or Git locks to make space. If a lock remains after a crash, stop the app and verify the repository offline before taking administrative action.
+- **Connectivity or permissions**: check network, direct HTTPS URL, certificate chain, any pin, the token and repository permissions. Rotate an expired secret and retry. On storage errors free space elsewhere or grow the volume. Do not delete recovery blobs, SQLite journals or Git locks to make space. If a lock remains after a crash, stop the app and verify the repository offline before taking administrative action.
 
 ## Full backup and restore
 

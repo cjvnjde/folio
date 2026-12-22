@@ -74,7 +74,7 @@ Use [.env.example](../.env.example) as the configuration inventory. These option
 | --- | --- |
 | [AI](ai.md) | `AI_BASE_URL`, `AI_API_KEY` or `AI_API_KEY_FILE`, `AI_MAX_CALLS`, `AI_MAX_OUTPUT_BYTES`, optional [web search](ai.md#web-access) through `AI_SEARCH_API_KEY` or `AI_SEARCH_URL` |
 | [MCP](mcp.md) | `MCP_GRANTS`, `MCP_ISSUER`, `MCP_CLIENT_ID`, `MCP_CLIENT_SECRET`; optional `MCP_SOCKET` override on both ends and `MCP_TOKEN` on the stdio client only. Set `MCP_UPLOAD_DIR` on that client to opt into local file import. Add any socket override and mount to your deployment explicitly. |
-| [Git](git.md) | `GIT_IDLE`, `GIT_INTERVAL`, `GIT_MODE`, `GIT_URL`, `GIT_BRANCH`, `GIT_USERNAME`, `GIT_TOKEN_FILE`, `GIT_PIN`, `GIT_CA_FILE` |
+| [Git](git.md) | `GIT_IDLE`, `GIT_INTERVAL`, `GIT_MODE`, `GIT_URL`, `GIT_BRANCH`, `GIT_USERNAME`, `GIT_TOKEN` or `GIT_TOKEN_FILE`, optional `GIT_PIN` and `GIT_CA_FILE` |
 
 Restart or recreate the process after changing environment variables. Compose `restart` alone does not load changed environment variables; use `up -d` with the same file set. Do not enable OAuth MCP subjects unless issuer discovery and introspection are ready: invalid grants or failed discovery can prevent startup.
 

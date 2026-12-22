@@ -33,6 +33,7 @@ services:
       GIT_MODE: ${GIT_MODE:-local}
       GIT_URL: ${GIT_URL:-}
       GIT_BRANCH: ${GIT_BRANCH:-}
+      GIT_TOKEN: ${GIT_TOKEN:-}
       GIT_TOKEN_FILE: ${GIT_TOKEN_FILE:-}
       GIT_USERNAME: ${GIT_USERNAME:-git}
       GIT_PIN: ${GIT_PIN:-}
