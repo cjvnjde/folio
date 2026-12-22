@@ -24,7 +24,7 @@ import {
 } from '@dnd-kit/core'
 import type { CollisionDetection, DragEndEvent } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
-import { ChevronDown, ChevronRight, Folder, Plus } from 'lucide-react'
+import { ChevronRight, Folder, Plus } from 'lucide-react'
 import type { Entry, NavigationProps, Vault } from '../types'
 import { pageImage } from '../pageIcons'
 import { basename, dirname, filename, join, label, message, outermost, pathError, presentation } from './files'
@@ -257,7 +257,6 @@ function TreeRow({
 }) {
   const folder = entry.kind === 'folder'
   const { title, icon, Glyph } = presentation(entry, open)
-  const Chevron = open ? ChevronDown : ChevronRight
   const drag = useDraggable({ id: entry.id, disabled: !!children })
   const drop = useDroppable({ id: entry.id })
   const ref = useCombinedRefs(drag.setNodeRef, drop.setNodeRef)
@@ -290,7 +289,7 @@ function TreeRow({
         drag.listeners?.onPointerDown(event)
       }}
     >
-      {folder && <Chevron className="fn-arrow" size={14} />}
+      {folder && <ChevronRight className="fn-arrow" size={14} />}
       <span className="fn-glyph" aria-hidden="true">
         {image || (icon && !children ? icon : <Glyph size={16} />)}
       </span>

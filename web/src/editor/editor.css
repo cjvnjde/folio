@@ -239,10 +239,10 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .folio-editor .folio-fold {
-    transition: opacity 120ms ease, background-color 100ms;
+    transition: opacity var(--quick) var(--ease), background-color var(--quick);
   }
   .folio-editor .folio-fold svg {
-    transition: rotate 180ms cubic-bezier(.2,.75,.25,1);
+    transition: rotate var(--smooth) var(--ease);
   }
 }
 .folio-editor .folio-fold[aria-expanded='true'] svg {
@@ -493,8 +493,6 @@
   height: var(--box);
   padding: 0;
   margin: 0 0.28em 0 0.12em;
-  cursor: pointer;
-  accent-color: var(--accent);
   vertical-align: -0.1em;
 }
 .folio-editor .folio-link {
@@ -541,9 +539,11 @@
   white-space: normal;
   max-width: 100%;
 }
-/* Inline fields and page text use the same native selection paint. */
+/* Inline fields and page text use the same native selection paint. So does
+   the text a link is being set on, while the link field has the selection. */
 .folio-editor .cm-editor .cm-content::selection,
-.folio-editor .cm-editor .cm-content *::selection {
+.folio-editor .cm-editor .cm-content *::selection,
+.folio-editor .cm-editor .folio-link-target {
   color: inherit;
   background: color-mix(in srgb, var(--focus) 36%, transparent);
 }
@@ -621,7 +621,7 @@
 }
 @media (hover: none) {
   .folio-code-tools .fr-block-tools {
-    transition: opacity 120ms ease, pointer-events 0s 120ms allow-discrete;
+    transition: opacity var(--quick) var(--ease), pointer-events 0s var(--quick) allow-discrete;
   }
   .folio-code-head:not(.is-used) .fr-block-tools {
     opacity: 0;
@@ -874,7 +874,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .folio-editor .cm-tooltip-autocomplete {
-    animation: folio-pop 140ms ease-out;
+    animation: folio-pop var(--smooth) var(--ease);
   }
 }
 /* Suggestions look like the other menus. */

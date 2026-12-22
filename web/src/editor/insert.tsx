@@ -29,6 +29,8 @@ const templates = {
   html: ['```html-embed\n<p>Hello</p>\n```', 'Hello'],
   math: ['$$\nx^2\n$$', 'x^2'],
   divider: ['---', undefined],
+  // A note, with the caret in its first line of text.
+  callout: ['> [!NOTE]\n> ', 12],
 } as const
 const details = '<details><summary>'
 

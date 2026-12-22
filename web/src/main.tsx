@@ -4,7 +4,7 @@ import { ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Button } from '@base-ui/react/button'
 import './style.css'
 import { api } from './api'
-import { showTheme } from './theme'
+import { chosenTheme, showTheme } from './theme'
 import type { Session } from './types'
 
 // A deployment can replace the workspace bundle while the sign-in page is open.
@@ -128,7 +128,7 @@ function Root() {
   useLayoutEffect(() => {
     if (session) return
     const system = matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => showTheme(system.matches)
+    const apply = () => showTheme((chosenTheme() ?? (system.matches ? 'dark' : 'light')) === 'dark')
     apply()
     system.addEventListener('change', apply)
     return () => system.removeEventListener('change', apply)

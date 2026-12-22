@@ -91,6 +91,23 @@ describe('live Markdown', () => {
   })
 
   it.each([
+    ['> one\n> ', '> one\n'],
+    ['> one\n>', '> one\n'],
+    ['> > one\n> > ', '> > one\n> '],
+    ['- item\n  > one\n  > ', '- item\n  > one\n  '],
+    ['> one', '> one\n> '],
+  ])('leaves a quote on an empty quoted line: %s', (doc, expected) => {
+    let state = EditorState.create({ doc, selection: { anchor: doc.length }, extensions: [markdownSupport] })
+    continueMarkdown({
+      state,
+      dispatch: (tr) => {
+        state = tr.state
+      },
+    })
+    expect(state.doc.toString()).toBe(expected)
+  })
+
+  it.each([
     ['- one\n![a](a.png)', '- one\n![a](a.png)\n- '],
     ['- one\n  ![a](a.png)', '- one\n  ![a](a.png)\n- '],
     ['- one\n  - two\n    ![a](a.png)', '- one\n  - two\n    ![a](a.png)\n  - '],
@@ -265,5 +282,17 @@ describe('wiki links to files', () => {
     expect((await suggest('[[work/si'))!.options.map((o) => o.label)).toContain('Work/Sink')
     const embed = (await suggest('![[la'))!.options
     expect(embed.find((o) => o.label === picture.label)!.boost).toBeGreaterThan(embed[0].boost!)
+  })
+
+  it('leaves out the note itself and page icons', async () => {
+    const icon: Entry = { ...entry('Trips/assets/lake.png'), id: 'icon', path: 'assets/page-icons/icon.png' }
+    const text = 'See [['
+    const state = EditorState.create({ doc: text, extensions: [markdownSupport] })
+    const props = { entries: [...entries, icon], doc: entry('Launch.md') } as unknown as EditorProps
+    const result = await fileSuggestions(() => props)(new CompletionContext(state, text.length, false))
+    const labels = result!.options.map((o) => o.label)
+    expect(labels).toContain('Launch Work')
+    expect(labels).not.toContain('Launch')
+    expect(labels.some((label) => label.includes('icon.png'))).toBe(false)
   })
 })

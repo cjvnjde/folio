@@ -39,6 +39,8 @@
   border-color: color-mix(in srgb, var(--fg) 20%, var(--bg));
   user-select: text;
   outline: none;
+  /* A cell brought into view stays clear of the top bar and the chat bar. */
+  scroll-margin-block: calc(var(--bar-space, 0px) + 12px) calc(var(--bottom-space, 96px) + 12px);
 }
 /* The grid starts after the 11px grip clearance. Let the toolbar float
    above it, with a small sloping bridge only while the grid owns hover. */

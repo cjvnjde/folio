@@ -6,3 +6,22 @@ export function showTheme(dark: boolean) {
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
     meta.content = color
 }
+
+// The sign-in page has no preferences to read, so it opens in the theme that
+// was chosen last on this device, and follows the system when none was.
+const chosen = 'folio.theme'
+export function rememberTheme(theme: 'light' | 'dark' | 'system') {
+  try {
+    if (theme === 'system') localStorage.removeItem(chosen)
+    else localStorage.setItem(chosen, theme)
+  } catch {
+    // Without storage the sign-in page follows the system.
+  }
+}
+export function chosenTheme() {
+  try {
+    return localStorage.getItem(chosen)
+  } catch {
+    return null
+  }
+}

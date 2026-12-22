@@ -19,6 +19,11 @@
   --purple: #8452a1;
   --amber: #8f5f00;
   --shadow: 0 8px 36px #24234119, 0 1px 5px #2423410b;
+  /* Motion: quick for hover and small changes of state, smooth for what opens,
+     closes or moves, and one easing for both. Scripts use the same values. */
+  --quick: 120ms;
+  --smooth: 180ms;
+  --ease: cubic-bezier(0.2, 0.75, 0.25, 1);
   /* Corners of marks in text, controls and rows, popups and blocks, and dialogs and bars. */
   --corner-s: 5px;
   --corner-m: 9px;
@@ -92,7 +97,7 @@ button {
   cursor: pointer;
   padding: 6px 9px;
   border-radius: var(--corner-m);
-  transition: background-color 100ms;
+  transition: background-color var(--quick);
 }
 button:hover:where(:enabled) {
   background: var(--hover);
@@ -157,9 +162,53 @@ input:placeholder-shown {
   flex: none;
   color: var(--muted);
 }
-input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--accent);
+}
+/* One checkbox everywhere: an outlined box that fills when it is ticked. */
+input[type='checkbox']:not([role='switch']) {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid color-mix(in srgb, var(--fg) 46%, transparent);
+  border-radius: var(--corner-s);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--quick),
+    border-color var(--quick);
+}
+input[type='checkbox']:not([role='switch'])::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.4l3 3 5.8-6.6' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 100% no-repeat;
+  opacity: 0;
+}
+input[type='checkbox']:not([role='switch']):hover:enabled {
+  border-color: color-mix(in srgb, var(--fg) 70%, transparent);
+}
+input[type='checkbox']:not([role='switch']):checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[type='checkbox']:not([role='switch']):checked::before {
+  opacity: 1;
+}
+input[type='checkbox']:disabled {
+  cursor: default;
+}
+input[type='checkbox']:not([role='switch']):focus {
+  outline: none;
+}
+input[type='checkbox']:not([role='switch']):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .icon {
   width: var(--button-m);
@@ -234,10 +283,10 @@ dialog::backdrop {
 }
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] {
-    animation: folio-dialog 170ms cubic-bezier(.2,.75,.25,1);
+    animation: folio-dialog var(--smooth) var(--ease);
   }
   dialog[open]::backdrop {
-    animation: folio-fade 170ms ease-out;
+    animation: folio-fade var(--smooth) var(--ease);
   }
 }
 @keyframes folio-dialog {
@@ -368,7 +417,7 @@ dialog::backdrop {
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 761px) {
   .workspace.is-settled {
-    transition: --review-open 180ms ease-out, --outline-open 180ms ease-out;
+    transition: --review-open var(--smooth) var(--ease), --outline-open var(--smooth) var(--ease);
   }
 }
 .navigation {
@@ -387,7 +436,7 @@ dialog::backdrop {
 }
 @media (prefers-reduced-motion: no-preference) {
   .navigation {
-    transition: margin-left 180ms ease-out, transform 180ms ease-out, visibility 180ms;
+    transition: margin-left var(--smooth) var(--ease), transform var(--smooth) var(--ease), visibility var(--smooth);
   }
 }
 .resize {
@@ -418,7 +467,7 @@ dialog::backdrop {
 }
 @media (prefers-reduced-motion: no-preference) {
   .resize::after {
-    transition: background 120ms ease-out;
+    transition: background var(--quick) var(--ease);
   }
 }
 /* Floating panels clip their content, so their handles sit inside. */
@@ -457,6 +506,20 @@ dialog::backdrop {
 }
 .topbar > * {
   pointer-events: auto;
+}
+/* Text that scrolls under the bar fades out instead of showing between its
+   buttons. The scrollbar on the right stays clear. */
+.topbar::before {
+  content: '';
+  position: absolute;
+  inset: 0 14px -12px 0;
+  z-index: -1;
+  background: linear-gradient(var(--bg) 58%, transparent);
+  pointer-events: none;
+}
+/* A menu of the bar opens over the page, so the passage actions step aside. */
+.page:has(> .topbar [data-popup-open]) .ai-toolbar {
+  visibility: hidden;
 }
 .page > .topbar + :is(.alert, .merge-notice) {
   margin-top: var(--bar-space);
@@ -784,10 +847,10 @@ kbd {
 }
 @media (prefers-reduced-motion: no-preference) {
   .settings input[role='switch'] {
-    transition: background-color 150ms ease-out;
+    transition: background-color var(--smooth) var(--ease);
   }
   .settings input[role='switch']::before {
-    transition: transform 150ms cubic-bezier(.2,.75,.25,1);
+    transition: transform var(--smooth) var(--ease);
   }
 }
 .settings small {
@@ -886,9 +949,9 @@ kbd {
   :is(.menu, .icon-picker) {
     transform-origin: var(--transform-origin);
     transition:
-      opacity 120ms ease-out,
-      scale 155ms cubic-bezier(.2,.75,.25,1),
-      translate 155ms cubic-bezier(.2,.75,.25,1);
+      opacity var(--quick) var(--ease),
+      scale var(--smooth) var(--ease),
+      translate var(--smooth) var(--ease);
   }
   :is(.menu, .icon-picker):is([data-starting-style], [data-ending-style]),
   .ai-picker[inert] {
@@ -993,10 +1056,15 @@ kbd {
     left: calc(var(--outline-open) * (-1 * var(--outline-width) - 12px));
     right: calc(var(--review-open) * (-1 * var(--review-width) - 16px));
   }
+  /* Its fade stays over the page. */
+  .topbar::before {
+    left: calc(var(--outline-open) * (var(--outline-width) + 12px));
+    right: calc(var(--review-open) * (var(--review-width) + 16px) + 14px);
+  }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 761px) {
   .is-settled > .context.chat-panel {
-    transition: margin-right 180ms ease-out;
+    transition: margin-right var(--smooth) var(--ease);
     @starting-style {
       margin-right: calc(-1 * var(--chat-width, 32vw));
     }
@@ -1078,7 +1146,7 @@ kbd {
 }
 @media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
   .workspace > .context {
-    transition: opacity 160ms ease-out, translate 180ms cubic-bezier(.2,.75,.25,1);
+    transition: opacity var(--smooth) var(--ease), translate var(--smooth) var(--ease);
     @starting-style {
       opacity: 0;
       translate: 0 18px;
@@ -1298,7 +1366,7 @@ kbd {
 }
 @media (prefers-reduced-motion: no-preference) {
   .toast {
-    transition: opacity 160ms ease-out, translate 180ms cubic-bezier(.2,.75,.25,1);
+    transition: opacity var(--smooth) var(--ease), translate var(--smooth) var(--ease);
   }
   .toast:is([data-starting-style], [data-ending-style]) {
     opacity: 0;
@@ -1433,7 +1501,10 @@ kbd {
 .history-group { margin-bottom: 10px; }
 .history-group button { display: block; text-align: left; width: 100%; border-radius: var(--corner-m); }
 .history-group details { margin: 0 0 8px 11px; padding-left: 10px; border-left: 1px solid var(--line); }
-.history-group summary { padding: 3px 0 5px; font-size: 12px; cursor: pointer; }
+.history-group summary { display: flex; align-items: center; gap: 4px; padding: 3px 0 5px; font-size: 12px; cursor: pointer; list-style: none; }
+.history-group summary::-webkit-details-marker { display: none; }
+.history-group summary svg { flex: none; transition: transform var(--quick) var(--ease); }
+.history-group details[open] > summary svg { transform: rotate(90deg); }
 .history-group summary:hover { color: var(--fg); }
 .history-fork { display: flex; align-items: center; gap: 6px; padding: 5px 10px; color: var(--accent); font-size: 13px; }
 .history-host:empty { display: none; }
@@ -1446,6 +1517,12 @@ kbd {
 .history-preview > article > h2 { margin: 0 0 20px; font-size: 32px; letter-spacing: -0.035em; }
 .history-preview > article { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .history-preview .fr-widget { font-size: 15.5px; }
+/* An old version reads like the page it was, with the editor's headings. */
+.history-preview .fr-widget h1 { font-size: 1.78em; letter-spacing: -0.03em; }
+.history-preview .fr-widget h2 { font-size: 1.48em; }
+.history-preview .fr-widget h3 { font-size: 1.24em; }
+.history-preview .fr-widget h4 { font-size: 1.1em; }
+.history-preview .fr-widget h6 { color: var(--muted); }
 .history-preview .fr-widget > table {
   display: block;
   overflow-x: auto;
@@ -1519,7 +1596,7 @@ kbd {
 }
 .properties-toggle svg {
   flex: none;
-  transition: transform 120ms ease-out;
+  transition: transform var(--quick) var(--ease);
 }
 .properties-toggle[aria-expanded='true'] svg {
   transform: rotate(90deg);
@@ -1568,6 +1645,20 @@ kbd {
   border-color: var(--accent);
   outline: none;
   background: var(--bg);
+}
+/* A date keeps the height and the quiet look of the other values. */
+.folio-properties input[type='date'] {
+  height: calc(1lh + 10px);
+}
+.folio-properties input[type='date'][value='']:not(:focus) {
+  color: var(--muted);
+}
+.folio-properties input[type='date']::-webkit-calendar-picker-indicator {
+  opacity: 0.5;
+  cursor: pointer;
+}
+.folio-properties input[type='date']:is(:hover, :focus)::-webkit-calendar-picker-indicator {
+  opacity: 0.9;
 }
 .property-row input[type='checkbox'], .add-field {
   justify-self: start;

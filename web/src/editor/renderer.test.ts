@@ -34,3 +34,10 @@ it.each([
   expect(result).toContain(expected)
   expect(result).not.toContain('<input')
 })
+
+it.each([
+  ['one\ntwo', '<p>one<br>two</p>'],
+  ['> one\n> two', '<blockquote><p>one<br>two</p></blockquote>'],
+])('keeps the lines of a paragraph apart, as the editor does, in %j', async (source, expected) => {
+  expect(await html(source)).toBe(expected)
+})

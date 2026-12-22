@@ -132,7 +132,7 @@ export function Trash({ tree, vault, close }: Props) {
       <div className="fn-results">
         {tree.trash.length === 0 && (
           <p className="fn-empty" role="status">
-            Trash is empty.
+            Trash is empty
           </p>
         )}
         {tree.trash.map((item) => {
@@ -160,7 +160,7 @@ export function Trash({ tree, vault, close }: Props) {
         <footer className="fn-trash-tools">
           {confirm ? (
             <>
-              <span>Permanently delete everything in Trash?</span>
+              <span>Permanently delete everything in the trash?</span>
               <button disabled={!!busy} onClick={() => setConfirm(false)}>Cancel</button>
               <button className="primary fn-destructive" disabled={!!busy} onClick={() => void apply()}>
                 {busy === 'clear' ? 'Clearing…' : 'Delete permanently'}
@@ -363,7 +363,7 @@ export function Finder({
       </div>
       {!results.length && !found?.error && (
         <p className="fn-empty" role="status">
-          {query && !found ? 'Searching…' : 'No matches found.'}
+          {query && !found ? 'Searching…' : 'No matches'}
         </p>
       )}
     </Modal>

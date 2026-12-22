@@ -5,10 +5,9 @@ import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { BlockKind } from '../types'
 import { currentBlock, formatSelection, formatting, type TextBlock } from './format'
-import { insertBlock } from './insert'
 import type { IconName } from './icons'
 
-type Action = TextBlock | BlockKind | 'divider'
+type Action = TextBlock | BlockKind
 
 interface Command {
   label: string
@@ -31,6 +30,7 @@ const commands: Command[] = [
   { label: 'Image', action: 'image', icon: 'image', section: 'Insert', aliases: 'picture photo media generate' },
   { label: 'Table', action: 'table', icon: 'table', section: 'Insert', aliases: 'grid columns rows' },
   { label: 'Divider', action: 'divider', icon: 'divider', section: 'Insert', aliases: 'hr rule line separator' },
+  { label: 'Callout', action: 'callout', icon: 'info', section: 'Insert', aliases: 'note tip important warning caution alert admonition' },
   { label: 'Collapsible', action: 'details', icon: 'collapsible', section: 'Insert', aliases: 'expand toggle details fold accordion spoiler' },
   { label: 'Dynamic view', action: 'view', icon: 'filter', section: 'Insert', aliases: 'query database list notes' },
   { label: 'Diagram', action: 'diagram', icon: 'workflow', section: 'Insert', aliases: 'mermaid flowchart chart' },
@@ -114,8 +114,7 @@ export function slashCommands(insert: (view: EditorView, kind: BlockKind) => voi
         annotations: pickedCompletion.of(completion),
         userEvent: 'input.complete',
       })
-      if (command.action === 'divider') insertBlock(view, 'divider')
-      else insert(view, command.action as BlockKind)
+      insert(view, command.action as BlockKind)
     }
   }
   return (context: CompletionContext) => {

@@ -57,7 +57,7 @@
   padding: 0 16px 16px 0;
 }
 .fr-frame:has(.fr-html-preview) > .fr-handles {
-  transition: opacity 100ms ease 220ms;
+  transition: opacity var(--quick) var(--ease) 220ms;
 }
 .fr-frame:has(.fr-html-preview):is(:hover, :focus-within, .fr-resizing) > .fr-handles {
   transition-delay: 0ms;
@@ -436,7 +436,7 @@
   z-index: 4;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
+  transition: opacity var(--quick) var(--ease);
 }
 /* An image owns its actions, including its exact range in a multi-image HTML block. */
 .fr-frame:has(.fr-picture .fr-source) > .fr-block-tools {
@@ -621,6 +621,10 @@
 .fr-widget :is(h1, h2, h3, h4, h5, h6) {
   margin: 0.85em 0 0.4em;
   line-height: 1.32;
+  /* As the headings of the page are drawn. */
+  font-weight: 620;
+  letter-spacing: -0.024em;
+  text-wrap: pretty;
 }
 .fr-widget h1 {
   font-size: 1.5em;
@@ -639,6 +643,17 @@
   border: 0;
   border-top: 1px solid var(--line);
 }
+/* Lists and quotes look as they do on the page: quiet markers, a short
+   indent, and no gaps inside a list that has blank lines. */
+.fr-widget :is(ul, ol) {
+  padding-inline-start: 1.6em;
+}
+.fr-widget li::marker {
+  color: var(--muted);
+}
+.fr-widget li > p {
+  margin-block: 0.2em;
+}
 /* The box takes the place of the bullet, and can't be ticked here. */
 .fr-widget li:has(> .folio-task:first-child, > p:first-child > .folio-task:first-child) {
   list-style: none;
@@ -651,9 +666,9 @@
   margin-inline-start: calc(-1 * var(--box) - 0.55em);
 }
 .fr-widget blockquote {
-  color: var(--muted);
+  color: color-mix(in srgb, var(--fg) 82%, var(--muted));
   margin-inline: 0;
-  padding-inline-start: 0.9em;
+  padding-inline-start: 14px;
   border-inline-start: 3px solid var(--line);
 }
 .fr-widget .callout {
@@ -724,7 +739,7 @@
 @media (hover: none) {
   /* The tap that shows the actions must not also press one of them. */
   .fr-widget .fr-block-tools {
-    transition: opacity 120ms ease, pointer-events 0s 120ms allow-discrete;
+    transition: opacity var(--quick) var(--ease), pointer-events 0s var(--quick) allow-discrete;
   }
 }
 @media (hover: none), (max-width: 760px) {

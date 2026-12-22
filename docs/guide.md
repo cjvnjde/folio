@@ -6,14 +6,14 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 
 1. Choose **New note** for a blank page at the root. To organize it first, choose **New folder**, type `Projects` in the tree, press Enter and use the **+** beside `Projects`. Right-click a folder to create another folder inside it.
 2. Type `Launch` in the focused title and press Enter. Folio names the file `Launch.md`. **Add icon** lets you search emoji or upload an image. Search tolerates typos and finds related ideas: *budget* finds money and *deadline* finds clocks. With AI enabled, **Suggest emoji** (Ctrl+Enter in the search) asks the chat model for emoji that fit your words and shows them first. **Generate icon** has the image model paint a custom icon from a description, the page title by default. Its plain background becomes transparent, and nothing changes until you choose **Use icon**. Emoji appear in the filename. Custom icons are static PNGs in `assets/page-icons/`, linked to the page even after a rename. The title is independent of Markdown headings.
-3. Type `# Release checklist`, a blank line, then `- [ ] Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
+3. Type `/h1`, press Enter and type `Release checklist`. On the next line type `/todo`, press Enter and type `Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
 4. Edits save automatically. Click the sidebar cloud to sync immediately or hover to check for **Synced**. **Saved on device** is not a server acknowledgement.
 
-Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a [collapsible block](#collapse-headings-and-long-text), diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type or block, such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. The image placeholder accepts a dropped image or **Attach**. With image generation enabled, choose **Generate**, describe the image and press Enter. Only the prompt and model go to the provider. The resulting image is saved as an ordinary attachment.
+Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a callout, a [collapsible block](#collapse-headings-and-long-text), diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type or block, such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. The image placeholder accepts a dropped image or **Attach**. With image generation enabled, choose **Generate**, describe the image and press Enter. Only the prompt and model go to the provider. The resulting image is saved as an ordinary attachment.
 
 An **Equation** opens as LaTeX with its rendering beside it. Press Enter or Escape, or click elsewhere, to close it and keep writing on the same line. Click it to edit it again. Select existing LaTeX first to turn it into an equation. An **Equation block** sits on its own line.
 
-Right-click in the editor and choose **Attach files**, drop files into a note or paste an image. A `.md` file becomes a note; other files become attachments. Notes must be valid UTF-8 and at most **4 MiB**. The upload limit defaults to **64 MiB** per file. Uploads use available names instead of overwriting files; identical attachments at the same path can be reused. To bring an entire folder tree, [import a vault](operations.md#import-an-existing-vault).
+Right-click in the editor and choose **Attach files**, drop files into a note or paste an image. A `.md` file becomes a note; other files become attachments. In Live Preview an image gets a line of its own: text typed, pasted or dropped right beside it goes on the line above or below. **Source** leaves text exactly where you put it. Notes must be valid UTF-8 and at most **4 MiB**. The upload limit defaults to **64 MiB** per file. Uploads use available names instead of overwriting files; identical attachments at the same path can be reused. To bring an entire folder tree, [import a vault](operations.md#import-an-existing-vault).
 
 ### Install it as an app
 
@@ -33,7 +33,7 @@ Folio keeps the editor state for up to six recent notes in this tab. Reopening a
 
 Right-click a row, long-press it or press Shift+F10:
 
-- **Rename** edits a folder or attachment name in place. Press Enter to accept or Escape to cancel. Rename a note through its page title; click the current filename in the header to focus it. Use a unique, visible name without a leading dot, slashes, colon or control characters.
+- **Rename** (F2) edits a name in place. Press Enter to accept or Escape to cancel. A note can also be renamed through its page title; click the current filename in the header to focus it. Use a unique, visible name without a leading dot, slashes, colon or control characters.
 - To move an item, drag it within the tree. Hover to expand a folder; drop on a file to use its parent, or on empty tree space for the root. A folder cannot move into itself or its descendants. From the keyboard, press Alt+M on a focused row to choose a folder or **Vault root**.
 - **Duplicate** makes a sibling such as `Launch copy.md`. Folder copies include children and can be partial if interrupted. Copying a note creates a new note from its text, not a second copy of its history or discussions.
 - **Copy path** copies the item's path in the vault, such as `Projects/Launch.md`.
@@ -71,7 +71,7 @@ Open the menu next to the page name in the breadcrumbs and choose **Show content
 | Mod+E | Switch **Live Preview** / **Source** in the header |
 | Mod+click or Mod+Enter with the caret on a link | Follow the link; in Live Preview you can also place the caret in it and choose **Open** |
 | Mod+Shift+V | Paste text without the rich-text conversion |
-| Tab / Shift+Tab | Indent / outdent lines; Tab or Enter accepts an active completion |
+| Tab / Shift+Tab | Indent / outdent lines; in a list, move the item under the one above or back out, and renumber; Tab or Enter accepts an active completion |
 | Mod+Z / Mod+Shift+Z | Undo / redo in the current editor |
 | Mod+Alt+M | **Comment** on selected text |
 | Mod+J | Focus the page composer with the current selection, if any |
@@ -84,11 +84,11 @@ With `VIM_MODE=true` in the server settings, the note body starts in Normal mode
 
 ## Write and preview Markdown
 
-**Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type Markdown. Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. In Source, hover over a picture, a Mermaid diagram, an HTML chart, a dynamic view or a formula to see it rendered. Diagrams and charts appear above their code block, or below it when there is no room. Switching modes doesn't convert the note. Turn on **Settings → Appearance → Show invisible characters** to mark spaces with dots, tabs with arrows and line breaks with ¬ in either mode. Non-breaking and zero-width spaces are highlighted too.
+**Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type `/` for a command. A `#`, `- ` or `**` typed there stays a visible character; write Markdown as text in **Source**. Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. In Source, hover over a picture, a Mermaid diagram, an HTML chart, a dynamic view or a formula to see it rendered. Diagrams and charts appear above their code block, or below it when there is no room. Switching modes doesn't convert the note. Turn on **Settings → Appearance → Show invisible characters** to mark spaces with dots, tabs with arrows and line breaks with ¬ in either mode. Non-breaking and zero-width spaces are highlighted too.
 
 Drag across text in one or more cells to select it. Right-click the selection or use the table’s comment icon to discuss the selected passage. With no text selected, right-click and choose **Comment** or use the icon to discuss the entire table. For a selection within one cell, the toolbar also offers inline formatting. A selection spanning multiple cells includes the intervening Markdown separators.
 
-Wide tables can use the space on either side of the text column. Column widths are saved in this browser. Click once in a table cell to place the caret and edit. The blue outline marks the active cell. A new table starts in its first cell. Tab saves and moves to the next cell, Shift+Tab moves back and Escape cancels the current edit. Open the row or column menu to insert, move or delete. Drag a column boundary to resize it or choose **Fit column to contents**. **Show source** opens the Markdown table.
+Wide tables can use the space on either side of the text column. Column widths are saved in this browser. Click once in a table cell to place the caret and edit. The blue outline marks the active cell. A new table starts in its first cell. Tab saves and moves to the next cell, Shift+Tab moves back and Escape cancels the current edit. With a cell selected, the arrow keys move between cells; Up from the first row, Down from the last row or Escape returns to the text. Open the row or column menu to insert, move or delete. Drag a column boundary to resize it or choose **Fit column to contents**. **Show source** opens the Markdown table.
 
 Click or select code directly inside a code block. Use its language dropdown to pick a common language or search all of them, and its copy button to copy just the code.
 
@@ -130,7 +130,7 @@ flowchart LR
 ````
 
 - Use `#` through `######` for headings, `---` between paragraphs for a rule, `>` for a quote, and `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` for a callout. At the very start of a file, `---` followed by a YAML key or comment opens frontmatter; close it with `---` or `...`.
-- Use numbered or bulleted lists. Enter continues a list; Tab and Shift+Tab adjust indentation. Task boxes toggle `[ ]` and `[x]`. Click a footnote marker to jump to its `[^1]:` definition.
+- Use numbered or bulleted lists. Enter continues a list or a quote, and Enter on an empty item or empty quoted line ends it. Tab moves an item under the one above and Shift+Tab moves it back out; numbered items renumber. Task boxes toggle `[ ]` and `[x]`. Click a footnote marker to jump to its `[^1]:` definition.
 - Backslash-escape punctuation to keep it literal. Use backticks for inline code and a fenced block with a language name for highlighted code. `%%…%%` and HTML comments collapse to dots in preview. **They are still in the note**, unlike passage discussions.
 - Pasting prefers Markdown clipboard content, then converts cleaned rich HTML to Markdown. HTML over 500,000 UTF-16 units skips conversion. For literal text use Mod+Shift+V. Clipboard files are handled as uploads.
 

@@ -31,6 +31,7 @@ export function Popup({
   children,
   align = 'end',
   onOpenChange,
+  onClosed,
   finalFocus,
 }: {
   label: string
@@ -38,10 +39,16 @@ export function Popup({
   children: ReactNode
   align?: 'start' | 'end'
   onOpenChange?: (open: boolean) => void
+  /** Runs once the menu has closed and left the page. */
+  onClosed?: () => void
   finalFocus?: RefObject<HTMLElement | null> | boolean
 }) {
   return (
-    <Menu.Root modal={false} onOpenChange={onOpenChange}>
+    <Menu.Root
+      modal={false}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={(open) => !open && onClosed?.()}
+    >
       <Menu.Trigger className="ai-menu-trigger" aria-label={label} title={label}>
         {trigger}
       </Menu.Trigger>

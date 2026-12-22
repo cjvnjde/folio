@@ -1,6 +1,6 @@
 import { EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
-import { type ChangeDesc, type EditorState } from '@codemirror/state'
+import { EditorState, Transaction, type ChangeDesc } from '@codemirror/state'
 import TurndownService from 'turndown'
 import type { EditorProps } from '../types'
 import { hiddenAt } from './edges'
@@ -37,28 +37,67 @@ export function placeMedia(state: EditorState, from: number, to: number, text: s
   }
 }
 
-// Typing beside a hidden block, such as an image, a formula or a table, starts
-// a line next to it, so the text never becomes part of the block's Markdown.
+// Where text put at the edge of a hidden block, such as an image, a formula or
+// a table, goes instead: a line next to the block, so the text never becomes
+// part of the block's Markdown.
+function beside(state: EditorState, pos: number, text: string) {
+  const line = state.doc.lineAt(pos)
+  const media = mediaLine.test(line.text)
+  const space = /^[ \t]*/.exec(line.text)![0].length
+  const after = media ? pos === line.to : !!hiddenAt(state, pos, 'to')
+  if (!after && !(media ? pos <= line.from + space : hiddenAt(state, pos, 'from'))) return null
+  const prefix = media ? mediaPad(state, line.from) : ''
+  const change = after
+    ? { from: pos, insert: state.lineBreak + prefix + text }
+    : { from: media ? line.from : pos, insert: prefix + text + state.lineBreak }
+  return { after, change, anchor: change.from + (after ? change.insert.length : prefix.length + text.length) }
+}
+
 function typeBeside(view: EditorView, at: number, to: number, text: string) {
   if (at !== to || !text || text.includes('\n')) return false
   const { state } = view
   const { main } = state.selection
   // The browser shows the caret beside a hidden block on the next or previous
   // line and types there. Use the caret's actual position instead.
-  const from = main.empty && main.head !== at ? main.head : at
-  const line = state.doc.lineAt(from)
-  const media = mediaLine.test(line.text)
-  const space = /^[ \t]*/.exec(line.text)![0].length
-  const after = media ? from === line.to : !!hiddenAt(state, from, 'to')
-  if (!after && !(media ? from <= line.from + space : hiddenAt(state, from, 'from'))) return false
-  const prefix = media ? mediaPad(state, line.from) : ''
-  const change = after
-    ? { from, insert: state.lineBreak + prefix + text }
-    : { from: media ? line.from : from, insert: prefix + text + state.lineBreak }
-  const anchor = change.from + (after ? change.insert.length : prefix.length + text.length)
-  view.dispatch({ changes: change, selection: { anchor }, scrollIntoView: true, userEvent: 'input.type' })
+  const placed = beside(state, main.empty && main.head !== at ? main.head : at, text)
+  if (!placed) return false
+  view.dispatch({
+    changes: placed.change,
+    selection: { anchor: placed.anchor },
+    scrollIntoView: true,
+    userEvent: 'input.type',
+  })
   return true
 }
+
+const placed = /^input(?:\.(?:type|paste|drop|complete))?$/
+// Text pasted or dropped at the edge of such a block gets its own line too.
+// Source shows the Markdown as written, so text goes exactly where it is put.
+export const besideBlocks = EditorState.transactionFilter.of((tr) => {
+  const state = tr.startState
+  const event = tr.annotation(Transaction.userEvent) ?? ''
+  if (!tr.docChanged || !state.facet(formatting) || tr.annotation(Transaction.remote) || !placed.test(event))
+    return tr
+  let count = 0,
+    at = -1,
+    text = ''
+  tr.changes.iterChanges((from, to, _a, _b, insert) => {
+    count += from === to ? 1 : 2
+    at = from
+    text = insert.toString()
+  })
+  if (count !== 1 || !text) return tr
+  const move = beside(state, at, text)
+  // A line break on that side already keeps the text apart.
+  if (!move || (move.after ? /^\r?\n/ : /\n$/).test(text)) return tr
+  return {
+    changes: move.change,
+    selection: { anchor: move.anchor },
+    effects: tr.effects,
+    userEvent: event,
+    scrollIntoView: tr.scrollIntoView,
+  }
+})
 
 export const edgeTyping = [
   EditorView.inputHandler.of(typeBeside),

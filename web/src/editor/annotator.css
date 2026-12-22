@@ -154,8 +154,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .annotator-island {
     transition:
-      opacity 140ms ease-out,
-      scale 140ms ease-out;
+      opacity var(--quick) var(--ease),
+      scale var(--quick) var(--ease);
   }
   .annotator-choices {
     transform-origin: var(--transform-origin);
@@ -165,6 +165,6 @@
     scale: 0.95;
   }
   .annotator-note {
-    animation: folio-fade 140ms ease-out;
+    animation: folio-fade var(--quick) var(--ease);
   }
 }

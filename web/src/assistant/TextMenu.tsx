@@ -32,7 +32,7 @@ export function TextMenu({
   compact,
   onOpenChange,
 }: {
-  editor: { current: (Pick<EditorHandle, 'format'> & Partial<Pick<EditorHandle, 'blockType'>>) | null }
+  editor: { current: (Pick<EditorHandle, 'format'> & Partial<Pick<EditorHandle, 'blockType' | 'focus'>>) | null }
   compact?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
@@ -48,6 +48,12 @@ export function TextMenu({
       onOpenChange={(open) => {
         if (open) refresh((n) => n + 1)
         onOpenChange?.(open)
+      }}
+      // Escape would leave the keyboard with the page. Hand it back to the text,
+      // unless a click has already put it somewhere.
+      onClosed={() => {
+        const active = document.activeElement
+        if (!active || active === document.body || active.closest('.ai-menu')) editor.current?.focus?.()
       }}
       trigger={
         compact ? (

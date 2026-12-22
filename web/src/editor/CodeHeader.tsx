@@ -98,7 +98,7 @@ function Controls({ view, host, language, onError, comment }: {
             <Combobox.Popup className="menu folio-language-popup">
               <label>
                 <Search size={15} />
-                <Combobox.Input aria-label="Search languages" placeholder="Search languages" />
+                <Combobox.Input aria-label="Search languages" placeholder="Search languages…" />
               </label>
               <Combobox.Empty>No languages found</Combobox.Empty>
               <Combobox.List>

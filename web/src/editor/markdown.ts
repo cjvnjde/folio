@@ -11,6 +11,7 @@ import { languages } from '@codemirror/language-data'
 import type { Input, PartialParse } from '@lezer/common'
 import { GFM, type MarkdownConfig, type MarkdownParser } from '@lezer/markdown'
 import { tags } from '@lezer/highlight'
+import { iconFolder } from '../pageIcons'
 import { noteLink } from '../paths'
 import { headings } from '../headings'
 import { yamlStart } from '../properties'
@@ -226,6 +227,30 @@ function nextItem(target: Parameters<StateCommand>[0]) {
   return true
 }
 
+// Enter on an empty line of a quote ends the quote there, as it ends a list
+// on an empty item. In a nested quote it leaves the inner one.
+function leaveQuote({ state, dispatch }: Parameters<StateCommand>[0]) {
+  const { head } = state.selection.main
+  const line = state.doc.lineAt(head)
+  if (head !== line.to || !/^[ \t]*(?:>[ \t]*)+$/.test(line.text)) return false
+  const mark = line.from + line.text.lastIndexOf('>')
+  let node = syntaxTree(state).resolveInner(mark, 1),
+    listed = false
+  if (node.name !== 'QuoteMark') return false
+  for (; node.parent; node = node.parent) listed ||= node.name === 'ListItem'
+  // Outside a list, the spaces before the mark would indent the next line.
+  const from = !listed && !/\S/.test(state.sliceDoc(line.from, mark)) ? line.from : mark
+  dispatch(
+    state.update({
+      changes: { from, to: line.to },
+      selection: { anchor: from },
+      scrollIntoView: true,
+      userEvent: 'delete',
+    }),
+  )
+  return true
+}
+
 // Standard Markdown lists, including nested and numbered lists, use the
 // Markdown command. Also continue shorthand without rewriting it on disk.
 export const continueMarkdown: StateCommand = (target) => {
@@ -233,7 +258,7 @@ export const continueMarkdown: StateCommand = (target) => {
     { head, empty } = state.selection.main
   if (!empty) return false
   const line = state.doc.lineAt(head)
-  if (nextItem(target)) return true
+  if (leaveQuote(target) || nextItem(target)) return true
   const match = /^([ \t]*)([-+*][ \t]+)?(\[[ xX]?\])([ \t]*)(?=\S|$)/.exec(line.text)
   if (!match || head < line.from + match[0].length) return continueList(target)
   const marker = line.from + match[1].length + (match[2]?.length ?? 0)
@@ -342,7 +367,9 @@ export function fileSuggestions(props: () => EditorProps) {
       // Links mostly go to notes, and embeds to files.
       const first = context.state.sliceDoc(Math.max(0, match.from - 1), match.from) === '!' ? 'asset' : 'note'
       for (const entry of entries) {
-        if (entry.deleted || entry.kind === 'folder') continue
+        // As with "@", not the note itself. Page icons are the app's own files.
+        if (entry.deleted || entry.kind === 'folder' || entry.id === doc.id) continue
+        if (entry.path.startsWith(`${iconFolder}/`)) continue
         options.push({
           ...suggestFile(entry, query),
           boost: entry.kind === first ? 1 : 0,

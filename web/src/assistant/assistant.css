@@ -1025,16 +1025,16 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ai-composer:not(.is-docked) .ai-header {
-    transition: height 180ms ease, padding-block 180ms ease, opacity 140ms ease, translate 180ms ease, visibility 180ms;
+    transition: height var(--smooth) var(--ease), padding-block var(--smooth) var(--ease), opacity var(--quick) var(--ease), translate var(--smooth) var(--ease), visibility var(--smooth);
   }
   .ai-changes summary svg {
-    transition: rotate 150ms ease;
+    transition: rotate var(--smooth) var(--ease);
   }
   .ai-picker {
     --transform-origin: bottom center;
   }
   .ai-toolbar, .note-hover, .ai-bubble, .ai-diff, .ai-card.is-draft,
   .ai-composer:not(.is-docked) .ai-log, .comments-header input {
-    animation: folio-pop 155ms cubic-bezier(.2,.75,.25,1);
+    animation: folio-pop var(--smooth) var(--ease);
   }
 }

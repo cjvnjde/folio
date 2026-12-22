@@ -5,6 +5,7 @@ import type { EditorProps } from '../types'
 import { blockEdges, separateBlocks } from './edges'
 import { formatKeys } from './format'
 import { lineHint } from './hints'
+import { besideBlocks } from './input'
 import { literalTyping } from './literal'
 import { markdownSupport } from './markdown'
 import { preview } from './preview'
@@ -22,6 +23,7 @@ function editor(marked: string, revealMarkup = false) {
       literalTyping,
       separateBlocks,
       formatKeys,
+      besideBlocks,
       blockEdges,
       preview(() => props),
       markdownSupport,
@@ -41,8 +43,8 @@ function del(marked: string) {
   const state = editor(marked), { head } = state.selection.main
   return show(apply(state, { changes: { from: head, to: head + 1 }, userEvent: 'delete.forward' }))
 }
-function insert(marked: string, text: string, userEvent = 'input.type') {
-  const state = editor(marked)
+function insert(marked: string, text: string, userEvent = 'input.type', revealMarkup = false) {
+  const state = editor(marked, revealMarkup)
   return show(apply(state, { ...state.replaceSelection(text), userEvent }))
 }
 function move(marked: string, to: number, userEvent = 'select') {
@@ -184,6 +186,17 @@ describe('writing next to a block', () => {
     expect(show(apply(state, { changes: { from: 0, to: 3 }, userEvent: 'delete.backward' }))).toBe(
       '‸one\n\n2. two',
     )
+  })
+
+  it('gives pasted or dropped text its own line beside an image', () => {
+    expect(insert(`4\n${image}‸\nlast`, 'new', 'input.paste')).toBe(`4\n${image}\nnew‸\nlast`)
+    expect(insert(`4\n‸${image}`, 'new', 'input.paste')).toBe(`4\nnew‸\n${image}`)
+    expect(insert(`- one\n  ‸${image}`, 'new', 'input.drop')).toBe(`- one\n  new‸\n  ${image}`)
+    expect(insert(`${image}‸`, 'two\nlines', 'input.paste')).toBe(`${image}\ntwo\nlines‸`)
+    // A line break typed there needs no second one.
+    expect(insert(`${image}‸`, '\n', 'input')).toBe(`${image}\n‸`)
+    // Source and revealed Markdown take the text exactly where it is put.
+    expect(insert(`${image}‸`, 'new', 'input.paste', true)).toBe(`${image}new‸`)
   })
 
   it('leaves the text alone where Markdown is shown', () => {

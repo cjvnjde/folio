@@ -279,7 +279,7 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
         <input
           type="search"
           aria-label="Search models"
-          placeholder={`Search ${catalog.length} provider models`}
+          placeholder={`Search ${catalog.length} provider models…`}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)

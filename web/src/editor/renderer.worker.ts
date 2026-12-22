@@ -17,6 +17,8 @@ function escape(text: string) {
 
 const parser = new Marked({
   gfm: true,
+  // The editor shows every line of a paragraph on its own line.
+  breaks: true,
   renderer: {
     code({ text, lang }) {
       if (lang?.trim().toLowerCase() !== 'mermaid') return false

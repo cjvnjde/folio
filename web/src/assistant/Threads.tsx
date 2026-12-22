@@ -402,7 +402,7 @@ export function Threads(props: Props) {
               type="search"
               autoFocus
               aria-label="Search all comments"
-              placeholder="Search all comments"
+              placeholder="Search all comments…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {

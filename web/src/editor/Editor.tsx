@@ -43,7 +43,15 @@ import {
   type StateEffect,
   type TransactionSpec,
 } from '@codemirror/state'
-import { drawSelection, dropCursor, EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
+import {
+  drawSelection,
+  dropCursor,
+  EditorView,
+  keymap,
+  lineNumbers,
+  placeholder,
+  tooltips,
+} from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import { headings } from '../headings'
 import { bodyStart } from '../properties'
@@ -55,10 +63,11 @@ import { highlightCells, selectedCells } from './tableSelection'
 import { FOLD_MOTION, foldMotion } from './foldMotion'
 import { activeFormats, currentBlock, formatKeys, formatSelection } from './format'
 import { blockEdges, separateBlocks } from './edges'
-import { clipboard, edgeTyping } from './input'
+import { besideBlocks, clipboard, edgeTyping } from './input'
 import { lineHints } from './hints'
 import { newLines } from './newLine'
 import { literalTyping } from './literal'
+import { indentItems, outdentItems } from './listIndent'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { applyLayout, composing, preview } from './preview'
 import { redraw } from './reveal'
@@ -96,6 +105,9 @@ function firstLine(text: string) {
   const blank = start ? /^(?:[^\S\r\n]*(?:\r\n?|\n))*/.exec(text.slice(start))![0].length : 0
   return new BufferText(text).cm(start + blank)
 }
+
+const barSpace = (view: EditorView) =>
+  parseFloat(getComputedStyle(view.dom).getPropertyValue('--bar-space')) || 0
 
 function mount(
   host: HTMLElement,
@@ -163,10 +175,14 @@ function mount(
     whitespace.of(invisibles(initial.invisibles)),
     threads(props),
     // Keep the caret clear of the top bar that floats over the note.
-    EditorView.scrollMargins.of((view) => ({
-      bottom,
-      top: 10 + (parseFloat(getComputedStyle(view.dom).getPropertyValue('--bar-space')) || 0),
-    })),
+    EditorView.scrollMargins.of((view) => ({ bottom, top: 10 + barSpace(view) })),
+    // Menus that open at the caret stay clear of that bar and of the chat bar.
+    tooltips({
+      tooltipSpace(view) {
+        const { top, left, bottom: end, right } = view.dom.getBoundingClientRect()
+        return { top: top + barSpace(view), left, bottom: end - bottom, right }
+      },
+    }),
     Prec.highest(
       keymap.of([
         { key: 'Enter', run: acceptCompletion },
@@ -174,6 +190,7 @@ function mount(
         { key: 'Enter', run: continueMarkdown },
         { key: 'Backspace', run: deleteMarkupBackward },
         { key: 'Tab', run: acceptCompletion },
+        { key: 'Tab', run: indentItems, shift: outdentItems },
       ]),
     ),
     extension,
@@ -181,12 +198,13 @@ function mount(
     lineHints,
     newLines,
     // The last of these filters sees an edit first: equations keeps an open one
-    // whole, blockEdges stops edits that would break a block, formatKeys places
-    // the text, separateBlocks adds blank lines around it and literalTyping
-    // escapes its markers.
+    // whole, blockEdges stops edits that would break a block, besideBlocks keeps
+    // text off a block's own line, formatKeys places the text, separateBlocks
+    // adds blank lines around it and literalTyping escapes its markers.
     literalTyping,
     separateBlocks,
     formatKeys,
+    besideBlocks,
     blockEdges,
     equations,
     liveData,

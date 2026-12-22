@@ -144,11 +144,20 @@
   cursor: pointer;
   position: relative;
   scroll-margin-block: 12px;
+  transition: background-color var(--quick);
 }
 .fn-item .fn-arrow {
   width: 14px;
   flex: none;
   margin-inline-end: 4px;
+}
+.fn-item[aria-expanded='true'] > .fn-arrow {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fn-item .fn-arrow {
+    transition: rotate var(--quick) var(--ease);
+  }
 }
 .fn-glyph {
   display: grid;

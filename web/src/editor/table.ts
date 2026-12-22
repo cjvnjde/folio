@@ -466,6 +466,24 @@ function grid(
     { capture: true, signal },
   )
 
+  // Hands the caret back to the text above or below the table.
+  function leave(below: boolean) {
+    const from = start(),
+      to = from + session.source.length
+    const { doc } = view.state
+    const line = doc.lineAt(below ? to : from)
+    const anchor = below
+      ? line.number < doc.lines
+        ? doc.line(line.number + 1).from
+        : to
+      : line.number > 1
+        ? doc.line(line.number - 1).to
+        : from
+    select()
+    view.dispatch({ selection: { anchor }, scrollIntoView: true, userEvent: 'select' })
+    view.focus()
+  }
+
   table.onkeydown = (event) => {
     if (event.isComposing || (event.target !== current && event.target !== field)) return
     const { row, col } = position(current),
@@ -478,7 +496,7 @@ function grid(
       end = model.rules.length - 1
     if (key === 'Escape') {
       if (field) select({ row, col }, false, true)
-      else current.blur()
+      else leave(true)
     } else if (key === 'Tab') {
       const index = row * (end + 1) + col + (shiftKey ? -1 : 1)
       if (index < 0) {
@@ -533,8 +551,10 @@ function grid(
     } else if (key === ' ' && (shiftKey || mod)) select({ row, col, menu: shiftKey ? 'row' : 'column' })
     else if (key === 'Enter' || key === 'F2')
       select({ row, col, edit: cellValue(model.rows[row], col), selectText: true })
-    else if (key === 'ArrowUp') select({ row: Math.max(0, row - 1), col, reveal: true })
-    else if (key === 'ArrowDown') select({ row: Math.min(last, row + 1), col, reveal: true })
+    else if (key === 'ArrowUp' && !row) leave(false)
+    else if (key === 'ArrowDown' && row === last) leave(true)
+    else if (key === 'ArrowUp') select({ row: row - 1, col, reveal: true })
+    else if (key === 'ArrowDown') select({ row: row + 1, col, reveal: true })
     else if (key === 'ArrowLeft') select({ row, col: Math.max(0, col - 1), reveal: true })
     else if (key === 'ArrowRight') select({ row, col: Math.min(end, col + 1), reveal: true })
     else if (key === 'Backspace' || key === 'Delete') select({ row, col }, setCell(model.rows[row], col, ''))

@@ -4,7 +4,7 @@ import { PropertyList } from './editor/PropertyTable'
 import { describeChange, historyBranches, mergeNote, type Change } from './history'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
-import { Check, GitBranch, X } from 'lucide-react'
+import { Check, ChevronRight, GitBranch, X } from 'lucide-react'
 import { api } from './api'
 import { Modal } from './Modal'
 import type { EditorProps, Entry, Revision, Vault } from './types'
@@ -204,6 +204,7 @@ export function Versions({
                 {group.length > 1 && (
                   <details>
                     <summary>
+                      <ChevronRight size={13} />
                       {group.length - 1} earlier {group.length === 2 ? 'save' : 'saves'}
                     </summary>
                     {group.slice(1).map((r) => choice(r))}

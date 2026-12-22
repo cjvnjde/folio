@@ -188,6 +188,8 @@ export type BlockKind =
   | 'inlineCode'
   | 'image'
   | 'table'
+  | 'divider'
+  | 'callout'
   | 'details'
   | 'code'
   | 'diagram'

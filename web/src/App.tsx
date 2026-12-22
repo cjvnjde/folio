@@ -22,9 +22,9 @@ import {
   ListTree,
   MessageSquare,
   PanelLeft,
+  RotateCcw,
   Search,
   Settings as SettingsIcon,
-  Trash2,
   WrapText,
   X,
 } from 'lucide-react'
@@ -33,7 +33,7 @@ import { api } from './api'
 import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
 import { snippet } from './plain'
-import { showTheme } from './theme'
+import { rememberTheme, showTheme } from './theme'
 import PageTitle from './title'
 import { useExit } from './useExit'
 import { useVault } from './sync/useVault'
@@ -195,7 +195,7 @@ function Backlinks({
     return (
       <div className="review-empty">
         <Link2 size={23} />
-        <strong>No incoming links.</strong>
+        <strong>No incoming links</strong>
       </div>
     )
   return hits.map((h) => (
@@ -293,7 +293,7 @@ function Outline({
         ) : (
           <div className="review-empty">
             <ListTree size={23} />
-            <strong>No headings yet.</strong>
+            <strong>No headings yet</strong>
           </div>
         )}
       </div>
@@ -423,6 +423,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const theme = prefs.theme ?? session.theme
   const dark = theme === 'dark' || (theme === 'system' && systemDark)
   useLayoutEffect(() => showTheme(dark), [dark])
+  useEffect(() => rememberTheme(theme), [theme])
   useEffect(() => {
     const resize = () => {
       setSmall(mobile.matches)
@@ -1021,7 +1022,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             <div className="empty">
               <div>
                 <img width={40} height={40} src="/folio.svg" alt="" />
-                <h1>{item?.deleted ? 'In Trash' : active ? 'Note unavailable' : session.vaultName}</h1>
+                <h1>{item?.deleted ? 'In the trash' : active ? 'Note unavailable' : session.vaultName}</h1>
                 <p>
                   {active
                     ? failed || item?.path || 'This note is no longer in the vault.'
@@ -1029,7 +1030,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                 </p>
                 {item?.deleted && (
                   <button onClick={recover}>
-                    <Trash2 />
+                    <RotateCcw />
                     Restore from trash
                   </button>
                 )}

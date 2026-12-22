@@ -1,16 +1,24 @@
 import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
-import type { Tooltip } from '@codemirror/view'
+import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
 import type { Link, Presentation } from './format'
 
+type LinkTooltip = Tooltip & { marked?: { from: number; to: number } }
+const marked = Decoration.mark({ class: 'folio-link-target' })
+
 // Keep the same tooltip (and input DOM) as focus moves off the editor.
-export const editLink = StateEffect.define<Tooltip | null>()
-export const linkEditor = StateField.define<Tooltip | null>({
+export const editLink = StateEffect.define<LinkTooltip | null>()
+export const linkEditor = StateField.define<LinkTooltip | null>({
   create: () => null,
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(editLink)) return effect.value
     return tr.docChanged || tr.selection ? null : value
   },
+  // The selection moves into the field, so the text it is for stays marked.
+  provide: (field) =>
+    EditorView.decorations.from(field, (value) =>
+      value?.marked ? Decoration.set(marked.range(value.marked.from, value.marked.to)) : Decoration.none,
+    ),
 })
 
 // "example.com" is a web address, not the path of a file with that name.
@@ -25,10 +33,11 @@ export function linkTools(
   editing: boolean,
   { open, exists }: Pick<Presentation, 'open' | 'exists'>,
   range: { from: number; to: number } = state.selection.main,
-): Tooltip {
+): LinkTooltip {
   const from = link?.from ?? range.from, to = link?.to ?? range.to
   return {
     pos: state.selection.main.head,
+    marked: editing && from < to ? { from, to } : undefined,
     create(view) {
       const dom = document.createElement('form')
       dom.className = 'folio-link-tools'
