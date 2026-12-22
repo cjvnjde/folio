@@ -215,7 +215,7 @@ func (s *Store) writeManifest(heads map[string]*item) error {
 }
 func threadFile(id string) string { return ".workspace/threads/" + id + ".json" }
 func (s *Store) writeThreads(h *item) error {
-	if h.Kind != "note" {
+	if h.Kind != KindNote {
 		return nil
 	}
 	p := threadFile(h.ID)

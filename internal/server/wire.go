@@ -1,0 +1,73 @@
+package server
+
+import (
+	"time"
+
+	"folio/internal/ai"
+	"folio/internal/vault"
+)
+
+// This file has the JSON bodies of the routes in routes.go that are not a
+// vault type (internal/vault/types.go) or the assistant's (internal/ai/wire.go).
+// web/src/types.ts mirrors all three for the browser: change both sides, and
+// docs/api.md.
+
+// LoginRequest is the body of POST /api/session.
+type LoginRequest struct {
+	Password string `json:"password"`
+	// Remember keeps the session cookie for 30 days, not just until the browser closes.
+	Remember bool `json:"remember,omitempty"`
+}
+
+// Session tells a signed-in browser who it is and how this server is set up.
+type Session struct {
+	VaultID   string `json:"vaultId"`
+	OwnerID   string `json:"ownerId"`
+	DeviceID  string `json:"deviceId"`
+	VaultName string `json:"vaultName"`
+	// ServerTime lets the browser estimate how far its own clock is off.
+	ServerTime time.Time `json:"serverTime"`
+	AI         ai.Config `json:"ai"`
+	Theme      string    `json:"theme" tstype:"'system' | 'light' | 'dark'"`
+	VimMode    bool      `json:"vimMode"`
+	// Assets is the folder for new attachments, or empty to keep them beside the note.
+	Assets string `json:"assets"`
+	// UploadLimit is the largest attachment in bytes.
+	UploadLimit int64 `json:"uploadLimit"`
+}
+
+// Tree is every entry of the vault, the trash included, with the change
+// cursor it was read at.
+type Tree struct {
+	Entries []vault.Entry `json:"entries"`
+	Cursor  int64         `json:"cursor"`
+}
+
+// SyncRequest is the body of POST /api/sync: 1–100 operations, applied in order.
+type SyncRequest struct {
+	Operations []vault.Operation `json:"operations"`
+}
+
+// Page is a run of receipts in cursor order. From /api/changes the cursor is
+// where to continue; from /api/sync it is the highest cursor among the
+// receipts, which must not advance the pull cursor.
+type Page struct {
+	Receipts []vault.Receipt `json:"receipts"`
+	Cursor   int64           `json:"cursor"`
+}
+
+// SyncFailure is the error body of POST /api/sync. Operations run one by
+// one, so the ones before the failed one are already saved.
+type SyncFailure struct {
+	Error      string          `json:"error"`
+	FailedOpID string          `json:"failedOpId"`
+	Receipts   []vault.Receipt `json:"receipts"`
+	// Purged says the item was permanently deleted, so retrying cannot help.
+	Purged bool `json:"purged,omitempty"`
+}
+
+// GitSyncRequest is the body of POST /api/git/sync.
+type GitSyncRequest struct {
+	// Confirm accepts the previewed remote changes that need the owner's approval.
+	Confirm bool `json:"confirm,omitempty"`
+}

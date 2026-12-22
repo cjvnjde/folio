@@ -1,0 +1,30 @@
+package ai
+
+import "net/http"
+
+// Register adds the assistant's routes to the browser API. Their JSON
+// bodies are in wire.go.
+//
+// The service only reads the vault. What a run proposes comes back to the
+// browser, which applies it as ordinary operations of its user.
+func (s *Service) Register(mux *http.ServeMux) {
+	// Settings → AI: models.go
+	mux.HandleFunc("GET /api/ai/models", s.models)
+	mux.HandleFunc("PUT /api/ai/models", s.models)
+
+	// A prompt about a note runs in the background and streams its answer: service.go
+	mux.HandleFunc("POST /api/ai/runs", s.start)
+	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
+	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
+
+	// A note's chats, and what became of the changes a turn proposed: history.go
+	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)
+	mux.HandleFunc("PUT /api/ai/runs/{id}/outcome", s.outcome)
+
+	// Pictures: images.go
+	mux.HandleFunc("POST /api/ai/images", s.image)
+	mux.HandleFunc("POST /api/ai/image-comment", s.imageComment)
+
+	// Page icons: emoji.go
+	mux.HandleFunc("POST /api/ai/emoji", s.emoji)
+}

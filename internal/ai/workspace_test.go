@@ -110,7 +110,7 @@ func TestPlanReservesImplicitParentsAndMovedChildren(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	attempt := func(files string) (event, error) {
+	attempt := func(files string) (RunEvent, error) {
 		return w.plan(`{"reply":"ok","files":[` + files + `]}`)
 	}
 	const rename = `{"kind":"move","path":"Notes","to":"Archive"},`

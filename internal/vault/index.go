@@ -19,7 +19,7 @@ import (
 func pathsFor(heads map[string]*item) map[string]string {
 	paths := make(map[string]string, len(heads))
 	for id, h := range heads {
-		if !h.Deleted && h.Kind != "folder" {
+		if !h.Deleted && h.Kind != KindFolder {
 			paths[id] = h.Path
 		}
 	}
@@ -37,7 +37,7 @@ func (s *Store) reindex() {
 	}
 }
 func (s *Store) indexNote(h *item) {
-	if h.Kind != "note" || h.Deleted {
+	if h.Kind != KindNote || h.Deleted {
 		return
 	}
 	for _, r := range s.refs[h.ID] {
@@ -248,11 +248,11 @@ func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 	s.mu.RLock()
 	candidates := make([]candidate, 0, len(s.items))
 	var ranked [4][]Hit
-	if h := s.items[folder]; h != nil && h.Kind == "folder" {
+	if h := s.items[folder]; h != nil && h.Kind == KindFolder {
 		folder = h.Path
 	}
 	for id, h := range s.items {
-		if h.Kind != "note" || h.Deleted || !nested(h.Path, folder) {
+		if h.Kind != KindNote || h.Deleted || !nested(h.Path, folder) {
 			continue
 		}
 		candidates = append(candidates, candidate{h, s.filters[id]})
@@ -310,14 +310,14 @@ func (w *work) rewriteMoves() error {
 	names := map[string]bool{}
 	for id, h := range w.heads {
 		old := w.s.items[id]
-		if h.Kind != "folder" && !h.Deleted && (old == nil || old.Deleted || old.Path != h.Path) {
+		if h.Kind != KindFolder && !h.Deleted && (old == nil || old.Deleted || old.Path != h.Path) {
 			name := path.Base(h.Path)
 			names[name], names[name+".md"], names[strings.TrimSuffix(name, ".md")] = true, true, true
 		}
 		if old == nil || h.Deleted || old.Path == h.Path {
 			continue
 		}
-		if h.Kind == "note" {
+		if h.Kind == KindNote {
 			affected[id] = true
 		}
 		for src := range w.s.inbound[id] {
@@ -399,7 +399,7 @@ func (w *work) repairOffline(h *item, base, incoming string) (string, string, er
 			return "", "", err
 		}
 		target := w.heads[id]
-		if target == nil || target.Kind != "asset" || target.Deleted || target.Path == p {
+		if target == nil || target.Kind != KindAsset || target.Deleted || target.Path == p {
 			continue
 		}
 		for k, v := range before {

@@ -59,7 +59,7 @@ func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.S
 		}
 		handler(w, r)
 	})
-	call(t, mux, "PUT", "/api/ai/models", modelSettings{
+	call(t, mux, "PUT", "/api/ai/models", ModelSettings{
 		Model:      "synthetic-model",
 		Models:     map[string][]string{"synthetic-model": {"low", "medium"}, "other-model": {"high"}, "fast": {}},
 		ImageModel: "illustrator", ImageModels: []string{"camera", "illustrator"},
@@ -122,8 +122,8 @@ func sendTool(w http.ResponseWriter, id, name string, args ...string) {
 	io.WriteString(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n")
 }
 
-func snapshot(id, text string) request {
-	return request{ID: id, DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(text))), Text: &text, Prompt: "Explain"}
+func snapshot(id, text string) RunRequest {
+	return RunRequest{ID: id, DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(text))), Text: &text, Prompt: "Explain"}
 }
 
 func call(t *testing.T, mux http.Handler, method, path string, q any, status int) []byte {
@@ -141,14 +141,14 @@ func call(t *testing.T, mux http.Handler, method, path string, q any, status int
 	return w.Body.Bytes()
 }
 
-func runEvents(t *testing.T, mux http.Handler, q request) (string, event) {
+func runEvents(t *testing.T, mux http.Handler, q RunRequest) (string, RunEvent) {
 	t.Helper()
 	call(t, mux, "POST", "/api/ai/runs", q, 200)
 	raw := call(t, mux, "GET", "/api/ai/runs/"+q.ID+"/events", nil, 200)
 	var answer string
 	for line := range bytes.SplitSeq(raw, []byte("\n")) {
 		if data, ok := bytes.CutPrefix(line, []byte("data: ")); ok {
-			var e event
+			var e RunEvent
 			if err := json.Unmarshal(data, &e); err != nil {
 				t.Fatal(err)
 			}
@@ -162,7 +162,7 @@ func runEvents(t *testing.T, mux http.Handler, q request) (string, event) {
 		}
 	}
 	t.Fatal("missing terminal event")
-	return "", event{}
+	return "", RunEvent{}
 }
 
 func TestScopedChatReplay(t *testing.T) {
@@ -205,7 +205,7 @@ func TestScopedChatReplay(t *testing.T) {
 	runEvents(t, mux, q)
 	q.ID, q.Prompt, q.ConversationID = "third", "New", "third"
 	runEvents(t, mux, q)
-	var chats []conversation
+	var chats []Conversation
 	data := call(t, mux, "GET", "/api/files/main/chat", nil, 200)
 	if json.Unmarshal(data, &chats) != nil || len(chats) != 2 || chats[0].ID != "third" || len(chats[1].Messages) != 4 || chats[1].Messages[1].Text != "two chunks" {
 		t.Fatalf("invalid history: %s", data)
@@ -273,7 +273,7 @@ func TestMixedChatAttachments(t *testing.T) {
 	addAsset(t, store, "gif", "figure.gif", []byte(gif))
 	q := snapshot("mixed", "one two")
 	from := 0
-	q.Selection = &selection{From: &from, To: 3, Quote: "one"}
+	q.Selection = &Selection{From: &from, To: 3, Quote: "one"}
 	q.ContextIDs = []string{"source", "pdf", "gif"}
 	if _, e := runEvents(t, mux, q); e.Reply != "Summary" || e.Error != "" {
 		t.Fatalf("mixed attachments failed: %+v", e)
@@ -347,7 +347,7 @@ func TestInlineProposalAndInvalidScope(t *testing.T) {
 	q.ThreadID = "passage"
 	call(t, mux, "POST", "/api/ai/runs", q, 400)
 	from := 0
-	q.Selection = &selection{From: &from, To: 3, Quote: "one"}
+	q.Selection = &Selection{From: &from, To: 3, Quote: "one"}
 	call(t, mux, "POST", "/api/ai/runs", q, 409)
 	from = 4
 	q.Selection.To, q.Selection.Quote = 7, "two"
@@ -356,7 +356,7 @@ func TestInlineProposalAndInvalidScope(t *testing.T) {
 	call(t, mux, "POST", "/api/ai/runs", q, 409)
 	q.Hash = hash
 	deltas, e := runEvents(t, mux, q)
-	if count.Load() != 1 || deltas != "" || e.Error != "" || len(e.Edits) != 1 || e.Edits[0] != (patch{From: 4, To: 7, Expected: "two", Replacement: "three"}) {
+	if count.Load() != 1 || deltas != "" || e.Error != "" || len(e.Edits) != 1 || e.Edits[0] != (ProposedEdit{From: 4, To: 7, Expected: "two", Replacement: "three"}) {
 		t.Fatalf("wrong proposal: %s %+v", deltas, e)
 	}
 	if doc, err := store.Read("main"); err != nil || doc.Text != "one two" {

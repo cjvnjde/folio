@@ -28,7 +28,7 @@ func TestImageGeneration(t *testing.T) {
 	}
 	longPrompt := strings.Repeat("é", 4097)
 	s, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		var q imageRequest
+		var q ImageRequest
 		if r.Method != "POST" || r.URL.Path != "/v1/images/generations" || r.Header.Get("Authorization") != "Bearer synthetic" || r.Header.Get("Content-Type") != "application/json" || json.UnmarshalRead(r.Body, &q, json.RejectUnknownMembers(true)) != nil || q.Prompt != "A lighthouse" && q.Prompt != longPrompt {
 			t.Error("unexpected image provider request")
 			w.WriteHeader(400)
@@ -72,9 +72,9 @@ func TestImageRequestRejected(t *testing.T) {
 	} {
 		call(t, mux, "POST", "/api/ai/images", body, 400)
 	}
-	call(t, mux, "POST", "/api/ai/images", imageRequest{Prompt: strings.Repeat("a", maxRequestBytes)}, 413)
+	call(t, mux, "POST", "/api/ai/images", ImageRequest{Prompt: strings.Repeat("a", maxRequestBytes)}, 413)
 	s.config.Configured = false
-	call(t, mux, "POST", "/api/ai/images", imageRequest{Prompt: "paint"}, 503)
+	call(t, mux, "POST", "/api/ai/images", ImageRequest{Prompt: "paint"}, 503)
 }
 
 func TestImageProviderFailure(t *testing.T) {
@@ -86,7 +86,7 @@ func TestImageProviderFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		var q imageRequest
+		var q ImageRequest
 		if r.URL.Path != "/v1/images/generations" || json.UnmarshalRead(r.Body, &q) != nil {
 			t.Error("followed a provider-supplied URL")
 			return
@@ -109,7 +109,7 @@ func TestImageProviderFailure(t *testing.T) {
 		}
 	})
 	for _, prompt := range []string{"status", "redirect", "url", "invalid", "oversized", "truncated"} {
-		data := call(t, mux, "POST", "/api/ai/images", imageRequest{Prompt: prompt}, 502)
+		data := call(t, mux, "POST", "/api/ai/images", ImageRequest{Prompt: prompt}, 502)
 		var result struct {
 			Error string `json:"error"`
 		}
@@ -148,7 +148,7 @@ func TestImageShutdown(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("provider was not disconnected")
 	}
-	call(t, mux, "POST", "/api/ai/images", imageRequest{Prompt: "paint"}, 503)
+	call(t, mux, "POST", "/api/ai/images", ImageRequest{Prompt: "paint"}, 503)
 }
 
 func TestImageEditUsesVerifiedAsset(t *testing.T) {
@@ -198,7 +198,7 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := imageRequest{Prompt: "Make it blue", Source: &imageSource{ID: "photo", Hash: doc.Hash}}
+	q := ImageRequest{Prompt: "Make it blue", Source: &ImageSource{ID: "photo", Hash: doc.Hash}}
 	if data := call(t, mux, "POST", "/api/ai/images", q, 200); !bytes.Equal(data, edited.Bytes()) {
 		t.Fatal("expected edited image")
 	}
@@ -217,7 +217,7 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q.Source = &imageSource{ID: "bad", Hash: bad.Hash}
+	q.Source = &ImageSource{ID: "bad", Hash: bad.Hash}
 	call(t, mux, "POST", "/api/ai/images", q, 400)
 	after, err := store.Read("photo")
 	if calls != 4 || err != nil || after.Hash != doc.Hash || after.Revision != doc.Revision {
@@ -265,7 +265,7 @@ func TestImageEditFallsBackToReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := imageRequest{Prompt: "Make it blue", Source: &imageSource{ID: "photo", Hash: doc.Hash}}
+	q := ImageRequest{Prompt: "Make it blue", Source: &ImageSource{ID: "photo", Hash: doc.Hash}}
 	if data := call(t, mux, "POST", "/api/ai/images", q, 200); !bytes.Equal(data, edited.Bytes()) {
 		t.Fatal("expected edited image")
 	}
@@ -316,7 +316,7 @@ func TestImageCommentOnlyProposesEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	const path = "/api/ai/image-comment"
-	q := map[string]any{"prompt": "Which color?", "source": imageSource{ID: "photo", Hash: doc.Hash}, "history": []map[string]string{{"author": "ai", "text": "Last reply"}}}
+	q := map[string]any{"prompt": "Which color?", "source": ImageSource{ID: "photo", Hash: doc.Hash}, "history": []map[string]string{{"author": "ai", "text": "Last reply"}}}
 	if got := string(call(t, mux, "POST", path, q, 200)); got != `{"reply":"Black."}` {
 		t.Error(got)
 	}
@@ -333,7 +333,7 @@ func TestImageCommentOnlyProposesEdits(t *testing.T) {
 	}
 	q["prompt"] = "Make it blue"
 	call(t, mux, "POST", path, q, 400)
-	q["source"] = imageSource{ID: "photo", Hash: "stale"}
+	q["source"] = ImageSource{ID: "photo", Hash: "stale"}
 	call(t, mux, "POST", path, q, 409)
 	delete(q, "source")
 	call(t, mux, "POST", path, q, 400)
@@ -369,8 +369,8 @@ func TestImageCommentDrawsMarks(t *testing.T) {
 	const path = "/api/ai/image-comment"
 	q := map[string]any{
 		"prompt": "Point at the corner",
-		"source": imageSource{ID: "photo", Hash: doc.Hash},
-		"marks":  []placedMark{{ID: 1, Kind: "text", Color: "red", To: point{120, 40}, Text: "Old label"}},
+		"source": ImageSource{ID: "photo", Hash: doc.Hash},
+		"marks":  []PlacedMark{{ID: 1, Kind: "text", Color: "red", To: Point{120, 40}, Text: "Old label"}},
 	}
 	for _, tc := range []struct{ arguments, want string }{
 		{
@@ -407,7 +407,7 @@ func TestImageCommentDrawsMarks(t *testing.T) {
 		call(t, mux, "POST", path, q, 502)
 	}
 	before := calls
-	q["marks"] = []placedMark{{ID: 7, Kind: "line"}}
+	q["marks"] = []PlacedMark{{ID: 7, Kind: "line"}}
 	call(t, mux, "POST", path, q, 400)
 	if calls != before {
 		t.Error("invalid marks reached the provider")

@@ -1,0 +1,152 @@
+// Package server is the browser's side of Folio: the JSON API under /api,
+// sign-in, and the files of the web app.
+//
+//   - routes.go lists every route and the handler behind it
+//   - wire.go has the JSON bodies of those routes
+//   - the other files hold the handlers, grouped by what they work on
+//
+// Handlers only translate between HTTP and the services they are given. A
+// change to the vault always goes through vault.Store.
+package server
+
+import (
+	"context"
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+
+	"folio/internal/ai"
+	"folio/internal/backup"
+	"folio/internal/bridge"
+	"folio/internal/vault"
+	"folio/internal/wire"
+)
+
+// Config is the part of the deployment's settings that the browser sees.
+type Config struct {
+	// Origin is the only origin the app is served from, without a trailing slash.
+	Origin, VaultName string
+	Theme, Assets     string
+	VimMode           bool
+	// UploadLimit is the largest attachment in bytes.
+	UploadLimit int64
+}
+
+type Server struct {
+	cfg   Config
+	auth  *auth
+	store *vault.Store
+	ai    *ai.Service
+	git   *backup.Worker
+
+	open, private *http.ServeMux // the API before and after sign-in
+	mcp           http.Handler
+	app           http.Handler // the web app's files
+	appPolicy     string       // their Content-Security-Policy
+}
+
+func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Service, git *backup.Worker, web fs.FS) (http.Handler, error) {
+	auth, err := newAuth(store.DB(), strings.HasPrefix(cfg.Origin, "https://"))
+	if err != nil {
+		return nil, err
+	}
+	mcp, err := bridge.New(ctx, store, cfg.Origin, cfg.UploadLimit, git)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{cfg: cfg, auth: auth, store: store, ai: provider, git: git, mcp: mcp, app: http.FileServerFS(web), appPolicy: appPolicy(cfg.Origin)}
+	s.open, s.private = s.routes()
+	go store.RunRetention(ctx)
+	return s, nil
+}
+
+// ServeHTTP is the gate in front of everything the server offers: it sets
+// the security headers and sends the request to the API, the MCP endpoint
+// or the web app.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	// Firefox can send Origin: null for same-origin POSTs under
+	// no-referrer. Keep the CSRF check strict without leaking external URLs.
+	h.Set("Referrer-Policy", "same-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Security-Policy", s.appPolicy)
+	switch {
+	case r.URL.Path == "/healthz":
+		w.WriteHeader(http.StatusOK)
+	case strings.Contains(strings.ToLower(r.URL.EscapedPath()), "%2f") || strings.ContainsAny(r.URL.Path, "\\\x00") || path.Clean(r.URL.Path) != r.URL.Path:
+		wire.Fail(w, http.StatusBadRequest, "Invalid path")
+	case r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/.well-known/"):
+		s.mcp.ServeHTTP(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/"):
+		s.serveAPI(w, r)
+	default:
+		s.serveApp(w, r)
+	}
+}
+
+// serveAPI lets a request through to its route only from the app's own
+// origin and, except for signing in, only with a live session.
+func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request) {
+	if origin := r.Header.Get("Origin"); origin != "" && origin != s.cfg.Origin {
+		wire.Fail(w, http.StatusForbidden, "Origin mismatch")
+		return
+	}
+	// A cross-site form cannot set a custom header, and a cross-site script
+	// may not send one without the server's consent.
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && (r.Header.Get("X-Folio") != "1" || r.Header.Get("Origin") != s.cfg.Origin) {
+		wire.Fail(w, http.StatusForbidden, "Missing same-origin authorization")
+		return
+	}
+	if _, pattern := s.open.Handler(r); pattern != "" {
+		s.open.ServeHTTP(w, r)
+		return
+	}
+	device := s.auth.device(r)
+	if device == "" {
+		wire.Fail(w, http.StatusUnauthorized, "Sign in to sync")
+		return
+	}
+	s.private.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deviceKey{}, device)))
+}
+
+type deviceKey struct{}
+
+// deviceID is the signed-in browser profile that sent a request to a
+// private route.
+func deviceID(r *http.Request) string {
+	id, _ := r.Context().Value(deviceKey{}).(string)
+	return id
+}
+
+// serveApp serves the built web app. Every page of the app is the same
+// document: the browser's router reads the address.
+func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.URL.Path == "/embed.html":
+		// Only the isolated document may run inline scripts. Enforce an
+		// opaque origin even when the bootstrap is visited directly.
+		w.Header().Set("Content-Security-Policy", embedPolicy)
+		w.Header().Set("Referrer-Policy", "no-referrer")
+	case r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/n/"):
+		r.URL.Path = "/"
+	case strings.HasPrefix(r.URL.Path, "/assets/"):
+		// Vite names these files after their content.
+		w.Header().Set("Cache-Control", "public,max-age=31536000,immutable")
+	case strings.HasSuffix(r.URL.Path, ".webmanifest"):
+		// Go doesn't know the type, and nosniff keeps browsers from guessing.
+		w.Header().Set("Content-Type", "application/manifest+json")
+	}
+	s.app.ServeHTTP(w, r)
+}
+
+// appPolicy is the Content-Security-Policy of the app's own pages.
+// Video players and oEmbed addresses of other sites: see web/src/editor/hosted.ts.
+func appPolicy(origin string) string {
+	return `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob: https: http:; font-src 'self' data:; connect-src 'self' blob: https://www.youtube.com/oembed https://vimeo.com/api/oembed.json; manifest-src 'self'; frame-src ` + origin + `/embed.html https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
+}
+
+// embedPolicy isolates the document that runs a note's HTML blocks.
+const embedPolicy = `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`

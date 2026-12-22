@@ -48,7 +48,7 @@ func (s *Store) begin(o Operation, digest string) *work {
 	b.Op.BaseText = nil
 	return &work{s: s, heads: maps.Clone(s.items), b: b, stamp: merge.Stamp{At: t, Device: o.DeviceID, Seq: o.DeviceSequence}, summary: map[string]string{}, alternative: map[string]string{}}
 }
-func (w *work) add(id, p, kind string) *item {
+func (w *work) add(id, p string, kind Kind) *item {
 	h := &item{Entry: Entry{ID: id, Path: p, Kind: kind, Revision: 1}, Name: path.Base(p), NameAt: w.stamp, ParentAt: w.stamp, LifeAt: w.stamp, ContentAt: w.stamp, UpdatedAt: w.stamp.At}
 	w.heads[id] = h
 	return h
@@ -126,10 +126,10 @@ func (w *work) base(o Operation, h *item) error {
 		// A lost edit did not observe the remote tombstone in its own
 		// receipt. The same applies to losing rename and parent fields.
 		// A chained offline successor knows the submitted values only.
-		if parent.Kind != "thread" {
+		if parent.Kind != OpKindThread {
 			origin.LifeAt = w.parentStamp
 		}
-		if parent.Kind == "asset" {
+		if parent.Kind == OpKindAsset {
 			origin.ContentAt = w.parentStamp
 		}
 		if p != "" {
@@ -214,7 +214,7 @@ func (w *work) combine(h *item, base, incoming string) error {
 	return nil
 }
 func (w *work) edit(h *item, o Operation) error {
-	if h.Kind != "note" || !validNote(o.Text) {
+	if h.Kind != KindNote || !validNote(o.Text) {
 		return errors.New("expected a UTF-8 note of at most 4 MiB")
 	}
 	submitted, err := w.s.saveText(o.Text)
@@ -250,7 +250,7 @@ func (w *work) edit(h *item, o Operation) error {
 	return nil
 }
 func (w *work) asset(h *item, data []byte) error {
-	if h.Kind != "asset" {
+	if h.Kind != KindAsset {
 		return errors.New("not an attachment")
 	}
 	digest := hash(data)
@@ -278,7 +278,7 @@ func (w *work) mutate(o Operation) error {
 		}
 	}
 	old := w.heads[o.EntityID]
-	if o.Kind == "create" || o.Kind == "asset" && old == nil {
+	if o.Kind == OpKindCreate || o.Kind == OpKindAsset && old == nil {
 		if old != nil || o.BaseRevision != 0 || o.ParentOpID != "" {
 			return ErrStale
 		}
@@ -292,20 +292,20 @@ func (w *work) mutate(o Operation) error {
 			}
 		}
 		kind := o.FileKind
-		if o.Kind == "asset" {
-			kind = "asset"
+		if o.Kind == OpKindAsset {
+			kind = KindAsset
 		} else if kind == "" {
-			kind = "note"
+			kind = KindNote
 		}
-		if kind != "note" && kind != "folder" && !(kind == "asset" && o.Kind == "asset") {
+		if kind != KindNote && kind != KindFolder && !(kind == KindAsset && o.Kind == OpKindAsset) {
 			return errors.New("unsupported file kind")
 		}
 		// Independent devices may have queued the very same attachment. Bind
 		// dependent offline operations to the already published identity, not
 		// to a second file or to a future occupant of this spelling.
-		if o.Kind == "asset" && o.Source == "browser" {
+		if o.Kind == OpKindAsset && o.Source == "browser" {
 			for _, existing := range w.heads {
-				if !existing.Deleted && existing.Kind == "asset" && existing.Path == o.Path &&
+				if !existing.Deleted && existing.Kind == KindAsset && existing.Path == o.Path &&
 					existing.Size == int64(len(o.Data)) && existing.Hash == hash(o.Data) {
 					w.touch(existing.ID)
 					w.b.UploadAlias, w.b.Op.EntityID = o.EntityID, existing.ID
@@ -320,7 +320,7 @@ func (w *work) mutate(o Operation) error {
 			return err
 		}
 		switch kind {
-		case "note":
+		case KindNote:
 			if !validNote(o.Text) {
 				return errors.New("invalid note")
 			}
@@ -330,7 +330,7 @@ func (w *work) mutate(o Operation) error {
 			if err != nil {
 				return err
 			}
-		case "asset":
+		case KindAsset:
 			return w.asset(h, o.Data)
 		}
 		return nil
@@ -338,7 +338,7 @@ func (w *work) mutate(o Operation) error {
 	if old == nil {
 		return ErrNotFound
 	}
-	if o.Strict && (o.BaseRevision != old.Revision || old.Deleted != (o.Kind == "restore" && o.RestoreRevision == 0)) {
+	if o.Strict && (o.BaseRevision != old.Revision || old.Deleted != (o.Kind == OpKindRestore && o.RestoreRevision == 0)) {
 		return ErrStale
 	}
 	if err := w.base(o, old); err != nil {
@@ -346,24 +346,24 @@ func (w *work) mutate(o Operation) error {
 	}
 	h := w.touch(old.ID)
 	switch o.Kind {
-	case "edit":
+	case OpKindEdit:
 		if err := w.edit(h, o); err != nil {
 			return err
 		}
 		w.life(h, false)
-	case "asset":
+	case OpKindAsset:
 		if err := w.asset(h, o.Data); err != nil {
 			return err
 		}
 		w.life(h, false)
-	case "move":
+	case OpKindMove:
 		if err := w.locate(h, o); err != nil {
 			return err
 		}
 		w.b.SubmittedPath = o.Path
 		w.life(h, false)
-	case "trash":
-		if o.Strict && !o.Recursive && h.Kind == "folder" {
+	case OpKindTrash:
+		if o.Strict && !o.Recursive && h.Kind == KindFolder {
 			for _, child := range w.heads {
 				if !child.Deleted && nested(child.Path, h.Path) {
 					return errors.New("nonempty folder")
@@ -371,7 +371,7 @@ func (w *work) mutate(o Operation) error {
 			}
 		}
 		w.life(h, true)
-	case "restore":
+	case OpKindRestore:
 		if o.RestoreRevision > 0 {
 			r, _, err := w.s.revision(h.ID, o.RestoreRevision)
 			if err != nil {
@@ -383,18 +383,18 @@ func (w *work) mutate(o Operation) error {
 			w.b.Submitted = r.Hash
 			h.BranchFrom = o.RestoreRevision
 			switch h.Kind {
-			case "note":
+			case KindNote:
 				if err = w.combine(h, h.Text, r.Text); err != nil {
 					return err
 				}
-			case "asset":
+			case KindAsset:
 				h.Hash = r.Hash
 				h.Size = r.Size
 				h.ContentAt = w.stamp
 			}
 		}
 		w.life(h, false)
-	case "thread":
+	case OpKindThread:
 		if err := w.thread(h, o.Thread); err != nil {
 			return err
 		}
@@ -428,7 +428,7 @@ func (s *Store) Apply(o Operation) (Receipt, error) {
 			return Receipt{}, err
 		}
 		digest = hash(raw) + ":" + o.Source
-		if o.Kind == "asset" {
+		if o.Kind == OpKindAsset {
 			digest += ":" + hash(o.Data)
 		}
 	}
@@ -447,12 +447,12 @@ func (s *Store) Apply(o Operation) (Receipt, error) {
 			return Receipt{}, err
 		}
 	}
-	if o.Kind == "asset" && o.BaseRevision == 0 && o.ParentOpID == "" && s.items[o.EntityID] != nil {
+	if o.Kind == OpKindAsset && o.BaseRevision == 0 && o.ParentOpID == "" && s.items[o.EntityID] != nil {
 		return Receipt{}, ErrStale
 	}
 	// Detect terminal writes before choosing a merge head, even if watcher
 	// delivery is still pending. Structural operations also inventory children.
-	structural := o.Kind != "edit" && o.Kind != "thread"
+	structural := o.Kind != OpKindEdit && o.Kind != OpKindThread
 	if !structural {
 		if h := s.items[o.EntityID]; h != nil && !h.Deleted {
 			actual, err := token(s.root, h.Path)
@@ -463,7 +463,7 @@ func (s *Store) Apply(o Operation) (Receipt, error) {
 		}
 	}
 	if structural {
-		if err := s.reconcile(o.Kind == "edit" || o.Kind == "thread"); err != nil {
+		if err := s.reconcile(o.Kind == OpKindEdit || o.Kind == OpKindThread); err != nil {
 			return Receipt{}, err
 		}
 	}
@@ -487,7 +487,7 @@ func (s *Store) Apply(o Operation) (Receipt, error) {
 	}
 }
 func diskToken(h *item) string {
-	if h.Kind == "folder" {
+	if h.Kind == KindFolder {
 		return directory
 	}
 	return h.Hash
@@ -495,7 +495,7 @@ func diskToken(h *item) string {
 func (w *work) publish(observed map[string]string) error {
 	id := w.b.Op.EntityID
 	old := w.s.items[id]
-	if observed != nil || old == nil || old.Deleted || (w.b.Op.Kind != "edit" && w.b.Op.Kind != "thread") {
+	if observed != nil || old == nil || old.Deleted || (w.b.Op.Kind != OpKindEdit && w.b.Op.Kind != OpKindThread) {
 		if err := w.layout(); err != nil {
 			return err
 		}
@@ -503,7 +503,7 @@ func (w *work) publish(observed map[string]string) error {
 			return err
 		}
 	}
-	if h := w.heads[id]; w.b.Op.Kind == "create" && h.Kind == "note" {
+	if h := w.heads[id]; w.b.Op.Kind == OpKindCreate && h.Kind == KindNote {
 		_, incoming, err := w.repairOffline(h, "", h.Text)
 		if err != nil {
 			return err
@@ -546,7 +546,7 @@ func (w *work) publish(observed map[string]string) error {
 		if !external && old != nil && !old.Deleted {
 			observed[old.Path] = diskToken(old)
 		}
-		if h.Kind == "note" && (old == nil || old.Text != h.Text) {
+		if h.Kind == KindNote && (old == nil || old.Text != h.Text) {
 			if !validNote(h.Text) {
 				return errors.New("resulting note exceeds size limit")
 			}

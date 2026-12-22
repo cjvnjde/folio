@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/argon2"
+
+	"folio/internal/wire"
 )
 
 const sessionLifetime = 30 * 24 * time.Hour
@@ -128,10 +130,7 @@ func (a *auth) device(r *http.Request) string {
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Password string `json:"password"`
-		Remember bool   `json:"remember"`
-	}
+	var in LoginRequest
 	if !decode(w, r, &in, 8192) {
 		return
 	}
@@ -144,18 +143,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(a.attempts) >= 8 {
 		w.Header().Set("Retry-After", "60")
-		fail(w, 429, "Too many attempts. Wait a minute.")
+		wire.Fail(w, http.StatusTooManyRequests, "Too many attempts. Wait a minute.")
 		return
 	}
 	var hash string
 	if err := a.db.QueryRow(`SELECT password FROM folio_owner`).Scan(&hash); err != nil {
-		fail(w, 503, "Owner unavailable")
+		wire.Fail(w, http.StatusServiceUnavailable, "Owner unavailable")
 		return
 	}
 	ok, err := checkPassword(hash, in.Password)
 	if err != nil || !ok {
 		a.attempts = append(a.attempts, now)
-		fail(w, 401, "Incorrect password")
+		wire.Fail(w, http.StatusUnauthorized, "Incorrect password")
 		return
 	}
 	a.attempts = nil
@@ -168,7 +167,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		_, err = a.db.Exec(`INSERT INTO folio_devices VALUES(?,?)`, digest(deviceToken), device)
 	}
 	if err != nil {
-		fail(w, 503, "Device registration failed")
+		wire.Fail(w, http.StatusServiceUnavailable, "Device registration failed")
 		return
 	}
 	token := random()
@@ -176,7 +175,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		_, err = a.db.Exec(`INSERT INTO folio_sessions VALUES(?,?,?)`, digest(token), device, now.Add(sessionLifetime).Unix())
 	}
 	if err != nil {
-		fail(w, 503, "Session unavailable")
+		wire.Fail(w, http.StatusServiceUnavailable, "Session unavailable")
 		return
 	}
 	a.setCookie(w, deviceName, deviceToken, 365*24*time.Hour)
@@ -185,15 +184,20 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		age = sessionLifetime
 	}
 	a.setCookie(w, cookieName, token, age)
-	s.session(w, device)
+	wire.Write(w, http.StatusOK, s.describe(device))
 }
 
-func (s *Server) session(w http.ResponseWriter, device string) {
-	respond(w, map[string]any{
-		"deviceId": device, "ownerId": s.auth.ownerID, "vaultId": s.auth.vaultID,
-		"serverTime": time.Now().UTC(), "vaultName": s.cfg.VaultName, "ai": s.ai.Config(),
-		"uploadLimit": s.cfg.UploadLimit, "theme": s.cfg.Theme, "vimMode": s.cfg.VimMode, "assets": s.cfg.Assets,
-	})
+func (s *Server) session(w http.ResponseWriter, r *http.Request) {
+	wire.Write(w, http.StatusOK, s.describe(deviceID(r)))
+}
+
+// describe tells a signed-in device who it is and how this server is set up.
+func (s *Server) describe(device string) Session {
+	return Session{
+		VaultID: s.auth.vaultID, OwnerID: s.auth.ownerID, DeviceID: device,
+		VaultName: s.cfg.VaultName, ServerTime: time.Now().UTC(), AI: s.ai.Config(),
+		Theme: s.cfg.Theme, VimMode: s.cfg.VimMode, Assets: s.cfg.Assets, UploadLimit: s.cfg.UploadLimit,
+	}
 }
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	query := `DELETE FROM folio_sessions WHERE token=?`
@@ -201,9 +205,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		query = `DELETE FROM folio_sessions WHERE token=? OR 1=1`
 	}
 	if _, err := s.auth.db.Exec(query, digest(cookie(r, cookieName))); err != nil {
-		fail(w, 503, "Could not revoke session")
+		wire.Fail(w, http.StatusServiceUnavailable, "Could not revoke session")
 		return
 	}
 	s.auth.setCookie(w, cookieName, "", -time.Second)
-	respond(w, map[string]bool{"ok": true})
+	wire.Write(w, http.StatusOK, wire.Ack{OK: true})
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"folio/internal/vault"
+	"folio/internal/wire"
 )
 
 // The idempotency ledger survives restarts, including for inline requests
@@ -46,16 +47,6 @@ func ensurePassages(db *sql.DB) error {
 	return err
 }
 
-type chatMessage struct {
-	vault.Message
-	Passages []passage `json:"passages,omitempty"`
-}
-
-type conversation struct {
-	ID       string        `json:"id"`
-	Messages []chatMessage `json:"messages"`
-}
-
 func ensureOutcome(db *sql.DB) error {
 	var present bool
 	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('ai_turns') WHERE name='outcome')`).Scan(&present); err != nil || present {
@@ -73,26 +64,24 @@ const recordedReply = `CASE outcome
  ELSE reply END`
 
 func (s *Service) outcome(w http.ResponseWriter, r *http.Request) {
-	var q struct {
-		Outcome string `json:"outcome"`
-	}
+	var q EditOutcome
 	if json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 256), &q, json.RejectUnknownMembers(true)) != nil || (q.Outcome != "applied" && q.Outcome != "skipped" && q.Outcome != "partial") {
-		fail(w, 400, "Invalid edit outcome.")
+		wire.Fail(w, 400, "Invalid edit outcome.")
 		return
 	}
 	res, err := s.db.ExecContext(r.Context(), `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN ('pending',?)`, q.Outcome, r.PathValue("id"), q.Outcome)
 	if err != nil {
-		fail(w, 500, errHistory.Error())
+		wire.Fail(w, 500, errHistory.Error())
 		return
 	}
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		fail(w, 409, "No matching proposed edit.")
+		wire.Fail(w, 409, "No matching proposed edit.")
 		return
 	}
-	respond(w, 200, q)
+	wire.Write(w, 200, q)
 }
 
-func (s *Service) record(q request, started time.Time, final event) error {
+func (s *Service) record(q RunRequest, started time.Time, final RunEvent) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return errHistory
@@ -149,8 +138,8 @@ func (s *Service) prior(ctx context.Context, w *work) error {
 func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	doc, err := s.docs.Read(id)
-	if err != nil || doc.Kind != "note" || doc.Deleted {
-		fail(w, 404, "Note not found.")
+	if err != nil || doc.Kind != vault.KindNote || doc.Deleted {
+		wire.Fail(w, 404, "Note not found.")
 		return
 	}
 	// Page by whole conversations so no prompt is separated from its answer.
@@ -159,26 +148,26 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 	if query.Has("limit") {
 		limit, err = strconv.Atoi(query.Get("limit"))
 		if err != nil || limit < 1 || limit > 200 {
-			fail(w, 400, "Invalid chat limit.")
+			wire.Fail(w, 400, "Invalid chat limit.")
 			return
 		}
 	}
 	if query.Has("offset") {
 		offset, err = strconv.Atoi(query.Get("offset"))
 		if err != nil || offset < 0 {
-			fail(w, 400, "Invalid chat offset.")
+			wire.Fail(w, 400, "Invalid chat offset.")
 			return
 		}
 	}
 	chats, err := s.conversations(r.Context(), id, limit, offset)
 	if err != nil {
-		fail(w, 500, errHistory.Error())
+		wire.Fail(w, 500, errHistory.Error())
 		return
 	}
-	respond(w, 200, chats)
+	wire.Write(w, 200, chats)
 }
 
-func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]conversation, error) {
+func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]Conversation, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
 ) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
@@ -186,12 +175,12 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 		return nil, err
 	}
 	defer rows.Close()
-	var chats []conversation
+	var chats []Conversation
 	for rows.Next() {
 		var cid, rid, prompt, reply string
 		var start, end int64
 		var refs string
-		var passages []passage
+		var passages []Passage
 		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs); err != nil {
 			return nil, err
 		}
@@ -199,12 +188,12 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 			return nil, err
 		}
 		if len(chats) == 0 || chats[len(chats)-1].ID != cid {
-			chats = append(chats, conversation{ID: cid})
+			chats = append(chats, Conversation{ID: cid})
 		}
 		chat := &chats[len(chats)-1]
 		chat.Messages = append(chat.Messages,
-			chatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages},
-			chatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}})
+			ChatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages},
+			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}})
 	}
 	return chats, rows.Err()
 }

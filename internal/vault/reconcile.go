@@ -69,8 +69,9 @@ func (s *Store) watch() {
 }
 
 type diskFile struct {
-	kind, token string
-	stat        fs.FileInfo
+	kind  Kind
+	token string
+	stat  fs.FileInfo
 }
 
 func (s *Store) inventory(full bool) (map[string]diskFile, error) {
@@ -101,7 +102,7 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 			return err
 		}
 		if st.IsDir() {
-			files[p] = diskFile{"folder", directory, st}
+			files[p] = diskFile{KindFolder, directory, st}
 			return nil
 		}
 		if !st.Mode().IsRegular() {
@@ -116,7 +117,7 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 			}
 		}
 		var digest string
-		if kind == "note" {
+		if kind == KindNote {
 			// A binary file named .md or a note outside the editor's size
 			// budget must not prevent the rest of a plain vault from opening.
 			if st.Size() > noteLimit {
@@ -173,10 +174,10 @@ func (s *Store) readPortable(p string, out any) error {
 }
 
 func (s *Store) importFile(w *work, h *item, f diskFile) error {
-	if f.kind == "folder" {
+	if f.kind == KindFolder {
 		return nil
 	}
-	if f.kind == "asset" {
+	if f.kind == KindAsset {
 		if _, err := s.blobs.Lstat(f.token); errors.Is(err, fs.ErrNotExist) {
 			file, err := s.root.Open(h.Path)
 			if err != nil {
@@ -256,9 +257,9 @@ func (s *Store) reconcile(full bool) error {
 				return errors.New("invalid portable vault manifest")
 			}
 			used[e.ID] = true
-			if e.Kind == "folder" {
+			if e.Kind == KindFolder {
 				if _, ok := files[e.Path]; !ok {
-					files[e.Path] = diskFile{kind: "folder", token: directory}
+					files[e.Path] = diskFile{kind: KindFolder, token: directory}
 				}
 			}
 			if f, ok := files[e.Path]; ok && f.kind == e.Kind {
@@ -270,7 +271,7 @@ func (s *Store) reconcile(full bool) error {
 	unclaimed := map[string][]string{}
 	oldByHash := map[string][]string{}
 	for id, h := range missing {
-		if h.Kind != "folder" {
+		if h.Kind != KindFolder {
 			oldByHash[h.Hash] = append(oldByHash[h.Hash], id)
 		}
 	}
@@ -295,7 +296,7 @@ func (s *Store) reconcile(full bool) error {
 	for _, p := range unclaimed[directory] {
 		for id, old := range missing {
 			prior := s.observed[old.Path]
-			if old.Kind == "folder" && prior.stat != nil && os.SameFile(prior.stat, files[p].stat) {
+			if old.Kind == KindFolder && prior.stat != nil && os.SameFile(prior.stat, files[p].stat) {
 				ids[p] = id
 				delete(missing, id)
 				break
@@ -307,7 +308,7 @@ func (s *Store) reconcile(full bool) error {
 			ids[p] = newID()
 		}
 	}
-	op := Operation{Kind: "external", OpID: newID(), DeviceID: "external", DeviceSequence: s.cursor + 1, Source: "external"}
+	op := Operation{Kind: opKindExternal, OpID: newID(), DeviceID: "external", DeviceSequence: s.cursor + 1, Source: "external"}
 	w := s.begin(op, op.OpID)
 	seen := map[string]string{}
 	for p, f := range files {
@@ -346,7 +347,7 @@ func (s *Store) reconcile(full bool) error {
 				h.ContentAt.At = entry.UpdatedAt
 				h.UpdatedAt = entry.UpdatedAt
 			}
-			if h.Kind == "note" {
+			if h.Kind == KindNote {
 				if err = s.readPortable(threadFile(id), &h.Threads); err != nil {
 					return err
 				}
@@ -356,8 +357,8 @@ func (s *Store) reconcile(full bool) error {
 					q, e := merge.Slice(h.Text, t.From, t.To)
 					if e == nil && q == t.Quote && entry.Hash == f.token {
 						t.BaseRevision = h.Revision
-					} else if t.Status != "resolved" {
-						t.Status = "detached"
+					} else if t.Status != ThreadStatusResolved {
+						t.Status = ThreadStatusDetached
 					}
 				}
 			}

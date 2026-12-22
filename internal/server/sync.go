@@ -1,0 +1,154 @@
+package server
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+
+	"folio/internal/vault"
+	"folio/internal/wire"
+)
+
+const (
+	// A batch may carry the full text of a hundred notes.
+	maxSyncBytes = 32 << 20
+	maxBatch     = 100
+	// How many receipts one request for changes returns.
+	changesPageSize = 100
+)
+
+// apply runs an operation for the browser that sent the request.
+func (s *Server) apply(r *http.Request, op vault.Operation) (vault.Receipt, error) {
+	device := deviceID(r)
+	if op.DeviceID != "" && op.DeviceID != device {
+		return vault.Receipt{}, errors.New("device mismatch")
+	}
+	op.DeviceID = device
+	op.Source = "browser"
+	return s.store.Apply(op)
+}
+
+// sync applies a batch in order and stops at the first operation the vault
+// turns down. What came before it stays saved.
+func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
+	var in SyncRequest
+	if !decode(w, r, &in, maxSyncBytes) {
+		return
+	}
+	if len(in.Operations) == 0 || len(in.Operations) > maxBatch {
+		wire.Fail(w, http.StatusBadRequest, "Send 1–100 operations")
+		return
+	}
+	page := Page{Receipts: make([]vault.Receipt, 0, len(in.Operations))}
+	for _, op := range in.Operations {
+		if r.Context().Err() != nil {
+			return
+		}
+		if op.Kind == vault.OpKindAsset {
+			s.syncFailed(w, http.StatusBadRequest, "Use /api/assets", op, page.Receipts)
+			return
+		}
+		receipt, err := s.apply(r, op)
+		if err != nil {
+			status, message := problemDetails(err)
+			s.syncFailed(w, status, message, op, page.Receipts)
+			return
+		}
+		page.Receipts = append(page.Receipts, receipt)
+		page.Cursor = max(page.Cursor, receipt.Cursor)
+	}
+	wire.Write(w, http.StatusOK, page)
+}
+
+// syncFailed reports which operation stopped a batch and what was saved
+// before it.
+func (s *Server) syncFailed(w http.ResponseWriter, status int, message string, failed vault.Operation, saved []vault.Receipt) {
+	purged, _ := s.store.Purged(failed.EntityID)
+	if purged {
+		message = "Item permanently deleted"
+	}
+	wire.Write(w, status, SyncFailure{Error: message, FailedOpID: failed.OpID, Receipts: saved, Purged: purged})
+}
+
+func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
+	var op vault.Operation
+	if !decode(w, r, &op, 8192) {
+		return
+	}
+	op.Kind = vault.OpKindRestore
+	op.EntityID = r.PathValue("id")
+	receipt, err := s.apply(r, op)
+	if err != nil {
+		problem(w, err)
+		return
+	}
+	wire.Write(w, http.StatusOK, receipt)
+}
+
+func (s *Server) clearTrash(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.ClearTrash(); err != nil {
+		wire.Fail(w, http.StatusInternalServerError, "Could not empty trash")
+		return
+	}
+	wire.Write(w, http.StatusOK, wire.Ack{OK: true})
+}
+
+// changes pages through what happened in the vault after a cursor.
+func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
+	after, err := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	if err != nil || after < 0 {
+		wire.Fail(w, http.StatusBadRequest, "Invalid cursor")
+		return
+	}
+	receipts, err := s.store.Changes(after, changesPageSize)
+	if errors.Is(err, vault.ErrRefresh) {
+		// The feed cannot replay from this cursor: read the tree again.
+		wire.Fail(w, http.StatusGone, "Refresh manifest")
+		return
+	}
+	if err != nil {
+		problem(w, err)
+		return
+	}
+	page := Page{Receipts: receipts, Cursor: after}
+	if len(receipts) > 0 {
+		page.Cursor = receipts[len(receipts)-1].Cursor
+	}
+	wire.Write(w, http.StatusOK, page)
+}
+
+// events tells the browser that something changed, as a server-sent event
+// stream. An event carries no data: the browser asks /api/changes for it.
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("X-Accel-Buffering", "no")
+	events, cancel := s.store.Subscribe()
+	defer cancel()
+	tick := time.NewTicker(20 * time.Second)
+	defer tick.Stop()
+	controller := http.NewResponseController(w)
+	const changed, keepalive = "data: {}\n\n", ": keepalive\n\n"
+	msg := changed
+	for {
+		if _, err := io.WriteString(w, msg); err != nil || controller.Flush() != nil {
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case _, ok := <-events:
+			if !ok {
+				return
+			}
+			msg = changed
+		case <-tick.C:
+			msg = keepalive
+		}
+		// A stream must not outlive the session it was opened with.
+		if s.auth.device(r) == "" {
+			return
+		}
+	}
+}

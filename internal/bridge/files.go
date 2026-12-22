@@ -40,7 +40,7 @@ func (a access) lookup(in lookupArgs) result {
 	// No vault path starts with a slash or has a colon.
 	if u, err := url.Parse(in.Path); err == nil && strings.HasPrefix(u.Path, "/n/") {
 		page := strings.TrimPrefix(u.Path, "/n/")
-		entries = slices.DeleteFunc(entries, func(e vault.Entry) bool { return e.Kind == "folder" || !vault.LinksTo(page, e.ID) })
+		entries = slices.DeleteFunc(entries, func(e vault.Entry) bool { return e.Kind == vault.KindFolder || !vault.LinksTo(page, e.ID) })
 		// Don't guess when an old short code fits several files.
 		if len(entries) == 1 && !entries[0].Deleted && inside(a.folder, entries[0].Path) {
 			return result{"entry": entries[0]}
@@ -169,7 +169,7 @@ type assetArgs struct {
 
 func (a access) readAsset(in assetArgs) result {
 	entry, ok := a.entry(in.ID)
-	if !ok || entry.Deleted || entry.Kind != "asset" {
+	if !ok || entry.Deleted || entry.Kind != vault.KindAsset {
 		return failure("not_found")
 	}
 	if in.Expected != 0 && in.Expected != entry.Revision {
@@ -239,7 +239,7 @@ func (a access) createFolder(in folderArgs) result {
 		return failure("invalid_destination")
 	}
 	return a.apply(in.change, "create_folder", "", in, func(op *vault.Operation, _ vault.Document) string {
-		op.Kind, op.FileKind, op.Path = "create", "folder", in.Path
+		op.Kind, op.FileKind, op.Path = vault.OpKindCreate, vault.KindFolder, in.Path
 		op.EntityID = digest("folder:" + op.OpID)[:32]
 		return ""
 	})
@@ -258,7 +258,7 @@ func (a access) moveEntry(in moveEntryArgs) result {
 		if doc.Path == a.folder {
 			return "invalid_destination"
 		}
-		op.Kind, op.Path = "move", in.Path
+		op.Kind, op.Path = vault.OpKindMove, in.Path
 		return ""
 	})
 }
@@ -270,7 +270,7 @@ type writeArgs struct {
 
 func (a access) writeNote(in writeArgs) result {
 	return a.apply(in.change, "write_note", in.ID, in, func(op *vault.Operation, _ vault.Document) string {
-		op.Kind, op.Text = "edit", in.Text
+		op.Kind, op.Text = vault.OpKindEdit, in.Text
 		return ""
 	})
 }
@@ -285,14 +285,14 @@ func (a access) trash(in trashArgs) result {
 		if doc.Path == a.folder {
 			return "invalid_destination"
 		}
-		op.Kind, op.Recursive = "trash", in.Recursive
+		op.Kind, op.Recursive = vault.OpKindTrash, in.Recursive
 		return ""
 	})
 }
 
 func (a access) restore(in entryChange) result {
 	return a.apply(in.change, "restore", in.ID, in, func(op *vault.Operation, _ vault.Document) string {
-		op.Kind = "restore"
+		op.Kind = vault.OpKindRestore
 		return ""
 	})
 }
@@ -304,14 +304,14 @@ type versionArgs struct {
 
 func (a access) restoreVersion(in versionArgs) result {
 	return a.apply(in.change, "restore_version", in.ID, in, func(op *vault.Operation, doc vault.Document) string {
-		if in.Revision <= 0 || in.Revision >= doc.Revision || doc.Kind == "folder" {
+		if in.Revision <= 0 || in.Revision >= doc.Revision || doc.Kind == vault.KindFolder {
 			return "invalid_revision"
 		}
 		rows, err := a.store.HistoryPage(in.ID, in.Revision+1, 1)
 		if err != nil || len(rows) == 0 || rows[0].Revision != in.Revision || !inside(a.folder, rows[0].Path) {
 			return "not_found"
 		}
-		op.Kind, op.RestoreRevision = "restore", in.Revision
+		op.Kind, op.RestoreRevision = vault.OpKindRestore, in.Revision
 		return ""
 	})
 }
@@ -326,7 +326,7 @@ type attachArgs struct {
 func (a access) attach(in attachArgs) result {
 	return a.apply(in.change, "attach_file", in.ID, in, func(op *vault.Operation, doc vault.Document) string {
 		file, ok := a.entry(in.FileID)
-		if !ok || file.Deleted || file.Kind == "folder" || file.ID == doc.ID {
+		if !ok || file.Deleted || file.Kind == vault.KindFolder || file.ID == doc.ID {
 			return "not_found"
 		}
 		at := len(doc.Text)
@@ -355,7 +355,7 @@ func (a access) attach(in attachArgs) result {
 			}
 			return eol + eol
 		}
-		op.Kind, op.RequiredEntry = "edit", &file
+		op.Kind, op.RequiredEntry = vault.OpKindEdit, &file
 		op.Text = before + paragraph(before, strings.HasSuffix) + link + paragraph(after, strings.HasPrefix) + after
 		if after == "" && strings.HasSuffix(before, eol) {
 			op.Text += eol

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"folio/internal/wire"
 )
 
 // A change of API root must not silently enable models on a different provider.
@@ -23,21 +25,6 @@ CREATE TABLE IF NOT EXISTS ai_model_settings (
  settings BLOB NOT NULL
 );`
 
-type modelSettings struct {
-	Model         string              `json:"model"`
-	DefaultEffort string              `json:"defaultEffort,omitempty"`
-	Models        map[string][]string `json:"models"`
-	ImageModel    string              `json:"imageModel"`
-	ImageModels   []string            `json:"imageModels"`
-}
-
-type availableModel struct {
-	ID     string   `json:"id"`
-	Chat   bool     `json:"chat"`
-	Image  bool     `json:"image"`
-	Levels []string `json:"levels,omitzero"` // nil: not advertised; []: no reasoning support
-}
-
 func (s *Service) loadModels() error {
 	var raw []byte
 	err := s.db.QueryRow(`SELECT settings FROM ai_model_settings WHERE provider=?`, s.modelKey[:]).Scan(&raw)
@@ -47,13 +34,13 @@ func (s *Service) loadModels() error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(raw, &s.config.modelSettings)
+	return json.Unmarshal(raw, &s.config.ModelSettings)
 }
 
-func (s *Service) saveModels(ctx context.Context, choices modelSettings) (config, error) {
+func (s *Service) saveModels(ctx context.Context, choices ModelSettings) (Config, error) {
 	raw, err := json.Marshal(choices)
 	if err != nil {
-		return config{}, err
+		return Config{}, err
 	}
 	// Serialize the database write and publication, never the provider lookup.
 	s.mu.Lock()
@@ -61,22 +48,22 @@ func (s *Service) saveModels(ctx context.Context, choices modelSettings) (config
 	_, err = s.db.ExecContext(ctx, `INSERT INTO ai_model_settings(provider,settings) VALUES (?,?)
 		ON CONFLICT(provider) DO UPDATE SET settings=excluded.settings`, s.modelKey[:], raw)
 	if err != nil {
-		return config{}, err
+		return Config{}, err
 	}
-	s.config.modelSettings = choices
+	s.config.ModelSettings = choices
 	return s.config, nil
 }
 
 func (s *Service) models(w http.ResponseWriter, r *http.Request) {
 	if !s.Config().Configured {
-		fail(w, 503, "AI is not configured.")
+		wire.Fail(w, 503, "AI is not configured.")
 		return
 	}
-	var choices modelSettings
+	var choices ModelSettings
 	if r.Method == http.MethodPut {
 		body := http.MaxBytesReader(w, r.Body, 256<<10)
 		if json.UnmarshalRead(body, &choices, json.RejectUnknownMembers(true)) != nil || choices.Models == nil || choices.ImageModels == nil {
-			fail(w, 400, "Invalid or oversized model settings.")
+			wire.Fail(w, 400, "Invalid or oversized model settings.")
 			return
 		}
 	}
@@ -87,27 +74,27 @@ func (s *Service) models(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	catalog, err := s.provider.listModels(ctx)
 	if err != nil {
-		fail(w, 502, err.Error())
+		wire.Fail(w, 502, err.Error())
 		return
 	}
 	if r.Method != http.MethodPut {
-		respond(w, 200, map[string]any{"config": s.Config(), "models": catalog})
+		wire.Write(w, 200, ModelCatalog{Config: s.Config(), Models: catalog})
 		return
 	}
 	if err := choices.validate(catalog); err != nil {
-		fail(w, 400, err.Error())
+		wire.Fail(w, 400, err.Error())
 		return
 	}
 	cfg, err := s.saveModels(ctx, choices)
 	if err != nil {
-		fail(w, 500, "Could not save model settings.")
+		wire.Fail(w, 500, "Could not save model settings.")
 		return
 	}
-	respond(w, 200, cfg)
+	wire.Write(w, 200, cfg)
 }
 
-func (c modelSettings) validate(catalog []availableModel) error {
-	byID := make(map[string]availableModel, len(catalog))
+func (c ModelSettings) validate(catalog []AvailableModel) error {
+	byID := make(map[string]AvailableModel, len(catalog))
 	for _, m := range catalog {
 		byID[m.ID] = m
 	}
@@ -155,7 +142,7 @@ func validLevels(levels, supported []string) bool {
 
 var errCatalog = errors.New("The AI provider returned an invalid or oversized model list.")
 
-func (p *openAI) listModels(ctx context.Context) ([]availableModel, error) {
+func (p *openAI) listModels(ctx context.Context) ([]AvailableModel, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.endpoint+"/models", nil)
@@ -174,12 +161,12 @@ func (p *openAI) listModels(ctx context.Context) ([]availableModel, error) {
 	}
 	body := &io.LimitedReader{R: res.Body, N: (4 << 20) + 1}
 	var out struct {
-		Data  []availableModel `json:"data"`
+		Data  []AvailableModel `json:"data"`
 		Error *struct{}        `json:"error"`
 	}
 	// Enforce the entry cap while decoding, before allocating the entire list.
 	seen := make(map[string]bool)
-	entries := json.UnmarshalFunc(func(raw []byte, dst *availableModel) error {
+	entries := json.UnmarshalFunc(func(raw []byte, dst *AvailableModel) error {
 		if len(seen) >= 4096 {
 			return errCatalog
 		}
@@ -202,7 +189,7 @@ func (p *openAI) listModels(ctx context.Context) ([]availableModel, error) {
 
 // The OpenAI list format guarantees only an ID. Use explicit capability hints
 // when present, never infer support from a model's name or vendor.
-func parseModel(raw jsontext.Value) (availableModel, error) {
+func parseModel(raw jsontext.Value) (AvailableModel, error) {
 	var wire struct {
 		ID               string         `json:"id"`
 		Efforts          []string       `json:"reasoning_efforts"`
@@ -211,7 +198,7 @@ func parseModel(raw jsontext.Value) (availableModel, error) {
 		Capabilities     jsontext.Value `json:"capabilities"`
 	}
 	if json.Unmarshal(raw, &wire) != nil || !validName(wire.ID, 512) {
-		return availableModel{}, errCatalog
+		return AvailableModel{}, errCatalog
 	}
 	var caps struct {
 		Chat      *bool    `json:"chat"`
@@ -220,9 +207,9 @@ func parseModel(raw jsontext.Value) (availableModel, error) {
 		Efforts   []string `json:"reasoning_efforts"`
 	}
 	if wire.Capabilities.Kind() == '{' && json.Unmarshal(wire.Capabilities, &caps) != nil {
-		return availableModel{}, errCatalog
+		return AvailableModel{}, errCatalog
 	}
-	m := availableModel{ID: wire.ID, Chat: caps.Chat == nil || *caps.Chat, Image: caps.Image == nil || *caps.Image}
+	m := AvailableModel{ID: wire.ID, Chat: caps.Chat == nil || *caps.Chat, Image: caps.Image == nil || *caps.Image}
 	if caps.Reasoning != nil && !*caps.Reasoning {
 		m.Levels = []string{}
 	} else {
@@ -234,7 +221,7 @@ func parseModel(raw jsontext.Value) (availableModel, error) {
 		}
 	}
 	if !validLevels(m.Levels, nil) {
-		return availableModel{}, errCatalog
+		return AvailableModel{}, errCatalog
 	}
 	return m, nil
 }

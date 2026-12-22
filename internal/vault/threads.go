@@ -23,15 +23,15 @@ func sortThreads(ts []Thread) {
 	slices.SortFunc(ts, func(a, b Thread) int { return cmp.Or(cmp.Compare(a.From, b.From), strings.Compare(a.ID, b.ID)) })
 }
 func mapAnchor(t *Thread, before, after string, rev int64) {
-	if t.Status == "detached" {
+	if t.Status == ThreadStatusDetached {
 		return
 	}
 	from, to, ok := merge.Reanchor(before, after, t.From, t.To, t.Quote, t.Prefix, t.Suffix)
 	if !ok {
-		if t.Status == "resolved" {
+		if t.Status == ThreadStatusResolved {
 			return
 		}
-		t.Status = "detached"
+		t.Status = ThreadStatusDetached
 		return
 	}
 	t.From = from
@@ -46,10 +46,10 @@ func mapThreads(h *item, before string) {
 	sortThreads(h.Threads)
 }
 func (w *work) thread(h *item, in *Thread) error {
-	if h.Kind != "note" || in == nil || !ValidID(in.ID) || in.DocumentID != "" && in.DocumentID != h.ID {
+	if h.Kind != KindNote || in == nil || !ValidID(in.ID) || in.DocumentID != "" && in.DocumentID != h.ID {
 		return errors.New("invalid passage thread")
 	}
-	if in.Status != "open" && in.Status != "resolved" && in.Status != "detached" {
+	if in.Status != ThreadStatusOpen && in.Status != ThreadStatusResolved && in.Status != ThreadStatusDetached {
 		return errors.New("invalid thread status")
 	}
 	h.Threads = slices.Clone(h.Threads)
@@ -81,17 +81,17 @@ func (w *work) thread(h *item, in *Thread) error {
 	newThread := i < 0
 	if newThread {
 		i = len(h.Threads)
-		h.Threads = append(h.Threads, Thread{ID: in.ID, DocumentID: h.ID, Status: "open"})
+		h.Threads = append(h.Threads, Thread{ID: in.ID, DocumentID: h.ID, Status: ThreadStatusOpen})
 	}
 	t := &h.Threads[i]
 	var origin Thread
 	if j := threadAt(w.origin.Threads, in.ID); j >= 0 {
 		origin = w.origin.Threads[j]
 	}
-	changeAnchor := newThread || in.Quote != "" && (origin.From != in.From || origin.To != in.To || origin.Quote != in.Quote || origin.Status == "detached" && in.Status == "open")
+	changeAnchor := newThread || in.Quote != "" && (origin.From != in.From || origin.To != in.To || origin.Quote != in.Quote || origin.Status == ThreadStatusDetached && in.Status == ThreadStatusOpen)
 	if changeAnchor && w.wins(clock.Anchor, baseClock.Anchor) {
 		var base string
-		if w.b.Source == "git" && (in.Status == "detached" || in.Status == "resolved") && in.Quote != "" {
+		if w.b.Source == "git" && (in.Status == ThreadStatusDetached || in.Status == ThreadStatusResolved) && in.Quote != "" {
 			t.BaseRevision = in.BaseRevision
 		} else {
 			var err error
@@ -181,24 +181,24 @@ func (w *work) thread(h *item, in *Thread) error {
 			clock.Reply = w.stamp
 		}
 	}
-	wasResolved := t.Status == "resolved"
+	wasResolved := t.Status == ThreadStatusResolved
 	// A reply can undo a resolution, but sending an old thread snapshot cannot
 	// undo a newer status change or silently reattach a detached quote.
-	if (t.Status != "detached" || in.Status == "resolved") && w.wins(clock.Status, baseClock.Status) {
+	if (t.Status != ThreadStatusDetached || in.Status == ThreadStatusResolved) && w.wins(clock.Status, baseClock.Status) {
 		if newThread || in.Status != origin.Status {
-			if in.Status != "resolved" || w.wins(clock.Reply, baseClock.Reply) || clock.Reply == w.stamp {
+			if in.Status != ThreadStatusResolved || w.wins(clock.Reply, baseClock.Reply) || clock.Reply == w.stamp {
 				t.Status = in.Status
 				clock.Status = w.stamp
 			}
 		} else if replied {
-			t.Status = "open"
+			t.Status = ThreadStatusOpen
 			clock.Status = w.stamp
 		}
 	}
 	// Reopening (including with a reply) cannot revive a missing anchor.
-	if wasResolved && t.Status == "open" {
+	if wasResolved && t.Status == ThreadStatusOpen {
 		if quote, err := merge.Slice(h.Text, t.From, t.To); err != nil || quote != t.Quote {
-			t.Status = "detached"
+			t.Status = ThreadStatusDetached
 		}
 	}
 	if w.stamp.At.After(t.UpdatedAt) {

@@ -39,50 +39,10 @@ type documents interface {
 	Asset(string) (*os.File, vault.Entry, error)
 }
 
-type selection struct {
-	From  *int   `json:"from"`
-	To    int    `json:"to"`
-	Quote string `json:"quote"`
-}
-
-// A passage number is local to one prompt. Offsets count UTF-16 units in
-// the submitted Markdown, so repeated words can be edited independently.
-type passage struct {
-	ID    int    `json:"id"`
-	From  int    `json:"from"`
-	To    int    `json:"to"`
-	Quote string `json:"quote"`
-}
-
-type request struct {
-	ID              string     `json:"requestId"`
-	DocumentID      string     `json:"documentId"`
-	BaseRevision    int64      `json:"baseRevision"`
-	Hash            string     `json:"hash"`
-	Text            *string    `json:"text"`
-	Model           string     `json:"model,omitempty"`
-	ReasoningEffort string     `json:"reasoningEffort,omitempty"`
-	Prompt          string     `json:"prompt"`
-	Theme           string     `json:"theme,omitempty"`
-	Now             string     `json:"now,omitempty"`
-	Passages        []passage  `json:"passages,omitempty"`
-	Selection       *selection `json:"selection"`
-	AutoIDs         []string   `json:"autoIds,omitempty"`
-	LinkIDs         []string   `json:"linkIds,omitempty"`
-	ContextIDs      []string   `json:"contextIds"`
-	ThreadID        string     `json:"threadId"`
-	ConversationID  string     `json:"conversationId"`
-}
-
 type region struct {
 	ID   string `json:"regionId"`
 	Text string `json:"text"`
 	from int
-}
-
-type exchange struct {
-	Author string `json:"author"`
-	Text   string `json:"text"`
 }
 
 type fileLink struct {
@@ -100,7 +60,7 @@ type input struct {
 	Now         string     `json:"now"`
 	Document    string     `json:"document"`
 	Page        string     `json:"page,omitempty"`
-	History     []exchange `json:"discussion,omitempty"`
+	History     []Remark   `json:"discussion,omitempty"`
 	ReadOnly    []fragment `json:"readOnly,omitempty"`
 	Images      []string   `json:"imageNames,omitempty"`
 	PDFs        []string   `json:"pdfNames,omitempty"`
@@ -133,7 +93,7 @@ type work struct {
 	available  map[string]vault.Entry
 	load       func(vault.Entry) error
 	mediaBytes int
-	request
+	RunRequest
 	now           time.Time // on the owner's clock
 	in            input
 	scope         string
@@ -152,7 +112,7 @@ var (
 	errContext  = errors.New("Choose up to six distinct live files. This attachment may be unavailable or too large to read.")
 )
 
-func (s *Service) prepare(q request) (*work, error) {
+func (s *Service) prepare(q RunRequest) (*work, error) {
 	if !vault.ValidID(q.DocumentID) || q.Text == nil || len(*q.Text) > maxNoteBytes || strings.ContainsRune(*q.Text, 0) ||
 		strings.TrimSpace(q.Prompt) == "" || len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > 6 || q.Theme != "" && q.Theme != "light" && q.Theme != "dark" {
 		return nil, errRequest
@@ -190,7 +150,7 @@ func (s *Service) prepare(q request) (*work, error) {
 		return nil, errSnapshot
 	}
 	doc, err := s.docs.Read(q.DocumentID)
-	if err != nil || doc.Kind != "note" || doc.Deleted {
+	if err != nil || doc.Kind != vault.KindNote || doc.Deleted {
 		return nil, errRequest
 	}
 	if q.BaseRevision < 1 || q.BaseRevision > doc.Revision {
@@ -198,7 +158,7 @@ func (s *Service) prepare(q request) (*work, error) {
 	}
 	w := &work{
 		docs: s.docs, web: s.web, foreign: make(map[string]noteRegion),
-		request: q, now: now, scope: text, callsLeft: s.maxCalls,
+		RunRequest: q, now: now, scope: text, callsLeft: s.maxCalls,
 		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Document: doc.Path},
 	}
 	if q.ThreadID == "" {
@@ -215,7 +175,7 @@ func (s *Service) prepare(q request) (*work, error) {
 			if p.ID < 1 {
 				return nil, errRequest
 			}
-			w.Selection = &selection{From: &p.From, To: p.To, Quote: p.Quote}
+			w.Selection = &Selection{From: &p.From, To: p.To, Quote: p.Quote}
 		}
 	}
 	if sel := w.Selection; sel != nil {
@@ -257,13 +217,13 @@ func (s *Service) prepare(q request) (*work, error) {
 			budget = 2048
 		}
 		switch entry.Kind {
-		case "note":
+		case vault.KindNote:
 			other, err := s.docs.Read(entry.ID)
 			if err != nil || other.Entry != entry {
 				return errSnapshot
 			}
 			w.include(entry.Path, other.Text, budget)
-		case "asset":
+		case vault.KindAsset:
 			data, err := s.attachment(entry)
 			if err != nil {
 				return err
@@ -301,7 +261,7 @@ func (s *Service) prepare(q request) (*work, error) {
 	}
 	for _, id := range slices.Concat(q.LinkIDs, q.AutoIDs, q.ContextIDs) {
 		entry, ok := s.docs.Lookup(id)
-		if !ok || seen[id] || entry.Deleted || entry.Kind == "folder" {
+		if !ok || seen[id] || entry.Deleted || entry.Kind == vault.KindFolder {
 			return nil, errContext
 		}
 		seen[id] = true
@@ -419,7 +379,7 @@ func (s *Service) attachment(entry vault.Entry) ([]byte, error) {
 
 func threadFor(doc vault.Document, id, text string, from, to int, quote string) (vault.Thread, bool) {
 	for _, t := range doc.Threads {
-		if t.ID != id || t.Status != "open" || t.DocumentID != doc.ID || t.Quote != quote {
+		if t.ID != id || t.Status != vault.ThreadStatusOpen || t.DocumentID != doc.ID || t.Quote != quote {
 			continue
 		}
 		a, b, ok := t.From, t.To, true
@@ -453,6 +413,6 @@ func (w *work) discussion(messages []vault.Message) {
 		w.in.Omissions = append(w.in.Omissions, "Earlier discussion was omitted.")
 	}
 	for _, m := range messages[start:] {
-		w.in.History = append(w.in.History, exchange{Author: m.Author, Text: m.Text})
+		w.in.History = append(w.in.History, Remark{Author: m.Author, Text: m.Text})
 	}
 }

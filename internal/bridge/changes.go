@@ -145,8 +145,8 @@ func (a access) create(in createArgs) result {
 		return failure("invalid_destination")
 	}
 	return a.apply(in.change, "create_note", "", in, func(op *vault.Operation, _ vault.Document) string {
-		op.Kind = "create"
-		op.FileKind = "note"
+		op.Kind = vault.OpKindCreate
+		op.FileKind = vault.KindNote
 		op.EntityID = digest("note:" + op.OpID)[:32]
 		op.Path = in.Path
 		op.Text = in.Text
@@ -160,7 +160,7 @@ func (a access) patch(in patchArgs) result {
 		if at < 0 || at != strings.LastIndex(doc.Text, in.ExpectedText) {
 			return "text_mismatch"
 		}
-		op.Kind = "edit"
+		op.Kind = vault.OpKindEdit
 		op.Text = doc.Text[:at] + in.Replacement + doc.Text[at+len(in.ExpectedText):]
 		return ""
 	})
@@ -175,7 +175,7 @@ func (a access) move(in moveArgs) result {
 		return failure("invalid_destination")
 	}
 	return a.apply(in.change, "move_note", in.ID, in, func(op *vault.Operation, _ vault.Document) string {
-		op.Kind = "move"
+		op.Kind = vault.OpKindMove
 		op.Path = in.Path
 		return ""
 	})
@@ -202,16 +202,16 @@ func (a access) discuss(in threadArgs, method, text string, args any) result {
 			case "reply":
 				t.Messages = append(t.Messages, vault.Message{ID: digest("message:" + op.OpID)[:32], Author: "mcp", Text: text, At: op.EditedAt})
 			case "resolve":
-				t.Status = "resolved"
+				t.Status = vault.ThreadStatusResolved
 			case "reopen":
-				if t.Status == "detached" {
+				if t.Status == vault.ThreadStatusDetached {
 					return "detached_thread"
 				}
-				t.Status = "open"
+				t.Status = vault.ThreadStatusOpen
 			case "delete_thread":
 				op.DeleteThread = true
 			}
-			op.Kind = "thread"
+			op.Kind = vault.OpKindThread
 			op.Thread = &t
 			return ""
 		}

@@ -8,7 +8,7 @@ import (
 func TestProposalBoundaries(t *testing.T) {
 	r := map[string]*region{"a": {ID: "a", Text: "\U0001f680\r\nalpha banana", from: 11}}
 	reply, edits, err := validate(r, `{"reply":"shorter","edits":[{"regionId":"a","expected":"alpha","replacement":"A"}]}`)
-	if err != nil || reply != "shorter" || len(edits) != 1 || edits[0] != (patch{From: 15, To: 20, Expected: "alpha", Replacement: "A"}) {
+	if err != nil || reply != "shorter" || len(edits) != 1 || edits[0] != (ProposedEdit{From: 15, To: 20, Expected: "alpha", Replacement: "A"}) {
 		t.Fatalf("wrong UTF-16 coordinates: %+v %v", edits, err)
 	}
 	for name, changes := range map[string]string{

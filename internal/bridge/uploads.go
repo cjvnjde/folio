@@ -160,7 +160,7 @@ func (u *uploads) upload(a access, in uploadArgs) result {
 	}
 	if in.ID == "" {
 		op.EntityID = digest("asset:" + op.OpID)[:32]
-	} else if doc.Kind != "asset" || doc.Path != in.Path {
+	} else if doc.Kind != vault.KindAsset || doc.Path != in.Path {
 		return failure("invalid_destination")
 	}
 	data := part
@@ -175,9 +175,9 @@ func (u *uploads) upload(a access, in uploadArgs) result {
 	}
 	op.Path = in.Path
 	if note {
-		op.Kind, op.FileKind, op.Text = "create", "note", string(data)
+		op.Kind, op.FileKind, op.Text = vault.OpKindCreate, vault.KindNote, string(data)
 	} else {
-		op.Kind, op.Data = "asset", data
+		op.Kind, op.Data = vault.OpKindAsset, data
 	}
 	return a.commit(op)
 }
@@ -197,7 +197,7 @@ func (u *uploads) duplicate(a access, in copyArgs) result {
 	}
 	return a.apply(in.change, "duplicate_file", "", in, func(op *vault.Operation, _ vault.Document) string {
 		file, ok := a.entry(in.SourceID)
-		if !ok || file.Deleted || file.Kind == "folder" {
+		if !ok || file.Deleted || file.Kind == vault.KindFolder {
 			return "not_found"
 		}
 		if file.Revision != in.SourceRevision {
@@ -205,12 +205,12 @@ func (u *uploads) duplicate(a access, in copyArgs) result {
 		}
 		op.EntityID = digest("copy:" + op.OpID)[:32]
 		op.Path, op.RequiredEntry = in.Path, &file
-		if file.Kind == "note" {
+		if file.Kind == vault.KindNote {
 			doc, ok := a.note(file.ID)
 			if !ok || doc.Entry != file {
 				return "stale_revision"
 			}
-			op.Kind, op.Text = "create", doc.Text
+			op.Kind, op.Text = vault.OpKindCreate, doc.Text
 		} else {
 			if file.Size > u.limit {
 				return "upload_too_large"
@@ -223,7 +223,7 @@ func (u *uploads) duplicate(a access, in copyArgs) result {
 			if file != current {
 				return "stale_revision"
 			}
-			op.Kind = "asset"
+			op.Kind = vault.OpKindAsset
 			op.Data = make([]byte, file.Size)
 			if _, err = io.ReadFull(f, op.Data); err != nil {
 				return "read_failed"

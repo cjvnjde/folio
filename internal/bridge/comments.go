@@ -36,7 +36,7 @@ func (p passage) anchor(t *vault.Thread, doc vault.Document) bool {
 		return false
 	}
 	t.From, t.To, t.Quote, t.Visible = from, to, quote, quote
-	t.Status, t.BaseRevision = "open", doc.Revision
+	t.Status, t.BaseRevision = vault.ThreadStatusOpen, doc.Revision
 	// Keep nearby characters to disambiguate repeated text after an edit.
 	prefix := []rune(doc.Text[max(0, at-256):at])
 	end := at + len(quote)
@@ -63,7 +63,7 @@ func (a access) createThread(in newThreadArgs) result {
 			return "text_mismatch"
 		}
 		t.Messages = []vault.Message{{ID: digest("message:" + op.OpID)[:32], Author: "mcp", Text: in.Text, At: op.EditedAt}}
-		op.Kind, op.Thread = "thread", &t
+		op.Kind, op.Thread = vault.OpKindThread, &t
 		return ""
 	})
 	if out["code"] == nil {
@@ -86,7 +86,7 @@ func (a access) reanchor(in reanchorArgs) result {
 			if !in.anchor(&t, doc) {
 				return "text_mismatch"
 			}
-			op.Kind, op.Thread = "thread", &t
+			op.Kind, op.Thread = vault.OpKindThread, &t
 			return ""
 		}
 		return "not_found"

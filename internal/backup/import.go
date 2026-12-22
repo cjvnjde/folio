@@ -69,12 +69,12 @@ func (g git) materialize(ctx context.Context, dir string, a, b tree) (candidates
 			c.manifests[obj.oid] = m
 			for _, e := range m.Entries {
 				if oid := t[e.Path].oid; oid != "" {
-					if e.Kind == "note" && a[threadName(e.ID)] != b[threadName(e.ID)] {
+					if e.Kind == vault.KindNote && a[threadName(e.ID)] != b[threadName(e.ID)] {
 						limits[oid] = 4 << 20
 					}
 					if prev, ok := ids[e.Path]; ok && prev != e.ID {
 						limits[oid] = 256 << 20
-						if e.Kind == "note" {
+						if e.Kind == vault.KindNote {
 							limits[oid] = 4 << 20
 						}
 					}
@@ -176,7 +176,7 @@ func (c candidates) catalog(files tree, previous catalog, local map[string]strin
 		}
 		declared[e.Path] = e
 		ids[e.ID] = true
-		if e.Kind == "folder" {
+		if e.Kind == vault.KindFolder {
 			if _, ok := files[e.Path]; ok {
 				return cat, errUnsafe
 			}
@@ -200,9 +200,9 @@ func (c candidates) catalog(files tree, previous catalog, local map[string]strin
 		if name == manifestName || threadID(name) != "" {
 			continue
 		}
-		kind := "asset"
+		kind := vault.KindAsset
 		if strings.EqualFold(path.Ext(name), ".md") {
-			kind = "note"
+			kind = vault.KindNote
 		}
 		e, ok := declared[name]
 		if ok && e.Kind != kind {
@@ -236,9 +236,9 @@ func (c candidates) catalog(files tree, previous catalog, local map[string]strin
 		if id == "" || c.hashes[obj.oid] == "" {
 			continue
 		}
-		if cat.items[id].Kind != "note" {
+		if cat.items[id].Kind != vault.KindNote {
 			// A foreign editor deleted the note but left its metadata.
-			if previous.items[id].Kind == "note" && previous.files[name] == obj {
+			if previous.items[id].Kind == vault.KindNote && previous.files[name] == obj {
 				continue
 			}
 			return cat, errUnsafe
@@ -256,7 +256,7 @@ func (c candidates) catalog(files tree, previous catalog, local map[string]strin
 			if !vault.ValidID(th.ID) || th.DocumentID != id || seen[th.ID] {
 				return cat, errUnsafe
 			}
-			if th.Status != "open" && th.Status != "resolved" && th.Status != "detached" || th.Quote == "" || len(th.Messages) == 0 {
+			if th.Status != vault.ThreadStatusOpen && th.Status != vault.ThreadStatusResolved && th.Status != vault.ThreadStatusDetached || th.Quote == "" || len(th.Messages) == 0 {
 				return cat, errUnsafe
 			}
 			for _, message := range th.Messages {
@@ -343,7 +343,7 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 	}
 	var folders []string
 	for _, e := range after.items {
-		if e.Kind == "folder" {
+		if e.Kind == vault.KindFolder {
 			folders = append(folders, e.Path)
 		}
 	}
@@ -405,13 +405,13 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 		if old.ID != "" && here.ID != "" {
 			op.BaseRevision = w.revision(here, old)
 		}
-		apply := func(kind string) error {
+		apply := func(kind vault.OpKind) error {
 			op.Kind = kind
 			var thread string
 			if op.Thread != nil {
 				thread = op.Thread.ID
 			}
-			key := digest(tip, e.ID, kind, thread)
+			key := digest(tip, e.ID, string(kind), thread)
 			op.OpID = "git-" + key
 			op.RequestHash = key
 			op.DeviceSequence++
@@ -421,10 +421,10 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 			return nil
 		}
 		if deleted {
-			if e.Kind == "folder" {
+			if e.Kind == vault.KindFolder {
 				op.BaseRevision = 0
 			} // let later child edits survive a remote folder deletion
-			if err := apply("trash"); err != nil {
+			if err := apply(vault.OpKindTrash); err != nil {
 				return err
 			}
 			continue
@@ -432,32 +432,32 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 		// A restored ID has no live row in the common manifest. Compare
 		// against the tombstone, not a new create with a colliding identity.
 		restored := old.ID == "" && here.Deleted
-		if restored && e.Kind == "folder" {
-			if err := apply("restore"); err != nil {
+		if restored && e.Kind == vault.KindFolder {
+			if err := apply(vault.OpKindRestore); err != nil {
 				return err
 			}
 		}
 		if old.ID != "" && here.ID != "" && old.Path != e.Path || restored && here.Path != e.Path {
-			if err := apply("move"); err != nil {
+			if err := apply(vault.OpKindMove); err != nil {
 				return err
 			}
 		}
-		if !restored && old.ID == "" || here.ID == "" || e.Kind != "folder" && a[old.Path].oid != b[e.Path].oid {
-			kind := "create"
-			if e.Kind != "folder" {
+		if !restored && old.ID == "" || here.ID == "" || e.Kind != vault.KindFolder && a[old.Path].oid != b[e.Path].oid {
+			kind := vault.OpKindCreate
+			if e.Kind != vault.KindFolder {
 				raw, err := c.read(b[e.Path])
 				if err != nil {
 					return err
 				}
-				if e.Kind == "asset" {
-					kind = "asset"
+				if e.Kind == vault.KindAsset {
+					kind = vault.OpKindAsset
 					op.Data = raw
 				} else {
 					op.Text = string(raw)
 					if restored {
-						kind = "edit"
+						kind = vault.OpKindEdit
 					} else if old.ID != "" && here.ID != "" {
-						kind = "edit"
+						kind = vault.OpKindEdit
 						base, err := c.read(a[old.Path])
 						if err != nil {
 							return err
@@ -488,7 +488,7 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 				if !th.UpdatedAt.IsZero() {
 					op.EditedAt = th.UpdatedAt
 				}
-				if err := apply("thread"); err != nil {
+				if err := apply(vault.OpKindThread); err != nil {
 					return err
 				}
 			}
@@ -498,7 +498,7 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 				}
 				op.Thread, op.DeleteThread, op.EditedAt = &th, true, stamp
 				op.BaseText = nil
-				if err := apply("thread"); err != nil {
+				if err := apply(vault.OpKindThread); err != nil {
 					return err
 				}
 			}

@@ -238,7 +238,7 @@ func (s *Store) load() error {
 }
 
 func (s *Store) hydrate(h *item) error {
-	if h.Kind != "note" {
+	if h.Kind != KindNote {
 		return nil
 	}
 	b, err := s.blobs.ReadFile(h.Hash)
@@ -330,7 +330,7 @@ func (s *Store) Asset(id string) (*os.File, Entry, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	h := s.items[id]
-	if h == nil || h.Deleted || h.Kind != "asset" {
+	if h == nil || h.Deleted || h.Kind != KindAsset {
 		return nil, Entry{}, ErrNotFound
 	}
 	// Use the matching immutable snapshot even if a terminal editor is
@@ -443,7 +443,7 @@ func (s *Store) history(id string, before int64, limit int) ([]Revision, error) 
 		r.BranchFrom = h.BranchFrom
 		r.Text = h.Text
 		bytes := int64(len(r.Text))
-		if h.Kind == "note" && alt != "" {
+		if h.Kind == KindNote && alt != "" {
 			b, err := s.blobs.ReadFile(alt)
 			if err != nil {
 				return nil, err

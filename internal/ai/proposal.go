@@ -23,18 +23,7 @@ const commentPolicy = `Use list_comments and read_comment when the instruction n
 
 const snapshotPolicy = `The target is large. The user JSON gives its lines and bytes, not its contents. Use search_page to locate relevant lines and read_page to inspect specific ranges in the original snapshot. Line numbers start at 1 within the target. Do not walk the entire target by default. Only read_page grants editable regions; search snippets are not editable. Use narrow reads to disambiguate repeated text, and collect all needed regions before applying edits. `
 
-type layout struct {
-	FullWidth    bool    `json:"fullWidth,omitzero"`
-	Width        int     `json:"width,omitzero"`
-	Height       int     `json:"height,omitzero"`
-	WidthScale   float64 `json:"widthScale,omitzero"`
-	HeightScale  float64 `json:"heightScale,omitzero"`
-	EqualColumns bool    `json:"equalColumns,omitzero"`
-	ColumnWidths []int   `json:"columnWidths,omitzero"`
-	Reset        bool    `json:"reset,omitzero"`
-}
-
-func (l layout) valid() bool {
+func (l BlockLayout) valid() bool {
 	if l.Width != 0 && (l.Width < 48 || l.Width > 8192) || l.Height != 0 && (l.Height < 32 || l.Height > 8192) || len(l.ColumnWidths) > 256 || (l.EqualColumns && len(l.ColumnWidths) > 0) {
 		return false
 	}
@@ -55,19 +44,11 @@ func (l layout) valid() bool {
 	return changed != l.Reset
 }
 
-type patch struct {
-	Layout      *layout `json:"layout,omitempty"`
-	From        int     `json:"from"`
-	To          int     `json:"to"`
-	Expected    string  `json:"expected"`
-	Replacement string  `json:"replacement"`
-}
-
 type change struct {
-	Layout      *layout `json:"layout,omitempty"`
-	RegionID    string  `json:"regionId"`
-	Expected    *string `json:"expected"`
-	Replacement *string `json:"replacement"`
+	Layout      *BlockLayout `json:"layout,omitempty"`
+	RegionID    string       `json:"regionId"`
+	Expected    *string      `json:"expected"`
+	Replacement *string      `json:"replacement"`
 }
 
 type proposal struct {
@@ -79,7 +60,7 @@ var errPatch = errors.New("The AI returned an invalid or ambiguous edit. Nothing
 
 // Resolve each excerpt within its issued region. Check overlaps in absolute
 // UTF-16 coordinates, including edits made via different reads of the same text.
-func validate(regions map[string]*region, response string) (string, []patch, error) {
+func validate(regions map[string]*region, response string) (string, []ProposedEdit, error) {
 	var p proposal
 	if json.Unmarshal([]byte(response), &p, json.RejectUnknownMembers(true)) != nil {
 		return "", nil, errPatch
@@ -87,11 +68,11 @@ func validate(regions map[string]*region, response string) (string, []patch, err
 	return validateChanges(regions, p)
 }
 
-func validateChanges(regions map[string]*region, p proposal) (string, []patch, error) {
+func validateChanges(regions map[string]*region, p proposal) (string, []ProposedEdit, error) {
 	if p.Edits == nil || len(*p.Edits) > 128 || strings.TrimSpace(p.Reply) == "" || len(p.Reply) > 4096 {
 		return "", nil, errPatch
 	}
-	var edits []patch
+	var edits []ProposedEdit
 	layoutOnly := len(*p.Edits) > 0 && (*p.Edits)[0].Layout != nil
 	for _, c := range *p.Edits {
 		r := regions[c.RegionID]
@@ -118,9 +99,9 @@ func validateChanges(regions map[string]*region, p proposal) (string, []patch, e
 			continue
 		}
 		start := r.from + units(r.Text[:at])
-		edits = append(edits, patch{Layout: c.Layout, From: start, To: start + units(old), Expected: old, Replacement: replacement})
+		edits = append(edits, ProposedEdit{Layout: c.Layout, From: start, To: start + units(old), Expected: old, Replacement: replacement})
 	}
-	slices.SortFunc(edits, func(a, b patch) int { return a.From - b.From })
+	slices.SortFunc(edits, func(a, b ProposedEdit) int { return a.From - b.From })
 	for i := 1; i < len(edits); i++ {
 		if edits[i].From < edits[i-1].To || edits[i].From == edits[i-1].From {
 			return "", nil, errPatch
@@ -129,18 +110,18 @@ func validateChanges(regions map[string]*region, p proposal) (string, []patch, e
 	return p.Reply, edits, nil
 }
 
-func (s *Service) generate(ctx context.Context, w *work, send func(event)) (event, error) {
+func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (RunEvent, error) {
 	w.ctx = ctx
-	w.progress = func(label string) { send(event{Progress: label}) }
+	w.progress = func(label string) { send(RunEvent{Progress: label}) }
 	notice := strings.Join(w.in.Omissions, " ")
 	if notice != "" {
-		send(event{Progress: notice})
+		send(RunEvent{Progress: notice})
 	}
-	answer, err := s.complete(ctx, w, func(delta string) { send(event{Delta: delta}) })
+	answer, err := s.complete(ctx, w, func(delta string) { send(RunEvent{Delta: delta}) })
 	if err != nil {
-		return event{}, err
+		return RunEvent{}, err
 	}
-	final := event{Reply: answer.Content}
+	final := RunEvent{Reply: answer.Content}
 	if len(answer.ToolCalls) != 0 {
 		call := answer.ToolCalls[0].Function
 		w.progress("Checking changes…")
@@ -150,17 +131,17 @@ func (s *Service) generate(ctx context.Context, w *work, send func(event)) (even
 			final.Reply, final.Edits, err = validate(w.regions, call.Arguments)
 		}
 		if err != nil {
-			return event{}, err
+			return RunEvent{}, err
 		}
 		if len(final.Edits)+len(final.Actions) == 0 {
-			return event{}, errPatch
+			return RunEvent{}, errPatch
 		}
 		size := len(*w.Text)
 		for _, edit := range final.Edits {
 			size += len(edit.Replacement) - len(edit.Expected)
 		}
 		if size > maxNoteBytes {
-			return event{}, errBudget
+			return RunEvent{}, errBudget
 		}
 	}
 	if notice != "" {

@@ -24,7 +24,7 @@ func testStore(t *testing.T, dir string) *Store {
 	})
 	return s
 }
-func op(id, kind, device string, hour int, rev int64) Operation {
+func op(id string, kind OpKind, device string, hour int, rev int64) Operation {
 	return Operation{OpID: newID(), EntityID: id, DeviceID: device, DeviceSequence: int64(hour), Kind: kind, BaseRevision: rev, EditedAt: time.Date(2025, 3, 1, hour, 0, 0, 0, time.UTC)}
 }
 func apply(t *testing.T, s *Store, o Operation) Receipt {
@@ -430,7 +430,7 @@ func TestResolveDetachedThread(t *testing.T) {
 	c := op("n", "thread", "A", 8, 1)
 	c.Thread = &Thread{ID: "t", From: 0, To: 5, Quote: "quote", Status: "open", Messages: []Message{{ID: "m1", Author: "owner", Text: "first"}}}
 	apply(t, s, c)
-	check := func(status string) {
+	check := func(status ThreadStatus) {
 		t.Helper()
 		doc, err := s.Read("n")
 		if err != nil || len(doc.Threads) != 1 || doc.Threads[0].Status != status {

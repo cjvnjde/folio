@@ -182,16 +182,16 @@ func (g git) paths(ctx context.Context, head, checked string) ([]string, error) 
 	return paths, nil
 }
 
-func (g git) history(ctx context.Context, head string) ([]commit, error) {
+func (g git) history(ctx context.Context, head string) ([]Commit, error) {
 	out, err := g.run(ctx, nil, "log", "--first-parent", "--no-show-signature", "-n", "30", "--format=%H%x00%cI%x00%s", head)
 	if err != nil {
 		return nil, errGit
 	}
-	var entries []commit
+	var entries []Commit
 	for row := range strings.SplitSeq(out, "\n") {
 		fields := strings.SplitN(row, "\x00", 3)
 		if len(fields) == 3 {
-			entries = append(entries, commit{fields[0], fields[1], fields[2]})
+			entries = append(entries, Commit{fields[0], fields[1], fields[2]})
 		}
 	}
 	return entries, nil

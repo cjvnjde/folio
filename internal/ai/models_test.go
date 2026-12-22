@@ -36,13 +36,13 @@ func TestModelSettings(t *testing.T) {
 		t.Fatalf("model selection or discovery without owner action: %+v", cfg)
 	}
 	call(t, mux, "POST", "/api/ai/runs", snapshot("unset", "one two"), 400)
-	call(t, mux, "POST", "/api/ai/images", imageRequest{Prompt: "unset"}, 503)
+	call(t, mux, "POST", "/api/ai/images", ImageRequest{Prompt: "unset"}, 503)
 	raw := call(t, mux, "GET", "/api/ai/models", nil, 200)
 	var result struct {
-		Config config           `json:"config"`
-		Models []availableModel `json:"models"`
+		Config Config           `json:"config"`
+		Models []AvailableModel `json:"models"`
 	}
-	want := []availableModel{
+	want := []AvailableModel{
 		{ID: "draft", Chat: true, Levels: []string{"low", "high"}},
 		{ID: "studio/v2", Chat: true, Image: true},
 		{ID: "palette", Image: true},
@@ -51,14 +51,14 @@ func TestModelSettings(t *testing.T) {
 	if json.Unmarshal(raw, &result) != nil || !result.Config.Configured || !reflect.DeepEqual(result.Models, want) || bytes.Contains(raw, []byte("synthetic")) || lookups.Load() != 1 {
 		t.Fatalf("incorrect or unsafe catalog: %s", raw)
 	}
-	choices := modelSettings{
+	choices := ModelSettings{
 		Model: "draft", DefaultEffort: "high",
 		Models:     map[string][]string{"draft": {"high"}, "studio/v2": {"custom"}},
 		ImageModel: "studio/v2", ImageModels: []string{"palette", "studio/v2"},
 	}
 	raw = call(t, mux, "PUT", "/api/ai/models", choices, 200)
-	var saved config
-	if json.Unmarshal(raw, &saved) != nil || !reflect.DeepEqual(saved.modelSettings, choices) || !reflect.DeepEqual(s.Config(), saved) {
+	var saved Config
+	if json.Unmarshal(raw, &saved) != nil || !reflect.DeepEqual(saved.ModelSettings, choices) || !reflect.DeepEqual(s.Config(), saved) {
 		t.Fatalf("settings did not update session: %s", raw)
 	}
 	removed.Store(true)
@@ -84,9 +84,9 @@ func TestModelSettings(t *testing.T) {
 	if cfg := changed.Config(); !cfg.Configured || cfg.Model != "" || cfg.ImageModel != "" {
 		t.Fatalf("transferred model access to another provider: %+v", cfg)
 	}
-	call(t, mux, "PUT", "/api/ai/models", modelSettings{}, 200)
+	call(t, mux, "PUT", "/api/ai/models", ModelSettings{}, 200)
 	call(t, mux, "POST", "/api/ai/runs", snapshot("disabled", "one two"), 400)
-	call(t, mux, "POST", "/api/ai/images", imageRequest{Model: "palette", Prompt: "paint"}, 503)
+	call(t, mux, "POST", "/api/ai/images", ImageRequest{Model: "palette", Prompt: "paint"}, 503)
 }
 
 func TestModelAllowlist(t *testing.T) {
@@ -101,7 +101,7 @@ func TestModelAllowlist(t *testing.T) {
 			{"id":"manual"}
 		]}`)
 	})
-	for _, invalid := range []modelSettings{
+	for _, invalid := range []ModelSettings{
 		{Model: "unknown", Models: map[string][]string{"unknown": {}}},
 		{Model: "draw", Models: map[string][]string{"draw": {}}},
 		{Model: "writer", Models: map[string][]string{"writer": {"slow"}}},
@@ -123,7 +123,7 @@ func TestModelAllowlist(t *testing.T) {
 	if cfg := s.Config(); cfg.Model != "" || cfg.ImageModel != "" {
 		t.Fatal("invalid settings changed the active models")
 	}
-	call(t, mux, "PUT", "/api/ai/models", modelSettings{
+	call(t, mux, "PUT", "/api/ai/models", ModelSettings{
 		Model: "writer", Models: map[string][]string{"writer": {"quick"}},
 		ImageModel: "draw", ImageModels: []string{"draw"},
 	}, 200)
@@ -132,7 +132,7 @@ func TestModelAllowlist(t *testing.T) {
 	call(t, mux, "POST", "/api/ai/runs", q, 400)
 	q.Model, q.ReasoningEffort = "manual", ""
 	call(t, mux, "POST", "/api/ai/runs", q, 400)
-	call(t, mux, "POST", "/api/ai/images", imageRequest{Model: "manual", Prompt: "paint"}, 400)
+	call(t, mux, "POST", "/api/ai/images", ImageRequest{Model: "manual", Prompt: "paint"}, 400)
 }
 
 func TestModelDiscoveryFailure(t *testing.T) {

@@ -57,7 +57,7 @@ func Is(name string) bool {
 func Folder(notes Notes) string {
 	tree, _ := notes.Tree()
 	for _, e := range tree {
-		if e.Kind == "folder" && !e.Deleted && strings.EqualFold(e.Path, folder) {
+		if e.Kind == vault.KindFolder && !e.Deleted && strings.EqualFold(e.Path, folder) {
 			return e.Path
 		}
 	}
@@ -69,7 +69,7 @@ func List(notes Notes, visible func(string) bool) []Template {
 	var out []Template
 	tree, _ := notes.Tree()
 	for _, e := range tree {
-		if e.Kind != "note" || e.Deleted || !Is(e.Path) || !visible(e.Path) {
+		if e.Kind != vault.KindNote || e.Deleted || !Is(e.Path) || !visible(e.Path) {
 			continue
 		}
 		doc, err := notes.Read(e.ID)

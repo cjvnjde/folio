@@ -22,7 +22,7 @@ func TestNumberedPassages(t *testing.T) {
 	const prefix = "word\r\n🌱 private gap "
 	q := snapshot("passages", prefix+"word")
 	q.Prompt = "Use @selection:1 as context. Rewrite @selection:7"
-	q.Passages = []passage{{ID: 1, From: 0, To: 4, Quote: "word"}, {ID: 7, From: units(prefix), To: units(prefix) + 4, Quote: "word"}}
+	q.Passages = []Passage{{ID: 1, From: 0, To: 4, Quote: "word"}, {ID: 7, From: units(prefix), To: units(prefix) + 4, Quote: "word"}}
 	_, done := runEvents(t, mux, q)
 	if done.Error != "" || len(done.Edits) != 1 || done.Edits[0].From != units(prefix) || done.Edits[0].To != units(prefix)+4 {
 		t.Fatalf("wrong edit: %+v", done)
@@ -42,21 +42,21 @@ func TestInvalidPassages(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	q := snapshot("invalid", "two\r\ntwo")
 	q.Prompt = "Compare @selection:1 and @selection:2"
-	first := passage{ID: 1, From: 0, To: 3, Quote: "two"}
-	for _, bad := range []passage{
+	first := Passage{ID: 1, From: 0, To: 3, Quote: "two"}
+	for _, bad := range []Passage{
 		{ID: 0, From: 5, To: 8, Quote: "two"},
 		{ID: 1, From: 5, To: 8, Quote: "two"},
 		{ID: 2, From: 5, To: 8, Quote: "one"},
 		{ID: 2, From: 3, To: 4, Quote: "\r"},
 		{ID: 2, From: 3, To: 3},
 	} {
-		q.Passages = []passage{first, bad}
+		q.Passages = []Passage{first, bad}
 		if _, err := s.prepare(q); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}
 	}
-	q.Passages = []passage{first}
-	q.Selection = &selection{From: &first.From, To: 3, Quote: "two"}
+	q.Passages = []Passage{first}
+	q.Selection = &Selection{From: &first.From, To: 3, Quote: "two"}
 	if _, err := s.prepare(q); err != errRequest {
 		t.Errorf("accepted mixed scopes: %v", err)
 	}

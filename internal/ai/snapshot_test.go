@@ -28,7 +28,7 @@ func TestLongPromptAndHistory(t *testing.T) {
 	if _, e := runEvents(t, mux, q); e.Error != "" || e.Reply != "received" {
 		t.Fatalf("long prompt rejected: %+v", e)
 	}
-	var chats []conversation
+	var chats []Conversation
 	data := call(t, mux, "GET", "/api/files/main/chat", nil, 200)
 	if json.Unmarshal(data, &chats) != nil || len(chats) != 1 || len(chats[0].Messages) != 2 || chats[0].Messages[0].Text != prompt {
 		t.Fatal("stored conversation lost part of the prompt")
@@ -85,8 +85,8 @@ func TestHalfMillionLineSnapshot(t *testing.T) {
 	q.Prompt = "Rename the first and last tags"
 	const tail = 10 + 7*499998 // UTF-16 units, counting the initial astral character as two
 	if delta, e := runEvents(t, mux, q); delta != "" || e.Error != "" || len(e.Edits) != 2 ||
-		e.Edits[0] != (patch{From: 3, To: 8, Expected: "tag.7", Replacement: "initial"}) ||
-		e.Edits[1] != (patch{From: tail, To: tail + 5, Expected: "tag.7", Replacement: "final"}) {
+		e.Edits[0] != (ProposedEdit{From: 3, To: 8, Expected: "tag.7", Replacement: "initial"}) ||
+		e.Edits[1] != (ProposedEdit{From: tail, To: tail + 5, Expected: "tag.7", Replacement: "final"}) {
 		t.Fatalf("wrong atomic edits: %+v", e)
 	}
 }
@@ -97,7 +97,7 @@ func TestSnapshotSelectionPaging(t *testing.T) {
 	quote := "Tag-2\r\n" + strings.Repeat("\U0001f680", 8200) + "\r\ntag-3"
 	q := snapshot("selection", outside+quote+"\ntag-4")
 	from := 8
-	q.Selection = &selection{From: &from, To: from + units(quote), Quote: quote}
+	q.Selection = &Selection{From: &from, To: from + units(quote), Quote: quote}
 	w, err := s.prepare(q)
 	if err != nil {
 		t.Fatal(err)

@@ -43,7 +43,7 @@ func resourcePath(uri string) (string, bool) {
 }
 
 func mimeOf(e vault.Entry) string {
-	if e.Kind == "note" {
+	if e.Kind == vault.KindNote {
 		return "text/markdown"
 	}
 	if t := mime.TypeByExtension(path.Ext(e.Path)); t != "" {
@@ -73,7 +73,7 @@ func (a access) resources(cursor string) (*mcp.ListResourcesResult, error) {
 	}
 	entries, _ := a.store.Tree()
 	entries = slices.DeleteFunc(entries, func(e vault.Entry) bool {
-		return e.Deleted || e.Kind == "folder" || !inside(a.folder, e.Path)
+		return e.Deleted || e.Kind == vault.KindFolder || !inside(a.folder, e.Path)
 	})
 	out := &mcp.ListResourcesResult{Resources: []*mcp.Resource{}, Cacheable: private}
 	entries = entries[min(offset, len(entries)):]
@@ -107,13 +107,13 @@ func (a access) readResource(uri string) (*mcp.ReadResourceResult, error) {
 	}
 	contents := &mcp.ResourceContents{URI: uri, MIMEType: mimeOf(entry)}
 	switch entry.Kind {
-	case "note":
+	case vault.KindNote:
 		doc, ok := a.note(entry.ID)
 		if !ok {
 			return nil, mcp.ResourceNotFoundError(uri)
 		}
 		contents.Text = doc.Text
-	case "asset":
+	case vault.KindAsset:
 		if entry.Size > resourceMaxBytes {
 			return nil, invalidParams("file is larger than 4 MiB; use the read_asset tool")
 		}

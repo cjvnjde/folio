@@ -99,7 +99,7 @@ func TestExistingRepositoryKeepsBranchStagingAndIgnoredFiles(t *testing.T) {
 	}
 	w := worker(t, root)
 	syncNow(t, w, false)
-	s := w.Status().(status)
+	s := w.Status()
 	if s.Branch != "journal" || run(t, g, "rev-parse", "HEAD^") != old {
 		t.Fatal("rewrote existing history")
 	}
@@ -200,7 +200,7 @@ func TestUploadOutlivesItsRequest(t *testing.T) {
 	if err := w.Sync(ctx, true); err != nil || ctx.Err() == nil {
 		t.Fatalf("upload ended with its request: %v", err)
 	}
-	if s := w.Status().(status); s.LastSuccess == "" || run(t, repo, "rev-parse", "HEAD") != s.Head {
+	if s := w.Status(); s.LastSuccess == "" || run(t, repo, "rev-parse", "HEAD") != s.Head {
 		t.Fatal("remote was not updated")
 	}
 }
@@ -248,17 +248,17 @@ func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
 	repo := serve(t, w)
 	r := submit(t, w, vault.Operation{OpID: "seed", EntityID: "doc", Kind: "create", Path: "doc.md", Text: "alpha\nomega\n"})
 	syncNow(t, w, false)
-	s := w.Status().(status)
+	s := w.Status()
 	if !s.NeedsConfirm || !slices.Contains(s.Preview, "doc.md") || run(t, repo, "for-each-ref") != "" {
 		t.Fatal("first push bypassed preview")
 	}
 	submit(t, w, vault.Operation{OpID: "more", EntityID: "another", Kind: "create", Path: "late.md", Text: "late"})
 	syncNow(t, w, true)
-	if !w.Status().(status).NeedsConfirm || run(t, repo, "for-each-ref") != "" {
+	if !w.Status().NeedsConfirm || run(t, repo, "for-each-ref") != "" {
 		t.Fatal("pushed a changed preview")
 	}
 	syncNow(t, w, true)
-	if w.Status().(status).LastSuccess == "" || run(t, repo, "rev-parse", "HEAD") != w.Status().(status).Head {
+	if w.Status().LastSuccess == "" || run(t, repo, "rev-parse", "HEAD") != w.Status().Head {
 		t.Fatal("remote was not updated")
 	}
 	// Write directly to the peer's objects, simulating an ordinary outside
@@ -285,7 +285,7 @@ func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
 	if err := w.Sync(t.Context(), false); !errors.Is(err, errDiverged) {
 		t.Fatalf("expected divergence, got %v", err)
 	}
-	local := w.Status().(status).Head
+	local := w.Status().Head
 	if run(t, repo, "rev-parse", "HEAD") != tip || run(t, w.repo, "show", "HEAD:doc.md") != "ALPHA\nomega" {
 		t.Fatal("divergence modified the remote or stopped local commits")
 	}
@@ -349,13 +349,13 @@ func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
 	if _, err := w.store.History("another"); !errors.Is(err, vault.ErrNotFound) || run(t, repo, "show", "HEAD^2:late.md") != "late remote edit" {
 		t.Fatalf("remote edit should remain only in Git history: %v", err)
 	}
-	before := w.Status().(status).Head
+	before := w.Status().Head
 	peerCommit(tree{"evil": {"120000", blob("../state")}, "doc.md": {"100644", blob("unchosen")}})
 	if err := w.Sync(t.Context(), false); !errors.Is(err, errUnsafe) {
 		t.Fatalf("unsafe checkout not rejected: %v", err)
 	}
 	doc, err = w.store.Read("doc")
-	if err != nil || doc.Text != "ALPHA\nOMEGA\n" || w.Status().(status).Head != before {
+	if err != nil || doc.Text != "ALPHA\nOMEGA\n" || w.Status().Head != before {
 		t.Fatal("partially applied untrusted proposal")
 	}
 }
@@ -381,7 +381,7 @@ func TestRemoteErrorsDoNotBlockLocalCheckpoints(t *testing.T) {
 	if run(t, w.repo, "show", "HEAD:offline.md") != "still writing" || run(t, repo, "rev-parse", "HEAD") != other {
 		t.Fatal("failed to isolate network failure")
 	}
-	s := w.Status().(status)
+	s := w.Status()
 	if s.LastSuccess != "" || strings.Contains(s.Error, w.remote.url) || strings.Contains(s.Error, "local-test") {
 		t.Fatal("incorrect or private error status")
 	}
@@ -426,11 +426,11 @@ func TestRemoteFromVariablesAlone(t *testing.T) {
 	t.Cleanup(func() { w.cancel(); w.unsubscribe() })
 	submit(t, w, vault.Operation{OpID: "seed", EntityID: "doc", Kind: "create", Path: "doc.md", Text: "alpha\n"})
 	syncNow(t, w, false)
-	if !w.Status().(status).NeedsConfirm || run(t, repo, "for-each-ref") != "" {
+	if !w.Status().NeedsConfirm || run(t, repo, "for-each-ref") != "" {
 		t.Fatal("first push bypassed preview")
 	}
 	syncNow(t, w, true)
-	if run(t, repo, "rev-parse", "HEAD") != w.Status().(status).Head {
+	if run(t, repo, "rev-parse", "HEAD") != w.Status().Head {
 		t.Fatal("remote was not updated")
 	}
 
@@ -447,7 +447,7 @@ func TestRemoteFromVariablesAlone(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: accepted", name)
 		}
-		if s := w.Status().(status).Error; s == "" || strings.Contains(s, "wrong-secret") || strings.Contains(s, "local-test") {
+		if s := w.Status().Error; s == "" || strings.Contains(s, "wrong-secret") || strings.Contains(s, "local-test") {
 			t.Fatalf("%s: incorrect or private error status %q", name, s)
 		}
 	}
@@ -473,7 +473,7 @@ func TestIdleCheckpoint(t *testing.T) {
 			case <-deadline.C:
 				t.Fatalf("no automatic checkpoint: %+v", w.Status())
 			case <-tick.C:
-				if s := w.Status().(status); s.Head != "" && s.Head != old && !s.Busy {
+				if s := w.Status(); s.Head != "" && s.Head != old && !s.Busy {
 					return s.Head
 				}
 			}

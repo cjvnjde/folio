@@ -71,7 +71,7 @@ func retain(tx *sql.Tx, old, h *item, received time.Time) error {
 			return nil
 		}
 		grace = trashPeriod
-	} else if h.Kind != "asset" {
+	} else if h.Kind != KindAsset {
 		if old != nil && old.Deleted {
 			_, err := tx.Exec(`DELETE FROM vault_retention WHERE id=?`, h.ID)
 			return err
@@ -150,7 +150,7 @@ func (s *Store) sweep(now time.Time) error {
 		h := s.items[id]
 		if h.Deleted {
 			expired[id] = true
-		} else if h.Kind == "asset" {
+		} else if h.Kind == KindAsset {
 			assets[id] = true
 		}
 	}
@@ -176,7 +176,7 @@ func (s *Store) protectReferences(assets, expired map[string]bool) error {
 	// An unreadable/oversize note can still contain links. Defer the asset
 	// sweep rather than inferring that its attachments are unused.
 	for p := range s.blocked {
-		if fileKind(p) == "note" {
+		if fileKind(p) == KindNote {
 			clear(assets)
 			return nil
 		}
@@ -229,7 +229,7 @@ func (s *Store) protectReferences(assets, expired map[string]bool) error {
 		}
 	}
 	for id, h := range s.items {
-		if h.Kind == "asset" && !assets[id] && !expired[id] {
+		if h.Kind == KindAsset && !assets[id] && !expired[id] {
 			enqueue(h)
 		}
 	}
@@ -240,7 +240,7 @@ func (s *Store) protectReferences(assets, expired map[string]bool) error {
 		}
 	}
 	for id, h := range s.items {
-		if h.Kind != "note" || expired[id] {
+		if h.Kind != KindNote || expired[id] {
 			continue
 		}
 		mentions.Scan(h.Text, keep)

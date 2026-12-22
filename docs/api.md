@@ -2,7 +2,7 @@
 
 This is the same-origin, single-owner API used by the editor. A session can read and change the whole vault. For scoped automation or strict revision checks, use [MCP](mcp.md), not an owner cookie. For a working client, see [Create, edit and replay a note](#create-edit-and-replay-a-note).
 
-The server routes are in [http.go](../internal/server/http.go) and [auth.go](../internal/server/auth.go). Compare the [Go wire types](../internal/vault/types.go) with the [browser types](../web/src/types.ts), [fetch wrapper](../web/src/api.ts) and [sync client](../web/src/sync/exchange.ts). Paths below are relative to the configured `APP_ORIGIN`, without a trailing slash.
+Every route is listed in [routes.go](../internal/server/routes.go), and the assistant's in [internal/ai/routes.go](../internal/ai/routes.go). Their JSON bodies are Go types: [vault items](../internal/vault/types.go), [sessions and sync](../internal/server/wire.go) and [the assistant](../internal/ai/wire.go). Compare them with the [browser types](../web/src/types.ts), [fetch wrapper](../web/src/api.ts) and [sync client](../web/src/sync/exchange.ts). Paths below are relative to the configured `APP_ORIGIN`, without a trailing slash.
 
 ## Headers and identity
 

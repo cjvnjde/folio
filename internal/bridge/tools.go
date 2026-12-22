@@ -220,7 +220,7 @@ func visibleHits(folder string, hits []vault.Hit, offset int) result {
 
 func (a access) note(id string) (vault.Document, bool) {
 	doc, err := a.store.Read(id)
-	return doc, err == nil && doc.Kind == "note" && inside(a.folder, doc.Path)
+	return doc, err == nil && doc.Kind == vault.KindNote && inside(a.folder, doc.Path)
 }
 
 func (a access) read(in noteArgs) result {
@@ -238,7 +238,7 @@ type backlinksArgs struct {
 
 func (a access) backlinks(in backlinksArgs) result {
 	doc, ok := a.entry(in.ID)
-	if !ok || doc.Deleted || doc.Kind == "folder" {
+	if !ok || doc.Deleted || doc.Kind == vault.KindFolder {
 		return failure("not_found")
 	}
 	links := a.store.Links(in.ID)

@@ -1,0 +1,46 @@
+package server
+
+import "net/http"
+
+// routes lists every route of the browser API. docs/api.md describes them
+// for people; keep the two in step.
+//
+// A route in open answers anyone who can reach the server. A route in
+// private runs only with a live session, and its handler can call deviceID.
+func (s *Server) routes() (open, private *http.ServeMux) {
+	open, private = http.NewServeMux(), http.NewServeMux()
+
+	// Signing in and out: auth.go
+	open.HandleFunc("POST /api/session", s.login)
+	private.HandleFunc("GET /api/session", s.session)
+	private.HandleFunc("DELETE /api/session", s.logout)
+
+	// Reading the vault: vault.go
+	private.HandleFunc("GET /api/tree", s.tree)
+	private.HandleFunc("GET /api/files/{id}", s.file)
+	private.HandleFunc("GET /api/files/{id}/threads", s.threads)
+	private.HandleFunc("GET /api/files/{id}/history", s.history)
+	private.HandleFunc("GET /api/files/{id}/links", s.links)
+	private.HandleFunc("GET /api/search", s.search)
+	private.HandleFunc("GET /api/tags", s.tags)
+	private.HandleFunc("GET /api/tags/{name...}", s.tagged)
+
+	// Changing the vault and following its changes: sync.go
+	private.HandleFunc("POST /api/sync", s.sync)
+	private.HandleFunc("POST /api/files/{id}/restore", s.restore)
+	private.HandleFunc("DELETE /api/trash", s.clearTrash)
+	private.HandleFunc("GET /api/changes", s.changes)
+	private.HandleFunc("GET /api/events", s.events)
+
+	// Attachments: assets.go
+	private.HandleFunc("POST /api/assets", s.upload)
+	private.HandleFunc("GET /api/assets/{id}", s.asset)
+
+	// Git checkpoints: git.go
+	private.HandleFunc("GET /api/git/status", s.gitStatus)
+	private.HandleFunc("POST /api/git/sync", s.gitSync)
+
+	// The assistant, under /api/ai, and a note's chats: internal/ai/routes.go
+	s.ai.Register(private)
+	return open, private
+}

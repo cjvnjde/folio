@@ -1,0 +1,252 @@
+package ai
+
+import "folio/internal/vault"
+
+// This file has the JSON bodies of the assistant's routes (routes.go). The
+// browser mirrors them in web/src/types.ts and beside its calls: change both
+// sides, and docs/api.md.
+//
+// Some of these types are also what the model sends in a tool call. Its
+// JSON Schema is beside the code that handles the call.
+
+// Config is how the assistant is set up: whether a provider is configured
+// and which of its models the owner turned on.
+type Config struct {
+	Configured bool `json:"configured"`
+	// Endpoint is the provider's origin, to show where prompts go.
+	Endpoint      string `json:"endpoint"`
+	ModelSettings `tstype:",extends"`
+}
+
+// ModelSettings are the owner's choices in Settings → AI, and the body of
+// PUT /api/ai/models.
+type ModelSettings struct {
+	// Model is the default chat model.
+	Model         string `json:"model"`
+	DefaultEffort string `json:"defaultEffort,omitempty"`
+	// Models maps each enabled chat model to its enabled thinking levels.
+	Models      map[string][]string `json:"models"`
+	ImageModel  string              `json:"imageModel"`
+	ImageModels []string            `json:"imageModels"`
+}
+
+// AvailableModel is a model the provider offers.
+type AvailableModel struct {
+	ID    string `json:"id"`
+	Chat  bool   `json:"chat"`
+	Image bool   `json:"image"`
+	// Levels are its thinking levels. Absent when the provider does not say,
+	// empty when the model cannot reason.
+	Levels []string `json:"levels,omitzero"`
+}
+
+// ModelCatalog is the answer of GET /api/ai/models.
+type ModelCatalog struct {
+	Config Config           `json:"config"`
+	Models []AvailableModel `json:"models"`
+}
+
+// RunRequest is the body of POST /api/ai/runs: one prompt about one note,
+// with the text the user sees.
+type RunRequest struct {
+	// ID is chosen by the browser, so a repeated POST starts nothing new.
+	ID           string `json:"requestId"`
+	DocumentID   string `json:"documentId"`
+	BaseRevision int64  `json:"baseRevision"`
+	// Hash is the SHA-256 of Text in hex.
+	Hash            string  `json:"hash"`
+	Text            *string `json:"text" tstype:",required"`
+	Model           string  `json:"model,omitempty"`
+	ReasoningEffort string  `json:"reasoningEffort,omitempty"`
+	Prompt          string  `json:"prompt"`
+	Theme           string  `json:"theme,omitempty" tstype:"'light' | 'dark'"`
+	// Now is the browser's time with its zone, in RFC 3339.
+	Now       string     `json:"now,omitempty"`
+	Passages  []Passage  `json:"passages,omitempty"`
+	Selection *Selection `json:"selection,omitempty"`
+	// Notes and attachments sent along: attached by the app, linked from
+	// the note, and added by the user.
+	AutoIDs    []string `json:"autoIds,omitempty"`
+	LinkIDs    []string `json:"linkIds,omitempty"`
+	ContextIDs []string `json:"contextIds,omitempty"`
+	// ThreadID makes the run a reply in a comment thread. Otherwise it is a
+	// turn of the chat ConversationID, or of a new chat.
+	ThreadID       string `json:"threadId,omitempty"`
+	ConversationID string `json:"conversationId,omitempty"`
+}
+
+// Selection is the part of the note a prompt is about.
+type Selection struct {
+	From  *int   `json:"from" tstype:",required"`
+	To    int    `json:"to"`
+	Quote string `json:"quote"`
+}
+
+// A passage number is local to one prompt. Offsets count UTF-16 units in
+// the submitted Markdown, so repeated words can be edited independently.
+type Passage struct {
+	ID    int    `json:"id"`
+	From  int    `json:"from"`
+	To    int    `json:"to"`
+	Quote string `json:"quote"`
+}
+
+// RunStarted is the answer of POST /api/ai/runs.
+type RunStarted struct {
+	ID string `json:"id"`
+}
+
+// RunEvent is one message of GET /api/ai/runs/{id}/events. The last one
+// has Done set and carries the reply or the error.
+type RunEvent struct {
+	Actions  []VaultAction  `json:"actions,omitempty"`
+	Delta    string         `json:"delta,omitempty"`
+	Progress string         `json:"progress,omitempty"`
+	Error    string         `json:"error,omitempty"`
+	Done     bool           `json:"done,omitempty"`
+	Reply    string         `json:"reply,omitempty"`
+	Edits    []ProposedEdit `json:"edits,omitempty"`
+}
+
+// ProposedEdit replaces a range of the note the run was started with. The
+// browser applies it only while Expected is still there.
+type ProposedEdit struct {
+	Layout      *BlockLayout `json:"layout,omitempty"`
+	From        int          `json:"from"`
+	To          int          `json:"to"`
+	Expected    string       `json:"expected"`
+	Replacement string       `json:"replacement"`
+}
+
+// BlockLayout is the displayed size of a picture, table or other block.
+type BlockLayout struct {
+	FullWidth    bool    `json:"fullWidth,omitzero"`
+	Width        int     `json:"width,omitzero"`
+	Height       int     `json:"height,omitzero"`
+	WidthScale   float64 `json:"widthScale,omitzero"`
+	HeightScale  float64 `json:"heightScale,omitzero"`
+	EqualColumns bool    `json:"equalColumns,omitzero"`
+	ColumnWidths []int   `json:"columnWidths,omitzero"`
+	Reset        bool    `json:"reset,omitzero"`
+}
+
+// FileChange is a change to another file of the vault, as the model asks
+// for it.
+type FileChange struct {
+	Kind string `json:"kind" tstype:"'edit' | 'move' | 'create_note' | 'create_folder'"`
+	Path string `json:"path"`
+	// To is where a move goes.
+	To string `json:"to,omitempty"`
+	// Text is the Markdown of a new note.
+	Text *string `json:"text,omitempty"`
+}
+
+// VaultAction is a FileChange that was checked against the vault, for the
+// browser to apply. Entry is the file an edit or move starts from.
+type VaultAction struct {
+	FileChange `tstype:",extends"`
+	Entry      *vault.Entry   `json:"entry,omitempty"`
+	Edits      []ProposedEdit `json:"edits,omitempty"`
+}
+
+// EditOutcome is the body and the answer of PUT /api/ai/runs/{id}/outcome:
+// what the browser did with the proposed changes of a run.
+type EditOutcome struct {
+	Outcome string `json:"outcome" tstype:"'applied' | 'skipped' | 'partial'"`
+}
+
+// ChatMessage is one side of a turn in a note's chat.
+type ChatMessage struct {
+	vault.Message `tstype:",extends"`
+	Passages      []Passage `json:"passages,omitempty"`
+}
+
+// Conversation is one chat about a note. GET /api/files/{id}/chat lists them.
+type Conversation struct {
+	ID       string        `json:"id"`
+	Messages []ChatMessage `json:"messages"`
+}
+
+// ImageSource names a saved picture by the content the browser saw.
+type ImageSource struct {
+	ID     string `json:"id"`
+	Hash   string `json:"hash"`
+	data   []byte
+	format string
+}
+
+// ImageRequest is the body of POST /api/ai/images, which answers with the
+// picture itself. With a Source the picture is a changed copy of it.
+type ImageRequest struct {
+	Source *ImageSource `json:"source,omitempty"`
+	Model  string       `json:"model,omitempty"`
+	Prompt string       `json:"prompt"`
+}
+
+// ImageComment is the body of POST /api/ai/image-comment: the latest
+// comment on a picture, with what was said and drawn before.
+type ImageComment struct {
+	Source  ImageSource  `json:"source"`
+	Prompt  string       `json:"prompt"`
+	Marks   []PlacedMark `json:"marks,omitempty"`
+	History []Remark     `json:"history,omitempty"`
+}
+
+// Remark is one thing said in a discussion.
+type Remark struct {
+	Author string `json:"author"`
+	Text   string `json:"text"`
+}
+
+// ImageDecision is the answer to a comment on a picture. Exactly one of
+// Reply, Edit and Draw is set.
+type ImageDecision struct {
+	// Reply is an answer in words, which may be empty. Layout comes with it
+	// when the answer is a new displayed size.
+	Reply  *string      `json:"reply,omitzero"`
+	Layout *BlockLayout `json:"layout,omitempty"`
+	// Edit is a prompt for a changed copy, to send to POST /api/ai/images.
+	Edit string   `json:"edit,omitempty"`
+	Draw *Drawing `json:"draw,omitempty"`
+}
+
+// Point is a place on a picture. Both sides run from 0 to 1000.
+type Point struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// Mark is something to draw on a picture.
+type Mark struct {
+	Kind   string  `json:"kind" tstype:"'line' | 'arrow' | 'rect' | 'ellipse' | 'pen' | 'highlighter' | 'text'"`
+	Color  string  `json:"color,omitzero"`
+	Size   string  `json:"size,omitzero"`
+	Points []Point `json:"points"`
+	Text   string  `json:"text,omitzero"`
+}
+
+// Drawing adds marks to a picture and removes earlier ones by their ID.
+type Drawing struct {
+	Marks  []Mark `json:"marks"`
+	Remove []int  `json:"remove,omitempty"`
+}
+
+// A mark that is already on the picture, by its bounding box.
+type PlacedMark struct {
+	ID    int    `json:"id"`
+	Kind  string `json:"kind" tstype:"Mark['kind']"`
+	Color string `json:"color"`
+	From  Point  `json:"from"`
+	To    Point  `json:"to"`
+	Text  string `json:"text,omitzero"`
+}
+
+// EmojiRequest is the body of POST /api/ai/emoji.
+type EmojiRequest struct {
+	Query string `json:"query"`
+}
+
+// EmojiSuggestions is its answer, best first.
+type EmojiSuggestions struct {
+	Emoji []string `json:"emoji"`
+}

@@ -130,7 +130,7 @@ func (w *Worker) inventory(root *os.Root) (manifest, map[string][]byte, error) {
 		}
 		live := map[string]bool{}
 		for _, e := range m.Entries {
-			if e.Kind == "note" && !e.Deleted && allowed(e.Path) {
+			if e.Kind == vault.KindNote && !e.Deleted && allowed(e.Path) {
 				live[e.ID] = true
 			}
 		}
@@ -212,7 +212,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 			return nil, nil, errUnsafe
 		}
 		for _, e := range old.Entries {
-			if allowed(e.Path) && e.Kind != "folder" {
+			if allowed(e.Path) && e.Kind != vault.KindFolder {
 				managed[e.Path] = true
 				names = append(names, e.Path)
 			}
@@ -245,7 +245,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 			continue
 		}
 		portable = append(portable, e)
-		if e.Kind == "folder" {
+		if e.Kind == vault.KindFolder {
 			continue
 		}
 		obj, err := w.file(ctx, root, e, prev[e.Path])

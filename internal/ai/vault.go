@@ -106,7 +106,7 @@ func (w *work) vaultResult(call toolCall) (any, error) {
 				result["next"] = q
 				break
 			}
-			item := map[string]string{"kind": e.Kind, "path": e.Path}
+			item := map[string]string{"kind": string(e.Kind), "path": e.Path}
 			if match {
 				item["excerpt"] = excerpt
 			}
@@ -123,7 +123,7 @@ func (w *work) vaultResult(call toolCall) (any, error) {
 		return nil, errTool
 	}
 	for _, e := range tree {
-		if e.Path != q.Path || e.Deleted || e.Kind != "note" {
+		if e.Path != q.Path || e.Deleted || e.Kind != vault.KindNote {
 			continue
 		}
 		if e.ID == w.DocumentID {
@@ -144,49 +144,36 @@ func (w *work) vaultResult(call toolCall) (any, error) {
 	return map[string]string{"error": "Note not found. Check the exact path with search_vault."}, nil
 }
 
-type fileChange struct {
-	Kind string  `json:"kind"`
-	Path string  `json:"path"`
-	To   string  `json:"to,omitempty"`
-	Text *string `json:"text,omitempty"`
-}
-
-type vaultAction struct {
-	fileChange
-	Entry *vault.Entry `json:"entry,omitempty"`
-	Edits []patch      `json:"edits,omitempty"`
-}
-
 // A plan is a proposal for the browser. This service never mutates the vault.
-func (w *work) plan(args string) (event, error) {
+func (w *work) plan(args string) (RunEvent, error) {
 	var p struct {
 		Reply string       `json:"reply"`
 		Edits []change     `json:"edits"`
-		Files []fileChange `json:"files"`
+		Files []FileChange `json:"files"`
 	}
 	if json.Unmarshal([]byte(args), &p, json.RejectUnknownMembers(true)) != nil || strings.TrimSpace(p.Reply) == "" || len(p.Reply) > 4096 || len(p.Edits) > 128 || len(p.Files) > 32 {
-		return event{}, errPatch
+		return RunEvent{}, errPatch
 	}
-	out := event{Reply: p.Reply}
+	out := RunEvent{Reply: p.Reply}
 	groups := map[string][]change{}
 	entries := map[string]vault.Entry{}
 	regions := map[string]*region{}
 	var order []string
 	for _, c := range p.Edits {
 		if c.Layout != nil {
-			return event{}, errPatch
+			return RunEvent{}, errPatch
 		}
 		id := w.DocumentID
 		r := w.regions[c.RegionID]
 		if other, ok := w.foreign[c.RegionID]; ok {
 			id, r = other.entry.ID, other.region
 			if e, exists := w.docs.Lookup(id); !exists || e != other.entry {
-				return event{}, errSnapshot
+				return RunEvent{}, errSnapshot
 			}
 			entries[id] = other.entry
 		}
 		if r == nil {
-			return event{}, errPatch
+			return RunEvent{}, errPatch
 		}
 		regions[c.RegionID] = r
 		if groups[id] == nil {
@@ -198,7 +185,7 @@ func (w *work) plan(args string) (event, error) {
 		changes := groups[id]
 		_, edits, err := validateChanges(regions, proposal{Reply: p.Reply, Edits: &changes})
 		if err != nil {
-			return event{}, err
+			return RunEvent{}, err
 		}
 		if id == w.DocumentID {
 			out.Edits = edits
@@ -213,9 +200,9 @@ func (w *work) plan(args string) (event, error) {
 			size += int64(len(edit.Replacement) - len(edit.Expected))
 		}
 		if size > maxNoteBytes {
-			return event{}, errBudget
+			return RunEvent{}, errBudget
 		}
-		out.Actions = append(out.Actions, vaultAction{fileChange: fileChange{Kind: "edit", Path: e.Path}, Entry: &e, Edits: edits})
+		out.Actions = append(out.Actions, VaultAction{FileChange: FileChange{Kind: "edit", Path: e.Path}, Entry: &e, Edits: edits})
 	}
 	// Match move sources by their original paths, but check destinations
 	// against the tree as it will look after each preceding operation.
@@ -231,44 +218,44 @@ func (w *work) plan(args string) (event, error) {
 	moved := map[string]bool{}
 	for _, f := range p.Files {
 		if !vault.ValidPath(f.Path) {
-			return event{}, errPatch
+			return RunEvent{}, errPatch
 		}
-		a := vaultAction{fileChange: f}
+		a := VaultAction{FileChange: f}
 		dest := f.Path
-		kind := "folder"
+		kind := vault.KindFolder
 		switch f.Kind {
 		case "create_note":
-			kind = "note"
+			kind = vault.KindNote
 			if f.To != "" || f.Text == nil || len(*f.Text) > maxNoteBytes || strings.ContainsRune(*f.Text, 0) {
-				return event{}, errPatch
+				return RunEvent{}, errPatch
 			}
 		case "create_folder":
 			if f.To != "" || f.Text != nil {
-				return event{}, errPatch
+				return RunEvent{}, errPatch
 			}
 		case "move":
 			source := location[f.Path]
 			e := paths[source]
-			if e.ID == "" || moved[e.ID] || e.Kind == "asset" || f.Text != nil || !vault.ValidPath(f.To) || strings.HasPrefix(f.To, source+"/") {
-				return event{}, errPatch
+			if e.ID == "" || moved[e.ID] || e.Kind == vault.KindAsset || f.Text != nil || !vault.ValidPath(f.To) || strings.HasPrefix(f.To, source+"/") {
+				return RunEvent{}, errPatch
 			}
 			a.Entry = &e
 			moved[e.ID] = true
 			dest, kind = f.To, e.Kind
 		default:
-			return event{}, errPatch
+			return RunEvent{}, errPatch
 		}
-		if paths[dest].Kind != "" || kind == "note" && !strings.EqualFold(path.Ext(dest), ".md") {
-			return event{}, errPatch
+		if paths[dest].Kind != "" || kind == vault.KindNote && !strings.EqualFold(path.Ext(dest), ".md") {
+			return RunEvent{}, errPatch
 		}
 		for parent := path.Dir(dest); parent != "."; parent = path.Dir(parent) {
 			if e, exists := paths[parent]; exists {
-				if e.Kind != "folder" {
-					return event{}, errPatch
+				if e.Kind != vault.KindFolder {
+					return RunEvent{}, errPatch
 				}
 				break
 			}
-			paths[parent] = vault.Entry{Kind: "folder"}
+			paths[parent] = vault.Entry{Kind: vault.KindFolder}
 		}
 		if a.Entry == nil {
 			paths[dest] = vault.Entry{Kind: kind}
@@ -276,14 +263,14 @@ func (w *work) plan(args string) (event, error) {
 			source := location[f.Path]
 			delete(paths, source)
 			location[f.Path], paths[dest] = dest, *a.Entry
-			if kind == "folder" {
+			if kind == vault.KindFolder {
 				for old, child := range paths {
 					if !strings.HasPrefix(old, source+"/") {
 						continue
 					}
 					next := dest + old[len(source):]
 					if !vault.ValidPath(next) {
-						return event{}, errPatch
+						return RunEvent{}, errPatch
 					}
 					delete(paths, old)
 					paths[next] = child
@@ -296,7 +283,7 @@ func (w *work) plan(args string) (event, error) {
 		out.Actions = append(out.Actions, a)
 	}
 	if len(out.Edits)+len(out.Actions) == 0 {
-		return event{}, errPatch
+		return RunEvent{}, errPatch
 	}
 	return out, nil
 }

@@ -34,7 +34,7 @@ The arrows to AI and the browser API share the same origin and session checks. A
 | Concern | Start here | Responsibility |
 | --- | --- | --- |
 | Startup and CLI | [cmd/workspace/main.go](../cmd/workspace/main.go) | Environment, admin commands, open/close order, HTTP timeouts, signals. |
-| Browser API | [internal/server](../internal/server/) | Owner bootstrap, cookie sessions, request policy, routes, event stream and attachment delivery. |
+| Browser API | [internal/server](../internal/server/) | `routes.go` lists every route and `wire.go` their JSON bodies. `server.go` applies the request policy, `auth.go` has owner bootstrap and cookie sessions, and the other files hold the handlers by area. |
 | Vault | [internal/vault](../internal/vault/) | `types.go` defines wire data; `mutation.go` plans changes, `paths.go` resolves structural conflicts, `disk.go` publishes recoverable batches, `store.go` owns SQLite and reads, `reconcile.go` imports disk edits. |
 | Text and links | [internal/merge](../internal/merge/), [internal/links](../internal/links/) | Three-way text reconciliation, edit provenance, anchor mapping and parsed target rewriting. `vault/index.go` maintains references and searches note content. |
 | Optional integrations | [internal/ai](../internal/ai/), [internal/bridge](../internal/bridge/), [internal/backup](../internal/backup/) | Model requests and private chat, MCP authorization and tools, Git checkpoints and replication. |

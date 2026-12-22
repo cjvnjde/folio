@@ -2,23 +2,42 @@ package vault
 
 import "time"
 
+// The types in this file are what the store hands to its adapters, and the
+// JSON the browser and MCP clients see. web/src/types.ts mirrors them for the
+// browser: change both, and docs/api.md.
+
+// Kind is what an entry of the vault is.
+type Kind string
+
+const (
+	KindNote   Kind = "note"
+	KindFolder Kind = "folder"
+	KindAsset  Kind = "asset"
+)
+
+// Entry is a note, folder or attachment and the state of its file.
 type Entry struct {
-	ID         string `json:"id"`
-	Path       string `json:"path"`
-	Kind       string `json:"kind"` // note, folder, asset
-	Revision   int64  `json:"revision"`
-	Hash       string `json:"hash"`
-	Size       int64  `json:"size"`
-	Deleted    bool   `json:"deleted,omitempty"`
+	ID   string `json:"id"`
+	Path string `json:"path"`
+	Kind Kind   `json:"kind"`
+	// Revision grows by one with every accepted change of this entry.
+	Revision int64  `json:"revision"`
+	Hash     string `json:"hash"`
+	Size     int64  `json:"size"`
+	// Deleted entries are in the trash. They keep their path.
+	Deleted bool `json:"deleted,omitempty"`
+	// TrashGroup is shared by entries that were trashed together.
 	TrashGroup string `json:"trashGroup,omitempty"`
 }
 
+// Document is a note with its Markdown and comment threads.
 type Document struct {
-	Entry
+	Entry   `tstype:",extends"`
 	Text    string   `json:"text"`
 	Threads []Thread `json:"threads"`
 }
 
+// Message is one comment in a thread.
 type Message struct {
 	ID     string    `json:"id"`
 	Author string    `json:"author"`
@@ -26,28 +45,57 @@ type Message struct {
 	At     time.Time `json:"at"`
 }
 
+// ThreadStatus says whether a thread still needs attention. A detached
+// thread lost the text it was anchored to.
+type ThreadStatus string
+
+const (
+	ThreadStatusOpen     ThreadStatus = "open"
+	ThreadStatusResolved ThreadStatus = "resolved"
+	ThreadStatusDetached ThreadStatus = "detached"
+)
+
+// Thread is a discussion anchored to a passage of a note.
 type Thread struct {
-	ID           string    `json:"id"`
-	DocumentID   string    `json:"documentId"`
-	BaseRevision int64     `json:"baseRevision"`
-	From         int       `json:"from"` // UTF-16 offsets into exact source
-	To           int       `json:"to"`
-	Quote        string    `json:"quote"`
-	Visible      string    `json:"visible"`
-	Prefix       string    `json:"prefix"`
-	Suffix       string    `json:"suffix"`
-	Status       string    `json:"status"` // open, resolved, detached
-	UpdatedAt    time.Time `json:"updatedAt"`
-	Messages     []Message `json:"messages"`
+	ID           string `json:"id"`
+	DocumentID   string `json:"documentId"`
+	BaseRevision int64  `json:"baseRevision"`
+	// From and To are UTF-16 offsets into the exact source.
+	From      int          `json:"from"`
+	To        int          `json:"to"`
+	Quote     string       `json:"quote"`
+	Visible   string       `json:"visible"`
+	Prefix    string       `json:"prefix"`
+	Suffix    string       `json:"suffix"`
+	Status    ThreadStatus `json:"status"`
+	UpdatedAt time.Time    `json:"updatedAt"`
+	Messages  []Message    `json:"messages"`
 }
 
+// OpKind is what an operation does.
+type OpKind string
+
+const (
+	OpKindCreate  OpKind = "create"
+	OpKindEdit    OpKind = "edit"
+	OpKindMove    OpKind = "move"
+	OpKindTrash   OpKind = "trash"
+	OpKindRestore OpKind = "restore"
+	OpKindThread  OpKind = "thread"
+	OpKindAsset   OpKind = "asset"
+	// The store's own record of a change made to the files directly.
+	opKindExternal OpKind = "external"
+)
+
+// Operation is one change a client asks for. It can be retried safely: the
+// store answers a repeated OpID with the first receipt.
 type Operation struct {
 	OpID             string    `json:"opId"`
 	DeviceID         string    `json:"deviceId"`
 	DeviceSequence   int64     `json:"deviceSequence"`
 	EntityID         string    `json:"entityId"`
-	Kind             string    `json:"kind"` // create, edit, move, trash, restore, thread, asset
-	FileKind         string    `json:"fileKind,omitempty"`
+	Kind             OpKind    `json:"kind"`
+	FileKind         Kind      `json:"fileKind,omitempty"`
 	Path             string    `json:"path,omitempty"`
 	BaseRevision     int64     `json:"baseRevision"`
 	ParentOpID       string    `json:"parentOpId,omitempty"`
@@ -68,25 +116,29 @@ type Operation struct {
 	RequestHash      string    `json:"-"` // trusted adapter's digest of the original request
 }
 
+// Receipt is the outcome of an accepted operation: the entry as it is now.
 type Receipt struct {
-	OpID string `json:"opId"`
-	Entry
+	OpID  string `json:"opId"`
+	Entry `tstype:",extends"`
+	// Cursor is the position of this change in the vault's change feed.
 	Cursor int64  `json:"cursor"`
 	Merge  string `json:"merge,omitempty"`
 	Text   string `json:"text,omitempty"`
 }
 
+// Revision is an earlier state of an entry.
 type Revision struct {
-	Entry
+	Entry       `tstype:",extends"`
 	BranchFrom  int64     `json:"branchFrom,omitzero"`
 	At          time.Time `json:"at"`
 	Source      string    `json:"source"`
 	Actor       string    `json:"actor"`
 	Merge       string    `json:"merge,omitempty"`
-	Alternative *string   `json:"alternative,omitzero"`
+	Alternative *string   `json:"alternative,omitzero"` // Empty text is a restorable alternative.
 	Text        string    `json:"text,omitempty"`
 }
 
+// Hit is a place in a note that a search, tag or link points to.
 type Hit struct {
 	ID      string `json:"id"`
 	Path    string `json:"path"`
@@ -100,6 +152,7 @@ type Tag struct {
 	Notes []string `json:"notes"`
 }
 
+// References are the links into and out of a note.
 type References struct {
 	Inbound  []Hit `json:"inbound"`
 	Outbound []Hit `json:"outbound"`

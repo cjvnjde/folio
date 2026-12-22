@@ -102,6 +102,19 @@ func TestPrivateWorkspace(t *testing.T) {
 		return s.DeviceID
 	}
 	device := login(false)
+	// The browser iterates lists as they come: an empty one is [], never null.
+	for route, want := range map[string]string{
+		"/api/search?q=nothing": `[]`, "/api/tags": `[]`, "/api/tags/none": `[]`,
+		"/api/files/" + random() + "/links": `{"inbound":[],"outbound":[]}`,
+	} {
+		if got := strings.TrimSpace(call("GET", route, origin, "", "", 200).Body.String()); got != want {
+			t.Fatalf("%s: got %s want %s", route, got, want)
+		}
+	}
+	var empty Tree
+	if raw := call("GET", "/api/tree", origin, "", "", 200).Body.String(); !strings.Contains(raw, `"entries":[]`) || json.Unmarshal([]byte(raw), &empty) != nil {
+		t.Fatalf("empty tree: %s", raw)
+	}
 	call("PUT", "/api/ai/models", "", `{}`, "application/json", 403)
 	call("PUT", "/api/ai/models", origin, `{}`, "application/json", 503)
 	call("POST", "/api/sync", "", `{}`, "application/json", 403)
@@ -193,7 +206,7 @@ func TestPrivateWorkspace(t *testing.T) {
 	prefix := vault.Operation{EntityID: random(), OpID: random(), DeviceID: device, DeviceSequence: 5, Kind: "create", FileKind: "note", Path: "Independent.md", Text: "saved"}
 	stale := vault.Operation{EntityID: first.ID, OpID: random(), DeviceID: device, DeviceSequence: 6, Kind: "edit", BaseRevision: 1, Text: "kept locally"}
 	batch, _ := json.Marshal(map[string]any{"operations": []vault.Operation{prefix, stale}})
-	var rejected syncFailure
+	var rejected SyncFailure
 	if err := json.Unmarshal(call("POST", "/api/sync", origin, string(batch), "application/json", 404).Body.Bytes(), &rejected); err != nil || rejected.FailedOpID != stale.OpID || !rejected.Purged || len(rejected.Receipts) != 1 || rejected.Receipts[0].OpID != prefix.OpID {
 		t.Fatalf("missing partial acknowledgements: %+v %v", rejected, err)
 	}

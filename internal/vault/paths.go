@@ -54,11 +54,11 @@ func ValidPath(p string) bool {
 	}
 	return true
 }
-func fileKind(p string) string {
+func fileKind(p string) Kind {
 	if strings.EqualFold(path.Ext(p), ".md") {
-		return "note"
+		return KindNote
 	}
-	return "asset"
+	return KindAsset
 }
 func parentPath(p string) string {
 	d := path.Dir(p)
@@ -96,8 +96,8 @@ func natural(a, b string) int {
 }
 func sortEntries(entries []Entry) {
 	slices.SortFunc(entries, func(a, b Entry) int {
-		if (a.Kind == "folder") != (b.Kind == "folder") {
-			if a.Kind == "folder" {
+		if (a.Kind == KindFolder) != (b.Kind == KindFolder) {
+			if a.Kind == KindFolder {
 				return -1
 			}
 			return 1
@@ -120,7 +120,7 @@ func (w *work) folder(p string, strict bool) (string, error) {
 	}
 	for _, h := range w.heads {
 		if h.Path == p && !h.Deleted {
-			if h.Kind != "folder" {
+			if h.Kind != KindFolder {
 				return "", errors.New("destination is not a folder")
 			}
 			return h.ID, nil
@@ -141,7 +141,7 @@ func (w *work) folder(p string, strict bool) (string, error) {
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", err
 		}
-		if h := w.heads[id]; h != nil && h.Kind == "folder" && !h.Deleted {
+		if h := w.heads[id]; h != nil && h.Kind == KindFolder && !h.Deleted {
 			return id, nil
 		}
 	}
@@ -149,7 +149,7 @@ func (w *work) folder(p string, strict bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	h := w.add(newID(), p, "folder")
+	h := w.add(newID(), p, KindFolder)
 	h.Parent = parent
 	return h.ID, nil
 }
@@ -157,7 +157,7 @@ func (w *work) locate(h *item, o Operation) error {
 	if w.s.blocked[o.Path] {
 		return errors.New("destination occupied by an unsupported file")
 	}
-	if !ValidPath(o.Path) || h.Kind != "folder" && h.Kind != fileKind(o.Path) {
+	if !ValidPath(o.Path) || h.Kind != KindFolder && h.Kind != fileKind(o.Path) {
 		return errors.New("invalid destination or file extension")
 	}
 	if o.Strict {
@@ -167,7 +167,7 @@ func (w *work) locate(h *item, o Operation) error {
 			}
 		}
 	}
-	if h.Kind == "folder" && nested(o.Path, h.Path) && w.origin != nil && nested(o.Path, w.origin.Path) {
+	if h.Kind == KindFolder && nested(o.Path, h.Path) && w.origin != nil && nested(o.Path, w.origin.Path) {
 		return errors.New("cannot move a folder into itself")
 	}
 	p, name := parentPath(o.Path), path.Base(o.Path)
@@ -233,7 +233,7 @@ func (w *work) life(h *item, deleted bool) {
 	sameDeletion := func(c *item) bool {
 		return c.Deleted && c.LifeAt == previous && c.TrashGroup == group
 	}
-	if deleted && h.Kind == "folder" {
+	if deleted && h.Kind == KindFolder {
 		for id, c := range w.heads {
 			// A second device deleting the same folder advances only the
 			// original deletion group, so it can still be restored together.
@@ -252,7 +252,7 @@ func (w *work) life(h *item, deleted bool) {
 	}
 	if !deleted && h.Deleted {
 		w.revive(h)
-		if h.Kind == "folder" {
+		if h.Kind == KindFolder {
 			for id, c := range w.heads {
 				if sameDeletion(c) && w.descendant(c, h.ID) {
 					w.revive(w.touch(id))
@@ -355,7 +355,7 @@ func (w *work) layout() error {
 			if h.Path != p {
 				w.touch(h.ID).Path = p
 			}
-			if h.Kind == "folder" {
+			if h.Kind == KindFolder {
 				if err := walk(h.ID, p); err != nil {
 					return err
 				}

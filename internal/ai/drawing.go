@@ -20,34 +20,6 @@ const drawTool = `{"type":"function","function":{"name":"draw_on_image","descrip
 
 const drawPolicy = ` For simple marks on top of the picture (lines, arrows, boxes, circles, underlines, highlights, crossing out, freehand strokes, short labels) call draw_on_image once with every mark. Place them precisely on what the user refers to, without covering it. Pick a color that stands out unless the user names one. To move, restyle or delete an earlier mark, put its ID in remove and add its replacement to marks. Match each ID by kind, color and position. Every earlier mark that the latest comment does not mention stays: never list it in remove. Leave a gap between labels, arrows and other marks, using the given label size. Prefer draw_on_image over edit_image whenever such marks do what the user asks.`
 
-type point struct {
-	X float64 `json:"x"`
-	Y float64 `json:"y"`
-}
-
-type mark struct {
-	Kind   string  `json:"kind"`
-	Color  string  `json:"color,omitzero"`
-	Size   string  `json:"size,omitzero"`
-	Points []point `json:"points"`
-	Text   string  `json:"text,omitzero"`
-}
-
-type drawing struct {
-	Marks  []mark `json:"marks"`
-	Remove []int  `json:"remove,omitempty"`
-}
-
-// A mark that is already on the picture, by its bounding box.
-type placedMark struct {
-	ID    int    `json:"id"`
-	Kind  string `json:"kind"`
-	Color string `json:"color"`
-	From  point  `json:"from"`
-	To    point  `json:"to"`
-	Text  string `json:"text,omitzero"`
-}
-
 var (
 	markKinds  = []string{"line", "arrow", "rect", "ellipse", "pen", "highlighter", "text"}
 	markColors = []string{"", "red", "orange", "yellow", "green", "blue", "purple", "black", "white"}
@@ -63,7 +35,7 @@ func labelSize(width, height int) string {
 		1000*char*longer/float64(max(width, 1)), 1000*line*longer/float64(max(height, 1)))
 }
 
-func validMarks(marks []placedMark) bool {
+func validMarks(marks []PlacedMark) bool {
 	if len(marks) > 2000 {
 		return false
 	}
@@ -75,8 +47,8 @@ func validMarks(marks []placedMark) bool {
 	return true
 }
 
-func parseDrawing(arguments string, existing int) (drawing, bool) {
-	var d drawing
+func parseDrawing(arguments string, existing int) (Drawing, bool) {
+	var d Drawing
 	if json.Unmarshal([]byte(arguments), &d, json.RejectUnknownMembers(true)) != nil || len(d.Marks) > 64 || len(d.Marks)+len(d.Remove) == 0 {
 		return d, false
 	}
@@ -109,7 +81,7 @@ func parseDrawing(arguments string, existing int) (drawing, bool) {
 		}
 		// Models can slightly overshoot an edge.
 		for i, p := range m.Points {
-			m.Points[i] = point{min(max(p.X, 0), 1000), min(max(p.Y, 0), 1000)}
+			m.Points[i] = Point{min(max(p.X, 0), 1000), min(max(p.Y, 0), 1000)}
 		}
 	}
 	return d, true

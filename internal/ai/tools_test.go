@@ -116,7 +116,7 @@ func TestPageCommentsOnDemand(t *testing.T) {
 	}
 	q := snapshot("comments", "one two")
 	from := 0
-	q.Selection = &selection{From: &from, To: 3, Quote: "one"}
+	q.Selection = &Selection{From: &from, To: 3, Quote: "one"}
 	q.Model, q.ReasoningEffort = "other-model", "high"
 	q.Prompt = "Compare this to /n/main#comment-passage"
 	if delta, e := runEvents(t, mux, q); delta != "found it" || e.Reply != delta || e.Error != "" || len(e.Edits) != 0 {
@@ -129,7 +129,7 @@ func TestPageCommentsOnDemand(t *testing.T) {
 }
 
 func TestCommentLinksStayOnThePage(t *testing.T) {
-	w := &work{request: request{DocumentID: "f57b28b8-61b5-42f3-bf0f-48a11f32b172"}}
+	w := &work{RunRequest: RunRequest{DocumentID: "f57b28b8-61b5-42f3-bf0f-48a11f32b172"}}
 	for ref, want := range map[string]string{
 		"passage":          "passage",
 		"#comment-passage": "passage",
@@ -186,7 +186,7 @@ func TestWholeSnapshotEdit(t *testing.T) {
 	q := snapshot("parts", prefix+"Last\n"+strings.Repeat("b", 100))
 	q.Model, q.ReasoningEffort = "other-model", "high"
 	q.Prompt = "Rename Last to End"
-	if delta, e := runEvents(t, mux, q); delta != "" || e.Error != "" || len(e.Edits) != 1 || e.Edits[0] != (patch{From: 3051, To: 3055, Expected: "Last", Replacement: "End"}) {
+	if delta, e := runEvents(t, mux, q); delta != "" || e.Error != "" || len(e.Edits) != 1 || e.Edits[0] != (ProposedEdit{From: 3051, To: 3055, Expected: "Last", Replacement: "End"}) {
 		t.Fatalf("bad checked whole-note edit: %q %+v", delta, e)
 	}
 }

@@ -15,13 +15,16 @@ import (
 	"folio/internal/vault"
 )
 
-type commit struct {
+// Commit is one checkpoint in the vault's Git history.
+type Commit struct {
 	Hash    string `json:"hash"`
 	At      string `json:"at"`
 	Subject string `json:"subject"`
 }
 
-type status struct {
+// Status is what the owner needs to know about Git checkpoints and the
+// remote: what is saved, what is waiting, and what went wrong.
+type Status struct {
 	Mode           string   `json:"mode"`
 	Branch         string   `json:"branch"`
 	RemoteBranch   string   `json:"remoteBranch"`
@@ -33,7 +36,7 @@ type status struct {
 	Error          string   `json:"error"`
 	NeedsConfirm   bool     `json:"needsConfirm"`
 	Preview        []string `json:"preview"`
-	Commits        []commit `json:"commits"`
+	Commits        []Commit `json:"commits"`
 }
 
 type Worker struct {
@@ -48,7 +51,7 @@ type Worker struct {
 	cancel         context.CancelFunc
 	serial         chan struct{}
 	mu             sync.Mutex
-	status         status
+	status         Status
 	// Access below is serialized by serial, not mu.
 	cached      map[string]cachedFile
 	approval    string
@@ -93,13 +96,13 @@ func New(dataDir string, s *vault.Store) (*Worker, error) {
 	}
 	w := &Worker{store: s, repo: git{dir: filepath.Join(dir, "vault")}, state: filepath.Join(dir, "state"), idle: idle, interval: interval,
 		remote: remote{mode: mode, url: os.Getenv("GIT_URL"), branch: os.Getenv("GIT_BRANCH"), pin: os.Getenv("GIT_PIN"), user: os.Getenv("GIT_USERNAME"), token: os.Getenv("GIT_TOKEN"), tokenFile: os.Getenv("GIT_TOKEN_FILE"), caFile: os.Getenv("GIT_CA_FILE"), stall: stallLimit},
-		serial: make(chan struct{}, 1), status: status{Mode: mode, Pending: true, Commits: []commit{}, Preview: []string{}}}
+		serial: make(chan struct{}, 1), status: Status{Mode: mode, Pending: true, Commits: []Commit{}, Preview: []string{}}}
 	w.stop, w.cancel = context.WithCancel(context.Background())
 	w.changes, w.unsubscribe = s.Subscribe()
 	return w, nil
 }
 
-func (w *Worker) Status() any {
+func (w *Worker) Status() Status {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.status // published slices are immutable
@@ -234,7 +237,7 @@ func (w *Worker) sync(ctx context.Context, confirm bool) (err error) {
 var errState = errors.New("cannot record Git settings; check state volume space and permissions")
 
 // Bind consent to both endpoints. Never persist a URL, token or secret path.
-func (w *Worker) review(ctx context.Context, local snapshot, r remote, confirm bool, before status) error {
+func (w *Worker) review(ctx context.Context, local snapshot, r remote, confirm bool, before Status) error {
 	target := fmt.Sprintf("%x", sha256.Sum256([]byte(r.url+"\x00"+r.pin+"\x00"+r.branch+"\x00"+local.branch)))
 	if w.approval == target {
 		return nil

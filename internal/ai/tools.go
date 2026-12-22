@@ -118,10 +118,10 @@ func (w *work) commentResult(call toolCall) (any, error) {
 		var comments []map[string]string
 		for ; page.Offset < len(w.threads) && len(comments) < 20; page.Offset++ {
 			t := &w.threads[page.Offset]
-			if t.DocumentID != w.DocumentID || t.Status == "deleted" {
+			if t.DocumentID != w.DocumentID {
 				continue
 			}
-			item := map[string]string{"threadId": t.ID, "status": t.Status, "quote": left(t.Quote, 160)}
+			item := map[string]string{"threadId": t.ID, "status": string(t.Status), "quote": left(t.Quote, 160)}
 			if n := len(t.Messages); n > 0 {
 				item["latest"] = left(t.Messages[n-1].Text, 160)
 			}
@@ -140,7 +140,7 @@ func (w *work) commentResult(call toolCall) (any, error) {
 		cursor.ThreadID = w.commentID(cursor.ThreadID)
 		for i := range w.threads {
 			t := &w.threads[i]
-			if t.ID == cursor.ThreadID && t.DocumentID == w.DocumentID && t.Status != "deleted" {
+			if t.ID == cursor.ThreadID && t.DocumentID == w.DocumentID {
 				return readMessages(t, cursor)
 			}
 		}
@@ -157,13 +157,13 @@ func readMessages(t *vault.Thread, cursor commentCursor) (any, error) {
 		return nil, errTool
 	}
 	remaining := discussionBytes
-	var messages []exchange
+	var messages []Remark
 	for cursor.Offset < len(t.Messages) && len(messages) < 12 {
 		m := t.Messages[cursor.Offset]
 		body := m.Text[cursor.ByteOffset:]
 		text := left(body, remaining)
 		if text != "" {
-			messages = append(messages, exchange{Author: left(m.Author, 128), Text: text})
+			messages = append(messages, Remark{Author: left(m.Author, 128), Text: text})
 			remaining -= len(text)
 		}
 		if len(text) < len(body) {
@@ -214,7 +214,7 @@ func (w *work) lookup(call toolCall) (any, error) {
 			}
 			tree, _ := w.docs.Tree()
 			for _, e := range tree {
-				if e.Kind == "asset" && !e.Deleted && e.Path == args.Path {
+				if e.Kind == vault.KindAsset && !e.Deleted && e.Path == args.Path {
 					entry = e
 					break
 				}
