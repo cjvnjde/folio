@@ -27,6 +27,7 @@ import { useCombinedRefs } from '@dnd-kit/utilities'
 import { ChevronRight, Folder, Plus } from 'lucide-react'
 import type { Entry, NavigationProps, Vault } from '../types'
 import { pageImage } from '../pageIcons'
+import { shareTouch } from '../typing'
 import { basename, dirname, filename, join, label, message, outermost, pathError, presentation } from './files'
 import type { Tree } from './files'
 
@@ -290,7 +291,8 @@ function TreeRow({
       }}
     >
       {folder && <ChevronRight className="fn-arrow" size={14} />}
-      <span className="fn-glyph" aria-hidden="true">
+      {/* Dragged to move the file, even in a drawer that follows swipes. */}
+      <span className="fn-glyph" aria-hidden="true" data-base-ui-swipe-ignore="">
         {image || (icon && !children ? icon : <Glyph size={16} />)}
       </span>
       {children || (
@@ -621,6 +623,7 @@ export default memo(
             }}
           >
             <ContextMenu.Trigger
+              onTouchStart={shareTouch}
               ref={root}
               className="fn-tree"
               role={empty ? 'status' : 'tree'}

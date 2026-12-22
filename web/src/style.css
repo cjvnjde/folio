@@ -1174,6 +1174,9 @@ kbd {
   font-size: 13px;
 }
 @media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
+  .veil:is([data-open], [data-closed]):not([data-swiping]) {
+    transition: opacity var(--smooth) var(--ease);
+  }
   .workspace > .context {
     transition: opacity var(--smooth) var(--ease), translate var(--smooth) var(--ease);
     @starting-style {
@@ -1454,9 +1457,32 @@ kbd {
     width: min(88vw, 340px);
     box-shadow: var(--shadow);
   }
-  .navigation[inert] {
-    margin-left: 0;
+  /* The file tree follows the finger. Pulled too far, it still has no gap. */
+  .drawer {
+    position: fixed;
+    inset: 0;
+    z-index: 42;
+  }
+  .drawer[data-closed] {
+    pointer-events: none;
+  }
+  .drawer .navigation {
+    box-shadow: -60px 0 var(--panel), var(--shadow);
+    transform: translateX(var(--drawer-swipe-movement-x, 0px));
+    touch-action: pan-y;
+    outline: none;
+  }
+  .drawer .navigation:is([data-starting-style], [data-ending-style]) {
     transform: translateX(-100%);
+  }
+  .drawer-content {
+    height: 100%;
+  }
+  .veil[data-open] {
+    opacity: calc(1 - var(--drawer-swipe-progress, 0));
+  }
+  .veil:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
   }
   .context,
   .context.chat-panel {

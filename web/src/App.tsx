@@ -6,7 +6,9 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent,
   type RefObject,
+  type TouchEvent,
 } from 'react'
 import {
   ArrowLeft,
@@ -29,7 +31,9 @@ import {
   WrapText,
   X,
 } from 'lucide-react'
+import { Drawer } from '@base-ui/react/drawer'
 import { Menu } from '@base-ui/react/menu'
+import type { BaseUIEvent } from '@base-ui/react/types'
 import { findPage, findPages, pageAddress } from './address'
 import { api } from './api'
 import { copyText } from './clipboard'
@@ -99,6 +103,28 @@ const mobile = matchMedia('(max-width: 760px)'),
   compact = matchMedia('(max-width: 1120px)'),
   touch = matchMedia('(pointer: coarse)'),
   darkScheme = matchMedia('(prefers-color-scheme: dark)')
+// A swipe to the right anywhere on the page brings in the file tree, since
+// phones keep the very edge of the screen for going back. The page itself stays
+// what it is: the drawer would hide it from screen readers and take over mice.
+const swipeOpen = {
+  role: undefined,
+  'aria-hidden': undefined,
+  style: { pointerEvents: undefined, touchAction: undefined },
+  // Only a clearly sideways move counts, anything else may be a tap or scrolls.
+  'data-base-ui-swipe-ignore': 'y',
+  onPointerDown: (event: BaseUIEvent<PointerEvent<HTMLDivElement>>) => event.preventBaseUIHandler(),
+  onTouchStart: (event: BaseUIEvent<TouchEvent<HTMLDivElement>>) => {
+    const page = event.currentTarget
+    const target = event.target as Element
+    // Menus and dialogs of the page are inside it for React only.
+    let swipes = page.contains(target) && !target.closest('.ai-layer, dialog, video, audio')
+    // Scrolling a wide table back to its start shouldn't go on to the drawer.
+    for (let el: Element | null = target; swipes && el !== page; el = el!.parentElement)
+      swipes = !el!.scrollLeft
+    // Over text the editor told its own menu to leave the touch alone, not this.
+    Object.assign(event, { baseUIHandlerPrevented: !swipes })
+  },
+}
 const defaults: Preferences = {
   fontSize: 0,
   contentWidth: 'narrow',
@@ -481,7 +507,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const showTree = (value: boolean) => {
     if (small) {
       setDrawer(value)
-      if (value) update({ side: null })
+      if (!value) return
+      update({ side: null })
+      // Android takes the focus back to a caret, which it draws over the drawer.
+      getSelection()?.removeAllRanges()
     } else if (value && narrow) update({ left: true, side: null })
     else update({ left: value })
   }
@@ -777,500 +806,526 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     showTree(true)
     nav.current?.reveal(p)
   }
-  return (
-    <div
-      className={'workspace' + (settled ? ' is-settled' : '')}
-      onClick={(event) => {
-        if (
-          event.defaultPrevented ||
-          event.button ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return
-        const link = (event.target as Element).closest('a')
-        if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return
-        const page = link.pathname.match(/^\/n\/([\w-]+)$/)?.[1]
-        if (!page) return
-        event.preventDefault()
-        void open(page, link.hash.slice(1) || undefined)
+  const navigation = (
+    <Navigation
+      ref={nav}
+      session={session}
+      vault={vault}
+      active={active}
+      onOpen={(id, anchor, to) => {
+        // A touch keyboard would cover the note.
+        focusNext.current = !touch.matches
+        void open(id, anchor, true, to)
       }}
+      onSignOut={logout}
+      footer={
+        <button className="fn-bin" onClick={() => setModal('settings')}>
+          <SettingsIcon size={16} /> Settings
+          {deployed && <small>Update ready</small>}
+        </button>
+      }
+      onShowTree={() => showTree(true)}
+      onCreated={openCreated}
+      onDropNote={(entry, x, y) => editor.current?.dropNote(entry, x, y)}
+      onClose={() => showTree(false)}
+      onError={notify}
+    />
+  )
+  return (
+    <Drawer.Root
+      open={small && drawer}
+      swipeDirection="left"
+      modal={false}
+      // Escape has more to close than this. See above.
+      onOpenChange={(open, { reason }) => reason !== 'escape-key' && showTree(open)}
     >
-      {small && (drawer || side || outline) && (
-        <button
-          className="veil"
-          aria-label="Close sidebar"
-          onClick={() => {
-            setDrawer(false)
-            update({ side: null, outline: false })
-          }}
-        />
-      )}
-      <aside className="navigation" inert={!openTree}>
-        <Navigation
-          ref={nav}
-          session={session}
-          vault={vault}
-          active={active}
-          onOpen={(id, anchor, to) => {
-            // A touch keyboard would cover the note.
-            focusNext.current = !touch.matches
-            void open(id, anchor, true, to)
-          }}
-          onSignOut={logout}
-          footer={
-            <button className="fn-bin" onClick={() => setModal('settings')}>
-              <SettingsIcon size={16} /> Settings
-              {deployed && <small>Update ready</small>}
-            </button>
-          }
-          onShowTree={() => showTree(true)}
-          onCreated={openCreated}
-          onDropNote={(entry, x, y) => editor.current?.dropNote(entry, x, y)}
-          onClose={() => showTree(false)}
-          onError={notify}
-        />
-        {!small && (
-          <PanelResize
-            label="sidebar"
-            edge="right"
-            width={prefs.width}
-            fallback={defaults.width}
-            min={200}
-            max={420}
-            variable="--sidebar"
-            save={(width) => update({ width: width ?? defaults.width })}
+      <div
+        className={'workspace' + (settled ? ' is-settled' : '')}
+        onClick={(event) => {
+          if (
+            event.defaultPrevented ||
+            event.button ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return
+          const link = (event.target as Element).closest('a')
+          if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return
+          const page = link.pathname.match(/^\/n\/([\w-]+)$/)?.[1]
+          if (!page) return
+          event.preventDefault()
+          void open(page, link.hash.slice(1) || undefined)
+        }}
+      >
+        {small && (side || outline) && (
+          <button
+            className="veil"
+            aria-label="Close sidebar"
+            onClick={() => update({ side: null, outline: false })}
           />
         )}
-      </aside>
-      {outlinePanel.shown && doc && (
-        <aside
-          className="context outline-panel"
-          ref={outlinePanel.ref}
-          aria-label="Contents"
-          inert={outlinePanel.inert}
-        >
-          <Outline
-            doc={doc}
-            editor={editor}
-            open={(id, anchor) => {
-              if (small) update({ outline: false })
-              void open(id, anchor)
-            }}
-            close={() => showOutline(false)}
-          />
-          {!small && (
+        {small ? (
+          <Drawer.Portal keepMounted>
+            <Drawer.Backdrop className="veil" />
+            <Drawer.Viewport className="drawer">
+              {/* Its focus would bring back the keyboard of a phone. */}
+              <Drawer.Popup
+                className="navigation"
+                aria-label="Files"
+                finalFocus={(type) => type === 'keyboard'}
+              >
+                <Drawer.Content className="drawer-content">{navigation}</Drawer.Content>
+              </Drawer.Popup>
+            </Drawer.Viewport>
+          </Drawer.Portal>
+        ) : (
+          <aside className="navigation" inert={!openTree}>
+            {navigation}
             <PanelResize
-              label="contents"
+              label="sidebar"
               edge="right"
-              width={prefs.outlineWidth}
-              fallback={248}
+              width={prefs.width}
+              fallback={defaults.width}
               min={200}
               max={420}
-              variable="--outline-width"
-              save={(outlineWidth) => update({ outlineWidth })}
+              variable="--sidebar"
+              save={(width) => update({ width: width ?? defaults.width })}
             />
-          )}
-        </aside>
-      )}
-      <main className="page">
-        <header className="topbar">
-          {!openTree && (
-            <button
-              className="icon"
-              title="Toggle sidebar"
-              aria-expanded={openTree}
-              onClick={() => showTree(!openTree)}
-            >
-              <PanelLeft />
-            </button>
-          )}
-          <div className="crumbs">
-            {(item?.deleted ? [] : folders).map((p, i) => (
-              <span key={i}>
-                <button onClick={() => reveal(paths.slice(0, i + 1).join('/'))}>{p}</button>
-                <ChevronRight size={13} />
-              </span>
-            ))}
-            {item && !item.deleted && (
+          </aside>
+        )}
+        {outlinePanel.shown && doc && (
+          <aside
+            className="context outline-panel"
+            ref={outlinePanel.ref}
+            aria-label="Contents"
+            inert={outlinePanel.inert}
+          >
+            <Outline
+              doc={doc}
+              editor={editor}
+              open={(id, anchor) => {
+                if (small) update({ outline: false })
+                void open(id, anchor)
+              }}
+              close={() => showOutline(false)}
+            />
+            {!small && (
+              <PanelResize
+                label="contents"
+                edge="right"
+                width={prefs.outlineWidth}
+                fallback={248}
+                min={200}
+                max={420}
+                variable="--outline-width"
+                save={(outlineWidth) => update({ outlineWidth })}
+              />
+            )}
+          </aside>
+        )}
+        <Drawer.SwipeArea
+          render={<main className="page" />}
+          disabled={!small || !!side || outline}
+          {...swipeOpen}
+        >
+          <header className="topbar">
+            {!openTree && (
+              <button
+                className="icon"
+                title="Toggle sidebar"
+                aria-expanded={openTree}
+                onClick={() => showTree(!openTree)}
+              >
+                <PanelLeft />
+              </button>
+            )}
+            <div className="crumbs">
+              {(item?.deleted ? [] : folders).map((p, i) => (
+                <span key={i}>
+                  <button onClick={() => reveal(paths.slice(0, i + 1).join('/'))}>{p}</button>
+                  <ChevronRight size={13} />
+                </span>
+              ))}
+              {item && !item.deleted && (
+                <>
+                  <button
+                    className="file-title"
+                    title={doc ? 'Edit page title' : 'Reveal in tree'}
+                    onClick={() => {
+                      if (!doc) return reveal(item.path)
+                      title.current?.focus()
+                      title.current?.select()
+                    }}
+                  >
+                    {fileName}
+                  </button>
+                  <Menu.Root>
+                    <Menu.Trigger className="icon" aria-label="Page actions" title="Page actions">
+                      <ChevronDown />
+                    </Menu.Trigger>
+                    <MenuPopup label="Page actions" align="start">
+                      {doc ? (
+                        <>
+                          <Menu.Item onClick={() => showOutline(!outline)}>
+                            <ListTree /> {outline ? 'Hide contents' : 'Show contents'}
+                          </Menu.Item>
+                          {inMenu.map(([kind, Icon]) => (
+                            <Menu.Item key={kind} onClick={() => panel(kind)}>
+                              <Icon /> {panelTitle(kind)}
+                            </Menu.Item>
+                          ))}
+                          {/* Elsewhere it has a shortcut and is in the editor's menu. */}
+                          {touch.matches && (
+                            <Menu.Item onClick={() => editor.current?.find()}>
+                              <Search /> Find in note
+                            </Menu.Item>
+                          )}
+                          <Menu.Separator />
+                          <Menu.Item
+                            onClick={() => void copyText(editor.current?.getText() ?? doc.text, notify)}
+                          >
+                            <ClipboardCopy /> Copy as Markdown
+                          </Menu.Item>
+                          <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
+                            <Download /> Download Markdown
+                          </Menu.Item>
+                          {!isTemplate(doc.path) && (
+                            <Menu.Item onClick={saveTemplate}>
+                              <LayoutTemplate /> Save as template
+                            </Menu.Item>
+                          )}
+                        </>
+                      ) : (
+                        // An attachment has no history button in the page tools.
+                        <Menu.Item onClick={() => setModal('history')}>
+                          <History /> Version history
+                        </Menu.Item>
+                      )}
+                    </MenuPopup>
+                  </Menu.Root>
+                </>
+              )}
+            </div>
+            {doc && (
               <>
-                <button
-                  className="file-title"
-                  title={doc ? 'Edit page title' : 'Reveal in tree'}
-                  onClick={() => {
-                    if (!doc) return reveal(item.path)
-                    title.current?.focus()
-                    title.current?.select()
-                  }}
-                >
-                  {fileName}
-                </button>
-                <Menu.Root>
-                  <Menu.Trigger className="icon" aria-label="Page actions" title="Page actions">
-                    <ChevronDown />
-                  </Menu.Trigger>
-                  <MenuPopup label="Page actions" align="start">
-                    {doc ? (
-                      <>
-                        <Menu.Item onClick={() => showOutline(!outline)}>
-                          <ListTree /> {outline ? 'Hide contents' : 'Show contents'}
-                        </Menu.Item>
-                        {inMenu.map(([kind, Icon]) => (
-                          <Menu.Item key={kind} onClick={() => panel(kind)}>
-                            <Icon /> {panelTitle(kind)}
-                          </Menu.Item>
-                        ))}
-                        {/* Elsewhere it has a shortcut and is in the editor's menu. */}
-                        {touch.matches && (
-                          <Menu.Item onClick={() => editor.current?.find()}>
-                            <Search /> Find in note
-                          </Menu.Item>
-                        )}
-                        <Menu.Separator />
-                        <Menu.Item
-                          onClick={() => void copyText(editor.current?.getText() ?? doc.text, notify)}
-                        >
-                          <ClipboardCopy /> Copy as Markdown
-                        </Menu.Item>
-                        <Menu.Item onClick={() => download(doc, editor.current?.getText() ?? doc.text)}>
-                          <Download /> Download Markdown
-                        </Menu.Item>
-                        {!isTemplate(doc.path) && (
-                          <Menu.Item onClick={saveTemplate}>
-                            <LayoutTemplate /> Save as template
-                          </Menu.Item>
-                        )}
-                      </>
-                    ) : (
-                      // An attachment has no history button in the page tools.
-                      <Menu.Item onClick={() => setModal('history')}>
-                        <History /> Version history
-                      </Menu.Item>
-                    )}
-                  </MenuPopup>
-                </Menu.Root>
+                <InsertTools editor={editor} />
+                <div className="page-tools" role="group" aria-label="Page tools">
+                  <button
+                    className="icon"
+                    aria-pressed={prefs.source}
+                    aria-label={prefs.source ? 'Switch to Live Preview' : 'Switch to Source'}
+                    title={`Switch to ${prefs.source ? 'Live Preview' : 'Source'} (${keys('Mod-e')})`}
+                    onClick={() => update({ source: !prefs.source })}
+                  >
+                    {prefs.source ? <CodeXml /> : <WrapText />}
+                  </button>
+                  {tools
+                    .filter((tool) => !inMenu.includes(tool))
+                    .map(([kind, Icon]) => (
+                      <button
+                        key={kind}
+                        className="icon"
+                        aria-pressed={side === kind}
+                        aria-label={panelTitle(kind)}
+                        title={panelTitle(kind)}
+                        onClick={() => panel(side === kind ? null : kind)}
+                      >
+                        <Icon />
+                      </button>
+                    ))}
+                </div>
               </>
             )}
-          </div>
-          {doc && (
-            <>
-              <InsertTools editor={editor} />
-              <div className="page-tools" role="group" aria-label="Page tools">
+          </header>
+          {(vault.expired || vault.error) && (
+            <div className="alert" role="alert">
+              {vault.error || 'Sign in to resume synchronization'}{' '}
+              {vault.expired && <button onClick={signIn}>Sign in</button>}{' '}
+              {vault.recovery && (
                 <button
-                  className="icon"
-                  aria-pressed={prefs.source}
-                  aria-label={prefs.source ? 'Switch to Live Preview' : 'Switch to Source'}
-                  title={`Switch to ${prefs.source ? 'Live Preview' : 'Source'} (${keys('Mod-e')})`}
-                  onClick={() => update({ source: !prefs.source })}
-                >
-                  {prefs.source ? <CodeXml /> : <WrapText />}
-                </button>
-                {tools
-                  .filter((tool) => !inMenu.includes(tool))
-                  .map(([kind, Icon]) => (
-                    <button
-                      key={kind}
-                      className="icon"
-                      aria-pressed={side === kind}
-                      aria-label={panelTitle(kind)}
-                      title={panelTitle(kind)}
-                      onClick={() => panel(side === kind ? null : kind)}
-                    >
-                      <Icon />
-                    </button>
-                  ))}
-              </div>
-            </>
-          )}
-        </header>
-        {(vault.expired || vault.error) && (
-          <div className="alert" role="alert">
-            {vault.error || 'Sign in to resume synchronization'}{' '}
-            {vault.expired && <button onClick={signIn}>Sign in</button>}{' '}
-            {vault.recovery && (
-              <button
-                title={vault.recovery.path}
-                onClick={() =>
-                  vault
-                    .recovery!.save()
-                    .then((entry) => open(entry.id))
-                    .catch((e) => notify(e.message))
-                }
-              >
-                Save as new note
-              </button>
-            )}
-            <button onClick={() => vault.exportPending().catch((e) => notify(e.message))}>
-              Export pending work
-            </button>
-          </div>
-        )}
-        {review && (
-          <div className="merge-notice row" role="status">
-            <span title={review.summary}>
-              {review.path} · {review.summary}
-            </span>
-            <button
-              onClick={async () => {
-                await open(review.id)
-                setReviewed(review.cursor)
-                setModal('history')
-              }}
-            >
-              Review automatic merge
-            </button>
-            <button className="icon" title="Dismiss" onClick={() => setReviewed(review.cursor)}>
-              <X />
-            </button>
-          </div>
-        )}
-        <div
-          style={prefs.fontSize ? ({ '--ed-size': `${prefs.fontSize}px` } as CSSProperties) : undefined}
-          className={`document-area ${prefs.contentWidth}${!prefs.ai.enabled || prefs.chatMinimized || side === 'Chat' ? ' no-ai' : ''}`}
-        >
-          {item && !item.deleted && item.kind === 'asset' ? (
-            <Asset entry={item} vault={vault} />
-          ) : doc?.kind === 'note' ? (
-            <Editor
-              key={doc.id}
-              recent={recent}
-              ref={editor}
-              doc={doc}
-              source={prefs.source}
-              revealMarkup={prefs.revealMarkup}
-              invisibles={prefs.invisibles}
-              comments={prefs.ai.enabled}
-              dark={dark}
-              vimMode={session.vimMode}
-              onSave={() => void vault.sync().catch((e) => notify(e.message))}
-              entries={vault.entries}
-              title={
-                <PageTitle
-                  entry={doc}
-                  inputRef={title}
-                  fresh={fresh === doc.id}
-                  focusEditor={(newLine) => {
-                    // A new page from a template starts with its first blank.
-                    if (fresh === doc.id && editor.current?.focusBlank()) return
-                    if (newLine) editor.current?.openFirstLine()
-                    else editor.current?.focus()
-                  }}
-                  onTitled={(title) => editor.current?.fillTitle(title)}
-                  addProperties={() => editor.current?.addProperties()}
-                  ai={
-                    prefs.ai.enabled && session.ai.configured
-                      ? { suggest: !!session.ai.model, imageModel: session.ai.imageModel || undefined }
-                      : undefined
+                  title={vault.recovery.path}
+                  onClick={() =>
+                    vault
+                      .recovery!.save()
+                      .then((entry) => open(entry.id))
+                      .catch((e) => notify(e.message))
                   }
-                  vault={vault}
-                  uploadLimit={session.uploadLimit}
-                  onError={notify}
-                />
-              }
-              pageTitle={() => title.current?.value ?? ''}
-              onChange={vault.edit}
-              onSelection={onSelection}
-              onLink={link}
-              onTag={showTag}
-              tags={vault.tags}
-              onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
-              saveThread={vault.thread}
-              onThread={(id) => assistant.current?.showThread(id)}
-              read={vault.read}
-              assetURL={vault.assetURL}
-              onFiles={attach}
-              onUpload={upload}
-              imageModel={prefs.ai.enabled ? session.ai.imageModel : undefined}
-              onScroll={(top) => {
-                scroll.current.set(doc.id, top)
-              }}
-              onError={notify}
-            />
-          ) : vault.loading ? (
-            <div className="loading">Opening vault…</div>
-          ) : active && !item?.deleted && !failed && item?.kind === 'note' ? (
-            <div className="loading">Opening file…</div>
-          ) : (
-            <div className="empty">
-              <div>
-                <img width={40} height={40} src="/folio.svg" alt="" />
-                <h1>{item?.deleted ? 'In the trash' : active ? 'Note unavailable' : session.vaultName}</h1>
-                <p>
-                  {active
-                    ? failed || item?.path || 'This note is no longer in the vault.'
-                    : 'Create a note or open a file to start writing.'}
-                </p>
-                {item?.deleted && (
-                  <button onClick={recover}>
-                    <RotateCcw />
-                    Restore from trash
-                  </button>
-                )}
-                {active && inFolder && (
-                  <button onClick={() => reveal(parent)}>
-                    <ArrowLeft />
-                    Show parent folder
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    showTree(true)
-                    nav.current?.create('note')
-                  }}
                 >
-                  <FilePlus2 />
-                  New note
+                  Save as new note
                 </button>
-                <button
-                  onClick={() => {
-                    showTree(true)
-                    nav.current?.create('folder')
-                  }}
-                >
-                  <FolderPlus />
-                  New folder
-                </button>
-                <button onClick={() => nav.current?.search()}>
-                  <Search />
-                  Search vault <kbd>{keys('Mod-k')}</kbd>
-                </button>
-              </div>
+              )}
+              <button onClick={() => vault.exportPending().catch((e) => notify(e.message))}>
+                Export pending work
+              </button>
             </div>
           )}
-          <Assistant
-            ref={assistant}
-            recent={recent}
-            session={session}
-            dark={dark}
-            preferences={prefs.ai}
-            vault={vault}
-            editor={editor}
-            selection={selection}
-            rect={rect}
-            chatHost={chatPanel.element}
-            minimized={prefs.chatMinimized}
-            setMinimized={(chatMinimized) => update({ chatMinimized })}
-            showChat={() => panel('Chat')}
-            hideChat={() => panel(null)}
-            commentsHost={reviewPanel.shown === 'Comments' ? reviewPanel.element : null}
-            showComments={() => panel('Comments')}
-            hideComments={() => panel(null)}
-            onTag={showTag}
-            onError={notify}
-          />
-        </div>
-        <div className="history-host" ref={setHistoryHost} />
-      </main>
-      {chatPanel.shown && doc && (
-        <aside
-          className="context chat-panel"
-          ref={chatPanel.ref}
-          aria-label="Chat"
-          inert={chatPanel.inert}
-        >
-          {!small && (
-            <PanelResize
-              label="chat"
-              edge="left"
-              width={prefs.chatWidth}
-              fallback={Math.min(510, Math.max(346, window.innerWidth * 0.32))}
-              min={320}
-              max={900}
-              variable="--chat-width"
-              save={(chatWidth) => update({ chatWidth })}
-            />
-          )}
-        </aside>
-      )}
-      {reviewPanel.shown && doc && (
-        <aside
-          className={`context review-panel ${reviewPanel.shown.toLowerCase()}-panel`}
-          ref={reviewPanel.ref}
-          aria-label={panelTitle(reviewPanel.shown)}
-          inert={reviewPanel.inert}
-        >
-          {reviewPanel.shown === 'Backlinks' && (
-            <NoteNavigation vault={vault} open={open} close={() => panel(null)} />
-          )}
-          {reviewPanel.shown === 'History' && (
-            <Versions
-              key={doc.id}
-              item={doc}
-              vault={vault}
-              close={() => panel(null)}
-              dark={dark}
-              onLink={link}
-              onTag={showTag}
-              previewHost={historyHost}
-            />
-          )}
-          {!small && (
-            <PanelResize
-              label={panelTitle(reviewPanel.shown).toLowerCase()}
-              edge="left"
-              width={prefs.reviewWidth}
-              fallback={306}
-              min={260}
-              max={560}
-              variable="--review-width"
-              save={(reviewWidth) => update({ reviewWidth })}
-            />
-          )}
-        </aside>
-      )}
-      {modal === 'settings' && (
-        <Settings
-          deployed={deployed}
-          pending={vault.pending}
-          session={session}
-          onModels={vault.setAI}
-          values={prefs}
-          update={(change) => {
-            if (change.ai && !change.ai.enabled && (prefs.side === 'Chat' || prefs.side === 'Comments'))
-              update({ ...change, side: null })
-            else update(change)
-          }}
-          close={() => setModal(null)}
-        />
-      )}
-      {modal === 'history' && item && (
-        <Versions
-          dark={dark}
-          onLink={link}
-          onTag={showTag}
-          key={`compare-${item.id}`}
-          item={item}
-          vault={vault}
-          close={() => setModal(null)}
-        />
-      )}
-      {modal === 'link' && (
-        <Modal
-          title={target.matches.length ? 'Choose a destination' : 'Create linked note?'}
-          close={() => setModal(null)}
-        >
-          {target.matches.length ? (
-            target.matches.map((m) => (
-              <button key={m.id} onClick={() => open(m.id, target.anchor)}>
-                {m.path}
+          {review && (
+            <div className="merge-notice row" role="status">
+              <span title={review.summary}>
+                {review.path} · {review.summary}
+              </span>
+              <button
+                onClick={async () => {
+                  await open(review.id)
+                  setReviewed(review.cursor)
+                  setModal('history')
+                }}
+              >
+                Review automatic merge
               </button>
-            ))
-          ) : (
-            <button
-              className="primary"
-              onClick={() =>
-                createLinked(target).catch((e) => setTarget({ ...target, error: e.message }))
-              }
-            >
-              Create {target.path}
-            </button>
+              <button className="icon" title="Dismiss" onClick={() => setReviewed(review.cursor)}>
+                <X />
+              </button>
+            </div>
           )}
-          {target.error && <p role="alert">{target.error}</p>}
-        </Modal>
-      )}
-      <Toasts />
-    </div>
+          <div
+            style={prefs.fontSize ? ({ '--ed-size': `${prefs.fontSize}px` } as CSSProperties) : undefined}
+            className={`document-area ${prefs.contentWidth}${!prefs.ai.enabled || prefs.chatMinimized || side === 'Chat' ? ' no-ai' : ''}`}
+          >
+            {item && !item.deleted && item.kind === 'asset' ? (
+              <Asset entry={item} vault={vault} />
+            ) : doc?.kind === 'note' ? (
+              <Editor
+                key={doc.id}
+                recent={recent}
+                ref={editor}
+                doc={doc}
+                source={prefs.source}
+                revealMarkup={prefs.revealMarkup}
+                invisibles={prefs.invisibles}
+                comments={prefs.ai.enabled}
+                dark={dark}
+                vimMode={session.vimMode}
+                onSave={() => void vault.sync().catch((e) => notify(e.message))}
+                entries={vault.entries}
+                title={
+                  <PageTitle
+                    entry={doc}
+                    inputRef={title}
+                    fresh={fresh === doc.id}
+                    focusEditor={(newLine) => {
+                      // A new page from a template starts with its first blank.
+                      if (fresh === doc.id && editor.current?.focusBlank()) return
+                      if (newLine) editor.current?.openFirstLine()
+                      else editor.current?.focus()
+                    }}
+                    onTitled={(title) => editor.current?.fillTitle(title)}
+                    addProperties={() => editor.current?.addProperties()}
+                    ai={
+                      prefs.ai.enabled && session.ai.configured
+                        ? { suggest: !!session.ai.model, imageModel: session.ai.imageModel || undefined }
+                        : undefined
+                    }
+                    vault={vault}
+                    uploadLimit={session.uploadLimit}
+                    onError={notify}
+                  />
+                }
+                pageTitle={() => title.current?.value ?? ''}
+                onChange={vault.edit}
+                onSelection={onSelection}
+                onLink={link}
+                onTag={showTag}
+                tags={vault.tags}
+                onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
+                saveThread={vault.thread}
+                onThread={(id) => assistant.current?.showThread(id)}
+                read={vault.read}
+                assetURL={vault.assetURL}
+                onFiles={attach}
+                onUpload={upload}
+                imageModel={prefs.ai.enabled ? session.ai.imageModel : undefined}
+                onScroll={(top) => {
+                  scroll.current.set(doc.id, top)
+                }}
+                onError={notify}
+              />
+            ) : vault.loading ? (
+              <div className="loading">Opening vault…</div>
+            ) : active && !item?.deleted && !failed && item?.kind === 'note' ? (
+              <div className="loading">Opening file…</div>
+            ) : (
+              <div className="empty">
+                <div>
+                  <img width={40} height={40} src="/folio.svg" alt="" />
+                  <h1>{item?.deleted ? 'In the trash' : active ? 'Note unavailable' : session.vaultName}</h1>
+                  <p>
+                    {active
+                      ? failed || item?.path || 'This note is no longer in the vault.'
+                      : 'Create a note or open a file to start writing.'}
+                  </p>
+                  {item?.deleted && (
+                    <button onClick={recover}>
+                      <RotateCcw />
+                      Restore from trash
+                    </button>
+                  )}
+                  {active && inFolder && (
+                    <button onClick={() => reveal(parent)}>
+                      <ArrowLeft />
+                      Show parent folder
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      showTree(true)
+                      nav.current?.create('note')
+                    }}
+                  >
+                    <FilePlus2 />
+                    New note
+                  </button>
+                  <button
+                    onClick={() => {
+                      showTree(true)
+                      nav.current?.create('folder')
+                    }}
+                  >
+                    <FolderPlus />
+                    New folder
+                  </button>
+                  <button onClick={() => nav.current?.search()}>
+                    <Search />
+                    Search vault <kbd>{keys('Mod-k')}</kbd>
+                  </button>
+                </div>
+              </div>
+            )}
+            <Assistant
+              ref={assistant}
+              recent={recent}
+              session={session}
+              dark={dark}
+              preferences={prefs.ai}
+              vault={vault}
+              editor={editor}
+              selection={selection}
+              rect={rect}
+              chatHost={chatPanel.element}
+              minimized={prefs.chatMinimized}
+              setMinimized={(chatMinimized) => update({ chatMinimized })}
+              showChat={() => panel('Chat')}
+              hideChat={() => panel(null)}
+              commentsHost={reviewPanel.shown === 'Comments' ? reviewPanel.element : null}
+              showComments={() => panel('Comments')}
+              hideComments={() => panel(null)}
+              onTag={showTag}
+              onError={notify}
+            />
+          </div>
+          <div className="history-host" ref={setHistoryHost} />
+        </Drawer.SwipeArea>
+        {chatPanel.shown && doc && (
+          <aside
+            className="context chat-panel"
+            ref={chatPanel.ref}
+            aria-label="Chat"
+            inert={chatPanel.inert}
+          >
+            {!small && (
+              <PanelResize
+                label="chat"
+                edge="left"
+                width={prefs.chatWidth}
+                fallback={Math.min(510, Math.max(346, window.innerWidth * 0.32))}
+                min={320}
+                max={900}
+                variable="--chat-width"
+                save={(chatWidth) => update({ chatWidth })}
+              />
+            )}
+          </aside>
+        )}
+        {reviewPanel.shown && doc && (
+          <aside
+            className={`context review-panel ${reviewPanel.shown.toLowerCase()}-panel`}
+            ref={reviewPanel.ref}
+            aria-label={panelTitle(reviewPanel.shown)}
+            inert={reviewPanel.inert}
+          >
+            {reviewPanel.shown === 'Backlinks' && (
+              <NoteNavigation vault={vault} open={open} close={() => panel(null)} />
+            )}
+            {reviewPanel.shown === 'History' && (
+              <Versions
+                key={doc.id}
+                item={doc}
+                vault={vault}
+                close={() => panel(null)}
+                dark={dark}
+                onLink={link}
+                onTag={showTag}
+                previewHost={historyHost}
+              />
+            )}
+            {!small && (
+              <PanelResize
+                label={panelTitle(reviewPanel.shown).toLowerCase()}
+                edge="left"
+                width={prefs.reviewWidth}
+                fallback={306}
+                min={260}
+                max={560}
+                variable="--review-width"
+                save={(reviewWidth) => update({ reviewWidth })}
+              />
+            )}
+          </aside>
+        )}
+        {modal === 'settings' && (
+          <Settings
+            deployed={deployed}
+            pending={vault.pending}
+            session={session}
+            onModels={vault.setAI}
+            values={prefs}
+            update={(change) => {
+              if (change.ai && !change.ai.enabled && (prefs.side === 'Chat' || prefs.side === 'Comments'))
+                update({ ...change, side: null })
+              else update(change)
+            }}
+            close={() => setModal(null)}
+          />
+        )}
+        {modal === 'history' && item && (
+          <Versions
+            dark={dark}
+            onLink={link}
+            onTag={showTag}
+            key={`compare-${item.id}`}
+            item={item}
+            vault={vault}
+            close={() => setModal(null)}
+          />
+        )}
+        {modal === 'link' && (
+          <Modal
+            title={target.matches.length ? 'Choose a destination' : 'Create linked note?'}
+            close={() => setModal(null)}
+          >
+            {target.matches.length ? (
+              target.matches.map((m) => (
+                <button key={m.id} onClick={() => open(m.id, target.anchor)}>
+                  {m.path}
+                </button>
+              ))
+            ) : (
+              <button
+                className="primary"
+                onClick={() =>
+                  createLinked(target).catch((e) => setTarget({ ...target, error: e.message }))
+                }
+              >
+                Create {target.path}
+              </button>
+            )}
+            {target.error && <p role="alert">{target.error}</p>}
+          </Modal>
+        )}
+        <Toasts />
+      </div>
+    </Drawer.Root>
   )
 }

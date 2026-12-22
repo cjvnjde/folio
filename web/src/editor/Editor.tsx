@@ -60,7 +60,7 @@ import { copyImage, copyText } from '../clipboard'
 import { headings } from '../headings'
 import { bodyStart } from '../properties'
 import { fileDrop } from '../fileDrop'
-import { touchMenu } from '../typing'
+import { shareTouch, touchMenu } from '../typing'
 import type { BlockKind, EditorHandle, EditorProps, Entry, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { openTable } from './table'
@@ -889,6 +889,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
             reading.current = event.pointerType === 'touch' && !current.current.view.hasFocus
           }}
           onTouchStart={(event) => {
+            shareTouch(event)
             if (selectable(event.target)) event.preventBaseUIHandler()
           }}
         />

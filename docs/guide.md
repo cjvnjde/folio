@@ -13,6 +13,8 @@ Use the header controls for text style. Choose **Insert block** for an image or 
 
 On a phone or tablet, a row of the same text types and blocks replaces the chat bar while the on-screen keyboard is open. Swipe it sideways for the rest. Its first button opens the page chat over the note. Tap the note to bring the row back, or close the keyboard to return to the chat bar.
 
+On a phone, swipe right anywhere on the note to bring in the file tree, and left to put it away. Start a little inside the screen: Android uses the very edge to go back. A table that is scrolled sideways scrolls back first.
+
 Press and hold a word to select it, then drag the handles. The phone's own menu cuts, copies and pastes. While text is selected, the row at the bottom has **Chat**, **Comment**, the text styles and the text types, so nothing covers the handles. Press and hold a picture, diagram or equation for its menu.
 
 An **Equation** opens as LaTeX with its rendering beside it. Press Enter or Escape, or click elsewhere, to close it and keep writing on the same line. Click it to edit it again. Select existing LaTeX first to turn it into an equation. An **Equation block** sits on its own line.

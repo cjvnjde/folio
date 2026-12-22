@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type TouchEvent } from 'react'
 import { flushSync } from 'react-dom'
 
 const coarse = () => matchMedia('(pointer: coarse)')
@@ -16,6 +16,12 @@ export const useTouch = () => useSyncExternalStore(watchTouch, () => coarse().ma
 export function touchMenu(event: MouseEvent) {
   if ((event as PointerEvent).pointerType === 'touch') return 'press'
   return event.button !== 2 && coarse().matches ? 'handle' : null
+}
+
+/** A context menu keeps each touch to itself while it waits for a long press.
+    The same touch can still become the swipe that moves the file tree. */
+export function shareTouch(event: TouchEvent) {
+  event.stopPropagation = () => {}
 }
 
 // Browsers don't say when a touch keyboard is open. It takes far more of the
