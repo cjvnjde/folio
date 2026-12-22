@@ -87,6 +87,23 @@ func TestStdioScope(t *testing.T) {
 	}
 }
 
+// testSocket returns a socket path short enough for the kernel. A Unix socket
+// address holds about 100 bytes (104 on macOS, 108 on Linux), and t.TempDir()
+// spends most of them on the test's name.
+func testSocket(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	return filepath.Join(dir, "test.sock")
+}
+
 func localWorkspace(t *testing.T) (*vault.Store, map[string]vault.Entry) {
 	t.Helper()
 	dir := t.TempDir()
@@ -112,7 +129,7 @@ func localWorkspace(t *testing.T) (*vault.Store, map[string]vault.Entry) {
 			t.Error(err)
 		}
 	})
-	t.Setenv("MCP_SOCKET", filepath.Join(dir, "test.sock"))
+	t.Setenv("MCP_SOCKET", testSocket(t))
 	grants, _ := json.Marshal([]grant{
 		{TokenSHA256: digest("reader"), Scopes: []string{"read"}, Folder: "Shared"},
 		{TokenSHA256: digest("editor"), Scopes: []string{"read", "write"}, Folder: "Shared"},
