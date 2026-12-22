@@ -1,13 +1,13 @@
-import { useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Combobox } from '@base-ui/react/combobox'
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { EditorView, WidgetType } from '@codemirror/view'
-import { Check, ChevronDown, Copy, MessageSquareText, Search } from 'lucide-react'
+import { Check, ChevronDown, Search } from 'lucide-react'
 import type { EditorProps } from '../types'
-import { buffer } from './buffer'
+import { blockTools, copyButton } from './blockTools'
+import { passage } from './buffer'
 
 interface LanguageOption {
   label: string
@@ -28,27 +28,28 @@ const options: LanguageOption[] = [plain, ...languages.flatMap(({ name, alias })
 }).concat({ label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] })
   .sort((a, b) => place(a) - place(b) || a.label.localeCompare(b.label))]
 
-function Controls({ view, host, language, onError, comment }: {
-  view: EditorView
-  host: HTMLElement
-  language: string
-  onError: EditorProps['onError']
-  comment: EditorProps['onMediaComment']
-}) {
-  const [copied, setCopied] = useState(false)
+// The code block below a header.
+function fenceOf(view: EditorView, host: HTMLElement) {
+  let node = syntaxTree(view.state).resolve(view.posAtDOM(host) + 1)
+  while (node.parent && node.name !== 'FencedCode') node = node.parent
+  return node
+}
+
+function code(view: EditorView, host: HTMLElement) {
+  const fence = fenceOf(view, host), { doc } = view.state
+  const close = fence.getChildren('CodeMark')[1]
+  const from = Math.min(doc.length, doc.lineAt(fence.from).to + 1)
+  const to = close ? doc.lineAt(close.from).from - 1 : fence.to
+  return passage(view.state, from, Math.max(from, to)).quote
+}
+
+function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLElement; language: string }) {
   const id = language.toLowerCase()
   const selected = options.find((item) => item.value === id || item.alias.includes(id))
 
-  function opening() {
-    const { state } = view
-    const pos = view.posAtDOM(host)
-    let node = syntaxTree(state).resolve(pos + 1)
-    while (node.parent && node.name !== 'FencedCode') node = node.parent
-    return node
-  }
   function choose(item: LanguageOption | null) {
     if (!item || item === selected) return
-    const fence = opening(), info = fence.getChild('CodeInfo')
+    const fence = fenceOf(view, host), info = fence.getChild('CodeInfo')
     const from = info?.from ?? fence.firstChild!.to
     // Keep any attributes after the language, including spacing. A blank
     // language with attributes needs an explicit plain-text identifier.
@@ -57,71 +58,40 @@ function Controls({ view, host, language, onError, comment }: {
     view.dispatch({ changes: { from, to, insert }, annotations: isolateHistory.of('full'), userEvent: 'input.language' })
     view.focus()
   }
-  function discuss() {
-    const fence = opening()
-    if (fence.name !== 'FencedCode') return
-    const source = view.state.field(buffer)
-    const from = source.raw(fence.from), to = source.raw(fence.to)
-    comment({ from, to, quote: source.text.slice(from, to) }, false)
-  }
-  async function copy() {
-    const fence = opening(), { doc } = view.state
-    const close = fence.getChildren('CodeMark')[1]
-    const from = Math.min(doc.length, doc.lineAt(fence.from).to + 1)
-    const to = close ? doc.lineAt(close.from).from - 1 : fence.to
-    const source = view.state.field(buffer)
-    try {
-      await navigator.clipboard.writeText(source.text.slice(source.raw(from), source.raw(Math.max(from, to))))
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
-    } catch {
-      onError('Could not copy code')
-    }
-  }
   return (
-    <>
-      <Combobox.Root<LanguageOption>
-        items={options}
-        value={selected ?? null}
-        onValueChange={choose}
-        autoHighlight
-        filter={(item, search) => {
-          const query = search.toLowerCase().trim()
-          return item.label.toLowerCase().includes(query) || item.alias.some((a) => a.includes(query))
-        }}
-      >
-        <Combobox.Trigger title="Change language" className="folio-code-language">
-          {selected?.label ?? language} <ChevronDown size={13} />
-        </Combobox.Trigger>
-        <Combobox.Portal>
-          <Combobox.Positioner align="start" sideOffset={4} className="folio-language-layer">
-            <Combobox.Popup className="menu folio-language-popup">
-              <label>
-                <Search size={15} />
-                <Combobox.Input aria-label="Search languages" placeholder="Search languages…" />
-              </label>
-              <Combobox.Empty>No languages found</Combobox.Empty>
-              <Combobox.List>
-                {(item: LanguageOption) => (
-                  <Combobox.Item key={item.value} value={item}>
-                    {item.label}
-                    <Combobox.ItemIndicator><Check size={14} /></Combobox.ItemIndicator>
-                  </Combobox.Item>
-                )}
-              </Combobox.List>
-            </Combobox.Popup>
-          </Combobox.Positioner>
-        </Combobox.Portal>
-      </Combobox.Root>
-      <span role="group" aria-label="Code actions" className="fr-block-tools">
-        <button type="button" className="fr-comment" title="Comment on code" aria-label="Comment on code" onClick={discuss}>
-          <MessageSquareText size={15} />
-        </button>
-        <button type="button" title={copied ? 'Copied' : 'Copy code'} aria-label={copied ? 'Copied' : 'Copy code'} onClick={copy}>
-          {copied ? <Check size={15} /> : <Copy size={15} />}
-        </button>
-      </span>
-    </>
+    <Combobox.Root<LanguageOption>
+      items={options}
+      value={selected ?? null}
+      onValueChange={choose}
+      autoHighlight
+      filter={(item, search) => {
+        const query = search.toLowerCase().trim()
+        return item.label.toLowerCase().includes(query) || item.alias.some((a) => a.includes(query))
+      }}
+    >
+      <Combobox.Trigger title="Change language" className="folio-code-language">
+        {selected?.label ?? language} <ChevronDown size={13} />
+      </Combobox.Trigger>
+      <Combobox.Portal>
+        <Combobox.Positioner align="start" sideOffset={4} className="folio-language-layer">
+          <Combobox.Popup className="menu folio-language-popup">
+            <label>
+              <Search size={15} />
+              <Combobox.Input aria-label="Search languages" placeholder="Search languages…" />
+            </label>
+            <Combobox.Empty>No languages found</Combobox.Empty>
+            <Combobox.List>
+              {(item: LanguageOption) => (
+                <Combobox.Item key={item.value} value={item}>
+                  {item.label}
+                  <Combobox.ItemIndicator><Check size={14} /></Combobox.ItemIndicator>
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
   )
 }
 
@@ -145,9 +115,17 @@ export class CodeHeader extends WidgetType {
       view.dispatch({ selection: { anchor: view.posAtDOM(host) }, userEvent: 'select.pointer' })
       view.focus()
     }
-    const root = createRoot(host)
+    const menu = document.createElement('span')
+    menu.className = 'folio-code-menu'
+    const discuss = () => {
+      const fence = fenceOf(view, host)
+      if (fence.name === 'FencedCode') this.comment(passage(view.state, fence.from, fence.to), false)
+    }
+    const copy = copyButton('code', () => code(view, host), this.onError)
+    host.append(menu, blockTools('code', { comment: discuss, primary: copy }))
+    const root = createRoot(menu)
     roots.set(host, root)
-    root.render(<Controls view={view} host={host} language={this.language} onError={this.onError} comment={this.comment} />)
+    root.render(<LanguageMenu view={view} host={host} language={this.language} />)
     return host
   }
   destroy(host: HTMLElement) {

@@ -22,7 +22,7 @@ import {
   type DecorationSet,
 } from '@codemirror/view'
 import type { EditorProps } from '../types'
-import { iconButton } from './blockTools'
+import { iconButton, relabel } from './blockTools'
 import { formatting } from './format'
 import { redraw } from './reveal'
 import { readSections, type Details, type Section, type Sections } from './sections'
@@ -487,7 +487,6 @@ const guard = EditorState.transactionFilter.of((tr): Filtered => {
   return tr.selection && passes(tr) ? select(tr) : tr
 })
 
-const chevron = 'm9 18 6-6-6-6'
 export class SectionToggle extends WidgetType {
   constructor(
     readonly open: boolean,
@@ -499,14 +498,12 @@ export class SectionToggle extends WidgetType {
     return this.open === other.open && this.inTitle === other.inTitle
   }
   private show(button: HTMLElement) {
-    const label = this.open ? 'Collapse' : 'Expand'
     button.className = 'folio-fold' + (this.inTitle ? ' folio-fold-title' : '')
-    button.title = label
-    button.setAttribute('aria-label', label)
+    relabel(button, this.open ? 'Collapse' : 'Expand')
     button.setAttribute('aria-expanded', String(this.open))
   }
   toDOM(view: EditorView) {
-    const button = iconButton('', chevron, () => {
+    const button = iconButton('', 'chevronRight', () => {
       const line = view.state.doc.lineAt(view.posAtDOM(button)).from
       const shown = shownSections(view.state).find(({ section }) => section.line === line)
       if (shown) toggle(view, shown)

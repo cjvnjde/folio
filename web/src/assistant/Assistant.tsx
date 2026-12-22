@@ -8,37 +8,18 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  Bold,
-  Code,
-  Italic,
-  Link,
-  MessageCircle,
-  MessageSquarePlus,
-  Strikethrough,
-  Underline,
-  type LucideIcon,
-} from 'lucide-react'
-import type { AssistantHandle, AssistantProps, Format, Range, Thread } from '../types'
+import { MessageCircle, MessageSquarePlus } from 'lucide-react'
+import type { AssistantHandle, AssistantProps, Range, Thread } from '../types'
 import { Book, errorMessage } from './book'
 import { anchor, matches } from './changes'
 import { Composer } from './Composer'
-import { formatTitle } from '../editor/format'
 import { TypingTools } from '../editor/TypingTools'
 import { keys } from '../shortcuts'
 import { useTouchTyping } from '../typing'
+import { FormatButtons } from './FormatButtons'
 import { TextMenu } from './TextMenu'
 import { Threads } from './Threads'
 import './assistant.css'
-
-const inline: [Format, string, LucideIcon][] = [
-  ['bold', 'Bold', Bold],
-  ['italic', 'Italic', Italic],
-  ['underline', 'Underline', Underline],
-  ['strike', 'Strikethrough', Strikethrough],
-  ['code', 'Inline code', Code],
-  ['link', 'Link', Link],
-]
 
 function useSettledSelection(id: string, text: string | undefined, selection: Range | null) {
   const [dragging, drag] = useState(false)
@@ -381,18 +362,9 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                   <span className="ai-divider" />
                 </>
               )}
-              {rect.table !== 'cells' &&
-                inline.map(([kind, label, Icon]) => (
-                  <button
-                    key={kind}
-                    title={formatTitle(kind, label)}
-                    aria-label={label}
-                    aria-pressed={!!formats?.includes(kind)}
-                    onClick={() => editor.current?.format(kind)}
-                  >
-                    <Icon size={16} />
-                  </button>
-                ))}
+              {rect.table !== 'cells' && (
+                <FormatButtons current={formats ?? []} format={(kind) => editor.current?.format(kind)} />
+              )}
               {rect.table !== 'cells' && enabled && <span className="ai-divider" />}
               {enabled && (
                 <button

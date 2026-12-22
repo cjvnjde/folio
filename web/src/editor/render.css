@@ -261,25 +261,6 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.fr-widget .fr-edit {
-  position: absolute;
-  inset-block-start: 0.15rem;
-  inset-inline-end: 1rem;
-  z-index: 1;
-  opacity: 0;
-  /* It covers the line above until it shows. */
-  pointer-events: none;
-  color: var(--muted);
-  background: var(--raised);
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 2px 6px #00000010;
-}
-.fr-widget:hover > .fr-edit,
-.fr-widget:focus-within > .fr-edit {
-  opacity: 1;
-  pointer-events: auto;
-}
 .fr-widget .fr-error {
   display: inline-block;
   color: var(--danger);
@@ -312,14 +293,6 @@
 .fr-inlineMath .fr-frame:not(.fr-sized) > .fr-handles {
   inset: -6px;
   outline-offset: 0;
-}
-.fr-inlineMath:has(> .fr-sized) > .fr-edit {
-  inset-block: 0 auto;
-}
-.fr-inlineMath > .fr-edit {
-  inset-block-start: auto;
-  inset-block-end: 100%;
-  white-space: nowrap;
 }
 .fr-widget .katex {
   font-size: 1.1em;
@@ -436,17 +409,6 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  color: white;
-  background: #17191ee6;
-  box-shadow: 0 1px 5px #0003, inset 0 0 0 1px #ffffff1a;
-}
-:is(.fr-arrow, .fr-play):is(:hover, :focus-visible) {
-  background: #3a3d44;
-}
-.fr-widget .fr-play:focus-visible,
-.fr-arrow:focus-visible {
-  outline: 2px solid white;
-  outline-offset: -2px;
 }
 .fr-arrow[hidden] {
   display: none;
@@ -503,21 +465,6 @@
   height: auto;
   object-fit: contain;
 }
-.fr-block-tools {
-  display: flex;
-  flex: none;
-  width: fit-content;
-  align-items: center;
-  padding: 2px;
-  border-radius: var(--corner-m);
-  background: #17191ee6;
-  color: white;
-  box-shadow: 0 1px 5px #0003, inset 0 0 0 1px #ffffff0d;
-  user-select: none;
-}
-.fr-block-tools:is([hidden], :empty) {
-  display: none;
-}
 .fr-diagram-preview {
   position: relative;
 }
@@ -531,6 +478,20 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--quick) var(--ease);
+}
+/* An inline formula has no room for them, so they stand above it. */
+.fr-inlineMath > .fr-block-tools {
+  position: absolute;
+  inset: auto 0 100% auto;
+  margin: 0;
+  translate: none;
+}
+.fr-inlineMath:has(> .fr-sized) > .fr-block-tools {
+  inset-block: 0 auto;
+}
+.fr-inlineMath:is(:hover, :focus-within) > .fr-block-tools {
+  pointer-events: auto;
+  opacity: 1;
 }
 /* An image owns its actions, including its exact range in a multi-image HTML block. */
 .fr-frame:has(.fr-picture .fr-comment) > .fr-block-tools {
@@ -550,29 +511,6 @@
   pointer-events: auto;
   opacity: 1;
 }
-.fr-block-tools > button,
-.fr-lightbox > .fr-close {
-  padding: 0;
-  width: var(--button-m);
-  height: var(--button-m);
-  color: inherit;
-  border-radius: calc(var(--corner-m) - 2px);
-}
-.fr-block-tools > button:is([aria-pressed='true'], [aria-expanded='true']) {
-  color: white;
-  background: #ffffff30;
-}
-.fr-block-tools > button:is(:hover, :focus-visible),
-.fr-lightbox > .fr-close:hover {
-  background: #ffffff24;
-}
-.fr-block-tools > button:active {
-  background: #ffffff38;
-}
-.fr-block-tools > button:focus-visible {
-  outline: 2px solid white;
-  outline-offset: -2px;
-}
 .folio-pinned-comment {
   position: absolute;
   z-index: 4;
@@ -582,17 +520,6 @@
 .folio-editor.no-comments :is(.fr-comment, .folio-pinned-comment),
 .folio-editor.no-comments .fr-block-tools:not(:has(> :not(.fr-comment))) {
   display: none;
-}
-.fr-block-tools svg,
-:is(.fr-arrow, .fr-play) svg,
-.fr-lightbox svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .fr-play svg {
   fill: currentColor;
@@ -688,7 +615,6 @@
   left: 1rem;
   padding: 0.35rem 0.7rem;
   border-radius: var(--corner-m);
-  background: #17191edb;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -744,7 +670,6 @@
   position: fixed;
   top: 1rem;
   right: 1rem;
-  background: #17191edb;
   width: 2.6rem;
   height: 2.6rem;
 }

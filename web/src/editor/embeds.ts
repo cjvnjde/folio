@@ -314,9 +314,7 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     // A video has its button in the middle of the picture.
     primary: video
       ? undefined
-      : iconButton('Zoom image', 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6M7 10h6m-3-3v6', () =>
-          zoom(image),
-        ),
+      : iconButton('Zoom image', 'zoomIn', () => zoom(image)),
     comment: options.comment,
     draw: options.draw,
     edit: options.edit,

@@ -17,7 +17,8 @@ import { htmlPreview, iframePreview } from '../editor/htmlPreview'
 import { attachments, contextFiles, mentions, passageMentions } from './context'
 import { tagMarkup } from '../tags'
 import type { AssistantProps, Document, EditorHandle, Entry, Message, Passage, Range, Vault } from '../types'
-import { errorMessage, type Book, type Page } from './book'
+import { blockTools, copyButton } from '../editor/blockTools'
+import type { Book, Page } from './book'
 import { matches, type Change } from './changes'
 
 export interface Surface {
@@ -358,18 +359,8 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
         if (frame) pre.replaceWith(frame)
         continue
       }
-      const copy = document.createElement('button')
-      copy.className = 'ai-copy-code'
-      copy.textContent = 'Copy code'
-      copy.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(pre.querySelector('code')!.textContent)
-          copy.textContent = 'Copied'
-        } catch (error) {
-          options.onError(errorMessage(error))
-        }
-      }
-      pre.prepend(copy)
+      const code = pre.querySelector('code')!
+      pre.prepend(blockTools('code', { primary: copyButton('code', () => code.textContent, options.onError) }))
     }
     ref.current!.replaceChildren(content)
   }, [text])

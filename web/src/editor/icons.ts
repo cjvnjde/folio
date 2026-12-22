@@ -7,8 +7,12 @@ import { __iconData as rowBelow } from 'lucide-react/icons/between-horizontal-en
 import { __iconData as columnLeft } from 'lucide-react/icons/between-vertical-start'
 import { __iconData as columnRight } from 'lucide-react/icons/between-vertical-end'
 import { __iconData as chart } from 'lucide-react/icons/chart-bar'
+import { __iconData as check } from 'lucide-react/icons/check'
+import { __iconData as chevronLeft } from 'lucide-react/icons/chevron-left'
+import { __iconData as chevronRight } from 'lucide-react/icons/chevron-right'
 import { __iconData as code } from 'lucide-react/icons/code'
 import { __iconData as codeBlock } from 'lucide-react/icons/code-xml'
+import { __iconData as copy } from 'lucide-react/icons/copy'
 import { __iconData as file } from 'lucide-react/icons/file'
 import { __iconData as fileCode } from 'lucide-react/icons/file-code'
 import { __iconData as note } from 'lucide-react/icons/file-text'
@@ -28,10 +32,15 @@ import { __iconData as checklist } from 'lucide-react/icons/list-checks'
 import { __iconData as collapsible } from 'lucide-react/icons/list-collapse'
 import { __iconData as filter } from 'lucide-react/icons/list-filter'
 import { __iconData as numbers } from 'lucide-react/icons/list-ordered'
+import { __iconData as maximize } from 'lucide-react/icons/maximize'
 import { __iconData as important } from 'lucide-react/icons/message-square-exclamation-point'
+import { __iconData as comment } from 'lucide-react/icons/message-square-text'
+import { __iconData as minimize } from 'lucide-react/icons/minimize'
 import { __iconData as divider } from 'lucide-react/icons/minus'
 import { __iconData as caution } from 'lucide-react/icons/octagon-exclamation-point'
 import { __iconData as paperclip } from 'lucide-react/icons/paperclip'
+import { __iconData as draw } from 'lucide-react/icons/pen-line'
+import { __iconData as play } from 'lucide-react/icons/play'
 import { __iconData as plus } from 'lucide-react/icons/plus'
 import { __iconData as quote } from 'lucide-react/icons/quote'
 import { __iconData as radical } from 'lucide-react/icons/radical'
@@ -43,6 +52,8 @@ import { __iconData as trash } from 'lucide-react/icons/trash'
 import { __iconData as warning } from 'lucide-react/icons/triangle-exclamation-point'
 import { __iconData as type } from 'lucide-react/icons/type'
 import { __iconData as workflow } from 'lucide-react/icons/workflow'
+import { __iconData as close } from 'lucide-react/icons/x'
+import { __iconData as zoomIn } from 'lucide-react/icons/zoom-in'
 import type { LucideIconData, LucideIconNode } from 'lucide-react/types'
 
 // The package exports the shape of each icon next to its component, but only
@@ -61,13 +72,20 @@ const icons = {
   bullets,
   caution,
   chart,
+  check,
   checklist,
+  chevronLeft,
+  chevronRight,
+  close,
   code,
   codeBlock,
   collapsible,
   columnLeft,
   columnRight,
+  comment,
+  copy,
   divider,
+  draw,
   file,
   fileCode,
   film,
@@ -83,9 +101,12 @@ const icons = {
   info,
   lightbulb,
   link,
+  maximize,
+  minimize,
   note,
   numbers,
   paperclip,
+  play,
   plus,
   quote,
   radical,
@@ -99,6 +120,7 @@ const icons = {
   type,
   warning,
   workflow,
+  zoomIn,
 }
 export type IconName = keyof typeof icons
 

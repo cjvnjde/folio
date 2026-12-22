@@ -9,7 +9,7 @@ import { properties } from '../properties'
 import { keys } from '../shortcuts'
 import { isTemplate } from '../templates'
 import { BlankWidget } from './blanks'
-import { buffer } from './buffer'
+import { buffer, passage } from './buffer'
 import { blockTools } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
 import { missing, resolve } from './embeds'
@@ -806,11 +806,7 @@ function pinnedCodeComment(view: EditorView, props: () => EditorProps) {
   const button = blockTools('code', {
     comment: () => {
       const block = fence()
-      if (!block) return
-      const source = view.state.field(buffer),
-        from = source.raw(block.from),
-        to = source.raw(block.to)
-      props().onMediaComment({ from, to, quote: source.text.slice(from, to) }, false)
+      if (block) props().onMediaComment(passage(view.state, block.from, block.to), false)
     },
   })
   button.classList.add('folio-pinned-comment')

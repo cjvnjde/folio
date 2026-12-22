@@ -1,0 +1,41 @@
+/* Controls that float over a block or a picture. They have the colors of the
+   page, also on the dark backdrop of the picture preview. */
+.fr-block-tools,
+.fr-arrow,
+.fr-play,
+.fr-count,
+.fr-lightbox > .fr-close {
+  color: var(--fg);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), 0 1px 5px #0002;
+}
+:is(.fr-arrow, .fr-play):is(:hover, :focus-visible),
+.fr-lightbox > .fr-close:hover {
+  background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+}
+.fr-block-tools {
+  display: flex;
+  flex: none;
+  width: fit-content;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--corner-m);
+  user-select: none;
+}
+.fr-block-tools:is([hidden], :empty) {
+  display: none;
+}
+.fr-block-tools > .icon {
+  color: inherit;
+  border-radius: calc(var(--corner-m) - 2px);
+}
+.fr-block-tools > .icon[aria-pressed='true'] {
+  color: var(--accent);
+}
+.fr-block-tools > .icon[aria-expanded='true'] {
+  background: var(--hover);
+}
+:is(.fr-block-tools > .icon, .fr-arrow, .fr-play):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}

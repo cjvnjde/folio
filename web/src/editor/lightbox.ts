@@ -34,8 +34,8 @@ export function zoom(still: Still) {
   }
   toggle.onclick = () => magnify(!toggle.classList.contains('fr-magnified'))
   const close = () => dialog.close()
-  const exit = iconButton('Close preview', 'M6 6l12 12M6 18L18 6', close)
-  exit.className = 'fr-close'
+  const exit = iconButton('Close preview', 'close', close)
+  exit.classList.add('fr-close')
   // An image is in a button that magnifies it. A video has controls of its own.
   let stage: HTMLElement = toggle
   dialog.append(stage)
@@ -69,10 +69,7 @@ export function zoom(still: Still) {
     const count = document.createElement('span')
     count.className = 'fr-count'
     count.setAttribute('aria-live', 'polite')
-    const previous = iconButton('Previous picture', arrows.previous, () => show(index - 1))
-    const next = iconButton('Next picture', arrows.next, () => show(index + 1))
-    previous.className = 'fr-arrow fr-previous'
-    next.className = 'fr-arrow fr-next'
+    const { previous, next } = arrows((forward) => show(index + (forward ? 1 : -1)))
     const thumbs = document.createElement('div')
     thumbs.className = 'fr-thumbs'
     thumbs.setAttribute('role', 'group')

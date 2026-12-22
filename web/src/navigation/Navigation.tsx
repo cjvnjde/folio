@@ -21,6 +21,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { pageAddress } from '../address'
+import { copyText } from '../clipboard'
 import { notify } from '../Toasts'
 import type { Entry, NavigationHandle, NavigationProps } from '../types'
 import { Finder, Operation, Trash } from './Dialogs'
@@ -126,20 +127,12 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
   }, [notice])
 
   async function copyPaths(entries: Entry[]) {
-    try {
-      await navigator.clipboard.writeText(entries.map((entry) => entry.path).join('\n'))
+    if (await copyText(entries.map((entry) => entry.path).join('\n'), onError))
       setNotice(entries.length > 1 ? 'Paths copied' : 'Path copied')
-    } catch {
-      onError('Could not copy the path. Allow clipboard access and try again.')
-    }
   }
   async function copyLink(entry: Entry) {
-    try {
-      await navigator.clipboard.writeText(new URL(pageAddress(entry, vault.entries), location.origin).href)
-      setNotice('Link copied')
-    } catch {
-      onError('Could not copy the link. Allow clipboard access and try again.')
-    }
+    const { href } = new URL(pageAddress(entry, vault.entries), location.origin)
+    if (await copyText(href, onError)) setNotice('Link copied')
   }
   async function copy(entry: Entry) {
     try {

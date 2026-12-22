@@ -11,9 +11,10 @@ import {
   Sparkles,
   Trash2,
   UserRound,
-  X,
 } from 'lucide-react'
 import { pageAddress } from '../address'
+import { copyText } from '../clipboard'
+import { PanelHeader } from '../PanelHeader'
 import type { Message, Range, Thread } from '../types'
 import { errorMessage, unavailable } from './book'
 import { imageTarget, isImageReference, isVideoReference } from './images'
@@ -139,13 +140,8 @@ function Card({
   }
 
   async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(
-        `${location.origin}${pageAddress(doc, vault.entries)}#comment-${encodeURIComponent(key)}`,
-      )
-    } catch (reason) {
-      onError(errorMessage(reason))
-    }
+    const address = `${location.origin}${pageAddress(doc, vault.entries)}`
+    await copyText(`${address}#comment-${encodeURIComponent(key)}`, onError)
   }
 
   return (
@@ -383,9 +379,8 @@ export function Threads(props: Props) {
   return (
     <>
       {!floating && (
-        <div className="review-header comments-header">
-          <div className="row">
-            <h2>Comments</h2>
+        <>
+          <PanelHeader title="Comments" close={close}>
             <button
               className="icon"
               title="Search comments"
@@ -395,13 +390,11 @@ export function Threads(props: Props) {
             >
               <Search />
             </button>
-            <button className="icon" title="Close comments" aria-label="Close comments" onClick={close}>
-              <X />
-            </button>
-          </div>
+          </PanelHeader>
           {searching && (
             <input
               type="search"
+              className="comments-search"
               autoFocus
               aria-label="Search all comments"
               placeholder="Search all comments…"
@@ -415,7 +408,7 @@ export function Threads(props: Props) {
               }}
             />
           )}
-        </div>
+        </>
       )}
       <div
         ref={host}

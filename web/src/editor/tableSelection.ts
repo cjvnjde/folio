@@ -1,6 +1,7 @@
 import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from '../types'
-import { buffer } from './buffer'
+import { relabel } from './blockTools'
+import { buffer, passage } from './buffer'
 import { cellOffsets, cellRanges, tableSpan, type CellPoint } from './tableModel'
 import { passageHighlights } from './threads'
 
@@ -142,14 +143,11 @@ export function selectedCells(view: EditorView) {
   if (!span) return
   const anchor = grid.start + span.from,
     head = grid.start + span.to
-  const source = view.state.field(buffer)
-  const from = source.raw(anchor),
-    to = source.raw(head)
   const [a, b] = points
   const single = a.row === b.row && a.col === b.col
   return {
     selection: { anchor, head },
-    range: { from, to, quote: source.text.slice(from, to) },
+    range: passage(view.state, anchor, head),
     single,
     bounds() {
       const rects =
@@ -189,9 +187,7 @@ export function tableSelection(
     const span = points ? tableSpan(markdown, ...points) : { from: 0, to: markdown.length }
     if (!span || view.state.doc.sliceString(anchor, anchor + markdown.length) !== markdown) return
     const source = view.state.field(buffer)
-    const from = source.raw(anchor + span.from),
-      to = source.raw(anchor + span.to)
-    const range = { from, to, quote: source.text.slice(from, to) }
+    const range = passage(view.state, anchor + span.from, anchor + span.to)
     if (before === view.state.doc) comment(range, create)
     else {
       // Let the assistant receive the committed document before checking
@@ -206,8 +202,7 @@ export function tableSelection(
   function updateLabel() {
     const label = selectedText(table) ? 'Comment on selection' : 'Comment on table'
     if (button.title === label) return
-    button.title = label
-    button.setAttribute('aria-label', label)
+    relabel(button, label)
   }
   document.addEventListener('selectionchange', updateLabel, { signal })
   table.addEventListener('select', updateLabel, { signal })

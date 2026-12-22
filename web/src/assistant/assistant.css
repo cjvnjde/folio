@@ -472,12 +472,11 @@
   position: absolute;
   right: 4px;
   top: 4px;
-  color: white;
-  background: #17181acc;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
 }
 .ai-files button:enabled:hover {
-  color: white;
-  background: #222;
+  background: color-mix(in srgb, var(--surface) 90%, var(--fg));
 }
 .ai-thumbnail {
   display: block;
@@ -816,7 +815,7 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   border-radius: var(--corner-s);
 }
 .ai-markdown pre {
-  padding: 8px 14px 14px;
+  padding: 12px 14px;
   border-radius: var(--corner-l);
   font-size: 0.88em;
   line-height: 1.6;
@@ -828,12 +827,10 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   font-size: inherit;
   background: none;
 }
-.ai-copy-code {
-  display: block;
-  margin: 0 -6px 5px auto;
-  padding: 4px 6px;
-  font: 12px system-ui, sans-serif;
-  color: var(--muted);
+/* Beside the code, which scrolls on its own. */
+.ai-markdown pre > .fr-block-tools {
+  float: right;
+  margin: -4px -6px 0 8px;
 }
 .ai-markdown table {
   display: block;
@@ -857,9 +854,9 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
   padding: 12px;
   overflow-wrap: anywhere;
 }
-.comments-header input[type='search'] {
-  margin: 6px 0;
-  width: 100%;
+.comments-search {
+  flex: none;
+  margin: 1px 10px 11px 16px;
   border-radius: var(--corner-m);
   background: var(--hover);
   padding-inline: 14px;
@@ -1107,7 +1104,7 @@ body:has(.folio-find:focus-within) .ai-toolbar[role='group'] {
     --transform-origin: bottom center;
   }
   .ai-toolbar, .note-hover, .ai-bubble, .ai-diff, .ai-card.is-draft,
-  .ai-composer:not(.is-docked) .ai-log, .comments-header input {
+  .ai-composer:not(.is-docked) .ai-log, .comments-search {
     animation: folio-pop var(--smooth) var(--ease);
   }
 }

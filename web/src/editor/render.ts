@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify'
 import type { EditorProps } from '../types'
 import { bodyStart } from '../properties'
 import type { Job } from './renderer.worker'
-import { blockTools, iconButton } from './blockTools'
+import { blockTools, iconButton, relabel } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
 import { action, asset, errorMessage, missing, picture, resolve, svgImage, videoPath } from './embeds'
 import { htmlLimit, htmlPreview, iframePreview } from './htmlPreview'
@@ -229,15 +229,11 @@ function diagram(host: HTMLElement, svg: string, { signal, showTools }: Context)
     label(expanded)
   }
   function label(expanded: boolean) {
-    const name = expanded ? 'Fit diagram' : 'Expand diagram'
-    toggle.title = name
-    toggle.setAttribute('aria-label', name)
+    if (expanded) relabel(toggle, 'Fit diagram', 'minimize')
+    else relabel(toggle, 'Expand diagram', 'maximize')
     toggle.setAttribute('aria-pressed', String(expanded))
-    toggle.querySelector('path')!.setAttribute('d', expanded ? fitPath : expandPath)
   }
-  const expandPath = 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6'
-  const fitPath = 'M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6'
-  const toggle = iconButton('Expand diagram', expandPath, expand)
+  const toggle = iconButton('Expand diagram', 'maximize', expand)
   toggle.setAttribute('aria-pressed', 'false')
   host.replaceChildren(viewport)
   if (showTools) showTools('diagram', toggle)
@@ -664,9 +660,7 @@ export function renderBlock(
   frame.append(body)
   root.append(frame)
   if (kind === 'inlineMath') {
-    const source = action(editing ? 'Hide source' : 'Show source', edit)
-    source.classList.add('fr-edit')
-    root.append(source)
+    root.append(blockTools('formula', { edit, editing }))
   } else {
     const subject = {
       mermaid: 'diagram',

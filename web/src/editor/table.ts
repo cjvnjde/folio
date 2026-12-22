@@ -121,7 +121,7 @@ function grid(
     table.rows.length * table.rows[0].cells.length <= maxTableCells &&
     tableAt(view.state, start())
   ) {
-    const chart = iconButton('Create live chart', 'M3 3v18h18M7 16h6M7 11h12M7 6h9', () => {
+    const chart = iconButton('Create live chart', 'chart', () => {
       const from = start()
       select()
       chartTable(view, from)

@@ -55,6 +55,7 @@ import {
   tooltips,
 } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
+import { copyText } from '../clipboard'
 import { headings } from '../headings'
 import { bodyStart } from '../properties'
 import { fileDrop } from '../fileDrop'
@@ -876,11 +877,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                     <Code /> Show source
                   </ContextMenu.Item>
                   <ContextMenu.Item
-                    onClick={() =>
-                      void navigator.clipboard
-                        .writeText(block.range.quote)
-                        .catch(() => props.onError('Could not copy text.'))
-                    }
+                    onClick={() => void copyText(block.range.quote, props.onError)}
                   >
                     <Copy /> Copy Markdown
                   </ContextMenu.Item>
@@ -912,10 +909,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                     <ContextMenu.Item
                       onClick={() => {
                         const range = selection(current.current.view.state)
-                        if (range)
-                          void navigator.clipboard
-                            .writeText(range.quote)
-                            .catch(() => props.onError('Could not copy text.'))
+                        if (range) void copyText(range.quote, props.onError)
                       }}
                     >
                       <Copy /> Copy

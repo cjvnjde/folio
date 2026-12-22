@@ -32,6 +32,7 @@ import {
 import { Menu } from '@base-ui/react/menu'
 import { findPage, findPages, pageAddress } from './address'
 import { api } from './api'
+import { copyText } from './clipboard'
 import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
 import { snippet } from './plain'
@@ -53,6 +54,7 @@ import { videoFileSize } from './editor/video'
 import { headings } from './headings'
 import { Versions } from './Dialogs'
 import { Modal } from './Modal'
+import { PanelHeader } from './PanelHeader'
 import { keys } from './shortcuts'
 import { notify, Toasts } from './Toasts'
 import type {
@@ -222,12 +224,7 @@ function NoteNavigation({
   const doc = vault.doc!
   return (
     <>
-      <div className="review-header row">
-        <h2>Backlinks</h2>
-        <button className="icon" title="Close backlinks" aria-label="Close backlinks" onClick={close}>
-          <X />
-        </button>
-      </div>
+      <PanelHeader title="Backlinks" close={close} />
       <div className="context-body note-navigation">
         <Backlinks key={doc.id} id={doc.id} vault={vault} open={open} />
       </div>
@@ -276,12 +273,7 @@ function Outline({
   }, [active?.from])
   return (
     <>
-      <div className="review-header row">
-        <h2>Contents</h2>
-        <button className="icon" title="Close contents" aria-label="Close contents" onClick={close}>
-          <X />
-        </button>
-      </div>
+      <PanelHeader title="Contents" close={close} />
       <div className="context-body note-navigation" ref={list}>
         {sections.length ? (
           sections.map((h) => (
@@ -933,13 +925,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                             ))}
                             <Menu.Separator />
                             <Menu.Item
-                              onClick={() =>
-                                navigator.clipboard
-                                  .writeText(editor.current?.getText() ?? doc.text)
-                                  .catch(() =>
-                                    notify('Could not copy Markdown. Allow clipboard access and try again.'),
-                                  )
-                              }
+                              onClick={() => void copyText(editor.current?.getText() ?? doc.text, notify)}
                             >
                               <ClipboardCopy /> Copy as Markdown
                             </Menu.Item>

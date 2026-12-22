@@ -118,13 +118,17 @@ export const buffer = StateField.define<BufferText>({
     }),
 })
 
+// Text of the note as it is stored, between two positions of the editor.
+export function passage(state: EditorState, start: number, end: number): Range {
+  const source = state.field(buffer),
+    from = source.raw(start),
+    to = source.raw(end)
+  return { from, to, quote: source.text.slice(from, to) }
+}
+
 export function selection(state: EditorState): Range | null {
   const main = state.selection.main
-  if (main.empty) return null
-  const source = state.field(buffer),
-    from = source.raw(main.from),
-    to = source.raw(main.to)
-  return { from, to, quote: source.text.slice(from, to) }
+  return main.empty ? null : passage(state, main.from, main.to)
 }
 
 export function normalize(text: string) {

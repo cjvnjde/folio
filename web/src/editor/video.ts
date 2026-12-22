@@ -1,4 +1,5 @@
-import { glyph, iconButton } from './blockTools'
+import { iconButton } from './blockTools'
+import { icon } from './icons'
 
 // What a picture in a note shows: an image, the first frame of a video, or the
 // image that another site has for one.
@@ -16,11 +17,8 @@ export const stillLabel = (still: Still) =>
 // The picture of a video on another site has the address of that site's player.
 export const isVideo = (still: Still) => still instanceof HTMLVideoElement || !!still.dataset.player
 
-const playPath =
-  'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z'
-
 export function playButton(click: () => void) {
-  const button = iconButton('Play video', playPath, click)
+  const button = iconButton('Play video', 'play', click)
   button.className = 'fr-play'
   return button
 }
@@ -29,7 +27,7 @@ export function playButton(click: () => void) {
 export function playSign() {
   const sign = document.createElement('span')
   sign.className = 'fr-play'
-  sign.append(glyph(playPath))
+  sign.append(icon('play'))
   return sign
 }
 

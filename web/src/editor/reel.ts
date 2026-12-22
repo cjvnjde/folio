@@ -1,8 +1,12 @@
 import { iconButton } from './blockTools'
 
-export const arrows = {
-  previous: 'M15 5l-7 7 7 7',
-  next: 'M9 5l7 7-7 7',
+// The arrows at the sides of a gallery, in a note and in the preview.
+export function arrows(move: (forward: boolean) => void) {
+  const previous = iconButton('Previous picture', 'chevronLeft', () => move(false))
+  const next = iconButton('Next picture', 'chevronRight', () => move(true))
+  previous.className = 'fr-arrow fr-previous'
+  next.className = 'fr-arrow fr-next'
+  return { previous, next }
 }
 
 // How far to scroll from `at` so that the next picture that way comes to the
@@ -19,17 +23,13 @@ export function reel(strip: HTMLElement) {
   host.className = 'fr-reel'
   // Several quick clicks count from where the last one goes to.
   let goal: number | null = null
-  const move = (forward: boolean) => {
+  const { previous, next } = arrows((forward) => {
     const slots = [...strip.children] as HTMLElement[]
     const stops = slots.map((slot) => slot.offsetLeft - slots[0].offsetLeft)
     const last = strip.scrollWidth - strip.clientWidth
     goal = Math.min(last, nextStop(stops, goal ?? strip.scrollLeft, forward) ?? (forward ? last : 0))
     strip.scrollTo({ left: goal })
-  }
-  const previous = iconButton('Previous picture', arrows.previous, () => move(false))
-  const next = iconButton('Next picture', arrows.next, () => move(true))
-  previous.className = 'fr-arrow fr-previous'
-  next.className = 'fr-arrow fr-next'
+  })
   const update = () => {
     const { scrollLeft, scrollWidth, clientWidth } = strip
     previous.hidden = scrollLeft < 2

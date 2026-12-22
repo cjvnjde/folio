@@ -4,9 +4,10 @@ import { PropertyList } from './editor/PropertyTable'
 import { describeChange, historyBranches, mergeNote, type Change } from './history'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
-import { Check, ChevronRight, GitBranch, X } from 'lucide-react'
+import { Check, ChevronRight, GitBranch } from 'lucide-react'
 import { api } from './api'
 import { Modal } from './Modal'
+import { PanelHeader } from './PanelHeader'
 import type { EditorProps, Entry, Revision, Vault } from './types'
 
 const sources: Record<string, string> = {
@@ -298,8 +299,7 @@ export function Versions({
   if (sidebar)
     return (
       <>
-        <div className="review-header row">
-          <h2>Version history</h2>
+        <PanelHeader title="Version history" close={close}>
           {!row && (
             <button
               disabled={!rows.length || busy}
@@ -311,10 +311,7 @@ export function Versions({
               Compare
             </button>
           )}
-          <button className="icon" title="Close history" aria-label="Close history" onClick={close}>
-            <X />
-          </button>
-        </div>
+        </PanelHeader>
         <div className="context-body history-list">
           {!item.revision && <p>History appears after the first sync.</p>}
           {error && !row && <div role="alert">{error}</div>}

@@ -4,7 +4,7 @@ import type { EditorState, Text } from '@codemirror/state'
 import { EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { EditorProps, Range } from '../types'
 import { liveData } from './liveData'
-import { buffer } from './buffer'
+import { passage } from './buffer'
 import { isPicture, type Picture, type Span } from './gallery'
 import { htmlImages } from './htmlImages'
 import { icon, type IconName } from './icons'
@@ -307,7 +307,6 @@ export class Rendered extends WidgetType {
       })
     }
     const interact = (action: 'select' | 'comment' | 'draw', range?: { from: number; to: number }) => {
-      const source = view.state.field(buffer)
       const pos = start()
       const anchor = pos + (range?.from ?? 0)
       const head = pos + (range?.to ?? this.length)
@@ -316,9 +315,7 @@ export class Rendered extends WidgetType {
         view.focus()
         return
       }
-      const from = source.raw(anchor),
-        to = source.raw(head)
-      const picked = { from, to, quote: source.text.slice(from, to) }
+      const picked = passage(view.state, anchor, head)
       if (action === 'draw') drawOn(view, picked)
       else comment(picked, false)
     }
@@ -356,21 +353,16 @@ export class Rendered extends WidgetType {
     if (!this.editing)
       blockMenus.set(host, (target) => {
         const pos = start()
-        const source = view.state.field(buffer)
         const image = target.closest<HTMLElement>('[data-image-offset]')
         const anchor = pos + Number(image?.dataset.imageOffset ?? 0)
-        const from = source.raw(anchor)
-        const to = source.raw(anchor + Number(image?.dataset.imageLength ?? this.length))
-        const range = { from, to, quote: source.text.slice(from, to) }
+        const range = passage(view.state, anchor, anchor + Number(image?.dataset.imageLength ?? this.length))
         const picture = this.pictureAt(view.state, host as HTMLElement, target, pos)
-        const blockFrom = source.raw(pos)
-        const blockTo = source.raw(pos + this.length)
         return {
           range,
           comment: () => comment(range, true),
           draw: (image ?? host).querySelector('.fr-draw') ? () => drawOn(view, range) : undefined,
           edit: toggle,
-          block: { from: blockFrom, to: blockTo, quote: source.text.slice(blockFrom, blockTo) },
+          block: passage(view.state, pos, pos + this.length),
           resizes: this.kind !== 'gallery',
           video: !!(target.closest('.fr-picture') ?? image ?? host).querySelector('video, [data-player]'),
           remove: picture

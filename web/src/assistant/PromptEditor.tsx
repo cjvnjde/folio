@@ -11,11 +11,11 @@ import {
   WidgetType,
   type ViewUpdate,
 } from '@codemirror/view'
-import { Bold, Italic, Link } from 'lucide-react'
-import { formatKeys, formatSelection, formatTitle } from '../editor/format'
+import { formatKeys, formatSelection } from '../editor/format'
 import { markdownSupport } from '../editor/markdown'
 import type { Format, Passage } from '../types'
 import { codeAt } from './context'
+import { FormatButtons } from './FormatButtons'
 import { TextMenu } from './TextMenu'
 
 // Decorate text, never interpret HTML or load images from an unsent prompt.
@@ -365,15 +365,7 @@ function SelectionTools({
     >
       <TextMenu editor={{ current: { format } }} onOpenChange={onMenu} />
       <span className="ai-divider" />
-      <button title={formatTitle('link', 'Link')} aria-label="Link" onClick={() => format('link')}>
-        <Link size={16} />
-      </button>
-      <button title={formatTitle('bold', 'Bold')} aria-label="Bold" onClick={() => format('bold')}>
-        <Bold size={16} />
-      </button>
-      <button title={formatTitle('italic', 'Italic')} aria-label="Italic" onClick={() => format('italic')}>
-        <Italic size={16} />
-      </button>
+      <FormatButtons kinds={['bold', 'italic', 'link']} format={format} />
     </div>
   )
 }
