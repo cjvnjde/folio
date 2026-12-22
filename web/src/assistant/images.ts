@@ -1,7 +1,7 @@
 import { api, request } from '../api'
 import { extract } from '../editor/annotations'
 import type { Picture } from '../editor/drawing'
-import { imagePath, resolve, videoPath } from '../editor/embeds'
+import { imagePath, isVideoLink, resolve } from '../editor/embeds'
 import { htmlImages } from '../editor/htmlImages'
 import { markdownSupport, wikiPath } from '../editor/markdown'
 import { primeImage } from '../editor/render'
@@ -45,13 +45,13 @@ function destination(quote: string) {
 // A chat model can suggest styling that would leave the file unchanged.
 export function isImageReference(quote: string) {
   const span = destination(quote)
-  if (!span) return false
+  if (!span || isVideoLink(span.target)) return false
   return imagePath.test(span.target.split(/[?#]/, 1)[0]) || /^https?:\/\//i.test(span.target)
 }
 
 export function isVideoReference(quote: string) {
   const span = destination(quote)
-  return !!span && videoPath.test(span.target.split(/[?#]/, 1)[0])
+  return !!span && isVideoLink(span.target)
 }
 
 export function imageTarget(quote: string, path: string, entries: Entry[], types = /\.(png|jpe?g)$/i) {

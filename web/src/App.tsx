@@ -47,7 +47,7 @@ import { InsertTools } from './editor/InsertTools'
 import { Settings, type SettingsValues } from './Settings'
 import { resolve, previewAsset } from './editor/render'
 import { imagePath, rememberPicture, videoPath } from './editor/embeds'
-import { videoSize } from './editor/video'
+import { videoFileSize } from './editor/video'
 import { headings } from './headings'
 import { Versions } from './Dialogs'
 import { Modal } from './Modal'
@@ -698,7 +698,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         },
         () => undefined,
       )
-    else if (videoPath.test(file.name)) rememberPicture(entry.hash || entry.id, ...(await videoSize(file)))
+    else if (videoPath.test(file.name)) rememberPicture(entry.hash || entry.id, ...(await videoFileSize(file)))
     return entry
   }
   async function attach(files: File[]) {

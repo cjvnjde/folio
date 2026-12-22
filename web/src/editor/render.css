@@ -404,6 +404,10 @@
   max-width: 100%;
   border-radius: var(--corner-s);
 }
+/* The place of a video on another site while its picture is on the way. */
+.fr-widget .fr-picture > .fr-loading[data-player] {
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+}
 /* A gallery: pictures of one height on a line that scrolls sideways, with an
    arrow at each side that has more to show. */
 .fr-gallery,
@@ -636,7 +640,7 @@
   cursor: zoom-out;
 }
 /* A video takes its place before it has loaded. */
-.fr-lightbox > video {
+.fr-lightbox > :is(video, .fr-site) {
   margin: auto;
   flex: none;
   width: min(94vw, (92dvh - var(--thumbs, 0px)) * var(--ratio), var(--wide));
@@ -644,6 +648,18 @@
   max-width: 94vw;
   max-height: calc(92dvh - var(--thumbs, 0px));
   background: black;
+}
+/* The player covers the picture once it has something to show. */
+.fr-site {
+  position: relative;
+}
+.fr-site > :is(img, iframe) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
 }
 /* The thumbnails take the bottom of the page until the picture is magnified. */
 .fr-lightbox-gallery:not(:has(> .fr-magnified)) {

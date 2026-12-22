@@ -6,12 +6,16 @@ import type { SyntaxNode } from '@lezer/common'
 import type { ImageRequest } from '../types'
 import { request } from '../api'
 import { hiddenAt, pastPrefix } from './edges'
+import { rememberPicture, videoPath } from './embeds'
 import { leaveEquation } from './equation'
 import { setOpen } from './folds'
 import { formatSelection, formatting } from './format'
+import { aboutVideo, hostedVideo, loadImage } from './hosted'
 import { mediaPad, placeMedia } from './input'
+import { linkAddress, webAddress } from './linkEditor'
 import { sampleChart } from './liveChart'
 import { revealBlock } from './reveal'
+import { videoSize } from './video'
 
 export const newTable = '| Column 1 | Column 2 |\n| --- | --- |\n|  |  |'
 const templates = {
@@ -117,6 +121,37 @@ export async function generateImage(prompt: string, model: string, signal: Abort
   const blob = await response.blob()
   signal.throwIfAborted()
   return new File([blob], `${pictureName(prompt)}.${blob.type.split('/')[1]}`, { type: blob.type })
+}
+
+// The Markdown for an image or a video on the web, once it turns out to load.
+export async function linkPicture(link: string) {
+  const typed = linkAddress(webAddress(link.trim(), () => false))
+  if (!/^https?:\/\//i.test(typed) || !URL.canParse(typed)) throw new Error('Enter a web address, such as https://…')
+  const url = new URL(typed)
+  if (url.username || url.password) throw new Error('A link with a password in it can’t be used.')
+  const hosted = hostedVideo(url.href)
+  let label = ''
+  if (hosted) label = (await aboutVideo(hosted)).title ?? ''
+  else {
+    const video = videoPath.test(url.pathname)
+    const size = video
+      ? await videoSize(url.href, 10_000)
+      : await loadImage(url.href).then(
+          (image) => [image.naturalWidth, image.naturalHeight] as const,
+          () => undefined,
+        )
+    if (!size || (video && !size[0]))
+      throw new Error(video ? 'This video can’t be loaded.' : 'This link doesn’t lead to an image or a video.')
+    rememberPicture(url.href, ...size)
+    label = url.pathname.slice(url.pathname.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
+    try {
+      label = decodeURIComponent(label)
+    } catch {
+      // Not every address is encoded text.
+    }
+  }
+  label = (label || url.hostname).replace(/\s+/g, ' ').trim()
+  return `![${label.replace(/[[\]\\]/g, '\\$&')}](${url.href})`
 }
 
 // Selects some of the new text, or puts the caret at an offset in it. Returns

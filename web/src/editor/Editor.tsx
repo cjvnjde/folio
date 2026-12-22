@@ -31,7 +31,7 @@ import { findPanel } from './FindPanel'
 import { liveData } from './liveData'
 import { noteHover } from './noteHover'
 import { equations, leaveEquation } from './equation'
-import { ImageSlot } from './ImageSlot'
+import { ImageSlot, type Ask } from './ImageSlot'
 import { imageSlot, insertBlock, newTable, showImage } from './insert'
 import { pictureTypes, refreshLinks } from './embeds'
 import { slashCommands } from './slash'
@@ -347,7 +347,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     if (!applyLayout(view, props, base, [{ ...block.block, layout }]))
       props.onError('Select a single block to resize.')
   }
-  const [image, setImage] = useState<{ host: HTMLElement; generate: boolean } | null>(null)
+  const [image, setImage] = useState<{ host: HTMLElement; ask?: Ask } | null>(null)
   const [drawing, setDrawing] = useState<{ range: Range; entry: Entry }>()
   const drawable = /\.(png|jpe?g|webp)$/i
   useLayoutEffect(() => {
@@ -391,9 +391,9 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
   const insertKind = (view: EditorView, kind: BlockKind) => {
     if (kind === 'file') open()
     else if (kind === 'pictures') open(pictureTypes)
-    else if (kind === 'image' || kind === 'generate') {
+    else if (kind === 'image' || kind === 'generate' || kind === 'linked') {
       const host = showImage(view)
-      if (host) setImage({ host, generate: kind === 'generate' })
+      if (host) setImage({ host, ask: kind === 'image' ? undefined : kind })
     }
     else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, latest.current.source)
     else insertBlock(view, kind)
@@ -885,7 +885,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         createPortal(
           <ImageSlot
             view={current.current.view}
-            prompt={image.generate}
+            ask={image.ask}
             model={props.imageModel}
             attach={props.onFiles}
             close={() => setImage(null)}

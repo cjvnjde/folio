@@ -80,11 +80,13 @@ describe('slash commands', () => {
       )
       return source(new CompletionContext(current, current.selection.main.head, false))?.options.map((o) => o.label)
     }
-    expect(labels('/gen|', true)).toEqual(['Generate image'])
-    expect(labels('/gen|', false)).toBeUndefined()
-    expect(labels('/image|', true)?.slice(0, 2)).toEqual(['Image or video', 'Generate image'])
-    expect(labels('/image|', false)).toEqual(['Image or video'])
-    expect(labels('/video|', true)).toEqual(['Image or video'])
+    expect(labels('/gen|', true)?.[0]).toBe('Generate image')
+    expect(labels('/gen|', false)).not.toContain('Generate image')
+    expect(labels('/youtube|', false)).toEqual(['Image or video from link'])
+    const both = ['Image or video', 'Image or video from link']
+    expect(labels('/image|', true)?.slice(0, 3)).toEqual([...both, 'Generate image'])
+    expect(labels('/image|', false)).toEqual(both)
+    expect(labels('/video|', true)).toEqual(both)
   })
 
   it('turns the line into the chosen block and removes the query', () => {

@@ -29,6 +29,7 @@ const commands: Command[] = [
   { label: 'Quote', action: 'quote', icon: 'quote', section: 'Text', aliases: 'blockquote citation' },
   { label: 'Image or video', action: 'pictures', icon: 'image', section: 'Insert', aliases: 'picture photo media movie clip' },
   { label: 'Generate image', action: 'generate', icon: 'sparkles', section: 'Insert', aliases: 'ai picture create' },
+  { label: 'Image or video from link', action: 'linked', icon: 'link', section: 'Insert', aliases: 'url youtube vimeo web embed' },
   { label: 'Table', action: 'table', icon: 'table', section: 'Insert', aliases: 'grid columns rows' },
   { label: 'Divider', action: 'divider', icon: 'divider', section: 'Insert', aliases: 'hr rule line separator' },
   { label: 'Callout', action: 'callout', icon: 'info', section: 'Insert', aliases: 'note tip important warning caution alert admonition' },

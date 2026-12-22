@@ -372,7 +372,7 @@ export class Rendered extends WidgetType {
           edit: toggle,
           block: { from: blockFrom, to: blockTo, quote: source.text.slice(blockFrom, blockTo) },
           resizes: this.kind !== 'gallery',
-          video: !!(target.closest('.fr-picture') ?? image ?? host).querySelector('video'),
+          video: !!(target.closest('.fr-picture') ?? image ?? host).querySelector('video, [data-player]'),
           remove: picture
             ? () => {
                 const inside = this.kind === 'html' || this.kind === 'table'

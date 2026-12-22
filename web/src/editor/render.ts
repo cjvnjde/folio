@@ -5,9 +5,10 @@ import { bodyStart } from '../properties'
 import type { Job } from './renderer.worker'
 import { blockTools, iconButton } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
-import { action, asset, errorMessage, missing, picture, resolve, svgImage } from './embeds'
+import { action, asset, errorMessage, missing, picture, resolve, svgImage, videoPath } from './embeds'
 import { htmlLimit, htmlPreview, iframePreview } from './htmlPreview'
 import { isPicture, showGalleries, type Picture } from './gallery'
+import { hostedVideo } from './hosted'
 import { reel, showPicture } from './reel'
 import { htmlImages } from './htmlImages'
 import { icon } from './icons'
@@ -322,11 +323,24 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
   if (!target || unsafe.test(target)) throw new Error('Invalid image or embed target')
   if (scheme.test(target)) {
     if (!/^https?:\/\//i.test(target) || !URL.canParse(target))
-      throw new Error('Only HTTP and HTTPS images can be loaded remotely')
+      throw new Error('Only HTTP and HTTPS images and videos can be loaded remotely')
     const url = new URL(target)
-    if (url.username || url.password) throw new Error('Invalid external image URL')
+    if (url.username || url.password) throw new Error('Invalid external URL')
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
-    picture(host, url.href, { alt, width, edit: ctx.editEmbed, comment: ctx.comment }, signal)
+    picture(
+      host,
+      url.href,
+      {
+        alt,
+        width,
+        video: videoPath.test(url.pathname),
+        hosted: hostedVideo(url.href),
+        open: linkAction(target, false, ctx),
+        edit: ctx.editEmbed,
+        comment: ctx.comment,
+      },
+      signal,
+    )
     return
   }
   const wiki = node.hasAttribute('data-wiki')

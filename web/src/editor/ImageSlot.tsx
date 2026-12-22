@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ImagePlus, Paperclip, RectangleHorizontal, RectangleVertical, Sparkles, Square, X } from 'lucide-react'
+import { ImagePlus, Link, Paperclip, RectangleHorizontal, RectangleVertical, Sparkles, Square, X } from 'lucide-react'
 import type { EditorView } from '@codemirror/view'
 import { Send, TextInput } from '../assistant/feedback'
 import type { EditorProps } from '../types'
 import { picturePath, pictureTypes } from './embeds'
-import { dropImage, fillImage, generateImage, imageSlot } from './insert'
+import { dropImage, fillImage, generateImage, imageSlot, linkPicture } from './insert'
 
 const shapes = [
   { name: 'Landscape', Icon: RectangleHorizontal, ratio: 16 / 9, ask: 'landscape picture with a 16:9 aspect ratio' },
@@ -12,29 +12,38 @@ const shapes = [
   { name: 'Portrait', Icon: RectangleVertical, ratio: 3 / 4, ask: 'portrait picture with a 3:4 aspect ratio' },
 ]
 
-// An empty frame where a picture will be. It takes files, or the words to
-// generate one from; `prompt` starts with the words.
+// What the frame asks for in words: a picture to generate, or a link to one.
+export type Ask = 'generate' | 'linked'
+const fields = {
+  generate: { label: 'Describe the image', send: 'Generate image' },
+  linked: { label: 'Image or video link', send: 'Insert from link' },
+}
+
+// An empty frame where a picture will be. It takes files, a link, or the words
+// to generate one from; `ask` starts with one of the last two.
 export function ImageSlot({
   view,
-  prompt: direct,
+  ask: direct,
   model,
   attach,
   close,
 }: {
   view: EditorView
-  prompt: boolean
+  ask?: Ask
   model?: string
   attach: EditorProps['onFiles']
   close: () => void
 }) {
   const [asking, setAsking] = useState(direct)
-  const [words, setWords] = useState('')
+  // Going back to the empty frame keeps what was typed in each field.
+  const [typed, setTyped] = useState({ generate: '', linked: '' })
+  const words = asking ? typed[asking] : ''
   const [shape, setShape] = useState(shapes[0])
   const [pending, setPending] = useState<{ controller: AbortController; status: string }>()
   const [error, setError] = useState('')
   const active = useRef<AbortController>(null)
   const root = useRef<HTMLDivElement>(null)
-  const returning = useRef(false)
+  const returning = useRef<Ask>(undefined)
   const field = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   useEffect(() => () => active.current?.abort(), [])
@@ -52,9 +61,9 @@ export function ImageSlot({
     return () => cancelAnimationFrame(frame)
   }, [shape])
   useEffect(() => {
-    if (model || !asking) return
+    if (model || asking !== 'generate') return
     active.current?.abort()
-    setAsking(false)
+    setAsking(undefined)
   }, [model, asking])
 
   function cancel(focus = true) {
@@ -65,18 +74,27 @@ export function ImageSlot({
   // Back to where the prompt was opened from: the text, or the empty frame.
   function leave(focus = true) {
     if (direct) return cancel(focus)
-    returning.current = focus
+    returning.current = focus ? asking : undefined
     setError('')
-    setAsking(false)
+    setAsking(undefined)
   }
-  async function fill(status: string, make: (signal: AbortSignal) => File[] | Promise<File[]>) {
+  function start(ask: Ask) {
+    setError('')
+    setAsking(ask)
+  }
+  async function fill(status: string, make: (signal: AbortSignal) => Promise<string>) {
     if (active.current) return
     const controller = new AbortController()
     active.current = controller
     setPending({ controller, status })
     setError('')
     try {
-      const link = await attach(await make(controller.signal))
+      const { signal } = controller
+      // Stopping never waits for a slow site.
+      const stopped = new Promise<never>((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+      )
+      const link = await Promise.race([make(signal), stopped])
       if (controller.signal.aborted) return
       fillImage(view, link)
       close()
@@ -89,25 +107,33 @@ export function ImageSlot({
     }
   }
   function send() {
-    if (model && words.trim())
-      void fill('Generating…', async (signal) => [
-        await generateImage(words, model, signal, `\n\nMake it a ${shape.ask}.`),
-      ])
+    if (!words.trim()) return
+    if (asking === 'linked') void fill('Loading…', () => linkPicture(words))
+    else if (model)
+      void fill('Generating…', async (signal) =>
+        attach([await generateImage(words, model, signal, `\n\nMake it a ${shape.ask}.`)]),
+      )
   }
   function use(list: FileList | null) {
     const files = Array.from(list ?? [])
     if (!files.length) return
-    void fill('Attaching…', () => {
+    void fill('Attaching…', async () => {
       if (!files.every((file) => picturePath.test(file.name)))
         throw new Error('Choose PNG, JPEG, GIF, WebP, SVG or AVIF images, or MP4, MOV, WebM or OGV videos.')
-      return files
+      return attach(files)
     })
+  }
+  // The button that opened the field gets the focus back.
+  const refocus = (ask: Ask) => (button: HTMLButtonElement | null) => {
+    if (!button || returning.current !== ask) return
+    button.focus()
+    returning.current = undefined
   }
   return (
     <div
       ref={root}
       className={`image-slot${asking ? ' is-asking' : ''}${pending ? ' is-busy' : ''}`}
-      style={{ '--ratio': (asking ? shape : shapes[0]).ratio } as CSSProperties}
+      style={{ '--ratio': (asking === 'generate' ? shape : shapes[0]).ratio } as CSSProperties}
       onMouseDown={(event) => {
         // Buttons and empty space keep the focus, and a phone's keyboard, in the prompt.
         if (!asking || event.target === field.current) return
@@ -116,7 +142,8 @@ export function ImageSlot({
       }}
       onKeyDown={(event) => {
         event.stopPropagation()
-        const empty = asking && event.key === 'Backspace' && !words
+        // Holding the key to clear the field stops there, before it reaches the note.
+        const empty = asking && event.key === 'Backspace' && !event.repeat && !words
         if ((event.key !== 'Escape' && !empty) || event.nativeEvent.isComposing) return
         event.preventDefault()
         if (asking && pending) pending.controller.abort()
@@ -155,33 +182,28 @@ export function ImageSlot({
         <TextInput
           inputRef={field}
           autoFocus
-          aria-label="Describe the image"
-          placeholder="Describe the image…"
+          aria-label={fields[asking].label}
+          placeholder={fields[asking].label + '…'}
+          {...(asking === 'linked' && { inputMode: 'url', autoCapitalize: 'none', spellCheck: false })}
           value={words}
           readOnly={!!pending}
           send={send}
-          onChange={(event) => setWords(event.target.value)}
+          onChange={(event) => setTyped({ ...typed, [asking]: event.target.value })}
         />
       ) : (
         <div className="image-choice" inert={!!pending}>
           <ImagePlus size={24} />
           <div className="image-actions">
             {model && (
-              <button
-                ref={(button) => {
-                  if (button && returning.current) button.focus()
-                  returning.current = false
-                }}
-                onClick={() => {
-                  setError('')
-                  setAsking(true)
-                }}
-              >
+              <button ref={refocus('generate')} onClick={() => start('generate')}>
                 <Sparkles size={15} /> Generate
               </button>
             )}
             <button onClick={() => picker.current?.click()}>
               <Paperclip size={15} /> Attach
+            </button>
+            <button ref={refocus('linked')} onClick={() => start('linked')}>
+              <Link size={15} /> Link
             </button>
           </div>
           <input
@@ -198,7 +220,7 @@ export function ImageSlot({
         </div>
       )}
       <div className="image-tools">
-        {asking && !pending && (
+        {asking === 'generate' && !pending && (
           <div className="image-shapes" role="group" aria-label="Shape">
             {shapes.map((item) => (
               <button
@@ -217,9 +239,9 @@ export function ImageSlot({
         <p role={error ? 'alert' : 'status'}>{error || pending?.status}</p>
         {asking && (
           <Send
-            label="Generate image"
+            label={fields[asking].send}
             pending={pending as Parameters<typeof Send>[0]['pending']}
-            disabled={!words.trim() || !model}
+            disabled={!words.trim() || (asking === 'generate' && !model)}
             send={send}
           />
         )}

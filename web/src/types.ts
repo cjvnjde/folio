@@ -189,6 +189,7 @@ export type BlockKind =
   | 'image'
   | 'pictures'
   | 'generate'
+  | 'linked'
   | 'table'
   | 'divider'
   | 'callout'

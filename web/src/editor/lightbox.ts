@@ -1,7 +1,7 @@
 import { closeOnBackdrop } from '../backdrop'
 import { iconButton } from './blockTools'
 import { arrows, showPicture } from './reel'
-import { firstFrame, player, playSign, stillLabel, unload, type Still } from './video'
+import { firstFrame, isVideo, player, playSign, SitePlayer, stillLabel, unload, type Still } from './video'
 
 // Show a picture over the page, or play it if it is a video. From a gallery,
 // the arrows, the arrow keys and the thumbnails go through all of its pictures.
@@ -18,7 +18,9 @@ export function zoom(still: Still) {
     full.src = src
     return full
   }
-  const pictures = stills.map((one) => (one instanceof HTMLVideoElement ? player(one) : copy(one)))
+  const pictures = stills.map((one) =>
+    one instanceof HTMLVideoElement ? player(one) : isVideo(one) ? new SitePlayer(one) : copy(one),
+  )
   const dialog = document.createElement('dialog')
   dialog.className = 'fr-lightbox'
   dialog.tabIndex = -1
@@ -42,18 +44,25 @@ export function zoom(still: Still) {
   const show = (next: number, play = false) => {
     const picture = pictures[next]
     if (!picture) return
+    const last = pictures[index]
+    if (last instanceof SitePlayer && last !== picture) last.stop()
     index = next
     magnify(false)
-    const video = picture instanceof HTMLVideoElement ? picture : undefined
-    if (video) video.preload = 'metadata'
-    else toggle.replaceChildren(picture)
-    const shown = video ?? toggle
+    let shown: HTMLElement = toggle
+    if (picture instanceof HTMLImageElement) toggle.replaceChildren(picture)
+    else if (picture instanceof SitePlayer) shown = picture.element
+    else {
+      picture.preload = 'metadata'
+      shown = picture
+    }
     if (shown !== stage) stage.replaceWith(shown)
     stage = shown
-    dialog.setAttribute('aria-label', stillLabel(picture) || (video ? 'Video' : 'Image preview'))
+    dialog.setAttribute('aria-label', stillLabel(stills[index]) || (shown === toggle ? 'Image preview' : 'Video'))
     mark()
+    if (!play) return
+    if (picture instanceof SitePlayer) picture.play()
     // Without permission to play, the controls are still there.
-    if (play) video?.play().catch(() => {})
+    else if (picture instanceof HTMLVideoElement) picture.play().catch(() => {})
   }
   if (pictures.length > 1) {
     dialog.classList.add('fr-lightbox-gallery')
@@ -78,6 +87,7 @@ export function zoom(still: Still) {
         const small = copy(one)
         small.alt = ''
         button.append(small)
+        if (isVideo(one)) button.append(playSign())
       }
       return button
     })
@@ -105,10 +115,15 @@ export function zoom(still: Still) {
     if (step && pictures.length > 1) {
       event.preventDefault()
       show(index + step)
-    } else if (event.key === ' ' && event.target === dialog && stage instanceof HTMLVideoElement) {
+    } else if (event.key === ' ' && event.target === dialog && stage !== toggle) {
       event.preventDefault()
-      if (stage.paused) stage.play().catch(() => {})
-      else stage.pause()
+      const picture = pictures[index]
+      // Another site's player listens for its own keys once it has the focus.
+      if (picture instanceof SitePlayer) picture.play()
+      else if (picture instanceof HTMLVideoElement) {
+        if (picture.paused) picture.play().catch(() => {})
+        else picture.pause()
+      }
     }
   }
   dialog.append(exit)

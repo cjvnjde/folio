@@ -111,7 +111,8 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 	})
 	go store.RunRetention(ctx)
 	files := http.FileServerFS(web)
-	appPolicy := `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; manifest-src 'self'; frame-src ` + cfg.Origin + `/embed.html; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
+	// Video players and oEmbed addresses of other sites: see web/src/editor/hosted.ts.
+	appPolicy := `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob: https: http:; font-src 'self' data:; connect-src 'self' blob: https://www.youtube.com/oembed https://vimeo.com/api/oembed.json; manifest-src 'self'; frame-src ` + cfg.Origin + `/embed.html https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// Firefox can send Origin: null for same-origin POSTs under

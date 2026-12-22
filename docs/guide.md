@@ -9,7 +9,7 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 3. Type `/h1`, press Enter and type `Release checklist`. On the next line type `/todo`, press Enter and type `Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
 4. Edits save automatically. Click the sidebar cloud to sync immediately or hover to check for **Synced**. **Saved on device** is not a server acknowledgement.
 
-Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a callout, a [collapsible block](#collapse-headings-and-long-text), diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type or block, such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. Type `/image` or `/video` to pick one or more pictures or videos from your device. **Insert block → Image or video** opens an empty frame that accepts dropped files or **Attach**. With image generation enabled, choose **Generate** there, or type `/generate` to start with the description. Write what you want to see, pick landscape, square or portrait and press Enter. Escape stops a picture that is being made and keeps your words; without one it goes back. Only the prompt, with the chosen shape, and the model go to the provider. The resulting image is saved as an ordinary attachment named after the first words of the prompt.
+Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a callout, a [collapsible block](#collapse-headings-and-long-text), diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type or block, such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. Type `/image` or `/video` to pick one or more pictures or videos from your device, or to [add one from a link](#images-and-videos-from-the-web). **Insert block → Image or video** opens an empty frame that accepts dropped files, **Attach** or **Link**. With image generation enabled, choose **Generate** there, or type `/generate` to start with the description. Write what you want to see, pick landscape, square or portrait and press Enter. Escape stops a picture that is being made and keeps your words; without one it goes back. Only the prompt, with the chosen shape, and the model go to the provider. The resulting image is saved as an ordinary attachment named after the first words of the prompt.
 
 On a phone or tablet, a row of the same text types and blocks replaces the chat bar while the on-screen keyboard is open. Swipe it sideways for the rest. Its first button opens the page chat over the note. Tap the note to bring the row back, or close the keyboard to return to the chat bar.
 
@@ -227,6 +227,22 @@ A missing file can offer **Create linked note?** Check the proposed path before 
 - **Drag a note from the tree into the editor** to insert a wiki link. Add `!` to embed instead. Removing a link doesn't trash its target.
 - **Embed a note** with `![[Projects/Launch]]`, a section with `![[Projects/Launch#release-checklist]]`, or a block with `![[Projects/Launch#^rollback]]`. A section includes subheadings up to the next heading of equal or higher rank. The preview is read-only and leaves out the note's properties. Use **Open original** to edit the target, **Show source** to edit the embed, or **Choose** / **Resolve** for ambiguous or missing targets.
 - **Embed media** with `![Build output](assets/build.png)`, `![[Projects/assets/build.png|480]]` for a width in pixels, or `![[Projects/assets/manual.pdf]]`. Use **Previous page** and **Next page** for PDFs. Audio uses browser controls and depends on codec support. Open attachments from the note rather than the tree.
+
+### Images and videos from the web
+
+Type `/link` or `/youtube` and choose **Image or video from link**, paste the address and press Enter. Folio checks that it loads and inserts it with a name: the title of a YouTube or Vimeo video, or the file name. You can also write it yourself:
+
+```markdown
+![Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ)
+![Flower](https://example.com/clips/flower.mp4)
+![Lake](https://example.com/photos/lake.jpg)
+```
+
+- **YouTube and Vimeo** videos show their picture with a play button, like [your own videos](#attachments-and-embeds). The site's player opens over the page and loads only when you press play. A time in the link, such as `?t=90`, sets where it starts. Some owners don't allow playing on other sites, and YouTube refuses many music videos when Folio is opened at an IP address such as `127.0.0.1`. The player then links to the video.
+- **Video files** need an address that ends in the file name, such as `.mp4`.
+- Other pages that contain a video or an image don't work. Use the address of the file itself.
+
+These stay links: they need a connection, and they stop working when the other site removes them. Attach a file to keep it in the vault. See [what other sites can see](security.md#untrusted-documents-and-integrations).
 
 ### Picture galleries
 

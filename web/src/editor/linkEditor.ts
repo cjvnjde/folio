@@ -27,6 +27,10 @@ export function webAddress(target: string, exists: (target: string) => boolean) 
   return host && !/\.md$/i.test(host[0]) && !exists(target) ? 'https://' + target : target
 }
 
+// Written so that it can't end the parentheses around it in Markdown.
+export const linkAddress = (target: string) =>
+  target.replace(/[\s<>\\()]/g, (c) => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c)))
+
 export function linkTools(
   state: EditorState,
   link: Link | undefined,
@@ -92,8 +96,7 @@ export function linkTools(
           const path = target.replace(/[\[\]|]/g, encodeURIComponent)
           finish(link.start === from + 2 ? `[[${path}]]` : `[[${path}|${label}]]`)
         } else {
-          const url = target.replace(/[\s<>\\()]/g, (c) => c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c))
-          finish(`[${label || target}](${url})`)
+          finish(`[${label || target}](${linkAddress(target)})`)
         }
       }
       dom.onkeydown = (event) => {

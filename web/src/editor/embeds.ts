@@ -4,6 +4,7 @@ import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
 import { linkPath } from '../paths'
 import type { Entry, Vault } from '../types'
 import { blockTools, iconButton } from './blockTools'
+import { hostedVideo, poster, type HostedVideo } from './hosted'
 import { htmlLimit, htmlPreview } from './htmlPreview'
 import { zoom } from './lightbox'
 import { PreviewSizes, resizable } from './resize'
@@ -202,6 +203,9 @@ export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
 export const videoPath = /\.(?:mp4|m4v|webm|ogv|mov)$/i
 // A video shows as a picture too: its first frame, with a button to play it.
 export const picturePath = new RegExp(`${imagePath.source}|${videoPath.source}`, 'i')
+// Whether a link in a note leads to a video, in the vault or on the web.
+export const isVideoLink = (target: string) =>
+  videoPath.test(target.split(/[?#]/, 1)[0]) || !!hostedVideo(target)
 // The same types for a file picker. A phone then converts its photos to one of them.
 export const pictureTypes =
   'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/avif,' +
@@ -222,6 +226,8 @@ export interface ImageOptions {
   alt: string
   width: number
   video?: boolean
+  // Another site that plays this video. The address is then not of the picture.
+  hosted?: HostedVideo
   // Identifies the picture's bytes for the natural size cache.
   key?: string
   open?: () => void
@@ -233,26 +239,40 @@ export interface ImageOptions {
   draw?: () => void
 }
 
+// Holds the place of a video's picture until its address is known. Without a
+// source, an image would show as a broken one.
+const empty = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"/>')}`
+
 export function picture(host: HTMLElement, url: string, options: ImageOptions, signal: AbortSignal) {
+  const { hosted } = options
+  const video = options.video || !!hosted
   const image = options.video ? firstFrame(url, options.alt) : new Image()
   image.className = 'fr-loading'
   const key = options.key ?? url
-  image.addEventListener(
-    options.video ? 'loadedmetadata' : 'load',
-    () => {
-      image.classList.remove('fr-loading')
-      const [width, height] = stillSize(image)
-      rememberPicture(key, width, height)
-      if (width) shape(width, height)
-    },
-    { once: true, signal },
-  )
+  const loaded = () => {
+    image.classList.remove('fr-loading')
+    const [width, height] = stillSize(image)
+    rememberPicture(key, width, height)
+    if (width) shape(width, height)
+  }
+  const load = (src?: string) => {
+    image.addEventListener(options.video ? 'loadedmetadata' : 'load', loaded, { once: true, signal })
+    if (src) image.src = src
+  }
   image.draggable = false
   if (image instanceof HTMLImageElement) {
     image.alt = options.alt
     image.referrerPolicy = 'no-referrer'
   }
-  const known = natural.get(key)
+  if (hosted) {
+    image.dataset.player = hosted.player
+    if (hosted.size) {
+      image.dataset.size = hosted.size.join('x')
+      image.style.aspectRatio = hosted.size.join(' / ')
+      image.style.objectFit = 'cover'
+    }
+  }
+  const known = natural.get(key) ?? (hosted && [1280, 720])
   // A gallery gives its pictures one height, but doesn't blow small ones up or
   // let wide ones leave the page.
   const shape = (width: number, height: number) => {
@@ -268,9 +288,9 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     image.height = known[1]
   }
   image.onerror = () => {
-    if (!options.video) return errorMessage(host, `Image unavailable: ${options.alt}`)
+    if (!video) return errorMessage(host, `Image unavailable: ${options.alt}`)
     // The file may well be fine, but not for this browser.
-    errorMessage(host, `Video unavailable or unsupported by this browser: ${options.alt}`)
+    errorMessage(host, `Video unavailable${hosted ? '' : ' or unsupported by this browser'}: ${options.alt}`)
     if (options.open) host.append(action('Open original', options.open))
   }
   signal.addEventListener(
@@ -290,9 +310,9 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     event.stopPropagation()
     zoom(image)
   }
-  const controls = blockTools(options.video ? 'video' : 'image', {
+  const controls = blockTools(video ? 'video' : 'image', {
     // A video has its button in the middle of the picture.
-    primary: options.video
+    primary: video
       ? undefined
       : iconButton('Zoom image', 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6M7 10h6m-3-3v6', () =>
           zoom(image),
@@ -312,8 +332,18 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     toolbar.replaceWith(controls)
     picture.append(image)
   } else picture.append(controls, image)
-  if (options.video) picture.append(playButton(() => zoom(image)))
-  else image.src = url
+  if (video) picture.append(playButton(() => zoom(image)))
+  if (hosted) {
+    image.src = empty
+    poster(hosted).then(
+      (src) => {
+        if (!signal.aborted) load(src)
+      },
+      () => {
+        if (!signal.aborted) image.dispatchEvent(new Event('error'))
+      },
+    )
+  } else load(options.video ? undefined : url)
   host.replaceChildren(picture)
 }
 

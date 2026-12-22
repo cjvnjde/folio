@@ -82,6 +82,10 @@ it('tells a video from an image', () => {
   expect(isImageReference('![trip](../files/My%20trip.mp4)')).toBe(false)
   expect(isVideoReference('![cat](cat.gif)')).toBe(false)
   expect(isVideoReference('See ![[Trip.mp4]]')).toBe(false)
+  for (const link of ['https://youtu.be/aqz-KE-bpKQ', 'https://example.org/trip.mp4?download=1']) {
+    expect(isVideoReference(`![trip](${link})`)).toBe(true)
+    expect(isImageReference(`![trip](${link})`)).toBe(false)
+  }
 })
 
 // The picture itself is read before each request, to find marks on it.
