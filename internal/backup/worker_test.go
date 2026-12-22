@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -152,7 +153,8 @@ func TestShutdownGroupsMovesCommentsAndAttachments(t *testing.T) {
 
 // Exercise the real Git HTTPS transport against a local smart HTTP endpoint,
 // including TLS verification, header authentication and server-side pushes.
-func serve(t *testing.T, w *Worker) git {
+// onPush runs before the endpoint handles an upload.
+func serve(t *testing.T, w *Worker, onPush ...func(*http.Request)) git {
 	t.Helper()
 	root := t.TempDir()
 	repo := git{dir: filepath.Join(root, "private.git")}
@@ -169,6 +171,11 @@ func serve(t *testing.T, w *Worker) git {
 			http.Error(rw, "denied", http.StatusUnauthorized)
 			return
 		}
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/git-receive-pack") {
+			for _, f := range onPush {
+				f(r)
+			}
+		}
 		h.ServeHTTP(rw, r)
 	}))
 	t.Cleanup(ts.Close)
@@ -176,8 +183,64 @@ func serve(t *testing.T, w *Worker) git {
 	sum := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
 	write(t, root, "ca.crt", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})))
 	write(t, root, "token", "local-test\n")
-	w.remote = remote{mode: "backup", url: ts.URL + "/private.git", tokenFile: filepath.Join(root, "token"), pin: "sha256//" + base64.StdEncoding.EncodeToString(sum[:]), caFile: filepath.Join(root, "ca.crt")}
+	w.remote = remote{mode: "backup", url: ts.URL + "/private.git", tokenFile: filepath.Join(root, "token"), pin: "sha256//" + base64.StdEncoding.EncodeToString(sum[:]), caFile: filepath.Join(root, "ca.crt"), stall: w.remote.stall}
 	return repo
+}
+
+// The first push is confirmed over HTTP and carries every attachment, so it
+// must survive the request that started it.
+func TestUploadOutlivesItsRequest(t *testing.T) {
+	w := worker(t, t.TempDir())
+	ctx, cancel := context.WithCancel(t.Context())
+	repo := serve(t, w, func(*http.Request) {
+		cancel()
+		time.Sleep(100 * time.Millisecond)
+	})
+	syncNow(t, w, false)
+	if err := w.Sync(ctx, true); err != nil || ctx.Err() == nil {
+		t.Fatalf("upload ended with its request: %v", err)
+	}
+	if s := w.Status().(status); s.LastSuccess == "" || run(t, repo, "rev-parse", "HEAD") != s.Head {
+		t.Fatal("remote was not updated")
+	}
+}
+
+func TestStuckUploadEnds(t *testing.T) {
+	// Swallow the upload and never answer, until the client hangs up.
+	swallow := func(r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+		panic(http.ErrAbortHandler)
+	}
+	t.Run("without traffic", func(t *testing.T) {
+		w := worker(t, t.TempDir())
+		w.remote.stall = time.Second
+		serve(t, w, swallow)
+		syncNow(t, w, false)
+		if err := w.Sync(t.Context(), true); !errors.Is(err, errNetwork) {
+			t.Fatalf("stalled upload: %v", err)
+		}
+	})
+	t.Run("at shutdown", func(t *testing.T) {
+		w := worker(t, t.TempDir())
+		ctx, cancel := context.WithCancel(t.Context())
+		serve(t, w, func(r *http.Request) {
+			cancel()
+			swallow(r)
+		})
+		syncNow(t, w, false)
+		go w.Run(ctx)
+		done := make(chan error, 1)
+		go func() { done <- w.Sync(t.Context(), true) }()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatal("reported an unfinished upload as synced")
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("upload held up shutdown")
+		}
+	})
 }
 
 func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {

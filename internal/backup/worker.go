@@ -56,6 +56,13 @@ type Worker struct {
 	previewKey  string
 }
 
+// A first upload with many attachments can take most of this on a slow line.
+// Checkpoints wait for a running sync, so it still needs an end.
+const syncLimit = time.Hour
+
+// Give up on a transfer sooner when nothing at all moves for this long.
+const stallLimit = 2 * time.Minute
+
 func duration(name string, fallback time.Duration) (time.Duration, error) {
 	if s := os.Getenv(name); s != "" {
 		d, err := time.ParseDuration(s)
@@ -85,7 +92,7 @@ func New(dataDir string, s *vault.Store) (*Worker, error) {
 		mode = "local"
 	}
 	w := &Worker{store: s, repo: git{dir: filepath.Join(dir, "vault")}, state: filepath.Join(dir, "state"), idle: idle, interval: interval,
-		remote: remote{mode: mode, url: os.Getenv("GIT_URL"), branch: os.Getenv("GIT_BRANCH"), pin: os.Getenv("GIT_PIN"), user: os.Getenv("GIT_USERNAME"), token: os.Getenv("GIT_TOKEN"), tokenFile: os.Getenv("GIT_TOKEN_FILE"), caFile: os.Getenv("GIT_CA_FILE")},
+		remote: remote{mode: mode, url: os.Getenv("GIT_URL"), branch: os.Getenv("GIT_BRANCH"), pin: os.Getenv("GIT_PIN"), user: os.Getenv("GIT_USERNAME"), token: os.Getenv("GIT_TOKEN"), tokenFile: os.Getenv("GIT_TOKEN_FILE"), caFile: os.Getenv("GIT_CA_FILE"), stall: stallLimit},
 		serial: make(chan struct{}, 1), status: status{Mode: mode, Pending: true, Commits: []commit{}, Preview: []string{}}}
 	w.stop, w.cancel = context.WithCancel(context.Background())
 	w.changes, w.unsubscribe = s.Subscribe()
@@ -101,6 +108,8 @@ func (w *Worker) Status() any {
 // Run groups a stream of changes, with a hard upper bound even when the
 // writer never pauses. Quiet remotes are also polled to import or retry.
 func (w *Worker) Run(ctx context.Context) {
+	// Sync outlives its caller, so shutdown has to reach it through stop.
+	context.AfterFunc(ctx, w.cancel)
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	var first time.Time
@@ -137,26 +146,39 @@ func (w *Worker) Close() error {
 	w.unsubscribe()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	return w.sync(ctx, false)
-}
-
-func (w *Worker) Sync(ctx context.Context, confirm bool) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	stop := context.AfterFunc(w.stop, cancel)
-	defer stop()
-	if w.stop.Err() != nil {
-		return w.stop.Err()
-	}
-	return w.sync(ctx, confirm)
-}
-
-func (w *Worker) sync(ctx context.Context, confirm bool) (err error) {
 	select {
 	case w.serial <- struct{}{}:
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	defer func() { <-w.serial }()
+	return w.sync(ctx, false)
+}
+
+// Sync waits for its turn only as long as the caller does. Once started it
+// continues without the caller: a proxy or client that gives up waiting would
+// otherwise cut off a large upload, which then starts from scratch.
+func (w *Worker) Sync(ctx context.Context, confirm bool) error {
+	select {
+	case w.serial <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-w.stop.Done():
+		return w.stop.Err()
+	}
+	defer func() { <-w.serial }()
+	if w.stop.Err() != nil {
+		return w.stop.Err()
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), syncLimit)
+	defer cancel()
+	stop := context.AfterFunc(w.stop, cancel)
+	defer stop()
+	return w.sync(ctx, confirm)
+}
+
+// The caller holds serial.
+func (w *Worker) sync(ctx context.Context, confirm bool) (err error) {
 	w.mu.Lock()
 	w.status.Busy = true
 	w.status.Error = ""
@@ -169,7 +191,6 @@ func (w *Worker) sync(ctx context.Context, confirm bool) (err error) {
 			w.status.Error = err.Error()
 		}
 		w.mu.Unlock()
-		<-w.serial
 	}()
 	if err = w.repo.initialize(ctx); err != nil {
 		return err

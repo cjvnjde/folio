@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type remote struct {
 	mode, url, branch, pin, user, token, tokenFile, caFile string
+	stall                                                  time.Duration
 }
 
 var (
@@ -50,7 +52,8 @@ func (r remote) validate(ctx context.Context, g git) error {
 }
 
 func (r remote) client(g git) (git, error) {
-	settings := []string{"http.sslVerify", "true", "http.followRedirects", "false", "fetch.fsckObjects", "true", "credential.helper", ""}
+	settings := []string{"http.sslVerify", "true", "http.followRedirects", "false", "fetch.fsckObjects", "true", "credential.helper", "",
+		"http.lowSpeedLimit", "1", "http.lowSpeedTime", strconv.Itoa(int(r.stall.Seconds()))}
 	if r.pin != "" {
 		settings = append(settings, "http.pinnedPubkey", r.pin)
 	}

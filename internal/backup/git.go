@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -40,6 +41,10 @@ func (g git) pipe(ctx context.Context, in io.Reader, out io.Writer, args ...stri
 	cmd.Stdout = out
 	// Do not echo Git diagnostics: they may contain remote URLs and headers.
 	cmd.WaitDelay = time.Second
+	// Git transfers through helper processes, which outlive a killed parent and
+	// would finish the upload unseen. Terminate the whole group instead.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	return cmd.Run()
 }
 
