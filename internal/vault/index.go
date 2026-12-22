@@ -108,6 +108,13 @@ func (s *Store) Tagged(name string) []Hit {
 	sortHits(out)
 	return out
 }
+
+// Relocate returns the text of one note as it reads in another, with the same links.
+func (s *Store) Relocate(text, from, to string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.index.Relocate(text, from, to)
+}
 func (s *Store) Links(id string) References {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

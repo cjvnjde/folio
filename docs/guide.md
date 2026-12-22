@@ -222,6 +222,8 @@ Words in double braces are a **blank** to fill in. The first one is selected: ty
 
 A template's properties go to the note, except for `folder`. A note that has properties keeps its own values, and lists such as `tags` get the new items. A blank in a property becomes an empty value. Relative links still lead to the same files. One Undo removes everything a template added.
 
+[The assistant](ai.md#using-the-assistant) and [connected agents](mcp.md#templates) can make templates and start notes from them too.
+
 ### Tags
 
 Type `#` and a word, such as `#trip`, anywhere in the text. Folio suggests the tags you already use; choose **New tag** or just keep typing for another one. A tag can hold letters of any language, numbers, emoji, `_` and `-`, but needs more than digits, so `#12` stays text. Write `#trip/hiking` for a tag inside another: `#trip` finds it too. Upper and lower case are the same.

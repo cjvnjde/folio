@@ -1168,6 +1168,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             commentsHost={reviewPanel.shown === 'Comments' ? reviewPanel.element : null}
             showComments={() => panel('Comments')}
             hideComments={() => panel(null)}
+            onTag={showTag}
             onError={notify}
           />
         </div>

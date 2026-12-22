@@ -14,6 +14,17 @@ func Markdown(from, to string) string {
 	if strings.EqualFold(path.Ext(name), ".md") {
 		name = name[:len(name)-3]
 	}
+	var label strings.Builder
+	for _, r := range name {
+		if strings.ContainsRune("\\[]*_`~<>|&", r) {
+			label.WriteByte('\\')
+		}
+		label.WriteRune(r)
+	}
+	return "[" + label.String() + "](" + address(from, to) + ")"
+}
+
+func address(from, to string) string {
 	rel, err := filepath.Rel(filepath.FromSlash(path.Dir(from)), filepath.FromSlash(to))
 	if err != nil {
 		rel = "/" + to
@@ -22,12 +33,5 @@ func Markdown(from, to string) string {
 	for i, part := range parts {
 		parts[i] = strings.ReplaceAll(url.QueryEscape(part), "+", "%20")
 	}
-	var label strings.Builder
-	for _, r := range name {
-		if strings.ContainsRune("\\[]*_`~<>|&", r) {
-			label.WriteByte('\\')
-		}
-		label.WriteRune(r)
-	}
-	return "[" + label.String() + "](" + strings.Join(parts, "/") + ")"
+	return strings.Join(parts, "/")
 }

@@ -98,7 +98,10 @@ All of these tools require `read`. A question mark marks an optional field. List
 | --- | --- | --- |
 | `list` | `folder?, offset?` | Live `entries` including folders, notes and attachments |
 | `lookup` | `path` | One live `entry` with its ID, path, kind, revision, size and hash. `path` is a vault path or a copied Folio link such as `https://notes.example.org/n/launch-plan-k3f9x2`. A link whose code fits several files returns `not_found` |
-| `search` | `query, folder?, offset?` | `hits` from note text and paths. Queries take 1–4096 bytes |
+| `search` | `query?, tag?, folder?, offset?` | `hits` from note text and paths. Queries take 1–4096 bytes. `tag` keeps the notes with that [tag](guide.md#tags) or one nested in it. Send at least one of the two |
+| `list_tags` | `folder?, offset?` | `tags` with their `name` and the number of visible `notes` |
+| `list_templates` | `offset?` | `templates` with their ID, path, `folders` and `blanks`, and the `folder` they are in |
+| `fill_template` | `path, templateId?, now?` | Markdown `text` for a note at `path`, and the `template` it comes from |
 | `read` | `id` | `entry` and exact Markdown `text` |
 | `outline` | `id, offset?` | `revision` and `headings` with level, text and UTF-16 offset |
 | `backlinks` | `id, offset?` | Inbound `hits` for a note or attachment |
@@ -107,6 +110,12 @@ All of these tools require `read`. A question mark marks an optional field. List
 | `list_threads` | `id` | Note ID, revision and anchored `threads` with messages |
 | `history` | `id, before?, limit?` | `entry` and `versions`, newest first, including Markdown, merge alternatives and branch parents. Pass `nextBefore` as `before` for more, even after an empty filtered page. Limit 1–100 |
 | `list_trash` | `folder?, offset?` | Recoverable deleted `entries`. Unrestricted, unfiltered calls also return the vault `cursor` |
+
+#### Templates
+
+A [template](guide.md#templates) is an ordinary note in the `Templates` folder, so an agent makes or changes one with `create_note`, `patch_note` and the other note tools. To start a note from a template, call `fill_template` with the path of the new note, fill in the `{{blanks}}` you know and pass the text to `create_note`. `create_note` itself writes exactly the text it gets.
+
+Without `templateId`, `fill_template` uses the template set for the folder of the note. The `text` is empty when there is none. Links in the text lead to the same files from the new place. The date and time come from the server's clock and its [`TZ`](operations.md#configuration-reference), or from `now`, a time such as `2026-12-22T09:05:00+01:00`. A grant with a `folder` sees only the templates inside that folder, so give it the whole vault to use templates.
 
 ### Change files and discussions
 

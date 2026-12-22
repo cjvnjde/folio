@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import { api } from '../api'
 import type { AssistantEvent, ChatAttachments, Passage, Range } from '../types'
 
@@ -33,7 +34,8 @@ export async function run(
     const { id } = await api<{ id: string }>('/api/ai/runs', {
       method: 'POST',
       signal,
-      body: JSON.stringify({ ...request, requestId, hash }),
+      // The date and time zone of this device, for "today" and for templates.
+      body: JSON.stringify({ ...request, requestId, hash, now: dayjs().format() }),
     })
     path = `/api/ai/runs/${encodeURIComponent(id)}`
     running = true

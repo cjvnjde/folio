@@ -1,6 +1,8 @@
 import dayjs from 'dayjs'
 import advancedFormat from 'dayjs/plugin/advancedFormat'
 import isoWeek from 'dayjs/plugin/isoWeek'
+import timezone from 'dayjs/plugin/timezone'
+import utc from 'dayjs/plugin/utc'
 import weekOfYear from 'dayjs/plugin/weekOfYear'
 import weekYear from 'dayjs/plugin/weekYear'
 import { markdownSupport } from './editor/markdown'
@@ -10,8 +12,9 @@ import { linkPath, relative } from './paths'
 import { bodyStart, properties, propertyPatches, type Field } from './properties'
 import type { Entry, Vault } from './types'
 
-// Week numbers and years for formats such as {{date:[Week] W}}.
-for (const plugin of [advancedFormat, isoWeek, weekOfYear, weekYear]) dayjs.extend(plugin)
+// Week numbers, years and time zones for formats such as {{date:[Week] W}}.
+// internal/templates has the same rules for the assistant and MCP.
+for (const plugin of [utc, timezone, advancedFormat, isoWeek, weekOfYear, weekYear]) dayjs.extend(plugin)
 
 // A template is an ordinary note in this folder at the root of the vault.
 const folder = 'Templates'
@@ -55,14 +58,16 @@ function fillHeader(header: string, values: Values) {
     const whole = /:[ \t]*$/.test(header.slice(0, at)) && /^[ \t]*(?:\r?\n|$)/.test(header.slice(end))
     return whole && !/^\p{L}[\p{L}\p{N} _-]*$/u.test(title) ? JSON.stringify(title) : title
   })
-  return filled.replace(/[ \t]*(["']?)\{\{[^{}\r\n]+\}\}\1/g, '')
+  return withoutBlanks(filled)
 }
+const withoutBlanks = (header: string) => header.replace(/[ \t]*(["']?)\{\{[^{}\r\n]+\}\}\1/g, '')
 
 const folderField = (text: string) => properties(text).fields.find((field) => field.name === 'folder')
 
 // The folders whose new notes start from a template, without slashes around them.
 function folders(text: string) {
-  const field = folderField(text)
+  // Text around a blank isn't YAML yet.
+  const field = folderField(withoutBlanks(text.slice(0, bodyStart(text))))
   if (!field?.value.trim()) return []
   return (field.type === 'List' ? field.value.split(',') : [field.value]).map((path) =>
     path.trim().replace(/^\/+|\/+$/g, '').toLowerCase(),

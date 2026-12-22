@@ -191,6 +191,8 @@ func (w *work) lookup(call toolCall) (any, error) {
 	switch call.Function.Name {
 	case "search_vault", "read_note":
 		return w.vaultResult(call)
+	case "list_tags", "list_templates", "fill_template":
+		return w.markupResult(call)
 	case "web_search", "open_url":
 		return w.web.result(w.ctx, call)
 	case "read_attachment":
@@ -282,11 +284,11 @@ func (s *Service) complete(ctx context.Context, w *work, stream func(string)) (c
 		instructions += "Folio is currently in dark mode. "
 	}
 	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}
-	query.Tools = append(query.Tools, applyEdits, searchVault, readNote, readAttachment, openURL)
+	query.Tools = append(query.Tools, applyEdits, searchVault, readNote, listTags, listTemplates, fillTemplate, readAttachment, openURL)
 	if w.web.searchEnabled() {
 		query.Tools = append(query.Tools, webSearch)
 	}
-	instructions += vaultPolicy
+	instructions += vaultPolicy + markupPolicy
 	if len(w.in.Passages) > 0 {
 		instructions += " The numbered @selection:N references in this instruction identify passages by regionId. Each passages[].text is separately editable. Only edit passages requested by the user. Keep comparison and reference passages unchanged. Never insert reference tokens into the note."
 	} else if len(w.Passages) == 1 {

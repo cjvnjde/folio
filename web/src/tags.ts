@@ -1,3 +1,4 @@
+import type { TokenizerAndRendererExtension } from 'marked'
 import type { Tag } from './types'
 
 // The same rules as internal/links/tags.go: letters, digits, emoji, "_" and
@@ -23,6 +24,21 @@ export function tagAt(text: string, at: number) {
   start.lastIndex = at + 1
   const name = start.exec(text)?.[0]
   return name && proper(name) ? name : undefined
+}
+
+// Tags in rendered Markdown. A name has nothing to escape.
+export const tagMarkup: TokenizerAndRendererExtension = {
+  name: 'tag',
+  level: 'inline',
+  start: (src) => src.indexOf('#'),
+  tokenizer(src, before) {
+    // The whole label of a link opens the link.
+    if (src[0] !== '#' || this.lexer.state.inLink) return
+    const last = before.at(-1)?.raw.slice(-2) ?? ''
+    const name = tagAt(last + src, last.length)
+    if (name) return { type: 'tag', raw: '#' + name, text: name }
+  },
+  renderer: ({ text }) => `<a data-tag="${text}">#${text}</a>`,
 }
 
 export function hasTag(name: string, group: string) {

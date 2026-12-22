@@ -1,9 +1,11 @@
 package links
 
 import (
+	"html"
 	"net/url"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -129,4 +131,22 @@ func (s span) encode(raw, old, name string) string {
 	}
 	b.WriteString(raw[suffix:])
 	return b.String()
+}
+
+var imageSource = regexp.MustCompile(`(?i)(<img\b[^>]*?\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)')`)
+
+// Relocate keeps the links of a text working when it is copied to another note.
+func (idx *Index) Relocate(text, from, to string) string {
+	if path.Dir(from) == path.Dir(to) {
+		return text
+	}
+	text = idx.Rewrite(text, from, to, idx)
+	return imageSource.ReplaceAllStringFunc(text, func(tag string) string {
+		part := imageSource.FindStringSubmatch(tag)
+		name, ok := decode(html.UnescapeString(part[2]+part[3]), false)
+		if id := idx.resolve(from, name, false); ok && id != "" && !strings.HasPrefix(name, "/") {
+			return part[1] + `"` + address(to, idx.paths[id]) + `"`
+		}
+		return tag
+	})
 }

@@ -15,6 +15,7 @@ import { findPage } from '../address'
 import { resolve } from '../editor/embeds'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
 import { attachments, contextFiles, mentions, passageMentions } from './context'
+import { tagMarkup } from '../tags'
 import type { AssistantProps, Document, EditorHandle, Entry, Message, Passage, Range, Vault } from '../types'
 import { errorMessage, type Book, type Page } from './book'
 import { matches, type Change } from './changes'
@@ -254,7 +255,7 @@ export function Activity({ pending }: { pending: NonNullable<Page['pending']> })
   )
 }
 
-const markdown = new Marked({ gfm: true })
+const markdown = new Marked({ gfm: true, extensions: [tagMarkup] })
 
 class AnswerRenderer extends Renderer {
   readonly previews: HTMLIFrameElement[] = []
@@ -317,11 +318,19 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
         'td',
         'input',
       ],
-      ALLOWED_ATTR: ['href', 'alt', 'src', 'title', 'start', 'type', 'disabled', 'checked'],
+      ALLOWED_ATTR: ['href', 'alt', 'src', 'title', 'start', 'type', 'disabled', 'checked', 'data-tag'],
     })
     if (!content) {
       ref.current!.textContent = text
       return
+    }
+    for (const link of content.querySelectorAll<HTMLAnchorElement>('a[data-tag]')) {
+      const tag = document.createElement('button')
+      tag.type = 'button'
+      tag.className = 'folio-tag'
+      tag.textContent = link.textContent
+      tag.onclick = () => options.onTag(link.dataset.tag!)
+      link.replaceWith(tag)
     }
     for (const link of content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
       const href = link.getAttribute('href')!

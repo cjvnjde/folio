@@ -1,6 +1,6 @@
 import { Marked, type Token, type Tokens } from 'marked'
 import { blankAt } from '../blank'
-import { tagAt } from '../tags'
+import { tagMarkup } from '../tags'
 
 export interface Job {
   kind: 'mermaid' | 'math' | 'inlineMath' | 'table' | 'embed' | 'note'
@@ -62,19 +62,7 @@ const parser = new Marked({
         return `<img data-wiki src="${path}" alt="${escape(size ? '' : alias || '')}" width="${size?.[1] ?? ''}">`
       },
     },
-    {
-      name: 'tag',
-      level: 'inline',
-      start: (src) => src.indexOf('#'),
-      tokenizer(src, before) {
-        // The whole label of a link opens the link.
-        if (src[0] !== '#' || this.lexer.state.inLink) return
-        const last = before.at(-1)?.raw.slice(-2) ?? ''
-        const name = tagAt(last + src, last.length)
-        if (name) return { type: 'tag', raw: '#' + name, text: name }
-      },
-      renderer: ({ text }) => `<a data-tag="${escape(text)}">#${escape(text)}</a>`,
-    },
+    tagMarkup,
     {
       name: 'blank',
       level: 'inline',

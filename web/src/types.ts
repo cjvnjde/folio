@@ -357,6 +357,7 @@ export interface AssistantProps {
   commentsHost: HTMLElement | null
   showComments: () => void
   hideComments: () => void
+  onTag: (name: string) => void
   onError: (message: string) => void
 }
 export interface NavigationHandle {

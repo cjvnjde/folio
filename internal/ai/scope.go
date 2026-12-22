@@ -14,6 +14,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"folio/internal/links"
@@ -32,6 +33,9 @@ type documents interface {
 	SearchContext(context.Context, string, string) []vault.Hit
 	Lookup(string) (vault.Entry, bool)
 	Read(string) (vault.Document, error)
+	Tags() []vault.Tag
+	Tagged(string) []vault.Hit
+	Relocate(text, from, to string) string
 	Asset(string) (*os.File, vault.Entry, error)
 }
 
@@ -60,6 +64,7 @@ type request struct {
 	ReasoningEffort string     `json:"reasoningEffort,omitempty"`
 	Prompt          string     `json:"prompt"`
 	Theme           string     `json:"theme,omitempty"`
+	Now             string     `json:"now,omitempty"`
 	Passages        []passage  `json:"passages,omitempty"`
 	Selection       *selection `json:"selection"`
 	AutoIDs         []string   `json:"autoIds,omitempty"`
@@ -92,6 +97,7 @@ type fileLink struct {
 type input struct {
 	Files       []fileLink `json:"files,omitempty"`
 	Instruction string     `json:"instruction"`
+	Now         string     `json:"now"`
 	Document    string     `json:"document"`
 	Page        string     `json:"page,omitempty"`
 	History     []exchange `json:"discussion,omitempty"`
@@ -128,6 +134,7 @@ type work struct {
 	load       func(vault.Entry) error
 	mediaBytes int
 	request
+	now           time.Time // on the owner's clock
 	in            input
 	scope         string
 	regions       map[string]*region
@@ -170,6 +177,13 @@ func (s *Service) prepare(q request) (*work, error) {
 	} else if !vault.ValidID(q.ConversationID) {
 		return nil, errRequest
 	}
+	now := time.Now()
+	if q.Now != "" {
+		var err error
+		if now, err = time.Parse(time.RFC3339, q.Now); err != nil {
+			return nil, errRequest
+		}
+	}
 	text := *q.Text
 	h := sha256.Sum256([]byte(text))
 	if q.Hash != hex.EncodeToString(h[:]) {
@@ -184,8 +198,8 @@ func (s *Service) prepare(q request) (*work, error) {
 	}
 	w := &work{
 		docs: s.docs, web: s.web, foreign: make(map[string]noteRegion),
-		request: q, scope: text, callsLeft: s.maxCalls,
-		in: input{Instruction: q.Prompt, Document: doc.Path},
+		request: q, now: now, scope: text, callsLeft: s.maxCalls,
+		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Document: doc.Path},
 	}
 	if q.ThreadID == "" {
 		w.threads = doc.Threads

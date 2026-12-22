@@ -64,6 +64,7 @@ The secret file contains the raw hash, without quotes. Set `OWNER_PASSWORD_HASH=
 | `OWNER_PASSWORD_HASH_FILE` | Unset | Takes precedence on first bootstrap. Replacing the file later does **not** rotate the stored password. |
 | `VAULT_NAME` | `Folio` | Display name, not a filesystem path or account identifier. |
 | `THEME` | `system` | `system`, `light` or `dark`. The browser can override this in **Settings → Appearance**. |
+| `TZ` | The system's time zone | `UTC` in the image and Compose. A name such as `Europe/Berlin`. [Agents](mcp.md#templates) that fill in a template without sending a time get the date and time of this zone. |
 | `VIM_MODE` | `false` | Set `true` for Vim keys in note bodies. Restart the server and reload the app. |
 | `ATTACHMENT_FOLDER` | Empty | Vault-relative directory for new attachments. Empty uses `assets/` beside the note. |
 | `UPLOAD_LIMIT_MIB` | `64` | Integer 1–512, per file. Uploads are read into memory; account for concurrent requests. Markdown has its own 4 MiB limit. |

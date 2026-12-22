@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { emptyPage } from './editor/blanks'
+import dates from './templates.dates.json'
 import { fillTemplate, headerChanges, isTemplate, newNote, relocate, templateFolder, templates } from './templates'
 import { pageTitle } from './title'
 import type { Document, Entry } from './types'
@@ -18,6 +19,16 @@ it('fills in the date, the time and the title, and keeps the blanks', () => {
   // A page without a title leaves a blank for it.
   expect(fill('# {{title}}').body).toBe('# {{title}}')
   expect([pageTitle('Untitled'), pageTitle('Untitled (3)'), pageTitle(' Untitled ideas ')]).toEqual(['', '', 'Untitled ideas'])
+})
+
+it('writes dates like the server does for the assistant', () => {
+  for (const [time, formats] of Object.entries(dates))
+    for (const [format, expected] of Object.entries(formats)) {
+      // These depend on the time zone.
+      if (/^[XZ]/.test(format)) continue
+      expect(fillTemplate(`{{date:${format}}}`, { title: '', now: new Date(time) }).body).toBe(expected)
+    }
+  expect(fill('{{time:z}}').body).toMatch(/^[A-Z]/)
 })
 
 it('keeps the folder with the template, and writes valid properties', () => {
@@ -72,7 +83,7 @@ it('lists the notes in the templates folder by name', () => {
 it('starts a new note from the template of the closest folder', async () => {
   const texts: Record<string, string> = {
     'Templates/All.md': '---\nfolder: /\n---\nAll {{title}}',
-    'Templates/Trip.md': '---\nfolder: /Trips/\n---\nTrip',
+    'Templates/Trip.md': '---\nfolder: /Trips/\nname: {{title}} notes\n---\nTrip',
     'Templates/Two.md': '---\nfolder: [Trips/2026, Work]\n---\nTwo ![](p.png)',
     'Templates/None.md': '---\nfolder:\n---\nNone',
     'Templates/Away.md': '',
@@ -84,8 +95,8 @@ it('starts a new note from the template of the closest folder', async () => {
   const entries = Object.keys(texts).map((path) => entry(path))
   const start = (path: string, title = '') => newNote(path, title, entries, read)
   expect(await start('A.md', 'A')).toBe('All A')
-  expect(await start('Trips/A.md')).toBe('Trip')
-  expect(await start('trips/2025/A.md')).toBe('Trip')
+  expect(await start('Trips/A.md', 'A')).toBe('---\nname: A notes\n---\nTrip')
+  expect(await start('trips/2025/A.md')).toBe('---\nname: notes\n---\nTrip')
   expect(await start('Trips/2026/May/A.md')).toBe('Two ![](../../../Templates/p.png)')
   expect(await start('Tripsy/A.md', 'A')).toBe('All A')
   expect(await start('Templates/A.md')).toBe('')

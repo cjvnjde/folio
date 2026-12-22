@@ -18,6 +18,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // TZ also works without the system's time zones
 
 	"folio/internal/ai"
 	"folio/internal/backup"

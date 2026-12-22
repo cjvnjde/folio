@@ -548,13 +548,13 @@
 .folio-editor .folio-link:hover {
   text-decoration-color: currentColor;
 }
-:is(.is-live, .fr-widget) .folio-tag {
+:is(.is-live, .fr-widget, .ai-markdown) .folio-tag {
   cursor: pointer;
 }
-:is(.is-live, .fr-widget) .folio-tag:hover {
+:is(.is-live, .fr-widget, .ai-markdown) .folio-tag:hover {
   background: color-mix(in srgb, var(--accent) 24%, var(--tint));
 }
-.fr-widget button.folio-tag {
+:is(.fr-widget, .ai-markdown) button.folio-tag {
   display: inline;
   font-weight: inherit;
   line-height: inherit;

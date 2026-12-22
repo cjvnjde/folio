@@ -74,13 +74,16 @@ func register[In any](server *mcp.Server, store *vault.Store, scope, name, descr
 func newServer(s *vault.Store, uploadLimit int64, git *backup.Worker) *mcp.Server {
 	server := mcp.NewServer(implementation, nil)
 	register(server, s, "read", "list", "List visible notes, folders and attachments recursively. Use the returned IDs in other calls.", access.list)
-	register(server, s, "read", "search", "Search note text and file or folder paths. Returns scoped excerpts and IDs.", access.search)
+	register(server, s, "read", "search", "Search note text and file or folder paths. Returns scoped excerpts and IDs. Set tag to keep only notes with that tag or one nested in it, also without a query.", access.search)
+	register(server, s, "read", "list_tags", "List the tags in use with their number of visible notes. A tag is #name in a note's text or a name in its tags property, as in tags: [trip, family]. Names have letters, digits, emoji, _ and -, and not only digits. #trip/hiking is nested in #trip. Reuse existing tags where they fit.", access.tags)
+	register(server, s, "read", "list_templates", "List the templates: ordinary notes in the Templates folder at the root of the vault. To make one, create a note there. {{Where to?}} is a blank for the owner to fill in. {{date}}, {{time}} and {{title}} fill themselves in, with an optional Day.js format as in {{date:D MMMM YYYY}}. The property folder: Trips makes new notes in that folder and its subfolders start from the template; use a list for several folders or / for the whole vault.", access.templates)
+	register(server, s, "read", "fill_template", "Get the Markdown for a new note from a template, with the date, time, title and links filled in. Changes nothing: pass the text to create_note. The text is empty when no template applies. Replace a {{blank}} only with what you know and leave the others as they are for the owner.", access.fillTemplate)
 	register(server, s, "read", "read", "Read a note's exact Markdown, hash and revision by stable ID.", access.read)
 	register(server, s, "read", "backlinks", "Find visible notes that link to this note or attachment.", access.backlinks)
 	register(server, s, "read", "list_threads", "Read a note's anchored discussions and document revision.", access.threads)
 	register(server, s, "comment", "reply", "Reply to an existing discussion at the given document revision.", access.reply)
 	register(server, s, "comment", "resolve", "Resolve a discussion at the given document revision.", access.resolve)
-	register(server, s, "write", "create_note", "Create a new Markdown note in an existing folder. Set expectedRevision to 0.", access.create)
+	register(server, s, "write", "create_note", "Create a new Markdown note in an existing folder. Set expectedRevision to 0. Call fill_template with the path first, in case the owner set a template for the folder.", access.create)
 	register(server, s, "write", "patch_note", "Replace a unique exact Markdown substring. Read again on stale_revision.", access.patch)
 	register(server, s, "write", "move_note", "Rename or move one note, updating links. Requires unrestricted folder access.", access.move)
 	register(server, s, "read", "lookup", "Find a live entry by its exact vault-relative path or a copied Folio link.", access.lookup)
@@ -131,7 +134,8 @@ type listArgs struct {
 }
 type searchArgs struct {
 	listArgs
-	Query string `json:"query"`
+	Query string `json:"query,omitempty" jsonschema:"Text to find, required without a tag"`
+	Tag   string `json:"tag,omitempty" jsonschema:"Tag without #, such as trip or trip/hiking"`
 }
 type noteArgs struct {
 	ID string `json:"id"`
@@ -178,8 +182,16 @@ func (a access) search(in searchArgs) result {
 	if !ok {
 		return failure("invalid_folder")
 	}
-	if strings.TrimSpace(in.Query) == "" || len(in.Query) > 4096 {
+	tag := strings.TrimPrefix(strings.TrimSpace(in.Tag), "#")
+	if strings.TrimSpace(in.Query) == "" && tag == "" || len(in.Query) > 4096 {
 		return failure("invalid_query")
+	}
+	var tagged []vault.Hit
+	if tag != "" {
+		tagged = a.store.Tagged(tag)
+		if strings.TrimSpace(in.Query) == "" {
+			return visibleHits(folder, tagged, in.Offset)
+		}
 	}
 	hits := a.store.Search(in.Query, folder)
 	seen := make(map[string]bool, len(hits))
@@ -192,6 +204,11 @@ func (a access) search(in searchArgs) result {
 		if !e.Deleted && !seen[e.ID] && inside(folder, e.Path) && strings.Contains(strings.ToLower(e.Path), query) {
 			hits = append(hits, vault.Hit{ID: e.ID, Path: e.Path, Excerpt: e.Path})
 		}
+	}
+	if tag != "" {
+		hits = slices.DeleteFunc(hits, func(h vault.Hit) bool {
+			return !slices.ContainsFunc(tagged, func(use vault.Hit) bool { return use.ID == h.ID })
+		})
 	}
 	return visibleHits(folder, hits, in.Offset)
 }
