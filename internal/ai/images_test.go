@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -162,6 +163,10 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 	calls := 0
 	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
+		if calls == 4 && r.URL.Path == "/v1/images" {
+			w.WriteHeader(404)
+			return
+		}
 		if r.URL.Path != "/v1/images/edits" || r.Method != "POST" || r.Header.Get("Authorization") != "Bearer synthetic" || r.ParseMultipartForm(1<<20) != nil {
 			t.Error("expected authenticated image edit")
 			w.WriteHeader(400)
@@ -197,7 +202,7 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 	if data := call(t, mux, "POST", "/api/ai/images", q, 200); !bytes.Equal(data, edited.Bytes()) {
 		t.Fatal("expected edited image")
 	}
-	for _, reason := range []string{"unchanged", "/images/edits"} {
+	for _, reason := range []string{"unchanged", "can edit images"} {
 		response := string(call(t, mux, "POST", "/api/ai/images", q, 502))
 		if !strings.Contains(response, reason) || strings.Contains(response, "sensitive error") {
 			t.Fatalf("expected safe guidance for %s, got %s", reason, response)
@@ -215,8 +220,63 @@ func TestImageEditUsesVerifiedAsset(t *testing.T) {
 	q.Source = &imageSource{ID: "bad", Hash: bad.Hash}
 	call(t, mux, "POST", "/api/ai/images", q, 400)
 	after, err := store.Read("photo")
-	if calls != 3 || err != nil || after.Hash != doc.Hash || after.Revision != doc.Revision {
+	if calls != 4 || err != nil || after.Hash != doc.Hash || after.Revision != doc.Revision {
 		t.Fatal("invalid edit forwarded or source changed")
+	}
+}
+
+func TestImageEditFallsBackToReferences(t *testing.T) {
+	var artwork, edited bytes.Buffer
+	img := image.NewGray(image.Rect(0, 0, 7, 6))
+	if png.Encode(&artwork, img) != nil || jpeg.Encode(&edited, img, nil) != nil {
+		t.Fatal("could not encode images")
+	}
+	var paths []string
+	status := 200
+	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if r.URL.Path != "/v1/images" {
+			w.WriteHeader(404)
+			return
+		}
+		var q struct {
+			Model      string `json:"model"`
+			Prompt     string `json:"prompt"`
+			References []struct {
+				Type string `json:"type"`
+				URL  struct {
+					URL string `json:"url"`
+				} `json:"image_url"`
+			} `json:"input_references"`
+		}
+		if json.UnmarshalRead(r.Body, &q, json.RejectUnknownMembers(true)) != nil || r.Header.Get("Content-Type") != "application/json" ||
+			q.Model != "illustrator" || q.Prompt != "Make it blue" || len(q.References) != 1 || q.References[0].Type != "image_url" ||
+			q.References[0].URL.URL != dataURL("image/png", artwork.Bytes()) {
+			t.Error("unexpected provider inputs")
+		}
+		if status != 200 {
+			http.Error(w, "sensitive error", status)
+			return
+		}
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q,"media_type":"image/jpeg"}]}`, base64.StdEncoding.EncodeToString(edited.Bytes()))
+	})
+	addAsset(t, store, "photo", "private.png", artwork.Bytes())
+	doc, err := store.Read("photo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := imageRequest{Prompt: "Make it blue", Source: &imageSource{ID: "photo", Hash: doc.Hash}}
+	if data := call(t, mux, "POST", "/api/ai/images", q, 200); !bytes.Equal(data, edited.Bytes()) {
+		t.Fatal("expected edited image")
+	}
+	if !slices.Equal(paths, []string{"/v1/images/edits", "/v1/images"}) {
+		t.Fatalf("unexpected requests %v", paths)
+	}
+	// Report why the request that reached the image model failed.
+	status = 402
+	response := string(call(t, mux, "POST", "/api/ai/images", q, 502))
+	if !strings.Contains(response, "HTTP 402") || strings.Contains(response, "sensitive error") {
+		t.Fatalf("expected the second status, got %s", response)
 	}
 }
 

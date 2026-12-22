@@ -101,6 +101,13 @@ var (
 	errBudget     = errors.New("The AI response exceeded the output budget. Try a smaller scope.")
 )
 
+// The HTTP status of a refused request, without the provider's own message.
+type statusError int
+
+func (e statusError) Error() string {
+	return fmt.Sprintf("AI endpoint returned HTTP %d. Check the model and credentials.", int(e))
+}
+
 type completionChunk struct {
 	Choices []struct {
 		Delta        completion `json:"delta"`
@@ -132,7 +139,7 @@ func (p *openAI) postBody(ctx context.Context, path, accept, contentType string,
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
-		return nil, fmt.Errorf("AI endpoint returned HTTP %d. Check the model and credentials.", res.StatusCode)
+		return nil, statusError(res.StatusCode)
 	}
 	return res, nil
 }

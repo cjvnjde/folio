@@ -221,26 +221,10 @@ var errImage = errors.New("The AI endpoint did not return a valid image. Choose 
 func (p *openAI) generateImage(ctx context.Context, q imageRequest) ([]byte, string, error) {
 	var res *http.Response
 	var err error
-	if src := q.Source; src != nil {
-		var buf bytes.Buffer
-		form := multipart.NewWriter(&buf)
-		// Never forward the vault ID, hash, filename or surrounding Markdown.
-		if form.WriteField("model", q.Model) != nil || form.WriteField("prompt", q.Prompt) != nil {
-			return nil, "", errProvider
-		}
-		part, errPart := form.CreatePart(textproto.MIMEHeader{
-			"Content-Disposition": {`form-data; name="image"; filename="source.` + src.format + `"`},
-			"Content-Type":        {"image/" + src.format},
-		})
-		if errPart != nil {
-			return nil, "", errProvider
-		}
-		if _, err = part.Write(src.data); err != nil || form.Close() != nil {
-			return nil, "", errProvider
-		}
-		res, err = p.postBody(ctx, "/images/edits", "application/json", form.FormDataContentType(), &buf)
+	if q.Source != nil {
+		res, err = p.editImage(ctx, q)
 		if err != nil {
-			return nil, "", fmt.Errorf("Image edit failed. Check that the provider and model support /images/edits. %w", err)
+			return nil, "", fmt.Errorf("Image edit failed. Check that the provider and model can edit images. %w", err)
 		}
 	} else {
 		res, err = p.post(ctx, "/images/generations", "application/json", q)
@@ -272,6 +256,42 @@ func (p *openAI) generateImage(ctx context.Context, q imageRequest) ([]byte, str
 		return nil, "", errImage
 	}
 	return data, "image/" + format, nil
+}
+
+// Never forward the vault ID, hash, filename or surrounding Markdown.
+func (p *openAI) editImage(ctx context.Context, q imageRequest) (*http.Response, error) {
+	src := q.Source
+	var buf bytes.Buffer
+	form := multipart.NewWriter(&buf)
+	if form.WriteField("model", q.Model) != nil || form.WriteField("prompt", q.Prompt) != nil {
+		return nil, errProvider
+	}
+	part, err := form.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {`form-data; name="image"; filename="source.` + src.format + `"`},
+		"Content-Type":        {"image/" + src.format},
+	})
+	if err != nil {
+		return nil, errProvider
+	}
+	if _, err = part.Write(src.data); err != nil || form.Close() != nil {
+		return nil, errProvider
+	}
+	res, err := p.postBody(ctx, "/images/edits", "application/json", form.FormDataContentType(), &buf)
+	if !errors.Is(err, statusError(http.StatusNotFound)) {
+		return res, err
+	}
+	// OpenRouter has no /images/edits and takes the picture as a reference. Do
+	// not send that to /images/generations: a provider that ignores the unknown
+	// field there would return an unrelated picture.
+	type reference struct {
+		Type string            `json:"type"`
+		URL  map[string]string `json:"image_url"`
+	}
+	return p.post(ctx, "/images", "application/json", struct {
+		Model      string      `json:"model"`
+		Prompt     string      `json:"prompt"`
+		References []reference `json:"input_references"`
+	}{q.Model, q.Prompt, []reference{{"image_url", map[string]string{"url": dataURL("image/"+src.format, src.data)}}}})
 }
 
 func imageFormat(data []byte) string {
