@@ -167,7 +167,11 @@ function diagram(host: HTMLElement, svg: string, { signal, showTools }: Context)
   image.alt = 'Mermaid diagram'
   // Reserve the final aspect ratio before the SVG blob decodes.
   const box = /viewBox=["']([^"']+)/.exec(svg)?.[1].trim().split(/[ ,]+/).map(Number)
-  if (box && box[2] > 0 && box[3] > 0) image.style.aspectRatio = box[2] + ' / ' + box[3]
+  if (box && box[2] > 0 && box[3] > 0) {
+    image.style.aspectRatio = box[2] + ' / ' + box[3]
+    // Text in the diagram has the size of the page's text, unless that is too wide.
+    image.style.setProperty('--natural', `min(${box[2]}px, ${box[2] / box[3]} * 60dvh)`)
+  }
   image.draggable = false
   image.src = svgImage(svg, signal)
   image.onerror = () => errorMessage(viewport, 'Diagram could not be displayed')
@@ -201,14 +205,22 @@ function diagram(host: HTMLElement, svg: string, { signal, showTools }: Context)
   viewport.onclick = viewport.ondblclick = (event) => {
     if (dragged) event.stopPropagation()
   }
-  const label = 'Expand diagram'
   function expand() {
+    // A small diagram grows to the width of the page.
+    const filled = viewport.classList.contains('fr-filled')
+    if (filled || (!host.closest('.fr-sized') && viewport.offsetWidth < host.closest('.fr-widget')!.clientWidth - 1)) {
+      viewport.classList.toggle('fr-filled')
+      return label(!filled)
+    }
     const height = viewport.offsetHeight
     const expanded = viewport.classList.toggle('fr-expanded')
     viewport.style.height = expanded ? height + 'px' : ''
     x = y = 0
     image.style.transform = expanded ? 'translateX(-25%)' : ''
-    const name = expanded ? 'Fit diagram' : label
+    label(expanded)
+  }
+  function label(expanded: boolean) {
+    const name = expanded ? 'Fit diagram' : 'Expand diagram'
     toggle.title = name
     toggle.setAttribute('aria-label', name)
     toggle.setAttribute('aria-pressed', String(expanded))
@@ -216,7 +228,7 @@ function diagram(host: HTMLElement, svg: string, { signal, showTools }: Context)
   }
   const expandPath = 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6'
   const fitPath = 'M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6'
-  const toggle = iconButton(label, expandPath, expand)
+  const toggle = iconButton('Expand diagram', expandPath, expand)
   toggle.setAttribute('aria-pressed', 'false')
   host.replaceChildren(viewport)
   if (showTools) showTools('diagram', toggle)

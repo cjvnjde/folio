@@ -1,4 +1,5 @@
 import { parser } from '@lezer/markdown'
+import { bodyStart } from './properties'
 
 export interface Heading {
   from: number
@@ -9,11 +10,14 @@ export interface Heading {
 export function headings(text: string): Heading[] {
   const items: Heading[] = []
   const slugs = new Set<string>()
-  parser.parse(text).iterate({
+  // The line that closes a YAML header would turn its last field into a heading.
+  const start = bodyStart(text)
+  const body = text.slice(start)
+  parser.parse(body).iterate({
     enter(node) {
       const match = /^(?:ATX|Setext)Heading([1-6])$/.exec(node.name)
       if (!match) return
-      const title = text
+      const title = body
         .slice(node.from, node.to)
         .replace(/^#{1,6}[ \t]+/, '')
         .replace(/[ \t]+#+[ \t]*$/, '')
@@ -26,7 +30,7 @@ export function headings(text: string): Heading[] {
       let slug = stem
       for (let i = 1; slugs.has(slug); i++) slug = `${stem}-${i}`
       slugs.add(slug)
-      items.push({ from: node.from, level: Number(match[1]), title, slug })
+      items.push({ from: start + node.from, level: Number(match[1]), title, slug })
     },
   })
   return items

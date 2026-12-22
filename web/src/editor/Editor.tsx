@@ -45,15 +45,17 @@ import {
 import { drawSelection, dropCursor, EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import { headings } from '../headings'
+import { bodyStart } from '../properties'
 import { fileDrop } from '../fileDrop'
 import type { BlockKind, EditorHandle, EditorProps, Entry, Patch, Range } from '../types'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { highlightCells, selectedCells } from './tableSelection'
 import { FOLD_MOTION, foldMotion } from './foldMotion'
-import { currentBlock, formatKeys, formatSelection } from './format'
+import { activeFormats, currentBlock, formatKeys, formatSelection } from './format'
 import { blockEdges, separateBlocks } from './edges'
 import { clipboard, edgeTyping } from './input'
 import { lineHints } from './hints'
+import { newLines } from './newLine'
 import { literalTyping } from './literal'
 import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
 import { applyLayout, composing, preview } from './preview'
@@ -83,6 +85,14 @@ interface MountedEditor {
 
 // Panels that follow the reading position, such as the outline.
 const readers = new WeakMap<EditorView, Set<() => void>>()
+
+// A caret in the YAML header would reveal it and write into it, so a note
+// opens with the caret on its first line of text.
+function firstLine(text: string) {
+  const start = bodyStart(text)
+  const blank = start ? /^(?:[^\S\r\n]*(?:\r\n?|\n))*/.exec(text.slice(start))![0].length : 0
+  return new BufferText(text).cm(start + blank)
+}
 
 function mount(
   host: HTMLElement,
@@ -166,6 +176,7 @@ function mount(
     extension,
     edgeTyping,
     lineHints,
+    newLines,
     // The last of these filters sees an edit first: equations keeps an open one
     // whole, blockEdges stops edits that would break a block, formatKeys places
     // the text, separateBlocks adds blank lines around it and literalTyping
@@ -209,7 +220,9 @@ function mount(
       // A jump or a mapped range after an AI edit still describes a passage,
       // but only an explicit pointer or keyboard selection opens its toolbar.
       for (const tr of update.transactions) {
-        if (tr.docChanged || tr.selection) selectedByUser = tr.isUserEvent('select')
+        // Formatting it keeps the toolbar for the next style.
+        if (tr.docChanged || tr.selection)
+          selectedByUser = tr.isUserEvent('select') || (selectedByUser && tr.isUserEvent('input.format'))
       }
       if (update.docChanged) {
         const remote = update.transactions.some((tr) => tr.annotation(Transaction.remote))
@@ -234,7 +247,13 @@ function mount(
   ]
   const view = new EditorView({
     parent: host,
-    state: cached ? cached.restore(extensions) : EditorState.create({ doc: initial.doc.text, extensions }),
+    state: cached
+      ? cached.restore(extensions)
+      : EditorState.create({
+          doc: initial.doc.text,
+          selection: { anchor: firstLine(initial.doc.text) },
+          extensions,
+        }),
     scrollTo: cached?.scroll,
   })
   const events = new AbortController()
@@ -499,6 +518,11 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       },
       blockType() {
         return currentBlock(view.state)
+      },
+      formats() {
+        const cells = selectedCells(view)
+        if (!cells) return activeFormats(view.state)
+        return cells.single ? activeFormats(view.state.update({ selection: cells.selection }).state) : []
       },
       getText() {
         return snapshots.current.capture(view.state.field(buffer))

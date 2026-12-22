@@ -348,7 +348,9 @@ export default memo(
         : tree.byId.has(id)
           ? [tree.byId.get(id)!]
           : []
-    const contextEntries = context ? group(context) : []
+    // The menu keeps its items while it closes.
+    const menuEntries = useRef<Entry[]>([])
+    if (context) menuEntries.current = group(context)
     const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
     const activePath = tree.byId.get(active)?.path
     const rows = useMemo(() => {
@@ -670,13 +672,13 @@ export default memo(
                 <ContextMenu.Popup
                   className="fn-menu"
                   aria-label={
-                    contextEntries.length > 1
-                      ? `${contextEntries.length} items`
-                      : contextEntries[0] && label(contextEntries[0])
+                    menuEntries.current.length > 1
+                      ? `${menuEntries.current.length} items`
+                      : menuEntries.current[0] && label(menuEntries.current[0])
                   }
                   finalFocus={false}
                 >
-                  {contextEntries.length > 0 && menu(contextEntries)}
+                  {menuEntries.current.length > 0 && menu(menuEntries.current)}
                 </ContextMenu.Popup>
               </ContextMenu.Positioner>
             </ContextMenu.Portal>

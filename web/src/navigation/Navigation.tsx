@@ -20,12 +20,13 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
+import { notify } from '../Toasts'
 import type { Entry, NavigationHandle, NavigationProps } from '../types'
 import { Finder, Operation, Trash } from './Dialogs'
 import type { OperationDialog } from './Dialogs'
 import FileTree from './FileTree'
 import type { TreeHandle } from './FileTree'
-import { download, duplicate, join, message, organize, outermost } from './files'
+import { download, duplicate, join, message, organize, outermost, presentation } from './files'
 import './navigation.css'
 
 type Panel = OperationDialog | { type: 'search' | 'bin' }
@@ -46,22 +47,26 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
   const close = useCallback(() => flushSync(() => setPanel(undefined)), [])
   const search = useCallback(() => setPanel({ type: 'search' }), [])
   const trash = useCallback(
-    (entry: Entry) => {
-      void vault.trash(entry.id).catch((error) => onError(message(error)))
-    },
-    [vault.trash, onError],
-  )
-  const trashAll = useCallback(
     async (entries: Entry[]) => {
-      if (entries.length === 1) return trash(entries[0])
+      const moved: Entry[] = []
       try {
-        for (const entry of outermost(entries)) await vault.trash(entry.id)
-        setNotice(`Moved ${entries.length} items to trash`)
+        for (const entry of outermost(entries)) {
+          await vault.trash(entry.id)
+          moved.push(entry)
+        }
       } catch (error) {
-        onError(message(error))
+        return onError(message(error))
       }
+      const what = entries.length > 1 ? `${entries.length} items` : `“${presentation(entries[0]).title}”`
+      notify(`Moved ${what} to trash`, async () => {
+        try {
+          for (const entry of moved) await vault.restore(entry.id)
+        } catch (error) {
+          onError(message(error))
+        }
+      })
     },
-    [trash, vault.trash, onError],
+    [vault.trash, vault.restore, onError],
   )
   const rename = useCallback(
     (entry: Entry) => {
@@ -158,7 +163,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
             <ClipboardCopy size={16} /> Copy paths
           </ContextMenu.Item>
           <ContextMenu.Separator />
-          <ContextMenu.Item className="fn-delete" onClick={() => trashAll(entries)}>
+          <ContextMenu.Item className="fn-delete" onClick={() => trash(entries)}>
             <Trash2 size={16} /> Move {entries.length} items to trash
           </ContextMenu.Item>
         </>
@@ -202,7 +207,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
           </>
         )}
         <ContextMenu.Separator />
-        <ContextMenu.Item className="fn-delete" onClick={() => trash(entry)}>
+        <ContextMenu.Item className="fn-delete" onClick={() => trash([entry])}>
           <Trash2 size={16} /> Move to trash
         </ContextMenu.Item>
       </>
@@ -271,7 +276,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         vault={vault}
         active={active}
         menu={menu}
-        trash={trashAll}
+        trash={trash}
         move={(entry) => setPanel({ type: 'move', entry })}
         onOpen={onOpen}
         onError={onError}

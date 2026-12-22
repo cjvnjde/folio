@@ -34,6 +34,7 @@ import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
 import { showTheme } from './theme'
 import PageTitle from './title'
+import { useExit } from './useExit'
 import { useVault } from './sync/useVault'
 import { attachmentFolder } from './sync/model'
 import Navigation, { mod } from './navigation/Navigation'
@@ -46,6 +47,7 @@ import { resolve, previewAsset } from './editor/render'
 import { rememberPicture } from './editor/embeds'
 import { headings } from './headings'
 import { Modal, Versions } from './Dialogs'
+import { notify, Toasts } from './Toasts'
 import type {
   AssistantHandle,
   EditorHandle,
@@ -84,6 +86,7 @@ interface Props {
 }
 const mobile = matchMedia('(max-width: 760px)'),
   compact = matchMedia('(max-width: 1120px)'),
+  touch = matchMedia('(pointer: coarse)'),
   darkScheme = matchMedia('(prefers-color-scheme: dark)')
 const defaults: Preferences = {
   fontSize: 0,
@@ -158,28 +161,6 @@ function Asset({ entry, vault }: { entry: Entry; vault: Vault }) {
     </div>
   )
 }
-// Keep the same panel and its portal mounted until the exit finishes.
-// A quick reopen cancels the pending removal and reverses the transition.
-function useReviewPanel(side: Preferences['side']) {
-  const open = side === 'Chat' ? null : side
-  const [last, retain] = useState(open)
-  const [element, ref] = useState<HTMLElement | null>(null)
-  useLayoutEffect(() => {
-    if (side || !element) return retain(open)
-    const transitions = element.getAnimations()
-    if (!transitions.length) return retain(null)
-    let cancelled = false
-    void Promise.allSettled(transitions.map((t) => t.finished)).then(() => {
-      if (!cancelled) retain(null)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [side, open, element])
-  const kind = side ? open : last
-  return { kind, ref, commentsHost: kind === 'Comments' ? element : null }
-}
-
 function Backlinks({
   id,
   vault,
@@ -458,10 +439,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     assistant = useRef<AssistantHandle>(null)
   const [selection, setSelection] = useState<Range | null>(null),
     [rect, setRect] = useState<DOMRect | null>(null),
-    [historyHost, setHistoryHost] = useState<HTMLElement | null>(null),
-    [chatHost, setChatHost] = useState<HTMLElement | null>(null)
-  const [toast, setToast] = useState(''),
-    [modal, setModal] = useState<'history' | 'link' | 'settings' | null>(null)
+    [historyHost, setHistoryHost] = useState<HTMLElement | null>(null)
+  const [modal, setModal] = useState<'history' | 'link' | 'settings' | null>(null)
   const deployed = useDeployedRelease(modal === 'settings')
   const [target, setTarget] = useState<{
     matches: Entry[]
@@ -479,18 +458,14 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const ready = useRef(false),
     nextJump = useRef<Jump | undefined>(fragment() || undefined),
     nextEnd = useRef<number | undefined>(undefined),
+    focusNext = useRef(false),
     scroll = useRef(new Map<string, number>())
   const doc = vault.doc?.deleted ? null : vault.doc
   const item = vault.entries.find((e) => e.id === (doc?.id ?? active))
   const side = doc && !drawer ? prefs.side : null
-  const reviewPanel = useReviewPanel(side)
+  const reviewPanel = useExit(side === 'Chat' ? null : side)
+  const chatPanel = useExit(side === 'Chat' || null)
   const openTree = small ? drawer : prefs.left && !(narrow && side)
-  const notify = useCallback((s: string) => setToast(s), [])
-  useEffect(() => {
-    if (!toast) return
-    const id = setTimeout(() => setToast(''), 5000)
-    return () => clearTimeout(id)
-  }, [toast])
   const showTree = (value: boolean) => {
     if (small) {
       setDrawer(value)
@@ -505,6 +480,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     if (!value) editor.current?.focus()
   }
   const outline = !!doc && doc.kind === 'note' && prefs.outline && !drawer
+  const outlinePanel = useExit(outline || null)
+  // A panel that comes with the first note is just there. Later ones slide in.
+  const [settled, settle] = useState(false)
+  useEffect(() => settle(!!doc), [!!doc])
   const showOutline = (value: boolean) => {
     setDrawer(false)
     update(small && value ? { outline: true, side: null } : { outline: value })
@@ -593,13 +572,15 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     if (!doc) return
     const jump = nextJump.current
     const end = nextEnd.current
+    const focus = focusNext.current
     nextJump.current = undefined
+    focusNext.current = false
     const frame = requestAnimationFrame(() => {
-      if (jump !== undefined) jumpTo(jump, end)
-      else
-        editor.current?.restoreScroll(
-          scroll.current.get(doc.id) ?? Number(saved(key + 'scroll.' + doc.id, '0')),
-        )
+      if (jump !== undefined) return jumpTo(jump, end)
+      editor.current?.restoreScroll(
+        scroll.current.get(doc.id) ?? Number(saved(key + 'scroll.' + doc.id, '0')),
+      )
+      if (focus) editor.current?.focus()
     })
     return () => {
       cancelAnimationFrame(frame)
@@ -692,6 +673,9 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     void open(entry.id)
   }
   const paths = item?.path.split('/') || []
+  const folders = paths.slice(0, -1)
+  const parent = folders.join('/')
+  const inFolder = vault.entries.some((e) => e.kind === 'folder' && !e.deleted && e.path === parent)
   async function logout() {
     try {
       await vault.flush()
@@ -717,7 +701,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   }
   return (
     <div
-      className="workspace"
+      className={'workspace' + (settled ? ' is-settled' : '')}
       onClick={(event) => {
         if (
           event.defaultPrevented ||
@@ -752,7 +736,11 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           session={session}
           vault={vault}
           active={active}
-          onOpen={(id, anchor, to) => open(id, anchor, true, to)}
+          onOpen={(id, anchor, to) => {
+            // A touch keyboard would cover the note.
+            focusNext.current = !touch.matches
+            void open(id, anchor, true, to)
+          }}
           onSignOut={logout}
           footer={
             <button className="fn-bin" onClick={() => setModal('settings')}>
@@ -779,8 +767,13 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           />
         )}
       </aside>
-      {outline && (
-        <aside className="context outline-panel" aria-label="Contents">
+      {outlinePanel.shown && doc && (
+        <aside
+          className="context outline-panel"
+          ref={outlinePanel.ref}
+          aria-label="Contents"
+          inert={outlinePanel.inert}
+        >
           <Outline
             doc={doc}
             editor={editor}
@@ -817,7 +810,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             </button>
           )}
           <div className="crumbs">
-            {paths.slice(0, -1).map((p, i) => (
+            {(item?.deleted ? [] : folders).map((p, i) => (
               <span key={i}>
                 <button onClick={() => reveal(paths.slice(0, i + 1).join('/'))}>{p}</button>
                 <ChevronRight size={13} />
@@ -1012,7 +1005,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             <div className="empty">
               <div>
                 <img width={40} height={40} src="/folio.svg" alt="" />
-                <h1>{active ? 'Note unavailable' : session.vaultName}</h1>
+                <h1>{item?.deleted ? 'In Trash' : active ? 'Note unavailable' : session.vaultName}</h1>
                 <p>
                   {active
                     ? failed || item?.path || 'This note is no longer in the vault.'
@@ -1024,8 +1017,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                     Restore from trash
                   </button>
                 )}
-                {active && (
-                  <button onClick={() => reveal(paths.slice(0, -1).join('/'))}>
+                {active && inFolder && (
+                  <button onClick={() => reveal(parent)}>
                     <ArrowLeft />
                     Show parent folder
                   </button>
@@ -1065,12 +1058,12 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             editor={editor}
             selection={selection}
             rect={rect}
-            chatHost={chatHost}
+            chatHost={chatPanel.element}
             minimized={prefs.chatMinimized}
             setMinimized={(chatMinimized) => update({ chatMinimized })}
             showChat={() => panel('Chat')}
             hideChat={() => panel(null)}
-            commentsHost={reviewPanel.commentsHost}
+            commentsHost={reviewPanel.shown === 'Comments' ? reviewPanel.element : null}
             showComments={() => panel('Comments')}
             hideComments={() => panel(null)}
             onError={notify}
@@ -1078,8 +1071,13 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         </div>
         <div className="history-host" ref={setHistoryHost} />
       </main>
-      {side === 'Chat' && doc && (
-        <aside className="context chat-panel" ref={setChatHost} aria-label="Chat">
+      {chatPanel.shown && doc && (
+        <aside
+          className="context chat-panel"
+          ref={chatPanel.ref}
+          aria-label="Chat"
+          inert={chatPanel.inert}
+        >
           {!small && (
             <PanelResize
               label="chat"
@@ -1094,18 +1092,17 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           )}
         </aside>
       )}
-      {reviewPanel.kind && doc && (
+      {reviewPanel.shown && doc && (
         <aside
-          key={reviewPanel.kind}
-          className={`context review-panel ${reviewPanel.kind.toLowerCase()}-panel`}
+          className={`context review-panel ${reviewPanel.shown.toLowerCase()}-panel`}
           ref={reviewPanel.ref}
-          aria-label={panelTitle(reviewPanel.kind)}
-          inert={!side}
+          aria-label={panelTitle(reviewPanel.shown)}
+          inert={reviewPanel.inert}
         >
-          {reviewPanel.kind === 'Backlinks' && (
+          {reviewPanel.shown === 'Backlinks' && (
             <NoteNavigation vault={vault} open={open} close={() => panel(null)} />
           )}
-          {reviewPanel.kind === 'History' && (
+          {reviewPanel.shown === 'History' && (
             <Versions
               key={doc.id}
               item={doc}
@@ -1118,7 +1115,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           )}
           {!small && (
             <PanelResize
-              label={panelTitle(reviewPanel.kind).toLowerCase()}
+              label={panelTitle(reviewPanel.shown).toLowerCase()}
               edge="left"
               width={prefs.reviewWidth}
               fallback={306}
@@ -1182,12 +1179,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           {target.error && <p role="alert">{target.error}</p>}
         </Modal>
       )}
-      {toast && (
-        <button className="toast" role="alert" onClick={() => setToast('')}>
-          {toast}
-          <X size={14} />
-        </button>
-      )}
+      <Toasts />
     </div>
   )
 }

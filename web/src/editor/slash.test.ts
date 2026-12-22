@@ -6,7 +6,13 @@ import { formatting } from './format'
 import { markdownSupport } from './markdown'
 import { rank, slashCommands } from './slash'
 
-const live = formatting.of({ hidden: Decoration.none, links: [], focused: true, open: () => {} })
+const live = formatting.of({
+  hidden: Decoration.none,
+  links: [],
+  focused: true,
+  open: () => {},
+  exists: () => false,
+})
 
 function state(text: string, formatted = true) {
   return EditorState.create({

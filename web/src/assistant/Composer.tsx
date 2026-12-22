@@ -39,6 +39,7 @@ import {
 } from 'lucide-react'
 import { fileDrop } from '../fileDrop'
 import { IconPicker } from '../IconPicker'
+import { useExit } from '../useExit'
 import { attachmentFolder } from '../sync/model'
 import { conversation, errorMessage, modelSettings, unavailable } from './book'
 import type { Range } from '../types'
@@ -136,6 +137,7 @@ function Prompt({
   const defaultEffort = current === ai.model ? ai.defaultEffort : undefined
   const effort = reasoningEffort ?? defaultEffort
   const [picker, setPicker] = useState<Picker | null>(null)
+  const { shown, ref: pickerRef, inert } = useExit(picker)
   // Only a typed slash temporarily borrows the prompt field. Button
   // menus keep both the draft and its insertion point in CodeMirror.
   const searching = picker?.source === 'slash' ? picker : null
@@ -298,29 +300,29 @@ function Prompt({
   }, [focused])
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0
-  }, [picker?.kind, picker?.query])
+  }, [shown?.kind, shown?.query])
 
   function choices(): Choice[] {
-    if (!picker) return []
+    if (!shown) return []
     const needle = (
-      picker.source === 'mention' ? picker.query : picker.query.replace(/^\/+/, '')
+      shown.source === 'mention' ? shown.query : shown.query.replace(/^\/+/, '')
     ).toLowerCase()
     const attachChoice: Choice | undefined = selection
       ? {
           icon: ScanText,
           label: 'Selection',
           hint: selection.quote.replace(/\s+/g, ' ').slice(0, 60),
-          choose: () => attach(selection, picker),
+          choose: () => attach(selection, shown),
         }
       : undefined
-    if (picker.kind === 'files') {
+    if (shown.kind === 'files') {
       const files: Choice[] = []
       if (
-        picker.source === 'mention' &&
-        (ranges.some(({ from }) => from === picker.from) || refs.some(({ from }) => from === picker.from))
+        shown.source === 'mention' &&
+        (ranges.some(({ from }) => from === shown.from) || refs.some(({ from }) => from === shown.from))
       )
         return files
-      if (picker.source === 'mention' && attachChoice && 'selection'.startsWith(needle))
+      if (shown.source === 'mention' && attachChoice && 'selection'.startsWith(needle))
         files.push(attachChoice)
       if (ids.size >= contextLimit) return files
       for (const entry of index.files.values()) {
@@ -331,13 +333,13 @@ function Prompt({
           choose: () => {
             // Restore the draft view before making this single undoable edit.
             flushSync(finish)
-            insert([entry.path], picker.from, picker.to)
+            insert([entry.path], shown.from, shown.to)
           },
         })
       }
       return files
     }
-    if (picker.kind === 'models') {
+    if (shown.kind === 'models') {
       return Object.keys(ai.models)
         .filter((name) => name.toLowerCase().includes(needle))
         .map((name) => ({
@@ -356,7 +358,7 @@ function Prompt({
           },
         }))
     }
-    if (picker.kind === 'effort') {
+    if (shown.kind === 'effort') {
       const override = prompt.reasoningEffort === reasoningEffort ? reasoningEffort : undefined
       return [undefined, ...levels]
         .filter((level) => (level ?? 'Default').toLowerCase().includes(needle))
@@ -424,7 +426,8 @@ function Prompt({
   }
   const items = choices()
   const active = items[cursor] ? cursor : 0
-  const visible = !!picker && (picker.source !== 'mention' || items.length > 0)
+  const listed = !!shown && (shown.source !== 'mention' || items.length > 0)
+  const visible = !!picker && listed
   function keys(event: KeyboardEvent) {
     const filter = event.target instanceof HTMLInputElement && event.target.type === 'search'
     if (event.nativeEvent.isComposing || event.keyCode === 229 || (!filter && event.target !== input.current))
@@ -495,29 +498,31 @@ function Prompt({
           event.currentTarget.value = ''
         }}
       />
-      {visible && (
+      {listed && (
         <div
           className="ai-picker"
+          ref={pickerRef}
+          inert={inert}
           onMouseDown={(event) => {
             if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
           }}
         >
-          {picker.source === 'menu' && picker.kind !== 'commands' && (
+          {shown.source === 'menu' && shown.kind !== 'commands' && (
             <input
               type="search"
               autoFocus
-              aria-label={search[picker.kind]}
-              placeholder={search[picker.kind] + '…'}
-              value={picker.query}
+              aria-label={search[shown.kind]}
+              placeholder={search[shown.kind] + '…'}
+              value={shown.query}
               aria-controls={listId}
               aria-activedescendant={items.length ? listId + '-' + active : undefined}
               onChange={(event) => {
-                setPicker({ ...picker, query: event.target.value })
+                setPicker({ ...shown, query: event.target.value })
                 setCursor(0)
               }}
             />
           )}
-          {picker.kind === 'effort' && <div className="ai-picker-label">Thinking · {current}</div>}
+          {shown.kind === 'effort' && <div className="ai-picker-label">Thinking · {current}</div>}
           <div role="listbox" aria-label="Prompt options" id={listId} ref={list}>
             {items.map(({ label, icon: Icon, hint, submenu, selected, choose }, index) => (
               <button

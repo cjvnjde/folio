@@ -327,7 +327,31 @@ dialog::backdrop {
   --outline-width: 248px;
   height: 100dvh;
   display: flex;
-  overflow: hidden;
+  /* Nothing may scroll a panel into view while it is still sliding in. */
+  overflow: clip;
+}
+/* How far the floating panels are open, from 0 to 1. The page, the top bar
+   and the panel itself follow it, so they always move together. */
+@property --review-open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --outline-open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.workspace:has(> .review-panel:not([inert])) {
+  --review-open: 1;
+}
+.workspace:has(> .outline-panel:not([inert])) {
+  --outline-open: 1;
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 761px) {
+  .workspace.is-settled {
+    transition: --review-open 180ms ease-out, --outline-open 180ms ease-out;
+  }
 }
 .navigation {
   background: var(--panel);
@@ -535,9 +559,9 @@ dialog::backdrop {
   min-width: var(--anchor-width);
   max-width: min(420px, var(--available-width));
   max-height: min(340px, var(--available-height));
-  outline: none;
 }
 /* The highlight already shows where the focus is. */
+.menu:focus-visible,
 .menu.select-menu [role='option'] {
   outline: none;
 }
@@ -690,6 +714,14 @@ dialog::backdrop {
 .settings input[role='switch']:focus-visible {
   outline-offset: 2px;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .settings input[role='switch'] {
+    transition: background-color 150ms ease-out;
+  }
+  .settings input[role='switch']::before {
+    transition: transform 150ms cubic-bezier(.2,.75,.25,1);
+  }
+}
 .settings small {
   display: block;
   margin-top: 8px;
@@ -778,6 +810,34 @@ dialog::backdrop {
 .icon-picker {
   max-width: calc(100vw - 20px);
 }
+/* Every menu opens from its button and closes the same way. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.menu, .fn-menu, .ai-menu, .ai-picker, .icon-picker, .folio-language-popup, .fr-table-menu) {
+    transform-origin: var(--transform-origin);
+    transition:
+      opacity 120ms ease-out,
+      scale 155ms cubic-bezier(.2,.75,.25,1),
+      translate 155ms cubic-bezier(.2,.75,.25,1);
+  }
+  :is(.menu, .fn-menu, .ai-menu, .icon-picker, .folio-language-popup, .fr-table-menu):is(
+      [data-starting-style],
+      [data-ending-style]
+    ),
+  .ai-picker[inert] {
+    opacity: 0;
+    scale: 0.975;
+    translate: 0 4px;
+    /* A second click would run the action again. */
+    pointer-events: none;
+  }
+  @starting-style {
+    .ai-picker {
+      opacity: 0;
+      scale: 0.975;
+      translate: 0 4px;
+    }
+  }
+}
 .empty > div {
   max-width: min(92%, 370px);
   margin-bottom: 10vh;
@@ -845,36 +905,35 @@ dialog::backdrop {
     position: relative;
     flex: 0 0 var(--outline-width);
     width: var(--outline-width);
-    margin: 52px 0 14px 12px;
+    margin: 52px 0 14px calc(12px - (1 - var(--outline-open)) * (var(--outline-width) + 12px));
+    opacity: var(--outline-open);
     border-radius: 18px;
     overflow: hidden;
   }
-  .workspace:has(> .outline-panel) .topbar {
-    left: calc(-1 * var(--outline-width) - 12px);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  @starting-style {
-    .context.outline-panel {
-      opacity: 0;
-      translate: -12px 0;
-    }
-  }
-  .context.outline-panel {
-    transition: opacity 160ms ease-out, translate 180ms cubic-bezier(.2,.75,.25,1);
-  }
-}
-@media (min-width: 761px) {
   .context.review-panel {
     position: relative;
     flex: 0 0 var(--review-width);
     width: var(--review-width);
-    margin: 52px 16px 14px 0;
+    margin: 52px calc(16px - (1 - var(--review-open)) * (var(--review-width) + 16px)) 14px 0;
+    opacity: var(--review-open);
     border-radius: 18px;
     overflow: hidden;
   }
-  .workspace:has(> .review-panel) .topbar {
-    right: calc(-1 * var(--review-width) - 16px);
+  .context.chat-panel[inert] {
+    margin-right: calc(-1 * var(--chat-width, 32vw));
+  }
+  /* The top bar spans the panels that float below it. */
+  .topbar {
+    left: calc(var(--outline-open) * (-1 * var(--outline-width) - 12px));
+    right: calc(var(--review-open) * (-1 * var(--review-width) - 16px));
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 761px) {
+  .is-settled > .context.chat-panel {
+    transition: margin-right 180ms ease-out;
+    @starting-style {
+      margin-right: calc(-1 * var(--chat-width, 32vw));
+    }
   }
 }
 .context-body {
@@ -952,23 +1011,17 @@ dialog::backdrop {
   border-radius: 18px;
   font-size: 13px;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .context.review-panel {
-    --panel-offset: 12px 0;
+@media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
+  .workspace > .context {
     transition: opacity 160ms ease-out, translate 180ms cubic-bezier(.2,.75,.25,1);
-  }
-  .context.review-panel[inert] {
-    opacity: 0;
-    translate: var(--panel-offset);
-  }
-  @starting-style {
-    .context.review-panel {
+    @starting-style {
       opacity: 0;
-      translate: var(--panel-offset);
+      translate: 0 18px;
     }
   }
-  @media (max-width: 760px) {
-    .context.review-panel { --panel-offset: 0 18px; }
+  .workspace > .context[inert] {
+    opacity: 0;
+    translate: 0 18px;
   }
 }
 .history-panel .history-list p {
@@ -1082,20 +1135,54 @@ dialog::backdrop {
 .history-preview del {
   background: #df394233;
 }
-.toast {
+.toasts {
   position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 10px 14px;
+  inset: auto 16px max(24px, env(safe-area-inset-bottom));
+  z-index: 90;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 560px;
+  min-width: 0;
+  padding: 5px 6px 5px 16px;
+  border-radius: 14px;
   background: var(--fg);
   color: var(--bg);
-  max-width: min(90vw, 560px);
+  font-size: 14px;
   box-shadow: var(--shadow);
-  z-index: 90;
+  pointer-events: auto;
+  transform: translateY(var(--toast-swipe-movement-y));
 }
-.toast:hover {
-  background: var(--fg);
+.toast > span {
+  min-width: 0;
+  margin-right: 6px;
+  overflow-wrap: anywhere;
+}
+.toast button {
+  color: inherit;
+}
+.toast button:hover {
+  background: color-mix(in srgb, var(--bg) 14%, transparent);
+}
+.toast button:focus-visible {
+  outline-color: currentColor;
+}
+.toast-action {
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    transition: opacity 160ms ease-out, translate 180ms cubic-bezier(.2,.75,.25,1);
+  }
+  .toast:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    translate: 0 10px;
+  }
 }
 @container page (max-width: 550px) {
   .topbar {
@@ -1279,7 +1366,8 @@ dialog::backdrop {
   font-size: 12px;
 }
 .folio-properties {
-  margin-bottom: 14px;
+  /* Not a margin: the editor would place everything below without it. */
+  padding-bottom: 14px;
   font: 14px/1.5 system-ui, sans-serif;
   white-space: normal;
 }

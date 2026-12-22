@@ -6,6 +6,7 @@ import type { EditorProps, LayoutEdit } from '../types'
 import { properties } from '../properties'
 import { buffer } from './buffer'
 import { blockTools } from './blockTools'
+import { resolve } from './embeds'
 import { commitLayout, dimensions, layouts, sizesFor } from './layout'
 import { namedTable, tableInput } from './liveData'
 import { parseTable } from './tableModel'
@@ -483,7 +484,10 @@ function decorate(
           return name !== 'InlineCode'
         }
         case 'Escape':
-          if (!active(from, to)) replace(from, from + 1)
+          if (!active(from, to)) {
+            replace(from, from + 1)
+            mark(from, to, 'plain')
+          }
           break
         case 'HorizontalRule':
           if (!active(from, to)) {
@@ -749,6 +753,7 @@ function pinnedCodeComment(view: EditorView, props: () => EditorProps) {
 // ViewPlugin. Expand the window as the user reads, up to a bounded size.
 export function preview(props: () => EditorProps, previous?: EditorView['viewport']) {
   const open = (target: string, wiki: boolean) => props().onLink(target, wiki)
+  const exists = (target: string) => resolve(target, false, props().doc.path, props().entries).length > 0
   const { id, text } = props().doc
   const sizes = new PreviewSizes(id, text.length)
   const field = StateField.define({
@@ -814,7 +819,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       ),
       formatting.from(field, (v) =>
         v.hidden && !v.ime
-          ? { hidden: v.hidden, links: v.links, focused: v.focused, revealed: v.revealed, open }
+          ? { hidden: v.hidden, links: v.links, focused: v.focused, revealed: v.revealed, open, exists }
           : null,
       ),
     ],

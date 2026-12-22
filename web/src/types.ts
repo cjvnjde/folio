@@ -229,6 +229,8 @@ export interface EditorHandle {
   format(kind: Format): void
   // The text type the selected lines share, or null when they differ.
   blockType(): Format | null
+  // The inline styles that all of the selected text has.
+  formats(): Format[]
   dropNote(entry: Entry, x: number, y: number): void
   // Comes with a timing when text is about to slide to its new place.
   watchLayout(update: (motion?: KeyframeAnimationOptions) => void): () => void
@@ -342,7 +344,7 @@ export interface NavigationHandle {
   rename(entry: Entry): void
   copy(entry: Entry): void
   copyLink(entry: Entry): void
-  trash(entry: Entry): void
+  trash(entries: Entry[]): void
   collapse(): void
 }
 export interface NavigationProps {

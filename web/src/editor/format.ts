@@ -11,6 +11,7 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
+import type { SyntaxNode } from '@lezer/common'
 import type { EditorProps, Format } from '../types'
 import { titleAt } from './folds'
 import { editLink, linkEditor, linkTools } from './linkEditor'
@@ -26,13 +27,15 @@ export interface Link extends InlineSpan {
   target: string
   wiki: boolean
 }
-interface Presentation {
+export interface Presentation {
   hidden: DecorationSet
   links: Link[]
   focused: boolean
   // The block or equation whose Markdown is open for editing.
   revealed?: { from: number; to: number } | null
   open: EditorProps['onLink']
+  // Whether a link target is a file in the vault.
+  exists: (target: string) => boolean
 }
 // Only Live Preview with concealed markup contributes this facet. Input
 // handling uses the same delimiters that the user actually sees collapsed.
@@ -138,13 +141,10 @@ function blockFormat(state: EditorState, kind: keyof typeof blocks): Transaction
   return { changes, selection: state.selection.map(changes, 1) }
 }
 
-function inlineFormat(state: EditorState, kind: keyof typeof spans): TransactionSpec {
-  const { doc } = state,
-    live = state.facet(formatting)
+// The selected text without the markup that Live Preview hides at its edges.
+function selectedText(state: EditorState) {
+  const live = state.facet(formatting)
   let { from, to } = state.selection.main
-  // The title of a collapsible block is HTML, which has no Markdown styles.
-  if (titleAt(state, from) || titleAt(state, to)) return {}
-  let [name, left, right = left] = spans[kind]
   if (live && from !== to) {
     // A selection dragged from the left edge of a heading or task can
     // include the concealed prefix. Apply the style to its content only.
@@ -169,9 +169,38 @@ function inlineFormat(state: EditorState, kind: keyof typeof spans): Transaction
     )
       to = prev.from
   }
+  return { from, to }
+}
+
+// The styles a button would take off the selected text again.
+export function activeFormats(state: EditorState): Format[] {
+  const live = state.facet(formatting)
+  let { from, to } = selectedText(state)
+  const text = state.sliceDoc(from, to)
+  if (!text.trim()) return []
+  from += text.length - text.trimStart().length
+  to -= text.length - text.trimEnd().length
+  const found = new Set<string>()
+  if (live?.links.some((l) => l.from <= from && to <= l.to)) found.add('Link')
+  for (let node: SyntaxNode | null = syntaxTree(state).resolve(from, 1); node; node = node.parent) {
+    const { name, firstChild, lastChild } = node
+    if (firstChild && lastChild && (live || from <= firstChild.to) && to <= node.to && (live || lastChild.from <= to))
+      found.add(name)
+  }
+  return (Object.keys(spans) as (keyof typeof spans)[]).filter((kind) => found.has(spans[kind][0]))
+}
+
+function inlineFormat(state: EditorState, kind: keyof typeof spans): TransactionSpec {
+  const { doc } = state,
+    live = state.facet(formatting)
+  let { from, to } = state.selection.main
+  // The title of a collapsible block is HTML, which has no Markdown styles.
+  if (titleAt(state, from) || titleAt(state, to)) return {}
+  let [name, left, right = left] = spans[kind]
+  ;({ from, to } = selectedText(state))
   if (kind === 'link' && live) {
     const link = live.links.find((l) => l.from <= from && to <= l.to)
-    return { effects: editLink.of(linkTools(state, link, true, live.open, { from, to })) }
+    return { effects: editLink.of(linkTools(state, link, true, live, { from, to })) }
   }
   const text = doc.sliceString(from, to)
   if (live && text && !text.trim()) return {}
@@ -527,7 +556,7 @@ export const formatKeys = [
     const { head, empty } = state.selection.main
     if (!empty || !live.focused) return null
     const link = live.links.find((l) => l.from <= head && head <= l.to)
-    return link ? linkTools(state, link, false, live.open) : null
+    return link ? linkTools(state, link, false, live) : null
   }),
   EditorState.transactionFilter.of(input),
   keymap.of([

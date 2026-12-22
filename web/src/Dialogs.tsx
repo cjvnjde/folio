@@ -8,6 +8,32 @@ import { api } from './api'
 import { closeOnBackdrop } from './backdrop'
 import type { EditorProps, Entry, Revision, Vault } from './types'
 
+// A dialog that gets more or less content grows to its new height instead of
+// jumping there. This runs after layout and before the browser paints.
+function smoothHeight(dialog: HTMLDialogElement) {
+  let motion: Animation | undefined
+  let height = dialog.offsetHeight,
+    screen = innerHeight
+  const observer = new ResizeObserver(() => {
+    const from = motion?.playState === 'running' ? dialog.offsetHeight : height
+    motion?.cancel()
+    height = dialog.offsetHeight
+    const resized = screen !== innerHeight
+    screen = innerHeight
+    if (resized || Math.abs(height - from) < 2) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    motion = dialog.animate(
+      [
+        { height: from + 'px', overflow: 'hidden' },
+        { height: height + 'px', overflow: 'hidden' },
+      ],
+      { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' },
+    )
+  })
+  observer.observe(dialog.firstElementChild!)
+  return () => observer.disconnect()
+}
+
 export function Modal({
   title,
   close,
@@ -26,8 +52,10 @@ export function Modal({
     const dialog = ref.current!
     dialog.showModal()
     const release = closeOnBackdrop(dialog, () => latest.current())
+    const settle = smoothHeight(dialog)
     return () => {
       release()
+      settle()
       dialog.close()
     }
   }, [])

@@ -56,11 +56,25 @@ export function noteHover(host: HTMLElement, props: () => EditorProps, signal: A
         card.replaceChildren(content)
         document.body.append(card)
         const box = link.getBoundingClientRect()
-        card.style.left = Math.max(8, Math.min(box.left, innerWidth - card.offsetWidth - 8)) + 'px'
-        card.style.top =
-          (box.bottom + card.offsetHeight + 16 <= innerHeight
-            ? box.bottom + 7
-            : Math.max(8, box.top - card.offsetHeight - 7)) + 'px'
+        const left = Math.max(8, Math.min(box.left, innerWidth - card.offsetWidth - 8))
+        // The actions of the link with the caret keep their place.
+        const tools = host.closest('.cm-editor')?.querySelector('.folio-link-tools')?.getBoundingClientRect()
+        const below = box.bottom + 7,
+          above = box.top - card.offsetHeight - 7
+        const top = [below, above].find((top) => {
+          const bottom = top + card.offsetHeight
+          if (top < 8 || bottom > innerHeight - 9) return false
+          return (
+            !tools ||
+            bottom <= tools.top ||
+            top >= tools.bottom ||
+            left + card.offsetWidth <= tools.left ||
+            left >= tools.right
+          )
+        })
+        if (top === undefined && tools) return card.remove()
+        card.style.left = left + 'px'
+        card.style.top = (top ?? Math.max(8, above)) + 'px'
       }, 280)
     },
     { signal },

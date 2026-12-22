@@ -1,8 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import type { Tooltip } from '@codemirror/view'
-import type { EditorProps } from '../types'
-import type { Link } from './format'
+import type { Link, Presentation } from './format'
 
 // Keep the same tooltip (and input DOM) as focus moves off the editor.
 export const editLink = StateEffect.define<Tooltip | null>()
@@ -14,11 +13,17 @@ export const linkEditor = StateField.define<Tooltip | null>({
   },
 })
 
+// "example.com" is a web address, not the path of a file with that name.
+export function webAddress(target: string, exists: (target: string) => boolean) {
+  const host = /^(?:[a-z\d-]+\.)+[a-z]{2,}(?::\d+)?(?=[/?#]|$)/i.exec(target)
+  return host && !/\.md$/i.test(host[0]) && !exists(target) ? 'https://' + target : target
+}
+
 export function linkTools(
   state: EditorState,
   link: Link | undefined,
   editing: boolean,
-  open: EditorProps['onLink'],
+  { open, exists }: Pick<Presentation, 'open' | 'exists'>,
   range: { from: number; to: number } = state.selection.main,
 ): Tooltip {
   const from = link?.from ?? range.from, to = link?.to ?? range.to
@@ -41,7 +46,7 @@ export function linkTools(
       if (!editing && link) {
         button('Open', () => open(link.target, link.wiki)).title = link.target
         button('Edit link', () => {
-          view.dispatch({ effects: editLink.of(linkTools(view.state, link, true, open)) })
+          view.dispatch({ effects: editLink.of(linkTools(view.state, link, true, { open, exists })) })
         })
         return { dom, offset }
       }
@@ -70,9 +75,10 @@ export function linkTools(
       if (link && link.start !== from) button('Remove link', () => finish(label))
       dom.onsubmit = (event) => {
         event.preventDefault()
-        const target = input.value.trim()
-        if (!target) return
-        if (target === link?.target) return finish()
+        const typed = input.value.trim()
+        if (!typed) return
+        if (typed === link?.target) return finish()
+        const target = link?.wiki ? typed : webAddress(typed, exists)
         if (link?.wiki) {
           const path = target.replace(/[\[\]|]/g, encodeURIComponent)
           finish(link.start === from + 2 ? `[[${path}]]` : `[[${path}|${label}]]`)

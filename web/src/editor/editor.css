@@ -81,7 +81,7 @@
 .folio-editor .cm-line {
   padding: 0 4px;
 }
-.folio-editor.is-live .cm-line:not(.folio-code-line, .folio-frontmatter):is(:has(> br:only-child), .folio-blank) {
+.folio-editor.is-live .cm-line:not(.folio-code-line, .folio-frontmatter, .folio-new-line):is(:has(> br:only-child), .folio-blank) {
   line-height: 1;
 }
 .folio-editor .cm-editor .cm-gutters {
@@ -178,10 +178,6 @@
 .folio-editor .cm-placeholder,
 .folio-editor .folio-hint {
   color: var(--muted);
-}
-.folio-editor .folio-plain,
-.folio-editor .folio-plain * {
-  color: inherit;
 }
 .folio-editor .folio-hint {
   pointer-events: none;
@@ -667,6 +663,16 @@
 .folio-editor.is-source .cm-lineNumbers .cm-gutterElement {
   padding: 1px 2px 0 4px;
 }
+/* Line numbers go in the blank margin, so the text stays where it is when the
+   mode changes. They only move it when the margin is too narrow for them. */
+.folio-editor.is-source .cm-editor .cm-gutters-before {
+  --margin: calc(max(0px, var(--ed-edge) - 4px) + max(0px, (100% - var(--ed-gutter) - var(--measure, 800px)) / 2));
+  /* The gutter is sticky, which keeps it out of the padding unless told otherwise. */
+  inset-inline-start: calc(-1 * var(--ed-edge));
+  justify-content: flex-end;
+  min-width: calc(var(--margin) + var(--ed-gutter));
+  margin-left: calc(-1 * var(--margin));
+}
 .folio-editor.is-source .folio-link {
   text-decoration: none;
 }
@@ -686,6 +692,11 @@
 .folio-editor .tok-comment {
   color: var(--muted);
   font-style: italic;
+}
+/* Markdown characters that are just text. */
+.folio-editor .folio-plain,
+.folio-editor .folio-plain * {
+  color: inherit;
 }
 .folio-editor.is-source :is(.tok-heading, .tok-strong) {
   font-weight: bold;

@@ -24,6 +24,7 @@
 }
 .fr-frame:not(.fr-sized):has(> .fr-body > .fr-html-preview[style*='width']),
 .fr-frame:not(.fr-sized):has(> .fr-body > .fr-embed:only-child .fr-picture),
+.fr-frame:not(.fr-sized):has(> .fr-body > .fr-diagram:not(.fr-expanded, .fr-filled)),
 .fr-asset .fr-frame:not(.fr-sized):has(.fr-picture) {
   width: fit-content;
   max-width: 100%;
@@ -374,10 +375,13 @@
 }
 .fr-widget .fr-diagram img {
   display: block;
-  margin-inline: auto;
-  width: 100%;
+  width: var(--natural, 100%);
+  max-width: 100%;
   max-height: 60dvh;
   object-fit: contain;
+}
+.fr-widget .fr-filled img {
+  width: 100%;
 }
 .fr-widget .fr-expanded img {
   width: 200%;

@@ -70,10 +70,12 @@ export function tableMenu(
     items[next].focus()
   }
 
+  // Measuring the menu below also makes this the first frame of its transition.
+  menu.dataset.startingStyle = ''
   document.body.append(menu)
   anchor.setAttribute('aria-expanded', 'true')
   const point = anchor.getBoundingClientRect(),
-    box = menu.getBoundingClientRect()
+    box = { width: menu.offsetWidth, height: menu.offsetHeight }
   const left = column ? point.right - box.width : point.right + 6
   const top = column ? point.bottom + 4 : point.top - 6
   const above = top + box.height + 6 > window.innerHeight && point.top > box.height + 10
@@ -81,6 +83,8 @@ export function tableMenu(
   menu.style.top =
     Math.max(6, above ? point.top - box.height - 4 : Math.min(top, window.innerHeight - box.height - 6)) +
     'px'
+  menu.style.setProperty('--transform-origin', `${above ? 'bottom' : 'top'} ${column ? 'right' : 'left'}`)
+  delete menu.dataset.startingStyle
   items[0].focus({ preventScroll: true })
 
   const events = new AbortController()
@@ -101,6 +105,8 @@ export function tableMenu(
   return () => {
     events.abort()
     anchor.setAttribute('aria-expanded', 'false')
-    menu.remove()
+    menu.inert = true
+    menu.dataset.endingStyle = ''
+    void Promise.allSettled(menu.getAnimations().map((motion) => motion.finished)).then(() => menu.remove())
   }
 }

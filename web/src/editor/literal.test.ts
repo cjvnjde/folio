@@ -6,7 +6,13 @@ import { lazyLine, separateBlocks } from './edges'
 import { literalTyping } from './literal'
 import { markdownSupport } from './markdown'
 
-const live = formatting.of({ hidden: Decoration.none, links: [], focused: true, open: () => {} })
+const live = formatting.of({
+  hidden: Decoration.none,
+  links: [],
+  focused: true,
+  open: () => {},
+  exists: () => false,
+})
 
 function create(doc: string, at = doc.length, preview = true) {
   return EditorState.create({

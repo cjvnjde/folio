@@ -182,12 +182,18 @@ export function propertyPatches(text: string, fields: Field[]): Patch[] {
   return patches
 }
 
+// Where the Markdown starts, after the YAML header and its closing line.
+export function bodyStart(text: string) {
+  const { existing, end } = properties(text)
+  const closing = existing && /^(?:---|\.\.\.)[^\r\n]*/.exec(text.slice(end))
+  return closing ? end + closing[0].length : 0
+}
+
 export function excerpt(text: string) {
-  const header = properties(text)
-  if (header.existing && !header.error) text = text.slice(header.end).replace(/^(?:---|\.\.\.)[^\r\n]*/, '')
+  const start = bodyStart(text)
   return (
     text
-      .slice(0, 1400)
+      .slice(start, start + 1400)
       .split(/\r\n?|\n/)
       .map((line) =>
         line

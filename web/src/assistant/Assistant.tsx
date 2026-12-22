@@ -36,7 +36,7 @@ const inline: [Format, string, LucideIcon][] = [
   ['link', 'Link', Link],
 ]
 
-function useSettledSelection(id: string, selection: Range | null) {
+function useSettledSelection(id: string, text: string | undefined, selection: Range | null) {
   const [dragging, drag] = useState(false)
   const [settled, settle] = useState(false)
   const [dismissed, dismiss] = useState<Range | null>(null)
@@ -63,10 +63,16 @@ function useSettledSelection(id: string, selection: Range | null) {
       window.removeEventListener('blur', end)
     }
   }, [])
+  const last = useRef({ id, text })
   // CodeMirror also reports fresh coordinates on scroll; only debounce range changes.
   useLayoutEffect(() => {
+    const before = last.current
+    last.current = { id, text }
+    const empty = !selection || selection.from === selection.to
+    // A new style moves the selected text, not the selection.
+    if (settled && !dragging && !empty && before.id === id && before.text !== text) return
     settle(false)
-    if (dragging || !selection || selection.from === selection.to) return
+    if (dragging || empty) return
     const timer = window.setTimeout(() => settle(true), 180)
     return () => window.clearTimeout(timer)
   }, [id, dragging, selection?.from, selection?.to, selection?.quote])
@@ -95,7 +101,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   // Open local drafts immediately. Refresh history when a new or restored
   // note is also available to the server, including after reconnecting.
   const available = !!doc?.revision && !vault.restoring && vault.online && !vault.expired
-  const { settled, dismissed, dismiss } = useSettledSelection(id, selection)
+  const { settled, dismissed, dismiss } = useSettledSelection(id, doc?.text, selection)
   const room = !!bounds && bounds.width >= 780 && !commentsHost && !chatHost
   const floating = room && (active || doc?.threads?.some((t) => t.status === 'open'))
   const wasFloating = useRef(false)
@@ -313,6 +319,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       dismissed.to !== selection.to ||
       dismissed.quote !== selection.quote)
   const passageY = rect && bounds ? rect.top - bounds.top : 18
+  const formats = show ? editor.current?.formats() : undefined
   return (
     <div
       className="ai-layer"
@@ -358,6 +365,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                     key={kind}
                     title={label}
                     aria-label={label}
+                    aria-pressed={!!formats?.includes(kind)}
                     onClick={() => editor.current?.format(kind)}
                   >
                     <Icon size={16} />
