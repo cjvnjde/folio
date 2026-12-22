@@ -128,6 +128,26 @@ func TestPageCommentsOnDemand(t *testing.T) {
 	}
 }
 
+func TestCommentLinksStayOnThePage(t *testing.T) {
+	w := &work{request: request{DocumentID: "f57b28b8-61b5-42f3-bf0f-48a11f32b172"}}
+	for ref, want := range map[string]string{
+		"passage":          "passage",
+		"#comment-passage": "passage",
+		"/n/f57b28b8-61b5-42f3-bf0f-48a11f32b172#comment-passage":    "passage",
+		"https://folio.test/n/launch-plan-4fz7ua#comment-passage":    "passage",
+		"https://folio.test/n/older-name-e4fz7ua#comment-passage":    "passage",
+		"https://folio.test/n/launch-plan-4fz7ub#comment-passage":    "",
+		"https://folio.test/n/launch-plan#comment-passage":           "",
+		"https://folio.test/x/launch-plan-4fz7ua#comment-passage":    "",
+		"https://folio.test/n/launch-plan-4fz7ua#heading":            "",
+		"https://folio.test/n/launch-plan-4fz7ua#comment-pas%20sage": "",
+	} {
+		if got := w.commentID(ref); got != want {
+			t.Errorf("%s: got %q, want %q", ref, got, want)
+		}
+	}
+}
+
 func TestCommentToolsRespectCallLimit(t *testing.T) {
 	var calls atomic.Int32
 	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {

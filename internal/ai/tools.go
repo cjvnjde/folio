@@ -63,7 +63,7 @@ var readComment = jsontext.Value(`{
     "parameters":{
       "type":"object","additionalProperties":false,"required":["threadId"],
       "properties":{
-        "threadId":{"type":"string","description":"Thread ID or the full link containing /n/<page>#comment-<threadId>."},
+        "threadId":{"type":"string","description":"Thread ID or the full link containing /n/<page>#comment-<threadId>. <page> is a page ID or a readable name with a short code."},
         "offset":{"type":"integer","minimum":0},"byteOffset":{"type":"integer","minimum":0}
       }
     }
@@ -82,7 +82,11 @@ func (w *work) commentID(ref string) string {
 		return ref
 	}
 	u, err := url.Parse(ref)
-	if err != nil || (u.Path != w.in.Page && !strings.HasPrefix(ref, "#")) {
+	if err != nil {
+		return ""
+	}
+	page, ok := strings.CutPrefix(u.Path, "/n/")
+	if !strings.HasPrefix(ref, "#") && (!ok || !vault.LinksTo(page, w.DocumentID)) {
 		return ""
 	}
 	id, ok := strings.CutPrefix(u.Fragment, "comment-")

@@ -20,6 +20,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
+import { pageAddress } from '../address'
 import { notify } from '../Toasts'
 import type { Entry, NavigationHandle, NavigationProps } from '../types'
 import { Finder, Operation, Trash } from './Dialogs'
@@ -132,7 +133,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
   }
   async function copyLink(entry: Entry) {
     try {
-      await navigator.clipboard.writeText(new URL(`/n/${encodeURIComponent(entry.id)}`, location.origin).href)
+      await navigator.clipboard.writeText(new URL(pageAddress(entry, vault.entries), location.origin).href)
       setNotice('Link copied')
     } catch {
       onError('Could not copy the link. Allow clipboard access and try again.')

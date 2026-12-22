@@ -83,7 +83,7 @@ func newServer(s *vault.Store, uploadLimit int64, git *backup.Worker) *mcp.Serve
 	register(server, s, "write", "create_note", "Create a new Markdown note in an existing folder. Set expectedRevision to 0.", access.create)
 	register(server, s, "write", "patch_note", "Replace a unique exact Markdown substring. Read again on stale_revision.", access.patch)
 	register(server, s, "write", "move_note", "Rename or move one note, updating links. Requires unrestricted folder access.", access.move)
-	register(server, s, "read", "lookup", "Find a live entry by its exact vault-relative path.", access.lookup)
+	register(server, s, "read", "lookup", "Find a live entry by its exact vault-relative path or a copied Folio link.", access.lookup)
 	register(server, s, "read", "list_trash", "List recoverable deleted files and folders.", access.trashList)
 	register(server, s, "read", "history", "Read versions newest first including Markdown, merge alternatives and branch parents. Pass nextBefore as before for more.", access.history)
 	register(server, s, "read", "outbound_links", "Find visible files linked or embedded in this note.", access.outbound)

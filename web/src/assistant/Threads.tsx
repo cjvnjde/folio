@@ -13,6 +13,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
+import { pageAddress } from '../address'
 import type { Message, Range, Thread } from '../types'
 import { errorMessage, unavailable } from './book'
 import { imageTarget, isImageReference } from './images'
@@ -139,7 +140,7 @@ function Card({
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(
-        `${location.origin}/n/${encodeURIComponent(id)}#comment-${encodeURIComponent(key)}`,
+        `${location.origin}${pageAddress(doc, vault.entries)}#comment-${encodeURIComponent(key)}`,
       )
     } catch (reason) {
       onError(errorMessage(reason))

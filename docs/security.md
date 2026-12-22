@@ -1,6 +1,6 @@
 # Security and privacy
 
-Folio is for **one owner**. Anyone with a valid owner session can read and change the entire vault, including trash, history and private page chat. There are no per-note sharing links or read-only browser accounts. A copied `/n/{id}` URL identifies a file, not a permission. For a restricted programmatic client use a dedicated [MCP grant](mcp.md).
+Folio is for **one owner**. Anyone with a valid owner session can read and change the entire vault, including trash, history and private page chat. There are no per-note sharing links or read-only browser accounts. A copied `/n/…` URL identifies a file, not a permission. For a restricted programmatic client use a dedicated [MCP grant](mcp.md).
 
 Use a dedicated HTTPS origin, a long unique password, a private volume and encrypted backups. A server administrator, a process with volume access or someone controlling a trusted browser profile can read the data. Folio does not provide end-to-end encryption, an encrypted vault or a separate offline unlock password.
 

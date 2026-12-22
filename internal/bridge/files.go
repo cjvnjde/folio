@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"unicode/utf16"
@@ -30,9 +31,23 @@ func (a access) entry(id string) (vault.Entry, bool) {
 	return e, ok && inside(a.folder, e.Path)
 }
 
-func (a access) lookup(in pathArgs) result {
+type lookupArgs struct {
+	Path string `json:"path" jsonschema:"Exact vault-relative path including the filename for a file, or a copied Folio link containing /n/"`
+}
+
+func (a access) lookup(in lookupArgs) result {
+	entries, _ := a.store.Tree()
+	// No vault path starts with a slash or has a colon.
+	if u, err := url.Parse(in.Path); err == nil && strings.HasPrefix(u.Path, "/n/") {
+		page := strings.TrimPrefix(u.Path, "/n/")
+		entries = slices.DeleteFunc(entries, func(e vault.Entry) bool { return e.Kind == "folder" || !vault.LinksTo(page, e.ID) })
+		// Don't guess when an old short code fits several files.
+		if len(entries) == 1 && !entries[0].Deleted && inside(a.folder, entries[0].Path) {
+			return result{"entry": entries[0]}
+		}
+		return failure("not_found")
+	}
 	if inside(a.folder, in.Path) {
-		entries, _ := a.store.Tree()
 		for _, entry := range entries {
 			if !entry.Deleted && entry.Path == in.Path {
 				return result{"entry": entry}

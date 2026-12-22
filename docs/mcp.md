@@ -97,7 +97,7 @@ All of these tools require `read`. A question mark marks an optional field. List
 | Tool | Fields | Result |
 | --- | --- | --- |
 | `list` | `folder?, offset?` | Live `entries` including folders, notes and attachments |
-| `lookup` | `path` | One live `entry` with its ID, path, kind, revision, size and hash |
+| `lookup` | `path` | One live `entry` with its ID, path, kind, revision, size and hash. `path` is a vault path or a copied Folio link such as `https://notes.example.org/n/launch-plan-k3f9x2`. A link whose code fits several files returns `not_found` |
 | `search` | `query, folder?, offset?` | `hits` from note text and paths. Queries take 1–4096 bytes |
 | `read` | `id` | `entry` and exact Markdown `text` |
 | `outline` | `id, offset?` | `revision` and `headings` with level, text and UTF-16 offset |

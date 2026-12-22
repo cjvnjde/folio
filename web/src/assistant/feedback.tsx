@@ -11,6 +11,7 @@ import { Menu } from '@base-ui/react/menu'
 import DOMPurify from 'dompurify'
 import { Marked, Renderer, type Tokens } from 'marked'
 import { ArrowUp, ChevronRight, Square } from 'lucide-react'
+import { findPage } from '../address'
 import { resolve } from '../editor/embeds'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
 import { attachments, contextFiles, mentions, passageMentions } from './context'
@@ -374,10 +375,9 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
           link.href = '/n/' + encodeURIComponent(entry.id)
         } else link.removeAttribute('href')
       } else {
-        const id = link.pathname.split('/')[2]
-        entry = entries.find((e) => e.id === id && !e.deleted)
+        entry = findPage(link.pathname.split('/')[2], entries)
       }
-      if (entry?.kind === 'note') link.dataset.preview = entry.path
+      if (entry?.kind === 'note' && !entry.deleted) link.dataset.preview = entry.path
       else delete link.dataset.preview
     }
     for (const image of host.querySelectorAll<HTMLImageElement>('img[data-asset]')) {

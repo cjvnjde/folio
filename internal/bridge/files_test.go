@@ -9,7 +9,9 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
+	"time"
 
+	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -137,6 +139,35 @@ func TestUploadedMarkdownBecomesANote(t *testing.T) {
 	args.ID = note["id"].(string)
 	args.Expected = 1
 	call(t, client, "upload_asset", args, "invalid_destination")
+}
+
+func TestLookupFollowsCopiedLinks(t *testing.T) {
+	store, _ := localWorkspace(t)
+	reader := localClient(t, "reader")
+	create := func(id, path string) {
+		t.Helper()
+		if _, err := store.Apply(vault.Operation{OpID: path, DeviceID: "test", EntityID: id, Kind: "create", FileKind: "note", Path: path, EditedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const id = "f57b28b8-61b5-42f3-bf0f-48a11f32b172"
+	create(id, "Shared/Launch plan.md")
+	create("f57b28b861b542f3bf0f48a11f32b173", "Shared2/Private.md")
+	for _, link := range []string{
+		"https://notes.example/n/launch-plan-4fz7ua#comment-passage",
+		"/n/older-name-4fz7ua",
+		"https://notes.example/n/" + id,
+	} {
+		if entry := call(t, reader, "lookup", pathArgs{link}, "")["entry"].(map[string]any); entry["id"] != id {
+			t.Errorf("%s found %v", link, entry)
+		}
+	}
+	call(t, reader, "lookup", pathArgs{"/n/private-4fz7ub"}, "not_found")
+	call(t, reader, "lookup", pathArgs{"/n/launch-plan"}, "not_found")
+	// This ID has the same short code.
+	create("f57b28b861b542f3bf0f48a1a0f1c172", "Shared/Other.md")
+	call(t, reader, "lookup", pathArgs{"/n/launch-plan-4fz7ua"}, "not_found")
+	call(t, reader, "lookup", pathArgs{"/n/launch-plan-e4fz7ua"}, "")
 }
 
 func TestMoveAndHistoryStayScoped(t *testing.T) {

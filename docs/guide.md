@@ -41,7 +41,7 @@ Right-click a row, long-press it or press Shift+F10:
 - To move an item, drag it within the tree. Hover to expand a folder; drop on a file to use its parent, or on empty tree space for the root. A folder cannot move into itself or its descendants. From the keyboard, press Alt+M on a focused row to choose a folder or **Vault root**.
 - **Duplicate** makes a sibling such as `Launch copy.md`. Folder copies include children and can be partial if interrupted. Copying a note creates a new note from its text, not a second copy of its history or discussions.
 - **Copy path** copies the item's path in the vault, such as `Projects/Launch.md`.
-- **Copy link** copies a signed-in browser URL of the form `/n/{id}` for a file. It survives a rename and doesn't grant access. For a particular heading, jump there from **Outline** and copy the resulting URL from the address bar.
+- **Copy link** copies a signed-in browser URL of the form `/n/launch-plan-k3f9x2`: the note's name and a short code. Only the code finds the note, so the link survives a rename, and opening it shows the current name in the address bar. Links of the older form `/n/{id}` keep working. A link doesn't grant access. For a particular heading, jump there from **Outline** and copy the resulting URL from the address bar.
 - **Download original** saves a file. **Page actions → Download Markdown** saves the editor text, not a bundle with its attachments or comments.
 - **Move to trash** immediately moves the item and folder contents. Open **Trash** at the foot of the sidebar to restore it within 30 days. **Clear trash** permanently deletes all trashed items after confirmation and requires a connection.
 

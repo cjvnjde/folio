@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
+	"math/big"
 	"net/url"
 	"path"
 	"regexp"
@@ -19,6 +20,26 @@ import (
 var identifier = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 func ValidID(id string) bool { return identifier.MatchString(id) }
+
+var uuid = regexp.MustCompile(`(?i)^([0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$`)
+
+// LinksTo reports whether page, the part after /n/ in an address, stands for
+// the file. It is the file's ID or a name and a code, as in launch-plan-k3f9x2.
+// The code is the end of the ID in base 36, at least six characters of it. The
+// name can be out of date. web/src/address.ts builds the same addresses.
+func LinksTo(page, id string) bool {
+	if page == id {
+		return true
+	}
+	code := strings.ToLower(page[strings.LastIndexByte(page, '-')+1:])
+	if len(code) < 6 || uuid.MatchString(page) || !uuid.MatchString(id) {
+		return false
+	}
+	n, _ := new(big.Int).SetString(strings.ReplaceAll(id, "-", ""), 16)
+	full := n.Text(36)
+	return strings.HasSuffix(strings.Repeat("0", 25-len(full))+full, code)
+}
+
 func ValidPath(p string) bool {
 	if !fs.ValidPath(p) || len(p) > 4095 || strings.ContainsAny(p, `\:`) || strings.IndexFunc(p, unicode.IsControl) >= 0 {
 		return false

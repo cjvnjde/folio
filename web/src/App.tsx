@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react'
 import { Menu } from '@base-ui/react/menu'
+import { findPage, findPages, pageAddress } from './address'
 import { api } from './api'
 import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
@@ -470,7 +471,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     focusNext = useRef(false),
     scroll = useRef(new Map<string, number>())
   const doc = vault.doc?.deleted ? null : vault.doc
-  const item = vault.entries.find((e) => e.id === (doc?.id ?? active))
+  // Until its file is found, the open page is known by its address.
+  const item = findPage(doc?.id ?? active, vault.entries)
+  const entries = useRef(vault.entries)
+  entries.current = vault.entries
   const side = doc && !drawer ? prefs.side : null
   const reviewPanel = useExit(side === 'Chat' ? null : side)
   const tools = reviewTools.filter(([kind]) => kind !== 'Comments' || prefs.ai.enabled)
@@ -510,9 +514,28 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       assistant.current?.showThread(target.slice('comment-'.length))
     else editor.current?.jump(target, to)
   }, [])
+  // The name in the address follows the file's. When another file gets the same
+  // code, only the open page can tell whose address this is.
+  const showAddress = useCallback((opened?: string) => {
+    const found = findPages(route() ?? '', entries.current)
+    const entry = found.length > 1 ? found.find((e) => e.id === opened) : found[0]
+    if (!entry) return
+    const address = pageAddress(entry, entries.current)
+    if (location.pathname !== address) history.replaceState(history.state, '', address + location.hash)
+  }, [])
+  useEffect(() => showAddress(doc?.id), [vault.entries, doc?.id, showAddress])
   const open = useCallback(
-    async (id: string, anchor?: Jump, push = true, to?: number) => {
+    async (page: string, anchor?: Jump, push = true, to?: number) => {
       const intent = ++navigationId.current
+      const found = findPages(page, entries.current)
+      if (found.length > 1) {
+        opening.current = false
+        setFailed('This link fits more than one file.')
+        setTarget({ path: page, anchor: typeof anchor === 'string' ? anchor : undefined, matches: found })
+        setModal('link')
+        return
+      }
+      const id = found[0]?.id ?? page
       const sameNote = id === doc?.id
       nextJump.current = sameNote ? undefined : anchor
       nextEnd.current = to
@@ -529,8 +552,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         if (intent === navigationId.current) opening.current = false
       }
       if (intent !== navigationId.current) return
+      const entry = findPage(id, entries.current)
       const url = id
-        ? `/n/${id}${typeof anchor === 'string' && anchor ? '#' + encodeURIComponent(anchor) : ''}`
+        ? (entry ? pageAddress(entry, entries.current) : `/n/${id}`) +
+          (typeof anchor === 'string' && anchor ? '#' + encodeURIComponent(anchor) : '')
         : '/'
       if (push && location.pathname + location.hash !== url) history.pushState({ anchor }, '', url)
       setDrawer(false)
@@ -552,14 +577,17 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     if (ready.current) {
       // A deep link may be missing from the cached catalog, or become live
       // again after a restore. Retry on availability changes, never on every render.
-      if (!doc && item?.kind === 'note' && !item.deleted && item.id === active)
-        void open(active, fragment() || history.state?.anchor, false)
+      if (!doc && item?.kind === 'note' && !item.deleted)
+        void open(item.id, fragment() || history.state?.anchor, false)
       return
     }
     ready.current = true
     const start = active || vault.entries.find((e) => e.kind === 'note' && !e.deleted)?.id
     if (start) {
-      if (!route()) history.replaceState(null, '', `/n/${start}`)
+      if (!route()) {
+        history.replaceState(null, '', `/n/${start}`)
+        showAddress()
+      }
       open(start, nextJump.current, false)
     }
   }, [
@@ -574,7 +602,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     open,
   ])
   useEffect(() => {
-    const pop = (e: PopStateEvent) => open(route() || '', fragment() || e.state?.anchor, false)
+    const pop = (e: PopStateEvent) => {
+      showAddress()
+      void open(route() || '', fragment() || e.state?.anchor, false)
+    }
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
   }, [open])
@@ -740,10 +771,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           return
         const link = (event.target as Element).closest('a')
         if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return
-        const id = link.pathname.match(/^\/n\/([\w-]+)$/)?.[1]
-        if (!id) return
+        const page = link.pathname.match(/^\/n\/([\w-]+)$/)?.[1]
+        if (!page) return
         event.preventDefault()
-        void open(id, link.hash.slice(1) || undefined)
+        void open(page, link.hash.slice(1) || undefined)
       }}
     >
       {small && (drawer || side || outline) && (
