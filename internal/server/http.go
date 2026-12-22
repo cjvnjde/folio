@@ -163,6 +163,9 @@ func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Servi
 			r.URL.Path = "/"
 		} else if strings.HasPrefix(r.URL.Path, "/assets/") {
 			w.Header().Set("Cache-Control", "public,max-age=31536000,immutable")
+		} else if r.URL.Path == "/manifest.webmanifest" {
+			// Go doesn't know the type, and nosniff keeps browsers from guessing.
+			w.Header().Set("Content-Type", "application/manifest+json")
 		}
 		files.ServeHTTP(w, r)
 	}), nil

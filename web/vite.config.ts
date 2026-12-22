@@ -22,12 +22,23 @@ export default defineConfig({
       injectRegister: false,
       registerType: 'autoUpdate',
       manifest: {
+        id: '/',
         name: 'Folio',
         short_name: 'Folio',
+        description: 'A private Markdown workspace.',
         start_url: '/',
         display: 'standalone',
-        theme_color: '#5450bb',
-        icons: [{ src: '/folio.svg', type: 'image/svg+xml', sizes: 'any' }],
+        // The opening screen has the icon's color. Once open, the page sets its own.
+        theme_color: '#5a55c9',
+        background_color: '#5a55c9',
+        // Phones need PNG icons. They are folio.svg at each size; the maskable
+        // one, like apple-touch-icon.png, fills the square for the system to cut.
+        icons: [
+          { src: '/folio.svg', type: 'image/svg+xml', sizes: 'any' },
+          { src: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+          { src: '/icon-512.png', type: 'image/png', sizes: '512x512' },
+          { src: '/icon-maskable-512.png', type: 'image/png', sizes: '512x512', purpose: 'maskable' },
+        ],
       },
       workbox: {
         globPatterns: ['**/*.{html,js,mjs,css,svg,woff2,woff,ttf,wasm,webmanifest}'],

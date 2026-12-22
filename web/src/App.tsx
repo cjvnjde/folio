@@ -32,6 +32,7 @@ import { Menu } from '@base-ui/react/menu'
 import { api } from './api'
 import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
+import { showTheme } from './theme'
 import PageTitle from './title'
 import { useVault } from './sync/useVault'
 import { attachmentFolder } from './sync/model'
@@ -435,9 +436,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     [drawer, setDrawer] = useState(false)
   const theme = prefs.theme ?? session.theme
   const dark = theme === 'dark' || (theme === 'system' && systemDark)
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  }, [dark])
+  useLayoutEffect(() => showTheme(dark), [dark])
   useEffect(() => {
     const resize = () => {
       setSmall(mobile.matches)

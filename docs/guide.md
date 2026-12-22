@@ -15,6 +15,16 @@ An **Equation** opens as LaTeX with its rendering beside it. Press Enter or Esca
 
 Right-click in the editor and choose **Attach files**, drop files into a note or paste an image. A `.md` file becomes a note; other files become attachments. Notes must be valid UTF-8 and at most **4 MiB**. The upload limit defaults to **64 MiB** per file. Uploads use available names instead of overwriting files; identical attachments at the same path can be reused. To bring an entire folder tree, [import a vault](operations.md#import-an-existing-vault).
 
+### Install it as an app
+
+Folio can open from an icon in its own window, without the browser's bars. The server must use HTTPS.
+
+- **iPhone and iPad:** open Folio in Safari and choose **Share → Add to Home Screen**.
+- **Android:** open Folio in Chrome and choose **Install app** or **Add to Home screen** in its menu.
+- **Computer:** use the install icon in the address bar of Chrome or Edge, or **File → Add to Dock** in Safari.
+
+On an iPhone or iPad the app keeps its own data, separate from Safari's. Sign in there once and wait for **Synced** before [working offline](sync.md#before-going-offline).
+
 ## Organize and navigate
 
 **Toggle sidebar** opens the tree. Click a folder to expand or collapse it. Click the arrow next to the current filename for **Page actions**: show the outline, chat about the page, **Copy as Markdown** and **Download Markdown**. **Reveal active file** at the top of the tree shows the open note there. Back and Forward navigate opened notes and heading links.

@@ -44,7 +44,7 @@ func TestPrivateWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer git.Close()
-	h, err := New(t.Context(), Config{Origin: origin, VaultName: "private", UploadLimit: 1024}, store, aiService, git, fstest.MapFS{"index.html": {Data: []byte("sign in")}})
+	h, err := New(t.Context(), Config{Origin: origin, VaultName: "private", UploadLimit: 1024}, store, aiService, git, fstest.MapFS{"index.html": {Data: []byte("sign in")}, "manifest.webmanifest": {Data: []byte("{}")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +67,10 @@ func TestPrivateWorkspace(t *testing.T) {
 	}
 	for _, route := range []string{"/api/tree", "/api/search", "/api/files/id", "/api/events", "/api/git/status", "/api/assets/id", "/api/ai/models", "/api/ai/runs/id/events", "/api/files/id/chat", "/api/files/id/history"} {
 		call("GET", route, origin, "", "", 401)
+	}
+	// A phone reads the manifest before sign-in to offer installing the app.
+	if typ := call("GET", "/manifest.webmanifest", origin, "", "", 200).Header().Get("Content-Type"); typ != "application/manifest+json" {
+		t.Fatalf("manifest type: %q", typ)
 	}
 	call("PUT", "/api/ai/models", origin, `{}`, "application/json", 401)
 	call("GET", "/api/files/a%2fb", origin, "", "", 400)
