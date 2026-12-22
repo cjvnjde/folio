@@ -23,7 +23,7 @@ const blocks: [Format, string, LucideIcon][] = [
   ['h3', 'Heading 3', Heading3],
   ['bullet', 'Bulleted list', List],
   ['number', 'Numbered list', ListOrdered],
-  ['task', 'Task list', ListChecks],
+  ['task', 'Checklist', ListChecks],
   ['quote', 'Quote', Quote],
 ]
 
@@ -39,11 +39,12 @@ export function TextMenu({
   // Read the selection's type when the menu renders and again when it opens.
   const [, refresh] = useState(0)
   const current = editor.current?.blockType?.()
-  const known = editor.current?.blockType !== undefined
-  const name = blocks.find(([kind]) => kind === current)?.[1]
+  // Mixed or unlisted types show the plain text icon.
+  const [, name, Current] = blocks.find(([kind]) => kind === current) ?? [null, null, Type]
   return (
     <Popup
       label={name ? `Text type: ${name}` : 'Text type'}
+      align={compact ? 'end' : 'start'}
       onOpenChange={(open) => {
         if (open) refresh((n) => n + 1)
         onOpenChange?.(open)
@@ -53,7 +54,7 @@ export function TextMenu({
           <Type size={17} />
         ) : (
           <>
-            {name ?? (known ? 'Mixed' : 'Text')} <ChevronDown size={13} />
+            <Current size={16} /> <ChevronDown size={13} />
           </>
         )
       }

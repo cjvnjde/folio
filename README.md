@@ -106,7 +106,7 @@ Folio intentionally uses one chat and one send action for questions and changes.
 
 Mentions help locate files. With AI enabled, the provider can receive content from across the vault without a separate approval. See [what leaves the note](docs/ai.md#what-leaves-the-note).
 
-With [AI configured](docs/ai.md), press **Ctrl/⌘ J** to open page chat. Select a passage and choose **Ask**, then repeat with a second passage. You can write “Connect @selection:1 and @selection:2 in a single sentence.” Hover over a reference to preview the text or click it to jump there. The references stay in the draft as you move around the page.
+With [AI configured](docs/ai.md), press **Ctrl/⌘ J** to open page chat. Select a passage and choose **Chat**, then repeat with a second passage. You can write “Connect @selection:1 and @selection:2 in a single sentence.” Hover over a reference to preview the text or click it to jump there. The references stay in the draft as you move around the page.
 
 Drop a file into chat, choose **+ → From device** or type `@` to reference a file in the vault. Click its filename in the draft to see the full path. Ask Folio to insert a screenshot as an inline image or add a download link to a ZIP. The model gets file metadata and a Markdown link first. It can request [supported content](docs/ai.md#what-leaves-the-note) during that turn. Archives stay in the vault.
 

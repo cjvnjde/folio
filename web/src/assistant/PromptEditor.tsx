@@ -363,6 +363,8 @@ function SelectionTools({
       style={{ top: point.top, left: `clamp(min(50%, 88px), ${point.left}px, max(50%, 100% - 88px))` }}
       onMouseDown={(event) => event.preventDefault()}
     >
+      <TextMenu editor={{ current: { format } }} onOpenChange={onMenu} />
+      <span className="ai-divider" />
       <button title="Link" aria-label="Link" onClick={() => format('link')}>
         <Link size={16} />
       </button>
@@ -372,7 +374,6 @@ function SelectionTools({
       <button title="Italic" aria-label="Italic" onClick={() => format('italic')}>
         <Italic size={16} />
       </button>
-      <TextMenu editor={{ current: { format } }} onOpenChange={onMenu} />
     </div>
   )
 }

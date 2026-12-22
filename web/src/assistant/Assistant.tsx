@@ -15,7 +15,6 @@ import {
   Link,
   MessageCircle,
   MessageSquarePlus,
-  ScanText,
   Strikethrough,
   Underline,
   type LucideIcon,
@@ -347,6 +346,12 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
             </>
           ) : (
             <>
+              {!rect.table && (
+                <>
+                  <TextMenu editor={editor} />
+                  <span className="ai-divider" />
+                </>
+              )}
               {rect.table !== 'cells' &&
                 inline.map(([kind, label, Icon]) => (
                   <button
@@ -358,7 +363,6 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                     <Icon size={16} />
                   </button>
                 ))}
-              {!rect.table && <TextMenu editor={editor} />}
               {rect.table !== 'cells' && enabled && <span className="ai-divider" />}
               {enabled && (
                 <button
@@ -367,7 +371,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                   disabled={!!page.pending && !page.pending.threadId}
                   onClick={() => compose(selection)}
                 >
-                  <ScanText size={16} /> <span>Ask</span>
+                  <MessageCircle size={16} /> <span>Chat</span>
                 </button>
               )}
               {enabled && (

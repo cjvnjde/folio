@@ -51,7 +51,7 @@ Open the menu next to the page name in the breadcrumbs and choose **Show outline
 | Mod+B / Mod+I / Mod+U / Mod+Shift+X | Bold / italic / underline / strikethrough |
 | Mod+` or Mod+K with selected text | Inline code or link |
 | Mod+Alt+0 through 3 | Paragraph or heading level 1–3 |
-| Mod+Shift+7 / 8 / 9 | Numbered list / bullet list / task list |
+| Mod+Shift+7 / 8 / 9 | Numbered list / bulleted list / checklist |
 | Mod+F | **Find in note** |
 | F3 or Mod+G; add Shift for previous | Next or previous match in the note |
 | Mod+Alt+G | Go to a line in the editor |
@@ -339,7 +339,7 @@ Click the bottom composer for page chat. Multiline drafts keep their height when
 
 When no AI provider is configured, page chat starts minimized unless you have saved a different preference. Hover over or focus the composer to see the chat controls. Choose **Expand chat** to grow the conversation upward, or **Expand prompt** to give your draft more height. Both stay anchored in place. **Open chat in right panel** keeps the conversation beside the note. Drag the panel’s left edge to resize it or focus the divider and press Left or Right. Double-click the divider to reset its width. In this panel, **Expand prompt** grows the input in place. **Minimize chat** turns either chat view into a small bubble. Click the bubble or press Ctrl/⌘ J to return to your draft.
 
-To refer to specific passages, select text in the note or table and choose **Ask** or press Ctrl/⌘ J. Folio inserts a numbered reference at the prompt cursor. You can also type `@sel` and choose **Selection**. Repeat with another passage to write “Rewrite @selection:1 in the style of @selection:2.” Hover over a reference to preview its text or click to jump to it. Only the current selection stays highlighted. Earlier references remain in your draft. Remove a reference from the prompt to exclude it from the request. If the text or its position changed, select it again.
+To refer to specific passages, select text in the note or table and choose **Chat** or press Ctrl/⌘ J. Folio inserts a numbered reference at the prompt cursor. You can also type `@sel` and choose **Selection**. Repeat with another passage to write “Rewrite @selection:1 in the style of @selection:2.” Hover over a reference to preview its text or click to jump to it. Only the current selection stays highlighted. Earlier references remain in your draft. Remove a reference from the prompt to exclude it from the request. If the text or its position changed, select it again.
 
 Select text to format it or use the same shortcuts as the note. Single backticks mark inline code. Inside an open triple-backtick fence, Enter adds a line; close the fence before sending. Otherwise Enter sends and Shift+Enter adds a line. **Expand prompt** gives a multiline draft more space. The current page is available by default. Use `@` for additional context or drop files anywhere in chat. Validated edits apply automatically; use Undo in the editor or restore a version.
 
