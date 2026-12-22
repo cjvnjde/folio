@@ -49,16 +49,15 @@ function fit(player: HTMLElement, [width, height]: [number, number]) {
   player.style.setProperty('--ratio', String(width / height))
 }
 
-// The video of a first frame, to watch. It loads once it is shown.
+// The video of a first frame, to watch. It loads once it gets its address, and
+// gets its controls from where it is shown.
 export function player(still: HTMLVideoElement) {
   const video = document.createElement('video')
-  video.controls = true
   video.playsInline = true
-  video.preload = 'none'
+  video.preload = 'metadata'
   video.setAttribute('aria-label', stillLabel(still))
   fit(video, stillSize(still))
   video.onloadedmetadata = () => fit(video, stillSize(video))
-  video.src = still.src
   return video
 }
 

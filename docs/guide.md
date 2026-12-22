@@ -296,7 +296,7 @@ Two or more pictures on one line, with nothing else beside them, show as a galle
 ![Lake](assets/lake.jpg) ![Boat trip](assets/boat.mp4) ![Camp](assets/camp.jpg)
 ```
 
-Scroll with a trackpad or a finger, or use the arrows at the sides. Double-click a picture to zoom in, then go through the gallery with ← and →, the arrows or the thumbnails. A video you reach that way waits for you to play it.
+Scroll with a trackpad or a finger, or use the arrows at the sides. Double-click a picture to zoom in, then swipe through the gallery or use ← and →, the arrows or the thumbnails. A video you reach that way waits for you to play it. A magnified picture moves around under your finger; at its edge, the next swipe goes on to the next picture.
 
 Pictures on lines of their own stay below each other. A gallery works in lists, embedded notes and earlier versions too, but not in table cells. Inside a collapsible block or an embedded note, it stays within the frame. Its pictures share one height, so they have no resize handles.
 

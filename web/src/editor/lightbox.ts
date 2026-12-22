@@ -4,7 +4,8 @@ import { arrows, showPicture } from './reel'
 import { firstFrame, isVideo, player, playSign, SitePlayer, stillLabel, unload, type Still } from './video'
 
 // Show a picture over the page, or play it if it is a video. From a gallery,
-// the arrows, the arrow keys and the thumbnails go through all of its pictures.
+// swipes, the arrows, the arrow keys and the thumbnails go through all of its
+// pictures.
 export function zoom(still: Still) {
   const strip = still.closest('.fr-strip')
   const stills = strip ? [...strip.querySelectorAll<Still>('.fr-picture > :is(img, video)')] : [still]
@@ -24,45 +25,83 @@ export function zoom(still: Still) {
   const dialog = document.createElement('dialog')
   dialog.className = 'fr-lightbox'
   dialog.tabIndex = -1
-  const toggle = document.createElement('button')
-  toggle.type = 'button'
-  toggle.className = 'fr-zoomed'
-  toggle.setAttribute('aria-label', 'Magnify image')
-  const magnify = (large: boolean) => {
+  // An image is in a button that magnifies it. A video has controls of its own.
+  const magnify = (toggle: Element, large: boolean) => {
     toggle.classList.toggle('fr-magnified', large)
     toggle.setAttribute('aria-pressed', String(large))
   }
-  toggle.onclick = () => magnify(!toggle.classList.contains('fr-magnified'))
+  const slides = pictures.map((picture) => {
+    const slide = document.createElement('div')
+    slide.className = 'fr-slide'
+    if (picture instanceof HTMLImageElement) {
+      const toggle = document.createElement('button')
+      toggle.type = 'button'
+      toggle.className = 'fr-zoomed'
+      toggle.setAttribute('aria-label', 'Magnify image')
+      toggle.onclick = () => magnify(toggle, !toggle.classList.contains('fr-magnified'))
+      magnify(toggle, false)
+      toggle.append(picture)
+      slide.append(toggle)
+    } else slide.append(picture instanceof SitePlayer ? picture.element : picture)
+    return slide
+  })
+  // The pictures stand side by side. A finger or a trackpad scrolls from one to
+  // the next, and the browser stops at each.
+  const track = document.createElement('div')
+  track.className = 'fr-slides'
+  track.append(...slides)
   const close = () => dialog.close()
   const exit = iconButton('Close preview', 'close', close)
   exit.classList.add('fr-close')
-  // An image is in a button that magnifies it. A video has controls of its own.
-  let stage: HTMLElement = toggle
-  dialog.append(stage)
+  dialog.append(track)
   let mark = () => {}
   // A video that leaves the page pauses, and waits there for its next turn.
-  const show = (next: number, play = false) => {
-    const picture = pictures[next]
-    if (!picture) return
+  const turn = (next: number) => {
     const last = pictures[index]
-    if (last instanceof SitePlayer && last !== picture) last.stop()
-    index = next
-    magnify(false)
-    let shown: HTMLElement = toggle
-    if (picture instanceof HTMLImageElement) toggle.replaceChildren(picture)
-    else if (picture instanceof SitePlayer) shown = picture.element
-    else {
-      picture.preload = 'metadata'
-      shown = picture
+    if (next !== index) {
+      if (last instanceof SitePlayer) last.stop()
+      else if (last instanceof HTMLVideoElement) last.pause()
     }
-    if (shown !== stage) stage.replaceWith(shown)
-    stage = shown
-    dialog.setAttribute('aria-label', stillLabel(stills[index]) || (shown === toggle ? 'Image preview' : 'Video'))
+    const focused = slides[index].contains(document.activeElement)
+    index = next
+    // The slides out of view take no focus, so it moves on with the picture.
+    slides[index].inert = false
+    if (focused) (slides[index].querySelector<HTMLElement>('.fr-zoomed') ?? dialog).focus({ preventScroll: true })
+    slides.forEach((slide, i) => (slide.inert = i !== index))
+    // A video loads once a swipe can bring it into view.
+    for (const i of [index - 1, index, index + 1]) {
+      const near = pictures[i]
+      if (near instanceof HTMLVideoElement && !near.src) near.src = stills[i].src
+    }
+    const image = pictures[index] instanceof HTMLImageElement
+    dialog.setAttribute('aria-label', stillLabel(stills[index]) || (image ? 'Image preview' : 'Video'))
     mark()
-    if (!play) return
-    if (picture instanceof SitePlayer) picture.play()
-    // Without permission to play, the controls are still there.
-    else if (picture instanceof HTMLVideoElement) picture.play().catch(() => {})
+  }
+  const control = (video: number) =>
+    pictures.forEach((picture, i) => {
+      if (picture instanceof HTMLVideoElement) picture.controls = i === video
+    })
+  // Once a picture has come to rest, the others are out of sight.
+  const settle = () => {
+    if (Math.abs(track.scrollLeft - slides[index].offsetLeft) > 2) return
+    control(index)
+    for (const toggle of track.querySelectorAll('[inert] > .fr-magnified')) magnify(toggle, false)
+  }
+  const show = (next: number) => {
+    if (!slides[next]) return
+    turn(next)
+    track.scrollLeft = slides[next].offsetLeft
+    settle()
+  }
+  let rest = 0
+  track.onscroll = () => {
+    const next = Math.round((track.scrollLeft / track.scrollWidth) * slides.length)
+    if (next !== index && slides[next]) turn(next)
+    // Chrome fits the controls of a video to the part in view, and leaves them
+    // so. Without them a swipe shows only the picture.
+    control(-1)
+    clearTimeout(rest)
+    rest = window.setTimeout(settle, 100)
   }
   if (pictures.length > 1) {
     dialog.classList.add('fr-lightbox-gallery')
@@ -112,7 +151,7 @@ export function zoom(still: Still) {
     if (step && pictures.length > 1) {
       event.preventDefault()
       show(index + step)
-    } else if (event.key === ' ' && event.target === dialog && stage !== toggle) {
+    } else if (event.key === ' ' && event.target === dialog && isVideo(stills[index])) {
       event.preventDefault()
       const picture = pictures[index]
       // Another site's player listens for its own keys once it has the focus.
@@ -124,7 +163,7 @@ export function zoom(still: Still) {
     }
   }
   dialog.append(exit)
-  closeOnBackdrop(dialog, close)
+  closeOnBackdrop(dialog, close, (target) => slides.includes(target as HTMLDivElement))
   dialog.onclose = () => {
     window.removeEventListener('popstate', close)
     dialog.querySelectorAll('video').forEach(unload)
@@ -137,5 +176,9 @@ export function zoom(still: Still) {
   dialog.showModal()
   // The dialog itself takes the focus, so no control starts out highlighted.
   dialog.focus()
-  show(index, true)
+  show(index)
+  const picture = pictures[index]
+  if (picture instanceof SitePlayer) picture.play()
+  // Without permission to play, the controls are still there.
+  else if (picture instanceof HTMLVideoElement) picture.play().catch(() => {})
 }

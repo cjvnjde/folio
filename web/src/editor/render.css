@@ -528,19 +528,35 @@
   position: fixed;
   inset: 0;
   margin: 0;
-  padding: 4dvh 3vw;
+  padding: 0;
   width: 100vw;
   height: 100dvh;
   max-width: none;
   max-height: none;
   border: 0;
+  overflow: hidden;
   color: #fff;
   background: transparent;
-  overscroll-behavior: contain;
 }
-.fr-lightbox[open] {
+/* The pictures of a gallery side by side. Swipes go from one to the next, or
+   around in a magnified one until its edge. */
+.fr-slides {
   display: flex;
+  height: 100%;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.fr-slide {
+  display: flex;
+  flex: none;
+  padding: 4dvh 3vw calc(4dvh + var(--thumbs, 0px));
+  width: 100%;
   overflow: auto;
+  overscroll-behavior-block: contain;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 .fr-lightbox:focus {
   outline: none;
@@ -549,7 +565,7 @@
   background: #080a0ee6;
   backdrop-filter: blur(6px);
 }
-.fr-lightbox > .fr-zoomed {
+.fr-slide > .fr-zoomed {
   display: block;
   margin: auto;
   padding: 0;
@@ -563,11 +579,11 @@
   max-height: calc(92dvh - var(--thumbs, 0px));
   object-fit: contain;
 }
-.fr-lightbox > .fr-zoomed.fr-magnified {
+.fr-slide > .fr-magnified {
   cursor: zoom-out;
 }
 /* A video takes its place before it has loaded. */
-.fr-lightbox > :is(video, .fr-site) {
+.fr-slide > :is(video, .fr-site) {
   margin: auto;
   flex: none;
   width: min(94vw, (92dvh - var(--thumbs, 0px)) * var(--ratio), var(--wide));
@@ -589,11 +605,13 @@
   object-fit: cover;
 }
 /* The thumbnails take the bottom of the page until the picture is magnified. */
-.fr-lightbox-gallery:not(:has(> .fr-magnified)) {
+.fr-lightbox-gallery {
   --thumbs: 72px;
-  padding-bottom: calc(4dvh + var(--thumbs));
 }
-.fr-lightbox-gallery:has(> .fr-magnified) > .fr-thumbs {
+.fr-slide:has(> .fr-magnified) {
+  --thumbs: 0px;
+}
+.fr-lightbox-gallery:has(.fr-slide:not([inert]) > .fr-magnified) > .fr-thumbs {
   display: none;
 }
 .fr-lightbox > :is(.fr-arrow, .fr-count, .fr-thumbs) {
