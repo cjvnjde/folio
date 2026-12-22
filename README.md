@@ -4,9 +4,13 @@ Folio is a private, self-hosted notebook for one person across multiple devices.
 
 [Run locally](#run-locally) · [Install with Docker](docs/operations.md) · [User guide](docs/guide.md) · [HTML examples](#embed-interactive-html) · [Screenshots](#screenshots)
 
-![Folio in dark mode with a folder tree, an illustrated alpine lake and a checklist for Saturday morning](docs/screenshots/workspace.jpg)
+[![Demo of Folio: editing a note, drawing on a picture with AI, a picture gallery, a live chart, interactive HTML, an AI comment, page chat and version history](docs/demo/demo.webp)](docs/demo/demo.mp4)
+
+[Watch the demo in full quality](docs/demo/demo.mp4). Its AI replies come from a local test provider.
 
 ## What's in a note?
+
+![Folio in dark mode with a folder tree, an illustrated alpine lake and a checklist for Saturday morning](docs/screenshots/workspace.jpg)
 
 Folio saves the page above as `Trips/Alpine escape.md` and the illustration as `Trips/assets/lake.png`. Here's an excerpt from the note on disk.
 
@@ -141,11 +145,15 @@ These screenshots follow one sample trip through Folio. The chat and comment exa
 
 ### Selecting text to format, ask or comment
 
-![A highlighted phrase in Morning light with formatting, Ask and Comment controls](docs/screenshots/selection.png)
+![A highlighted phrase in Morning light with formatting, Chat and Comment controls](docs/screenshots/selection.png)
 
 ### Editing a table and viewing code
 
 ![A selected aperture cell, row and column handles, and a JavaScript block in the photography shot list](docs/screenshots/block-actions.jpg)
+
+### Browsing pictures in a gallery
+
+![A row of illustrated postcards that runs to the edge of the page, with comment, zoom and draw buttons on the birch grove](docs/screenshots/gallery.jpg)
 
 ### A chart linked to a Markdown table
 
