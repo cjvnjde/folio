@@ -4,6 +4,7 @@ import { Apple, Bike, Cat, Flag, Hand, Hash, Lightbulb, LoaderCircle, Smile, Spa
 import { api } from './api'
 import { choices, findEmoji, searchEmoji, type Choice } from './emojiSearch'
 import { keys } from './shortcuts'
+import { keyboardClosed } from './typing'
 
 const groups = {
   'smileys-emotion': [Smile, 'Smileys and emotion'],
@@ -87,7 +88,7 @@ export default function EmojiPicker({
     <>
       <input
         ref={searchInput}
-        autoFocus
+        autoFocus={!keyboardClosed()}
         aria-label="Search emoji"
         role="combobox"
         autoComplete="off"
@@ -136,7 +137,7 @@ export default function EmojiPicker({
               aria-pressed={category === group}
               onClick={() => {
                 filter('', category === group ? undefined : category)
-                searchInput.current?.focus()
+                if (!keyboardClosed()) searchInput.current?.focus()
               }}
             >
               <Glyph size={16} />

@@ -56,6 +56,7 @@ import {
   tooltips,
 } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
+import { BackCloses } from '../BackCloses'
 import { copyImage, copyText } from '../clipboard'
 import { headings } from '../headings'
 import { bodyStart } from '../properties'
@@ -977,6 +978,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                   </ContextMenu.Item>
                 </>
               )}
+              <BackCloses />
             </ContextMenu.Popup>
           </ContextMenu.Positioner>
         </ContextMenu.Portal>

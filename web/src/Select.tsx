@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent } from 'react'
 import { Select as Base } from '@base-ui/react/select'
 import { Check, ChevronDown } from 'lucide-react'
+import { BackCloses } from './BackCloses'
 
 type Option<T> = T | { value: T; label: string }
 
@@ -75,6 +76,7 @@ export function Select<T extends string | number>({
                 </Base.ItemIndicator>
               </Base.Item>
             ))}
+            {open && <BackCloses />}
           </Base.Popup>
         </Base.Positioner>
       </Base.Portal>

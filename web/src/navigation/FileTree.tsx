@@ -25,6 +25,7 @@ import {
 import type { CollisionDetection, DragEndEvent } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
 import { ChevronRight, Folder, Plus } from 'lucide-react'
+import { BackCloses } from '../BackCloses'
 import type { Entry, NavigationProps, Vault } from '../types'
 import { pageImage } from '../pageIcons'
 import { shareTouch } from '../typing'
@@ -687,6 +688,7 @@ export default memo(
                   finalFocus={false}
                 >
                   {menuEntries.current.length > 0 && menu(menuEntries.current)}
+                  <BackCloses />
                 </ContextMenu.Popup>
               </ContextMenu.Positioner>
             </ContextMenu.Portal>

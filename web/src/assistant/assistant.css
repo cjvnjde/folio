@@ -53,8 +53,10 @@
   border: 1px solid var(--ai-edge);
   box-shadow: var(--shadow);
 }
-.ai-bubble:hover {
-  background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+@media (hover: hover) {
+  .ai-bubble:hover {
+    background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+  }
 }
 .ai-bubble span {
   position: absolute;
@@ -138,11 +140,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ai-header button:enabled:hover,
-.ai-author button:enabled:hover,
 .ai-menu-trigger[data-popup-open] {
   color: var(--fg);
   background: var(--hover);
+}
+@media (hover: hover) {
+  :is(.ai-header, .ai-author) button:enabled:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
 }
 .ai-log,
 .ai-thread-log,
@@ -475,8 +481,10 @@
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line);
 }
-.ai-files button:enabled:hover {
-  background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+@media (hover: hover) {
+  .ai-files button:enabled:hover {
+    background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+  }
 }
 .ai-thumbnail {
   display: block;
@@ -631,10 +639,6 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
   padding: 0 14px;
   border-radius: var(--corner-full);
 }
-/* The last tap would otherwise keep its button shaded, as if it were on. */
-.typing-tools button:hover {
-  background: none;
-}
 .typing-tools button[aria-pressed='true'] {
   color: var(--accent);
   background: var(--tint);
@@ -756,8 +760,10 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-changes summary::-webkit-details-marker {
   display: none;
 }
-.ai-changes summary:hover {
-  color: var(--fg);
+@media (hover: hover) {
+  .ai-changes summary:hover {
+    color: var(--fg);
+  }
 }
 .ai-changes[open] summary svg {
   rotate: 90deg;
@@ -934,8 +940,10 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-card:not(.is-active) {
   cursor: pointer;
 }
-.ai-card:not(.is-active):hover {
-  border-color: var(--muted);
+@media (hover: hover) {
+  .ai-card:not(.is-active):hover {
+    border-color: var(--muted);
+  }
 }
 .ai-author {
   display: flex;
@@ -965,9 +973,11 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   padding: 0;
   color: var(--muted);
 }
-.ai-thread-header button:hover:not(:disabled) {
-  color: var(--fg);
-  background: var(--hover);
+@media (hover: hover) {
+  .ai-thread-header button:hover:not(:disabled) {
+    color: var(--fg);
+    background: var(--hover);
+  }
 }
 .ai-avatar {
   display: grid;
@@ -1078,6 +1088,24 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 @container assistant (max-width: 290px) {
   .ai-toolbar {
     overflow-x: auto;
+  }
+}
+@media (pointer: coarse) {
+  .ai-header button:not(.ai-menu-trigger) {
+    width: var(--button-touch);
+    height: var(--button-touch);
+  }
+  .is-docked .ai-header {
+    padding: 6px 9px 6px 5px;
+  }
+  /* As tall as before: the buttons reach into the space around the header. */
+  .ai-thread-header button:not(.ai-quote) {
+    width: var(--button-touch);
+    height: var(--button-touch);
+    margin-block: -7px;
+  }
+  .ai-thread-header button:last-child {
+    margin-right: -7px;
   }
 }
 @media (max-width: 760px) {

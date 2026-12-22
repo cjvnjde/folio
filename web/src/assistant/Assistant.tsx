@@ -83,7 +83,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const [moving, reattach] = useState<Thread | null>(null)
   const [bounds, setBounds] = useState<DOMRect | null>(null)
   const enabled = options.preferences.enabled
-  const { typing, covered, leave } = useTouchTyping()
+  const { typing, covered, pushed, leave } = useTouchTyping()
   const touch = useTouch()
   // Open local drafts immediately. Refresh history when a new or restored
   // note is also available to the server, including after reconnecting.
@@ -131,8 +131,10 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     }
   }, [id])
   useLayoutEffect(() => {
-    root.current?.closest<HTMLElement>('.document-area')?.style.setProperty('--keyboard', `${covered}px`)
-  }, [id, covered])
+    const style = root.current?.closest<HTMLElement>('.workspace')?.style
+    style?.setProperty('--keyboard', `${covered}px`)
+    style?.setProperty('--pushed', `${pushed}px`)
+  }, [id, covered, pushed])
   useLayoutEffect(() => {
     if (wasFloating.current && !room && active && !commentsHost && !chatHost) options.showComments()
     wasFloating.current = !!floating
@@ -189,6 +191,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (!doc || !matches(doc.text, range)) return
     dismiss(range)
     reveal(book.newThread(doc, range))
+  }
+  // On a touch screen the note would bring up a keyboard nobody asked for.
+  function refocus() {
+    if (!touch) editor.current?.focus()
+    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   }
   function focusChat() {
     if (options.minimized) {
@@ -272,7 +279,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         expand={expand}
         close={() => {
           collapse()
-          editor.current?.focus()
+          refocus()
         }}
       />
     ))
@@ -289,12 +296,12 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         dismiss(selection)
         activate(null)
         if (commentsHost) options.hideComments()
-        editor.current?.focus()
+        refocus()
       }}
       close={() => {
         deactivate()
         if (commentsHost) options.hideComments()
-        editor.current?.focus()
+        refocus()
       }}
     />
   )

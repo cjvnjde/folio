@@ -19,6 +19,8 @@
   --purple: #8452a1;
   --amber: #8f5f00;
   --shadow: 0 8px 36px #24234119, 0 1px 5px #2423410b;
+  /* Over the page while a drawer or a sheet is open. */
+  --dim: rgb(0 0 0 / 0.28);
   /* Motion: quick for hover and small changes of state, smooth for what opens,
      closes or moves, and one easing for both. Scripts use the same values. */
   --quick: 120ms;
@@ -45,6 +47,10 @@
   background: var(--bg);
   color: var(--fg);
   font-synthesis: none;
+  /* An app does not flash at a tap, zoom in at two, or reload when it is pulled. */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior: none;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -64,6 +70,7 @@
   --tint: #10263e;
   --danger: #ff8d9f;
   --shadow: 0 10px 40px #0004, 0 1px 6px #0003;
+  --dim: rgb(0 0 0 / 0.5);
 }
 * {
   box-sizing: border-box;
@@ -99,8 +106,17 @@ button {
   border-radius: var(--corner-m);
   transition: background-color var(--quick);
 }
-button:hover:where(:enabled) {
-  background: var(--hover);
+/* A touch screen would leave the shade on the last thing that was tapped, so
+   there it is only on what is being pressed. */
+@media (hover: hover) {
+  button:hover:where(:enabled) {
+    background: var(--hover);
+  }
+}
+@media (hover: none) {
+  button:active:where(:enabled):where(:not(.primary, .ai-send)) {
+    background-image: linear-gradient(var(--hover), var(--hover));
+  }
 }
 button:disabled {
   opacity: 0.5;
@@ -246,8 +262,10 @@ input[type='checkbox']:not([role='switch']):focus-visible {
   flex-shrink: 0;
   color: var(--muted);
 }
-.icon:hover {
-  color: var(--fg);
+@media (hover: hover) {
+  .icon:hover {
+    color: var(--fg);
+  }
 }
 .icon svg,
 .topbar svg,
@@ -294,7 +312,7 @@ small {
 .veil {
   position: fixed;
   inset: 0;
-  background: #18172a44;
+  background: var(--dim);
   display: grid;
   place-items: center;
   z-index: 60;
@@ -307,7 +325,7 @@ small {
 }
 /* All modal dialogs share one backdrop. A click on it closes the dialog. */
 dialog::backdrop {
-  background: rgb(10 11 20 / 0.42);
+  background: rgb(0 0 0 / 0.42);
   backdrop-filter: blur(3px);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -346,7 +364,6 @@ dialog::backdrop {
 .signin,
 .loading {
   height: 100dvh;
-  background: var(--panel);
 }
 .signin,
 .empty {
@@ -432,6 +449,18 @@ dialog::backdrop {
   syntax: '<number>';
   inherits: true;
   initial-value: 0;
+}
+/* What a sheet leaves free above it at first, and its height then. As lengths they
+   are in pixels wherever they are used, which older browsers need for angles. */
+@property --rest {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --peek {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 1px;
 }
 @property --outline-open {
   syntax: '<number>';
@@ -565,8 +594,10 @@ dialog::backdrop {
   border: 1px solid var(--line);
   box-shadow: 0 1px 4px #00000008;
 }
-.topbar > button:hover {
-  background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+@media (hover: hover) {
+  .topbar > button:hover {
+    background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+  }
 }
 .topbar :is(.insert-tools, .page-tools, .crumbs:not(:empty)) {
   display: flex;
@@ -1177,16 +1208,14 @@ kbd {
   .veil:is([data-open], [data-closed]):not([data-swiping]) {
     transition: opacity var(--smooth) var(--ease);
   }
-  .workspace > .context {
-    transition: opacity var(--smooth) var(--ease), translate var(--smooth) var(--ease);
-    @starting-style {
-      opacity: 0;
-      translate: 0 18px;
-    }
+  .sheet {
+    transition: transform var(--sheet) var(--sheet-ease);
   }
-  .workspace > .context[inert] {
-    opacity: 0;
-    translate: 0 18px;
+  .sheet:not([data-swiping]) > .sheet-body {
+    transition: padding var(--sheet) var(--sheet-ease), border-radius var(--sheet) var(--sheet-ease);
+  }
+  .sheet:not([data-swiping])::before {
+    transition: opacity var(--sheet) var(--sheet-ease);
   }
 }
 .history-panel .history-list p {
@@ -1210,9 +1239,11 @@ kbd {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-.history-panel .history-group button:hover:enabled,
-.backlinks-panel .note-navigation button:hover:enabled {
-  background: var(--hover);
+@media (hover: hover) {
+  .history-panel .history-group button:hover:enabled,
+  .backlinks-panel .note-navigation button:hover:enabled {
+    background: var(--hover);
+  }
 }
 .history-panel .history-group button[aria-pressed='true'] {
   background: var(--raised);
@@ -1387,8 +1418,10 @@ kbd {
 .toast button {
   color: inherit;
 }
-.toast button:hover {
-  background: color-mix(in srgb, var(--bg) 14%, transparent);
+@media (hover: hover) {
+  .toast button:hover {
+    background: color-mix(in srgb, var(--bg) 14%, transparent);
+  }
 }
 .toast button:focus-visible {
   outline-color: currentColor;
@@ -1408,6 +1441,23 @@ kbd {
 @media (pointer: coarse) {
   .topbar {
     --tool-size: var(--button-touch);
+  }
+  .review-header {
+    padding: 4px 5px 2px 16px;
+  }
+  .review-header .icon {
+    width: var(--button-touch);
+    height: var(--button-touch);
+  }
+  .outline-panel .note-navigation button {
+    padding-block: 10px;
+  }
+  /* iPhones zoom in on a field with smaller text. */
+  :root
+    :is(.comments-search, .icon-picker input, .icon-picker textarea, .ai-picker input, .ai-compact textarea,
+      .model-settings input, .folio-editor .folio-link-tools input, .folio-language-popup input,
+      .folio-properties input) {
+    font-size: 16px;
   }
 }
 @container page (max-width: 550px) {
@@ -1448,9 +1498,7 @@ kbd {
   }
 }
 @media (max-width: 760px) {
-  .navigation,
-  .context,
-  .context.chat-panel {
+  .navigation {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 42;
@@ -1484,22 +1532,67 @@ kbd {
   .veil:is([data-starting-style], [data-ending-style]) {
     opacity: 0;
   }
-  .context,
-  .context.chat-panel {
-    inset: auto 0 0 0;
-    width: 100%;
-    height: 68dvh;
-    border-radius: var(--corner-xl) var(--corner-xl) 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .veil,
-  .veil:hover {
+  .veil {
     z-index: 40;
-    background: #17172a44;
-    border-radius: 0;
   }
-  .workspace:has(> .review-panel:not([inert])) .topbar {
-    z-index: 41;
+  /* Every other panel is a sheet, as tall as the screen. At first its lower part
+     is below the edge, and a swipe up brings that in. */
+  .sheet-area {
+    position: fixed;
+    inset: var(--pushed, 0px) 0 var(--keyboard, 0px);
+    z-index: 42;
+    overflow: clip;
+    pointer-events: none;
+    --sheet: 260ms;
+    --sheet-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .context.sheet {
+    /* How far down the sheet is. Below where it rests, it is on its way out. */
+    --down: calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px));
+    --rest: 32dvh; /* The same as in Sheet.tsx. */
+    --peek: 68dvh;
+    position: absolute;
+    inset: 0;
+    width: auto;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    outline: none;
+    pointer-events: auto;
+    transform: translateY(var(--down));
+  }
+  .context.sheet:is([data-starting-style], [data-ending-style]) {
+    transform: translateY(100%);
+  }
+  /* The page dims with it. */
+  .sheet::before {
+    content: '';
+    position: absolute;
+    inset: -100dvh 0 calc(100% - var(--corner-xl));
+    z-index: -1;
+    background: var(--dim);
+    opacity: calc(1 - tan(atan2(max(0px, var(--down) - var(--rest)), var(--peek))));
+  }
+  .sheet:is([data-starting-style], [data-ending-style])::before {
+    opacity: 0;
+  }
+  .sheet-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    /* What is in it ends at the edge of the screen, also while it grows. */
+    padding: max(0px, env(safe-area-inset-top) - var(--down)) 0
+      calc(clamp(0px, var(--down), var(--rest)) + env(safe-area-inset-bottom));
+    overflow: clip;
+    border-radius: var(--corner-xl) var(--corner-xl) 0 0;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line), var(--shadow);
+  }
+  .chat-panel > .sheet-body {
+    background: var(--bg);
+  }
+  .sheet[data-expanded]:not([data-swiping]) > .sheet-body {
+    border-radius: 0;
   }
   .versions {
     flex-direction: column;
@@ -1560,7 +1653,9 @@ kbd {
 .history-group summary::-webkit-details-marker { display: none; }
 .history-group summary svg { flex: none; transition: transform var(--quick) var(--ease); }
 .history-group details[open] > summary svg { transform: rotate(90deg); }
-.history-group summary:hover { color: var(--fg); }
+@media (hover: hover) {
+  .history-group summary:hover { color: var(--fg); }
+}
 .history-fork { display: flex; align-items: center; gap: 6px; padding: 5px 10px; color: var(--accent); font-size: 13px; }
 .history-host:empty { display: none; }
 .page:has(.history-preview) :is(.document-area, .insert-tools) { visibility: hidden; pointer-events: none; }
@@ -1591,7 +1686,7 @@ kbd {
 .history-preview .fr-widget th { background: color-mix(in srgb, var(--fg) 9%, var(--bg)); }
 .history-preview .fr-widget > pre { white-space: pre-wrap; }
 @media (max-width: 760px) {
-  .workspace:has(.history-host > section) > :is(.veil,.history-panel) { display: none; }
+  .workspace:has(.history-host > section) .sheet-area { visibility: hidden; }
 }
 
 .history-branch { margin-bottom: 16px; }

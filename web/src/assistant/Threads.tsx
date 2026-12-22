@@ -16,6 +16,7 @@ import { pageAddress } from '../address'
 import { copyText } from '../clipboard'
 import { PanelHeader } from '../PanelHeader'
 import type { Message, Range, Thread } from '../types'
+import { keyboardClosed } from '../typing'
 import { errorMessage, unavailable } from './book'
 import { imageTarget, isImageReference, isVideoReference } from './images'
 import { matches } from './changes'
@@ -109,7 +110,7 @@ function Card({
   useLayoutEffect(() => {
     if (!focused) return
     if (!floating) log.current?.closest('.ai-card')?.scrollIntoView({ block: 'nearest' })
-    input.current?.focus({ preventScroll: true })
+    if (unsaved || !keyboardClosed()) input.current?.focus({ preventScroll: true })
   }, [key, floating, focused])
   useFollowLog(log, focused ? key : null, pending, last?.id)
   // A comment only gets its own mark once it is sent.

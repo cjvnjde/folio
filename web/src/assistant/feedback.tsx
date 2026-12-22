@@ -173,7 +173,15 @@ export function useFollowLog(
       if (el) following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
     }
     el.addEventListener('scroll', track, { passive: true })
-    return () => el.removeEventListener('scroll', track)
+    // The end stays in view when a keyboard or a swipe makes the panel shorter.
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    return () => {
+      el.removeEventListener('scroll', track)
+      observer.disconnect()
+    }
   }, [active, log])
   useLayoutEffect(() => {
     if (pending && pending.controller !== request.current) following.current = true

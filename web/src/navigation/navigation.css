@@ -62,8 +62,10 @@
   flex-shrink: 0;
   color: var(--muted);
 }
-.fn-nav .icon:hover {
-  color: var(--fg);
+@media (hover: hover) {
+  .fn-nav .icon:hover {
+    color: var(--fg);
+  }
 }
 .fn-access {
   display: grid;
@@ -94,16 +96,21 @@
 .fn-item svg {
   color: var(--muted);
 }
-.fn-access button:hover,
-.fn-bin:hover,
-.fn-result button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .fn-access button:hover,
+  .fn-bin:hover,
+  .fn-result button:hover {
+    background: var(--hover);
+  }
 }
 /* Touch screens would keep it on a row the finger has long left. */
 @media (hover: hover) {
   .fn-item:hover {
     background: var(--hover);
   }
+}
+.fn-item:active:not(:has(button:active)) {
+  background: var(--hover);
 }
 .fn-tools {
   gap: 0;
@@ -205,8 +212,10 @@
   width: var(--button-s);
   height: var(--button-s);
 }
-.fn-item .fn-add:hover {
-  background: color-mix(in srgb, var(--muted) 15%, transparent);
+@media (hover: hover) {
+  .fn-item .fn-add:hover {
+    background: color-mix(in srgb, var(--muted) 15%, transparent);
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .fn-item:not(:hover, :focus-within) .fn-add {

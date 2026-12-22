@@ -60,6 +60,7 @@ import { Versions } from './Dialogs'
 import { MenuPopup } from './MenuPopup'
 import { Modal } from './Modal'
 import { PanelHeader } from './PanelHeader'
+import { Sheet, useSheetTouches } from './Sheet'
 import { keys } from './shortcuts'
 import { notify, Toasts } from './Toasts'
 import type {
@@ -498,11 +499,11 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const entries = useRef(vault.entries)
   entries.current = vault.entries
   const side = doc && !drawer ? prefs.side : null
-  const reviewPanel = useExit(side === 'Chat' ? null : side)
+  const reviewPanel = useExit(small || side === 'Chat' ? null : side)
   const tools = reviewTools.filter(([kind]) => kind !== 'Comments' || prefs.ai.enabled)
   // A phone's top bar has no room for all of them.
   const inMenu = onPhone ? tools.filter(([kind]) => kind !== 'Comments') : []
-  const chatPanel = useExit(side === 'Chat' || null)
+  const chatPanel = useExit((!small && side === 'Chat') || null)
   const openTree = small ? drawer : prefs.left && !(narrow && side)
   const showTree = (value: boolean) => {
     if (small) {
@@ -518,17 +519,30 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     setDrawer(false)
     // A small screen shows one panel at a time.
     update(small && value ? { side: value, outline: false } : { side: value })
-    if (!value) editor.current?.focus()
+    if (!value) refocus()
   }
   const outline = !!doc && doc.kind === 'note' && prefs.outline && !drawer
-  const outlinePanel = useExit(outline || null)
+  const outlinePanel = useExit((!small && outline) || null)
+  // A small screen has one sheet for all of them. It keeps what it shows until
+  // it has slid away.
+  const wanted: Preferences['side'] | 'Contents' = small ? (side ?? (outline ? 'Contents' : null)) : null
+  const [shown, show] = useState(wanted)
+  if (wanted && wanted !== shown) show(wanted)
+  const sheet = small ? (wanted ?? shown) : null
+  const workspace = useRef<HTMLDivElement>(null)
+  const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null)
+  const touches = useSheetTouches()
+  // On a touch screen the focus would bring up a keyboard nobody asked for.
+  const refocus = () => {
+    if (!touch.matches) editor.current?.focus()
+  }
   // A panel that comes with the first note is just there. Later ones slide in.
   const [settled, settle] = useState(false)
   useEffect(() => settle(!!doc), [!!doc])
   const showOutline = (value: boolean) => {
     setDrawer(false)
     update(small && value ? { outline: true, side: null } : { outline: value })
-    if (!value) editor.current?.focus()
+    if (!value) refocus()
   }
   const onSelection = useCallback((r: Range | null, b: DOMRect | null) => {
     setSelection(r)
@@ -592,7 +606,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       setActive(id)
       if (sameNote) {
         if (anchor !== undefined) jumpTo(anchor, to)
-        else editor.current?.focus()
+        else refocus()
       }
     },
     [doc?.id, key, vault.open, notify, jumpTo],
@@ -662,7 +676,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     const keydown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open],.signin')) return
       if (e.key === 'Escape') {
-        if ((e.target as HTMLElement).closest('.ai-menu-anchor, [role="menu"]')) return
+        if ((e.target as HTMLElement).closest('.ai-menu-anchor, .icon-picker, [role="menu"]')) return
         if (drawer) setDrawer(false)
         else if (side) panel(null)
         else {
@@ -831,41 +845,62 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       onError={notify}
     />
   )
+  const reviewContent = (kind: ReviewPanel) =>
+    kind === 'Backlinks' ? (
+      <NoteNavigation vault={vault} open={open} close={() => panel(null)} />
+    ) : kind === 'History' && doc ? (
+      <Versions
+        key={doc.id}
+        item={doc}
+        vault={vault}
+        close={() => panel(null)}
+        dark={dark}
+        onLink={link}
+        onTag={showTag}
+        previewHost={historyHost}
+      />
+    ) : null
+  const contents = doc && (
+    <Outline
+      doc={doc}
+      editor={editor}
+      open={(id, anchor) => {
+        if (small) update({ outline: false })
+        void open(id, anchor)
+      }}
+      close={() => showOutline(false)}
+    />
+  )
   return (
-    <Drawer.Root
-      open={small && drawer}
-      swipeDirection="left"
-      modal={false}
-      // Escape has more to close than this. See above.
-      onOpenChange={(open, { reason }) => reason !== 'escape-key' && showTree(open)}
+    <div
+      ref={workspace}
+      className={'workspace' + (settled ? ' is-settled' : '')}
+      {...touches.workspace}
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.button ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return
+        const link = (event.target as Element).closest('a')
+        if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return
+        const page = link.pathname.match(/^\/n\/([\w-]+)$/)?.[1]
+        if (!page) return
+        event.preventDefault()
+        void open(page, link.hash.slice(1) || undefined)
+      }}
     >
-      <div
-        className={'workspace' + (settled ? ' is-settled' : '')}
-        onClick={(event) => {
-          if (
-            event.defaultPrevented ||
-            event.button ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey
-          )
-            return
-          const link = (event.target as Element).closest('a')
-          if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return
-          const page = link.pathname.match(/^\/n\/([\w-]+)$/)?.[1]
-          if (!page) return
-          event.preventDefault()
-          void open(page, link.hash.slice(1) || undefined)
-        }}
+      <Drawer.Root
+        open={small && drawer}
+        swipeDirection="left"
+        modal={false}
+        // Escape has more to close than this. See above.
+        onOpenChange={(open, { reason }) => reason !== 'escape-key' && showTree(open)}
       >
-        {small && (side || outline) && (
-          <button
-            className="veil"
-            aria-label="Close sidebar"
-            onClick={() => update({ side: null, outline: false })}
-          />
-        )}
         {small ? (
           <Drawer.Portal keepMounted>
             <Drawer.Backdrop className="veil" />
@@ -902,27 +937,17 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             aria-label="Contents"
             inert={outlinePanel.inert}
           >
-            <Outline
-              doc={doc}
-              editor={editor}
-              open={(id, anchor) => {
-                if (small) update({ outline: false })
-                void open(id, anchor)
-              }}
-              close={() => showOutline(false)}
+            {contents}
+            <PanelResize
+              label="contents"
+              edge="right"
+              width={prefs.outlineWidth}
+              fallback={248}
+              min={200}
+              max={420}
+              variable="--outline-width"
+              save={(outlineWidth) => update({ outlineWidth })}
             />
-            {!small && (
-              <PanelResize
-                label="contents"
-                edge="right"
-                width={prefs.outlineWidth}
-                fallback={248}
-                min={200}
-                max={420}
-                variable="--outline-width"
-                save={(outlineWidth) => update({ outlineWidth })}
-              />
-            )}
           </aside>
         )}
         <Drawer.SwipeArea
@@ -931,7 +956,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           {...swipeOpen}
         >
           <header className="topbar">
-            {!openTree && (
+            {/* The tree of a small screen covers it, so nothing there has to move. */}
+            {(small || !openTree) && (
               <button
                 className="icon"
                 title="Toggle sidebar"
@@ -1203,12 +1229,20 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               editor={editor}
               selection={selection}
               rect={rect}
-              chatHost={chatPanel.element}
+              chatHost={small ? (sheet === 'Chat' ? sheetHost : null) : chatPanel.element}
               minimized={prefs.chatMinimized}
               setMinimized={(chatMinimized) => update({ chatMinimized })}
               showChat={() => panel('Chat')}
               hideChat={() => panel(null)}
-              commentsHost={reviewPanel.shown === 'Comments' ? reviewPanel.element : null}
+              commentsHost={
+                small
+                  ? sheet === 'Comments'
+                    ? sheetHost
+                    : null
+                  : reviewPanel.shown === 'Comments'
+                    ? reviewPanel.element
+                    : null
+              }
               showComments={() => panel('Comments')}
               hideComments={() => panel(null)}
               onTag={showTag}
@@ -1217,115 +1251,113 @@ export default function App({ session: initial, signIn, signOut }: Props) {
           </div>
           <div className="history-host" ref={setHistoryHost} />
         </Drawer.SwipeArea>
-        {chatPanel.shown && doc && (
-          <aside
-            className="context chat-panel"
-            ref={chatPanel.ref}
-            aria-label="Chat"
-            inert={chatPanel.inert}
-          >
-            {!small && (
-              <PanelResize
-                label="chat"
-                edge="left"
-                width={prefs.chatWidth}
-                fallback={Math.min(510, Math.max(346, window.innerWidth * 0.32))}
-                min={320}
-                max={900}
-                variable="--chat-width"
-                save={(chatWidth) => update({ chatWidth })}
-              />
-            )}
-          </aside>
-        )}
-        {reviewPanel.shown && doc && (
-          <aside
-            className={`context review-panel ${reviewPanel.shown.toLowerCase()}-panel`}
-            ref={reviewPanel.ref}
-            aria-label={panelTitle(reviewPanel.shown)}
-            inert={reviewPanel.inert}
-          >
-            {reviewPanel.shown === 'Backlinks' && (
-              <NoteNavigation vault={vault} open={open} close={() => panel(null)} />
-            )}
-            {reviewPanel.shown === 'History' && (
-              <Versions
-                key={doc.id}
-                item={doc}
-                vault={vault}
-                close={() => panel(null)}
-                dark={dark}
-                onLink={link}
-                onTag={showTag}
-                previewHost={historyHost}
-              />
-            )}
-            {!small && (
-              <PanelResize
-                label={panelTitle(reviewPanel.shown).toLowerCase()}
-                edge="left"
-                width={prefs.reviewWidth}
-                fallback={306}
-                min={260}
-                max={560}
-                variable="--review-width"
-                save={(reviewWidth) => update({ reviewWidth })}
-              />
-            )}
-          </aside>
-        )}
-        {modal === 'settings' && (
-          <Settings
-            deployed={deployed}
-            pending={vault.pending}
-            session={session}
-            onModels={vault.setAI}
-            values={prefs}
-            update={(change) => {
-              if (change.ai && !change.ai.enabled && (prefs.side === 'Chat' || prefs.side === 'Comments'))
-                update({ ...change, side: null })
-              else update(change)
-            }}
-            close={() => setModal(null)}
+      </Drawer.Root>
+      {small && doc && (
+        <Sheet
+          open={!!wanted}
+          label={sheet === 'History' ? panelTitle(sheet) : (sheet ?? '')}
+          className={
+            sheet === 'Contents'
+              ? 'outline-panel'
+              : sheet === 'Chat'
+                ? 'chat-panel'
+                : `review-panel ${sheet?.toLowerCase()}-panel`
+          }
+          host={setSheetHost}
+          container={workspace}
+          touches={touches.sheet}
+          close={() => {
+            assistant.current?.collapse()
+            update({ side: null, outline: false })
+          }}
+          onClosed={() => show(null)}
+        >
+          {sheet === 'Contents' ? contents : sheet && sheet !== 'Chat' && reviewContent(sheet)}
+        </Sheet>
+      )}
+      {chatPanel.shown && doc && (
+        <aside className="context chat-panel" ref={chatPanel.ref} aria-label="Chat" inert={chatPanel.inert}>
+          <PanelResize
+            label="chat"
+            edge="left"
+            width={prefs.chatWidth}
+            fallback={Math.min(510, Math.max(346, window.innerWidth * 0.32))}
+            min={320}
+            max={900}
+            variable="--chat-width"
+            save={(chatWidth) => update({ chatWidth })}
           />
-        )}
-        {modal === 'history' && item && (
-          <Versions
-            dark={dark}
-            onLink={link}
-            onTag={showTag}
-            key={`compare-${item.id}`}
-            item={item}
-            vault={vault}
-            close={() => setModal(null)}
+        </aside>
+      )}
+      {reviewPanel.shown && doc && (
+        <aside
+          className={`context review-panel ${reviewPanel.shown.toLowerCase()}-panel`}
+          ref={reviewPanel.ref}
+          aria-label={panelTitle(reviewPanel.shown)}
+          inert={reviewPanel.inert}
+        >
+          {reviewContent(reviewPanel.shown)}
+          <PanelResize
+            label={panelTitle(reviewPanel.shown).toLowerCase()}
+            edge="left"
+            width={prefs.reviewWidth}
+            fallback={306}
+            min={260}
+            max={560}
+            variable="--review-width"
+            save={(reviewWidth) => update({ reviewWidth })}
           />
-        )}
-        {modal === 'link' && (
-          <Modal
-            title={target.matches.length ? 'Choose a destination' : 'Create linked note?'}
-            close={() => setModal(null)}
-          >
-            {target.matches.length ? (
-              target.matches.map((m) => (
-                <button key={m.id} onClick={() => open(m.id, target.anchor)}>
-                  {m.path}
-                </button>
-              ))
-            ) : (
-              <button
-                className="primary"
-                onClick={() =>
-                  createLinked(target).catch((e) => setTarget({ ...target, error: e.message }))
-                }
-              >
-                Create {target.path}
+        </aside>
+      )}
+      {modal === 'settings' && (
+        <Settings
+          deployed={deployed}
+          pending={vault.pending}
+          session={session}
+          onModels={vault.setAI}
+          values={prefs}
+          update={(change) => {
+            if (change.ai && !change.ai.enabled && (prefs.side === 'Chat' || prefs.side === 'Comments'))
+              update({ ...change, side: null })
+            else update(change)
+          }}
+          close={() => setModal(null)}
+        />
+      )}
+      {modal === 'history' && item && (
+        <Versions
+          dark={dark}
+          onLink={link}
+          onTag={showTag}
+          key={`compare-${item.id}`}
+          item={item}
+          vault={vault}
+          close={() => setModal(null)}
+        />
+      )}
+      {modal === 'link' && (
+        <Modal
+          title={target.matches.length ? 'Choose a destination' : 'Create linked note?'}
+          close={() => setModal(null)}
+        >
+          {target.matches.length ? (
+            target.matches.map((m) => (
+              <button key={m.id} onClick={() => open(m.id, target.anchor)}>
+                {m.path}
               </button>
-            )}
-            {target.error && <p role="alert">{target.error}</p>}
-          </Modal>
-        )}
-        <Toasts />
-      </div>
-    </Drawer.Root>
+            ))
+          ) : (
+            <button
+              className="primary"
+              onClick={() => createLinked(target).catch((e) => setTarget({ ...target, error: e.message }))}
+            >
+              Create {target.path}
+            </button>
+          )}
+          {target.error && <p role="alert">{target.error}</p>}
+        </Modal>
+      )}
+      <Toasts />
+    </div>
   )
 }

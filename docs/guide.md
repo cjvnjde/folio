@@ -15,6 +15,8 @@ On a phone or tablet, a row of the same text types and blocks replaces the chat 
 
 On a phone, swipe right anywhere on the note to bring in the file tree, and left to put it away. Start a little inside the screen: Android uses the very edge to go back. A table that is scrolled sideways scrolls back first.
 
+Comments, the page chat, **Contents**, **Backlinks** and **Version history** come up from the bottom of a phone. Swipe one up to fill the screen, down to make it smaller again, and down once more to close it. While it fills the screen, what is in it scrolls first. On Android, the back button closes an open menu, panel or dialog before it leaves the note.
+
 Press and hold a word to select it, then drag the handles. The phone's own menu cuts, copies and pastes. While text is selected, the row at the bottom has **Chat**, **Comment**, the text styles and the text types, so nothing covers the handles. Press and hold a picture, diagram or equation for its menu.
 
 An **Equation** opens as LaTeX with its rendering beside it. Press Enter or Escape, or click elsewhere, to close it and keep writing on the same line. Click it to edit it again. Select existing LaTeX first to turn it into an equation. An **Equation block** sits on its own line.
@@ -438,7 +440,7 @@ See [AI and data sharing](ai.md) for model configuration, scope and recovery.
 
 ## Mobile and offline work
 
-Open **Settings → Appearance** to choose the theme, editor font size (Default or 12–24 px) and content width. The size applies in both Live Preview and Source. These preferences and the AI on/off switch are saved per vault in this browser. Under **AI**, review all enabled models and thinking levels. Choose **Manage models** to change the workspace defaults, or **Refresh models** to fetch the latest catalog. Drag the sidebar separator to resize it. On small screens, tap outside a drawer or bottom sheet to dismiss it.
+Open **Settings → Appearance** to choose the theme, editor font size (Default or 12–24 px) and content width. The size applies in both Live Preview and Source. These preferences and the AI on/off switch are saved per vault in this browser. Under **AI**, review all enabled models and thinking levels. Choose **Manage models** to change the workspace defaults, or **Refresh models** to fetch the latest catalog. Drag the sidebar separator to resize it. On small screens, swipe the file tree or a panel away, or tap outside it.
 
 **Keep me signed in** is on by default. Notes and attachments download automatically; the cache is **not encrypted**. On a shared device, uncheck it to keep work only in memory until synced. Use **Export pending work** on a sync error before clearing data. See [sync and recovery](sync.md).
 

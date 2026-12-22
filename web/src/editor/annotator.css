@@ -113,8 +113,10 @@
   font-weight: 500;
   background: color-mix(in srgb, var(--surface) 88%, var(--fg));
 }
-.annotator-save:hover:where(:enabled) {
-  background: color-mix(in srgb, var(--surface) 80%, var(--fg));
+@media (hover: hover) {
+  .annotator-save:hover:where(:enabled) {
+    background: color-mix(in srgb, var(--surface) 80%, var(--fg));
+  }
 }
 .annotator-save > * {
   grid-area: 1 / 1;

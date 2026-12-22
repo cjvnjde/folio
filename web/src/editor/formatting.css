@@ -21,8 +21,10 @@
   padding: 6px 10px;
   border-radius: var(--corner-m);
 }
-.folio-link-tools button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .folio-link-tools button:hover {
+    background: var(--hover);
+  }
 }
 .folio-link-tools .folio-link-save {
   color: var(--accent);

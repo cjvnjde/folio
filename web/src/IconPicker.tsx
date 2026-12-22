@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { ArrowLeft, ImagePlus, LoaderCircle, RotateCcw, SmilePlus, Sparkles, Trash2, WandSparkles } from 'lucide-react'
+import { BackCloses } from './BackCloses'
 import { request } from './api'
 import { cutOut, iconPrompt } from './pageIcons'
 import './pageIcons.css'
@@ -92,6 +93,7 @@ export function IconPicker({
                 </div>
               </>
             )}
+            <BackCloses />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

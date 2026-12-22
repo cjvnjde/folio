@@ -26,6 +26,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
+import { BackCloses } from '../BackCloses'
 import { closeOnBackdrop } from '../backdrop'
 import type { Entry } from '../types'
 import { keys as shortcut } from '../shortcuts'
@@ -114,6 +115,7 @@ function Choices({
         <Popover.Positioner side="top" sideOffset={12} collisionPadding={10}>
           <Popover.Popup className="annotator-island annotator-choices" aria-label={name} initialFocus={false}>
             {children}
+            <BackCloses />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

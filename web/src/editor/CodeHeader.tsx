@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Combobox } from '@base-ui/react/combobox'
 import { isolateHistory } from '@codemirror/commands'
@@ -5,6 +6,7 @@ import { syntaxTree } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { EditorView, WidgetType } from '@codemirror/view'
 import { Check, ChevronDown, Search } from 'lucide-react'
+import { BackCloses } from '../BackCloses'
 import type { EditorProps } from '../types'
 import { blockTools, copyButton } from './blockTools'
 import { passage } from './buffer'
@@ -44,6 +46,7 @@ function code(view: EditorView, host: HTMLElement) {
 }
 
 function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLElement; language: string }) {
+  const [open, setOpen] = useState(false)
   const id = language.toLowerCase()
   const selected = options.find((item) => item.value === id || item.alias.includes(id))
 
@@ -63,6 +66,8 @@ function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLEl
       items={options}
       value={selected ?? null}
       onValueChange={choose}
+      open={open}
+      onOpenChange={setOpen}
       autoHighlight
       filter={(item, search) => {
         const query = search.toLowerCase().trim()
@@ -88,6 +93,7 @@ function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLEl
                 </Combobox.Item>
               )}
             </Combobox.List>
+            {open && <BackCloses />}
           </Combobox.Popup>
         </Combobox.Positioner>
       </Combobox.Portal>

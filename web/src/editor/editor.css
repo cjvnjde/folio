@@ -261,9 +261,11 @@
   cursor: pointer;
   user-select: none;
 }
-.folio-editor .folio-fold:hover {
-  color: var(--fg);
-  background: var(--hover);
+@media (hover: hover) {
+  .folio-editor .folio-fold:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
 }
 .folio-editor .folio-fold svg {
   width: 15px;

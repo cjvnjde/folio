@@ -78,15 +78,19 @@
   border-radius: var(--corner-m);
   color: var(--muted);
 }
-.icon-picker .icon-footer button:hover {
-  color: var(--fg);
-  background: var(--hover);
+@media (hover: hover) {
+  .icon-picker .icon-footer button:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
 }
 .icon-picker .icon-footer .danger {
   margin-left: auto;
 }
-.icon-picker .icon-footer .danger:hover {
-  color: var(--danger);
+@media (hover: hover) {
+  .icon-picker .icon-footer .danger:hover {
+    color: var(--danger);
+  }
 }
 .icon-picker .emoji-choices button[data-suggested] {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -102,9 +106,11 @@
   font-size: 13px;
   text-align: left;
 }
-.icon-picker .emoji-ask:not(:disabled):hover {
-  color: var(--fg);
-  background: var(--hover);
+@media (hover: hover) {
+  .icon-picker .emoji-ask:not(:disabled):hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
 }
 .icon-picker .emoji-ask svg {
   flex: none;
