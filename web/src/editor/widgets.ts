@@ -4,6 +4,7 @@ import { EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { EditorProps, Range } from '../types'
 import { liveData } from './liveData'
 import { buffer } from './buffer'
+import { isPicture, showPicture, type Picture } from './gallery'
 import { htmlImages } from './htmlImages'
 import { icon, type IconName } from './icons'
 import { renderBlock, resolve } from './render'
@@ -27,6 +28,8 @@ export interface BlockMenu {
   draw?: () => void
   edit: () => void
   block: Range
+  // Set when the block has a size to choose.
+  resizes: boolean
 }
 // CodeMirror can reuse DOM for an equivalent widget description.
 export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMenu>()
@@ -42,12 +45,14 @@ function drawn(host: HTMLElement) {
   for (const part of ['.fr-picture', '.fr-grid', '.katex-base', '.fr-body']) {
     const boxes = [...host.querySelectorAll(part)].map((element) => element.getBoundingClientRect())
     if (!boxes.length) continue
-    const left = Math.min(...boxes.map((box) => box.left)),
+    // A gallery can hold more than it shows.
+    const strip = host.querySelector('.fr-strip')?.getBoundingClientRect()
+    const left = Math.max(strip?.left ?? -Infinity, Math.min(...boxes.map((box) => box.left))),
       top = Math.min(...boxes.map((box) => box.top))
     return new DOMRect(
       left,
       top,
-      Math.max(...boxes.map((box) => box.right)) - left,
+      Math.min(strip?.right ?? Infinity, Math.max(...boxes.map((box) => box.right))) - left,
       Math.max(...boxes.map((box) => box.bottom)) - top,
     )
   }
@@ -113,6 +118,8 @@ export class Rendered extends WidgetType {
     readonly caret: 'start' | 'end' | null = null,
     // How far the frames of collapsible blocks around it move it in.
     readonly inset = 0,
+    // The pictures of a gallery, by their place in its source.
+    readonly pictures: Picture[] = [],
   ) {
     super()
   }
@@ -141,9 +148,11 @@ export class Rendered extends WidgetType {
     if (this.kind === 'view')
       return this.props.entries === other.props.entries && this.props.doc.path === other.props.doc.path
     if (this.kind === 'mermaid') return this.props.dark === other.props.dark
-    if (this.kind !== 'embed' && this.kind !== 'html' && this.kind !== 'table') return true
+    if (!/^(?:embed|gallery|html|table)$/.test(this.kind)) return true
     if (this.props.doc.path !== other.props.doc.path) return false
     if (this.props.entries === other.props.entries && this.props.dark === other.props.dark) return true
+    if (this.kind === 'gallery')
+      return this.pictures.every(({ target, wiki }) => this.sameAsset(other, target, wiki))
     if (!this.target) {
       if (this.kind === 'table') return !/!\[|<img\b/i.test(this.source)
       if (this.kind !== 'html' || !/<img\b/i.test(this.source)) return this.kind === 'html'
@@ -174,10 +183,13 @@ export class Rendered extends WidgetType {
     host.classList.toggle('fr-caret-start', this.caret === 'start')
     host.classList.toggle('fr-caret-end', this.caret === 'end')
     placeCaret(host)
-    if (this.kind === 'html') {
+    if (this.kind === 'html' || this.kind === 'gallery') {
       host.dataset.selectedOffset = String(this.selected)
-      for (const slot of host.querySelectorAll<HTMLElement>('[data-image-offset]'))
-        slot.classList.toggle('fr-current-picture', Number(slot.dataset.imageOffset) === this.selected)
+      for (const slot of host.querySelectorAll<HTMLElement>('[data-image-offset]')) {
+        const current = Number(slot.dataset.imageOffset) === this.selected
+        slot.classList.toggle('fr-current-picture', current)
+        if (current) showPicture(slot)
+      }
     }
   }
   updateDOM(host: HTMLElement, _view: EditorView, previous: Rendered) {
@@ -289,13 +301,19 @@ export class Rendered extends WidgetType {
       interact,
       (signal) =>
         view.plugin(liveData)?.connect(signal, this.kind === 'interactive' ? this.target : undefined),
+      {
+        pictures: this.pictures,
+        // An edit draws the gallery again, where it was scrolled to.
+        left: this.sizes.scrolled.get(this.from) ?? 0,
+        scrolled: (left) => this.sizes.scrolled.set(start(), left),
+      },
     )
     const grid =
       this.kind === 'table' && !this.editing
         ? tableEditor(frame, view, start, this.source, comment)
         : undefined
     const apply =
-      this.kind !== 'table' && this.kind !== 'view'
+      this.kind !== 'table' && this.kind !== 'view' && this.kind !== 'gallery'
         ? resizable(frame, this.sizes.get(this.from, this.kind), (size) => {
             const from = start()
             this.sizes.set(from, from + this.length, this.kind, size)
@@ -318,6 +336,7 @@ export class Rendered extends WidgetType {
           draw: (image ?? host).querySelector('.fr-draw') ? () => drawOn(view, range) : undefined,
           edit: toggle,
           block: { from: blockFrom, to: blockTo, quote: source.text.slice(blockFrom, blockTo) },
+          resizes: this.kind !== 'gallery',
         }
       })
     // The browser puts a click beside a block on the nearest text, often the
@@ -335,6 +354,8 @@ export class Rendered extends WidgetType {
         const target = event.target as Element
         if (event.button !== 0 || event.detail > 1 || target.closest(controls)) return
         if (this.props.revealMarkup && !host.querySelector('.fr-picture')) return
+        // The scrollbar of a gallery.
+        if (target.matches('.fr-strip') && event.offsetY >= target.clientHeight) return
         const box = drawn(host)
         // Text in the block can be selected and copied. See the click below.
         if (target.closest('.fr-projection')) return
@@ -360,15 +381,22 @@ export class Rendered extends WidgetType {
           if (window.getSelection()?.isCollapsed) place(event, false)
         })
     }
-    // A picture on a line of its own can be dragged to another line.
-    if (this.block && !this.editing && this.kind === 'embed') {
-      const own = (pos: number) => view.state.doc.lineAt(pos).text.trim() === this.source.trim()
+    // A picture on a line of its own or in a gallery can be dragged elsewhere.
+    if (this.block && !this.editing && (this.kind === 'embed' || this.kind === 'gallery')) {
       const element = host as HTMLElement
       element.addEventListener('pointerdown', (event) => {
         const target = event.target as Element
         if (event.button !== 0 || event.pointerType === 'touch' || !target.closest('.fr-picture')) return
-        if (target.closest('button') || !own(start())) return
-        dragMedia(view, host, event, () => (own(start()) ? start() : null))
+        const slot = target.closest<HTMLElement>('[data-image-offset]')
+        const one = this.pictures.find(({ from }) => String(from) === slot?.dataset.imageOffset)
+        const source = () => {
+          const pos = start(),
+            line = view.state.doc.lineAt(pos)
+          if (line.text.trim() !== this.source.trim()) return null
+          return one ? { from: pos + one.from, to: pos + one.to } : { from: pos, to: pos + this.length }
+        }
+        if (target.closest('button') || !source()) return
+        dragMedia(view, slot ?? host, event, source, !!one || isPicture(this.target ?? ''))
       })
     }
     const unwatch = this.sizes.listen(() => apply?.(this.sizes.get(start(), this.kind)))

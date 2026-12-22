@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
+import { galleryAt, leaves, type Span } from './gallery'
 
 const listItem = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/
 // Blocks whose lines must stay together: media never lands inside them.
@@ -27,41 +28,28 @@ function outside(state: EditorState, after: number) {
 const blank = (state: EditorState, line: number) =>
   line >= 1 && line <= state.doc.lines && !state.doc.line(line).text.trim()
 
-// Move the media on line `source` to just after line `after` (0 puts it first).
-// It joins a list item it lands in and stands as its own paragraph elsewhere.
-export function moveMedia(state: EditorState, source: number, after: number): TransactionSpec | null {
-  const { doc } = state
-  after = outside(state, after)
-  if (after === source || after === source - 1 || source < 1 || source > doc.lines) return null
-  const line = doc.line(source)
-  const media = line.text.trim()
-  // Take one blank neighbour along so the old place doesn't keep two.
-  const collapse = blank(state, source - 1) && blank(state, source + 1) && source + 1 < doc.lines
-  const remove =
-    source < doc.lines
-      ? { from: line.from, to: (collapse ? doc.line(source + 1).to : line.to) + 1 }
-      : { from: Math.max(0, line.from - 1), to: line.to }
-  const next = after + 1 === source ? source + 1 : after + 1
-  const spaced = next <= doc.lines && !blank(state, next) ? '\n' : ''
-  let at: number, insert: string
-  if (after === 0) {
-    at = 0
-    insert = media + '\n' + spaced
-  } else {
-    const previous = doc.line(after)
-    at = previous.to
-    const item = listItem.exec(previous.text)
-    let inList = false,
-      header = false
-    for (let node = syntaxTree(state).resolveInner(previous.to, -1); node.parent; node = node.parent) {
-      if (node.name === 'ListItem') inList = true
-      if (node.name === 'Frontmatter') header = true
-    }
-    if (item) insert = '\n' + ' '.repeat(item[0].length) + media
-    else if (inList && previous.text.trim()) insert = '\n' + /^[ \t]*/.exec(previous.text)![0] + media
-    else if (!previous.text.trim() || header) insert = '\n' + media + spaced
-    else insert = '\n\n' + media + spaced
+// The media at `span` and what to remove with it: its line, or its place in a
+// gallery.
+function take(state: EditorState, { from, to }: Span) {
+  const { doc } = state,
+    line = doc.lineAt(from),
+    media = doc.sliceString(from, to)
+  const pictures = galleryAt(syntaxTree(state), doc, from)
+  if (pictures) {
+    const index = pictures.findIndex((one) => one.from === from)
+    return { media, line: 0, remove: leaves(pictures, Math.max(0, index)) }
   }
+  // Take one blank neighbour along so the old place doesn't keep two.
+  const collapse =
+    blank(state, line.number - 1) && blank(state, line.number + 1) && line.number + 1 < doc.lines
+  const remove =
+    line.number < doc.lines
+      ? { from: line.from, to: (collapse ? doc.line(line.number + 1).to : line.to) + 1 }
+      : { from: Math.max(0, line.from - 1), to: line.to }
+  return { media, line: line.number, remove }
+}
+
+function drop(state: EditorState, { media, remove }: ReturnType<typeof take>, at: number, insert: string) {
   if (at > remove.from && at < remove.to) return null
   const changes = state.changes([remove, { from: at, insert }])
   const start = changes.mapPos(at, 1) - insert.length + insert.indexOf(media)
@@ -74,23 +62,112 @@ export function moveMedia(state: EditorState, source: number, after: number): Tr
   }
 }
 
-// The line after which a drop at this point would land, and where to draw it.
-function dropTarget(view: EditorView, x: number, y: number) {
+// Move media to just after line `after` (0 puts it first). It joins a list item
+// it lands in and stands as its own paragraph elsewhere.
+export function moveMedia(state: EditorState, source: Span, after: number): TransactionSpec | null {
+  const { doc } = state
+  const taken = take(state, source),
+    { media, line } = taken
+  after = outside(state, after)
+  if (line && (after === line || after === line - 1)) return null
+  const next = after + 1 === line ? line + 1 : after + 1
+  const spaced = next <= doc.lines && !blank(state, next) ? '\n' : ''
+  if (after === 0) return drop(state, taken, 0, media + '\n' + spaced)
+  const previous = doc.line(after)
+  const item = listItem.exec(previous.text)
+  let inList = false,
+    header = false
+  for (let node = syntaxTree(state).resolveInner(previous.to, -1); node.parent; node = node.parent) {
+    if (node.name === 'ListItem') inList = true
+    if (node.name === 'Frontmatter') header = true
+  }
+  let insert: string
+  if (item) insert = '\n' + ' '.repeat(item[0].length) + media
+  else if (inList && previous.text.trim()) insert = '\n' + /^[ \t]*/.exec(previous.text)![0] + media
+  else if (!previous.text.trim() || header) insert = '\n' + media + spaced
+  else insert = '\n\n' + media + spaced
+  return drop(state, taken, previous.to, insert)
+}
+
+// Move a picture right before or after another one, on the same line.
+export function joinPicture(
+  state: EditorState,
+  source: Span,
+  target: Span,
+  before: boolean,
+): TransactionSpec | null {
+  const [left, right] = before ? [source, target] : [target, source]
+  // It is already there.
+  if (source.from === target.from || (left.to <= right.from && !/[^ \t]/.test(state.sliceDoc(left.to, right.from))))
+    return null
+  const taken = take(state, source)
+  return before
+    ? drop(state, taken, target.from, taken.media + ' ')
+    : drop(state, taken, target.to, ' ' + taken.media)
+}
+
+// The picture under a point, as far as it is in view.
+function pictureAt(view: EditorView, x: number, y: number) {
+  for (const host of view.contentDOM.querySelectorAll<HTMLElement>(':scope > .folio-rendered')) {
+    const bounds = host.getBoundingClientRect()
+    if (y < bounds.top || y >= bounds.bottom) continue
+    const strip = host.querySelector<HTMLElement>('.fr-gallery .fr-strip')
+    if (!strip && !host.querySelector(':scope > .fr-embed > .fr-frame:not(.fr-sized)')) return null
+    for (const picture of host.querySelectorAll('.fr-picture')) {
+      const box = picture.getBoundingClientRect()
+      if (x < box.left - 4 || x >= box.right + 4 || y < box.top || y >= box.bottom) continue
+      const line = view.state.doc.lineAt(view.posAtDOM(host))
+      const start = line.from + /^[ \t]*/.exec(line.text)![0].length
+      const slot = picture.closest<HTMLElement>('[data-image-offset]')
+      const from = start + Number(slot?.dataset.imageOffset ?? 0)
+      const to = slot ? from + Number(slot.dataset.imageLength) : start + line.text.trim().length
+      return { from, to, box, strip, element: slot ?? host }
+    }
+  }
+  return null
+}
+
+type Drop =
+  | { after: number; edge: number }
+  | { target: Span; before: boolean; edge: number; box: DOMRect; strip: HTMLElement | null }
+
+// Where a drop at this point would land: after a line, or beside a picture.
+// Nothing over the picture's own place in a gallery.
+function dropTarget(view: EditorView, x: number, y: number, moving: HTMLElement, joins: boolean): Drop | null {
+  const over = joins ? pictureAt(view, x, y) : null
+  if (over) {
+    const { box, strip, element } = over
+    const across = (x - box.left) / box.width,
+      down = (y - box.top) / box.height
+    // A gallery takes pictures anywhere but at its top and bottom, a single
+    // one at its sides.
+    if (strip ? down > 0.15 && down < 0.85 : element !== moving && (across < 0.25 || across > 0.75)) {
+      if (element === moving) return null
+      const before = across < 0.5
+      return { target: over, before, edge: before ? box.left - 4 : box.right + 4, box, strip }
+    }
+  }
   const block = view.lineBlockAtHeight(y - view.documentTop)
   const { doc } = view.state
   const below = y > view.documentTop + block.top + block.height / 2
   const after = below ? doc.lineAt(block.to).number : doc.lineAt(block.from).number - 1
-  const edge = view.documentTop + (below ? block.bottom : block.top)
-  return { after, edge, x }
+  return { after, edge: view.documentTop + (below ? block.bottom : block.top) }
 }
 
-// Drag a block picture by pointer to another place between lines. A plain
-// click still selects the picture; a drag of a few pixels starts the move.
-export function dragMedia(view: EditorView, host: HTMLElement, down: PointerEvent, source: () => number | null) {
+// Drag a picture by pointer to another place between lines, or beside another
+// picture when it `joins` them. A plain click still selects the picture; a drag
+// of a few pixels starts the move.
+export function dragMedia(
+  view: EditorView,
+  host: HTMLElement,
+  down: PointerEvent,
+  source: () => Span | null,
+  joins: boolean,
+) {
   const x0 = down.clientX,
     y0 = down.clientY
   let started = false,
-    target: ReturnType<typeof dropTarget> | null = null
+    target: Drop | null = null
   const line = document.createElement('div')
   line.className = 'folio-drop-line'
   const controller = new AbortController()
@@ -99,12 +176,25 @@ export function dragMedia(view: EditorView, host: HTMLElement, down: PointerEven
     const bounds = view.scrollDOM.getBoundingClientRect()
     if (event.clientY < bounds.top + 40) view.scrollDOM.scrollTop -= 14
     else if (event.clientY > bounds.bottom - 70) view.scrollDOM.scrollTop += 14
-    target = dropTarget(view, event.clientX, Math.min(Math.max(event.clientY, bounds.top), bounds.bottom))
+    const y = Math.min(Math.max(event.clientY, bounds.top), bounds.bottom)
+    target = dropTarget(view, event.clientX, y, host, joins)
+    line.hidden = !target
+    if (!target) return
+    const draw = (left: number, top: number, width: number, height: number) =>
+      Object.assign(line.style, { left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px' })
+    if ('target' in target) {
+      const { box, strip } = target
+      const shown = strip?.getBoundingClientRect()
+      if (shown && event.clientX < shown.left + 40) strip!.scrollLeft -= 14
+      else if (shown && event.clientX > shown.right - 40) strip!.scrollLeft += 14
+      const edge = Math.min(Math.max(target.edge, shown?.left ?? -Infinity), shown?.right ?? Infinity)
+      return draw(edge - 1.5, box.top, 3, box.height)
+    }
     const content = view.contentDOM.getBoundingClientRect()
     const style = getComputedStyle(view.contentDOM)
-    line.style.left = content.left + parseFloat(style.paddingLeft) + 'px'
-    line.style.width = content.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 'px'
-    line.style.top = Math.min(Math.max(target.edge, bounds.top), bounds.bottom) - 1 + 'px'
+    const left = parseFloat(style.paddingLeft)
+    const top = Math.min(Math.max(target.edge, bounds.top), bounds.bottom) - 1
+    draw(content.left + left, top, content.width - left - parseFloat(style.paddingRight), 3)
   }
   function finish(apply: boolean) {
     controller.abort()
@@ -122,7 +212,10 @@ export function dragMedia(view: EditorView, host: HTMLElement, down: PointerEven
     setTimeout(() => window.removeEventListener('click', swallow, { capture: true }))
     const from = source()
     if (!apply || !target || from === null) return
-    const spec = moveMedia(view.state, view.state.doc.lineAt(from).number, target.after)
+    const spec =
+      'target' in target
+        ? joinPicture(view.state, from, target.target, target.before)
+        : moveMedia(view.state, from, target.after)
     if (spec) view.dispatch(spec)
     view.focus()
   }

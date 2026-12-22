@@ -187,6 +187,7 @@ export type BlockKind =
   | 'equation'
   | 'inlineCode'
   | 'image'
+  | 'pictures'
   | 'generate'
   | 'table'
   | 'divider'

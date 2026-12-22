@@ -5,6 +5,7 @@ import TurndownService from 'turndown'
 import type { EditorProps } from '../types'
 import { hiddenAt } from './edges'
 import { formatting } from './format'
+import { galleryAt, leaves } from './gallery'
 import { mediaLine } from './markdown'
 import { listColumn } from './preview'
 
@@ -96,6 +97,36 @@ export const besideBlocks = EditorState.transactionFilter.of((tr) => {
     effects: tr.effects,
     userEvent: event,
     scrollIntoView: tr.scrollIntoView,
+  }
+})
+
+// Backspace and Delete take one picture of a gallery, the selected one or the
+// one beside the caret, with the space next to it. CodeMirror would delete the
+// whole gallery, which is one hidden range to it.
+export const galleryEdits = EditorState.transactionFilter.of((tr) => {
+  const state = tr.startState
+  if (!tr.isUserEvent('delete') || !state.facet(formatting) || tr.annotation(Transaction.remote)) return tr
+  const { from, to, empty } = state.selection.main
+  const pictures = galleryAt(syntaxTree(state), state.doc, from)
+  if (!pictures) return tr
+  const forward = empty && tr.isUserEvent('delete.forward')
+  const index = empty
+    ? forward ? 0 : pictures.length - 1
+    : pictures.findIndex((one) => one.from === from && one.to === to)
+  if (index < 0) return tr
+  const one = pictures[index]
+  let only = true
+  tr.changes.iterChanges((a, b, _a, _b, insert) => {
+    only &&= a >= pictures[0].from && a <= one.from && b >= one.to && b <= pictures.at(-1)!.to && !insert.length
+  })
+  if (!only) return tr
+  const changes = leaves(pictures, index)
+  return {
+    changes,
+    selection: { anchor: forward ? one.from : state.doc.lineAt(from).to - (changes.to - changes.from) },
+    effects: tr.effects,
+    userEvent: tr.annotation(Transaction.userEvent),
+    scrollIntoView: true,
   }
 })
 

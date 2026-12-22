@@ -91,11 +91,11 @@ export function dropImage(view: EditorView, focus = true) {
   if (focus) view.focus()
 }
 
-// Puts an attached picture where its slot is, unless the slot was closed.
-export function fillImage(view: EditorView, link: string) {
+// Puts attached pictures where their slot is, unless the slot was closed.
+export function fillImage(view: EditorView, links: string) {
   const slot = view.state.field(imageSlot)
   if (!slot || !view.dom.isConnected) return
-  put(view, slot.pos, link.startsWith('!') ? link : '!' + link, undefined, true)
+  put(view, slot.pos, links, undefined, true)
 }
 
 // A file name, and so the alt text, from the first words of a prompt.

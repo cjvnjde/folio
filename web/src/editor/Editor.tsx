@@ -32,7 +32,7 @@ import { noteHover } from './noteHover'
 import { equations, leaveEquation } from './equation'
 import { ImageSlot } from './ImageSlot'
 import { imageSlot, insertBlock, newTable, showImage } from './insert'
-import { refreshLinks } from './embeds'
+import { imageTypes, refreshLinks } from './embeds'
 import { slashCommands } from './slash'
 import { drafting, propertyDraft } from './PropertyTable'
 import {
@@ -64,7 +64,7 @@ import { highlightCells, selectedCells } from './tableSelection'
 import { FOLD_MOTION, foldMotion } from './foldMotion'
 import { activeFormats, currentBlock, formatKeys, formatSelection } from './format'
 import { blockEdges, separateBlocks } from './edges'
-import { besideBlocks, clipboard, edgeTyping } from './input'
+import { besideBlocks, clipboard, edgeTyping, galleryEdits } from './input'
 import { lineHints } from './hints'
 import { newLines } from './newLine'
 import { literalTyping } from './literal'
@@ -206,6 +206,7 @@ function mount(
     separateBlocks,
     formatKeys,
     besideBlocks,
+    galleryEdits,
     blockEdges,
     equations,
     liveData,
@@ -381,10 +382,14 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     return true
   }
   const picker = useRef<HTMLInputElement>(null)
-  const open = () => picker.current?.click()
+  const open = (types = '') => {
+    picker.current!.accept = types
+    picker.current!.click()
+  }
   // Both the insert menu and "/" commands add blocks; images and files need this component.
   const insertKind = (view: EditorView, kind: BlockKind) => {
     if (kind === 'file') open()
+    else if (kind === 'pictures') open(imageTypes)
     else if (kind === 'image' || kind === 'generate') {
       const host = showImage(view)
       if (host) setImage({ host, generate: kind === 'generate' })
@@ -785,12 +790,16 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                       <PenLine /> Draw on image
                     </ContextMenu.Item>
                   )}
-                  <ContextMenu.Item onClick={() => resizeBlock(false)}>
-                    <MoveHorizontal /> Full width
-                  </ContextMenu.Item>
-                  <ContextMenu.Item onClick={() => resizeBlock(true)}>
-                    <RotateCcw /> Reset size
-                  </ContextMenu.Item>
+                  {block.resizes && (
+                    <>
+                      <ContextMenu.Item onClick={() => resizeBlock(false)}>
+                        <MoveHorizontal /> Full width
+                      </ContextMenu.Item>
+                      <ContextMenu.Item onClick={() => resizeBlock(true)}>
+                        <RotateCcw /> Reset size
+                      </ContextMenu.Item>
+                    </>
+                  )}
                   <ContextMenu.Item onClick={block.edit}>
                     <Code /> Show source
                   </ContextMenu.Item>
@@ -806,7 +815,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                 </>
               ) : (
                 <>
-                  <ContextMenu.Item onClick={open}>
+                  <ContextMenu.Item onClick={() => open()}>
                     <Paperclip /> Attach files…
                   </ContextMenu.Item>
                   {hasSelection && props.comments && (

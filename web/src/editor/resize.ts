@@ -36,6 +36,8 @@ export class PreviewSizes {
   private pending?: number
   private measured = new Map<string, number>()
   private listeners = new Set<() => void>()
+  // How far each gallery is scrolled, by its place in the note.
+  readonly scrolled = new Map<number, number>()
 
   measure(key: string, height?: number) {
     if (height && height > 0) {

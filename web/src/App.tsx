@@ -45,7 +45,7 @@ import { RecentEditors } from './editor/recent'
 import { InsertTools } from './editor/InsertTools'
 import { Settings, type SettingsValues } from './Settings'
 import { resolve, previewAsset } from './editor/render'
-import { rememberPicture } from './editor/embeds'
+import { imagePath, rememberPicture } from './editor/embeds'
 import { headings } from './headings'
 import { Versions } from './Dialogs'
 import { Modal } from './Modal'
@@ -670,15 +670,29 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   }
   async function attach(files: File[]) {
     if (!doc) return ''
-    const links = []
+    const failed: string[] = []
+    let links = '',
+      gallery = false
+    let error: unknown
     for (const file of files) {
-      const entry = await upload(file)
-      const label = file.name.replace(/\.[^.]+$/, '').replace(/[[\]\\]/g, '\\$&')
-      links.push(
-        `${/^(image|audio|video)\//.test(file.type) || /\.html?$/i.test(file.name) ? '!' : ''}[${label}](${relative(doc.path, entry.path)})`,
-      )
+      try {
+        const entry = await upload(file)
+        const label = file.name.replace(/\.[^.]+$/, '').replace(/[[\]\\]/g, '\\$&')
+        const image = file.type.startsWith('image/') || imagePath.test(file.name)
+        const embed = image || /^(audio|video)\//.test(file.type) || /\.html?$/i.test(file.name)
+        // Pictures side by side on one line show as a gallery.
+        if (links) links += image && gallery ? ' ' : '\n'
+        links += `${embed ? '!' : ''}[${label}](${relative(doc.path, entry.path)})`
+        gallery = image
+      } catch (reason) {
+        failed.push(file.name)
+        error = reason
+      }
     }
-    return links.join('\n')
+    // One bad file doesn't hold back the others.
+    if (error && !links) throw error
+    if (error) notify(`Could not attach ${failed.join(', ')}. ${(error as Error).message}`)
+    return links
   }
   function openCreated(entry: Entry) {
     setFresh(entry.id)

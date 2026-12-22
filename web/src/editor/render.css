@@ -340,7 +340,8 @@
 }
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body:empty),
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child > .fr-media:empty),
-.folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child .fr-loading) {
+.folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child .fr-loading),
+.folio-rendered:has(> .fr-gallery .fr-loading, > .fr-gallery .fr-media:empty) {
   min-height: var(--preview-height, 0px);
 }
 .fr-mermaid > .fr-frame:not(.fr-sized) > .fr-body:empty {
@@ -403,6 +404,49 @@
   max-width: 100%;
   border-radius: var(--corner-s);
 }
+/* A gallery: pictures of one height on a line that scrolls sideways. */
+.fr-gallery,
+.fr-widget:has(.fr-strip) {
+  container-type: inline-size;
+}
+.fr-widget .fr-strip {
+  --height: clamp(min(50cqw, 200px), 34cqw, 260px);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow: auto hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent) transparent;
+}
+.fr-widget .fr-strip > .fr-embed {
+  flex: none;
+}
+.fr-widget .fr-strip :is(.fr-embed, .fr-media, .fr-picture) {
+  max-width: none;
+  overflow: visible;
+}
+/* The tools need some room, so a narrow picture stands in the middle of it. */
+.fr-widget .fr-strip .fr-picture {
+  border-radius: var(--corner-s);
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+}
+.fr-widget .fr-strip .fr-picture > img {
+  width: auto;
+  max-width: none;
+  margin-inline: auto;
+  height: min(var(--height), var(--tall, 100vh), 100cqw / var(--ratio, 1));
+}
+/* The tools stay in view on a picture that is partly scrolled away. */
+.fr-widget .fr-strip .fr-block-tools {
+  right: 6px;
+  margin-right: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fr-strip {
+    scroll-behavior: smooth;
+  }
+}
 /* Pictures scale with the page width only, never the window height. */
 .fr-widget .fr-picture > img,
 .fr-widget .fr-media > video {
@@ -451,7 +495,7 @@
 }
 .fr-widget:not(.fr-table) > .fr-frame:is(:hover, :focus-within) > .fr-block-tools,
 :is(.fr-picture, .fr-diagram-preview):is(:hover, :focus-within) > .fr-block-tools,
-.fr-selected > .fr-widget:not(.fr-html, .fr-table) .fr-block-tools,
+.fr-selected > .fr-widget:not(.fr-html, .fr-gallery, .fr-table) .fr-block-tools,
 .fr-current-picture .fr-block-tools {
   pointer-events: auto;
   opacity: 1;

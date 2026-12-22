@@ -8,6 +8,7 @@ import { buffer } from './buffer'
 import { blockTools } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
 import { missing, resolve } from './embeds'
+import { galleryAt, stepPicture, type Picture } from './gallery'
 import { commitLayout, dimensions, layouts, sizesFor } from './layout'
 import { namedTable, tableInput } from './liveData'
 import { parseTable } from './tableModel'
@@ -164,13 +165,20 @@ function decorate(
     const style = Decoration.line({ class: `folio-${name}` })
     for (let i = start; i <= end; ++i) ranges.push(style.range(doc.line(i).from))
   }
-  function render(from: number, to: number, kind: Rendered['kind'], source: string, target?: string) {
+  function render(
+    from: number,
+    to: number,
+    kind: Rendered['kind'],
+    source: string,
+    target?: string,
+    pictures: Picture[] = [],
+  ) {
     const explicit = revealed !== null && revealed.from >= from && revealed.from <= to
     if (explicit) revealed = { from, to }
     const { main } = selection
     // Media alone on an indented or lazy list line is a block of that item.
     const line = doc.lineAt(from)
-    const media = kind === 'embed' || kind === 'html'
+    const media = kind === 'embed' || kind === 'gallery' || kind === 'html'
     const lead =
       media && line.to === to && from > line.from && /^[ \t]+$/.test(doc.sliceString(line.from, from))
         ? from - line.from
@@ -182,6 +190,7 @@ function decorate(
         main.from === from &&
         main.to === to) ||
         (kind === 'table' && main.from >= from && main.to <= to) ||
+        (kind === 'gallery' && pictures.some((one) => main.from === one.from && main.to === one.to)) ||
         (kind === 'html' &&
           main.from >= from &&
           main.to <= to &&
@@ -214,6 +223,7 @@ function decorate(
       block ? indent : 0,
       caret,
       block ? insets.get(line.from) : 0,
+      pictures.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
     )
     // Keep the same preview alongside the actual editable Markdown, after
     // any inline controls (such as the Open link button).
@@ -244,6 +254,13 @@ function decorate(
     }
   }
   function embed(from: number, to: number, source: string, target: string, wiki: boolean) {
+    const pictures = live && galleryAt(tree, doc, from)
+    if (pictures) {
+      const end = pictures.at(-1)!.to
+      if (render(from, end, 'gallery', doc.sliceString(from, end), undefined, pictures))
+        for (const one of pictures) link(one.from, one.to, one.from, one.to, one.target, one.wiki)
+      return
+    }
     if (!live || render(from, to, 'embed', source, target)) link(from, to, from, to, target, wiki)
   }
   function reference(label: string) {
@@ -704,7 +721,7 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
       before = sizes.get(block.from, kind)
     const anchor = { from: block.from, to: block.from + block.length, kind }
     const model = kind === 'table' ? parseTable(block.source) : undefined
-    if (kind === 'table' && !model) return false
+    if ((kind === 'table' && !model) || kind === 'gallery') return false
     const frame = hosts.get(block.from)?.querySelector<HTMLElement>(model ? '.fr-grid' : '.fr-frame')
     const measured = frame?.getBoundingClientRect() ?? {
       width: before?.width || view.contentDOM.clientWidth,
@@ -867,16 +884,33 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       ),
     ],
   })
+  function step(view: EditorView, forward: boolean) {
+    const { hidden, ime } = view.state.field(field)
+    const selection = hidden && !ime ? stepPicture(view.state, forward) : null
+    if (!selection) return false
+    // Like a click on the picture. Selected text would bring up the text tools.
+    view.dispatch({ selection, userEvent: selection.main.empty ? 'select' : 'media', scrollIntoView: true })
+    return true
+  }
   function enterBlock(view: EditorView, down: boolean) {
     const { selection, doc } = view.state
     const { ranges, ime, hidden } = view.state.field(field)
-    if (ime || selection.ranges.length !== 1 || !selection.main.empty) return false
-    const { head } = selection.main
-    const line = doc.lineAt(head)
+    const { main } = selection
+    if (ime || selection.ranges.length !== 1) return false
+    // From a selected picture of a gallery, leave the whole gallery.
+    const within =
+      !!hidden &&
+      !main.empty &&
+      galleryAt(syntaxTree(view.state), doc, main.from)?.some(
+        (one) => one.from === main.from && one.to === main.to,
+      )
+    if (!main.empty && !within) return false
+    const line = doc.lineAt(main.head)
+    const head = within ? (down ? line.to : line.from) : main.head
     // Formatted pictures are one row: the caret stops at their near edge, where
     // it is drawn, and the next press leaves them.
     const media = (widget: unknown) =>
-      !!hidden && widget instanceof Rendered && widget.block && (widget.kind === 'embed' || widget.kind === 'html')
+      !!hidden && widget instanceof Rendered && widget.block && /^(?:embed|gallery|html)$/.test(widget.kind)
     let leave: number | undefined
     ranges.between(line.from, line.to, (from, to, decoration) => {
       if (media(decoration.spec.widget) && from === line.from && to === line.to && (head === from || head === to))
@@ -1012,6 +1046,8 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     keymap.of([
       { key: 'ArrowDown', run: (view) => enterBlock(view, true) },
       { key: 'ArrowUp', run: (view) => enterBlock(view, false) },
+      { key: 'ArrowRight', run: (view) => step(view, true) },
+      { key: 'ArrowLeft', run: (view) => step(view, false) },
       {
         key: 'Mod-Enter',
         run(view) {

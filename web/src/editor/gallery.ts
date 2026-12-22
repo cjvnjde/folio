@@ -1,0 +1,123 @@
+import { syntaxTree } from '@codemirror/language'
+import { EditorSelection, type EditorState, type Text as Doc } from '@codemirror/state'
+import type { Tree } from '@lezer/common'
+import { imagePath } from './embeds'
+
+export interface Span {
+  from: number
+  to: number
+}
+export interface Picture extends Span {
+  target: string
+  wiki: boolean
+  alt: string
+  width: number
+}
+
+export const isPicture = (target: string) =>
+  /^https?:\/\//i.test(target) || imagePath.test(target.split(/[?#]/, 1)[0])
+
+// The pictures of a line that holds several of them and nothing else. Such a
+// line shows as a gallery that scrolls sideways.
+export function galleryAt(tree: Tree, doc: Doc, pos: number): Picture[] | null {
+  const line = doc.lineAt(pos)
+  if (line.text.indexOf('![', line.text.indexOf('![') + 1) < 0) return null
+  const pictures: Picture[] = []
+  tree.iterate({
+    from: line.from,
+    to: line.to,
+    enter({ name, from, to, node }) {
+      if (name !== 'Image' && name !== 'WikiEmbed') return
+      if (name === 'WikiEmbed') {
+        const [target, alias = ''] = doc.sliceString(from + 3, to - 2).split('|')
+        const width = Number(/^(\d{1,4})(?:x\d{1,4})?$/.exec(alias)?.[1] ?? 0)
+        pictures.push({ from, to, target: target.trim(), wiki: true, alt: width ? '' : alias, width })
+        return false
+      }
+      const url = node.getChild('URL'),
+        marks = node.getChildren('LinkMark')
+      const plain = (a: number, b: number) => doc.sliceString(a, b).replace(/\\([!-/:-@[-`{-~])/g, '$1')
+      pictures.push({
+        from,
+        to,
+        target: url ? plain(url.from, url.to).replace(/^<|>$/g, '') : '',
+        wiki: false,
+        alt: marks.length > 1 ? plain(marks[0].to, marks[1].from) : '',
+        width: 0,
+      })
+      return false
+    },
+  })
+  if (pictures.length < 2 || !pictures.every(({ target }) => isPicture(target))) return null
+  let end = line.from
+  for (const { from, to } of [...pictures, { from: line.to, to: line.to }]) {
+    if (/\S/.test(doc.sliceString(end, from))) return null
+    end = to
+  }
+  return pictures
+}
+
+// Left and Right go through the pictures of a gallery one by one, from its near
+// edge to its far one. Null when the selection isn't at a gallery.
+export function stepPicture(state: EditorState, forward: boolean): EditorSelection | null {
+  const { from, to, empty } = state.selection.main
+  const pictures = state.selection.ranges.length === 1 && galleryAt(syntaxTree(state), state.doc, from)
+  if (!pictures) return null
+  const first = pictures[0].from,
+    last = pictures.at(-1)!.to
+  if (empty) {
+    if (forward ? from > first : to < last) return null
+    const { from: anchor, to: head } = pictures.at(forward ? 0 : -1)!
+    return EditorSelection.single(anchor, head)
+  }
+  const index = pictures.findIndex((one) => one.from === from && one.to === to)
+  if (index < 0) return null
+  const next = pictures[index + (forward ? 1 : -1)]
+  return next ? EditorSelection.single(next.from, next.to) : EditorSelection.single(forward ? last : first)
+}
+
+// What to remove so that a picture leaves the line without a double space.
+export function leaves(pictures: Span[], index: number): Span {
+  const { from, to } = pictures[index]
+  const next = pictures[index + 1]
+  return next ? { from, to: next.from } : { from: pictures[index - 1].to, to }
+}
+
+// Scroll a gallery just enough to show all of one picture.
+export function showPicture(slot: HTMLElement) {
+  const strip = slot.closest('.fr-strip')
+  if (!strip) return
+  const box = strip.getBoundingClientRect(),
+    { left, right } = slot.getBoundingClientRect()
+  if (left < box.left) strip.scrollBy({ left: left - box.left })
+  else if (right > box.right) strip.scrollBy({ left: Math.min(right - box.right, left - box.left) })
+}
+
+// The same galleries in a note that is only shown, such as an embedded one.
+export function showGalleries(root: HTMLElement) {
+  const parents = new Set(Array.from(root.querySelectorAll('[data-picture]'), (slot) => slot.parentElement!))
+  for (const parent of parents) {
+    // A table cell is as wide as its column.
+    if (parent.closest('td, th')) continue
+    let line: Node[] = []
+    const end = () => {
+      const slots = line.filter((node) => !(node instanceof Text) || node.data.trim())
+      if (slots.length > 1 && slots.every((slot) => slot instanceof HTMLElement && 'picture' in slot.dataset)) {
+        const strip = document.createElement('span')
+        strip.className = 'fr-strip'
+        ;(slots[0] as HTMLElement).before(strip)
+        // A block of its own needs no line break after it.
+        const last = line.at(-1)!.nextSibling
+        if (last instanceof HTMLBRElement) last.remove()
+        for (const node of line) if (!slots.includes(node)) (node as ChildNode).remove()
+        strip.append(...slots)
+      }
+      line = []
+    }
+    for (const node of [...parent.childNodes]) {
+      if (node instanceof HTMLBRElement) end()
+      else line.push(node)
+    }
+    end()
+  }
+}

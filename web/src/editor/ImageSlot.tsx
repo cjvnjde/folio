@@ -3,7 +3,7 @@ import { ImagePlus, Paperclip, RectangleHorizontal, RectangleVertical, Sparkles,
 import type { EditorView } from '@codemirror/view'
 import { Send, TextInput } from '../assistant/feedback'
 import type { EditorProps } from '../types'
-import { imagePath } from './embeds'
+import { imagePath, imageTypes } from './embeds'
 import { dropImage, fillImage, generateImage, imageSlot } from './insert'
 
 const shapes = [
@@ -12,7 +12,7 @@ const shapes = [
   { name: 'Portrait', Icon: RectangleVertical, ratio: 3 / 4, ask: 'portrait picture with a 3:4 aspect ratio' },
 ]
 
-// An empty frame where a picture will be. It takes a file, or the words to
+// An empty frame where a picture will be. It takes files, or the words to
 // generate one from; `prompt` starts with the words.
 export function ImageSlot({
   view,
@@ -69,14 +69,14 @@ export function ImageSlot({
     setError('')
     setAsking(false)
   }
-  async function fill(status: string, make: (signal: AbortSignal) => File | Promise<File>) {
+  async function fill(status: string, make: (signal: AbortSignal) => File[] | Promise<File[]>) {
     if (active.current) return
     const controller = new AbortController()
     active.current = controller
     setPending({ controller, status })
     setError('')
     try {
-      const link = await attach([await make(controller.signal)])
+      const link = await attach(await make(controller.signal))
       if (controller.signal.aborted) return
       fillImage(view, link)
       close()
@@ -90,13 +90,17 @@ export function ImageSlot({
   }
   function send() {
     if (model && words.trim())
-      void fill('Generating…', (signal) => generateImage(words, model, signal, `\n\nMake it a ${shape.ask}.`))
+      void fill('Generating…', async (signal) => [
+        await generateImage(words, model, signal, `\n\nMake it a ${shape.ask}.`),
+      ])
   }
-  function use(file?: File) {
-    if (!file) return
+  function use(list: FileList | null) {
+    const files = Array.from(list ?? [])
+    if (!files.length) return
     void fill('Attaching…', () => {
-      if (!imagePath.test(file.name)) throw new Error('Choose a PNG, JPEG, GIF, WebP, SVG or AVIF image.')
-      return file
+      if (!files.every((file) => imagePath.test(file.name)))
+        throw new Error('Choose PNG, JPEG, GIF, WebP, SVG or AVIF images.')
+      return files
     })
   }
   return (
@@ -135,13 +139,13 @@ export function ImageSlot({
       onDrop={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        use(event.dataTransfer.files[0])
+        use(event.dataTransfer.files)
       }}
       onPaste={(event) => {
         event.stopPropagation()
         if (!event.clipboardData.files[0]) return
         event.preventDefault()
-        use(event.clipboardData.files[0])
+        use(event.clipboardData.files)
       }}
     >
       <button className="icon image-close" title="Cancel" aria-label="Cancel" onClick={() => cancel()}>
@@ -184,9 +188,10 @@ export function ImageSlot({
             ref={picker}
             hidden
             type="file"
-            accept="image/*"
+            multiple
+            accept={imageTypes}
             onChange={(event) => {
-              use(event.target.files?.[0])
+              use(event.target.files)
               event.target.value = ''
             }}
           />

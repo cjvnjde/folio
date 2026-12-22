@@ -178,8 +178,8 @@ export const markdownSupport = markdown({
 
 const continueList = insertNewlineContinueMarkupCommand({ nonTightLists: false })
 
-// A line that holds only an image or an embed, with optional indentation.
-export const mediaLine = /^[ \t]*(?:!\[\[[^\[\]\n]+\]\]|!\[[^\]\n]*\]\([^)\n]*\)|<img\b[^>\n]*>)[ \t]*$/i
+// A line that holds only images or embeds, with optional indentation.
+export const mediaLine = /^[ \t]*(?:(?:!\[\[[^\[\]\n]+\]\]|!\[[^\]\n]*\]\([^)\n]*\)|<img\b[^>\n]*>)[ \t]*)+$/i
 
 // Enter at the end of a list item's last line, such as an image under its
 // text, starts the next item at the same level instead of a continuation.

@@ -7,13 +7,14 @@ import { blockTools, iconButton } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
 import { action, asset, errorMessage, missing, picture, resolve, svgImage } from './embeds'
 import { htmlLimit, htmlPreview, iframePreview } from './htmlPreview'
+import { isPicture, showGalleries, showPicture, type Picture } from './gallery'
 import { htmlImages } from './htmlImages'
 import { icon } from './icons'
 import './render.css'
 
 export { previewAsset, resolve } from './embeds'
 
-type Block = Exclude<Job['kind'], 'note'> | 'html' | 'interactive' | 'srcdoc' | 'view'
+type Block = Exclude<Job['kind'], 'note'> | 'gallery' | 'html' | 'interactive' | 'srcdoc' | 'view'
 interface Context {
   connectData?: () => MessagePort | undefined
   showTools?: (subject: string, primary?: HTMLButtonElement) => void
@@ -38,6 +39,7 @@ const limits = {
   srcdoc: htmlLimit,
   table: 64_000,
   embed: 8192,
+  gallery: 64_000,
   note: 128_000,
 }
 const cache = new Map<string, string>()
@@ -470,6 +472,7 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
     if (tag === 'img' || render) {
       const slot = document.createElement('span')
       slot.className = render === 'inlineMath' ? 'fr-inline' : 'fr-embed'
+      if (markdown && !render && isPicture(node.getAttribute('src') ?? '')) slot.dataset.picture = ''
       parent.append(slot)
       pending.push(() => {
         const range = imageRanges.get(node)
@@ -525,7 +528,50 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
   for (const node of template.content.childNodes) copy(result, node, 0)
   result.querySelectorAll<HTMLInputElement>('.folio-task').forEach(completed)
   host.replaceChildren(result)
+  if (markdown) showGalleries(host)
   for (const start of pending) start()
+}
+
+interface Gallery {
+  pictures: Picture[]
+  left: number
+  scrolled: (left: number) => void
+}
+
+// Pictures side by side. The syntax tree already knows them, so an edit can
+// draw them again at once.
+function gallery(host: HTMLElement, { pictures, left, scrolled }: Gallery, ctx: Context) {
+  const { signal } = ctx
+  const strip = document.createElement('span')
+  strip.className = 'fr-strip'
+  // Elements of an inert document don't load anything themselves.
+  const inert = document.createElement('template').content.ownerDocument
+  const slots = pictures.map((one) => {
+    const node = inert.createElement('img')
+    for (const [key, value] of Object.entries({ src: one.target, alt: one.alt, width: String(one.width || '') }))
+      node.setAttribute(key, value)
+    if (one.wiki) node.setAttribute('data-wiki', '')
+    const slot = document.createElement('span')
+    slot.className = 'fr-embed'
+    strip.append(slot)
+    void embed(slot, node, ctx.htmlImage!(slot, one)).catch((err) => {
+      if (!signal.aborted) errorMessage(slot, err)
+    })
+    return slot
+  })
+  host.replaceChildren(strip)
+  // The pictures make room as they arrive. Until then, keep the old place.
+  const settle = new ResizeObserver(() => {
+    strip.scrollTo({ left, behavior: 'instant' })
+    const current = strip.querySelector<HTMLElement>('.fr-current-picture')
+    if (current) showPicture(current)
+  })
+  const done = () => settle.disconnect()
+  for (const slot of slots) settle.observe(slot)
+  setTimeout(done, 1500)
+  signal.addEventListener('abort', done, { once: true })
+  for (const type of ['wheel', 'pointerdown']) strip.addEventListener(type, done, { passive: true, once: true })
+  strip.addEventListener('scroll', () => scrolled(strip.scrollLeft), { passive: true })
 }
 
 // Historical versions use the same inert markup renderer as embedded notes.
@@ -569,6 +615,7 @@ export function renderBlock(
   editing: boolean,
   interact: (action: 'select' | 'comment' | 'draw', range?: { from: number; to: number }) => void,
   connect: (signal: AbortSignal) => MessagePort | undefined,
+  strip?: Gallery,
 ) {
   const comment = () => interact('comment')
   const controller = new AbortController()
@@ -582,7 +629,7 @@ export function renderBlock(
     path: props.doc.path,
     signal,
     trail: [`${props.doc.id}#`],
-    remaining: { notes: 12, media: 24, formulas: 64 },
+    remaining: { notes: 12, media: Math.max(24, strip?.pictures.length ?? 0), formulas: 64 },
   }
   const root = document.createElement('span')
   root.className = `fr-widget fr-${kind}${editing ? ' fr-editing' : ''}`
@@ -606,6 +653,7 @@ export function renderBlock(
       srcdoc: 'HTML preview',
       html: 'HTML block',
       embed: 'attachment',
+      gallery: 'gallery',
     }[kind]
     // Source stays reachable even if the renderer fails. Once the content
     // resolves, specialize the actions for the actual embed or diagram.
@@ -615,9 +663,10 @@ export function renderBlock(
       ctx.showTools = (name, primary) =>
         tools.replaceWith(blockTools(name, { comment, primary, edit, editing }))
   }
-  // Only the image under the pointer owns the comment, even inside a figure
-  // or a multi-image HTML block. Never let a raw tag opt into scripted embeds.
-  if (kind === 'html' && /<img\b/i.test(source)) {
+  // Only the image under the pointer owns the comment, even inside a figure,
+  // a gallery or a multi-image HTML block. Never let a raw tag opt into
+  // scripted embeds.
+  if (kind === 'gallery' || (kind === 'html' && /<img\b/i.test(source))) {
     ctx.htmlImage = (slot, tag) => {
       slot.dataset.imageOffset = String(tag.from)
       slot.classList.toggle('fr-current-picture', host.dataset.selectedOffset === String(tag.from))
@@ -672,7 +721,8 @@ export function renderBlock(
   async function draw(cached?: string) {
     signal.throwIfAborted()
     if (source.length > limits[kind]) throw new Error('Source is too large to preview')
-    if (cached !== undefined && kind === 'mermaid') diagram(body, cached, ctx)
+    if (kind === 'gallery') gallery(body, strip!, ctx)
+    else if (cached !== undefined && kind === 'mermaid') diagram(body, cached, ctx)
     else if (cached !== undefined && (kind === 'table' || kind === 'embed')) markup(body, cached, ctx, true)
     else if (kind === 'view') await renderView(body, source, props, signal)
     else if (kind === 'interactive') body.replaceChildren(htmlPreview(source, ctx.connectData))
@@ -702,7 +752,11 @@ export function renderBlock(
   const cached = key ? lookup(key) : undefined
   let observer: IntersectionObserver | undefined
   // Let tableEditor attach its observer before the first DOM changes.
-  if (cached !== undefined || (kind === 'html' && /^\s*<img\b/i.test(source) && !/https?:/i.test(source)))
+  if (
+    cached !== undefined ||
+    kind === 'gallery' ||
+    (kind === 'html' && /^\s*<img\b/i.test(source) && !/https?:/i.test(source))
+  )
     queueMicrotask(() => {
       if (!signal.aborted) show(cached)
     })

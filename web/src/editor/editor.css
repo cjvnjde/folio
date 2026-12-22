@@ -433,7 +433,7 @@
 }
 /* The native caret can't sit beside a block widget or in a hidden code fence,
    so draw it there. */
-.folio-editor .cm-content.folio-media-caret {
+.folio-editor .cm-content:is(.folio-media-caret, :has(> .fr-selected)) {
   caret-color: transparent;
 }
 .folio-editor .folio-rendered:is(.fr-caret-start, .fr-caret-end),
@@ -1056,12 +1056,11 @@
 .folio-drop-line {
   position: fixed;
   z-index: 60;
-  height: 3px;
   border-radius: var(--corner-full);
   background: var(--accent);
   pointer-events: none;
 }
-.folio-rendered.fr-moving {
+.fr-moving {
   opacity: 0.45;
 }
 html.folio-moving-media,

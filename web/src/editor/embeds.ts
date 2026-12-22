@@ -198,6 +198,8 @@ async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSi
 }
 
 export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
+// The same types for a file picker. A phone then converts its photos to one of them.
+export const imageTypes = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/avif'
 
 // Natural picture sizes by asset hash or URL, or by ID while an upload has no
 // hash yet. A picture reserves its final shape before it decodes, so the page
@@ -263,13 +265,22 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     'load',
     () => {
       image.classList.remove('fr-loading')
-      rememberPicture(key, image.naturalWidth, image.naturalHeight)
+      const { naturalWidth: width, naturalHeight: height } = image
+      rememberPicture(key, width, height)
+      if (width) shape(width, height)
     },
     { once: true, signal },
   )
   image.draggable = false
   image.referrerPolicy = 'no-referrer'
   const known = natural.get(key)
+  // A gallery gives its pictures one height, but doesn't blow small ones up or
+  // let wide ones leave the page.
+  const shape = (width: number, height: number) => {
+    image.style.setProperty('--tall', ((options.width || width) * height) / width + 'px')
+    image.style.setProperty('--ratio', String(width / height))
+  }
+  if (known) shape(...known)
   if (options.width) {
     image.width = options.width
     if (known) image.height = Math.round((options.width * known[1]) / known[0])
