@@ -69,6 +69,14 @@ const isShape = (mode: Mode): mode is Shape => shapes.some((tool) => tool.mode =
 const accentOf = (element: HTMLElement) =>
   getComputedStyle(element).getPropertyValue('--accent').trim() || '#2268bd'
 
+// Ends the typing in a text, and tells whether there was any.
+function endText(canvas: Canvas | null) {
+  const active = canvas?.getActiveObject()
+  const typing = active instanceof IText && active.isEditing
+  if (typing) active.exitEditing()
+  return typing
+}
+
 // A button of the island that opens its choices in a smaller island above it.
 function Choices({
   name,
@@ -252,6 +260,8 @@ export function Annotator({
   async function travel(step: number) {
     const canvas = board.current
     const state = history.current
+    // A text that is being typed becomes a step of its own first.
+    endText(canvas)
     const target = state.index + step
     if (!canvas || state.restoring || target < 0 || target >= state.stack.length) return
     state.restoring = true
@@ -454,8 +464,7 @@ export function Annotator({
   }, [mode, color, width, loaded])
 
   function choose(next: Mode) {
-    const active = board.current?.getActiveObject()
-    if (active instanceof IText && active.isEditing) active.exitEditing()
+    endText(board.current)
     setMode(next)
     const pen = pens.find((tool) => tool.mode === next)
     const shape = shapes.find((tool) => tool.mode === next)
@@ -522,18 +531,15 @@ export function Annotator({
   // The picture is surrounded by backdrop, so a press there can also just end
   // what is open. A second one never throws a drawing away.
   dismiss.current = () => {
-    const active = board.current?.getActiveObject()
-    if (absorbed.current) return
-    if (active instanceof IText && active.isEditing) active.exitEditing()
-    else if (confirming) setConfirming(false)
+    if (absorbed.current || endText(board.current)) return
+    if (confirming) setConfirming(false)
     else requestClose()
   }
 
   async function finish() {
     const canvas = board.current
     if (!loaded || !canvas || busy) return
-    const active = canvas.getActiveObject()
-    if (active instanceof IText && active.isEditing) active.exitEditing()
+    endText(canvas)
     canvas.discardActiveObject()
     const objects = marks(canvas)
     if (!objects.length) {
@@ -594,9 +600,8 @@ export function Annotator({
       onCancel={(event) => {
         event.preventDefault()
         const canvas = board.current
-        const active = canvas?.getActiveObject()
-        if (active instanceof IText && active.isEditing) active.exitEditing()
-        else if (canvas && active) {
+        if (endText(canvas)) return
+        if (canvas?.getActiveObject()) {
           canvas.discardActiveObject()
           canvas.requestRenderAll()
         } else requestClose()
