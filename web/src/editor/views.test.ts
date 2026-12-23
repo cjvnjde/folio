@@ -10,6 +10,14 @@ it('matches individual items only in list properties', () => {
   }
 })
 
+it('matches numbers by their value', () => {
+  const note: Entry = { kind: 'note', path: 'Tea.md', id: 'one', revision: 1, hash: '', size: 1 }
+  const notes = new Map([[note, summarize('---\nrating: 4.50\nempty:\n---\n', false)]])
+  expect(selectRows(definition('filters: {rating: 4.5}'), notes)).toHaveLength(1)
+  expect(selectRows(definition('filters: {rating: 4}'), notes)).toHaveLength(0)
+  expect(selectRows(definition('filters: {empty: 0}'), notes)).toHaveLength(0)
+})
+
 it('filters and sorts dynamic views, ignoring code examples and YAML tasks', () => {
   const cfg = definition('source: tasks\nlayout: list\nfilters: {done: false, tags: work}\nsort: -order')
   const notes = new Map<Entry, ReturnType<typeof summarize>>()

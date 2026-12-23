@@ -72,3 +72,15 @@ it('renames a property in place and lets another field take the freed name', () 
   )
   expect(() => apply(input, [{ ...stored[0], name: 'tags' }, stored[1], stored[2]])).toThrow()
 })
+
+it('keeps numbers as they are written', () => {
+  const input = '---\nversion: 1.10\nid: 12345678901234567890\nlimit: 0x1F\n---\n'
+  const { fields } = properties(input)
+  expect(fields.map((f) => f.value)).toEqual(['1.10', '12345678901234567890', '31'])
+  expect(apply(input, [{ ...fields[0], type: 'Text' }, ...fields.slice(1)])).toBe(
+    input.replace('1.10', '"1.10"'),
+  )
+  expect(apply(input, [{ ...fields[0], value: '2.0' }, ...fields.slice(1)])).toBe(
+    input.replace('1.10', '2.0'),
+  )
+})

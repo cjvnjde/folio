@@ -15,6 +15,9 @@ type Stored = Field & { start: number; key: number; from: number; to: number; en
 export const yamlStart = /^[ \t]*(?:#|(?:[\w.-]+|".+?"|'.+?')[ \t]*:)/
 const invalid = 'Edit this YAML header in Source mode before changing properties.'
 
+// What an input for numbers can show.
+const decimal = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?$/i
+
 const isPlain = (value: unknown): value is string | number | boolean | null | undefined =>
   value == null || ['string', 'boolean', 'number'].includes(typeof value)
 
@@ -101,7 +104,9 @@ export function properties(text: string) {
               : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
                 ? 'Date'
                 : 'Text'
-        field = { name, type, value: String(v ?? '') }
+        // 1.10 can be a version, and a long id has more digits than a number keeps.
+        const written = type === 'Number' && decimal.test(raw) ? raw : v
+        field = { name, type, value: String(written ?? '') }
       }
       const stop = to + /^[^\r\n]*(?:\r\n?|\n|$)/.exec(text.slice(to))![0].length
       fields.push({ ...field, start: line, key: start + key.range[1], from, to, end: stop })
@@ -117,7 +122,7 @@ export function encodeValue(field: Field) {
   if (type === 'Checkbox') return String(value === 'true')
   if (type === 'Number') {
     if (!value.trim() || !Number.isFinite(Number(value))) throw new Error('Enter a number for ' + field.name)
-    return String(Number(value))
+    return value.trim()
   }
   if (type === 'List')
     return JSON.stringify(

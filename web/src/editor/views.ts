@@ -99,6 +99,7 @@ export function selectRows(config: ReturnType<typeof definition>, notes: Map<Ent
           return (
             value !== undefined &&
             (value === String(v) ||
+              (typeof v === 'number' && !!value && Number(value) === v) ||
               (lists.has(key) && fields.get(key) === value && value.split(', ').includes(String(v))))
           )
         })
