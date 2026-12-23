@@ -9,6 +9,7 @@ import { Health, statusLabel } from './health'
 import { LocalCopy } from './localCopy'
 import { NoteReader } from './noteReader'
 import { OfflineCopy } from './offlineCopy'
+import { OpenAsset } from './openAsset'
 import { OpenNote } from './openNote'
 import { Queries } from './queries'
 import { saveExport } from './saveExport'
@@ -18,7 +19,7 @@ import type { Vault, VaultActions, VaultState } from './types'
 
 /**
  * The vault of one session on this page. It ties the parts together: what is on
- * this device, the open note, the exchange with the server and when it happens.
+ * this device, the open note or drawing, the exchange with the server and when it happens.
  */
 export class Client {
   private listeners = new Set<() => void>()
@@ -31,6 +32,7 @@ export class Client {
   private readonly scheduler: Scheduler
   private readonly offline: OfflineCopy
   private readonly note: OpenNote
+  private readonly asset: OpenAsset
   private readonly urls: AssetUrls
   readonly actions: VaultActions
 
@@ -51,9 +53,10 @@ export class Client {
       loaded: this.emit,
       elsewhere: this.adopt,
       forgotten: this.leave,
-      appended: () => {
+      appended: (op) => {
         this.note.relocate()
-        scheduler.plan()
+        if (op.file) scheduler.planLater()
+        else scheduler.plan()
       },
     }))
     this.offline = new OfflineCopy(copy.repo, namespace(session) + ':offline', {
@@ -67,16 +70,22 @@ export class Client {
       changed: this.emit,
       typed: () => scheduler.plan(),
     }))
+    const asset = (this.asset = new OpenAsset(copy, health, {
+      changed: this.emit,
+      closed: () => {
+        if (copy.data.pending.length) scheduler.plan()
+      },
+    }))
     this.urls = new AssetUrls(copy, health)
     const queries = new Queries(copy, health, note)
-    const changes = new Changes(copy, note, this.emit)
+    const changes = new Changes(copy, note, asset, this.emit)
     this.actions = {
       setAI: this.setAI,
       open: note.open,
       read: note.read,
       edit: note.edit,
-      flush: note.flush,
-      sync: scheduler.sync,
+      flush: this.flush,
+      sync: this.sync,
       editOther: changes.editOther,
       create: changes.create,
       upload: changes.upload,
@@ -86,6 +95,7 @@ export class Client {
       thread: changes.thread,
       deleteThread: changes.deleteThread,
       assetURL: this.urls.url,
+      openAsset: asset.open,
       search: queries.search,
       tags: queries.tags,
       tagged: queries.tagged,
@@ -107,8 +117,13 @@ export class Client {
   }
   snapshot = (): Vault => (this.current ??= { ...this.state(), ...this.actions, actions: this.actions })
 
+  /** Something on the page is not on this device yet. */
+  private get unsaved() {
+    return this.note.unsaved || this.asset.unsaved
+  }
+
   private get pending() {
-    return this.copy.data.pending.length + Number(this.note.unsaved)
+    return this.copy.data.pending.length + Number(this.note.unsaved) + Number(this.asset.unsaved)
   }
 
   private state(): VaultState {
@@ -130,7 +145,7 @@ export class Client {
       error: health.storageError || health.error || incomplete || blockedMessage(blocked, trusted),
       status: statusLabel(health, {
         trusted,
-        unsaved: note.unsaved,
+        unsaved: this.unsaved,
         pending,
         blocked: blocked.length > 0,
         syncing: scheduler.busy || offline.busy,
@@ -144,16 +159,16 @@ export class Client {
     this.health.muted = false
     this.copy.start()
     const { signal } = this.copy
-    const { scheduler, health, note } = this
+    const { scheduler, health } = this
     window.addEventListener('online', scheduler.attempt, { signal })
     window.addEventListener('focus', scheduler.attempt, { signal })
     window.addEventListener('offline', health.disconnected, { signal })
     window.addEventListener('beforeunload', this.warn, { signal })
-    window.addEventListener('pagehide', note.save, { signal })
+    window.addEventListener('pagehide', this.save, { signal })
     document.addEventListener(
       'visibilitychange',
       () => {
-        if (document.hidden) note.save()
+        if (document.hidden) this.save()
         else scheduler.attempt()
       },
       { signal },
@@ -167,8 +182,9 @@ export class Client {
     this.scheduler.stop()
     this.offline.stop()
     this.note.stop()
+    this.asset.stop()
     // The page can end between two saves, for example when a part of it breaks.
-    if (!this.copy.forgotten) this.note.save()
+    if (!this.copy.forgotten) this.save()
     this.copy.stop()
     this.urls.clear()
   }
@@ -186,9 +202,26 @@ export class Client {
   }
 
   private warn = (event: BeforeUnloadEvent) => {
-    if (!this.note.unsaved && (this.copy.session.trusted || !this.pending)) return
+    if (!this.unsaved && (this.copy.session.trusted || !this.pending)) return
     event.preventDefault()
     event.returnValue = true
+  }
+
+  private save = () => {
+    this.note.save()
+    this.asset.save()
+  }
+
+  private flush = async () => {
+    await this.note.flush()
+    await this.asset.flush()
+  }
+
+  // Only when somebody asks for it. A pass by itself leaves out what was just drawn, or
+  // the answer to each upload would start the next one.
+  private sync = async () => {
+    await this.asset.flush()
+    await this.scheduler.sync()
   }
 
   // One pass of the scheduler.
@@ -245,6 +278,7 @@ export class Client {
     copy.show(data)
     this.urls.update()
     note.update(stored ?? undefined)
+    this.asset.update()
     this.emit()
   }
 
@@ -253,14 +287,16 @@ export class Client {
     void this.copy
       .order(() => this.reload())
       .then(() => {
-        if (this.pending) this.scheduler.plan()
+        const { pending } = this.copy.data
+        if (this.note.unsaved || pending.some((op) => !op.file)) this.scheduler.plan()
+        else if (pending.length) this.scheduler.planLater()
       }, this.health.notSaved)
   }
 
   // Another tab signed out.
   private leave = () => {
     this.stop()
-    if (!this.note.unsaved) location.reload()
+    if (!this.unsaved) location.reload()
     else this.health.notSaved(new Error('Device forgotten in another tab.'))
   }
 
@@ -301,24 +337,25 @@ export class Client {
   private exportPending = async () => {
     const { copy, note } = this
     await copy.settled()
-    await saveExport(copy.repo, copy.data, note.unsaved && note.view ? note.view : undefined)
+    const unsaved = note.unsaved && note.view ? note.view : undefined
+    await saveExport(copy.repo, copy.data, unsaved, this.asset.draft)
   }
 
   // Signing out removes everything from this device, so all of it has to be on
   // the server while there is still a session to send it with.
   private signOut = async () => {
-    await this.scheduler.sync()
-    if (this.note.unsaved || (await this.copy.repo.snapshot()).pending.length)
+    await this.sync()
+    if (this.unsaved || (await this.copy.repo.snapshot()).pending.length)
       throw new Error('Some changes could not sync. Recover or export them before you sign out.')
     await revokeSession()
     await this.forget()
   }
 
   private forget = async () => {
-    const { copy, note } = this
-    await note.flush()
+    const { copy } = this
+    await this.flush()
     await copy.order(async () => {
-      if (note.unsaved) throw new Error('Changes are pending. Sync before forgetting this device.')
+      if (this.unsaved) throw new Error('Changes are pending. Sync before forgetting this device.')
       // A download that ends now would put its file back.
       this.offline.stop()
       await copy.repo.clear()

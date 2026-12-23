@@ -4,13 +4,15 @@ import { availableName, join } from '../vault/paths'
 import { validatePath, validateText } from '../vault/validation'
 import type { LocalCopy } from './localCopy'
 import { mapThreads } from './model'
+import type { OpenAsset } from './openAsset'
 import type { OpenNote } from './openNote'
 
-/** Every change to the vault other than typing in the open note. Each is stored here first. */
+/** Every change to the vault other than in the open note or drawing. Each is stored here first. */
 export class Changes {
   constructor(
     private readonly copy: LocalCopy,
     private readonly note: OpenNote,
+    private readonly asset: OpenAsset,
     private readonly changed: () => void,
   ) {}
 
@@ -96,9 +98,15 @@ export class Changes {
       this.changed()
     })
 
+  // What was changed before has to come before.
+  private async persist() {
+    await this.note.persist()
+    await this.asset.persist()
+  }
+
   move = (id: string, path: string) =>
     this.copy.order(async () => {
-      await this.note.persist()
+      await this.persist()
       const entry = this.copy.entry(id)
       if (path === entry.path) return
       validatePath(this.copy.entries, path, entry.kind, id)
@@ -108,7 +116,7 @@ export class Changes {
 
   trash = (id: string) =>
     this.copy.order(async () => {
-      await this.note.persist()
+      await this.persist()
       await this.record(this.copy.entry(id), { kind: 'trash' })
     })
 
@@ -117,7 +125,7 @@ export class Changes {
     if (version && version.id !== id) throw new Error('This version belongs to a different file.')
     const text = version?.kind === 'note' ? (version.text ?? '') : undefined
     return this.copy.order(async () => {
-      await this.note.persist()
+      await this.persist()
       await this.record(this.copy.entry(id), { kind: 'restore', restoreRevision: version?.revision, text })
     })
   }
@@ -126,12 +134,11 @@ export class Changes {
     entry: Entry,
     change: { kind: 'move' | 'trash' | 'restore'; path?: string; restoreRevision?: number; text?: string },
   ) {
-    const parent = this.copy.data.pending.findLast((op) => op.entityId === entry.id && op.kind !== 'thread')
     const op = await this.copy.append({
       ...change,
       entityId: entry.id,
       baseRevision: entry.revision,
-      parentOpId: parent?.opId,
+      parentOpId: this.copy.lastChange(entry.id)?.opId,
     })
     if (change.text !== undefined) this.note.replace(entry, change.text, op.opId)
     this.changed()

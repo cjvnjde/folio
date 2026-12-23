@@ -1,7 +1,10 @@
+import { createReadStream, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa'
+import type { Plugin } from 'vite'
 import pkg from './package.json' with { type: 'json' }
 
 const build = process.env.FOLIO_BUILD_ID || new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
@@ -32,11 +35,40 @@ const manifest = (color: string): Partial<ManifestOptions> => ({
   ],
 })
 
+// Excalidraw loads its fonts from a folder and not through imports. Without them there, it
+// would ask another site. Xiaolai, for Chinese writing, is 12 MB and stays out.
+const fonts = join(import.meta.dirname, 'node_modules/@excalidraw/excalidraw/dist/prod/fonts')
+const fontFiles = () =>
+  readdirSync(fonts, { recursive: true, encoding: 'utf8' }).filter(
+    (file) => file.endsWith('.woff2') && !file.startsWith('Xiaolai'),
+  )
+const drawingFonts: Plugin = {
+  name: 'folio-drawing-fonts',
+  configureServer(server) {
+    const files = new Set(fontFiles())
+    server.middlewares.use('/excalidraw/fonts', (request, response, next) => {
+      const file = decodeURIComponent((request.url ?? '').slice(1).split('?', 1)[0])
+      if (!files.has(file)) return next()
+      response.setHeader('Content-Type', 'font/woff2')
+      createReadStream(join(fonts, file)).pipe(response)
+    })
+  },
+  generateBundle() {
+    for (const file of fontFiles())
+      this.emitFile({
+        type: 'asset',
+        fileName: `excalidraw/fonts/${file}`,
+        source: readFileSync(join(fonts, file)),
+      })
+  },
+}
+
 export default defineConfig({
   define: { 'import.meta.env.FOLIO_RELEASE': JSON.stringify(release) },
   plugins: [
     react(),
     tailwindcss(),
+    drawingFonts,
     {
       name: 'folio-release',
       generateBundle() {

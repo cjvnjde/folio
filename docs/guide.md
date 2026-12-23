@@ -362,6 +362,14 @@ A missing file can offer **Create linked note?** Check the proposed path before 
 - **Embed a note** with `![[Projects/Launch]]`, a section with `![[Projects/Launch#release-checklist]]`, or a block with `![[Projects/Launch#^rollback]]`. A section includes subheadings up to the next heading of equal or higher rank. The preview is read-only and leaves out the note's properties. Use **Open original** to edit the target, **Show source** to edit the embed, or **Choose** / **Resolve** for ambiguous or missing targets.
 - **Embed media** with `![Build output](assets/build.png)`, `![[Projects/assets/build.png|480]]` for a width in pixels, or `![[Projects/assets/manual.pdf]]`. Use **Previous page** and **Next page** for PDFs. Audio uses browser controls and depends on codec support. Open attachments from the note rather than the tree.
 
+### Drawings
+
+A drawing is an `.excalidraw` file, the format of [Excalidraw](https://excalidraw.com). Drop one into a note, or write `![](assets/Plan.excalidraw)` yourself. The note shows it as a window onto a canvas without edges: drag to move around in it, and drag a corner to resize the window. The size is saved in this browser, not written to Markdown.
+
+Double-click the drawing, or choose **Expand drawing**, to draw over the full page. The toolbar has a pen, an eraser, shapes, arrows, lines and text, with their shortcuts in the tooltips. Hold Space or use the hand to move around, and Ctrl/⌘ with the wheel to zoom. Escape closes the drawing.
+
+Changes are saved to the file by themselves, also offline. Two devices can work on the same drawing: Folio [combines their shapes](sync.md#how-the-server-combines-drawings). All notes that show the file show the change. The file has its own [version history](#compare-and-recover-versions).
+
 ### Images and videos from the web
 
 Type `/link` or `/youtube` and choose **Image or video from link**, paste the address and press Enter. Folio checks that it loads and inserts it with a name: the title of a YouTube or Vimeo video, or the file name. You can also write it yourself:

@@ -1,5 +1,5 @@
 import { postOperations, statusOf, syncFailure, uploadAsset, type Operation, type Receipt } from '../api'
-import type { Catalog, Repository, Snapshot } from './storage'
+import { bytesKey, type Catalog, type Queued, type Repository, type Snapshot } from './storage'
 
 /** Hears of every change that the server had to merge with others. */
 export type Review = (receipt: Receipt) => void
@@ -8,7 +8,7 @@ interface Push {
   repo: Repository
   signal: AbortSignal
   // What the server has confirmed so far, in order.
-  accepted: Operation[]
+  accepted: Queued[]
   // Stores that on this device. An upload can take minutes and may never
   // finish, and what came before it must not have to be sent again.
   settle: () => Promise<void>
@@ -28,8 +28,14 @@ function rejection(error: unknown, queue: Operation[]): Rejection {
   return { purged: failed?.purged ? queue.find((op) => op.opId === failed.failedOpId)?.entityId : undefined }
 }
 
-async function upload(op: Operation, { repo, signal, accepted, review }: Push) {
-  const data = await repo.blob(op.entityId)
+async function upload(queued: Queued, { repo, signal, accepted, review }: Push) {
+  const { file, ...op } = queued
+  if (file && !(await repo.claim(queued))) {
+    // A later version took its place, and the next exchange sends that.
+    accepted.push(queued)
+    return
+  }
+  const data = await repo.blob(bytesKey(queued))
   if (!data) throw new Error('Pending attachment bytes are unavailable. Export your pending work.')
   let receipt: Receipt
   try {
@@ -38,7 +44,7 @@ async function upload(op: Operation, { repo, signal, accepted, review }: Push) {
     return rejection(error, [op])
   }
   if (receipt.opId !== op.opId) throw new Error('Attachment receipt mismatch')
-  accepted.push(op)
+  accepted.push(queued)
   if (receipt.merge) review?.(receipt)
 }
 
@@ -68,7 +74,7 @@ async function post(batch: Operation[], encoded: string[], { signal, accepted, r
 }
 
 // Sends operations in order, and stops at the first that the server rejects.
-async function send(queue: Operation[], to: Push): Promise<Rejection | undefined> {
+async function send(queue: Queued[], to: Push): Promise<Rejection | undefined> {
   let i = 0
   while (i < queue.length) {
     let rejected: Rejection | undefined
@@ -143,11 +149,12 @@ export async function push(snapshot: Snapshot, to: Push): Promise<Blocked> {
       blocked.push({ id: op.entityId, path: path ?? op.entityId, purged: purged.has(op.entityId) })
     }
     held.add(op.entityId)
-    if (op.kind !== 'edit' && op.kind !== 'thread') {
+    // Nothing else depends on the content of a file that is already there.
+    if (op.kind !== 'edit' && op.kind !== 'thread' && !op.file) {
       if (old) barriers.add(old)
       if (path) barriers.add(path)
     }
-    if (op.kind === 'asset' && name) assets.add(name)
+    if (op.kind === 'asset' && !op.file && name) assets.add(name)
   }
   return blocked
 }

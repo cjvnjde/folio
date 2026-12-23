@@ -11,21 +11,24 @@ export function project({ entries, pending }: Pick<Snapshot, 'entries' | 'pendin
   for (const op of pending) {
     const id = op.entityId
     const entry = tree.get(id)
-    if (op.kind === 'create' || op.kind === 'asset') {
+    if (op.kind === 'create' || (op.kind === 'asset' && (!op.file || !entry))) {
       tree.set(id, {
         id,
         path: op.path!,
         kind: op.fileKind!,
         revision: 0,
-        size: op.text ? bytes(op.text) : 0,
-        hash: '',
+        size: op.file?.size ?? (op.text ? bytes(op.text) : 0),
+        hash: op.file?.hash ?? '',
       })
     } else if (entry && op.kind !== 'thread') {
       const path = op.kind === 'move' ? op.path! : entry.path
       const deleted = op.kind === 'trash'
       const trashGroup = deleted ? op.opId : undefined
-      const size = op.text === undefined ? entry.size : bytes(op.text)
-      tree.set(id, { ...entry, path, deleted, trashGroup, size })
+      const { hash, size } = op.file ?? {
+        hash: entry.hash,
+        size: op.text === undefined ? entry.size : bytes(op.text),
+      }
+      tree.set(id, { ...entry, path, deleted, trashGroup, hash, size })
       if (entry.kind !== 'folder') continue
       for (const child of tree.values()) {
         if (!child.path.startsWith(entry.path + '/')) continue

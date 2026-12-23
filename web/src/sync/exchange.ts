@@ -8,14 +8,13 @@ import {
   statusOf,
   type Document,
   type Entry,
-  type Operation,
   type Page,
   type Receipt,
   type Tree,
 } from '../api'
 import { sameSession, type Session } from '../session/session'
 import { push, type Review } from './push'
-import type { Catalog, Repository, Snapshot } from './storage'
+import type { Catalog, Queued, Repository, Snapshot } from './storage'
 
 export async function identify(session: Session, signal: AbortSignal) {
   const start = Date.now()
@@ -63,7 +62,7 @@ export async function exchange(
   signal: AbortSignal,
   review?: Review,
 ) {
-  const accepted: Operation[] = []
+  const accepted: Queued[] = []
   // What this device last compared with the server, and how many of the
   // accepted operations have left its queue since.
   let last = snapshot

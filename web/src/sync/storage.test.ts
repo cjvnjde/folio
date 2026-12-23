@@ -3,7 +3,7 @@ import { forceCloseDatabase } from 'fake-indexeddb'
 import { expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
 import { overlay } from './model'
-import { getPrivate, putPrivate, Repository } from './storage'
+import { getPrivate, putPrivate, Repository, type Queued } from './storage'
 import { base, edit, entry, head, session } from './testing'
 
 it('keeps saving after the browser drops the database connection', async () => {
@@ -90,4 +90,56 @@ it('only releases unpinned attachment bytes after the upload is acknowledged', a
   expect(await (await repo.blob(asset.id))?.blob.text()).toBe('pending')
   await repo.configure([])
   expect(await repo.blob(asset.id)).toBeUndefined()
+})
+
+it('keeps each version of a file until its own receipt, and one that something builds on', async () => {
+  const repo = new Repository()
+  await repo.start(session('versions'))
+  const asset: Entry = { ...entry, id: 'img', kind: 'asset', path: 'pics/a.excalidraw' }
+  const version = (text: string, parentOpId?: string) => ({
+    draft: {
+      ...edit,
+      opId: text,
+      entityId: asset.id,
+      kind: 'asset' as const,
+      path: asset.path,
+      parentOpId,
+      file: { hash: `#${text}`, size: text.length },
+    },
+    blob: new Blob([text]),
+  })
+  const add = ({ draft, blob }: ReturnType<typeof version>, before?: Queued) =>
+    repo.append(draft, blob, before)
+  const text = async (key: string) => (await repo.blob(key))?.blob.text()
+  await repo.configure(['pics'])
+  await repo.accept(-1, { ...head, entries: [asset] }, [], [])
+  await repo.pin(asset, new Blob(['old']))
+
+  const first = await add(version('one'))
+  const move = await repo.append({
+    ...edit,
+    opId: 'move',
+    entityId: asset.id,
+    kind: 'move',
+    parentOpId: 'one',
+  })
+  const second = await add(version('two', 'one'), first)
+  const third = await add(version('three', 'two'), second)
+  expect((await repo.snapshot()).pending).toEqual([first, move, third])
+  expect(third.parentOpId).toBe('one')
+  await repo.configure(['pics'])
+  expect(await Promise.all(['img', 'one', 'two', 'three'].map(text))).toEqual([
+    'old',
+    'one',
+    undefined,
+    'three',
+  ])
+
+  // The server has the first one as it is, so it needs no download.
+  await repo.accept(1, { ...head, cursor: 2, entries: [{ ...asset, hash: '#one' }] }, [], [first, move])
+  expect(await Promise.all(['img', 'one', 'three'].map(text))).toEqual(['one', undefined, 'three'])
+  // It merged the next one with another change.
+  await repo.accept(2, { ...head, cursor: 3, entries: [{ ...asset, hash: 'merged' }] }, [], [third])
+  expect(await Promise.all(['img', 'three'].map(text))).toEqual(['one', undefined])
+  expect((await repo.blob('img'))?.hash).toBe('#one')
 })

@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { Document, Entry, Operation, Receipt, SyncFailure } from '../api'
+import { sha256 } from '../lib/sha256'
 import type { Session } from '../session/session'
 import type { Draft } from './storage'
 
@@ -88,8 +89,8 @@ export class FakeServer {
       hash: `${id}@${revision}`,
     })
   }
-  attach(path: string) {
-    this.write(path, 'bytes', path, 'asset')
+  attach(path: string, bytes = 'bytes') {
+    this.write(path, bytes, path, 'asset')
   }
   /** Deletes a file for good, which also makes older cursors useless. */
   purge(id: string) {
@@ -102,14 +103,15 @@ export class FakeServer {
     this.receipts.push({ ...file, cursor: ++this.cursor, opId })
   }
 
-  private apply(op: Operation): Receipt | SyncFailure {
+  // The content of an attachment comes beside its operation.
+  private apply(op: Operation, content?: Pick<Document, 'text' | 'hash'>): Receipt | SyncFailure {
     const known = this.receipts.find((receipt) => receipt.opId === op.opId)
     if (known) return known
     const file = this.files.get(op.entityId)
     if (!file && op.kind !== 'create' && op.kind !== 'asset')
       return { error: 'Item permanently deleted', failedOpId: op.opId, purged: true, receipts: [] }
     const revision = (file?.revision ?? 0) + 1
-    const text = op.text ?? file?.text ?? ''
+    const text = content?.text ?? op.text ?? file?.text ?? ''
     this.stored.push(op)
     this.save(
       {
@@ -122,6 +124,7 @@ export class FakeServer {
         revision,
         size: text.length,
         hash: `${op.entityId}@${revision}`,
+        ...content,
       },
       op.opId,
     )
@@ -146,8 +149,10 @@ export class FakeServer {
       return Response.json({ cursor: this.cursor, receipts })
     }
     if (pathname === '/api/assets') {
-      const operation = (init.body as FormData).get('operation') as string
-      return Response.json(this.apply(JSON.parse(operation)))
+      const form = init.body as FormData
+      const text = await (form.get('file') as File).text()
+      const operation = JSON.parse(form.get('operation') as string) as Operation
+      return Response.json(this.apply(operation, { text, hash: await sha256(text) }))
     }
     if (pathname === '/api/sync') {
       const receipts: Receipt[] = []
@@ -160,8 +165,8 @@ export class FakeServer {
     }
     const asset = /^\/api\/assets\/(.+)$/.exec(pathname)
     if (asset) {
-      const { hash } = this.files.get(asset[1])!
-      return new Response('bytes', { headers: { ETag: `"${hash}"` } })
+      const { hash, text } = this.files.get(asset[1])!
+      return new Response(text, { headers: { ETag: `"${hash}"` } })
     }
     const file = /^\/api\/files\/([^/]+)$/.exec(pathname)
     if (file) return Response.json(this.files.get(decodeURIComponent(file[1])))

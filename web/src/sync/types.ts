@@ -28,6 +28,21 @@ interface Found {
   partial: boolean
 }
 
+/** What the page has of an attachment that is open for changes. */
+export interface AssetPage {
+  /** The content as it is now. */
+  read: () => string
+  /** Shows what another device made of it. */
+  show: (text: string) => void
+}
+export interface OpenedAsset {
+  text: string
+  /** Call it after every change. It is saved soon after, and sent once a minute. */
+  changed: () => void
+  /** Saves and sends the last changes. Gives the hash of the content, or fails if this device can't save it. */
+  close: () => Promise<string>
+}
+
 /**
  * The ways to read and change the vault. They never change, so effects and
  * callbacks can depend on them without running again at every keystroke.
@@ -51,6 +66,8 @@ export interface VaultActions {
   restore: (id: string, version?: Revision) => Promise<void>
   upload: (file: File, folder: string) => Promise<Entry>
   assetURL: (id: string) => Promise<string>
+  /** Opens an attachment that the page can change, such as a drawing. */
+  openAsset: (id: string, page: AssetPage) => Promise<OpenedAsset>
   thread: (thread: Thread, editMessageId?: string) => Promise<void>
   deleteThread: (thread: Thread) => Promise<void>
   search: (query: string, folder: string, signal?: AbortSignal) => Promise<Found>

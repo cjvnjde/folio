@@ -1,6 +1,6 @@
 import type { Entry } from '../api'
 import { htmlImages } from '../markdown/htmlImages'
-import { videoPath } from '../vault/fileTypes'
+import { drawingPath, videoPath } from '../vault/fileTypes'
 import { decodeFragment, missing } from '../vault/links'
 import { asset } from './asset'
 import { action, showError } from './blockTools'
@@ -14,6 +14,7 @@ import { icon } from './icons'
 import type { Lookups } from './lookups'
 import { picture } from './picture'
 import type { EditorProps } from './types'
+import { whiteboard } from './whiteboard'
 
 /** What a drawn block may do, and how much of it. */
 export interface Context {
@@ -27,7 +28,8 @@ export interface Context {
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void
   draw?: () => void
-  props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'>
+  props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'> &
+    Partial<Pick<EditorProps, 'openAsset' | 'onError'>>
   path: string
   lookups: Lookups
   trail: string[]
@@ -133,6 +135,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const [entry] = matches
   if (entry.kind === 'asset') {
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
+    if (drawingPath.test(entry.path)) return whiteboard(host, entry, ctx)
     await asset(host, entry, props.assetURL, signal, {
       alt,
       width,

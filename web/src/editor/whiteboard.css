@@ -1,0 +1,180 @@
+/* A drawing in the note: a window that the drawing moves under (see whiteboard.ts). */
+.fr-widget .fr-whiteboard {
+  --dots: 0;
+  position: relative;
+  display: block;
+  flex: 1 1 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 320px;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-l);
+  overflow: clip;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fr-sized .fr-whiteboard {
+  height: 100%;
+}
+.fr-sized > .fr-body:has(.fr-whiteboard) {
+  overflow: visible;
+}
+/* The frame around it has the same corners. */
+.fr-frame:has(.fr-whiteboard) > .fr-handles {
+  border-radius: calc(var(--corner-l) - 5px);
+}
+.fr-whiteboard.is-moving {
+  cursor: grabbing;
+}
+.fr-whiteboard.is-empty {
+  cursor: pointer;
+}
+.fr-whiteboard > svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+/* The same change of the colors as in Excalidraw. Pictures get theirs back. */
+[data-theme='dark'] .fr-whiteboard > svg,
+[data-theme='dark'] .fr-whiteboard > svg image {
+  filter: invert(93%) hue-rotate(180deg);
+}
+
+/* The dots of an open diagram. They move and grow with the drawing. */
+.fr-whiteboard::before,
+.whiteboard-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(light-dark(#00000030, #ffffff28) 0.75px, transparent 1.25px);
+  background-position: var(--x, 0) var(--y, 0);
+  background-size: calc(20px * var(--zoom, 1)) calc(20px * var(--zoom, 1));
+  pointer-events: none;
+}
+.fr-whiteboard::before {
+  opacity: 0;
+  transition: opacity var(--smooth);
+}
+.fr-whiteboard:is(.is-moving, .is-empty)::before {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .fr-whiteboard:hover::before {
+    opacity: 1;
+  }
+}
+
+/* Over the whole page */
+.whiteboard-page {
+  position: absolute;
+  /* The bars of the app stay in view. */
+  z-index: 4;
+  inset: 0;
+  background: var(--bg);
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+.whiteboard-page .excalidraw.excalidraw {
+  --color-selection: var(--focus);
+  --color-primary: var(--focus);
+  --ui-font: system-ui, sans-serif;
+  position: absolute;
+  inset: 0;
+  background: none;
+}
+.whiteboard-page .excalidraw:focus-visible {
+  outline: none;
+}
+.whiteboard-top {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--bar) + 8px);
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.whiteboard-top > * {
+  pointer-events: auto;
+}
+/* The toolbar of an open diagram, which is a tooltip of the editor. */
+.whiteboard-tools {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-l);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  overflow: hidden;
+  user-select: none;
+}
+.whiteboard-group {
+  display: flex;
+  align-items: center;
+}
+.whiteboard-group + .whiteboard-group::before {
+  content: '';
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  background: var(--line);
+}
+.whiteboard-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent);
+}
+[data-theme='dark'] .whiteboard-swatch {
+  filter: invert(93%) hue-rotate(180deg);
+}
+.whiteboard-back {
+  height: var(--button-l);
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-full);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+@media (max-width: 660px) {
+  .whiteboard-tools .edit-row {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .whiteboard-tools .edit-row > * {
+    flex: none;
+  }
+  /* The way back stays in view. */
+  .whiteboard-group:last-child {
+    position: sticky;
+    right: -5px;
+    padding-right: 5px;
+    background: var(--raised);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .whiteboard-page {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+  .whiteboard-page.is-leaving {
+    animation: whiteboard-leave var(--smooth) var(--ease) forwards;
+  }
+  .whiteboard-back {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+}
+@keyframes whiteboard-leave {
+  to {
+    opacity: 0;
+  }
+}

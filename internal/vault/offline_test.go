@@ -1,7 +1,10 @@
 package vault
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,5 +161,95 @@ func TestEditFromAVersionThatIsGone(t *testing.T) {
 	late.Text = "three"
 	if saved := apply(t, s, late); saved.Text != "three" || saved.Merge == "" {
 		t.Fatalf("%+v", saved)
+	}
+}
+
+func content(t *testing.T, s *Store, id string) string {
+	t.Helper()
+	f, _, err := s.Asset(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// replace is the next version of an attachment, made from a revision or from an
+// earlier operation of the same device.
+func replace(device string, hour int, rev int64, parent string, data string) Operation {
+	o := op("file", "asset", device, hour, rev)
+	o.ParentOpID, o.Path, o.Data = parent, "ignored", []byte(data)
+	return o
+}
+
+func TestReplacedAttachmentKeepsBothVersions(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	attach(t, s, "file", "a.png", "one")
+	desktop := replace("B", 10, 1, "", "desktop")
+	apply(t, s, desktop)
+	// The laptop made two versions offline, one before and one after that.
+	early := replace("A", 9, 1, "", "early")
+	late := replace("A", 11, 1, early.OpID, "late")
+	if r := apply(t, s, early); content(t, s, "file") != "desktop" || r.Merge == "" {
+		t.Fatalf("an earlier version won: %+v", r)
+	}
+	r := apply(t, s, late)
+	if content(t, s, "file") != "late" || r.Path != "a.png" || apply(t, s, late) != r {
+		t.Fatalf("lost the latest version: %+v", r)
+	}
+	for _, lost := range []string{"early", "desktop"} {
+		if _, err := s.blobs.ReadFile(hash([]byte(lost))); err != nil {
+			t.Errorf("%s: %v", lost, err)
+		}
+	}
+}
+
+func TestDrawingsOfTwoDevicesMerge(t *testing.T) {
+	drawing := func(shapes ...string) string {
+		var elements []string
+		for _, s := range shapes {
+			id, version, _ := strings.Cut(s, ":")
+			elements = append(elements, `{"id":"`+id+`","version":`+version+`,"index":"a`+id+`"}`)
+		}
+		return `{"type":"excalidraw","elements":[` + strings.Join(elements, ",") + `]}`
+	}
+	found := func(s *Store) string {
+		var d struct {
+			Elements []struct {
+				ID      string `json:"id"`
+				Version int    `json:"version"`
+			} `json:"elements"`
+		}
+		if err := json.Unmarshal([]byte(content(t, s, "file")), &d); err != nil {
+			t.Fatal(err)
+		}
+		var shapes []string
+		for _, e := range d.Elements {
+			shapes = append(shapes, fmt.Sprintf("%s:%d", e.ID, e.Version))
+		}
+		return strings.Join(shapes, " ")
+	}
+	s := testStore(t, t.TempDir())
+	attach(t, s, "file", "Plan.excalidraw", drawing("a:1", "b:1"))
+	apply(t, s, replace("B", 10, 1, "", drawing("a:2", "b:1", "d:1")))
+	// The laptop was offline. It never saw what the desktop drew.
+	first := replace("A", 9, 1, "", drawing("a:3", "b:1", "e:1"))
+	second := replace("A", 11, 1, first.OpID, drawing("a:3", "e:1"))
+	if r := apply(t, s, first); found(s) != "a:2 b:1 d:1 e:1" || r.Merge == "" {
+		t.Fatalf("%s: %+v", found(s), r)
+	}
+	// Nobody has to look at changes that didn't compete.
+	if r := apply(t, s, second); found(s) != "a:2 d:1 e:1" || r.Merge != "" || r.Hash != hash([]byte(content(t, s, "file"))) {
+		t.Fatalf("%s: %+v", found(s), r)
+	}
+	// Somebody put another file in its place.
+	apply(t, s, replace("B", 12, 4, "", "not a drawing"))
+	apply(t, s, replace("A", 13, 4, "", drawing("a:4")))
+	if found(s) != "a:4" {
+		t.Fatal(content(t, s, "file"))
 	}
 }

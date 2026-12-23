@@ -21,8 +21,7 @@ export class AssetUrls {
     if (entry.deleted) throw new Error('Attachment is in the trash.')
     const existing = this.urls.get(id)
     if (existing?.hash === entry.hash) return existing.url
-    const local = await copy.repo.blob(id)
-    let blob = local && (!entry.revision || local.hash === entry.hash) ? local.blob : undefined
+    let blob = await copy.bytes(entry)
     if (!blob) {
       if (!health.reachable) throw new Error('Attachment not downloaded on this device.')
       if (!imagePath.test(entry.path) || entry.size > largest) return assetPath(entry.id)

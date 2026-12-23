@@ -111,6 +111,7 @@ export interface EditorProps {
   onThread: (id: string) => void
   read: Vault['read']
   assetURL: Vault['assetURL']
+  openAsset: Vault['openAsset']
   onFiles: (files: File[]) => Promise<string>
   // Store one file beside the note's other attachments.
   onUpload: (file: File) => Promise<Entry>

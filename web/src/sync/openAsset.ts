@@ -1,0 +1,165 @@
+import type { Entry } from '../api'
+import { sha256 } from '../lib/sha256'
+import type { Health } from './health'
+import type { LocalCopy } from './localCopy'
+import type { AssetPage, OpenedAsset } from './types'
+
+interface Events {
+  /** Something began or ended to be unsaved. */
+  changed: () => void
+  /** The owner is done with the file. */
+  closed: () => void
+}
+
+/** What the page started from: a version of the server, or a change that waits in the queue. */
+interface Base {
+  hash: string
+  revision: number
+  parentOpId?: string
+}
+
+interface Open extends Base {
+  id: string
+  path: string
+  page: AssetPage
+  /** The last change that is not saved on this device. */
+  draft?: { at: string }
+}
+
+const idle = 300
+const longest = 5000
+
+/** An attachment that is open for changes on the page, such as a drawing, and its way into the local copy. */
+export class OpenAsset {
+  private file?: Open
+  private timer?: number
+  private deadline?: number
+
+  constructor(
+    private readonly copy: LocalCopy,
+    private readonly health: Health,
+    private readonly events: Events,
+  ) {}
+
+  get unsaved() {
+    return !!this.file?.draft
+  }
+
+  /** What would be lost with this page. */
+  get draft() {
+    return this.file?.draft && { path: this.relocated(this.file).path, text: this.file.page.read() }
+  }
+
+  // It can have moved since it was opened.
+  private relocated(file: Open) {
+    const entry = this.copy.entries.find((e) => e.id === file.id)
+    if (entry) file.path = entry.path
+    return file
+  }
+
+  stop() {
+    clearTimeout(this.timer)
+    clearTimeout(this.deadline)
+    this.deadline = undefined
+  }
+
+  open = async (id: string, page: AssetPage): Promise<OpenedAsset> => {
+    const { text, path, base } = await this.read(id)
+    const file: Open = { ...base, id, path, page }
+    await this.copy.order(async () => {
+      await this.persist()
+      this.file = file
+    })
+    return {
+      text,
+      changed: () => this.changed(file),
+      close: async () => {
+        do await this.flush()
+        while (this.file === file && file.draft)
+        if (this.file === file) this.file = undefined
+        this.events.closed()
+        return file.hash
+      },
+    }
+  }
+
+  // The newest version of a file, and what a change to it builds on.
+  private async read(id: string) {
+    const { copy, health } = this
+    const entry: Entry = copy.entry(id)
+    if (entry.deleted) throw new Error('Attachment is in the trash.')
+    const last = copy.lastChange(id)
+    const base: Base = { hash: entry.hash, revision: entry.revision, parentOpId: last?.opId }
+    const stored = await copy.bytes(entry)
+    if (!stored && !health.reachable) throw new Error('Attachment not downloaded on this device.')
+    const blob = stored ?? (await copy.repo.download(entry, copy.signal))
+    return { text: await blob.text(), path: entry.path, base }
+  }
+
+  private changed(file: Open) {
+    if (this.file !== file) return
+    const first = !file.draft
+    file.draft = { at: new Date().toISOString() }
+    clearTimeout(this.timer)
+    this.timer = setTimeout(this.save, idle)
+    this.deadline ??= setTimeout(this.save, longest)
+    if (first) this.events.changed()
+  }
+
+  save = () => {
+    void this.flush().catch(this.health.notSaved)
+  }
+
+  flush = () => this.copy.order(this.persist)
+
+  /** Stores what changed. Call it inside the order of local work. */
+  persist = async () => {
+    this.stop()
+    const { file, copy } = this
+    if (!file?.draft) return
+    const { draft } = file
+    const { path } = this.relocated(file)
+    const blob = new Blob([file.page.read()])
+    if (blob.size > copy.session.uploadLimit) throw new Error(`${path} exceeds the upload limit.`)
+    const hash = await sha256(await blob.arrayBuffer())
+    if (hash !== file.hash) {
+      const last = copy.lastChange(file.id)
+      const op = await copy.append(
+        {
+          kind: 'asset',
+          fileKind: 'asset',
+          entityId: file.id,
+          path,
+          baseRevision: file.revision,
+          parentOpId: file.parentOpId,
+          file: { hash, size: blob.size },
+        },
+        blob,
+        draft.at,
+        last?.opId === file.parentOpId ? last : undefined,
+      )
+      file.hash = hash
+      file.parentOpId = op.opId
+    }
+    // More can have changed in the meantime.
+    if (file.draft === draft) file.draft = undefined
+    this.health.saved()
+    this.events.changed()
+  }
+
+  /** Shows what another device or tab made of the file, unless something here is not saved yet. */
+  update() {
+    const { file, copy } = this
+    const entry = file && copy.entries.find((e) => e.id === file.id)
+    if (!entry || file.draft || entry.deleted || entry.hash === file.hash) return
+    // Without this, the server still merges what is drawn from here on.
+    void this.adopt(file).catch(() => {})
+  }
+
+  private async adopt(file: Open) {
+    const { text, base } = await this.read(file.id)
+    if (this.file !== file || file.draft || this.copy.entry(file.id).hash !== base.hash) return
+    Object.assign(file, base)
+    file.page.show(text)
+  }
+}

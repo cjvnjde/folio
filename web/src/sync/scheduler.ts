@@ -22,6 +22,7 @@ export class Scheduler {
   private failures = 0
   private timer?: number
   private deadline?: number
+  private later?: number
   private stream?: EventSource
   private active = false
 
@@ -39,9 +40,14 @@ export class Scheduler {
   stop() {
     this.active = false
     this.closeStream()
+    this.clear()
+  }
+
+  private clear() {
     clearTimeout(this.timer)
     clearTimeout(this.deadline)
-    this.deadline = undefined
+    clearTimeout(this.later)
+    this.deadline = this.later = undefined
   }
 
   /** After an edit: once there is a break of a second, and after five in any case. */
@@ -51,6 +57,15 @@ export class Scheduler {
     this.deadline ??= setTimeout(this.attempt, 5000)
   }
 
+  /**
+   * After a change that sends a whole file each time, such as a line in a drawing: once
+   * a minute, or together with something else.
+   */
+  planLater() {
+    if (!this.active || !this.pass.possible()) return
+    this.later ??= setTimeout(this.attempt, 60_000)
+  }
+
   attempt = () => {
     // The status shows how it went.
     void this.sync().catch(() => {})
@@ -58,9 +73,7 @@ export class Scheduler {
 
   /** Ends once everything from before the call is exchanged. */
   sync = () => {
-    clearTimeout(this.timer)
-    clearTimeout(this.deadline)
-    this.deadline = undefined
+    this.clear()
     if (this.flight) {
       this.again = true
       return this.flight

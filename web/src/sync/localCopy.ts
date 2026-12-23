@@ -1,8 +1,8 @@
-import type { Entry, Operation } from '../api'
+import type { Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Health } from './health'
 import { project } from './model'
-import { namespace, Repository, type Draft, type Snapshot } from './storage'
+import { bytesKey, namespace, Repository, type Draft, type Queued, type Snapshot } from './storage'
 
 export type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
 
@@ -17,7 +17,7 @@ interface Events {
   /** Another tab removed the vault from this device. */
   forgotten: () => void
   /** A change waits to be sent. */
-  appended: () => void
+  appended: (op: Queued) => void
 }
 
 /**
@@ -117,6 +117,18 @@ export class LocalCopy {
     return entry
   }
 
+  /** The change to an item that the next one builds on, while it waits to be sent. */
+  lastChange(id: string) {
+    return this.data.pending.findLast((op) => op.entityId === id && op.kind !== 'thread')
+  }
+
+  /** The content of an attachment, if this version of it is on this device. */
+  async bytes(entry: Entry) {
+    const change = this.data.pending.findLast((op) => op.entityId === entry.id && op.file)
+    const local = await this.repo.blob(change ? bytesKey(change) : entry.id)
+    return local && (!entry.revision || local.hash === entry.hash) ? local.blob : undefined
+  }
+
   /** Whether a file leaves the trash here, but not on the server yet. */
   restoring(id: string) {
     return (
@@ -125,8 +137,11 @@ export class LocalCopy {
     )
   }
 
-  /** Stores a change, so that it reaches the server even if the page closes now. */
-  async append(intent: Intent, blob?: Blob, editedAt = new Date().toISOString()) {
+  /**
+   * Stores a change, so that it reaches the server even if the page closes now. The next
+   * version of a file can take the place of the one `before` it.
+   */
+  async append(intent: Intent, blob?: Blob, editedAt = new Date().toISOString(), before?: Queued) {
     const draft: Draft = {
       ...intent,
       editedAt,
@@ -134,18 +149,20 @@ export class LocalCopy {
       opId: crypto.randomUUID(),
       clockOffsetMs: this.data.offset,
     }
-    let op: Operation
+    let op: Queued
     try {
-      op = await this.repo.append(draft, blob)
+      op = await this.repo.append(draft, blob, before)
     } catch (error) {
       this.health.notSaved(error)
       throw error
     }
+    if (before && op.parentOpId !== before.opId)
+      this.data.pending = this.data.pending.filter(({ opId }) => opId !== before.opId)
     this.data.pending.push(op)
     if (op.kind !== 'thread' && op.kind !== 'edit')
       this.entries = project({ entries: this.entries, pending: [op] })
     this.announce('write')
-    this.events.appended()
+    this.events.appended(op)
     return op
   }
 }

@@ -1,0 +1,292 @@
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { sha256 } from '../lib/sha256'
+import { Client } from './client'
+import { Repository } from './storage'
+import { FakeServer, session } from './testing'
+
+const clients: Client[] = []
+const name = 'Plan.excalidraw'
+
+/** A client that has seen everything the server has. */
+async function start(server: FakeServer, s = server.session) {
+  const client = new Client(s)
+  client.start()
+  clients.push(client)
+  await status(client, 'Synced')
+  return client
+}
+const status = (client: Client, wanted: string) =>
+  vi.waitFor(() => expect(client.snapshot().status).toBe(wanted), { timeout: 2000, interval: 5 })
+
+/** The drawing on the page of a client. */
+async function drawing(client: Client) {
+  const page = { text: '', read: () => page.text, show: vi.fn((text: string) => void (page.text = text)) }
+  const file = await client.snapshot().openAsset(name, page)
+  page.text = file.text
+  return {
+    page,
+    close: file.close,
+    draw: (text: string) => {
+      page.text = text
+      file.changed()
+    },
+  }
+}
+const stored = async (client: Client) => {
+  const response = await fetch(await client.snapshot().assetURL(name))
+  return response.text()
+}
+const pending = async (server: FakeServer) => {
+  const repo = new Repository()
+  return (await repo.start(server.session)).pending
+}
+const away = () => Response.json({ error: 'Bad gateway' }, { status: 502 })
+
+const urls = new Map<string, Blob>()
+beforeEach(() => {
+  vi.stubGlobal('window', new EventTarget())
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
+  vi.stubGlobal('location', { reload: vi.fn() })
+  vi.stubGlobal('navigator', { onLine: true, locks: navigator.locks })
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+    const url = `blob:${urls.size}`
+    urls.set(url, blob as Blob)
+    return url
+  })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  for (const client of clients.splice(0)) client.stop()
+  vi.unstubAllGlobals()
+})
+
+/** A server with a drawing and a note that shows it. */
+function serve(vault: string, trusted = true) {
+  const server = new FakeServer(session(vault, trusted), { 'A.md': `![](${name})` })
+  server.attach(name, 'v1')
+  server.intercept = (path) => (urls.has(path) ? new Response(urls.get(path)) : undefined)
+  return server
+}
+
+it.each([true, false])('saves a drawing to its file, on a trusted device: %s', async (trusted) => {
+  const server = serve(`save-${trusted}`, trusted)
+  const client = await start(server)
+  const { draw, close } = await drawing(client)
+  draw('v2')
+  expect(client.snapshot().status).toBe('Saving locally')
+  await close()
+  expect(await stored(client)).toBe('v2')
+  await client.snapshot().sync()
+  expect(server.files.get(name)).toMatchObject({ text: 'v2', revision: 2 })
+  expect(server.stored[0]).not.toHaveProperty('file')
+  const [entry] = client.snapshot().entries.filter((e) => e.path === name)
+  expect(entry).toMatchObject({ revision: 2, hash: await sha256('v2'), size: 2 })
+  // It has the new version already.
+  expect(await stored(client)).toBe('v2')
+  expect(server.requests.filter((path) => path.startsWith('/api/assets/')).length).toBeLessThanOrEqual(1)
+})
+
+it('saves nothing when nothing is different', async () => {
+  const server = serve('same')
+  const client = await start(server)
+  const first = await drawing(client)
+  first.draw('v2')
+  await first.close()
+  await client.snapshot().sync()
+  const { draw, close } = await drawing(client)
+  draw('v3')
+  draw('v2')
+  await close()
+  expect(client.snapshot()).toMatchObject({ pending: 0, status: 'Synced' })
+})
+
+it('keeps one version of what is drawn offline, also after a reload', async () => {
+  const server = serve('offline')
+  let client = await start(server)
+  const { intercept } = server
+  server.intercept = away
+  let { draw } = await drawing(client)
+  for (const text of ['v2', 'v3']) {
+    draw(text)
+    await client.snapshot().flush()
+  }
+  draw('v4')
+  client.stop()
+  await vi.waitFor(async () => expect((await pending(server)).map((op) => op.file!.size)).toEqual([2]))
+  client = new Client(server.session)
+  clients.push(client)
+  client.start()
+  await vi.waitFor(() => expect(client.snapshot().entries).toHaveLength(2))
+  ;({ draw } = await drawing(client))
+  draw('v5')
+  await client.snapshot().flush()
+  expect(await pending(server)).toMatchObject([{ baseRevision: 1, file: { hash: await sha256('v5') } }])
+  server.intercept = intercept
+  await client.snapshot().sync()
+  expect(server.stored).toHaveLength(1)
+  expect(server.files.get(name)?.text).toBe('v5')
+})
+
+it('never changes or loses a version that the server may have', async () => {
+  const server = serve('lost-answer')
+  const client = await start(server)
+  const { intercept } = server
+  const { draw } = await drawing(client)
+  // The first upload arrives, but its answer doesn't.
+  const sent: string[] = []
+  server.intercept = async (path, init) => {
+    if (path !== '/api/assets') return intercept(path, init)
+    sent.push(await ((init.body as FormData).get('file') as File).text())
+    if (sent.length > 1) return undefined
+    void server.intercept(path, init)
+    throw new TypeError('Connection lost')
+  }
+  draw('v2')
+  await expect(client.snapshot().sync()).rejects.toThrow()
+  draw('v3')
+  await client.snapshot().flush()
+  const [first, second] = await pending(server)
+  expect(second.parentOpId).toBe(first.opId)
+  // More is drawn while the first one is sent again.
+  const accept = vi.spyOn(Repository.prototype, 'accept')
+  await client.snapshot().sync()
+  expect(accept.mock.calls.length).toBeGreaterThan(1)
+  expect(sent.filter((text, i) => text !== sent[i - 1])).toEqual(['v2', 'v3'])
+  expect(server.files.get(name)?.text).toBe('v3')
+  expect(await stored(client)).toBe('v3')
+})
+
+it('sends the next version when one was drawn during the upload', async () => {
+  const server = serve('during')
+  const client = await start(server)
+  const { intercept } = server
+  const { draw } = await drawing(client)
+  server.intercept = async (path, init) => {
+    if (path === '/api/assets' && server.stored.length === 0) {
+      draw('v3')
+      await client.snapshot().flush()
+    }
+    return intercept(path, init)
+  }
+  draw('v2')
+  await client.snapshot().sync()
+  expect(await stored(client)).toBe('v3')
+  await client.snapshot().sync()
+  expect(server.stored.map((op) => op.parentOpId)).toEqual([undefined, server.stored[0].opId])
+  expect(server.files.get(name)?.text).toBe('v3')
+})
+
+it('keeps a drawing under way while the offline copy downloads the version before it', async () => {
+  const server = serve('download')
+  const client = await start(server)
+  const { draw } = await drawing(client)
+  const { intercept } = server
+  server.intercept = (path, init) => (path === '/api/assets' ? away() : intercept(path, init))
+  draw('mine')
+  await client.snapshot().flush()
+  server.attach(name, 'theirs')
+  await client
+    .snapshot()
+    .sync()
+    .catch(() => {})
+  const repo = new Repository()
+  const { pending: queue } = await repo.start(server.session)
+  await repo.pin({ ...client.snapshot().entries[1], hash: 'theirs' }, new Blob(['theirs']))
+  await repo.configure([''])
+  expect(await (await repo.blob(queue[0].opId))?.blob.text()).toBe('mine')
+  server.intercept = intercept
+  await client.snapshot().sync()
+  expect(server.files.get(name)?.text).toBe('mine')
+})
+
+it('shows what another device drew, but never over something unsaved', async () => {
+  const server = serve('two-devices')
+  const client = await start(server)
+  const { page, draw } = await drawing(client)
+  server.attach(name, 'theirs')
+  await client.snapshot().sync()
+  await vi.waitFor(() => expect(page.text).toBe('theirs'))
+
+  server.attach(name, 'theirs again')
+  const { intercept } = server
+  server.intercept = (path, init) => {
+    // While the change is on its way here, the owner goes on.
+    if (path.startsWith('/api/changes')) draw('mine')
+    return intercept(path, init)
+  }
+  await client.snapshot().sync()
+  server.intercept = intercept
+  expect(page.show).toHaveBeenCalledTimes(1)
+  expect(page.text).toBe('mine')
+  await client.snapshot().sync()
+  // The server knows that this didn't start from the last version.
+  expect(server.stored[0].baseRevision).toBe(2)
+})
+
+it('sends a drawing under way once a minute', async () => {
+  const server = serve('minute', false)
+  const client = await start(server)
+  const { draw } = await drawing(client)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  for (let second = 0; second < 58; second++) {
+    draw(`at ${second}`)
+    await vi.advanceTimersByTimeAsync(1000)
+    // The clock is a fake, but storing takes real time.
+    await client.snapshot().flush()
+  }
+  expect(server.stored).toHaveLength(0)
+  expect(client.snapshot().pending).toBe(1)
+  await vi.advanceTimersByTimeAsync(10_000)
+  await vi.waitFor(() => expect(server.stored).toHaveLength(1))
+  expect(server.files.get(name)?.text).toBe('at 57')
+})
+
+it('does not hold back a note when the server rejects a drawing in it', async () => {
+  const server = serve('rejected')
+  const client = await start(server)
+  await client.snapshot().open('A.md')
+  const { draw, close } = await drawing(client)
+  const { intercept } = server
+  server.intercept = (path, init) =>
+    path === '/api/assets'
+      ? Response.json({ error: 'File too large' }, { status: 413 })
+      : intercept(path, init)
+  draw('v2')
+  await close()
+  client.snapshot().edit('A.md', `![](${name}) and more`)
+  await client.snapshot().sync()
+  expect(server.files.get('A.md')?.text).toBe(`![](${name}) and more`)
+  expect(client.snapshot().status).toBe('Needs recovery')
+  expect(await stored(client)).toBe('v2')
+})
+
+it('puts a drawing with its last lines into the trash, under its new name', async () => {
+  const server = serve('trash')
+  const client = await start(server)
+  const { draw } = await drawing(client)
+  await client.snapshot().move(name, 'New.excalidraw')
+  draw('v2')
+  await client.snapshot().trash(name)
+  const [entry] = client.snapshot().entries.filter((e) => e.id === name)
+  expect(entry).toMatchObject({ path: 'New.excalidraw', deleted: true, revision: 1 })
+  await client.snapshot().sync()
+  expect(server.stored.map((op) => op.kind)).toEqual(['move', 'asset', 'trash'])
+  expect(server.files.get(name)).toMatchObject({ text: 'v2', deleted: true, path: 'New.excalidraw' })
+})
+
+it('keeps a drawing open that this device has no room for', async () => {
+  const server = serve('full')
+  const client = await start(server)
+  const { draw, close } = await drawing(client)
+  const full = vi.spyOn(Repository.prototype, 'append')
+  full.mockRejectedValue(new DOMException('', 'QuotaExceededError'))
+  draw('v2')
+  await expect(close()).rejects.toThrow()
+  expect(client.snapshot().status).toBe('Storage full')
+  full.mockRestore()
+  await close()
+  await client.snapshot().sync()
+  expect(server.files.get(name)?.text).toBe('v2')
+})

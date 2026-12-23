@@ -3,6 +3,8 @@ export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
 export const videoPath = /\.(?:mp4|m4v|webm|ogv|mov)$/i
 // A video shows as a picture too: its first frame, with a button to play it.
 export const picturePath = new RegExp(`${imagePath.source}|${videoPath.source}`, 'i')
+/** A drawing in the format of Excalidraw. */
+export const drawingPath = /\.excalidraw$/i
 // The same types for a file picker. A phone then converts its photos to one of them.
 export const pictureTypes =
   'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/avif,' +

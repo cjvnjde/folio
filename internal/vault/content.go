@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"path"
 	"strings"
 	"unicode/utf8"
 
@@ -98,8 +99,9 @@ func (w *work) replaceText(h *item, o Operation) error {
 	return nil
 }
 
-// replaceAsset takes the new content of an attachment. Nothing can merge two
-// versions, so the later one wins and the history keeps the other.
+// replaceAsset takes the new content of an attachment, and the history keeps what
+// lost against it. Only drawings can be merged. Of anything else, the later
+// version wins.
 func (w *work) replaceAsset(h *item, data []byte) error {
 	if h.Kind != KindAsset {
 		return reject("not an attachment")
@@ -109,16 +111,54 @@ func (w *work) replaceAsset(h *item, data []byte) error {
 		return err
 	}
 	w.b.Submitted = digest
+	at := w.stamp
 	if w.origin != nil && w.origin.Hash != h.Hash && digest != h.Hash {
-		w.explain(h.ID, "concurrent attachment versions retained")
-		if !w.wins(h.ContentAt, w.origin.ContentAt) {
+		later := w.wins(h.ContentAt, w.origin.ContentAt)
+		if !later {
+			at = h.ContentAt
+		}
+		merged, summary, err := w.combineDrawing(h, data, later)
+		if err != nil {
+			return err
+		}
+		w.alternative[h.ID] = h.Hash
+		if merged == nil {
+			summary = "concurrent attachment versions retained"
+		} else if result := hash(merged); result != digest {
+			w.alternative[h.ID] = digest
+			data, digest = merged, result
+			if err = w.s.saveBlob(digest, bytes.NewReader(data)); err != nil {
+				return err
+			}
+		}
+		w.explain(h.ID, summary)
+		if merged == nil && !later {
 			w.alternative[h.ID] = digest
 			return nil
 		}
-		w.alternative[h.ID] = h.Hash
 	}
 	h.Hash = digest
 	h.Size = int64(len(data))
-	h.ContentAt = w.stamp
+	h.ContentAt = at
 	return nil
+}
+
+// combineDrawing merges a new version of a drawing with the changes that the
+// client hadn't seen. It returns nil for other files, and without the version
+// that the client started from.
+func (w *work) combineDrawing(h *item, data []byte, later bool) (merged []byte, summary string, err error) {
+	if !strings.EqualFold(path.Ext(h.Path), ".excalidraw") || w.b.Base == "" {
+		return nil, "", nil
+	}
+	var versions [2][]byte
+	for i, digest := range []string{w.b.Base, h.Hash} {
+		versions[i], err = w.s.blobs.ReadFile(digest)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, "", nil
+		} else if err != nil {
+			return nil, "", err
+		}
+	}
+	merged, summary = merge.Drawing(versions[0], versions[1], data, later)
+	return merged, summary, nil
 }

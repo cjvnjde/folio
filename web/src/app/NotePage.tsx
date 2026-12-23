@@ -83,6 +83,7 @@ export function NotePage({
       onThread={(id) => assistant.current?.showThread(id)}
       read={vault.read}
       assetURL={vault.assetURL}
+      openAsset={vault.openAsset}
       onFiles={attach}
       onUpload={upload}
       imageModel={prefs.ai.enabled ? ai.imageModel : undefined}

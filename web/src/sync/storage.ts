@@ -2,7 +2,12 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { fetchAsset, type Document, type Entry, type Operation } from '../api'
 import type { Session } from '../session/session'
 
-export type Draft = Omit<Operation, 'deviceSequence'>
+/** An operation in the queue, with what only this device knows about it. */
+export interface Queued extends Operation {
+  /** The new content of an attachment that was there before. */
+  file?: { hash: string; size: number; sent?: boolean }
+}
+export type Draft = Omit<Queued, 'deviceSequence'>
 export interface Catalog {
   entries: Entry[]
   cursor: number
@@ -10,7 +15,7 @@ export interface Catalog {
   blocked?: { id: string; path: string; purged?: boolean }[]
 }
 export interface Snapshot extends Catalog {
-  pending: Operation[]
+  pending: Queued[]
   pins?: string[]
 }
 interface Attachment {
@@ -88,9 +93,26 @@ function pinned(entry: Entry, folders: string[]) {
   )
 }
 
+/**
+ * Where the bytes of a queued attachment are. Those of a new one are under its own ID,
+ * as after a download. A later version has a place of its own, so that neither a
+ * receipt for an earlier one nor a download can take it away.
+ */
+export const bytesKey = (op: Draft) => (op.file ? op.opId : op.entityId)
+
+// Whether a later version of a file can take the place of a queued one. The server may
+// know that one from the moment it was sent, and then the ID has to stay what it was.
+function replaceable({ opId }: Draft, queue: Draft[]) {
+  const stored = queue.find((op) => op.opId === opId)
+  return !!stored?.file && !stored.file.sent && !queue.some((op) => op.parentOpId === opId)
+}
+
 /** Whether the browser had no room for what was to be stored. */
 export const outOfSpace = (error: unknown) =>
   error instanceof DOMException && error.name === 'QuotaExceededError'
+
+// What a change builds on.
+const start = ({ baseRevision, parentOpId }: Draft) => ({ baseRevision, parentOpId })
 
 const empty = (): Catalog => ({ entries: [], cursor: -1, offset: 0 })
 
@@ -100,7 +122,7 @@ export class Repository {
   private catalog = empty()
   private pins?: string[]
   private sequence = 0
-  private queue = new Map<number, Operation>()
+  private queue = new Map<number, Queued>()
   private docs = new Map<string, Document>()
   private blobs = new Map<string, Attachment>()
   private downloads = new Map<string, Promise<Blob>>()
@@ -125,27 +147,62 @@ export class Repository {
       tx.objectStore('outbox').getAll(),
       tx.done,
     ])
-    return { ...(catalog ?? empty()), pins, pending: pending as Operation[] }
+    return { ...(catalog ?? empty()), pins, pending: pending as Queued[] }
   }
 
-  async append(draft: Draft, blob?: Blob): Promise<Operation> {
-    const attachment = blob && { hash: '', blob }
+  /**
+   * Puts a change into the queue. The next version of a file takes the place of the one
+   * `before` it as long as nobody else has seen that, so that hours of drawing without
+   * a connection don't leave hundreds of copies.
+   */
+  async append(draft: Draft, blob?: Blob, before?: Queued): Promise<Queued> {
+    const attachment = blob && { hash: draft.file?.hash ?? '', blob }
     const db = await this.database()
     if (!db) {
-      const op = { ...draft, deviceSequence: ++this.sequence }
-      if (attachment) this.blobs.set(op.entityId, attachment)
+      const old = before && replaceable(before, [...this.queue.values()]) ? before : undefined
+      const op = { ...draft, ...(old && start(old)), deviceSequence: ++this.sequence }
+      if (old) {
+        this.queue.delete(old.deviceSequence)
+        this.blobs.delete(bytesKey(old))
+      }
+      if (attachment) this.blobs.set(bytesKey(op), attachment)
       this.queue.set(op.deviceSequence, op)
       return op
     }
     // Allocate the sequence, save bytes, and publish the draft in one transaction
     // even if two windows save at the same instant or the final write hits quota.
     const tx = db.transaction(['outbox', 'blobs'], 'readwrite', { durability: 'strict' })
+    const outbox = tx.objectStore('outbox'),
+      blobs = tx.objectStore('blobs')
+    const old = before && replaceable(before, await outbox.getAll()) ? before : undefined
+    const next = { ...draft, ...(old && start(old)) }
     const [deviceSequence] = await Promise.all([
-      tx.objectStore('outbox').add(draft),
-      attachment && tx.objectStore('blobs').put(attachment, draft.entityId),
+      outbox.add(next),
+      attachment && blobs.put(attachment, bytesKey(next)),
+      old && outbox.delete(old.deviceSequence),
+      old && blobs.delete(bytesKey(old)),
       tx.done,
     ])
-    return { ...draft, deviceSequence }
+    return { ...next, deviceSequence }
+  }
+
+  /**
+   * Call it before a new version of a file goes to the server. From then on nothing
+   * takes its place in the queue. Tells whether something already has.
+   */
+  async claim(op: Queued) {
+    const sent = (file: Queued['file']) => ({ ...file!, sent: true })
+    const db = await this.database()
+    if (!db) {
+      const stored = this.queue.get(op.deviceSequence)
+      if (stored) this.queue.set(op.deviceSequence, { ...stored, file: sent(stored.file) })
+      return !!stored
+    }
+    const tx = db.transaction('outbox', 'readwrite', { durability: 'strict' })
+    const stored = await tx.store.get(op.deviceSequence)
+    if (stored) await tx.store.put({ ...stored, file: sent(stored.file) })
+    await tx.done
+    return !!stored
   }
 
   // A retired ID can never be accepted again. Re-key the queued snapshots
@@ -264,7 +321,7 @@ export class Repository {
       await tx.done
       return false
     }
-    const keep = new Set(pending.filter((op) => op.kind === 'asset').map((op) => op.entityId))
+    const keep = new Set(pending.filter((op) => op.kind === 'asset').map(bytesKey))
     for (const entry of head?.entries ?? []) if (pinned(entry, folders)) keep.add(entry.id)
     await Promise.all([
       tx.objectStore('pins').put(folders, 'folders'),
@@ -280,7 +337,7 @@ export class Repository {
     after: number,
     head: Catalog,
     docs: Document[],
-    acknowledged: Operation[],
+    acknowledged: Queued[],
     removed?: Iterable<Entry>,
   ) {
     // A concurrent tab can append after the upload snapshot. Keep its base
@@ -295,6 +352,9 @@ export class Repository {
       }
       return discard
     }
+    // Whether the server still has the version of a file that this operation made.
+    const current = (op: Queued) =>
+      head.entries.find((entry) => entry.id === op.entityId && entry.hash === op.file?.hash)
     const db = await this.database()
     if (!db) {
       if (this.catalog.cursor !== after) return false
@@ -305,7 +365,13 @@ export class Repository {
         this.docs.delete(id)
       }
       for (const doc of docs) this.docs.set(doc.id, doc)
-      for (const op of acknowledged) this.queue.delete(op.deviceSequence)
+      for (const op of acknowledged) {
+        this.queue.delete(op.deviceSequence)
+        const data = op.file && this.blobs.get(op.opId)
+        if (!data) continue
+        this.blobs.delete(op.opId)
+        if (current(op)) this.blobs.set(op.entityId, data)
+      }
       return true
     }
     const tx = db.transaction(['catalog', 'documents', 'outbox', 'blobs', 'pins', 'private'], 'readwrite', {
@@ -330,14 +396,27 @@ export class Repository {
       }
     }
     // Retire local upload bytes only together with their durable receipts.
-    const uploaded = new Set(acknowledged.filter((op) => op.kind === 'asset').map((op) => op.entityId))
+    const blobs = tx.objectStore('blobs')
+    const uploaded = new Set(
+      acknowledged.filter((op) => op.kind === 'asset' && !op.file).map((op) => op.entityId),
+    )
     if (uploaded.size && folders?.length) {
       for (const entry of head.entries) if (pinned(entry, folders)) uploaded.delete(entry.id)
     }
+    const kept: Promise<unknown>[] = []
+    for (const op of acknowledged) {
+      if (!op.file) continue
+      // It would only be downloaded again.
+      const entry = current(op)
+      const data = entry && pinned(entry, folders ?? []) && (await blobs.get(op.opId))
+      if (data) kept.push(blobs.put(data, entry.id))
+      kept.push(blobs.delete(op.opId))
+    }
     await Promise.all([
       catalog.put(head, 'head'),
+      ...kept,
       ...deletions,
-      ...Array.from(uploaded, (id) => tx.objectStore('blobs').delete(id)),
+      ...Array.from(uploaded, (id) => blobs.delete(id)),
       ...docs.map((doc) => tx.objectStore('documents').put(doc, doc.id)),
       ...acknowledged.map((op) => tx.objectStore('outbox').delete(op.deviceSequence)),
       tx.done,
