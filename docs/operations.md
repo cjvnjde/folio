@@ -57,7 +57,7 @@ The secret file contains the raw hash, without quotes. Set `OWNER_PASSWORD_HASH=
 
 | Setting | Native default | Image / Compose and constraints |
 | --- | --- | --- |
-| `APP_ORIGIN` | `http://127.0.0.1:8080` | Required in Compose. Exact HTTPS origin including non-default port; HTTP is permitted only for loopback. No path, user info, query or fragment. |
+| `APP_ORIGIN` | `http://127.0.0.1:8080` | Required in Compose. Exact HTTPS origin including non-default port; HTTP is permitted only for loopback. No path, user info, query or fragment. Write an international domain name in its `xn--` form. |
 | `DATA_DIR` | `data` relative to the working directory | `/data` in the image and Compose. Back up this entire directory. |
 | `LISTEN_ADDR` | `127.0.0.1:8080` | `0.0.0.0:8080` in the image and Compose. The healthcheck connects to `127.0.0.1` on this port. |
 | `OWNER_PASSWORD_HASH` | None | Argon2id hash required to initialize a new owner. Compose checks presence on every invocation, even after initialization. |

@@ -98,6 +98,16 @@ func TestAppOrigin(t *testing.T) {
 		"http://localhost:8080":      "http://localhost:8080",
 		"http://127.0.0.1:8080":      "http://127.0.0.1:8080",
 		"http://[::1]:8080":          "http://[::1]:8080",
+		// A browser's Origin header never looks like these.
+		"HTTPS://Notes.Example":          "https://notes.example",
+		"https://notes.example:443":      "https://notes.example",
+		"https://notes.example:":         "https://notes.example",
+		"https://notes.example?":         "https://notes.example",
+		"http://localhost:80":            "http://localhost",
+		"http://LOCALHOST:8080":          "http://localhost:8080",
+		"http://[0:0:0:0:0:0:0:1]:80":    "http://[::1]",
+		"https://xn--mnchen-3ya.example": "https://xn--mnchen-3ya.example",
+		"https://my_notes.example":       "https://my_notes.example",
 	} {
 		if got, err := appOrigin(raw); err != nil || got != want {
 			t.Errorf("%s: got %q %v, want %q", raw, got, err, want)
@@ -106,6 +116,8 @@ func TestAppOrigin(t *testing.T) {
 	for _, raw := range []string{
 		"", "notes.example", "https://", "http://notes.example", "http://10.0.0.1:8080", "ftp://notes.example",
 		"https://owner@notes.example", "https://notes.example/app", "https://notes.example?a=b", "https://notes.example#top",
+		// A browser sends xn--mnchen-3ya.example.
+		"https://münchen.example",
 	} {
 		if got, err := appOrigin(raw); err == nil {
 			t.Errorf("accepted %q as %q", raw, got)

@@ -4,13 +4,14 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"net"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"folio/internal/backup"
 	"folio/internal/bridge"
@@ -103,19 +104,35 @@ func serverConfig(env environment) (server.Config, error) {
 	}, nil
 }
 
-// appOrigin checks the one address the app is used from.
+// appOrigin is the one address the app is used from, written the way a browser
+// writes it in the Origin header. The server compares the two as text, so an
+// owner's capital letter or default port would lock everyone out.
 func appOrigin(raw string) (string, error) {
-	origin := strings.TrimSuffix(raw, "/")
-	u, err := url.Parse(origin)
-	if err != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || !(u.Scheme == "https" || u.Scheme == "http" && loopback(u.Hostname())) {
-		return "", errors.New("APP_ORIGIN must be an HTTPS origin or loopback HTTP origin")
+	invalid := errors.New("APP_ORIGIN must be an HTTPS origin or loopback HTTP origin")
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", invalid
+	}
+	host := strings.ToLower(u.Hostname())
+	ip, err := netip.ParseAddr(host)
+	if err == nil && ip.Is6() {
+		host = "[" + ip.String() + "]"
+	}
+	if strings.ContainsFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return "", errors.New("APP_ORIGIN must have an international domain name in its xn-- form")
+	}
+	loopback := host == "localhost" || ip.IsLoopback()
+	if u.Scheme != "https" && (u.Scheme != "http" || !loopback) {
+		return "", invalid
+	}
+	origin := u.Scheme + "://" + host
+	if port := u.Port(); port != "" && port != defaultPorts[u.Scheme] {
+		origin += ":" + port
 	}
 	return origin, nil
 }
 
-func loopback(host string) bool {
-	return host == "localhost" || net.ParseIP(host).IsLoopback()
-}
+var defaultPorts = map[string]string{"http": "80", "https": "443"}
 
 // duration is zero for a variable that is not set.
 func (env environment) duration(name string) (time.Duration, error) {
