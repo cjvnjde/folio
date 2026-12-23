@@ -34,6 +34,9 @@ type Service struct {
 	provider provider
 	maxCalls int
 	modelKey [32]byte
+	// How long a picture, an image comment or emoji may take. A chat run streams
+	// its answer and has its own, longer limit.
+	requestTimeout time.Duration
 
 	mu      sync.Mutex // guards config, run lifecycle and append-only frame lists
 	config  Config
@@ -46,7 +49,7 @@ type Service struct {
 func New(_ string, store *vault.Store) (*Service, error) {
 	p, calls := configuredProvider()
 	s := &Service{
-		docs: store, web: configuredWeb(), db: store.DB(), provider: p, maxCalls: calls,
+		docs: store, web: configuredWeb(), db: store.DB(), provider: p, maxCalls: calls, requestTimeout: 3 * time.Minute,
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
@@ -157,7 +160,7 @@ func (s *Service) beginRequest(w http.ResponseWriter, r *http.Request) (context.
 		wire.Fail(w, status, message)
 		return nil, nil
 	}
-	ctx, cancel := context.WithCancel(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
 	job := &run{cancel: cancel}
 	s.active[job] = struct{}{}
 	s.workers.Add(1)
@@ -169,6 +172,14 @@ func (s *Service) beginRequest(w http.ResponseWriter, r *http.Request) (context.
 		s.mu.Unlock()
 		s.workers.Done()
 	}
+}
+
+// failRequest tells why the provider did not serve a synchronous request.
+func failRequest(ctx context.Context, w http.ResponseWriter, err error) {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = errTimeout
+	}
+	wire.Fail(w, http.StatusBadGateway, err.Error())
 }
 
 func (s *Service) launch(job *work, digest [32]byte) (int, string) {

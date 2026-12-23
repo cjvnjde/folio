@@ -48,7 +48,7 @@ func (s *Service) emoji(w http.ResponseWriter, r *http.Request) {
 		Messages:        []message{{Role: "system", Content: emojiPolicy}, {Role: "user", Content: q.Query}},
 	}, nil)
 	if err != nil {
-		wire.Fail(w, 502, err.Error())
+		failRequest(ctx, w, err)
 		return
 	}
 	wire.Write(w, 200, EmojiSuggestions{Emoji: emojiList(out.Content)})

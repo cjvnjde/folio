@@ -55,7 +55,7 @@ func (s *Service) image(w http.ResponseWriter, r *http.Request) {
 	}
 	data, mediaType, err := s.provider.generateImage(ctx, q)
 	if err != nil {
-		wire.Fail(w, 502, err.Error())
+		failRequest(ctx, w, err)
 		return
 	}
 	w.Header().Set("Content-Type", mediaType)
@@ -157,7 +157,7 @@ func (s *Service) imageComment(w http.ResponseWriter, r *http.Request) {
 	}})
 	out, err := s.provider.complete(ctx, req, nil)
 	if err != nil {
-		wire.Fail(w, 502, "Choose a chat model that supports images and tools. "+err.Error())
+		failRequest(ctx, w, fmt.Errorf("Choose a chat model that supports images and tools. %w", err))
 		return
 	}
 	if len(out.ToolCalls) == 0 {

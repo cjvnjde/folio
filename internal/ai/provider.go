@@ -17,7 +17,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // A provider accepts data, never executable tools or callbacks into the vault.
@@ -79,8 +78,9 @@ func configuredProvider() (*openAI, int) {
 	p := &openAI{
 		key:       strings.TrimSpace(os.Getenv("AI_API_KEY")),
 		maxOutput: budget("AI_MAX_OUTPUT_BYTES", 65536, 262144),
+		// Each request is bounded by its context. A timeout here would also cut
+		// off an answer that is still streaming.
 		client: &http.Client{
-			Timeout: 3 * time.Minute,
 			// A redirected POST could disclose both context and credentials.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
@@ -98,6 +98,7 @@ func configuredProvider() (*openAI, int) {
 
 var (
 	errProvider   = errors.New("The AI endpoint could not complete this request. Check the model and connection.")
+	errTimeout    = errors.New("The AI endpoint took too long to answer. Try again.")
 	errIncomplete = errors.New("The AI response was incomplete. Try a smaller scope.")
 	errBudget     = errors.New("The AI response exceeded the output budget. Try a smaller scope.")
 )

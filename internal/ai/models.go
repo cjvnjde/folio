@@ -74,7 +74,7 @@ func (s *Service) models(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	catalog, err := s.provider.listModels(ctx)
 	if err != nil {
-		wire.Fail(w, 502, err.Error())
+		failRequest(ctx, w, err)
 		return
 	}
 	if r.Method != http.MethodPut {

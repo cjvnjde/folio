@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json/jsontext"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"folio/internal/vault"
@@ -410,6 +412,44 @@ func TestNothingToChangeIsAReply(t *testing.T) {
 	// Without changes there is no outcome to wait for.
 	if chats := string(call(t, mux, "GET", "/api/files/main/chat", nil, 200)); strings.Count(chats, "All good.") != 3+3 || strings.Contains(chats, "unconfirmed") {
 		t.Error(chats)
+	}
+}
+
+func TestLongAnswerIsNotCutOff(t *testing.T) {
+	t.Setenv("AI_BASE_URL", "https://provider.example/v1")
+	p, _ := configuredProvider()
+	synctest.Test(t, func(t *testing.T) {
+		body, answer := io.Pipe()
+		p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
+			context.AfterFunc(r.Context(), func() { body.CloseWithError(r.Context().Err()) })
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: body, Request: r}, nil
+		})
+		go func() {
+			for range 4 {
+				time.Sleep(2 * time.Minute)
+				io.WriteString(answer, `data: {"choices":[{"delta":{"content":"a"}}]}`+"\n\n")
+			}
+			io.WriteString(answer, "data: [DONE]\n\n")
+		}()
+		if out, err := p.complete(t.Context(), completionRequest{}, nil); err != nil || out.Content != "aaaa" {
+			t.Errorf("%q, %v", out.Content, err)
+		}
+	})
+}
+
+func TestSlowRequestTimesOut(t *testing.T) {
+	s, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	})
+	s.requestTimeout = 50 * time.Millisecond
+	for path, body := range map[string]any{
+		"/api/ai/images": ImageRequest{Prompt: "paint"},
+		"/api/ai/emoji":  EmojiRequest{Query: "garden"},
+	} {
+		if got := string(call(t, mux, "POST", path, body, 502)); !strings.Contains(got, errTimeout.Error()) {
+			t.Errorf("%s: %s", path, got)
+		}
 	}
 }
 
