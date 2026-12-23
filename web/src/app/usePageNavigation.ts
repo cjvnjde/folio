@@ -32,6 +32,13 @@ export interface OpenOptions {
 const route = () => /^\/n\/([\w-]+)/.exec(location.pathname)?.[1]
 const fragment = () => decodeFragment(location.hash.slice(1)) || undefined
 
+// The page title and the fields inside a note save when they lose the focus,
+// which the browser does not report for a field that is removed.
+function leaveField() {
+  const field = document.activeElement
+  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.blur()
+}
+
 /** Which page is open, and its address in the browser. */
 export function usePageNavigation({
   vault,
@@ -105,6 +112,7 @@ export function usePageNavigation({
       const found = findPages(page, entries.current)
       const id = found.length === 1 ? found[0].id : page
       const sameNote = id === doc?.id
+      if (!sameNote) leaveField()
       opening.current = true
       try {
         if (found.length > 1) {
@@ -179,9 +187,6 @@ export function usePageNavigation({
   )
 
   const goBack = useEffectEvent((event: PopStateEvent) => {
-    // The page title and the fields inside a note save when they lose the focus,
-    // which the browser does not report for a field that is removed.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     showAddress()
     void open(route() || '', { anchor: fragment() || event.state?.anchor, addressed: true })
   })

@@ -110,18 +110,21 @@ it('opens the page of the address and gives each page its own', async () => {
   expect(result.current.doc?.path).toBe('Alpha.md')
 })
 
-it('saves a field that has the focus before Back opens another note', async () => {
-  const { result, settle, back } = await start()
-  await result.current.open(id(2))
-  await settle()
-  const events: string[] = []
-  const field = document.body.appendChild(document.createElement('input'))
-  field.addEventListener('blur', () => events.push('saved'))
-  field.focus()
-  vault.open.mockImplementationOnce(async () => void events.push('opened'))
-  await back()
-  expect(events).toEqual(['saved', 'opened'])
-})
+it.each(['Back', 'a shortcut'])(
+  'saves a field that has the focus before %s opens another note',
+  async (way) => {
+    const { result, settle, back } = await start()
+    await result.current.open(id(2))
+    await settle()
+    const events: string[] = []
+    const field = document.body.appendChild(document.createElement('input'))
+    field.addEventListener('blur', () => events.push('saved'))
+    field.focus()
+    vault.open.mockImplementationOnce(async () => void events.push('opened'))
+    await (way === 'Back' ? back() : result.current.open(id(1)))
+    expect(events).toEqual(['saved', 'opened'])
+  },
+)
 
 it('does not leave the old note under the address of one that cannot be opened', async () => {
   const { result, settle, back } = await start()
