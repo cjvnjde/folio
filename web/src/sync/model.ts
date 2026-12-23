@@ -1,4 +1,4 @@
-import { diff } from '@codemirror/merge'
+import { diff, type Change } from '@codemirror/merge'
 import type { Document, Entry, Operation, Thread } from '../api'
 import type { Snapshot } from './storage'
 import { bytes } from '../vault/validation'
@@ -71,6 +71,23 @@ function locate(thread: Thread, text: string) {
   return selected
 }
 
+// Where a passage of the new text was before the changes, or -1 when they touch it.
+function origin(changes: readonly Change[], from: number, to: number) {
+  let offset = 0
+  for (const change of changes) {
+    if (change.fromB >= to) break
+    if (change.toB > from) return -1
+    offset = change.toA - change.toB
+  }
+  return from + offset
+}
+
+/**
+ * Moves threads along with their passages. One whose passage changed is
+ * detached, unless the passage only went somewhere else. Another copy of the
+ * same words was there before and is not that passage. The server decides the
+ * same way, see Reanchor in internal/merge.
+ */
 export function mapThreads(threads: Thread[], before: string, after: string) {
   if (!threads.length || before === after) return threads
   const changes = diff(before, after, { scanLimit: 500, timeout: 35 })
@@ -84,8 +101,11 @@ export function mapThreads(threads: Thread[], before: string, after: string) {
       else break
     }
     let from = thread.from + offset
-    if (touched || after.slice(from, from + thread.quote.length) !== thread.quote)
+    if (touched || after.slice(from, from + thread.quote.length) !== thread.quote) {
       from = locate(thread, after)
+      const old = origin(changes, from, from + thread.quote.length)
+      if (from >= 0 && old >= 0 && old !== thread.from) from = -1
+    }
     if (from < 0) return thread.status === 'resolved' ? thread : { ...thread, status: 'detached' as const }
     return from === thread.from ? thread : { ...thread, from, to: from + thread.quote.length }
   })

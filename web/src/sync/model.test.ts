@@ -41,6 +41,16 @@ it('maps local comment ranges in UTF-16 without guessing between ambiguous repla
   expect(mapThreads([{ ...thread, from: 1, to: 5 }], 'missing', 'word or word')[0].status).toBe('detached')
 })
 
+it('never moves a comment to another copy of the words it was about', () => {
+  const before = 'one word, two word'
+  const thread = { from: 4, to: 8, quote: 'word', prefix: '', suffix: '', status: 'open' } as Thread
+  const [edited] = mapThreads([thread], before, 'one term, two word')
+  expect(edited.status).toBe('detached')
+  // The passage itself can go somewhere else.
+  const [moved] = mapThreads([{ ...thread, to: 9, quote: 'word,' }], before, 'one, two word word, three')
+  expect(moved).toMatchObject({ status: 'open', from: 14 })
+})
+
 it('treats an upload and its first stored revision as the same content', () => {
   const upload = {
     ...edit,
