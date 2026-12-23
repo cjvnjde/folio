@@ -1,9 +1,8 @@
 import { countColumn, type EditorState, type StateCommand } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { enclosing, isOwnBlock } from '../markdown/nodes'
 import { itemColumn } from './lists'
 import { treeTo } from './syntax'
-
-const raw = /^(?:FencedCode|CodeBlock|Table|HTMLBlock|FrameBlock|FrameCode|DisplayMath)$/
 
 const same = (a: SyntaxNode, b: SyntaxNode) => a.from === b.from && a.to === b.to && a.name === b.name
 
@@ -14,24 +13,15 @@ function sibling(node: SyntaxNode, dir: 1 | -1) {
   return next?.name === 'ListItem' ? next : null
 }
 
-function outer(node: SyntaxNode) {
-  for (let up = node.parent; up; up = up.parent) if (up.name === 'ListItem') return up
-  return null
-}
+const outer = (node: SyntaxNode) => enclosing(node.parent, (name) => name === 'ListItem')
 
 // The list item that owns the line of pos, unless that line is code or a table.
 function itemAt(state: EditorState, pos: number) {
   const line = state.doc.lineAt(pos)
   const at = line.from + /^(?:[ \t]*>?)*/.exec(line.text)![0].length
-  for (
-    let node: SyntaxNode | null = treeTo(state, state.doc.length).resolveInner(at, 1);
-    node;
-    node = node.parent
-  ) {
-    if (raw.test(node.name)) return null
-    if (node.name === 'ListItem') return node
-  }
-  return null
+  const node = treeTo(state, state.doc.length).resolveInner(at, 1)
+  const found = enclosing(node, (name) => name === 'ListItem' || isOwnBlock(name))
+  return found?.name === 'ListItem' ? found : null
 }
 
 // The selected items of one list. An item that holds part of the selection in

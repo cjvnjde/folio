@@ -1,5 +1,6 @@
 import { countColumn, type Text } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
+import { enclosing, isOwnBlock } from '../markdown/nodes'
 
 // The column where a list item's own content starts, as CommonMark counts it.
 export function itemColumn(doc: Text, item: SyntaxNode) {
@@ -16,14 +17,8 @@ export function itemColumn(doc: Text, item: SyntaxNode) {
 
 // The list item whose text holds a node, unless a block in between has its own.
 export function innerItem(node: SyntaxNode | null) {
-  for (; node; node = node.parent) {
-    if (node.name === 'ListItem') return node
-    if (
-      /^(?:Blockquote|FencedCode|CodeBlock|HTMLBlock|Table|FrameBlock|FrameCode|DisplayMath)$/.test(node.name)
-    )
-      return null
-  }
-  return null
+  const found = enclosing(node, (name) => name === 'ListItem' || name === 'Blockquote' || isOwnBlock(name))
+  return found?.name === 'ListItem' ? found : null
 }
 
 // The content column of the list item that holds pos, or 0 outside lists.

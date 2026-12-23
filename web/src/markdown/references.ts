@@ -1,5 +1,6 @@
 import type { Text } from '@codemirror/state'
 import { IterMode, type SyntaxNode, type Tree } from '@lezer/common'
+import { enclosing, isRaw } from './nodes'
 
 // Markdown ignores the case of a label and how its words are spaced.
 const normal = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase()
@@ -37,10 +38,7 @@ export function footnoteStart(tree: Tree, doc: Text, mark: string) {
   const escaped = mark.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
   for (const found of doc.toString().matchAll(new RegExp(`^([ \\t>]*)${escaped}:`, 'gm'))) {
     const at = found.index + found[1].length
-    let node: SyntaxNode | null = tree.resolveInner(at, 1)
-    while (node && !/^(?:FencedCode|CodeBlock|FrameCode|HTMLBlock|FrameBlock|CommentBlock)$/.test(node.name))
-      node = node.parent
-    if (!node) return at
+    if (!enclosing(tree.resolveInner(at, 1), isRaw)) return at
   }
   return null
 }

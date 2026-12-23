@@ -3,6 +3,7 @@ import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { requestImage } from '../api'
+import { enclosing, isOwnBlock, isRaw } from '../markdown/nodes'
 import { hiddenAt, pastPrefix } from './edges'
 import { rememberPicture } from './embeds'
 import { videoPath } from '../vault/fileTypes'
@@ -38,11 +39,8 @@ const details = '<details><summary>'
 function insertionPoint(state: EditorState) {
   const pos = state.selection.main.to
   // A cursor in a fence or table must not split its source in two.
-  let node = treeTo(state, pos).resolve(pos, -1)
-  while (node.parent && node.parent.name !== 'Document') node = node.parent
-  const end = /^(FencedCode|FrameCode|Table|HTMLBlock|FrameBlock|DisplayMath)$/.test(node.name)
-    ? node.to
-    : pos
+  const block = enclosing(treeTo(state, pos).resolveInner(pos, -1), isOwnBlock)
+  const end = block?.parent?.name === 'Document' ? block.to : pos
   return state.doc.lineAt(end).to
 }
 
@@ -211,11 +209,6 @@ function insertDetails(view: EditorView) {
   view.dispatch({ effects: setOpen.of({ line, open: true }) })
 }
 
-const rawBlock =
-  /^(?:FencedCode|CodeBlock|FrameCode|FrameBlock|Table|HTMLBlock|DisplayMath|Frontmatter|CommentBlock)$/
-const rawInline =
-  /^(?:InlineCode|InlineMath|Link|Image|URL|Autolink|Wiki|WikiEmbed|Footnote|HTMLTag|NoteComment|Comment)$/
-
 // The selected words as LaTeX, without the backslashes that Live Preview hides.
 // Empty when nothing is selected, or when the words hold other Markdown.
 function selectedFormula(state: EditorState, from: number, to: number) {
@@ -246,8 +239,11 @@ function insertEquation(view: EditorView) {
   let to = pastPrefix(state, main.to)
   let formula = selectedFormula(state, main.from, main.to)
   for (let node: SyntaxNode | null = treeTo(state, to).resolveInner(to, -1); node; node = node.parent) {
-    if (rawBlock.test(node.name)) return put(view, state.doc.lineAt(node.to).to, `$${sample}$`, sample)
-    if (!rawInline.test(node.name) || node.from >= to || to >= node.to) continue
+    const { name } = node
+    if (isOwnBlock(name) || name === 'Frontmatter' || name === 'CommentBlock')
+      return put(view, state.doc.lineAt(node.to).to, `$${sample}$`, sample)
+    const span = isRaw(name) || name === 'Link' || name === 'Image' || name === 'Footnote'
+    if (!span || node.from >= to || to >= node.to) continue
     to = node.to
     formula = ''
   }

@@ -1,5 +1,6 @@
 import { insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
 import type { StateCommand } from '@codemirror/state'
+import { innerItem } from './lists'
 import { treeTo } from './syntax'
 
 const continueList = insertNewlineContinueMarkupCommand({ nonTightLists: false })
@@ -11,12 +12,8 @@ function nextItem(target: Parameters<StateCommand>[0]) {
     { head } = state.selection.main
   const line = state.doc.lineAt(head)
   if (head !== line.to || !/\S/.test(line.text)) return false
-  let item = treeTo(state, state.doc.length).resolveInner(head, -1)
-  while (item.parent && item.name !== 'ListItem') {
-    if (/^(?:FencedCode|CodeBlock|Blockquote|HTMLBlock|Table)$/.test(item.name)) return false
-    item = item.parent
-  }
-  if (item.name !== 'ListItem' || item.from >= line.from || item.to > line.to) return false
+  const item = innerItem(treeTo(state, state.doc.length).resolveInner(head, -1))
+  if (!item || item.from >= line.from || item.to > line.to) return false
   const first = state.doc.lineAt(item.from)
   const marker = /^([ \t]*)(?:([-+*])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/.exec(
     first.text.slice(item.from - first.from),
