@@ -139,7 +139,9 @@ it('keeps one version of what is drawn offline, also after a reload', async () =
   }
   draw('v4')
   client.stop()
-  await vi.waitFor(async () => expect((await pending(server)).map((op) => op.file!.size)).toEqual([2]))
+  // The next page finds nothing if it looks before the last version is stored.
+  const last = await sha256('v4')
+  await vi.waitFor(async () => expect((await pending(server)).map((op) => op.file!.hash)).toEqual([last]))
   client = new Client(server.session)
   clients.push(client)
   client.start()
