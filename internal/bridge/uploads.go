@@ -2,13 +2,10 @@ package bridge
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,11 +27,6 @@ type uploadArgs struct {
 	uploadMeta
 	Offset int64  `json:"offset,omitempty" jsonschema:"Byte offset for this chunk, starting at zero"`
 	Data   string `json:"dataBase64" jsonschema:"Standard base64 of at most 4 MiB of raw file bytes"`
-}
-
-func checksum(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
 }
 
 type partial struct {
@@ -125,7 +117,7 @@ func (u *uploads) upload(a access, in uploadArgs) result {
 	note := strings.HasSuffix(strings.ToLower(in.Path), ".md")
 	// Match device uploads in the editor. Markdown creates a note, and
 	// replacing an existing note still requires the explicit editing tools.
-	if !inside(a.folder, in.Path) || in.Path == a.folder || note && in.ID != "" {
+	if !a.destination(in.Path) || note && in.ID != "" {
 		return failure("invalid_destination")
 	}
 	if len(in.Data) > base64.StdEncoding.EncodedLen(partLimit) {
@@ -146,15 +138,16 @@ func (u *uploads) upload(a access, in uploadArgs) result {
 		return failure("invalid_offset")
 	}
 	if in.SHA == "" && in.Total == n {
-		in.SHA = checksum(part)
+		in.SHA = digest(part)
 	}
-	if b, err := hex.DecodeString(in.SHA); err != nil || len(b) != sha256.Size || in.SHA != strings.ToLower(in.SHA) {
+	if !isDigest(in.SHA) || in.Total == n && digest(part) != in.SHA {
 		return failure("invalid_checksum")
 	}
-	if in.Total == n && checksum(part) != in.SHA {
-		return failure("invalid_checksum")
+	at := newEntry
+	if in.ID != "" {
+		at = liveEntry(in.ID)
 	}
-	op, doc, out := a.prepare(in.change, "upload_asset", in.ID, in.uploadMeta)
+	op, doc, out := a.prepare(in.change, "upload_asset", at, in.uploadMeta)
 	if out != nil {
 		return out
 	}
@@ -169,7 +162,7 @@ func (u *uploads) upload(a access, in uploadArgs) result {
 		if out != nil {
 			return out
 		}
-		if checksum(data) != in.SHA {
+		if digest(data) != in.SHA {
 			return failure("invalid_checksum")
 		}
 	}
@@ -189,13 +182,10 @@ type copyArgs struct {
 }
 
 func (u *uploads) duplicate(a access, in copyArgs) result {
-	if !slices.Contains(a.info.Scopes, "read") {
-		return result{"code": "insufficient_scope", "requiredScope": "read"}
-	}
-	if !inside(a.folder, in.Path) || in.Path == a.folder {
+	if !a.destination(in.Path) {
 		return failure("invalid_destination")
 	}
-	return a.apply(in.change, "duplicate_file", "", in, func(op *vault.Operation, _ vault.Document) string {
+	return a.apply(in.change, "duplicate_file", newEntry, in, func(op *vault.Operation, _ vault.Document) string {
 		file, ok := a.entry(in.SourceID)
 		if !ok || file.Deleted || file.Kind == vault.KindFolder {
 			return "not_found"
@@ -235,6 +225,6 @@ func (u *uploads) duplicate(a access, in copyArgs) result {
 
 func registerUploads(server *mcp.Server, s *vault.Store, limit int64) {
 	u := &uploads{limit: limit, active: make(map[string]*partial)}
-	register(server, s, "write", "upload_asset", fmt.Sprintf("Upload a file to an existing folder (max %d bytes). A new .md becomes a UTF-8 note up to 4 MiB. Use expectedRevision 0 for new files. For more than 4 MiB send ordered chunks with the same key, totalBytes and sha256, using nextOffset. The final response has the file ID.", limit), u.upload)
-	register(server, s, "write", "duplicate_file", "Copy a live note or attachment to a new path. Requires read and write. Set expectedRevision to 0.", u.duplicate)
+	register(server, s, writes, "upload_asset", fmt.Sprintf("Upload a file to an existing folder (max %d bytes). A new .md becomes a UTF-8 note up to 4 MiB. Use expectedRevision 0 for new files. For more than 4 MiB send ordered chunks with the same key, totalBytes and sha256, using nextOffset. The final response has the file ID.", limit), u.upload)
+	register(server, s, permission{scopes: []string{scopeWrite, scopeRead}}, "duplicate_file", "Copy a live note or attachment to a new path. Requires read and write. Set expectedRevision to 0.", u.duplicate)
 }

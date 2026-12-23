@@ -42,7 +42,7 @@ func TestAttachmentRoundTrip(t *testing.T) {
 	note := w.entries["Shared/ref.md"]
 	folder := call(t, editor, "create_folder", map[string]any{"path": "Shared/files", "expectedRevision": 0, "idempotencyKey": "mkdir"}, "")
 	raw := []byte("PK\x03\x04\x00\xffarchive")
-	args := uploadArgs{uploadMeta: uploadMeta{change: change{Key: "upload"}, pathArgs: pathArgs{Path: "Shared/files/A (1).zip"}, Total: int64(len(raw)), SHA: checksum(raw)}, Data: base64.StdEncoding.EncodeToString(raw[:4])}
+	args := uploadArgs{uploadMeta: uploadMeta{change: change{Key: "upload"}, pathArgs: pathArgs{Path: "Shared/files/A (1).zip"}, Total: int64(len(raw)), SHA: digest(raw)}, Data: base64.StdEncoding.EncodeToString(raw[:4])}
 	call(t, w.client(t, "reader"), "upload_asset", args, "insufficient_scope")
 	for range 2 {
 		out := call(t, editor, "upload_asset", args, "")
@@ -105,7 +105,7 @@ func TestUploadValidationAndReplacement(t *testing.T) {
 	args.Total = -1
 	call(t, editor, "upload_asset", args, "invalid_offset")
 	args.Total = 6
-	args.SHA = checksum([]byte("abcdef"))
+	args.SHA = digest([]byte("abcdef"))
 	args.Offset = 3
 	call(t, editor, "upload_asset", args, "invalid_offset")
 	args.Offset = 0
@@ -201,7 +201,6 @@ func TestDestructiveToolsNeedSeparateGrants(t *testing.T) {
 	operator := w.client(t, "operator")
 	note := w.entries["Shared/ref.md"]
 	call(t, editor, "git_sync", syncArgs{}, "insufficient_scope")
-	call(t, operator, "git_status", struct{}{}, "git_unavailable")
 	call(t, editor, "clear_trash", purgeArgs{Confirm: true, Cursor: 1}, "insufficient_scope")
 	cursor := func() int64 {
 		c, err := call(t, operator, "list_trash", listArgs{}, "")["cursor"].(json.Number).Int64()

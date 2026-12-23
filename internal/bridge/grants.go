@@ -87,7 +87,7 @@ func (g grant) valid() bool {
 		if g.TokenSHA256 != "" || g.Remote {
 			return false
 		}
-	} else if hash, err := hex.DecodeString(g.TokenSHA256); err != nil || len(hash) != sha256.Size {
+	} else if !isDigest(strings.ToLower(g.TokenSHA256)) {
 		return false
 	}
 	if len(g.Scopes) == 0 || g.Folder != "" && !vault.ValidPath(g.Folder) {
@@ -126,6 +126,12 @@ func verifyHash(tokens []grant) auth.TokenVerifier {
 // vault if empty. Never clean an invalid path into or out of a grant.
 func inside(folder, p string) bool {
 	return (folder == "" || p == folder || strings.HasPrefix(p, folder+"/")) && vault.ValidPath(p)
+}
+
+// isDigest reports whether a string could come from digest.
+func isDigest(s string) bool {
+	hash, err := hex.DecodeString(s)
+	return err == nil && len(hash) == sha256.Size && s == strings.ToLower(s)
 }
 
 // digest is the lowercase hexadecimal SHA-256.

@@ -26,11 +26,6 @@ type entryChange struct {
 	noteArgs
 }
 
-func (a access) entry(id string) (vault.Entry, bool) {
-	e, ok := a.store.Lookup(id)
-	return e, ok && inside(a.folder, e.Path)
-}
-
 type lookupArgs struct {
 	Path string `json:"path" jsonschema:"Exact vault-relative path including the filename for a file, or a copied Folio link containing /n/"`
 }
@@ -65,7 +60,7 @@ func (a access) trashList(in listArgs) result {
 	entries, cursor := a.store.Tree()
 	entries = slices.DeleteFunc(entries, func(e vault.Entry) bool { return !e.Deleted || !inside(folder, e.Path) })
 	out := page("entries", entries, in.Offset)
-	if folder == "" && out["code"] == nil {
+	if folder == "" && !out.failed() {
 		out["cursor"] = cursor
 	}
 	return out
@@ -77,9 +72,6 @@ type purgeArgs struct {
 }
 
 func (a access) clearTrash(in purgeArgs) result {
-	if !slices.Contains(a.info.Scopes, "read") {
-		return result{"code": "insufficient_scope", "requiredScope": "read"}
-	}
 	if !in.Confirm || in.Cursor <= 0 {
 		return failure("confirmation_required")
 	}
@@ -167,7 +159,7 @@ type assetArgs struct {
 	Expected int64 `json:"expectedRevision,omitempty" jsonschema:"Pass on subsequent pages to prevent mixing versions"`
 }
 
-func (a access) readAsset(in assetArgs) result {
+func (a access) readAsset(in assetArgs) answer {
 	entry, ok := a.entry(in.ID)
 	if !ok || entry.Deleted || entry.Kind != vault.KindAsset {
 		return failure("not_found")
@@ -196,7 +188,7 @@ func (a access) readAsset(in assetArgs) result {
 	}
 	if in.Offset == 0 {
 		if img, ok := viewable(f, entry.Size, data); ok {
-			out[imageKey] = img
+			return pictured{out, img}
 		}
 	}
 	return out
@@ -235,10 +227,10 @@ type folderArgs struct {
 }
 
 func (a access) createFolder(in folderArgs) result {
-	if !inside(a.folder, in.Path) || in.Path == a.folder {
+	if !a.destination(in.Path) {
 		return failure("invalid_destination")
 	}
-	return a.apply(in.change, "create_folder", "", in, func(op *vault.Operation, _ vault.Document) string {
+	return a.apply(in.change, "create_folder", newEntry, in, func(op *vault.Operation, _ vault.Document) string {
 		op.Kind, op.FileKind, op.Path = vault.OpKindCreate, vault.KindFolder, in.Path
 		op.EntityID = digest("folder:" + op.OpID)[:32]
 		return ""
@@ -251,10 +243,10 @@ type moveEntryArgs struct {
 }
 
 func (a access) moveEntry(in moveEntryArgs) result {
-	if !inside(a.folder, in.Path) || in.Path == a.folder {
+	if !a.destination(in.Path) {
 		return failure("invalid_destination")
 	}
-	return a.apply(in.change, "move_entry", in.ID, in, func(op *vault.Operation, doc vault.Document) string {
+	return a.apply(in.change, "move_entry", liveEntry(in.ID), in, func(op *vault.Operation, doc vault.Document) string {
 		if doc.Path == a.folder {
 			return "invalid_destination"
 		}
@@ -269,7 +261,7 @@ type writeArgs struct {
 }
 
 func (a access) writeNote(in writeArgs) result {
-	return a.apply(in.change, "write_note", in.ID, in, func(op *vault.Operation, _ vault.Document) string {
+	return a.apply(in.change, "write_note", liveNote(in.ID), in, func(op *vault.Operation, _ vault.Document) string {
 		op.Kind, op.Text = vault.OpKindEdit, in.Text
 		return ""
 	})
@@ -281,7 +273,7 @@ type trashArgs struct {
 }
 
 func (a access) trash(in trashArgs) result {
-	return a.apply(in.change, "trash", in.ID, in, func(op *vault.Operation, doc vault.Document) string {
+	return a.apply(in.change, "trash", liveEntry(in.ID), in, func(op *vault.Operation, doc vault.Document) string {
 		if doc.Path == a.folder {
 			return "invalid_destination"
 		}
@@ -291,7 +283,7 @@ func (a access) trash(in trashArgs) result {
 }
 
 func (a access) restore(in entryChange) result {
-	return a.apply(in.change, "restore", in.ID, in, func(op *vault.Operation, _ vault.Document) string {
+	return a.apply(in.change, "restore", trashedEntry(in.ID), in, func(op *vault.Operation, _ vault.Document) string {
 		op.Kind = vault.OpKindRestore
 		return ""
 	})
@@ -303,7 +295,7 @@ type versionArgs struct {
 }
 
 func (a access) restoreVersion(in versionArgs) result {
-	return a.apply(in.change, "restore_version", in.ID, in, func(op *vault.Operation, doc vault.Document) string {
+	return a.apply(in.change, "restore_version", liveEntry(in.ID), in, func(op *vault.Operation, doc vault.Document) string {
 		if in.Revision <= 0 || in.Revision >= doc.Revision || doc.Kind == vault.KindFolder {
 			return "invalid_revision"
 		}
@@ -324,7 +316,7 @@ type attachArgs struct {
 }
 
 func (a access) attach(in attachArgs) result {
-	return a.apply(in.change, "attach_file", in.ID, in, func(op *vault.Operation, doc vault.Document) string {
+	return a.apply(in.change, "attach_file", liveNote(in.ID), in, func(op *vault.Operation, doc vault.Document) string {
 		file, ok := a.entry(in.FileID)
 		if !ok || file.Deleted || file.Kind == vault.KindFolder || file.ID == doc.ID {
 			return "not_found"

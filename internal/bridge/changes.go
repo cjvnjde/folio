@@ -1,8 +1,6 @@
 package bridge
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -32,15 +30,6 @@ type moveArgs struct {
 	noteArgs
 	Path string `json:"path" jsonschema:"New vault-relative path ending in .md"`
 }
-type threadArgs struct {
-	change
-	noteArgs
-	ThreadID string `json:"threadId"`
-}
-type replyArgs struct {
-	threadArgs
-	Text string `json:"text"`
-}
 
 func (a access) receipt(r vault.Receipt) result {
 	if !inside(a.folder, r.Path) {
@@ -57,7 +46,7 @@ func (a access) stale(op vault.Operation) result {
 		return a.receipt(r)
 	}
 	out := result{"code": "stale_revision", "expectedRevision": op.BaseRevision, "message": "Read again and submit a new mutation with a new idempotency key."}
-	if slices.Contains(a.info.Scopes, "read") {
+	if slices.Contains(a.info.Scopes, scopeRead) {
 		if doc, ok := a.entry(op.EntityID); ok {
 			out["currentRevision"] = doc.Revision
 		}
@@ -65,8 +54,40 @@ func (a access) stale(op vault.Operation) result {
 	return out
 }
 
-func (a access) apply(c change, method, id string, args any, build func(*vault.Operation, vault.Document) string) result {
-	op, doc, out := a.prepare(c, method, id, args)
+// target is what a tool changes and the state it has to be in.
+type target struct {
+	id    string
+	state state
+}
+
+type state int
+
+const (
+	absent      state = iota // the change creates it, at revision zero
+	inPlace                  // a note, attachment or folder
+	noteInPlace              // a note whose text the change needs
+	inTrash
+)
+
+var newEntry = target{state: absent}
+
+func liveEntry(id string) target    { return target{id, inPlace} }
+func liveNote(id string) target     { return target{id, noteInPlace} }
+func trashedEntry(id string) target { return target{id, inTrash} }
+
+// find reads the target. The document has text only for a note.
+func (a access) find(t target) (vault.Document, bool) {
+	if t.state == noteInPlace {
+		return a.note(t.id)
+	}
+	entry, ok := a.entry(t.id)
+	return vault.Document{Entry: entry}, ok && entry.Deleted == (t.state == inTrash)
+}
+
+// apply runs a change once per key. build completes the operation from the
+// target as it is now, or returns the code of what is wrong.
+func (a access) apply(c change, tool string, on target, args any, build func(*vault.Operation, vault.Document) string) result {
+	op, doc, out := a.prepare(c, tool, on, args)
 	if out != nil {
 		return out
 	}
@@ -79,52 +100,43 @@ func (a access) apply(c change, method, id string, args any, build func(*vault.O
 // Fingerprint the submitted arguments, not the generated operation (which
 // contains server time and text derived from the pre-edit snapshot). Replay
 // precedes the revision check so a lost response is safe to retry.
-func (a access) prepare(c change, method, id string, args any) (vault.Operation, vault.Document, result) {
+func (a access) prepare(c change, tool string, on target, args any) (vault.Operation, vault.Document, result) {
+	reject := func(out result) (vault.Operation, vault.Document, result) {
+		return vault.Operation{}, vault.Document{}, out
+	}
 	if strings.TrimSpace(c.Key) == "" || len(c.Key) > 256 {
-		return vault.Operation{}, vault.Document{}, failure("invalid_key")
+		return reject(failure("invalid_key"))
 	}
-	if method == "create_note" || method == "create_folder" || method == "duplicate_file" || method == "upload_asset" && id == "" {
-		if c.Expected != 0 {
-			return vault.Operation{}, vault.Document{}, failure("invalid_revision")
-		}
-	} else if c.Expected <= 0 || id == "" {
-		return vault.Operation{}, vault.Document{}, failure("invalid_revision")
+	if on.state == absent && c.Expected != 0 || on.state != absent && (c.Expected <= 0 || on.id == "") {
+		return reject(failure("invalid_revision"))
 	}
-	h := sha256.New()
-	if err := json.NewEncoder(h).Encode([]any{method, args}); err != nil {
-		return vault.Operation{}, vault.Document{}, failure("invalid_arguments")
+	call, err := json.Marshal([]any{tool, args})
+	if err != nil {
+		return reject(failure("invalid_arguments"))
 	}
 	op := vault.Operation{
-		OpID: "mcp-" + digest(a.info.UserID+":"+c.Key), RequestHash: hex.EncodeToString(h.Sum(nil)),
-		DeviceID: "mcp-" + a.info.UserID[:32], EntityID: id, BaseRevision: c.Expected,
+		// The newline is part of the fingerprints that vaults already hold.
+		OpID: "mcp-" + digest(a.info.UserID+":"+c.Key), RequestHash: digest(append(call, '\n')),
+		DeviceID: "mcp-" + a.info.UserID[:32], EntityID: on.id, BaseRevision: c.Expected,
 		Source: "mcp", Strict: true, RestrictedFolder: a.folder, EditedAt: time.Now().UTC(),
 	}
 	op.DeviceSequence = op.EditedAt.UnixMicro()
 	r, err := a.store.Replay(op.OpID, op.RequestHash)
 	if err == nil {
-		return vault.Operation{}, vault.Document{}, a.receipt(r)
+		return reject(a.receipt(r))
 	}
 	if !errors.Is(err, vault.ErrNotFound) {
-		return vault.Operation{}, vault.Document{}, failure("idempotency_conflict")
+		return reject(failure("idempotency_conflict"))
 	}
-	var doc vault.Document
-	if id != "" {
-		entry, ok := a.entry(id)
-		if !ok || entry.Deleted != (method == "restore") {
-			return vault.Operation{}, vault.Document{}, failure("not_found")
-		}
-		switch method {
-		case "move_entry", "trash", "restore", "restore_version", "upload_asset":
-			doc.Entry = entry
-		default:
-			doc, ok = a.note(id)
-			if !ok {
-				return vault.Operation{}, vault.Document{}, failure("not_found")
-			}
-		}
-		if doc.Revision != c.Expected {
-			return vault.Operation{}, vault.Document{}, a.stale(op)
-		}
+	if on.state == absent {
+		return op, vault.Document{}, nil
+	}
+	doc, ok := a.find(on)
+	if !ok {
+		return reject(failure("not_found"))
+	}
+	if doc.Revision != c.Expected {
+		return reject(a.stale(op))
 	}
 	return op, doc, nil
 }
@@ -141,10 +153,10 @@ func (a access) commit(op vault.Operation) result {
 }
 
 func (a access) create(in createArgs) result {
-	if !inside(a.folder, in.Path) || in.Path == a.folder {
+	if !a.destination(in.Path) {
 		return failure("invalid_destination")
 	}
-	return a.apply(in.change, "create_note", "", in, func(op *vault.Operation, _ vault.Document) string {
+	return a.apply(in.change, "create_note", newEntry, in, func(op *vault.Operation, _ vault.Document) string {
 		op.Kind = vault.OpKindCreate
 		op.FileKind = vault.KindNote
 		op.EntityID = digest("note:" + op.OpID)[:32]
@@ -155,7 +167,7 @@ func (a access) create(in createArgs) result {
 }
 
 func (a access) patch(in patchArgs) result {
-	return a.apply(in.change, "patch_note", in.ID, in, func(op *vault.Operation, doc vault.Document) string {
+	return a.apply(in.change, "patch_note", liveNote(in.ID), in, func(op *vault.Operation, doc vault.Document) string {
 		at := strings.Index(doc.Text, in.ExpectedText)
 		if at < 0 || at != strings.LastIndex(doc.Text, in.ExpectedText) {
 			return "text_mismatch"
@@ -174,47 +186,9 @@ func (a access) move(in moveArgs) result {
 	if !vault.ValidPath(in.Path) {
 		return failure("invalid_destination")
 	}
-	return a.apply(in.change, "move_note", in.ID, in, func(op *vault.Operation, _ vault.Document) string {
+	return a.apply(in.change, "move_note", liveNote(in.ID), in, func(op *vault.Operation, _ vault.Document) string {
 		op.Kind = vault.OpKindMove
 		op.Path = in.Path
 		return ""
-	})
-}
-
-func (a access) reply(in replyArgs) result {
-	if strings.TrimSpace(in.Text) == "" {
-		return failure("empty_reply")
-	}
-	return a.discuss(in.threadArgs, "reply", in.Text, in)
-}
-
-func (a access) resolve(in threadArgs) result {
-	return a.discuss(in, "resolve", "", in)
-}
-
-func (a access) discuss(in threadArgs, method, text string, args any) result {
-	return a.apply(in.change, method, in.ID, args, func(op *vault.Operation, doc vault.Document) string {
-		for _, t := range doc.Threads {
-			if t.ID != in.ThreadID {
-				continue
-			}
-			switch method {
-			case "reply":
-				t.Messages = append(t.Messages, vault.Message{ID: digest("message:" + op.OpID)[:32], Author: "mcp", Text: text, At: op.EditedAt})
-			case "resolve":
-				t.Status = vault.ThreadStatusResolved
-			case "reopen":
-				if t.Status == vault.ThreadStatusDetached {
-					return "detached_thread"
-				}
-				t.Status = vault.ThreadStatusOpen
-			case "delete_thread":
-				op.DeleteThread = true
-			}
-			op.Kind = vault.OpKindThread
-			op.Thread = &t
-			return ""
-		}
-		return "not_found"
 	})
 }

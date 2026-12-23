@@ -52,16 +52,6 @@ func mimeOf(e vault.Entry) string {
 	return "application/octet-stream"
 }
 
-// readAccess builds the caller's access from its token, requiring read scope.
-func readAccess(ctx context.Context, s *vault.Store, req mcp.Request) (access, bool) {
-	extra := req.GetExtra()
-	if extra == nil || extra.TokenInfo == nil || !slices.Contains(extra.TokenInfo.Scopes, "read") {
-		return access{}, false
-	}
-	folder, ok := extra.TokenInfo.Extra["folder"].(string)
-	return access{ctx, s, extra.TokenInfo, folder}, ok
-}
-
 func (a access) resources(cursor string) (*mcp.ListResourcesResult, error) {
 	offset := 0
 	if cursor != "" {
@@ -159,8 +149,8 @@ func registerResources(server *mcp.Server, s *vault.Store) {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			switch method {
 			case "resources/list":
-				a, ok := readAccess(ctx, s, req)
-				if !ok {
+				a, missing, err := newAccess(ctx, s, req.GetExtra(), scopeRead)
+				if missing != "" || err != nil {
 					return &mcp.ListResourcesResult{Resources: []*mcp.Resource{}, Cacheable: private}, nil
 				}
 				params, _ := req.GetParams().(*mcp.ListResourcesParams)
@@ -174,8 +164,8 @@ func registerResources(server *mcp.Server, s *vault.Store) {
 				if params == nil {
 					return nil, invalidParams("missing uri")
 				}
-				a, ok := readAccess(ctx, s, req)
-				if !ok {
+				a, missing, err := newAccess(ctx, s, req.GetExtra(), scopeRead)
+				if missing != "" || err != nil {
 					return nil, mcp.ResourceNotFoundError(params.URI)
 				}
 				return a.readResource(params.URI)

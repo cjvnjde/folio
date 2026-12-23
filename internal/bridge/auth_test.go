@@ -136,7 +136,7 @@ func TestOIDCIntrospectionAndRevocation(t *testing.T) {
 
 	t.Run("remote file tools", func(t *testing.T) {
 		w := newWorkspace(t)
-		handler, err := publicEndpoint(t.Context(), cfg, owner("read", "write"), streamable(newServer(w.store, uploadLimit, nil)), issuer.Client())
+		handler, err := publicEndpoint(t.Context(), cfg, owner("read", "write"), streamable(newServer(w.store, uploadLimit, w.git)), issuer.Client())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -184,7 +184,7 @@ func TestRemoteStaticToken(t *testing.T) {
 	}
 
 	w := newWorkspace(t)
-	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, uploadLimit, nil)), nil)
+	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, uploadLimit, w.git)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestRemoteEndpointBehindALocalProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := newWorkspace(t)
-	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, uploadLimit, nil)), nil)
+	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, uploadLimit, w.git)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

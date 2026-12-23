@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"folio/internal/backup"
 	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -83,7 +84,7 @@ func TestStdioScope(t *testing.T) {
 	if replay := call(t, uploader, "import_asset", args, ""); replay["id"] != file["id"] {
 		t.Fatal(replay)
 	}
-	if e := call(t, client, "lookup", args.pathArgs, "")["entry"].(map[string]any); e["hash"] != checksum(raw) || e["id"] != file["id"] {
+	if e := call(t, client, "lookup", args.pathArgs, "")["entry"].(map[string]any); e["hash"] != digest(raw) || e["id"] != file["id"] {
 		t.Fatal(e)
 	}
 }
@@ -112,6 +113,7 @@ const uploadLimit = 64 << 20
 // are confined to Shared.
 type workspace struct {
 	store   *vault.Store
+	git     *backup.Worker
 	entries map[string]vault.Entry // by path, as they were at the start
 	socket  string
 }
@@ -141,6 +143,15 @@ func newWorkspace(t *testing.T) workspace {
 			t.Error(err)
 		}
 	})
+	git, err := backup.New(dir, s, backup.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := git.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	socket := testSocket(t)
 	grants, _ := json.Marshal([]grant{
 		{TokenSHA256: digest("reader"), Scopes: []string{"read"}, Folder: "Shared"},
@@ -149,7 +160,7 @@ func newWorkspace(t *testing.T) workspace {
 		{TokenSHA256: digest("operator"), Scopes: []string{"read", "write", "comment", "purge", "git"}},
 		{TokenSHA256: digest("unrestricted"), Scopes: []string{"write"}},
 	})
-	h, err := New(t.Context(), Config{Grants: string(grants), Socket: socket, Origin: "https://notes.example", UploadLimit: uploadLimit}, s, nil)
+	h, err := New(t.Context(), Config{Grants: string(grants), Socket: socket, Origin: "https://notes.example", UploadLimit: uploadLimit}, s, git)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +176,7 @@ func newWorkspace(t *testing.T) workspace {
 	for _, e := range tree {
 		entries[e.Path] = e
 	}
-	return workspace{s, entries, socket}
+	return workspace{s, git, entries, socket}
 }
 
 // client connects as the agent with this token.

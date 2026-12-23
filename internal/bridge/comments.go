@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"slices"
 	"strings"
 
 	"folio/internal/merge"
@@ -57,19 +58,63 @@ func (a access) createThread(in newThreadArgs) result {
 		return failure("empty_reply")
 	}
 	id := digest("thread:" + a.info.UserID + ":" + in.Key)[:32]
-	out := a.apply(in.change, "create_thread", in.ID, in, func(op *vault.Operation, doc vault.Document) string {
-		t := vault.Thread{ID: id, DocumentID: doc.ID, UpdatedAt: op.EditedAt}
+	out := a.apply(in.change, "create_thread", liveNote(in.ID), in, func(op *vault.Operation, doc vault.Document) string {
+		t := vault.Thread{ID: id, DocumentID: doc.ID, UpdatedAt: op.EditedAt, Messages: []vault.Message{message(op, in.Text)}}
 		if !in.anchor(&t, doc) {
 			return "text_mismatch"
 		}
-		t.Messages = []vault.Message{{ID: digest("message:" + op.OpID)[:32], Author: "mcp", Text: in.Text, At: op.EditedAt}}
 		op.Kind, op.Thread = vault.OpKindThread, &t
 		return ""
 	})
-	if out["code"] == nil {
+	if !out.failed() {
 		out["threadId"] = id
 	}
 	return out
+}
+
+type threadArgs struct {
+	change
+	noteArgs
+	ThreadID string `json:"threadId"`
+}
+
+type replyArgs struct {
+	threadArgs
+	Text string `json:"text"`
+}
+
+func (a access) reply(in replyArgs) result {
+	if strings.TrimSpace(in.Text) == "" {
+		return failure("empty_reply")
+	}
+	return a.onThread(in.threadArgs, "reply", in, func(t *vault.Thread, op *vault.Operation, _ vault.Document) string {
+		t.Messages = append(t.Messages, message(op, in.Text))
+		return ""
+	})
+}
+
+func (a access) resolve(in threadArgs) result {
+	return a.onThread(in, "resolve", in, func(t *vault.Thread, _ *vault.Operation, _ vault.Document) string {
+		t.Status = vault.ThreadStatusResolved
+		return ""
+	})
+}
+
+func (a access) reopen(in threadArgs) result {
+	return a.onThread(in, "reopen", in, func(t *vault.Thread, _ *vault.Operation, _ vault.Document) string {
+		if t.Status == vault.ThreadStatusDetached {
+			return "detached_thread"
+		}
+		t.Status = vault.ThreadStatusOpen
+		return ""
+	})
+}
+
+func (a access) deleteThread(in threadArgs) result {
+	return a.onThread(in, "delete_thread", in, func(_ *vault.Thread, op *vault.Operation, _ vault.Document) string {
+		op.DeleteThread = true
+		return ""
+	})
 }
 
 type reanchorArgs struct {
@@ -78,19 +123,28 @@ type reanchorArgs struct {
 }
 
 func (a access) reanchor(in reanchorArgs) result {
-	return a.apply(in.change, "reanchor_thread", in.ID, in, func(op *vault.Operation, doc vault.Document) string {
-		for _, t := range doc.Threads {
-			if t.ID != in.ThreadID {
-				continue
-			}
-			if !in.anchor(&t, doc) {
-				return "text_mismatch"
-			}
-			op.Kind, op.Thread = vault.OpKindThread, &t
-			return ""
+	return a.onThread(in.threadArgs, "reanchor_thread", in, func(t *vault.Thread, _ *vault.Operation, doc vault.Document) string {
+		if !in.anchor(t, doc) {
+			return "text_mismatch"
 		}
-		return "not_found"
+		return ""
 	})
 }
-func (a access) reopen(in threadArgs) result       { return a.discuss(in, "reopen", "", in) }
-func (a access) deleteThread(in threadArgs) result { return a.discuss(in, "delete_thread", "", in) }
+
+// onThread changes one discussion of a note. edit gets a copy of it, and
+// returns the code of what is wrong, if anything.
+func (a access) onThread(in threadArgs, tool string, args any, edit func(*vault.Thread, *vault.Operation, vault.Document) string) result {
+	return a.apply(in.change, tool, liveNote(in.ID), args, func(op *vault.Operation, doc vault.Document) string {
+		i := slices.IndexFunc(doc.Threads, func(t vault.Thread) bool { return t.ID == in.ThreadID })
+		if i < 0 {
+			return "not_found"
+		}
+		t := doc.Threads[i]
+		op.Kind, op.Thread = vault.OpKindThread, &t
+		return edit(&t, op, doc)
+	})
+}
+
+func message(op *vault.Operation, text string) vault.Message {
+	return vault.Message{ID: digest("message:" + op.OpID)[:32], Author: "mcp", Text: text, At: op.EditedAt}
+}

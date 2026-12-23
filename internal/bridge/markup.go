@@ -38,7 +38,7 @@ type templatesArgs struct {
 
 func (a access) templates(in templatesArgs) result {
 	out := page("templates", a.visibleTemplates(), in.Offset)
-	if folder := templates.Folder(a.store); out["code"] == nil && inside(a.folder, folder) {
+	if folder := templates.Folder(a.store); !out.failed() && inside(a.folder, folder) {
 		out["folder"] = folder
 	}
 	return out
