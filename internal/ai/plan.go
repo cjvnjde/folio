@@ -81,7 +81,7 @@ func (w *work) planEdits(changes []change) (RunEvent, error) {
 			return RunEvent{}, err
 		}
 		entry, other := others[id]
-		size := int64(len(*w.Text))
+		size := int64(len(w.Text))
 		if other {
 			size = entry.Size
 		}
@@ -91,7 +91,7 @@ func (w *work) planEdits(changes []change) (RunEvent, error) {
 		if !other {
 			out.Edits = edits
 		} else if len(edits) > 0 {
-			out.Actions = append(out.Actions, VaultAction{FileChange: FileChange{Kind: "edit", Path: entry.Path}, Entry: &entry, Edits: edits})
+			out.Actions = append(out.Actions, VaultAction{FileChange: FileChange{Kind: ChangeKindEdit, Path: entry.Path}, Entry: &entry, Edits: edits})
 		}
 	}
 	return out, nil
@@ -106,12 +106,12 @@ func planFiles(tree []vault.Entry, changes []FileChange) ([]VaultAction, error) 
 		action := VaultAction{FileChange: f}
 		var ok bool
 		switch f.Kind {
-		case "create_note":
+		case ChangeKindCreateNote:
 			ok = f.To == "" && f.Text != nil && len(*f.Text) <= maxNoteBytes && !strings.ContainsRune(*f.Text, 0) &&
 				staged.create(f.Path, vault.KindNote)
-		case "create_folder":
+		case ChangeKindCreateFolder:
 			ok = f.To == "" && f.Text == nil && staged.create(f.Path, vault.KindFolder)
-		case "move":
+		case ChangeKindMove:
 			var entry vault.Entry
 			entry, ok = staged.move(f.Path, f.To)
 			ok = ok && f.Text == nil

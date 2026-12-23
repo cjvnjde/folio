@@ -45,13 +45,10 @@ func New(_ string, store *vault.Store) (*Service, error) {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}
 	s.config.Configured = p.endpoint != "" && p.key != "" && calls > 0 && p.maxOutput > 0
-	if _, err := s.db.Exec(schema + modelSchema); err != nil {
+	if err := openHistory(s.db); err != nil {
 		return nil, err
 	}
-	if err := ensurePassages(s.db); err != nil {
-		return nil, err
-	}
-	if err := ensureOutcome(s.db); err != nil {
+	if _, err := s.db.Exec(modelSchema); err != nil {
 		return nil, err
 	}
 	if s.config.Configured {

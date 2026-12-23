@@ -8,8 +8,7 @@ import (
 	"strings"
 )
 
-// Marks use the kinds, colors and widths of the drawing tools in the editor.
-// The browser draws them, so the owner can move, restyle or delete each one.
+// The browser draws the marks, so the owner can move, restyle or delete each one.
 var drawOnImage = toolSpec{
 	Name:        "draw_on_image",
 	Description: "Draw simple marks on top of this picture, or replace marks drawn earlier. The picture underneath stays unchanged and every mark stays editable.",
@@ -26,9 +25,9 @@ var drawOnImage = toolSpec{
 const drawPolicy = ` For simple marks on top of the picture (lines, arrows, boxes, circles, underlines, highlights, crossing out, freehand strokes, short labels) call draw_on_image once with every mark. Place them precisely on what the user refers to, without covering it. Pick a color that stands out unless the user names one. To move, restyle or delete an earlier mark, put its ID in remove and add its replacement to marks. Match each ID by kind, color and position. Every earlier mark that the latest comment does not mention stays: never list it in remove. Leave a gap between labels, arrows and other marks, using the given label size. Prefer draw_on_image over edit_image whenever such marks do what the user asks.`
 
 var (
-	markKinds  = []string{"line", "arrow", "rect", "ellipse", "pen", "highlighter", "text"}
-	markColors = []string{"", "red", "orange", "yellow", "green", "blue", "purple", "black", "white"}
-	markSizes  = []string{"", "thin", "medium", "thick"}
+	markKinds  = []MarkKind{MarkKindLine, MarkKindArrow, MarkKindRect, MarkKindEllipse, MarkKindPen, MarkKindHighlighter, MarkKindText}
+	markColors = []MarkColor{MarkColorRed, MarkColorOrange, MarkColorYellow, MarkColorGreen, MarkColorBlue, MarkColorPurple, MarkColorBlack, MarkColorWhite}
+	markSizes  = []MarkSize{MarkSizeThin, MarkSizeMedium, MarkSizeThick}
 )
 
 // Labels scale with the longer side of the picture, like in the editor. Give
@@ -45,7 +44,7 @@ func validMarks(marks []PlacedMark) bool {
 		return false
 	}
 	for i, m := range marks {
-		if m.ID != i+1 || !slices.Contains(markKinds, m.Kind) || !slices.Contains(markColors, m.Color) || len(m.Text) > 1024 {
+		if m.ID != i+1 || !slices.Contains(markKinds, m.Kind) || m.Color != "" && !slices.Contains(markColors, m.Color) || len(m.Text) > 1024 {
 			return false
 		}
 	}
@@ -63,16 +62,16 @@ func parseDrawing(arguments string, existing int) (Drawing, bool) {
 		}
 	}
 	for _, m := range d.Marks {
-		if !slices.Contains(markKinds, m.Kind) || !slices.Contains(markColors, m.Color) || !slices.Contains(markSizes, m.Size) {
+		if !slices.Contains(markKinds, m.Kind) || m.Color != "" && !slices.Contains(markColors, m.Color) || m.Size != "" && !slices.Contains(markSizes, m.Size) {
 			return d, false
 		}
 		count := len(m.Points)
 		switch m.Kind {
-		case "text":
+		case MarkKindText:
 			if count != 1 || strings.TrimSpace(m.Text) == "" {
 				return d, false
 			}
-		case "pen", "highlighter":
+		case MarkKindPen, MarkKindHighlighter:
 			if count < 2 || count > 256 {
 				return d, false
 			}
@@ -81,7 +80,7 @@ func parseDrawing(arguments string, existing int) (Drawing, bool) {
 				return d, false
 			}
 		}
-		if len(m.Text) > 1024 || strings.ContainsRune(m.Text, 0) || m.Text != "" && m.Kind != "text" && m.Kind != "arrow" {
+		if len(m.Text) > 1024 || strings.ContainsRune(m.Text, 0) || m.Text != "" && m.Kind != MarkKindText && m.Kind != MarkKindArrow {
 			return d, false
 		}
 		// Models can slightly overshoot an edge.

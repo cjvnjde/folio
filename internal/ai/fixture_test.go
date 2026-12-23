@@ -126,7 +126,7 @@ func sendCalls(w http.ResponseWriter, calls []toolCall) {
 }
 
 func snapshot(id, text string) RunRequest {
-	return RunRequest{ID: id, DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(text))), Text: &text, Prompt: "Explain"}
+	return RunRequest{ID: id, DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(text))), Text: text, Prompt: "Explain"}
 }
 
 func call(t *testing.T, mux http.Handler, method, path string, q any, status int) []byte {

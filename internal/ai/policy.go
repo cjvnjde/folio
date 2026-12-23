@@ -34,9 +34,9 @@ Before you create a note outside that folder, call fill_template with the new no
 func (w *work) instructions() string {
 	text := policy
 	switch w.Theme {
-	case "light":
+	case ThemeLight:
 		text += "Folio is currently in light mode. "
-	case "dark":
+	case ThemeDark:
 		text += "Folio is currently in dark mode. "
 	}
 	text += vaultPolicy + markupPolicy

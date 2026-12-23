@@ -62,8 +62,7 @@ func TestMixedChatAttachments(t *testing.T) {
 	addAsset(t, store, "pdf", "files/Brief.PDF", []byte(pdf))
 	addAsset(t, store, "gif", "figure.gif", []byte(gif))
 	q := snapshot("mixed", "one two")
-	from := 0
-	q.Selection = &Selection{From: &from, To: 3, Quote: "one"}
+	q.Selection = &Selection{From: 0, To: 3, Quote: "one"}
 	q.ContextIDs = []string{"source", "pdf", "gif"}
 	if _, e := runEvents(t, mux, q); e.Reply != "Summary" || e.Error != "" {
 		t.Fatalf("mixed attachments failed: %+v", e)

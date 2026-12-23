@@ -54,12 +54,12 @@ type RunRequest struct {
 	DocumentID   string `json:"documentId"`
 	BaseRevision int64  `json:"baseRevision"`
 	// Hash is the SHA-256 of Text in hex.
-	Hash            string  `json:"hash"`
-	Text            *string `json:"text" tstype:",required"`
-	Model           string  `json:"model,omitempty"`
-	ReasoningEffort string  `json:"reasoningEffort,omitempty"`
-	Prompt          string  `json:"prompt"`
-	Theme           string  `json:"theme,omitempty" tstype:"'light' | 'dark'"`
+	Hash            string `json:"hash"`
+	Text            string `json:"text"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+	Prompt          string `json:"prompt"`
+	Theme           Theme  `json:"theme,omitempty"`
 	// Now is the browser's time with its zone, in RFC 3339.
 	Now       string     `json:"now,omitempty"`
 	Passages  []Passage  `json:"passages,omitempty"`
@@ -75,9 +75,17 @@ type RunRequest struct {
 	ConversationID string `json:"conversationId,omitempty"`
 }
 
+// Theme is how the app looks to the owner.
+type Theme string
+
+const (
+	ThemeLight Theme = "light"
+	ThemeDark  Theme = "dark"
+)
+
 // Selection is the part of the note a prompt is about.
 type Selection struct {
-	From  *int   `json:"from" tstype:",required"`
+	From  int    `json:"from"`
 	To    int    `json:"to"`
 	Quote string `json:"quote"`
 }
@@ -130,11 +138,21 @@ type BlockLayout struct {
 	Reset        bool    `json:"reset,omitzero"`
 }
 
+// ChangeKind is what a FileChange does.
+type ChangeKind string
+
+const (
+	ChangeKindEdit         ChangeKind = "edit"
+	ChangeKindMove         ChangeKind = "move"
+	ChangeKindCreateNote   ChangeKind = "create_note"
+	ChangeKindCreateFolder ChangeKind = "create_folder"
+)
+
 // FileChange is a change to another file of the vault, as the model asks
 // for it.
 type FileChange struct {
-	Kind string `json:"kind" tstype:"'edit' | 'move' | 'create_note' | 'create_folder'"`
-	Path string `json:"path"`
+	Kind ChangeKind `json:"kind"`
+	Path string     `json:"path"`
 	// To is where a move goes.
 	To string `json:"to,omitempty"`
 	// Text is the Markdown of a new note.
@@ -149,10 +167,19 @@ type VaultAction struct {
 	Edits      []ProposedEdit `json:"edits,omitempty"`
 }
 
+// Outcome is what became of the changes a run proposed.
+type Outcome string
+
+const (
+	OutcomeApplied Outcome = "applied"
+	OutcomeSkipped Outcome = "skipped"
+	OutcomePartial Outcome = "partial"
+)
+
 // EditOutcome is the body and the answer of PUT /api/ai/runs/{id}/outcome:
 // what the browser did with the proposed changes of a run.
 type EditOutcome struct {
-	Outcome string `json:"outcome" tstype:"'applied' | 'skipped' | 'partial'"`
+	Outcome Outcome `json:"outcome"`
 }
 
 // ChatMessage is one side of a turn in a note's chat.
@@ -214,13 +241,50 @@ type Point struct {
 	Y float64 `json:"y"`
 }
 
-// Mark is something to draw on a picture.
+// MarkKind is one of the drawing tools in the editor.
+type MarkKind string
+
+const (
+	MarkKindLine        MarkKind = "line"
+	MarkKindArrow       MarkKind = "arrow"
+	MarkKindRect        MarkKind = "rect"
+	MarkKindEllipse     MarkKind = "ellipse"
+	MarkKindPen         MarkKind = "pen"
+	MarkKindHighlighter MarkKind = "highlighter"
+	MarkKindText        MarkKind = "text"
+)
+
+// MarkColor is one of the editor's drawing colors.
+type MarkColor string
+
+const (
+	MarkColorRed    MarkColor = "red"
+	MarkColorOrange MarkColor = "orange"
+	MarkColorYellow MarkColor = "yellow"
+	MarkColorGreen  MarkColor = "green"
+	MarkColorBlue   MarkColor = "blue"
+	MarkColorPurple MarkColor = "purple"
+	MarkColorBlack  MarkColor = "black"
+	MarkColorWhite  MarkColor = "white"
+)
+
+// MarkSize is a width of the editor's drawing tools, or the size of a text.
+type MarkSize string
+
+const (
+	MarkSizeThin   MarkSize = "thin"
+	MarkSizeMedium MarkSize = "medium"
+	MarkSizeThick  MarkSize = "thick"
+)
+
+// Mark is something to draw on a picture. The browser picks the color and
+// size that are left out.
 type Mark struct {
-	Kind   string  `json:"kind" tstype:"'line' | 'arrow' | 'rect' | 'ellipse' | 'pen' | 'highlighter' | 'text'"`
-	Color  string  `json:"color,omitzero"`
-	Size   string  `json:"size,omitzero"`
-	Points []Point `json:"points"`
-	Text   string  `json:"text,omitzero"`
+	Kind   MarkKind  `json:"kind"`
+	Color  MarkColor `json:"color,omitzero"`
+	Size   MarkSize  `json:"size,omitzero"`
+	Points []Point   `json:"points"`
+	Text   string    `json:"text,omitzero"`
 }
 
 // Drawing adds marks to a picture and removes earlier ones by their ID.
@@ -231,12 +295,13 @@ type Drawing struct {
 
 // A mark that is already on the picture, by its bounding box.
 type PlacedMark struct {
-	ID    int    `json:"id"`
-	Kind  string `json:"kind" tstype:"Mark['kind']"`
-	Color string `json:"color"`
-	From  Point  `json:"from"`
-	To    Point  `json:"to"`
-	Text  string `json:"text,omitzero"`
+	ID   int      `json:"id"`
+	Kind MarkKind `json:"kind"`
+	// Color is empty when it is not one of the palette.
+	Color MarkColor `json:"color" tstype:"string"`
+	From  Point     `json:"from"`
+	To    Point     `json:"to"`
+	Text  string    `json:"text,omitzero"`
 }
 
 // EmojiRequest is the body of POST /api/ai/emoji.

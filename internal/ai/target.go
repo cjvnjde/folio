@@ -31,15 +31,12 @@ func (w *work) selectTarget(doc vault.Document) error {
 		if p.ID < 1 {
 			return errRequest
 		}
-		w.Selection = &Selection{From: &p.From, To: p.To, Quote: p.Quote}
+		w.Selection = &Selection{From: p.From, To: p.To, Quote: p.Quote}
 	}
 	if w.Selection == nil {
 		return nil
 	}
-	if w.Selection.From == nil {
-		return errSnapshot
-	}
-	text, from, to := *w.Text, *w.Selection.From, w.Selection.To
+	text, from, to := w.Text, w.Selection.From, w.Selection.To
 	quote, ok := quoted(text, from, to, w.Selection.Quote)
 	if !ok {
 		return errSnapshot
@@ -87,7 +84,7 @@ func (w *work) showPassages() error {
 		if p.ID < 1 || w.regions[label] != nil {
 			return errRequest
 		}
-		quote, ok := quoted(*w.Text, p.From, p.To, p.Quote)
+		quote, ok := quoted(w.Text, p.From, p.To, p.Quote)
 		if !ok {
 			return errSnapshot
 		}
@@ -118,7 +115,7 @@ func quoted(text string, from, to int, want string) (string, bool) {
 func (w *work) expose(text string, start int) *region {
 	from := units(w.scope[:start])
 	if w.Selection != nil {
-		from += *w.Selection.From
+		from += w.Selection.From
 	}
 	r := &region{ID: fmt.Sprintf("part-%d", len(w.regions)+1), Text: text, from: from}
 	w.regions[r.ID] = r

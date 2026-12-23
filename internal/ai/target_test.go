@@ -52,7 +52,7 @@ func TestInvalidPassages(t *testing.T) {
 		}
 	}
 	q.Passages = []Passage{first}
-	q.Selection = &Selection{From: &first.From, To: 3, Quote: "two"}
+	q.Selection = &Selection{From: first.From, To: 3, Quote: "two"}
 	if _, err := s.prepare(q); err != errRequest {
 		t.Errorf("accepted mixed scopes: %v", err)
 	}

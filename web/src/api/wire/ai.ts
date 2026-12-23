@@ -71,7 +71,7 @@ export interface RunRequest {
   model?: string
   reasoningEffort?: string
   prompt: string
-  theme?: 'light' | 'dark'
+  theme?: Theme
   /**
    * Now is the browser's time with its zone, in RFC 3339.
    */
@@ -92,6 +92,12 @@ export interface RunRequest {
   threadId?: string
   conversationId?: string
 }
+/**
+ * Theme is how the app looks to the owner.
+ */
+export const ThemeLight = 'light'
+export const ThemeDark = 'dark'
+export type Theme = typeof ThemeLight | typeof ThemeDark
 /**
  * Selection is the part of the note a prompt is about.
  */
@@ -154,11 +160,20 @@ export interface BlockLayout {
   reset?: boolean
 }
 /**
+ * ChangeKind is what a FileChange does.
+ */
+export const ChangeKindEdit = 'edit'
+export const ChangeKindMove = 'move'
+export const ChangeKindCreateNote = 'create_note'
+export const ChangeKindCreateFolder = 'create_folder'
+export type ChangeKind =
+  typeof ChangeKindEdit | typeof ChangeKindMove | typeof ChangeKindCreateNote | typeof ChangeKindCreateFolder
+/**
  * FileChange is a change to another file of the vault, as the model asks
  * for it.
  */
 export interface FileChange {
-  kind: 'edit' | 'move' | 'create_note' | 'create_folder'
+  kind: ChangeKind
   path: string
   /**
    * To is where a move goes.
@@ -178,11 +193,18 @@ export interface VaultAction extends FileChange {
   edits?: ProposedEdit[]
 }
 /**
+ * Outcome is what became of the changes a run proposed.
+ */
+export const OutcomeApplied = 'applied'
+export const OutcomeSkipped = 'skipped'
+export const OutcomePartial = 'partial'
+export type Outcome = typeof OutcomeApplied | typeof OutcomeSkipped | typeof OutcomePartial
+/**
  * EditOutcome is the body and the answer of PUT /api/ai/runs/{id}/outcome:
  * what the browser did with the proposed changes of a run.
  */
 export interface EditOutcome {
-  outcome: 'applied' | 'skipped' | 'partial'
+  outcome: Outcome
 }
 /**
  * ChatMessage is one side of a turn in a note's chat.
@@ -255,12 +277,58 @@ export interface Point {
   y: number /* float64 */
 }
 /**
- * Mark is something to draw on a picture.
+ * MarkKind is one of the drawing tools in the editor.
+ */
+export const MarkKindLine = 'line'
+export const MarkKindArrow = 'arrow'
+export const MarkKindRect = 'rect'
+export const MarkKindEllipse = 'ellipse'
+export const MarkKindPen = 'pen'
+export const MarkKindHighlighter = 'highlighter'
+export const MarkKindText = 'text'
+export type MarkKind =
+  | typeof MarkKindLine
+  | typeof MarkKindArrow
+  | typeof MarkKindRect
+  | typeof MarkKindEllipse
+  | typeof MarkKindPen
+  | typeof MarkKindHighlighter
+  | typeof MarkKindText
+/**
+ * MarkColor is one of the editor's drawing colors.
+ */
+export const MarkColorRed = 'red'
+export const MarkColorOrange = 'orange'
+export const MarkColorYellow = 'yellow'
+export const MarkColorGreen = 'green'
+export const MarkColorBlue = 'blue'
+export const MarkColorPurple = 'purple'
+export const MarkColorBlack = 'black'
+export const MarkColorWhite = 'white'
+export type MarkColor =
+  | typeof MarkColorRed
+  | typeof MarkColorOrange
+  | typeof MarkColorYellow
+  | typeof MarkColorGreen
+  | typeof MarkColorBlue
+  | typeof MarkColorPurple
+  | typeof MarkColorBlack
+  | typeof MarkColorWhite
+/**
+ * MarkSize is a width of the editor's drawing tools, or the size of a text.
+ */
+export const MarkSizeThin = 'thin'
+export const MarkSizeMedium = 'medium'
+export const MarkSizeThick = 'thick'
+export type MarkSize = typeof MarkSizeThin | typeof MarkSizeMedium | typeof MarkSizeThick
+/**
+ * Mark is something to draw on a picture. The browser picks the color and
+ * size that are left out.
  */
 export interface Mark {
-  kind: 'line' | 'arrow' | 'rect' | 'ellipse' | 'pen' | 'highlighter' | 'text'
-  color?: string
-  size?: string
+  kind: MarkKind
+  color?: MarkColor
+  size?: MarkSize
   points: Point[]
   text?: string
 }
@@ -276,7 +344,10 @@ export interface Drawing {
  */
 export interface PlacedMark {
   id: number /* int */
-  kind: Mark['kind']
+  kind: MarkKind
+  /**
+   * Color is empty when it is not one of the palette.
+   */
   color: string
   from: Point
   to: Point

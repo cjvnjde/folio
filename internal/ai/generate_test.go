@@ -35,11 +35,9 @@ func TestInlineProposalAndInvalidScope(t *testing.T) {
 	q := snapshot("inline", "one two")
 	q.ThreadID = "passage"
 	call(t, mux, "POST", "/api/ai/runs", q, 400)
-	from := 0
-	q.Selection = &Selection{From: &from, To: 3, Quote: "one"}
+	q.Selection = &Selection{From: 0, To: 3, Quote: "one"}
 	call(t, mux, "POST", "/api/ai/runs", q, 409)
-	from = 4
-	q.Selection.To, q.Selection.Quote = 7, "two"
+	q.Selection = &Selection{From: 4, To: 7, Quote: "two"}
 	hash := q.Hash
 	q.Hash = "forged"
 	call(t, mux, "POST", "/api/ai/runs", q, 409)

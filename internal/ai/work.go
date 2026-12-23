@@ -101,7 +101,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		return nil, err
 	}
 	w := &work{
-		RunRequest: q, docs: s.docs, web: s.web, now: now, scope: *q.Text, callsLeft: s.maxCalls,
+		RunRequest: q, docs: s.docs, web: s.web, now: now, scope: q.Text, callsLeft: s.maxCalls,
 		in:        input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Document: doc.Path},
 		available: make(map[string]vault.Entry), regions: make(map[string]*region), foreign: make(map[string]noteRegion),
 	}
@@ -125,10 +125,10 @@ func validRequest(q RunRequest) bool {
 	if !vault.ValidID(q.DocumentID) || strings.TrimSpace(q.Prompt) == "" {
 		return false
 	}
-	if q.Text == nil || len(*q.Text) > maxNoteBytes || strings.ContainsRune(*q.Text, 0) {
+	if len(q.Text) > maxNoteBytes || strings.ContainsRune(q.Text, 0) {
 		return false
 	}
-	if len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > maxFiles || q.Theme != "" && q.Theme != "light" && q.Theme != "dark" {
+	if len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > maxFiles || q.Theme != "" && q.Theme != ThemeLight && q.Theme != ThemeDark {
 		return false
 	}
 	if q.ThreadID != "" {
@@ -158,7 +158,7 @@ func chooseModel(q *RunRequest, cfg Config) error {
 // snapshotOf reads the note that a request is about. The text of the request
 // can be newer than the note, but must not come from another version of it.
 func (s *Service) snapshotOf(q RunRequest) (vault.Document, error) {
-	hash := sha256.Sum256([]byte(*q.Text))
+	hash := sha256.Sum256([]byte(q.Text))
 	if q.Hash != hex.EncodeToString(hash[:]) {
 		return vault.Document{}, errSnapshot
 	}

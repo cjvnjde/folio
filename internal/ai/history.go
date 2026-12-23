@@ -15,7 +15,7 @@ import (
 
 // The idempotency ledger survives restarts, including for inline requests
 // that have no associated chat turn.
-const schema = `
+const historySchema = `
 CREATE TABLE IF NOT EXISTS ai_completed (
  request_id TEXT PRIMARY KEY
 );
@@ -34,22 +34,26 @@ CREATE TABLE IF NOT EXISTS ai_turns (
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
 `
 
-// Page references belong to private chat history and are purged with the turn.
-func ensurePassages(db *sql.DB) error {
-	var present bool
-	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('ai_turns') WHERE name='passages')`).Scan(&present); err != nil || present {
+// The browser has not said yet what it did with the proposed changes.
+const outcomePending Outcome = "pending"
+
+// openHistory creates the tables, or upgrades those of an earlier version.
+func openHistory(db *sql.DB) error {
+	if _, err := db.Exec(historySchema); err != nil {
 		return err
 	}
-	_, err := db.Exec(`ALTER TABLE ai_turns ADD COLUMN passages TEXT NOT NULL DEFAULT '[]'`)
-	return err
+	if err := ensureColumn(db, "passages", `TEXT NOT NULL DEFAULT '[]'`); err != nil {
+		return err
+	}
+	return ensureColumn(db, "outcome", `TEXT NOT NULL DEFAULT ''`)
 }
 
-func ensureOutcome(db *sql.DB) error {
+func ensureColumn(db *sql.DB, name, definition string) error {
 	var present bool
-	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('ai_turns') WHERE name='outcome')`).Scan(&present); err != nil || present {
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('ai_turns') WHERE name=?)`, name).Scan(&present); err != nil || present {
 		return err
 	}
-	_, err := db.Exec(`ALTER TABLE ai_turns ADD COLUMN outcome TEXT NOT NULL DEFAULT ''`)
+	_, err := db.Exec(`ALTER TABLE ai_turns ADD COLUMN ` + name + ` ` + definition)
 	return err
 }
 
@@ -65,11 +69,11 @@ func (s *Service) outcome(w http.ResponseWriter, r *http.Request) {
 	if !wire.Read(w, r, &q, 256) {
 		return
 	}
-	if q.Outcome != "applied" && q.Outcome != "skipped" && q.Outcome != "partial" {
+	if !slices.Contains([]Outcome{OutcomeApplied, OutcomeSkipped, OutcomePartial}, q.Outcome) {
 		wire.Fail(w, 400, "Invalid edit outcome.")
 		return
 	}
-	res, err := s.db.ExecContext(r.Context(), `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN ('pending',?)`, q.Outcome, r.PathValue("id"), q.Outcome)
+	res, err := s.db.ExecContext(r.Context(), `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN (?,?)`, q.Outcome, r.PathValue("id"), outcomePending, q.Outcome)
 	if err != nil {
 		refuse(w, errHistory)
 		return
@@ -91,9 +95,9 @@ func (s *Service) record(q RunRequest, started time.Time, final RunEvent) error 
 		return errHistory
 	}
 	if q.ThreadID == "" {
-		outcome := ""
+		var outcome Outcome
 		if len(final.Edits)+len(final.Actions) > 0 {
-			outcome = "pending"
+			outcome = outcomePending
 		}
 		refs, err := json.Marshal(q.Passages)
 		if err != nil {

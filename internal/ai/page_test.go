@@ -66,8 +66,8 @@ func TestSnapshotSelectionPaging(t *testing.T) {
 	const outside = "tag-1\U0001f680\n"
 	quote := "Tag-2\r\n" + strings.Repeat("\U0001f680", 8200) + "\r\ntag-3"
 	q := snapshot("selection", outside+quote+"\ntag-4")
-	from := 8
-	q.Selection = &Selection{From: &from, To: from + units(quote), Quote: quote}
+	const from = 8
+	q.Selection = &Selection{From: from, To: from + units(quote), Quote: quote}
 	w, err := s.prepare(q)
 	if err != nil {
 		t.Fatal(err)

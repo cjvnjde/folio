@@ -48,8 +48,7 @@ func TestPageCommentsOnDemand(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := snapshot("comments", "one two")
-	from := 0
-	q.Selection = &Selection{From: &from, To: 3, Quote: "one"}
+	q.Selection = &Selection{From: 0, To: 3, Quote: "one"}
 	q.Model, q.ReasoningEffort = "other-model", "high"
 	q.Prompt = "Compare this to /n/main#comment-passage"
 	if delta, e := runEvents(t, mux, q); delta != "found it" || e.Reply != delta || e.Error != "" || len(e.Edits) != 0 {

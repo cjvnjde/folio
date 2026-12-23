@@ -21,7 +21,7 @@ func TestPrepareRefusesInvalidRequests(t *testing.T) {
 		"too many files":       {func(q *RunRequest) { q.AutoIDs = strings.Split("a,b,c,d,e,f,g", ",") }, errRequest},
 		"too many passages":    {func(q *RunRequest) { q.Passages = make([]Passage, maxPassages+1) }, errRequest},
 		"thread, no passage":   {func(q *RunRequest) { q.ThreadID = "thread" }, errRequest},
-		"text of another hash": {func(q *RunRequest) { q.Text = &other }, errSnapshot},
+		"text of another hash": {func(q *RunRequest) { q.Text = other }, errSnapshot},
 		"future revision":      {func(q *RunRequest) { q.BaseRevision = 2 }, errSnapshot},
 		"missing revision":     {func(q *RunRequest) { q.BaseRevision = 0 }, errSnapshot},
 		"file twice":           {func(q *RunRequest) { q.LinkIDs, q.ContextIDs = []string{"extra"}, []string{"extra"} }, errContext},

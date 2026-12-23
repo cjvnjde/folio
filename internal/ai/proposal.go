@@ -47,7 +47,7 @@ func (w *work) applyEdits(args string) (RunEvent, error) {
 	if err != nil {
 		return RunEvent{}, err
 	}
-	return RunEvent{Reply: reply, Edits: edits}, checkSize(int64(len(*w.Text)), edits)
+	return RunEvent{Reply: reply, Edits: edits}, checkSize(int64(len(w.Text)), edits)
 }
 
 // checkSize refuses edits that would make a note larger than the vault accepts.

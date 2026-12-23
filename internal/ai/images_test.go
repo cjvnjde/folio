@@ -417,3 +417,26 @@ func TestImageCommentDrawsMarks(t *testing.T) {
 		t.Error("invalid marks reached the provider")
 	}
 }
+
+func TestDrawingToolOffersEveryMark(t *testing.T) {
+	var schema struct {
+		Properties struct {
+			Marks struct {
+				Items struct {
+					Properties struct {
+						Kind  struct{ Enum []MarkKind }
+						Color struct{ Enum []MarkColor }
+						Size  struct{ Enum []MarkSize }
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(drawOnImage.Parameters, &schema, json.MatchCaseInsensitiveNames(true)); err != nil {
+		t.Fatal(err)
+	}
+	mark := schema.Properties.Marks.Items.Properties
+	if !slices.Equal(mark.Kind.Enum, markKinds) || !slices.Equal(mark.Color.Enum, markColors) || !slices.Equal(mark.Size.Enum, markSizes) {
+		t.Errorf("the model is offered %v, %v, %v", mark.Kind.Enum, mark.Color.Enum, mark.Size.Enum)
+	}
+}
