@@ -5,10 +5,7 @@ import {
   getDocument,
   getSession,
   getTree,
-  postOperations,
   statusOf,
-  syncFailure,
-  uploadAsset,
   type Document,
   type Entry,
   type Operation,
@@ -17,6 +14,7 @@ import {
   type Tree,
 } from '../api'
 import { sameSession, type Session } from '../session/session'
+import { push, type Review } from './push'
 import type { Catalog, Repository, Snapshot } from './storage'
 
 export async function identify(session: Session, signal: AbortSignal) {
@@ -25,154 +23,6 @@ export async function identify(session: Session, signal: AbortSignal) {
   if (!sameSession(session, active))
     throw new ApiError('Sign in to the original vault on this device to resume syncing.', 401)
   return { ai: active.ai, offset: Math.round(Date.parse(active.serverTime) - (start + Date.now()) / 2) }
-}
-
-type Review = (receipt: Receipt) => void
-type Blocked = NonNullable<Catalog['blocked']>
-interface Push {
-  repo: Repository
-  signal: AbortSignal
-  // What the server has confirmed so far, in order.
-  accepted: Operation[]
-  // Stores that on this device. An upload can take minutes and may never
-  // finish, and what came before it must not have to be sent again.
-  settle: () => Promise<void>
-  review?: Review
-}
-// The server turned an operation down. The item it is about may be gone for good.
-interface Rejection {
-  purged?: string
-}
-
-// A rejected batch can already have a committed prefix, so the original
-// operations are replayed one at a time to get positive receipts before
-// retiring any. Never do that after network, identity or protocol failures.
-function rejection(error: unknown, queue: Operation[]): Rejection {
-  if (![400, 404, 409, 413, 422].includes(Number(statusOf(error)))) throw error
-  const failed = syncFailure(error)
-  return { purged: failed?.purged ? queue.find((op) => op.opId === failed.failedOpId)?.entityId : undefined }
-}
-
-async function upload(op: Operation, { repo, signal, accepted, review }: Push) {
-  const data = await repo.blob(op.entityId)
-  if (!data) throw new Error('Pending attachment bytes are unavailable. Export your pending work.')
-  let receipt: Receipt
-  try {
-    receipt = await uploadAsset(op, data.blob, op.path!.split('/').pop(), signal)
-  } catch (error) {
-    return rejection(error, [op])
-  }
-  if (receipt.opId !== op.opId) throw new Error('Attachment receipt mismatch')
-  accepted.push(op)
-  if (receipt.merge) review?.(receipt)
-}
-
-async function post(batch: Operation[], encoded: string[], { signal, accepted, review }: Push) {
-  let receipts: Receipt[]
-  try {
-    receipts = (await postOperations(encoded, signal)).receipts
-  } catch (error) {
-    const failed = syncFailure(error)
-    const prefix = failed?.receipts
-    if (
-      failed &&
-      Array.isArray(prefix) &&
-      batch[prefix.length]?.opId === failed.failedOpId &&
-      prefix.every((r, n) => r?.opId === batch[n].opId)
-    ) {
-      accepted.push(...batch.slice(0, prefix.length))
-      for (const receipt of prefix) if (receipt.merge) review?.(receipt)
-    }
-    return rejection(error, batch)
-  }
-  if (receipts.length !== batch.length || receipts.some((r, n) => r.opId !== batch[n].opId)) {
-    throw new Error('Incomplete sync receipt. Retrying safely.')
-  }
-  accepted.push(...batch)
-  for (const receipt of receipts) if (receipt.merge) review?.(receipt)
-}
-
-// Sends operations in order, and stops at the first that the server rejects.
-async function send(queue: Operation[], push: Push): Promise<Rejection | undefined> {
-  let i = 0
-  while (i < queue.length) {
-    let rejected: Rejection | undefined
-    if (queue[i].kind === 'asset') {
-      await push.settle()
-      rejected = await upload(queue[i++], push)
-    } else {
-      // Do not publish any reference before its preceding attachment. Bound both
-      // the op count and the encoded request size, including escaped text.
-      const start = i
-      const encoded: string[] = []
-      let length = 0
-      while (i < queue.length && queue[i].kind !== 'asset' && encoded.length < 50) {
-        const op = JSON.stringify(queue[i])
-        if (encoded.length && length + op.length > 8_000_000) break
-        encoded.push(op)
-        length += op.length
-        i++
-      }
-      rejected = await post(queue.slice(start, i), encoded, push)
-    }
-    if (rejected) return rejected
-  }
-}
-
-// Sends everything that is pending. Returns what has to wait: the operations
-// that the server rejects and all that depend on them.
-async function pushAll(snapshot: Snapshot, push: Push): Promise<Blocked> {
-  const { accepted } = push
-  const queue = snapshot.pending
-  const purged = new Set(snapshot.blocked?.filter((item) => item.purged).map((item) => item.id))
-  if (!purged.size) {
-    const rejected = await send(queue, push)
-    if (!rejected) return []
-    if (rejected.purged) purged.add(rejected.purged)
-  }
-
-  const blocked: Blocked = []
-  const paths = new Map(snapshot.entries.map((e) => [e.id, e.path]))
-  for (const op of accepted) if (op.path) paths.set(op.entityId, op.path)
-  const held = new Set<string>()
-  const barriers = new Set<string>()
-  const assets = new Set<string>()
-  for (const op of queue.slice(accepted.length)) {
-    const old = paths.get(op.entityId)
-    const path = op.path ?? old
-    const name = path?.split('/').at(-1)
-    const dependent =
-      held.has(op.entityId) ||
-      [...barriers].some((p) =>
-        [old, path].some((v) => v && (v === p || v.startsWith(p + '/') || p.startsWith(v + '/'))),
-      ) ||
-      [...assets].some((file) => {
-        const content = op.text ?? (op.thread && JSON.stringify(op.thread)) ?? ''
-        return (
-          content.includes(file) ||
-          content.includes(encodeURIComponent(file)) ||
-          content.includes(encodeURIComponent(file).replaceAll('(', '%28').replaceAll(')', '%29'))
-        )
-      })
-    if (!dependent) {
-      if (!purged.has(op.entityId)) {
-        const rejected = await send([op], push)
-        if (!rejected) {
-          if (path) paths.set(op.entityId, path)
-          continue
-        }
-        if (rejected.purged) purged.add(rejected.purged)
-      }
-      blocked.push({ id: op.entityId, path: path ?? op.entityId, purged: purged.has(op.entityId) })
-    }
-    held.add(op.entityId)
-    if (op.kind !== 'edit' && op.kind !== 'thread') {
-      if (old) barriers.add(old)
-      if (path) barriers.add(path)
-    }
-    if (op.kind === 'asset' && name) assets.add(name)
-  }
-  return blocked
 }
 
 function metadata({ id, kind, path, hash, revision, size, deleted, trashGroup }: Receipt): Entry {
@@ -254,7 +104,7 @@ export async function exchange(
     }
   }
 
-  const blocked = await pushAll(snapshot, {
+  const blocked = await push(snapshot, {
     repo,
     signal,
     accepted,

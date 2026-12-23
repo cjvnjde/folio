@@ -1,6 +1,6 @@
 import { revokeSession, type AIConfig } from '../api'
 import type { Session } from '../session/session'
-import { availableName } from '../vault/paths'
+import { availableName, basename, dirname } from '../vault/paths'
 import { validatePath } from '../vault/validation'
 import { AssetUrls } from './assetUrls'
 import { Changes } from './changes'
@@ -286,10 +286,8 @@ export class Client {
         copy.order(async () => {
           await this.note.persist()
           const id = crypto.randomUUID()
-          const slash = item.path.lastIndexOf('/')
-          const folder = slash < 0 ? '' : item.path.slice(0, slash)
-          const name = item.path.slice(slash + 1).replace(/\.md$/i, '')
-          const path = availableName(copy.entries, folder, name + ' (recovered).md')
+          const name = basename(item.path).replace(/\.md$/i, '')
+          const path = availableName(copy.entries, dirname(item.path), name + ' (recovered).md')
           validatePath(copy.entries, path, 'note')
           await copy.repo.recover(item.id, id, path)
           await this.reload()
