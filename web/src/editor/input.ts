@@ -178,7 +178,7 @@ const markdown = new TurndownService({
 markdown.addRule('strike', { filter: ['del', 's'], replacement: (content) => `~~${content}~~` })
 markdown.addRule('underline', { filter: 'u', replacement: (content) => `<u>${content}</u>` })
 
-function asMarkdown(html: string) {
+export function asMarkdown(html: string) {
   // Use an inert template, never a live DOM or a detached document that can
   // start remote requests. Turndown only sees cleaned, inert elements.
   const template = document.createElement('template')
@@ -188,10 +188,15 @@ function asMarkdown(html: string) {
   root
     .querySelectorAll('head,style,script,iframe,form,object,embed,svg,link,meta,template')
     .forEach((el) => el.remove())
+  // Google Docs puts everything it copies in a <b> that isn't bold.
+  for (const el of root.querySelectorAll<HTMLElement>('b,strong'))
+    if (/^(?:normal|400)$/.test(el.style.fontWeight)) el.replaceWith(...el.childNodes)
   for (const el of root.querySelectorAll('*')) {
     for (const attr of [...el.attributes]) {
       const key = attr.name
       if (key === 'alt' || key === 'title') continue
+      // The language of code, and the first number of a list.
+      if ((key === 'class' && el.tagName === 'CODE') || (key === 'start' && el.tagName === 'OL')) continue
       if (
         (key === 'href' || key === 'src') &&
         !/^(?!(?:https?|mailto):)[a-z][\w+.\-]*:|^\/\/|[\u0000-\u001f]/i.test(attr.value.trim())
