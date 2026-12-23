@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { undo } from '@codemirror/commands'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { sizesFor } from './layout'
 import { redraw } from './reveal'
 import { openNote, settled } from './testNote'
 
@@ -178,5 +179,41 @@ describe('clearing a selected cell', () => {
     press(field()!, 'Escape')
     press(table().rows[1].cells[0], 'Backspace')
     expect(text()).toBe(source)
+  })
+})
+
+describe('dragging the edge of a column', () => {
+  function drag(target: Element, distance: number, end = 'pointerup') {
+    const send = (type: string, clientX: number) =>
+      target.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true, clientX, bubbles: true }))
+    send('pointerdown', 0)
+    send('pointermove', distance)
+    send(end, distance)
+  }
+  async function openWide() {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
+    onTestFinished(() => width.mockRestore())
+    const { view, table } = await openTable(plain)
+    const sizes = sizesFor.get(view)!
+    const size = { width: 0, height: 0, fullWidth: true, columns: [100, 100] }
+    sizes.set(0, plain.indexOf('\n\n'), 'table', size)
+    sizes.refresh()
+    const [first, second] = table().rows[0].cells
+    return { sizes, table: table(), first, second, handle: first.querySelector('.fr-column-resize')! }
+  }
+
+  it('keeps a table at full width', async () => {
+    const { sizes, table, first, second, handle } = await openWide()
+    drag(handle, 200)
+    expect(sizes.get(0, 'table')).toMatchObject({ fullWidth: true, columns: [600, 400] })
+    expect(table.style.width).toBe('var(--ed-full)')
+    expect([first.style.width, second.style.width]).toEqual(['60%', '40%'])
+  })
+
+  it('puts the columns back when it is interrupted', async () => {
+    const { sizes, first, second, handle } = await openWide()
+    drag(handle, 200, 'pointercancel')
+    expect(sizes.get(0, 'table')!.columns).toEqual([100, 100])
+    expect([first.style.width, second.style.width]).toEqual(['50%', '50%'])
   })
 })

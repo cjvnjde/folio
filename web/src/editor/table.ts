@@ -337,21 +337,18 @@ function grid(
       event.preventDefault()
       const col = cell.cellIndex,
         original = session.widths
-      const sizes = original ?? Array.from(header, (item) => item.offsetWidth)
-      const initial = sizes[col],
-        total = sizes.reduce((sum, width) => sum + width, 0)
+      // A table at full width shows its columns wider than they are saved.
+      const full = sizes?.get(start(), 'table')?.fullWidth
+      const widths = original && !full ? original.slice() : Array.from(header, (item) => item.offsetWidth)
+      const initial = widths[col]
       handle.setPointerCapture(event.pointerId)
       handle.onpointermove = (move) => {
         if (move.pointerId !== event.pointerId) return
         const width = Math.min(4096, Math.max(64, Math.round(initial + move.clientX - event.clientX)))
-        if (width === sizes[col]) return
-        if (!session.widths) {
-          session.widths = sizes
-          applyWidths()
-        }
-        sizes[col] = width
-        cell.style.width = `${width}px`
-        table.style.width = `${total + width - initial}px`
+        if (width === widths[col]) return
+        widths[col] = width
+        session.widths = widths
+        applyWidths()
       }
       handle.onpointerup =
         handle.onlostpointercapture =
@@ -364,12 +361,9 @@ function grid(
               handle.onpointercancel =
                 null
             if (end.type !== 'pointerup') {
-              sizes[col] = initial
               session.widths = original
-              if (!original) {
-                for (const item of header) item.style.width = ''
-                table.style.tableLayout = table.style.width = ''
-              } else applyWidths()
+              if (original) applyWidths()
+              else loadLayout()
             } else if (session.widths) {
               persistWidths()
               saved.set(start(), session)
