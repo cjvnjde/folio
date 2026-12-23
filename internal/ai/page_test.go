@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"folio/internal/textpos"
+	"folio/internal/offset"
 )
 
 func TestHalfMillionLineSnapshot(t *testing.T) {
@@ -69,7 +69,7 @@ func TestSnapshotSelectionPaging(t *testing.T) {
 	quote := "Tag-2\r\n" + strings.Repeat("\U0001f680", 8200) + "\r\ntag-3"
 	q := snapshot("selection", outside+quote+"\ntag-4")
 	const from = 8
-	q.Selection = &Selection{From: from, To: from + textpos.Units(quote), Quote: quote}
+	q.Selection = &Selection{From: from, To: from + offset.UTF16(quote), Quote: quote}
 	w, err := s.prepare(q)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestSnapshotSelectionPaging(t *testing.T) {
 			t.Fatalf("read lost its place at byte %d, UTF-16 offset %d", at, pos)
 		}
 		at += len(r.Text)
-		pos += textpos.Units(r.Text)
+		pos += offset.UTF16(r.Text)
 		if page.Next == nil {
 			break
 		}

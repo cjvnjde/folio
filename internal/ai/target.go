@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"folio/internal/merge"
-	"folio/internal/textpos"
+	"folio/internal/offset"
 	"folio/internal/vault"
 )
 
@@ -114,7 +114,7 @@ func quoted(text string, from, to int, want string) (string, bool) {
 // Only exact slices supplied to the provider become edit targets. Keep their
 // absolute offsets server-side, even when the provider reads overlapping ranges.
 func (w *work) expose(text string, start int) *region {
-	from := textpos.Units(w.scope[:start])
+	from := offset.UTF16(w.scope[:start])
 	if w.Selection != nil {
 		from += w.Selection.From
 	}

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"folio/internal/textpos"
+	"folio/internal/offset"
 	"folio/internal/vault"
 )
 
@@ -111,8 +111,8 @@ func resolve(regions map[string]*region, changes []change) ([]ProposedEdit, erro
 		if old == replacement && c.Layout == nil {
 			continue
 		}
-		start := r.from + textpos.Units(r.Text[:at])
-		edits = append(edits, ProposedEdit{Layout: c.Layout, From: start, To: start + textpos.Units(old), Expected: old, Replacement: replacement})
+		start := r.from + offset.UTF16(r.Text[:at])
+		edits = append(edits, ProposedEdit{Layout: c.Layout, From: start, To: start + offset.UTF16(old), Expected: old, Replacement: replacement})
 	}
 	slices.SortFunc(edits, func(a, b ProposedEdit) int { return a.From - b.From })
 	for i := 1; i < len(edits); i++ {

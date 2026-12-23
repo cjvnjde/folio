@@ -12,7 +12,7 @@ import (
 )
 
 func validNote(text string) bool {
-	return len(text) <= noteLimit && utf8.ValidString(text) && !strings.ContainsRune(text, 0)
+	return len(text) <= MaxNoteBytes && utf8.ValidString(text) && !strings.ContainsRune(text, 0)
 }
 
 // textBase returns the text that the client started from, or ErrNotFound.

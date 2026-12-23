@@ -100,7 +100,7 @@ func (s *Store) scan(p string, d fs.DirEntry, full bool) (diskFile, error) {
 	if file.kind == KindNote {
 		// A binary file named .md or a note outside the editor's size budget
 		// must not prevent the rest of a plain vault from opening.
-		if st.Size() > noteLimit {
+		if st.Size() > MaxNoteBytes {
 			return diskFile{}, errUntracked
 		}
 		raw, err := s.readNote(p)
@@ -128,5 +128,5 @@ func (s *Store) readNote(p string) ([]byte, error) {
 		return nil, err
 	}
 	defer file.Close()
-	return io.ReadAll(io.LimitReader(file, noteLimit+1))
+	return io.ReadAll(io.LimitReader(file, MaxNoteBytes+1))
 }

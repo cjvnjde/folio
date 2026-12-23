@@ -36,9 +36,6 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-// The size of the longest note, in bytes.
-const noteLimit = 4 << 20
-
 // item is an immutable, published head. Bytes live in the vault and the
 // recovery object store, not in SQLite. Keep separate clocks for fields that
 // can change independently (notably renaming versus moving a note).

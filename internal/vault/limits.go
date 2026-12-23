@@ -1,4 +1,4 @@
 package vault
 
 // MaxNoteBytes is the size of the largest note the vault accepts.
-const MaxNoteBytes = noteLimit
+const MaxNoteBytes = 4 << 20
