@@ -8,10 +8,11 @@ import { galleryAt, type Picture } from './gallery'
 import { listColumn } from './lists'
 import { isLocalTarget, openHint } from './noteHover'
 import { OpenEquation } from './equationWidget'
-import type { InlineSpan, Link } from './presentation'
+import type { InlineSpan, Link, OpenView } from './presentation'
 import type { PreviewSizes } from './resize'
 import type { EditorProps } from './types'
 import { OpenLink } from './inlineWidgets'
+import type { OtherNotes } from './views'
 import { Rendered } from './widgets'
 
 // The part of the note that is drawn, and what the way it is drawn depends on.
@@ -22,6 +23,8 @@ export interface Region {
   ime: boolean
   // The block or equation whose Markdown is open for editing.
   revealed: { from: number; to: number } | null
+  // The dynamic view whose toolbar is open.
+  view: OpenView | null
 }
 
 export const touchesSelection = ({ selection }: EditorState, from: number, to: number) =>
@@ -32,6 +35,7 @@ export interface PreviewHost {
   props: EditorProps
   open: EditorProps['onLink']
   sizes: PreviewSizes
+  others: OtherNotes
 }
 
 // What is drawn over the text of a region.
@@ -45,6 +49,7 @@ export interface Drawn {
   revealed: Region['revealed']
   // The equation that is open for editing.
   equation: Region['revealed']
+  view: OpenView | null
   // Whether the caret is drawn on a block, where the browser draws none.
   edge: boolean
   // Where the header ends that is drawn as the property table, or 0.
@@ -63,6 +68,7 @@ export class PreviewRanges {
   readonly insets: Map<number, number>
   revealed: Region['revealed']
   equation: Region['revealed'] = null
+  view: OpenView | null
   // Where the last widget ends. What is inside it is not drawn again.
   covered = -1
   edge = false
@@ -84,6 +90,7 @@ export class PreviewRanges {
     this.live = !props.source
     this.formatted = this.live && !props.revealMarkup
     this.revealed = region.revealed
+    this.view = region.view
     this.insets = this.live && folded ? this.frameInsets() : new Map()
   }
 
@@ -95,6 +102,7 @@ export class PreviewRanges {
       links: this.links,
       revealed: this.revealed,
       equation: this.equation,
+      view: this.view,
       edge: this.edge,
       header: this.header,
     }
@@ -249,7 +257,10 @@ export class PreviewRanges {
         : 0
     const indent = media && (lead || line.from === from) ? listColumn(this.tree, doc, from) : 0
     const selected = this.isSelected(from, to, kind, pictures)
-    const editing = explicit || (!selected && this.active(from, to))
+    const open = kind === 'view' && this.view !== null && this.view.from >= from && this.view.from <= to
+    // The toolbar of a view shows its Markdown, and the caret beside it does not.
+    const editing = explicit || (!selected && !open && this.active(from, to))
+    if (open) this.view = { from, to, markdown: editing }
     const block = kind !== 'inlineMath' && (line.from === from || lead > 0) && doc.lineAt(to).to === to
     const inset = (block && this.insets.get(line.from)) || 0
     const hides = block ? ({ part: 'block' } as const) : undefined
@@ -262,16 +273,18 @@ export class PreviewRanges {
       return false
     }
     // The native caret can't sit beside a block widget. Draw it on the media.
-    const caret = block && !editing ? this.caretAt(from - lead, to) : null
+    const caret = block && !editing && !open ? this.caretAt(from - lead, to) : null
     const widget = new Rendered({
       kind,
       source,
       block,
       props: this.host.props,
       sizes: this.host.sizes,
+      others: this.host.others,
       from,
       length: to - from,
       editing,
+      open,
       selected: selected ? main.from - from : null,
       target,
       lead: editing ? 0 : lead,

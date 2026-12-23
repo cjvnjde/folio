@@ -83,6 +83,7 @@ Open the menu next to the page name in the breadcrumbs and choose **Show content
 | Mod+E | Switch **Live Preview** / **Source** in the header |
 | Mod+click or Mod+Enter with the caret on a link | Follow the link; in Live Preview you can also place the caret in it and choose **Open** |
 | Mod+Enter with the caret beside an equation | Edit the equation; Enter or Escape closes it |
+| Mod+Enter with the caret beside a dynamic view | Open its toolbar; Escape closes it |
 | Click a tag in Live Preview, Mod+click it in Source, or Mod+Enter with the caret in it | Show the notes with this tag |
 | Mod+Shift+V | Paste text without the rich-text conversion |
 | Tab / Shift+Tab | Indent / outdent lines; in a list, move the item under the one above or back out, and renumber; while filling in a template, go to the next or previous blank; Tab or Enter accepts an active completion |
@@ -181,7 +182,19 @@ related: "[[Release checklist]]"
 - [ ] Confirm the release date
 ```
 
-Choose **Insert block → Dynamic view**. Edit the fenced YAML to change the collection. Live Preview builds the rows from other live notes, including available offline copies. Click a title to open its note. Only the definition is stored in Markdown.
+A dynamic view lists other notes, or the tasks in them. Choose **Insert block → Dynamic view**, or type `/view`. The rows come from the notes in the vault, including available offline copies. Click a title to open its note.
+
+Click anywhere else in a view, or press Mod+Enter with the caret beside it, to open its toolbar:
+
+- **Table** or **List** is how the rows look.
+- **Notes** or **Tasks** is what the view lists, from all folders or one of them.
+- **Columns** adds and removes columns. Drag one by its handle to move it, or use the up and down arrow keys there.
+- **Filter** takes a property and then a value. Pick one that your notes have or type another. A note has to match all filters.
+- **Sort** has the column to sort by, the direction and the most rows to show.
+
+The view changes at once, and each change is one Undo step. Press Escape or click elsewhere to close the toolbar.
+
+Only the settings are stored in the note, as YAML in a code block. The `</>` button shows it, and you can change it there as well. The toolbar changes nothing else in it, so your comments and the order of the settings stay. A view with a mistake opens with its YAML and says what is wrong.
 
 ```folio-view
 source: notes
@@ -202,7 +215,7 @@ filters: {done: false}
 sort: note
 ```
 
-Omit `folder` to include all folders. Filters must all match a property value or a list item. Columns accept property names, `note`, `path`, `folder`, and for task rows `task` and `done`. Prefix the sort name with a minus sign for descending order. Views show 100 results by default. Set `limit` from 1 to 500. A count identifies notes unavailable on the device.
+Omit `folder` to include all folders. Filters must all match a property value or a list item. A view has up to 20 columns. They accept property names, `note`, `path`, `folder`, and for task rows `task` and `done`. Prefix the sort name with a minus sign for descending order. Views show 100 results by default. Set `limit` from 1 to 500. A count identifies notes unavailable on the device.
 
 ### Templates
 

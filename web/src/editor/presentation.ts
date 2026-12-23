@@ -32,5 +32,13 @@ export const formatting = Facet.define<Presentation | null, Presentation | null>
 export const openEquation = Facet.define<Span | null, Span | null>({
   combine: (values) => values[0] ?? null,
 })
+// A dynamic view whose toolbar is open.
+export interface OpenView extends Span {
+  // Whether its Markdown shows as well, above it.
+  markdown: boolean
+}
+export const openView = Facet.define<OpenView | null, OpenView | null>({
+  combine: (values) => values[0] ?? null,
+})
 // Where the YAML header ends that is drawn as the property table, or 0.
 export const drawnHeader = Facet.define<number, number>({ combine: (values) => values[0] ?? 0 })

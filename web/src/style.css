@@ -1472,6 +1472,7 @@ kbd {
       .model-settings input,
       .folio-editor .folio-link-tools input,
       .folio-language-popup input,
+      .view-menu input,
       .folio-properties input
     ) {
     font-size: 16px;

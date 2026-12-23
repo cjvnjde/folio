@@ -4,6 +4,7 @@ import { equationAt } from './equation'
 import { collapsed, parsed, SectionEnd, SectionToggle, shownSections } from './folds'
 import { Hint } from './hints'
 import { COLUMN, innerItem, itemColumn } from './lists'
+import { viewAt } from './openView'
 import { drawNode } from './previewNodes'
 import { PreviewRanges, type Drawn, type PreviewHost, type Region } from './previewRanges'
 import { SymbolWidget } from './inlineWidgets'
@@ -28,19 +29,24 @@ function skipper(folds: readonly Span[]) {
 function drawNodes(page: PreviewRanges, folds: readonly Span[]) {
   const { region, revealed } = page
   const skip = skipper(folds)
-  // An open equation stays on the page while a long note is parsed again.
+  // An open equation or view stays on the page while a long note is parsed again.
+  let open: Span | null = null
   const equation = page.live && revealed && equationAt(page.doc, revealed)
   if (equation) {
-    page.render(revealed.from, revealed.to, equation.display ? 'math' : 'inlineMath', equation.source)
-    page.covered = -1
+    open = revealed
+    page.render(open.from, open.to, equation.display ? 'math' : 'inlineMath', equation.source)
+  } else if (page.live && region.view && !revealed) {
+    open = region.view
+    page.render(open.from, open.to, 'view', viewAt(page.doc, open)!.source)
   }
+  if (open) page.covered = -1
   page.tree.iterate({
     from: region.from,
     to: region.to,
     mode: IterMode.IgnoreMounts,
     enter(ref) {
       const { from, to } = ref
-      if (equation && from >= revealed.from && to <= revealed.to) return false
+      if (open && from >= open.from && to <= open.to) return false
       if (from < page.covered || from >= to || skip(from)) return false
       return drawNode(page, ref.node)
     },

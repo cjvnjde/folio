@@ -11,6 +11,8 @@ export interface BlockMenu {
   comment: () => void
   // Set when the picture under the pointer can be drawn on.
   draw?: () => void
+  // Opens the toolbar of a dynamic view.
+  openTools?: () => void
   edit: () => void
   // Whether that opens an equation, and not the Markdown.
   equation: boolean
@@ -59,7 +61,11 @@ function pictureAt({ host, view, kind, target: file, span }: BlockElement, targe
 /** Tells the editor what its menu can do with a block and with a picture in it. */
 export function offerMenu(
   element: BlockElement,
-  { edit, comment }: { edit: () => void; comment: (range: SourceRange, create: boolean) => void },
+  {
+    edit,
+    openTools,
+    comment,
+  }: Pick<BlockMenu, 'edit' | 'openTools'> & { comment: (range: SourceRange, create: boolean) => void },
 ) {
   const { host, view, kind, span } = element
   blockMenus.set(host, (target) => {
@@ -74,6 +80,7 @@ export function offerMenu(
       range,
       comment: () => comment(range, true),
       draw: (image ?? host).querySelector('.fr-draw') ? () => drawOn(view, range) : undefined,
+      openTools,
       edit: () => edit(),
       equation: kind === 'math' || kind === 'inlineMath',
       block: passage(view.state, from, to),

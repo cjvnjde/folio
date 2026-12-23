@@ -1,6 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type Transaction } from '@codemirror/state'
 import { Decoration, EditorView, keymap, ViewPlugin } from '@codemirror/view'
+import { enclosing } from '../markdown/nodes'
 import { footnoteStart } from '../markdown/references'
 import { resolve } from '../vault/links'
 import { blockMotion } from './blockMotion'
@@ -8,13 +9,16 @@ import { decorate } from './decorate'
 import { editEquation } from './equationWidget'
 import { foldMotion } from './foldMotion'
 import { collapsed, folding, parsed, shownSections } from './folds'
+import type { Span } from './gallery'
 import { layouts } from './layout'
 import { pinnedCodeComment } from './pinnedCode'
-import { drawnHeader, formatting, openEquation } from './presentation'
+import { editView, viewAt, viewTools } from './openView'
+import { drawnHeader, formatting, openEquation, openView } from './presentation'
 import type { Drawn, Region } from './previewRanges'
 import { PreviewSizes } from './resize'
-import { redraw, revealBlock } from './reveal'
+import { redraw, revealBlock, setView } from './reveal'
 import type { EditorProps } from './types'
+import { OtherNotes } from './views'
 import { marginClicks } from './blockCaret'
 
 // Live Preview: the note as a page, drawn over its Markdown. previewNodes.ts says
@@ -27,7 +31,7 @@ const viewport = StateEffect.define<{ from: number; to: number }>()
 // The most text that is drawn at once.
 const LIMIT = 128_000
 
-function mapRevealed(revealed: Region['revealed'], tr: Transaction) {
+function mapOpen(revealed: Span | null, tr: Transaction): Span | null {
   if (!revealed) return null
   if (tr.docChanged) {
     const from = tr.changes.mapPos(revealed.from, 1),
@@ -46,6 +50,7 @@ function drawing(
   props: () => EditorProps,
   open: EditorProps['onLink'],
   sizes: PreviewSizes,
+  others: OtherNotes,
   previous?: EditorView['viewport'],
 ) {
   const exists = (target: string) => resolve(target, false, props().doc.path, props().entries).length > 0
@@ -57,7 +62,7 @@ function drawing(
   }
   const draw = (state: Transaction['state'], region: Region): Region & Drawn => ({
     ...region,
-    ...decorate(state, region, { props: { ...props(), ...callbacks }, open, sizes }),
+    ...decorate(state, region, { props: { ...props(), ...callbacks }, open, sizes, others }),
   })
   return StateField.define<Region & Drawn>({
     create(state) {
@@ -70,6 +75,7 @@ function drawing(
         focused: false,
         ime: false,
         revealed: null,
+        view: null,
       })
     },
     update(value, tr) {
@@ -83,19 +89,23 @@ function drawing(
         from = tr.changes.mapPos(from, -1)
         to = tr.changes.mapPos(to, 1)
       }
-      let revealed = mapRevealed(value.revealed, tr)
+      let revealed = mapOpen(value.revealed, tr),
+        view = mapOpen(value.view, tr)
       for (const effect of tr.effects) {
         if (effect.is(viewport)) ({ from, to } = effect.value)
         else if (effect.is(focus)) focused = effect.value
         else if (effect.is(composing)) ime = effect.value
         else if (effect.is(revealBlock))
           revealed = effect.value === null ? null : { from: effect.value, to: effect.value }
+        else if (effect.is(setView)) view = effect.value
         else if (!effect.is(redraw)) continue
         changed = true
       }
       if (!changed) return value
-      if (props().source) revealed = null
-      const region = { from, to, focused, ime, revealed }
+      if (props().source) revealed = view = null
+      // An edit of its Markdown can make something else of a view.
+      const shown = view && viewAt(tr.state.doc, view) && { ...view, markdown: !!value.view?.markdown }
+      const region = { from, to, focused, ime, revealed, view: shown }
       if (!ime) return draw(tr.state, region)
       // Drawing the text anew would end the composition.
       return {
@@ -117,6 +127,7 @@ function drawing(
       ),
       drawnHeader.from(field, (v) => v.header),
       openEquation.from(field, (v) => v.equation),
+      openView.from(field, (v) => v.view),
       formatting.from(field, (v) =>
         v.hidden && !v.ime
           ? { hidden: v.hidden, links: v.links, focused: v.focused, revealed: v.revealed, open, exists }
@@ -162,30 +173,34 @@ function followViewport(field: DrawingField) {
   })
 }
 
-// Closes the Markdown of a block, or an equation, on a click outside of it.
+// The toolbars of an equation and a view, and the menus that open from them.
+const editingTools = '.folio-equation, .folio-equation-tools, .folio-view-tools, .folio-view-layer'
+
+// Closes the Markdown of a block, an equation or the toolbar of a view on a click
+// outside of it.
 function closeSource(field: DrawingField) {
   return ViewPlugin.define((view) => {
     // Selecting a part of an equation can end outside of it.
     let pressed = false
-    const inEquation = ({ target }: Event) =>
-      !!(target as Element).closest('.folio-equation, .folio-equation-tools')
+    const inTools = ({ target }: Event) => !!(target as Element).closest(editingTools)
     const press = (event: Event) => {
-      pressed = inEquation(event)
+      pressed = inTools(event)
     }
     const click = (event: MouseEvent) => {
       // A key can click a button too, without a press.
-      const own = pressed || inEquation(event)
+      const own = pressed || inTools(event)
       pressed = false
-      const { revealed, equation } = view.state.field(field)
-      if (!revealed) return
+      const { revealed, equation, view: shown } = view.state.field(field)
+      const open = shown ?? revealed
+      if (!open || (own && (equation || shown))) return
       const target = event.target as Element
-      if (equation) {
-        if (own) return
-      } else if (view.contentDOM.contains(target)) {
+      if (view.contentDOM.contains(target)) {
         const widget = target.closest('.folio-rendered, .folio-inline-rendered')
-        if (!widget || view.posAtDOM(widget) === revealed.to) return
-      } else if (!target.isConnected || target.closest('.folio-language-layer')) return
-      view.dispatch({ effects: revealBlock.of(null) })
+        const at = widget && view.posAtDOM(widget)
+        // In the text the caret tells whether it is outside.
+        if (!equation && (at === null || at === open.to || at === shown?.from)) return
+      } else if (!equation && (!target.isConnected || target.closest('.folio-language-layer'))) return
+      view.dispatch({ effects: [revealBlock.of(null), setView.of(null)] })
     }
     const events = new AbortController()
     const { signal } = events
@@ -207,7 +222,7 @@ function saveSizes(sizes: PreviewSizes) {
   })
 }
 
-// Opens the tag, the equation or the link at the caret.
+// Opens the tag, the equation, the link or the dynamic view at the caret.
 function openAtCaret(field: DrawingField, props: () => EditorProps, open: EditorProps['onLink']) {
   return (view: EditorView) => {
     const { state } = view
@@ -221,6 +236,13 @@ function openAtCaret(field: DrawingField, props: () => EditorProps, open: Editor
     const equation = beside.find(({ name }) => name === 'InlineMath' || name === 'DisplayMath')
     if (equation && state.facet(formatting)) {
       editEquation(view, equation)
+      return true
+    }
+    const block = beside
+      .map((node) => enclosing(node, (name) => name === 'FencedCode'))
+      .find((node) => node && viewAt(state.doc, node))
+    if (block && !props().source) {
+      editView(view, block)
       return true
     }
     const link = state.field(field).links.find((l) => l.from <= pos && pos <= l.to)
@@ -281,13 +303,15 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
   const open = (target: string, wiki: boolean) => props().onLink(target, wiki)
   const { id, text } = props().doc
   const sizes = new PreviewSizes(id, text.length)
-  const field = drawing(props, open, sizes, previous)
+  const others = new OtherNotes()
+  const field = drawing(props, open, sizes, others, previous)
   return [
     folding(props),
     foldMotion,
     field,
     layouts(sizes),
     closeSource(field),
+    viewTools(props, others),
     pinnedCodeComment(props),
     saveSizes(sizes),
     followViewport(field),

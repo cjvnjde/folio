@@ -9,6 +9,7 @@ import type { PreviewSizes, SavedSize } from './resize'
 import { parseTable, type TableModel } from './tableModel'
 import type { EditorProps, LayoutEdit } from './types'
 import { stillSize, type Still } from './video'
+import { OtherNotes } from './views'
 import { Rendered } from './widgets'
 
 // The size of a block that is not on screen, as far as it is known.
@@ -75,7 +76,12 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
   const seen = new Set<number>()
   const updates = []
   let tree = syntaxTree(state)
-  const host = { props: { ...props, source: false, revealMarkup: false }, open: props.onLink, sizes }
+  const host = {
+    props: { ...props, source: false, revealMarkup: false },
+    open: props.onLink,
+    sizes,
+    others: new OtherNotes(),
+  }
   // The blocks on screen, by where their Markdown starts.
   const drawn = new Map(
     Array.from(
@@ -88,7 +94,7 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
     const start = source.cm(from),
       end = source.cm(to)
     if (tree.length < end) tree = markdownSupport.language.parser.parse(state.doc.toString())
-    const region = { from: start, to: end, focused: false, ime: false, revealed: null }
+    const region = { from: start, to: end, focused: false, ime: false, revealed: null, view: null }
     const matches: Rendered[] = []
     decorate(state, region, host, tree).ranges.between(start, end, (a, b, { spec }) => {
       if (spec.widget instanceof Rendered && a <= start && b >= end) matches.push(spec.widget)

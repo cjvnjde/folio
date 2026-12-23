@@ -45,6 +45,7 @@ import { __iconData as plus } from 'lucide-react/icons/plus'
 import { __iconData as quote } from 'lucide-react/icons/quote'
 import { __iconData as radical } from 'lucide-react/icons/radical'
 import { __iconData as sigma } from 'lucide-react/icons/sigma'
+import { __iconData as sliders } from 'lucide-react/icons/sliders-horizontal'
 import { __iconData as sparkles } from 'lucide-react/icons/sparkles'
 import { __iconData as table } from 'lucide-react/icons/table-2'
 import { __iconData as template } from 'lucide-react/icons/layout-template'
@@ -113,6 +114,7 @@ export const icons = {
   rowAbove,
   rowBelow,
   sigma,
+  sliders,
   sparkles,
   table,
   template,

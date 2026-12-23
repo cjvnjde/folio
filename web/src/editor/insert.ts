@@ -9,6 +9,7 @@ import { setOpen } from './folds'
 import { formatSelection } from './format'
 import { sampleChart } from './liveChart'
 import { insertionPoint, putBlock } from './newBlock'
+import { editView } from './openView'
 import { formatting } from './presentation'
 import { revealBlock } from './reveal'
 import { treeTo } from './syntax'
@@ -107,5 +108,9 @@ export function insertBlock(
   if (kind === 'details') return insertDetails(view)
   if (kind === 'chart') return putBlock(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]
-  return putBlock(view, insertionPoint(view.state), text, select)
+  const start = putBlock(view, insertionPoint(view.state), text, select)
+  // It opens with its toolbar in Live Preview.
+  if (kind === 'view' && view.state.facet(formatting))
+    editView(view, { from: start, to: start + text.length })
+  return start
 }

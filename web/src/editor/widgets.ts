@@ -6,6 +6,7 @@ import { drawOn, offerMenu } from './blockMenu'
 import { passage } from './buffer'
 import type { Picture } from './gallery'
 import { liveData } from './liveData'
+import { editView } from './openView'
 import { Lookups } from './lookups'
 import { dragPictures } from './mediaDrag'
 import { editEquation, type Point } from './equationWidget'
@@ -16,8 +17,11 @@ import { revealBlock } from './reveal'
 import { tableEditor } from './table'
 import { updatingTable } from './tableGrid'
 import type { EditorProps } from './types'
+import type { OtherNotes } from './views'
 
 const cleanup = new WeakMap<HTMLElement, () => void>()
+// Draws other settings of a view in the element that it has.
+const redraws = new WeakMap<HTMLElement, (source: string, props: EditorProps) => void>()
 // The latest description of the block that an element shows.
 const shown = new WeakMap<HTMLElement, Rendered>()
 
@@ -45,11 +49,14 @@ interface Description {
   block: boolean
   props: EditorProps
   sizes: PreviewSizes
+  others: OtherNotes
   /** Where its Markdown begins in the note, and how long it is. */
   from: number
   length: number
   /** Whether it is shown below its Markdown, which is being edited. */
   editing: boolean
+  /** Whether it is a dynamic view with its toolbar open. */
+  open: boolean
   /** Where the selection begins in it, if it is selected. */
   selected: number | null
   /** The path of a picture, or the table that a chart reads. */
@@ -73,9 +80,11 @@ export class Rendered extends WidgetType {
   readonly block: boolean
   readonly props: EditorProps
   readonly sizes: PreviewSizes
+  readonly others: OtherNotes
   readonly from: number
   readonly length: number
   readonly editing: boolean
+  readonly open: boolean
   readonly selected: number | null
   readonly target?: string
   readonly lead: number
@@ -93,9 +102,11 @@ export class Rendered extends WidgetType {
     this.block = description.block
     this.props = description.props
     this.sizes = description.sizes
+    this.others = description.others
     this.from = description.from
     this.length = description.length
     this.editing = description.editing
+    this.open = description.open
     this.selected = description.selected
     this.target = description.target
     this.lead = description.lead
@@ -110,20 +121,31 @@ export class Rendered extends WidgetType {
     return saved?.height || this.sizes.measure(this.source) || (this.kind === 'mermaid' ? 432 : -1)
   }
   override eq(other: Rendered) {
-    return this.selected === other.selected && this.caret === other.caret && this.samePreview(other)
+    return (
+      this.selected === other.selected &&
+      this.caret === other.caret &&
+      this.open === other.open &&
+      this.samePreview(other)
+    )
+  }
+  // Whether both have their place in the note in common.
+  private sameFrame(other: Rendered) {
+    return (
+      other.kind === this.kind &&
+      other.block === this.block &&
+      other.editing === this.editing &&
+      other.props.revealMarkup === this.props.revealMarkup &&
+      other.lead === this.lead &&
+      other.indent === this.indent &&
+      other.inset === this.inset
+    )
   }
   private samePreview(other: Rendered) {
     if (
-      other.kind !== this.kind ||
+      !this.sameFrame(other) ||
       other.source !== this.source ||
       other.target !== this.target ||
-      other.block !== this.block ||
-      other.editing !== this.editing ||
-      other.props.revealMarkup !== this.props.revealMarkup ||
-      other.length !== this.length ||
-      other.lead !== this.lead ||
-      other.indent !== this.indent ||
-      other.inset !== this.inset
+      other.length !== this.length
     )
       return false
     if (this.kind === 'view')
@@ -145,6 +167,7 @@ export class Rendered extends WidgetType {
   }
   private markSelection(host: HTMLElement) {
     host.classList.toggle('fr-selected', this.selected !== null)
+    host.classList.toggle('folio-view-open', this.open)
     host.classList.toggle('fr-caret-start', this.caret === 'start')
     host.classList.toggle('fr-caret-end', this.caret === 'end')
     placeCaret(host)
@@ -159,7 +182,10 @@ export class Rendered extends WidgetType {
   }
   override updateDOM(host: HTMLElement, _view: EditorView, previous: Rendered) {
     if (this.samePreview(previous)) this.markSelection(host)
-    else if (this.kind !== 'table' || this.editing || !updatingTable(host, this.source)) return false
+    else if (this.kind === 'view' && this.sameFrame(previous)) {
+      this.markSelection(host)
+      redraws.get(host)!(this.source, this.props)
+    } else if (this.kind !== 'table' || this.editing || !updatingTable(host, this.source)) return false
     shown.set(host, this)
     return true
   }
@@ -200,15 +226,21 @@ export class Rendered extends WidgetType {
     const { span } = element
     const isFormula = kind === 'math' || kind === 'inlineMath'
     const edit = (point?: Point) =>
-      isFormula ? editEquation(view, span(), point) : this.toggleSource(view, span().from)
+      isFormula ? editEquation(view, span(), point) : shown.get(host)!.toggleSource(view, span().from)
+    const openTools = () => {
+      const { from, to } = span()
+      editView(view, { from, to })
+    }
     const comment: EditorProps['onMediaComment'] = (range, create) =>
       keepInPlace(host, view, () => props.onMediaComment(range, create))
-    const { frame, stop } = renderBlock(host, {
+    const { frame, redraw, stop } = renderBlock(host, {
       kind,
       source,
       props,
       edit,
       editing,
+      openTools: kind === 'view' ? openTools : undefined,
+      others: this.others,
       interact: (action, part) => {
         const { from, to } = span()
         const anchor = part ? from + part.from : from,
@@ -232,6 +264,7 @@ export class Rendered extends WidgetType {
       },
       lookups: (this.lookups = new Lookups()),
     })
+    redraws.set(host, redraw)
     const ends = [this.watchHeight(host, view)]
     if (kind !== 'table' && kind !== 'view' && kind !== 'gallery') {
       const resize = resizable(frame, sizes.get(this.from, kind), (size) => {
@@ -242,7 +275,7 @@ export class Rendered extends WidgetType {
     }
     if (!editing) {
       if (kind === 'table') ends.push(tableEditor(frame, view, () => span().from, source, comment))
-      offerMenu(element, { edit, comment })
+      offerMenu(element, { edit, comment, openTools: kind === 'view' ? openTools : undefined })
       clickBeside(element)
       // A picture on a line of its own or in a gallery can be dragged elsewhere.
       if (this.block && (kind === 'embed' || kind === 'gallery')) dragPictures(element)
@@ -274,8 +307,9 @@ export class Rendered extends WidgetType {
   }
   // Remembers how high the block is once it is drawn.
   private watchHeight(host: HTMLElement, view: EditorView) {
-    const { block, kind, source, sizes } = this
+    const { block, kind, sizes } = this
     const observer = new ResizeObserver(([{ contentRect }]) => {
+      const { source } = shown.get(host)!
       const sized = host.querySelector('.fr-sized:not(.fr-auto-height)')
       if (block && !sized && contentRect.height > 40 && source.length < 32000) {
         const diagram = host.querySelector<HTMLElement>('.fr-diagram')
@@ -288,7 +322,7 @@ export class Rendered extends WidgetType {
     return () => observer.disconnect()
   }
   // Shows the Markdown of the block at `from`, or the block instead of its Markdown.
-  private toggleSource(view: EditorView, from: number) {
+  toggleSource(view: EditorView, from: number) {
     const scroll = view.scrollSnapshot()
     if (this.editing) {
       view.contentDOM.blur()

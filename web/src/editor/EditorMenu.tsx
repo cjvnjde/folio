@@ -15,6 +15,7 @@ import {
   Radical,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   TextSelect,
   Trash2,
 } from 'lucide-react'
@@ -25,7 +26,7 @@ import { keys } from '../ui/shortcuts'
 import { keyboardClosed, shareTouch, touchMenu } from '../ui/typing'
 import { applyLayout } from './applyLayout'
 import { buffer, selection } from './buffer'
-import { openEquation } from './presentation'
+import { openEquation, openView } from './presentation'
 import type { EditorProps } from './types'
 import { blockMenus, type BlockMenu } from './blockMenu'
 
@@ -101,6 +102,11 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
           </ContextMenu.Item>
         </>
       )}
+      {block.openTools && (
+        <ContextMenu.Item onClick={block.openTools}>
+          <SlidersHorizontal /> Edit view
+        </ContextMenu.Item>
+      )}
       <ContextMenu.Item onClick={block.edit}>
         {block.equation ? <Radical /> : <Code />} {block.equation ? 'Edit equation' : 'Show source'}
       </ContextMenu.Item>
@@ -175,8 +181,11 @@ export function EditorMenu({ props, host, view, attach }: Props) {
   // Back in the editor, a phone opens its keyboard. After a long press on a
   // picture that is only wanted if the note was being written.
   const reading = useRef(false)
-  // An equation that was opened takes the focus itself.
-  const returns = () => !reading.current && !view().state.facet(openEquation)
+  // An equation or a view that was opened takes the focus itself.
+  const returns = () => {
+    const { state } = view()
+    return !reading.current && !state.facet(openEquation) && !state.facet(openView)
+  }
   useLayoutEffect(() => {
     const element = host.current!
     // The menu listens further up, also to keep the phone from showing its own.

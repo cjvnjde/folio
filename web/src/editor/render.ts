@@ -1,4 +1,5 @@
-import { blockTools, showError } from './blockTools'
+import { keyboardClosed } from '../ui/typing'
+import { blockTools, iconButton, showError } from './blockTools'
 import { compile, compiled, limits } from './compile'
 import { diagram } from './diagram'
 import type { Picture, Span } from './gallery'
@@ -8,7 +9,7 @@ import type { Point } from './equationWidget'
 import { embed, graphic, markup, type Context } from './markup'
 import { reel, showPicture } from './reel'
 import type { EditorProps } from './types'
-import { renderView } from './views'
+import { renderView, type OtherNotes } from './views'
 import './render.css'
 
 export type Block = Exclude<keyof typeof limits, 'note'>
@@ -119,11 +120,12 @@ async function draw(
   source: string,
   cached: string | undefined,
   ctx: Context,
+  others?: OtherNotes,
 ) {
   const { props, signal, connectData } = ctx
   switch (kind) {
     case 'view':
-      return renderView(body, source, props, signal)
+      return renderView(body, source, props, signal, others)
     case 'interactive':
       return body.replaceChildren(htmlPreview(source, connectData))
     case 'srcdoc':
@@ -182,6 +184,21 @@ function opensFormula(frame: HTMLElement, body: HTMLElement, edit: (point: Point
   })
 }
 
+// A click on a dynamic view opens its toolbar, unless it selects some of the text.
+function opensTools(body: HTMLElement, open: () => void) {
+  body.addEventListener('mousedown', (event) => {
+    // The note would take the focus, and a phone would show its keyboard.
+    if (keyboardClosed()) event.preventDefault()
+  })
+  body.addEventListener('click', (event) => {
+    if (event.button !== 0 || event.detail > 1 || (event.target as Element).closest('button')) return
+    if (window.getSelection()?.isCollapsed === false) return
+    event.preventDefault()
+    event.stopPropagation()
+    open()
+  })
+}
+
 // A click on a picture or a diagram selects its Markdown, and in Source one on a
 // formula does too.
 function selects(element: HTMLElement, kind: Block, interact: Interact, range?: Span) {
@@ -224,6 +241,8 @@ interface BlockOptions {
   /** Shows the Markdown, or hides it while `editing`. Opens a formula where it was clicked. */
   edit?: (point?: Point) => void
   editing?: boolean
+  /** Opens the toolbar of a dynamic view. */
+  openTools?: () => void
   interact: Interact
   /** Gives an HTML preview a table of the note, until the signal. */
   connect: (signal: AbortSignal) => MessagePort | undefined
@@ -231,6 +250,8 @@ interface BlockOptions {
   strip?: Gallery
   /** Takes down which files of the vault the block uses. */
   lookups?: Lookups
+  /** What dynamic views know of the other notes. */
+  others?: OtherNotes
 }
 
 /** Draws a block into `host` with its tools, once it is on screen or close to it. */
@@ -242,10 +263,12 @@ export function renderBlock(
     props,
     edit = () => {},
     editing = false,
+    openTools,
     interact,
     connect,
     strip,
     lookups = new Lookups(),
+    others,
   }: BlockOptions,
 ) {
   const comment = () => interact('comment')
@@ -273,7 +296,13 @@ export function renderBlock(
   if (kind !== 'inlineMath') {
     // Source stays reachable even if the renderer fails. Once the content
     // resolves, specialize the actions for the actual embed or diagram.
-    const tools = blockTools(subjects[kind], { comment, edit: isFormula ? undefined : edit, editing })
+    const primary = openTools && iconButton('Edit view', 'sliders', openTools)
+    const tools = blockTools(subjects[kind], {
+      comment,
+      primary,
+      edit: isFormula ? undefined : edit,
+      editing,
+    })
     frame.prepend(tools)
     if (kind === 'mermaid' || kind === 'embed')
       ctx.showTools = (name, primary) =>
@@ -299,16 +328,20 @@ export function renderBlock(
   root.onmousedown = (event) => {
     if ((event.target as Element).closest('button,.fr-diagram,.fr-picture')) event.preventDefault()
   }
-  if (!editing && !isFormula && kind !== 'table') opensSource(body, kind, edit, props.revealMarkup)
+  if (openTools) opensTools(body, openTools)
+  if (!editing && !isFormula && kind !== 'table')
+    opensSource(body, kind, edit, props.revealMarkup && !openTools)
   host.replaceChildren(root)
 
+  let near = false
   async function show(cached?: string) {
     if (signal.aborted) return
+    near = true
     root.setAttribute('aria-busy', 'true')
     try {
       if (source.length > limits[kind]) throw new Error('Source is too large to preview')
       if (kind === 'gallery') gallery(body, strip!, ctx)
-      else await draw(body, kind, source, cached, ctx)
+      else await draw(body, kind, source, cached, ctx, others)
     } catch (err) {
       if (!signal.aborted) showError(body, err)
     }
@@ -325,6 +358,12 @@ export function renderBlock(
   else whenNear(host, signal, () => void show())
   return {
     frame,
+    /** Shows a dynamic view with other settings or notes. */
+    redraw: (next: string, props: EditorProps) => {
+      source = next
+      ctx.props = props
+      if (near) void show()
+    },
     stop: () => {
       controller.abort()
       root.remove()

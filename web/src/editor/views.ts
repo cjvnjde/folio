@@ -1,69 +1,25 @@
-import { parseDocument } from 'yaml'
-import { relative } from '../vault/paths'
-import { properties } from '../markdown/properties'
+import { relative, dirname } from '../vault/paths'
+import { properties, type PropertyType } from '../markdown/properties'
 import { eachLimited } from '../lib/eachLimited'
 import type { Entry } from '../api'
 import type { EditorProps } from './types'
 import { markdownSupport } from '../markdown/grammar'
+import { readSettings, type FilterValue, type ViewSettings } from './viewSettings'
 
 type Row = Map<string, string>
-type Summary = { fields: Row; lists: Set<string>; tasks: Row[] }
-
-export function definition(source: string) {
-  const doc = parseDocument(source, { logLevel: 'silent' })
-  const cfg = doc.toJS({ mapAsMap: true, maxAliasCount: 0 })
-  const invalid = new Error(
-    'Check the folio-view YAML. Use source, layout, folder, columns, filters, sort or limit.',
-  )
-  if (
-    doc.errors.length ||
-    !(cfg instanceof Map) ||
-    [...cfg.keys()].some(
-      (key) => !['source', 'layout', 'folder', 'columns', 'filters', 'sort', 'limit'].includes(key),
-    )
-  )
-    throw invalid
-  const sourceType = cfg.get('source') ?? 'notes'
-  const layout = cfg.get('layout') ?? 'table'
-  const tasks = sourceType === 'tasks'
-  const columns = cfg.get('columns') ?? (tasks ? ['task', 'note', 'done'] : ['note', 'status', 'tags'])
-  const filters = cfg.get('filters') ?? new Map()
-  const sort = cfg.get('sort') ?? 'note'
-  const folder = cfg.get('folder') ?? ''
-  const limit = cfg.get('limit') ?? 100
-  if (
-    !['tasks', 'notes'].includes(sourceType) ||
-    !['list', 'table'].includes(layout) ||
-    !Array.isArray(columns) ||
-    !columns.length ||
-    columns.length > 20 ||
-    !columns.every((v) => typeof v === 'string' && v.length) ||
-    !(filters instanceof Map) ||
-    [...filters].some(
-      ([k, v]) => typeof k !== 'string' || !['boolean', 'string', 'number'].includes(typeof v),
-    ) ||
-    typeof folder !== 'string' ||
-    typeof sort !== 'string' ||
-    !Number.isInteger(limit) ||
-    limit < 1 ||
-    limit > 500
-  )
-    throw invalid
-  return {
-    tasks,
-    layout,
-    columns: columns as string[],
-    filters: filters as Map<string, unknown>,
-    folder: folder.replace(/^\/+|\/+$/g, ''),
-    sort,
-    limit,
-  }
+interface Summary {
+  fields: Row
+  types: Map<string, PropertyType>
+  tasks: Row[]
 }
+export type Summaries = Map<Entry, Summary>
+
+const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 export function summarize(text: string, includeTasks: boolean): Summary {
   const header = properties(text).fields
   const fields = new Map(header.map((f) => [f.name, f.value]))
-  const lists = new Set(header.filter((f) => f.type === 'List').map((f) => f.name))
+  const types = new Map(header.map((f) => [f.name, f.type]))
   const tasks: Row[] = []
   if (includeTasks && text.includes('[')) {
     markdownSupport.language.parser.parse(text).iterate({
@@ -82,17 +38,17 @@ export function summarize(text: string, includeTasks: boolean): Summary {
       },
     })
   }
-  return { fields, lists, tasks }
+  return { fields, types, tasks }
 }
 
-export function selectRows(config: ReturnType<typeof definition>, notes: Map<Entry, Summary>) {
+export function selectRows(config: Pick<ViewSettings, 'tasks' | 'filters' | 'sort'>, notes: Summaries) {
   const rows: { entry: Entry; data: Row }[] = []
-  for (const [entry, { fields, lists, tasks }] of notes) {
+  for (const [entry, { fields, types, tasks }] of notes) {
     for (const task of config.tasks ? tasks : [new Map()]) {
       const data: Row = new Map([...fields, ...task])
       data.set('note', entry.path.split('/').at(-1)!.replace(/\.md$/i, ''))
       data.set('path', entry.path)
-      data.set('folder', entry.path.slice(0, Math.max(0, entry.path.lastIndexOf('/'))))
+      data.set('folder', dirname(entry.path))
       if (
         [...config.filters].every(([key, v]) => {
           const value = data.get(key)
@@ -100,7 +56,9 @@ export function selectRows(config: ReturnType<typeof definition>, notes: Map<Ent
             value !== undefined &&
             (value === String(v) ||
               (typeof v === 'number' && !!value && Number(value) === v) ||
-              (lists.has(key) && fields.get(key) === value && value.split(', ').includes(String(v))))
+              (types.get(key) === 'List' &&
+                fields.get(key) === value &&
+                value.split(', ').includes(String(v))))
           )
         })
       )
@@ -109,56 +67,123 @@ export function selectRows(config: ReturnType<typeof definition>, notes: Map<Ent
   }
   const desc = config.sort.startsWith('-')
   const key = desc ? config.sort.slice(1) : config.sort
-  const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
   return rows.sort(
     (a, b) =>
-      (desc ? -1 : 1) * compare.compare(a.data.get(key) ?? '', b.data.get(key) ?? '') ||
-      compare.compare(a.entry.path, b.entry.path),
+      (desc ? -1 : 1) * order.compare(a.data.get(key) ?? '', b.data.get(key) ?? '') ||
+      order.compare(a.entry.path, b.entry.path),
   )
 }
 
-// Share lookups within one dashboard. Reopening it must pick up edits
-// made to other notes while offline, even if the catalog hasn't changed.
-const cache = new WeakMap<
-  EditorProps['doc'],
-  { entries: Entry[]; summaries: Map<string, Promise<Summary>> }
->()
+/** What a column is called. */
+export const columnLabel = (name: string, tasks: boolean) => (tasks && name === 'done' ? 'State' : name)
+/** How a view shows a value. */
+export const valueLabel = (name: string, value: FilterValue, tasks: boolean) =>
+  tasks && name === 'done' ? (String(value) === 'true' ? 'Done' : 'Open') : String(value)
+
+/** The columns that a view of these notes can have. */
+export function columnsOf(notes: Summaries, tasks: boolean) {
+  const own = new Set([...notes.values()].flatMap(({ fields }) => [...fields.keys()]))
+  const sorted = [...own].sort(order.compare)
+  return [...new Set([...(tasks ? ['task', 'done'] : []), 'note', ...sorted, 'folder', 'path'])]
+}
+
+export interface Choice {
+  value: FilterValue
+  /** How many rows have it. */
+  count: number
+}
+
+/** The values that these notes or their tasks have in a column. */
+export function valuesOf(notes: Summaries, name: string, tasks: boolean): Choice[] {
+  const found = new Map<string, Choice>()
+  for (const { entry, data } of selectRows({ tasks, filters: new Map(), sort: 'note' }, notes)) {
+    const text = data.get(name)
+    if (!text) continue
+    const { fields, types } = notes.get(entry)!
+    const type = fields.get(name) === text ? types.get(name) : undefined
+    for (const one of type === 'List' ? text.split(', ') : [text]) {
+      const choice = found.get(one)
+      if (choice) choice.count++
+      else found.set(one, { value: filterValue(one, tasks && name === 'done' ? 'Checkbox' : type), count: 1 })
+    }
+  }
+  return [...found].sort(([a], [b]) => order.compare(a, b)).map(([, choice]) => choice)
+}
+
+// 1.10 can be a version, which the number would not match alone.
+function filterValue(text: string, type?: PropertyType): FilterValue {
+  if (type === 'Checkbox') return text === 'true'
+  return type === 'Number' && String(Number(text)) === text ? Number(text) : text
+}
+
+/** The folders that hold notes, also deeper down. */
+export function foldersOf(entries: Entry[]) {
+  const folders = new Set<string>()
+  for (const { kind, deleted, path } of entries) {
+    if (kind !== 'note' || deleted) continue
+    for (let folder = dirname(path); folder && !folders.has(folder); folder = dirname(folder))
+      folders.add(folder)
+  }
+  return [...folders].sort(order.compare)
+}
+
+/**
+ * What the views in an open note know of the other notes. A view that changes only
+ * reads the notes that changed as well. Opening the note again reads all of them, to
+ * pick up edits made to them while offline.
+ */
+export class OtherNotes {
+  private readonly known = new Map<string, { version: string; summary: Promise<Summary> }>()
+
+  async read(
+    { doc, entries, read }: Pick<EditorProps, 'doc' | 'entries' | 'read'>,
+    { folder, tasks }: Pick<ViewSettings, 'folder' | 'tasks'>,
+    signal: AbortSignal,
+  ) {
+    let missing = 0
+    const notes: Summaries = new Map()
+    const wanted = entries.filter(
+      (e) =>
+        e.kind === 'note' && !e.deleted && e.id !== doc.id && (!folder || e.path.startsWith(folder + '/')),
+    )
+    await eachLimited(wanted, async (entry) => {
+      signal.throwIfAborted()
+      const key = entry.id + (tasks ? ':tasks' : '')
+      const version = `${entry.revision} ${entry.hash}`
+      let known = this.known.get(key)
+      if (known?.version !== version) {
+        known = { version, summary: read(entry.id).then(({ text }) => summarize(text, tasks)) }
+        this.known.set(key, known)
+      }
+      try {
+        notes.set(entry, await known.summary)
+      } catch {
+        this.known.delete(key)
+        missing++
+      }
+    })
+    signal.throwIfAborted()
+    return { notes, missing }
+  }
+}
+
+// The last drawing that was started in an element. It takes over from the others.
+const latest = new WeakMap<HTMLElement, symbol>()
+
+/** Draws a view, in place of the one that the element shows. */
 export async function renderView(
   host: HTMLElement,
   source: string,
   props: Pick<EditorProps, 'doc' | 'entries' | 'read' | 'onLink'>,
   signal: AbortSignal,
+  others = new OtherNotes(),
 ) {
-  const cfg = definition(source)
-  const entries = props.entries.filter(
-    (e) =>
-      e.kind === 'note' &&
-      !e.deleted &&
-      e.id !== props.doc.id &&
-      (!cfg.folder || e.path.startsWith(cfg.folder + '/')),
-  )
-  let missing = 0
-  const notes = new Map<Entry, Summary>()
-  const cached = cache.get(props.doc)
-  const summaries = cached?.entries === props.entries ? cached.summaries : new Map<string, Promise<Summary>>()
-  cache.set(props.doc, { entries: props.entries, summaries })
-  host.textContent = 'Reading notes…'
-  await eachLimited(entries, async (entry) => {
-    signal.throwIfAborted()
-    const key = entry.id + (cfg.tasks ? ':tasks' : '')
-    let item = summaries.get(key)
-    if (!item) {
-      item = props.read(entry.id).then((doc) => summarize(doc.text, cfg.tasks))
-      summaries.set(key, item)
-    }
-    try {
-      notes.set(entry, await item)
-    } catch {
-      summaries.delete(key)
-      missing++
-    }
-  })
-  signal.throwIfAborted()
+  const drawing = Symbol('drawing')
+  latest.set(host, drawing)
+  const cfg = readSettings(source)
+  if (!host.querySelector('.view-rows')) host.textContent = 'Reading notes…'
+  const { notes, missing } = await others.read(props, cfg, signal)
+  if (latest.get(host) !== drawing) return
   const rows = selectRows(cfg, notes)
   const list = cfg.layout === 'list'
   const container = document.createElement(list ? 'ul' : 'table')
@@ -169,7 +194,7 @@ export async function renderView(
     for (const name of cfg.columns) {
       const th = document.createElement('th')
       th.scope = 'col'
-      th.textContent = cfg.tasks && name === 'done' ? 'State' : name
+      th.textContent = columnLabel(name, cfg.tasks)
       tr.append(th)
     }
     head.append(tr)
@@ -182,7 +207,7 @@ export async function renderView(
     for (const [index, key] of cfg.columns.entries()) {
       const cell = document.createElement(list ? 'span' : 'td')
       const value = data.get(key)
-      const text = cfg.tasks && key === 'done' ? (value === 'true' ? 'Done' : 'Open') : value || '—'
+      const text = value ? valueLabel(key, value, cfg.tasks) : '—'
       if (key === 'note' || key === 'task' || key === 'path' || (!index && !cfg.columns.includes('note'))) {
         const a = document.createElement('button')
         a.type = 'button'

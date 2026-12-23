@@ -6,6 +6,7 @@ import { equationAt } from './equation'
 import { liveData, tableInput } from './liveData'
 import { renderBlock, type Block } from './render'
 import { referenceTarget } from '../markdown/references'
+import { OtherNotes } from './views'
 
 export interface SourcePreview {
   from: number
@@ -87,6 +88,7 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
 // Live Preview would render. Code blocks keep their text uncovered: the
 // preview sits above the block, or below it when there is no room.
 export function sourcePreview(props: () => EditorProps) {
+  const others = new OtherNotes()
   return hoverTooltip(
     (view, pos, side) => {
       if (!props().source) return null
@@ -97,14 +99,19 @@ export function sourcePreview(props: () => EditorProps) {
         pos: from,
         end: to,
         above: true,
-        create: (view) => previewView(view, found, props()),
+        create: (view) => previewView(view, found, props(), others),
       }
     },
     { hoverTime: 350 },
   )
 }
 
-function previewView(view: EditorView, found: SourcePreview, props: EditorProps): TooltipView {
+function previewView(
+  view: EditorView,
+  found: SourcePreview,
+  props: EditorProps,
+  others: OtherNotes,
+): TooltipView {
   const dom = document.createElement('div')
   dom.className = 'folio-source-preview'
   const host = document.createElement('div')
@@ -114,6 +121,7 @@ function previewView(view: EditorView, found: SourcePreview, props: EditorProps)
     kind: found.kind,
     source: found.source,
     props,
+    others,
     interact: (action) => {
       if (action !== 'select') return
       view.dispatch({ selection: { anchor: found.from, head: found.to }, userEvent: 'select' })

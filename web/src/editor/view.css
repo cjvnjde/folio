@@ -1,0 +1,281 @@
+/* A dynamic view whose toolbar is open. With its Markdown above it, that is clear. */
+.folio-view-open > :not(.fr-editing) > .fr-frame {
+  border-radius: 1px;
+  outline: 1.5px solid var(--focus);
+  outline-offset: 6px;
+}
+/* The toolbar has the same buttons. */
+.folio-view-open .fr-block-tools {
+  display: none;
+}
+@media (hover: hover) {
+  .is-live .folio-rendered:not(.folio-view-open) .fr-view .fr-body {
+    cursor: pointer;
+  }
+}
+
+.folio-editor .cm-editor .cm-tooltip.folio-view-tools {
+  overflow: visible;
+}
+.folio-view-tools,
+.view-menu {
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  user-select: none;
+}
+.view-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px;
+  padding: 4px;
+  border-radius: inherit;
+}
+.view-tools:focus-visible {
+  outline: none;
+}
+.view-tools button {
+  height: 36px;
+  white-space: nowrap;
+}
+.view-tools .icon {
+  width: 34px;
+}
+.view-tools .icon[aria-pressed='true'] {
+  color: var(--accent);
+}
+.view-menu-button {
+  gap: 5px;
+}
+.view-menu-button[data-popup-open] {
+  background: var(--hover);
+}
+.view-chevron {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+  transition: rotate var(--smooth) var(--ease);
+}
+[data-popup-open] > .view-chevron {
+  rotate: 180deg;
+}
+.view-tools hr {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  border: 0;
+  background: var(--line);
+}
+.view-tools p {
+  /* It has the width of the buttons. */
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  padding-block: 2px 6px;
+  color: var(--muted);
+  font-size: 13px;
+  text-indent: 9px;
+}
+.view-count {
+  min-width: 17px;
+  padding: 0 5px;
+  border-radius: var(--corner-m);
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+/* The menus of the toolbar. */
+.folio-view-layer {
+  z-index: 100;
+}
+.menu.view-menu {
+  width: min(264px, var(--available-width));
+  max-height: min(340px, var(--available-height));
+}
+.view-menu h3 {
+  margin: 0;
+  padding: 9px 9px 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.view-menu hr {
+  height: 1px;
+  margin: 5px 9px;
+  border: 0;
+  background: var(--line);
+}
+.view-menu .view-item {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 9px;
+  text-align: start;
+}
+.view-menu .view-item:focus-visible {
+  outline: none;
+  background: var(--hover);
+}
+.view-item > span,
+.view-pair > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.view-item > small {
+  max-width: 50%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.view-item > svg:last-child {
+  width: 15px;
+  height: 15px;
+}
+.view-item > .is-chosen {
+  color: var(--accent);
+}
+.view-columns {
+  display: flex;
+  flex-direction: column;
+}
+.view-pair {
+  display: flex;
+  align-items: center;
+  border-radius: var(--corner-m);
+}
+.view-pair > .view-item {
+  flex: 1;
+  min-width: 0;
+}
+.view-pair > .icon svg,
+.view-grip svg {
+  width: 15px;
+  height: 15px;
+}
+.view-pair.is-dragged {
+  background: var(--hover);
+}
+.view-pair > span {
+  padding-inline: 4px;
+}
+.view-grip {
+  flex: none;
+  width: 26px;
+  height: 34px;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.is-dragged > .view-grip {
+  cursor: grabbing;
+}
+.view-back {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 500;
+}
+.view-find,
+.view-limit input {
+  background: var(--bg);
+  font-size: 14px;
+}
+.view-find {
+  width: 100%;
+  margin-block: 5px;
+}
+/* This stays in sight, below the names to sort by. */
+.view-limit {
+  position: sticky;
+  bottom: -5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 5px -5px -5px;
+  padding: 7px 7px 7px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+}
+.view-limit input {
+  width: 78px;
+}
+.view-segments {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  margin: 3px 3px 5px;
+  padding: 2px;
+  border-radius: calc(var(--corner-m) + 2px);
+  background: var(--hover);
+}
+.view-segments button {
+  min-height: 30px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+.view-segments button[aria-pressed='true'] {
+  background: light-dark(#fff, #4c4c4c);
+  color: inherit;
+  box-shadow: 0 1px 3px #0002;
+}
+.view-segments svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .folio-view-tools {
+    animation: folio-pop var(--smooth) var(--ease);
+  }
+}
+@media (max-width: 480px) {
+  .folio-view-tools {
+    width: calc(100vw - 16px);
+    font-size: 13px;
+  }
+  .view-tools {
+    gap: 0;
+  }
+  .view-tools button {
+    flex: 1 0 auto;
+    height: var(--button-touch);
+    padding-inline: 5px;
+  }
+  .view-tools .icon {
+    flex-basis: 30px;
+    width: 30px;
+    padding: 0;
+  }
+  .view-chevron {
+    display: none;
+  }
+  .view-tools hr {
+    margin-inline: 2px;
+  }
+  .menu.view-menu {
+    width: calc(100vw - 16px);
+  }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .view-menu .view-item,
+  .view-grip {
+    min-height: var(--button-touch);
+  }
+  .view-pair > .icon {
+    width: var(--button-touch);
+    height: var(--button-touch);
+  }
+}
