@@ -22,7 +22,16 @@ import type { Session } from '../session/session'
 import type { Vault } from './types'
 import { exchange, identify } from './exchange'
 import { LocalIndex } from './localIndex'
-import { mapThreads, overlay, project, rebaseDraft, sameContent, withThread, type View } from './model'
+import {
+  mapThreads,
+  overlay,
+  project,
+  rebaseDraft,
+  refresh,
+  sameContent,
+  withThread,
+  type View,
+} from './model'
 import { availableName } from '../vault/paths'
 import { validatePath, validateText } from '../vault/validation'
 import { saveExport } from './offline'
@@ -257,7 +266,7 @@ export class Client {
             this.view = { ...base, text, threads: mapThreads(base.threads, base.text, text) }
           }
         }
-      } else this.view = overlay(entry, base, data.pending) ?? this.view
+      } else this.view = refresh(this.view, entry, base, data.pending)
     }
     this.emit()
   }
@@ -603,19 +612,30 @@ export class Client {
 
   private open = async (id: string | null) => {
     const turn = ++this.switchId
-    if (id === this.view?.id) return
+    if (id === (this.view?.id ?? null)) return true
     await this.init()
-    if (turn !== this.switchId) return
+    if (turn !== this.switchId) return false
     const item = id && this.entries.find((entry) => entry.id === id)
     // Keep the old buffer editable during I/O. Commit the switch only once
     // the destination is ready and any intervening keystrokes are durable.
-    const next = item && !item.deleted && item.kind === 'note' ? await this.read(item.id) : null
-    await this.order(async () => {
-      while (turn === this.switchId && this.dirty) await this.persist()
-      if (turn !== this.switchId) return
+    const read = item && !item.deleted && item.kind === 'note' ? await this.read(item.id) : null
+    return this.order(async () => {
+      let next: View | null
+      do {
+        await this.persist()
+        next = read && (await this.latest(read))
+      } while (turn === this.switchId && this.dirty)
+      if (turn !== this.switchId) return false
       this.view = next
       this.emit()
+      return true
     })
+  }
+  // An exchange can store a newer version while a note is on its way here.
+  private async latest(view: View) {
+    const stored = await this.repo.document(view.id)
+    const entry = this.entries.find((e) => e.id === view.id)
+    return entry ? refresh(view, entry, stored, this.data.pending) : null
   }
 
   private async parents(path: string) {

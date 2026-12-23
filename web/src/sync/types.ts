@@ -17,7 +17,8 @@ export interface Vault {
   error: string
   // Current open document. edit updates memory synchronously, persists outbox async. Do not reset editor for echoes.
   doc: Document | null
-  open: (id: string | null) => Promise<void>
+  // Whether it is open now: false when the owner went on to another note meanwhile.
+  open: (id: string | null) => Promise<boolean>
   read: (id: string) => Promise<Document>
   edit: (text: string) => void
   editOther: (base: Document, text: string) => Promise<void>

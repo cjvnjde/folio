@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Repository } from './storage'
 import { deferred, FakeEvents, FakeServer, session } from './testing'
 import { Client } from './useVault'
 
@@ -31,6 +32,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   for (const client of clients.splice(0)) client.stop()
   vi.unstubAllGlobals()
 })
@@ -154,4 +156,37 @@ it('shows how far an interrupted sync got', async () => {
   await expect(client.snapshot().sync()).rejects.toThrow('Connection lost')
   expect(client.snapshot().status).toBe('Offline · 1 pending')
   expect(client.snapshot().entries.map((entry) => entry.revision)).toEqual([1, 0])
+})
+
+it('tells whether a note opened, or the owner went on to another', async () => {
+  const server = new FakeServer(session('switching', false), { 'A.md': 'one', 'B.md': 'two' })
+  const client = open(server.session)
+  await status(client, 'Synced')
+  const first = client.snapshot().open('A.md')
+  const second = client.snapshot().open('B.md')
+  expect(await Promise.all([first, second])).toEqual([false, true])
+  expect(client.snapshot().doc?.text).toBe('two')
+})
+
+it('opens the version that arrives while a note is opening', async () => {
+  const server = new FakeServer(session('opening', false), { 'A.md': 'one' })
+  const client = open(server.session)
+  await status(client, 'Synced')
+  const answer = deferred<undefined>()
+  server.intercept = (path) => (path.startsWith('/api/changes') ? answer.promise : undefined)
+  const asked = server.requests.length
+  const syncing = client.snapshot().sync()
+  await vi.waitFor(() => expect(server.requests.slice(asked)).toContain('/api/changes?after=1'))
+
+  // The sync gets its answer just after the open note was read.
+  const cache = vi.spyOn(Repository.prototype, 'cache')
+  cache.mockImplementationOnce(async function (this: Repository, doc) {
+    await this.cache(doc)
+    server.write('A.md', 'two')
+    answer.resolve(undefined)
+    await vi.waitFor(async () => expect((await this.document('A.md'))?.text).toBe('two'))
+  })
+  await client.snapshot().open('A.md')
+  await syncing
+  expect(client.snapshot().doc?.text).toBe('two')
 })

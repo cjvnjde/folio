@@ -153,3 +153,12 @@ export function overlay(entry: Entry, base: Document | undefined, pending: Opera
   }
   return view
 }
+
+/**
+ * A loaded note with everything that has happened to it since. What is stored
+ * can be the older one, when the browser had no room for the last version.
+ */
+export function refresh(view: View, entry: Entry, stored: Document | undefined, pending: Operation[]): View {
+  const base = stored && stored.revision >= view.revision ? stored : view
+  return overlay(entry, base, pending) ?? view
+}
