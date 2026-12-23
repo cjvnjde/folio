@@ -1,96 +1,23 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
-import { Compartment, EditorState, StateEffect, StateField, type Range } from '@codemirror/state'
-import {
-  Decoration,
-  EditorView,
-  keymap,
-  placeholder,
-  ViewPlugin,
-  WidgetType,
-  type ViewUpdate,
-} from '@codemirror/view'
-import { formatKeys, formatSelection } from '../editor/format'
+import { Compartment, EditorState, type SelectionRange, type Transaction } from '@codemirror/state'
+import { EditorView, keymap, placeholder } from '@codemirror/view'
+import { formatKeys } from '../editor/format'
 import { markdownSupport } from '../markdown/grammar'
 import { useTouch } from '../ui/typing'
-import type { Passage } from '../api'
-import type { Format } from '../editor/types'
 import { codeAt } from './context'
-import { FormatButtons } from '../editor/FormatButtons'
-import { TextMenu } from '../editor/TextMenu'
+import {
+  hasReferences,
+  references,
+  richText,
+  setReferences,
+  type FileMention,
+  type PassageMention,
+} from './promptDecorations'
+import { PromptToolbar } from './PromptToolbar'
 
-// Decorate text, never interpret HTML or load images from an unsent prompt.
-const marks: Record<string, Decoration> = {
-  StrongEmphasis: Decoration.mark({ tagName: 'strong' }),
-  Emphasis: Decoration.mark({ tagName: 'em' }),
-  Strikethrough: Decoration.mark({ tagName: 's' }),
-  Underline: Decoration.mark({ tagName: 'u' }),
-  InlineCode: Decoration.mark({ tagName: 'code' }),
-  Link: Decoration.mark({ class: 'ai-link' }),
-  Highlight: Decoration.mark({ tagName: 'mark' }),
-}
-const source = Decoration.mark({ class: 'ai-syntax' })
-const hidden = Decoration.replace({})
-const fence = Decoration.line({ class: 'ai-code-line' })
-
-function decorate(view: EditorView) {
-  const { state, viewport } = view
-  const { from, to } = state.selection.main
-  const spans: Range<Decoration>[] = []
-  syntaxTree(state).iterate({
-    ...viewport,
-    enter(node) {
-      const start = node.from,
-        end = node.to
-      if (node.name === 'FencedCode' || node.name === 'CodeBlock') {
-        const first = state.doc.lineAt(Math.max(start, viewport.from)).number
-        const last = state.doc.lineAt(Math.min(end, viewport.to)).number
-        for (let i = first; i <= last; i++) spans.push(fence.range(state.doc.line(i).from))
-      } else if (node.name.startsWith('ATXHeading')) {
-        spans.push(
-          Decoration.line({ class: `ai-heading ai-h${node.name.at(-1)}` }).range(
-            state.doc.lineAt(start).from,
-          ),
-        )
-      } else if (node.name === 'Blockquote') {
-        spans.push(Decoration.mark({ class: 'ai-blockquote' }).range(start, end))
-      } else if (marks[node.name]) {
-        spans.push(marks[node.name].range(start, end))
-      } else if (/^(?:Emphasis|Strikethrough|Highlight|Underline|Code|Header|Link)Mark$/.test(node.name)) {
-        const parent = node.node.parent!
-        // Leave the delimiters editable at the caret and reveal link targets on edit.
-        const editing = parent.from < to && from < parent.to
-        const block = parent.name === 'FencedCode' || parent.name === 'FrameCode'
-        spans.push((editing || block ? source : hidden).range(start, end))
-      } else if (node.name === 'URL' && node.node.parent?.name === 'Link') {
-        const parent = node.node.parent
-        spans.push((parent.from < to && from < parent.to ? source : hidden).range(start, end))
-      }
-    },
-  })
-  return Decoration.set(spans, true)
-}
-
-const richText = ViewPlugin.fromClass(
-  class {
-    decorations
-    constructor(view: EditorView) {
-      this.decorations = decorate(view)
-    }
-    update(update: ViewUpdate) {
-      if (
-        update.docChanged ||
-        update.viewportChanged ||
-        update.selectionSet ||
-        syntaxTree(update.startState) !== syntaxTree(update.state)
-      )
-        this.decorations = decorate(update.view)
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
-)
-
+const emptyText = 'Work with this page'
 const common = [
   history(),
   EditorView.lineWrapping,
@@ -103,141 +30,100 @@ const common = [
 ]
 const bindings = new Compartment()
 const writable = new Compartment()
-// The underlying draft still contains the complete vault path, including
-// spaces. Display the attachment as a single deletable unit.
-class FileMention extends WidgetType {
-  constructor(readonly path: string) {
-    super()
-  }
-  eq(other: FileMention) {
-    return this.path === other.path
-  }
-  toDOM() {
-    const button = document.createElement('button')
-    button.className = 'ai-mention'
-    button.type = 'button'
-    button.dataset.preview = this.path
-    button.setAttribute('aria-label', 'Show path for ' + this.path)
-    button.textContent = '@' + this.path.split('/').at(-1)
-    return button
-  }
-}
 
-const markPassages = StateEffect.define<{ from: number; to: number; passage: Passage }[]>()
-const passageMarks = StateField.define({
-  create: () => Decoration.none,
-  update(previous, tr) {
-    for (const effect of tr.effects)
-      if (effect.is(markPassages))
-        return Decoration.set(
-          effect.value.map(({ from, to, passage }) =>
-            Decoration.mark({
-              class: 'ai-passage',
-              attributes: {
-                'data-preview': passage.quote.slice(0, 500),
-                'data-passage': String(passage.id),
-                spellcheck: 'false',
-              },
-            }).range(from, to),
-          ),
-        )
-    return tr.docChanged ? Decoration.none : previous
-  },
-  provide: (field) => [
-    EditorView.decorations.from(field),
-    EditorView.atomicRanges.of((view) => view.state.field(field)),
-  ],
-})
-type Mention = { from: number; to: number; entry: { path: string } }
-const markFiles = StateEffect.define<Mention[]>()
-const files = StateField.define({
-  create: () => Decoration.none,
-  update(previous, tr) {
-    for (const effect of tr.effects) {
-      if (effect.is(markFiles))
-        return Decoration.set(
-          effect.value.map(({ from, to, entry }) =>
-            Decoration.replace({ widget: new FileMention(entry.path) }).range(from, to),
-          ),
-        )
-    }
-    return tr.docChanged ? Decoration.none : previous
-  },
-  provide: (field) => [
-    EditorView.decorations.from(field),
-    EditorView.atomicRanges.of((view) => view.state.field(field)),
-  ],
-})
-
-type Props = {
+interface Props {
   id: string
   /** Where the field of each note leaves its cursor and undo history. */
   states: Map<string, EditorState>
   input: RefObject<HTMLElement | null>
   view: RefObject<EditorView | null>
-  prompt: { text: string }
-  passages: { from: number; to: number; passage: Passage }[]
-  mentions: Mention[]
+  text: string
+  mentions: FileMention[]
+  passages: PassageMention[]
+  /** What to find in a list, typed here in place of the prompt. `hint` says which list. */
   query?: string
   hint?: string
   pending: boolean
   locked: boolean
   focused: boolean
+  /** The IDs of the open list and its marked option. */
   list?: string
   active?: string
+  /** A "/" was typed where a word can start. */
   command: (query: string) => void
+  /** The text or the cursor changed, in the prompt or in the query. */
   change: (value: string, state: EditorState, changed: boolean) => void
   onMenu: (open: boolean) => void
 }
 
-export function PromptEditor(props: Props) {
-  const { id, states, input, view, prompt, pending, locked, hint, focused, list, active } = props
+/** The text field of the prompt. */
+export function PromptEditor({
+  id,
+  states,
+  input,
+  view,
+  text,
+  mentions,
+  passages,
+  query = '',
+  hint,
+  pending,
+  locked,
+  focused,
+  list,
+  active,
+  command,
+  change,
+  onMenu,
+}: Props) {
   const host = useRef<HTMLDivElement>(null)
-  const latest = useRef(props)
+  // The prompt while the field shows something else: a query, or nothing until the answer is there.
   const draft = useRef<EditorState | null>(null)
   const mode = useRef<string | undefined>(undefined)
-  const text = useRef(prompt.text)
-  const [selection, select] = useState<EditorState['selection']['main'] | null>(null)
+  // The text that the field has, to tell when it is replaced from outside.
+  const shown = useRef(text)
+  const [selection, select] = useState<SelectionRange | null>(null)
   const touch = useTouch()
-  useLayoutEffect(() => {
-    latest.current = props
-  })
 
-  function createDraft() {
+  const slash = useEffectEvent((editor: EditorView, from: number, insert: string) => {
+    const { state } = editor
+    if (!/^\/[a-z]*$/i.test(insert)) return false
+    if ((from > 0 && !/\s/.test(state.sliceDoc(from - 1, from))) || codeAt(syntaxTree(state), from))
+      return false
+    command(insert)
+    return true
+  })
+  const createDraft = useEffectEvent(() => {
     const kept = states.get(id)
     states.delete(id)
     const state =
-      (kept?.doc.toString() === prompt.text && kept) ||
+      (kept?.doc.toString() === text && kept) ||
       EditorState.create({
-        doc: prompt.text,
-        selection: { anchor: prompt.text.length },
+        doc: text,
+        selection: { anchor: text.length },
         extensions: [
           markdownSupport,
           richText,
-          files,
-          passageMarks,
+          references,
           formatKeys,
           ...common,
-          placeholder('Work with this page'),
+          placeholder(emptyText),
           bindings.of([]),
           writable.of([]),
         ],
       })
-    return state.update({
-      effects: bindings.reconfigure(
-        EditorView.inputHandler.of((editor, from, _, insert) => {
-          if (
-            !/^\/[a-z]*$/i.test(insert) ||
-            (from > 0 && !/\s/.test(editor.state.sliceDoc(from - 1, from))) ||
-            codeAt(syntaxTree(editor.state), from)
-          )
-            return false
-          latest.current.command(insert)
-          return true
-        }),
-      ),
-    }).state
-  }
+    const typed = EditorView.inputHandler.of((editor, from, _, insert) => slash(editor, from, insert))
+    return state.update({ effects: bindings.reconfigure(typed) }).state
+  })
+  const updated = useEffectEvent((state: EditorState, transactions: readonly Transaction[]) => {
+    const changed = transactions.some((tr) => tr.docChanged)
+    if (!changed && !transactions.some((tr) => tr.selection)) return
+    if (!mode.current) {
+      select(state.selection.main.empty ? null : state.selection.main)
+      if (changed) shown.current = state.doc.toString()
+    }
+    if (!pending) change(mode.current ? state.doc.toString() : shown.current, state, changed)
+  })
 
   useLayoutEffect(() => {
     const editor = new EditorView({
@@ -245,15 +131,7 @@ export function PromptEditor(props: Props) {
       state: createDraft(),
       dispatchTransactions(transactions, editor) {
         editor.update(transactions)
-        const changed = transactions.some((tr) => tr.docChanged)
-        if (!changed && !transactions.some((tr) => tr.selection)) return
-        const { state } = editor
-        if (!mode.current) {
-          select(state.selection.main.empty ? null : state.selection.main)
-          if (changed) text.current = state.doc.toString()
-        }
-        if (!latest.current.pending)
-          latest.current.change(mode.current ? state.doc.toString() : text.current, state, changed)
+        updated(editor.state, transactions)
       },
     })
     view.current = editor
@@ -272,23 +150,18 @@ export function PromptEditor(props: Props) {
   useLayoutEffect(() => {
     const editor = view.current!
     const next = pending ? 'pending' : hint
-    const replaced = prompt.text !== text.current
-    if (replaced || mode.current !== next || (hint && props.query !== editor.state.doc.toString())) {
+    const replaced = text !== shown.current
+    if (replaced || mode.current !== next || (hint && query !== editor.state.doc.toString())) {
       const state = replaced ? createDraft() : (draft.current ?? editor.state)
-      text.current = prompt.text
+      shown.current = text
       draft.current = next ? state : null
       mode.current = next
-      const query = props.query ?? ''
       editor.setState(
         next
           ? EditorState.create({
               doc: query,
               selection: { anchor: query.length },
-              extensions: [
-                ...common,
-                placeholder(hint ?? 'Work with this page'),
-                EditorState.readOnly.of(pending),
-              ],
+              extensions: [...common, placeholder(hint ?? emptyText), EditorState.readOnly.of(pending)],
             })
           : state,
       )
@@ -302,76 +175,21 @@ export function PromptEditor(props: Props) {
     else area.removeAttribute('aria-controls')
     if (active) area.setAttribute('aria-activedescendant', active)
     else area.removeAttribute('aria-activedescendant')
-  }, [hint, pending, locked, prompt.text, props.query, view, list, active])
+  }, [hint, pending, locked, text, query, view, list, active])
   useLayoutEffect(() => {
     if (hint || pending) return
     const editor = view.current!
-    if (
-      props.mentions.length ||
-      props.passages.length ||
-      editor.state.field(files).size ||
-      editor.state.field(passageMarks).size
-    )
-      editor.dispatch({ effects: [markFiles.of(props.mentions), markPassages.of(props.passages)] })
-  }, [view, props.mentions, props.passages, hint, pending])
+    if (mentions.length || passages.length || hasReferences(editor.state))
+      editor.dispatch({ effects: setReferences(mentions, passages) })
+  }, [view, mentions, passages, hint, pending])
 
   return (
     <div className="ai-prompt-field">
       <div className="ai-input" ref={host} />
       {/* On touch it would cover the selection handles. */}
       {focused && !touch && !locked && !hint && selection && (
-        <SelectionTools view={view.current!} selection={selection} onMenu={props.onMenu} />
+        <PromptToolbar view={view.current!} selection={selection} onMenu={onMenu} />
       )}
-    </div>
-  )
-}
-
-function SelectionTools({
-  view,
-  selection,
-  onMenu,
-}: {
-  view: EditorView
-  selection: EditorState['selection']['main']
-  onMenu: Props['onMenu']
-}) {
-  const [point, place] = useState<{ left: number; top: number } | null>(null)
-  useLayoutEffect(() => {
-    place(null)
-    const field = view.dom.closest<HTMLElement>('.ai-controls')!
-    function position() {
-      const rect = view.coordsAtPos(selection.head)
-      const box = field.getBoundingClientRect()
-      if (!rect || rect.top > box.bottom || rect.bottom < box.top) return place(null)
-      place({ left: rect.left - box.left, top: (rect.top > 50 ? rect.top - 45 : rect.bottom + 6) - box.top })
-    }
-    const observer = new ResizeObserver(position)
-    const timer = window.setTimeout(() => {
-      observer.observe(field)
-      view.scrollDOM.addEventListener('scroll', position)
-    }, 150)
-    return () => {
-      window.clearTimeout(timer)
-      observer.disconnect()
-      view.scrollDOM.removeEventListener('scroll', position)
-    }
-  }, [selection, view])
-  if (!point) return null
-  function format(kind: Format) {
-    view.dispatch(formatSelection(view.state, kind))
-    view.focus()
-  }
-  return (
-    <div
-      className="ai-toolbar row"
-      role="group"
-      aria-label="Prompt formatting"
-      style={{ top: point.top, left: `clamp(min(50%, 88px), ${point.left}px, max(50%, 100% - 88px))` }}
-      onMouseDown={(event) => event.preventDefault()}
-    >
-      <TextMenu editor={{ current: { format } }} onOpenChange={onMenu} />
-      <span className="ai-divider" />
-      <FormatButtons kinds={['bold', 'italic', 'link']} format={format} />
     </div>
   )
 }

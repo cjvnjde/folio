@@ -385,7 +385,7 @@ export function Prompt({
           states={book.promptStates}
           input={input}
           view={view}
-          prompt={prompt}
+          text={prompt.text}
           mentions={ranges}
           passages={quotes}
           query={searching?.query}

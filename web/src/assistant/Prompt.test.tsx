@@ -43,8 +43,14 @@ async function prompt() {
     type: (text: string) =>
       act(async () => {
         const view = EditorView.findFromDOM(input.current!)!
-        view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.type' })
+        const { from, to } = view.state.selection.main
+        const insert = () => view.state.update(view.state.replaceSelection(text), { userEvent: 'input.type' })
+        const handled = view.state
+          .facet(EditorView.inputHandler)
+          .some((handler) => handler(view, from, to, text, insert))
+        if (!handled) view.dispatch(insert())
       }),
+    field: () => input.current!.textContent,
     press: (key: string, modifiers: KeyboardEventInit = {}) =>
       act(async () => {
         const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers })
@@ -95,14 +101,38 @@ it('chooses a model with the keyboard and keeps the prompt', async () => {
 })
 
 it('can still undo after the chat was moved while a quoted passage changed its place', async () => {
-  const { type, press, draft, book, reopen } = await prompt()
+  const { type, press, draft, book, ...chat } = await prompt()
   book.prompt('page', { passages: [{ id: 1, from: 6, to: 11, quote: 'world' }] })
   await type('first')
   await press('Enter', { shiftKey: true })
   await type('second')
-  await reopen(() => book.follow(note('Oh, hello world')))
+  await chat.reopen(() => book.follow(note('Oh, hello world')))
   expect(draft()).toMatchObject({ text: 'first\nsecond', passages: [{ from: 10 }] })
   await press('z', { ctrlKey: true })
   expect(draft().text).not.toContain('second')
   expect(draft().text).toContain('first')
+})
+
+it('finds a command in the prompt field after a "/" and gives the prompt back', async () => {
+  const { type, press, draft, offered, field } = await prompt()
+  await type('Hello ')
+  await type('/')
+  expect(offered()).toContain('From vault')
+  await type('mod')
+  expect(offered()).toEqual(['Model'])
+  expect(field()).toBe('/mod')
+  expect(draft().text).toBe('Hello ')
+  await press('Enter')
+  await type('oth')
+  await press('Enter')
+  expect(draft()).toMatchObject({ text: 'Hello ', model: 'other' })
+  expect(field()).toBe('Hello ')
+})
+
+it('takes a "/" inside a word as text', async () => {
+  const { type, draft, offered } = await prompt()
+  await type('and')
+  await type('/')
+  expect(draft().text).toBe('and/')
+  expect(offered()).toEqual([])
 })
