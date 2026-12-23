@@ -142,7 +142,7 @@ it('answers a question in the same image thread without calling the image model'
     expect(answer).toEqual({ reply: 'Orange.', edits: [] })
     expect(sent(fetch)).toHaveLength(1)
     expect(sent(fetch)[0][0]).toBe('/api/ai/image-comment')
-    expect(JSON.parse(String(sent(fetch)[0][1]?.body))).toEqual({
+    expect(JSON.parse(sent(fetch)[0][1]?.body as string)).toEqual({
       source: { id: asset.id, hash: asset.hash },
       prompt: 'What color is the cat?',
       history: [{ author: 'user', text: 'I like hats.' }],
@@ -193,7 +193,7 @@ it('applies a tool request to the verified image and patches just the destinatio
     )
     expect(onEdit).toHaveBeenCalledOnce()
     expect(sent(fetch)[1][0]).toBe('/api/ai/images')
-    expect(JSON.parse(String(sent(fetch)[1][1]?.body))).toEqual({
+    expect(JSON.parse(sent(fetch)[1][1]?.body as string)).toEqual({
       model: 'paint',
       prompt: 'Add a red hat',
       source: { id: 'pic', hash: 'one' },

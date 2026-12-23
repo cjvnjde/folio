@@ -368,7 +368,7 @@ export class Rendered extends WidgetType {
         const image = target.closest<HTMLElement>('[data-image-offset]')
         const anchor = pos + Number(image?.dataset.imageOffset ?? 0)
         const range = passage(view.state, anchor, anchor + Number(image?.dataset.imageLength ?? this.length))
-        const picture = this.pictureAt(view.state, host as HTMLElement, target, pos)
+        const picture = this.pictureAt(view.state, host, target, pos)
         const shown = target.closest('.fr-picture') ?? image ?? host
         const video = !!shown.querySelector('video, [data-player]')
         return {
@@ -394,7 +394,7 @@ export class Rendered extends WidgetType {
     // The browser puts a click beside a block on the nearest text, often the
     // line above, or nowhere. Put the caret on the block's near edge instead.
     if (!this.editing) {
-      const element = host as HTMLElement
+      const element: HTMLElement = host
       const place = (event: MouseEvent, before: boolean) => {
         const pos = view.posAtDOM(host)
         const head = before ? pos : pos + this.lead + this.length
@@ -437,7 +437,7 @@ export class Rendered extends WidgetType {
     }
     // A picture on a line of its own or in a gallery can be dragged elsewhere.
     if (this.block && !this.editing && (this.kind === 'embed' || this.kind === 'gallery')) {
-      const element = host as HTMLElement
+      const element: HTMLElement = host
       element.addEventListener('pointerdown', (event) => {
         const target = event.target as Element
         if (event.button !== 0 || event.pointerType === 'touch' || !target.closest('.fr-picture')) return

@@ -65,8 +65,10 @@ function picture(view: EditorView, { head, end }: Extent) {
     if (rect.top < head - 1 || rect.top >= end - 1 || rect.top > screen.bottom) continue
     const copy = child.cloneNode(true) as HTMLElement
     // A copied frame would load its page again.
-    for (const frame of copy.querySelectorAll('iframe'))
-      (frame.removeAttribute('src'), frame.removeAttribute('srcdoc'))
+    for (const frame of copy.querySelectorAll('iframe')) {
+      frame.removeAttribute('src')
+      frame.removeAttribute('srcdoc')
+    }
     ghost.append(copy)
     height = rect.bottom - head
   }

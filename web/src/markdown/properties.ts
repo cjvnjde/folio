@@ -15,6 +15,9 @@ type Stored = Field & { start: number; key: number; from: number; to: number; en
 export const yamlStart = /^[ \t]*(?:#|(?:[\w.-]+|".+?"|'.+?')[ \t]*:)/
 const invalid = 'Edit this YAML header in Source mode before changing properties.'
 
+const isPlain = (value: unknown): value is string | number | boolean | null | undefined =>
+  value == null || ['string', 'boolean', 'number'].includes(typeof value)
+
 // Work with source spans, never serialize the entire mapping. Unknown fields,
 // whitespace, comments and the Markdown body survive unrelated property edits.
 export function properties(text: string) {
@@ -89,7 +92,7 @@ export function properties(text: string) {
         field = { name, type: 'List', value: value.items.map((v) => (isScalar(v) ? v.value : '')).join(', ') }
       } else {
         const v = value.value
-        if (v != null && !['string', 'boolean', 'number'].includes(typeof v)) continue
+        if (!isPlain(v)) continue
         const type =
           typeof v === 'number'
             ? 'Number'

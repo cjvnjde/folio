@@ -110,7 +110,7 @@ it('does not publish attachment references after an interrupted upload; retries 
     if (path === '/api/assets') {
       const data = init.body as FormData
       expect(await (data.get('file') as Blob).text()).toBe('bytes')
-      expect(JSON.parse(String(data.get('operation'))).opId).toBe(asset.opId)
+      expect(JSON.parse(data.get('operation') as string).opId).toBe(asset.opId)
       return Response.json({ id: 'asset', opId: asset.opId, hash: 'bytes' })
     }
     if (path === '/api/sync') return Response.json({ receipts: [{ opId: note.opId }] })
@@ -304,7 +304,7 @@ it('isolates a rejected operation, retains its children and acknowledges an inde
   const attempts: string[][] = []
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
     if (path.startsWith('/api/changes')) return Response.json({ receipts: [], cursor: 1 })
-    const { operations } = JSON.parse(String(init.body)) as { operations: Draft[] }
+    const { operations } = JSON.parse(init.body as string) as { operations: Draft[] }
     attempts.push(operations.map((o) => o.opId))
     return operations.some((o) => o.opId === first.opId)
       ? Response.json({ error: 'rejected' }, { status: 409 })
@@ -379,7 +379,7 @@ it('holds dependent references to rejected assets and lets unrelated text sync',
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
     if (path === '/api/assets') return Response.json({ error: 'invalid' }, { status: 422 })
     if (path === '/api/sync') {
-      expect(JSON.parse(String(init.body)).operations).toEqual([different])
+      expect(JSON.parse(init.body as string).operations).toEqual([different])
       return Response.json({ receipts: [different] })
     }
     return Response.json({ receipts: [], cursor: 1 })

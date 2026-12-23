@@ -812,7 +812,7 @@ export function renderBlock(
   }
   return {
     frame,
-    stop() {
+    stop: () => {
       observer?.disconnect()
       controller.abort()
       root.remove()

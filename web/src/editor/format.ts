@@ -1,9 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
-import { syntaxTree } from '@codemirror/language'
 import {
   EditorSelection,
   EditorState,
-  Facet,
   findClusterBreak,
   StateEffect,
   StateField,
@@ -12,37 +10,13 @@ import {
 } from '@codemirror/state'
 import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import type { EditorProps, Format } from './types'
+import type { Format } from './types'
 import { titleAt } from './folds'
 import { editLink, linkEditor, linkTools } from './linkEditor'
 import { keys } from '../ui/shortcuts'
 import './formatting.css'
-
-export interface InlineSpan {
-  from: number
-  start: number
-  end: number
-  to: number
-}
-export interface Link extends InlineSpan {
-  target: string
-  wiki: boolean
-}
-export interface Presentation {
-  hidden: DecorationSet
-  links: Link[]
-  focused: boolean
-  // The block or equation whose Markdown is open for editing.
-  revealed?: { from: number; to: number } | null
-  open: EditorProps['onLink']
-  // Whether a link target is a file in the vault.
-  exists: (target: string) => boolean
-}
-// Only Live Preview with concealed markup contributes this facet. Input
-// handling uses the same delimiters that the user actually sees collapsed.
-export const formatting = Facet.define<Presentation | null, Presentation | null>({
-  combine: (values) => values[0] ?? null,
-})
+import { InlineSpan, formatting } from './presentation'
+import { treeTo } from './syntax'
 
 const blocks = {
   text: '',
@@ -183,7 +157,7 @@ export function activeFormats(state: EditorState): Format[] {
   to -= text.length - text.trimEnd().length
   const found = new Set<string>()
   if (live?.links.some((l) => l.from <= from && to <= l.to)) found.add('Link')
-  for (let node: SyntaxNode | null = syntaxTree(state).resolve(from, 1); node; node = node.parent) {
+  for (let node: SyntaxNode | null = treeTo(state, to).resolve(from, 1); node; node = node.parent) {
     const { name, firstChild, lastChild } = node
     if (
       firstChild &&
@@ -216,7 +190,7 @@ function inlineFormat(state: EditorState, kind: keyof typeof spans): Transaction
     to -= text.length - text.trimEnd().length
   }
   // Look at syntax, not adjacent asterisks: italic inside bold is not already italic.
-  for (let node = syntaxTree(state).resolve(from, 1); ;) {
+  for (let node = treeTo(state, to).resolve(from, 1); ;) {
     if (node.name === name && node.firstChild && node.lastChild) {
       const a = node.firstChild.to,
         b = node.lastChild.from

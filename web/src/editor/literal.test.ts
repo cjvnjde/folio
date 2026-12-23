@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { Decoration } from '@codemirror/view'
-import { formatting } from './format'
+import { formatting } from './presentation'
 import { lazyLine, separateBlocks } from './edges'
 import { literalTyping } from './literal'
 import { markdownSupport } from '../markdown/grammar'

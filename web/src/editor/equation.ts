@@ -1,6 +1,6 @@
 import { EditorState, type Text, type TransactionSpec } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
-import { formatting } from './format'
+import { formatting } from './presentation'
 import { revealBlock } from './reveal'
 
 // An inline equation is edited as Markdown inside its line, `$x^2$`, beside a

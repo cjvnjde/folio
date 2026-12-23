@@ -6,4 +6,4 @@ export const revealBlock = StateEffect.define<number | null>({
 })
 
 // The app changed how the note is shown, such as its mode or theme.
-export const redraw = StateEffect.define<null>()
+export const redraw = StateEffect.define()

@@ -81,7 +81,10 @@ it('makes the codes longer when two files clash', () => {
 
 it('does not take the end of a missing ID for a code', () => {
   const missing = '11111111-1111-4111-8111-' + '48a11f32b172'
-  const digits = [...'48a11f32b172'].reduce((n, digit) => n * 36n + BigInt(parseInt(digit, 36)), 36n ** 8n)
+  const digits = Array.from('48a11f32b172').reduce(
+    (n, digit) => n * 36n + BigInt(parseInt(digit, 36)),
+    36n ** 8n,
+  )
   const other = file('Other.md', digits.toString(16).padStart(32, '0'))
   expect(findPage('48a11f32b172', [other])).toBe(other)
   expect(findPages(missing, [other])).toEqual([])

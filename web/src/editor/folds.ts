@@ -23,7 +23,7 @@ import {
 } from '@codemirror/view'
 import type { EditorProps } from './types'
 import { iconButton, relabel } from './blockTools'
-import { formatting } from './format'
+import { formatting } from './presentation'
 import { redraw } from './reveal'
 import { readSections, type Details, type Section, type Sections } from './sections'
 

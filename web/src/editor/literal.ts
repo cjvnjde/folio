@@ -8,7 +8,8 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { TreeFragment, type ChangedRange, type Input, type SyntaxNode, type Tree } from '@lezer/common'
-import { formatting, stylePending } from './format'
+import { stylePending } from './format'
+import { formatting } from './presentation'
 import { markdownSupport } from '../markdown/grammar'
 
 // Live Preview formats text with the "/" menu and the toolbar, not with
@@ -169,7 +170,7 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const before = doc.sliceString(line.from, from)
   const removed = doc.sliceString(from, to)
   const relevant = typing
-    ? [...insert].some((ch) => markupish.test(ch) && (!/[\s\d]/.test(ch) || prefixOnly.test(before)))
+    ? Array.from(insert).some((ch) => markupish.test(ch) && (!/[\s\d]/.test(ch) || prefixOnly.test(before)))
     : /[^\p{L}\s]/u.test(removed) || /[#>*+\-=_`~|[$<.)\d]/.test(line.text)
   if (!relevant) return changed ? rebuild() : tr
   const changes = changed ? ChangeSet.of({ from, to, insert }, doc.length, state.lineBreak) : tr.changes

@@ -1,5 +1,4 @@
 import { isolateHistory } from '@codemirror/commands'
-import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
@@ -9,13 +8,15 @@ import { rememberPicture } from './embeds'
 import { videoPath } from '../vault/fileTypes'
 import { leaveEquation } from './equation'
 import { setOpen } from './folds'
-import { formatSelection, formatting } from './format'
+import { formatSelection } from './format'
+import { formatting } from './presentation'
 import { aboutVideo, hostedVideo, loadImage } from './hosted'
 import { mediaPad, placeMedia } from './input'
 import { linkAddress, webAddress } from './linkEditor'
 import { sampleChart } from './liveChart'
 import { revealBlock } from './reveal'
 import { videoSize } from './video'
+import { treeTo } from './syntax'
 
 export const newTable = '| Column 1 | Column 2 |\n| --- | --- |\n|  |  |'
 const templates = {
@@ -37,7 +38,7 @@ const details = '<details><summary>'
 function insertionPoint(state: EditorState) {
   const pos = state.selection.main.to
   // A cursor in a fence or table must not split its source in two.
-  let node = syntaxTree(state).resolve(pos, -1)
+  let node = treeTo(state, pos).resolve(pos, -1)
   while (node.parent && node.parent.name !== 'Document') node = node.parent
   const end = /^(FencedCode|FrameCode|Table|HTMLBlock|FrameBlock|DisplayMath)$/.test(node.name)
     ? node.to
@@ -221,7 +222,7 @@ function selectedFormula(state: EditorState, from: number, to: number) {
   let text = state.sliceDoc(from, to)
   let plain = !/[$\n]/.test(text)
   const escapes: number[] = []
-  syntaxTree(state).iterate({
+  treeTo(state, to).iterate({
     from,
     to,
     enter(node) {
@@ -244,7 +245,7 @@ function insertEquation(view: EditorView) {
   const sample = 'x^2'
   let to = pastPrefix(state, main.to)
   let formula = selectedFormula(state, main.from, main.to)
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(to, -1); node; node = node.parent) {
+  for (let node: SyntaxNode | null = treeTo(state, to).resolveInner(to, -1); node; node = node.parent) {
     if (rawBlock.test(node.name)) return put(view, state.doc.lineAt(node.to).to, `$${sample}$`, sample)
     if (!rawInline.test(node.name) || node.from >= to || to >= node.to) continue
     to = node.to

@@ -36,7 +36,7 @@ it('adds a portable typed header and removes it without changing the body', () =
     { name: 'tags', value: 'list, two', type: 'List' },
     { name: 'link', value: '[[Other]]', type: 'Text' },
   ]
-  const result = apply(body, fields)!
+  const result = apply(body, fields)
   expect(result).toContain('\uFEFF---\r\npriority: 3\r\nready: false\r\n')
   const header = properties(result)
   expect(header.fields.map((f) => f.type)).toEqual(fields.map((f) => f.type))

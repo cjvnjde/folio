@@ -94,7 +94,9 @@ export async function run(
         await stopRun(id, AbortSignal.timeout(4000))
       } catch (reason) {
         if (signal.aborted && statusOf(reason) !== 404) {
-          throw new Error('Stopped locally. Could not confirm cancellation with the server.')
+          throw new Error('Stopped locally. Could not confirm cancellation with the server.', {
+            cause: reason,
+          })
         }
       }
     }

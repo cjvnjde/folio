@@ -3,7 +3,7 @@ import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { Decoration, type EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
-import { formatting } from './format'
+import { formatting } from './presentation'
 import { markdownSupport } from '../markdown/grammar'
 import { rank, slashCommands } from './slash'
 

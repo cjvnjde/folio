@@ -617,7 +617,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         history.replaceState(null, '', `/n/${start}`)
         showAddress()
       }
-      open(start, nextJump.current, false)
+      void open(start, nextJump.current, false)
     }
   }, [
     vault.loading,
@@ -703,7 +703,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       const anchor = hash && decodeURIComponent(hash),
         matches = resolve(target, wiki, source, vault.entries)
       if (matches.length === 1) {
-        open(matches[0].id, anchor)
+        void open(matches[0].id, anchor)
         return
       }
       const path = missingNotePath(target, wiki, source)

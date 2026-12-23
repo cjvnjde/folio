@@ -8,7 +8,7 @@ import {
   type ViewUpdate,
   type EditorView,
 } from '@codemirror/view'
-import { formatting } from './format'
+import { formatting } from './presentation'
 
 // Muted text on the caret's empty block, such as "Heading 1" on an empty
 // heading, so a block whose markup is concealed still shows what it is. An

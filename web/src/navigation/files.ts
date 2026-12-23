@@ -158,7 +158,7 @@ export async function duplicate(vault: Vault, tree: Tree, entry: Entry) {
     return copy
   } catch (error) {
     if (entry.kind !== 'folder') throw error
-    throw new Error(`Copy incomplete. Check ${destination}. ${errorMessage(error)}`)
+    throw new Error(`Copy incomplete. Check ${destination}. ${errorMessage(error)}`, { cause: error })
   }
 }
 

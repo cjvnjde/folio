@@ -1,6 +1,6 @@
-import { syntaxTree } from '@codemirror/language'
 import type { EditorState, StateCommand } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { treeTo } from './syntax'
 
 // A list marker with the spaces after it. Numbered markers capture the number.
 const marker = /^(?:[-+*]|(\d{1,9})[.)])([ \t]*)/
@@ -24,7 +24,11 @@ function outer(node: SyntaxNode) {
 function itemAt(state: EditorState, pos: number) {
   const line = state.doc.lineAt(pos)
   const at = line.from + /^(?:[ \t]*>?)*/.exec(line.text)![0].length
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(at, 1); node; node = node.parent) {
+  for (
+    let node: SyntaxNode | null = treeTo(state, state.doc.length).resolveInner(at, 1);
+    node;
+    node = node.parent
+  ) {
     if (raw.test(node.name)) return null
     if (node.name === 'ListItem') return node
   }

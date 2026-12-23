@@ -59,7 +59,7 @@ function previewCaption(thread: Thread) {
   if (/^[^\n]*\|[^\n]*\n\s*\|?\s*:?-+:?\s*\|/.test(text)) return 'Table'
   if (/^(?:`{3,}|~{3,})mermaid\b/i.test(text)) return 'Mermaid diagram'
   if (/^(?:(?:`{3,}|~{3,})html-embed\b|<iframe\b)/i.test(text)) return 'HTML preview'
-  if (/^\$\$/.test(text)) return 'Equation'
+  if (text.startsWith('$$')) return 'Equation'
   return thread.visible || thread.quote
 }
 

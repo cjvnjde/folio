@@ -22,7 +22,7 @@ export function SignIn({
     e.preventDefault()
     setBusy(true)
     setError('')
-    const password = String(new FormData(e.currentTarget).get('password') ?? '')
+    const password = e.currentTarget.password.value as string
     try {
       const next: Session = { ...(await signIn(password, trusted)), trusted }
       if (relogin && !sameSession(relogin, next))

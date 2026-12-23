@@ -4,7 +4,7 @@ import { EditorState, Transaction, type ChangeDesc } from '@codemirror/state'
 import TurndownService from 'turndown'
 import type { EditorProps } from './types'
 import { hiddenAt } from './edges'
-import { formatting } from './format'
+import { formatting } from './presentation'
 import { galleryAt, leaves } from './gallery'
 import { mediaLine } from '../markdown/grammar'
 import { listColumn } from './preview'
@@ -157,7 +157,7 @@ export const edgeTyping = [
     keypress(event, view) {
       if (event.target !== view.contentDOM || view.contentDOM.querySelector('.cm-line')) return false
       if (view.state.readOnly || event.ctrlKey || event.metaKey || event.isComposing) return false
-      if ([...event.key].length !== 1) return false
+      if (Array.from(event.key).length !== 1) return false
       const { from, to } = view.state.selection.main
       if (!typeBeside(view, from, to, event.key))
         view.dispatch(view.state.replaceSelection(event.key), {

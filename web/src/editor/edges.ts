@@ -9,7 +9,7 @@ import {
 } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { leaveGap } from './folds'
-import { formatting } from './format'
+import { formatting } from './presentation'
 
 // Live Preview draws some blocks in place of their Markdown: pictures,
 // formulas, tables, rules and the fences around code. The caret stops beside

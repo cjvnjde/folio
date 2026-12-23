@@ -29,7 +29,7 @@ import { markdownSupport } from '../markdown/grammar'
 import { isLocalTarget, openHint } from './noteHover'
 import { CodeHeader } from './CodeHeader'
 import { fenceAt, type Fence, type Hidden } from './edges'
-import { formatting, type InlineSpan, type Link } from './format'
+import { formatting, type InlineSpan, type Link } from './presentation'
 import { foldMotion } from './foldMotion'
 import {
   collapsed,

@@ -159,7 +159,9 @@ function Painter({
   const [error, setError] = useState('')
   const active = useRef<AbortController>(null)
   useEffect(() => () => active.current?.abort(), [])
-  useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result])
+  useEffect(() => {
+    if (result) return () => URL.revokeObjectURL(result.url)
+  }, [result])
 
   async function paint() {
     if (!description.trim() || active.current) return

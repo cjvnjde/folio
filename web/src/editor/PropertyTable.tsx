@@ -143,7 +143,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     if (now) commit(next)
   }
   function leave(event: FocusEvent) {
-    if (box.current?.contains(event.relatedTarget as Node | null)) return
+    if (box.current?.contains(event.relatedTarget)) return
     commit()
     if (draft && !rows.some((row) => row.name.trim())) view.dispatch({ effects: drafting.of(false) })
   }

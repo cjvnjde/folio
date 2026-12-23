@@ -1,0 +1,343 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "promise", "vitest"],
+  "options": { "typeAware": true },
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["dist", "public", "src/api/wire"],
+  "rules": {
+    "eslint/eqeqeq": ["error", "smart"],
+    "eslint/no-control-regex": "off",
+    // "[" needs no escape in a character class, but it reads better with one.
+    "eslint/no-useless-escape": "off",
+    "eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_", "ignoreRestSiblings": true }],
+    "eslint/preserve-caught-error": "error",
+    "import/no-cycle": ["error", { "ignoreTypes": true }],
+    "react/exhaustive-deps": "warn",
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": "off",
+    // These prepare code for the React Compiler, which the app does not use.
+    "react/immutability": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "off",
+    "typescript/no-non-null-assertion": "off",
+    "typescript/no-unnecessary-type-arguments": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/switch-exhaustiveness-check": ["error", { "considerDefaultExhaustiveForUnions": true }],
+    // Its fix breaks loops that change a live NodeList or NamedNodeMap.
+    "unicorn/no-useless-spread": "off",
+    "promise/no-callback-in-promise": "off",
+    // Vite adds the default export of "?url" imports.
+    "import/default": "off",
+    "vitest/no-conditional-expect": "off",
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/require-to-throw-message": "off"
+  },
+  // Folders depend on each other in one direction. docs/architecture.md has the list.
+  "overrides": [
+    {
+      "files": ["src/lib/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/api/*",
+                  "**/ui/*",
+                  "**/markdown/*",
+                  "**/vault/*",
+                  "**/session/*",
+                  "**/sync/*",
+                  "**/icons/*",
+                  "**/editor/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*",
+                  "**/api"
+                ],
+                "message": "lib/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/api/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/ui/*",
+                  "**/markdown/*",
+                  "**/vault/*",
+                  "**/session/*",
+                  "**/sync/*",
+                  "**/icons/*",
+                  "**/editor/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*"
+                ],
+                "message": "api/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/ui/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/api/*",
+                  "**/markdown/*",
+                  "**/vault/*",
+                  "**/session/*",
+                  "**/sync/*",
+                  "**/icons/*",
+                  "**/editor/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*",
+                  "**/api"
+                ],
+                "message": "ui/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/markdown/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/ui/*",
+                  "**/vault/*",
+                  "**/session/*",
+                  "**/sync/*",
+                  "**/icons/*",
+                  "**/editor/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*"
+                ],
+                "message": "markdown/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/vault/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/ui/*",
+                  "**/session/*",
+                  "**/sync/*",
+                  "**/icons/*",
+                  "**/editor/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*"
+                ],
+                "message": "vault/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/session/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/markdown/*",
+                  "**/sync/*",
+                  "**/icons/*",
+                  "**/editor/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*"
+                ],
+                "message": "session/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/sync/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/ui/*",
+                  "**/icons/*",
+                  "**/editor/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*"
+                ],
+                "message": "sync/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/icons/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/markdown/*",
+                  "**/editor/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*"
+                ],
+                "message": "icons/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/editor/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/history/*", "**/navigation/*", "**/assistant/*", "**/settings/*", "**/app/*"],
+                "message": "editor/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/history/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/navigation/*", "**/assistant/*", "**/settings/*", "**/app/*"],
+                "message": "history/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/navigation/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/history/*", "**/assistant/*", "**/settings/*", "**/app/*"],
+                "message": "navigation/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/assistant/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/history/*", "**/navigation/*", "**/settings/*", "**/app/*"],
+                "message": "assistant/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/settings/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/history/*", "**/navigation/*", "**/app/*"],
+                "message": "settings/ may not depend on this folder. See docs/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

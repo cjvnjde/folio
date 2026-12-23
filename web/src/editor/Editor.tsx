@@ -518,7 +518,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     )
     current.current = editor
     setScroller(editor.view.scrollDOM)
-    return editor.destroy
+    return () => editor.destroy()
   }, [])
   useLayoutEffect(() => {
     if (!scroller) return

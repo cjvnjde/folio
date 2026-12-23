@@ -177,7 +177,7 @@ async function render({ kind, source, dark, fragment }: Job) {
   if (kind === 'embed') return parser.parseInline(source, { async: false })
   const tokens = parser.lexer(source)
   // The editor's own tables keep the brackets, too.
-  parser.walkTokens(tokens, (token) => {
+  void parser.walkTokens(tokens, (token) => {
     if (token.type !== 'table') return
     for (const { tokens } of [token.header, ...token.rows].flat() as Tokens.TableCell[]) {
       const [first] = tokens

@@ -1,7 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
-import type { Link, Presentation } from './format'
+import type { Link, Presentation } from './presentation'
 
 type LinkTooltip = Tooltip & { marked?: { from: number; to: number } }
 const marked = Decoration.mark({ class: 'folio-link-target' })

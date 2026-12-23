@@ -12,7 +12,8 @@ import { label } from '../vault/titles'
 import type { Entry } from '../api'
 import type { BlockKind } from './types'
 import { insertCommands, textBlocks } from './blocks'
-import { currentBlock, formatSelection, formatting, type TextBlock } from './format'
+import { currentBlock, formatSelection, type TextBlock } from './format'
+import { formatting } from './presentation'
 import type { IconName } from './icons'
 
 type Action = TextBlock | BlockKind

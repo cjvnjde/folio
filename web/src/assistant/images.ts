@@ -14,12 +14,12 @@ async function withPicture<T>(
   { entries, assetURL }: Vault,
   entry: Entry,
   signal: AbortSignal,
-  use: (tools: typeof import('../editor/drawing'), picture: Picture) => Promise<T>,
+  work: (tools: typeof import('../editor/drawing'), picture: Picture) => Promise<T>,
 ) {
   const tools = await import('../editor/drawing')
   const picture = await tools.openPicture(entry, entries, assetURL, signal)
   try {
-    return await use(tools, picture)
+    return await work(tools, picture)
   } finally {
     URL.revokeObjectURL(picture.url)
   }

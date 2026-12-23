@@ -1,6 +1,6 @@
-import { syntaxTree } from '@codemirror/language'
 import { insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
 import type { StateCommand } from '@codemirror/state'
+import { treeTo } from './syntax'
 
 const continueList = insertNewlineContinueMarkupCommand({ nonTightLists: false })
 
@@ -11,7 +11,7 @@ function nextItem(target: Parameters<StateCommand>[0]) {
     { head } = state.selection.main
   const line = state.doc.lineAt(head)
   if (head !== line.to || !/\S/.test(line.text)) return false
-  let item = syntaxTree(state).resolveInner(head, -1)
+  let item = treeTo(state, state.doc.length).resolveInner(head, -1)
   while (item.parent && item.name !== 'ListItem') {
     if (/^(?:FencedCode|CodeBlock|Blockquote|HTMLBlock|Table)$/.test(item.name)) return false
     item = item.parent
@@ -61,7 +61,7 @@ function leaveQuote({ state, dispatch }: Parameters<StateCommand>[0]) {
   const line = state.doc.lineAt(head)
   if (head !== line.to || !/^[ \t]*(?:>[ \t]*)+$/.test(line.text)) return false
   const mark = line.from + line.text.lastIndexOf('>')
-  let node = syntaxTree(state).resolveInner(mark, 1),
+  let node = treeTo(state, line.to).resolveInner(mark, 1),
     listed = false
   if (node.name !== 'QuoteMark') return false
   for (; node.parent; node = node.parent) listed ||= node.name === 'ListItem'
@@ -89,7 +89,7 @@ export const continueMarkdown: StateCommand = (target) => {
   const match = /^([ \t]*)([-+*][ \t]+)?(\[[ xX]?\])([ \t]*)(?=\S|$)/.exec(line.text)
   if (!match || head < line.from + match[0].length) return continueList(target)
   const marker = line.from + match[1].length + (match[2]?.length ?? 0)
-  if (syntaxTree(state).resolve(marker + 1).name !== 'TaskShorthand') return continueList(target)
+  if (treeTo(state, line.to).resolve(marker + 1).name !== 'TaskShorthand') return continueList(target)
   const prefix = match[0].replace(/[xX]/, ' ')
   const exit = line.text.length === prefix.length
   const from = exit ? line.from : head

@@ -550,7 +550,7 @@ export default memo(
         default: {
           if (event.key.length !== 1) return
           const state = typeAhead.current
-          const now = performance.now()
+          const now = event.timeStamp
           state.text = (now - state.time < 700 ? state.text : '') + event.key.toLocaleLowerCase()
           state.time = now
           for (let step = 1; step <= rows.length; step++) {
