@@ -25,3 +25,17 @@ export function modelSettings({ session: { ai } }: AssistantProps, prompt: Promp
     reasoningEffort: effort && levels?.includes(effort) ? effort : undefined,
   }
 }
+
+/** The model and thinking level a prompt is sent with, and the levels it can choose from. */
+export function modelInUse(options: AssistantProps, prompt: PromptDraft) {
+  const { ai } = options.session
+  const { model = ai.model, reasoningEffort: chosenEffort } = modelSettings(options, prompt)
+  const defaultEffort = model === ai.model ? ai.defaultEffort : undefined
+  return {
+    model,
+    levels: ai.models[model] ?? [],
+    effort: chosenEffort ?? defaultEffort,
+    chosenEffort,
+    defaultEffort,
+  }
+}

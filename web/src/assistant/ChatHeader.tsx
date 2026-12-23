@@ -1,0 +1,144 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { Menu } from '@base-ui/react/menu'
+import {
+  Check,
+  ChevronDown,
+  Maximize2,
+  MessageSquarePlus,
+  Minimize2,
+  Minus,
+  PanelRight,
+  X,
+} from 'lucide-react'
+import { IconPicker } from '../icons/IconPicker'
+import { Popup } from '../ui/Popup'
+import { chatPending, conversation } from './pageState'
+import type { Surface } from './types'
+
+function ChatImage({ file }: { file: File }) {
+  const ref = useRef<HTMLImageElement>(null)
+  useLayoutEffect(() => {
+    const url = URL.createObjectURL(file)
+    ref.current!.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return <img className="page-icon-image" alt="" ref={ref} />
+}
+
+interface Props extends Surface {
+  input: RefObject<HTMLElement | null>
+  docked: boolean
+  /** Only for an open floating chat, which can take more of the page. */
+  size?: { large: boolean; toggle: () => void }
+  expand: (value: boolean) => void
+  onMenu: (open: boolean) => void
+  close: () => void
+}
+
+/** The chat's icon and title, the page's other chats, and where the chat shows. */
+export function ChatHeader({ book, page, doc, options, input, docked, size, expand, onMenu, close }: Props) {
+  const { id } = doc
+  const chat = conversation(page)
+  const pending = chatPending(page)
+  const icon = page.conversationId && page.icons[page.conversationId]
+  const subject = chat?.messages[0]?.text || pending?.user.text
+  const title =
+    docked && !chat && !pending ? 'Chat' : subject || doc.path.split('/').at(-1)?.replace(/\.md$/i, '')
+  const resize = size?.large ? 'Shrink chat' : 'Expand chat'
+  return (
+    <div className="ai-header">
+      <IconPicker
+        chat
+        busy={page.loading}
+        icon={typeof icon === 'string' ? icon : ''}
+        image={icon instanceof File && <ChatImage file={icon} />}
+        select={(value) => void book.chatIcon(id, value)}
+        onOpenChange={onMenu}
+      />
+      <Popup
+        label="Page chat history"
+        align="start"
+        trigger={
+          <>
+            <span>{title}</span>
+            <ChevronDown size={13} />
+          </>
+        }
+        finalFocus={input}
+        onOpenChange={(show) => {
+          onMenu(show)
+          if (show) void book.refresh(id)
+        }}
+      >
+        <Menu.Item
+          disabled={!!pending}
+          onClick={() => {
+            book.selectChat(id)
+            expand(false)
+          }}
+        >
+          <MessageSquarePlus size={16} /> New chat
+        </Menu.Item>
+        {pending && <Menu.Item onClick={() => expand(true)}>Current chat</Menu.Item>}
+        {page.conversations.map((item) => {
+          const own = page.icons[item.id]
+          return (
+            <Menu.Item
+              key={item.id}
+              disabled={!!pending}
+              onClick={() => {
+                if (chat !== item) book.selectChat(id, item.id)
+                expand(true)
+              }}
+            >
+              {own instanceof File ? <ChatImage file={own} /> : own}
+              <span>{item.messages[0]?.text}</span>
+              {chat === item && <Check className="ml-auto" size={15} />}
+            </Menu.Item>
+          )
+        })}
+        {page.historyError && (
+          <div className="ai-warning" role="alert">
+            {page.historyError}
+          </div>
+        )}
+      </Popup>
+      {size && (
+        <button
+          title={resize}
+          aria-label={resize}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={size.toggle}
+        >
+          {size.large ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+        </button>
+      )}
+      <button
+        title="Minimize chat"
+        aria-label="Minimize chat"
+        onClick={() => {
+          options.setMinimized(true)
+          close()
+        }}
+      >
+        <Minus size={17} />
+      </button>
+      {docked ? (
+        <button title="Close chat" aria-label="Close chat" onClick={close}>
+          <X size={17} />
+        </button>
+      ) : (
+        <button
+          title="Open chat in right panel"
+          aria-label="Open chat in right panel"
+          onClick={() => {
+            expand(false)
+            options.showChat()
+          }}
+        >
+          <PanelRight size={16} />
+        </button>
+      )}
+    </div>
+  )
+}
