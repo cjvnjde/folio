@@ -2,16 +2,32 @@
 # Start Folio for local development: the Go API on :8080 and the Vite app on
 # :5173, with settings from .env. Variables already set in the environment win
 # over .env. Stop both with Ctrl+C.
+#
+# In a Git worktree both get other ports and the notes are a copy, so that it runs
+# beside the main checkout: see worktree.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ -f .env ]]; then
+env_file=.env
+if [[ -f .git ]]; then
+	./scripts/worktree.sh
+	[[ -f .env ]] || env_file=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.env
+fi
+if [[ -f "$env_file" ]]; then
 	before=$(export -p)
 	set -a
-	# shellcheck disable=SC1091
-	source .env
+	# shellcheck disable=SC1090
+	source "$env_file"
 	set +a
 	eval "$before"
+fi
+# These win over the environment too: it can hold the settings of the main
+# checkout, as in a session of the Claude app.
+if [[ -f .git ]]; then
+	set -a
+	# shellcheck disable=SC1091
+	source .env.worktree
+	set +a
 fi
 
 export DATA_DIR="${DATA_DIR:-./data}"
@@ -47,4 +63,4 @@ trap 'kill "$api" 2>/dev/null; wait "$api" 2>/dev/null; rm -rf "$(dirname "$bin"
 trap 'exit 130' INT TERM
 
 echo "Folio: open $APP_ORIGIN (data in $DATA_DIR)"
-npm run dev --prefix web -- --host 127.0.0.1 --port 5173 --strictPort
+npm run dev --prefix web -- --host 127.0.0.1 --port "${WEB_PORT:-5173}" --strictPort

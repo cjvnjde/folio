@@ -11,7 +11,7 @@ Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `APP_ORIGIN` | `http://127.0.0.1:8080` | The exact address in the browser, such as `https://notes.example.org`. No path. `http://` is allowed only for this computer. Required with Docker |
+| `APP_ORIGIN` | `http://127.0.0.1:8080` | The exact address in the browser, such as `https://notes.example.org`. No path. `http://` is allowed only for this computer: `127.0.0.1`, `localhost` and names that end in `.localhost`. Required with Docker |
 | `OWNER_PASSWORD_HASH` | – | The hash of your password, for the first start only. [How to make one](../start/quick-start.md#2-choose-a-password) |
 | `OWNER_PASSWORD_HASH_FILE` | – | The path of a file with the hash instead |
 | `VAULT_NAME` | `Folio` | The name of your workspace in the app |

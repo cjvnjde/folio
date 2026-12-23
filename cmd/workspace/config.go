@@ -131,7 +131,9 @@ func appOrigin(raw string) (string, error) {
 	if strings.ContainsFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) {
 		return "", errors.New("APP_ORIGIN must have an international domain name in its xn-- form")
 	}
-	loopback := host == "localhost" || ip.IsLoopback()
+	// Every name below .localhost is this computer too (RFC 6761). Browsers keep
+	// the cookies of each apart, which they don't for ports.
+	loopback := host == "localhost" || strings.HasSuffix(host, ".localhost") || ip.IsLoopback()
 	if u.Scheme != "https" && (u.Scheme != "http" || !loopback) {
 		return "", invalid
 	}
