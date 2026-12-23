@@ -27,3 +27,5 @@ export interface Presentation {
 export const formatting = Facet.define<Presentation | null, Presentation | null>({
   combine: (values) => values[0] ?? null,
 })
+// Where the YAML header ends that is drawn as the property table, or 0.
+export const drawnHeader = Facet.define<number, number>({ combine: (values) => values[0] ?? 0 })

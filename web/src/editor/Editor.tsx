@@ -71,6 +71,7 @@ import { highlightCells, selectedCells } from './tableSelection'
 import { FOLD_MOTION, foldMotion } from './foldMotion'
 import { activeFormats, currentBlock, formatKeys, formatSelection } from './format'
 import { blockEdges, separateBlocks } from './edges'
+import { headerEdges } from './headerEdges'
 import { besideBlocks, clipboard, edgeTyping, galleryEdits } from './input'
 import { lineHints } from './hints'
 import { newLines } from './newLine'
@@ -252,15 +253,17 @@ function mount(
     lineHints,
     newLines,
     // The last of these filters sees an edit first: equations keeps an open one
-    // whole, blockEdges stops edits that would break a block, besideBlocks keeps
-    // text off a block's own line, formatKeys places the text, separateBlocks
-    // adds blank lines around it and literalTyping escapes its markers.
+    // whole, headerEdges keeps text out of the YAML header, blockEdges stops
+    // edits that would break a block, besideBlocks keeps text off a block's own
+    // line, formatKeys places the text, separateBlocks adds blank lines around it
+    // and literalTyping escapes its markers.
     literalTyping,
     separateBlocks,
     formatKeys,
     besideBlocks,
     galleryEdits,
     blockEdges,
+    headerEdges,
     equations,
     liveData,
     preview(props, cached?.viewport),

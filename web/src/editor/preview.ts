@@ -29,7 +29,7 @@ import { markdownSupport } from '../markdown/grammar'
 import { isLocalTarget, openHint } from './noteHover'
 import { CodeHeader } from './CodeHeader'
 import { fenceAt, type Fence, type Hidden } from './edges'
-import { formatting, type InlineSpan, type Link } from './presentation'
+import { drawnHeader, formatting, type InlineSpan, type Link } from './presentation'
 import { foldMotion } from './foldMotion'
 import {
   collapsed,
@@ -131,6 +131,7 @@ function decorate(
   }
   const skip = skipper()
   let edge = false
+  let header = 0
   let covered = -1,
     references: Map<string, string> | undefined
   const focused = (from: number, to: number) =>
@@ -358,7 +359,8 @@ function decorate(
               const data = headers.get(doc) ?? properties(raw)
               headers.set(doc, data)
               if (!data.error) {
-                replace(from, to, new PropertyTable(raw, data), true)
+                replace(from, to, new PropertyTable(raw, data), true, undefined, { part: 'block' })
+                if (formatted) header = to
                 return false
               }
             }
@@ -736,6 +738,7 @@ function decorate(
     links,
     revealed,
     edge,
+    header,
   }
 }
 
@@ -928,6 +931,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
           ...region,
           ranges: value.ranges.map(tr.changes),
           hidden: value.hidden?.map(tr.changes) ?? null,
+          header: tr.changes.mapPos(value.header, -1),
         }
       return { ...region, ...decorate(tr.state, region, props(), open, sizes) }
     },
@@ -937,6 +941,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       EditorView.contentAttributes.from(field, (v): Record<string, string> =>
         v.edge ? { class: 'folio-media-caret' } : {},
       ),
+      drawnHeader.from(field, (v) => v.header),
       formatting.from(field, (v) =>
         v.hidden && !v.ime
           ? { hidden: v.hidden, links: v.links, focused: v.focused, revealed: v.revealed, open, exists }
