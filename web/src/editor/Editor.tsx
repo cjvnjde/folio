@@ -280,7 +280,7 @@ function mount(
       if (update.selectionSet || update.docChanged || update.geometryChanged)
         readers.get(update.view)?.forEach((read) => read())
     }),
-    search({ top: true, createPanel: findPanel }),
+    search({ top: true, literal: true, createPanel: findPanel }),
     keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
     EditorView.domEventObservers({
       scroll(_, editor) {

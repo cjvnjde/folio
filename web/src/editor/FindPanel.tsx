@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Search, X } from 'lucide-react'
-import { EditorSelection, type EditorState } from '@codemirror/state'
+import { EditorSelection, type EditorState, type Text } from '@codemirror/state'
 import { EditorView, runScopeHandlers, type Panel } from '@codemirror/view'
 import {
   closeSearchPanel,
@@ -14,22 +14,27 @@ import {
   setSearchQuery,
 } from '@codemirror/search'
 
+// Finds the words as they are typed. Otherwise "\n" in a search would mean a line
+// break, and a replacement with a backslash would lose it.
+export const findQuery = (search: string, replace = '') => new SearchQuery({ search, replace, literal: true })
+
+export function findMatches(query: SearchQuery, doc: Text) {
+  if (!query.valid) return null
+  const cursor = query.getCursor(doc)
+  const matches: { from: number; to: number }[] = []
+  for (let match = cursor.next(); !match.done; match = cursor.next()) matches.push(match.value)
+  return matches
+}
+
 function Find({ view, state }: { view: EditorView; state: EditorState }) {
   const input = useRef<HTMLInputElement>(null)
   const [expanded, expand] = useState(false)
   const query = getSearchQuery(state)
   const { from, to } = state.selection.main
-  const matches = useMemo(() => {
-    if (!query.valid) return null
-    const cursor = query.getCursor(state)
-    let total = 0,
-      current = 0
-    for (let match = cursor.next(); !match.done; match = cursor.next()) {
-      total++
-      if (match.value.from === from && match.value.to === to) current = total
-    }
-    return { current, total }
-  }, [state.doc, query.search, from, to])
+  const { doc } = state
+  const matches = useMemo(() => findMatches(query, doc), [query, doc])
+  const total = matches?.length ?? 0
+  const current = matches ? matches.findIndex((match) => match.from === from && match.to === to) + 1 : 0
   useLayoutEffect(() => {
     input.current!.setAttribute('main-field', 'true')
     input.current!.focus()
@@ -37,7 +42,7 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
   }, [])
 
   function search(search: string) {
-    const next = new SearchQuery({ search, replace: query.replace })
+    const next = findQuery(search, query.replace)
     const match = next.valid && next.getCursor(view.state).next()
     const effects = [setSearchQuery.of(next)]
     if (match && !match.done) {
@@ -58,7 +63,7 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
           event.preventDefault()
-          if (!matches?.total) return
+          if (!total) return
           if (event.target === input.current) (event.shiftKey ? findPrevious : findNext)(view)
           else replaceNext(view)
         } else if (runScopeHandlers(view, event.nativeEvent, 'search-panel')) event.preventDefault()
@@ -100,9 +105,7 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
             value={query.replace}
             onChange={(e) =>
               view.dispatch({
-                effects: setSearchQuery.of(
-                  new SearchQuery({ search: query.search, replace: e.target.value }),
-                ),
+                effects: setSearchQuery.of(findQuery(query.search, e.target.value)),
               })
             }
           />
@@ -114,7 +117,7 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
             className="icon"
             title="Previous match"
             aria-label="Previous match"
-            disabled={!matches?.total}
+            disabled={!total}
             onClick={() => findPrevious(view)}
           >
             <ArrowUp />
@@ -123,20 +126,18 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
             className="icon"
             title="Next match"
             aria-label="Next match"
-            disabled={!matches?.total}
+            disabled={!total}
             onClick={() => findNext(view)}
           >
             <ArrowDown />
           </button>
-          <span role="status">
-            {matches && (matches.total ? `${matches.current} / ${matches.total}` : 'No matches')}
-          </span>
+          <span role="status">{matches && (total ? `${current} / ${total}` : 'No matches')}</span>
           {expanded && (
             <>
-              <button disabled={!matches?.total} onClick={() => replaceNext(view)}>
+              <button disabled={!total} onClick={() => replaceNext(view)}>
                 Replace
               </button>
-              <button disabled={!matches?.total} onClick={() => replaceAll(view)}>
+              <button disabled={!total} onClick={() => replaceAll(view)}>
                 Replace all
               </button>
             </>
