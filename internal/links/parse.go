@@ -2,6 +2,7 @@ package links
 
 import (
 	"bytes"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -75,13 +76,24 @@ func pathSpan(start int, raw []byte, wiki, angle bool) span {
 		start += len(raw) - len(left)
 		raw = left
 	}
-	if i := bytes.IndexAny(raw, "?#"); i >= 0 {
-		raw = raw[:i]
-	}
+	raw = raw[:pathEnd(raw, wiki)]
 	if wiki {
 		raw = bytes.TrimRight(raw, " \t")
 	}
 	return span{start, start + len(raw), wiki, angle}
+}
+
+var characterCode = regexp.MustCompile(`^&#(?:[0-9]{1,7}|[xX][0-9a-fA-F]{1,6});`)
+
+// pathEnd is where the heading or the query of a link begins. The "#" of a
+// character code such as &#233; is a part of the path.
+func pathEnd(raw []byte, wiki bool) int {
+	for i, c := range raw {
+		if c == '?' || c == '#' && (wiki || i == 0 || !characterCode.Match(raw[i-1:])) {
+			return i
+		}
+	}
+	return len(raw)
 }
 
 type element struct {

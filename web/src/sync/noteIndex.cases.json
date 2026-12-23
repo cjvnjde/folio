@@ -217,5 +217,10 @@
     "text": "[a](Old.md) ![b](<Old.md> \"#title\") [c](./Old.md#part) [[Old|name]] ![[Old.md]] \\[[Old]]",
     "tags": {},
     "links": [0, 12, 36, 55, 68]
+  },
+  {
+    "text": "[a](&#79;ld.md) [b](Old&#x2e;md#Part) [c](Old.md#a&#79;)",
+    "tags": {},
+    "links": [0, 16, 38]
   }
 ]
