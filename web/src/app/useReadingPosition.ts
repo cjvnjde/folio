@@ -1,0 +1,56 @@
+import { useEffectEvent, useLayoutEffect, useRef } from 'react'
+import type { EditorRef } from '../editor/types'
+import { readStored, store } from '../lib/storage'
+
+/** A heading, block or comment by name, or an offset in the text. */
+export type Jump = string | number
+
+/** Where to go in a note that is about to open. */
+export interface Arrival {
+  jump?: Jump
+  // Selects up to here from an offset.
+  to?: number
+  // Puts the caret into the note.
+  focus?: boolean
+}
+
+/** Opens each note where a link leads to, or else where it was left. */
+export function useReadingPosition({
+  id,
+  storageKey,
+  editor,
+  jumpTo,
+}: {
+  // The open note.
+  id?: string
+  storageKey: string
+  editor: EditorRef
+  jumpTo: (target: Jump, to?: number) => void
+}) {
+  const next = useRef<Arrival>({})
+  const scroll = useRef(new Map<string, number>())
+  const key = (id: string) => `${storageKey}scroll.${id}`
+  const arrive = useEffectEvent((id: string, { jump, to, focus }: Arrival) => {
+    if (jump !== undefined) return jumpTo(jump, to)
+    editor.current?.restoreScroll(scroll.current.get(id) ?? Number(readStored(key(id)) ?? 0))
+    if (focus) editor.current?.focus()
+  })
+  const leave = useEffectEvent((id: string) => store(key(id), String(scroll.current.get(id) ?? 0)))
+  useLayoutEffect(() => {
+    if (!id) return
+    const arrival = next.current
+    next.current = {}
+    const frame = requestAnimationFrame(() => arrive(id, arrival))
+    return () => {
+      cancelAnimationFrame(frame)
+      leave(id)
+    }
+  }, [id])
+  return {
+    /** Where the next note opens. Set it before the note changes. */
+    next,
+    onScroll: (top: number) => {
+      if (id) scroll.current.set(id, top)
+    },
+  }
+}

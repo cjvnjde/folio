@@ -34,16 +34,17 @@ import {
 import { Drawer } from '@base-ui/react/drawer'
 import { Menu } from '@base-ui/react/menu'
 import type { BaseUIEvent } from '@base-ui/react/types'
-import { findPage, findPages, pageAddress } from '../vault/address'
 import { revokeSession } from '../api'
 import { copyText } from '../ui/clipboard'
-import { missingNotePath, relative, attachmentFolder, availableName, basename } from '../vault/paths'
+import { relative, attachmentFolder, availableName, basename } from '../vault/paths'
 import { useDeployedRelease } from './serviceWorker'
 import { snippet } from '../markdown/plain'
 import { isTemplate, newNote, relocate, templateFolder } from '../vault/templates'
 import { rememberTheme, showTheme } from '../ui/theme'
 import PageTitle from './PageTitle'
 import { useExit } from '../ui/useExit'
+import { usePageNavigation, type LinkTarget } from './usePageNavigation'
+import type { Jump } from './useReadingPosition'
 import { useVault } from '../sync/useVault'
 import Navigation from '../navigation/Navigation'
 import Assistant from '../assistant/Assistant'
@@ -51,7 +52,7 @@ import Editor from '../editor/Editor'
 import { RecentEditors } from '../editor/recent'
 import { InsertTools } from '../editor/InsertTools'
 import { Settings, type SettingsValues } from '../settings/Settings'
-import { resolve, previewAsset } from '../editor/render'
+import { previewAsset } from '../editor/render'
 import { rememberPicture } from '../editor/embeds'
 import { imagePath, videoPath } from '../vault/fileTypes'
 import { videoFileSize } from '../editor/video'
@@ -75,7 +76,7 @@ import { saveNote } from '../vault/saveNote'
 import { saveFile } from '../lib/saveFile'
 import { pageTitle } from '../vault/titles'
 import { errorMessage } from '../lib/errors'
-import { decodeFragment } from '../vault/links'
+import { readStored, store } from '../lib/storage'
 
 const reviewTools = [
   ['Backlinks', Link2],
@@ -96,7 +97,6 @@ interface Preferences extends SettingsValues {
   side: ReviewPanel | 'Chat' | null
   outline: boolean
 }
-type Jump = string | number
 interface Props {
   session: Session
   signIn: () => void
@@ -141,23 +141,6 @@ const defaults: Preferences = {
   chatMinimized: false,
   side: null,
   outline: false,
-}
-function saved(key: string, fallback: string) {
-  try {
-    return localStorage.getItem(key) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-function write(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    /* preferences are optional */
-  }
-}
-function route() {
-  return location.pathname.match(/^\/n\/([\w-]+)/)?.[1]
 }
 function Asset({ entry, vault }: { entry: Entry; vault: Vault }) {
   const host = useRef<HTMLDivElement>(null)
@@ -398,7 +381,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const key = `folio.${session.vaultId}.`
   const [prefs, setPrefs] = useState<Preferences>(() => {
     try {
-      const stored = JSON.parse(saved(key + 'preferences', '{}'))
+      const stored = JSON.parse(readStored(key + 'preferences') ?? '{}')
       const { left, width, source, theme, ai, fontSize } = { ...defaults, ...stored }
       const contentWidth = stored.contentWidth ?? (stored.wide ? 'wide' : 'narrow')
       return {
@@ -423,7 +406,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     }
   })
   const update = (change: Partial<Preferences>) => setPrefs((prev) => ({ ...prev, ...change }))
-  useEffect(() => write(key + 'preferences', JSON.stringify(prefs)), [prefs, key])
+  useEffect(() => void store(key + 'preferences', JSON.stringify(prefs)), [prefs, key])
   const [small, setSmall] = useState(mobile.matches),
     [onPhone, setOnPhone] = useState(phone.matches),
     [narrow, setNarrow] = useState(compact.matches),
@@ -460,29 +443,34 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     [historyHost, setHistoryHost] = useState<HTMLElement | null>(null)
   const [modal, setModal] = useState<'history' | 'link' | 'settings' | null>(null)
   const deployed = useDeployedRelease(modal === 'settings')
-  const [target, setTarget] = useState<{
-    matches: Entry[]
-    path: string
-    anchor?: string
-    error?: string
-  }>({ matches: [], path: '' })
-  const [active, setActive] = useState(() => route() || saved(key + 'last', '')),
-    [failed, setFailed] = useState('')
-  const [fresh, setFresh] = useState('')
+  const [target, setTarget] = useState<LinkTarget & { error?: string }>({ matches: [], path: '' })
   const [reviewed, setReviewed] = useState(0)
   const review = vault.review && vault.review.cursor > reviewed ? vault.review : null
-  const navigationId = useRef(0)
-  const opening = useRef(false)
-  const ready = useRef(false),
-    nextJump = useRef<Jump | undefined>(decodeFragment(location.hash.slice(1)) || undefined),
-    nextEnd = useRef<number | undefined>(undefined),
-    focusNext = useRef(false),
-    scroll = useRef(new Map<string, number>())
-  const doc = vault.doc?.deleted ? null : vault.doc
-  // Until its file is found, the open page is known by its address.
-  const item = findPage(doc?.id ?? active, vault.entries)
-  const entries = useRef(vault.entries)
-  entries.current = vault.entries
+  const jumpTo = (target: Jump, to?: number) => {
+    if (typeof target === 'string' && /^comment-[A-Za-z0-9_-]+$/.test(target))
+      assistant.current?.showThread(target.slice('comment-'.length))
+    else editor.current?.jump(target, to)
+  }
+  // On a touch screen the focus would bring up a keyboard nobody asked for.
+  const refocus = () => {
+    if (!touch.matches) editor.current?.focus()
+  }
+  const { doc, item, active, failed, fresh, open, openCreated, follow, onScroll } = usePageNavigation({
+    vault,
+    storageKey: key,
+    editor,
+    jumpTo,
+    refocus,
+    onOpened() {
+      setDrawer(false)
+      if (mobile.matches) update({ side: null })
+      setModal(null)
+    },
+    onChoose(target) {
+      setTarget(target)
+      setModal('link')
+    },
+  })
   const side = doc && !drawer ? prefs.side : null
   const reviewPanel = useExit(small || side === 'Chat' ? null : side)
   const tools = reviewTools.filter(([kind]) => kind !== 'Comments' || prefs.ai.enabled)
@@ -517,10 +505,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const workspace = useRef<HTMLDivElement>(null)
   const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null)
   const touches = useSheetTouches()
-  // On a touch screen the focus would bring up a keyboard nobody asked for.
-  const refocus = () => {
-    if (!touch.matches) editor.current?.focus()
-  }
   // A panel that comes with the first note is just there. Later ones slide in.
   const [settled, settle] = useState(false)
   useEffect(() => settle(!!doc), [!!doc])
@@ -533,127 +517,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     setSelection(r)
     setRect(b)
   }, [])
-  const jumpTo = useCallback((target: Jump, to?: number) => {
-    if (typeof target === 'string' && /^comment-[A-Za-z0-9_-]+$/.test(target))
-      assistant.current?.showThread(target.slice('comment-'.length))
-    else editor.current?.jump(target, to)
-  }, [])
-  // The name in the address follows the file's. When another file gets the same
-  // code, only the open page can tell whose address this is.
-  const showAddress = useCallback((opened?: string) => {
-    const found = findPages(route() ?? '', entries.current)
-    const entry = found.length > 1 ? found.find((e) => e.id === opened) : found[0]
-    if (!entry) return
-    const address = pageAddress(entry, entries.current)
-    if (location.pathname !== address) history.replaceState(history.state, '', address + location.hash)
-  }, [])
-  useEffect(() => showAddress(doc?.id), [vault.entries, doc?.id, showAddress])
-  const open = useCallback(
-    async (page: string, anchor?: Jump, push = true, to?: number) => {
-      const intent = ++navigationId.current
-      const found = findPages(page, entries.current)
-      if (found.length > 1) {
-        opening.current = false
-        setFailed('This link fits more than one file.')
-        setTarget({ path: page, anchor: typeof anchor === 'string' ? anchor : undefined, matches: found })
-        setModal('link')
-        return
-      }
-      const id = found[0]?.id ?? page
-      const sameNote = id === doc?.id
-      nextJump.current = sameNote ? undefined : anchor
-      nextEnd.current = to
-      opening.current = true
-      try {
-        await vault.open(id || null)
-      } catch (error) {
-        if (intent !== navigationId.current) return
-        const message = errorMessage(error)
-        if (doc) notify(message)
-        else setFailed(message)
-        return
-      } finally {
-        if (intent === navigationId.current) opening.current = false
-      }
-      if (intent !== navigationId.current) return
-      const entry = findPage(id, entries.current)
-      const url = id
-        ? (entry ? pageAddress(entry, entries.current) : `/n/${id}`) +
-          (typeof anchor === 'string' && anchor ? '#' + encodeURIComponent(anchor) : '')
-        : '/'
-      if (push && location.pathname + location.hash !== url) history.pushState({ anchor }, '', url)
-      setDrawer(false)
-      setFresh((created) => (created === id ? created : ''))
-      if (mobile.matches) setPrefs((p) => ({ ...p, side: null }))
-      setModal(null)
-      setFailed('')
-      write(key + 'last', id)
-      setActive(id)
-      if (sameNote) {
-        if (anchor !== undefined) jumpTo(anchor, to)
-        else refocus()
-      }
-    },
-    [doc?.id, key, vault.open, notify, jumpTo],
-  )
-  useEffect(() => {
-    if (vault.loading || opening.current) return
-    if (ready.current) {
-      // A deep link may be missing from the cached catalog, or become live
-      // again after a restore. Retry on availability changes, never on every render.
-      if (!doc && item?.kind === 'note' && !item.deleted)
-        void open(item.id, decodeFragment(location.hash.slice(1)) || history.state?.anchor, false)
-      return
-    }
-    ready.current = true
-    const start = active || vault.entries.find((e) => e.kind === 'note' && !e.deleted)?.id
-    if (start) {
-      if (!route()) {
-        history.replaceState(null, '', `/n/${start}`)
-        showAddress()
-      }
-      void open(start, nextJump.current, false)
-    }
-  }, [
-    vault.loading,
-    vault.online,
-    vault.expired,
-    active,
-    item?.id,
-    item?.kind,
-    item?.deleted,
-    item?.revision,
-    open,
-  ])
-  useEffect(() => {
-    const pop = (e: PopStateEvent) => {
-      showAddress()
-      void open(route() || '', decodeFragment(location.hash.slice(1)) || e.state?.anchor, false)
-    }
-    window.addEventListener('popstate', pop)
-    return () => window.removeEventListener('popstate', pop)
-  }, [open])
   useLayoutEffect(() => {
     setSelection(null)
     setRect(null)
-    if (!doc) return
-    const jump = nextJump.current
-    const end = nextEnd.current
-    const focus = focusNext.current
-    nextJump.current = undefined
-    focusNext.current = false
-    const frame = requestAnimationFrame(() => {
-      if (jump !== undefined) return jumpTo(jump, end)
-      editor.current?.restoreScroll(
-        scroll.current.get(doc.id) ?? Number(saved(key + 'scroll.' + doc.id, '0')),
-      )
-      if (focus) editor.current?.focus()
-    })
-    return () => {
-      cancelAnimationFrame(frame)
-      write(key + 'scroll.' + doc.id, String(scroll.current.get(doc.id) ?? 0))
-    }
-  }, [doc?.id, key])
+  }, [doc?.id])
   useEffect(() => {
     document.title = item ? `${item.path} · ${session.vaultName}` : session.vaultName
   }, [item?.path, session.vaultName])
@@ -688,27 +555,6 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     window.addEventListener('keydown', keydown)
     return () => window.removeEventListener('keydown', keydown)
   })
-  function link(target: string, wiki: boolean, source = doc?.path ?? '') {
-    if (/^(https?:|mailto:)/i.test(target)) {
-      window.open(target, '_blank', 'noopener,noreferrer')
-      return
-    }
-    const [, hash] = target.split('#', 2)
-    try {
-      const anchor = hash && decodeFragment(hash),
-        matches = resolve(target, wiki, source, vault.entries)
-      if (matches.length === 1) {
-        void open(matches[0].id, anchor)
-        return
-      }
-      const path = missingNotePath(target, wiki, source)
-      if (!path) return notify('Invalid link target')
-      setTarget({ path, anchor, matches })
-      setModal('link')
-    } catch {
-      notify('Invalid link target')
-    }
-  }
   function showTag(name: string) {
     setModal(null)
     nav.current?.search(name)
@@ -773,11 +619,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   async function createLinked({ path, anchor }: typeof target) {
     const name = pageTitle(path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''))
     const entry = await vault.create(path, 'note', await newNote(path, name, vault.entries, vault.read))
-    await open(entry.id, anchor)
-  }
-  function openCreated(entry: Entry) {
-    setFresh(entry.id)
-    void open(entry.id)
+    await open(entry.id, { anchor })
   }
   const paths = item?.path.split('/') || []
   const folders = paths.slice(0, -1)
@@ -814,8 +656,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       active={active}
       onOpen={(id, anchor, to) => {
         // A touch keyboard would cover the note.
-        focusNext.current = !touch.matches
-        void open(id, anchor, true, to)
+        void open(id, { anchor, to, focus: !touch.matches })
       }}
       onSignOut={logout}
       footer={
@@ -833,7 +674,11 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   )
   const reviewContent = (kind: ReviewPanel) =>
     kind === 'Backlinks' ? (
-      <NoteNavigation vault={vault} open={open} close={() => panel(null)} />
+      <NoteNavigation
+        vault={vault}
+        open={(id, anchor) => void open(id, { anchor })}
+        close={() => panel(null)}
+      />
     ) : kind === 'History' && doc ? (
       <Versions
         key={doc.id}
@@ -841,7 +686,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         vault={vault}
         close={() => panel(null)}
         dark={dark}
-        onLink={link}
+        onLink={follow}
         onTag={showTag}
         previewHost={historyHost}
       />
@@ -852,7 +697,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       editor={editor}
       open={(id, anchor) => {
         if (small) update({ outline: false })
-        void open(id, anchor)
+        void open(id, { anchor })
       }}
       close={() => showOutline(false)}
     />
@@ -877,7 +722,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         const page = link.pathname.match(/^\/n\/([\w-]+)$/)?.[1]
         if (!page) return
         event.preventDefault()
-        void open(page, link.hash.slice(1) || undefined)
+        void open(page, { anchor: link.hash.slice(1) || undefined })
       }}
     >
       <Drawer.Root
@@ -1118,10 +963,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                     <PageTitle
                       entry={doc}
                       inputRef={title}
-                      fresh={fresh === doc.id}
+                      fresh={fresh}
                       focusEditor={(newLine) => {
                         // A new page from a template starts with its first blank.
-                        if (fresh === doc.id && editor.current?.focusBlank()) return
+                        if (fresh && editor.current?.focusBlank()) return
                         if (newLine) editor.current?.openFirstLine()
                         else editor.current?.focus()
                       }}
@@ -1140,7 +985,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   pageTitle={() => title.current?.value ?? ''}
                   onChange={vault.edit}
                   onSelection={onSelection}
-                  onLink={link}
+                  onLink={follow}
                   onTag={showTag}
                   tags={vault.tags}
                   onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
@@ -1151,9 +996,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
                   onFiles={attach}
                   onUpload={upload}
                   imageModel={prefs.ai.enabled ? session.ai.imageModel : undefined}
-                  onScroll={(top) => {
-                    scroll.current.set(doc.id, top)
-                  }}
+                  onScroll={onScroll}
                   onError={notify}
                 />
               </ErrorBoundary>
@@ -1316,7 +1159,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       {modal === 'history' && item && (
         <Versions
           dark={dark}
-          onLink={link}
+          onLink={follow}
           onTag={showTag}
           key={`compare-${item.id}`}
           item={item}
@@ -1331,7 +1174,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         >
           {target.matches.length ? (
             target.matches.map((m) => (
-              <button key={m.id} onClick={() => open(m.id, target.anchor)}>
+              <button key={m.id} onClick={() => open(m.id, { anchor: target.anchor })}>
                 {m.path}
               </button>
             ))
