@@ -120,3 +120,16 @@ func TestClockOrdering(t *testing.T) {
 		t.Fatalf("sequence tie-break lost: %q", got)
 	}
 }
+
+// The last device already saw both edits, so its text must not get them again.
+func TestSameTextTwiceStaysAsItIs(t *testing.T) {
+	const base = "tea tea "
+	got := replay(t, base,
+		operation{base, "tea ", stamp(9, "b")},
+		operation{"tea ", "buy tea ", stamp(10, "b")},
+		operation{base, "buy tea ", stamp(11, "a")},
+	)
+	if got != "buy tea " {
+		t.Fatalf("got %q", got)
+	}
+}

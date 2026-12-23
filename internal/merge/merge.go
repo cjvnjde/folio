@@ -102,6 +102,9 @@ func Combine(base, current, incoming string, state State, head, edit Stamp) (res
 		cursor = c.To
 	}
 	out.WriteString(base[cursor:])
+	if current == incoming && out.String() != current {
+		return current, state, "Combined identical edits"
+	}
 	return out.String(), next, summary
 }
 
