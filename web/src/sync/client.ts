@@ -1,0 +1,340 @@
+import { revokeSession, type AIConfig } from '../api'
+import type { Session } from '../session/session'
+import { availableName } from '../vault/paths'
+import { validatePath } from '../vault/validation'
+import { AssetUrls } from './assetUrls'
+import { Changes } from './changes'
+import { exchange, identify } from './exchange'
+import { Health, statusLabel } from './health'
+import { LocalCopy } from './localCopy'
+import { NoteReader } from './noteReader'
+import { OfflineCopy } from './offlineCopy'
+import { OpenNote } from './openNote'
+import { Queries } from './queries'
+import { saveExport } from './saveExport'
+import { Scheduler } from './scheduler'
+import { namespace, recoverable, type Snapshot } from './storage'
+import type { Vault, VaultActions, VaultState } from './types'
+
+/**
+ * The vault of one session on this page. It ties the parts together: what is on
+ * this device, the open note, the exchange with the server and when it happens.
+ */
+export class Client {
+  private listeners = new Set<() => void>()
+  private current?: Vault
+  private ai: AIConfig
+  private review?: Vault['review']
+
+  private readonly health: Health
+  private readonly copy: LocalCopy
+  private readonly scheduler: Scheduler
+  private readonly offline: OfflineCopy
+  private readonly note: OpenNote
+  private readonly urls: AssetUrls
+  readonly actions: VaultActions
+
+  constructor(session: Session) {
+    this.ai = session.ai
+    const health = (this.health = new Health(this.emit))
+    const scheduler = (this.scheduler = new Scheduler({
+      run: this.exchange,
+      possible: () => !health.expired && navigator.onLine,
+      failed: (error) => {
+        health.loading = false
+        health.failed(error)
+        return !health.expired && !health.storageError
+      },
+      changed: this.emit,
+    }))
+    const copy = (this.copy = new LocalCopy(session, health, {
+      loaded: this.emit,
+      elsewhere: this.adopt,
+      forgotten: this.leave,
+      appended: () => {
+        this.note.relocate()
+        scheduler.plan()
+      },
+    }))
+    this.offline = new OfflineCopy(copy.repo, namespace(session) + ':offline', {
+      changed: this.emit,
+      failed: health.failed,
+      retry: scheduler.attempt,
+      completed: this.complete,
+    })
+    const reader = new NoteReader(copy, health, scheduler.sync)
+    const note = (this.note = new OpenNote(copy, health, reader, {
+      changed: this.emit,
+      typed: () => scheduler.plan(),
+    }))
+    this.urls = new AssetUrls(copy, health)
+    const queries = new Queries(copy, health, note)
+    const changes = new Changes(copy, note, this.emit)
+    this.actions = {
+      setAI: this.setAI,
+      open: note.open,
+      read: note.read,
+      edit: note.edit,
+      flush: note.flush,
+      sync: scheduler.sync,
+      editOther: changes.editOther,
+      create: changes.create,
+      upload: changes.upload,
+      move: changes.move,
+      trash: changes.trash,
+      restore: changes.restore,
+      thread: changes.thread,
+      deleteThread: changes.deleteThread,
+      assetURL: this.urls.url,
+      search: queries.search,
+      tags: queries.tags,
+      tagged: queries.tagged,
+      links: queries.links,
+      exportPending: this.exportPending,
+      signOut: this.signOut,
+      forget: this.forget,
+    }
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+  private emit = () => {
+    this.current = undefined
+    for (const listener of this.listeners) listener()
+  }
+  snapshot = (): Vault => (this.current ??= { ...this.state(), ...this.actions, actions: this.actions })
+
+  private get pending() {
+    return this.copy.data.pending.length + Number(this.note.unsaved)
+  }
+
+  private state(): VaultState {
+    const { health, copy, note, offline, scheduler, pending } = this
+    const { trusted } = copy.session
+    const blocked = copy.data.blocked ?? []
+    // Without the server, what is missing on this device is no news.
+    const incomplete = health.reachable ? offline.error : ''
+    return {
+      entries: copy.entries,
+      ai: this.ai,
+      doc: note.view,
+      restoring: !!note.view && copy.restoring(note.view.id),
+      loading: health.loading,
+      pending,
+      review: this.review,
+      online: health.online,
+      expired: health.expired,
+      error: health.storageError || health.error || incomplete || blockedMessage(blocked, trusted),
+      status: statusLabel(health, {
+        trusted,
+        unsaved: note.unsaved,
+        pending,
+        blocked: blocked.length > 0,
+        syncing: scheduler.busy || offline.busy,
+        failed: !!health.error || !!incomplete,
+      }),
+      recovery: this.recovery(),
+    }
+  }
+
+  start = () => {
+    this.health.muted = false
+    this.copy.start()
+    const { signal } = this.copy
+    const { scheduler, health, note } = this
+    window.addEventListener('online', scheduler.attempt, { signal })
+    window.addEventListener('focus', scheduler.attempt, { signal })
+    window.addEventListener('offline', health.disconnected, { signal })
+    window.addEventListener('beforeunload', this.warn, { signal })
+    window.addEventListener('pagehide', note.save, { signal })
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) note.save()
+        else scheduler.attempt()
+      },
+      { signal },
+    )
+    scheduler.start()
+    return this.stop
+  }
+
+  stop = () => {
+    this.health.muted = true
+    this.scheduler.stop()
+    this.offline.stop()
+    this.note.stop()
+    // The page can end between two saves, for example when a part of it breaks.
+    if (!this.copy.forgotten) this.note.save()
+    this.copy.stop()
+    this.urls.clear()
+  }
+
+  /** The owner signed in again. */
+  renew(session: Session) {
+    if (session === this.copy.session) return
+    this.copy.session = session
+    this.scheduler.attempt()
+  }
+
+  private setAI = (config: AIConfig) => {
+    this.ai = config
+    this.emit()
+  }
+
+  private warn = (event: BeforeUnloadEvent) => {
+    if (!this.note.unsaved && (this.copy.session.trusted || !this.pending)) return
+    event.preventDefault()
+    event.returnValue = true
+  }
+
+  // One pass of the scheduler.
+  private exchange = async () => {
+    await this.note.flush()
+    if (!navigator.onLine) throw new Error('Offline. Your changes are pending.')
+    await this.copy.exclusively(this.reconcile)
+    this.health.error = ''
+  }
+
+  private reconcile = async () => {
+    const { copy, health } = this
+    const { signal } = copy
+    const previous = this.ai
+    const { offset, ai } = await identify(copy.session, signal)
+    // A settings save during identification wins over the older session response.
+    if (this.ai === previous) this.ai = ai
+    health.reached()
+    const before = await copy.repo.snapshot()
+    let changed = false
+    try {
+      changed = await exchange(copy.repo, before, offset, signal, ({ id, path, cursor, merge }) => {
+        if (merge && cursor > (this.review?.cursor ?? 0)) this.review = { id, path, cursor, summary: merge }
+      })
+      signal.throwIfAborted()
+    } finally {
+      // An exchange that breaks off can have sent a part of the queue.
+      await copy.order(() => this.catchUp(before, changed))
+    }
+    copy.data.offset = offset
+    health.checked = true
+    health.loading = false
+    if (copy.session.trusted) this.offline.update(copy.data)
+    this.scheduler.listen()
+  }
+
+  // Shows what an exchange stored, and tells the other tabs. IndexedDB returns
+  // new objects even for a no-op focus refresh. Keep the current buffer and
+  // widget identities until the shared head or outbox moves.
+  private async catchUp(before: Snapshot, changed: boolean) {
+    const shown = this.copy.data
+    const stored = await this.copy.repo.snapshot()
+    const moved = (from: Snapshot) =>
+      from.cursor !== stored.cursor || from.pending.length !== stored.pending.length
+    if (changed || moved(shown) || shown.pending.length || shown.pins?.length !== stored.pins?.length)
+      await this.reload(stored)
+    if (moved(before)) this.copy.announce('head')
+  }
+
+  private async reload(data?: Snapshot) {
+    const { copy, note } = this
+    data ??= await copy.repo.snapshot()
+    const stored = note.view && (await copy.repo.document(note.view.id))
+    copy.show(data)
+    this.urls.update()
+    note.update(stored ?? undefined)
+    this.emit()
+  }
+
+  // Another tab stored something.
+  private adopt = () => {
+    void this.copy
+      .order(() => this.reload())
+      .then(() => {
+        if (this.pending) this.scheduler.plan()
+      }, this.health.notSaved)
+  }
+
+  // Another tab signed out.
+  private leave = () => {
+    this.stop()
+    if (!this.note.unsaved) location.reload()
+    else this.health.notSaved(new Error('Device forgotten in another tab.'))
+  }
+
+  // Once the whole vault is here, every exchange brings the new notes itself.
+  // One that is running still thinks otherwise, so wait for its end.
+  private complete = (cursor: number) =>
+    this.copy.exclusively(async () => {
+      if (!(await this.copy.repo.configure([''], cursor))) return
+      this.copy.data.pins = ['']
+      this.copy.announce('head')
+    })
+
+  // Offers the edits to a note that is gone for good on the server.
+  private recovery(): Vault['recovery'] {
+    const { copy } = this
+    const item = copy.data.blocked?.find(
+      ({ id, purged }) => purged && recoverable(copy.data.pending.filter((op) => op.entityId === id)),
+    )
+    if (!item) return
+    const save = () =>
+      copy.exclusively(() =>
+        copy.order(async () => {
+          await this.note.persist()
+          const id = crypto.randomUUID()
+          const slash = item.path.lastIndexOf('/')
+          const folder = slash < 0 ? '' : item.path.slice(0, slash)
+          const name = item.path.slice(slash + 1).replace(/\.md$/i, '')
+          const path = availableName(copy.entries, folder, name + ' (recovered).md')
+          validatePath(copy.entries, path, 'note')
+          await copy.repo.recover(item.id, id, path)
+          await this.reload()
+          copy.announce('write')
+          this.scheduler.plan()
+          return copy.entry(id)
+        }),
+      )
+    return { path: item.path, save }
+  }
+
+  private exportPending = async () => {
+    const { copy, note } = this
+    await copy.settled()
+    await saveExport(copy.repo, copy.data, note.unsaved && note.view ? note.view : undefined)
+  }
+
+  // Signing out removes everything from this device, so all of it has to be on
+  // the server while there is still a session to send it with.
+  private signOut = async () => {
+    await this.scheduler.sync()
+    if (this.note.unsaved || (await this.copy.repo.snapshot()).pending.length)
+      throw new Error('Some changes could not sync. Recover or export them before you sign out.')
+    await revokeSession()
+    await this.forget()
+  }
+
+  private forget = async () => {
+    const { copy, note } = this
+    await note.flush()
+    await copy.order(async () => {
+      if (note.unsaved) throw new Error('Changes are pending. Sync before forgetting this device.')
+      // A download that ends now would put its file back.
+      this.offline.stop()
+      await copy.repo.clear()
+      copy.forgotten = true
+    })
+    copy.announce('forget')
+    this.stop()
+  }
+}
+
+function blockedMessage(blocked: NonNullable<Snapshot['blocked']>, trusted: boolean) {
+  if (!blocked.length) return ''
+  const names = blocked.map(({ path, purged }) => path + (purged ? ' (permanently deleted)' : ''))
+  const where = trusted ? 'Drafts kept on this device.' : 'Keep this tab open or export pending work.'
+  return `Could not sync ${names.join(', ')}. ${where}`
+}

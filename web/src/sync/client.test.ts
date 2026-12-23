@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Repository } from './storage'
 import { deferred, FakeEvents, FakeServer, session } from './testing'
-import { Client } from './useVault'
+import { Client } from './client'
 
 const clients: Client[] = []
 
@@ -240,4 +240,52 @@ it('offers the same actions all the time', async () => {
   expect(after.doc).not.toBe(before.doc)
   expect(after.actions).toBe(actions)
   expect(after).toMatchObject(actions)
+})
+
+it('shows what is on the device before the server answers', async () => {
+  const server = new FakeServer(session('restart'), { 'A.md': 'one' })
+  const before = open(server.session)
+  await status(before, 'Synced')
+  before.stop()
+  server.intercept = () => new Promise(() => {})
+  const client = open(server.session)
+  await vi.waitFor(() => expect(client.snapshot().entries.map((entry) => entry.path)).toEqual(['A.md']))
+  expect(client.snapshot().loading).toBe(false)
+})
+
+it('saves the open note before another one opens', async () => {
+  const server = new FakeServer(session('leaving'), { 'A.md': 'one', 'B.md': 'two' })
+  const client = await writing(server, 'A.md')
+  client.snapshot().edit('A.md', 'one more')
+  await client.snapshot().open('B.md')
+  const repo = new Repository()
+  const { pending } = await repo.start(server.session)
+  expect(pending.map((op) => [op.entityId, op.text])).toEqual([['A.md', 'one more']])
+})
+
+it('goes on from the saved text when typing continues during a save', async () => {
+  const server = new FakeServer(session('typing'), { 'A.md': 'one' })
+  const client = await writing(server, 'A.md')
+  const append = vi.spyOn(Repository.prototype, 'append')
+  append.mockImplementationOnce(function (this: Repository, draft) {
+    client.snapshot().edit('A.md', 'one two')
+    return this.append(draft)
+  })
+  client.snapshot().edit('A.md', 'one t')
+  await client.snapshot().flush()
+  expect(client.snapshot().doc?.text).toBe('one two')
+  await client.snapshot().sync()
+  expect(server.files.get('A.md')?.text).toBe('one two')
+  const [first, second] = server.stored
+  expect(second.parentOpId).toBe(first.opId)
+})
+
+it('shows in one tab what another one changes', async () => {
+  const server = new FakeServer(session('tabs'), { 'A.md': 'one' })
+  const first = await writing(server, 'A.md')
+  const second = await writing(server, 'A.md')
+  first.snapshot().edit('A.md', 'one more')
+  await first.snapshot().flush()
+  await vi.waitFor(() => expect(second.snapshot().doc?.text).toBe('one more'))
+  expect(second.snapshot().pending).toBe(1)
 })

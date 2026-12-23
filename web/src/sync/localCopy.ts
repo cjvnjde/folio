@@ -1,0 +1,151 @@
+import type { Entry, Operation } from '../api'
+import type { Session } from '../session/session'
+import type { Health } from './health'
+import { project } from './model'
+import { namespace, Repository, type Draft, type Snapshot } from './storage'
+
+export type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
+
+/** What the tabs of one vault tell each other: something is stored, or all of it is gone. */
+type Message = 'head' | 'write' | 'forget'
+
+interface Events {
+  /** What this device had from the last visit is here. */
+  loaded: () => void
+  /** Another tab stored something. */
+  elsewhere: () => void
+  /** Another tab removed the vault from this device. */
+  forgotten: () => void
+  /** A change waits to be sent. */
+  appended: () => void
+}
+
+/**
+ * The vault on this device, as the page works with it: what the server had at
+ * the last sync, the changes since then, and one order for all local work.
+ */
+export class LocalCopy {
+  readonly repo = new Repository()
+  /** The state at the last sync, and the changes that wait to be sent. */
+  data: Snapshot = { entries: [], cursor: -1, pending: [], offset: 0 }
+  /** The entries with those changes applied. */
+  entries: Entry[] = []
+  /** The vault was removed from this device. Nothing may be written anymore. */
+  forgotten = false
+  private controller = new AbortController()
+  private channel?: BroadcastChannel
+  private loaded?: Promise<void>
+  private serial: Promise<unknown> = Promise.resolve()
+
+  constructor(
+    public session: Session,
+    private readonly health: Health,
+    private readonly events: Events,
+  ) {}
+
+  /** Aborts when the page stops using this copy. */
+  get signal() {
+    return this.controller.signal
+  }
+
+  start() {
+    this.controller = new AbortController()
+    if (!this.session.trusted || typeof BroadcastChannel === 'undefined') return
+    this.channel = new BroadcastChannel(namespace(this.session))
+    this.channel.onmessage = ({ data }: MessageEvent<Message>) => {
+      if (data !== 'forget') return this.events.elsewhere()
+      this.forgotten = true
+      this.events.forgotten()
+    }
+  }
+
+  stop() {
+    this.controller.abort()
+    this.channel?.close()
+    this.channel = undefined
+  }
+
+  announce(message: Message) {
+    this.channel?.postMessage(message)
+  }
+
+  load() {
+    return (this.loaded ??= this.repo.start(this.session).then(
+      (data) => {
+        this.show(data)
+        this.health.loading = data.cursor < 0 && navigator.onLine
+        this.events.loaded()
+      },
+      (error) => {
+        this.health.loading = false
+        this.health.notSaved(error)
+        throw error
+      },
+    ))
+  }
+
+  // Only serialize local work. Never put network I/O in front of a keystroke.
+  order<T>(work: () => Promise<T>): Promise<T> {
+    const task = this.serial.then(async () => {
+      await this.load()
+      if (this.forgotten) throw new Error('This device was forgotten.')
+      return work()
+    })
+    this.serial = task.catch(() => {})
+    return task
+  }
+
+  /** Waits for the local work that is under way. */
+  async settled() {
+    await this.serial
+  }
+
+  // Only one tab at a time talks to the server about the queue they share.
+  async exclusively<T>(work: () => Promise<T>): Promise<T> {
+    if (!navigator.locks) return work()
+    return navigator.locks.request(namespace(this.session), { signal: this.signal }, work)
+  }
+
+  show(data: Snapshot) {
+    this.data = data
+    this.entries = project(data)
+  }
+
+  entry(id: string) {
+    const entry = this.entries.find((e) => e.id === id)
+    if (!entry) throw new Error('Item not found.')
+    return entry
+  }
+
+  /** Whether a file leaves the trash here, but not on the server yet. */
+  restoring(id: string) {
+    return (
+      this.data.pending.some((op) => op.kind === 'restore') &&
+      this.data.entries.some((e) => e.id === id && e.deleted)
+    )
+  }
+
+  /** Stores a change, so that it reaches the server even if the page closes now. */
+  async append(intent: Intent, blob?: Blob, editedAt = new Date().toISOString()) {
+    const draft: Draft = {
+      ...intent,
+      editedAt,
+      deviceId: this.session.deviceId,
+      opId: crypto.randomUUID(),
+      clockOffsetMs: this.data.offset,
+    }
+    let op: Operation
+    try {
+      op = await this.repo.append(draft, blob)
+    } catch (error) {
+      this.health.notSaved(error)
+      throw error
+    }
+    this.data.pending.push(op)
+    if (op.kind !== 'thread' && op.kind !== 'edit')
+      this.entries = project({ entries: this.entries, pending: [op] })
+    this.announce('write')
+    this.events.appended()
+    return op
+  }
+}

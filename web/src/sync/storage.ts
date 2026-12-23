@@ -1,6 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { fetchAsset, type Document, type Entry, type Operation } from '../api'
-import { pinned } from './offline'
 import type { Session } from '../session/session'
 
 export type Draft = Omit<Operation, 'deviceSequence'>
@@ -73,6 +72,15 @@ export function recoverable(chain: Operation[]) {
       (op) =>
         op.kind === 'thread' || ((op.kind === 'edit' || op.kind === 'create') && typeof op.text === 'string'),
     )
+  )
+}
+
+// Whether an attachment has to stay on the device; '' is the whole vault.
+function pinned(entry: Entry, folders: string[]) {
+  return (
+    !entry.deleted &&
+    entry.kind === 'asset' &&
+    folders.some((folder) => !folder || entry.path.startsWith(folder + '/'))
   )
 }
 

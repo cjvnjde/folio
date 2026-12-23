@@ -1,15 +1,7 @@
-import type { Document, Entry, Operation } from '../api'
+import type { Document, Operation } from '../api'
 import type { Repository, Snapshot } from './storage'
 import { saveFile } from '../lib/saveFile'
 import { saveNote } from '../vault/saveNote'
-
-export function pinned(entry: Entry, folders: string[]) {
-  return (
-    !entry.deleted &&
-    entry.kind === 'asset' &&
-    folders.some((folder) => !folder || entry.path.startsWith(folder + '/'))
-  )
-}
 
 function dataURL(blob: Blob) {
   // FileReader exposes events only, and our browser target is ES2023.
@@ -21,6 +13,7 @@ function dataURL(blob: Blob) {
   })
 }
 
+/** Saves everything that the server doesn't have to a file: the open note, or all changes. */
 export async function saveExport(repo: Repository, snapshot: Snapshot, unsaved?: Document) {
   if (unsaved && !snapshot.pending.length) return saveNote(unsaved.path, unsaved.text)
   const blobs: Record<string, string> = {}

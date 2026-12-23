@@ -1,0 +1,115 @@
+import { changeEvents, statusOf } from '../api'
+import { retryDelay } from './retryDelay'
+
+interface Pass {
+  /** Exchanges everything with the server once. */
+  run: () => Promise<void>
+  /** Whether the server can be asked: online and signed in. */
+  possible: () => boolean
+  /** Tells whether another attempt can go better without the owner's help. */
+  failed: (error: unknown) => boolean
+  /** A pass began or ended. */
+  changed: () => void
+}
+
+/**
+ * Decides when to sync: soon after an edit, when the server reports a change,
+ * and again after a failure. There is never more than one pass at a time.
+ */
+export class Scheduler {
+  private flight?: Promise<void>
+  private again = false
+  private failures = 0
+  private timer?: number
+  private deadline?: number
+  private stream?: EventSource
+  private active = false
+
+  constructor(private readonly pass: Pass) {}
+
+  get busy() {
+    return !!this.flight
+  }
+
+  start() {
+    this.active = true
+    this.attempt()
+  }
+
+  stop() {
+    this.active = false
+    this.closeStream()
+    clearTimeout(this.timer)
+    clearTimeout(this.deadline)
+    this.deadline = undefined
+  }
+
+  /** After an edit: once there is a break of a second, and after five in any case. */
+  plan() {
+    if (!this.active || !this.pass.possible()) return
+    this.attemptIn(1000)
+    this.deadline ??= setTimeout(this.attempt, 5000)
+  }
+
+  attempt = () => {
+    // The status shows how it went.
+    void this.sync().catch(() => {})
+  }
+
+  /** Ends once everything from before the call is exchanged. */
+  sync = () => {
+    clearTimeout(this.timer)
+    clearTimeout(this.deadline)
+    this.deadline = undefined
+    if (this.flight) {
+      this.again = true
+      return this.flight
+    }
+    this.flight = this.drain()
+      .catch((error) => {
+        if (statusOf(error) === 401) this.closeStream()
+        const promising = this.pass.failed(error)
+        if (this.active && promising && navigator.onLine) this.attemptIn(retryDelay(++this.failures))
+        throw error
+      })
+      .finally(() => {
+        this.flight = undefined
+        this.pass.changed()
+      })
+    this.pass.changed()
+    return this.flight
+  }
+
+  /** Hears about changes from other devices. Call it after every pass that worked. */
+  listen() {
+    if (this.stream || typeof EventSource === 'undefined') return
+    const stream = (this.stream = changeEvents())
+    stream.onmessage = () => this.attemptIn(120)
+    stream.onerror = () => {
+      // The browser connects again by itself, except after an answer such as 502.
+      // The next pass that works opens another stream then.
+      if (stream.readyState === EventSource.CLOSED && this.stream === stream) this.stream = undefined
+      // Every attempt to connect ends here while the server is away. A planned
+      // retry has to keep its growing delay.
+      if (!this.failures) this.attemptIn(120)
+    }
+  }
+
+  private closeStream() {
+    this.stream?.close()
+    this.stream = undefined
+  }
+
+  private attemptIn(delay: number) {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(this.attempt, delay)
+  }
+
+  private async drain() {
+    do {
+      this.again = false
+      await this.pass.run()
+      this.failures = 0
+    } while (this.again && this.active)
+  }
+}

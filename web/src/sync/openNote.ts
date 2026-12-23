@@ -1,0 +1,174 @@
+import type { Document, Entry, Thread } from '../api'
+import { validateText } from '../vault/validation'
+import type { Health } from './health'
+import type { LocalCopy } from './localCopy'
+import { mapThreads, rebaseDraft, refresh, withThread, type View } from './model'
+import type { NoteReader } from './noteReader'
+
+interface Events {
+  changed: () => void
+  /** The owner typed something, which is not saved yet. */
+  typed: () => void
+}
+
+/** The note on the page, with every keystroke, and its way into the local copy. */
+export class OpenNote {
+  view: View | null = null
+  // What was typed since the last save: the state it started from, and when.
+  private draft?: { base: View; at: string }
+  private turn = 0
+  private timer?: number
+  private deadline?: number
+
+  constructor(
+    private readonly copy: LocalCopy,
+    private readonly health: Health,
+    private readonly reader: NoteReader,
+    private readonly events: Events,
+  ) {}
+
+  get unsaved() {
+    return !!this.draft
+  }
+
+  /** The state that the next change to the open note builds on. */
+  get base() {
+    return this.draft?.base ?? this.view
+  }
+
+  stop() {
+    clearTimeout(this.timer)
+    clearTimeout(this.deadline)
+    this.deadline = undefined
+  }
+
+  /** The open note as it is on the page, or any other as it is stored. */
+  read = async (id: string): Promise<View> => (this.view?.id === id ? this.view : this.reader.read(id))
+
+  open = async (id: string | null) => {
+    const { copy } = this
+    const turn = ++this.turn
+    if (id === (this.view?.id ?? null)) return true
+    await copy.load()
+    if (turn !== this.turn) return false
+    const entry = id && copy.entries.find((e) => e.id === id)
+    // Keep the old buffer editable during I/O. Commit the switch only once
+    // the destination is ready and any intervening keystrokes are durable.
+    const read = entry && !entry.deleted && entry.kind === 'note' ? await this.reader.read(entry.id) : null
+    return copy.order(async () => {
+      let next: View | null
+      do {
+        await this.persist()
+        next = read && (await this.latest(read))
+      } while (turn === this.turn && this.draft)
+      if (turn !== this.turn) return false
+      this.view = next
+      this.events.changed()
+      return true
+    })
+  }
+
+  // A sync can store a newer version while a note is on its way here.
+  private async latest(view: View) {
+    const stored = await this.copy.repo.document(view.id)
+    const entry = this.copy.entries.find((e) => e.id === view.id)
+    return entry ? refresh(view, entry, stored, this.copy.data.pending) : null
+  }
+
+  edit = (id: string, changed?: string) => {
+    const text = changed ?? id
+    const doc = this.view
+    if (!doc || (changed !== undefined && doc.id !== id) || doc.text === text) return
+    this.draft = { base: this.draft?.base ?? doc, at: new Date().toISOString() }
+    this.view = { ...doc, text, threads: mapThreads(doc.threads, doc.text, text) }
+    this.events.changed()
+    clearTimeout(this.timer)
+    this.timer = setTimeout(this.save, 140)
+    this.deadline ??= setTimeout(this.save, 850)
+    this.events.typed()
+  }
+
+  save = () => {
+    void this.flush().catch(this.health.notSaved)
+  }
+
+  flush = () => this.copy.order(this.persist)
+
+  /** Stores what was typed. Call it inside the order of local work. */
+  persist = async () => {
+    this.stop()
+    const { view, draft } = this
+    if (!view || !draft) return
+    const { base } = draft
+    try {
+      validateText(view.text)
+    } catch (error) {
+      this.health.notSaved(error)
+      throw error
+    }
+    const op = await this.copy.append(
+      {
+        kind: 'edit',
+        entityId: view.id,
+        path: view.path,
+        text: view.text,
+        baseRevision: base.revision,
+        parentOpId: base.parentOpId,
+        baseText: base.parentOpId ? undefined : base.text,
+      },
+      undefined,
+      draft.at,
+    )
+    // A keystroke can arrive while IndexedDB commits. Advance that draft's
+    // parent, never replace it with the snapshot we just saved.
+    const saved = { ...view, parentOpId: op.opId }
+    if (this.draft === draft) {
+      this.draft = undefined
+      this.view = saved
+    } else if (this.draft) this.draft.base = saved
+    this.health.saved()
+    this.events.changed()
+  }
+
+  /** Shows an earlier version of the note that was just stored as its new text. */
+  replace(entry: Entry, text: string, parentOpId: string) {
+    if (this.view?.id !== entry.id || this.draft) return
+    this.view = { ...entry, text, threads: mapThreads(this.view.threads, this.view.text, text), parentOpId }
+  }
+
+  /** Shows a change to a comment that was just stored for another state of the text. */
+  annotate(thread: Thread, text: string, change: Parameters<typeof withThread>[2]) {
+    if (this.view?.id !== thread.documentId) return
+    const [visible] = mapThreads([thread], text, this.view.text)
+    this.view = { ...this.view, threads: withThread(this.view.threads, visible, change) }
+  }
+
+  /** Follows the note to its new place after it or a folder around it moved. */
+  relocate() {
+    const entry = this.copy.entries.find((e) => e.id === this.view?.id)
+    if (this.view && entry) this.view = { ...this.view, path: entry.path, deleted: entry.deleted }
+  }
+
+  /** Takes over what a sync or another tab stored, and keeps what was typed since. */
+  update(stored: Document | undefined) {
+    const { view, draft } = this
+    if (!view) return
+    const { entries, data } = this.copy
+    const entry = entries.find((e) => e.id === view.id)
+    if (!entry) {
+      if (!draft) this.view = null
+      return
+    }
+    if (!draft) {
+      this.view = refresh(view, entry, stored, data.pending)
+      return
+    }
+    this.view = { ...view, path: entry.path }
+    const sent = draft.base.parentOpId && !data.pending.some((op) => op.entityId === view.id)
+    if (!stored || entry.deleted || !sent) return
+    const text = rebaseDraft(draft.base.text, view.text, stored.text)
+    if (text === undefined) return
+    draft.base = stored
+    this.view = { ...stored, path: entry.path, text, threads: mapThreads(stored.threads, stored.text, text) }
+  }
+}
