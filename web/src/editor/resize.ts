@@ -1,5 +1,6 @@
 import type { ChangeDesc } from '@codemirror/state'
 import { Places } from './places'
+import { pointerDrag } from './pointerDrag'
 
 export interface Size {
   fullWidth?: boolean
@@ -212,30 +213,19 @@ export function resizable(frame: HTMLElement, initial: Size | undefined, save: (
     const start = frame.getBoundingClientRect()
     const proportional = !!frame.querySelector('.fr-media > video, .fr-picture:not(.fr-note *)')
     let size: Size | undefined
-    handle.setPointerCapture(event.pointerId)
     frame.classList.add('fr-resizing')
-    handle.onpointermove = (move) => {
-      if (move.pointerId !== event.pointerId) return
-      const dx = move.clientX - event.clientX,
-        dy = move.clientY - event.clientY
-      if (!size && Math.abs(dx) + Math.abs(dy) < 3) return
-      size = dragSize(start, handle.value, dx, dy, proportional && !move.shiftKey)
-      apply(size)
-    }
-    handle.onpointerup =
-      handle.onlostpointercapture =
-      handle.onpointercancel =
-        (end) => {
-          if (end.pointerId !== event.pointerId) return
-          handle.onpointermove =
-            handle.onpointerup =
-            handle.onlostpointercapture =
-            handle.onpointercancel =
-              null
-          frame.classList.remove('fr-resizing')
-          if (end.type !== 'pointerup') apply(saved)
-          else if (size) commit(size)
-        }
+    pointerDrag(handle, event, {
+      move(dx, dy, { shiftKey }) {
+        if (!size && Math.abs(dx) + Math.abs(dy) < 3) return
+        size = dragSize(start, handle.value, dx, dy, proportional && !shiftKey)
+        apply(size)
+      },
+      end(complete) {
+        frame.classList.remove('fr-resizing')
+        if (!complete) apply(saved)
+        else if (size) commit(size)
+      },
+    })
   }
   frame.append(handles)
   return (size?: Size) => {

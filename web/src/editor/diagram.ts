@@ -1,4 +1,5 @@
 import { blockTools, iconButton, relabel, showError } from './blockTools'
+import { pointerDrag } from './pointerDrag'
 import { svgImage } from './svgImage'
 
 /** Shows a Mermaid diagram, which can grow and then be moved around. */
@@ -34,20 +35,15 @@ export function diagram(
     if (!viewport.classList.contains('fr-expanded')) return
     const startX = x,
       startY = y
-    viewport.setPointerCapture(event.pointerId)
-    viewport.onpointermove = (move) => {
-      if (move.pointerId !== event.pointerId) return
-      const dx = move.clientX - event.clientX,
-        dy = move.clientY - event.clientY
-      if (!dragged && Math.hypot(dx, dy) < 3) return
-      dragged = true
-      x = startX + dx
-      y = startY + dy
-      image.style.transform = `translate3d(calc(-25% + ${x}px), ${y}px, 0)`
-    }
-    viewport.onlostpointercapture = () => {
-      viewport.onpointermove = null
-    }
+    pointerDrag(viewport, event, {
+      move(dx, dy) {
+        if (!dragged && Math.hypot(dx, dy) < 3) return
+        dragged = true
+        x = startX + dx
+        y = startY + dy
+        image.style.transform = `translate3d(calc(-25% + ${x}px), ${y}px, 0)`
+      },
+    })
   }
   viewport.onclick = viewport.ondblclick = (event) => {
     if (dragged) event.stopPropagation()

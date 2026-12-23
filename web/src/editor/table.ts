@@ -8,6 +8,7 @@ import { liveData, maxTableCells } from './liveData'
 import { sizesFor } from './layout'
 import { markdownOffset } from './cellText'
 import { cellPoint, preselected, tableSelection } from './tableSelection'
+import { pointerDrag } from './pointerDrag'
 import { primeTable } from './compile'
 import { revealBlock } from './reveal'
 import { tableMenu } from './tableMenu'
@@ -341,34 +342,25 @@ function grid(
       const full = sizes?.get(start(), 'table')?.fullWidth
       const widths = original && !full ? original.slice() : Array.from(header, (item) => item.offsetWidth)
       const initial = widths[col]
-      handle.setPointerCapture(event.pointerId)
-      handle.onpointermove = (move) => {
-        if (move.pointerId !== event.pointerId) return
-        const width = Math.min(4096, Math.max(64, Math.round(initial + move.clientX - event.clientX)))
-        if (width === widths[col]) return
-        widths[col] = width
-        session.widths = widths
-        applyWidths()
-      }
-      handle.onpointerup =
-        handle.onlostpointercapture =
-        handle.onpointercancel =
-          (end) => {
-            if (end.pointerId !== event.pointerId) return
-            handle.onpointerup =
-              handle.onpointermove =
-              handle.onlostpointercapture =
-              handle.onpointercancel =
-                null
-            if (end.type !== 'pointerup') {
-              session.widths = original
-              if (original) applyWidths()
-              else loadLayout()
-            } else if (session.widths) {
-              persistWidths()
-              saved.set(start(), session)
-            }
+      pointerDrag(handle, event, {
+        move(dx) {
+          const width = Math.min(4096, Math.max(64, Math.round(initial + dx)))
+          if (width === widths[col]) return
+          widths[col] = width
+          session.widths = widths
+          applyWidths()
+        },
+        end(complete) {
+          if (!complete) {
+            session.widths = original
+            if (original) applyWidths()
+            else loadLayout()
+          } else if (session.widths) {
+            persistWidths()
+            saved.set(start(), session)
           }
+        },
+      })
     }
     cell.append(handle)
   }
