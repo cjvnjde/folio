@@ -102,7 +102,7 @@ func (w *work) base(o Operation, h *item) error {
 		var raw, req []byte
 		err = w.s.db.QueryRow(`SELECT r.head,r.cursor,r.edited,r.actor,o.request,o.submitted,o.submitted_path FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor WHERE o.op_id=? AND r.id=? AND o.device=?`, o.ParentOpID, o.EntityID, o.DeviceID).Scan(&raw, &w.baseCursor, &at, &actor, &req, &submitted, &p)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errors.New("parent operation not yet received")
+			return reject("parent operation not yet received")
 		}
 		if err != nil {
 			return err
@@ -164,7 +164,7 @@ func (w *work) base(o Operation, h *item) error {
 	}
 	if o.BaseText != nil {
 		if !validNote(*o.BaseText) {
-			return errors.New("invalid base text")
+			return reject("invalid base text")
 		}
 		digest := hash([]byte(*o.BaseText))
 		if o.Source == "git" {
@@ -173,7 +173,7 @@ func (w *work) base(o Operation, h *item) error {
 				return err
 			}
 		} else if w.b.Base != "" && digest != w.b.Base {
-			return errors.New("base text does not match the known revision")
+			return reject("base text does not match the known revision")
 		}
 	}
 	if w.origin == nil {
@@ -203,7 +203,7 @@ func (w *work) combine(h *item, base, incoming string) error {
 	old := h.Text
 	text, next, summary := merge.Combine(base, old, incoming, state, h.ContentAt, w.stamp)
 	if !validNote(text) {
-		return errors.New("merged note exceeds size limit")
+		return reject("merged note exceeds size limit")
 	}
 	raw, err := json.Marshal(next)
 	if err != nil {
@@ -226,7 +226,7 @@ func (w *work) combine(h *item, base, incoming string) error {
 }
 func (w *work) edit(h *item, o Operation) error {
 	if h.Kind != KindNote || !validNote(o.Text) {
-		return errors.New("expected a UTF-8 note of at most 4 MiB")
+		return reject("expected a UTF-8 note of at most 4 MiB")
 	}
 	submitted, err := w.s.saveText(o.Text)
 	if err != nil {
@@ -262,7 +262,7 @@ func (w *work) edit(h *item, o Operation) error {
 }
 func (w *work) asset(h *item, data []byte) error {
 	if h.Kind != KindAsset {
-		return errors.New("not an attachment")
+		return reject("not an attachment")
 	}
 	digest := hash(data)
 	if err := w.s.saveBlob(digest, bytes.NewReader(data)); err != nil {
@@ -309,7 +309,7 @@ func (w *work) mutate(o Operation) error {
 			kind = KindNote
 		}
 		if kind != KindNote && kind != KindFolder && !(kind == KindAsset && o.Kind == OpKindAsset) {
-			return errors.New("unsupported file kind")
+			return reject("unsupported file kind")
 		}
 		// Independent devices may have queued the very same attachment. Bind
 		// dependent offline operations to the already published identity, not
@@ -333,7 +333,7 @@ func (w *work) mutate(o Operation) error {
 		switch kind {
 		case KindNote:
 			if !validNote(o.Text) {
-				return errors.New("invalid note")
+				return reject("invalid note")
 			}
 			h.Text = o.Text
 			var err error
@@ -377,7 +377,7 @@ func (w *work) mutate(o Operation) error {
 		if o.Strict && !o.Recursive && h.Kind == KindFolder {
 			for _, child := range w.heads {
 				if !child.Deleted && nested(child.Path, h.Path) {
-					return errors.New("nonempty folder")
+					return reject("nonempty folder")
 				}
 			}
 		}
@@ -410,12 +410,10 @@ func (w *work) mutate(o Operation) error {
 			return err
 		}
 	default:
-		return errors.New("unsupported vault operation")
+		return reject("unsupported vault operation")
 	}
 	return nil
 }
-
-var errDiskChanged = errors.New("file changed during save")
 
 func (s *Store) Apply(o Operation) (Receipt, error) {
 	s.mu.Lock()
@@ -424,13 +422,13 @@ func (s *Store) Apply(o Operation) (Receipt, error) {
 		return Receipt{}, err
 	}
 	if !ValidID(o.EntityID) || o.OpID == "" || len(o.OpID) > 512 || o.DeviceID == "" || len(o.DeviceID) > 512 || o.BaseRevision < 0 || o.RestoreRevision < 0 {
-		return Receipt{}, errors.New("invalid operation identity or revision")
+		return Receipt{}, reject("invalid operation identity or revision")
 	}
 	if o.Source == "" {
 		o.Source = "browser"
 	}
 	if strings.HasPrefix(o.OpID, "implicit:") {
-		return Receipt{}, errors.New("reserved operation ID")
+		return Receipt{}, reject("reserved operation ID")
 	}
 	digest := o.RequestHash
 	if digest == "" {
@@ -467,10 +465,7 @@ func (s *Store) Apply(o Operation) (Receipt, error) {
 	if !structural {
 		if h := s.items[o.EntityID]; h != nil && !h.Deleted {
 			actual, err := token(s.root, h.Path)
-			if err != nil {
-				return Receipt{}, err
-			}
-			structural = actual != h.Hash
+			structural = err != nil || actual != h.Hash
 		}
 	}
 	if structural {
@@ -527,7 +522,7 @@ func (w *work) publish(observed map[string]string) error {
 			// Renaming a subtree can repair links outside the grant. Check both
 			// sides of every implicit move before writing the journal.
 			if root := w.b.Op.RestrictedFolder; root != "" && (!nested(h.Path, root) || old != nil && !nested(old.Path, root)) {
-				return errors.New("change crosses folder grant")
+				return reject("change crosses folder grant")
 			}
 			changed = append(changed, id)
 		}
@@ -559,7 +554,7 @@ func (w *work) publish(observed map[string]string) error {
 		}
 		if h.Kind == KindNote && (old == nil || old.Text != h.Text) {
 			if !validNote(h.Text) {
-				return errors.New("resulting note exceeds size limit")
+				return reject("resulting note exceeds size limit")
 			}
 			var err error
 			h.Hash, err = w.s.saveText(h.Text)

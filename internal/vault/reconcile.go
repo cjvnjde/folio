@@ -225,10 +225,19 @@ func (s *Store) importFile(w *work, h *item, f diskFile) error {
 	return w.combine(h, h.Text, string(data))
 }
 
+// reconcile takes over what changed in the files. Its errors are about the
+// files, so they never say that the change someone waits for was rejected.
+func (s *Store) reconcile(full bool) error {
+	if err := s.importChanges(full); err != nil {
+		return fmt.Errorf("scan the vault: %v", err)
+	}
+	return nil
+}
+
 // Imported identities match paths first (atomic editor replacement), then
 // unambiguous renames only. Ambiguous copies get new IDs; old ones remain
 // recoverable tombstones. A plain directory needs no prior database.
-func (s *Store) reconcile(full bool) error {
+func (s *Store) importChanges(full bool) error {
 	files, err := s.inventory(full)
 	if err != nil {
 		return err
@@ -379,7 +388,7 @@ func (s *Store) reconcile(full bool) error {
 		w.b.Op.EntityID = slices.Min(changed)
 		w.explain(w.b.Op.EntityID, "external edit (observed time)")
 		if err = w.publish(seen); err != nil {
-			return fmt.Errorf("import external changes: %w", err)
+			return err
 		}
 	} else if initial {
 		if err = s.writeManifest(w.heads); err != nil {

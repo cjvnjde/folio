@@ -197,9 +197,9 @@ Normal JSON success is `200`. Application errors generally return `{"error":"…
 | `409` | Revision or identity conflict (including create with a used entity ID), Git sync failure or AI conflict. Read current state before deciding what to do. |
 | `410` | Pull cursor ahead of the vault or older than a permanent deletion. Refresh the manifest. |
 | `413` | Invalid or oversized multipart upload, file too large or oversized JSON body. |
-| `422` | Rejected vault operation, e.g. device mismatch, changed replay, unsafe path, invalid text, missing parent operation or bad anchor. Other vault errors also use this code; inspect the message. |
+| `422` | Rejected vault operation, e.g. device mismatch, changed replay, unsafe path, invalid text, missing parent operation or bad anchor. The message says why. Sending the same operation again gives the same answer. |
 | `429` | Login throttled after eight failed checks within one minute, shared across clients (`Retry-After: 60`), or too many active AI runs. |
-| `500` / `502` / `503` | Trash or AI history failure / image provider failure / unavailable owner, device, session or AI service. |
+| `500` / `502` / `503` | Fault while reading or writing the vault, e.g. a full disk, or AI history failure / image provider failure / unavailable owner, device, session or AI service. After a `500`, keep the operation and send it again unchanged. The server log has the cause. |
 
 ## Create, edit and replay a note
 

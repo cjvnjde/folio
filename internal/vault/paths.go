@@ -113,7 +113,7 @@ func sortEntries(entries []Entry) {
 // Missing path components are real folders, with their own revisions.
 func (w *work) folder(p string, strict bool) (string, error) {
 	if w.s.blocked[p] {
-		return "", errors.New("destination occupied by an unsupported file")
+		return "", reject("destination occupied by an unsupported file")
 	}
 	if p == "" {
 		return "", nil
@@ -121,7 +121,7 @@ func (w *work) folder(p string, strict bool) (string, error) {
 	for _, h := range w.heads {
 		if h.Path == p && !h.Deleted {
 			if h.Kind != KindFolder {
-				return "", errors.New("destination is not a folder")
+				return "", reject("destination is not a folder")
 			}
 			return h.ID, nil
 		}
@@ -155,20 +155,20 @@ func (w *work) folder(p string, strict bool) (string, error) {
 }
 func (w *work) locate(h *item, o Operation) error {
 	if w.s.blocked[o.Path] {
-		return errors.New("destination occupied by an unsupported file")
+		return reject("destination occupied by an unsupported file")
 	}
 	if !ValidPath(o.Path) || h.Kind != KindFolder && h.Kind != fileKind(o.Path) {
-		return errors.New("invalid destination or file extension")
+		return reject("invalid destination or file extension")
 	}
 	if o.Strict {
 		for _, other := range w.heads {
 			if other.ID != h.ID && !other.Deleted && other.Path == o.Path {
-				return errors.New("destination exists")
+				return reject("destination exists")
 			}
 		}
 	}
 	if h.Kind == KindFolder && nested(o.Path, h.Path) && w.origin != nil && nested(o.Path, w.origin.Path) {
-		return errors.New("cannot move a folder into itself")
+		return reject("cannot move a folder into itself")
 	}
 	p, name := parentPath(o.Path), path.Base(o.Path)
 	if w.origin == nil || path.Base(w.origin.Path) != name {
@@ -350,7 +350,7 @@ func (w *work) layout() error {
 			used[name] = true
 			p := path.Join(dir, name)
 			if !ValidPath(p) {
-				return errors.New("resulting path is too long or unsafe")
+				return reject("resulting path is too long or unsafe")
 			}
 			if h.Path != p {
 				w.touch(h.ID).Path = p

@@ -23,7 +23,7 @@ const (
 func (s *Server) apply(r *http.Request, op vault.Operation) (vault.Receipt, error) {
 	device := deviceID(r)
 	if op.DeviceID != "" && op.DeviceID != device {
-		return vault.Receipt{}, errors.New("device mismatch")
+		return vault.Receipt{}, errDevice
 	}
 	op.DeviceID = device
 	op.Source = "browser"
@@ -89,7 +89,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) clearTrash(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.ClearTrash(); err != nil {
-		wire.Fail(w, http.StatusInternalServerError, "Could not empty trash")
+		problem(w, err)
 		return
 	}
 	wire.Write(w, http.StatusOK, wire.Ack{OK: true})

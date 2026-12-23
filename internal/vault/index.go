@@ -3,7 +3,6 @@ package vault
 import (
 	"cmp"
 	"context"
-	"errors"
 	"maps"
 	"path"
 	"regexp"
@@ -423,7 +422,7 @@ func (w *work) repairOffline(h *item, base, incoming string) (string, string, er
 		return base, incoming, nil
 	}
 	if !ValidPath(src) {
-		return "", "", errors.New("invalid source path")
+		return "", "", reject("invalid source path")
 	}
 	old := links.NewIndex(before)
 	return old.Rewrite(base, src, h.Path, w.s.index), old.Rewrite(incoming, src, h.Path, w.s.index), nil

@@ -21,13 +21,6 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-var (
-	ErrNotFound = errors.New("vault item not found")
-	ErrStale    = errors.New("revision changed; read the current version before retrying")
-	ErrRefresh  = errors.New("refresh manifest")
-	errReuse    = errors.New("operation ID reused for a different request")
-)
-
 const noteLimit = 4 << 20
 
 // item is an immutable, published head. Bytes live in the vault and the

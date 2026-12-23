@@ -47,10 +47,10 @@ func mapThreads(h *item, before string) {
 }
 func (w *work) thread(h *item, in *Thread) error {
 	if h.Kind != KindNote || in == nil || !ValidID(in.ID) || in.DocumentID != "" && in.DocumentID != h.ID {
-		return errors.New("invalid passage thread")
+		return reject("invalid passage thread")
 	}
 	if in.Status != ThreadStatusOpen && in.Status != ThreadStatusResolved && in.Status != ThreadStatusDetached {
-		return errors.New("invalid thread status")
+		return reject("invalid thread status")
 	}
 	h.Threads = slices.Clone(h.Threads)
 	h.ThreadClocks = maps.Clone(h.ThreadClocks)
@@ -75,7 +75,7 @@ func (w *work) thread(h *item, in *Thread) error {
 	editID := w.b.Op.EditMessageID
 	if editID != "" {
 		if i < 0 || !slices.ContainsFunc(in.Messages, func(m Message) bool { return m.ID == editID }) {
-			return errors.New("unknown comment")
+			return reject("unknown comment")
 		}
 	}
 	newThread := i < 0
@@ -96,12 +96,15 @@ func (w *work) thread(h *item, in *Thread) error {
 		} else {
 			var err error
 			base, err = w.textBase()
+			if errors.Is(err, ErrNotFound) {
+				return reject("missing thread source revision")
+			}
 			if err != nil {
-				return errors.New("missing thread source revision")
+				return err
 			}
 			quote, err := merge.Slice(base, in.From, in.To)
 			if err != nil || quote == "" || quote != in.Quote {
-				return errors.New("passage does not match the source range")
+				return reject("passage does not match the source range")
 			}
 		}
 		t.From = in.From
@@ -121,12 +124,12 @@ func (w *work) thread(h *item, in *Thread) error {
 	replied, edited := false, false
 	for _, m := range in.Messages {
 		if m.ID == "" || len(m.ID) > 256 || m.Author == "" || strings.TrimSpace(m.Text) == "" {
-			return errors.New("invalid thread message")
+			return reject("invalid thread message")
 		}
 		if j, ok := known[m.ID]; ok {
 			existing := t.Messages[j]
 			if existing.Author != m.Author {
-				return errors.New("message ID reused")
+				return reject("message ID reused")
 			}
 			if existing.Text == m.Text {
 				continue
@@ -134,12 +137,12 @@ func (w *work) thread(h *item, in *Thread) error {
 			current, hasEdit := clock.Edits[m.ID]
 			if w.b.Source != "git" && m.ID != editID {
 				if !hasEdit {
-					return errors.New("message ID reused")
+					return reject("message ID reused")
 				}
 				continue // a reply carrying an older copy of this message
 			}
 			if m.Author == "ai" {
-				return errors.New("cannot edit an assistant reply")
+				return reject("cannot edit an assistant reply")
 			}
 			if w.b.Source == "git" && hasEdit && !merge.Later(w.stamp, current) ||
 				!w.wins(current, baseClock.Edits[m.ID]) {
@@ -160,7 +163,7 @@ func (w *work) thread(h *item, in *Thread) error {
 			continue
 		}
 		if m.ID == editID {
-			return errors.New("unknown comment")
+			return reject("unknown comment")
 		}
 		if m.At.IsZero() {
 			m.At = w.stamp.At
@@ -173,7 +176,7 @@ func (w *work) thread(h *item, in *Thread) error {
 		t.Messages = append(t.Messages, m)
 	}
 	if len(t.Messages) == 0 {
-		return errors.New("a thread needs a message")
+		return reject("a thread needs a message")
 	}
 	if replied {
 		slices.SortFunc(t.Messages, func(a, b Message) int { return cmp.Or(a.At.Compare(b.At), strings.Compare(a.ID, b.ID)) })

@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -53,6 +54,8 @@ func TestReplaySkipsAFileWhoseFolderIsGone(t *testing.T) {
 	note.Path, note.Text = "work/new.md", "text"
 	if _, err := s.Apply(note); err == nil {
 		t.Skip("this user can write anywhere")
+	} else if errors.Is(err, ErrRejected) {
+		t.Fatalf("a fault of the disk was blamed on the change: %v", err)
 	}
 	if err := s.Close(); err == nil {
 		t.Fatal("the unfinished change was not reported")
