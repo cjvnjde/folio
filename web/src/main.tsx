@@ -1,34 +1,19 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 import { getSession, statusOf } from './api'
 import { registerServiceWorker } from './app/serviceWorker'
+import { lazyPart } from './lib/lazyPart'
+import { ErrorBoundary } from './ui/ErrorBoundary'
 import { chosenTheme, showTheme } from './ui/theme'
 import { forgetSession, remember, remembered, sameSession, type Session } from './session/session'
 import { SignIn } from './session/SignIn'
 
 // A deployment can replace the workspace bundle while the sign-in page is open.
-function WorkspaceUnavailable() {
-  return (
-    <div className="loading">
-      <div>
-        <p role="alert">Couldn’t load the workspace. Check your connection and reload.</p>
-        <button className="primary" onClick={() => location.reload()}>
-          Reload Folio
-        </button>
-      </div>
-    </div>
-  )
-}
-
-const App = lazy(async () => {
-  try {
-    const workspace = await import('./app/App')
-    registerServiceWorker()
-    return workspace
-  } catch {
-    return { default: WorkspaceUnavailable }
-  }
+const App = lazyPart(async () => {
+  const { default: App } = await import('./app/App')
+  registerServiceWorker()
+  return App
 })
 const opening = (
   <div className="loading" role="status">
@@ -86,4 +71,8 @@ function Root() {
     </Suspense>
   )
 }
-createRoot(document.getElementById('root')!).render(<Root />)
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary>
+    <Root />
+  </ErrorBoundary>,
+)
