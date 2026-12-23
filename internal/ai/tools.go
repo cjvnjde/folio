@@ -15,7 +15,7 @@ import (
 )
 
 // The assistant has the shared tools of internal/tools, and Own on top of them.
-// Add a tool there, not here, unless an MCP client can't have it: docs/tools.md.
+// Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
 var Own = []tools.Tool{resizeBlock}

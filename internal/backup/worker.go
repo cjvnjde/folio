@@ -56,7 +56,7 @@ const (
 	ModeTwoWay Mode = "two-way"
 )
 
-// Config is how the owner set up checkpoints and the remote: docs/git.md
+// Config is how the owner set up checkpoints and the remote: docs/maintain/git.md
 // describes each setting. What it says about the remote is checked when the
 // remote is used, so a mistake there never keeps the workspace from starting.
 type Config struct {

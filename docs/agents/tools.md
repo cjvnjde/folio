@@ -1,0 +1,116 @@
+---
+title: Tools for agents
+description: Reference of all MCP tools of Folio for reading, writing, commenting, canvases, files and maintenance, with their fields and scopes.
+---
+
+These are the tools that a [connected agent](connect.md) has. You don't have to know them to use one. They help you to write instructions, or a client of your own. `tools/list` returns the exact schemas.
+
+## Basics
+
+- **`id`** can be the ID of an entry, its path from the top of the vault, or a copied Folio link.
+- **Positions** such as `from` and `nextFrom` count UTF-16 units of the Markdown, from zero.
+- **Long lists** come in parts of up to 100. Send `nextOffset` back as `offset` for more.
+- A `?` marks a field that you can leave out.
+
+### Changes
+
+Each tool that changes something also needs:
+
+- `expectedRevision`: the revision of the entry that the agent last saw, or `0` for a new one. If the entry changed since, the answer is `stale_revision`. Read it again and use a new key.
+- `idempotencyKey`: any unique text. If an answer gets lost, the same call with the same key is safe.
+
+## Find and read
+
+These need `read`. `guide` works with every grant.
+
+| Tool | Fields | Returns |
+| --- | --- | --- |
+| `guide` | – | What Folio adds to Markdown. An agent should call it once before it writes |
+| `list` | `folder?, offset?` | Folders, notes and files |
+| `lookup` | `path` | One entry with its ID and revision |
+| `search` | `query?, tag?, folder?, offset?` | Notes that contain the words or have the tag |
+| `search_note` | `id, query, regex?, from?, limit?` | Places in one note |
+| `list_tags` | `folder?, offset?` | Tags and how many notes have each |
+| `list_templates` | `offset?` | [Templates](../write/templates.md) with their blanks |
+| `fill_template` | `path, template?, now?` | The text for a new note at `path`. Pass it to `create_note` |
+| `read` | `id, from?, to?, revision?` | The Markdown, or a part or an older version of it |
+| `outline` | `id, offset?` | Headings |
+| `backlinks` | `id, offset?` | Notes that link here |
+| `outbound_links` | `id, offset?` | What the note links to |
+| `read_asset` | `id, offset?, expectedRevision?` | A file. Pictures also come as an image that the model can see |
+| `read_canvas` | `id, offset?` | The shapes of a canvas, and a picture of it |
+| `list_threads` | `id, threadId?, offset?` | Comments |
+| `history` | `id, before?, limit?` | Versions |
+| `list_trash` | `folder?, offset?` | Deleted entries |
+
+With the scope `web`:
+
+| Tool | Fields | Returns |
+| --- | --- | --- |
+| `open_url` | `url` | The text of a public page |
+| `web_search` | `query` | Up to five results, if [search is set up](../ai/set-up.md#add-web-search) |
+
+## Change notes and files
+
+These need `write`. Missing folders are created.
+
+| Tool | Fields | What it does |
+| --- | --- | --- |
+| `create_folder` | `path` | Creates a folder |
+| `create_note` | `path, text` | Creates a note. The path ends in `.md` |
+| `patch_note` | `id, edits` | Replaces exact pieces of text. Each edit has `expectedText`, `replacement`, and `from?` for text that is there more than once |
+| `write_note` | `id, text` | Replaces the whole text |
+| `move_entry` | `id, path` | Moves or renames, and corrects links |
+| `duplicate_file` | `sourceId, path, sourceRevision?` | Copies a note or file. Needs `read` too |
+| `upload_asset` | `path, dataBase64, id?, totalBytes?, sha256?, offset?` | Adds a file, or replaces the one with this `id` |
+| `import_asset` | `source, path` | Adds a file from [the import folder](connect.md#let-it-import-files). Only on the same machine |
+| `attach_file` | `id, fileId, after?, embed?` | Links a file in a note |
+| `edit_canvas` | `id`, or `name` and `note`; `add?, change?, remove?` | Draws. See [Canvases](#canvases). Needs `read` too |
+| `trash` | `id, recursive?` | Moves to the trash. A folder with something in it needs `recursive: true` |
+| `restore` | `id` | Brings it back |
+| `restore_version` | `id, revision` | Goes back to an older version |
+
+## Comments
+
+These need `comment`.
+
+| Tool | Fields | What it does |
+| --- | --- | --- |
+| `create_thread` | `id, quote, text, from?` | Comments on an exact piece of Markdown |
+| `reply` | `id, threadId, text` | Answers |
+| `resolve`, `reopen`, `delete_thread` | `id, threadId` | Closes, opens or deletes a comment |
+| `reanchor_thread` | `id, threadId, quote, from?` | Moves a comment to another text |
+
+## Whole vault
+
+These need a grant without a folder.
+
+| Tool | Scope | What it does |
+| --- | --- | --- |
+| `clear_trash` | `read` and `purge` | Deletes the trash for good. Needs `confirm: true` and the `cursor` of `list_trash` as `expectedCursor` |
+| `git_status` | `git` | Says how the Git copy is doing |
+| `git_sync` | `git` | Syncs now. The first push needs `confirm: true` |
+
+## Canvases
+
+Only the app can draw. `read_canvas` and `edit_canvas` therefore need **Folio open in a browser**, on any device. Without one, they return `no_browser`. An agent gets a picture of the result, so it can correct its work.
+
+## Large files
+
+`upload_asset` takes up to 4 MiB in one call. For more, send parts with the same key, the full `totalBytes` and the `sha256` of the whole file. Continue at the `nextOffset` that comes back.
+
+## Mentions
+
+Notes and files are MCP resources too, with addresses such as `folio://vault/Notes/My%20note.md`. In Claude Code, type `@` to mention one.
+
+## Errors
+
+| Code | What to do |
+| --- | --- |
+| `stale_revision` | Read the entry again, and use a new key |
+| `text_mismatch` | The text is not there, or more than once. Quote more of it, or send `from` |
+| `not_found` | The entry doesn't exist, or is outside of the folder of the grant |
+| `insufficient_scope` | The grant doesn't allow it |
+| `idempotency_conflict` | The key was used for another change. Use a new one |
+| `no_browser` | Open Folio in a browser |
+| `unavailable` | Try again with the same key |

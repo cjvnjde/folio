@@ -1,0 +1,325 @@
+---
+import { Code } from '@astrojs/starlight/components'
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import demo from '../../../docs/demo/demo.mp4?url'
+import poster from '../../../docs/images/draw-on-image.webp'
+import Shot from '../components/Shot.astro'
+import '../styles/landing.css'
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const docs = (path: string) => `${base}/docs/${path}`
+const github = 'https://github.com/cjvnjde/folio'
+const address = new URL(`${base}/`, Astro.site).href
+
+const title = 'Folio: self-hosted Markdown notes that work offline'
+const description =
+  'A private notebook for your own server. Every note is a plain Markdown file, with diagrams, canvases, live charts and optional AI. Works offline on phone and computer.'
+
+const showcase = [
+  {
+    name: 'Diagrams',
+    text: 'Draw flowcharts and sequence diagrams with the mouse. The file gets Mermaid code.',
+    alt: 'A flowchart in a note with a selected box and a small toolbar',
+    shot: 'flowchart',
+    guide: 'write/diagrams/',
+  },
+  {
+    name: 'Canvas',
+    text: 'Sketch without edges, also on two devices at once. Folio merges the shapes.',
+    alt: 'A canvas with the plan of a weekend, and the drawing tools above it',
+    shot: 'canvas',
+    guide: 'write/canvases/',
+  },
+  {
+    name: 'Tables and charts',
+    text: 'Type in the cells of a table, and watch its chart follow.',
+    alt: 'A table of trails with a bar chart of their ascent below it',
+    shot: 'live-chart',
+    guide: 'write/tables/',
+  },
+  {
+    name: 'Views',
+    text: 'List notes and open tasks by status, date or tag. The list updates itself.',
+    alt: 'A table of trips with date, status and budget that updates itself',
+    shot: 'dynamic-view',
+    guide: 'write/properties-and-views/',
+  },
+  {
+    name: 'Pictures',
+    text: 'Add arrows, boxes and words to a photo. The original stays as it is.',
+    alt: 'A picture of a lake with an arrow and a circle drawn on it',
+    shot: 'draw-on-image',
+    guide: 'write/pictures/',
+  },
+  {
+    name: 'Interactive HTML',
+    text: 'Put a calculator or a chart of your own into the text.',
+    alt: 'A note with an elevation chart and a slider that calculates the walking time',
+    shot: 'widgets',
+    guide: 'write/interactive-html/',
+  },
+]
+
+const software = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Folio',
+  description,
+  url: address,
+  image: `${address}preview.png`,
+  applicationCategory: 'ProductivityApplication',
+  operatingSystem: 'Linux, macOS, Windows, iOS, Android',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+}
+
+const run = `git clone https://github.com/cjvnjde/folio.git
+cd folio
+docker build -t folio .`
+const agent = `claude mcp add --transport http folio https://notes.example.org/mcp \\
+  --header "Authorization: Bearer $MCP_TOKEN"`
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Folio',
+    description,
+    template: 'splash',
+    hero: { title: 'Folio' },
+    head: [
+      { tag: 'title', content: title },
+      { tag: 'meta', attrs: { property: 'og:title', content: title } },
+      { tag: 'meta', attrs: { property: 'og:type', content: 'website' } },
+      { tag: 'script', attrs: { type: 'application/ld+json' }, content: JSON.stringify(software) },
+    ],
+  }}
+>
+  <div class="landing not-content">
+    <section class="opening">
+      <h1>Your notes, in your own files</h1>
+      <p class="lead">
+        Folio is a private notebook that you host yourself. You write on a finished page, and every note is a
+        plain Markdown file. It works offline, on your phone and your computer.
+      </p>
+      <p class="actions">
+        <a class="button primary" href={docs('start/quick-start/')}>Get started</a>
+        <a class="button" href="#demo">Watch the demo</a>
+      </p>
+      <div class="window swap">
+        <input type="radio" name="side" id="side-page" checked />
+        <input type="radio" name="side" id="side-file" />
+        <Shot name="workspace" alt="A note with a picture of a lake and a checklist, next to the folders" first />
+        <div class="side-file">
+          <Shot name="source" alt="The same note as Markdown" />
+        </div>
+        <div class="switch">
+          <label for="side-page">Page</label>
+          <label for="side-file">File</label>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>More than text on a page</h2>
+      <p class="lead">Type <kbd>/</kbd> and choose. It all stays in the note.</p>
+      <div class="showcase">
+        <div class="tabs" role="tablist" aria-label="What a note can hold">
+          {
+            showcase.map(({ name, shot, text }, i) => (
+              <button
+                role="tab"
+                id={`tab-${shot}`}
+                aria-controls={`panel-${shot}`}
+                aria-selected={String(i === 0) as 'true' | 'false'}
+                tabindex={i === 0 ? 0 : -1}
+              >
+                <strong>{name}</strong>
+                <span>{text}</span>
+              </button>
+            ))
+          }
+        </div>
+        <div class="panels">
+          {
+            showcase.map(({ name, shot, alt, guide }, i) => (
+              <div role="tabpanel" id={`panel-${shot}`} aria-labelledby={`tab-${shot}`} hidden={i > 0}>
+                <a class="window" href={docs(guide)} title={`How ${name.toLowerCase()} work`}>
+                  <Shot name={shot} alt={alt} sizes="(min-width: 60rem) 720px, 100vw" />
+                </a>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="phones">
+      <div>
+        <h2>On your phone, also without a signal</h2>
+        <p class="lead">Add Folio to your home screen from the browser. There is no app store in between.</p>
+        <ul class="facts">
+          <li>
+            <strong>All of it is on the device.</strong> Read, search and write on a plane. Changes go to your server when
+            the connection is back.
+          </li>
+          <li>
+            <strong>Two devices, one note.</strong> Folio puts the changes of both together, without conflict files.
+          </li>
+          <li><strong>Made for a thumb.</strong> Swipe in the files, and pull up comments and chat.</li>
+        </ul>
+        <p class="more">
+          <a href={docs('devices/install-as-an-app/')}>Install as an app</a>
+          <a href={docs('devices/offline/')}>Work offline</a>
+        </p>
+      </div>
+      <div class="pair">
+        <Shot name="phone-files" alt="The folders over a note on a phone" sizes="280px" />
+        <Shot name="phone-note" alt="A note with a picture and a checklist on a phone" sizes="280px" />
+      </div>
+    </section>
+
+    <section>
+      <h2>AI that works in the note, if you want it</h2>
+      <p class="lead">
+        Connect a provider with your own key, or a model on your own machine. Without one, Folio is simply a
+        notebook.
+      </p>
+      <div class="window">
+        <Shot name="chat" alt="A chat beside a note. The assistant has added a packing list to the page" />
+      </div>
+      <ul class="facts columns">
+        <li>
+          <strong>Ask and change.</strong> The assistant finds notes, edits the page and draws. You undo it like your own
+          edits. <a href={docs('ai/chat/')}>Page chat</a>
+        </li>
+        <li>
+          <strong>Comment on a passage.</strong> Say what is wrong with one paragraph, table or picture, and get the answer
+          beside it. <a href={docs('ai/comments/')}>Comments</a>
+        </li>
+        <li>
+          <strong>Bring your own agent.</strong> Claude Code and other MCP clients can work with your notes, or with one
+          folder of them. <a href={docs('agents/connect/')}>Connect an agent</a>
+        </li>
+      </ul>
+      <Code code={agent} lang="bash" frame="none" />
+    </section>
+
+    <section class="files">
+      <div>
+        <h2>Nothing to export</h2>
+        <p class="lead">
+          A folder in Folio is a folder on your disk. Open it with any other program, copy it, or put it into Git.
+        </p>
+        <ul class="facts">
+          <li>
+            <strong>Earlier versions</strong> of each note, to compare and bring back.{' '}
+            <a href={docs('organize/version-history/')}>Version history</a>
+          </li>
+          <li>
+            <strong>A private repository,</strong> one way or both ways.{' '}
+            <a href={docs('maintain/git/')}>Sync with Git</a>
+          </li>
+          <li>
+            <strong>One owner.</strong> There is no account with anyone else.{' '}
+            <a href={docs('maintain/security/')}>Security and privacy</a>
+          </li>
+        </ul>
+      </div>
+      <pre class="tree">Trips
+├─ <b>Alpine escape.md</b>
+├─ Lake study.md
+├─ Trail notes.md
+└─ assets
+   ├─ lake.png
+   └─ elevation.html</pre>
+    </section>
+
+    <section id="demo">
+      <h2>See it work</h2>
+      <p class="lead">Writing, drawing on a picture, a live chart, comments, chat and earlier versions.</p>
+      <video class="window" controls playsinline preload="none" poster={poster.src} src={demo}></video>
+    </section>
+
+    <section class="run">
+      <div>
+        <h2>Run it with Docker</h2>
+        <p class="lead">
+          One container and one volume. Try it on your computer first, and move it to a server when you like it.
+        </p>
+        <p class="actions">
+          <a class="button primary" href={docs('start/quick-start/')}>Quick start</a>
+          <a class="button" href={docs('install/server/')}>On a server</a>
+        </p>
+      </div>
+      <Code code={run} lang="bash" frame="none" />
+    </section>
+
+    <section class="questions">
+      <h2>Questions</h2>
+      <details>
+        <summary>Can I use my notes from Obsidian?</summary>
+        <p>
+          Yes. Copy the folder into Folio. Wiki links, tags, properties, callouts and embeds work, and plugins don’t.{' '}
+          <a href={docs('install/import/')}>Bring your notes</a>
+        </p>
+      </details>
+      <details>
+        <summary>Do I need AI for anything?</summary>
+        <p>
+          No. It is off until you connect a provider, and nothing about your notes goes to one before that.{' '}
+          <a href={docs('ai/privacy/')}>What the AI can see</a>
+        </p>
+      </details>
+      <details>
+        <summary>What does it need to run?</summary>
+        <p>
+          One container, with no database server to set up. To use it on your phone, you also need a domain with HTTPS.{' '}
+          <a href={docs('start/choose-your-setup/')}>Choose your setup</a>
+        </p>
+      </details>
+      <details>
+        <summary>Can several people use it?</summary>
+        <p>
+          No. Folio is for one person with many devices. There are no other accounts, and no public links to notes.{' '}
+          <a href={docs('reference/limits/')}>Limits</a>
+        </p>
+      </details>
+      <details>
+        <summary>What if I want to leave?</summary>
+        <p>
+          Take the folder. The notes are ordinary Markdown with ordinary pictures next to them, and open in any text
+          editor.
+        </p>
+      </details>
+    </section>
+
+    <footer>
+      <a href={docs('')}>Docs</a>
+      <a href={github}>GitHub</a>
+      <a href={`${github}/issues`}>Report a problem</a>
+    </footer>
+  </div>
+</StarlightPage>
+
+<script>
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.showcase [role=tab]')]
+  const show = (tab: HTMLButtonElement) => {
+    for (const other of tabs) {
+      const chosen = other === tab
+      other.setAttribute('aria-selected', String(chosen))
+      other.tabIndex = chosen ? 0 : -1
+      document.getElementById(other.getAttribute('aria-controls')!)!.hidden = !chosen
+    }
+  }
+  const steps: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => show(tab))
+    tab.addEventListener('keydown', (event) => {
+      const step = steps[event.key]
+      if (!step) return
+      event.preventDefault()
+      const next = tabs[(i + step + tabs.length) % tabs.length]
+      show(next)
+      next.focus()
+    })
+  })
+</script>

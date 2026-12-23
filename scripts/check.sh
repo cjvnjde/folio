@@ -15,6 +15,8 @@ types=web/src/api/wire
 [[ -d web/node_modules ]] || npm ci --prefix web
 
 web() (cd web && "node_modules/.bin/$1" "${@:2}")
+# The website and the screenshots follow the same style.
+other_code=(--config .prettierrc.json ../site/src ../site/astro.config.mjs ../scripts/screenshots)
 
 # Writes the browser's types for the API (see tygo.yaml).
 generate() {
@@ -27,6 +29,7 @@ if [[ "${1:-}" == --fix ]]; then
 	gofmt -w cmd internal web/*.go
 	web oxlint --fix --quiet || true
 	web prettier --log-level warn --write .
+	web prettier --log-level warn --write "${other_code[@]}"
 fi
 
 logs=$(mktemp -d)
@@ -65,6 +68,7 @@ check go-vet go vet ./...
 check go-lint go run "$staticcheck" ./...
 check go-test go test ./...
 check web-format web prettier --check .
+check site-format web prettier --check "${other_code[@]}"
 check web-lint web oxlint
 check web-types web tsc --noEmit
 check web-test web vitest run

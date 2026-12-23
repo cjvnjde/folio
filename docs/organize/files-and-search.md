@@ -1,0 +1,50 @@
+---
+title: Files and search
+description: Organize notes in folders, move and rename them without breaking links, find anything in your vault, and recover deleted files.
+---
+
+Your **vault** is the folder with all your notes. The sidebar shows it as a tree.
+
+## Work with files
+
+Right-click a file or folder for its menu. On a touchscreen, press and hold it.
+
+![The menu of a note in the tree, with Rename, Duplicate, Copy path, Copy link, Download Markdown and Move to trash](../images/file-menu.webp)
+
+- **Move:** drag it to another folder. With the keyboard, press <kbd>Alt</kbd> <kbd>M</kbd>.
+- **Rename:** press <kbd>F2</kbd>, or change the title of the note.
+- **Select several:** <kbd>Ctrl/⌘</kbd>-click adds one, <kbd>Shift</kbd>-click a range. Then drag them, or delete them together.
+
+Links in your other notes follow when you move or rename a file.
+
+Names can't have a slash, a backslash, a colon or a dot at the start.
+
+## Search
+
+Press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd> or choose **Search vault**.
+
+![The search with notes that contain the word ridge](../images/search.webp)
+
+It looks at names first, then at the text, and forgives small typing mistakes. Type `#` to search by [tag](../write/links-and-tags.md#tags).
+
+To search only the open note, press <kbd>Ctrl/⌘</kbd> <kbd>F</kbd>. The arrow beside the field opens **Replace**.
+
+## Find your way in a long note
+
+Open the menu next to the name of the note, at the top, and choose **Show contents**. It lists the headings and marks where you are.
+
+## Take notes out
+
+The same menu has:
+
+- **Copy as Markdown** and **Download Markdown** for the text
+- **Download ZIP** for the note with its pictures and files, and the notes that it links to
+
+For all notes at once, [copy the folder from the server](../install/docker.md#where-are-my-notes).
+
+## Trash
+
+Deleted files are in **Trash**, at the bottom of the sidebar, for **30 days**. Until then you can restore them. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
+
+> [!IMPORTANT]
+> Pictures and other files that no note mentions don't go to the trash. Folio deletes them once a day. A note in the trash still counts as a mention.

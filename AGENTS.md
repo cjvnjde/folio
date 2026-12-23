@@ -10,27 +10,55 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | HTTP routes, owner sessions and origin checks | `internal/server/` |
 | Storage, revisions, filesystem changes and recovery | `internal/vault/` — start with the comment at the top of `store.go`, then `apply.go` and `mutation.go` for writes, `disk.go` for crash recovery and `reconcile.go` for external edits |
 | Text merges and link rewriting | `internal/merge/`, `internal/links/` |
-| Tools of the assistant and of MCP agents | `internal/tools/`, for both: see [tools for AI](docs/tools.md) |
+| Tools of the assistant and of MCP agents | `internal/tools/`, for both: see [tools for AI](contributing/tools.md) |
 | AI, MCP and Git on the server | `internal/ai/`, `internal/bridge/`, `internal/backup/` |
 | Requests from the browser to the server | `web/src/api/` |
 | Offline cache, pending edits and sync | `web/src/sync/` |
 | Markdown editor and live preview | `web/src/editor/` |
 | File tree, search and the assistant | `web/src/navigation/`, `web/src/assistant/` |
 | Layout, page navigation and startup of the web app | `web/src/app/`, `web/src/main.tsx` |
+| User docs, their pictures and the website | `docs/`, `scripts/screenshots/`, `site/` |
 
-To add a route, a setting, a tool, a block or a shortcut, follow the [table of steps](docs/architecture.md#adding-something). The [web app folder guide](docs/architecture.md#web-app-folders) says what belongs in each folder of `web/src` and which folders may import which. The linter enforces the direction.
+## Where the docs are
 
-For current behavior, use the [documentation index](docs/README.md) and [architecture guide](docs/architecture.md). The original specification is a design brief, not the current API contract. See [implementation limits](docs/coverage.md) for differences.
+There are two kinds, for two readers. Keep them apart.
+
+| Docs | For | Where |
+| --- | --- | --- |
+| Developer docs | Contributors and agents. Not on the website | [contributing/](contributing/README.md) |
+| User docs | Owners of a workspace, in plain words. They are [the website](https://cjvnjde.github.io/folio/) | [docs/](docs/index.md) |
+
+Read the developer page for your task before you start:
+
+| Task | Page |
+| --- | --- |
+| Set up a local environment, run and check Folio | [Development](contributing/development.md) |
+| Add a route, a setting, a tool, a block or a shortcut | The [table of steps](contributing/architecture.md#adding-something) |
+| Find out how something is usually done here | [Patterns](contributing/architecture.md#patterns): shared tools, one way to change a file, shared interface parts |
+| Put a file into the right folder of `web/src` | [Web app folders](contributing/architecture.md#web-app-folders). The linter enforces which folder may import which |
+| Work on sync, the API, AI, MCP, Git or security | [Sync](contributing/sync.md), [HTTP API](contributing/api.md), [AI protocol](contributing/ai-protocol.md), [MCP server](contributing/mcp.md), [Git worker](contributing/git.md), [security model](contributing/security.md) |
+| Write user docs or change the website | [User docs and website](contributing/user-docs.md) |
+
+The original specification is a design brief, not the current contract. See [what became of it](contributing/coverage.md).
+
+### Keep the docs current
+
+A change is ready only when the docs are right again, in the same commit:
+
+- **Something that an owner can see, set or do** changed: update its page in `docs/`. [This table](contributing/user-docs.md#when-folio-changes-the-docs-change-with-it) says which one.
+- **It looks different in a picture:** take it again with `./scripts/screenshots/run.sh <name>` on a Mac, and look at the result. If you can't, say so.
+- **A setting:** it belongs in `docs/reference/settings.md`, `.env.example` and `compose.yaml`.
+- **A pattern, a contract or the structure** changed: update its page in `contributing/`.
 
 ## Rules that protect user data
 
 - **One writer per volume.** Route changes through the vault store, not direct file or SQL writes. Keep file IDs stable across moves so note URLs, links and history survive renames.
-- **Preserve pending edits.** A trusted browser's IndexedDB outbox may hold the only copy of a draft. A change notification is not a save receipt. Keep operation IDs, per-file revisions and the global change cursor distinct. Read [sync and recovery](docs/sync.md) before changing retries, merges or storage formats.
+- **Preserve pending edits.** A trusted browser's IndexedDB outbox may hold the only copy of a draft. A change notification is not a save receipt. Keep operation IDs, per-file revisions and the global change cursor distinct. Read [sync and recovery](contributing/sync.md) before changing retries, merges or storage formats.
 - **Preserve Markdown bytes.** Live Preview and Source share a CodeMirror buffer. Display positions can differ from stored offsets. Switching modes without editing must not rewrite whitespace, line endings or unfamiliar syntax.
 - **Keep private data separate.** Passage comments live in `vault/.workspace/threads/` and can travel with Git. Private page chat belongs in `state/app.sqlite`. Git is not a full backup: recovery needs `vault/`, `state/` and `recovery/` together. Never commit local `.env` files, credentials or vault data.
-- **Keep AI read-only on the server.** The browser validates and applies proposed edits as undoable editor transactions through the normal save path. See the [AI protocol](docs/ai.md).
-- **One set of tools for every AI.** The assistant in the app and agents over MCP have the same tools, with the same names and descriptions. Add or change a tool in `internal/tools/`, never on one side alone. Only the place where a change happens differs. The few exceptions, with their reasons, are in [tools for AI](docs/tools.md), and a test compares both sides.
-- **The Go types are the API contract.** Request and response bodies live in `internal/vault/types.go`, `internal/server/wire.go`, `internal/ai/wire.go`, `internal/tools/wire.go` and `internal/wire/wire.go`. The browser's copy in `web/src/api/wire/` is generated: change the Go type, run `./scripts/check.sh --fix`, then fix what no longer compiles and update the [HTTP reference](docs/api.md). Only `web/src/api/` talks to the server; nothing else builds an `/api` address.
+- **Keep AI read-only on the server.** The browser validates and applies proposed edits as undoable editor transactions through the normal save path. See the [AI protocol](contributing/ai-protocol.md).
+- **One set of tools for every AI.** The assistant in the app and agents over MCP have the same tools, with the same names and descriptions. Add or change a tool in `internal/tools/`, never on one side alone. Only the place where a change happens differs. The few exceptions, with their reasons, are in [tools for AI](contributing/tools.md), and a test compares both sides.
+- **The Go types are the API contract.** Request and response bodies live in `internal/vault/types.go`, `internal/server/wire.go`, `internal/ai/wire.go`, `internal/tools/wire.go` and `internal/wire/wire.go`. The browser's copy in `web/src/api/wire/` is generated: change the Go type, run `./scripts/check.sh --fix`, then fix what no longer compiles and update the [HTTP reference](contributing/api.md). Only `web/src/api/` talks to the server; nothing else builds an `/api` address.
 
 ## Design style
 
@@ -43,13 +71,11 @@ Folio should feel clean, calm and stylish. Give the note the attention and keep 
 
 ## Run locally
 
-From the repository root, use Go 1.27.5+, a C compiler for SQLite, Git, Node 26 LTS and npm 12. Run `npm ci --prefix web` once. Use a disposable `DATA_DIR`, never a live vault. On first startup, set `OWNER_PASSWORD_HASH` using the [password setup instructions](README.md#run-locally). Changing that variable later does not reset the owner password.
-
 ```bash
 ./scripts/dev.sh
 ```
 
-It loads the gitignored `.env` (variables already set in the shell win), starts the Go API on port 8080 and Vite on port 5173, and asks for an owner password on the first start of a new `DATA_DIR`. Open `http://127.0.0.1:5173`. The browser origin must match `APP_ORIGIN`. For a throwaway vault run `DATA_DIR="$(mktemp -d)" ./scripts/dev.sh`.
+It loads the gitignored `.env`, starts the Go API on port 8080 and Vite on port 5173, and asks for an owner password on the first start of a new `DATA_DIR`. Open `http://127.0.0.1:5173`; the origin must match `APP_ORIGIN`. Never use a live vault. For a throwaway one, run `DATA_DIR="$(mktemp -d)" ./scripts/dev.sh`. [Development](contributing/development.md) has the versions of the tools, the settings and the production build.
 
 ## Verify changes
 
@@ -62,6 +88,7 @@ Automated tests are unit tests only. Do not add browser or end-to-end tests, Pla
 - **Go:** run `go test` on the changed packages and their callers. For example, `go test ./internal/merge ./internal/links ./internal/vault ./internal/server` covers the main note-editing path.
 - **Web:** run `npm run check --prefix web` for types and `npm test --prefix web` for Vitest. For editor changes, check mixed line endings, emoji, undo and mode switches in the browser.
 - **Offline:** build the production shell with `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Run `./workspace` on loopback to exercise the service worker. Test reconnects in two independent browser profiles, not two tabs sharing storage.
+- **User docs:** after a change in `docs/` or `site/`, `npm run build --prefix site` builds the website. It fails for a link that leads nowhere. GitHub builds and publishes it (`.github/workflows/site.yml`) only when one of these folders changes.
 - **Optional integrations:** verify that the workspace still works with the changed integration disabled.
 
 ## Commit messages

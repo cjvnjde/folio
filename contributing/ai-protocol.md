@@ -1,0 +1,196 @@
+# AI protocol
+
+How the browser, the server and the model provider work together. What the assistant can do for the owner is in the [user docs](../docs/ai/chat.md), and how to set up a provider is [there too](../docs/ai/set-up.md).
+
+**One chat, one send action.** This is intentional: there is no mode switch and no approval queue. A comment is an instruction for the assistant too.
+
+**The AI service only reads.** It has read-only access to the vault, and can't run commands or call MCP. The browser checks each change and makes it through the ordinary editor and sync paths. The [tools](tools.md) are the same as those of agents over MCP.
+
+## How a change is made
+
+The browser checks returned ranges against the submitted Markdown and requested scope, then maps them onto the live text. Inline edits require a matching passage. If an edit can no longer be applied safely, check the current selection and ask again. Use Undo in the editor or [version history](../docs/organize/version-history.md) to recover earlier text.
+
+For changes across notes, the browser checks identities, revisions and excerpts first. It applies the current edit, other note edits, file operations in their order, then changes of canvases and comments. File operations use normal sync and can finish separately. Check each affected note if a run stops partway through. Undo for another note is available while its editor state remains in the recent-note cache (six notes up to 512,000 editor characters each). History is available after sync. Use a move or rename to reverse a file operation.
+
+Chat records the browser outcome. A pending proposal appears as unconfirmed, a stale edit as skipped, and a partially applied plan as partial. Applied means the browser made the change. Check **Synced** separately for server persistence.
+
+## The provider
+
+Use the provider's API root, not a completions URL. Folio appends `/models`, `/chat/completions`, `/images/generations`, `/images/edits` or, for [edits on OpenRouter](#generate-one-image), `/images`. Use HTTPS outside loopback. Omit credentials, query and fragment. Folio sends the key as a Bearer token and does not follow redirects. A nonempty `AI_API_KEY_FILE` takes precedence over `AI_API_KEY` even when unreadable or empty. Mount the file where the server can read it.
+
+The enabled models are saved in the workspace database for the configured provider URL. The session returns the endpoint host and the enabled choices, not a live capability check. Saving always checks the live catalog. Invalid or out-of-range budgets turn AI off rather than being clamped. They count bytes and calls, not tokens or money.
+
+`open_url` fetches public HTTP and HTTPS pages on their standard ports, without scripts or cookies. It checks each redirect and connects directly to public addresses only.
+
+## What is sent to the provider
+
+[Image generation](#generate-one-image) sends only the image prompt and chosen image model. A generated page icon sends only its description, inside a fixed icon prompt. [Emoji suggestions](#suggest-emoji) send only the words typed in the icon search. [Image comments](#image-comments) send the selected image bytes, including any embedded metadata, and a list of the marks drawn on it to the chat model. For edits that repaint the picture, the image also goes to the image model. The following scope rules apply to chat and Markdown edits.
+
+The browser sends the **full current Markdown snapshot** to Folio even for a selection, including unsynced text. Folio verifies its hash and selection and reads the live note's path, thread and any requested context from the vault. It does not require the snapshot to equal the stored revision. The provider receives the instruction, your local date and time, document path, scoped content and applicable discussion/context below, not the request's full transport envelope. A selection limits the editable range **on the current page**. The provider can also receive nearby text, previous exchanges, search hits, paths and content from elsewhere in the vault. Use a provider you trust with the workspace.
+
+All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary units.
+
+| Input | Behavior and limit |
+| --- | --- |
+| Request | 12 MiB JSON body; note text required, at most 4 MiB, no NUL; nonblank prompt with no separate length limit |
+| Scope | The current page, a single passage with up to 512 bytes of context on either side, or up to 16 separate passages totaling 24 KiB. For multiple passages the model receives the quoted regions without the intervening text. The active color scheme informs HTML generation. |
+| Comments | Page chat can read discussions of any note on demand, and change them when you ask. Inline chats can only read them. |
+| Discussion | Most recent contiguous suffix of up to 12 messages and 8,192 bytes of message text. Page chat considers the last seven completed turns of this conversation on this note. Inline runs use the open thread, excluding a matching final user prompt already passed as the instruction. |
+| Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
+| File metadata | Any live note or attachment. Uploads follow the vault limit (`UPLOAD_LIMIT_MIB`, default 64 MiB). Markdown uploads follow the 4 MiB note limit. |
+| File contents | NUL-free UTF-8 text, data, SVG source, common source files, PDFs, PNG, JPEG, GIF or WebP up to 2 MiB each. Choose a provider and model that support these formats. Folio counts media on each provider call, up to 16 MiB per run. |
+| Larger pictures | For PNG, JPEG, GIF and WebP over 2 MiB, Folio can send a JPEG preview of the first frame, up to 1,600 pixels on its longest side and turned upright. The original stays in the vault. Decoding is limited to 64 MiB of input, 32 megapixels and 32,768 pixels per side. |
+
+### Long notes
+
+Folio sends the entire page or selection when it fits in 24 KiB. For larger scopes, the model receives line and byte counts and can search and read the submitted snapshot. Name a heading, quote distinctive text or select a smaller passage to help it find the right section.
+
+The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. All results of a run share a budget of 64 KiB, and a run allows at most 64 tool calls. What the model writes has a budget of its own, 256 KiB. Each provider follow-up also counts against the call and media budgets.
+
+Page prompts and final replies (including edit summaries, not the patch set) are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
+
+## Folio HTTP protocol
+
+Use the authenticated [Folio API](api.md), not the provider key. Send the session cookie; POST and DELETE require `Origin` matching the configured Folio origin and `X-Folio: 1`. Use `Content-Type: application/json` for the POST. IDs match `[A-Za-z0-9_-]{1,128}`. Generate a fresh request ID per intentional run, e.g. a UUID.
+
+### Block sizes
+
+For visual changes the provider calls `resize_block` with an excerpt that is in the block and its [new sizes](api.md), for example `{"expectedText":"| City | Month |","equalColumns":true,"heightScale":1.25}`. One request changes either sizes or the Markdown of the page. The browser checks the snapshot and selection, resolves the blocks and applies the sizes in one undo step. Local presentation does not sync or change the Markdown.
+
+### Image comments
+
+Right-click a local PNG or JPEG and choose **Comment**, or use its comment icon. Markdown images, wiki embeds and HTML `<img>` tags share one input. When AI is available, sending a comment calls `POST /api/ai/image-comment`. This endpoint checks the attachment ID, content hash, format and size before sending the image, your message, the picture's size, any marks drawn on it and up to eight prior messages from this thread to the default chat model. A request to resize the display can use `resize_preview` without generating an image. The chat model needs vision and function tools. The request excludes the rest of the note and page chat.
+
+A question gets a text reply. For simple marks on top of the picture, the chat model calls `draw_on_image` with up to 64 lines, arrows, rectangles, ellipses, pen or highlighter strokes and text labels. Points use a grid from 0 to 1000 on each axis, colors and sizes are named, and `remove` lists the IDs of earlier marks to delete or replace. The server validates the proposal and returns it as `{"draw":{"marks":[…],"remove":[…]}}` without writing anything. The browser draws the marks and saves a copy like **Draw on image** does, so you can change each one by hand. When no marks remain, it points the link back at the original. Drawing needs no image model and leaves the rest of the picture unchanged.
+
+For a clear request that has to repaint the picture, the chat model can propose one `edit_image` instruction. The browser checks the anchor and file again before sending the instruction and the same image to the default image model through `POST /api/ai/images`. This adds a second provider call for edits. The browser saves the result as a new attachment and updates only the selected link in one undoable edit. The reply links both files. If you switch pages or the target changes, Folio skips the replacement. A provider error, invalid proposal or unchanged image leaves the original intact. Turn off AI on this device to save comments without sending images to a provider.
+
+### Canvases
+
+In chat and in comments, the assistant can do on a [canvas](../docs/write/canvases.md) what you can: add boxes, ellipses, diamonds, text, arrows, lines, pen strokes and pictures from the vault, and move, resize, rotate, restyle, connect, group, reorder and remove what is there. In a comment it can only change a canvas in the passage, or make a new one.
+
+`read_canvas` returns the shapes with their places, and `edit_canvas` adds, changes and removes some of them by ID. The server can't draw, so it sends each call to the browser as a `canvas` event with all changes of the run so far. The browser makes them on a copy and answers with the places of the shapes, what overlaps, and a PNG of up to 1,400 pixels in the colors you see. The model gets the picture too and can correct its work. Pictures count toward the media budget of the run, and only the newest one of each canvas is sent. If the model refuses pictures, Folio continues without them.
+
+Nothing is saved while the run works. Its last event has one action for each changed canvas, `edit_canvas` or `create_canvas`, and the browser makes the changes on the current version of the file. When an [agent](mcp.md#canvases) draws, any browser with Folio open does this part, and the server saves the result at once. Shapes that someone else changed meanwhile stay as they are. On a canvas that is open over the page, Undo takes a change back. For others, use the [version history](../docs/organize/version-history.md) of the file.
+
+The page has to stay open while the assistant works on a canvas. After 45 seconds without an answer, the model is told that the canvas could not be opened.
+
+### Suggest emoji
+
+`POST /api/ai/emoji` takes `{"query":"…"}`, nonblank, up to 200 characters and at most 4 KiB, and returns `{"emoji":["🧾","📊"]}`. The default chat model receives only a fixed instruction and the query, with the lowest thinking level it offers (none, minimal or low) because the answer is short. Folio keeps up to 24 tokens that contain a symbol and no letters; the browser shows only those it knows as emoji. An unknown field or invalid query returns 400, no chat model 503 and a provider failure 502. The request shares the active AI slots with chat and images.
+
+### Generate one image
+
+`POST /api/ai/images` takes a JSON body of at most 12 MiB:
+
+```json
+{"prompt":"A watercolor lighthouse at sunrise","model":"gpt-image-2.5-flare"}
+```
+
+The prompt must be nonblank and free of NUL characters. Omit `model` or send an empty string to use the workspace default. An unknown model or field returns 400 before contacting the provider. Without a source, the provider receives only the prompt and image model.
+
+For an image edit, include `source` with the live attachment's `id` and `hash` from the file catalog. Folio reads the matching snapshot and checks the same PNG/JPEG size and pixel limits as for generated images. Missing or unsupported sources return 400 and a stale hash returns 409. The provider must accept multipart `POST /images/edits` with `model`, `prompt` and one `image` file, and return the same base64 format as generation. The upload uses a generic filename. If that path returns 404, as on OpenRouter, Folio sends the edit once more as JSON to `POST /images`, with the picture as a data URL in `input_references`. The note and thread history stay in Folio for this request.
+
+Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. Apart from that second path for edits, there is no retry or request ID deduplication. Images share the four active slots with chat. Images, image comments and emoji suggestions may each take three minutes. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
+
+The provider must support `POST /images/generations` with `model` and `prompt`, returning one base64 image in `data[0].b64_json`. Folio never fetches returned URLs. The provider's JSON response is limited to 24 MiB, the decoded file to 16 MiB, and the image to 4,096 pixels per side and 8,388,608 pixels total. These limits are independent of the chat text budget and the vault upload limit.
+
+### 1. Start
+
+`POST /api/ai/runs` — example for a live note `note-demo` at revision 3 with the exact text `hello` (no trailing newline):
+
+```json
+{
+  "requestId": "run-demo-1",
+  "documentId": "note-demo",
+  "baseRevision": 3,
+  "text": "hello",
+  "hash": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+  "prompt": "Capitalize the greeting.",
+  "selection": {"from": 0, "to": 5, "quote": "hello"},
+  "contextIds": [],
+  "autoIds": [],
+  "linkIds": [],
+  "conversationId": "chat-demo"
+}
+```
+
+Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. Unknown request members are rejected.
+
+- `hash` is lowercase SHA-256 hex over the exact UTF-8 bytes of `text`, not the JSON encoding. `baseRevision` must be between 1 and the live note's current revision inclusive.
+- Optional `model` defaults to the workspace chat model. Optional `reasoningEffort` must be enabled for that model. Disallowed combinations are rejected before contacting the provider. Optional `theme` is `light` or `dark`. Optional `now` is the local time of the device with its offset, such as `2026-12-22T09:05:00+01:00`; the provider receives it, and templates use it. The default is the server's clock.
+- Omit both `selection` and `passages` for the whole page. Otherwise supply a nonempty exact quote and zero-based half-open `[from,to)` offsets in **UTF-16 code units** of raw Markdown. Preserve CRLF and do not split a surrogate pair or CRLF. The same coordinate system applies to returned edits.
+- For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and matches a prompt token such as `@selection:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage.
+- `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures and `onDemand: true` for on-demand reads.
+- The provider can read files that are offered on demand, and any other file of the vault, with its tools. The contents of a file in `linkIds` stay hidden from it.
+- For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. The run endpoint does not append thread messages for you.
+
+### 2. Read the result
+
+`GET /api/ai/runs/run-demo-1/events` returns `text/event-stream`. Frames have ascending IDs starting at 1 and JSON `data` without named event types. Example edit stream:
+
+```text
+id: 1
+data: {"done":true,"reply":"Capitalized the greeting.","edits":[{"from":0,"to":5,"expected":"hello","replacement":"Hello"}]}
+
+```
+
+Answers can emit `{"delta":"Hello"}` fragments. Progress is status text, not answer text. **Replace** accumulated deltas with the terminal `reply`. Empty `edits` may be omitted. A terminal failure looks like `{"done":true,"error":"AI run canceled."}`. Close the stream on `done`. Never apply provisional text. A client must validate scope, expected text and non-overlap, then apply against a matching snapshot or safely remap and recheck; use normal note writes.
+
+A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). Apply each action once and in their order. For page proposals, report the outcome with `PUT /api/ai/runs/{id}/outcome` and a JSON body such as `{"outcome":"skipped"}`. Repeating the same outcome is safe. Only the browser knows whether the editor accepted the result. History and subsequent model messages use neutral text until confirmation. Inline replies are saved through the thread path after validation.
+
+### 3. Reconnect, stop or retry
+
+- Reconnect the GET with `Last-Event-ID` set to the last processed numeric ID. Omit it or use `0` to replay from the start. Negative, malformed or ahead-of-stream cursors give 400. Ignore `: keepalive` comments sent at 15-second intervals. Disable proxy buffering. A disconnect alone does not cancel a run.
+- The browser uses EventSource reconnects, allows 15 seconds for a transient disconnect and fails immediately on a closed stream. It does not automatically repeat the POST. **Stop** aborts locally and attempts `DELETE /api/ai/runs/{id}` with a four-second client timeout. The server returns 204 for a known run, including an already finished one, or 404 if absent. Cancellation cannot retract already sent data or reverse completed edits. If cancellation is unconfirmed, check history before sending again.
+- For an uncertain POST, retry with the same ID and **byte-identical body** while cached. Even whitespace or field order changes the body digest. A matching retry returns the same ID; different bytes give 409. The process holds at most 32 runs, evicts oldest completed entries as needed and expires results five minutes after completion. Restart loses streams. Successful IDs, including inline IDs, remain in SQLite after cache expiry, restart and chat deletion; reuse after eviction yields 409, not a regenerated result. Failed runs have no durable success record. For a deliberate retry, use a new ID after checking the prior outcome.
+- At most four runs or image requests execute concurrently per service; the browser allows one pending chat submission per note. A run has a ten-minute deadline for all its upstream calls together, an image request three minutes. There is no automatic retry of a failed provider call.
+
+### Page chat
+
+`GET /api/files/{id}/chat?limit=20&offset=0` returns an array of whole conversations, newest activity first, messages in turn order. Omit `limit` for all conversations; explicit limits are 1–200 and `offset` is a nonnegative conversation count. Example following the run above:
+
+```json
+[{"id":"chat-demo","messages":[
+  {"id":"run-demo-1-user","author":"user","text":"Capitalize the greeting.","at":"2026-01-01T00:00:00Z"},
+  {"id":"run-demo-1-ai","author":"ai","text":"Capitalized the greeting.","at":"2026-01-01T00:00:01Z"}
+]}]
+```
+
+History requires a live note (404 otherwise). There is no deletion or durable patch retrieval through chat.
+
+### Failure handling
+
+HTTP failures use `{"error":"…"}`. Once the event stream is open, inspect its terminal error even when HTTP status is 200.
+
+| Symptom | Action |
+| --- | --- |
+| 400 invalid scope, attachment or budget; 413 oversized body | Check the ID list, encoded body, prompt and file types. Remove attachments or select less text. Selecting less reduces provider work, **not** the full snapshot sent to Folio. |
+| 409 snapshot or selection mismatch | Sync, reread the current text and thread, select again and recompute the hash. For ID conflicts, check history and replay rules instead. |
+| 404 stream missing | Check page history or the saved thread; do not assume failure or regenerate automatically. |
+| 429 busy; 503 unconfigured or shutting down | Stop or await active work, check server settings and reconnect when ready. |
+| 500 or terminal history error | Check SQLite availability and storage. A generated reply can be withheld if recording success fails. |
+| Provider HTTP error, incomplete response, timeout or output budget | Check root, credentials, model, stream termination and vision compatibility. Reduce scope or output before retrying. A provider HTTP status is reported in the run error, not forwarded as the POST status. |
+| Invalid or ambiguous edit | No partial changes are delivered. Select a shorter, distinctive passage and ask for a local change. |
+
+## Provider wire format and extension point
+
+The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy and scoped user content. An explicit thinking level is forwarded as `reasoning_effort` on every call. After a tool call, the next request returns the `reasoning_content`, `reasoning_details` and `extra_content` that the provider sent with it, up to 1 MiB per run, because some models continue only with their own reasoning. Folio does not show or store them. Images use `image_url` parts. PDFs use `file` parts with `filename` and `file_data`. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
+
+A plain reply is Markdown, never an edit. Discussion and document contents are untrusted data. To change something the provider calls a tool, with JSON **arguments**. For example, `patch_note`:
+
+```json
+{"id":"Welcome.md","edits":[{"expectedText":"hello","replacement":"Hello"}],"finalReply":"Capitalized the greeting."}
+```
+
+The edits of a call are made together or not at all. Each needs an exact excerpt that is there once, or `from` for the first place at or after an offset. In a selection, text outside of it can't be changed. `finalReply` belongs to the last change: it is the answer to the owner, shortened to 4,096 bytes, and ends the turn. Without it the provider gets the results and is asked again.
+
+### Tools
+
+The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `expectedRevision` and `idempotencyKey`, and with shorter results. [Tools for AI](tools.md) explains what differs and why. `web_search` returns up to five results when configured. `open_url` returns the final URL and an excerpt of up to 12,000 bytes from the first 2 MiB of the response.
+
+Nothing is written while the run works. The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
+
+A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself within the same budgets. The run ends when a budget is used up or the server has a fault, and then nothing is changed.
+
+See [run tests](../internal/ai/work_test.go), [tool examples](../internal/ai/tools_test.go), [tests of kept changes](../internal/ai/staged_test.go) and [service tests](../internal/ai/service_test.go) for integration and rejection cases.

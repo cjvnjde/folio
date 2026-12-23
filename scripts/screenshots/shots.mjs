@@ -1,0 +1,426 @@
+// What each picture of the docs shows. A picture gets the page of the app and returns
+// the area to keep, or nothing for the whole window.
+import { sleep } from './rig.mjs'
+
+const folders = ['Journal', 'Photography', 'Plans', 'Templates', 'Trips']
+
+/** Opens a note from the tree, with the folder of the note alone open there. */
+async function open(page, path, { chat = false, tree = true, source = false } = {}) {
+  const [folder, name] = path.split('/')
+  await page.js(`
+    const key = Object.keys(localStorage).find((key) => key.endsWith('.preferences'))
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), chatMinimized: ${!chat}, left: true, source: ${source}, outline: false }))
+    Object.keys(localStorage).filter((key) => /expanded|tree/i.test(key)).forEach((key) => localStorage.removeItem(key))`)
+  await page.load()
+  await page.wait(`document.querySelector('[role=treeitem]')`)
+  await sleep(500)
+  for (const other of folders) {
+    const expanded = await page.js(
+      `return [...document.querySelectorAll('[role=treeitem]')].find((e) => e.textContent.trim() === '${other}')?.getAttribute('aria-expanded')`,
+    )
+    if (expanded !== String(other === folder)) {
+      await page.click('[role=treeitem]', other)
+      await sleep(250)
+    }
+  }
+  const opened = `document.querySelector('.cm-content') && document.querySelector('.file-title')?.textContent === '${name}'`
+  await page.js(
+    `[...document.querySelectorAll('[role=treeitem]')].find((e) => e.textContent.trim() === '${name}').scrollIntoView({ block: 'nearest' })`,
+  )
+  await sleep(200)
+  await page.click('[role=treeitem]', name)
+  // The tree may still have been moving under the mouse.
+  await page.wait(opened, 2500).catch(async () => {
+    await page.click('[role=treeitem]', name)
+    await page.wait(opened)
+  })
+  await sleep(1200)
+  if (!tree) {
+    await page.click('[aria-label="Close sidebar"]')
+    await sleep(500)
+  }
+}
+
+/** Puts the mouse where nothing reacts to it. */
+const park = async (page) => {
+  await page.move(960, 92)
+  await sleep(350)
+}
+
+/** The area around some elements, for a picture of a menu or a dialog. */
+async function around(page, selectors, space = 28) {
+  const boxes = []
+  for (const selector of [selectors].flat()) boxes.push(await page.box(selector))
+  const x = Math.max(0, Math.min(...boxes.map((b) => b[0])) - space)
+  const y = Math.max(0, Math.min(...boxes.map((b) => b[1])) - space)
+  const [width, height] = await page.js('return [innerWidth, innerHeight]')
+  const right = Math.min(width, Math.max(...boxes.map((b) => b[0] + b[2])) + space)
+  const bottom = Math.min(height, Math.max(...boxes.map((b) => b[1] + b[3])) + space)
+  return [x, y, right - x, bottom - y]
+}
+
+/** Scrolls the note until a text is this far below the top of the window. */
+const scrollTo = async (page, text, top = 120) => {
+  const [, y] = await page.textBox(text)
+  await page.js(`
+    let e = document.querySelector('.cm-content')
+    while (e && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement
+    if (e) e.scrollTop += ${y - top}`)
+  await sleep(500)
+}
+
+const chatBox = '.ai-composer [contenteditable], .ai-composer textarea'
+const answered = (page, text) => page.wait(`document.body.textContent.includes(${JSON.stringify(text)})`)
+// A picture of one feature: the note alone, in a small window.
+const small = [1040, 680]
+const alone = { tree: false }
+
+export const shots = {
+  'sign-in': {
+    size: [900, 620],
+    signedOut: true,
+    async take(page) {
+      await page.wait(`document.querySelector('input[type=password]')`)
+      await page.blur()
+    },
+  },
+  workspace: {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      await page.blur()
+      await park(page)
+    },
+  },
+  source: {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape', { source: true })
+      await page.blur()
+      await park(page)
+    },
+  },
+  'slash-menu': {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Getting there', alone)
+      await page.caretAfter('before you leave.')
+      await page.type('\n/')
+      await sleep(700)
+    },
+  },
+  selection: {
+    size: small,
+    async take(page) {
+      await open(page, 'Journal/Morning light', alone)
+      await page.select('the first ridge turn gold')
+      await sleep(500)
+      await park(page)
+    },
+  },
+  'link-picker': {
+    size: small,
+    async take(page) {
+      await open(page, 'Journal/On the water', alone)
+      await page.caretAfter('until about eight.')
+      await page.type(' See @tr')
+      await sleep(900)
+    },
+  },
+  'link-preview': {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Trail notes', alone)
+      await scrollTo(page, 'Morning itinerary', 130)
+      const [x0, y, x1] = await page.textBox('weekend plan')
+      await page.move((x0 + x1) / 2, y)
+      await sleep(1600)
+    },
+  },
+  tags: {
+    async take(page) {
+      await open(page, 'Journal/Morning light')
+      await page.click('.folio-tag', '#trip/photo')
+      await sleep(400)
+      await page.key('Backspace')
+      await sleep(200)
+      await page.type('#')
+      await sleep(900)
+      return around(page, 'dialog[open]', 60)
+    },
+  },
+  search: {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      await page.click('.fn-access button', 'Search')
+      await sleep(400)
+      await page.type('ridge')
+      await sleep(900)
+      return around(page, 'dialog[open]', 60)
+    },
+  },
+  'file-menu': {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      await page.rightClick('[role=treeitem]', 'Getting there')
+      await sleep(700)
+      return [0, 0, 640, 700]
+    },
+  },
+  template: {
+    size: small,
+    async take(page) {
+      await open(page, 'Journal/On the water', alone)
+      await page.click('[aria-label="Toggle sidebar"], [title="Toggle sidebar"]')
+      await sleep(400)
+      await page.click('.fn-access button', 'New note')
+      await sleep(900)
+      await page.type('Porto')
+      await sleep(600)
+      await page.hover('.folio-templates button', 'Trip plan')
+      await sleep(900)
+    },
+  },
+  properties: {
+    size: small,
+    async take(page) {
+      await open(page, 'Plans/Dolomites', alone)
+      await page.click('.cm-content button, .page button', 'Properties')
+      await sleep(700)
+      await page.blur()
+      await park(page)
+    },
+  },
+  'dynamic-view': {
+    size: small,
+    async take(page) {
+      await open(page, 'Plans/All trips', alone)
+      await sleep(600)
+      const [x, y, w, h] = await page.box('.cm-content table', 'Lisbon')
+      await page.clickAt(x + w - 20, y + h - 12)
+      await sleep(900)
+      await park(page)
+    },
+  },
+  table: {
+    size: small,
+    async take(page) {
+      await open(page, 'Photography/Shot list', alone)
+      await page.click('.cm-content td', 'f/8')
+      await sleep(600)
+    },
+  },
+  'live-chart': {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Saturday trails', alone)
+      await page.send('frames', {
+        js: `const select = document.querySelector('#metric'); if (select) { select.value = '2'; select.dispatchEvent(new Event('change')) }`,
+      })
+      await sleep(600)
+      await page.click('.cm-content td', '220')
+      await sleep(700)
+    },
+  },
+  widgets: {
+    size: [1040, 900],
+    async take(page) {
+      await open(page, 'Trips/Route planner', alone)
+      await sleep(900)
+      await page.blur()
+      await park(page)
+    },
+  },
+  gallery: {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Postcards', alone)
+      const [x, y, w, h] = await page.box('.cm-content img')
+      await page.move(x + w * 1.4, y + h * 0.6)
+      await sleep(600)
+    },
+  },
+  'draw-on-image': {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Lake study', alone)
+      const [x, y, w, h] = await page.box('.cm-content img')
+      await page.move(x + w / 2, y + h / 2)
+      await sleep(400)
+      await page.click('button', 'Draw on image')
+      await page.wait(`document.querySelector('.annotator-island')`)
+      await sleep(900)
+      const [cx, cy, cw, ch] = await page.box('.annotator-canvas')
+      await page.key('o')
+      await page.drag(cx + cw * 0.49, cy + ch * 0.68, cx + cw * 0.6, cy + ch * 0.86)
+      await page.key('a')
+      await page.drag(cx + cw * 0.36, cy + ch * 0.5, cx + cw * 0.48, cy + ch * 0.7)
+      await sleep(400)
+    },
+  },
+  flowchart: {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Trail notes', alone)
+      await page.wait(`document.querySelector('.fr-diagram img')`)
+      await sleep(500)
+      await page.click('.fr-diagram img', undefined, { place: [0.28, 0.5] })
+      await page.wait(`document.querySelector('.diagram-stage')`)
+      await sleep(1500)
+    },
+  },
+  sequence: {
+    size: [1040, 800],
+    async take(page) {
+      await open(page, 'Plans/Booking the cabin', alone)
+      await page.wait(`document.querySelector('.fr-diagram img')`)
+      await sleep(500)
+      await page.click('.fr-diagram img', undefined, { place: [0.33, 0.267] })
+      await sleep(2000)
+    },
+  },
+  equation: {
+    size: small,
+    async take(page) {
+      await open(page, 'Photography/Exposure', alone)
+      await page.click('.cm-content .katex')
+      await sleep(1800)
+      await park(page)
+    },
+  },
+  callouts: {
+    size: small,
+    async take(page) {
+      await open(page, 'Photography/Exposure', alone)
+      await page.click('.callout-icon')
+      await sleep(700)
+    },
+  },
+  footnote: {
+    size: small,
+    async take(page) {
+      await open(page, 'Photography/Exposure', alone)
+      await page.click('.folio-footnote')
+      await sleep(800)
+    },
+  },
+  canvas: {
+    size: small,
+    async take(page) {
+      await open(page, 'Plans/Weekend map', alone)
+      await sleep(1500)
+      await page.hover('.fr-widget')
+      await sleep(400)
+      await page.click('[aria-label="Expand canvas"]')
+      await sleep(2500)
+      await park(page)
+    },
+  },
+  'canvas-in-note': {
+    size: small,
+    async take(page) {
+      await open(page, 'Plans/Weekend map', alone)
+      await sleep(1500)
+      await page.hover('.fr-widget')
+      await sleep(400)
+      await page.click('.fr-block-tools button', 'Fit')
+      await sleep(700)
+      await page.blur()
+      await park(page)
+    },
+  },
+  chat: {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape', { chat: true })
+      await page.click(chatBox)
+      await page.type('Add a packing list for Saturday')
+      await page.key('Enter')
+      await answered(page, 'Dry bag and life jackets')
+      await sleep(2500)
+      await page.click('[aria-label="Open chat in right panel"]')
+      await sleep(900)
+      await scrollTo(page, 'Saturday on the lake', 130)
+      await page.blur()
+      await park(page)
+    },
+  },
+  passages: {
+    async take(page) {
+      await open(page, 'Journal/Morning light', { chat: true })
+      await page.click(chatBox)
+      await page.type('Connect ')
+      for (const [text, next] of [
+        ['The path to the shore takes fifteen minutes on foot', 'and '],
+        ['the first ridge turn gold', 'in a single sentence.'],
+      ]) {
+        await page.select(text)
+        await sleep(400)
+        await page.click('[aria-label="Add to chat"]')
+        await sleep(600)
+        await page.type(next)
+      }
+      const [x0, y, x1] = await page.textBox('@selection:2', '.ai-composer')
+      await page.move((x0 + x1) / 2, y)
+      await sleep(1400)
+    },
+  },
+  comment: {
+    async take(page) {
+      await open(page, 'Trips/Trail notes')
+      await page.select('the birch grove')
+      await sleep(500)
+      await page.click('.ai-toolbar [aria-label="Comment"]')
+      await sleep(700)
+      await page.type('Which route would you take for sunrise?')
+      await page.key('Enter')
+      await answered(page, 'if the wind picks up')
+      await sleep(1500)
+      await page.blur()
+      await park(page)
+    },
+  },
+  'image-comment': {
+    async take(page) {
+      await open(page, 'Trips/Lake study')
+      const [x, y, w, h] = await page.box('.cm-content img')
+      await page.move(x + w / 2, y + h / 2)
+      await sleep(400)
+      await page.click('[aria-label="Comment on image"]')
+      await sleep(700)
+      await page.type('Mark where to look first')
+      await page.key('Enter')
+      await sleep(5000)
+      await page.blur()
+      await park(page)
+    },
+  },
+  history: {
+    async take(page) {
+      await open(page, 'Trips/Trip checklist')
+      await page.click('.page-tools [aria-label="Version history"]')
+      await sleep(900)
+      await page.click('.history-list button', 'v4')
+      await sleep(600)
+      await page.click('.history-preview header button', 'Compare')
+      await sleep(900)
+      await park(page)
+    },
+  },
+  settings: {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      await page.click('.fn-bottom button', 'Settings')
+      await sleep(900)
+      await page.blur()
+      return around(page, 'dialog[open]', 40)
+    },
+  },
+  'ai-models': {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      await page.click('.fn-bottom button', 'Settings')
+      await sleep(700)
+      await page.click('dialog[open] button', 'Manage models')
+      await sleep(1200)
+      return around(page, 'dialog[open]', 40)
+    },
+  },
+}

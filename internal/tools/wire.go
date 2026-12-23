@@ -4,7 +4,7 @@ import "folio/internal/vault"
 
 // This file has what the canvas tools exchange with the browser, which is the
 // only one that can draw. The browser's copy in web/src/api/wire is generated
-// from it: run ./scripts/check.sh --fix after a change, and update docs/api.md.
+// from it: run ./scripts/check.sh --fix after a change, and update contributing/api.md.
 //
 // Shape is also what a model sends. Its JSON Schema is in canvas.go.
 

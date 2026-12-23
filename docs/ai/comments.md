@@ -1,0 +1,24 @@
+---
+title: Comments
+description: Comment on a passage, table, diagram or picture in Folio, and get an answer or a change from AI right there.
+---
+
+A comment is a small conversation about one place in a note. Select text and choose **Comment**, or press <kbd>Ctrl/⌘</kbd> <kbd>Alt</kbd> <kbd>M</kbd>. Tables, diagrams, code and pictures have a comment icon.
+
+![A comment beside a passage, with a question and the answer of the assistant](../images/comment.webp)
+
+With AI on, the assistant answers each comment. Ask something, or tell it what to do: “Make this friendlier”, “Add a column with prices”, “Swap these two steps in the diagram”. In a comment, it can change only the passage that you selected.
+
+Without a connection, or if no provider is set up, your comment is saved without an answer.
+
+## Work with comments
+
+- **Answer:** click the comment or the highlighted text, and write.
+- **Done:** the check mark resolves a comment and removes the highlight.
+- **All comments:** **Comments** at the top right lists them. Search there to find resolved ones and open them again.
+- **Share with the chat:** copy the link of a comment and paste it into the [chat](chat.md).
+
+If the text of a comment changes, the highlight moves along. If the text is gone, the comment stays in the list.
+
+> [!NOTE]
+> Comments are not in the Markdown file. They are stored next to your notes, so they are part of a [Git copy](../maintain/git.md).

@@ -1,0 +1,105 @@
+---
+title: All settings
+description: Every environment variable of Folio with its default and meaning, for the server, sign-in, AI, agents, Git and files.
+---
+
+Folio reads its settings from environment variables. With Docker Compose, write them into `.env` and run `docker compose up -d` after each change. [Choose your setup](../start/choose-your-setup.md) shows which ones you need for what.
+
+Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
+
+## Server and sign-in
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `APP_ORIGIN` | `http://127.0.0.1:8080` | The exact address in the browser, such as `https://notes.example.org`. No path. `http://` is allowed only for this computer. Required with Docker |
+| `OWNER_PASSWORD_HASH` | – | The hash of your password, for the first start only. [How to make one](../start/quick-start.md#2-choose-a-password) |
+| `OWNER_PASSWORD_HASH_FILE` | – | The path of a file with the hash instead |
+| `VAULT_NAME` | `Folio` | The name of your workspace in the app |
+| `TZ` | The time zone of the system, `UTC` with Docker | A time zone such as `Europe/Berlin`, for the dates in templates that agents use |
+| `DATA_DIR` | `data`, or `/data` with Docker | The folder with everything. Leave it as it is with Docker |
+| `LISTEN_ADDR` | `127.0.0.1:8080`, or `0.0.0.0:8080` with Docker | Where the server listens. Leave it as it is with Docker |
+
+## Look and editing
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `THEME` | `system` | `system`, `light` or `dark`. Each device can choose its own in **Settings** |
+| `VIM_MODE` | `false` | `true` turns on [Vim keys](../organize/shortcuts.md#vim-keys) |
+
+## Files
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ATTACHMENT_FOLDER` | – | One folder for all new attachments, such as `Files`. If empty, they go to `assets` next to the note |
+| `UPLOAD_LIMIT_MIB` | `64` | The largest file in MiB, from 1 to 512. Your proxy has to allow it too |
+
+## AI provider
+
+[Set up a provider](../ai/set-up.md) explains them. You choose the models in the app.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AI_BASE_URL` | – | The address of the API, usually ending in `/v1`. Turns AI on |
+| `AI_API_KEY` | – | Your key |
+| `AI_API_KEY_FILE` | – | The path of a file with the key instead |
+| `AI_SEARCH_API_KEY` | – | A key for the Brave Search API, for web search |
+| `AI_SEARCH_URL` | – | The address of a SearXNG server, for web search. Wins over Brave |
+| `AI_MAX_CALLS` | `32` | Calls to the provider for one question, from 1 to 128 |
+| `AI_MAX_OUTPUT_BYTES` | `65536` | Text that one call can write, up to 262144 |
+
+The search settings also count for agents with the scope `web`.
+
+## Agents (MCP)
+
+[Connect an agent](../agents/connect.md) explains them.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MCP_GRANTS` | – | A JSON list of agents and what each may do. Turns MCP on |
+| `MCP_ISSUER` | – | The address of your identity provider. Only for OAuth |
+| `MCP_CLIENT_ID` | – | The client ID of Folio at that provider. Only for OAuth |
+| `MCP_CLIENT_SECRET` | – | The secret for it. Only for OAuth |
+| `MCP_SOCKET` | `state/mcp.sock` in the data folder | Where agents on the same machine connect. Not in `compose.yaml`; add it there if you need it |
+
+These belong to the agent, for the command `workspace mcp-stdio`:
+
+| Variable | Meaning |
+| --- | --- |
+| `MCP_TOKEN` | The token of this agent |
+| `MCP_UPLOAD_DIR` | A folder with files that it may import |
+
+## Git
+
+[Sync with Git](../maintain/git.md) explains them.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GIT_MODE` | `local` | `local`, `backup` or `two-way` |
+| `GIT_URL` | – | The HTTPS address of a private repository |
+| `GIT_BRANCH` | The current branch | The branch there |
+| `GIT_USERNAME` | `git` | Your user name at the host |
+| `GIT_TOKEN` | – | A token that can read and write this repository |
+| `GIT_TOKEN_FILE` | – | The path of a file with the token instead |
+| `GIT_IDLE` | `2m` | How long to wait after the last change |
+| `GIT_INTERVAL` | `15m` | The longest time between two records |
+| `GIT_CA_FILE` | – | The path of a private certificate |
+| `GIT_PIN` | – | Accepts only this key of the host |
+
+## Docker Compose
+
+Compose itself reads these from the same file:
+
+| Variable | Meaning |
+| --- | --- |
+| `COMPOSE_FILE` | The Compose files to use, with `:` between them |
+| `COMPOSE_PROJECT_NAME` | The first part of the name of the volume. It has to stay the same |
+
+When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a name of your own next to the version in **Settings**.
+
+## Settings in the app
+
+**Settings**, at the bottom of the sidebar, has what you may want to change often.
+
+![The settings with theme, font size, width and AI models](../images/settings.webp)
+
+The look and **Enable AI features** count for this browser. The models count for all your devices.

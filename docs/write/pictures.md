@@ -1,0 +1,58 @@
+---
+title: Pictures and videos
+description: Add pictures, videos, PDFs and other files to a note in Folio, arrange galleries, and draw on images.
+---
+
+## Add a file
+
+Drop it into the note, paste it, or type `/image` or `/video` to choose one. **Insert block → Attach files** takes any other file. Folio stores it in the folder `assets` next to the note, and writes a normal Markdown link:
+
+```markdown
+![Sunrise over the lake](assets/lake.png)
+```
+
+A file can have up to 64 MiB. The [server setting](../reference/settings.md#files) `UPLOAD_LIMIT_MIB` changes that.
+
+> [!IMPORTANT]
+> Folio deletes files that no note mentions, once a day. Keep a link to a file that you want to keep.
+
+## Look closer, resize, move
+
+- **Zoom:** double-click a picture.
+- **Resize:** drag an edge or a corner. Double-click it to go back. Sizes are saved in this browser, not in the file.
+- **Move:** drag the picture to another place in the text.
+- **More:** right-click it to copy, comment, draw or delete.
+
+## Galleries
+
+Pictures and videos on one line become a gallery. Add several at once, or drag a picture to the side of another one.
+
+![A row of illustrated postcards that runs to the edge of the page](../images/gallery.webp)
+
+Scroll sideways to see the rest. Double-click a picture to open it, then swipe or use the arrow keys.
+
+## Draw on a picture
+
+Choose the pen on a PNG, JPEG or WebP picture. Add arrows, boxes, text or lines, and choose **Save**.
+
+![A picture open for drawing, with an arrow and a circle around a canoe](../images/draw-on-image.webp)
+
+The original stays as it is. Folio saves a copy and shows that one. Open it again to change or remove each mark, or to compare it with the original. AI can [draw for you](../ai/pictures.md) as well.
+
+## Videos
+
+A video shows its first picture with a play button. MP4 with H.264 plays in every browser.
+
+## From the web
+
+Type `/link` or `/youtube` and paste the address of a picture, a video file, or a YouTube or Vimeo page:
+
+```markdown
+![Big Buck Bunny](https://www.youtube.com/watch?v=aqz-KE-bpKQ)
+```
+
+It stays a link, so it needs a connection, and the other site can see that you open it. Attach a file instead to keep it.
+
+## PDF and audio
+
+A PDF shows its pages in the note, and audio gets a player. Write `![Manual](assets/manual.pdf)`, or attach the file.

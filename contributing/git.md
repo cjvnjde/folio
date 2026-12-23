@@ -1,0 +1,33 @@
+# The Git worker
+
+How [internal/backup](../internal/backup/) records the vault and exchanges it with a remote. The setup is in the user docs under [Sync with Git](../docs/maintain/git.md), and a real backup under [Back up and restore](../docs/maintain/back-up.md).
+
+A checkpoint groups **accepted** changes. It doesn't confirm anything to a device that is offline. A failed push never undoes an edit.
+
+## Local history
+
+Run one writer. Start with a plain `/data/vault` or an existing standalone Git working copy there. Folio inventories it and checkpoints after startup. Without a repository it starts `main`. Otherwise it stays on the current branch, retains previous commits and uses the working files, not the staged versions, as the current notes. Already staged contents stay in the operator's index. Finish any Git operation before starting the app; attach a local branch if `HEAD` is detached. Use a standalone `.git` directory, not a linked worktree, submodule, shallow clone or sparse checkout. Keep repository administration and trusted configuration outside the editable files.
+
+The worker checkpoints automatically after two idle minutes or fifteen minutes of continuous changes, skips unchanged trees and attempts a bounded flush at shutdown. Use the [authenticated Git API](api.md#git-ai-and-tools) for status, immediate checkpoints and first-push approval. Don't run another Git writer, switch branches or restore files over the live vault.
+
+The portable history contains regular Markdown files, assets, `.workspace/manifest.json` (IDs, paths, edit times and empty folders) and `.workspace/threads/*.json` (passage comments, quotes, anchors and messages). **Versioned comments are sent to the remote.** The rest of `/data` does not belong in the repository. Git ignore rules apply. Hidden files other than the portable metadata, operational folders such as `state`, `recovery`, `chats`, `sessions`, `cache`, `logs` and `tmp`, credential/key files, SQLite files and common temporary files are excluded. Don't ignore `.workspace` if you want IDs and comments to survive. When exclusions apply, the tracked manifest can intentionally differ from the complete on-disk manifest.
+
+Filename filters cannot identify a password in a note or a secret with an ordinary attachment name. Keep secrets **outside the vault**, including deployment credentials. Use `.git/info/exclude` for additional local exclusions before import. Don't put private material into Git and then rely on deletion or an ignore rule: all reachable commits, including old or deleted files, are part of a branch push. Existing commits are never rewritten. Replication rejects unsupported paths and unsafe trees instead of trying to sanitize somebody else's history.
+
+## Replication and failures
+
+Start with a new empty private repository or a branch sharing history. Check the configured host and branch. Review the path preview (including historical names) and inspect any pre-existing history locally before confirming the first push. The confirmation is for the local branch, target URL, branch and pin. If the checkpoint changes before confirmation, review the updated preview. Only the selected branch is pushed, not all refs or tags.
+
+- **Backup** accepts a fast-forward only. Divergence pauses replication, not local checkpoints or editing. To integrate intentionally, take a full backup, set `GIT_MODE=two-way`, redeploy and retry. Alternatively choose an empty private destination. No force-push is used.
+- **Two-way** treats the remote as an authorized source of edits. It compares with the common ancestor, validates incoming entries and applies changes through the vault. Portable edit times are preferred; foreign timestamps are estimates. Keep `.workspace` together with the documents. A foreign editor that renames and changes a file without updating the manifest can lose the ID association. Review file history for alternatives. A merge checkpoint preserves both parents, followed by a normal push. If another writer advances the branch during push the worker fetches again. No live `pull`, checkout, hook execution, symlinks, submodule installation or remote configuration is needed.
+- **Rejected remote**: check the status and last successful replication. For unrelated histories choose a related branch or a new empty repository. For unsafe files, have the remote owner remove unsupported changes or select a clean destination; don't bypass checks. Split large imports: notes are limited to 4 MiB, other blobs to 256 MiB, each portable metadata file to 32 MiB and a candidate set to 1 GiB. Ensure space for the Git object store, temporary files and recovery history.
+- **Large uploads**: a sync may run for up to an hour, and a transfer ends sooner if nothing moves for two minutes. An interrupted push starts again on the next attempt, at most `GIT_INTERVAL` later. Checkpoints wait until the running sync ends; notes keep saving meanwhile. Hosts can set their own limits: GitHub rejects files over 100 MB, and since checkpoints are never rewritten, later pushes fail too. Keep `UPLOAD_LIMIT_MIB` below the host's limit.
+- **Connectivity or permissions**: check network, direct HTTPS URL, certificate chain, any pin, the token and repository permissions. Rotate an expired secret and retry. On storage errors free space elsewhere or grow the volume. Do not delete recovery blobs, SQLite journals or Git locks to make space. If a lock remains after a crash, stop the app and verify the repository offline before taking administrative action.
+
+## The remote
+
+`GIT_MODE=local` never contacts a remote, even if the repository has an `origin`. `GIT_URL` is a direct HTTPS address: no credentials in it, no redirects, no SSH, no local paths and no helpers. The certificate and the host name are always checked. `GIT_PIN` is an optional extra check of the key: `sha256//` and the base64 SHA-256 digest of the leaf certificate's DER SubjectPublicKeyInfo. No Git settings of the user or the system are needed or used.
+
+## Starting from the repository alone
+
+With the service stopped and on a new empty volume, place a trusted, inspected working copy in `/data/vault` with `.workspace` intact and correct ownership. Do not check out untrusted sources into the server. Start with `GIT_MODE=local` and bootstrap a new owner. Portable IDs, empty folders and comments can be reconstructed from the manifest and thread files; missing IDs are assigned on import. Git alone cannot restore excluded files, browser drafts, private chats, sessions, device state, operation receipts, revisions between checkpoints, recovery alternatives or uncommitted changes. Do not combine a Git-only restore with stale SQLite state.

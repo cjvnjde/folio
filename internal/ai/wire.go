@@ -7,7 +7,7 @@ import (
 
 // This file has the JSON bodies of the assistant's routes (routes.go). The
 // browser's copy in web/src/api/wire is generated from it: run
-// ./scripts/check.sh --fix after a change, and update docs/api.md.
+// ./scripts/check.sh --fix after a change, and update contributing/api.md.
 //
 // Some of these types are also what the model sends for a picture. Its JSON
 // Schema is beside the code that handles the call.

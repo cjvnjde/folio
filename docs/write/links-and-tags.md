@@ -1,0 +1,58 @@
+---
+title: Links and tags
+description: Connect notes in Folio with links, wiki links, backlinks and tags, link to headings, and embed one note in another.
+---
+
+## Link to a note
+
+Type `@` and a part of the name, and press <kbd>Enter</kbd>.
+
+![The menu with notes that opens after typing @ and two letters](../images/link-picker.webp)
+
+This writes an ordinary Markdown link, such as `[Trail notes](Trail%20notes.md)`. If you know wiki links from Obsidian, type `[[` instead.
+
+- **Preview:** rest the mouse on a link to see what is in the note.
+- **Follow:** <kbd>Ctrl/⌘</kbd>-click it, or put the caret in it and press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>.
+- **Create:** follow a link to a note that doesn't exist yet, and Folio offers to create it. Such a link is gray.
+
+![A small preview of a note over its link](../images/link-preview.webp)
+
+When you move or rename a note, the links to it are corrected in all notes.
+
+## See what links here
+
+**Backlinks** at the top right lists the notes that link to the open one.
+
+## Link to a heading or a line
+
+| Write | It leads to |
+| --- | --- |
+| `[[Launch#Next steps]]` | A heading in another note |
+| `[[#Next steps]]` | A heading in this note |
+| `[[Launch\|the plan]]` | The note, shown as “the plan” |
+| `[Plan](Launch.md#next-steps)` | The same heading, as a Markdown link |
+| `[[Launch#^rollback]]` | The line that ends in `^rollback` |
+
+Type `#` inside the brackets to choose from the headings of a note.
+
+If two notes have the same name, `[[Launch]]` opens the one at the top of the vault first, then the one in the same folder. If it is still not clear, Folio asks. Write the folder too, as in `[[Projects/Launch]]`, to be exact.
+
+## Show a note in another note
+
+Put an exclamation mark before a wiki link: `![[Launch]]` shows the whole note, and `![[Launch#Next steps]]` one section. It follows the original, which you change with **Open original**.
+
+## Tags
+
+Type `#` and a word, such as `#trip`, anywhere in the text. Folio suggests the tags that you already use.
+
+- **Tags in tags:** `#trip/hiking` also counts as `#trip`.
+- **Find:** click a tag to see the notes that have it, and type to narrow them down.
+- **All tags:** open the search and type `#`.
+
+![All tags in the search, each with the number of its notes](../images/tags.webp)
+
+A tag can have letters, numbers, emoji, `_` and `-`, but not only digits. Capital letters make no difference. If a tag doesn't belong in the text, put it into the [properties](properties-and-views.md): `tags: [trip, family]`.
+
+## Copy a link for later
+
+**Copy link** in the menu of a file gives you an address such as `/n/launch-plan-k3f9x2`. It keeps working after you rename or move the note. It is for you only: whoever opens it has to sign in.

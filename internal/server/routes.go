@@ -2,7 +2,7 @@ package server
 
 import "net/http"
 
-// routes lists every route of the browser API. docs/api.md describes them
+// routes lists every route of the browser API. contributing/api.md describes them
 // for people; keep the two in step.
 //
 // A route in open answers anyone who can reach the server. A route in

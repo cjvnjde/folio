@@ -1,0 +1,441 @@
+// The notes in the pictures: a trip to the mountains, and one note for each feature.
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+const repo = join(import.meta.dirname, '../..')
+const fence = '```'
+
+const notes = {
+  'Trips/Alpine escape.md': `A long weekend in the mountains. Three days, two cameras and a cabin by the water.
+
+![Sunrise over the lake](assets/lake.png)
+
+## Saturday on the lake
+
+Meet at the **west shore** before sunrise. Walk up to the ridge while the valley is still in shadow, then follow the pines down to the boat house.
+
+- [x] Reserve the lakeside cabin
+- [x] Download the [trail notes](Trail%20notes.md)
+- [ ] Pick up the canoe and two paddles
+`,
+  'Trips/Getting there.md': `## From the bus stop
+
+The last bus stops at **Pine Corner**. Follow the footpath to the lake and turn left at the wooden bridge. The cabin is the second house on the right. #trip/hiking
+
+## Offline maps
+
+Cell service ends at the bridge. Download the trail maps before you leave.
+`,
+  'Trips/Lake study.md': `## The first print
+
+A study in warm and cool colors for the cover of the field journal.
+
+![Sunrise over the lake](assets/lake.png)
+
+## Print notes
+
+- Keep the full width of the panorama.
+- Use matte paper to preserve detail in the shadows.
+- Leave space for a handwritten date below the image.
+`,
+  'Trips/Postcards.md': `Five stops from the weekend, in the order we walked them.
+
+![Meadow path](assets/meadow.png) ![Birch grove](assets/grove.png) ![Boat house](assets/boathouse.png) ![Ridge at dawn](assets/ridge.png) ![Cabin at night](assets/cabin.png)
+
+## For the album
+
+Print the **boat house** and the **ridge at dawn** first. The cabin needs a darker paper to keep the stars.
+`,
+  'Trips/Route planner.md': `## Elevation profile
+
+Choose a stop to see its distance from the trailhead and its height above sea level.
+
+![Ridge loop](assets/elevation.html)
+
+## Walking time
+
+Set a pace for the 6 km loop. Add breaks separately.
+
+${fence}html-embed
+<style>
+  body { padding: 1rem; font: 16px system-ui }
+  input { width: 100%; margin: 1rem 0 0; accent-color: #38998b }
+</style>
+<label for="pace">Minutes per kilometre</label>
+<input id="pace" type="range" min="10" max="30" value="16">
+<output id="total" for="pace"></output>
+<script>
+  const pace = document.querySelector('#pace')
+  const total = document.querySelector('#total')
+  function update() {
+    total.textContent = pace.value + ' min/km × 6 km = ' + pace.value * 6 + ' min'
+  }
+  pace.oninput = update
+  update()
+</script>
+${fence}
+`,
+  'Trips/Trail notes.md': `## The ridge loop
+
+Start at the west shore and follow the water to the birch grove. Take the upper trail for a view of the whole lake.
+
+${fence}mermaid
+flowchart LR
+  A[West shore] --> B[Birch grove]
+  B --> C{Windy?}
+  C -->|No| D[Ridge lookout]
+  C -->|Yes| E[Boat house]
+  D --> E
+${fence}
+
+## Morning itinerary
+
+| Stop | Arrival | Plan |
+| --- | --- | --- |
+| West shore | 06:15 | Meet at the dock |
+| Birch grove | 06:45 | Take the upper trail |
+| Ridge lookout | 07:30 | Photograph the valley |
+| Boat house | 09:00 | Breakfast on the terrace |
+
+Return to the [weekend plan](Alpine%20escape.md).
+`,
+  'Plans/Booking the cabin.md': `## Who has to answer
+
+The cabin is only ours after the host has confirmed it.
+
+${fence}mermaid
+sequenceDiagram
+  actor Us
+  participant Host as Cabin host
+  participant Boats as Boat rental
+  Us->>Host: Is the cabin free on Friday?
+  Host-->>Us: Yes, for three nights
+  opt With a canoe
+    Us->>Boats: One canoe, two paddles
+    Boats-->>Us: Ready on Saturday
+  end
+  Us->>Host: We take it
+${fence}
+`,
+  'Trips/Saturday trails.md': `Keep Saturday under 10 km.
+
+${readFileSync(join(repo, 'web/src/editor/live-chart.md'), 'utf8')}`,
+  'Plans/Weekend map.md': `The whole weekend on one canvas.
+
+![](assets/Weekend.excalidraw)
+`,
+  'Plans/All trips.md': `---
+tags: [trip]
+---
+
+Every plan with a date, the next one first.
+
+${fence}folio-view
+source: notes
+layout: table
+folder: Plans
+columns: [note, when, status, budget]
+filters: {tags: trip}
+sort: when
+${fence}
+
+## Still to do
+
+${fence}folio-view
+source: tasks
+layout: list
+folder: Plans
+columns: [task, note]
+filters: {done: false}
+sort: note
+${fence}
+`,
+  'Plans/Lisbon.md': `---
+status: booked
+when: 2027-05-14
+budget: 900
+tags: [trip, city]
+---
+
+Four days of tiles, trams and custard tarts.
+
+- [x] Book the flat in Alfama
+- [ ] Reserve the tram tour
+`,
+  'Plans/Dolomites.md': `---
+status: planned
+when: 2027-07-02
+budget: 1200
+tags: [trip, hiking]
+---
+
+Hut to hut, five nights.
+
+- [ ] Ask the huts for bunk beds
+- [ ] Break in the new boots
+`,
+  'Plans/Winter cabin.md': `---
+status: idea
+when: 2027-12-10
+budget: 600
+tags: [trip]
+---
+
+Snow, a stove and a stack of books.
+
+- [ ] Compare three cabins
+`,
+  'Journal/Morning light.md': `## First light
+
+Leave the cabin while the stars are still out. The path to the shore takes fifteen minutes on foot. Pack the tripod tonight so we can leave quietly. #trip/photo
+
+## At the water
+
+Wait for the surface of the lake to settle. Watch the reflection of the first ridge turn gold. A single canoe crossing the bay will give the scene a sense of scale.
+
+## Field checklist
+
+- [x] Charge both batteries
+- [ ] Check the horizon before each exposure
+- [ ] Record a minute of ambient sound
+
+See the [shot list](../Photography/Shot%20list.md) for framing ideas.
+`,
+  'Journal/On the water.md': `Paddle out before the wind picks up. The bay is calmest until about eight. #trip/hiking #water
+`,
+  'Photography/Camera bag.md': `- 24 mm, 35 mm and 85 mm primes
+- Two batteries and a charger
+- Travel tripod
+`,
+  'Photography/Exposure.md': `The exposure value says how much light a pair of settings lets in.[^1]
+
+$$
+EV = \\log_2 \\frac{N^2}{t}
+$$
+
+> [!TIP] Before sunrise
+> Start at ISO 100 and let the shutter stay open longer. The tripod does the rest.
+
+> [!WARNING] Batteries drain in the cold
+> Keep the spare one in an inside pocket.
+
+> [!NOTE]
+> The meter is fooled by snow. Add one stop.
+
+[^1]: N is the f-number and t the time in seconds.
+`,
+  'Photography/Shot list.md': `## Dawn exposures
+
+Keep the tripod in place between frames.
+
+| Frame | Lens | Aperture | Exposure | Subject |
+| --- | --- | --- | --- | --- |
+| 01 | 24 mm | f/8 | 1/125 s | Mountain skyline |
+| 02 | 35 mm | f/8 | 1/60 s | Canoe and reflection |
+| 03 | 85 mm | f/4 | 1/250 s | Pines on the ridge |
+
+## File names
+
+Use a three-digit frame number so the files sort in shooting order.
+
+${fence}js
+const filename = frame => \`lake-\${String(frame).padStart(3, "0")}.raw\`
+console.log(filename(2)) // lake-002.raw
+${fence}
+
+Back to [Morning light](../Journal/Morning%20light.md).
+`,
+  'Templates/Trip plan.md': `---
+folder: Plans
+status: idea
+tags: [trip]
+---
+
+**Where:** {{Where to?}}
+**When:** {{Which days?}}
+**Planned on:** {{date:D MMMM YYYY}}
+
+## Before we leave
+
+- [ ] Book the journey
+- [ ] {{Something to reserve}}
+`,
+  'Templates/Meeting notes.md': `**With:** {{Who is there?}}
+
+## Decisions
+
+- {{First decision}}
+`,
+}
+
+// A canvas file has all fields of a shape, also those that nobody changed.
+let seed = 1
+const shape = (type, id, x, y, width, height, more = {}) => ({
+  id,
+  type,
+  x,
+  y,
+  width,
+  height,
+  angle: 0,
+  strokeColor: '#1e1e1e',
+  backgroundColor: 'transparent',
+  fillStyle: 'solid',
+  strokeWidth: 2,
+  strokeStyle: 'solid',
+  roughness: 1,
+  opacity: 100,
+  groupIds: [],
+  frameId: null,
+  roundness: null,
+  seed: seed++,
+  version: 1,
+  versionNonce: seed++,
+  isDeleted: false,
+  boundElements: [],
+  updated: 1,
+  link: null,
+  locked: false,
+  ...more,
+})
+const label = (id, x, y, width, text, more = {}) => {
+  const fontSize = more.fontSize ?? 20
+  return shape('text', id, x, y, width, fontSize * 1.25 * text.split('\n').length, {
+    text,
+    originalText: text,
+    fontSize,
+    fontFamily: 5,
+    textAlign: 'left',
+    verticalAlign: 'top',
+    containerId: null,
+    lineHeight: 1.25,
+    autoResize: true,
+    ...more,
+  })
+}
+const box = (type, id, x, y, width, height, text, stroke, fill) => [
+  shape(type, id, x, y, width, height, {
+    strokeColor: stroke,
+    backgroundColor: fill,
+    roundness: type === 'rectangle' ? { type: 3 } : { type: 2 },
+    boundElements: [{ type: 'text', id: id + '-text' }],
+  }),
+  label(id + '-text', x + 10, y + height / 2 - 12.5, width - 20, text, {
+    textAlign: 'center',
+    verticalAlign: 'middle',
+    containerId: id,
+    autoResize: true,
+  }),
+]
+const arrow = (id, x, y, points, more = {}) =>
+  shape('arrow', id, x, y, Math.abs(points.at(-1)[0]), Math.abs(points.at(-1)[1]), {
+    points,
+    roundness: { type: 2 },
+    startBinding: null,
+    endBinding: null,
+    startArrowhead: null,
+    endArrowhead: 'arrow',
+    elbowed: false,
+    lastCommittedPoint: null,
+    ...more,
+  })
+const canvas = {
+  type: 'excalidraw',
+  version: 2,
+  source: 'folio',
+  appState: { gridSize: 20, viewBackgroundColor: '#ffffff' },
+  files: {},
+  elements: [
+    label('title', 60, 20, 330, 'Three days at the lake', { fontSize: 28 }),
+    ...box('rectangle', 'friday', 60, 100, 190, 90, 'Friday\ncabin', '#1971c2', '#a5d8ff'),
+    ...box('ellipse', 'saturday', 370, 80, 210, 130, 'Saturday\nridge loop', '#2f9e44', '#b2f2bb'),
+    ...box('rectangle', 'sunday', 700, 100, 190, 90, 'Sunday\ncanoe', '#e8590c', '#ffd8a8'),
+    arrow('a1', 260, 146, [
+      [0, 0],
+      [100, 0],
+    ]),
+    arrow('a2', 590, 146, [
+      [0, 0],
+      [100, 0],
+    ]),
+    ...box('diamond', 'rain', 385, 280, 180, 130, 'Rain?', '#6741d9', '#d0bfff'),
+    arrow(
+      'a3',
+      475,
+      220,
+      [
+        [0, 0],
+        [0, 52],
+      ],
+      { strokeStyle: 'dashed' },
+    ),
+    arrow(
+      'a4',
+      575,
+      345,
+      [
+        [0, 0],
+        [120, 0],
+      ],
+      { strokeStyle: 'dashed' },
+    ),
+    label('museum', 710, 332, 180, 'Boat museum', { strokeColor: '#6741d9' }),
+    label('bring', 60, 290, 250, 'Bring: head torches,\ndry bag, thermos'),
+  ],
+}
+
+/** Writes the sample vault to a folder, ready for a first start. */
+export function writeVault(root) {
+  const put = (path, write) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    write(join(root, path))
+  }
+  for (const [path, text] of Object.entries(notes)) put(path, (file) => writeFileSync(file, text))
+  for (const name of ['lake', 'meadow', 'grove', 'boathouse', 'ridge', 'cabin'])
+    put(`Trips/assets/${name}.png`, (file) => cpSync(join(import.meta.dirname, 'art', name + '.png'), file))
+  put('Trips/assets/elevation.html', (file) => cpSync(join(import.meta.dirname, 'art/elevation.html'), file))
+  put('Plans/assets/Weekend.excalidraw', (file) => writeFileSync(file, JSON.stringify(canvas, null, 2)))
+}
+
+/** Gives one note a history with two branches, dated over the last days. It runs in the page. */
+export function history() {
+  const first = '## Saturday morning\n\nMeet at the west shore at 06:00.\n'
+  const route =
+    first.replace('.\n', '. Follow the water to the birch grove.\n') +
+    '\n## Route\n\n- Take the upper trail to the lookout\n- Photograph the valley at sunrise\n- Return to the boat house by 09:00\n'
+  const packed =
+    route + '\n## Pack the night before\n\n- [x] Charge the camera\n- [ ] Fill two water bottles\n'
+  const later = packed
+    .replace('06:00', '06:30')
+    .replace('Take the upper trail to the lookout', 'Walk to the ridge lookout')
+    .replace('09:00', '09:15')
+  const at = (days, hours, minutes) => {
+    const day = new Date()
+    day.setDate(day.getDate() - days)
+    day.setHours(hours, minutes, 12, 0)
+    return day.toISOString()
+  }
+  const steps = [
+    {
+      kind: 'create',
+      path: 'Trips/Trip checklist.md',
+      fileKind: 'note',
+      text: first,
+      editedAt: at(3, 19, 4),
+    },
+    { kind: 'edit', text: route, editedAt: at(3, 19, 26) },
+    { kind: 'edit', text: packed, editedAt: at(2, 8, 41) },
+    { kind: 'edit', text: later, editedAt: at(1, 18, 12) },
+    { kind: 'restore', restoreRevision: 3, editedAt: at(1, 20, 5) },
+    { kind: 'edit', text: packed + '- [ ] Pack a rain jacket and a dry bag\n', editedAt: at(1, 20, 47) },
+  ]
+  return `
+    let revision = 0, sequence = Date.now()
+    for (const step of ${JSON.stringify(steps)}) {
+      const operation = { opId: crypto.randomUUID(), deviceId: '', deviceSequence: ++sequence, entityId: 'sample-checklist', baseRevision: revision, ...step }
+      const response = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body: JSON.stringify({ operations: [operation] }) })
+      if (!response.ok) throw new Error(await response.text())
+      revision = (await response.json()).receipts[0].revision
+    }
+    return revision`
+}

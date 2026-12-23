@@ -21,7 +21,7 @@ import (
 )
 
 // config is what the owner set through the environment. This file is the only
-// one that reads it. docs/operations.md has the table of every variable; keep the two in step.
+// one that reads it. docs/reference/settings.md has the table of every variable; keep the two in step.
 type config struct {
 	listen string
 	data   string // the vault, its database and its private state

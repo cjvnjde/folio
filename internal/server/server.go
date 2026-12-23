@@ -24,7 +24,7 @@ import (
 	"folio/internal/wire"
 )
 
-// Config is how the owner set up the app. docs/operations.md describes each
+// Config is how the owner set up the app. docs/reference/settings.md describes each
 // setting.
 type Config struct {
 	// Origin is the only origin the app is served from, without a trailing slash.

@@ -1,0 +1,86 @@
+---
+title: Sync with Git
+description: Keep a copy of your Folio notes in a private GitHub or other Git repository, or edit them there and sync both ways.
+---
+
+Folio records your notes in a Git repository on the server by itself: two minutes after your last change, and at least every 15 minutes while you write. You don't have to set up anything for that.
+
+You can also connect a **private** repository, on GitHub or another host with HTTPS.
+
+| `GIT_MODE` | What happens |
+| --- | --- |
+| `local` | The record stays on the server. This is the default |
+| `backup` | Folio pushes your notes. Changes that you make there are not taken over |
+| `two-way` | Folio pushes, and takes over changes from there |
+
+## Connect GitHub
+
+1. Create an **empty private repository**, without a README.
+2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens) for **only this repository**, with the permission **Contents: Read and write**.
+3. Add this to `.env`, and run `docker compose up -d`:
+
+```dotenv
+GIT_MODE=backup
+GIT_URL=https://github.com/you/notes.git
+GIT_BRANCH=main
+GIT_USERNAME=you
+GIT_TOKEN=github_pat_...
+```
+
+4. Allow the first push. Folio waits for this, so that you can check what it would send.
+
+### Allow the first push
+
+Open Folio, sign in, and open the console of your browser (<kbd>F12</kbd>, or **Develop → Show JavaScript Console** in Safari). First look at what would be sent, and where:
+
+```js
+await (await fetch('/api/git/status')).json()
+```
+
+If `needsConfirm` is `true` and the files under `preview` are right, allow it:
+
+```js
+await (await fetch('/api/git/sync', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-Folio': '1' },
+  body: '{"confirm":true}',
+})).json()
+```
+
+After that, it goes by itself. An [agent](../agents/connect.md#permissions) with the scope `git` can do the same for you.
+
+## What is in the repository
+
+Your notes and files as they are, and a folder `.workspace` with the comments and the IDs of the notes. Keep it: without it, a two-way sync can't tell a moved note from a new one.
+
+Chats, older versions between two records, and your password are not in it.
+
+> [!CAUTION]
+> Git keeps everything that was ever pushed, also after you delete it in Folio. Don't write passwords into notes, and keep the repository private.
+
+## Work both ways
+
+With `GIT_MODE=two-way`, you can edit notes on GitHub or in a clone. Folio combines changes in the same way as between [two devices](../devices/offline.md#two-devices-one-note). Look at the [version history](../organize/version-history.md) if a change is not what you expected.
+
+Don't run Git commands in the data folder of the server.
+
+## More settings
+
+| Setting | Meaning |
+| --- | --- |
+| `GIT_IDLE` | How long to wait after the last change. `2m` by default |
+| `GIT_INTERVAL` | The longest time between two records, and how often to look for changes there. `15m` by default |
+| `GIT_TOKEN_FILE` | The path of a file with the token, [instead of the token](../install/server.md#keep-secrets-out-of-the-settings) |
+| `GIT_CA_FILE` | The path of a certificate, for a host with a private one |
+| `GIT_PIN` | Accepts only this key of the host, as `sha256//…`. Leave it out for GitHub, which changes its keys |
+
+## If it stops
+
+Your notes save as usual, whatever Git does. `/api/git/status`, as above, says what is wrong.
+
+| Problem | What to do |
+| --- | --- |
+| The token has expired | Set a new one and start Folio again |
+| Someone changed the repository, and the mode is `backup` | Folio never overwrites it. Make a [full backup](back-up.md), then use `two-way`, or connect an empty repository |
+| The repository already had other files | Connect an empty one |
+| A file is too large | GitHub takes up to 100 MB for each file. Keep `UPLOAD_LIMIT_MIB` below that. A file that is already in the record has to stay out of a new repository |

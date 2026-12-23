@@ -1,0 +1,370 @@
+/* The colors, corners and motion of the app (web/src/style.css), for the site. */
+:root {
+  color-scheme: dark;
+  --bg: #050505;
+  --panel: #101010;
+  --raised: #242424;
+  --fg: #ededed;
+  --muted: #adadad;
+  --line: #ffffff23;
+  --hover: #ffffff14;
+  --accent: #75b5ff;
+  --focus: #438bf2;
+  --tint: #10263e;
+  --danger: #ff8d9f;
+  --green: #92caa5;
+  --purple: #d9a5f1;
+  --amber: #e9bf63;
+  --shadow: 0 10px 40px #0004, 0 1px 6px #0003;
+  --quick: 120ms;
+  --smooth: 180ms;
+  --ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --corner-s: 5px;
+  --corner-m: 9px;
+  --corner-l: 14px;
+  --corner-xl: 22px;
+  --corner-full: 999px;
+
+  --sl-color-white: var(--fg);
+  --sl-color-gray-1: var(--fg);
+  --sl-color-gray-2: #d9d9d9;
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: #7d7d7d;
+  --sl-color-gray-5: #303030;
+  --sl-color-gray-6: #1b1b1b;
+  --sl-color-black: var(--bg);
+  --sl-color-accent-low: var(--tint);
+  --sl-color-accent: #2f7ed8;
+  --sl-color-accent-high: var(--accent);
+  --sl-color-text-accent: var(--accent);
+  --sl-color-bg-nav: transparent;
+  --sl-color-bg-sidebar: var(--panel);
+  --sl-color-bg-inline-code: var(--hover);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-shade: var(--line);
+  --sl-color-backdrop-overlay: rgb(0 0 0 / 0.5);
+  --sl-shadow-sm: none;
+  --sl-shadow-md: var(--shadow);
+  --sl-shadow-lg: var(--shadow);
+  --sl-nav-height: 3.75rem;
+  --sl-sidebar-width: 17rem;
+  --sl-line-height: 1.65;
+  --sl-text-h1: 2.125rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.1875rem;
+  --sl-text-h4: 1rem;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #fff;
+  --panel: #fafafa;
+  --raised: #fff;
+  --fg: #242424;
+  --muted: #696967;
+  --line: #e7e7e5;
+  --hover: #ededed;
+  --accent: #2268bd;
+  --focus: #2876dc;
+  --tint: #e6f0ff;
+  --danger: #b22d41;
+  --green: #3e7654;
+  --purple: #8452a1;
+  --amber: #8f5f00;
+  --shadow: 0 8px 36px #24234119, 0 1px 5px #2423410b;
+
+  --sl-color-gray-2: #363636;
+  --sl-color-gray-4: #8b8b89;
+  --sl-color-gray-5: #d9d9d7;
+  --sl-color-gray-6: #f0f0ef;
+  --sl-color-gray-7: var(--panel);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: #174b8c;
+  --sl-color-bg-inline-code: #f1f1f0;
+  --sl-color-backdrop-overlay: rgb(0 0 0 / 0.28);
+}
+h1,
+h2,
+h3,
+h4 {
+  letter-spacing: -0.02em;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The bar floats over the page as pills, like the one over a note. */
+.page > .header {
+  border: 0;
+  padding-block: 0;
+  pointer-events: none;
+  background: linear-gradient(var(--bg) 55%, transparent);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+.bar > * {
+  pointer-events: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-right: auto;
+  border-radius: var(--corner-m);
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.pill {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-full);
+  background: var(--bg);
+  font-size: 13.5px;
+}
+.links a {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--corner-full);
+  color: var(--muted);
+  text-decoration: none;
+  transition: background var(--quick) var(--ease);
+}
+.links a.icon {
+  width: 28px;
+  padding: 0;
+}
+.links a:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.links a[aria-current] {
+  color: var(--fg);
+}
+.pill.search {
+  order: -1;
+  padding: 0;
+}
+.brand {
+  order: -2;
+}
+.pill.search site-search {
+  display: contents;
+}
+.pill.search button[data-open-modal] {
+  width: auto;
+  min-width: 34px;
+  max-width: none;
+  height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--corner-full);
+  background: none;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.pill.search button[data-open-modal]:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.pill.search button[data-open-modal] > kbd {
+  margin-inline-start: 28px;
+  background: none;
+}
+site-search dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--corner-xl);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+/* Only the icon of the chosen theme: the menu has the words. */
+.pill.theme {
+  padding: 0;
+}
+.theme label {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--corner-full);
+  color: var(--muted);
+}
+.theme label:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.theme label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+}
+.theme .label-icon {
+  position: static;
+  font-size: 16px;
+}
+.theme .caret {
+  display: none;
+}
+.theme select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+}
+@media (max-width: 49.99rem) {
+  .theme {
+    display: none;
+  }
+  .bar .search {
+    order: 0;
+  }
+}
+
+/* The sidebar is the panel with the files: it reaches the top, and its rows are round. */
+@media (min-width: 50rem) {
+  .sidebar-pane {
+    inset-block-start: 0;
+    padding-top: var(--sl-nav-height);
+  }
+  :root[data-has-sidebar] .page > .header {
+    background: linear-gradient(
+      to right,
+      var(--panel) calc(var(--sl-sidebar-width) - 1px),
+      var(--line) calc(var(--sl-sidebar-width) - 1px) var(--sl-sidebar-width),
+      transparent var(--sl-sidebar-width)
+    );
+  }
+  :root[data-has-sidebar] .page > .header::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 var(--sl-sidebar-width);
+    background: linear-gradient(var(--bg) 55%, transparent);
+  }
+}
+.sidebar-content {
+  font-size: 14px;
+}
+.sidebar-content .group-label .large {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sidebar-content a {
+  padding: 5px 10px;
+  border-radius: var(--corner-m);
+  color: var(--fg);
+  font-size: 14px;
+  transition: background var(--quick) var(--ease);
+}
+.sidebar-content a:hover {
+  background: var(--hover);
+}
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover {
+  background: var(--hover);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* Text */
+.sl-markdown-content a:not(:where(.not-content *)) {
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+  text-decoration-color: currentColor;
+}
+.sl-markdown-content :is(td, th):not(:where(.not-content *)) {
+  padding: 8px 12px;
+  vertical-align: top;
+}
+.sl-markdown-content td code {
+  white-space: nowrap;
+}
+.sl-markdown-content code:not(:where(.not-content *, pre *)) {
+  padding: 2px 5px;
+  border-radius: var(--corner-s);
+}
+.sl-markdown-content kbd:not(:where(.not-content *)) {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  font: 12px var(--__sl-font);
+}
+.sl-markdown-content img:not(:where(.not-content *)) {
+  border: 1px solid var(--line);
+  border-radius: var(--corner-l);
+}
+/* Pictures of a phone, side by side if they share a line of the text */
+.sl-markdown-content img[src*='phone-']:not(:where(.not-content *)) {
+  display: inline-block;
+  width: min(280px, 47%);
+  margin-right: 12px;
+  border-radius: 24px;
+}
+:root[data-theme='light'] .only-dark,
+:root:not([data-theme='light']) .only-light {
+  display: none !important;
+}
+
+.callout {
+  --tone: var(--accent);
+  padding: 12px 16px;
+  border-radius: var(--corner-l);
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+}
+.callout.is-tip {
+  --tone: var(--green);
+}
+.callout.is-important {
+  --tone: var(--purple);
+}
+.callout.is-warning {
+  --tone: var(--amber);
+}
+.callout.is-caution {
+  --tone: var(--danger);
+}
+.callout-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--tone);
+  font-weight: 600;
+}
+.sl-markdown-content .callout > :is(p, ul, ol, pre, .expressive-code) {
+  margin-top: 4px;
+}
+.sl-markdown-content .callout > .callout-title {
+  margin-top: 0;
+}
+
+/* The links to the page before and after */
+.pagination-links a {
+  border-color: var(--line);
+  border-radius: var(--corner-l);
+  box-shadow: none;
+}
+.pagination-links a:hover {
+  border-color: var(--line);
+  background: var(--panel);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent } from 'react'
 
 type Shortcut = 'search' | 'find' | 'save' | 'source' | 'chat' | 'comment'
 
-/** What a key asks for anywhere in the workspace. docs/guide.md lists them. */
+/** What a key asks for anywhere in the workspace. docs/organize/shortcuts.md lists them. */
 function shortcut(event: KeyboardEvent): Shortcut | undefined {
   if (!event.ctrlKey && !event.metaKey) return
   switch (event.key.toLowerCase()) {

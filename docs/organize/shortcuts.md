@@ -1,0 +1,70 @@
+---
+title: Keyboard shortcuts
+description: All keyboard shortcuts of Folio for writing, searching, tables, diagrams and the file tree, and how to turn on Vim keys.
+---
+
+**Mod** is <kbd>⌘</kbd> on a Mac and <kbd>Ctrl</kbd> on other computers.
+
+## Everywhere
+
+| Keys | Action |
+| --- | --- |
+| Mod+K without a selection, Mod+O or Mod+Shift+F | Search the vault |
+| Mod+J | Go to the chat, with the selected text |
+| Mod+E | Switch between Live Preview and Source |
+| Mod+S | Save and sync now |
+| Escape | Close a menu or panel, or go back to the note |
+
+## Write
+
+| Keys | Action |
+| --- | --- |
+| Mod+B, Mod+I, Mod+U | Bold, italic, underline |
+| Mod+Shift+X | Cross out |
+| Mod+K with selected text | Link |
+| Mod+` | Code |
+| Mod+Alt+1, 2, 3 | Heading |
+| Mod+Alt+0 | Plain text |
+| Mod+Shift+7, 8, 9 | Numbered list, bulleted list, checklist |
+| Tab, Shift+Tab | Move an item in or out. In a template, go to the next or previous blank |
+| Mod+Z, Mod+Shift+Z | Undo, redo |
+| Mod+Shift+V | Paste as plain text |
+| Mod+Alt+M | Comment on the selected text |
+
+## Find and jump
+
+| Keys | Action |
+| --- | --- |
+| Mod+F | Find in the note |
+| Mod+G or F3, with Shift for back | Next match |
+| Mod+Alt+G | Go to a line |
+| Mod+Enter with the caret on a link, a tag, a footnote or an equation | Open it |
+| ⌘⌥[ and ⌘⌥], elsewhere Ctrl+Shift+[ and Ctrl+Shift+] | Collapse or expand the section |
+
+## In a diagram
+
+| Keys | Action |
+| --- | --- |
+| Mod+Enter with the caret beside it | Edit the diagram |
+| Tab | Go to the next part |
+| Arrow keys | Move the selected part |
+| Enter or F2 | Write in it |
+| Mod+Enter | Add the next box or message |
+| Delete | Delete it |
+| Escape | Close the diagram |
+
+## In the file tree
+
+| Keys | Action |
+| --- | --- |
+| Up, Down, Home, End, or the first letters of a name | Go to a file |
+| Right, Left | Open or close a folder |
+| Enter | Open the file |
+| F2 | Rename |
+| Alt+M | Move |
+| Delete | Move to the trash |
+| Shift+F10 | Open the menu |
+
+## Vim keys
+
+Set [`VIM_MODE=true`](../reference/settings.md#look-and-editing) on the server and restart it. Notes then open in Normal mode. `:w` saves and syncs. Titles and the chat work as usual.

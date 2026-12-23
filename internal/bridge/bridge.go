@@ -23,7 +23,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Config is how the owner set up MCP. docs/mcp.md describes each setting.
+// Config is how the owner set up MCP. docs/agents/connect.md describes each setting.
 type Config struct {
 	// Grants is a JSON array. Without it there is no MCP at all.
 	Grants string

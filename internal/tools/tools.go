@@ -9,7 +9,7 @@
 //   - guide.go explains the syntax of Folio, for the instructions of both
 //   - the other files hold the tools, grouped by what they work on
 //
-// A tool that only one side can have is defined there. docs/tools.md lists these
+// A tool that only one side can have is defined there. contributing/tools.md lists these
 // exceptions with the reason, and a test in cmd/workspace holds us to the list.
 package tools
 

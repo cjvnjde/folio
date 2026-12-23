@@ -1,0 +1,40 @@
+---
+title: Limits
+description: The largest notes, files, pictures and diagrams that Folio can handle, and what it doesn't do.
+---
+
+## Size
+
+| What | Limit |
+| --- | --- |
+| A note | 4 MiB of text |
+| A file | 64 MiB. [`UPLOAD_LIMIT_MIB`](settings.md#files) allows up to 512 MiB |
+| A picture that shows in the note | 32 MiB as PNG, JPEG, GIF, WebP or AVIF, and 768 KiB as SVG |
+| A PDF that shows in the note | 64 MiB |
+| [Interactive HTML](../write/interactive-html.md), in a file or a block | 2 MiB |
+| A table, or other HTML in the text | 64,000 characters |
+| A diagram | 24,000 characters, 300 boxes and 400 arrows |
+| An equation | 4,096 characters |
+| A note inside a note | 128,000 characters, up to four levels deep |
+
+What is larger still works as a file. It shows as source or as a link instead of a preview.
+
+## AI
+
+| What | Limit |
+| --- | --- |
+| A picture that the chat reads as it is | 2 MiB. Larger ones are scaled down |
+| A text file or PDF that the chat reads | 2 MiB |
+| Files that you mention in one message | 6 |
+| One question | 10 minutes |
+| Questions at the same time | 4 |
+
+In a long note, the assistant searches for the part that it needs. Name a heading or select a passage to help it.
+
+## What Folio doesn't do
+
+- **Several people.** There is one owner, and nobody else can sign in.
+- **Public pages.** You can't share a note with a link. Download it as Markdown or ZIP instead.
+- **Encryption of notes.** Use an encrypted disk on the server and your devices.
+- **Plugins** of other apps, such as Obsidian.
+- **A web address with a path**, such as `example.org/notes`. Use a domain of its own, or a subdomain.

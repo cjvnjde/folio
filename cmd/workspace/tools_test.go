@@ -24,7 +24,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// The tools and arguments that only one side has. docs/tools.md says why, and
+// The tools and arguments that only one side has. contributing/tools.md says why, and
 // how to add a tool. Don't make this list longer to get a test to pass: what
 // one AI can do, the other one should be able to do too.
 var (
@@ -53,13 +53,13 @@ func TestTheAssistantAndAgentsHaveTheSameTools(t *testing.T) {
 	}
 	assistant, agents := ofAssistant(t, store), ofAgents(t, dir, store)
 
-	doc, err := os.ReadFile("../../docs/tools.md")
+	doc, err := os.ReadFile("../../contributing/tools.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range append(append(append([]string{"import_asset"}, onlyAssistant...), onlyMCP...), extra...) {
 		if !bytes.Contains(doc, []byte("`"+name+"`")) {
-			t.Errorf("docs/tools.md doesn't explain the exception %s", name)
+			t.Errorf("contributing/tools.md doesn't explain the exception %s", name)
 		}
 	}
 	for _, name := range onlyAssistant {

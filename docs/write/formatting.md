@@ -1,0 +1,78 @@
+---
+title: Text and formatting
+description: Format text in Folio with the slash menu, the selection toolbar, shortcuts or Markdown, including callouts, footnotes and collapsible blocks.
+---
+
+## Three ways to format
+
+- **Type `/`** at the start of a line or after a space, then a few letters: `/h2`, `/todo`, `/table`, `/tip`.
+- **Select text** for a toolbar with bold, links and more.
+- **Use shortcuts**, such as <kbd>Ctrl/⌘</kbd> <kbd>B</kbd>. Here are [all of them](../organize/shortcuts.md).
+
+![A selected phrase with the toolbar above it](../images/selection.webp)
+
+**Insert block**, the plus at the top of the note, has the same blocks as the slash menu.
+
+In Live Preview, Markdown characters that you type stay as they are: `**` is just two stars there. To write Markdown yourself, switch to **Source**. If you want to see the characters around the caret while you write, turn on **Settings → Reveal Markdown on focus**.
+
+## Lists and tasks
+
+<kbd>Enter</kbd> starts the next item, and <kbd>Enter</kbd> on an empty one ends the list. <kbd>Tab</kbd> moves an item under the one above, and <kbd>Shift</kbd> <kbd>Tab</kbd> moves it back. Numbers correct themselves. Click the box of a task to check it.
+
+## Callouts
+
+A callout puts a few lines in a colored frame. Type `/note`, `/tip`, `/important`, `/warning` or `/error`.
+
+![Three callouts, with the menu to change the type of the first one](../images/callouts.webp)
+
+Type a title of your own or leave it, and press <kbd>Enter</kbd> to write the text. Click the icon to change the type. <kbd>Enter</kbd> on an empty line ends the callout, and <kbd>Backspace</kbd> at the start of the title removes only the frame.
+
+In the file, it is a quote that GitHub and Obsidian know too:
+
+```markdown
+> [!WARNING] Hot pan
+> Use a cloth.
+```
+
+> [!NOTE]
+> GitHub shows a frame only for `NOTE`, `TIP`, `IMPORTANT`, `WARNING` and `CAUTION` without a title of your own. Others are an ordinary quote there.
+
+## Footnotes
+
+Type `/footnote` right after a word. A small box opens for the text: <kbd>Enter</kbd> saves it, <kbd>Escape</kbd> cancels.
+
+![A footnote open in a small box beside its number](../images/footnote.webp)
+
+Rest the mouse on a number to read the footnote, and click it to change it. Empty the box to remove the footnote.
+
+## Collapsible text
+
+Hover over a heading and click the arrow beside it to hide everything below it.
+
+For text that should be out of the way, type `/collapsible`. It has a title and can hold anything: lists, tables, pictures or code. What you open or close is remembered in this browser and changes nothing in the file.
+
+## Code
+
+Type `/code` for a block. Choose the language at its top, and copy the code with the button beside it. For code in a sentence, use <kbd>Ctrl/⌘</kbd> <kbd>`</kbd>.
+
+## Paste
+
+Text from a website or a document keeps its headings, lists and links, as Markdown. Press <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd> to paste the plain text only.
+
+## Markdown that Folio knows
+
+| Write in Source | You get |
+| --- | --- |
+| `# Title` to `###### Title` | Headings |
+| `**bold**`, `*italic*`, `~~gone~~`, `==marked==` | **Bold**, *italic*, crossed out, highlighted |
+| `- item`, `1. item`, `- [ ] task` | Lists and tasks |
+| `> quote`, `---` | A quote, a line |
+| `` `code` `` | `code` |
+| `$n^2$` and `$$…$$` | [Equations](equations.md) |
+| `[^1]` and `[^1]: Text` | A footnote |
+| `%%hidden%%` | A remark that shows as dots |
+
+Simple HTML such as `<kbd>`, `<mark>`, `<sub>` and `<details>` works too. Put a backslash before a character that should stay as it is.
+
+> [!CAUTION]
+> Text in `%%…%%` is hidden on the page, but it is still in the file.

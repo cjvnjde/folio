@@ -1,0 +1,37 @@
+---
+title: Folio on a phone
+description: Swipe, select and format on a phone or tablet with Folio, and use comments and chat with one hand.
+---
+
+Folio on a phone has the same notes and tools as on a computer. Only the way to reach them differs.
+
+## Files
+
+Swipe right anywhere on the note to bring in the files, and left to put them away. On Android, start a little inside the screen, because the very edge goes back.
+
+![The files over the note on a phone](../images/phone-files.webp)
+
+## Write
+
+While the keyboard is open, a row above it has headings, lists, pictures and all other blocks. Swipe it sideways for more. Its first button opens the chat.
+
+Press and hold a word to select it. The row then has comments, the chat and the text styles. The menu of the phone still cuts, copies and pastes.
+
+Press and hold a picture, a diagram or an equation for its menu.
+
+## Panels
+
+Comments, chat, contents and versions come up from the bottom:
+
+- Swipe up to fill the screen.
+- Swipe down to make the panel smaller, and once more to close it.
+
+![A comment in a panel below the note](../images/phone-comments.webp) ![The chat in a panel below the note](../images/phone-chat.webp)
+
+**Backlinks** and **Version history** are in the menu next to the name of the note.
+
+## Tips
+
+- On Android, the back button closes a menu or panel before it leaves the note.
+- Photos from your phone work with `/image`. Choose several at once for a [gallery](../write/pictures.md#galleries).
+- [Install Folio as an app](install-as-an-app.md) for more room and to work offline.

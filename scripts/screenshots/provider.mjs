@@ -1,0 +1,113 @@
+// An AI provider with fixed answers, so that the pictures are the same each time.
+import { createServer } from 'node:http'
+
+const patch = (id, expectedText, replacement, finalReply) => ({
+  tool: 'patch_note',
+  args: { id, edits: [{ expectedText, replacement }], finalReply },
+})
+
+const answers = [
+  [
+    /packing list/i,
+    patch(
+      'Trips/Alpine escape.md',
+      '- [ ] Pick up the canoe and two paddles',
+      '- [ ] Pick up the canoe and two paddles\n\n## Pack the night before\n\n- [ ] Head torches for the walk up\n- [ ] Dry bag and life jackets\n- [ ] Thermos, two mugs and breakfast',
+      'Added **Pack the night before** below the checklist, based on the early start and the canoe.',
+    ),
+  ],
+  [
+    /single sentence/i,
+    'Leave the cabin fifteen minutes before first light, and you reach the water just as **the first ridge turns gold**.',
+  ],
+  [
+    /which route/i,
+    'Take the **ridge trail**. The lookout faces east, and the birch grove is a sheltered place to wait if the wind picks up.',
+  ],
+  [
+    /^mark/i,
+    {
+      tool: 'draw_on_image',
+      args: {
+        marks: [
+          {
+            kind: 'ellipse',
+            points: [
+              { x: 498, y: 700 },
+              { x: 586, y: 832 },
+            ],
+            color: 'yellow',
+            size: 'medium',
+          },
+          {
+            kind: 'arrow',
+            points: [
+              { x: 400, y: 655 },
+              { x: 488, y: 742 },
+            ],
+            color: 'yellow',
+            size: 'medium',
+            text: 'Look here first',
+          },
+        ],
+      },
+    },
+  ],
+]
+
+const models = [
+  {
+    id: 'aurora-large',
+    capabilities: { chat: true, image_generation: false, reasoning: true },
+    supported_reasoning_efforts: ['low', 'medium', 'high'],
+  },
+  { id: 'aurora-small', capabilities: { chat: true, image_generation: false, reasoning: false } },
+  { id: 'aurora-image', capabilities: { chat: false, image_generation: true, reasoning: false } },
+]
+
+/** Every text in a request, whether it is plain or inside of JSON. */
+function texts(value, found = []) {
+  if (typeof value === 'string') {
+    found.push(value)
+    if (value.startsWith('{'))
+      try {
+        texts(JSON.parse(value), found)
+      } catch {}
+  } else if (value && typeof value === 'object') Object.values(value).forEach((part) => texts(part, found))
+  return found
+}
+
+export function startProvider(port) {
+  const server = createServer(async (request, response) => {
+    if (request.url.endsWith('/models')) return response.end(JSON.stringify({ data: models }))
+    let body = ''
+    for await (const part of request) body += part
+    const { messages } = JSON.parse(body)
+    const asked = texts(messages.findLast((message) => message.role === 'user').content)
+    const answer = answers.find(([question]) =>
+      asked.some((text) => text.length < 200 && question.test(text)),
+    )?.[1]
+    if (process.env.DEBUG) console.error(asked.map((text) => text.slice(0, 300)))
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    const send = (delta, finish_reason = null) =>
+      response.write(`data: ${JSON.stringify({ choices: [{ delta, finish_reason }] })}\n\n`)
+    if (answer?.tool) {
+      send({
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call_1',
+            type: 'function',
+            function: { name: answer.tool, arguments: JSON.stringify(answer.args) },
+          },
+        ],
+      })
+      send({}, 'tool_calls')
+    } else {
+      send({ content: answer ?? 'Everything on this page looks ready for Saturday.' })
+      send({}, 'stop')
+    }
+    response.end('data: [DONE]\n\n')
+  })
+  return new Promise((ready) => server.listen(port, '127.0.0.1', () => ready(server)))
+}

@@ -9,7 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// failure is something that the agent can act on. docs/mcp.md lists the codes.
+// failure is something that the agent can act on. docs/agents/tools.md lists the codes.
 func failure(code, message string) error { return &tools.Problem{Code: code, Message: message} }
 
 // answer packs what a tool returned. Any error but a problem is a fault of this

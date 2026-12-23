@@ -1,0 +1,63 @@
+---
+title: Page chat
+description: Ask questions about your notes in Folio, let the assistant edit and organize them, and undo anything it did.
+---
+
+Click the field at the bottom of a note, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd>. Ask something, or say what to change.
+
+![A chat beside the note. The assistant added a packing list](../images/chat.webp)
+
+There is no switch between asking and editing. If you ask for a change, the assistant makes it in the note right away, and you can undo it like your own edits.
+
+## Things to try
+
+| Goal | Say |
+| --- | --- |
+| Understand | “Which open questions are left in this note?” |
+| Rewrite | “Make this shorter and keep the links.” |
+| Search all notes | “What did I write about the cabin last winter?” |
+| Create | “Make a note with a summary of this page in Projects.” |
+| Organize | “Move the meeting notes to Archive.” |
+| Tag | “Tag this page. Use the tags that I already have.” |
+| Draw | “Draw our weekend in Porto on a [canvas](../write/canvases.md).” |
+| Calculate | “Add a slider that shows my walking time for 6 km.” |
+| Research | “Open this link and add the opening hours here.” |
+
+The assistant knows the open note. It finds others by itself, and moves or deletes files only when you ask.
+
+## Point to a passage
+
+Select text and choose **Chat**. A reference such as `@selection:1` appears in your message. Add more to connect several passages.
+
+![A message with two references, and a preview of the second one](../images/passages.webp)
+
+Rest the mouse on a reference to see its text.
+
+## Point to a file
+
+Type `@` and a name to point to a note or file. Drop a file into the chat to add it to your vault. You can then say “Put this picture below the introduction.”
+
+## Commands
+
+Type `/` in the chat:
+
+| Command | What it does |
+| --- | --- |
+| `/new` | Starts a new conversation. The earlier ones are in the menu of the title |
+| `/model` | Changes the model |
+| `/effort` | Changes how long the model thinks |
+
+## Place the chat
+
+**Open chat in right panel** keeps it beside the note. **Minimize chat** makes it a small bubble. <kbd>Enter</kbd> sends, and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line.
+
+## Undo
+
+- In the open note, press <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>.
+- **Edited** below an answer shows what changed.
+- For other notes, use their [version history](../organize/version-history.md). Deleted files are in the trash.
+
+If you changed the same text while the assistant was working, it leaves your version alone and says so.
+
+> [!NOTE]
+> Chats are private. They are stored on your server, not in the note, and not in a Git copy.

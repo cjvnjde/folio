@@ -1,0 +1,25 @@
+---
+// The bar over each page: the name of the app, and pills with the search and the links.
+import Search from 'virtual:starlight/components/Search'
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect'
+import folio from '../assets/folio.svg'
+import GitHub from './GitHub.astro'
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const inDocs = Astro.url.pathname.startsWith(`${base}/docs/`)
+---
+
+<div class="bar">
+  <a class="brand" href={`${base}/`}>
+    <img src={folio.src} width="28" height="28" alt="" />
+    <span>Folio</span>
+  </a>
+  <nav class="pill links" aria-label="Main">
+    <a href={`${base}/docs/`} aria-current={inDocs ? 'true' : undefined}>Docs</a>
+    <a class="icon" href="https://github.com/cjvnjde/folio" aria-label="Folio on GitHub" title="GitHub">
+      <GitHub />
+    </a>
+  </nav>
+  <div class="pill search"><Search /></div>
+  <div class="pill theme"><ThemeSelect /></div>
+</div>
