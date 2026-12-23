@@ -7,6 +7,9 @@ import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa'
 import type { Plugin } from 'vite'
 import pkg from './package.json' with { type: 'json' }
 
+// Where scripts/dev.sh runs the API. A Git worktree has a port of its own.
+const apiPort = process.env.LISTEN_ADDR?.split(':').pop() || '8080'
+
 const build = process.env.FOLIO_BUILD_ID || new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
 const release = `v${pkg.version} · ${build}`
 
@@ -122,6 +125,6 @@ export default defineConfig({
   test: { testTimeout: 30_000, setupFiles: 'src/editor/testParser.ts' },
   server: {
     host: '127.0.0.1',
-    proxy: { '/api': { target: 'http://127.0.0.1:8080' } },
+    proxy: { '/api': { target: `http://127.0.0.1:${apiPort}` } },
   },
 })

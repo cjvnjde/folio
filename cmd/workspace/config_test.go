@@ -114,6 +114,7 @@ func TestAppOrigin(t *testing.T) {
 		"http://localhost:8080":      "http://localhost:8080",
 		"http://127.0.0.1:8080":      "http://127.0.0.1:8080",
 		"http://[::1]:8080":          "http://[::1]:8080",
+		"http://notes.localhost:80":  "http://notes.localhost",
 		// A browser's Origin header never looks like these.
 		"HTTPS://Notes.Example":          "https://notes.example",
 		"https://notes.example:443":      "https://notes.example",
@@ -131,6 +132,7 @@ func TestAppOrigin(t *testing.T) {
 	}
 	for _, raw := range []string{
 		"", "notes.example", "https://", "http://notes.example", "http://10.0.0.1:8080", "ftp://notes.example",
+		"http://notlocalhost", "http://localhost.example",
 		"https://owner@notes.example", "https://notes.example/app", "https://notes.example?a=b", "https://notes.example#top",
 		// A browser sends xn--mnchen-3ya.example.
 		"https://münchen.example",

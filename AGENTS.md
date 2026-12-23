@@ -75,7 +75,7 @@ Folio should feel clean, calm and stylish. Give the note the attention and keep 
 ./scripts/dev.sh
 ```
 
-It loads the gitignored `.env`, starts the Go API on port 8080 and Vite on port 5173, and asks for an owner password on the first start of a new `DATA_DIR`. Open `http://127.0.0.1:5173`; the origin must match `APP_ORIGIN`. Never use a live vault. For a throwaway one, run `DATA_DIR="$(mktemp -d)" ./scripts/dev.sh`. [Development](contributing/development.md) has the versions of the tools, the settings and the production build.
+It loads the gitignored `.env`, starts the Go API on port 8080 and Vite on port 5173, and asks for an owner password on the first start of a new `DATA_DIR`. Open `http://127.0.0.1:5173`; the origin must match `APP_ORIGIN`. Never use a live vault. For a throwaway one, run `DATA_DIR="$(mktemp -d)" ./scripts/dev.sh`. In a Git worktree the script picks other ports and copies the notes, so several worktrees can run at once. Open the address that it prints. [Development](contributing/development.md) has the versions of the tools, the settings, [worktrees](contributing/development.md#several-changes-at-once) and the production build.
 
 ## Verify changes
 
