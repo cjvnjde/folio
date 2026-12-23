@@ -34,8 +34,8 @@ function splitRow(line: string) {
   return cellRanges(line).map(({ from, to }) => line.slice(from, to))
 }
 
-// Rows count from the header. The rule row below it isn't one of them.
-function rowRange(source: string, row: number) {
+/** The line of a row. Rows count from the header, without the rule row below it. */
+export function rowRange(source: string, row: number) {
   let from = 0
   for (let i = 0; i < (row ? row + 1 : 0); i++) from = source.indexOf('\n', from) + 1
   const end = source.indexOf('\n', from)
@@ -58,49 +58,6 @@ export function cellAt(source: string, offset: number) {
   const cells = cellRanges(source.slice(from, to))
   const col = cells.findIndex((cell) => offset <= from + cell.to)
   return { row, col: col < 0 ? cells.length - 1 : col }
-}
-
-export interface CellPoint {
-  row: number
-  col: number
-  text: string
-  offset: number
-}
-
-// Share the same UTF-16 positions for selecting rendered glyphs and
-// painting the corresponding source selection after the grid loses focus.
-export function* cellOffsets(raw: string, text: string) {
-  let cursor = 0
-  for (let i = 0; i < text.length; i++) {
-    const next = raw.indexOf(text[i], cursor)
-    if (next < 0) continue
-    yield { visible: i, raw: next }
-    cursor = next + 1
-  }
-}
-
-// Map the two visible endpoints independently. The stored quote is one
-// contiguous Markdown span, including intervening pipes and the rule row.
-export function tableSpan(source: string, first: CellPoint, last: CellPoint) {
-  function endpoint({ row, col, text, offset }: CellPoint, end: boolean) {
-    const { from: start, to: stop } = rowRange(source, row)
-    const line = source.slice(start, stop)
-    const cell = cellRanges(line)[col]
-    if (!cell) return start + line.length
-    const raw = line.slice(cell.from, cell.to)
-    let cursor = 0
-    for (const position of cellOffsets(raw, text)) {
-      if (position.visible >= offset) {
-        if (!end) return start + cell.from + position.raw
-        break
-      }
-      cursor = position.raw + 1
-    }
-    return start + cell.from + cursor
-  }
-  const from = endpoint(first, false),
-    to = endpoint(last, true)
-  if (from < to) return { from, to }
 }
 
 // A cell edit should not reformat other rows or change their line endings.

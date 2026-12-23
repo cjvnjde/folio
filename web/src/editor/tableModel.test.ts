@@ -7,7 +7,6 @@ import {
   parseTable,
   serializeTable,
   setCell,
-  tableSpan,
   type TableModel,
 } from './tableModel'
 
@@ -87,30 +86,5 @@ describe('visual Markdown tables', () => {
     const result = rendered(table)
     expect(result.align).toEqual(['left', null, 'right'])
     expect(result.rows[0].map((cell) => cell.text)).toEqual(['Left', '', 'Right'])
-  })
-})
-
-describe('table comment anchors', () => {
-  const source = '| Trail | Notes |\n| --- | --- |\n| North | 🌲 **Blue** path |\n| East | a\\|b |'
-  it('maps partial formatted selections and UTF-16 offsets', () => {
-    const point = { row: 1, col: 1, text: '🌲 Blue path' }
-    const span = tableSpan(source, { ...point, offset: 3 }, { ...point, offset: 7 })!
-    expect(source.slice(span.from, span.to)).toBe('Blue')
-  })
-  it('preserves separators and escapes across cells, in source order', () => {
-    const span = tableSpan(
-      source,
-      { row: 0, col: 1, text: 'Notes', offset: 2 },
-      { row: 2, col: 1, text: 'a|b', offset: 2 },
-    )!
-    expect(source.slice(span.from, span.to)).toBe(
-      'tes |\n| --- | --- |\n| North | 🌲 **Blue** path |\n| East | a\\|',
-    )
-  })
-  it('keeps editor Markdown literal and ignores empty spans', () => {
-    const point = { row: 1, col: 1, text: '🌲 **Blue** path', offset: 3 }
-    const span = tableSpan(source, point, { ...point, offset: 11 })!
-    expect(source.slice(span.from, span.to)).toBe('**Blue**')
-    expect(tableSpan(source, point, point)).toBeUndefined()
   })
 })

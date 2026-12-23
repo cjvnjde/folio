@@ -6,7 +6,8 @@ import { iconButton } from './blockTools'
 import { chartTable, tableAt } from './liveChart'
 import { liveData, maxTableCells } from './liveData'
 import { sizesFor } from './layout'
-import { preselected, tableSelection } from './tableSelection'
+import { markdownOffset } from './cellText'
+import { cellPoint, preselected, tableSelection } from './tableSelection'
 import { primeTable } from './render'
 import { revealBlock } from './reveal'
 import { tableMenu } from './tableMenu'
@@ -43,23 +44,12 @@ export function updatingTable(host: HTMLElement, source: string) {
   return updating.get(host) === source
 }
 
-// Measure the clicked text before replacing it with the input. The editable
-// value is Markdown, so account for inline delimiters absent from the preview.
-function caretAt(cell: Cell, event: MouseEvent, value: string) {
+// Where a click in the text of a cell puts the caret in its Markdown.
+function caretAt(cell: Cell, event: MouseEvent, markdown: string) {
   const point = document.caretPositionFromPoint?.(event.clientX, event.clientY)
-  if (point && cell.contains(point.offsetNode)) {
-    const range = document.createRange()
-    range.selectNodeContents(cell)
-    range.setEnd(point.offsetNode, point.offset)
-    const prefix = range.toString()
-    let offset = 0
-    for (const char of prefix) {
-      const index = value.indexOf(char, offset)
-      if (index >= 0) offset = index + char.length
-    }
-    return offset
-  }
-  return value.length
+  const place = point && cellPoint(point.offsetNode, point.offset)
+  const inside = place && cell.contains(point.offsetNode)
+  return cellValue([inside ? markdown.slice(0, markdownOffset(markdown, place, true)) : markdown], 0).length
 }
 
 // A click on a blank selects it, so that typing fills it in.
@@ -433,7 +423,12 @@ function grid(
     if (!cell || hasText()) return
     const { row, col } = position(cell)
     const edit = cellValue(model.rows[row], col)
-    select({ row, col, edit, ...(blankIn(cell, event, edit) ?? { caret: caretAt(cell, event, edit) }) })
+    select({
+      row,
+      col,
+      edit,
+      ...(blankIn(cell, event, edit) ?? { caret: caretAt(cell, event, model.rows[row][col] ?? '') }),
+    })
   }
   table.addEventListener(
     'focusin',

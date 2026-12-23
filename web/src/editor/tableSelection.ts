@@ -3,7 +3,8 @@ import type { EditorProps } from './types'
 import { touchMenu } from '../ui/typing'
 import { relabel } from './blockTools'
 import { buffer, passage } from './buffer'
-import { cellOffsets, cellRanges, tableSpan, type CellPoint } from './tableModel'
+import { cellOffsets, shownMarkdown, tableSpan, type CellPoint } from './cellText'
+import { cellRanges } from './tableModel'
 import { passageHighlights } from './threads'
 
 function caret(table: HTMLTableElement, x: number, y: number) {
@@ -17,18 +18,27 @@ function caret(table: HTMLTableElement, x: number, y: number) {
     return { node: range.startContainer, offset: range.startOffset }
 }
 
-function cellPoint(node: Node, offset: number): CellPoint | undefined {
+// A formula or an embed shows text that isn't in the Markdown of the cell.
+const generated = '.fr-inline, .fr-embed'
+function ownText(range: Range) {
+  const copy = range.cloneContents()
+  for (const element of copy.querySelectorAll(generated)) element.remove()
+  return copy.textContent ?? ''
+}
+
+export function cellPoint(node: Node, offset: number): CellPoint | undefined {
   const element = node instanceof Element ? node : node.parentElement
   const cell = element?.closest('td, th')
   if (!(cell instanceof HTMLTableCellElement)) return
-  const prefix = document.createRange()
-  prefix.selectNodeContents(cell)
-  prefix.setEnd(node, offset)
+  const range = document.createRange()
+  range.selectNodeContents(cell)
+  const text = ownText(range)
+  range.setEnd(node, offset)
   return {
     row: (cell.parentElement as HTMLTableRowElement).rowIndex,
     col: cell.cellIndex,
-    text: cell.textContent ?? '',
-    offset: prefix.toString().length,
+    text,
+    offset: ownText(range).length,
   }
 }
 
@@ -45,6 +55,7 @@ function selectedText(table: HTMLTableElement): [CellPoint, CellPoint] | undefin
     const at = (pos: number) => ({
       ...point,
       text,
+      editing: true,
       offset: Math.max(0, pos - field.value.length + field.value.trimStart().length),
     })
     return [at(field.selectionStart), at(field.selectionEnd)]
@@ -75,13 +86,15 @@ function highlightCell(
     highlight.add(range)
     return
   }
+  const shown = shownMarkdown(raw)
   const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
   let cursor = 0
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement!.closest(generated)) continue
     const base = cursor
     let first = -1,
       last = 0
-    for (const pos of cellOffsets(raw.slice(base), node.textContent ?? '')) {
+    for (const pos of cellOffsets(shown.slice(base), node.textContent ?? '')) {
       cursor = base + pos.raw + 1
       if (cursor <= from) continue
       if (cursor > to) break
