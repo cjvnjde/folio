@@ -39,9 +39,11 @@
   align-items: center;
   gap: 6px;
 }
+/* As tall as the top bar beside it. The icons at the right edge of the header, the
+   tools, the rows and the footer stand in one column. */
 .fn-nav > header {
-  min-height: 54px;
-  padding: 0 1px 0 5px;
+  min-height: 52px;
+  padding: 0 3px 0 5px;
   gap: 9px;
 }
 .fn-nav > header strong,
@@ -115,7 +117,7 @@
 .fn-tools {
   gap: 0;
   margin-block: 0 5px;
-  padding-inline-start: 9px;
+  padding-inline: 9px 5px;
 }
 .fn-tools h2 {
   margin: 0 auto 0 0;
@@ -149,7 +151,7 @@
   display: flex;
   align-items: center;
   min-height: 35px;
-  padding-inline-end: 4px;
+  padding-inline-end: 5px;
   margin-bottom: 1px;
   border-radius: var(--corner-m);
   user-select: none;
@@ -220,7 +222,7 @@
 @media (hover: hover) and (pointer: fine) {
   .fn-item:not(:hover, :focus-within) .fn-add {
     position: absolute;
-    inset-inline-end: 4px;
+    inset-inline-end: 5px;
     opacity: 0;
     pointer-events: none;
   }
@@ -293,6 +295,10 @@
 }
 .fn-bottom .fn-bin {
   min-width: 0;
+}
+.fn-bottom .icon {
+  width: var(--button-l);
+  height: var(--button-l);
 }
 .fn-status {
   padding-inline: 9px;
@@ -467,6 +473,11 @@
   .fn-nav .icon {
     min-height: var(--button-touch);
     min-width: var(--button-touch);
+  }
+  .fn-nav > header,
+  .fn-tools,
+  .fn-item {
+    padding-inline-end: 0;
   }
   .fn-nav .fn-tools {
     justify-content: flex-end;

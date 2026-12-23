@@ -110,7 +110,7 @@ export function ChatHeader({ book, page, doc, options, input, docked, size, expa
           onMouseDown={(event) => event.preventDefault()}
           onClick={size.toggle}
         >
-          {size.large ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          {size.large ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
         </button>
       )}
       <button
@@ -136,7 +136,7 @@ export function ChatHeader({ book, page, doc, options, input, docked, size, expa
             options.showChat()
           }}
         >
-          <PanelRight size={16} />
+          <PanelRight size={17} />
         </button>
       )}
     </div>

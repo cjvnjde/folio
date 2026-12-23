@@ -69,7 +69,7 @@ export function IconPicker({
       >
         {image || icon || (
           <>
-            <SmilePlus size={15} />
+            <SmilePlus size={chat ? 17 : 15} />
             {!chat && 'Add icon'}
           </>
         )}

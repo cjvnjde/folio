@@ -543,6 +543,8 @@
   fill: currentColor;
 }
 .fr-lightbox {
+  /* The height of everything that floats over the picture. */
+  --control: var(--button-l);
   position: fixed;
   inset: 0;
   margin: 0;
@@ -555,6 +557,11 @@
   overflow: hidden;
   color: #fff;
   background: transparent;
+}
+@media (pointer: coarse) {
+  .fr-lightbox {
+    --control: var(--button-touch);
+  }
 }
 /* The pictures of a gallery side by side. Swipes go from one to the next, or
    around in a magnified one until its edge. */
@@ -636,9 +643,12 @@
   position: fixed;
 }
 .fr-lightbox > .fr-arrow {
-  top: calc(50dvh - 21px - var(--thumbs, 0px) / 2);
-  width: 42px;
-  height: 42px;
+  top: calc(50dvh - (var(--control) + var(--thumbs, 0px)) / 2);
+}
+.fr-lightbox > :is(.fr-arrow, .fr-close) {
+  width: var(--control);
+  height: var(--control);
+  border-radius: 50%;
 }
 .fr-lightbox > .fr-previous {
   left: 1rem;
@@ -649,8 +659,11 @@
 .fr-count {
   top: 1rem;
   left: 1rem;
-  padding: 0.35rem 0.7rem;
-  border-radius: var(--corner-m);
+  display: grid;
+  place-items: center;
+  height: var(--control);
+  padding: 0 14px;
+  border-radius: var(--corner-full);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -706,8 +719,6 @@
   position: fixed;
   top: 1rem;
   right: 1rem;
-  width: 2.6rem;
-  height: 2.6rem;
 }
 .fr-widget .fr-media canvas {
   margin-inline: auto;

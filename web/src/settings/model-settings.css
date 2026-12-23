@@ -8,6 +8,7 @@
 }
 .model-settings input[type='search'] {
   width: 100%;
+  min-height: var(--button-l);
 }
 .model-settings .model-list {
   margin: 6px 0;
@@ -32,6 +33,10 @@
 .model-settings .model-actions > :first-child {
   flex: 1;
   min-width: 0;
+}
+.model-settings .model-actions > .icon {
+  width: var(--button-l);
+  height: var(--button-l);
 }
 .model-settings .model-actions label {
   gap: 3px;

@@ -278,7 +278,13 @@ input[type='checkbox']:not([role='switch']):focus-visible {
   background: var(--accent);
   color: var(--bg);
   font-weight: 550;
-  padding: 8px 14px;
+  padding: 6px 14px;
+}
+/* The buttons before a main one are as tall as it is. */
+.primary,
+.secondary,
+button:has(~ .primary) {
+  min-height: var(--button-l);
 }
 .primary:hover {
   background: color-mix(in srgb, var(--accent) 90%, var(--fg));
@@ -566,6 +572,8 @@ dialog::backdrop {
   color: var(--muted);
   font-size: 14px;
   --tool-size: var(--button-m);
+  /* A group with its padding and border, and what stands beside one on its own. */
+  --group-size: calc(var(--tool-size) + 6px);
 }
 .topbar > * {
   pointer-events: auto;
@@ -628,6 +636,10 @@ dialog::backdrop {
   padding: 0;
   border-radius: 50%;
 }
+.topbar > button {
+  width: var(--group-size);
+  height: var(--group-size);
+}
 .topbar button[data-popup-open] {
   background: var(--hover);
 }
@@ -651,7 +663,7 @@ dialog::backdrop {
 }
 .crumbs {
   flex: 0 1 auto;
-  min-width: calc(var(--tool-size) + 6px);
+  min-width: var(--group-size);
 }
 .crumbs span {
   flex-shrink: 2;
@@ -1207,6 +1219,8 @@ kbd {
   font-weight: 600;
 }
 .review-header button {
+  height: var(--button-m);
+  padding-block: 0;
   color: var(--muted);
   border-radius: var(--corner-m);
   font-size: 13px;
@@ -1456,9 +1470,11 @@ kbd {
   .review-header {
     padding: 4px 5px 2px 16px;
   }
+  .review-header button {
+    height: var(--button-touch);
+  }
   .review-header .icon {
     width: var(--button-touch);
-    height: var(--button-touch);
   }
   .outline-panel .note-navigation button {
     padding-block: 10px;
