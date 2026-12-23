@@ -1,3 +1,20 @@
+// Package vault keeps notes, folders and attachments as plain files, with their
+// history, comments and links. Only this package writes to the vault folder.
+//
+// A change goes through these steps:
+//
+//   - Apply (apply.go) recognizes operations that are sent again and first takes
+//     over what changed in the files (reconcile.go, scan.go, watch.go).
+//   - mutate (mutation.go) has one method for each kind of operation. They
+//     change copies of the heads: content.go merges text, threads.go comments,
+//     paths.go names and folders. base.go finds what the client had seen.
+//   - publish (publish.go) adds what follows from the change, such as new links
+//     in other notes (relink.go), and makes one batch of it.
+//   - commit (disk.go) writes the batch to the journal, then the files, then the
+//     history. After a crash the next start finishes it.
+//
+// Reading is in read.go, history.go, index.go and search.go. The types that
+// other packages, the browser and MCP clients see are in types.go.
 package vault
 
 import (
@@ -11,7 +28,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 	"time"
 
@@ -20,6 +36,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+// The size of the longest note, in bytes.
 const noteLimit = 4 << 20
 
 // item is an immutable, published head. Bytes live in the vault and the
@@ -37,22 +54,26 @@ type item struct {
 	ThreadClocks                        map[string]threadClock `json:",omitempty"`
 }
 
+// Store is an open vault. Many can read it at the same time, and one change
+// happens after another.
 type Store struct {
-	blocked     map[string]bool // keys of paths with something on disk that Folio doesn't track
-	ignoreCase  bool
-	lock        *os.File
-	mu          sync.RWMutex
+	lock        *os.File // held while the vault is open; see lockVolume
 	db          *sql.DB
-	root, blobs *os.Root
+	root, blobs *os.Root // the files of the vault, and earlier content by hash
+	ignoreCase  bool     // whether Plan.md and plan.md are one file on this disk
+
+	mu          sync.RWMutex // guards everything below
 	items       map[string]*item
 	cursor      int64
 	purgeCursor int64
 	index       index
-	pending     *batch
+	pending     *batch              // journaled, but not finished yet
+	observed    map[string]diskFile // by path, from the last scan
+	blocked     map[string]bool     // keys of paths with something on disk that Folio doesn't track
 	subscribers map[chan struct{}]struct{}
-	watcher     *fsnotify.Watcher
-	observed    map[string]diskFile
-	stop, done  chan struct{}
+
+	watcher    *fsnotify.Watcher
+	stop, done chan struct{}
 }
 
 // Operations point at the primary revision of a batch. Its cursor comes last,
@@ -86,8 +107,10 @@ CREATE TABLE IF NOT EXISTS vault_retention(id TEXT PRIMARY KEY, deadline INTEGER
 CREATE TABLE IF NOT EXISTS vault_schedule(singleton INTEGER PRIMARY KEY CHECK(singleton=1), next_sweep INTEGER NOT NULL);
 `
 
+// Open opens the vault in a data folder, or makes one. It finishes a change that
+// was interrupted and takes over what happened to the files meanwhile.
 func Open(dataDir string) (_ *Store, err error) {
-	abs, err := filepath.Abs(dataDir)
+	dir, err := filepath.Abs(dataDir)
 	if err != nil {
 		return nil, err
 	}
@@ -97,50 +120,10 @@ func Open(dataDir string) (_ *Store, err error) {
 			s.release()
 		}
 	}()
-	if err = os.MkdirAll(abs, 0700); err != nil {
+	if err = s.openFolders(dir); err != nil {
 		return nil, err
 	}
-	data, err := os.OpenRoot(abs)
-	if err != nil {
-		return nil, err
-	}
-	defer data.Close()
-	for _, dir := range []string{"state", "vault", "recovery", "recovery/blobs"} {
-		if err = ensureDir(data, dir); err != nil {
-			return nil, err
-		}
-	}
-	if s.lock, err = lockVolume(data, lockWait); err != nil {
-		return nil, err
-	}
-	if s.root, err = os.OpenRoot(filepath.Join(abs, "vault")); err != nil {
-		return nil, err
-	}
-	if s.blobs, err = os.OpenRoot(filepath.Join(abs, "recovery/blobs")); err != nil {
-		return nil, err
-	}
-	for _, dir := range []string{".workspace", ".workspace/threads"} {
-		if err = ensureDir(s.root, dir); err != nil {
-			return nil, err
-		}
-	}
-	s.ignoreCase = ignoresCase(s.root)
-	u := url.URL{Scheme: "file", Path: filepath.Join(abs, "state", "app.sqlite"), RawQuery: "_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL"}
-	if s.db, err = sql.Open("sqlite3", u.String()); err != nil {
-		return nil, err
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-	if _, err = tx.Exec(schema); err != nil {
-		return nil, err
-	}
-	if err = initRetention(tx); err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
+	if err = s.openDatabase(filepath.Join(dir, "state", "app.sqlite")); err != nil {
 		return nil, err
 	}
 	if err = s.load(); err != nil {
@@ -154,31 +137,99 @@ func Open(dataDir string) (_ *Store, err error) {
 	if err = s.reconcile(true); err != nil {
 		return nil, err
 	}
-	// A volume may have all operational state but be missing the portable
-	// sidecars. Recreate absent files without touching existing comments.
-	if _, e := inspect(s.root, manifestFile); errors.Is(e, os.ErrNotExist) {
-		if err = s.writeManifest(s.items); err != nil {
-			return nil, err
-		}
-	} else if e != nil {
-		return nil, e
-	}
-	for _, h := range s.items {
-		if h.Deleted || len(h.Threads) == 0 {
-			continue
-		}
-		if _, e := inspect(s.root, threadFile(h.ID)); errors.Is(e, os.ErrNotExist) {
-			if err = s.writeThreads(h); err != nil {
-				return nil, err
-			}
-		} else if e != nil {
-			return nil, e
-		}
+	if err = s.restoreSidecars(); err != nil {
+		return nil, err
 	}
 	go s.watch()
 	return s, nil
 }
 
+func (s *Store) openFolders(dir string) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	data, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer data.Close()
+	for _, dir := range []string{"state", "vault", "recovery", "recovery/blobs"} {
+		if err = ensureDir(data, dir); err != nil {
+			return err
+		}
+	}
+	if s.lock, err = lockVolume(data, lockWait); err != nil {
+		return err
+	}
+	if s.root, err = os.OpenRoot(filepath.Join(dir, "vault")); err != nil {
+		return err
+	}
+	if s.blobs, err = os.OpenRoot(filepath.Join(dir, "recovery/blobs")); err != nil {
+		return err
+	}
+	for _, dir := range []string{".workspace", ".workspace/threads"} {
+		if err = ensureDir(s.root, dir); err != nil {
+			return err
+		}
+	}
+	s.ignoreCase = ignoresCase(s.root)
+	return nil
+}
+
+func (s *Store) openDatabase(file string) (err error) {
+	u := url.URL{Scheme: "file", Path: file, RawQuery: "_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL"}
+	if s.db, err = sql.Open("sqlite3", u.String()); err != nil {
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec(schema); err != nil {
+		return err
+	}
+	if err = initRetention(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// A volume may have all operational state but be missing the portable
+// sidecars. Recreate absent files without touching existing comments.
+func (s *Store) restoreSidecars() error {
+	if absent, err := s.absent(manifestFile); err != nil {
+		return err
+	} else if absent {
+		if err = s.writeManifest(s.items); err != nil {
+			return err
+		}
+	}
+	for _, h := range s.items {
+		if h.Deleted || len(h.Threads) == 0 {
+			continue
+		}
+		if absent, err := s.absent(threadFile(h.ID)); err != nil {
+			return err
+		} else if absent {
+			if err = s.writeThreads(h); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Store) absent(p string) (bool, error) {
+	_, err := inspect(s.root, p)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	return false, err
+}
+
+// load reads the published heads, and applies the change of the journal if there
+// is one.
 func (s *Store) load() error {
 	if err := s.db.QueryRow(`SELECT coalesce(max(cursor),0) FROM vault_purged`).Scan(&s.purgeCursor); err != nil {
 		return err
@@ -230,6 +281,7 @@ func (s *Store) load() error {
 	return s.finish()
 }
 
+// hydrate adds the text of a note to its head.
 func (s *Store) hydrate(h *item) error {
 	if h.Kind != KindNote {
 		return nil
@@ -241,7 +293,11 @@ func (s *Store) hydrate(h *item) error {
 	h.Text = string(b)
 	return nil
 }
+
+// DB is the database of the volume, for the tables of other packages.
 func (s *Store) DB() *sql.DB { return s.db }
+
+// Locked runs a function while nothing can change the vault or its files.
 func (s *Store) Locked(fn func() error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -253,6 +309,8 @@ func (s *Store) Locked(fn func() error) error {
 	}
 	return fn()
 }
+
+// Close waits for the change under way.
 func (s *Store) Close() error {
 	close(s.stop)
 	<-s.done
@@ -277,212 +335,6 @@ func (s *Store) release() error {
 		err = errors.Join(err, s.lock.Close())
 	}
 	return err
-}
-func (s *Store) Subscribe() (<-chan struct{}, func()) {
-	ch := make(chan struct{}, 1)
-	s.mu.Lock()
-	s.subscribers[ch] = struct{}{}
-	s.mu.Unlock()
-	return ch, func() { s.mu.Lock(); delete(s.subscribers, ch); s.mu.Unlock() }
-}
-func (s *Store) Tree() ([]Entry, int64) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := make([]Entry, 0, len(s.items))
-	for _, h := range s.items {
-		out = append(out, h.Entry)
-	}
-	sortEntries(out)
-	return out, s.cursor
-}
-
-// Lookup returns only catalog metadata, including tombstones, without opening
-// an attachment or copying note contents and discussions.
-func (s *Store) Lookup(id string) (Entry, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	h := s.items[id]
-	if h == nil {
-		return Entry{}, false
-	}
-	return h.Entry, true
-}
-
-func (s *Store) Read(id string) (Document, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	h := s.items[id]
-	if h == nil || h.Deleted {
-		return Document{}, ErrNotFound
-	}
-	threads := make([]Thread, len(h.Threads))
-	copy(threads, h.Threads)
-	for i := range threads {
-		threads[i].Messages = slices.Clone(threads[i].Messages)
-	}
-	return Document{h.Entry, h.Text, threads}, nil
-}
-func (s *Store) Asset(id string) (*os.File, Entry, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	h := s.items[id]
-	if h == nil || h.Deleted || h.Kind != KindAsset {
-		return nil, Entry{}, ErrNotFound
-	}
-	// Use the matching immutable snapshot even if a terminal editor is
-	// concurrently replacing the working file, or a journal awaits recovery.
-	f, err := s.blobs.Open(h.Hash)
-	return f, h.Entry, err
-}
-
-const revCols = `cursor,op_id,head,summary`
-
-type scanner interface{ Scan(...any) error }
-
-// receipt reads a revision as a receipt, without the text of the note.
-func receipt(row scanner) (Receipt, error) {
-	var r Receipt
-	var buf []byte
-	if err := row.Scan(&r.Cursor, &r.OpID, &buf, &r.Merge); err != nil {
-		return Receipt{}, err
-	}
-	var h item
-	if err := json.Unmarshal(buf, &h); err != nil {
-		return Receipt{}, err
-	}
-	r.Entry = h.Entry
-	return r, nil
-}
-
-// Changes pages through the feed after a cursor. A client that keeps a copy of
-// a note compares its hash and reads the note again.
-func (s *Store) Changes(after int64, limit int) ([]Receipt, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if after < s.purgeCursor || after > s.cursor {
-		return nil, ErrRefresh
-	}
-	if limit <= 0 {
-		limit = 100
-	}
-	rows, err := s.db.Query(`SELECT `+revCols+` FROM vault_revisions WHERE cursor>? ORDER BY cursor LIMIT ?`, after, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Receipt{}
-	for rows.Next() {
-		r, err := receipt(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-func (s *Store) History(id string) ([]Revision, error) {
-	return s.history(id, 0, -1)
-}
-
-// HistoryPage returns a descending page, exclusive of before. A byte bound
-// may end a page before limit; continue with the last revision until empty.
-func (s *Store) HistoryPage(id string, before int64, limit int) ([]Revision, error) {
-	if limit <= 0 || limit > 100 {
-		limit = 100
-	}
-	return s.history(id, before, limit)
-}
-
-func (s *Store) history(id string, before int64, limit int) ([]Revision, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.items[id] == nil {
-		return nil, ErrNotFound
-	}
-	if before == 0 {
-		before = s.items[id].Revision + 1
-	}
-	rows, err := s.db.Query(`SELECT head,edited,actor,source,summary,alternative FROM vault_revisions WHERE id=? AND revision<? ORDER BY revision DESC LIMIT ?`, id, before, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Revision{}
-	size := int64(0)
-	for rows.Next() {
-		var h item
-		var buf []byte
-		var r Revision
-		var at, alt string
-		if err = rows.Scan(&buf, &at, &r.Actor, &r.Source, &r.Merge, &alt); err != nil {
-			return nil, err
-		}
-		if err = json.Unmarshal(buf, &h); err != nil {
-			return nil, err
-		}
-		if r.At, err = time.Parse(time.RFC3339Nano, at); err != nil {
-			return nil, err
-		}
-		if err = s.hydrate(&h); err != nil {
-			return nil, err
-		}
-		r.Entry = h.Entry
-		r.BranchFrom = h.BranchFrom
-		r.Text = h.Text
-		bytes := int64(len(r.Text))
-		if h.Kind == KindNote && alt != "" {
-			b, err := s.blobs.ReadFile(alt)
-			if err != nil {
-				return nil, err
-			}
-			r.Alternative = new(string(b))
-			bytes += int64(len(b))
-		}
-		if limit > 0 {
-			if size+bytes > 16<<20 {
-				break
-			}
-			size += bytes
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
-// Replay lets adapters check an authenticated idempotency key before rereading
-// a base revision that may have advanced since the first request.
-func (s *Store) Replay(opID, argsHash string) (Receipt, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.replay(opID, argsHash)
-}
-func (s *Store) replay(opID, digest string) (Receipt, error) {
-	var stored string
-	var c int64
-	err := s.db.QueryRow(`SELECT digest,cursor FROM vault_operations WHERE op_id=?1
- 		UNION ALL SELECT '',0 FROM vault_retired_ops WHERE op_id=?1`, opID).Scan(&stored, &c)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Receipt{}, ErrNotFound
-	}
-	if err != nil {
-		return Receipt{}, err
-	}
-	if c == 0 {
-		return Receipt{}, ErrStale
-	}
-	if stored != digest {
-		return Receipt{}, errReuse
-	}
-	r, err := receipt(s.db.QueryRow(`SELECT `+revCols+` FROM vault_revisions WHERE cursor=?`, c))
-	if err != nil {
-		return Receipt{}, err
-	}
-	h := item{Entry: r.Entry}
-	if err = s.hydrate(&h); err != nil {
-		return Receipt{}, err
-	}
-	r.Text = h.Text
-	return r, nil
 }
 func newID() string        { var id [16]byte; rand.Read(id[:]); return hex.EncodeToString(id[:]) }
 func hash(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }

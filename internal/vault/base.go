@@ -10,23 +10,6 @@ import (
 	"folio/internal/merge"
 )
 
-func (s *Store) revision(id string, rev int64) (*item, int64, error) {
-	var buf []byte
-	var c int64
-	var h item
-	err := s.db.QueryRow(`SELECT head,cursor FROM vault_revisions WHERE id=? AND revision=?`, id, rev).Scan(&buf, &c)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, 0, ErrNotFound
-	}
-	if err != nil {
-		return nil, 0, err
-	}
-	if err = json.Unmarshal(buf, &h); err != nil {
-		return nil, 0, err
-	}
-	return &h, c, nil
-}
-
 // base finds what the client knew about the entry when it made the change: a
 // revision, or its own change before this one.
 func (w *work) base(o Operation, h *item) error {
