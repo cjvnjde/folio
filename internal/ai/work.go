@@ -44,6 +44,7 @@ type input struct {
 	Bytes       int        `json:"bytes,omitzero"`
 	Passages    []*region  `json:"passages,omitempty"`
 	Editable    *region    `json:"editable,omitempty"`
+	Canvases    []string   `json:"canvases,omitempty"`
 	Omissions   []string   `json:"omissions,omitempty"`
 }
 
@@ -66,6 +67,11 @@ type work struct {
 	foreign map[string]noteRegion // editable parts of other notes it has read
 
 	toolHistory []message // calls and results so far
+
+	ask      func(context.Context, CanvasCall) (CanvasResult, error) // the browser
+	canvases []*canvas                                               // those the run saw or changed
+	views    []canvasView                                            // new pictures of them for the model
+	blind    bool                                                    // the model takes no pictures
 
 	// Budgets
 	callsLeft      int
@@ -113,6 +119,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	if err := w.attach(); err != nil {
 		return nil, err
 	}
+	w.listCanvases()
 	if err := w.showTarget(); err != nil {
 		return nil, err
 	}

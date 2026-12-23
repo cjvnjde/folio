@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// sketch writes a drawing with shapes such as "a:2", which is shape a after its
+// sketch writes a canvas with shapes such as "a:2", which is shape a after its
 // second change. They lie on top of each other in the order of their names.
 func sketch(shapes string) string {
 	var elements, files []string
@@ -21,12 +21,12 @@ func sketch(shapes string) string {
 	return fmt.Sprintf(`{"type":"excalidraw","version":2,"elements":[%s],"appState":{},"files":{%s},"extra":true}`, strings.Join(elements, ","), strings.Join(files, ","))
 }
 
-func TestDrawingMerge(t *testing.T) {
+func TestCanvasMerge(t *testing.T) {
 	const overlap = "both changed"
 	for _, tc := range []struct{ name, base, current, incoming, later, earlier string }{
 		{"Different shapes", "a:1 b:1", "a:2 b:1", "a:1 b:2", "a:2 b:2", "a:2 b:2"},
 		{"New shapes", "b:1", "a:1 b:1", "b:1 c:1", "a:1 b:1 c:1", "a:1 b:1 c:1"},
-		{"New drawing", "", "a:1", "b:1", "a:1 b:1", "a:1 b:1"},
+		{"New canvas", "", "a:1", "b:1", "a:1 b:1", "a:1 b:1"},
 		{"Deletion", "a:1 b:1 c:1", "a:1 b:1", "b:1 c:1", "b:1", "b:1"},
 		{"Same shape", "a:1 b:1", "a:2x b:1", "a:2yy b:1", "a:2yy b:1 " + overlap, "a:2x b:1 " + overlap},
 		{"Change and deletion", "a:1 b:1", "a:2 b:1", "b:1", "a:2 b:1 " + overlap, "a:2 b:1 " + overlap},
@@ -38,7 +38,7 @@ func TestDrawingMerge(t *testing.T) {
 			base = sketch(tc.base)
 		}
 		for later, want := range map[bool]string{true: tc.later, false: tc.earlier} {
-			merged, summary := Drawing([]byte(base), []byte(sketch(tc.current)), []byte(sketch(tc.incoming)), later)
+			merged, summary := Canvas([]byte(base), []byte(sketch(tc.current)), []byte(sketch(tc.incoming)), later)
 			var got struct {
 				Elements []struct {
 					ID      string
@@ -71,11 +71,11 @@ func TestDrawingMerge(t *testing.T) {
 	}
 }
 
-func TestDrawingMergeNeedsDrawings(t *testing.T) {
+func TestCanvasMergeNeedsCanvases(t *testing.T) {
 	good := sketch("a:1")
 	for _, bad := range []string{"text", `{"type":"other","elements":[]}`, `{"elements":[]}`, sketch("a:1 a:2"), `{"type":"excalidraw","elements":[{}]}`} {
 		for _, files := range [][3]string{{bad, good, good}, {good, bad, good}, {good, good, bad}} {
-			if merged, _ := Drawing([]byte(files[0]), []byte(files[1]), []byte(files[2]), true); merged != nil {
+			if merged, _ := Canvas([]byte(files[0]), []byte(files[1]), []byte(files[2]), true); merged != nil {
 				t.Errorf("merged %q", files)
 			}
 		}

@@ -125,7 +125,7 @@ export function renderAnswer(
       continue
     }
     const code = pre.querySelector('code')!
-    pre.prepend(blockTools('code', { primary: copyButton('code', () => code.textContent, onError) }))
+    pre.prepend(blockTools('code', { primary: [copyButton('code', () => code.textContent, onError)] }))
   }
   return content
 }

@@ -9,9 +9,9 @@ import (
 	"strings"
 )
 
-// drawing is a file in the format of Excalidraw. What a merge doesn't need to
+// canvas is a file in the format of Excalidraw. What a merge doesn't need to
 // understand stays as it is.
-type drawing struct {
+type canvas struct {
 	Type     string                    `json:"type"`
 	Version  jsontext.Value            `json:"version,omitzero"`
 	Source   jsontext.Value            `json:"source,omitzero"`
@@ -24,7 +24,7 @@ type drawing struct {
 	shapes map[string]shape
 }
 
-// shape is one element of a drawing. Excalidraw counts its changes, and gives
+// shape is one element of a canvas. Excalidraw counts its changes, and gives
 // each of them a random number.
 type shape struct {
 	ID      string  `json:"id"`
@@ -39,9 +39,9 @@ func (s shape) same(other shape) bool {
 	return s.Version == other.Version && s.Nonce == other.Nonce
 }
 
-func parseDrawing(data []byte) (d drawing, ok bool) {
+func parseCanvas(data []byte) (d canvas, ok bool) {
 	d.Type = "excalidraw"
-	// A new drawing can be an empty file.
+	// A new canvas can be an empty file.
 	if len(bytes.TrimSpace(data)) > 0 {
 		d.Type = ""
 		if json.Unmarshal(data, &d) != nil || d.Type != "excalidraw" {
@@ -63,21 +63,21 @@ func parseDrawing(data []byte) (d drawing, ok bool) {
 	return d, true
 }
 
-// Drawing merges two versions of a drawing in the format of Excalidraw, shape by
+// Canvas merges two versions of a canvas in the format of Excalidraw, shape by
 // shape. If both changed the same shape, incoming wins when it is the later one.
 // A change wins over a deletion. The summary tells people when that happened. When
-// one of the files is no such drawing, there is no result.
-func Drawing(base, current, incoming []byte, later bool) (result []byte, summary string) {
-	from, ok := parseDrawing(base)
-	first, okFirst := parseDrawing(incoming)
-	second, okSecond := parseDrawing(current)
+// one of the files is no such canvas, there is no result.
+func Canvas(base, current, incoming []byte, later bool) (result []byte, summary string) {
+	from, ok := parseCanvas(base)
+	first, okFirst := parseCanvas(incoming)
+	second, okSecond := parseCanvas(current)
 	if !ok || !okFirst || !okSecond {
 		return nil, ""
 	}
 	if !later {
 		first, second = second, first
 	}
-	overlap := func() { summary = "Combined both drawings; kept one version of the shapes that both changed" }
+	overlap := func() { summary = "Combined both canvases; kept one version of the shapes that both changed" }
 
 	var shapes []shape
 	for _, id := range first.order {
@@ -118,7 +118,7 @@ func Drawing(base, current, incoming []byte, later bool) (result []byte, summary
 	for i, s := range shapes {
 		merged.Elements[i] = s.source
 	}
-	// Pictures in the drawing. Their names come from what they show.
+	// Pictures on the canvas. Their names come from what they show.
 	merged.Files = map[string]jsontext.Value{}
 	maps.Copy(merged.Files, second.Files)
 	maps.Copy(merged.Files, first.Files)

@@ -22,7 +22,8 @@ import { Choices, ShelfButton, Tool } from './CanvasTools'
 import { picture, type Choice } from './diagramShapes'
 import './toolbar.css'
 import { keyTarget } from './whiteboardKeys'
-import { inks, restyle, styleOf, type Style, type Width } from './whiteboardStyle'
+import { inks, type Width } from './whiteboardInks'
+import { restyle, styleOf, type Style } from './whiteboardStyle'
 
 type Mode =
   | 'selection'
@@ -173,7 +174,7 @@ export function WhiteboardTools({
       <div className="whiteboard-tools">
         <div
           role="group"
-          aria-label="Drawing tools"
+          aria-label="Canvas tools"
           className="edit-tools"
           // The drawing keeps the focus, and with it its keys.
           onMouseDown={(event) => event.preventDefault()}

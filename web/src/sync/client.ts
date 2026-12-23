@@ -19,7 +19,7 @@ import type { Vault, VaultActions, VaultState } from './types'
 
 /**
  * The vault of one session on this page. It ties the parts together: what is on
- * this device, the open note or drawing, the exchange with the server and when it happens.
+ * this device, the open note or canvas, the exchange with the server and when it happens.
  */
 export class Client {
   private listeners = new Set<() => void>()
@@ -96,6 +96,8 @@ export class Client {
       deleteThread: changes.deleteThread,
       assetURL: this.urls.url,
       openAsset: asset.open,
+      readAsset: asset.text,
+      editAsset: asset.edit,
       search: queries.search,
       tags: queries.tags,
       tagged: queries.tagged,

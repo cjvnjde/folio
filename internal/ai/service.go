@@ -25,6 +25,9 @@ type Service struct {
 	// How long a picture, an image comment or emoji may take. A chat run streams
 	// its answer and has its own, longer limit.
 	requestTimeout time.Duration
+	// How long the browser may take to look at a canvas. The first time, it also
+	// loads the code for it.
+	answerTimeout time.Duration
 
 	saving  sync.Mutex // serializes changes of the model settings
 	mu      sync.Mutex // guards what follows, never held during I/O
@@ -50,7 +53,7 @@ type Settings struct {
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
-		docs: store, web: newWebAccess(cfg), db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute,
+		docs: store, web: newWebAccess(cfg), db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second,
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {

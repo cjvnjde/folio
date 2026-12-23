@@ -19,8 +19,8 @@ async function start(server: FakeServer, s = server.session) {
 const status = (client: Client, wanted: string) =>
   vi.waitFor(() => expect(client.snapshot().status).toBe(wanted), { timeout: 2000, interval: 5 })
 
-/** The drawing on the page of a client. */
-async function drawing(client: Client) {
+/** The canvas on the page of a client. */
+async function canvas(client: Client) {
   const page = { text: '', read: () => page.text, show: vi.fn((text: string) => void (page.text = text)) }
   const file = await client.snapshot().openAsset(name, page)
   page.text = file.text
@@ -62,7 +62,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** A server with a drawing and a note that shows it. */
+/** A server with a canvas and a note that shows it. */
 function serve(vault: string, trusted = true) {
   const server = new FakeServer(session(vault, trusted), { 'A.md': `![](${name})` })
   server.attach(name, 'v1')
@@ -70,10 +70,10 @@ function serve(vault: string, trusted = true) {
   return server
 }
 
-it.each([true, false])('saves a drawing to its file, on a trusted device: %s', async (trusted) => {
+it.each([true, false])('saves a canvas to its file, on a trusted device: %s', async (trusted) => {
   const server = serve(`save-${trusted}`, trusted)
   const client = await start(server)
-  const { draw, close } = await drawing(client)
+  const { draw, close } = await canvas(client)
   draw('v2')
   expect(client.snapshot().status).toBe('Saving locally')
   await close()
@@ -91,15 +91,40 @@ it.each([true, false])('saves a drawing to its file, on a trusted device: %s', a
 it('saves nothing when nothing is different', async () => {
   const server = serve('same')
   const client = await start(server)
-  const first = await drawing(client)
+  const first = await canvas(client)
   first.draw('v2')
   await first.close()
   await client.snapshot().sync()
-  const { draw, close } = await drawing(client)
+  const { draw, close } = await canvas(client)
   draw('v3')
   draw('v2')
   await close()
   expect(client.snapshot()).toMatchObject({ pending: 0, status: 'Synced' })
+})
+
+it('changes a canvas that is not open, and reads what is not saved yet of one that is', async () => {
+  const server = serve('other')
+  const client = await start(server)
+  const { readAsset, editAsset } = client.snapshot()
+  await editAsset(name, async (text) => text + ' and more')
+  expect(await readAsset(name)).toBe('v1 and more')
+  await client.snapshot().sync()
+  expect(server.files.get(name)).toMatchObject({ text: 'v1 and more', revision: 2 })
+  const { draw } = await canvas(client)
+  draw('v3')
+  expect(await readAsset(name)).toBe('v3')
+})
+
+it('makes a change to a canvas again when another one came first', async () => {
+  const server = serve('race')
+  const client = await start(server)
+  const { editAsset } = client.snapshot()
+  let first: Promise<void> | undefined
+  await editAsset(name, async (text) => {
+    await (first ??= editAsset(name, async (text) => text + ' one'))
+    return text + ' two'
+  })
+  expect(await stored(client)).toBe('v1 one two')
 })
 
 it('keeps one version of what is drawn offline, also after a reload', async () => {
@@ -107,7 +132,7 @@ it('keeps one version of what is drawn offline, also after a reload', async () =
   let client = await start(server)
   const { intercept } = server
   server.intercept = away
-  let { draw } = await drawing(client)
+  let { draw } = await canvas(client)
   for (const text of ['v2', 'v3']) {
     draw(text)
     await client.snapshot().flush()
@@ -119,7 +144,7 @@ it('keeps one version of what is drawn offline, also after a reload', async () =
   clients.push(client)
   client.start()
   await vi.waitFor(() => expect(client.snapshot().entries).toHaveLength(2))
-  ;({ draw } = await drawing(client))
+  ;({ draw } = await canvas(client))
   draw('v5')
   await client.snapshot().flush()
   expect(await pending(server)).toMatchObject([{ baseRevision: 1, file: { hash: await sha256('v5') } }])
@@ -133,7 +158,7 @@ it('never changes or loses a version that the server may have', async () => {
   const server = serve('lost-answer')
   const client = await start(server)
   const { intercept } = server
-  const { draw } = await drawing(client)
+  const { draw } = await canvas(client)
   // The first upload arrives, but its answer doesn't.
   const sent: string[] = []
   server.intercept = async (path, init) => {
@@ -162,7 +187,7 @@ it('sends the next version when one was drawn during the upload', async () => {
   const server = serve('during')
   const client = await start(server)
   const { intercept } = server
-  const { draw } = await drawing(client)
+  const { draw } = await canvas(client)
   server.intercept = async (path, init) => {
     if (path === '/api/assets' && server.stored.length === 0) {
       draw('v3')
@@ -178,10 +203,10 @@ it('sends the next version when one was drawn during the upload', async () => {
   expect(server.files.get(name)?.text).toBe('v3')
 })
 
-it('keeps a drawing under way while the offline copy downloads the version before it', async () => {
+it('keeps a canvas under way while the offline copy downloads the version before it', async () => {
   const server = serve('download')
   const client = await start(server)
-  const { draw } = await drawing(client)
+  const { draw } = await canvas(client)
   const { intercept } = server
   server.intercept = (path, init) => (path === '/api/assets' ? away() : intercept(path, init))
   draw('mine')
@@ -204,7 +229,7 @@ it('keeps a drawing under way while the offline copy downloads the version befor
 it('shows what another device drew, but never over something unsaved', async () => {
   const server = serve('two-devices')
   const client = await start(server)
-  const { page, draw } = await drawing(client)
+  const { page, draw } = await canvas(client)
   server.attach(name, 'theirs')
   await client.snapshot().sync()
   await vi.waitFor(() => expect(page.text).toBe('theirs'))
@@ -225,10 +250,10 @@ it('shows what another device drew, but never over something unsaved', async () 
   expect(server.stored[0].baseRevision).toBe(2)
 })
 
-it('sends a drawing under way once a minute', async () => {
+it('sends a canvas under way once a minute', async () => {
   const server = serve('minute', false)
   const client = await start(server)
-  const { draw } = await drawing(client)
+  const { draw } = await canvas(client)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   for (let second = 0; second < 58; second++) {
     draw(`at ${second}`)
@@ -243,11 +268,11 @@ it('sends a drawing under way once a minute', async () => {
   expect(server.files.get(name)?.text).toBe('at 57')
 })
 
-it('does not hold back a note when the server rejects a drawing in it', async () => {
+it('does not hold back a note when the server rejects a canvas in it', async () => {
   const server = serve('rejected')
   const client = await start(server)
   await client.snapshot().open('A.md')
-  const { draw, close } = await drawing(client)
+  const { draw, close } = await canvas(client)
   const { intercept } = server
   server.intercept = (path, init) =>
     path === '/api/assets'
@@ -262,10 +287,10 @@ it('does not hold back a note when the server rejects a drawing in it', async ()
   expect(await stored(client)).toBe('v2')
 })
 
-it('puts a drawing with its last lines into the trash, under its new name', async () => {
+it('puts a canvas with its last lines into the trash, under its new name', async () => {
   const server = serve('trash')
   const client = await start(server)
-  const { draw } = await drawing(client)
+  const { draw } = await canvas(client)
   await client.snapshot().move(name, 'New.excalidraw')
   draw('v2')
   await client.snapshot().trash(name)
@@ -276,10 +301,10 @@ it('puts a drawing with its last lines into the trash, under its new name', asyn
   expect(server.files.get(name)).toMatchObject({ text: 'v2', deleted: true, path: 'New.excalidraw' })
 })
 
-it('keeps a drawing open that this device has no room for', async () => {
+it('keeps a canvas open that this device has no room for', async () => {
   const server = serve('full')
   const client = await start(server)
-  const { draw, close } = await drawing(client)
+  const { draw, close } = await canvas(client)
   const full = vi.spyOn(Repository.prototype, 'append')
   full.mockRejectedValue(new DOMException('', 'QuotaExceededError'))
   draw('v2')

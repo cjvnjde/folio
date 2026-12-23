@@ -134,6 +134,10 @@ export interface RunEvent {
   done?: boolean
   reply?: string
   edits?: ProposedEdit[]
+  /**
+   * Canvas asks the browser to look at a canvas. The run waits for its answer.
+   */
+  canvas?: CanvasCall
 }
 /**
  * ProposedEdit replaces a range of the note the run was started with. The
@@ -166,8 +170,15 @@ export const ChangeKindEdit = 'edit'
 export const ChangeKindMove = 'move'
 export const ChangeKindCreateNote = 'create_note'
 export const ChangeKindCreateFolder = 'create_folder'
+export const ChangeKindEditCanvas = 'edit_canvas'
+export const ChangeKindCreateCanvas = 'create_canvas'
 export type ChangeKind =
-  typeof ChangeKindEdit | typeof ChangeKindMove | typeof ChangeKindCreateNote | typeof ChangeKindCreateFolder
+  | typeof ChangeKindEdit
+  | typeof ChangeKindMove
+  | typeof ChangeKindCreateNote
+  | typeof ChangeKindCreateFolder
+  | typeof ChangeKindEditCanvas
+  | typeof ChangeKindCreateCanvas
 /**
  * FileChange is a change to another file of the vault, as the model asks
  * for it.
@@ -191,6 +202,7 @@ export interface FileChange {
 export interface VaultAction extends FileChange {
   entry?: vault.Entry
   edits?: ProposedEdit[]
+  canvas?: CanvasEdit[]
 }
 /**
  * Outcome is what became of the changes a run proposed.
@@ -352,6 +364,184 @@ export interface PlacedMark {
   from: Point
   to: Point
   text?: string
+}
+/**
+ * ShapeKind is one of the tools of a canvas.
+ */
+export const ShapeKindRect = 'rect'
+export const ShapeKindEllipse = 'ellipse'
+export const ShapeKindDiamond = 'diamond'
+export const ShapeKindText = 'text'
+export const ShapeKindArrow = 'arrow'
+export const ShapeKindLine = 'line'
+export const ShapeKindPen = 'pen'
+export const ShapeKindImage = 'image'
+/**
+ * ShapeKindOther is something that Folio has no tool for, such as a frame.
+ */
+export const ShapeKindOther = 'other'
+export type ShapeKind =
+  | typeof ShapeKindRect
+  | typeof ShapeKindEllipse
+  | typeof ShapeKindDiamond
+  | typeof ShapeKindText
+  | typeof ShapeKindArrow
+  | typeof ShapeKindLine
+  | typeof ShapeKindPen
+  | typeof ShapeKindImage
+  | typeof ShapeKindOther
+/**
+ * ShapeColor is one of the colors of a canvas.
+ */
+export const ShapeColorDefault = 'default'
+export const ShapeColorRed = 'red'
+export const ShapeColorOrange = 'orange'
+export const ShapeColorGreen = 'green'
+export const ShapeColorBlue = 'blue'
+export const ShapeColorPurple = 'purple'
+export type ShapeColor =
+  | typeof ShapeColorDefault
+  | typeof ShapeColorRed
+  | typeof ShapeColorOrange
+  | typeof ShapeColorGreen
+  | typeof ShapeColorBlue
+  | typeof ShapeColorPurple
+/**
+ * ShapeStroke is a line width of a canvas.
+ */
+export const ShapeStrokeThin = 'thin'
+export const ShapeStrokeMedium = 'medium'
+export const ShapeStrokeBold = 'bold'
+export type ShapeStroke = typeof ShapeStrokeThin | typeof ShapeStrokeMedium | typeof ShapeStrokeBold
+/**
+ * ShapeHeads are the ends of an arrow that have a head.
+ */
+export const ShapeHeadsEnd = 'end'
+export const ShapeHeadsStart = 'start'
+export const ShapeHeadsBoth = 'both'
+export const ShapeHeadsNone = 'none'
+export type ShapeHeads =
+  typeof ShapeHeadsEnd | typeof ShapeHeadsStart | typeof ShapeHeadsBoth | typeof ShapeHeadsNone
+/**
+ * ShapeLayer moves a shape in front of all others or behind them.
+ */
+export const ShapeLayerFront = 'front'
+export const ShapeLayerBack = 'back'
+export type ShapeLayer = typeof ShapeLayerFront | typeof ShapeLayerBack
+/**
+ * Shape is something on a canvas. All places are in pixels of the canvas, from
+ * the top left and before a rotation. What is left out is as usual for a new
+ * shape, and stays as it is for a change.
+ */
+export interface Shape {
+  id: string
+  kind?: ShapeKind
+  x?: number /* float64 */
+  y?: number /* float64 */
+  width?: number /* float64 */
+  height?: number /* float64 */
+  /**
+   * Angle is in degrees, clockwise.
+   */
+  angle?: number /* float64 */
+  /**
+   * Text is that of a text, inside a box, or beside an arrow.
+   */
+  text?: string
+  textSize?: number /* float64 */
+  color?: ShapeColor
+  /**
+   * TextColor is that of a label, if it differs from the lines around it.
+   */
+  textColor?: ShapeColor
+  filled?: boolean
+  stroke?: ShapeStroke
+  dashed?: boolean
+  /**
+   * Sketch makes the lines look drawn by hand.
+   */
+  sketch?: boolean
+  /**
+   * From and To are the IDs of the shapes that an arrow connects. An empty
+   * one ends a connection.
+   */
+  from?: string
+  to?: string
+  /**
+   * Points are the way of a line, an arrow or a pen, each as x and y.
+   */
+  points?: number /* float64 */[][]
+  /**
+   * Curved draws a smooth line through the points.
+   */
+  curved?: boolean
+  heads?: ShapeHeads
+  /**
+   * Group is the name of a group that moves together. Empty leaves it.
+   */
+  group?: string
+  layer?: ShapeLayer
+  /**
+   * Image is the path of a picture in the vault.
+   */
+  image?: string
+}
+/**
+ * CanvasEdit is one step of changes to a canvas, in the order remove, add,
+ * change.
+ */
+export interface CanvasEdit {
+  /**
+   * ID makes the IDs of new shapes unique.
+   */
+  id: string
+  remove?: string[]
+  add?: Shape[]
+  change?: Shape[]
+}
+/**
+ * CanvasCall asks for a canvas as it looks after some changes, which the
+ * browser doesn't save. The answer goes to
+ * PUT /api/ai/runs/{id}/canvas/{call}.
+ */
+export interface CanvasCall {
+  id: string
+  /**
+   * Entry is the file, or absent for a new canvas.
+   */
+  entry?: vault.Entry
+  /**
+   * Name is what to call a new canvas.
+   */
+  name?: string
+  edits?: CanvasEdit[]
+  /**
+   * All asks for every shape, and not only for the places of those that the
+   * last edit changed.
+   */
+  all?: boolean
+}
+/**
+ * CanvasResult is what the browser found.
+ */
+export interface CanvasResult {
+  /**
+   * Error tells the model what is wrong with the last change.
+   */
+  error?: string
+  /**
+   * Path is where a new canvas will be.
+   */
+  path?: string
+  shapes?: Shape[]
+  /**
+   * Problems are things that look wrong, such as boxes that overlap.
+   */
+  problems?: string[]
+  /**
+   * Picture is a PNG in Base64.
+   */
+  picture?: string
 }
 /**
  * EmojiRequest is the body of POST /api/ai/emoji.

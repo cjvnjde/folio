@@ -30,6 +30,9 @@ export type { Page, Session as ServerSession, SyncFailure, Tree } from './wire/s
 export type {
   AvailableModel,
   BlockLayout,
+  CanvasCall,
+  CanvasEdit,
+  CanvasResult,
   ChatMessage,
   Config as AIConfig,
   Conversation,
@@ -46,4 +49,7 @@ export type {
   Point,
   ProposedEdit,
   RunRequest,
+  Shape,
+  ShapeColor,
+  ShapeKind,
 } from './wire/ai'

@@ -17,6 +17,7 @@ import { editorHandle } from './editorHandle'
 import { pictureTypes } from '../vault/fileTypes'
 import { ImageSlot, type Ask } from './ImageSlot'
 import { insertBlock, newTable } from './insert'
+import { insertCanvas } from './insertCanvas'
 import { mountEditor, updateEditor, type MountedEditor } from './mount'
 import { followPageSize } from './pageSize'
 import { PictureDrawing } from './PictureDrawing'
@@ -47,7 +48,7 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
     picker.current!.accept = types
     picker.current!.click()
   }, [])
-  // Both the insert menu and "/" commands add blocks; images and files need this component.
+  // Both the insert menu and "/" commands add blocks; those with a file need this component.
   const insert = useCallback(
     (view: EditorView, kind: BlockKind) => {
       if (kind === 'file') pickFiles()
@@ -55,7 +56,8 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
       else if (kind === 'image' || kind === 'generate' || kind === 'linked') {
         const host = showImage(view)
         if (host) setPicture({ host, ask: kind === 'image' ? undefined : kind })
-      } else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, current().source)
+      } else if (kind === 'canvas') void insertCanvas(view, current())
+      else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, current().source)
       else insertBlock(view, kind)
     },
     [current, pickFiles],

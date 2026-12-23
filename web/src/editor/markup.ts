@@ -1,6 +1,6 @@
 import type { Entry } from '../api'
 import { htmlImages } from '../markdown/htmlImages'
-import { drawingPath, videoPath } from '../vault/fileTypes'
+import { canvasPath, videoPath } from '../vault/fileTypes'
 import { decodeFragment, missing } from '../vault/links'
 import { asset } from './asset'
 import { action, showError } from './blockTools'
@@ -19,7 +19,7 @@ import { whiteboard } from './whiteboard'
 /** What a drawn block may do, and how much of it. */
 export interface Context {
   connectData?: () => MessagePort | undefined
-  showTools?: (subject: string, primary?: HTMLButtonElement) => void
+  showTools?: (subject: string, ...primary: HTMLButtonElement[]) => void
   /** Whether a diagram is open for editing in place of its picture. */
   isOpen?: () => boolean
   /** Opens a diagram over the page for editing. Tells whether it can. */
@@ -135,7 +135,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const [entry] = matches
   if (entry.kind === 'asset') {
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
-    if (drawingPath.test(entry.path)) return whiteboard(host, entry, ctx)
+    if (canvasPath.test(entry.path)) return whiteboard(host, entry, ctx)
     await asset(host, entry, props.assetURL, signal, {
       alt,
       width,

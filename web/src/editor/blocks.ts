@@ -37,6 +37,7 @@ const others: Block<BlockKind>[] = [
   { action: 'view', label: 'Dynamic view', icon: 'filter', aliases: 'query database list notes' },
   { action: 'flowchart', label: 'Flowchart', icon: 'workflow', aliases: 'mermaid diagram chart' },
   { action: 'sequence', label: 'Sequence diagram', icon: 'exchange', aliases: 'mermaid uml' },
+  { action: 'canvas', label: 'Canvas', icon: 'shapes', aliases: 'drawing draw sketch whiteboard board' },
   { action: 'footnote', label: 'Footnote', icon: 'footnote', aliases: 'source reference remark' },
   { action: 'inlineCode', label: 'Inline code', icon: 'code', aliases: 'monospace' },
   { action: 'code', label: 'Code block', icon: 'codeBlock', aliases: 'snippet pre' },

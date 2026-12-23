@@ -3,6 +3,7 @@ import type { AssistantProps } from './types'
 import { dirname } from '../vault/paths'
 import { validatePath, validateText } from '../vault/validation'
 import { abortable } from './abortable'
+import { changeCanvas, createCanvas } from './canvas'
 import { validate } from './changes'
 
 // The entries as the vault leaves them after one more operation: a file or
@@ -38,7 +39,8 @@ export async function prepareWorkspace(
   const steps: (() => Promise<void>)[] = []
   for (const action of actions) {
     signal.throwIfAborted()
-    if ('entry' in action) {
+    // Changes to a canvas name single shapes, so they also fit a newer version.
+    if ('entry' in action && action.kind !== 'edit_canvas') {
       const e = props().vault.entries.find((e) => e.id === action.entry.id)
       if (
         !e ||
@@ -75,6 +77,18 @@ export async function prepareWorkspace(
         validatePath(staged, action.to, action.entry.kind, action.entry.id)
         staged = place(staged, action.to, action.entry.kind, action.entry.id)
         steps.push(() => vault.move(action.entry.id, action.to))
+        break
+      }
+      case 'edit_canvas': {
+        if (!props().vault.entries.some((e) => e.id === action.entry.id && !e.deleted))
+          throw new Error(`${action.path} is gone.`)
+        steps.push(() => changeCanvas(props().vault, action.entry.id, action.canvas))
+        break
+      }
+      case 'create_canvas': {
+        validatePath(staged, action.path, 'asset')
+        staged = place(staged, action.path, 'asset')
+        steps.push(() => createCanvas(props().vault, action.path, action.canvas))
         break
       }
       case 'create_folder':

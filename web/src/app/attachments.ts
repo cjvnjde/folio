@@ -1,4 +1,4 @@
-import { drawingPath, imagePath, videoPath } from '../vault/fileTypes'
+import { canvasPath, imagePath, videoPath } from '../vault/fileTypes'
 import { relative } from '../vault/paths'
 
 /** A file that was added to a note, and where the vault keeps it. */
@@ -16,7 +16,7 @@ export function attachmentLinks(note: string, attached: Attached[]) {
     const picture = file.type.startsWith('image/') || imagePath.test(file.name) || videoPath.test(file.name)
     const embed =
       picture ||
-      drawingPath.test(file.name) ||
+      canvasPath.test(file.name) ||
       /^(audio|video)\//.test(file.type) ||
       /\.html?$/i.test(file.name)
     // Pictures side by side on one line show as a gallery.

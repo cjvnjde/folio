@@ -39,7 +39,7 @@ func (w *work) instructions() string {
 	case ThemeDark:
 		text += "Folio is currently in dark mode. "
 	}
-	text += vaultPolicy + markupPolicy
+	text += vaultPolicy + markupPolicy + canvasPolicy
 	if len(w.in.Passages) > 0 {
 		text += passagesPolicy
 	} else if len(w.Passages) == 1 {

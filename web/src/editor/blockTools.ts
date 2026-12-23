@@ -56,7 +56,7 @@ export function copyButton(subject: string, text: () => string, onError: (messag
 
 interface BlockActions {
   comment?: () => void
-  primary?: HTMLButtonElement
+  primary?: HTMLButtonElement[]
   draw?: () => void
   edit?: () => void
   editing?: boolean
@@ -65,7 +65,7 @@ interface BlockActions {
 // A single order and pointer/focus policy for every block, in a note and in the
 // chat. The table editor refines the comment target once the grid is ready for
 // interaction.
-export function blockTools(subject: string, { comment, primary, draw, edit, editing }: BlockActions) {
+export function blockTools(subject: string, { comment, primary = [], draw, edit, editing }: BlockActions) {
   const tools = document.createElement('span')
   tools.className = 'fr-block-tools'
   tools.setAttribute('role', 'group')
@@ -75,7 +75,7 @@ export function blockTools(subject: string, { comment, primary, draw, edit, edit
     button.classList.add('fr-comment')
     tools.append(button)
   }
-  if (primary) tools.append(primary)
+  tools.append(...primary)
   if (draw) {
     const button = iconButton('Draw on image', 'draw', draw)
     button.classList.add('fr-draw')

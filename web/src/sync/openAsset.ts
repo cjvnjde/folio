@@ -29,7 +29,7 @@ interface Open extends Base {
 const idle = 300
 const longest = 5000
 
-/** An attachment that is open for changes on the page, such as a drawing, and its way into the local copy. */
+/** An attachment that is open for changes on the page, such as a canvas, and its way into the local copy. */
 export class OpenAsset {
   private file?: Open
   private timer?: number
@@ -96,6 +96,26 @@ export class OpenAsset {
     return { text: await blob.text(), path: entry.path, base }
   }
 
+  /** The newest version of a file, also what is not saved yet. */
+  text = async (id: string) => (this.file?.id === id ? this.file.page.read() : (await this.read(id)).text)
+
+  /** Changes a file that is not open on the page. */
+  edit = async (id: string, change: (text: string) => Promise<string>): Promise<void> => {
+    await this.flush()
+    const { text, base } = await this.read(id)
+    const blob = new Blob([await change(text)])
+    const stored = await this.copy.order(async () => {
+      await this.persist()
+      // Something else changed it in the meantime.
+      if (this.copy.entry(id).hash !== base.hash) return false
+      await this.append({ ...base, id, path: this.copy.entry(id).path }, blob)
+      return true
+    })
+    if (!stored) return this.edit(id, change)
+    this.events.changed()
+    this.events.closed()
+  }
+
   private changed(file: Open) {
     if (this.file !== file) return
     const first = !file.draft
@@ -115,36 +135,39 @@ export class OpenAsset {
   /** Stores what changed. Call it inside the order of local work. */
   persist = async () => {
     this.stop()
-    const { file, copy } = this
+    const { file } = this
     if (!file?.draft) return
     const { draft } = file
-    const { path } = this.relocated(file)
-    const blob = new Blob([file.page.read()])
-    if (blob.size > copy.session.uploadLimit) throw new Error(`${path} exceeds the upload limit.`)
-    const hash = await sha256(await blob.arrayBuffer())
-    if (hash !== file.hash) {
-      const last = copy.lastChange(file.id)
-      const op = await copy.append(
-        {
-          kind: 'asset',
-          fileKind: 'asset',
-          entityId: file.id,
-          path,
-          baseRevision: file.revision,
-          parentOpId: file.parentOpId,
-          file: { hash, size: blob.size },
-        },
-        blob,
-        draft.at,
-        last?.opId === file.parentOpId ? last : undefined,
-      )
-      file.hash = hash
-      file.parentOpId = op.opId
-    }
+    await this.append(this.relocated(file), new Blob([file.page.read()]), draft.at)
     // More can have changed in the meantime.
     if (file.draft === draft) file.draft = undefined
     this.health.saved()
     this.events.changed()
+  }
+
+  private async append(file: Base & { id: string; path: string }, blob: Blob, at?: string) {
+    const { copy } = this
+    const { id, path } = file
+    if (blob.size > copy.session.uploadLimit) throw new Error(`${path} exceeds the upload limit.`)
+    const hash = await sha256(await blob.arrayBuffer())
+    if (hash === file.hash) return
+    const last = copy.lastChange(id)
+    const op = await copy.append(
+      {
+        kind: 'asset',
+        fileKind: 'asset',
+        entityId: id,
+        path,
+        baseRevision: file.revision,
+        parentOpId: file.parentOpId,
+        file: { hash, size: blob.size },
+      },
+      blob,
+      at,
+      last?.opId === file.parentOpId ? last : undefined,
+    )
+    file.hash = hash
+    file.parentOpId = op.opId
   }
 
   /** Shows what another device or tab made of the file, unless something here is not saved yet. */

@@ -7,7 +7,7 @@ import { mapThreads } from './model'
 import type { OpenAsset } from './openAsset'
 import type { OpenNote } from './openNote'
 
-/** Every change to the vault other than in the open note or drawing. Each is stored here first. */
+/** Every change to the vault other than in the open note or canvas. Each is stored here first. */
 export class Changes {
   constructor(
     private readonly copy: LocalCopy,

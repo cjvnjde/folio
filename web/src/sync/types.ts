@@ -66,8 +66,12 @@ export interface VaultActions {
   restore: (id: string, version?: Revision) => Promise<void>
   upload: (file: File, folder: string) => Promise<Entry>
   assetURL: (id: string) => Promise<string>
-  /** Opens an attachment that the page can change, such as a drawing. */
+  /** Opens an attachment that the page can change, such as a canvas. */
   openAsset: (id: string, page: AssetPage) => Promise<OpenedAsset>
+  /** The newest version of an attachment, also what is not saved yet. */
+  readAsset: (id: string) => Promise<string>
+  /** Changes an attachment that is not open. */
+  editAsset: (id: string, change: (text: string) => Promise<string>) => Promise<void>
   thread: (thread: Thread, editMessageId?: string) => Promise<void>
   deleteThread: (thread: Thread) => Promise<void>
   search: (query: string, folder: string, signal?: AbortSignal) => Promise<Found>

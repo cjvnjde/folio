@@ -31,6 +31,9 @@ type run struct {
 	wake    chan struct{}
 	done    bool
 	expires time.Time
+	// What the run waits for from the browser.
+	call   string
+	answer chan CanvasResult
 }
 
 func (s *Service) start(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +131,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	if job.ThreadID == "" {
 		err = s.prior(ctx, job)
 	}
+	job.ask = func(ctx context.Context, call CanvasCall) (CanvasResult, error) { return s.ask(ctx, r, call) }
 	if err == nil {
 		final, err = s.generate(ctx, job, func(e RunEvent) {
 			s.mu.Lock()
@@ -153,6 +157,41 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	r.append(final)
 	r.expires = time.Now().Add(keptRuns)
 	time.AfterFunc(keptRuns, s.expire)
+}
+
+// ask sends a call to the browser that follows the run and waits for its answer.
+func (s *Service) ask(ctx context.Context, r *run, call CanvasCall) (CanvasResult, error) {
+	answer := make(chan CanvasResult, 1)
+	s.mu.Lock()
+	r.call, r.answer = call.ID, answer
+	r.append(RunEvent{Canvas: &call})
+	s.mu.Unlock()
+	select {
+	case result := <-answer:
+		return result, nil
+	case <-ctx.Done():
+		return CanvasResult{}, ctx.Err()
+	case <-time.After(s.answerTimeout):
+		return CanvasResult{}, mistake("The app did not open the canvas in time. Finish without it.")
+	}
+}
+
+// canvas takes the browser's answer to a call of a run.
+func (s *Service) canvas(w http.ResponseWriter, req *http.Request) {
+	var result CanvasResult
+	if !wire.Read(w, req, &result, maxRequestBytes) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.runs[req.PathValue("id")]
+	if r == nil || r.answer == nil || r.call != req.PathValue("call") {
+		wire.Fail(w, 404, "The run no longer waits for this.")
+		return
+	}
+	r.answer <- result
+	r.answer = nil
+	wire.Write(w, 200, wire.Ack{OK: true})
 }
 
 func (s *Service) expire() {

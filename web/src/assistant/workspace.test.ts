@@ -4,7 +4,10 @@ import type { AssistantProps } from './types'
 import { project } from '../sync/model'
 import { validatePath } from '../vault/validation'
 import { file } from './testing'
+import { changeCanvas, createCanvas } from './canvas'
 import { prepareWorkspace } from './workspace'
+
+vi.mock('./canvas', () => ({ changeCanvas: vi.fn(), createCanvas: vi.fn() }))
 
 // A vault that refuses the same paths as the real one when a change is made.
 function setup(...paths: string[]) {
@@ -66,4 +69,23 @@ it('changes nothing when a later operation cannot work', async () => {
     parent.run({ kind: 'create_note', path: 'New/A.md', text: '' }, { kind: 'create_folder', path: 'New' }),
   ).rejects.toThrow('already exists')
   expect(parent.vault.create).not.toHaveBeenCalled()
+})
+
+it('changes canvases, also one that changed since the assistant saw it', async () => {
+  const test = setup('Plan.excalidraw')
+  const { vault } = test
+  const entry = { ...vault.entries[0], hash: 'before' }
+  const canvas = [{ id: 's', remove: ['a'] }]
+  await test.run(
+    { kind: 'edit_canvas', path: 'Plan.excalidraw', entry, canvas },
+    { kind: 'create_canvas', path: 'assets/New.excalidraw', canvas },
+  )
+  expect(changeCanvas).toHaveBeenCalledWith(vault, entry.id, canvas)
+  expect(createCanvas).toHaveBeenCalledWith(vault, 'assets/New.excalidraw', canvas)
+  await expect(test.run({ kind: 'create_canvas', path: 'Plan.excalidraw', canvas })).rejects.toThrow(
+    'already exists',
+  )
+  await expect(
+    test.run({ kind: 'edit_canvas', path: 'Gone.excalidraw', entry: file('Gone.excalidraw'), canvas }),
+  ).rejects.toThrow('gone')
 })

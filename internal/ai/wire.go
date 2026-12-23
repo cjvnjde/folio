@@ -114,6 +114,8 @@ type RunEvent struct {
 	Done     bool           `json:"done,omitzero"`
 	Reply    string         `json:"reply,omitempty"`
 	Edits    []ProposedEdit `json:"edits,omitempty"`
+	// Canvas asks the browser to look at a canvas. The run waits for its answer.
+	Canvas *CanvasCall `json:"canvas,omitempty"`
 }
 
 // ProposedEdit replaces a range of the note the run was started with. The
@@ -146,6 +148,8 @@ const (
 	ChangeKindMove         ChangeKind = "move"
 	ChangeKindCreateNote   ChangeKind = "create_note"
 	ChangeKindCreateFolder ChangeKind = "create_folder"
+	ChangeKindEditCanvas   ChangeKind = "edit_canvas"
+	ChangeKindCreateCanvas ChangeKind = "create_canvas"
 )
 
 // FileChange is a change to another file of the vault, as the model asks
@@ -165,6 +169,7 @@ type VaultAction struct {
 	FileChange `tstype:",extends"`
 	Entry      *vault.Entry   `json:"entry,omitempty"`
 	Edits      []ProposedEdit `json:"edits,omitempty"`
+	Canvas     []CanvasEdit   `json:"canvas,omitempty"`
 }
 
 // Outcome is what became of the changes a run proposed.
@@ -302,6 +307,138 @@ type PlacedMark struct {
 	From  Point     `json:"from"`
 	To    Point     `json:"to"`
 	Text  string    `json:"text,omitzero"`
+}
+
+// ShapeKind is one of the tools of a canvas.
+type ShapeKind string
+
+const (
+	ShapeKindRect    ShapeKind = "rect"
+	ShapeKindEllipse ShapeKind = "ellipse"
+	ShapeKindDiamond ShapeKind = "diamond"
+	ShapeKindText    ShapeKind = "text"
+	ShapeKindArrow   ShapeKind = "arrow"
+	ShapeKindLine    ShapeKind = "line"
+	ShapeKindPen     ShapeKind = "pen"
+	ShapeKindImage   ShapeKind = "image"
+	// ShapeKindOther is something that Folio has no tool for, such as a frame.
+	ShapeKindOther ShapeKind = "other"
+)
+
+// ShapeColor is one of the colors of a canvas.
+type ShapeColor string
+
+const (
+	ShapeColorDefault ShapeColor = "default"
+	ShapeColorRed     ShapeColor = "red"
+	ShapeColorOrange  ShapeColor = "orange"
+	ShapeColorGreen   ShapeColor = "green"
+	ShapeColorBlue    ShapeColor = "blue"
+	ShapeColorPurple  ShapeColor = "purple"
+)
+
+// ShapeStroke is a line width of a canvas.
+type ShapeStroke string
+
+const (
+	ShapeStrokeThin   ShapeStroke = "thin"
+	ShapeStrokeMedium ShapeStroke = "medium"
+	ShapeStrokeBold   ShapeStroke = "bold"
+)
+
+// ShapeHeads are the ends of an arrow that have a head.
+type ShapeHeads string
+
+const (
+	ShapeHeadsEnd   ShapeHeads = "end"
+	ShapeHeadsStart ShapeHeads = "start"
+	ShapeHeadsBoth  ShapeHeads = "both"
+	ShapeHeadsNone  ShapeHeads = "none"
+)
+
+// ShapeLayer moves a shape in front of all others or behind them.
+type ShapeLayer string
+
+const (
+	ShapeLayerFront ShapeLayer = "front"
+	ShapeLayerBack  ShapeLayer = "back"
+)
+
+// Shape is something on a canvas. All places are in pixels of the canvas, from
+// the top left and before a rotation. What is left out is as usual for a new
+// shape, and stays as it is for a change.
+type Shape struct {
+	ID     string    `json:"id"`
+	Kind   ShapeKind `json:"kind,omitempty"`
+	X      *float64  `json:"x,omitempty"`
+	Y      *float64  `json:"y,omitempty"`
+	Width  *float64  `json:"width,omitempty"`
+	Height *float64  `json:"height,omitempty"`
+	// Angle is in degrees, clockwise.
+	Angle *float64 `json:"angle,omitempty"`
+	// Text is that of a text, inside a box, or beside an arrow.
+	Text     *string    `json:"text,omitempty"`
+	TextSize *float64   `json:"textSize,omitempty"`
+	Color    ShapeColor `json:"color,omitempty"`
+	// TextColor is that of a label, if it differs from the lines around it.
+	TextColor ShapeColor  `json:"textColor,omitempty"`
+	Filled    *bool       `json:"filled,omitempty"`
+	Stroke    ShapeStroke `json:"stroke,omitempty"`
+	Dashed    *bool       `json:"dashed,omitempty"`
+	// Sketch makes the lines look drawn by hand.
+	Sketch *bool `json:"sketch,omitempty"`
+	// From and To are the IDs of the shapes that an arrow connects. An empty
+	// one ends a connection.
+	From *string `json:"from,omitempty"`
+	To   *string `json:"to,omitempty"`
+	// Points are the way of a line, an arrow or a pen, each as x and y.
+	Points [][]float64 `json:"points,omitempty"`
+	// Curved draws a smooth line through the points.
+	Curved *bool      `json:"curved,omitempty"`
+	Heads  ShapeHeads `json:"heads,omitempty"`
+	// Group is the name of a group that moves together. Empty leaves it.
+	Group *string    `json:"group,omitempty"`
+	Layer ShapeLayer `json:"layer,omitempty"`
+	// Image is the path of a picture in the vault.
+	Image string `json:"image,omitempty"`
+}
+
+// CanvasEdit is one step of changes to a canvas, in the order remove, add,
+// change.
+type CanvasEdit struct {
+	// ID makes the IDs of new shapes unique.
+	ID     string   `json:"id"`
+	Remove []string `json:"remove,omitempty"`
+	Add    []Shape  `json:"add,omitempty"`
+	Change []Shape  `json:"change,omitempty"`
+}
+
+// CanvasCall asks for a canvas as it looks after some changes, which the
+// browser doesn't save. The answer goes to
+// PUT /api/ai/runs/{id}/canvas/{call}.
+type CanvasCall struct {
+	ID string `json:"id"`
+	// Entry is the file, or absent for a new canvas.
+	Entry *vault.Entry `json:"entry,omitempty"`
+	// Name is what to call a new canvas.
+	Name  string       `json:"name,omitempty"`
+	Edits []CanvasEdit `json:"edits,omitempty"`
+	// All asks for every shape, and not only for the places of those that the
+	// last edit changed.
+	All bool `json:"all,omitzero"`
+}
+
+// CanvasResult is what the browser found.
+type CanvasResult struct {
+	// Error tells the model what is wrong with the last change.
+	Error string `json:"error,omitempty"`
+	// Path is where a new canvas will be.
+	Path   string  `json:"path,omitempty"`
+	Shapes []Shape `json:"shapes,omitempty"`
+	// Problems are things that look wrong, such as boxes that overlap.
+	Problems []string `json:"problems,omitempty"`
+	// Picture is a PNG in Base64.
+	Picture []byte `json:"picture,omitempty" tstype:"string"`
 }
 
 // EmojiRequest is the body of POST /api/ai/emoji.

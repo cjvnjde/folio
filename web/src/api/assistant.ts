@@ -9,6 +9,8 @@ export type VaultAction =
   | { kind: 'move'; path: string; entry: Entry; to: string }
   | { kind: 'create_note'; path: string; text: string }
   | { kind: 'create_folder'; path: string }
+  | { kind: 'edit_canvas'; path: string; entry: Entry; canvas: wire.CanvasEdit[] }
+  | { kind: 'create_canvas'; path: string; canvas: wire.CanvasEdit[] }
 
 // One message of a run's event stream.
 export interface RunEvent extends Omit<wire.RunEvent, 'actions'> {
@@ -39,6 +41,11 @@ export function startRun(body: wire.RunRequest, signal?: AbortSignal) {
 // stream continues where it stopped.
 export function runEvents(id: string) {
   return new EventSource(`${run(id)}/events`)
+}
+
+// Answers what a run asked about a canvas.
+export function answerCanvas(id: string, call: string, result: wire.CanvasResult, signal?: AbortSignal) {
+  return json<void>(`${run(id)}/canvas/${encodeURIComponent(call)}`, sending('PUT', result, signal))
 }
 
 // Fails with status 404 when the run is unknown or already forgotten.

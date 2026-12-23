@@ -133,7 +133,7 @@ An operation error stops the batch. Its JSON response contains `error`, `failedO
 
 `POST /api/assets` takes a multipart form and returns one `Receipt`:
 
-- `operation`: JSON string for an `Operation`; the route forces `kind: "asset"`. For a new file send a fresh ID, `path`, `baseRevision: 0` and no `parentOpId`. To replace an asset, use its canonical ID and known revision or a parent operation. The server [merges](sync.md#how-the-server-combines-drawings) concurrent replacements of an `.excalidraw` file, so `hash` in the receipt can differ from what was sent. Use `move` for renaming.
+- `operation`: JSON string for an `Operation`; the route forces `kind: "asset"`. For a new file send a fresh ID, `path`, `baseRevision: 0` and no `parentOpId`. To replace an asset, use its canonical ID and known revision or a parent operation. The server [merges](sync.md#how-the-server-combines-canvases) concurrent replacements of an `.excalidraw` file, so `hash` in the receipt can differ from what was sent. Use `move` for renaming.
 - `file`: binary file part with a filename. The operation path, not the multipart filename or MIME type, names a new asset. Let `FormData` set the boundary. File bytes cannot exceed `Session.uploadLimit` (`UPLOAD_LIMIT_MIB`, default 64, range 1–512); the whole form is capped at that limit plus 1 MiB.
 
 An upload may take up to an hour. `413` means that the file is too large and `400` that the form is not usable. After a `500`, the bytes did not arrive or could not be stored: send the same operation and file again.
@@ -166,6 +166,7 @@ See [AI runs and chat](ai.md) for exact request fields, event frames, replay and
 | `POST /api/ai/images` | `{prompt: string, model?: string, source?: {id: string, hash: string}}`, up to 12 MiB → raw PNG or JPEG bytes. Supply a live asset ID and matching content hash to [edit an image](ai.md#generate-one-image). A stale hash returns 409. Upload separately to save. |
 | `POST /api/ai/runs` | [Scoped request](ai.md#folio-http-protocol) up to 12 MiB, including optional `passages: {id: number, from: number, to: number, quote: string}[]` for numbered page references (up to 16, mutually exclusive with `selection` and `threadId`), `autoIds: string[]` for on-demand reads, `contextIds: string[]` for immediate content and `linkIds: string[]` for metadata only (six distinct files combined) → `{id: string}`. |
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
+| `PUT /api/ai/runs/{id}/canvas/{call}` | Answer a `canvas` event of a run with a `CanvasResult`, up to 12 MiB → `{ok: true}`. The run [waits up to 45 seconds](ai.md#canvases) for it. Returns 404 when it doesn't wait for this call. |
 | `PUT /api/ai/runs/{id}/outcome` | Report `{"outcome":"applied"}`, `{"outcome":"skipped"}` or `{"outcome":"partial"}` for a page edit. Returns the same JSON. Invalid values return 400. Missing proposals or conflicting confirmations return 409. |
 | `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |
 | `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. User messages can include `passages` with the original IDs, offsets and quoted text for that turn. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
@@ -179,7 +180,14 @@ type VaultAction =
   | {kind: 'create_note', path: string, text: string}
   | {kind: 'create_folder', path: string}
   | {kind: 'move', path: string, entry: Entry, to: string}
+  | {kind: 'edit_canvas', path: string, entry: Entry, canvas: CanvasEdit[]}
+  | {kind: 'create_canvas', path: string, canvas: CanvasEdit[]}
+type CanvasEdit = {id: string, remove?: string[], add?: Shape[], change?: Shape[]}
+type CanvasCall = {id: string, entry?: Entry, name?: string, edits?: CanvasEdit[], all?: boolean}
+type CanvasResult = {error?: string, path?: string, shapes?: Shape[], problems?: string[], picture?: string}
 ```
+
+A `canvas` event is a `CanvasCall`: how does this canvas look after these edits? Without an `entry`, it is a new one called `name`, and the answer has the `path` it would get. `all` asks for every shape and not only for those of the last edit. `picture` is a PNG in base64. An `error` goes to the model, which can correct the edit. `Shape` is in [wire.go](../internal/ai/wire.go). Nothing may be saved before the terminal event.
 
 Check the original `entry` identity, path, revision and hash. Apply each note's validated UTF-16 edits in one transaction. Send the outcome only for page turns that proposed changes. Replaying SSE frames must never replay a mutation. See the [assistant protocol](ai.md#folio-http-protocol).
 

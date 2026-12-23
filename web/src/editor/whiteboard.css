@@ -1,4 +1,4 @@
-/* A drawing in the note: a window that the drawing moves under (see whiteboard.ts). */
+/* A canvas in the note: a window that the drawing moves under (see whiteboard.ts). */
 .fr-widget .fr-whiteboard {
   --dots: 0;
   position: relative;
@@ -41,9 +41,11 @@
   pointer-events: none;
 }
 /* The same change of the colors as in Excalidraw. Pictures get theirs back. */
-[data-theme='dark'] .fr-whiteboard > svg,
-[data-theme='dark'] .fr-whiteboard > svg image {
+[data-theme='dark'] .fr-whiteboard > svg {
   filter: invert(93%) hue-rotate(180deg);
+}
+[data-theme='dark'] .fr-whiteboard > svg image {
+  filter: hue-rotate(180deg) invert() contrast(1.163);
 }
 
 /* The dots of an open diagram. They move and grow with the drawing. */
@@ -60,6 +62,17 @@
 .fr-whiteboard::before {
   opacity: 0;
   transition: opacity var(--smooth);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fr-whiteboard.is-fitting > svg {
+    transition: transform var(--smooth) var(--ease);
+  }
+  .fr-whiteboard.is-fitting::before {
+    transition:
+      opacity var(--smooth),
+      background-position var(--smooth) var(--ease),
+      background-size var(--smooth) var(--ease);
+  }
 }
 .fr-whiteboard:is(.is-moving, .is-empty)::before {
   opacity: 1;

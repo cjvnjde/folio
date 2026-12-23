@@ -25,7 +25,7 @@ type tool struct {
 // tools are all tools of a run, in the order the model sees them.
 var tools = []tool{
 	applyEdits, searchVault, readNote, listTags, listTemplates, fillTemplate, readAttachment, openURL, webSearch,
-	searchPage, readPage, listComments, readComment, updateVault,
+	searchPage, readPage, listComments, readComment, readCanvas, editCanvas, updateVault,
 }
 
 func (w *work) offers(t tool) bool { return t.offered == nil || t.offered(w) }
@@ -124,5 +124,6 @@ func (w *work) addResults(ctx context.Context, answer completion) error {
 		}
 		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: string(data)})
 	}
+	w.showCanvases()
 	return nil
 }

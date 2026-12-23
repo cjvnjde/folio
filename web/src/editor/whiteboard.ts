@@ -5,20 +5,36 @@ import { LoadError } from '../lib/lazyPart'
 import { iconButton } from './blockTools'
 import type { Context } from './markup'
 import { pointerDrag } from './pointerDrag'
+import type { EditorProps } from './types'
 import type { Scene } from './whiteboardScene'
-import { firstView, keepInView, type Drawn, type View } from './whiteboardView'
+import {
+  bringInView,
+  firstView,
+  keepInView,
+  wheelZoom,
+  wholeView,
+  zoomAt,
+  type Drawn,
+  type View,
+} from './whiteboardView'
 import './whiteboard.css'
 
-// A drawing in the note: a window onto a canvas without edges, which can be moved around in
+// A canvas in the note: a window onto a drawing without edges, which can be moved around in
 // it. It opens over the page for drawing (see WhiteboardPage.tsx).
 
-/** What a drawing looked like when it was last on the page, by the ID of its file. */
+/** What a canvas looked like when it was last on the page, by the ID of its file. */
 const kept = new Map<string, { hash: string; scene: Scene; drawn: Drawn | null }>()
 const views = new Map<string, View>()
+/** Those from the page, which shows more around the same point than the window can. */
+const larger = new Set<string>()
 /** Draws all windows onto a file again. */
 const windows = new Map<string, Set<() => Promise<void>>>()
 /** The files that are open over the page. Their windows wait until that ends. */
 const expanded = new Set<string>()
+/** The same ones, once they can be drawn on. */
+const boards = new Map<string, { scene: Scene; draw: (scene: Scene) => void }>()
+/** A canvas that is open over the page. A change that is drawn there can be undone. */
+export const openBoard = (id: string) => boards.get(id)
 
 declare global {
   interface Window {
@@ -27,7 +43,7 @@ declare global {
   }
 }
 
-// Excalidraw is large, and only notes with a drawing need it.
+// Excalidraw is large, and only notes with a canvas need it.
 async function load() {
   // Its fonts come from Folio and never from another site (see vite.config.ts).
   window.EXCALIDRAW_ASSET_PATH = '/excalidraw/'
@@ -35,6 +51,81 @@ async function load() {
     return await import('./whiteboardScene')
   } catch (error) {
     throw new LoadError(error)
+  }
+}
+
+function keep(id: string, hash: string, scene: Scene) {
+  kept.set(id, { hash, scene, drawn: kept.get(id)?.drawn ?? null })
+}
+
+/** Opens a canvas over the page of the note. All windows onto it show the change when it closes. */
+export async function openCanvas(
+  page: EditorView,
+  id: string,
+  { openAsset, onError }: Pick<EditorProps, 'openAsset'> & Partial<Pick<EditorProps, 'onError'>>,
+  view: View = { x: 0, y: 0, zoom: 1 },
+) {
+  if (expanded.has(id)) return
+  expanded.add(id)
+  try {
+    const [{ readScene, writeScene }, { openWhiteboard }] = await Promise.all([
+      load(),
+      import('./WhiteboardPage').catch((error: unknown) => {
+        throw new LoadError(error)
+      }),
+    ])
+    let scene: Scene
+    let update: ((scene: Scene, undoable?: boolean) => void) | undefined
+    const file = await openAsset(id, {
+      read: () => writeScene(scene),
+      show(text) {
+        scene = readScene(text)
+        update?.(scene)
+      },
+    })
+    const opened = (scene = readScene(file.text))
+    boards.set(id, {
+      get scene() {
+        return scene
+      },
+      draw(next) {
+        scene = next
+        file.changed()
+        update?.(next, true)
+      },
+    })
+    openWhiteboard(page, {
+      scene,
+      view,
+      ready(show) {
+        update = show
+        if (scene !== opened) show(scene)
+      },
+      change(next) {
+        scene = { ...scene, ...next }
+        file.changed()
+      },
+      // Text in the note isn't larger than that of the page around it, unless someone
+      // zoomed in there.
+      move: (next) => views.set(id, { ...next, zoom: Math.min(next.zoom, Math.max(1, view.zoom)) }),
+      async close() {
+        boards.delete(id)
+        try {
+          keep(id, await file.close(), scene)
+          larger.add(id)
+        } catch (error) {
+          onError?.(errorMessage(error))
+          throw error
+        } finally {
+          expanded.delete(id)
+        }
+        await Promise.allSettled(Array.from(windows.get(id) ?? [], (redraw) => redraw()))
+      },
+    })
+  } catch (error) {
+    expanded.delete(id)
+    boards.delete(id)
+    onError?.(errorMessage(error))
   }
 }
 
@@ -48,14 +139,21 @@ export async function whiteboard(
   const pane = document.createElement('span')
   pane.className = 'fr-whiteboard'
   pane.role = 'group'
-  pane.ariaLabel = 'Drawing'
+  pane.ariaLabel = 'Canvas'
   host.replaceChildren(pane)
 
   let drawn: Drawn | null = null
+  const fitAll = iconButton('Fit canvas', 'fitAll', () => {
+    if (!drawn) return
+    const whole = wholeView(drawn, room())
+    views.set(id, whole)
+    place(whole, true)
+  })
   const room = () => ({ width: pane.clientWidth, height: pane.clientHeight })
   const view = () => views.get(id) ?? (drawn ? firstView(drawn, room()) : { x: 0, y: 0, zoom: 1 })
-  function place(next: View = view()) {
+  function place(next: View = view(), smooth = false) {
     const { width, height } = room()
+    pane.classList.toggle('is-fitting', smooth)
     pane.style.setProperty('--zoom', String(next.zoom))
     pane.style.setProperty('--x', width / 2 - next.x * next.zoom + 'px')
     pane.style.setProperty('--y', height / 2 - next.y * next.zoom + 'px')
@@ -67,25 +165,24 @@ export async function whiteboard(
     drawn = next
     pane.replaceChildren(...(drawn ? [drawn.svg] : []))
     pane.classList.toggle('is-empty', !drawn)
+    fitAll.hidden = !drawn
+    if (drawn && larger.delete(id)) views.set(id, bringInView(view(), drawn, room()))
     place()
   }
 
   // The last picture stays until the new version is here.
   const before = kept.get(id)?.drawn
   if (before) show({ ...before, svg: before.svg.cloneNode(true) as SVGSVGElement })
-  const { readScene, writeScene, drawScene } = await load()
+  const { readScene, drawScene } = await load()
 
-  function keep(hash: string, scene: Scene) {
-    kept.set(id, { hash, scene, drawn: kept.get(id)?.drawn ?? null })
-  }
   async function draw() {
     if (expanded.has(id)) return
     if (kept.get(id)?.hash !== entry.hash) {
       const response = await fetch(await assetURL(id), {
         signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       })
-      if (!response.ok) throw new Error('Drawing unavailable')
-      keep(entry.hash, readScene(await response.text()))
+      if (!response.ok) throw new Error('Canvas unavailable')
+      keep(id, entry.hash, readScene(await response.text()))
     }
     await redraw()
   }
@@ -97,7 +194,56 @@ export async function whiteboard(
     show(next)
   }
 
-  // Wheel scrolling belongs to the page, so only dragging moves the drawing.
+  function moveTo(next: View) {
+    const kept = keepInView(next, drawn!, room())
+    views.set(id, kept)
+    place(kept)
+  }
+  function zoom(from: View, factor: number, { clientX, clientY }: { clientX: number; clientY: number }) {
+    const { left, top, width, height } = pane.getBoundingClientRect()
+    moveTo(zoomAt(from, factor, { x: clientX - left - width / 2, y: clientY - top - height / 2 }))
+  }
+
+  // Without a key, the wheel belongs to the page. A pinch on a trackpad comes with Ctrl.
+  pane.addEventListener(
+    'wheel',
+    (event) => {
+      if (!drawn || !(event.ctrlKey || event.metaKey)) return
+      event.preventDefault()
+      zoom(view(), wheelZoom(event.deltaY), event)
+    },
+    { passive: false },
+  )
+  // Two fingers move and zoom, and one that moves up or down scrolls the page.
+  let pinch: { view: View; distance: number; x: number; y: number } | undefined
+  const fingers = ({ touches: [a, b] }: TouchEvent) => ({
+    distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+    x: (a.clientX + b.clientX) / 2,
+    y: (a.clientY + b.clientY) / 2,
+  })
+  pane.addEventListener(
+    'touchstart',
+    (event) => {
+      pinch = drawn && event.touches.length === 2 ? { view: view(), ...fingers(event) } : undefined
+      if (pinch) event.preventDefault()
+    },
+    { passive: false },
+  )
+  pane.addEventListener(
+    'touchmove',
+    (event) => {
+      if (!pinch || event.touches.length !== 2) return
+      event.preventDefault()
+      const { distance, x, y } = fingers(event)
+      const { view: from } = pinch
+      const moved = { ...from, x: from.x - (x - pinch.x) / from.zoom, y: from.y - (y - pinch.y) / from.zoom }
+      zoom(moved, distance / pinch.distance, { clientX: x, clientY: y })
+    },
+    { passive: false },
+  )
+  for (const type of ['touchend', 'touchcancel'] as const)
+    pane.addEventListener(type, () => (pinch = undefined))
+
   let dragged = false
   pane.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0 || !drawn) return
@@ -105,13 +251,10 @@ export async function whiteboard(
     const start = view()
     pointerDrag(pane, event, {
       move(dx, dy) {
-        if (!dragged && Math.hypot(dx, dy) < 3) return
+        if (pinch || (!dragged && Math.hypot(dx, dy) < 3)) return
         dragged = true
         pane.classList.add('is-moving')
-        const { zoom } = start
-        const next = keepInView({ x: start.x - dx / zoom, y: start.y - dy / zoom, zoom }, drawn!, room())
-        views.set(id, next)
-        place(next)
+        moveTo({ ...start, x: start.x - dx / start.zoom, y: start.y - dy / start.zoom })
       },
       end: () => pane.classList.remove('is-moving'),
     })
@@ -130,57 +273,14 @@ export async function whiteboard(
   async function expand() {
     const editor = editEmbed && pane.closest<HTMLElement>('.cm-editor')
     const page = editor && EditorView.findFromDOM(editor)
-    if (!page || !openAsset || expanded.has(id)) return
-    expanded.add(id)
-    try {
-      const { openWhiteboard } = await import('./WhiteboardPage').catch((error: unknown) => {
-        throw new LoadError(error)
-      })
-      let scene: Scene
-      let update: ((scene: Scene) => void) | undefined
-      const file = await openAsset(id, {
-        read: () => writeScene(scene),
-        show(text) {
-          scene = readScene(text)
-          update?.(scene)
-        },
-      })
-      const opened = (scene = readScene(file.text))
-      openWhiteboard(page, {
-        scene,
-        view: view(),
-        ready(show) {
-          update = show
-          if (scene !== opened) show(scene)
-        },
-        change(next) {
-          scene = { ...scene, ...next }
-          file.changed()
-        },
-        // Text in the note isn't larger than that of the page around it.
-        move: (next) => views.set(id, { ...next, zoom: Math.min(next.zoom, 1) }),
-        async close() {
-          try {
-            keep(await file.close(), scene)
-          } catch (error) {
-            onError?.(errorMessage(error))
-            throw error
-          } finally {
-            expanded.delete(id)
-          }
-          await Promise.allSettled(Array.from(windows.get(id) ?? [], (redraw) => redraw()))
-        },
-      })
-    } catch (error) {
-      expanded.delete(id)
-      onError?.(errorMessage(error))
-    }
+    if (page && openAsset) await openCanvas(page, id, { openAsset, onError }, view())
   }
-  if (editEmbed && openAsset)
-    showTools?.(
-      'drawing',
-      iconButton('Expand drawing', 'maximize', () => void expand()),
-    )
+  const expandable = editEmbed && openAsset
+  showTools?.(
+    'canvas',
+    fitAll,
+    ...(expandable ? [iconButton('Expand canvas', 'maximize', () => void expand())] : []),
+  )
 
   const others = windows.get(id) ?? new Set()
   windows.set(id, others.add(redraw))

@@ -314,7 +314,7 @@ export function renderBlock(
     })
     frame.prepend(tools)
     if (kind === 'mermaid' || kind === 'embed')
-      ctx.showTools = (name, primary) =>
+      ctx.showTools = (name, ...primary) =>
         tools.replaceWith(blockTools(name, { comment, primary, edit, editing }))
   }
   // Only the image under the pointer owns the comment, even inside a figure,

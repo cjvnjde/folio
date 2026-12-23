@@ -98,6 +98,6 @@ export async function diagram(
   if (showTools) showTools('diagram', toggle)
   else {
     host.classList.add('fr-diagram-preview')
-    host.prepend(blockTools('diagram', { primary: toggle }))
+    host.prepend(blockTools('diagram', { primary: [toggle] }))
   }
 }

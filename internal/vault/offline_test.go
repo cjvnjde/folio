@@ -208,8 +208,8 @@ func TestReplacedAttachmentKeepsBothVersions(t *testing.T) {
 	}
 }
 
-func TestDrawingsOfTwoDevicesMerge(t *testing.T) {
-	drawing := func(shapes ...string) string {
+func TestCanvasesOfTwoDevicesMerge(t *testing.T) {
+	canvas := func(shapes ...string) string {
 		var elements []string
 		for _, s := range shapes {
 			id, version, _ := strings.Cut(s, ":")
@@ -234,11 +234,11 @@ func TestDrawingsOfTwoDevicesMerge(t *testing.T) {
 		return strings.Join(shapes, " ")
 	}
 	s := testStore(t, t.TempDir())
-	attach(t, s, "file", "Plan.excalidraw", drawing("a:1", "b:1"))
-	apply(t, s, replace("B", 10, 1, "", drawing("a:2", "b:1", "d:1")))
+	attach(t, s, "file", "Plan.excalidraw", canvas("a:1", "b:1"))
+	apply(t, s, replace("B", 10, 1, "", canvas("a:2", "b:1", "d:1")))
 	// The laptop was offline. It never saw what the desktop drew.
-	first := replace("A", 9, 1, "", drawing("a:3", "b:1", "e:1"))
-	second := replace("A", 11, 1, first.OpID, drawing("a:3", "e:1"))
+	first := replace("A", 9, 1, "", canvas("a:3", "b:1", "e:1"))
+	second := replace("A", 11, 1, first.OpID, canvas("a:3", "e:1"))
 	if r := apply(t, s, first); found(s) != "a:2 b:1 d:1 e:1" || r.Merge == "" {
 		t.Fatalf("%s: %+v", found(s), r)
 	}
@@ -247,8 +247,8 @@ func TestDrawingsOfTwoDevicesMerge(t *testing.T) {
 		t.Fatalf("%s: %+v", found(s), r)
 	}
 	// Somebody put another file in its place.
-	apply(t, s, replace("B", 12, 4, "", "not a drawing"))
-	apply(t, s, replace("A", 13, 4, "", drawing("a:4")))
+	apply(t, s, replace("B", 12, 4, "", "not a canvas"))
+	apply(t, s, replace("A", 13, 4, "", canvas("a:4")))
 	if found(s) != "a:4" {
 		t.Fatal(content(t, s, "file"))
 	}

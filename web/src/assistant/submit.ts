@@ -13,6 +13,7 @@ import { matches, scope } from '../markdown/passages'
 import type { Vault } from '../sync/types'
 import { abortable } from './abortable'
 import type { Book } from './book'
+import { lookAtCanvas } from './canvas'
 import { applyChange, resizeBlocks, validate, type Change } from './changes'
 import { passageMentions } from './context'
 import type { PromptDraft } from './drafts'
@@ -112,7 +113,7 @@ async function ask(
       threadId: thread?.id,
     },
     signal,
-    progress,
+    { update: progress, look: (call) => lookAtCanvas(book.props, doc, call) },
   )
 }
 

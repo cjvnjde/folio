@@ -1,21 +1,10 @@
 import { CaptureUpdateAction, FONT_FAMILY, getStrokeWidthByKey, newElementWith } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import { fillOf, inks, none, widths, type Width } from './whiteboardInks'
 
 // How new things on a drawing look, and what is picked.
 
-/** The colors of lines, each with a light one for the inside. Excalidraw has the same ones. */
-export const inks = [
-  { name: 'Default', line: '#1e1e1e', fill: '#e9ecef' },
-  { name: 'Red', line: '#e03131', fill: '#ffc9c9' },
-  { name: 'Orange', line: '#f08c00', fill: '#ffec99' },
-  { name: 'Green', line: '#2f9e44', fill: '#b2f2bb' },
-  { name: 'Blue', line: '#1971c2', fill: '#a5d8ff' },
-  { name: 'Purple', line: '#6741d9', fill: '#d0bfff' },
-] as const
-const fillOf = (line: string) => (inks.find((ink) => ink.line === line) ?? inks[0]).fill
-
-export type Width = 'thin' | 'medium' | 'bold'
 export interface Style {
   color: string
   filled: boolean
@@ -25,7 +14,6 @@ export interface Style {
   sketch: boolean
 }
 
-const none = 'transparent'
 /** The same style, in the words of Excalidraw. */
 const settings = ({ color, filled, width, dashed, sketch }: Style) =>
   ({
@@ -41,8 +29,6 @@ const settings = ({ color, filled, width, dashed, sketch }: Style) =>
 // The next drawing goes on with what was chosen last.
 let current: Style = { color: inks[0].line, filled: false, width: 'medium', dashed: false, sketch: false }
 export const startingStyle = () => settings(current)
-
-const widths: Width[] = ['thin', 'medium', 'bold']
 
 const pickedOf = (api: ExcalidrawImperativeAPI) => {
   const { selectedElementIds: ids } = api.getAppState()

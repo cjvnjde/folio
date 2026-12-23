@@ -17,6 +17,22 @@ export interface Drawn extends Box {
 }
 type Size = Pick<Box, 'width' | 'height'>
 
+const smallest = 0.1
+const largest = 4
+
+/** Zooms around a point of the window, given from its middle. What is at the point stays there. */
+export function zoomAt(view: View, factor: number, at: { x: number; y: number }): View {
+  const zoom = Math.max(
+    Math.min(smallest, view.zoom),
+    Math.min(view.zoom * factor, Math.max(largest, view.zoom)),
+  )
+  const change = 1 / view.zoom - 1 / zoom
+  return { x: view.x + at.x * change, y: view.y + at.y * change, zoom }
+}
+
+/** How much a turn of the wheel zooms. A pinch on a trackpad comes in small steps, a mouse in large ones. */
+export const wheelZoom = (delta: number) => 2 ** (-Math.max(-12, Math.min(delta, 12)) / 50)
+
 /** Shows all of a small drawing in the middle, and a larger one from its top left corner. */
 export function firstView(drawing: Box, room: Size): View {
   const middle = (start: number, length: number, space: number) =>
@@ -27,6 +43,32 @@ export function firstView(drawing: Box, room: Size): View {
     zoom: 1,
   }
 }
+
+/** Shows all of a drawing, however large it is. A small one doesn't grow. */
+export function wholeView({ x, y, width, height }: Box, room: Size): View {
+  const fit = (length: number, space: number) => Math.max(space - 2 * margin, 1) / Math.max(length, 1)
+  return {
+    x: x + width / 2,
+    y: y + height / 2,
+    zoom: Math.min(1, fit(width, room.width), fit(height, room.height)),
+  }
+}
+
+/** The closest view that shows all of a small drawing, and nothing but the drawing of a larger one. */
+export function bringInView(view: View, drawing: Box, room: Size): View {
+  const { zoom } = view
+  const clamp = (value: number, start: number, length: number, space: number) => {
+    const half = Math.max(space / 2 - margin, 0) / zoom
+    const [low, high] = [start + half, start + length - half].sort((a, b) => a - b)
+    return Math.max(low, Math.min(value, high))
+  }
+  return {
+    x: clamp(view.x, drawing.x, drawing.width, room.width),
+    y: clamp(view.y, drawing.y, drawing.height, room.height),
+    zoom,
+  }
+}
+const margin = 16
 
 // So much of the drawing always stays in view, in pixels.
 const least = 48

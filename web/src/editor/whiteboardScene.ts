@@ -8,23 +8,24 @@ import {
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { AppState, BinaryFiles } from '@excalidraw/excalidraw/types'
 import DOMPurify from 'dompurify'
+import { placePictures } from './whiteboardPictures'
 import type { Drawn } from './whiteboardView'
 
-// What is in a drawing, and a picture of it for the note.
+// What is on a canvas, and a picture of it for the note.
 
 export interface Scene {
   elements: readonly ExcalidrawElement[]
   files: BinaryFiles
-  /** Settings of the drawing that Folio doesn't show, such as a grid. */
+  /** Settings of the canvas that Folio doesn't show, such as a grid. */
   appState: Partial<AppState>
 }
 
 /** Reads a file in the format of Excalidraw. */
 export function readScene(text: string): Scene {
-  // A new drawing can be an empty file.
+  // A new canvas can be an empty file.
   const data: unknown = text.trim() ? JSON.parse(text) : { type: 'excalidraw' }
   const { type, elements, files, appState } = (data ?? {}) as { type?: string } & Partial<Scene>
-  if (type !== 'excalidraw') throw new Error('This file is not a drawing')
+  if (type !== 'excalidraw') throw new Error('This file is not a canvas')
   return {
     // Two devices can have changed the two ends of a connection.
     elements: restoreElements(elements, null, { repairBindings: true }),
@@ -50,13 +51,14 @@ export async function drawScene({ elements, files }: Scene): Promise<Drawn | nul
     data: { elements: shown, files },
     config: { canvasBackgroundColor: false, padding, skipInliningFonts: true, reuseImages: false },
   })
+  placePictures(picture)
   // The file can come from anywhere, so nothing in it may run, load or lead somewhere.
   const svg = DOMPurify.sanitize(picture, {
     USE_PROFILES: { svg: true },
     FORBID_TAGS: ['a', 'style'],
     RETURN_DOM_FRAGMENT: true,
   })?.firstElementChild
-  if (!(svg instanceof SVGSVGElement)) throw new Error('Cannot preview this drawing')
+  if (!(svg instanceof SVGSVGElement)) throw new Error('Cannot preview this canvas')
   return {
     svg,
     x: left - padding,

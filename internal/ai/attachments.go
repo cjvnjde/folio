@@ -42,7 +42,7 @@ type fileLink struct {
 func describeFile(from string, entry vault.Entry) fileLink {
 	f := fileLink{Path: entry.Path, Bytes: entry.Size, Markdown: links.Markdown(from, entry.Path)}
 	switch strings.ToLower(path.Ext(entry.Path)) {
-	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg":
+	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg", canvasExt:
 		f.Image = "!" + f.Markdown
 	}
 	return f
@@ -86,6 +86,9 @@ func (w *work) readAttachment(_ context.Context, args string) (any, error) {
 	}
 	if err := arguments(args, &q); err != nil {
 		return nil, err
+	}
+	if isCanvas(q.Path) {
+		return nil, mistake("This is a canvas. Look at it with read_canvas.")
 	}
 	excerpt := w.excerptBytes()
 	entry, offered := w.available[q.Path]

@@ -58,7 +58,7 @@ export class Scheduler {
   }
 
   /**
-   * After a change that sends a whole file each time, such as a line in a drawing: once
+   * After a change that sends a whole file each time, such as a line on a canvas: once
    * a minute, or together with something else.
    */
   planLater() {

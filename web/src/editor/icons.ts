@@ -18,6 +18,7 @@ import { __iconData as fileCode } from 'lucide-react/icons/file-code'
 import { __iconData as note } from 'lucide-react/icons/file-text'
 import { __iconData as fit } from 'lucide-react/icons/arrows-to-axis-dashed-vertical'
 import { __iconData as film } from 'lucide-react/icons/film'
+import { __iconData as fitAll } from 'lucide-react/icons/fullscreen'
 import { __iconData as hash } from 'lucide-react/icons/hash'
 import { __iconData as heading } from 'lucide-react/icons/letter-h'
 import { __iconData as heading1 } from 'lucide-react/icons/heading-1'
@@ -44,6 +45,7 @@ import { __iconData as play } from 'lucide-react/icons/play'
 import { __iconData as plus } from 'lucide-react/icons/plus'
 import { __iconData as quote } from 'lucide-react/icons/quote'
 import { __iconData as radical } from 'lucide-react/icons/radical'
+import { __iconData as shapes } from 'lucide-react/icons/shapes'
 import { __iconData as sigma } from 'lucide-react/icons/sigma'
 import { __iconData as source } from 'lucide-react/icons/code-xml'
 import { __iconData as sparkles } from 'lucide-react/icons/sparkles'
@@ -95,6 +97,7 @@ export const icons = {
   film,
   filter,
   fit,
+  fitAll,
   footnote,
   hash,
   heading,
@@ -117,6 +120,7 @@ export const icons = {
   radical,
   rowAbove,
   rowBelow,
+  shapes,
   sigma,
   source,
   sparkles,

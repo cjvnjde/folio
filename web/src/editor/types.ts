@@ -37,6 +37,7 @@ export type BlockKind =
   | 'code'
   | 'flowchart'
   | 'sequence'
+  | 'canvas'
   | 'html'
   | 'view'
   | 'chart'

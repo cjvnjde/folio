@@ -14,7 +14,7 @@ it('puts pictures next to each other and other files on lines of their own', () 
   ).toBe('![one](assets/one.png) ![two](assets/two.mp4)\n[plan](assets/plan.pdf)\n![three](assets/three.jpg)')
 })
 
-it('embeds sound, web pages and drawings', () => {
+it('embeds sound, web pages and canvases', () => {
   expect(
     attachmentLinks('Trips/Rome.md', [
       added('talk.mp3', 'audio/mpeg'),

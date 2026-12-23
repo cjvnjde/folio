@@ -24,6 +24,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 			return RunEvent{}, err
 		}
 	}
+	final.Actions = append(w.canvasActions(), final.Actions...)
 	if notice != "" {
 		final.Reply += "\n\nContext: " + notice
 	}
@@ -69,6 +70,9 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (c
 		}
 		query.Messages = append([]message{system, prompt}, w.toolHistory...)
 		answer, err := s.provider.complete(ctx, query, stream)
+		if err != nil && w.refusedPictures(err) {
+			continue
+		}
 		if err != nil || len(answer.ToolCalls) == 0 {
 			return answer, err
 		}

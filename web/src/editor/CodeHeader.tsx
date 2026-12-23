@@ -157,7 +157,7 @@ export class CodeHeader extends WidgetType {
       if (fence.name === 'FencedCode') this.comment(passage(view.state, fence.from, fence.to), false)
     }
     const copy = copyButton('code', () => code(view, host), this.onError)
-    host.append(menu, blockTools('code', { comment: discuss, primary: copy }))
+    host.append(menu, blockTools('code', { comment: discuss, primary: [copy] }))
     render(menu, <LanguageMenu view={view} host={host} language={this.language} />)
     return host
   }

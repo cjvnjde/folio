@@ -14,17 +14,17 @@ function dataURL(blob: Blob) {
   })
 }
 
-/** Saves everything that the server doesn't have to a file: the open note or drawing, or all changes. */
+/** Saves everything that the server doesn't have to a file: the open note or canvas, or all changes. */
 export async function saveExport(
   repo: Repository,
   snapshot: Snapshot,
   unsaved?: Document,
-  drawing?: { path: string; text: string },
+  canvas?: { path: string; text: string },
 ) {
   const { entries: manifest, pending: operations } = snapshot
   if (!operations.length) {
-    if (unsaved && !drawing) return saveNote(unsaved.path, unsaved.text)
-    if (drawing && !unsaved) return saveFile(basename(drawing.path), new Blob([drawing.text]))
+    if (unsaved && !canvas) return saveNote(unsaved.path, unsaved.text)
+    if (canvas && !unsaved) return saveFile(basename(canvas.path), new Blob([canvas.text]))
   }
   const blobs: Record<string, string> = {}
   for (const op of operations) {
@@ -33,7 +33,7 @@ export async function saveExport(
     if (!data) throw new Error(`Missing pending attachment: ${op.path}`)
     blobs[bytesKey(op)] = await dataURL(data.blob)
   }
-  const content = JSON.stringify({ manifest, operations, blobs, unsaved, drawing }, null, 2)
+  const content = JSON.stringify({ manifest, operations, blobs, unsaved, canvas }, null, 2)
   saveFile(
     `folio-pending-${new Date().toISOString().slice(0, 10)}.json`,
     new Blob([content], { type: 'application/json' }),

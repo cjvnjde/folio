@@ -8,6 +8,7 @@
 //     target.go the text to change, attachments.go the other files
 //   - generate.go asks the model, runs the tools it calls and takes its answer
 //   - tools.go lists the tools, which live beside the data they read
+//   - canvas.go looks at drawings and changes them, with the help of the browser
 //   - proposal.go and plan.go check the changes the model proposes
 //   - history.go saves the turn
 //
@@ -30,6 +31,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	// A prompt about a note runs in the background and streams its answer: runs.go
 	mux.HandleFunc("POST /api/ai/runs", s.start)
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
+	mux.HandleFunc("PUT /api/ai/runs/{id}/canvas/{call}", s.canvas)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
 
 	// A note's chats, and what became of the changes a turn proposed: history.go

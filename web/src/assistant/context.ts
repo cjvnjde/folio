@@ -1,5 +1,6 @@
 import type { Tree } from '@lezer/common'
 import { parser } from '@lezer/markdown'
+import { canvasPath } from '../vault/fileTypes'
 import { iconFolder } from '../vault/paths'
 import type { Entry, Passage } from '../api'
 import type { SourceRange } from '../markdown/passages'
@@ -13,7 +14,7 @@ const image = /\.(?:png|jpe?g|gif|webp)$/i
 
 export function readable({ path, size, kind }: Entry) {
   if (kind === 'note') return true
-  if (image.test(path)) return true
+  if (image.test(path) || canvasPath.test(path)) return true
   return size <= 2 << 20 && (source.test(path) || named.test(path) || /\.(pdf|svg)$/i.test(path))
 }
 

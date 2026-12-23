@@ -38,7 +38,7 @@ func (w *work) plan(args string) (RunEvent, error) {
 		return RunEvent{}, err
 	}
 	tree, _ := w.docs.Tree()
-	files, err := planFiles(tree, p.Files)
+	files, err := planFiles(tree, p.Files, w.canvasActions()...)
 	if err != nil {
 		return RunEvent{}, err
 	}
@@ -99,8 +99,13 @@ func (w *work) planEdits(changes []change) (RunEvent, error) {
 
 // planFiles checks each change against the vault as the changes before it
 // will leave it.
-func planFiles(tree []vault.Entry, changes []FileChange) ([]VaultAction, error) {
+func planFiles(tree []vault.Entry, changes []FileChange, before ...VaultAction) ([]VaultAction, error) {
 	staged := stage(tree)
+	for _, action := range before {
+		if action.Kind == ChangeKindCreateCanvas {
+			staged.create(action.Path, vault.KindAsset)
+		}
+	}
 	var actions []VaultAction
 	for _, f := range changes {
 		action := VaultAction{FileChange: f}

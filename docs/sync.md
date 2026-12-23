@@ -25,7 +25,7 @@ To remove local vault data, finish work in every tab and sign out from the sideb
 | Trigger | What the client does |
 | --- | --- |
 | Typing | Shows **Saving locally**. Targets a local save after 140 ms idle or 850 ms of continuous editing. Each save contains the full note snapshot, not a keystroke log. |
-| Drawing | Targets a local save of the whole [drawing](guide.md#drawings) after 300 ms idle or 5 seconds of continuous work. Sends it once a minute, or together with other changes, because every version that is sent stays in the history. Closing the drawing, Ctrl/⌘ S and the sidebar status send it at once. |
+| Canvas | Targets a local save of the whole [canvas](guide.md#canvases) after 300 ms idle or 5 seconds of continuous work. Sends it once a minute, or together with other changes, because every version that is sent stays in the history. Closing the canvas, Ctrl/⌘ S and the sidebar status send it at once. |
 | Switching notes, hiding or leaving the page | Saves before switching; attempts a local flush on hide or `pagehide`. A browser unload warning is not a save guarantee. |
 | Queued changes | Targets sync after 1 second idle or 5 seconds during ongoing work. Timers are scheduling targets, not network deadlines; sleeping or throttled tabs can be late. |
 | Launch, focus, becoming visible, reconnect, sidebar status or Ctrl/⌘ S | Flushes local text and attempts an exchange. |
@@ -81,15 +81,15 @@ Mode is ready.
 
 The laptop's second edit is relative to its own `70%` submission. It did not re-edit the threshold at 11:00. The desktop wins that range and the laptop wins the other. Look for `70%` in an earlier revision or a merge alternative, even if no Git checkpoint ever contained it.
 
-## How the server combines drawings
+## How the server combines canvases
 
-An `.excalidraw` file is a list of shapes, and each shape has an ID and a version. When two devices changed the same drawing, the server compares both files with the version they started from, shape by shape:
+An `.excalidraw` file is a list of shapes, and each shape has an ID and a version. When two devices changed the same canvas, the server compares both files with the version they started from, shape by shape:
 
 - A shape that only one device added, changed or deleted is taken from there. This needs no review.
 - If both changed a shape, the later edit wins as a whole. A change wins over a deletion. The result is marked as an automatic merge, and the history keeps the other version.
-- The order from back to front follows the `index` of the shapes. Pictures in the drawing are kept from both sides.
+- The order from back to front follows the `index` of the shapes. Pictures on the canvas are kept from both sides.
 
-If the starting version is unknown, or a file is not a valid drawing, the versions compete as a whole like those of other attachments. A drawing that is open shows what another device sent as soon as nothing in it is unsaved.
+If the starting version is unknown, or a file is not a valid canvas, the versions compete as a whole like those of other attachments. A canvas that is open shows what another device sent as soon as nothing in it is unsaved.
 
 ## Names, deletion, attachments and comments
 
@@ -99,7 +99,7 @@ If the starting version is unknown, or a file is not a valid drawing, the versio
 | Folder moves create a cycle | The server cuts the oldest parent assignment in the cycle, breaking an exact tie by item ID, and moves that item to the root. Missing destination folders can be created; historical paths help resolve moved destinations. |
 | Two IDs claim one path | The earlier name/parent claim keeps the spelling, with ID as a final tie-breaker. Other items get a deterministic ID-derived suffix before the extension, such as `Plan-a1b2c3d.md`. This differs from the browser's `Plan (2).md` for a known upload collision. Restoring a deleted file to an occupied path makes a new claim. |
 | Edit versus trash | A later deletion leaves a recoverable tombstone; a later edit can revive the item and required parents. A later child edit can survive a folder deletion while older siblings remain trashed. Restoring a folder revives descendants sharing that deletion stamp, not independently deleted items. |
-| Attachments | Identical browser uploads at the same path can share one ID by size and SHA-256, with a device-specific alias for queued dependent operations. Different bytes under competing IDs get distinct names. Replacements of one asset ID compete as whole blobs, not a text diff. Only [drawings](#how-the-server-combines-drawings) are merged. |
+| Attachments | Identical browser uploads at the same path can share one ID by size and SHA-256, with a device-specific alias for queued dependent operations. Different bytes under competing IDs get distinct names. Replacements of one asset ID compete as whole blobs, not a text diff. Only [canvases](#how-the-server-combines-canvases) are merged. |
 | Passage comments | Replies are combined by message ID and ordered by time then ID. A newer reply can reopen an older resolution. Quotes use UTF-16 offsets in the exact source, including CRLF. The server remaps exact quotes using changes and surrounding context; open discussions with uncertain or missing matches become detached. Resolving a detached discussion preserves its last quote. If the quote is still missing when reopened, the discussion returns to the detached list. |
 
 Moves and their related link rewrites publish together. The server uses parsed targets and prior resolution to update inbound links, embeds, quoted YAML link values and relative links inside moved notes. It qualifies short links if a new basename would change their destination. For offline text it reconstructs earlier paths and accounts for the uploading device's renamed attachments before merging. Ambiguous or unresolved links are not guessed. Check references after path collisions or external reorganizations.
@@ -133,7 +133,7 @@ The filesystem and SQLite are not one transaction. A filesystem reader can see a
 ## Recover your work
 
 - **Offline · N pending / Sign in to sync:** keep the tab open. Reconnect, click the status or **Sign in**, and use the original profile, device and vault. **Keep working offline** dismisses the in-app prompt. If identity changed or access cannot be restored, export before switching. Do not clear cookies or site data as a first troubleshooting step.
-- **Storage full / Not saved / repeated Sync failed:** use **Export pending work** in the alert before leaving. The download contains the unsaved Markdown or a JSON export with pending operations, attachment bytes and a drawing that is not saved yet. Protect it like the notes themselves. If export fails, use **Page actions → Download Markdown** and keep original attachments. Fix quota, access, size or server errors and click the sidebar status to retry.
+- **Storage full / Not saved / repeated Sync failed:** use **Export pending work** in the alert before leaving. The download contains the unsaved Markdown or a JSON export with pending operations, attachment bytes and a canvas that is not saved yet. Protect it like the notes themselves. If export fails, use **Page actions → Download Markdown** and keep original attachments. Fix quota, access, size or server errors and click the sidebar status to retry.
 - **Unexpected merged text:** choose **Review automatic merge**, or **Page actions → Version history** online. Compare revisions and **Review automatic merge · alternative** when present. Copy a missing phrase back rather than replacing unrelated edits.
 - **Wrong version or attachment:** save a copy of current work first. Selecting a version previews it without writing. **Compare** shows changes against your draft. **Apply version** starts a branch from the selected content while retaining the other edits. Paths and comments stay current. Consecutive browser saves less than ten minutes apart appear together. Expand a group to see each saved revision. This grouping leaves sync timing and recovery copies unchanged. Restoring a note alternative edits the open note. Attachment history restores prior revisions, not a side-by-side binary diff or a picker for every stored losing blob. Wait for **Synced** and inspect the result.
 - **Deleted item:** open **Trash → Restore** or use **Restore from trash** on the unavailable item. Check its resulting path and any separately trashed children. Use history for earlier content.

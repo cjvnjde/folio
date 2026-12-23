@@ -1,18 +1,40 @@
 import dayjs from 'dayjs'
-import { runEvents, startRun, statusOf, stopRun, type RunEvent, type RunRequest } from '../api'
+import {
+  answerCanvas,
+  runEvents,
+  startRun,
+  statusOf,
+  stopRun,
+  type CanvasCall,
+  type CanvasResult,
+  type RunEvent,
+  type RunRequest,
+} from '../api'
+import { errorMessage } from '../lib/errors'
 import { sha256 } from '../lib/sha256'
+
+interface Watch {
+  update?: (value: { stream: string; progress: string }) => void
+  /** Looks at a canvas for the assistant. */
+  look?: (call: CanvasCall) => Promise<CanvasResult>
+}
 
 /** Sends a prompt to the server and follows its answer. Gives the last event. */
 export async function run(
   prompt: Omit<RunRequest, 'hash' | 'now'>,
   signal: AbortSignal,
-  update?: (value: { stream: string; progress: string }) => void,
+  { update, look }: Watch = {},
 ): Promise<RunEvent> {
   const hash = await sha256(prompt.text)
   signal.throwIfAborted()
   // The server names a run after its request.
   let id = prompt.requestId
   let running = false
+  async function answer(call: CanvasCall) {
+    const result = await look?.(call).catch((error: unknown) => ({ error: errorMessage(error) }))
+    // Without an answer, the run goes on after a while.
+    if (result) await answerCanvas(id, call.id, result, signal).catch(() => {})
+  }
   try {
     // The date and time zone of this device, for "today" and for templates.
     const started = await startRun({ ...prompt, hash, now: dayjs().format() }, signal)
@@ -50,6 +72,7 @@ export async function run(
             reply = ''
             update?.({ stream: '', progress: event.progress })
           }
+          if (event.canvas) void answer(event.canvas)
           if (event.delta) {
             reply += event.delta
             // Coalesce fast provider chunks and reconnect bursts before

@@ -100,7 +100,7 @@ func (w *work) replaceText(h *item, o Operation) error {
 }
 
 // replaceAsset takes the new content of an attachment, and the history keeps what
-// lost against it. Only drawings can be merged. Of anything else, the later
+// lost against it. Only canvases can be merged. Of anything else, the later
 // version wins.
 func (w *work) replaceAsset(h *item, data []byte) error {
 	if h.Kind != KindAsset {
@@ -117,7 +117,7 @@ func (w *work) replaceAsset(h *item, data []byte) error {
 		if !later {
 			at = h.ContentAt
 		}
-		merged, summary, err := w.combineDrawing(h, data, later)
+		merged, summary, err := w.combineCanvas(h, data, later)
 		if err != nil {
 			return err
 		}
@@ -143,10 +143,10 @@ func (w *work) replaceAsset(h *item, data []byte) error {
 	return nil
 }
 
-// combineDrawing merges a new version of a drawing with the changes that the
+// combineCanvas merges a new version of a canvas with the changes that the
 // client hadn't seen. It returns nil for other files, and without the version
 // that the client started from.
-func (w *work) combineDrawing(h *item, data []byte, later bool) (merged []byte, summary string, err error) {
+func (w *work) combineCanvas(h *item, data []byte, later bool) (merged []byte, summary string, err error) {
 	if !strings.EqualFold(path.Ext(h.Path), ".excalidraw") || w.b.Base == "" {
 		return nil, "", nil
 	}
@@ -159,6 +159,6 @@ func (w *work) combineDrawing(h *item, data []byte, later bool) (merged []byte, 
 			return nil, "", err
 		}
 	}
-	merged, summary = merge.Drawing(versions[0], versions[1], data, later)
+	merged, summary = merge.Canvas(versions[0], versions[1], data, later)
 	return merged, summary, nil
 }

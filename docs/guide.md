@@ -362,13 +362,19 @@ A missing file can offer **Create linked note?** Check the proposed path before 
 - **Embed a note** with `![[Projects/Launch]]`, a section with `![[Projects/Launch#release-checklist]]`, or a block with `![[Projects/Launch#^rollback]]`. A section includes subheadings up to the next heading of equal or higher rank. The preview is read-only and leaves out the note's properties. Use **Open original** to edit the target, **Show source** to edit the embed, or **Choose** / **Resolve** for ambiguous or missing targets.
 - **Embed media** with `![Build output](assets/build.png)`, `![[Projects/assets/build.png|480]]` for a width in pixels, or `![[Projects/assets/manual.pdf]]`. Use **Previous page** and **Next page** for PDFs. Audio uses browser controls and depends on codec support. Open attachments from the note rather than the tree.
 
-### Drawings
+### Canvases
 
-A drawing is an `.excalidraw` file, the format of [Excalidraw](https://excalidraw.com). Drop one into a note, or write `![](assets/Plan.excalidraw)` yourself. The note shows it as a window onto a canvas without edges: drag to move around in it, and drag a corner to resize the window. The size is saved in this browser, not written to Markdown.
+A canvas is a drawing without edges: boxes, arrows, text, pen strokes and pictures, wherever you put them. Type `/canvas` or choose **Canvas** in the insert menu. This adds an empty one below the line you are on and opens it.
 
-Double-click the drawing, or choose **Expand drawing**, to draw over the full page. The toolbar has a pen, an eraser, shapes, arrows, lines and text, with their shortcuts in the tooltips. Hold Space or use the hand to move around, and Ctrl/⌘ with the wheel to zoom. Escape closes the drawing.
+The note shows a canvas as a window. Drag to move around in it. Pinch, or turn the wheel with Ctrl/⌘ held, to zoom. **Fit canvas** shows all of it. Drag a corner to resize the window. The size is saved in this browser, not written to Markdown.
 
-Changes are saved to the file by themselves, also offline. Two devices can work on the same drawing: Folio [combines their shapes](sync.md#how-the-server-combines-drawings). All notes that show the file show the change. The file has its own [version history](#compare-and-recover-versions).
+Double-click the canvas, or choose **Expand canvas**, to draw over the full page. The toolbar has a pen, an eraser, shapes, arrows, lines and text, with their shortcuts in the tooltips. Hold Space or use the hand to move around, and Ctrl/⌘ with the wheel to zoom. Escape closes the canvas.
+
+Changes are saved to the file by themselves, also offline. Two devices can work on the same canvas: Folio [combines their shapes](sync.md#how-the-server-combines-canvases). All notes that show the file show the change. The file has its own [version history](#compare-and-recover-versions).
+
+The assistant can [draw on a canvas](ai.md#canvases) too. Ask for one in chat, or comment on one in the note.
+
+A canvas is an `.excalidraw` file, the format of [Excalidraw](https://excalidraw.com), among the attachments of the note. Drop such a file into a note, or write `![](assets/Plan.excalidraw)` yourself, to show one that you already have.
 
 ### Images and videos from the web
 

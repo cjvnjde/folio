@@ -11,16 +11,16 @@ import '@excalidraw/excalidraw/index.css'
 import './diagram.css'
 import './whiteboard.css'
 
-/** A drawing that is open over the page. */
+/** A canvas that is open over the page. */
 interface Board {
   scene: Scene
   /** What is in view when it opens. */
   view: View
-  /** Gives the way to show what another device drew. */
-  ready: (show: (scene: Scene) => void) => void
+  /** Gives the way to show what another device drew, or what can be undone here. */
+  ready: (show: (scene: Scene, undoable?: boolean) => void) => void
   change: (drawn: Pick<Scene, 'elements' | 'files'>) => void
   move: (view: View) => void
-  /** Saves the drawing and shows it in the note. It fails when it can't be saved. */
+  /** Saves the canvas and shows it in the note. It fails when it can't be saved. */
   close: () => Promise<void>
 }
 
@@ -43,7 +43,7 @@ function WhiteboardPage({
 }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
   const dark = useSyncExternalStore(onTheme, isDark)
-  // The drawing only starts with these. After that, Excalidraw has them.
+  // The canvas only starts with these. After that, Excalidraw has them.
   const [initial] = useState(() => {
     const { scene, view } = board
     const { elements, files } = scene
@@ -67,10 +67,11 @@ function WhiteboardPage({
   const known = useRef<number>(undefined)
   useEffect(() => {
     if (!api) return
-    board.ready(({ elements, files }) => {
+    board.ready(({ elements, files }, undoable) => {
       api.addFiles(Object.values(files))
-      api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER })
-      known.current = hashElementsVersion(api.getSceneElementsIncludingDeleted())
+      const { IMMEDIATELY, NEVER } = CaptureUpdateAction
+      api.updateScene({ elements, captureUpdate: undoable ? IMMEDIATELY : NEVER })
+      if (!undoable) known.current = hashElementsVersion(api.getSceneElementsIncludingDeleted())
     })
   }, [api, board])
   function follow(scrollX: number, scrollY: number, { value: zoom }: AppState['zoom']) {
@@ -104,18 +105,18 @@ function WhiteboardPage({
   )
 }
 
-/** Opens a drawing over the page of the note. */
+/** Opens a canvas over the page of the note. */
 export function openWhiteboard(view: EditorView, board: Board) {
   const element = document.createElement('div')
   element.className = 'whiteboard-page'
   element.role = 'group'
-  element.ariaLabel = 'Drawing'
+  element.ariaLabel = 'Canvas'
   const bars = view.state.facet(EditorView.scrollMargins).map((margins) => margins(view)?.top ?? 0)
   element.style.setProperty('--bar', Math.max(0, ...bars) + 'px')
   // Excalidraw takes anything within a CodeMirror editor for a text field, and has no
   // shortcuts there.
   view.dom.after(element)
-  // The menu of the note isn't for the drawing.
+  // The menu of the note isn't for the canvas.
   element.addEventListener('contextmenu', (event) => {
     event.preventDefault()
     event.stopPropagation()
@@ -143,7 +144,7 @@ export function openWhiteboard(view: EditorView, board: Board) {
     try {
       await board.close()
     } catch {
-      // The drawing stays, because it is nowhere else.
+      // The canvas stays, because the changes are nowhere else.
       element.inert = false
       open = true
       return
