@@ -28,6 +28,36 @@ type providerInput struct {
 	Tools []offeredTool `json:"tools"`
 }
 
+// latest reads the message of the owner that waits for an answer.
+func (in *providerInput) latest() bool {
+	for _, m := range slices.Backward(in.Messages) {
+		if m.Role == "user" && json.Unmarshal([]byte(m.Content), &in.input) == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// said is the chat before that message, one line for each message.
+func (in providerInput) said() string {
+	var lines []string
+	for _, m := range in.Messages[1:] {
+		line := m.Role + " " + m.Content
+		for _, call := range m.ToolCalls {
+			line += " " + call.Function.Name + call.Function.Arguments
+		}
+		lines = append(lines, line)
+	}
+	at := len(lines) - 1
+	for ; at > 0 && !strings.HasPrefix(lines[at], "user {"); at-- {
+	}
+	return strings.Join(lines[:at], "\n")
+}
+
+func (in providerInput) offers(name string) bool {
+	return slices.ContainsFunc(in.Tools, func(t offeredTool) bool { return t.Function.Name == name })
+}
+
 type offeredTool struct {
 	Function struct {
 		Name string `json:"name"`
@@ -38,7 +68,7 @@ func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, pro
 	t.Helper()
 	return providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		var in providerInput
-		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer synthetic" || json.UnmarshalRead(r.Body, &in) != nil || len(in.Messages) < 2 || json.Unmarshal([]byte(in.Messages[1].Content), &in.input) != nil {
+		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer synthetic" || json.UnmarshalRead(r.Body, &in) != nil || len(in.Messages) < 2 || !in.latest() {
 			t.Error("provider received malformed chat request")
 			w.WriteHeader(400)
 			return

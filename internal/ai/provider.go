@@ -52,6 +52,7 @@ var (
 	errProvider   = errors.New("The AI endpoint could not complete this request. Check the model and connection.")
 	errTimeout    = errors.New("The AI endpoint took too long to answer. Try again.")
 	errIncomplete = errors.New("The AI response was incomplete. Try a smaller scope.")
+	errTooLong    = errors.New("This is more than the model can read at once. Select a smaller passage, start a new chat or choose another model.")
 	errBudget     = errors.New("The AI response exceeded the output budget. Try a smaller scope.")
 )
 
@@ -83,8 +84,24 @@ func (p *openAI) postBody(ctx context.Context, path, accept, contentType string,
 		return nil, errProvider
 	}
 	if res.StatusCode != http.StatusOK {
-		res.Body.Close()
+		defer res.Body.Close()
+		reason, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+		if res.StatusCode < 500 && tooLong(reason) {
+			return nil, errTooLong
+		}
 		return nil, statusError(res.StatusCode)
 	}
 	return res, nil
+}
+
+// tooLong tells from the provider's error whether the request did not fit in what
+// the model reads. OpenAI has a code for it, and others only say so.
+func tooLong(reason []byte) bool {
+	reason = bytes.ToLower(reason)
+	for _, words := range []string{"context_length_exceeded", "context length", "context window", "prompt is too long"} {
+		if bytes.Contains(reason, []byte(words)) {
+			return true
+		}
+	}
+	return false
 }

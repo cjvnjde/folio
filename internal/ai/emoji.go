@@ -37,7 +37,7 @@ func (s *Service) emoji(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	out, err := s.provider.complete(ctx, completionRequest{
 		Model:           cfg.Model,
-		ReasoningEffort: quickEffort(cfg),
+		ReasoningEffort: quickEffort(cfg, cfg.Model, "none", "minimal", "low"),
 		Messages:        []message{{Role: "system", Content: emojiPolicy}, {Role: "user", Content: q.Query}},
 	}, nil)
 	if err != nil {
@@ -47,15 +47,18 @@ func (s *Service) emoji(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, 200, EmojiSuggestions{Emoji: emojiList(out.Content)})
 }
 
-// A short answer needs little thinking. Use the lowest level the model offers.
-func quickEffort(cfg Config) string {
-	levels := cfg.Models[cfg.Model]
-	for _, level := range []string{"none", "minimal", "low"} {
-		if slices.Contains(levels, level) {
+// quickEffort is the first of some low thinking levels that the model offers, for
+// an answer that needs little thinking.
+func quickEffort(cfg Config, model string, wanted ...string) string {
+	for _, level := range wanted {
+		if slices.Contains(cfg.Models[model], level) {
 			return level
 		}
 	}
-	return cfg.DefaultEffort
+	if model == cfg.Model {
+		return cfg.DefaultEffort
+	}
+	return ""
 }
 
 // Keep tokens that look like emoji: a symbol or keycap and no letters. The

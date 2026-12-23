@@ -58,6 +58,25 @@ it('names the messages of a chat like the server, so that a refresh does not reb
   expect(messages.map((m) => m.id)).toEqual([`${requestId}-user`, `${requestId}-ai`])
 })
 
+it('keeps the summary of a chat that got too long while it was answered', async () => {
+  const { book, doc } = workspace()
+  await book.open(doc.id)
+  const ask = async (text: string) => {
+    book.prompt(doc.id, { text })
+    await book.submit(doc)
+  }
+  vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'First.' })
+  await ask('One')
+  const [first] = book.get(doc.id).conversations
+  vi.mocked(run).mockImplementationOnce(async (_prompt, _signal, watch) => {
+    watch!.compacted!({ messageId: first.messages[1].id, summary: 'In short' })
+    return { done: true, reply: 'Second.' }
+  })
+  await ask('Two')
+  const [{ messages }] = book.get(doc.id).conversations
+  expect(messages.map((m) => m.summary ?? m.text)).toEqual(['One', 'In short', 'Two', 'Second.'])
+})
+
 it('adds the reply to the thread as the edit left it, not as last rendered', async () => {
   const quote = '![[cat.png]]'
   const thread: Thread = {

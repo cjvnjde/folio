@@ -138,7 +138,7 @@ type editCanvasArgs struct {
 
 var editCanvas = DefineWith(Tool{
 	Name:        "edit_canvas",
-	Description: "Draw on a canvas or change what is on it. Give the id of one that exists, or the name of a new one. Runs remove, then add, then change, and after an error nothing of the call was done. Returns the places of the new and changed shapes, what looks wrong, and a picture: look at it and correct mistakes with another call. A new canvas needs the returned embed on a line of its own in a note, or nobody finds it.",
+	Description: "Draw on a canvas or change what is on it. Read the topic canvas of guide before your first call. Give the id of one that exists, or the name of a new one. Runs remove, then add, then change, and after an error nothing of the call was done. Returns the places of the new and changed shapes, what looks wrong, and a picture: look at it and correct mistakes with another call. A new canvas needs the returned embed on a line of its own in a note, or nobody finds it.",
 	Activity:    "Drawing…", Needs: []Scope{Write, Read}, Changes: true,
 }, editCanvasSchema, func(c *Call, in editCanvasArgs) (Fields, error) {
 	if (in.ID == "") == (in.Name == "") {

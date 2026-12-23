@@ -9,7 +9,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 | You… | The provider gets |
 | --- | --- |
-| Ask in the chat | Your message, the open note, earlier messages of this chat, and what the assistant looks up in other notes |
+| Ask in the chat | Your message, the open note, all earlier messages of this chat or a [summary](chat.md#long-chats) of them, and what the assistant looks up or looked up before in other notes |
 | Select a passage first | The passage and a little text around it. The assistant can still look up more |
 | Comment on text | The passage, the text around it and this conversation. The assistant can look up more |
 | Comment on a picture | The picture and this conversation, not the note |

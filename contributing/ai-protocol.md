@@ -35,7 +35,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | Request | 12 MiB JSON body; note text required, at most 4 MiB, no NUL; nonblank prompt with no separate length limit |
 | Scope | The current page, a single passage with up to 512 bytes of context on either side, or up to 16 separate passages totaling 24 KiB. For multiple passages the model receives the quoted regions without the intervening text. The active color scheme informs HTML generation. |
 | Comments | Page chat can read discussions of any note on demand, and change them when you ask. Inline chats can only read them. |
-| Discussion | Most recent contiguous suffix of up to 12 messages and 8,192 bytes of message text. Page chat considers the last seven completed turns of this conversation on this note. Inline runs use the open thread, excluding a matching final user prompt already passed as the instruction. |
+| Discussion | Page chat: [the whole conversation](#what-a-chat-remembers), or its summary and everything after it. Inline runs: the open thread, up to 256 KiB, excluding a matching final user prompt already passed as the instruction. |
 | Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
 | File metadata | Any live note or attachment. Uploads follow the vault limit (`UPLOAD_LIMIT_MIB`, default 64 MiB). Markdown uploads follow the 4 MiB note limit. |
 | File contents | NUL-free UTF-8 text, data, SVG source, common source files, PDFs, PNG, JPEG, GIF or WebP up to 2 MiB each. Choose a provider and model that support these formats. Folio counts media on each provider call, up to 16 MiB per run. |
@@ -47,7 +47,36 @@ Folio sends the entire page or selection when it fits in 24 KiB. For larger scop
 
 The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. All results of a run share a budget of 64 KiB, and a run allows at most 64 tool calls. What the model writes has a budget of its own, 256 KiB. Each provider follow-up also counts against the call and media budgets.
 
-Page prompts and final replies (including edit summaries, not the patch set) are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
+### What a chat remembers
+
+**A model gets what the owner sees.** Every answered message of a page chat goes along with the next one, in turns of the provider's format: the owner's message, the calls of the assistant with their results, and its answer. There is no limit to the number of messages.
+
+Folio saves this transcript with each turn, without what is only true for one message or only useful to one model:
+
+| Left out | Why |
+| --- | --- |
+| The text of the page, unless it was a selection or passages | Only the latest message has it, as it is now. Old copies would contradict it. |
+| Pictures and PDFs | A remark says that they were there. The model can look again. |
+| The model's thinking, and what its provider signed | Another model can't use it. |
+| The text of a [topic](tools.md#the-guide) | The instructions have it from the next message on. |
+
+A message that failed or was stopped is not in the chat, on the screen or here. Turns from before Folio kept transcripts go along with their message and answer.
+
+The instructions stay the same during a chat, and what changes, such as the time, is in the latest message. So a provider can reuse what it computed for the messages before.
+
+#### Compaction
+
+A summary takes the place of older messages, for the model only. The owner asks for it with `/compact`, or it happens by itself before a message:
+
+| When | What stays word for word |
+| --- | --- |
+| The owner asks | Nothing but the last message and answer, up to 8 KiB each |
+| The request is over ¾ of what the model reads, or over 200,000 tokens | The latest turns, up to 20,000 tokens |
+| The provider says that the request is too long | The latest turns, up to an eighth of the request. Then Folio sends it again. |
+
+Folio estimates four bytes for each token. It asks the provider's `/models` for `context_length`, only when a chat gets over 16,000 tokens, and assumes 128,000 when it isn't there. The chat's model writes the summary, with little thinking. It starts from the summary before, so nothing gets lost on the way, and a chat that is longer than the model reads is summarized part by part. The summary is stored with the last turn that it stands for. When it fails, the message fails too, and nothing is changed.
+
+Page prompts, transcripts, summaries and final replies (including edit summaries, not the patch set) are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
 
 ## Folio HTTP protocol
 
@@ -59,7 +88,7 @@ For visual changes the provider calls `resize_block` with an excerpt that is in 
 
 ### Image comments
 
-Right-click a local PNG or JPEG and choose **Comment**, or use its comment icon. Markdown images, wiki embeds and HTML `<img>` tags share one input. When AI is available, sending a comment calls `POST /api/ai/image-comment`. This endpoint checks the attachment ID, content hash, format and size before sending the image, your message, the picture's size, any marks drawn on it and up to eight prior messages from this thread to the default chat model. A request to resize the display can use `resize_preview` without generating an image. The chat model needs vision and function tools. The request excludes the rest of the note and page chat.
+Right-click a local PNG or JPEG and choose **Comment**, or use its comment icon. Markdown images, wiki embeds and HTML `<img>` tags share one input. When AI is available, sending a comment calls `POST /api/ai/image-comment`. This endpoint checks the attachment ID, content hash, format and size before sending the image, your message, the picture's size, any marks drawn on it and the prior messages of this thread (the latest 200) to the default chat model. A request to resize the display can use `resize_preview` without generating an image. The chat model needs vision and function tools. The request excludes the rest of the note and page chat.
 
 A question gets a text reply. For simple marks on top of the picture, the chat model calls `draw_on_image` with up to 64 lines, arrows, rectangles, ellipses, pen or highlighter strokes and text labels. Points use a grid from 0 to 1000 on each axis, colors and sizes are named, and `remove` lists the IDs of earlier marks to delete or replace. The server validates the proposal and returns it as `{"draw":{"marks":[…],"remove":[…]}}` without writing anything. The browser draws the marks and saves a copy like **Draw on image** does, so you can change each one by hand. When no marks remain, it points the link back at the original. Drawing needs no image model and leaves the rest of the picture unchanged.
 
@@ -157,6 +186,10 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 ]}]
 ```
 
+An answer has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages.
+
+`POST /api/files/{id}/chat/{conversation}/compact` with `{}` or `{"model":"…"}` compacts a conversation now and returns `{"messageId":"run-demo-1-ai","summary":"…"}`. It takes one of the four active slots. It returns 409 when nothing is new since the last summary. A run that compacts its chat sends the same object as `compacted` in an event.
+
 History requires a live note (404 otherwise). There is no deletion or durable patch retrieval through chat.
 
 ### Failure handling
@@ -175,7 +208,7 @@ HTTP failures use `{"error":"…"}`. Once the event stream is open, inspect its 
 
 ## Provider wire format and extension point
 
-The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy and scoped user content. An explicit thinking level is forwarded as `reasoning_effort` on every call. After a tool call, the next request returns the `reasoning_content`, `reasoning_details` and `extra_content` that the provider sent with it, up to 1 MiB per run, because some models continue only with their own reasoning. Folio does not show or store them. Images use `image_url` parts. PDFs use `file` parts with `filename` and `file_data`. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
+The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy, the earlier turns of the chat and scoped user content. The policy has the basics of the [guide](tools.md#the-guide) and the topics that the chat has loaded. `tools` can grow during a run, when the model loads a topic that brings some along. An explicit thinking level is forwarded as `reasoning_effort` on every call. After a tool call, the next request returns the `reasoning_content`, `reasoning_details` and `extra_content` that the provider sent with it, up to 1 MiB per run, because some models continue only with their own reasoning. Folio does not show or store them. Images use `image_url` parts. PDFs use `file` parts with `filename` and `file_data`. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
 
 A plain reply is Markdown, never an edit. Discussion and document contents are untrusted data. To change something the provider calls a tool, with JSON **arguments**. For example, `patch_note`:
 

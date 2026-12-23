@@ -7,6 +7,7 @@ import {
   stopRun,
   type CanvasCall,
   type CanvasResult,
+  type Compacted,
   type RunEvent,
   type RunRequest,
 } from '../api'
@@ -17,13 +18,15 @@ interface Watch {
   update?: (value: { stream: string; progress: string }) => void
   /** Looks at a canvas for the assistant. */
   look?: (call: CanvasCall) => Promise<CanvasResult>
+  /** The chat got too long, and its older messages have a summary now. */
+  compacted?: (value: Compacted) => void
 }
 
 /** Sends a prompt to the server and follows its answer. Gives the last event. */
 export async function run(
   prompt: Omit<RunRequest, 'hash' | 'now'>,
   signal: AbortSignal,
-  { update, look }: Watch = {},
+  { update, look, compacted }: Watch = {},
 ): Promise<RunEvent> {
   const hash = await sha256(prompt.text)
   signal.throwIfAborted()
@@ -72,6 +75,7 @@ export async function run(
             reply = ''
             update?.({ stream: '', progress: event.progress })
           }
+          if (event.compacted) compacted?.(event.compacted)
           if (event.canvas) void answer(event.canvas)
           if (event.delta) {
             reply += event.delta

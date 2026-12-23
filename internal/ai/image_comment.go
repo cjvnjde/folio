@@ -23,6 +23,10 @@ var editImage = toolSpec{
 	Parameters:  jsontext.Value(`{"type":"object","properties":{"prompt":{"type":"string"}},"required":["prompt"],"additionalProperties":false}`),
 }
 
+// Prior comments that go along with a picture: all of them, unless a thread is
+// endless. The browser sends the latest.
+const imageHistory = 200
+
 // Classify and answer in a single vision turn. Only the browser can act on
 // an edit proposal, after rechecking the target and its attachment hash.
 func (s *Service) imageComment(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +39,7 @@ func (s *Service) imageComment(w http.ResponseWriter, r *http.Request) {
 	if !wire.Read(w, r, &q, maxRequestBytes) {
 		return
 	}
-	if strings.TrimSpace(q.Prompt) == "" || strings.ContainsRune(q.Prompt, 0) || len(q.History) > 8 || !validMarks(q.Marks) {
+	if strings.TrimSpace(q.Prompt) == "" || strings.ContainsRune(q.Prompt, 0) || len(q.History) > imageHistory || !validMarks(q.Marks) {
 		wire.Fail(w, 400, "Invalid image comment.")
 		return
 	}

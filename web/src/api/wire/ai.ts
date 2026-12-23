@@ -136,6 +136,10 @@ export interface RunEvent {
   reply?: string
   edits?: ProposedEdit[]
   /**
+   * Compacted comes when the chat was too long and older messages got a summary.
+   */
+  compacted?: Compacted
+  /**
    * Canvas asks the browser to look at a canvas. The run waits for its answer.
    */
   canvas?: tools.CanvasCall
@@ -248,6 +252,24 @@ export interface EditOutcome {
  */
 export interface ChatMessage extends vault.Message {
   passages?: Passage[]
+  /**
+   * Summary is what the assistant remembers of the chat up to this answer, once
+   * that was compacted. It gets the messages after it as they are.
+   */
+  summary?: string
+}
+/**
+ * CompactRequest is the body of POST /api/files/{id}/chat/{conversation}/compact.
+ */
+export interface CompactRequest {
+  model?: string
+}
+/**
+ * Compacted tells that a summary took the place of the messages up to an answer.
+ */
+export interface Compacted {
+  messageId: string
+  summary: string
 }
 /**
  * Conversation is one chat about a note. GET /api/files/{id}/chat lists them.

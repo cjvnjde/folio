@@ -243,6 +243,7 @@ func TestABrowserThatDoesNotAnswer(t *testing.T) {
 		sendChunks(w, in.result())
 	})
 	s.answerTimeout = time.Millisecond
+	q.Prompt = "Draw a plan"
 	if _, done := runEvents(t, mux, q); !strings.Contains(done.Reply, "in time") || len(done.Actions) != 0 {
 		t.Errorf("%+v", done)
 	}

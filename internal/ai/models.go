@@ -104,6 +104,7 @@ func (s *Service) catalog(w http.ResponseWriter, r *http.Request) ([]AvailableMo
 		refuseProvider(ctx, w, err)
 		return nil, false
 	}
+	s.keepWindows(catalog)
 	return catalog, true
 }
 

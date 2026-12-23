@@ -14,7 +14,7 @@ import (
 // long texts, so the rest is in the guide tool.
 const instructions = `Folio is the owner's workspace of Markdown notes, attachments and canvases. Paths start at the root of the vault. An id can be the ID of an entry, its exact path or a copied Folio link.
 
-Call guide once before you write or change a note or canvas. It explains what Folio adds to Markdown: links, tags, templates, lists of notes, canvases and widgets.
+Call guide once before you write or change a note. It explains what Folio adds to Markdown: links, tags, templates and lists of notes. Call it with a topic before you draw on a canvas or write interactive HTML.
 
 Every change is saved at once. It needs expectedRevision, the revision that you last saw of the entry (0 for something new), and an idempotencyKey of your own. After stale_revision, read the entry again and use a new key. If an answer got lost or says unavailable, repeat the same call with the same key.
 
@@ -29,10 +29,6 @@ func newServer(s *vault.Store, cfg Config, git *backup.Worker) *mcp.Server {
 	for _, tool := range tools.For(web) {
 		share(server, s, cfg, web, tool)
 	}
-
-	register(server, s, own{name: "guide", readOnly: true,
-		description: "Read how to write what Folio adds to Markdown: links, collapsed text, tags, templates, lists of notes, canvases and widgets. Call it once before you write or change a note or canvas."},
-		func(access, struct{}) (tools.Fields, error) { return tools.Fields{"text": tools.Guide}, nil })
 
 	// Files of the agent: uploads.go
 	registerUpload(server, s, cfg.UploadLimit)

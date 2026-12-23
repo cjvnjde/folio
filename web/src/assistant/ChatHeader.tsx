@@ -41,7 +41,7 @@ export function ChatHeader({ book, page, doc, options, input, docked, size, expa
   const chat = conversation(page)
   const pending = chatPending(page)
   const icon = page.conversationId && page.icons[page.conversationId]
-  const subject = chat?.messages[0]?.text || pending?.user.text
+  const subject = chat?.messages[0]?.text || pending?.user?.text
   const title =
     docked && !chat && !pending ? 'Chat' : subject || doc.path.split('/').at(-1)?.replace(/\.md$/i, '')
   const resize = size?.large ? 'Shrink chat' : 'Expand chat'

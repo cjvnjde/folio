@@ -68,10 +68,10 @@ func TestLongPromptAndHistory(t *testing.T) {
 	prompt := strings.Repeat("\U0001f680\n", 30000) + "final instruction"
 	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		if in.Instruction == "Continue" {
-			if len(in.History) != 1 || in.History[0].Text != "received" || len(in.Omissions) == 0 {
-				t.Error("older prompt was partially replayed or silently dropped")
+			if said := in.said(); !strings.Contains(said, "final instruction") || strings.Contains(said, "one two") {
+				t.Error("the chat came without its first message, or with an old text of the page")
 			}
-		} else if in.Instruction != prompt || !strings.Contains(in.Messages[0].Content, "in dark mode now") {
+		} else if in.Instruction != prompt || in.Theme != "dark" {
 			t.Error("provider did not receive the full instruction and theme")
 		}
 		sendChunks(w, "received")

@@ -31,6 +31,7 @@ export type {
   AvailableModel,
   BlockLayout,
   ChatMessage,
+  Compacted,
   Config as AIConfig,
   Conversation,
   Drawing,

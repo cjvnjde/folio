@@ -16,10 +16,14 @@ const maxFiles = 6
 
 // input is the owner's message to the model, sent as JSON.
 type input struct {
+	// Summary stands for the messages of the chat up to this one, which then has
+	// nothing but the instruction.
+	Summary     string     `json:"summary,omitempty"`
 	Files       []fileLink `json:"files,omitempty"`
 	Instruction string     `json:"instruction"`
-	Now         string     `json:"now"`
-	Document    string     `json:"document"`
+	Now         string     `json:"now,omitempty"`
+	Theme       Theme      `json:"theme,omitempty"`
+	Document    string     `json:"document,omitempty"`
 	Page        string     `json:"page,omitempty"`
 	History     []Remark   `json:"discussion,omitempty"`
 	ReadOnly    []fragment `json:"readOnly,omitempty"`
@@ -47,6 +51,10 @@ type work struct {
 	in    input
 	media []contentPart // pictures and PDFs, in the order of their names in the input
 	scope string        // the text to change: the selection or the whole page
+
+	earlier []turn   // the chat before this message
+	topics  []string // of the guide that the model has
+	known   []string // those of them that are in the instructions
 
 	toolHistory []message // calls and results so far
 	blind       bool      // the model takes no pictures
@@ -84,7 +92,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	}
 	w := &work{
 		RunRequest: q, web: s.web, now: now, attachments: s.attachments, scope: q.Text, callsLeft: s.maxCalls,
-		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Document: doc.Path, Page: "/n/" + q.DocumentID},
+		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme, Document: doc.Path, Page: "/n/" + q.DocumentID},
 		changes: changes{
 			staged: stage(s.docs), run: q.ID, page: q.DocumentID, comment: q.ThreadID != "",
 			shown: map[string]bool{}, canvases: map[string]*canvas{},

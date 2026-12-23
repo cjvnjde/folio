@@ -35,6 +35,7 @@ type Service struct {
 	saving  sync.Mutex // serializes changes of the model settings
 	mu      sync.Mutex // guards what follows, never held during I/O
 	config  Config
+	windows map[string]int // tokens that each model of the provider can read
 	runs    map[string]*run
 	active  map[*run]struct{} // includes synchronous provider requests
 	closed  bool

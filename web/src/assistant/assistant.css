@@ -792,6 +792,28 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-changes[open] summary svg {
   rotate: 90deg;
 }
+/* A line across the chat. The assistant remembers what is above it as a summary. */
+.ai-log > .ai-compacted {
+  margin-top: 23px;
+}
+.ai-compacted summary {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+.ai-compacted summary::before,
+.ai-compacted summary::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+  margin-inline: 8px;
+}
+.ai-compacted .ai-markdown {
+  max-height: 18rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 6px 2px;
+}
 .ai-diff {
   max-height: 14rem;
   overflow: auto;

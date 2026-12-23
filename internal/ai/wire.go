@@ -41,6 +41,8 @@ type AvailableModel struct {
 	// Levels are its thinking levels. Absent when the provider does not say,
 	// empty when the model cannot reason.
 	Levels []string `json:"levels,omitzero"`
+	// Window is how many tokens it can read, or 0 when the provider does not say.
+	Window int `json:"-"`
 }
 
 // ModelCatalog is the answer of GET /api/ai/models.
@@ -117,6 +119,8 @@ type RunEvent struct {
 	Done     bool           `json:"done,omitzero"`
 	Reply    string         `json:"reply,omitempty"`
 	Edits    []ProposedEdit `json:"edits,omitempty"`
+	// Compacted comes when the chat was too long and older messages got a summary.
+	Compacted *Compacted `json:"compacted,omitempty"`
 	// Canvas asks the browser to look at a canvas. The run waits for its answer.
 	Canvas *tools.CanvasCall `json:"canvas,omitempty"`
 }
@@ -205,6 +209,20 @@ type EditOutcome struct {
 type ChatMessage struct {
 	vault.Message `tstype:",extends"`
 	Passages      []Passage `json:"passages,omitempty"`
+	// Summary is what the assistant remembers of the chat up to this answer, once
+	// that was compacted. It gets the messages after it as they are.
+	Summary string `json:"summary,omitempty"`
+}
+
+// CompactRequest is the body of POST /api/files/{id}/chat/{conversation}/compact.
+type CompactRequest struct {
+	Model string `json:"model,omitempty"`
+}
+
+// Compacted tells that a summary took the place of the messages up to an answer.
+type Compacted struct {
+	MessageID string `json:"messageId"`
+	Summary   string `json:"summary"`
 }
 
 // Conversation is one chat about a note. GET /api/files/{id}/chat lists them.

@@ -6,7 +6,7 @@
 //   - files.go is the vault as the caller may see it
 //   - change.go is where the callers differ: MCP saves a change at once, and the
 //     assistant keeps it for the owner's browser
-//   - guide.go explains the syntax of Folio, for the instructions of both
+//   - guide.go explains how to work with Folio, in topics that a model loads
 //   - the other files hold the tools, grouped by what they work on
 //
 // A tool that only one side can have is defined there. contributing/tools.md lists these
@@ -29,6 +29,8 @@ import (
 
 // Shared are the tools of both sides, in the order that a model sees them.
 var Shared = []Tool{
+	// How to work with Folio: guide.go
+	guide,
 	// Looking around: find.go
 	list, search, searchNote, listTags, lookup, read, outline, backlinks, outboundLinks, history, listTrash,
 	// Templates: templates.go
@@ -96,6 +98,9 @@ type Call struct {
 	Author string
 	// Note is the ID of the note that the owner has open, if the caller knows.
 	Note string
+	// Loaded are the topics of the guide that the caller has already, with "" for
+	// the basics, if we know.
+	Loaded []string
 	// Media are the pictures and PDFs that the model gets with the answer.
 	Media []Media
 }

@@ -24,12 +24,15 @@ func TestPageCommentsOnDemand(t *testing.T) {
 		if in.Editable == nil || *in.Editable.Text != "one" || strings.Contains(in.Messages[1].Content, "private discussion") {
 			t.Error("leaked comment into initial scope or changed selection")
 		}
+		if in.Instruction == "Continue" {
+			if said := in.said(); !strings.Contains(said, "private discussion") || !strings.Contains(said, `"text":"one"`) {
+				t.Errorf("the chat lost what the assistant looked up or was asked about: %s", said)
+			}
+			sendChunks(w, "next turn")
+			return
+		}
 		switch len(in.Messages) {
 		case 2:
-			if in.Instruction == "Continue" {
-				sendChunks(w, "next turn")
-				return
-			}
 			sendTool(w, "list", "list_threads", `{"id":"/n/main#comment-passage"}`)
 		case 4:
 			if in.Messages[2].Role != "assistant" || len(in.Messages[2].ToolCalls) != 1 || in.Messages[3].Role != "tool" || in.Messages[3].ToolCallID != "list" || !strings.Contains(in.Messages[3].Content, "private discussion") {
@@ -48,7 +51,7 @@ func TestPageCommentsOnDemand(t *testing.T) {
 	}
 	q.ConversationID, q.ID, q.Prompt = q.ID, "next", "Continue"
 	if _, e := runEvents(t, mux, q); e.Reply != "next turn" || e.Error != "" {
-		t.Fatalf("tool results persisted in conversation: %+v", e)
+		t.Fatalf("bad answer: %+v", e)
 	}
 }
 

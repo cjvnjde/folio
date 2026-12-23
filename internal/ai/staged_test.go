@@ -39,8 +39,9 @@ func summed(actions []VaultAction) string {
 func TestChangesAreForTheBrowser(t *testing.T) {
 	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		if in.Instruction == "follow up" {
-			if len(in.History) != 2 || !strings.Contains(in.History[1].Text, "skipped") {
-				t.Errorf("wrong history: %v", in.History)
+			said := in.said()
+			if !strings.HasSuffix(said, "assistant Changes skipped. Nothing was applied.") || !strings.Contains(said, "not attached") || !strings.Contains(said, "move_entry") {
+				t.Errorf("wrong history: %s", said)
 			}
 			sendChunks(w, "ok")
 			return

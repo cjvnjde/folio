@@ -130,9 +130,10 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	start := time.Now()
 	var final RunEvent
 	var err error
-	if job.ThreadID == "" {
-		err = s.prior(ctx, job)
+	if job.inChat() {
+		job.earlier, job.topics, err = s.prior(ctx, job.DocumentID, job.ConversationID)
 	}
+	job.recall()
 	job.ask = func(ctx context.Context, call tools.CanvasCall) (tools.CanvasResult, error) {
 		return s.ask(ctx, r, call)
 	}
@@ -150,7 +151,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 		final = RunEvent{Error: "AI run canceled."}
 	case err != nil:
 		final = RunEvent{Error: err.Error()}
-	case s.record(job.RunRequest, start, final) != nil:
+	case s.record(job, start, final) != nil:
 		final = RunEvent{Error: errHistory.Error()}
 	}
 	final.Done = true

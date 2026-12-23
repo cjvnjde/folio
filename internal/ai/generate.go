@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"strings"
 )
 
@@ -35,14 +36,10 @@ func (w *work) report(activity string) {
 // converse asks the model and runs the tools it calls, until it answers. The
 // answer can come along with its last change.
 func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (string, error) {
-	specs, err := w.toolSpecs()
-	if err != nil {
-		return "", err
-	}
-	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort, Tools: specs}
+	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}
 	system := message{Role: "system", Content: w.instructions()}
 	media := mediaBytes
-	for {
+	for first := true; ; first = false {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
@@ -54,8 +51,25 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		if err != nil {
 			return "", err
 		}
-		query.Messages = append([]message{system, prompt}, w.toolHistory...)
+		// A topic of the guide can bring tools along.
+		if query.Tools, err = w.toolSpecs(); err != nil {
+			return "", err
+		}
+		query.Messages = w.conversation(system, prompt)
+		if first {
+			if err := s.fit(ctx, w, query); err != nil {
+				return "", err
+			}
+			query.Messages = w.conversation(system, prompt)
+		}
 		answer, err := s.provider.complete(ctx, query, stream)
+		if errors.Is(err, errTooLong) && compactable(w.earlier) {
+			// The provider knows best how much fits.
+			if err := s.shrink(ctx, w, tokens(query.Messages...)/2); err != nil {
+				return "", err
+			}
+			continue
+		}
 		if err != nil && w.refusedPictures(err) {
 			continue
 		}
@@ -65,10 +79,19 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		if reply, err := w.addResults(ctx, answer); err != nil || reply != "" {
 			return reply, err
 		}
-		if w.callsLeft--; w.callsLeft == 0 {
+		if w.callsLeft--; w.callsLeft <= 0 {
 			return "", errCalls
 		}
 	}
+}
+
+// conversation is all that the model gets with the next call.
+func (w *work) conversation(system, prompt message) []message {
+	messages := []message{system}
+	for _, t := range w.earlier {
+		messages = append(messages, t.messages()...)
+	}
+	return append(append(messages, prompt), w.toolHistory...)
 }
 
 // prompt is the owner's message.

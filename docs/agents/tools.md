@@ -25,7 +25,7 @@ These need `read`. `guide` works with every grant.
 
 | Tool | Fields | Returns |
 | --- | --- | --- |
-| `guide` | – | What Folio adds to Markdown. An agent should call it once before it writes |
+| `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, and `widgets` about interactive HTML |
 | `list` | `folder?, offset?` | Folders, notes and files |
 | `lookup` | `path` | One entry with its ID and revision |
 | `search` | `query?, tag?, folder?, offset?` | Notes that contain the words or have the tag |

@@ -1,4 +1,5 @@
-import { useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
 import type { ChatMessage, Document, Passage } from '../api'
 import { matches } from '../markdown/passages'
 import { contextFiles, type ContextFiles } from './context'
@@ -79,15 +80,30 @@ function Question({
 export function Messages({ items, doc, options, chat }: Setting & { items: ChatMessage[]; chat?: boolean }) {
   const { entries } = options.vault
   const index = useMemo(() => (chat ? contextFiles(entries, doc.id) : undefined), [chat, entries, doc.id])
-  return items.map(({ id, author, text, passages }) => (
-    <div className={`ai-message ${author === 'ai' ? 'ai-answer' : 'ai-user'}`} key={id}>
-      {author === 'ai' ? (
-        <Answer {...{ text, doc, options }} />
-      ) : (
-        <Question {...{ text, passages, doc, options, index }} />
-      )}
-    </div>
-  ))
+  // A newer summary also stands for the ones before it.
+  const compacted = items.findLast((message) => message.summary)
+  return items.map((message) => {
+    const { id, author, text, passages, summary } = message
+    return (
+      <Fragment key={id}>
+        <div className={`ai-message ${author === 'ai' ? 'ai-answer' : 'ai-user'}`}>
+          {author === 'ai' ? (
+            <Answer {...{ text, doc, options }} />
+          ) : (
+            <Question {...{ text, passages, doc, options, index }} />
+          )}
+        </div>
+        {summary && message === compacted && (
+          <details className="ai-changes ai-compacted">
+            <summary>
+              Chat compacted <ChevronRight size={13} />
+            </summary>
+            <Answer {...{ text: summary, doc, options }} />
+          </details>
+        )}
+      </Fragment>
+    )
+  })
 }
 
 function StreamingAnswer({ text }: { text: string }) {

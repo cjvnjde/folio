@@ -72,3 +72,20 @@ it('shows the files and passages a sent prompt refers to', async () => {
   button('@selection:1').click()
   expect(editor.jump).toHaveBeenCalledWith(0, 5)
 })
+
+it('shows only the latest summary, after the message up to which it goes', async () => {
+  const { doc, options } = workspace()
+  const said = (id: string, summary?: string): ChatMessage => ({
+    id,
+    author: 'ai',
+    text: id,
+    summary,
+    at: '',
+  })
+  const items = [said('one', 'Old summary'), said('two', '**New** summary'), said('three')]
+  const { host } = await render(<Messages chat {...{ doc, options, items }} />)
+  const [line, ...others] = host.querySelectorAll('details')
+  expect(others).toEqual([])
+  expect(line.querySelector('.ai-markdown')!.textContent.trim()).toBe('New summary')
+  expect(line.previousElementSibling!.textContent.trim()).toBe('two')
+})

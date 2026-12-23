@@ -43,11 +43,23 @@ var (
 	errVault = errors.New("The assistant could not read the workspace. Nothing was applied.")
 )
 
-// tools are those that this run has.
+// tools are those that this run has now. A tool that belongs to a topic of the
+// guide comes with it.
 func (w *work) tools() []tools.Tool {
 	return slices.DeleteFunc(append(tools.For(w.web), Own...), func(t tools.Tool) bool {
+		if topic, ok := tools.TopicOf(t.Name); ok && !slices.Contains(w.topics, topic.Name) {
+			return true
+		}
 		return !w.inChat() && t.Changes && !slices.Contains(inComment, t.Name)
 	})
+}
+
+// learn notes that the model has a topic of the guide from now on. A chat keeps
+// it for all messages that follow.
+func (w *work) learn(topic string) {
+	if !slices.Contains(w.topics, topic) {
+		w.topics = append(slices.Clip(w.topics), topic)
+	}
 }
 
 // inChat tells whether the run is a turn of the chat. A reply in a comment
@@ -100,6 +112,9 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 		return answered{}, errCalls
 	}
 	if at < 0 {
+		if topic, ok := tools.TopicOf(call.Function.Name); ok && !slices.Contains(w.topics, topic.Name) {
+			return answered{}, problem("guide_first", "Load the topic "+topic.Name+" with guide first. This tool comes with it.")
+		}
 		return answered{}, problem("unknown_tool", "There is no such tool in this request.")
 	}
 	t, args := all[at], []byte(call.Function.Arguments)
@@ -117,9 +132,13 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 		Context: ctx, Files: w.staged, Web: w.web,
 		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Documents: true, Brief: true},
 		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
+		Loaded: append([]string{""}, w.topics...),
 	}
 	c.Changes = recorder{&w.changes, c}
 	fields, err := t.Run(c, args)
+	if topic, ok := fields["topic"].(string); ok && t.Name == "guide" {
+		w.learn(topic)
+	}
 	return answered{fields, c.Media, strings.TrimSpace(last.Reply)}, err
 }
 
@@ -151,10 +170,14 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		if err != nil {
 			return "", fault(ctx, call, err)
 		}
-		if w.resultBytes += len(data); w.resultBytes > resultBytes {
+		m := message{Role: "tool", ToolCallID: call.ID, Content: string(data)}
+		if call.Function.Name == "guide" {
+			// From the next message on, the topic is in the instructions.
+			m.later = `{"loaded":"It is in your instructions."}`
+		} else if w.resultBytes += len(data); w.resultBytes > resultBytes {
 			return "", errCalls
 		}
-		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: string(data)})
+		w.toolHistory = append(w.toolHistory, m)
 		if result.reply != "" {
 			reply = result.reply
 		}

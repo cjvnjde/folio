@@ -42,7 +42,8 @@ type message struct {
 	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	reasoning
-	view *view // what this message shows
+	view  *view  // what this message shows
+	later string // what stands here in the messages that follow, if it is something else
 }
 
 // A contentPart is one of several things in a message.
@@ -225,7 +226,13 @@ type pendingCall struct {
 
 func (a *assembly) add(data []byte) error {
 	var chunk completionChunk
-	if json.Unmarshal(data, &chunk) != nil || chunk.Error != nil {
+	if json.Unmarshal(data, &chunk) != nil {
+		return errProvider
+	}
+	if chunk.Error != nil {
+		if tooLong(data) {
+			return errTooLong
+		}
 		return errProvider
 	}
 	if len(chunk.Choices) == 0 {

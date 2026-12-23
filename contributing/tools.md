@@ -1,6 +1,6 @@
 # Tools for AI
 
-**One set of tools for every AI.** The [assistant](ai-protocol.md) in the app and the agents that connect over [MCP](mcp.md) use the same tools, with the same names, descriptions, arguments and results. What one can do, the other can do too. Both also get the same explanation of what Folio adds to Markdown.
+**One set of tools for every AI.** The [assistant](ai-protocol.md) in the app and the agents that connect over [MCP](mcp.md) use the same tools, with the same names, descriptions, arguments and results. What one can do, the other can do too. Both also get the same [guide](#the-guide), which explains how to work with Folio.
 
 The tools are in [internal/tools](../internal/tools/). `Shared` in [tools.go](../internal/tools/tools.go) lists them in the order that a model sees. [Find and read](../docs/agents/tools.md#find-and-read) and [Change files and discussions](../docs/agents/tools.md#change-notes-and-files) describe each one.
 
@@ -27,7 +27,6 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 
 | Only for | What | Why |
 | --- | --- | --- |
-| MCP | `guide` | The assistant has this text in its instructions. MCP clients cut long instructions, so an agent asks for it. |
 | MCP | `upload_asset`, `import_asset` | They bring in files from the agent's machine. The assistant has none, and the owner uploads files in the chat. `import_asset` is part of the local client. |
 | MCP | `clear_trash`, `git_status`, `git_sync` | They are about the whole vault, can't be undone or leave the server. Each needs a grant of its own, and the owner has a button for them. |
 | MCP | The arguments `expectedRevision` and `idempotencyKey` of tools that change something | They protect a change that is saved at once against edits by others and lost answers. |
@@ -35,6 +34,36 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
 A few limits differ too. The assistant gets shorter results, because all of them share the budget of a run. In a reply to a comment it has only the tools that can change the passage or a canvas in it. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured.
+
+## The guide
+
+**What a model gets with every message costs time, money and attention.** So it has only what most requests need. The rest is in topics, which work like the skills of a coding agent: a model always sees the name and the description of a topic, and loads the text with `guide` when a request is about it.
+
+| Part | Where | Who has it |
+| --- | --- | --- |
+| Basics: links, tags, templates, lists of notes | [guide/basics.md](../internal/tools/guide/basics.md) | The assistant always. An agent calls `guide` without a topic. |
+| Topics: `canvas`, `widgets` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
+
+The assistant gets a topic in one of three ways:
+
+1. **By a word or a sign.** `Words` in the owner's message, such as “draw”, or `Signs` in the text that it is about, such as `.excalidraw`, load the topic before the model starts. This is only a shortcut, and it only knows English.
+2. **By its own choice.** The model compares the request with the descriptions and calls `guide`. This works in every language, and for requests that name nothing.
+3. **From earlier.** A chat keeps its topics, also after it was compacted.
+
+`Tools` of a topic come together with it. Until then the assistant doesn't see them, and a call returns `guide_first`. MCP clients keep one list of tools, so they always see all of them, and the description of such a tool names the topic to read first.
+
+### Write a topic
+
+A topic is worth it for something that needs a page of explanation, or tools of its own, and that most requests are not about. A few lines belong in the basics or in the description of a tool.
+
+The description decides whether a model loads the topic, so it is the most important part:
+
+- Say what it is about, then **ALWAYS load this when** and what the owner wants, in the words that an owner uses. Name also what they ask for without knowing the word, such as “a floor plan”.
+- Say what the model must **not** do instead, such as drawing with characters.
+- End with **Not for** and what is close but different, such as a flowchart in a note.
+- Stay below 1,024 bytes. Every message pays for it.
+
+Then try it with the real model: about ten requests that should load it, direct ones, indirect ones and some in another language, and as many that should not. When it fails, change the description, not the text. [A test](../internal/ai/earlier_test.go) fails when the text that every message starts with gets too long.
 
 ## Add or change a tool
 
@@ -47,4 +76,4 @@ A few limits differ too. The assistant gets shorter results, because all of them
 
 A tool belongs to one side alone only when the other one can't have it. Then define it there, add it to the table above and to the list in the test.
 
-New syntax for notes goes into [guide.go](../internal/tools/guide.go), so that both sides learn it.
+New syntax for notes goes into the [guide](#the-guide), so that both sides learn it.

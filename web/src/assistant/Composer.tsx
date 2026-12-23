@@ -173,7 +173,7 @@ export function Composer(props: Props) {
           {chat && <Messages chat items={chat.messages} doc={doc} options={options} />}
           {pending && (
             <>
-              <Messages chat items={[pending.user]} doc={doc} options={options} />
+              {pending.user && <Messages chat items={[pending.user]} doc={doc} options={options} />}
               <Activity pending={pending} />
             </>
           )}

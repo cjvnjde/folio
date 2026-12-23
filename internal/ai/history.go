@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,7 +30,10 @@ CREATE TABLE IF NOT EXISTS ai_turns (
  outcome TEXT NOT NULL DEFAULT '',
  started INTEGER NOT NULL,
  finished INTEGER NOT NULL,
- passages TEXT NOT NULL DEFAULT '[]'
+ passages TEXT NOT NULL DEFAULT '[]',
+ transcript TEXT NOT NULL DEFAULT '',
+ topics TEXT NOT NULL DEFAULT '[]',
+ summary TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
 `
@@ -42,10 +46,21 @@ func openHistory(db *sql.DB) error {
 	if _, err := db.Exec(historySchema); err != nil {
 		return err
 	}
-	if err := ensureColumn(db, "passages", `TEXT NOT NULL DEFAULT '[]'`); err != nil {
-		return err
+	for _, column := range []struct{ name, definition string }{
+		{"passages", `TEXT NOT NULL DEFAULT '[]'`},
+		{"outcome", `TEXT NOT NULL DEFAULT ''`},
+		// What the model got and did for the message, for those that follow.
+		{"transcript", `TEXT NOT NULL DEFAULT ''`},
+		// The topics of the guide that the chat has loaded by then.
+		{"topics", `TEXT NOT NULL DEFAULT '[]'`},
+		// What stands for the chat up to this turn since it was compacted.
+		{"summary", `TEXT NOT NULL DEFAULT ''`},
+	} {
+		if err := ensureColumn(db, column.name, column.definition); err != nil {
+			return err
+		}
 	}
-	return ensureColumn(db, "outcome", `TEXT NOT NULL DEFAULT ''`)
+	return nil
 }
 
 func ensureColumn(db *sql.DB, name, definition string) error {
@@ -85,7 +100,8 @@ func (s *Service) outcome(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, 200, q)
 }
 
-func (s *Service) record(q RunRequest, started time.Time, final RunEvent) error {
+func (s *Service) record(w *work, started time.Time, final RunEvent) error {
+	q := w.RunRequest
 	tx, err := s.db.Begin()
 	if err != nil {
 		return errHistory
@@ -103,7 +119,20 @@ func (s *Service) record(q RunRequest, started time.Time, final RunEvent) error 
 		if err != nil {
 			return errHistory
 		}
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome) VALUES (?,?,?,?,?,?,?,?,?)`, q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome); err != nil {
+		messages, err := w.transcript()
+		if err != nil {
+			return errHistory
+		}
+		transcript, err := json.Marshal(messages)
+		if err != nil {
+			return errHistory
+		}
+		topics, err := json.Marshal(w.topics)
+		if err != nil {
+			return errHistory
+		}
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics)); err != nil {
 			return errHistory
 		}
 	}
@@ -113,30 +142,79 @@ func (s *Service) record(q RunRequest, started time.Time, final RunEvent) error 
 	return nil
 }
 
-func (s *Service) prior(ctx context.Context, w *work) error {
-	// Retain the complete prompt in history, but don't load megabytes of old
-	// instructions to build a bounded discussion. One extra byte lets discussion
-	// discard an oversized message rather than forwarding a truncated string.
-	rows, err := s.db.QueryContext(ctx, `SELECT substr(CAST(prompt AS BLOB),1,?),`+recordedReply+`
- FROM ai_turns WHERE document_id=? AND conversation_id=? ORDER BY seq DESC LIMIT 7`, discussionBytes+1, w.DocumentID, w.ConversationID)
+// prior are the turns of a chat that the model gets with the next message, and the
+// topics of the guide that it has loaded. The first turn can have a summary, which
+// stands for all before.
+func (s *Service) prior(ctx context.Context, document, conversation string) ([]turn, []string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT request_id,prompt,`+recordedReply+`,transcript,topics,summary
+ FROM ai_turns WHERE document_id=?1 AND conversation_id=?2 AND seq>=
+ (SELECT COALESCE(MAX(seq),0) FROM ai_turns WHERE document_id=?1 AND conversation_id=?2 AND summary<>'')
+ ORDER BY seq`, document, conversation)
 	if err != nil {
-		return errHistory
+		return nil, nil, errHistory
 	}
 	defer rows.Close()
-	var messages []vault.Message
+	var turns []turn
+	var topics []string
 	for rows.Next() {
-		var user, answer string
-		if rows.Scan(&user, &answer) != nil {
-			return errHistory
+		var t turn
+		var transcript, loaded string
+		if rows.Scan(&t.id, &t.prompt, &t.reply, &transcript, &loaded, &t.summary) != nil {
+			return nil, nil, errHistory
 		}
-		messages = append(messages, vault.Message{Author: "ai", Text: answer}, vault.Message{Author: "user", Text: user})
+		if transcript != "" && json.Unmarshal([]byte(transcript), &t.transcript) != nil {
+			return nil, nil, errHistory
+		}
+		topics = nil // The latest turn has them all.
+		if json.Unmarshal([]byte(loaded), &topics) != nil {
+			return nil, nil, errHistory
+		}
+		turns = append(turns, t)
 	}
 	if rows.Err() != nil {
-		return errHistory
+		return nil, nil, errHistory
 	}
-	slices.Reverse(messages)
-	w.discussion(messages)
-	return nil
+	return turns, topics, nil
+}
+
+// compactChat compacts a chat when the owner asks for it.
+func (s *Service) compactChat(w http.ResponseWriter, r *http.Request) {
+	var q CompactRequest
+	if !wire.Read(w, r, &q, 4096) {
+		return
+	}
+	id, conversation := r.PathValue("id"), r.PathValue("conversation")
+	choice := RunRequest{Model: q.Model}
+	if err := chooseModel(&choice, s.Config()); err != nil {
+		refuse(w, err)
+		return
+	}
+	if doc, err := s.docs.Read(id); err != nil || doc.Kind != vault.KindNote || doc.Deleted {
+		wire.Fail(w, 404, "Note not found.")
+		return
+	}
+	ctx, done, err := s.begin(r)
+	if err != nil {
+		refuse(w, err)
+		return
+	}
+	defer done()
+	turns, _, err := s.prior(ctx, id, conversation)
+	if err == nil && !compactable(turns) {
+		err = errNothing
+	}
+	if err == nil {
+		turns, err = s.compact(ctx, choice.Model, turns, room(s.window(ctx, choice.Model)), 0)
+	}
+	if _, ok := errors.AsType[requestError](err); ok {
+		refuse(w, err)
+		return
+	}
+	if err != nil {
+		refuseProvider(ctx, w, err)
+		return
+	}
+	wire.Write(w, 200, turns[0].compacted())
 }
 
 func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
@@ -174,7 +252,7 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]Conversation, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
-) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
+) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages,summary FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
 	if err != nil {
 		return nil, err
 	}
@@ -183,9 +261,9 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 	for rows.Next() {
 		var cid, rid, prompt, reply string
 		var start, end int64
-		var refs string
+		var refs, summary string
 		var passages []Passage
-		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs); err != nil {
+		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs, &summary); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(refs), &passages); err != nil {
@@ -197,7 +275,7 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 		chat := &chats[len(chats)-1]
 		chat.Messages = append(chat.Messages,
 			ChatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages},
-			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}})
+			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary})
 	}
 	return chats, rows.Err()
 }

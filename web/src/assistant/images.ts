@@ -12,6 +12,8 @@ import { imageTarget, isImageReference } from '../editor/imageReference'
 
 // What the server accepts.
 const sizeLimit = 16 * 1024 ** 2
+// As many earlier comments as the server takes (internal/ai/image_comment.go).
+const imageHistory = 200
 
 /**
  * The image that a passage consists of. Without its file, the assistant cannot
@@ -95,7 +97,7 @@ export async function commentOnImage(
   const comment: ImageComment = {
     prompt,
     source: { id: original.id, hash: original.hash },
-    history: thread.messages.slice(-8).map(({ author, text }) => ({ author, text })),
+    history: thread.messages.slice(-imageHistory).map(({ author, text }) => ({ author, text })),
     marks,
   }
   const decision = await sendImageComment(comment, signal)

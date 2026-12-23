@@ -113,7 +113,7 @@ func TestTheWebNeedsItsOwnScope(t *testing.T) {
 func TestTheGuideAndPathsWorkForEveryAgent(t *testing.T) {
 	w := newWorkspace(t)
 	for _, token := range []string{"reader", "commenter", "unrestricted"} {
-		if out := call(t, w.client(t, token), "guide", fields{}, ""); len(out) == 0 {
+		if out := call(t, w.client(t, token), "guide", fields{"topic": "canvas"}, ""); len(out) == 0 {
 			t.Fatalf("%s got no guide", token)
 		}
 	}

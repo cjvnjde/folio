@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { compactChat, type ChatMessage } from '../api'
 import { Book } from './book'
 import { note, workspace } from './testing'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
+  compactChat: vi.fn(),
 }))
 
 it('keeps unposted comments separate for repeated passages and resumes the right draft', () => {
@@ -60,4 +62,47 @@ it('adds what is typed while the stored drafts load to those drafts', async () =
   const later = new Book({ ...book.props })
   await later.open(doc.id)
   expect(later.get(doc.id).drafts).toEqual(drafts)
+})
+
+describe('compacting a chat', () => {
+  const said = (id: string): ChatMessage => ({ id, author: 'ai', text: id, at: '' })
+  function chat() {
+    const { book } = workspace()
+    book.set('page', {
+      conversationId: 'c',
+      conversations: [
+        { id: 'c', messages: [said('first'), said('last')] },
+        { id: 'other', messages: [said('last')] },
+      ],
+    })
+    book.prompt('page', { text: 'Not sent yet', model: 'other' })
+    return book
+  }
+  const summaries = (book: Book) =>
+    book.get('page').conversations.flatMap(({ messages }) => messages.map((m) => m.summary))
+
+  it('keeps all messages and the unsent prompt, and marks the last one with the summary', async () => {
+    const book = chat()
+    vi.mocked(compactChat).mockResolvedValueOnce({ messageId: 'last', summary: 'In short' })
+    const done = book.compact('page')
+    expect(book.get('page').pending).toMatchObject({ ai: true, progress: 'Summarizing the chat…' })
+    await done
+    expect(vi.mocked(compactChat).mock.lastCall!.slice(0, 3)).toEqual(['page', 'c', 'other'])
+    expect(summaries(book)).toEqual([undefined, 'In short', undefined])
+    expect(book.get('page').drafts.prompt.text).toBe('Not sent yet')
+    expect(book.get('page').pending).toBeUndefined()
+
+    // Nothing new was said since.
+    await book.compact('page')
+    expect(compactChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('says what went wrong and leaves the chat as it is', async () => {
+    const book = chat()
+    vi.mocked(compactChat).mockRejectedValueOnce(new Error('No answer.'))
+    await book.compact('page')
+    expect(book.get('page').errors.page).toBe('No answer.')
+    expect(summaries(book)).toEqual([undefined, undefined, undefined])
+    expect(book.get('page').pending).toBeUndefined()
+  })
 })

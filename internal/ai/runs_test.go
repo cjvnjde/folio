@@ -22,15 +22,15 @@ func TestScopedChatReplay(t *testing.T) {
 		}
 		switch in.Instruction {
 		case "Explain":
-			if in.Editable == nil || *in.Editable.Text != "latest unsynced" || len(in.ReadOnly) != 1 || in.ReadOnly[0].Text != "explicit reference" || len(in.History) != 0 {
+			if in.Editable == nil || *in.Editable.Text != "latest unsynced" || len(in.ReadOnly) != 1 || in.ReadOnly[0].Text != "explicit reference" || in.said() != "" {
 				t.Errorf("wrong context: %+v", in)
 			}
 		case "Continue":
-			if len(in.History) != 2 || in.History[1].Text != "two chunks" {
-				t.Errorf("lost conversation: %+v", in.History)
+			if said := in.said(); !strings.Contains(said, `"instruction":"Explain"`) || !strings.HasSuffix(said, "assistant two chunks") {
+				t.Errorf("lost conversation: %s", said)
 			}
 		case "New":
-			if len(in.History) != 0 {
+			if in.said() != "" {
 				t.Error("new conversation received other history")
 			}
 		}

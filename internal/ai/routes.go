@@ -6,6 +6,7 @@
 //   - runs.go starts it, streams its events and keeps them for a reconnect
 //   - work.go checks the request and collects what the model may see and edit:
 //     target.go the text to change, attachments.go the other files
+//   - earlier.go adds the chat before it, and compacts one that is too long
 //   - generate.go asks the model until it answers, and policy.go instructs it
 //   - tools.go runs the tools that it calls. They are those of internal/tools,
 //     which MCP clients get too
@@ -37,6 +38,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	// A note's chats, and what became of the changes a turn proposed: history.go
 	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)
+	mux.HandleFunc("POST /api/files/{id}/chat/{conversation}/compact", s.compactChat)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/outcome", s.outcome)
 
 	// Pictures: images.go and image_comment.go

@@ -1,12 +1,21 @@
 import type { EditorState } from '@codemirror/state'
-import { getConversations, type ChatMessage, type Conversation, type Document, type Thread } from '../api'
+import {
+  compactChat,
+  getConversations,
+  type ChatMessage,
+  type Compacted,
+  type Conversation,
+  type Document,
+  type Thread,
+} from '../api'
 import { iconFile } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import { anchor, type SourceRange } from '../markdown/passages'
 import type { Change } from './changes'
 import { sameRange } from './context'
 import { followText, joinDrafts, readDrafts, type Drafts, type PromptDraft } from './drafts'
-import { emptyPage, type PageState } from './pageState'
+import { modelSettings } from './models'
+import { canCompact, emptyPage, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { submit, type Extras } from './submit'
 import type { NotePrivate } from '../sync/storage'
@@ -200,6 +209,36 @@ export class Book {
     // The next prompt keeps only explicit choices, so that a chat follows
     // changes to the workspace's defaults.
     if (text === question.text) this.drafts(id, { prompt: { text: '', model, reasoningEffort } })
+  }
+  /** Lets the assistant go on from a summary of the open chat. */
+  async compact(id: string) {
+    const page = this.get(id)
+    const { conversationId } = page
+    if (!conversationId || page.pending || !canCompact(page)) return
+    const controller = new AbortController()
+    const { signal } = controller
+    this.set(id, { pending: { ai: true, controller, progress: 'Summarizing the chat…' } })
+    this.setError(id, 'page', '')
+    try {
+      const { model } = modelSettings(this.props, page.drafts.prompt)
+      this.compacted(id, conversationId, await compactChat(id, conversationId, model, signal))
+      this.setChange(id, conversationId)
+    } catch (error) {
+      if (this.props.preferences.enabled)
+        this.setError(id, 'page', signal.aborted ? 'Stopped.' : errorMessage(error))
+    } finally {
+      this.set(id, { pending: undefined })
+    }
+  }
+  /** Keeps a new summary with the last message that it stands for. */
+  compacted(id: string, conversationId: string | undefined, { messageId, summary }: Compacted) {
+    const conversations = this.get(id).conversations.map((chat) =>
+      chat.id === conversationId
+        ? { ...chat, messages: chat.messages.map((m) => (m.id === messageId ? { ...m, summary } : m)) }
+        : chat,
+    )
+    this.set(id, { conversations })
+    this.persist('chat', id, conversations)
   }
   async chatIcon(id: string, value: string | File) {
     const page = this.get(id)

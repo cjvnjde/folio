@@ -13,7 +13,8 @@ import (
 const (
 	// A longer target is not sent. The model reads the parts that it needs.
 	wholeScopeBytes = 24 << 10
-	discussionBytes = 8192
+	// The comments on a passage go along as a whole. This only bounds a request.
+	discussionBytes = 256 << 10
 	maxPassages     = 16
 )
 
@@ -142,7 +143,7 @@ func threadFor(doc vault.Document, id, text string, from, to int, quote string) 
 // discussion adds the latest messages that fit, whole ones only.
 func (w *work) discussion(messages []vault.Message) {
 	start, remaining := len(messages), discussionBytes
-	for start > 0 && len(messages)-start < 12 {
+	for start > 0 {
 		n := len(messages[start-1].Text)
 		if n > remaining {
 			break

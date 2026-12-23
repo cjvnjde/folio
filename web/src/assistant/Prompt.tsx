@@ -36,7 +36,7 @@ import {
 } from './context'
 import type { PromptDraft } from './drafts'
 import { modelInUse, unavailable } from './models'
-import { chatPending } from './pageState'
+import { canCompact, chatPending } from './pageState'
 import {
   commandChoices,
   effortChoices,
@@ -267,12 +267,23 @@ export function Prompt({
       }
       case 'commands': {
         const commands = commandChoices(
-          { ai, use, room, files: index.files.size > ids.size },
+          {
+            ai,
+            use,
+            room,
+            files: index.files.size > ids.size,
+            compact: !unavailable(options) && canCompact(page),
+          },
           {
             open: picker.open,
             upload() {
               finish()
               upload.current?.click()
+            },
+            compact() {
+              finish()
+              expand(true)
+              void book.compact(id)
             },
             newChat() {
               book.selectChat(id)
