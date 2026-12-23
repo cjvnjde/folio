@@ -80,7 +80,7 @@ const empty = (): Catalog => ({ entries: [], cursor: -1, offset: 0 })
 
 // A shared browser uses only this instance's maps. IndexedDB is never opened.
 export class Repository {
-  private db?: IDBPDatabase<Schema>
+  private trusted?: Session
   private catalog = empty()
   private pins?: string[]
   private sequence = 0
@@ -90,13 +90,19 @@ export class Repository {
   private downloads = new Map<string, Promise<Blob>>()
 
   async start(session: Session) {
-    if (session.trusted) this.db = await connect(session)
+    this.trusted = session.trusted ? session : undefined
     return this.snapshot()
+  }
+  // Ask for the connection every time. The browser can drop one at any moment,
+  // and iOS does so to pages in the background. connect() then opens another.
+  private async database() {
+    return this.trusted && connect(this.trusted)
   }
 
   async snapshot(): Promise<Snapshot> {
-    if (!this.db) return { ...this.catalog, pins: this.pins, pending: [...this.queue.values()] }
-    const tx = this.db.transaction(['catalog', 'pins', 'outbox'])
+    const db = await this.database()
+    if (!db) return { ...this.catalog, pins: this.pins, pending: [...this.queue.values()] }
+    const tx = db.transaction(['catalog', 'pins', 'outbox'])
     const [catalog, pins, pending] = await Promise.all([
       tx.objectStore('catalog').get('head'),
       tx.objectStore('pins').get('folders'),
@@ -108,7 +114,8 @@ export class Repository {
 
   async append(draft: Draft, blob?: Blob): Promise<Operation> {
     const attachment = blob && { hash: '', blob }
-    if (!this.db) {
+    const db = await this.database()
+    if (!db) {
       const op = { ...draft, deviceSequence: ++this.sequence }
       if (attachment) this.blobs.set(op.entityId, attachment)
       this.queue.set(op.deviceSequence, op)
@@ -116,7 +123,7 @@ export class Repository {
     }
     // Allocate the sequence, save bytes, and publish the draft in one transaction
     // even if two windows save at the same instant or the final write hits quota.
-    const tx = this.db.transaction(['outbox', 'blobs'], 'readwrite', { durability: 'strict' })
+    const tx = db.transaction(['outbox', 'blobs'], 'readwrite', { durability: 'strict' })
     const [deviceSequence] = await Promise.all([
       tx.objectStore('outbox').add(draft),
       attachment && tx.objectStore('blobs').put(attachment, draft.entityId),
@@ -158,14 +165,15 @@ export class Repository {
       }
       return { ops, head }
     }
-    if (!this.db) {
+    const db = await this.database()
+    if (!db) {
       const { ops, head } = replace(this.catalog, [...this.queue.values()])
       this.catalog = head
       for (const op of ops) this.queue.set(op.deviceSequence, op)
       this.docs.delete(oldId)
       return
     }
-    const tx = this.db.transaction(['catalog', 'outbox', 'documents'], 'readwrite', { durability: 'strict' })
+    const tx = db.transaction(['catalog', 'outbox', 'documents'], 'readwrite', { durability: 'strict' })
     const outbox = tx.objectStore('outbox')
     const [catalog, queue] = await Promise.all([tx.objectStore('catalog').get('head'), outbox.getAll()])
     const { ops, head } = replace(catalog, queue as Operation[])
@@ -178,23 +186,25 @@ export class Repository {
   }
 
   async document(id: string) {
-    return this.db ? this.db.get('documents', id) : this.docs.get(id)
+    const db = await this.database()
+    return db ? db.get('documents', id) : this.docs.get(id)
   }
   async cachedIds() {
-    return this.db ? this.db.getAllKeys('documents') : [...this.docs.keys()]
+    const db = await this.database()
+    return db ? db.getAllKeys('documents') : [...this.docs.keys()]
   }
   async allDocuments() {
-    return this.db ? this.db.getAll('documents') : [...this.docs.values()]
+    const db = await this.database()
+    return db ? db.getAll('documents') : [...this.docs.values()]
   }
   async cache(doc: Document) {
-    if (!this.db) {
-      this.docs.set(doc.id, doc)
-      return
-    }
-    await this.db.put('documents', doc, doc.id)
+    const db = await this.database()
+    if (db) await db.put('documents', doc, doc.id)
+    else this.docs.set(doc.id, doc)
   }
   async blob(id: string) {
-    return this.db ? this.db.get('blobs', id) : this.blobs.get(id)
+    const db = await this.database()
+    return db ? db.get('blobs', id) : this.blobs.get(id)
   }
   // The editor and the offline download can request the same image concurrently.
   download(entry: Entry, signal: AbortSignal) {
@@ -208,15 +218,17 @@ export class Repository {
   }
   async pin(entry: Entry, blob: Blob) {
     const data = { hash: entry.hash, blob }
-    if (this.db) await this.db.put('blobs', data, entry.id)
+    const db = await this.database()
+    if (db) await db.put('blobs', data, entry.id)
     else this.blobs.set(entry.id, data)
   }
   async configure(folders: string[]) {
-    if (!this.db) {
+    const db = await this.database()
+    if (!db) {
       this.pins = folders
       return
     }
-    const tx = this.db.transaction(['catalog', 'pins', 'blobs', 'outbox'], 'readwrite')
+    const tx = db.transaction(['catalog', 'pins', 'blobs', 'outbox'], 'readwrite')
     const blobs = tx.objectStore('blobs')
     const [head, ids, pending] = await Promise.all([
       tx.objectStore('catalog').get('head'),
@@ -253,7 +265,8 @@ export class Repository {
       }
       return discard
     }
-    if (!this.db) {
+    const db = await this.database()
+    if (!db) {
       if (this.catalog.cursor !== after) return false
       const discard = preserve([...this.queue.values()])
       this.catalog = head
@@ -265,13 +278,9 @@ export class Repository {
       for (const op of acknowledged) this.queue.delete(op.deviceSequence)
       return true
     }
-    const tx = this.db.transaction(
-      ['catalog', 'documents', 'outbox', 'blobs', 'pins', 'private'],
-      'readwrite',
-      {
-        durability: 'strict',
-      },
-    )
+    const tx = db.transaction(['catalog', 'documents', 'outbox', 'blobs', 'pins', 'private'], 'readwrite', {
+      durability: 'strict',
+    })
     const catalog = tx.objectStore('catalog')
     const [previous, folders] = await Promise.all([
       catalog.get('head'),
@@ -309,9 +318,10 @@ export class Repository {
 
   async clear() {
     const warning = 'Another change is pending. Sync before forgetting this device.'
-    if (this.db) {
-      const names = Array.from(this.db.objectStoreNames)
-      const tx = this.db.transaction(names, 'readwrite', { durability: 'strict' })
+    const db = await this.database()
+    if (db) {
+      const names = Array.from(db.objectStoreNames)
+      const tx = db.transaction(names, 'readwrite', { durability: 'strict' })
       if (await tx.objectStore('outbox').count()) {
         await tx.done
         throw new Error(warning)

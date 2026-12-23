@@ -1,0 +1,155 @@
+import { vi } from 'vitest'
+import type { Document, Entry, Operation, Receipt, SyncFailure } from '../api'
+import type { Session } from '../session/session'
+import type { Draft } from './storage'
+
+// What the tests of this folder share: a session, a note, and a server that
+// keeps its vault in memory.
+
+export const session = (vaultId: string, trusted = true): Session => ({
+  ownerId: 'owner',
+  vaultId,
+  deviceId: 'device',
+  vaultName: 'Vault',
+  trusted,
+  ai: { configured: false, endpoint: '', model: '', models: {}, imageModel: '', imageModels: [] },
+  theme: 'system',
+  vimMode: false,
+  assets: '',
+  uploadLimit: 1e9,
+  serverTime: '2026-01-01T00:00:00Z',
+})
+
+export const entry: Entry = { id: 'n', kind: 'note', revision: 1, size: 5, hash: 'a', path: 'A.md' }
+export const base: Document = { ...entry, text: 'start', threads: [] }
+export const edit: Draft = {
+  kind: 'edit',
+  opId: 'op-1',
+  deviceId: 'device',
+  entityId: 'n',
+  baseRevision: 1,
+  text: 'one',
+  baseText: 'start',
+  editedAt: '2026-01-01T00:00:00Z',
+}
+
+type Answer = Response | undefined | Promise<Response | undefined>
+
+/** Answers fetch like the Go server does, as far as the sync client can tell. */
+export class FakeServer {
+  cursor = 0
+  readonly files = new Map<string, Document>()
+  /** The path of every request, in order. */
+  readonly requests: string[] = []
+  /** The operations it has stored, in order. */
+  readonly stored: Operation[] = []
+  /** Answers a request instead of the vault, unless it returns nothing. */
+  intercept: (path: string, init: RequestInit) => Answer = () => undefined
+  private readonly receipts: Receipt[] = []
+
+  constructor(
+    private readonly session: Session,
+    notes: Record<string, string> = {},
+  ) {
+    for (const [path, text] of Object.entries(notes)) this.write(path, text)
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
+      this.requests.push(path)
+      init.signal?.throwIfAborted()
+      const answer = (await this.intercept(path, init)) ?? (await this.answer(path, init))
+      init.signal?.throwIfAborted()
+      return answer
+    })
+  }
+
+  /** A change made by another device. The ID of a note is its first path. */
+  write(path: string, text: string, id = path) {
+    const revision = (this.files.get(id)?.revision ?? 0) + 1
+    this.save({
+      id,
+      path,
+      kind: 'note',
+      text,
+      threads: [],
+      revision,
+      size: text.length,
+      hash: `${id}@${revision}`,
+    })
+  }
+  /** Deletes a file for good, which also makes older cursors useless. */
+  purge(id: string) {
+    this.files.delete(id)
+    this.receipts.length = 0
+    this.cursor++
+  }
+  private save(file: Document, opId = '') {
+    this.files.set(file.id, file)
+    this.receipts.push({ ...file, cursor: ++this.cursor, opId })
+  }
+
+  private apply(op: Operation): Receipt | SyncFailure {
+    const known = this.receipts.find((receipt) => receipt.opId === op.opId)
+    if (known) return known
+    const file = this.files.get(op.entityId)
+    if (!file && op.kind !== 'create' && op.kind !== 'asset')
+      return { error: 'Item permanently deleted', failedOpId: op.opId, purged: true, receipts: [] }
+    const revision = (file?.revision ?? 0) + 1
+    const text = op.text ?? file?.text ?? ''
+    this.stored.push(op)
+    this.save(
+      {
+        id: op.entityId,
+        kind: file?.kind ?? op.fileKind!,
+        path: op.path ?? file!.path,
+        deleted: op.kind === 'trash',
+        threads: file?.threads ?? [],
+        text,
+        revision,
+        size: text.length,
+        hash: `${op.entityId}@${revision}`,
+      },
+      op.opId,
+    )
+    return this.receipts.at(-1)!
+  }
+
+  private async answer(path: string, init: RequestInit) {
+    const { pathname, searchParams } = new URL(path, 'http://folio.test')
+    if (pathname === '/api/session') {
+      if (init.method === 'DELETE') return Response.json({ ok: true })
+      return Response.json({ ...this.session, serverTime: new Date().toISOString() })
+    }
+    if (pathname === '/api/tree')
+      return Response.json({ cursor: this.cursor, entries: [...this.files.values()].map(entryOf) })
+    if (pathname === '/api/changes') {
+      const after = Number(searchParams.get('after'))
+      const receipts = this.receipts.filter((receipt) => receipt.cursor > after)
+      if (receipts.length !== this.cursor - after) return Response.json({ error: 'reset' }, { status: 410 })
+      return Response.json({ cursor: this.cursor, receipts })
+    }
+    if (pathname === '/api/assets') {
+      const operation = (init.body as FormData).get('operation') as string
+      return Response.json(this.apply(JSON.parse(operation)))
+    }
+    if (pathname === '/api/sync') {
+      const receipts: Receipt[] = []
+      for (const op of (JSON.parse(init.body as string) as { operations: Operation[] }).operations) {
+        const result = this.apply(op)
+        if ('failedOpId' in result) return Response.json({ ...result, receipts }, { status: 404 })
+        receipts.push(result)
+      }
+      return Response.json({ cursor: this.cursor, receipts })
+    }
+    const asset = /^\/api\/assets\/(.+)$/.exec(pathname)
+    if (asset) {
+      const { hash } = this.files.get(asset[1])!
+      return new Response('bytes', { headers: { ETag: `"${hash}"` } })
+    }
+    const file = /^\/api\/files\/([^/]+)$/.exec(pathname)
+    if (file) return Response.json(this.files.get(decodeURIComponent(file[1])))
+    throw new Error(`No answer for ${path}`)
+  }
+}
+
+function entryOf({ id, kind, path, hash, revision, size, deleted, trashGroup }: Document): Entry {
+  return { id, kind, path, hash, revision, size, deleted, trashGroup }
+}
