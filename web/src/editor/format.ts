@@ -7,6 +7,7 @@ import {
   StateField,
   Transaction,
   type ChangeSpec,
+  type Line,
   type TransactionSpec,
 } from '@codemirror/state'
 import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
@@ -62,7 +63,7 @@ export function stylePending(state: EditorState) {
 // bullet, or the bare marker of a heading or quote ('#', '>'), '' for text.
 function linePrefix(text: string) {
   const prefix =
-    /^([ \t]*)(?:(?:#{1,6}|>)[ \t]+|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
+    /^([ \t]*)(?:#{1,6}[ \t]+|>[ \t]*|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
       text,
     )!
   const current = prefix[0].slice(prefix[1].length).trimEnd()
@@ -76,19 +77,25 @@ function linePrefix(text: string) {
   return { prefix, existing }
 }
 
+// The selected lines. Blank ones between others are no blocks of their own.
+function selectedLines({ doc, selection }: EditorState) {
+  const { from, to } = selection.main
+  const all: Line[] = []
+  const last = doc.lineAt(Math.max(from, to - 1)).number
+  for (let n = doc.lineAt(from).number; n <= last; n++) all.push(doc.line(n))
+  const text = all.filter((line) => /\S/.test(line.text))
+  return { all, text: text.length ? text : all }
+}
+
 export type TextBlock = keyof typeof blocks
 const kinds = Object.entries(blocks) as [TextBlock, string][]
 
 // The block type the selected lines share, or null when they differ or use
 // a type the text menu doesn't offer, such as a fourth level heading.
 export function currentBlock(state: EditorState): TextBlock | null {
-  const { doc } = state,
-    { from, to } = state.selection.main
-  const first = doc.lineAt(from).number,
-    last = doc.lineAt(Math.max(from, to - 1)).number
   let found: TextBlock | null = null
-  for (let n = first; n <= last; ++n) {
-    const { existing } = linePrefix(doc.line(n).text)
+  for (const { text } of selectedLines(state).text) {
+    const { existing } = linePrefix(text)
     const kind = kinds.find(([kind, marker]) => existing === kind || existing === marker.trimEnd())?.[0]
     if (!kind || (found && kind !== found)) return null
     found = kind
@@ -97,19 +104,18 @@ export function currentBlock(state: EditorState): TextBlock | null {
 }
 
 function blockFormat(state: EditorState, kind: keyof typeof blocks): TransactionSpec {
-  const { doc } = state,
-    { from, to } = state.selection.main
-  const first = doc.lineAt(from).number,
-    last = doc.lineAt(Math.max(from, to - 1)).number
+  const { all, text } = selectedLines(state)
+  const own = new Set(text)
   const edits = []
   let toggle = kind !== 'text'
-  for (let n = first; n <= last; ++n) {
-    const line = doc.line(n)
+  let n = 1
+  // A blank line would end a quote.
+  for (const line of kind === 'quote' ? all : text) {
     // The title of a collapsible block is no text block of its own.
     if (titleAt(state, line.from)) continue
     const { prefix, existing } = linePrefix(line.text)
-    if (existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
-    const insert = kind === 'number' ? `${n - first + 1}. ` : blocks[kind]
+    if (own.has(line) && existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
+    const insert = kind === 'number' ? `${n++}. ` : blocks[kind]
     edits.push({ from: line.from + prefix[1].length, to: line.from + prefix[0].length, insert })
   }
   if (toggle) for (const edit of edits) edit.insert = ''

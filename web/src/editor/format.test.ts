@@ -2,9 +2,9 @@ import { insertNewlineAndIndent } from '@codemirror/commands'
 import { EditorState, type Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
-import type { EditorProps } from './types'
+import type { EditorProps, Format } from './types'
 import { continueMarkdown } from './enter'
-import { formatKeys, formatSelection } from './format'
+import { currentBlock, formatKeys, formatSelection } from './format'
 import { formatting } from './presentation'
 import { markdownSupport } from '../markdown/grammar'
 import { preview } from './preview'
@@ -100,6 +100,30 @@ describe('a space at the start of formatted text', () => {
 
   it('leaves the next words in the format', () => {
     expect(type(at('a **‸bold**'), ' x').sliceDoc()).toBe('a  **xbold**')
+  })
+})
+
+describe('block formats over several lines', () => {
+  const all = (text: string) => editor(text, 0, text.length)
+  const format = (text: string, kind: Format) => {
+    const state = all(text)
+    return state.update(formatSelection(state, kind)).state.sliceDoc()
+  }
+
+  it('leave the blank lines between them alone', () => {
+    expect(format('one\n\ntwo\n\nthree', 'bullet')).toBe('- one\n\n- two\n\n- three')
+    expect(format('one\n\ntwo\n\nthree', 'number')).toBe('1. one\n\n2. two\n\n3. three')
+    expect(format('- one\n\n- two', 'bullet')).toBe('one\n\ntwo')
+    expect(currentBlock(all('# one\n\n# two'))).toBe('h1')
+  })
+  it('quote the blank lines too, which would end the quote', () => {
+    expect(format('one\n\ntwo', 'quote')).toBe('> one\n> \n> two')
+    expect(format('> one\n>\n> two', 'quote')).toBe('one\n\ntwo')
+    expect(currentBlock(all('> one\n>\n> two'))).toBe('quote')
+  })
+  it('start a list on an empty line', () => {
+    expect(format('', 'bullet')).toBe('- ')
+    expect(format('\n', 'number')).toBe('1. \n')
   })
 })
 
