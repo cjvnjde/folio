@@ -42,14 +42,15 @@ func (s *Service) saveModels(ctx context.Context, choices ModelSettings) (Config
 	if err != nil {
 		return Config{}, err
 	}
-	// Serialize the database write and publication, never the provider lookup.
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.saving.Lock()
+	defer s.saving.Unlock()
 	_, err = s.db.ExecContext(ctx, `INSERT INTO ai_model_settings(provider,settings) VALUES (?,?)
 		ON CONFLICT(provider) DO UPDATE SET settings=excluded.settings`, s.modelKey[:], raw)
 	if err != nil {
 		return Config{}, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.config.ModelSettings = choices
 	return s.config, nil
 }

@@ -415,6 +415,40 @@ func TestNothingToChangeIsAReply(t *testing.T) {
 	}
 }
 
+func TestSavingAnAnswerBlocksNothingElse(t *testing.T) {
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		sendChunks(w, "answer")
+	})
+	writer, err := store.DB().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Rollback()
+	if _, err := writer.Exec(`INSERT INTO ai_completed(request_id) VALUES ('other')`); err != nil {
+		t.Fatal(err)
+	}
+	call(t, mux, "POST", "/api/ai/runs", snapshot("waiting", "one two"), 200)
+	for range 20 {
+		read := make(chan struct{})
+		go func() {
+			s.Config()
+			close(read)
+		}()
+		select {
+		case <-read:
+		case <-time.After(2 * time.Second):
+			t.Fatal("the session waits for the database")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := writer.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, e := runEvents(t, mux, snapshot("waiting", "one two")); e.Reply != "answer" || e.Error != "" {
+		t.Fatal(e)
+	}
+}
+
 func TestLongAnswerIsNotCutOff(t *testing.T) {
 	t.Setenv("AI_BASE_URL", "https://provider.example/v1")
 	p, _ := configuredProvider()

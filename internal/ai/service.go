@@ -38,7 +38,8 @@ type Service struct {
 	// its answer and has its own, longer limit.
 	requestTimeout time.Duration
 
-	mu      sync.Mutex // guards config, run lifecycle and append-only frame lists
+	saving  sync.Mutex // serializes changes of the model settings
+	mu      sync.Mutex // guards what follows, never held during I/O
 	config  Config
 	runs    map[string]*run
 	active  map[*run]struct{} // includes synchronous provider requests
@@ -183,6 +184,11 @@ func failRequest(ctx context.Context, w http.ResponseWriter, err error) {
 }
 
 func (s *Service) launch(job *work, digest [32]byte) (int, string) {
+	// A run that finishes after this is still in s.runs.
+	seen, err := s.completed(job.ID)
+	if err != nil {
+		return 500, errHistory.Error()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if previous := s.runs[job.ID]; previous != nil {
@@ -193,10 +199,6 @@ func (s *Service) launch(job *work, digest [32]byte) (int, string) {
 	}
 	if status, message := s.capacity(); status != 0 {
 		return status, message
-	}
-	seen, err := s.completed(job.ID)
-	if err != nil {
-		return 500, errHistory.Error()
 	}
 	if seen {
 		return 409, "This request already completed. Check the conversation before sending again."
@@ -238,9 +240,6 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 			s.mu.Unlock()
 		})
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.active, r)
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		final = RunEvent{Error: "AI run timed out."}
@@ -252,6 +251,9 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 		final = RunEvent{Error: errHistory.Error()}
 	}
 	final.Done = true
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.active, r)
 	r.done = true
 	r.append(final)
 	// Keep a short reconnect window, not a second permanent chat archive.
