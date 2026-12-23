@@ -1,8 +1,12 @@
 package server
 
 import (
+	"log"
+	"mime"
 	"net/http"
+	"path"
 	"strconv"
+	"strings"
 
 	"folio/internal/wire"
 )
@@ -55,6 +59,26 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) links(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, http.StatusOK, s.store.Links(r.PathValue("id")))
+}
+
+// zip downloads a note with its files and the notes it links to.
+func (s *Server) zip(w http.ResponseWriter, r *http.Request) {
+	bundle, err := s.store.Bundle(r.PathValue("id"))
+	if err != nil {
+		problem(w, err)
+		return
+	}
+	name := path.Base(bundle.Note.Path)
+	name = strings.TrimSuffix(name, path.Ext(name)) + ".zip"
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	if err := bundle.Zip(w); err != nil {
+		if r.Context().Err() == nil {
+			log.Print("zip: ", err)
+		}
+		// Break off, so that the browser doesn't take half an archive for a whole one.
+		panic(http.ErrAbortHandler)
+	}
 }
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {

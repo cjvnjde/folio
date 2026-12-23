@@ -79,6 +79,12 @@ export function assetPath(id: string) {
   return `/api/assets/${id}`
 }
 
+// Where the browser itself can load a note as an archive, with its files and
+// the notes it links to.
+export function zipPath(id: string) {
+  return `${file(id)}/zip`
+}
+
 // An attachment's bytes. Fails when the server has other content than the hash
 // the caller expects.
 export async function fetchAsset({ id, hash, path, size }: Entry, signal?: AbortSignal) {

@@ -45,6 +45,7 @@ type document struct {
 	text string
 	body int      // where the Markdown starts, after the properties
 	root ast.Node // its positions count from body; nil without a link or a tag
+	html bool     // whether links between the tags of inline HTML count too
 }
 
 func read(text string) document {
@@ -167,8 +168,9 @@ func (d document) textSites() []site {
 		case *ast.Image:
 			s.span = destination(src, v.Destination)
 		case *ast.RawHTML:
-			raw := v.Value.Str(src)
-			open, out = inlineHTML(raw, open, out)
+			if !d.html {
+				open, out = inlineHTML(v.Value.Str(src), open, out)
+			}
 			return ast.WalkSkipChildren, nil
 		default:
 			return ast.WalkContinue, nil

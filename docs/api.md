@@ -69,6 +69,7 @@ type Page = { receipts: Receipt[]; cursor: number }
 | `/api/tags` | `Tag[]`. Every tag in the text or the `tags` property of live notes, by name, with the IDs of the notes that use it. Tags that differ in case are one, with the most common spelling. A tag such as `trip/hiking` is listed as written; its notes are not repeated under `trip`. |
 | `/api/tags/{name}` | `Hit[]`, by path: the first use in each live note of this tag or one nested in it, so `trip` includes `trip/hiking`. Send the name without `#` and keep its slashes. A tag from the properties points at the first line of text. An unknown name → `[]`. |
 | `/api/files/{id}/links` | `{inbound: Hit[], outbound: Hit[]}`. Inbound hits identify the referring note; outbound hits identify the target. Excerpt and offset refer to the link in its **source**. An unknown ID can yield empty arrays. |
+| `/api/files/{id}/zip` | A ZIP download, not JSON: the note, the files it refers to, the notes it links to and the files of those. Links in linked notes to further notes are not followed. Entries keep their vault paths and exact bytes. Comments, history and page icons are not included. Not a live note → `404`. If a file cannot be read, the connection breaks off. |
 | `/api/changes?after=N` | `Page` of changes strictly after the required nonnegative cursor. See below. |
 | `/api/events` | Authenticated `text/event-stream` invalidations, not document data. |
 

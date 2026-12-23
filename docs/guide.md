@@ -39,7 +39,7 @@ On an iPhone or iPad the app keeps its own data, separate from Safari's. Sign in
 
 ## Organize and navigate
 
-**Toggle sidebar** opens the tree. Click a folder to expand or collapse it. Click the arrow next to the current filename for **Page actions**: show the contents, chat about the page, **Copy as Markdown**, **Download Markdown** and **Save as [template](#templates)**. **Reveal active file** at the top of the tree shows the open note there. Back and Forward navigate opened notes and heading links.
+**Toggle sidebar** opens the tree. Click a folder to expand or collapse it. Click the arrow next to the current filename for **Page actions**: show the contents, chat about the page, **Copy as Markdown**, **Download Markdown**, **Download ZIP** and **Save as [template](#templates)**. **Reveal active file** at the top of the tree shows the open note there. Back and Forward navigate opened notes and heading links.
 
 Folio keeps the editor state for up to six recent notes in this tab. Reopening an unchanged note restores the caret, scroll position and undo history. Very large notes and notes that changed on another device open with fresh editor state.
 
@@ -50,7 +50,8 @@ Right-click a row, long-press it or press Shift+F10:
 - **Duplicate** makes a sibling such as `Launch copy.md`. Folder copies include children and can be partial if interrupted. Copying a note creates a new note from its text, not a second copy of its history or discussions.
 - **Copy path** copies the item's path in the vault, such as `Projects/Launch.md`.
 - **Copy link** copies a signed-in browser URL of the form `/n/launch-plan-k3f9x2`: the note's name and a short code. Only the code finds the note, so the link survives a rename, and opening it shows the current name in the address bar. Links of the older form `/n/{id}` keep working. A link doesn't grant access. For a particular heading, jump there from **Outline** and copy the resulting URL from the address bar.
-- **Download original** saves a file. **Page actions → Download Markdown** saves the editor text, not a bundle with its attachments or comments.
+- **Download original** saves a file. **Page actions → Download Markdown** saves the editor text without attachments or comments.
+- **Page actions → Download ZIP** saves the note with the images, videos and other files in it, the notes it links to or embeds, and the files of those notes. Notes that only a linked note links to stay out. Everything keeps its folder, so the links still work after unpacking. Comments, history and generated page icons are not included. This needs a connection.
 - **Move to trash** immediately moves the item and folder contents. Open **Trash** at the foot of the sidebar to restore it within 30 days. **Clear trash** permanently deletes all trashed items after confirmation and requires a connection.
 
 Select several items as in a file manager: Cmd-click (Ctrl-click elsewhere) adds or removes one, Shift-click or Shift+Up/Down selects a range, Mod+A in the tree selects every visible row and Escape clears the selection. Right-click the selection to **Copy paths** or move every item to trash, press Delete to trash them, or drag one of them to move them all. A plain click opens an item and clears the selection.

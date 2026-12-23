@@ -1,6 +1,9 @@
 package server
 
 import (
+	"archive/zip"
+	"bytes"
+	"mime"
 	"strings"
 	"testing"
 
@@ -44,6 +47,25 @@ func TestReadingANote(t *testing.T) {
 	}
 	a.call("GET", "/api/files/missing", "", 404)
 	a.call("GET", "/api/files/missing/threads", "", 404)
+}
+
+func TestDownloadingANoteAsZip(t *testing.T) {
+	a := signedIn(t)
+	a.upload("assets/Plan.png", "picture", 200)
+	note := a.createNote("Work/Café 1.2.md", "![](../assets/Plan.png)")
+	w := a.call("GET", "/api/files/"+note.ID+"/zip", "", 200)
+	disposition, params, err := mime.ParseMediaType(w.Header().Get("Content-Disposition"))
+	if err != nil || disposition != "attachment" || params["filename"] != "Café 1.2.zip" {
+		t.Errorf("disposition: %s %v %v", disposition, params, err)
+	}
+	archive, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(archive.File) != 2 || archive.File[0].Name != "Work/Café 1.2.md" || archive.File[1].Name != "assets/Plan.png" {
+		t.Errorf("files: %+v", archive.File)
+	}
+	a.call("GET", "/api/files/missing/zip", "", 404)
 }
 
 func TestHistoryPages(t *testing.T) {

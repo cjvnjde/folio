@@ -21,6 +21,7 @@ func (s *Server) routes() (open, private *http.ServeMux) {
 	private.HandleFunc("GET /api/files/{id}/threads", s.threads)
 	private.HandleFunc("GET /api/files/{id}/history", s.history)
 	private.HandleFunc("GET /api/files/{id}/links", s.links)
+	private.HandleFunc("GET /api/files/{id}/zip", s.zip)
 	private.HandleFunc("GET /api/search", s.search)
 	private.HandleFunc("GET /api/tags", s.tags)
 	private.HandleFunc("GET /api/tags/{name...}", s.tagged)
