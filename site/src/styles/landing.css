@@ -116,18 +116,13 @@
   position: relative;
   margin-top: clamp(2.5rem, 6vw, 4rem);
 }
-.swap > input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
 .side-file {
   position: absolute;
   inset: 0;
   opacity: 0;
   transition: opacity 260ms var(--ease);
 }
-#side-file:checked ~ .side-file {
+.swap:has([value='file']:checked) .side-file {
   opacity: 1;
 }
 .switch {
@@ -143,6 +138,7 @@
   translate: -50% 0;
 }
 .switch label {
+  position: relative;
   padding: 6px 18px;
   border-radius: var(--corner-full);
   color: var(--muted);
@@ -153,12 +149,18 @@
     background var(--smooth) var(--ease),
     color var(--smooth) var(--ease);
 }
-#side-page:checked ~ .switch [for='side-page'],
-#side-file:checked ~ .switch [for='side-file'] {
+/* In its label, so that a click doesn't scroll the page to it */
+.switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.switch label:has(:checked) {
   background: var(--hover);
   color: var(--fg);
 }
-.swap > input:focus-visible ~ .switch {
+.switch:has(:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

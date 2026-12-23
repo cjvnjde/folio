@@ -105,15 +105,13 @@ const agent = `claude mcp add --transport http folio https://notes.example.org/m
         <a class="button" href="#demo">Watch the demo</a>
       </p>
       <div class="window swap">
-        <input type="radio" name="side" id="side-page" checked />
-        <input type="radio" name="side" id="side-file" />
         <Shot name="workspace" alt="A note with a picture of a lake and a checklist, next to the folders" first />
         <div class="side-file">
           <Shot name="source" alt="The same note as Markdown" />
         </div>
         <div class="switch">
-          <label for="side-page">Page</label>
-          <label for="side-file">File</label>
+          <label><input type="radio" name="side" value="page" checked />Page</label>
+          <label><input type="radio" name="side" value="file" />File</label>
         </div>
       </div>
     </section>
@@ -301,6 +299,15 @@ const agent = `claude mcp add --transport http folio https://notes.example.org/m
 </StarlightPage>
 
 <script>
+  // The two sides of the note differ from the first line on, so show it.
+  const swap = document.querySelector<HTMLElement>('.swap')!
+  swap.addEventListener('change', () => {
+    const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+    const hidden = swap.getBoundingClientRect().top < header
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (hidden) swap.scrollIntoView({ behavior: still ? 'auto' : 'smooth' })
+  })
+
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('.showcase [role=tab]')]
   const show = (tab: HTMLButtonElement) => {
     for (const other of tabs) {
