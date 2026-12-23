@@ -485,7 +485,9 @@
   margin-right: 6px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fr-strip {
+  .fr-strip,
+  .fr-slides,
+  .fr-thumbs {
     scroll-behavior: smooth;
   }
 }

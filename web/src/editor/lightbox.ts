@@ -55,9 +55,9 @@ export function zoom(still: Still) {
   const exit = iconButton('Close preview', 'close', close)
   exit.classList.add('fr-close')
   dialog.append(track)
-  let mark = () => {}
+  let mark = (_behavior?: ScrollBehavior) => {}
   // A video that leaves the page pauses, and waits there for its next turn.
-  const turn = (next: number) => {
+  const turn = (next: number, behavior?: ScrollBehavior) => {
     const last = pictures[index]
     if (next !== index) {
       if (last instanceof SitePlayer) last.stop()
@@ -77,28 +77,43 @@ export function zoom(still: Still) {
     }
     const image = pictures[index] instanceof HTMLImageElement
     dialog.setAttribute('aria-label', stillLabel(stills[index]) || (image ? 'Image preview' : 'Video'))
-    mark()
+    mark(behavior)
   }
   const control = (video: number) =>
     pictures.forEach((picture, i) => {
       if (picture instanceof HTMLVideoElement) picture.controls = i === video
     })
+  // On the way to a chosen picture, the ones that pass by don't take its turn.
+  let gliding = false
   // Once a picture has come to rest, the others are out of sight.
   const settle = () => {
     if (Math.abs(track.scrollLeft - slides[index].offsetLeft) > 2) return
+    gliding = false
     control(index)
     for (const toggle of track.querySelectorAll('[inert] > .fr-magnified')) magnify(toggle, false)
   }
-  const show = (next: number) => {
+  const follow = () => {
+    const next = Math.round((track.scrollLeft / track.scrollWidth) * slides.length)
+    if (!gliding && next !== index && slides[next]) turn(next)
+  }
+  // Glides there like after a swipe, unless told otherwise.
+  const show = (next: number, behavior?: ScrollBehavior) => {
     if (!slides[next]) return
-    turn(next)
-    track.scrollLeft = slides[next].offsetLeft
+    turn(next, behavior)
+    gliding = true
+    track.scrollTo({ left: slides[next].offsetLeft, behavior })
     settle()
   }
+  // A finger or a trackpad takes over from there.
+  const stop = () => {
+    gliding = false
+    follow()
+  }
+  for (const type of ['scrollend', 'touchstart', 'wheel'])
+    track.addEventListener(type, stop, { passive: true })
   let rest = 0
   track.onscroll = () => {
-    const next = Math.round((track.scrollLeft / track.scrollWidth) * slides.length)
-    if (next !== index && slides[next]) turn(next)
+    follow()
     // Chrome fits the controls of a video to the part in view, and leaves them
     // so. Without them a swipe shows only the picture.
     control(-1)
@@ -130,7 +145,7 @@ export function zoom(still: Still) {
       return button
     })
     thumbs.append(...buttons)
-    mark = () => {
+    mark = (behavior) => {
       const focused = document.activeElement
       count.textContent = `${index + 1} / ${pictures.length}`
       previous.hidden = !index
@@ -139,7 +154,7 @@ export function zoom(still: Still) {
         if (i === index) button.setAttribute('aria-current', 'true')
         else button.removeAttribute('aria-current')
       })
-      buttons[index].scrollIntoView({ block: 'nearest', inline: 'center' })
+      buttons[index].scrollIntoView({ block: 'nearest', inline: 'center', behavior })
       // A hidden arrow would take the focus, and the arrow keys, with it.
       if ([previous, next].some((arrow) => arrow.hidden && arrow === focused)) dialog.focus()
     }
@@ -180,7 +195,7 @@ export function zoom(still: Still) {
   dialog.showModal()
   // The dialog itself takes the focus, so no control starts out highlighted.
   dialog.focus()
-  show(index)
+  show(index, 'instant')
   const picture = pictures[index]
   if (picture instanceof SitePlayer) picture.play()
   // Without permission to play, the controls are still there.
