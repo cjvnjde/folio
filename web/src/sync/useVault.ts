@@ -34,7 +34,7 @@ import { errorMessage } from '../lib/errors'
 const quota = (error: unknown) => error instanceof DOMException && error.name === 'QuotaExceededError'
 type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
 
-class Client {
+export class Client {
   private session: Session
   private ai: AIConfig
   private repo = new Repository()
@@ -310,7 +310,7 @@ class Client {
     this.attempt()
     return this.stop
   }
-  private stop = () => {
+  stop = () => {
     this.active = false
     this.controller.abort()
     this.channel?.close()
@@ -589,7 +589,7 @@ class Client {
         baseRevision: base.revision,
         baseText: base.text,
       })
-      this.index?.update({ ...base, text })
+      this.index?.update({ id: base.id, text })
       this.emit()
     })
 
@@ -633,7 +633,7 @@ class Client {
       { kind: file ? 'asset' : 'create', entityId: id, fileKind: kind, path, text, baseRevision: 0 },
       file,
     )
-    if (text !== undefined) this.index?.update({ ...this.entry(id), text, threads: [] })
+    if (text !== undefined) this.index?.update({ id, text })
     this.emit()
     return this.entry(id)
   }
@@ -769,7 +769,7 @@ class Client {
       const docs = await this.repo.allDocuments()
       const index = new LocalIndex(docs)
       for (const op of this.data.pending)
-        if (op.text !== undefined) index.update({ ...this.entry(op.entityId), text: op.text, threads: [] })
+        if (op.text !== undefined) index.update({ id: op.entityId, text: op.text })
       this.index = index
     }
     if (this.view) this.index.update(this.view)

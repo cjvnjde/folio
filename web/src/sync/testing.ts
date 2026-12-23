@@ -48,7 +48,7 @@ export class FakeServer {
   private readonly receipts: Receipt[] = []
 
   constructor(
-    private readonly session: Session,
+    readonly session: Session,
     notes: Record<string, string> = {},
   ) {
     for (const [path, text] of Object.entries(notes)) this.write(path, text)

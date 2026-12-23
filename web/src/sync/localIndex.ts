@@ -6,6 +6,7 @@ import Fuse from 'fuse.js'
 import { linkTarget, resolve } from '../vault/links'
 import { markdownSupport } from '../markdown/grammar'
 
+type Note = Pick<Document, 'id' | 'text'>
 interface Target {
   target: string
   wiki: boolean
@@ -55,11 +56,11 @@ function tagLine(text: string, at: number) {
 
 export class LocalIndex {
   private contents = new Map<string, Indexed>()
-  constructor(docs: Document[]) {
-    for (const doc of docs) this.update(doc)
+  constructor(notes: Note[]) {
+    for (const note of notes) this.update(note)
   }
-  update(doc: Document) {
-    if (this.contents.get(doc.id)?.text !== doc.text) this.contents.set(doc.id, { text: doc.text })
+  update({ id, text }: Note) {
+    if (this.contents.get(id)?.text !== text) this.contents.set(id, { text })
   }
   search(query: string, folder: string, entries: Entry[]) {
     const hits: Hit[] = []
