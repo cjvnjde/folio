@@ -1,4 +1,3 @@
-import { ensureSyntaxTree } from '@codemirror/language'
 import {
   ChangeSet,
   EditorSelection,
@@ -12,6 +11,7 @@ import { stylePending } from './format'
 import { formatting } from './presentation'
 import { markdownSupport } from '../markdown/grammar'
 import { enclosing, isRaw } from '../markdown/nodes'
+import { wholeTreeTo } from './syntax'
 import { ownMarkup, singleChange } from './transactions'
 
 // Live Preview formats text with the "/" menu and the toolbar, not with
@@ -137,7 +137,7 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   let { from, to } = change
   const { insert } = change
   const { doc } = state
-  const tree = ensureSyntaxTree(state, Math.min(doc.length, doc.lineAt(to).to + 1), 50)
+  const tree = wholeTreeTo(state, Math.min(doc.length, doc.lineAt(to).to + 1))
   if (!tree) return tr
   let changed = false
   // Removing either character of an escape removes both, so a hidden

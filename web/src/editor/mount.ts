@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { search, searchKeymap } from '@codemirror/search'
-import { EditorState, Prec, Transaction, type TransactionSpec } from '@codemirror/state'
+import { EditorState, Prec, Transaction, type StateCommand, type TransactionSpec } from '@codemirror/state'
 import { drawSelection, dropCursor, EditorView, keymap } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import { getCM, vim } from '@replit/codemirror-vim'
@@ -35,6 +35,7 @@ import { selectionOrder } from './selectionOrder'
 import { selectionReport } from './selectionReport'
 import { slashCommands, type TemplateCommands } from './slash'
 import { sourcePreview } from './sourcePreview'
+import { parsedTo } from './syntax'
 import { highlightCells } from './tableSelection'
 import { tagSuggestions } from './tagInput'
 import { passageHighlights, threads, updateThreads, widgetThreads } from './threads'
@@ -61,6 +62,9 @@ interface Mount {
   templates: TemplateCommands
 }
 
+const deleteMarkup: StateCommand = (target) =>
+  deleteMarkupBackward(parsedTo(target, target.state.selection.main.head))
+
 // These come before the keys of any other extension.
 const firstKeys = (props: () => EditorProps) =>
   Prec.highest(
@@ -68,7 +72,7 @@ const firstKeys = (props: () => EditorProps) =>
       { key: 'Enter', run: acceptCompletion },
       { key: 'Enter', run: leaveEquation },
       { key: 'Enter', run: continueMarkdown },
-      { key: 'Backspace', run: deleteMarkupBackward },
+      { key: 'Backspace', run: deleteMarkup },
       { key: 'Tab', run: acceptCompletion },
       blankKeys(props),
       { key: 'Tab', run: indentItems, shift: outdentItems },

@@ -1,7 +1,7 @@
 import { insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
 import type { StateCommand } from '@codemirror/state'
 import { innerItem } from './lists'
-import { treeTo } from './syntax'
+import { parsedTo, treeTo } from './syntax'
 
 const continueList = insertNewlineContinueMarkupCommand({ nonTightLists: false })
 
@@ -77,10 +77,11 @@ function leaveQuote({ state, dispatch }: Parameters<StateCommand>[0]) {
 
 // Standard Markdown lists, including nested and numbered lists, use the
 // Markdown command. Also continue shorthand without rewriting it on disk.
-export const continueMarkdown: StateCommand = (target) => {
+export const continueMarkdown: StateCommand = (given) => {
+  if (!given.state.selection.main.empty) return false
+  const target = parsedTo(given, given.state.doc.length)
   const { state, dispatch } = target,
-    { head, empty } = state.selection.main
-  if (!empty) return false
+    { head } = state.selection.main
   const line = state.doc.lineAt(head)
   if (leaveQuote(target) || nextItem(target)) return true
   const match = /^([ \t]*)([-+*][ \t]+)?(\[[ xX]?\])([ \t]*)(?=\S|$)/.exec(line.text)

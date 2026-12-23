@@ -97,7 +97,7 @@ Put new code in the first folder of this list that has everything it needs. A te
 
 CodeMirror counts every line break as one character. [buffer.ts](../web/src/editor/buffer.ts) keeps the exact text of the file beside it and converts positions. Everything outside the editor uses offsets of the exact text.
 
-A test of an editing rule needs no page: `editorState('- one‸')` from [testState.ts](../web/src/editor/testState.ts) is a note with its caret. [testNote.ts](../web/src/editor/testNote.ts) also draws the blocks, and [testMount.tsx](../web/src/editor/testMount.tsx) opens the whole editor in jsdom.
+A test of an editing rule needs no page: `editorState('- one‸')` from [testState.ts](../web/src/editor/testState.ts) is a note with its caret. [testNote.ts](../web/src/editor/testNote.ts) also draws the blocks, and [testMount.tsx](../web/src/editor/testMount.tsx) opens the whole editor in jsdom. CodeMirror parses a note only for a few milliseconds at a time; [testParser.ts](../web/src/editor/testParser.ts) lifts that limit in every test, so that no result depends on a busy machine. In the app, a command reads the syntax tree with `treeTo()` from [syntax.ts](../web/src/editor/syntax.ts), and one of CodeMirror's own runs on `parsedTo()`.
 
 ## Ownership of data
 

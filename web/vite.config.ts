@@ -87,7 +87,7 @@ export default defineConfig({
   ],
   worker: { format: 'es' },
   // Long enough for a busy machine: the limit is for tests that hang, not for slow ones.
-  test: { testTimeout: 30_000 },
+  test: { testTimeout: 30_000, setupFiles: 'src/editor/testParser.ts' },
   server: {
     host: '127.0.0.1',
     proxy: { '/api': { target: 'http://127.0.0.1:8080' } },
