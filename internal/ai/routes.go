@@ -25,7 +25,7 @@ import "net/http"
 func (s *Service) Register(mux *http.ServeMux) {
 	// Settings → AI: models.go
 	mux.HandleFunc("GET /api/ai/models", s.models)
-	mux.HandleFunc("PUT /api/ai/models", s.models)
+	mux.HandleFunc("PUT /api/ai/models", s.putModels)
 
 	// A prompt about a note runs in the background and streams its answer: runs.go
 	mux.HandleFunc("POST /api/ai/runs", s.start)

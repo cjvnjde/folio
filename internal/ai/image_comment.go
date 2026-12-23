@@ -1,12 +1,9 @@
 package ai
 
 import (
-	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
-	"image"
-	"io"
 	"net/http"
 	"strings"
 
@@ -35,92 +32,104 @@ func (s *Service) imageComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var q ImageComment
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
-	if err != nil {
-		wire.Fail(w, 413, "Image comment is too large.")
+	if !wire.Read(w, r, &q, maxRequestBytes) {
 		return
 	}
-	if json.Unmarshal(body, &q, json.RejectUnknownMembers(true)) != nil || strings.TrimSpace(q.Prompt) == "" || strings.ContainsRune(q.Prompt, 0) || len(q.History) > 8 || !validMarks(q.Marks) {
+	if strings.TrimSpace(q.Prompt) == "" || strings.ContainsRune(q.Prompt, 0) || len(q.History) > 8 || !validMarks(q.Marks) {
 		wire.Fail(w, 400, "Invalid image comment.")
 		return
 	}
-	ctx, done := s.beginRequest(w, r)
-	if done == nil {
+	ctx, done, err := s.begin(r)
+	if err != nil {
+		refuse(w, err)
 		return
 	}
 	defer done()
-	if !s.loadImage(w, &q.Source) {
+	source, err := s.picture(q.Source)
+	if err != nil {
+		refuse(w, err)
 		return
 	}
-	req := completionRequest{
-		Model:           cfg.Model,
-		ReasoningEffort: cfg.DefaultEffort,
-		Messages:        []message{{Role: "system", Content: imageCommentPolicy + drawPolicy}},
-		Tools:           []toolSpec{editImage, resizePreview, drawOnImage},
+	messages, err := commentMessages(q, source)
+	if err != nil {
+		refuse(w, err)
+		return
 	}
+	answer, err := s.provider.complete(ctx, completionRequest{
+		Model: cfg.Model, ReasoningEffort: cfg.DefaultEffort, Messages: messages,
+		Tools: []toolSpec{editImage, resizePreview, drawOnImage},
+	}, nil)
+	if err != nil {
+		refuseProvider(ctx, w, fmt.Errorf("Choose a chat model that supports images and tools. %w", err))
+		return
+	}
+	decision, err := decide(answer, len(q.Marks))
+	if err == nil && decision.Edit != "" && cfg.ImageModel == "" {
+		err = requestError{400, "Choose an image model in Settings to edit this picture."}
+	}
+	if err != nil {
+		refuse(w, err)
+		return
+	}
+	wire.Write(w, 200, decision)
+}
+
+func commentMessages(q ImageComment, source picture) ([]message, error) {
+	messages := []message{{Role: "system", Content: imageCommentPolicy + drawPolicy}}
 	for _, item := range q.History {
 		role := "user"
 		if item.Author == "ai" {
 			role = "assistant"
 		}
-		req.Messages = append(req.Messages, message{Role: role, Content: item.Text})
+		messages = append(messages, message{Role: role, Content: item.Text})
 	}
 	// The true proportions let the model draw squares and circles.
-	size, _, _ := image.DecodeConfig(bytes.NewReader(q.Source.data))
-	if orientation(bytes.NewReader(q.Source.data)) >= 5 {
-		size.Width, size.Height = size.Height, size.Width
-	}
-	details := fmt.Sprintf("The picture is %d × %d pixels. %s", size.Width, size.Height, labelSize(size.Width, size.Height))
+	details := fmt.Sprintf("The picture is %d × %d pixels. %s", source.size.X, source.size.Y, labelSize(source.size.X, source.size.Y))
 	if len(q.Marks) > 0 {
 		marks, err := json.Marshal(q.Marks)
 		if err != nil {
-			wire.Fail(w, 400, "Invalid image comment.")
-			return
+			return nil, requestError{400, "Invalid image comment."}
 		}
 		details += " Marks drawn on it earlier, as data with bounding boxes from 0 to 1000: " + string(marks)
 	}
-	req.Messages = append(req.Messages, message{Role: "user", Content: []contentPart{
-		textPart(q.Prompt), textPart(details), imagePart("image/"+q.Source.format, q.Source.data),
-	}})
-	out, err := s.provider.complete(ctx, req, nil)
-	if err != nil {
-		failRequest(ctx, w, fmt.Errorf("Choose a chat model that supports images and tools. %w", err))
-		return
+	return append(messages, message{Role: "user", Content: []contentPart{
+		textPart(q.Prompt), textPart(details), imagePart(source.mediaType, source.data),
+	}}), nil
+}
+
+// decide turns the answer of the model into what the browser does with it.
+func decide(answer completion, marks int) (ImageDecision, error) {
+	invalidEdit := requestError{502, "Invalid image edit proposal. Try rephrasing the request."}
+	switch len(answer.ToolCalls) {
+	case 0:
+		return ImageDecision{Reply: &answer.Content}, nil
+	case 1:
+	default:
+		return ImageDecision{}, invalidEdit
 	}
-	if len(out.ToolCalls) == 0 {
-		wire.Write(w, 200, ImageDecision{Reply: &out.Content})
-		return
-	}
-	fn := out.ToolCalls[0].Function
-	if len(out.ToolCalls) == 1 && fn.Name == "resize_preview" {
+	call := answer.ToolCalls[0].Function
+	switch call.Name {
+	case resizePreview.Name:
 		var size BlockLayout
-		if json.Unmarshal([]byte(fn.Arguments), &size, json.RejectUnknownMembers(true)) != nil || !size.valid() || size.EqualColumns || len(size.ColumnWidths) > 0 {
-			wire.Fail(w, 502, "Invalid image size.")
-			return
+		if arguments(call.Arguments, &size) != nil || !size.valid() || size.EqualColumns || len(size.ColumnWidths) > 0 {
+			return ImageDecision{}, requestError{502, "Invalid image size."}
 		}
 		reply := "Updated the image display size."
-		wire.Write(w, 200, ImageDecision{Reply: &reply, Layout: &size})
-		return
-	}
-	if len(out.ToolCalls) == 1 && fn.Name == "draw_on_image" {
-		draw, ok := parseDrawing(fn.Arguments, len(q.Marks))
+		return ImageDecision{Reply: &reply, Layout: &size}, nil
+	case drawOnImage.Name:
+		drawing, ok := parseDrawing(call.Arguments, marks)
 		if !ok {
-			wire.Fail(w, 502, "Invalid drawing. Try rephrasing the request.")
-			return
+			return ImageDecision{}, requestError{502, "Invalid drawing. Try rephrasing the request."}
 		}
-		wire.Write(w, 200, ImageDecision{Draw: &draw})
-		return
+		return ImageDecision{Draw: &drawing}, nil
+	case editImage.Name:
+		var q struct {
+			Prompt string `json:"prompt"`
+		}
+		if arguments(call.Arguments, &q) != nil || strings.TrimSpace(q.Prompt) == "" || strings.ContainsRune(q.Prompt, 0) {
+			return ImageDecision{}, invalidEdit
+		}
+		return ImageDecision{Edit: q.Prompt}, nil
 	}
-	var args struct {
-		Prompt string `json:"prompt"`
-	}
-	if len(out.ToolCalls) != 1 || fn.Name != "edit_image" || json.Unmarshal([]byte(fn.Arguments), &args, json.RejectUnknownMembers(true)) != nil || strings.TrimSpace(args.Prompt) == "" || strings.ContainsRune(args.Prompt, 0) {
-		wire.Fail(w, 502, "Invalid image edit proposal. Try rephrasing the request.")
-		return
-	}
-	if cfg.ImageModel == "" {
-		wire.Fail(w, 400, "Choose an image model in Settings to edit this picture.")
-		return
-	}
-	wire.Write(w, 200, ImageDecision{Edit: args.Prompt})
+	return ImageDecision{}, invalidEdit
 }

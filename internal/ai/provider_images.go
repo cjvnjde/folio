@@ -14,19 +14,23 @@ import (
 
 var errImage = errors.New("The AI endpoint did not return a valid image. Choose a model that returns base64 PNG or JPEG images.")
 
-func (p *openAI) generateImage(ctx context.Context, q ImageRequest) ([]byte, string, error) {
+// generateImage makes a new picture, or a changed copy of a source.
+func (p *openAI) generateImage(ctx context.Context, model, prompt string, source *picture) (picture, error) {
 	var res *http.Response
 	var err error
-	if q.Source != nil {
-		res, err = p.editImage(ctx, q)
+	if source != nil {
+		res, err = p.editImage(ctx, model, prompt, *source)
 		if err != nil {
-			return nil, "", fmt.Errorf("Image edit failed. Check that the provider and model can edit images. %w", err)
+			err = fmt.Errorf("Image edit failed. Check that the provider and model can edit images. %w", err)
 		}
 	} else {
-		res, err = p.post(ctx, "/images/generations", "application/json", q)
+		res, err = p.post(ctx, "/images/generations", "application/json", struct {
+			Model  string `json:"model"`
+			Prompt string `json:"prompt"`
+		}{model, prompt})
 	}
 	if err != nil {
-		return nil, "", err
+		return picture{}, err
 	}
 	defer res.Body.Close()
 	// Decode exactly one inline image. Never follow a provider-supplied URL.
@@ -38,38 +42,37 @@ func (p *openAI) generateImage(ctx context.Context, q ImageRequest) ([]byte, str
 	}
 	body := &io.LimitedReader{R: res.Body, N: (24 << 20) + 1}
 	if json.UnmarshalRead(body, &out) != nil || body.N == 0 || out.Error != nil {
-		return nil, "", errImage
+		return picture{}, errImage
 	}
 	data := out.Data[0].Image
-	if len(data) == 0 || len(data) > 16<<20 {
-		return nil, "", errImage
+	if len(data) == 0 || len(data) > maxImageBytes {
+		return picture{}, errImage
 	}
-	if q.Source != nil && bytes.Equal(q.Source.data, data) {
-		return nil, "", errors.New("The image model returned the original file unchanged. Try another instruction or image model.")
+	if source != nil && bytes.Equal(source.data, data) {
+		return picture{}, errors.New("The image model returned the original file unchanged. Try another instruction or image model.")
 	}
-	format := imageFormat(data)
-	if format == "" {
-		return nil, "", errImage
+	result, ok := parsePicture(data)
+	if !ok {
+		return picture{}, errImage
 	}
-	return data, "image/" + format, nil
+	return result, nil
 }
 
 // Never forward the vault ID, hash, filename or surrounding Markdown.
-func (p *openAI) editImage(ctx context.Context, q ImageRequest) (*http.Response, error) {
-	src := q.Source
+func (p *openAI) editImage(ctx context.Context, model, prompt string, source picture) (*http.Response, error) {
 	var buf bytes.Buffer
 	form := multipart.NewWriter(&buf)
-	if form.WriteField("model", q.Model) != nil || form.WriteField("prompt", q.Prompt) != nil {
+	if form.WriteField("model", model) != nil || form.WriteField("prompt", prompt) != nil {
 		return nil, errProvider
 	}
 	part, err := form.CreatePart(textproto.MIMEHeader{
-		"Content-Disposition": {`form-data; name="image"; filename="source.` + src.format + `"`},
-		"Content-Type":        {"image/" + src.format},
+		"Content-Disposition": {`form-data; name="image"; filename="source.` + source.extension() + `"`},
+		"Content-Type":        {source.mediaType},
 	})
 	if err != nil {
 		return nil, errProvider
 	}
-	if _, err = part.Write(src.data); err != nil || form.Close() != nil {
+	if _, err = part.Write(source.data); err != nil || form.Close() != nil {
 		return nil, errProvider
 	}
 	res, err := p.postBody(ctx, "/images/edits", "application/json", form.FormDataContentType(), &buf)
@@ -83,5 +86,5 @@ func (p *openAI) editImage(ctx context.Context, q ImageRequest) (*http.Response,
 		Model      string        `json:"model"`
 		Prompt     string        `json:"prompt"`
 		References []contentPart `json:"input_references"`
-	}{q.Model, q.Prompt, []contentPart{imagePart("image/"+src.format, src.data)}})
+	}{model, prompt, []contentPart{imagePart(source.mediaType, source.data)}})
 }

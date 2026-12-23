@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -28,12 +27,6 @@ type documents interface {
 	Relocate(text, from, to string) string
 	Asset(string) (*os.File, vault.Entry, error)
 }
-
-var (
-	errSnapshot = errors.New("The editor snapshot or selection no longer matches. Sync and send again.")
-	errRequest  = errors.New("Invalid AI request, document, or scope.")
-	errContext  = errors.New("Choose up to six distinct live files. This attachment may be unavailable or too large to read.")
-)
 
 // input is the owner's message to the model, sent as JSON.
 type input struct {
@@ -157,7 +150,7 @@ func chooseModel(q *RunRequest, cfg Config) error {
 	}
 	levels, enabled := cfg.Models[q.Model]
 	if !enabled || q.ReasoningEffort != "" && !slices.Contains(levels, q.ReasoningEffort) {
-		return errors.New("Choose an available AI model and thinking level.")
+		return requestError{400, "Choose an available AI model and thinking level."}
 	}
 	return nil
 }

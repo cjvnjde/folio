@@ -1,8 +1,6 @@
 package ai
 
 import (
-	"encoding/json/v2"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -22,14 +20,8 @@ func (s *Service) emoji(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 503, "Choose a chat model in Settings.")
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
-	if err != nil {
-		wire.Fail(w, 413, "Emoji request is too large.")
-		return
-	}
 	var q EmojiRequest
-	if json.Unmarshal(body, &q, json.RejectUnknownMembers(true)) != nil {
-		wire.Fail(w, 400, "Invalid emoji request.")
+	if !wire.Read(w, r, &q, 4096) {
 		return
 	}
 	q.Query = strings.TrimSpace(q.Query)
@@ -37,8 +29,9 @@ func (s *Service) emoji(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 400, "Describe the icon in up to 200 characters.")
 		return
 	}
-	ctx, done := s.beginRequest(w, r)
-	if done == nil {
+	ctx, done, err := s.begin(r)
+	if err != nil {
+		refuse(w, err)
 		return
 	}
 	defer done()
@@ -48,7 +41,7 @@ func (s *Service) emoji(w http.ResponseWriter, r *http.Request) {
 		Messages:        []message{{Role: "system", Content: emojiPolicy}, {Role: "user", Content: q.Query}},
 	}, nil)
 	if err != nil {
-		failRequest(ctx, w, err)
+		refuseProvider(ctx, w, err)
 		return
 	}
 	wire.Write(w, 200, EmojiSuggestions{Emoji: emojiList(out.Content)})

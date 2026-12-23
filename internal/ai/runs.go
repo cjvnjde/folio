@@ -15,7 +15,14 @@ import (
 	"folio/internal/wire"
 )
 
-const maxRequestBytes = 12 << 20
+const (
+	maxRequestBytes = 12 << 20
+	runLimit        = 10 * time.Minute
+	// Finished runs stay for a browser that reconnects, not as a second chat
+	// archive. The number is a bound for a very fast local provider.
+	maxRuns  = 32
+	keptRuns = 5 * time.Minute
+)
 
 type run struct {
 	digest  [32]byte
@@ -28,9 +35,11 @@ type run struct {
 
 func (s *Service) start(w http.ResponseWriter, r *http.Request) {
 	if !s.Config().Configured {
-		wire.Fail(w, 503, "AI is not configured.")
+		refuse(w, errDisabled)
 		return
 	}
+	// The digest tells a repeated request from another one with the same ID,
+	// so this needs the body as it was sent.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
 	if err != nil {
 		wire.Fail(w, 413, "AI request is too large.")
@@ -38,7 +47,7 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request) {
 	}
 	var q RunRequest
 	if err := json.Unmarshal(body, &q, json.RejectUnknownMembers(true)); err != nil || !vault.ValidID(q.ID) {
-		wire.Fail(w, 400, errRequest.Error())
+		refuse(w, errRequest)
 		return
 	}
 	digest := sha256.Sum256(body)
@@ -49,7 +58,7 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if existing != nil {
 		if existing.digest != digest {
-			wire.Fail(w, 409, "Request ID already in use.")
+			refuse(w, errReused)
 			return
 		}
 		wire.Write(w, 200, result)
@@ -57,49 +66,44 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request) {
 	}
 	job, err := s.prepare(q)
 	if err != nil {
-		status := 400
-		if err == errSnapshot {
-			status = 409
-		}
-		wire.Fail(w, status, err.Error())
+		refuse(w, err)
 		return
 	}
 	if r.Context().Err() != nil {
 		return
 	}
-	if status, message := s.launch(job, digest); status != 0 {
-		wire.Fail(w, status, message)
+	if err := s.launch(job, digest); err != nil {
+		refuse(w, err)
 		return
 	}
 	wire.Write(w, 200, result)
 }
 
-func (s *Service) launch(job *work, digest [32]byte) (int, string) {
+func (s *Service) launch(job *work, digest [32]byte) error {
 	// A run that finishes after this is still in s.runs.
 	seen, err := s.completed(job.ID)
 	if err != nil {
-		return 500, errHistory.Error()
+		return errHistory
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if previous := s.runs[job.ID]; previous != nil {
 		if previous.digest != digest {
-			return 409, "Request ID already in use."
+			return errReused
 		}
-		return 0, ""
+		return nil
 	}
-	if status, message := s.capacity(); status != 0 {
-		return status, message
+	if err := s.capacity(); err != nil {
+		return err
 	}
 	if seen {
-		return 409, "This request already completed. Check the conversation before sending again."
+		return requestError{409, "This request already completed. Check the conversation before sending again."}
 	}
 	// A run outlives its POST and transient SSE disconnects. DELETE, shutdown
 	// and this deadline cancel the actual upstream HTTP request.
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), runLimit)
 	r := &run{digest: digest, cancel: cancel}
-	// Bound cached results even with a very fast local provider.
-	if len(s.runs) >= 32 {
+	if len(s.runs) >= maxRuns {
 		var oldest string
 		for id, cached := range s.runs {
 			if cached.done && (oldest == "" || cached.expires.Before(s.runs[oldest].expires)) {
@@ -112,7 +116,7 @@ func (s *Service) launch(job *work, digest [32]byte) (int, string) {
 	s.active[r] = struct{}{}
 	s.workers.Add(1)
 	go s.execute(ctx, r, job)
-	return 0, ""
+	return nil
 }
 
 func (s *Service) execute(ctx context.Context, r *run, job *work) {
@@ -147,9 +151,8 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	delete(s.active, r)
 	r.done = true
 	r.append(final)
-	// Keep a short reconnect window, not a second permanent chat archive.
-	r.expires = time.Now().Add(5 * time.Minute)
-	time.AfterFunc(5*time.Minute, s.expire)
+	r.expires = time.Now().Add(keptRuns)
+	time.AfterFunc(keptRuns, s.expire)
 }
 
 func (s *Service) expire() {

@@ -4,15 +4,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"errors"
 	"net/http"
 	"net/url"
 	"sync"
 	"time"
 
 	"folio/internal/vault"
-	"folio/internal/wire"
 )
+
+// How many runs and other requests may use the provider at once.
+const maxActive = 4
 
 type Service struct {
 	docs     documents
@@ -79,43 +80,34 @@ func (s *Service) Close() {
 	s.workers.Wait()
 }
 
-// Called with mu held, before admitting new work to the shared provider.
-func (s *Service) capacity() (int, string) {
+// capacity is called with mu held, before admitting new work to the provider.
+func (s *Service) capacity() error {
 	if s.closed {
-		return 503, "AI is shutting down."
+		return requestError{503, "AI is shutting down."}
 	}
-	if len(s.active) >= 4 {
-		return 429, "Stop an active AI run before starting another."
+	if len(s.active) >= maxActive {
+		return requestError{429, "Stop an active AI run before starting another."}
 	}
-	return 0, ""
+	return nil
 }
 
-// Unlike streamed runs, synchronous requests end with their client connection.
-func (s *Service) beginRequest(w http.ResponseWriter, r *http.Request) (context.Context, func()) {
+// begin admits a request that is answered directly. Unlike a run it ends with
+// its client connection. The caller must call the returned function.
+func (s *Service) begin(r *http.Request) (context.Context, func(), error) {
 	s.mu.Lock()
-	if status, message := s.capacity(); status != 0 {
-		s.mu.Unlock()
-		wire.Fail(w, status, message)
-		return nil, nil
+	defer s.mu.Unlock()
+	if err := s.capacity(); err != nil {
+		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
 	job := &run{cancel: cancel}
 	s.active[job] = struct{}{}
 	s.workers.Add(1)
-	s.mu.Unlock()
 	return ctx, func() {
 		cancel()
 		s.mu.Lock()
 		delete(s.active, job)
 		s.mu.Unlock()
 		s.workers.Done()
-	}
-}
-
-// failRequest tells why the provider did not serve a synchronous request.
-func failRequest(ctx context.Context, w http.ResponseWriter, err error) {
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		err = errTimeout
-	}
-	wire.Fail(w, http.StatusBadGateway, err.Error())
+	}, nil
 }

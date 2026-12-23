@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
-	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -35,8 +34,6 @@ CREATE TABLE IF NOT EXISTS ai_turns (
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
 `
 
-var errHistory = errors.New("Chat history is unavailable.")
-
 // Page references belong to private chat history and are purged with the turn.
 func ensurePassages(db *sql.DB) error {
 	var present bool
@@ -65,13 +62,16 @@ const recordedReply = `CASE outcome
 
 func (s *Service) outcome(w http.ResponseWriter, r *http.Request) {
 	var q EditOutcome
-	if json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 256), &q, json.RejectUnknownMembers(true)) != nil || (q.Outcome != "applied" && q.Outcome != "skipped" && q.Outcome != "partial") {
+	if !wire.Read(w, r, &q, 256) {
+		return
+	}
+	if q.Outcome != "applied" && q.Outcome != "skipped" && q.Outcome != "partial" {
 		wire.Fail(w, 400, "Invalid edit outcome.")
 		return
 	}
 	res, err := s.db.ExecContext(r.Context(), `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN ('pending',?)`, q.Outcome, r.PathValue("id"), q.Outcome)
 	if err != nil {
-		wire.Fail(w, 500, errHistory.Error())
+		refuse(w, errHistory)
 		return
 	}
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
@@ -161,7 +161,7 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	chats, err := s.conversations(r.Context(), id, limit, offset)
 	if err != nil {
-		wire.Fail(w, 500, errHistory.Error())
+		refuse(w, errHistory)
 		return
 	}
 	wire.Write(w, 200, chats)

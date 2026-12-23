@@ -169,10 +169,8 @@ type Conversation struct {
 
 // ImageSource names a saved picture by the content the browser saw.
 type ImageSource struct {
-	ID     string `json:"id"`
-	Hash   string `json:"hash"`
-	data   []byte
-	format string
+	ID   string `json:"id"`
+	Hash string `json:"hash"`
 }
 
 // ImageRequest is the body of POST /api/ai/images, which answers with the

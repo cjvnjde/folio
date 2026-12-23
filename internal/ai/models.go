@@ -52,42 +52,59 @@ func (s *Service) saveModels(ctx context.Context, choices ModelSettings) (Config
 }
 
 func (s *Service) models(w http.ResponseWriter, r *http.Request) {
+	if catalog, ok := s.catalog(w, r); ok {
+		wire.Write(w, 200, ModelCatalog{Config: s.Config(), Models: catalog})
+	}
+}
+
+func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 	if !s.Config().Configured {
-		wire.Fail(w, 503, "AI is not configured.")
+		refuse(w, errDisabled)
 		return
 	}
 	var choices ModelSettings
-	if r.Method == http.MethodPut {
-		body := http.MaxBytesReader(w, r.Body, 256<<10)
-		if json.UnmarshalRead(body, &choices, json.RejectUnknownMembers(true)) != nil || choices.Models == nil || choices.ImageModels == nil {
-			wire.Fail(w, 400, "Invalid or oversized model settings.")
-			return
-		}
-	}
-	ctx, done := s.beginRequest(w, r)
-	if done == nil {
+	if !wire.Read(w, r, &choices, 256<<10) {
 		return
 	}
-	defer done()
-	catalog, err := s.provider.listModels(ctx)
-	if err != nil {
-		failRequest(ctx, w, err)
+	if choices.Models == nil || choices.ImageModels == nil {
+		wire.Fail(w, 400, "Invalid model settings.")
 		return
 	}
-	if r.Method != http.MethodPut {
-		wire.Write(w, 200, ModelCatalog{Config: s.Config(), Models: catalog})
+	// Only accept models that the provider offers now.
+	catalog, ok := s.catalog(w, r)
+	if !ok {
 		return
 	}
 	if err := choices.validate(catalog); err != nil {
 		wire.Fail(w, 400, err.Error())
 		return
 	}
-	cfg, err := s.saveModels(ctx, choices)
+	cfg, err := s.saveModels(r.Context(), choices)
 	if err != nil {
 		wire.Fail(w, 500, "Could not save model settings.")
 		return
 	}
 	wire.Write(w, 200, cfg)
+}
+
+// catalog asks the provider for its models. It answers a request that fails.
+func (s *Service) catalog(w http.ResponseWriter, r *http.Request) ([]AvailableModel, bool) {
+	if !s.Config().Configured {
+		refuse(w, errDisabled)
+		return nil, false
+	}
+	ctx, done, err := s.begin(r)
+	if err != nil {
+		refuse(w, err)
+		return nil, false
+	}
+	defer done()
+	catalog, err := s.provider.listModels(ctx)
+	if err != nil {
+		refuseProvider(ctx, w, err)
+		return nil, false
+	}
+	return catalog, true
 }
 
 func (c ModelSettings) validate(catalog []AvailableModel) error {

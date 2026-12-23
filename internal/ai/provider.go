@@ -18,7 +18,7 @@ import (
 type provider interface {
 	listModels(context.Context) ([]AvailableModel, error)
 	complete(context.Context, completionRequest, func(string)) (completion, error)
-	generateImage(context.Context, ImageRequest) ([]byte, string, error)
+	generateImage(ctx context.Context, model, prompt string, source *picture) (picture, error)
 }
 
 type openAI struct {

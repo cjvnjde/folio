@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -94,7 +93,7 @@ func (w *work) showPassages() error {
 		}
 		total += len(quote)
 		if total > wholeScopeBytes {
-			return errors.New("Select shorter passages or send one long selection at a time.")
+			return requestError{400, "Select shorter passages or send one long selection at a time."}
 		}
 		r := &region{ID: label, Text: quote, from: p.From}
 		w.in.Passages = append(w.in.Passages, r)
