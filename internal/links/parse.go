@@ -2,6 +2,7 @@ package links
 
 import (
 	"bytes"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -95,9 +96,11 @@ func (wikiParser) Parse(_ ast.Node, r text.Reader, _ parser.Context) ast.Node {
 	return n
 }
 
+var yamlStart = regexp.MustCompile(`^[ \t]*(?:#|(?:[\w.-]+|".+?"|'.+?')[ \t]*:)`)
+
 func frontmatter(s string) int {
 	line, rest, ok := strings.Cut(s, "\n")
-	if !ok || strings.TrimSpace(strings.TrimPrefix(line, "\uFEFF")) != "---" {
+	if !ok || strings.TrimSpace(strings.TrimPrefix(line, "\uFEFF")) != "---" || !yamlStart.MatchString(rest) {
 		return 0
 	}
 	for rest != "" {
@@ -145,6 +148,7 @@ func sites(input string) []site {
 	base := frontmatter(input)
 	src := util.StringToReadOnlyBytes(input[base:])
 	doc := markdown.Parse(src)
+	marks := commentMarks(doc)
 	var out []site
 	var hidden map[int]bool
 	var comment bool
@@ -153,8 +157,11 @@ func sites(input string) []site {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
-		if _, ok := n.(*commentMark); ok {
+		if _, ok := n.(*commentMark); ok && (comment || marks > 1) {
 			comment = !comment
+		}
+		if _, ok := n.(*commentMark); ok {
+			marks--
 		}
 		if comment {
 			// Goldmark resolves references before this walk. A visible link
@@ -251,4 +258,15 @@ func propertySites(header string) []site {
 	}
 	walk(&doc)
 	return result
+}
+
+// commentMarks counts the %% marks. The last one of an odd number is text.
+func commentMarks(doc ast.Node) (count int) {
+	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if _, ok := n.(*commentMark); ok && entering {
+			count++
+		}
+		return ast.WalkContinue, nil
+	})
+	return count
 }

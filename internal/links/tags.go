@@ -85,6 +85,7 @@ func Tags(input string) []Tag {
 	}
 	doc := markdown.Parse([]byte(input[base:]))
 	var comment bool
+	marks := commentMarks(doc)
 	at, offset := 0, 0
 	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -92,7 +93,10 @@ func Tags(input string) []Tag {
 		}
 		switch v := n.(type) {
 		case *commentMark:
-			comment = !comment
+			if comment || marks > 1 {
+				comment = !comment
+			}
+			marks--
 		case *ast.Link, *ast.Image:
 			// The whole label opens the link.
 			return ast.WalkSkipChildren, nil

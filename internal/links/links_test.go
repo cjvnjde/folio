@@ -166,3 +166,20 @@ func TestPropertyLinksAndShadowedNames(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// The browser shows both as ordinary text with links after it.
+func TestLinksAfterARuleAndAStrayPercentMark(t *testing.T) {
+	before := map[string]string{"o": "Old.md"}
+	after := map[string]string{"o": "New.md"}
+	for _, input := range []string{
+		"---\n\nSee [[Old]]\n\n---\nand [[Old]]\n",
+		"---\nSee [[Old]]\n---\n",
+		"Prices rose 20%% in a year.\n\nSee [[Old]] and [x](Old.md)\n",
+		"%%hidden%% then 5%% more [[Old]]",
+	} {
+		want := strings.ReplaceAll(input, "Old", "New")
+		if got := Rewrite(input, "n.md", "n.md", before, after); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
