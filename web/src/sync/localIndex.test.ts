@@ -24,3 +24,21 @@ it('finds tagged notes offline', () => {
   index.update(doc('b', 'Nothing'))
   expect(index.withTag('trip', [...docs, doc('d', '')]).partial).toBe(true)
 })
+
+it('finds the same backlinks offline as the server does', () => {
+  const doc = (path: string, text = '') => ({ id: path, path, kind: 'note', text }) as Document
+  const source = [
+    '| Page | Why |',
+    '| --- | --- |',
+    '| [[Plan\\|the plan]] | first |',
+    '',
+    '[escaped](a\\_b.md), [entity](R&amp;D.md) and `[[Notes]]`',
+  ].join('\n')
+  const docs = [doc('From.md', source), doc('Plan.md'), doc('a_b.md'), doc('R&D.md'), doc('Notes.md')]
+  const index = new LocalIndex(docs)
+  const from = (id: string) => index.links(id, docs).inbound.map((hit) => hit.path)
+  expect(from('Plan.md')).toEqual(['From.md'])
+  expect(from('a_b.md')).toEqual(['From.md'])
+  expect(from('R&D.md')).toEqual(['From.md'])
+  expect(from('Notes.md')).toEqual([])
+})

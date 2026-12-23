@@ -3,7 +3,7 @@ import { noteTags, type TagUse } from '../markdown/noteTags'
 import { properties } from '../markdown/properties'
 import { hasTag } from '../markdown/tags'
 import Fuse from 'fuse.js'
-import { resolve } from '../vault/links'
+import { linkTarget, resolve } from '../vault/links'
 import { markdownSupport } from '../markdown/grammar'
 
 interface Target {
@@ -29,10 +29,10 @@ function parse(text: string, header = true) {
     enter(node) {
       if (node.name === 'Frontmatter') return false
       if (node.name === 'Wiki' || node.name === 'WikiEmbed') {
-        const target = text.slice(node.from + (node.name === 'Wiki' ? 2 : 3), node.to - 2).split('|', 1)[0]
-        links.push({ target, wiki: true, from: node.from })
+        const written = text.slice(node.from + (node.name === 'Wiki' ? 2 : 3), node.to - 2)
+        links.push({ target: linkTarget(written, true), wiki: true, from: node.from })
       } else if (node.name === 'URL' && /^(Link|Image|LinkReference)$/.test(node.node.parent?.name ?? '')) {
-        const target = text.slice(node.from, node.to).replace(/^<|>$/g, '')
+        const target = linkTarget(text.slice(node.from, node.to), false)
         if (!/^(?:\w+:|\/\/)/.test(target)) links.push({ target, wiki: false, from: node.node.parent!.from })
       }
     },

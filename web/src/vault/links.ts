@@ -43,6 +43,30 @@ export function resolve(target: string, wiki: boolean, sourcePath: string, entri
   return names.get(path) ?? names.get(path + '.md') ?? []
 }
 
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+
+/**
+ * Where a link leads, from the way Markdown writes it: without the brackets,
+ * escapes and entities that only the syntax needs. The server reads links the
+ * same way, see pathSpan and decode in internal/links. An entity with another
+ * name stays as it is, because nothing writes those into a path.
+ */
+export function linkTarget(written: string, wiki: boolean) {
+  // In a table, the bar in front of a wiki link's label is escaped.
+  if (wiki) return written.split('|', 1)[0].replace(/\\$/, '')
+  return written
+    .replace(/^<|>$/g, '')
+    .replace(
+      /\\([!-/:-@[-`{-~])|&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w+));/gi,
+      (text, escaped?: string, decimal?: string, hex?: string, name = '') => {
+        if (escaped) return escaped
+        const code = decimal ? Number(decimal) : hex ? parseInt(hex, 16) : undefined
+        if (code === undefined) return entities[name] ?? text
+        return String.fromCodePoint(code && code <= 0x10ffff ? code : 0xfffd)
+      },
+    )
+}
+
 /** Whether a link to a file in the vault leads nowhere. */
 export function missing(target: string, wiki: boolean, sourcePath: string, entries: Entry[]) {
   return entries.length > 0 && !resolve(target, wiki, sourcePath, entries).length
