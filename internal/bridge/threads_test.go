@@ -1,0 +1,61 @@
+package bridge
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"folio/internal/vault"
+)
+
+func TestThreadScopeAndRetry(t *testing.T) {
+	w := newWorkspace(t)
+	note := w.entries["Shared/note.md"]
+	now := time.Now().UTC()
+	r, err := w.store.Apply(vault.Operation{Kind: "thread", OpID: "thread", EntityID: note.ID, DeviceID: "browser", DeviceSequence: 1, EditedAt: now, BaseRevision: note.Revision,
+		Thread: &vault.Thread{ID: "thread", DocumentID: note.ID, BaseRevision: note.Revision, From: 0, To: 6, Quote: "needle", Visible: "needle", Status: "open", UpdatedAt: now,
+			Messages: []vault.Message{{ID: "first", Author: "owner", Text: "Review", At: now}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := w.client(t, "commenter")
+	call(t, c, "read", noteArgs{note.ID}, "insufficient_scope")
+	args := replyArgs{threadArgs{change{r.Revision, "reply"}, noteArgs{note.ID}, "thread"}, "Done"}
+	call(t, c, "reply", args, "")
+	call(t, c, "reply", args, "")
+	doc, err := w.store.Read(note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call(t, c, "resolve", threadArgs{change{doc.Revision, "resolve"}, noteArgs{note.ID}, "thread"}, "")
+	reader := w.client(t, "reader")
+	threads := call(t, reader, "list_threads", noteArgs{note.ID}, "")
+	data, _ := json.Marshal(threads)
+	if strings.Count(string(data), `"Done"`) != 1 || !strings.Contains(string(data), `"status":"resolved"`) {
+		t.Errorf("wrong discussion: %s", data)
+	}
+}
+
+func TestThreadOnRepeatedText(t *testing.T) {
+	w := newWorkspace(t)
+	client := w.client(t, "operator")
+	note := call(t, client, "create_note", map[string]any{"path": "Repeated.md", "text": "🌱x\r\nx", "expectedRevision": 0, "idempotencyKey": "create"}, "")
+	args := map[string]any{"id": note["id"], "quote": "x", "text": "Which?", "expectedRevision": note["revision"], "idempotencyKey": "comment"}
+	call(t, client, "create_thread", args, "text_mismatch")
+	args["from"] = 1
+	call(t, client, "create_thread", args, "text_mismatch")
+	args["from"] = 5
+	thread := call(t, client, "create_thread", args, "")
+	threads := call(t, client, "list_threads", map[string]any{"id": note["id"]}, "")["threads"].([]any)
+	if len(threads) != 1 || threads[0].(map[string]any)["from"] != json.Number("5") {
+		t.Fatal(threads)
+	}
+	for _, method := range []string{"resolve", "reopen", "reanchor_thread", "delete_thread"} {
+		a := map[string]any{"id": note["id"], "threadId": thread["threadId"], "expectedRevision": thread["revision"], "idempotencyKey": method}
+		if method == "reanchor_thread" {
+			a["quote"] = "🌱"
+		}
+		thread["revision"] = call(t, client, method, a, "")["revision"]
+	}
+}

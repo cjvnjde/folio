@@ -14,45 +14,6 @@ type change struct {
 	Expected int64  `json:"expectedRevision" jsonschema:"Exact current entry revision, or zero for creation"`
 	Key      string `json:"idempotencyKey" jsonschema:"Unique per mutation; reuse only for an exact retry"`
 }
-type createArgs struct {
-	change
-	Path string `json:"path" jsonschema:"Vault-relative destination ending in .md"`
-	Text string `json:"text"`
-}
-type patchArgs struct {
-	change
-	noteArgs
-	ExpectedText string `json:"expectedText" jsonschema:"Unique exact old text; empty only for an empty note"`
-	Replacement  string `json:"replacement"`
-}
-type moveArgs struct {
-	change
-	noteArgs
-	Path string `json:"path" jsonschema:"New vault-relative path ending in .md"`
-}
-
-func (a access) receipt(r vault.Receipt) result {
-	if !inside(a.folder, r.Path) {
-		return failure("not_found")
-	}
-	// Never return canonical text or merge alternatives to comment/write-only
-	// clients. A replay is subject to the current grant, too.
-	return result{"id": r.ID, "revision": r.Revision}
-}
-
-func (a access) stale(op vault.Operation) result {
-	// A simultaneous retry may have committed after the initial Replay.
-	if r, err := a.store.Replay(op.OpID, op.RequestHash); err == nil {
-		return a.receipt(r)
-	}
-	out := result{"code": "stale_revision", "expectedRevision": op.BaseRevision, "message": "Read again and submit a new mutation with a new idempotency key."}
-	if slices.Contains(a.info.Scopes, scopeRead) {
-		if doc, ok := a.entry(op.EntityID); ok {
-			out["currentRevision"] = doc.Revision
-		}
-	}
-	return out
-}
 
 // target is what a tool changes and the state it has to be in.
 type target struct {
@@ -71,8 +32,10 @@ const (
 
 var newEntry = target{state: absent}
 
-func liveEntry(id string) target    { return target{id, inPlace} }
-func liveNote(id string) target     { return target{id, noteInPlace} }
+func liveEntry(id string) target { return target{id, inPlace} }
+
+func liveNote(id string) target { return target{id, noteInPlace} }
+
 func trashedEntry(id string) target { return target{id, inTrash} }
 
 // find reads the target. The document has text only for a note.
@@ -152,43 +115,25 @@ func (a access) commit(op vault.Operation) result {
 	return a.receipt(r)
 }
 
-func (a access) create(in createArgs) result {
-	if !a.destination(in.Path) {
-		return failure("invalid_destination")
+func (a access) receipt(r vault.Receipt) result {
+	if !inside(a.folder, r.Path) {
+		return failure("not_found")
 	}
-	return a.apply(in.change, "create_note", newEntry, in, func(op *vault.Operation, _ vault.Document) string {
-		op.Kind = vault.OpKindCreate
-		op.FileKind = vault.KindNote
-		op.EntityID = digest("note:" + op.OpID)[:32]
-		op.Path = in.Path
-		op.Text = in.Text
-		return ""
-	})
+	// Never return canonical text or merge alternatives to comment/write-only
+	// clients. A replay is subject to the current grant, too.
+	return result{"id": r.ID, "revision": r.Revision}
 }
 
-func (a access) patch(in patchArgs) result {
-	return a.apply(in.change, "patch_note", liveNote(in.ID), in, func(op *vault.Operation, doc vault.Document) string {
-		at := strings.Index(doc.Text, in.ExpectedText)
-		if at < 0 || at != strings.LastIndex(doc.Text, in.ExpectedText) {
-			return "text_mismatch"
+func (a access) stale(op vault.Operation) result {
+	// A simultaneous retry may have committed after the initial Replay.
+	if r, err := a.store.Replay(op.OpID, op.RequestHash); err == nil {
+		return a.receipt(r)
+	}
+	out := result{"code": "stale_revision", "expectedRevision": op.BaseRevision, "message": "Read again and submit a new mutation with a new idempotency key."}
+	if slices.Contains(a.info.Scopes, scopeRead) {
+		if doc, ok := a.entry(op.EntityID); ok {
+			out["currentRevision"] = doc.Revision
 		}
-		op.Kind = vault.OpKindEdit
-		op.Text = doc.Text[:at] + in.Replacement + doc.Text[at+len(in.ExpectedText):]
-		return ""
-	})
-}
-
-func (a access) move(in moveArgs) result {
-	// Link repair can change other notes outside a folder grant.
-	if a.folder != "" {
-		return failure("unrestricted_folder_required")
 	}
-	if !vault.ValidPath(in.Path) {
-		return failure("invalid_destination")
-	}
-	return a.apply(in.change, "move_note", liveNote(in.ID), in, func(op *vault.Operation, _ vault.Document) string {
-		op.Kind = vault.OpKindMove
-		op.Path = in.Path
-		return ""
-	})
+	return out
 }

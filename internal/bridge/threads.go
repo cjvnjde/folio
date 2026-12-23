@@ -8,6 +8,38 @@ import (
 	"folio/internal/vault"
 )
 
+func (a access) threads(in noteArgs) result {
+	doc, ok := a.note(in.ID)
+	if !ok {
+		return failure("not_found")
+	}
+	return result{"id": doc.ID, "revision": doc.Revision, "threads": doc.Threads}
+}
+
+type threadArgs struct {
+	change
+	noteArgs
+	ThreadID string `json:"threadId"`
+}
+
+// onThread changes one discussion of a note. edit gets a copy of it, and
+// returns the code of what is wrong, if anything.
+func (a access) onThread(in threadArgs, tool string, args any, edit func(*vault.Thread, *vault.Operation, vault.Document) string) result {
+	return a.apply(in.change, tool, liveNote(in.ID), args, func(op *vault.Operation, doc vault.Document) string {
+		i := slices.IndexFunc(doc.Threads, func(t vault.Thread) bool { return t.ID == in.ThreadID })
+		if i < 0 {
+			return "not_found"
+		}
+		t := doc.Threads[i]
+		op.Kind, op.Thread = vault.OpKindThread, &t
+		return edit(&t, op, doc)
+	})
+}
+
+func message(op *vault.Operation, text string) vault.Message {
+	return vault.Message{ID: digest("message:" + op.OpID)[:32], Author: "mcp", Text: text, At: op.EditedAt}
+}
+
 type passage struct {
 	Quote string `json:"quote" jsonschema:"Exact nonempty Markdown substring to comment on"`
 	From  *int   `json:"from,omitempty" jsonschema:"UTF-16 start offset, required if the quote occurs more than once"`
@@ -72,12 +104,6 @@ func (a access) createThread(in newThreadArgs) result {
 	return out
 }
 
-type threadArgs struct {
-	change
-	noteArgs
-	ThreadID string `json:"threadId"`
-}
-
 type replyArgs struct {
 	threadArgs
 	Text string `json:"text"`
@@ -129,22 +155,4 @@ func (a access) reanchor(in reanchorArgs) result {
 		}
 		return ""
 	})
-}
-
-// onThread changes one discussion of a note. edit gets a copy of it, and
-// returns the code of what is wrong, if anything.
-func (a access) onThread(in threadArgs, tool string, args any, edit func(*vault.Thread, *vault.Operation, vault.Document) string) result {
-	return a.apply(in.change, tool, liveNote(in.ID), args, func(op *vault.Operation, doc vault.Document) string {
-		i := slices.IndexFunc(doc.Threads, func(t vault.Thread) bool { return t.ID == in.ThreadID })
-		if i < 0 {
-			return "not_found"
-		}
-		t := doc.Threads[i]
-		op.Kind, op.Thread = vault.OpKindThread, &t
-		return edit(&t, op, doc)
-	})
-}
-
-func message(op *vault.Operation, text string) vault.Message {
-	return vault.Message{ID: digest("message:" + op.OpID)[:32], Author: "mcp", Text: text, At: op.EditedAt}
 }

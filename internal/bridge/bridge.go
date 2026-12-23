@@ -3,10 +3,10 @@
 //
 //   - bridge.go starts the endpoints that Config asks for
 //   - grants.go says who may do what, public.go serves them over HTTPS,
-//     local.go over a private socket and stdio.go is the client of that socket
+//     local.go over a private socket, and stdio.go is the client of that socket
 //   - tools.go lists every tool with the permission it needs
-//   - change.go is the way every tool changes the vault: once per key, and only
-//     at the revision the agent has read
+//   - access.go is the vault as one grant may see it, change.go the one way to
+//     change it, and answer.go what goes back to the agent
 //   - the other files hold the tools, grouped by what they work on
 package bridge
 

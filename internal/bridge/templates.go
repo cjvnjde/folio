@@ -7,27 +7,6 @@ import (
 	"folio/internal/vault"
 )
 
-// Count only what the grant can see, so a tag never hints at other notes.
-func (a access) tags(in listArgs) result {
-	folder, ok := a.subfolder(in.Folder)
-	if !ok {
-		return failure("invalid_folder")
-	}
-	var uses []result
-	for _, tag := range a.store.Tags() {
-		notes := 0
-		for _, id := range tag.Notes {
-			if e, ok := a.store.Lookup(id); ok && !e.Deleted && inside(folder, e.Path) {
-				notes++
-			}
-		}
-		if notes > 0 {
-			uses = append(uses, result{"name": tag.Name, "notes": notes})
-		}
-	}
-	return page("tags", uses, in.Offset)
-}
-
 func (a access) visibleTemplates() []templates.Template {
 	return templates.List(a.store, func(path string) bool { return inside(a.folder, path) })
 }

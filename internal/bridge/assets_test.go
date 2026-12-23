@@ -1,0 +1,142 @@
+package bridge
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	imagepkg "image"
+	"image/png"
+	"math/rand/v2"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestAttachmentRoundTrip(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	note := w.entries["Shared/ref.md"]
+	folder := call(t, editor, "create_folder", map[string]any{"path": "Shared/files", "expectedRevision": 0, "idempotencyKey": "mkdir"}, "")
+	raw := []byte("PK\x03\x04\x00\xffarchive")
+	args := uploadArgs{uploadMeta: uploadMeta{change: change{Key: "upload"}, pathArgs: pathArgs{Path: "Shared/files/A (1).zip"}, Total: int64(len(raw)), SHA: digest(raw)}, Data: base64.StdEncoding.EncodeToString(raw[:4])}
+	call(t, w.client(t, "reader"), "upload_asset", args, "insufficient_scope")
+	for range 2 {
+		out := call(t, editor, "upload_asset", args, "")
+		if out["nextOffset"] != json.Number("4") {
+			t.Fatal(out)
+		}
+	}
+	call(t, editor, "lookup", args.pathArgs, "not_found")
+	wrong := args
+	wrong.Data = base64.StdEncoding.EncodeToString([]byte("BAD!"))
+	call(t, editor, "upload_asset", wrong, "idempotency_conflict")
+	finish := args
+	finish.Offset = 4
+	finish.Data = base64.StdEncoding.EncodeToString(raw[4:])
+	file := call(t, editor, "upload_asset", finish, "")
+	for _, retry := range []uploadArgs{args, finish} {
+		if out := call(t, editor, "upload_asset", retry, ""); out["id"] != file["id"] || out["revision"] != file["revision"] {
+			t.Fatal(out)
+		}
+	}
+	if hits := call(t, editor, "search", searchArgs{Query: "(1).zip"}, "")["hits"].([]any); len(hits) != 1 {
+		t.Fatal(hits)
+	}
+	download := map[string]any{"id": file["id"], "expectedRevision": file["revision"]}
+	if data := call(t, editor, "read_asset", download, "")["dataBase64"]; data != base64.StdEncoding.EncodeToString(raw) {
+		t.Fatal(data)
+	}
+	download["expectedRevision"] = 2
+	call(t, editor, "read_asset", download, "stale_revision")
+	attach := map[string]any{"id": note.ID, "expectedRevision": note.Revision, "fileId": file["id"], "idempotencyKey": "link"}
+	for range 2 {
+		call(t, editor, "attach_file", attach, "")
+	}
+	read := func() string { return call(t, editor, "read", noteArgs{note.ID}, "")["text"].(string) }
+	if text := read(); !strings.HasSuffix(text, "\n\n[A (1).zip](files/A%20%281%29.zip)") || strings.Count(text, ".zip]") != 1 {
+		t.Fatal(text)
+	}
+	call(t, editor, "move_entry", map[string]any{"id": file["id"], "expectedRevision": file["revision"], "path": "Shared/files/new.zip", "idempotencyKey": "rename"}, "")
+	if text := read(); !strings.Contains(text, "(files/new.zip)") {
+		t.Fatal(text)
+	}
+	trash := map[string]any{"id": folder["id"], "expectedRevision": folder["revision"], "idempotencyKey": "trash"}
+	call(t, editor, "trash", trash, "mutation_rejected")
+	trash["recursive"] = true
+	gone := call(t, editor, "trash", trash, "")
+	call(t, editor, "lookup", pathArgs{"Shared/files/new.zip"}, "not_found")
+	call(t, editor, "restore", map[string]any{"id": gone["id"], "expectedRevision": gone["revision"], "idempotencyKey": "restore"}, "")
+	restored := call(t, editor, "lookup", pathArgs{"Shared/files/new.zip"}, "")["entry"].(map[string]any)
+	if restored["id"] != file["id"] {
+		t.Fatal(restored)
+	}
+}
+
+func TestReadAssetShowsImages(t *testing.T) {
+	w := newWorkspace(t)
+	client := w.client(t, "editor")
+	encode := func(w, h int, noise bool) []byte {
+		img := imagepkg.NewRGBA(imagepkg.Rect(0, 0, w, h))
+		if noise {
+			rand.NewChaCha8([32]byte{}).Read(img.Pix)
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	upload := func(path string, raw []byte) string {
+		return call(t, client, "upload_asset", map[string]any{"path": path, "dataBase64": base64.StdEncoding.EncodeToString(raw), "expectedRevision": 0, "idempotencyKey": path}, "")["id"].(string)
+	}
+	read := func(args map[string]any) *mcp.CallToolResult {
+		r, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "read_asset", Arguments: args})
+		if err != nil || r.IsError {
+			t.Fatal(err, r)
+		}
+		return r
+	}
+	shown := func(r *mcp.CallToolResult) []byte {
+		for _, c := range r.Content {
+			if img, ok := c.(*mcp.ImageContent); ok {
+				if img.MIMEType != "image/png" {
+					t.Fatal(img.MIMEType)
+				}
+				return img.Data
+			}
+		}
+		return nil
+	}
+
+	small := encode(4, 4, false)
+	r := read(map[string]any{"id": upload("Shared/small.png", small)})
+	if !bytes.Equal(shown(r), small) {
+		t.Fatal("small image not shown")
+	}
+	if text := r.Content[0].(*mcp.TextContent).Text; strings.Contains(text, "dataBase64") || !strings.Contains(text, "small.png") {
+		t.Fatal("text summary should describe the entry without repeating bytes:", text)
+	}
+	if r.StructuredContent.(map[string]any)["dataBase64"] != base64.StdEncoding.EncodeToString(small) {
+		t.Fatal("structured output lost the bytes")
+	}
+
+	// A paged image is shown whole on the first page only.
+	large := encode(400, 400, true)
+	if len(large) <= 512<<10 {
+		t.Fatal("test image fits in one page")
+	}
+	id := upload("Shared/large.png", large)
+	first := read(map[string]any{"id": id})
+	if !bytes.Equal(shown(first), large) {
+		t.Fatal("paged image not shown whole")
+	}
+	next := first.StructuredContent.(map[string]any)["nextOffset"]
+	if next == nil || shown(read(map[string]any{"id": id, "offset": next})) != nil {
+		t.Fatal("image repeated on a later page")
+	}
+
+	if shown(read(map[string]any{"id": upload("Shared/manual.zip", []byte("PK\x03\x04"))})) != nil {
+		t.Fatal("non-image shown as image")
+	}
+}

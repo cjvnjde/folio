@@ -32,23 +32,6 @@ func TestPublicEndpointDisabled(t *testing.T) {
 	}
 }
 
-func TestInvalidGrantsFailClosed(t *testing.T) {
-	for _, raw := range []string{
-		`[{"subject":"A","scopes":["read"],"folders":["Safe"]}]`,
-		`[{"subject":"A","scopes":["read"],"folder":"Safe/../Secrets"}]`,
-		`[{"subject":"A","scopes":["read"]},{"subject":"A","scopes":["write"]}]`,
-		`[{"subject":"A","scopes":["all"]}]`,
-		`[{"subject":"A","scopes":["purge"],"folder":"Shared"}]`,
-		`[{"subject":"A","scopes":["git"],"folder":"Shared"}]`,
-		`[{"tokenSha256":"weak","scopes":["write"]}]`,
-		`[{"subject":"A","scopes":["read"],"remote":true}]`,
-	} {
-		if _, err := parseGrants(raw); err == nil {
-			t.Errorf("accepted ambiguous or unsafe grant: %s", raw)
-		}
-	}
-}
-
 func TestOIDCIntrospectionAndRevocation(t *testing.T) {
 	const origin = "https://notes.example"
 	const resource = origin + "/mcp"
