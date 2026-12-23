@@ -1,0 +1,200 @@
+[
+  {
+    "text": "#trip and #family",
+    "tags": {
+      "trip": 0,
+      "family": 10
+    },
+    "links": []
+  },
+  {
+    "text": "see #trip/hiking, (#été) \"#日本\" #y1984",
+    "tags": {
+      "trip/hiking": 4,
+      "été": 19,
+      "日本": 26,
+      "y1984": 31
+    },
+    "links": []
+  },
+  {
+    "text": "#1984 #12 #- # #/x a#b x/#c &#35; \\#no",
+    "tags": {},
+    "links": []
+  },
+  {
+    "text": "#2024-01 #trip/ #a_b #🌱green",
+    "tags": {
+      "2024-01": 0,
+      "trip": 9,
+      "a_b": 16,
+      "🌱green": 21
+    },
+    "links": []
+  },
+  {
+    "text": "#Trip #trip #TRIP",
+    "tags": {
+      "Trip": 0
+    },
+    "links": []
+  },
+  {
+    "text": "## Plan #work\n\n- [ ] call #home\n> #quote\n> #second",
+    "tags": {
+      "work": 8,
+      "home": 26,
+      "quote": 34,
+      "second": 43
+    },
+    "links": []
+  },
+  {
+    "text": "**#bold** ==#marked== _#soft_ x=#fff",
+    "tags": {
+      "bold": 2,
+      "marked": 12,
+      "soft_": 23
+    },
+    "links": []
+  },
+  {
+    "text": "| a | b |\n| - | - |\n| #cell | [[Old]] |",
+    "tags": {
+      "cell": 22
+    },
+    "links": [30]
+  },
+  {
+    "text": "`#code` `[[Old]]`\n\n```\n#fence [[Old]]\n```\n\n    #indented [[Old]]",
+    "tags": {},
+    "links": []
+  },
+  {
+    "text": "[a #label](x.md) ![#alt](x.png) [[Page#head]] [[#head]]",
+    "tags": {},
+    "links": []
+  },
+  {
+    "text": "[see #todo] https://example.com/#part <!-- #hidden [[Old]] --> %%#secret [[Old]]%% [[Old]]",
+    "tags": {
+      "todo": 5
+    },
+    "links": [83]
+  },
+  {
+    "text": "---\ntags: [trip, \"#family\", two words, 7]\n---\n\nText #trip #new",
+    "tags": {
+      "trip": 47,
+      "family": 47,
+      "new": 58
+    },
+    "links": []
+  },
+  {
+    "text": "---\ntags: one, two three\n---\n",
+    "tags": {
+      "one": 29,
+      "two": 29,
+      "three": 29
+    },
+    "links": []
+  },
+  {
+    "text": "---\ntags:\n  - a/b\n  - c\n---\n",
+    "tags": {
+      "a/b": 28,
+      "c": 28
+    },
+    "links": []
+  },
+  {
+    "text": "---\ntitle: '#no'\nrelated: '[[Old]]'\n---\n",
+    "tags": {},
+    "links": [27]
+  },
+  {
+    "text": "---\r\ntags: [trip]\r\n---\r\n\r\n  Zoë 🌱 went to [[Old]]\r\nand #back",
+    "tags": {
+      "trip": 26,
+      "back": 56
+    },
+    "links": [43]
+  },
+  {
+    "text": "---\n\nA rule, #then [[Old]]\n\n---\n#more",
+    "tags": {
+      "then": 13,
+      "more": 32
+    },
+    "links": [19]
+  },
+  {
+    "text": "Up 20%% a year #fact [[Old]]",
+    "tags": {
+      "fact": 15
+    },
+    "links": [21]
+  },
+  {
+    "text": "%%#hidden%% but 5%% #shown [[Old]]",
+    "tags": {
+      "shown": 20
+    },
+    "links": [27]
+  },
+  {
+    "text": "$\\color{#abc} x$ and $$[[Old]] #x$$, $5 #price or $6",
+    "tags": {
+      "price": 40
+    },
+    "links": []
+  },
+  {
+    "text": "| a | b |\n| - | - |\n| 5 $a | #cell [[Old]] 4$ |",
+    "tags": {
+      "cell": 29
+    },
+    "links": [35]
+  },
+  {
+    "text": "Text\n$$\n\\color{#ff0000}{x} [[Old]]\n$$\n#after [[Old]]",
+    "tags": {
+      "after": 38
+    },
+    "links": [45]
+  },
+  {
+    "text": "{{#blank [[Old]]}} {{ }} #after",
+    "tags": {
+      "after": 25
+    },
+    "links": []
+  },
+  {
+    "text": "<iframe srcdoc=\"<style>\n\nbody { color: #1a1a2e }\n\n</style> [[Old]]\"></iframe>\n\n#after [[Old]]",
+    "tags": {
+      "after": 79
+    },
+    "links": [86]
+  },
+  {
+    "text": "`<iframe title='a\n\n#b'></iframe>`\n#after",
+    "tags": {
+      "after": 34
+    },
+    "links": []
+  },
+  {
+    "text": "<iframe src=\"x\">\n\n#shown [[Old]]\n\n</iframe>",
+    "tags": {
+      "shown": 18
+    },
+    "links": [25]
+  },
+  {
+    "text": "[a](Old.md) ![b](<Old.md> \"#title\") [c](./Old.md#part) [[Old|name]] ![[Old.md]] \\[[Old]]",
+    "tags": {},
+    "links": [0, 12, 36, 55, 68]
+  }
+]

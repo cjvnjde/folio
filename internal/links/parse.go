@@ -29,9 +29,14 @@ type span struct {
 }
 
 var markdown = parser.New(
+	parser.WithBlockParsers(
+		util.Prioritized[parser.BlockParser](mathBlock{}, 50),
+		util.Prioritized[parser.BlockParser](frameBlock{}, 50),
+	),
 	parser.WithInlineParsers(
 		util.Prioritized[parser.InlineParser](wikiParser{}, 150),
 		util.Prioritized[parser.InlineParser](tagParser{}, 160),
+		util.Prioritized[parser.InlineParser](inlineLiteral{}, 170),
 	),
 	parser.WithExtensions(extension.NewFootnoteParser()),
 )

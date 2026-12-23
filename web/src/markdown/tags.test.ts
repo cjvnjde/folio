@@ -2,30 +2,6 @@ import { expect, it } from 'vitest'
 import { groupTags, hasTag, matchTags, validTag, withoutNotes } from './tags'
 import { noteTags } from './noteTags'
 
-const names = (text: string) =>
-  noteTags(text)
-    .map((tag) => tag.name)
-    .join(' ')
-
-// internal/links/tags_test.go checks the same examples on the server.
-it.each([
-  ['#trip and #family', 'trip family'],
-  ['see #trip/hiking, (#été) "#日本" #y1984', 'trip/hiking été 日本 y1984'],
-  ['#1984 #12 #- # #/x a#b x/#c &#35; \\#no', ''],
-  ['#2024-01 #trip/ #a_b #🌱green', '2024-01 trip a_b 🌱green'],
-  ['#Trip #trip #TRIP', 'Trip'],
-  ['## Plan #work\n\n- [ ] call #home\n> #quote\n> #second', 'work home quote second'],
-  ['**#bold** ==#marked== _#soft_ x=#fff', 'bold marked soft_'],
-  ['| a | b |\n| - | - |\n| #cell | x |', 'cell'],
-  ['`#code` $x$\n\n```\n#fence\n```\n\n    #indented', ''],
-  ['[a #label](x.md) ![#alt](x.png) [[Page#head]] [[#head]]', ''],
-  ['[see #todo] https://example.com/#part <!-- #hidden --> %%#secret%%', 'todo'],
-  ['---\ntags: [trip, "#family", two words, 7]\n---\n\nText #trip #new', 'trip family new'],
-  ['---\ntags: one, two three\n---\n', 'one two three'],
-  ['---\ntags:\n  - a/b\n  - c\n---\n', 'a/b c'],
-  ["---\ntitle: '#no'\n---\n", ''],
-])('finds the tags in %j', (text, expected) => expect(names(text)).toBe(expected))
-
 it('points at the text in UTF-16, and at the first line for a property', () => {
   const text = '---\r\ntags: [trip]\r\n---\r\n\r\n  Zoë 🌱 went\r\nand #back'
   expect(noteTags(text)).toEqual([

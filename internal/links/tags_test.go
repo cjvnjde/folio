@@ -6,39 +6,6 @@ import (
 	"testing"
 )
 
-func names(tags []Tag) string {
-	var out []string
-	for _, t := range tags {
-		out = append(out, t.Name)
-	}
-	return strings.Join(out, " ")
-}
-
-// web/src/markdown/tags.test.ts checks the same examples against the editor's grammar.
-func TestTags(t *testing.T) {
-	for _, tc := range []struct{ text, want string }{
-		{"#trip and #family", "trip family"},
-		{"see #trip/hiking, (#été) \"#日本\" #y1984", "trip/hiking été 日本 y1984"},
-		{"#1984 #12 #- # #/x a#b x/#c &#35; \\#no", ""},
-		{"#2024-01 #trip/ #a_b #🌱green", "2024-01 trip a_b 🌱green"},
-		{"#Trip #trip #TRIP", "Trip"},
-		{"## Plan #work\n\n- [ ] call #home\n> #quote\n> #second", "work home quote second"},
-		{"**#bold** ==#marked== _#soft_ x=#fff", "bold marked soft_"},
-		{"| a | b |\n| - | - |\n| #cell | x |", "cell"},
-		{"`#code` $x$\n\n```\n#fence\n```\n\n    #indented", ""},
-		{"[a #label](x.md) ![#alt](x.png) [[Page#head]] [[#head]]", ""},
-		{"[see #todo] https://example.com/#part <!-- #hidden --> %%#secret%%", "todo"},
-		{"---\ntags: [trip, \"#family\", two words, 7]\n---\n\nText #trip #new", "trip family new"},
-		{"---\ntags: one, two three\n---\n", "one two three"},
-		{"---\ntags:\n  - a/b\n  - c\n---\n", "a/b c"},
-		{"---\ntitle: '#no'\n---\n", ""},
-	} {
-		if got := names(Tags(tc.text)); got != tc.want {
-			t.Errorf("%q: got %q, want %q", tc.text, got, tc.want)
-		}
-	}
-}
-
 func TestTagPositions(t *testing.T) {
 	const text = "---\r\ntags: [trip]\r\n---\r\n\r\n  Zoë 🌱 went\r\nand #back"
 	tags := Tags(text)
