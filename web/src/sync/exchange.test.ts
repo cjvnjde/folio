@@ -33,7 +33,7 @@ it('sends a finished upload only once, even when a later one fails', async () =>
     if (path === '/api/assets' && ++uploads === 3) throw new TypeError('Connection lost')
     return undefined
   }
-  await expect(exchange(repo, await repo.snapshot(), 0, signal)).rejects.toThrow('Connection lost')
+  await expect(exchange(repo, await repo.snapshot(), 0, signal)).rejects.toThrow('cannot be reached')
   expect(await pending()).toEqual(['c.png'])
   await exchange(repo, await repo.snapshot(), 0, signal)
   expect(await pending()).toEqual([])
@@ -76,7 +76,7 @@ it('does not publish attachment references after an interrupted upload; retries 
   const before = await fresh.start(s)
   const fail = vi.fn().mockRejectedValue(new TypeError('offline'))
   vi.stubGlobal('fetch', fail)
-  await expect(exchange(fresh, before, 0, signal)).rejects.toThrow('offline')
+  await expect(exchange(fresh, before, 0, signal)).rejects.toThrow('cannot be reached')
   expect(fail).toHaveBeenCalledTimes(1)
   expect(fail.mock.calls[0][0]).toBe('/api/assets')
   expect((await fresh.snapshot()).pending).toEqual([asset, note])

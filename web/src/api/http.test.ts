@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { limited } from './http'
+import { limited, request } from './http'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -18,4 +18,18 @@ it('still ends when the caller gives up', () => {
   expect(signal.aborted).toBe(false)
   controller.abort()
   expect(signal.aborted).toBe(true)
+})
+
+it('says in plain words that there is no connection', async () => {
+  // health.ts knows a lost connection by its TypeError.
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+  const error = await request('/api/session').catch((error: unknown) => error)
+  expect(error).toBeInstanceOf(TypeError)
+  expect(error).toHaveProperty('message', expect.stringContaining('The server cannot be reached.'))
+})
+
+it('leaves a request that was given up as it is', async () => {
+  const stopped = new DOMException('Stopped', 'AbortError')
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(stopped)
+  await expect(request('/api/session')).rejects.toBe(stopped)
 })

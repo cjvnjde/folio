@@ -31,6 +31,11 @@ export async function request(path: string, init: RequestInit = {}) {
     headers,
     mode: 'same-origin',
     cache: 'no-store',
+  }).catch((error: unknown) => {
+    // Each browser words a lost connection in its own way, and not for its users.
+    if (error instanceof TypeError)
+      throw new TypeError('The server cannot be reached. Try again when you are online.', { cause: error })
+    throw error
   })
   if (!response.ok) {
     const body: Partial<Failure> | null = await response.json().catch(() => null)

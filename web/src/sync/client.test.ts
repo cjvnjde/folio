@@ -153,7 +153,7 @@ it('shows how far an interrupted sync got', async () => {
     if (path === '/api/assets' && ++uploads === 2) throw new TypeError('Connection lost')
     return undefined
   }
-  await expect(client.snapshot().sync()).rejects.toThrow('Connection lost')
+  await expect(client.snapshot().sync()).rejects.toThrow('cannot be reached')
   expect(client.snapshot().status).toBe('Offline · 1 pending')
   expect(client.snapshot().entries.map((entry) => entry.revision)).toEqual([1, 0])
 })

@@ -66,7 +66,7 @@ it('goes on where it stopped, a while after a failure', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   await update()
   await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce())
-  expect(copy.error).toBe('Connection lost')
+  expect(copy.error).toContain('cannot be reached')
   expect((await repo.snapshot()).pins).toBeUndefined()
 
   server.intercept = () => undefined
