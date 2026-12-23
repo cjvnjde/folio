@@ -241,4 +241,4 @@ A lookup with a bad argument, an unknown path or a file that cannot be read retu
 {"reply":"Updated the plan and created the brief.","edits":[{"regionId":"note-1","expected":"Monday","replacement":"Friday"}],"files":[{"kind":"create_folder","path":"Projects"},{"kind":"create_note","path":"Projects/Brief.md","text":"# Brief\nLaunch Friday."},{"kind":"move","path":"Plan.md","to":"Projects/Plan.md"}]}
 ```
 
-See [workspace tests](../internal/ai/workspace_test.go), [tool examples](../internal/ai/tools_test.go), [service tests](../internal/ai/service_test.go) and [proposal tests](../internal/ai/proposal_test.go) for integration and rejection cases.
+See [run tests](../internal/ai/work_test.go), [tool examples](../internal/ai/tools_test.go), [service tests](../internal/ai/service_test.go) and [proposal tests](../internal/ai/proposal_test.go) for integration and rejection cases.

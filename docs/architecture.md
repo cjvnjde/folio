@@ -45,6 +45,19 @@ The arrows to AI and the browser API share the same origin and session checks. A
 
 The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `documents` interface, which has no way to change anything.
 
+### Adding something
+
+| To add | Change these, in this order |
+| --- | --- |
+| A route of the browser API | Its body in [wire.go](../internal/server/wire.go), the handler in the file of its area, a line in [routes.go](../internal/server/routes.go). Then run `./scripts/check.sh --fix`, add a function in [web/src/api](../web/src/api/) and describe it in the [API reference](api.md). |
+| A setting of the server | A field in the `Config` or `Settings` of the package that uses it, then [config.go](../cmd/workspace/config.go), `.env.example` and the table in the [operations guide](operations.md). No other file reads the environment. |
+| A choice in the settings dialog | `SettingsValues` and its control in [Settings.tsx](../web/src/settings/Settings.tsx), then how it is read back in [preferences.ts](../web/src/app/preferences.ts). |
+| Another kind of change to a file | An `OpKind` in [types.go](../internal/vault/types.go) and its case in [mutation.go](../internal/vault/mutation.go), then a method in [changes.ts](../web/src/sync/changes.ts) and how it shows before the server has it in [model.ts](../web/src/sync/model.ts). |
+| A tool of the assistant | A `tool` beside the others of its topic and its name in [tools.go](../internal/ai/tools.go). It may only read. |
+| An MCP tool | A method in the file of its topic and a line with its scopes in [tools.go](../internal/bridge/tools.go). A change goes through [change.go](../internal/bridge/change.go). |
+| A block in the "/" menu | [blocks.ts](../web/src/editor/blocks.ts), then its Markdown in [insert.ts](../web/src/editor/insert.ts). |
+| A keyboard shortcut | [useShortcuts.ts](../web/src/app/useShortcuts.ts) for the app, [mount.ts](../web/src/editor/mount.ts) for the text. Show it with `keys()` of [shortcuts.ts](../web/src/ui/shortcuts.ts). |
+
 ### Web app folders
 
 A folder of `web/src` may import only from the folders above it in this table. The linter reports anything else, see the `overrides` in [.oxlintrc.json](../web/.oxlintrc.json). `history`, `navigation` and `assistant` don't know each other; `app` connects them.
@@ -76,13 +89,15 @@ Put new code in the first folder of this list that has everything it needs. A te
 | How a kind of Markdown looks in Live Preview | [previewNodes.ts](../web/src/editor/previewNodes.ts) has one function for each kind. [preview.ts](../web/src/editor/preview.ts) keeps the result up to date. |
 | What may happen to hidden Markdown when someone types, deletes or pastes | [editingRules.ts](../web/src/editor/editingRules.ts), the list of all rules in their order. A rule is a transaction filter and only sees the edit, never the page. |
 | What the rest of the app can ask of an open note | `EditorHandle` in [types.ts](../web/src/editor/types.ts), then [editorHandle.ts](../web/src/editor/editorHandle.ts) |
+| A block that is drawn in place of its Markdown | [render.ts](../web/src/editor/render.ts) draws it and its tools, [widgets.ts](../web/src/editor/widgets.ts) puts it in the text. |
+| Editing a table in place | [tableGrid.ts](../web/src/editor/tableGrid.ts) handles keys and clicks. [tableSession.ts](../web/src/editor/tableSession.ts) keeps what is typed in a cell when the table is drawn again. [tableModel.ts](../web/src/editor/tableModel.ts) changes the Markdown. |
 | The insert menu and the "/" commands | [blocks.ts](../web/src/editor/blocks.ts) lists them, [insert.ts](../web/src/editor/insert.ts) writes their Markdown. |
 | The HTML of a drawn block | [renderer.worker.ts](../web/src/editor/renderer.worker.ts), away from the page and its data |
 | New syntax | [grammar.ts](../web/src/markdown/grammar.ts), and its group in [nodes.ts](../web/src/markdown/nodes.ts) |
 
 CodeMirror counts every line break as one character. [buffer.ts](../web/src/editor/buffer.ts) keeps the exact text of the file beside it and converts positions. Everything outside the editor uses offsets of the exact text.
 
-A test of an editing rule needs no page: `editorState('- one‸')` from [testState.ts](../web/src/editor/testState.ts) is a note with its caret. [testMount.tsx](../web/src/editor/testMount.tsx) opens the whole editor in jsdom.
+A test of an editing rule needs no page: `editorState('- one‸')` from [testState.ts](../web/src/editor/testState.ts) is a note with its caret. [testNote.ts](../web/src/editor/testNote.ts) also draws the blocks, and [testMount.tsx](../web/src/editor/testMount.tsx) opens the whole editor in jsdom.
 
 ## Ownership of data
 

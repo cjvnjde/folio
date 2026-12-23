@@ -132,6 +132,7 @@ Open tabs keep running while the new service worker installs. If **Settings** sh
 | `invalid owner hash` or login fails after provisioning | Check literal `$` preservation, secret mount readability and password length. On an existing volume use `reset-password`, not a new bootstrap hash. |
 | `Origin mismatch`, 403 or repeated sign-in | Compare the browser origin, scheme and port with `APP_ORIGIN`. Preserve `Origin`, use HTTPS in production, and do not mix loopback hostnames. Wait a minute after throttling. |
 | Site opens but a direct note URL fails | Proxy `/n/` to the same Go service. Verify the note still exists in this vault: the code at the end of the URL identifies it, not the name. Look in Trash before creating a replacement. |
+| The server stops with `another Folio process uses …` | Two servers have the same volume. Stop the other one, and let a deployment end the old container before it starts the new one. A new server waits ten seconds for the old one. |
 | New empty vault after restart | Stop writing. Verify the Compose project, volume name, mount and permissions. Locate the original volume before taking recovery actions. |
 | `Storage full`, pending edits, or expired session | Keep the tab and profile. Export pending work first. Correct quota or server space, then sign back into the same vault and sync. Do not clear site data as a first step. |
 | An external file does not appear | Check path, extension, encoding, size and permissions. Allow the next full scan (45 seconds). Do not edit `.workspace` by hand. |

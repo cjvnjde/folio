@@ -17,7 +17,7 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | File tree, search and the assistant | `web/src/navigation/`, `web/src/assistant/` |
 | Layout, page navigation and startup of the web app | `web/src/app/`, `web/src/main.tsx` |
 
-The [web app folder guide](docs/architecture.md#web-app-folders) says what belongs in each folder of `web/src` and which folders may import which. The linter enforces the direction.
+To add a route, a setting, a tool, a block or a shortcut, follow the [table of steps](docs/architecture.md#adding-something). The [web app folder guide](docs/architecture.md#web-app-folders) says what belongs in each folder of `web/src` and which folders may import which. The linter enforces the direction.
 
 For current behavior, use the [documentation index](docs/README.md) and [architecture guide](docs/architecture.md). The original specification is a design brief, not the current API contract. See [implementation limits](docs/coverage.md) for differences.
 
