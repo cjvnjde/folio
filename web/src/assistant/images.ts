@@ -7,6 +7,7 @@ import type { Drawing, Entry, ImageComment, Thread } from '../api'
 import type { Vault } from '../sync/types'
 import type { AssistantProps } from './types'
 import { matches } from '../markdown/passages'
+import { abortable } from './abortable'
 import { imageTarget } from '../editor/imageReference'
 
 // Open the picture with the drawing tools, which load Fabric.js on demand.
@@ -121,7 +122,7 @@ export async function commentOnImage(
       : result
   // Warm the URL under the final content hash. A pending upload can still
   // be previewed from the outbox if the connection drops.
-  if (!copy.hash) await before.props.vault.sync().catch(() => {})
+  if (!copy.hash) await abortable(before.props.vault.sync(), signal).catch(() => {})
   const { from, to } = before.target
   const replacement = before.target.replace(copy.path)
   const preview = replacement.replace(/\r\n?/g, '\n')

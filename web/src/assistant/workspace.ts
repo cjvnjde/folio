@@ -1,6 +1,7 @@
 import type { VaultAction } from '../api'
 import type { AssistantProps } from './types'
 import { validatePath, validateText } from '../vault/validation'
+import { abortable } from './abortable'
 import { validate } from './changes'
 
 // Resolve and stage every target before modifying the first buffer. Paths are
@@ -11,7 +12,7 @@ export async function prepareWorkspace(
   signal: AbortSignal,
 ) {
   const { vault, recent } = props()
-  await vault.sync()
+  await abortable(vault.sync(), signal)
   const steps: (() => Promise<void>)[] = []
   for (const action of actions) {
     signal.throwIfAborted()
@@ -30,7 +31,7 @@ export async function prepareWorkspace(
     }
     switch (action.kind) {
       case 'edit': {
-        const base = await vault.read(action.entry.id)
+        const base = await abortable(vault.read(action.entry.id), signal)
         if (
           base.kind !== 'note' ||
           base.deleted ||

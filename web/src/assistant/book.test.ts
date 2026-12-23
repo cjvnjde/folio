@@ -229,6 +229,57 @@ describe('a run that is still going', () => {
   })
 })
 
+describe('Stop', () => {
+  it('ends the request at once while the note is still syncing', async () => {
+    const { book, doc, vault } = workspace()
+    await book.open(doc.id)
+    vault.sync.mockReturnValue(new Promise(() => {}))
+    book.prompt(doc.id, { text: 'Read this' })
+    const sent = book.submit(doc, undefined, { autoIds: ['other'] })
+    await vi.waitFor(() => expect(vault.sync).toHaveBeenCalled())
+    book.get(doc.id).pending!.controller.abort()
+    await sent
+    expect(book.get(doc.id)).toMatchObject({ pending: undefined, errors: { page: 'Stopped.' } })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('ends the changes at once while the vault is still syncing', async () => {
+    const { book, doc, vault } = workspace()
+    await book.open(doc.id)
+    vault.sync.mockReturnValue(new Promise(() => {}))
+    vi.mocked(run).mockResolvedValue({
+      done: true,
+      reply: 'Done.',
+      actions: [{ kind: 'create_note', path: 'New.md', text: '' }],
+    })
+    book.prompt(doc.id, { text: 'Make a note' })
+    const sent = book.submit(doc)
+    await vi.waitFor(() => expect(vault.sync).toHaveBeenCalled())
+    book.get(doc.id).pending!.controller.abort()
+    await sent
+    expect(book.get(doc.id).errors.page).toBe('Stopped.')
+    expect(book.get(doc.id).conversations[0].messages.at(-1)!.text).toBe(
+      'Changes skipped. Nothing was applied.',
+    )
+    expect(vault.create).not.toHaveBeenCalled()
+  })
+
+  it('does not lose the reply to a comment whose edit is already in the note', async () => {
+    const { book, doc, vault, editor } = workspace()
+    await book.open(doc.id)
+    const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+    book.input(doc.id, id, 'Capitalize it')
+    vi.mocked(run).mockResolvedValue(capitalize)
+    editor.apply.mockImplementation(() => {
+      book.get(doc.id).pending!.controller.abort()
+      return true
+    })
+    await book.submit(doc, book.get(doc.id).drafts.comments[0])
+    expect(vault.doc.threads[0].messages.map((m) => m.text)).toEqual(['Capitalize it', 'Done.'])
+    expect(book.get(doc.id).errors[id]).toBe('')
+  })
+})
+
 it('adds what is typed while the stored drafts load to those drafts', async () => {
   const session = { ...fixture.session, trusted: true, ownerId: 'owner', vaultId: 'slow drafts' }
   const { book, doc } = workspace('one two', 1, session)

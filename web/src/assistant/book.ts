@@ -18,6 +18,7 @@ import { commentOnImage } from './images'
 import { passageMentions } from './context'
 import { run } from './run'
 import { prepareWorkspace } from './workspace'
+import { abortable } from './abortable'
 import { errorMessage } from '../lib/errors'
 
 interface Pending {
@@ -316,11 +317,11 @@ export class Book {
       if (!ai) return
       signal.throwIfAborted()
       if (thread || autoIds.length || contextIds.length || linkIds.length || !doc.revision) {
-        await vault.flush()
-        await vault.sync()
+        await abortable(vault.flush(), signal)
+        await abortable(vault.sync(), signal)
       }
       signal.throwIfAborted()
-      const baseRevision = doc.revision || (await this.props.vault.read(id)).revision
+      const baseRevision = doc.revision || (await abortable(vault.read(id), signal)).revision
       if (!baseRevision) throw new Error('Sync this note before sending to AI.')
       const result: AssistantEvent =
         image && thread
@@ -353,9 +354,9 @@ export class Book {
             )
       signal.throwIfAborted()
       let reply = result.reply ?? ''
+      let applied = false
       if (result.edits?.length || result.actions?.length) {
         this.set(id, { pending: { ...pending, progress: 'Applying changes…' } })
-        let applied = false
         let outcome: EditOutcome = 'skipped'
         try {
           const steps = result.actions?.length
@@ -418,7 +419,7 @@ export class Book {
           if (applied) outcome = 'applied'
         } catch (error) {
           outcome = applied ? 'partial' : 'skipped'
-          this.error(id, lane, errorMessage(error))
+          this.error(id, lane, signal.aborted ? 'Stopped.' : errorMessage(error))
         }
         if (outcome === 'skipped') reply = 'Changes skipped. Nothing was applied.'
         if (outcome === 'partial') reply = 'Some changes were applied. Check the affected notes.'
@@ -437,7 +438,8 @@ export class Book {
         const { vault } = this.props
         await vault.flush()
         const latest = await vault.read(id)
-        signal.throwIfAborted()
+        // The thread has to tell about an edit that is already in the note.
+        if (!applied) signal.throwIfAborted()
         const live = latest.threads?.find((t) => t.id === thread.id)
         if (!live) throw new Error('The original thread is unavailable.')
         await vault.thread({
