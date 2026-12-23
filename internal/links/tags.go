@@ -6,9 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf16"
-	"unicode/utf8"
 
+	"folio/internal/offset"
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
@@ -75,7 +74,7 @@ func Tags(input string) []Tag {
 		at := base + len(input[base:]) - len(strings.TrimLeft(input[base:], " \t\r\n"))
 		// Keep the indentation of the first line.
 		at = max(base, strings.LastIndexAny(input[:at], "\r\n")+1)
-		from := units(input[:at])
+		from := offset.UTF16(input[:at])
 		for _, name := range names {
 			add(name, from, at)
 		}
@@ -86,7 +85,7 @@ func Tags(input string) []Tag {
 	doc := markdown.Parse([]byte(input[base:]))
 	var comment bool
 	marks := commentMarks(doc)
-	at, offset := 0, 0
+	at, from := 0, 0
 	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -106,11 +105,11 @@ func Tags(input string) []Tag {
 			}
 			// Footnotes can come before earlier text.
 			if v.at+base < at {
-				at, offset = 0, 0
+				at, from = 0, 0
 			}
-			offset += units(input[at : v.at+base])
+			from += offset.UTF16(input[at : v.at+base])
 			at = v.at + base
-			add(v.name, offset, at)
+			add(v.name, from, at)
 		}
 		return ast.WalkContinue, nil
 	})
@@ -132,17 +131,6 @@ func tagLine(text string, at int) string {
 		after = string(rest[:100])
 	}
 	return strings.TrimSpace(line + after)
-}
-
-func units(s string) int {
-	if len(s) == utf8.RuneCountInString(s) {
-		return len(s)
-	}
-	n := 0
-	for _, r := range s {
-		n += utf16.RuneLen(r)
-	}
-	return n
 }
 
 // The tags property is a list, or text with commas or spaces between the names.

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"folio/internal/offset"
 )
 
 var errRange = errors.New("invalid UTF-16 source range")
@@ -45,17 +47,6 @@ func bounds(text string, from, to int) (int, int, bool) {
 	return lo, len(text), lo >= 0 && hi == to && boundary(text, lo)
 }
 
-func units(s string) int {
-	n := 0
-	for _, r := range s {
-		n++
-		if r > 0xffff {
-			n++
-		}
-	}
-	return n
-}
-
 // Reanchor never treats an approximate match or a changed passage as a safe
 // editing target. Approved replacements are attached explicitly by the client.
 func Reanchor(before, after string, from, to int, quote, prefix, suffix string) (start, end int, ok bool) {
@@ -76,7 +67,7 @@ func Reanchor(before, after string, from, to int, quote, prefix, suffix string) 
 		mapped := mapRange(edits, lo, hi, false)
 		if mapped >= 0 && boundary(after, mapped) && boundary(after, mapped+len(quote)) &&
 			strings.Count(before, quote) == strings.Count(after, quote) {
-			start = units(after[:mapped])
+			start = offset.UTF16(after[:mapped])
 			return start, start + to - from, true
 		}
 	}
@@ -108,16 +99,16 @@ func Reanchor(before, after string, from, to int, quote, prefix, suffix string) 
 			return 0, 0, false
 		}
 	}
-	start = units(after[:best])
+	start = offset.UTF16(after[:best])
 	return start, start + to - from, true
 }
 
 func mapRange(edits []change, lo, hi int, reverse bool) int {
-	offset := 0
+	shift := 0
 	for _, c := range edits {
 		start, end, width := c.From, c.To, len(c.Text)
 		if reverse {
-			start = c.From - offset
+			start = c.From - shift
 			end = start + len(c.Text)
 			width = c.To - c.From
 		}
@@ -127,9 +118,9 @@ func mapRange(edits []change, lo, hi int, reverse bool) int {
 		if end > lo {
 			return -1
 		}
-		offset += width - (end - start)
+		shift += width - (end - start)
 	}
-	return lo + offset
+	return lo + shift
 }
 
 func contextScore(left, right, prefix, suffix string) int {

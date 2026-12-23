@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"folio/internal/links"
+	"folio/internal/offset"
 )
 
 func pathsFor(heads map[string]*item) map[string]string {
@@ -276,10 +276,7 @@ func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 			}
 			hi = lo
 		}
-		from := 0
-		for _, r := range h.Text[:lo] {
-			from += utf16.RuneLen(r)
-		}
+		from := offset.UTF16(h.Text[:lo])
 		for range 55 {
 			if lo == 0 {
 				break

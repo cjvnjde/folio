@@ -6,9 +6,9 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
 
+	"folio/internal/offset"
 	"github.com/yuin/goldmark/v2/text"
 	"github.com/yuin/goldmark/v2/util"
 )
@@ -111,7 +111,7 @@ func Parse(text, source string, paths map[string]string) []Reference {
 
 func (idx *Index) Parse(text, source string) []Reference {
 	var refs []Reference
-	var at, offset int
+	var at, from int
 	links := sites(text)
 	// Footnote bodies can occur before their first use in the source.
 	slices.SortFunc(links, func(a, b site) int { return a.at - b.at })
@@ -120,11 +120,9 @@ func (idx *Index) Parse(text, source string) []Reference {
 		if id == "" {
 			continue
 		}
-		for _, r := range text[at:s.at] {
-			offset += utf16.RuneLen(r)
-		}
+		from += offset.UTF16(text[at:s.at])
 		at = s.at
-		refs = append(refs, Reference{id, offset, excerpt(text, at)})
+		refs = append(refs, Reference{id, from, excerpt(text, at)})
 	}
 	return refs
 }
