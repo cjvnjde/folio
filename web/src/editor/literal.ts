@@ -11,7 +11,7 @@ import { TreeFragment, type ChangedRange, type Input, type SyntaxNode, type Tree
 import { stylePending } from './format'
 import { formatting } from './presentation'
 import { markdownSupport } from '../markdown/grammar'
-import { singleChange } from './transactions'
+import { ownMarkup, singleChange } from './transactions'
 
 // Live Preview formats text with the "/" menu and the toolbar, not with
 // Markdown typed as text. A "#", "- ", "1." or "**" typed there stays a
@@ -178,8 +178,14 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const known = marks(tree, doc, changes.invertedDesc.mapPos(start, -1), changes.invertedDesc.mapPos(end, 1))
     .map((m) => ({ ...m, from: changes.mapPos(m.from, 1), to: changes.mapPos(m.to, -1) }))
     .filter((m) => m.from < m.to)
+  const own = tr.annotation(ownMarkup) ?? { before: 0, after: 0 }
+  const typedFrom = from + own.before,
+    typedTo = from + insert.length - own.after
+  const intended = ({ from: a, to: b }: Mark) =>
+    (a >= from && b <= typedFrom) || (a >= typedTo && b <= from + insert.length)
   const escapes = new Set<number>()
   for (const mark of marks(after, next, start, end)) {
+    if (intended(mark)) continue
     if (known.some((k) => k.name === mark.name && k.from < mark.to && mark.from < k.to)) continue
     for (const pos of mark.escape) escapes.add(pos)
   }

@@ -1,27 +1,16 @@
 import { insertNewlineAndIndent } from '@codemirror/commands'
-import { EditorState, type Transaction } from '@codemirror/state'
+import type { EditorState, Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { Entry } from '../api'
-import type { EditorProps, Format } from './types'
+import type { Format } from './types'
 import { continueMarkdown } from './enter'
-import { currentBlock, formatKeys, formatSelection } from './format'
+import { currentBlock, formatSelection } from './format'
 import { formatting } from './presentation'
-import { markdownSupport } from '../markdown/grammar'
-import { preview } from './preview'
 import { revealBlock } from './reveal'
+import { editorState, show, type as typeAt } from './testState'
 
 function editor(text: string, anchor = 0, head = anchor) {
-  const props = {
-    doc: { id: 'note', text },
-    entries: [] as Entry[],
-    source: false,
-    revealMarkup: false,
-  } as EditorProps
-  return EditorState.create({
-    doc: text,
-    selection: { anchor, head },
-    extensions: [formatKeys, preview(() => props), markdownSupport],
-  })
+  const selected = head === anchor ? '' : text.slice(anchor, head) + '‸'
+  return editorState(text.slice(0, anchor) + '‸' + selected + text.slice(head))
 }
 
 function visible(state: EditorState) {
@@ -34,19 +23,8 @@ function visible(state: EditorState) {
   return result + state.sliceDoc(pos)
 }
 
-// A "‸" in the text marks the caret.
-function at(marked: string) {
-  return editor(marked.replace('‸', ''), marked.indexOf('‸'))
-}
-function show(state: EditorState) {
-  const { head } = state.selection.main
-  return state.sliceDoc(0, head) + '‸' + state.sliceDoc(head)
-}
-function type(state: EditorState, text: string) {
-  for (const ch of text)
-    state = state.update({ ...state.replaceSelection(ch), userEvent: 'input.type' }).state
-  return state
-}
+const type = (state: EditorState, text: string) =>
+  Array.from(text).reduce((next, ch) => typeAt(next, ch), state)
 function enter(state: EditorState) {
   const dispatch = (tr: Transaction) => (state = tr.state)
   if (!continueMarkdown({ state, dispatch })) insertNewlineAndIndent({ state, dispatch })
@@ -73,7 +51,7 @@ describe('a new line in formatted text', () => {
     ['a **b‸** c', 'a **b**\n‸c'],
     ['a **‸b** c', 'a \n‸**b** c'],
   ])('goes outside the format at its edge in %s', (before, after) => {
-    expect(show(enter(at(before)))).toBe(after)
+    expect(show(enter(editorState(before)))).toBe(after)
   })
 
   it.each([
@@ -84,7 +62,7 @@ describe('a new line in formatted text', () => {
     ['- [on‸e](u)', '- [on](u)\n- [‸e](u)'],
     ['## a ~~b‸c~~', '## a ~~b~~\n~~‸c~~'],
   ])('ends the format and starts it again in the middle of %s', (before, after) => {
-    expect(show(enter(at(before)))).toBe(after)
+    expect(show(enter(editorState(before)))).toBe(after)
   })
 })
 
@@ -95,11 +73,11 @@ describe('a space at the start of formatted text', () => {
     ['a ~~‸b~~', 'a  ~~‸b~~'],
     ['a [‸b](u)', 'a  [‸b](u)'],
   ])('goes before the hidden marks of %s, which would no longer be marks', (before, after) => {
-    expect(show(type(at(before), ' '))).toBe(after)
+    expect(show(type(editorState(before), ' '))).toBe(after)
   })
 
   it('leaves the next words in the format', () => {
-    expect(type(at('a **‸bold**'), ' x').sliceDoc()).toBe('a  **xbold**')
+    expect(type(editorState('a **‸bold**'), ' x').sliceDoc()).toBe('a  **xbold**')
   })
 })
 
@@ -175,6 +153,10 @@ describe('formatted editing', () => {
     const state = editor(text, anchor, head)
     const edited = state.update(state.replaceSelection(''), { userEvent: 'delete.selection' }).state
     expect(edited.sliceDoc()).toBe(expected)
+  })
+
+  it('keeps the marks when typing over a selection that crosses them', () => {
+    expect(show(type(editor('**bold** and [link](url)', 4, 16), 'x'))).toBe('**bo**x‸[nk](url)')
   })
 
   it('keeps a selected diagram collapsed until explicitly opened, maps its source, and closes on exit', () => {

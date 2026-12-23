@@ -19,7 +19,7 @@ import { keys } from '../ui/shortcuts'
 import './formatting.css'
 import { InlineSpan, formatting } from './presentation'
 import { treeTo } from './syntax'
-import { singleChange } from './transactions'
+import { ownMarkup, singleChange } from './transactions'
 
 const blocks = {
   text: '',
@@ -566,6 +566,7 @@ function input(tr: Transaction): TransactionSpec {
     ...spec,
     changes: { from, to, insert: before + insert + after },
     selection: { anchor: from + before.length + insert.length },
+    annotations: ownMarkup.of({ before: before.length, after: after.length }),
   }
 }
 
