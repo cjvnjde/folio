@@ -116,6 +116,7 @@ function decorate(
     formatted = live && !props.revealMarkup
   const ranges: Range<Decoration>[] = [],
     hidden: Range<Decoration>[] = [],
+    escapes: Range<Decoration>[] = [],
     links: Link[] = []
   let revealed = region.revealed
   const blocks = new Set<number>()
@@ -583,6 +584,9 @@ function decorate(
         case 'Escape':
           if (!active(from, to)) {
             replace(from, from + 1)
+            // Text typed after the hidden backslash would take its place in front
+            // of the character.
+            if (formatted) escapes.push(Decoration.mark({}).range(from, to))
             mark(from, to, 'plain')
           }
           break
@@ -735,6 +739,7 @@ function decorate(
   return {
     ranges: Decoration.set(ranges, true),
     hidden: formatted ? Decoration.set(hidden, true) : null,
+    escapes: Decoration.set(escapes, true),
     links,
     revealed,
     edge,
@@ -931,6 +936,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
           ...region,
           ranges: value.ranges.map(tr.changes),
           hidden: value.hidden?.map(tr.changes) ?? null,
+          escapes: value.escapes.map(tr.changes),
           header: tr.changes.mapPos(value.header, -1),
         }
       return { ...region, ...decorate(tr.state, region, props(), open, sizes) }
@@ -938,6 +944,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     provide: (field) => [
       EditorView.decorations.from(field, (v) => v.ranges),
       EditorView.atomicRanges.of((view) => view.state.field(field).hidden ?? Decoration.none),
+      EditorView.atomicRanges.of((view) => view.state.field(field).escapes),
       EditorView.contentAttributes.from(field, (v): Record<string, string> =>
         v.edge ? { class: 'folio-media-caret' } : {},
       ),
