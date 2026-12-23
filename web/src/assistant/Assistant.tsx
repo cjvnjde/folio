@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -8,70 +9,26 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { MessageCircle, MessageSquarePlus } from 'lucide-react'
+import { MessageCircle } from 'lucide-react'
 import type { Thread } from '../api'
-import type { SourceRange } from '../markdown/passages'
-import type { AssistantHandle, AssistantProps } from './types'
-import { Book } from './book'
-import { chatPending } from './pageState'
-import { sameRange } from './context'
-import { errorMessage } from '../lib/errors'
-import { anchor, matches } from '../markdown/passages'
-import { Composer } from './Composer'
 import { TypingTools } from '../editor/TypingTools'
-import { keys } from '../ui/shortcuts'
+import { errorMessage } from '../lib/errors'
+import { anchor, matches, type SourceRange } from '../markdown/passages'
 import { useTouch, useTouchTyping } from '../ui/typing'
-import { FormatButtons } from '../editor/FormatButtons'
-import { TextMenu } from '../editor/TextMenu'
+import { Book } from './book'
+import { Composer } from './Composer'
+import { sameRange } from './context'
+import { chatPending } from './pageState'
+import { PassageToolbar } from './PassageToolbar'
 import { Threads } from './Threads'
+import type { AssistantHandle, AssistantProps } from './types'
+import { useSettledSelection } from './useSettledSelection'
 import './assistant.css'
 
-function useSettledSelection(id: string, text: string | undefined, selection: SourceRange | null) {
-  const [dragging, drag] = useState(false)
-  const [settled, settle] = useState(false)
-  const [dismissed, dismiss] = useState<SourceRange | null>(null)
-  useEffect(() => {
-    const start = (event: PointerEvent) => {
-      if (
-        event.isPrimary &&
-        event.target instanceof Element &&
-        event.target.closest('.folio-editor .cm-content')
-      ) {
-        dismiss(null)
-        drag(true)
-      }
-    }
-    const end = () => drag(false)
-    document.addEventListener('pointerdown', start, true)
-    document.addEventListener('pointerup', end, true)
-    document.addEventListener('pointercancel', end, true)
-    window.addEventListener('blur', end)
-    return () => {
-      document.removeEventListener('pointerdown', start, true)
-      document.removeEventListener('pointerup', end, true)
-      document.removeEventListener('pointercancel', end, true)
-      window.removeEventListener('blur', end)
-    }
-  }, [])
-  const last = useRef({ id, text })
-  // CodeMirror also reports fresh coordinates on scroll; only debounce range changes.
-  useLayoutEffect(() => {
-    const before = last.current
-    last.current = { id, text }
-    const empty = !selection || selection.from === selection.to
-    // A new style moves the selected text, not the selection.
-    if (settled && !dragging && !empty && before.id === id && before.text !== text) return
-    settle(false)
-    if (dragging || empty) return
-    const timer = window.setTimeout(() => settle(true), 180)
-    return () => window.clearTimeout(timer)
-  }, [id, dragging, selection?.from, selection?.to, selection?.quote])
-  useLayoutEffect(() => {
-    if (!selection) dismiss(null)
-  }, [selection])
-  return { settled, dismissed, dismiss }
-}
-
+/**
+ * The chat, the comments and the passage actions of the open note. The rest of
+ * the app asks for them through its handle.
+ */
 const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant(options, ref) {
   const { vault, selection, rect, commentsHost, chatHost, editor } = options
   const doc = vault.doc?.kind === 'note' && !vault.doc.deleted ? vault.doc : null
@@ -95,7 +52,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const available = !!doc?.revision && !vault.restoring && vault.online && !vault.expired
   const { settled, dismissed, dismiss } = useSettledSelection(id, doc?.text, selection)
   const room = !!bounds && bounds.width >= 780 && !commentsHost && !chatHost
-  const floating = room && (active || doc?.threads?.some((t) => t.status === 'open'))
+  const floating = room && (!!active || !!doc?.threads.some((t) => t.status === 'open'))
   const wasFloating = useRef(false)
 
   useLayoutEffect(() => {
@@ -123,8 +80,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   useLayoutEffect(() => {
     activate(null)
     reattach(null)
-    dismiss(null)
   }, [id])
+  // Without a note there is no layer to measure, so this starts again with each note.
   useLayoutEffect(() => {
     if (!root.current) return
     const element = root.current
@@ -143,23 +100,23 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     style?.setProperty('--keyboard', `${covered}px`)
     style?.setProperty('--pushed', `${pushed}px`)
   }, [id, covered, pushed])
+  const showComments = useEffectEvent(() => options.showComments())
   useLayoutEffect(() => {
-    if (wasFloating.current && !room && active && !commentsHost && !chatHost) options.showComments()
-    wasFloating.current = !!floating
+    if (wasFloating.current && !room && active && !commentsHost && !chatHost) showComments()
+    wasFloating.current = floating
   }, [room, floating, active, commentsHost, chatHost])
+  const leaveThread = useEffectEvent(({ target }: Event) => {
+    if (target instanceof Element && !target.closest('.ai-card.is-active, .ai-menu-anchor')) deactivate()
+  })
   useEffect(() => {
     if (!active) return
-    const blur = (event: Event) => {
-      if (event.target instanceof Element && !event.target.closest('.ai-card.is-active, .ai-menu-anchor'))
-        deactivate()
-    }
-    document.addEventListener('pointerdown', blur, true)
-    document.addEventListener('focusin', blur, true)
+    document.addEventListener('pointerdown', leaveThread, true)
+    document.addEventListener('focusin', leaveThread, true)
     return () => {
-      document.removeEventListener('pointerdown', blur, true)
-      document.removeEventListener('focusin', blur, true)
+      document.removeEventListener('pointerdown', leaveThread, true)
+      document.removeEventListener('focusin', leaveThread, true)
     }
-  }, [active, book, id])
+  }, [active])
 
   function deactivate() {
     const { drafts, pending } = book.get(id)
@@ -235,7 +192,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       reveal(existing?.id ?? book.newThread(doc, range))
     },
     showThread(key) {
-      const thread = doc?.threads?.find((t) => t.id === key)
+      const thread = doc?.threads.find((t) => t.id === key)
       if (thread) select(thread)
     },
     collapse,
@@ -244,7 +201,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   if (!doc) return null
   async function attach(range: SourceRange) {
     if (!moving || !doc || !matches(doc.text, range)) return
-    const thread = doc.threads?.find((t) => t.id === moving.id)
+    const thread = doc.threads.find((t) => t.id === moving.id)
     try {
       if (thread)
         await vault.thread({
@@ -296,7 +253,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       comment={comment}
       active={active}
       select={select}
-      floating={!!floating}
+      floating={floating}
       reattach={(thread) => {
         reattach(thread)
         dismiss(selection)
@@ -323,7 +280,6 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   // actions stay out of their way, in the bar at the bottom.
   const docked = touch && passage
   const show = !touch && settled && passage
-  const passageY = rect && bounds ? rect.top - bounds.top : 18
   const formats = (passage && editor.current?.formats()) || []
   return (
     <div
@@ -368,55 +324,21 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         </div>
       )}
       {show && (
-        <div
-          role="group"
-          aria-label="Passage actions"
-          className="ai-toolbar row"
-          style={{
-            left: `clamp(min(50%, 232px), ${rect.left + rect.width / 2 - bounds.left}px, max(50%, 100% - 232px))`,
-            top: `clamp(4px, ${passageY >= 48 ? passageY - 46 : rect.bottom - bounds.top + 8}px, 100% - var(--bottom-space) - 14px)`,
-          }}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {moving ? (
-            <>
-              <button onClick={() => void attach(selection)}>Reattach here</button>
-              <button onClick={() => reattach(null)}>Cancel</button>
-            </>
-          ) : (
-            <>
-              {!rect.table && (
-                <>
-                  <TextMenu editor={editor} />
-                  <span className="ai-divider" />
-                </>
-              )}
-              {rect.table !== 'cells' && (
-                <FormatButtons current={formats} format={(kind) => editor.current?.format(kind)} />
-              )}
-              {rect.table !== 'cells' && enabled && <span className="ai-divider" />}
-              {enabled && (
-                <button
-                  title={`Add to chat (${keys('Mod-j')})`}
-                  aria-label="Add to chat"
-                  disabled={!!chatPending(page)}
-                  onClick={() => compose(selection)}
-                >
-                  <MessageCircle size={16} /> <span>Chat</span>
-                </button>
-              )}
-              {enabled && (
-                <button
-                  title={`Comment (${keys('Mod-Alt-m')})`}
-                  aria-label="Comment"
-                  onClick={() => comment(selection)}
-                >
-                  <MessageSquarePlus size={16} /> <span>Comment</span>
-                </button>
-              )}
-            </>
-          )}
-        </div>
+        <PassageToolbar
+          {...{ editor, rect, bounds, formats }}
+          reattach={
+            moving ? { attach: () => void attach(selection), cancel: () => reattach(null) } : undefined
+          }
+          assist={
+            enabled
+              ? {
+                  busy: !!chatPending(page),
+                  chat: () => compose(selection),
+                  comment: () => comment(selection),
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   )

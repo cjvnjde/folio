@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+import { act, createRef } from 'react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { SourceRange } from '../markdown/passages'
+import Assistant from './Assistant'
+import { note, workspace } from './testing'
+import { render } from './testingDom'
+import type { AssistantHandle, AssistantProps } from './types'
+
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  getConversations: vi.fn(async () => []),
+}))
+beforeEach(() => {
+  vi.useFakeTimers()
+  return () => vi.useRealTimers()
+})
+
+const hello: SourceRange = { from: 0, to: 5, quote: 'hello' }
+const world: SourceRange = { from: 6, to: 11, quote: 'world' }
+const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms))
+
+async function assistant() {
+  const { doc, options, vault } = workspace()
+  const comments = document.body.appendChild(document.createElement('div'))
+  const handle = createRef<AssistantHandle>()
+  const element = (changes: Partial<AssistantProps>) => (
+    <Assistant {...options} commentsHost={comments} {...changes} ref={handle} />
+  )
+  const { host, update } = await render(element({}))
+  return {
+    host,
+    comments,
+    handle,
+    /** Selects a passage, or shows the note with another text. */
+    show: (selection: SourceRange | null, text = doc.text) =>
+      update(element({ selection, rect: new DOMRect(), vault: { ...options.vault, doc: note(text) } })),
+    toolbar: () => host.querySelector('[aria-label="Passage actions"]'),
+    vault,
+  }
+}
+
+it('offers actions for a passage once it stays selected', async () => {
+  const { show, toolbar } = await assistant()
+  await show(hello)
+  await wait(100)
+  await show(world)
+  await wait(100)
+  expect(toolbar()).toBeNull()
+  await wait(100)
+  expect(toolbar()).not.toBeNull()
+  await show(null)
+  expect(toolbar()).toBeNull()
+})
+
+it('keeps the actions while they change the style of the selected text', async () => {
+  const { show, toolbar } = await assistant()
+  await show(hello)
+  await wait(200)
+  await show({ from: 2, to: 7, quote: 'hello' }, '**hello** world')
+  expect(toolbar()).not.toBeNull()
+})
+
+it('drops an empty comment when something else is clicked, but not one with text', async () => {
+  const { comments, handle, host } = await assistant()
+  const cards = () => comments.querySelectorAll('.ai-card').length
+  const type = (text: string) =>
+    act(async () => {
+      const field = comments.querySelector('textarea')!
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const clickNote = () =>
+    act(async () => void host.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
+  await act(async () => handle.current!.comment(hello))
+  expect(cards()).toBe(1)
+  await clickNote()
+  expect(cards()).toBe(0)
+  await act(async () => handle.current!.comment(hello))
+  await type('Why?')
+  await clickNote()
+  expect(cards()).toBe(1)
+})
