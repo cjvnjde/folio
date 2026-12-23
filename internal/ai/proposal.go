@@ -40,11 +40,6 @@ type change struct {
 	Replacement *string      `json:"replacement"`
 }
 
-type proposal struct {
-	Edits *[]change `json:"edits"`
-	Reply string    `json:"reply"`
-}
-
 var errPatch = errors.New("The AI returned an invalid or ambiguous edit. Nothing was applied. Try a narrower selection.")
 
 func (w *work) applyEdits(args string) (RunEvent, error) {
@@ -52,10 +47,7 @@ func (w *work) applyEdits(args string) (RunEvent, error) {
 	if err != nil {
 		return RunEvent{}, err
 	}
-	if err := checkSize(int64(len(*w.Text)), edits); err != nil {
-		return RunEvent{}, err
-	}
-	return RunEvent{Reply: reply, Edits: edits}, nil
+	return RunEvent{Reply: reply, Edits: edits}, checkSize(int64(len(*w.Text)), edits)
 }
 
 // checkSize refuses edits that would make a note larger than the vault accepts.
@@ -69,42 +61,49 @@ func checkSize(size int64, edits []ProposedEdit) error {
 	return nil
 }
 
-// Resolve each excerpt within its issued region. Check overlaps in absolute
-// UTF-16 coordinates, including edits made via different reads of the same text.
+// The most edits in one proposal.
+const maxEdits = 128
+
 func validate(regions map[string]*region, response string) (string, []ProposedEdit, error) {
-	var p proposal
-	if json.Unmarshal([]byte(response), &p, json.RejectUnknownMembers(true)) != nil {
+	var p struct {
+		Edits *[]change `json:"edits"`
+		Reply string    `json:"reply"`
+	}
+	if json.Unmarshal([]byte(response), &p, json.RejectUnknownMembers(true)) != nil || p.Edits == nil || len(*p.Edits) > maxEdits || strings.TrimSpace(p.Reply) == "" {
 		return "", nil, errPatch
 	}
-	return validateChanges(regions, p)
+	edits, err := resolve(regions, *p.Edits)
+	if err != nil {
+		return "", nil, err
+	}
+	return summary(p.Reply), edits, nil
 }
 
-func validateChanges(regions map[string]*region, p proposal) (string, []ProposedEdit, error) {
-	if p.Edits == nil || len(*p.Edits) > 128 || strings.TrimSpace(p.Reply) == "" {
-		return "", nil, errPatch
-	}
+// Resolve each excerpt within its issued region. Check overlaps in absolute
+// UTF-16 coordinates, including edits made via different reads of the same text.
+func resolve(regions map[string]*region, changes []change) ([]ProposedEdit, error) {
 	var edits []ProposedEdit
-	layoutOnly := len(*p.Edits) > 0 && (*p.Edits)[0].Layout != nil
-	for _, c := range *p.Edits {
+	layoutOnly := len(changes) > 0 && changes[0].Layout != nil
+	for _, c := range changes {
 		r := regions[c.RegionID]
 		if r == nil || c.Expected == nil || (c.Layout != nil) != layoutOnly || (c.Replacement != nil) == layoutOnly {
-			return "", nil, errPatch
+			return nil, errPatch
 		}
 		old := *c.Expected
 		replacement := old
 		if c.Layout != nil {
 			if !c.Layout.valid() || strings.TrimSpace(old) == "" {
-				return "", nil, errPatch
+				return nil, errPatch
 			}
 		} else {
 			replacement = *c.Replacement
 			if strings.ContainsRune(replacement, 0) {
-				return "", nil, errPatch
+				return nil, errPatch
 			}
 		}
 		at := strings.Index(r.Text, old)
 		if at < 0 || at != strings.LastIndex(r.Text, old) || !boundary(r.Text, at) || !boundary(r.Text, at+len(old)) {
-			return "", nil, errPatch
+			return nil, errPatch
 		}
 		if old == replacement && c.Layout == nil {
 			continue
@@ -115,10 +114,10 @@ func validateChanges(regions map[string]*region, p proposal) (string, []Proposed
 	slices.SortFunc(edits, func(a, b ProposedEdit) int { return a.From - b.From })
 	for i := 1; i < len(edits); i++ {
 		if edits[i].From < edits[i-1].To || edits[i].From == edits[i-1].From {
-			return "", nil, errPatch
+			return nil, errPatch
 		}
 	}
-	return summary(p.Reply), edits, nil
+	return edits, nil
 }
 
 // A long summary is no reason to lose the changes it describes.
