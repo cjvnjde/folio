@@ -1,9 +1,9 @@
 import { getConversations, reportOutcome } from '../api'
 import { iconFile } from '../icons/pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
-import type { ChatMessage, Conversation, Document, EditOutcome, Entry, Thread } from '../api'
+import type { ChatMessage, Conversation, Document, EditOutcome, Entry, RunEvent, Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
-import type { AssistantEvent, AssistantProps, ChatAttachments } from './types'
+import type { AssistantProps, ChatAttachments } from './types'
 import {
   followText,
   joinDrafts,
@@ -50,10 +50,10 @@ const initial: Page = {
   errors: {},
   changes: {},
 }
-const message = (text: string, author = 'user'): ChatMessage => ({
-  text,
+const message = (id: string, author: 'user' | 'ai', text: string): ChatMessage => ({
+  id,
   author,
-  id: crypto.randomUUID(),
+  text,
   at: new Date().toISOString(),
 })
 
@@ -304,7 +304,10 @@ export class Book {
     const visit = this.visit
     const controller = new AbortController()
     const { signal } = controller
-    const user = { ...message(question), passages }
+    const requestId = crypto.randomUUID()
+    // The server gives the messages of a chat the same IDs (internal/ai/history.go),
+    // so its copy of the history replaces this one unseen.
+    const user = { ...message(`${requestId}-user`, 'user', question), passages }
     const pending = { ai, threadId: thread?.id, user, controller }
     this.set(id, { pending, conversationId: thread ? page.conversationId : key })
     this.error(id, lane, '')
@@ -323,7 +326,7 @@ export class Book {
       signal.throwIfAborted()
       const baseRevision = doc.revision || (await abortable(vault.read(id), signal)).revision
       if (!baseRevision) throw new Error('Sync this note before sending to AI.')
-      const result: AssistantEvent =
+      const result: RunEvent =
         image && thread
           ? await commentOnImage(
               () => (visit === this.visit ? this.props : undefined),
@@ -335,6 +338,7 @@ export class Book {
             )
           : await run(
               {
+                requestId,
                 documentId: id,
                 baseRevision,
                 text,
@@ -423,15 +427,15 @@ export class Book {
         }
         if (outcome === 'skipped') reply = 'Changes skipped. Nothing was applied.'
         if (outcome === 'partial') reply = 'Some changes were applied. Check the affected notes.'
-        if (!thread && result.requestId) {
+        if (!thread) {
           try {
-            await reportOutcome(result.requestId, outcome, AbortSignal.timeout(5000))
+            await reportOutcome(requestId, outcome, AbortSignal.timeout(5000))
           } catch {
             this.error(id, lane, 'Could not confirm the change status in chat history.')
           }
         }
       }
-      const answer = message(reply, 'ai')
+      const answer = message(`${requestId}-ai`, 'ai', reply)
       if (thread) {
         // An edit moves the thread to its new text. Wait until that is saved
         // and read the store, since the rendered copy can still be behind.

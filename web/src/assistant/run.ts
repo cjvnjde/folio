@@ -1,30 +1,26 @@
 import dayjs from 'dayjs'
-import { runEvents, startRun, statusOf, stopRun, type RunRequest } from '../api'
-import type { AssistantEvent } from './types'
+import { runEvents, startRun, statusOf, stopRun, type RunEvent, type RunRequest } from '../api'
 import { sha256 } from '../lib/sha256'
 
-// A prompt as its caller describes it. run adds what identifies the request.
-type Prompt = Omit<RunRequest, 'requestId' | 'hash' | 'now'>
-
+/** Sends a prompt to the server and follows its answer. Gives the last event. */
 export async function run(
-  prompt: Prompt,
+  prompt: Omit<RunRequest, 'hash' | 'now'>,
   signal: AbortSignal,
   update?: (value: { stream: string; progress: string }) => void,
-): Promise<AssistantEvent> {
-  const requestId = crypto.randomUUID()
+): Promise<RunEvent> {
   const hash = await sha256(prompt.text)
   signal.throwIfAborted()
   // The server names a run after its request.
-  let id: string = requestId
+  let id = prompt.requestId
   let running = false
   try {
     // The date and time zone of this device, for "today" and for templates.
-    const started = await startRun({ ...prompt, requestId, hash, now: dayjs().format() }, signal)
+    const started = await startRun({ ...prompt, hash, now: dayjs().format() }, signal)
     id = started.id
     running = true
     signal.throwIfAborted()
     // The workspace targets ES2023, before Promise.withResolvers.
-    return await new Promise<AssistantEvent>((resolve, reject) => {
+    return await new Promise<RunEvent>((resolve, reject) => {
       const stream = runEvents(id)
       let disconnect: number | undefined
       let reply = ''
@@ -46,7 +42,7 @@ export async function run(
       signal.addEventListener('abort', stop, { once: true })
       stream.onmessage = (message) => {
         try {
-          const event: AssistantEvent = JSON.parse(message.data)
+          const event: RunEvent = JSON.parse(message.data)
           if (event.done) running = false
           if (event.error) throw new Error(event.error)
           if (event.progress) {
@@ -65,7 +61,7 @@ export async function run(
           }
           if (event.done) {
             close()
-            resolve({ ...event, requestId, reply: event.reply ?? reply })
+            resolve({ ...event, reply: event.reply ?? reply })
           }
         } catch (error) {
           close()

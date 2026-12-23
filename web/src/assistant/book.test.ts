@@ -229,6 +229,17 @@ describe('a run that is still going', () => {
   })
 })
 
+it('names the messages of a chat like the server, so that a refresh does not rebuild them', async () => {
+  const { book, doc } = workspace()
+  await book.open(doc.id)
+  book.prompt(doc.id, { text: 'What is this?' })
+  vi.mocked(run).mockResolvedValue({ done: true, reply: 'A greeting.' })
+  await book.submit(doc)
+  const { requestId } = vi.mocked(run).mock.lastCall![0]
+  const [{ messages }] = book.get(doc.id).conversations
+  expect(messages.map((m) => m.id)).toEqual([`${requestId}-user`, `${requestId}-ai`])
+})
+
 describe('Stop', () => {
   it('ends the request at once while the note is still syncing', async () => {
     const { book, doc, vault } = workspace()
