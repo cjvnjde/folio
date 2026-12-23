@@ -41,6 +41,7 @@ import { useDeployedRelease } from './serviceWorker'
 import { snippet } from '../markdown/plain'
 import { isTemplate, newNote, relocate, templateFolder } from '../vault/templates'
 import { rememberTheme, showTheme } from '../ui/theme'
+import { clickedPage } from './pageLink'
 import PageTitle from './PageTitle'
 import { useExit } from '../ui/useExit'
 import { usePageNavigation, type LinkTarget } from './usePageNavigation'
@@ -708,21 +709,10 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       className={'workspace' + (settled ? ' is-settled' : '')}
       {...touches.workspace}
       onClick={(event) => {
-        if (
-          event.defaultPrevented ||
-          event.button ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return
-        const link = (event.target as Element).closest('a')
-        if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return
-        const page = link.pathname.match(/^\/n\/([\w-]+)$/)?.[1]
-        if (!page) return
+        const link = clickedPage(event)
+        if (!link) return
         event.preventDefault()
-        void open(page, { anchor: link.hash.slice(1) || undefined })
+        void open(link.page, { anchor: link.anchor })
       }}
     >
       <Drawer.Root
