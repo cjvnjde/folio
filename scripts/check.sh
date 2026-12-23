@@ -55,6 +55,11 @@ check() {
 echo "Checking API types"
 api_types
 
+# Compile the Go code once. With an empty cache each Go check would do it for
+# itself, SQLite included, and slow down the tests that run beside it. What does
+# not compile is reported by the checks.
+go build ./... 2>/dev/null || true
+
 check go-format go_format
 check go-vet go vet ./...
 check go-lint go run "$staticcheck" ./...
