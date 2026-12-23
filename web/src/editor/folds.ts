@@ -194,6 +194,18 @@ const folds = StateField.define<Folds>({
   ],
 })
 
+// The sections to remember for this note, or null while nothing new is known.
+export function keysToSave(before: EditorState, after: EditorState) {
+  const old = before.field(folds),
+    value = after.field(folds)
+  if (value === old || !value.done) return null
+  const keys = ({ sections, flipped }: Folds) =>
+    sections.list.filter((s) => flipped.includes(s.from)).map((s) => s.key)
+  const next = keys(value)
+  // What was opened while the note was still being read hasn't been saved yet.
+  return old.done && next.join() === keys(old).join() ? null : next
+}
+
 export function shownSections(state: EditorState): readonly Shown[] {
   return state.field(folds, false)?.shown ?? []
 }
@@ -618,12 +630,8 @@ export function folding(props: () => EditorProps): Extension {
     guard,
     frames,
     EditorView.updateListener.of(({ state, startState }) => {
-      const value = state.field(folds)
-      if (value === startState.field(folds) || !value.done) return
-      const keys = ({ sections, flipped }: Folds) =>
-        sections.list.filter((s) => flipped.includes(s.from)).map((s) => s.key)
-      const next = keys(value)
-      if (next.join() !== keys(startState.field(folds)).join()) save(props().doc.id, next)
+      const keys = keysToSave(startState, state)
+      if (keys) save(props().doc.id, keys)
     }),
     // Before the editor's own arrow keys, which stop at the end of the note.
     Prec.high(

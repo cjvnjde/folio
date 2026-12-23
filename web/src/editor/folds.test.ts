@@ -1,9 +1,10 @@
 import { history, undo } from '@codemirror/commands'
+import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import type { EditorProps } from './types'
 import { blockEdges, separateBlocks } from './edges'
-import { collapsed, sectionTags, setOpen, shownSections } from './folds'
+import { collapsed, keysToSave, sectionTags, setOpen, shownSections } from './folds'
 import { formatKeys, formatSelection } from './format'
 import { formatting } from './presentation'
 import { literalTyping } from './literal'
@@ -58,6 +59,27 @@ const move = (state: EditorState, to: number, userEvent = 'select') =>
   apply(state, { selection: { anchor: to }, userEvent })
 
 const block = (title: string, body: string) => `<details><summary>${title}</summary>\n\n${body}\n\n</details>`
+
+describe('what is remembered on this device', () => {
+  it('is what the user opened or closed', () => {
+    const before = editor('# One\n\na\n\n# Two\n\nb‸')
+    const after = set(before, '# One', false)
+    expect(keysToSave(before, after)).toHaveLength(1)
+    expect(keysToSave(after, set(after, '# One', true))).toEqual([])
+    expect(keysToSave(before, apply(before, { selection: { anchor: 0 } }))).toBeNull()
+  })
+
+  it('includes what changed in a long note before all of it was read', () => {
+    const long = `# One\n\na\n\n# Two\n\n\`\`\`\n${`${'x'.repeat(5000)}\n`.repeat(210)}\`\`\`\n\nb‸`
+    const before = editor(long)
+    const closed = set(before, '# One', false)
+    expect(keysToSave(before, closed)).toBeNull()
+    ensureSyntaxTree(closed, closed.doc.length, 1e9)
+    const read = apply(closed, {})
+    const short = editor('# One\n\na\n\n# Two\n\nb‸')
+    expect(keysToSave(closed, read)).toEqual(keysToSave(short, set(short, '# One', false)))
+  })
+})
 
 describe('headings', () => {
   const note = '# One\n\na\n\n## Two\n\nb\n\n### Three\n\nc\n\n## Four\n\nd\n\n# Five‸'
