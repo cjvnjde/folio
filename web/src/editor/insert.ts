@@ -1,22 +1,16 @@
 import { isolateHistory } from '@codemirror/commands'
-import { StateEffect, StateField, type EditorState } from '@codemirror/state'
-import { Decoration, EditorView, WidgetType } from '@codemirror/view'
+import type { EditorState } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { requestImage } from '../api'
-import { enclosing, isOwnBlock, isRaw } from '../markdown/nodes'
+import { isOwnBlock, isRaw } from '../markdown/nodes'
 import { hiddenAt, pastPrefix } from './edges'
-import { rememberPicture } from './embeds'
-import { videoPath } from '../vault/fileTypes'
 import { leaveEquation } from './equation'
 import { setOpen } from './folds'
 import { formatSelection } from './format'
-import { formatting } from './presentation'
-import { aboutVideo, hostedVideo, loadImage } from './hosted'
-import { mediaPad, placeMedia } from './input'
-import { linkAddress, webAddress } from './linkEditor'
 import { sampleChart } from './liveChart'
+import { insertionPoint, putBlock } from './newBlock'
+import { formatting } from './presentation'
 import { revealBlock } from './reveal'
-import { videoSize } from './video'
 import { treeTo } from './syntax'
 
 export const newTable = '| Column 1 | Column 2 |\n| --- | --- |\n|  |  |'
@@ -36,174 +30,9 @@ const templates = {
 } as const
 const details = '<details><summary>'
 
-function insertionPoint(state: EditorState) {
-  const pos = state.selection.main.to
-  // A cursor in a fence or table must not split its source in two.
-  const block = enclosing(treeTo(state, pos).resolveInner(pos, -1), isOwnBlock)
-  return state.doc.lineAt(block?.to ?? pos).to
-}
-
-class Slot extends WidgetType {
-  readonly host = document.createElement('div')
-  // Waiting for a file or the provider: stays where it is.
-  busy = false
-  private resize?: ResizeObserver
-  toDOM(view: EditorView) {
-    this.resize = new ResizeObserver(() => view.requestMeasure())
-    this.resize.observe(this.host)
-    return this.host
-  }
-  destroy() {
-    this.resize?.disconnect()
-  }
-  get estimatedHeight() {
-    return 400
-  }
-}
-
-const place = StateEffect.define<{ pos: number; widget: Slot } | null>()
-// Keep a pending upload out of Markdown, autosave and undo history. Its position
-// follows edits while the user writes elsewhere or waits for the provider.
-export const imageSlot = StateField.define<{ pos: number; widget: Slot } | null>({
-  create: () => null,
-  update(slot, tr) {
-    for (const effect of tr.effects) if (effect.is(place)) return effect.value
-    if (!slot || !tr.docChanged) return slot
-    const pos = tr.newDoc.lineAt(tr.changes.mapPos(slot.pos, 1)).to
-    return { ...slot, pos }
-  },
-  provide: (field) =>
-    EditorView.decorations.from(field, (slot) =>
-      slot
-        ? Decoration.set(Decoration.widget({ widget: slot.widget, block: true, side: 1 }).range(slot.pos))
-        : Decoration.none,
-    ),
-})
-
-// Returns the element to fill, or nothing while an earlier picture is on its way.
-export function showImage(view: EditorView) {
-  const pending = view.state.field(imageSlot)
-  const slot = pending?.widget.busy ? pending : { pos: insertionPoint(view.state), widget: new Slot() }
-  view.dispatch({ effects: [place.of(slot), EditorView.scrollIntoView(slot.pos, { y: 'center' })] })
-  return slot === pending ? undefined : slot.widget.host
-}
-
-export function dropImage(view: EditorView, focus = true) {
-  view.dispatch({ effects: place.of(null) })
-  if (focus) view.focus()
-}
-
-// Puts attached pictures where their slot is, unless the slot was closed.
-export function fillImage(view: EditorView, links: string) {
-  const slot = view.state.field(imageSlot)
-  if (!slot || !view.dom.isConnected) return
-  put(view, slot.pos, links, undefined, true)
-}
-
-// A file name, and so the alt text, from the first words of a prompt.
-export function pictureName(prompt: string) {
-  const words = prompt
-    .replace(/[^\p{L}\p{N}\p{M} ,'’-]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  const name =
-    words.length > 60
-      ? words
-          .slice(0, 61)
-          .replace(/\s+\S*$/, '')
-          .slice(0, 60)
-      : words
-  return name.replace(/[ ,'’-]+$/, '') || 'Generated image'
-}
-
-export async function generateImage(prompt: string, model: string, signal: AbortSignal, shape = '') {
-  const blob = await requestImage({ prompt: prompt.trim() + shape, model }, signal)
-  signal.throwIfAborted()
-  return new File([blob], `${pictureName(prompt)}.${blob.type.split('/')[1]}`, { type: blob.type })
-}
-
-// The Markdown for an image or a video on the web, once it turns out to load.
-export async function linkPicture(link: string) {
-  const typed = linkAddress(webAddress(link.trim(), () => false))
-  if (!/^https?:\/\//i.test(typed) || !URL.canParse(typed))
-    throw new Error('Enter a web address, such as https://…')
-  const url = new URL(typed)
-  if (url.username || url.password) throw new Error('A link with a password in it can’t be used.')
-  const hosted = hostedVideo(url.href)
-  let label = ''
-  if (hosted) label = (await aboutVideo(hosted)).title ?? ''
-  else {
-    const video = videoPath.test(url.pathname)
-    const size = video
-      ? await videoSize(url.href, 10_000)
-      : await loadImage(url.href).then(
-          (image) => [image.naturalWidth, image.naturalHeight] as const,
-          () => undefined,
-        )
-    if (!size || (video && !size[0]))
-      throw new Error(
-        video ? 'This video can’t be loaded.' : 'This link doesn’t lead to an image or a video.',
-      )
-    rememberPicture(url.href, ...size)
-    label = url.pathname.slice(url.pathname.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
-    try {
-      label = decodeURIComponent(label)
-    } catch {
-      // Not every address is encoded text.
-    }
-  }
-  label = (label || url.hostname).replace(/\s+/g, ' ').trim()
-  return `![${label.replace(/[[\]\\]/g, '\\$&')}](${url.href})`
-}
-
-// Selects some of the new text, or puts the caret at an offset in it. Returns
-// where a new block starts.
-function put(view: EditorView, pos: number, text: string, select?: string | number, image = false) {
-  const line = view.state.doc.lineAt(pos)
-  // An image placed in a list stays inside its item, on its own line.
-  const pad = image && line.length ? mediaPad(view.state, pos) : ''
-  if (pad && !pad.trim()) {
-    const placed = placeMedia(view.state, pos, pos, text)
-    view.dispatch({
-      changes: placed.changes,
-      effects: place.of(null),
-      selection: { anchor: placed.anchor },
-      annotations: isolateHistory.of('full'),
-      userEvent: 'input.insert',
-      scrollIntoView: true,
-    })
-    view.focus()
-    return
-  }
-  const prefix = line.length
-    ? '\n\n'
-    : line.number > 1 && view.state.doc.line(line.number - 1).length
-      ? '\n'
-      : ''
-  const suffix =
-    line.number === view.state.doc.lines || view.state.doc.line(line.number + 1).length ? '\n\n' : '\n'
-  const insert = prefix + text + suffix
-  const start = pos + prefix.length
-  const anchor =
-    select === undefined
-      ? pos + insert.length
-      : start + (typeof select === 'number' ? select : select ? text.indexOf(select) : text.indexOf('\n') + 1)
-  const length = typeof select === 'string' ? select.length : 0
-  view.dispatch({
-    changes: { from: pos, insert },
-    effects: image ? place.of(null) : length ? revealBlock.of(anchor) : undefined,
-    selection: { anchor, head: anchor + length },
-    annotations: isolateHistory.of('full'),
-    userEvent: 'input.insert',
-    scrollIntoView: true,
-  })
-  view.focus()
-  return start
-}
-
 // A new block starts open, with the caret in its title.
 function insertDetails(view: EditorView) {
-  put(view, insertionPoint(view.state), details + '</summary>\n\n\n\n</details>', details.length)
+  putBlock(view, insertionPoint(view.state), details + '</summary>\n\n\n\n</details>', details.length)
   const line = view.state.selection.main.head - details.length
   view.dispatch({ effects: setOpen.of({ line, open: true }) })
 }
@@ -240,14 +69,14 @@ function insertEquation(view: EditorView) {
   for (let node: SyntaxNode | null = treeTo(state, to).resolveInner(to, -1); node; node = node.parent) {
     const { name } = node
     if (isOwnBlock(name) || name === 'Frontmatter' || name === 'CommentBlock')
-      return put(view, state.doc.lineAt(node.to).to, `$${sample}$`, sample)
+      return putBlock(view, state.doc.lineAt(node.to).to, `$${sample}$`, sample)
     const span = isRaw(name) || name === 'Link' || name === 'Image' || name === 'Footnote'
     if (!span || node.from >= to || to >= node.to) continue
     to = node.to
     formula = ''
   }
   if (hiddenAt(state, to, 'to') || hiddenAt(state, to, 'from'))
-    return put(view, insertionPoint(state), `$${sample}$`, sample)
+    return putBlock(view, insertionPoint(state), `$${sample}$`, sample)
   const from = formula ? main.from : to
   // A dollar sign or a digit right beside it would change what `$` means.
   const before = /[$\\]/.test(state.sliceDoc(Math.max(0, from - 1), from)) ? ' ' : '',
@@ -277,7 +106,7 @@ export function insertBlock(
     return
   }
   if (kind === 'details') return insertDetails(view)
-  if (kind === 'chart') return put(view, insertionPoint(view.state), sampleChart(view.state))
+  if (kind === 'chart') return putBlock(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]
-  return put(view, insertionPoint(view.state), text, select)
+  return putBlock(view, insertionPoint(view.state), text, select)
 }

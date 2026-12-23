@@ -15,7 +15,8 @@ import { TextInput } from '../ui/TextInput'
 import type { EditorProps } from './types'
 import { pictureTypes } from './embeds'
 import { picturePath } from '../vault/fileTypes'
-import { dropImage, fillImage, generateImage, imageSlot, linkPicture } from './insert'
+import { generateImage, linkPicture } from './newPicture'
+import { dropImage, fillImage, imageSlot } from './pictureSlot'
 import { errorMessage } from '../lib/errors'
 
 const shapes = [
