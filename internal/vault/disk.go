@@ -274,6 +274,9 @@ func (s *Store) checkDisk(disk []delta) error {
 	}
 	for _, d := range disk {
 		actual, err := token(s.root, d.Path)
+		if errors.Is(err, fs.ErrPermission) {
+			return reject(fmt.Sprintf("the server has no permission to read %q", d.Path))
+		}
 		if err != nil {
 			return err
 		}

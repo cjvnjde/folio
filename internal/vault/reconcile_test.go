@@ -60,6 +60,11 @@ func TestUnreadableFilesDoNotStopTheVault(t *testing.T) {
 	// Folio keeps what it knows about a file that it can't read any more.
 	deny("work/known.md")
 	create(t, s, "third", "third.md", "still saves")
+	edit := op("known", "edit", "A", 9, 1)
+	edit.Text = "more text"
+	if _, err := s.Apply(edit); !errors.Is(err, ErrRejected) {
+		t.Fatalf("other changes would wait for this one: %v", err)
+	}
 	deny("work")
 	create(t, s, "fourth", "fourth.md", "still saves")
 	if err := s.Close(); err != nil {
