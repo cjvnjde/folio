@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { resolve } from './links'
+import { decodeFragment, resolve } from './links'
 import { missingNotePath } from './paths'
 import type { Entry } from '../api'
 
@@ -28,3 +28,8 @@ it.each(['../../../Oops', 'Bad%2fThing', 'Bad%5CThing', 'Oops%', '#heading', '//
   'does not offer to create an invalid or fragment-only link %s',
   (target) => expect(missingNotePath(target, true, source)).toBeUndefined(),
 )
+
+it('reads a heading with a stray percent sign as written', () => {
+  expect(decodeFragment('caf%C3%A9')).toBe('café')
+  expect(decodeFragment('100%')).toBe('100%')
+})

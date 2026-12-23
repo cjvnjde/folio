@@ -190,13 +190,13 @@ Normal JSON success is `200`. Application errors generally return `{"error":"…
 
 | Status | Meaning / response |
 |---|---|
-| `400` | Invalid path, JSON, cursor, count or fields; also oversized JSON on login, sync, restore or Git sync. Missing or invalid upload parts can also return `400`. |
+| `400` | Invalid path, JSON, cursor, count or fields. Missing or invalid upload parts can also return `400`. |
 | `401` | Incorrect password, missing, revoked or expired session. Preserve drafts. |
 | `403` | Origin mismatch or missing same-origin headers; checked before authentication. |
 | `404` / `405` | Missing item, revision, run or route / unsupported method. |
 | `409` | Revision or identity conflict (including create with a used entity ID), Git sync failure or AI conflict. Read current state before deciding what to do. |
 | `410` | Pull cursor ahead of the vault or older than a permanent deletion. Refresh the manifest. |
-| `413` | Invalid or oversized multipart upload, file too large or oversized AI request. |
+| `413` | Invalid or oversized multipart upload, file too large or oversized JSON body. |
 | `422` | Rejected vault operation, e.g. device mismatch, changed replay, unsafe path, invalid text, missing parent operation or bad anchor. Other vault errors also use this code; inspect the message. |
 | `429` | Login throttled after eight failed checks within one minute, shared across clients (`Retry-After: 60`), or too many active AI runs. |
 | `500` / `502` / `503` | Trash or AI history failure / image provider failure / unavailable owner, device, session or AI service. |

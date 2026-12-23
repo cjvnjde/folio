@@ -74,6 +74,7 @@ import { saveNote } from '../vault/saveNote'
 import { saveFile } from '../lib/saveFile'
 import { pageTitle } from '../vault/titles'
 import { errorMessage } from '../lib/errors'
+import { decodeFragment } from '../vault/links'
 
 const reviewTools = [
   ['Backlinks', Link2],
@@ -156,13 +157,6 @@ function write(key: string, value: string) {
 }
 function route() {
   return location.pathname.match(/^\/n\/([\w-]+)/)?.[1]
-}
-function fragment() {
-  try {
-    return decodeURIComponent(location.hash.slice(1))
-  } catch {
-    return ''
-  }
 }
 function Asset({ entry, vault }: { entry: Entry; vault: Vault }) {
   const host = useRef<HTMLDivElement>(null)
@@ -479,7 +473,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   const navigationId = useRef(0)
   const opening = useRef(false)
   const ready = useRef(false),
-    nextJump = useRef<Jump | undefined>(fragment() || undefined),
+    nextJump = useRef<Jump | undefined>(decodeFragment(location.hash.slice(1)) || undefined),
     nextEnd = useRef<number | undefined>(undefined),
     focusNext = useRef(false),
     scroll = useRef(new Map<string, number>())
@@ -607,7 +601,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
       // A deep link may be missing from the cached catalog, or become live
       // again after a restore. Retry on availability changes, never on every render.
       if (!doc && item?.kind === 'note' && !item.deleted)
-        void open(item.id, fragment() || history.state?.anchor, false)
+        void open(item.id, decodeFragment(location.hash.slice(1)) || history.state?.anchor, false)
       return
     }
     ready.current = true
@@ -633,7 +627,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
   useEffect(() => {
     const pop = (e: PopStateEvent) => {
       showAddress()
-      void open(route() || '', fragment() || e.state?.anchor, false)
+      void open(route() || '', decodeFragment(location.hash.slice(1)) || e.state?.anchor, false)
     }
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
@@ -700,7 +694,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     }
     const [, hash] = target.split('#', 2)
     try {
-      const anchor = hash && decodeURIComponent(hash),
+      const anchor = hash && decodeFragment(hash),
         matches = resolve(target, wiki, source, vault.entries)
       if (matches.length === 1) {
         void open(matches[0].id, anchor)

@@ -34,7 +34,7 @@ func (s *Server) apply(r *http.Request, op vault.Operation) (vault.Receipt, erro
 // turns down. What came before it stays saved.
 func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 	var in SyncRequest
-	if !decode(w, r, &in, maxSyncBytes) {
+	if !wire.Read(w, r, &in, maxSyncBytes) {
 		return
 	}
 	if len(in.Operations) == 0 || len(in.Operations) > maxBatch {
@@ -74,7 +74,7 @@ func (s *Server) syncFailed(w http.ResponseWriter, status int, message string, f
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	var op vault.Operation
-	if !decode(w, r, &op, 8192) {
+	if !wire.Read(w, r, &op, 8192) {
 		return
 	}
 	op.Kind = vault.OpKindRestore

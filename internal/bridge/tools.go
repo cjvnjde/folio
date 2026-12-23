@@ -182,35 +182,10 @@ func (a access) search(in searchArgs) result {
 	if !ok {
 		return failure("invalid_folder")
 	}
-	tag := strings.TrimPrefix(strings.TrimSpace(in.Tag), "#")
-	if strings.TrimSpace(in.Query) == "" && tag == "" || len(in.Query) > 4096 {
+	if strings.TrimSpace(in.Query) == "" && strings.TrimSpace(in.Tag) == "" || len(in.Query) > 4096 {
 		return failure("invalid_query")
 	}
-	var tagged []vault.Hit
-	if tag != "" {
-		tagged = a.store.Tagged(tag)
-		if strings.TrimSpace(in.Query) == "" {
-			return visibleHits(folder, tagged, in.Offset)
-		}
-	}
-	hits := a.store.Search(in.Query, folder)
-	seen := make(map[string]bool, len(hits))
-	for _, hit := range hits {
-		seen[hit.ID] = true
-	}
-	entries, _ := a.store.Tree()
-	query := strings.ToLower(strings.TrimSpace(in.Query))
-	for _, e := range entries {
-		if !e.Deleted && !seen[e.ID] && inside(folder, e.Path) && strings.Contains(strings.ToLower(e.Path), query) {
-			hits = append(hits, vault.Hit{ID: e.ID, Path: e.Path, Excerpt: e.Path})
-		}
-	}
-	if tag != "" {
-		hits = slices.DeleteFunc(hits, func(h vault.Hit) bool {
-			return !slices.ContainsFunc(tagged, func(use vault.Hit) bool { return use.ID == h.ID })
-		})
-	}
-	return visibleHits(folder, hits, in.Offset)
+	return visibleHits(folder, a.store.Find(a.ctx, in.Query, folder, in.Tag), in.Offset)
 }
 
 func visibleHits(folder string, hits []vault.Hit, offset int) result {

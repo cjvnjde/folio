@@ -6,7 +6,7 @@ import type { Job } from './renderer.worker'
 import { blockTools, iconButton, relabel } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
 import { action, asset, showError, picture, svgImage } from './embeds'
-import { missing, resolve } from '../vault/links'
+import { missing, resolve, decodeFragment } from '../vault/links'
 import { videoPath } from '../vault/fileTypes'
 import { htmlPreview, iframePreview } from './htmlPreview'
 import { htmlLimit } from '../markdown/htmlLimit'
@@ -376,7 +376,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
     return
   }
   const hash = target.indexOf('#')
-  const fragment = hash === -1 ? '' : decodeURIComponent(target.slice(hash + 1))
+  const fragment = hash === -1 ? '' : decodeFragment(target.slice(hash + 1))
   const key = `${entry.id}#${fragment}`
   const cycle = ctx.trail.includes(key)
   if (cycle || ctx.trail.length >= 5 || ctx.remaining.notes-- <= 0) {

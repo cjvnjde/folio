@@ -67,3 +67,12 @@ export function dragLink(entry: Entry, source: string, entries: Entry[]) {
   const embed = entry.kind === 'asset' && (picturePath.test(entry.path) || /\.html?$/i.test(entry.path))
   return `${embed ? '!' : ''}[[${wikiTarget(entry, source, entries)}]]`
 }
+
+/** The heading or block a link points at. Text with a stray "%" is taken as written. */
+export function decodeFragment(hash: string) {
+  try {
+    return decodeURIComponent(hash)
+  } catch {
+    return hash
+  }
+}

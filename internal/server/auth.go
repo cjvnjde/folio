@@ -131,7 +131,7 @@ func (a *auth) device(r *http.Request) string {
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in LoginRequest
-	if !decode(w, r, &in, 8192) {
+	if !wire.Read(w, r, &in, 8192) {
 		return
 	}
 	a := s.auth

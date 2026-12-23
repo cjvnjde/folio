@@ -13,7 +13,7 @@ func (s *Server) gitStatus(w http.ResponseWriter, r *http.Request) {
 // gitSync makes a checkpoint now and exchanges it with the remote.
 func (s *Server) gitSync(w http.ResponseWriter, r *http.Request) {
 	var in GitSyncRequest
-	if !decode(w, r, &in, 1024) {
+	if !wire.Read(w, r, &in, 1024) {
 		return
 	}
 	if err := s.git.Sync(r.Context(), in.Confirm); err != nil {
