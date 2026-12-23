@@ -59,7 +59,6 @@ import { classHighlighter } from '@lezer/highlight'
 import { BackCloses } from '../ui/BackCloses'
 import { copyImage, copyText } from '../ui/clipboard'
 import { headings } from '../markdown/headings'
-import { bodyStart } from '../markdown/properties'
 import { fileDrop } from '../ui/fileDrop'
 import { keyboardClosed, shareTouch, touchMenu } from '../ui/typing'
 import type { Entry } from '../api'
@@ -71,6 +70,7 @@ import { highlightCells, selectedCells } from './tableSelection'
 import { FOLD_MOTION, foldMotion } from './foldMotion'
 import { activeFormats, currentBlock, formatKeys, formatSelection } from './format'
 import { blockEdges, separateBlocks } from './edges'
+import { caretAtOpen, newFirstLine } from './firstLine'
 import { headerEdges } from './headerEdges'
 import { besideBlocks, clipboard, edgeTyping, galleryEdits } from './input'
 import { lineHints } from './hints'
@@ -146,14 +146,6 @@ function keepSelection(view: EditorView, target: EventTarget | null) {
 
 // Panels that follow the reading position, such as the outline.
 const readers = new WeakMap<EditorView, Set<() => void>>()
-
-// A caret in the YAML header would reveal it and write into it, so a note
-// opens with the caret on its first line of text.
-function firstLine(text: string) {
-  const start = bodyStart(text)
-  const blank = start ? /^(?:[^\S\r\n]*(?:\r\n?|\n))*/.exec(text.slice(start))![0].length : 0
-  return new BufferText(text).cm(start + blank)
-}
 
 const barSpace = (view: EditorView) =>
   parseFloat(getComputedStyle(view.dom).getPropertyValue('--bar-space')) || 0
@@ -333,7 +325,7 @@ function mount(
       ? cached.restore(extensions)
       : EditorState.create({
           doc: initial.doc.text,
-          selection: { anchor: firstLine(initial.doc.text) },
+          selection: { anchor: caretAtOpen(initial.doc.text) },
           extensions,
         }),
     scrollTo: cached?.scroll,
@@ -639,21 +631,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         view.focus()
       },
       openFirstLine() {
-        const { doc } = view.state
-        // Properties stay first. The new line goes right after them.
-        const front = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(doc.toString())
-        const at = front ? front[0].length : 0
-        // An empty page needs no new line, only the caret.
-        const empty = !doc.sliceString(at).trim()
-        view.dispatch({
-          changes: empty ? undefined : { from: at, insert: view.state.lineBreak },
-          selection: { anchor: at },
-          scrollIntoView: true,
-          // Not plain input: that would move the line break past a hidden
-          // list or heading marker on the first line.
-          userEvent: 'input.title',
-          annotations: isolateHistory.of('full'),
-        })
+        view.dispatch(newFirstLine(view.state))
         view.focus()
       },
       fillTitle(title) {
