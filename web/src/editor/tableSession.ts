@@ -1,6 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import type { ChangeSet, EditorState, Text } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
+import { patience } from './compile'
 import { Places } from './places'
 import { treeTo } from './syntax'
 import {
@@ -164,6 +165,10 @@ export class TableSessions {
     this.view.dom.append(input)
     input.focus({ preventScroll: true })
     if (target.caret !== undefined) input.setSelectionRange(target.caret, target.end ?? target.caret)
+    // A table that can't be drawn hands the caret back to the text.
+    setTimeout(() => {
+      if (this.stand === input) this.view.focus()
+    }, patience)
   }
   /** The widget of a table is there. True when it has to take over the focus. */
   resume(session: Session) {

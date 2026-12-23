@@ -16,6 +16,9 @@ export const limits = {
   gallery: 64_000,
   note: 128_000,
 }
+/** How long the worker may take for one block, in milliseconds. */
+export const patience = 5000
+
 const cache = new Map<string, string>()
 let cacheSize = 0
 let expiry: number | undefined
@@ -30,7 +33,7 @@ function run(job: Job) {
     const active = (worker ??= new Worker(new URL('./renderer.worker.ts', import.meta.url), {
       type: 'module',
     }))
-    const timer = window.setTimeout(() => stop('Preview took too long'), 5000)
+    const timer = window.setTimeout(() => stop('Preview took too long'), patience)
     function stop(message: string) {
       clearTimeout(timer)
       active.terminate()

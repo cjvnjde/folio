@@ -1,3 +1,5 @@
+import { changesBetween } from './buffer'
+
 export type Axis = 'row' | 'column'
 export type Change = 'before' | 'after' | 'previous' | 'next' | 'delete'
 
@@ -65,9 +67,29 @@ export function cellAt(source: string, offset: number) {
 // Text at the start of a line that can't begin a list, a heading or another block.
 const plainStart = /^(?!\d+[.)])[\p{L}\p{N}]/u
 
+export interface TableChange {
+  from: number
+  to: number
+  insert: string
+}
+
+/**
+ * What differs between two versions of a table. The rest stays as it is in the
+ * note, with its line endings and comments.
+ */
+export function tableChanges(before: string, after: string): TableChange[] {
+  // Text inserted right where the table begins would count as text above it.
+  if (before[0] !== after[0]) return [{ from: 0, to: before.length, insert: after }]
+  const changes: TableChange[] = []
+  changesBetween(before.slice(1), after.slice(1)).iterChanges((from, to, _fromB, _toB, text) =>
+    changes.push({ from: from + 1, to: to + 1, insert: text.toString() }),
+  )
+  return changes
+}
+
 // A cell edit should not reformat other rows or change their line endings.
 // A missing or newly empty edge cell can require additional pipe delimiters.
-export function cellChange(source: string, row: number, col: number, cells: string[]) {
+export function cellChange(source: string, row: number, col: number, cells: string[]): TableChange {
   const { from: start, to: end } = rowRange(source, row)
   const line = source.slice(start, end)
   const range = cellRanges(line)[col]

@@ -595,6 +595,12 @@
   white-space: normal;
   max-width: 100%;
 }
+/* A table in a quote or a list. As a block it would leave an empty line of text
+   above and below it. */
+.folio-inline-rendered:has(> .fr-table) {
+  display: inline-block;
+  vertical-align: top;
+}
 /* Inline fields and page text use the same native selection paint. So does
    the text a link is being set on, while the link field has the selection. */
 .folio-editor .cm-editor .cm-content::selection,

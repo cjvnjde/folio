@@ -1,3 +1,4 @@
+import { ChangeSet, Text } from '@codemirror/state'
 import { marked, type Tokens } from 'marked'
 import { describe, expect, it } from 'vitest'
 import {
@@ -7,12 +8,36 @@ import {
   parseTable,
   serializeTable,
   setCell,
+  tableChanges,
   type TableModel,
 } from './tableModel'
 
 function rendered(model: TableModel) {
   return marked.lexer(serializeTable(model))[0] as Tokens.Table
 }
+
+describe('the difference between two versions of a table', () => {
+  const source = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |'
+  it.each(['row', 'column'] as const)('writes every change of a %s and never moves the table', (axis) => {
+    for (const index of [0, 1])
+      for (const change of ['before', 'after', 'previous', 'next', 'delete'] as const) {
+        const table = parseTable(source)!
+        changeTable(table, axis, index, change)
+        const after = serializeTable(table)
+        const changes = ChangeSet.of(tableChanges(source, after), source.length)
+        expect(changes.apply(Text.of(source.split('\n'))).toString()).toBe(after)
+        expect(changes.mapPos(0, 1)).toBe(0)
+      }
+  })
+
+  it('is only the new row', () => {
+    const table = parseTable(source)!
+    changeTable(table, 'row', 2, 'after')
+    expect(tableChanges(source, serializeTable(table))).toEqual([
+      { from: source.length, to: source.length, insert: '\n|  |  |' },
+    ])
+  })
+})
 
 describe('visual Markdown tables', () => {
   it('changes only the selected cell, keeping irregular padding, emoji and escaped delimiters', () => {

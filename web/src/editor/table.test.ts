@@ -83,6 +83,41 @@ describe('text typed before the table is drawn again', () => {
   })
 })
 
+describe('a new row', () => {
+  it('leaves the line endings of the others alone', async () => {
+    const mixed = '| Name | N |\r\n| --- | --- |\n| a | 1 |\r\n| b | 2 |\n\nafter'
+    const { view, table, text } = await openTable(mixed)
+    click(table().rows[2].cells[1])
+    press(field()!, 'Tab')
+    expect(text()).toBe(mixed.replace('| b | 2 |', '| b | 2 |\r\n|  |  |'))
+    undo(view)
+    expect(text()).toBe(mixed)
+  })
+
+  it('is selected in a table without outer pipes', async () => {
+    const { table, text } = await openTable('Name | N\n--- | ---\na | 1')
+    click(table().rows[1].cells[1])
+    press(field()!, 'Tab')
+    await settled()
+    expect(text()).toBe('| Name | N |\n| --- | --- |\n| a | 1 |\n|  |  |')
+    expect(field()?.closest('tr')).toBe(table().rows[2])
+  })
+})
+
+it('hands the caret back to the text when a table cannot be drawn', async () => {
+  const { view, table, text } = await openTable(plain)
+  click(table().rows[2].cells[1])
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  press(field()!, 'Tab')
+  standIn()!.value = 'Milk'
+  standIn()!.dispatchEvent(new Event('input', { bubbles: true }))
+  vi.advanceTimersByTime(5000)
+  expect(standIn()).toBeNull()
+  expect(view.hasFocus).toBe(true)
+  expect(text()).toBe(plain.replace('| b | 2 |', '| b | 2 |\n| Milk |  |'))
+})
+
 describe('text typed in a cell', () => {
   it('is saved when the focus leaves the cell', async () => {
     const { table, text } = await openTable(plain)

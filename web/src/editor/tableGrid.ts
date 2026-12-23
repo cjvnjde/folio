@@ -16,7 +16,9 @@ import {
   changeTable,
   serializeTable,
   setCell,
+  tableChanges,
   type Axis,
+  type TableChange,
   type TableModel,
 } from './tableModel'
 import { tableSelection } from './tableSelection'
@@ -233,9 +235,10 @@ export class TableGrid {
     const plain =
       isPlain(change.insert) &&
       !this.current.querySelector(':scope > :not(.fr-table-grip, .fr-column-resize, .folio-field)')
-    this.write(change, next, plain)
+    const { source } = session
+    this.write(source.slice(0, change.from) + change.insert + source.slice(change.to), [change], next, plain)
   }
-  // Puts the whole table into the note after its rows or columns have changed.
+  // Puts the table into the note after its rows or columns have changed.
   private rewrite(next: Target, widths?: number[]) {
     const { columns, model, session } = this
     this.close()
@@ -246,7 +249,7 @@ export class TableGrid {
       return
     }
     session.widths = widths
-    this.write({ from: 0, to: session.source.length, insert }, next)
+    this.write(insert, tableChanges(session.source, insert), next)
   }
   private close() {
     this.closeMenu?.()
@@ -260,9 +263,8 @@ export class TableGrid {
 
   // The change usually destroys this grid, and the next one resumes there. The
   // grid stays when only the plain text of a cell differs.
-  private write({ from, to, insert }: ReturnType<typeof cellChange>, next?: Target, plain = false) {
+  private write(source: string, changes: TableChange[], next?: Target, plain = false) {
     const { current, events, frame, session, sessions, view } = this
-    const source = session.source.slice(0, from) + insert + session.source.slice(to)
     const anchor = this.start()
     session.target = next
     session.source = source
@@ -272,7 +274,7 @@ export class TableGrid {
     if (plain) updating.set(host, source)
     try {
       view.dispatch({
-        changes: { from: anchor + from, to: anchor + to, insert },
+        changes: changes.map(({ from, to, insert }) => ({ from: anchor + from, to: anchor + to, insert })),
         annotations: isolateHistory.of('full'),
         userEvent: 'input.table',
       })
@@ -282,7 +284,7 @@ export class TableGrid {
     if (events.signal.aborted) return sessions.standIn(session, anchor)
     if (!plain || !frame.isConnected) return
     const tools = current.querySelectorAll(':scope > .fr-table-grip, :scope > .fr-column-resize')
-    current.replaceChildren(document.createTextNode(insert), ...tools)
+    current.replaceChildren(document.createTextNode(changes[0].insert), ...tools)
     this.activate(next)
     primeTable(source, events.signal)
   }
