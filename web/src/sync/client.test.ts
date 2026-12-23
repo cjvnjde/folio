@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { FakeServer, session } from './testing'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeEvents, FakeServer, session } from './testing'
 import { Client } from './useVault'
 
 const clients: Client[] = []
@@ -24,12 +24,13 @@ async function writing(server: FakeServer, id: string, s = server.session) {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout }))
+  vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
   vi.stubGlobal('location', { reload: vi.fn() })
   vi.stubGlobal('navigator', { onLine: true, locks: navigator.locks })
 })
 afterEach(() => {
+  vi.useRealTimers()
   for (const client of clients.splice(0)) client.stop()
   vi.unstubAllGlobals()
 })
@@ -54,4 +55,68 @@ it('searches and lists tags while an open note is gone for good on the server', 
   expect(await client.snapshot().search('two', '')).toEqual({ hits: [], partial: false })
   expect(await client.snapshot().tags()).toEqual({ tags: [], partial: false })
   expect(client.snapshot().recovery?.path).toBe('A.md')
+})
+
+describe('while the server is away', () => {
+  let server: FakeServer, client: Client
+  const down = () => Response.json({ error: 'Bad gateway' }, { status: 502 })
+
+  beforeEach(async () => {
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.stubGlobal('EventSource', FakeEvents)
+    FakeEvents.opened = []
+    server = new FakeServer(session('away', false), { 'A.md': 'one' })
+    client = open(server.session)
+    await status(client, 'Synced')
+    vi.useFakeTimers()
+  })
+
+  it('listens to the server again after it refused the connection', async () => {
+    server.intercept = down
+    FakeEvents.opened[0].fail(true)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(client.snapshot().status).toBe('Offline')
+    server.intercept = () => undefined
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(client.snapshot().status).toBe('Synced')
+    expect(FakeEvents.opened).toHaveLength(2)
+    server.write('A.md', 'two')
+    FakeEvents.opened[1].message()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(client.snapshot().entries[0].revision).toBe(2)
+  })
+
+  it('waits longer and longer, however often the browser tries to listen', async () => {
+    server.intercept = down
+    server.requests.length = 0
+    for (let second = 0; second < 60; second += 3) {
+      FakeEvents.opened[0].fail()
+      await vi.advanceTimersByTimeAsync(3000)
+    }
+    expect(server.requests.length).toBeLessThanOrEqual(8)
+  })
+
+  it('syncs at once when the server is heard again', async () => {
+    server.intercept = down
+    FakeEvents.opened[0].fail()
+    await vi.advanceTimersByTimeAsync(40_000)
+    server.intercept = () => undefined
+    FakeEvents.opened[0].message()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(client.snapshot().status).toBe('Synced')
+  })
+
+  it('leaves no attempt behind when it stops', async () => {
+    await client.snapshot().open('A.md')
+    server.intercept = () => {
+      // An edit while the attempt runs plans another one.
+      client.snapshot().edit('typed')
+      return down()
+    }
+    await expect(client.snapshot().sync()).rejects.toThrow('Bad gateway')
+    client.stop()
+    server.requests.length = 0
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(server.requests).toEqual([])
+  })
 })

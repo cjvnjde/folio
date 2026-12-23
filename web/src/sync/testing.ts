@@ -153,3 +153,27 @@ export class FakeServer {
 function entryOf({ id, kind, path, hash, revision, size, deleted, trashGroup }: Document): Entry {
   return { id, kind, path, hash, revision, size, deleted, trashGroup }
 }
+
+/** The browser's EventSource, driven by a test. */
+export class FakeEvents {
+  static readonly CLOSED = 2
+  static opened: FakeEvents[] = []
+  readyState = 1
+  onmessage?: () => void
+  onerror?: () => void
+  constructor(readonly url: string) {
+    FakeEvents.opened.push(this)
+  }
+  /** Another device changed something. */
+  message() {
+    this.onmessage?.()
+  }
+  /** The connection broke. The browser connects again by itself, unless the server refused it. */
+  fail(refused = false) {
+    if (refused) this.readyState = FakeEvents.CLOSED
+    this.onerror?.()
+  }
+  close() {
+    this.readyState = FakeEvents.CLOSED
+  }
+}

@@ -261,18 +261,18 @@ export class Client {
   }
   private scheduleSave() {
     clearTimeout(this.saveTimer)
-    this.saveTimer = window.setTimeout(this.save, 140)
-    this.saveDeadline ??= window.setTimeout(this.save, 850)
+    this.saveTimer = setTimeout(this.save, 140)
+    this.saveDeadline ??= setTimeout(this.save, 850)
   }
   private planSync() {
     if (!this.active || this.expired || !navigator.onLine) return
     clearTimeout(this.syncTimer)
-    this.syncTimer = window.setTimeout(this.attempt, 1000)
-    this.syncDeadline ??= window.setTimeout(this.attempt, 5000)
+    this.syncTimer = setTimeout(this.attempt, 1000)
+    this.syncDeadline ??= setTimeout(this.attempt, 5000)
   }
   private invalidate = () => {
     clearTimeout(this.syncTimer)
-    this.syncTimer = window.setTimeout(this.attempt, 120)
+    this.syncTimer = setTimeout(this.attempt, 120)
   }
   private attempt = () => {
     void this.sync().catch(this.failed)
@@ -469,10 +469,19 @@ export class Client {
       )
       this.pinnedCursor = cursor
     }
-    if (!this.stream && typeof EventSource !== 'undefined') {
-      this.stream = changeEvents()
-      this.stream.onmessage = this.invalidate
-      this.stream.onerror = this.invalidate
+    this.listen()
+  }
+  private listen() {
+    if (this.stream || typeof EventSource === 'undefined') return
+    const stream = (this.stream = changeEvents())
+    stream.onmessage = this.invalidate
+    stream.onerror = () => {
+      // The browser connects again by itself, except after an answer such as 502.
+      // The next exchange that works opens another stream then.
+      if (stream.readyState === EventSource.CLOSED && this.stream === stream) this.stream = undefined
+      // Every attempt to connect ends here while the server is away. A planned
+      // retry has to keep its growing delay.
+      if (!this.retry) this.invalidate()
     }
   }
   private async drain() {
@@ -501,7 +510,8 @@ export class Client {
         this.failed(error)
         if (this.active && !this.expired && !this.storageError && navigator.onLine) {
           const delay = Math.min(60_000, 1000 * 2 ** this.retry++) * (0.75 + Math.random() / 2)
-          this.syncTimer = window.setTimeout(this.attempt, delay)
+          clearTimeout(this.syncTimer)
+          this.syncTimer = setTimeout(this.attempt, delay)
         }
         throw error
       })
