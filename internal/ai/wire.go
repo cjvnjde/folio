@@ -103,7 +103,7 @@ type RunEvent struct {
 	Delta    string         `json:"delta,omitempty"`
 	Progress string         `json:"progress,omitempty"`
 	Error    string         `json:"error,omitempty"`
-	Done     bool           `json:"done,omitempty"`
+	Done     bool           `json:"done,omitzero"`
 	Reply    string         `json:"reply,omitempty"`
 	Edits    []ProposedEdit `json:"edits,omitempty"`
 }
@@ -228,7 +228,7 @@ type Mark struct {
 // Drawing adds marks to a picture and removes earlier ones by their ID.
 type Drawing struct {
 	Marks  []Mark `json:"marks"`
-	Remove []int  `json:"remove,omitempty"`
+	Remove []int  `json:"remove,omitzero"`
 }
 
 // A mark that is already on the picture, by its bounding box.

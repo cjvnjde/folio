@@ -55,7 +55,7 @@ func (w *work) vaultResult(call toolCall) (any, error) {
 			Query  string `json:"query,omitempty"`
 			Folder string `json:"folder,omitempty"`
 			Tag    string `json:"tag,omitempty"`
-			Offset int    `json:"offset,omitempty"`
+			Offset int    `json:"offset,omitzero"`
 		}
 		if err := arguments(call.Function.Arguments, &q); err != nil {
 			return nil, err

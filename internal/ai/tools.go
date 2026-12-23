@@ -116,7 +116,7 @@ func (w *work) commentID(ref string) string {
 type commentCursor struct {
 	ThreadID   string `json:"threadId"`
 	Offset     int    `json:"offset"`
-	ByteOffset int    `json:"byteOffset,omitempty"`
+	ByteOffset int    `json:"byteOffset,omitzero"`
 }
 
 func (w *work) commentResult(call toolCall) (any, error) {

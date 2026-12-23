@@ -50,7 +50,7 @@ func lineStart(text string, line int) int {
 
 type pageSearch struct {
 	Query     string `json:"query"`
-	Regex     bool   `json:"regex,omitempty"`
+	Regex     bool   `json:"regex,omitzero"`
 	StartLine int    `json:"startLine"`
 	Limit     int    `json:"limit"`
 }
@@ -120,7 +120,7 @@ func (w *work) searchPage(args string) (*searchResult, error) {
 type pageRange struct {
 	StartLine  int `json:"startLine"`
 	EndLine    int `json:"endLine"`
-	ByteOffset int `json:"byteOffset,omitempty"`
+	ByteOffset int `json:"byteOffset,omitzero"`
 }
 
 type pageResult struct {

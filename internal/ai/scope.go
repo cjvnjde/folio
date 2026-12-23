@@ -46,7 +46,7 @@ type region struct {
 
 type fileLink struct {
 	Image    string `json:"image,omitempty"`
-	OnDemand bool   `json:"onDemand,omitempty"`
+	OnDemand bool   `json:"onDemand,omitzero"`
 	Path     string `json:"path"`
 	Bytes    int64  `json:"bytes"`
 	Markdown string `json:"markdown"`
@@ -63,11 +63,11 @@ type input struct {
 	ReadOnly    []fragment `json:"readOnly,omitempty"`
 	Images      []string   `json:"imageNames,omitempty"`
 	PDFs        []string   `json:"pdfNames,omitempty"`
-	Selection   bool       `json:"selection,omitempty"`
+	Selection   bool       `json:"selection,omitzero"`
 	Before      string     `json:"readOnlyBefore,omitempty"`
 	After       string     `json:"readOnlyAfter,omitempty"`
-	Lines       int        `json:"lines,omitempty"`
-	Bytes       int        `json:"bytes,omitempty"`
+	Lines       int        `json:"lines,omitzero"`
+	Bytes       int        `json:"bytes,omitzero"`
 	Passages    []*region  `json:"passages,omitempty"`
 	Editable    *region    `json:"editable,omitempty"`
 	Omissions   []string   `json:"omissions,omitempty"`

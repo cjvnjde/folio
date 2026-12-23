@@ -449,6 +449,22 @@ func TestSavingAnAnswerBlocksNothingElse(t *testing.T) {
 	}
 }
 
+func TestAbsentValuesAreLeftOut(t *testing.T) {
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		for _, name := range []string{`"lines"`, `"bytes"`, `"selection"`} {
+			if strings.Contains(in.Messages[1].Content, name) {
+				t.Errorf("sent %s for a short page", name)
+			}
+		}
+		sendChunks(w, "Hello")
+	})
+	call(t, mux, "POST", "/api/ai/runs", snapshot("short", "one two"), 200)
+	const want = "id: 1\ndata: {\"delta\":\"Hello\"}\n\nid: 2\ndata: {\"done\":true,\"reply\":\"Hello\"}\n\n"
+	if got := string(call(t, mux, "GET", "/api/ai/runs/short/events", nil, 200)); got != want {
+		t.Error(got)
+	}
+}
+
 func TestLongAnswerIsNotCutOff(t *testing.T) {
 	t.Setenv("AI_BASE_URL", "https://provider.example/v1")
 	p, _ := configuredProvider()

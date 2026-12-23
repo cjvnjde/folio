@@ -29,7 +29,7 @@ type message struct {
 }
 
 type toolCall struct {
-	Index    *int   `json:"index,omitempty"` // only present on streamed fragments
+	Index    *int   `json:"index,omitzero"` // only present on streamed fragments
 	ID       string `json:"id"`
 	Type     string `json:"type"`
 	Function struct {
