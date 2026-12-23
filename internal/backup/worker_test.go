@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -61,11 +62,20 @@ func syncNow(t *testing.T, w *Worker, confirm bool) {
 		t.Fatal(err)
 	}
 }
+
+// submit makes a change like the owner's browser would, based on the entry as
+// it is now unless the operation names another revision.
 func submit(t *testing.T, w *Worker, op vault.Operation) vault.Receipt {
 	t.Helper()
 	op.DeviceID = "browser"
 	op.EditedAt = time.Now().UTC()
 	op.DeviceSequence = time.Now().UnixNano()
+	if op.OpID == "" {
+		op.OpID = strconv.FormatInt(op.DeviceSequence, 10)
+	}
+	if e, ok := w.store.Lookup(op.EntityID); ok && op.BaseRevision == 0 {
+		op.BaseRevision = e.Revision
+	}
 	r, err := w.store.Apply(op)
 	if err != nil {
 		t.Fatal(err)

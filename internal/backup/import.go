@@ -421,9 +421,12 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 			return nil
 		}
 		if deleted {
-			if e.Kind == vault.KindFolder {
-				op.BaseRevision = 0
-			} // let later child edits survive a remote folder deletion
+			// The notes in it that the remote also deleted are in the trash by
+			// now. What is left was added or changed here, or is still in the
+			// remote tree: trashing the folder would take it along.
+			if e.Kind == vault.KindFolder && w.occupied(e.ID) {
+				continue
+			}
 			if err := apply(vault.OpKindTrash); err != nil {
 				return err
 			}
@@ -505,6 +508,18 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 		}
 	}
 	return nil
+}
+
+// occupied reports whether a folder has live entries.
+func (w *Worker) occupied(id string) bool {
+	folder, ok := w.store.Lookup(id)
+	if !ok || folder.Deleted {
+		return false
+	}
+	entries, _ := w.store.Tree()
+	return slices.ContainsFunc(entries, func(e vault.Entry) bool {
+		return !e.Deleted && strings.HasPrefix(e.Path, folder.Path+"/")
+	})
 }
 
 func (w *Worker) revision(here vault.Entry, old item) int64 {
