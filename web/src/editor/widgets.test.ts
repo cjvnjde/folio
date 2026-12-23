@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
-import { openNote } from './testNote'
+import { describe, expect, it, vi } from 'vitest'
+import type { Entry } from '../api'
+import { redraw } from './reveal'
+import type { EditorProps } from './types'
+import { openNote, settled } from './testNote'
 import { blockMenus } from './widgets'
 
 async function openBlock(text: string) {
@@ -33,5 +36,83 @@ describe('a table that got shorter without being drawn again', () => {
     const { view, block } = await shorten()
     block.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 500 }))
     expect(view.state.selection.main.head).toBe('before\n\n'.length + shorter.length)
+  })
+})
+
+describe('a block that shows files of the vault', () => {
+  const file = (path: string, hash = path): Entry => ({
+    kind: path.endsWith('.md') ? 'note' : 'asset',
+    id: path,
+    path,
+    hash,
+    revision: 1,
+    size: 10,
+  })
+  const texts: Record<string, string> = {
+    'One.md': 'one ![[Two]]',
+    'Two.md': 'two ![[Three]]',
+    'Three.md': 'three',
+  }
+  const notes = Object.keys(texts).map((path) => file(path))
+  const read = async (id: string) => ({ ...file(id), text: texts[id], threads: [] })
+
+  async function openWith(text: string, entries: Entry[]) {
+    const note = await openNote(text, {
+      entries,
+      read,
+      assetURL: async () => 'data:,',
+    })
+    const block = () => note.view.contentDOM.querySelector<HTMLElement>('.folio-rendered')!
+    const before = block()
+    return {
+      block,
+      /** Whether the block keeps its element with these changes. */
+      keeps: async (props: Partial<EditorProps>) => {
+        note.update(props)
+        note.view.dispatch({ effects: redraw.of(null) })
+        await settled()
+        return block() === before
+      },
+    }
+  }
+
+  it('keeps an embedded note while other files change', async () => {
+    const { block, keeps } = await openWith('![[One]]', [...notes, file('Other.md')])
+    await vi.waitUntil(() => block().textContent.includes('three'))
+    expect(await keeps({ entries: [...notes, file('Other.md', 'changed'), file('New.md')] })).toBe(true)
+    expect(block().textContent).toContain('three')
+  })
+
+  it.each(Object.keys(texts))('draws an embedded note again when %s changes', async (path) => {
+    const { block, keeps } = await openWith('![[One]]', notes)
+    await vi.waitUntil(() => block().textContent.includes('three'))
+    expect(
+      await keeps({ entries: notes.map((one) => (one.id === path ? file(path, 'changed') : one)) }),
+    ).toBe(false)
+  })
+
+  it('draws an embedded note again when the colors of the page change', async () => {
+    const { block, keeps } = await openWith('![[One]]', notes)
+    await vi.waitUntil(() => block().textContent.includes('three'))
+    expect(await keeps({ dark: true })).toBe(false)
+  })
+
+  it.each([
+    '![[cat.png]]',
+    '![[cat.png]]\n![](dog.png)',
+    '<p><img src="cat.png"></p>',
+    '|A|\n|-|\n|![[cat.png]]|',
+  ])('keeps the pictures of %j until one of them changes', async (text) => {
+    const pictures = [file('cat.png'), file('dog.png')]
+    const { keeps } = await openWith(text, pictures)
+    expect(await keeps({ entries: [...pictures, file('New.md')], dark: true })).toBe(true)
+    expect(await keeps({ entries: [file('cat.png', 'changed'), pictures[1]] })).toBe(false)
+  })
+
+  it('shows a picture once it is in the vault', async () => {
+    const { block, keeps } = await openWith('![[cat.png]]', [file('Other.md')])
+    expect(block().textContent).toContain('Not found')
+    expect(await keeps({ entries: [file('Other.md'), file('cat.png')] })).toBe(false)
+    expect(block().querySelector('.fr-picture')).not.toBeNull()
   })
 })

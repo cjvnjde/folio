@@ -6,7 +6,8 @@ import type { Job } from './renderer.worker'
 import { blockTools, iconButton, relabel } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
 import { action, asset, showError, picture, svgImage } from './embeds'
-import { missing, resolve, decodeFragment } from '../vault/links'
+import { missing, decodeFragment } from '../vault/links'
+import { Lookups } from './lookups'
 import { videoPath } from '../vault/fileTypes'
 import { htmlPreview, iframePreview } from './htmlPreview'
 import { htmlLimit } from '../markdown/htmlLimit'
@@ -30,6 +31,7 @@ interface Context {
   draw?: () => void
   props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'>
   path: string
+  lookups: Lookups
   trail: string[]
   remaining: { notes: number; media: number; formulas: number }
   signal: AbortSignal
@@ -353,7 +355,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
     return
   }
   const wiki = node.hasAttribute('data-wiki')
-  const matches = resolve(target, wiki, ctx.path, props.entries)
+  const matches = ctx.lookups.find(target, wiki, ctx.path, props.entries)
   const open = linkAction(target, wiki, ctx)
   if (matches.length !== 1) {
     showError(host, matches.length ? 'Multiple matches' : 'Not found')
@@ -622,6 +624,7 @@ export function renderVersion(host: HTMLElement, props: Context['props']) {
         {
           props,
           path: doc.path,
+          lookups: new Lookups(),
           signal,
           trail: [doc.id + '#'],
           remaining: { notes: 12, media: 24, formulas: 64 },
@@ -648,6 +651,7 @@ export function renderBlock(
   interact: (action: 'select' | 'comment' | 'draw', range?: { from: number; to: number }) => void,
   connect: (signal: AbortSignal) => MessagePort | undefined,
   strip?: Gallery,
+  lookups = new Lookups(),
 ) {
   const comment = () => interact('comment')
   const controller = new AbortController()
@@ -659,6 +663,7 @@ export function renderBlock(
     draw: kind === 'embed' ? () => interact('draw') : undefined,
     props,
     path: props.doc.path,
+    lookups,
     signal,
     trail: [`${props.doc.id}#`],
     remaining: { notes: 12, media: Math.max(24, strip?.pictures.length ?? 0), formulas: 64 },
@@ -777,7 +782,10 @@ export function renderBlock(
       .catch((err) => {
         if (!signal.aborted) showError(body, err)
       })
-      .finally(() => root.removeAttribute('aria-busy'))
+      .finally(() => {
+        lookups.complete = true
+        root.removeAttribute('aria-busy')
+      })
   }
   const key = source.length <= limits[kind] && previewKey(kind, source, props.dark)
   const cached = key ? lookup(key) : undefined

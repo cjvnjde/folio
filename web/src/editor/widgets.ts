@@ -7,16 +7,15 @@ import type { SourceRange } from '../markdown/passages'
 import { liveData } from './liveData'
 import { passage } from './buffer'
 import { isPicture, type Picture, type Span } from './gallery'
-import { htmlImages } from '../markdown/htmlImages'
 import { icon, type IconName } from './icons'
 import { showPicture } from './reel'
-import { renderBlock, resolve } from './render'
+import { Lookups } from './lookups'
+import { renderBlock } from './render'
 import { resizable, type PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
 import { dragMedia, removePicture } from './mediaDrag'
 import { tableEditor, updatingTable } from './table'
 import { keys } from '../ui/shortcuts'
-import { sameContent } from '../sync/model'
 import { keyboardClosed } from '../ui/typing'
 
 function edit(view: EditorView, host: HTMLElement) {
@@ -120,6 +119,8 @@ export const marginClicks = ViewPlugin.define((view) => {
 })
 
 export class Rendered extends WidgetType {
+  // Set by the widget that is drawn, and shared with every later one like it.
+  private lookups?: Lookups
   constructor(
     readonly kind: Parameters<typeof renderBlock>[1],
     readonly source: string,
@@ -171,19 +172,17 @@ export class Rendered extends WidgetType {
     if (this.kind === 'mermaid') return this.props.dark === other.props.dark
     if (!/^(?:embed|gallery|html|table)$/.test(this.kind)) return true
     if (this.props.doc.path !== other.props.doc.path) return false
-    if (this.props.entries === other.props.entries && this.props.dark === other.props.dark) return true
-    if (this.kind === 'gallery')
-      return this.pictures.every(({ target, wiki }) => this.sameAsset(other, target, wiki))
-    if (!this.target) {
-      if (this.kind === 'table') return !/!\[|<img\b/i.test(this.source)
-      if (this.kind !== 'html' || !/<img\b/i.test(this.source)) return this.kind === 'html'
-      const images = htmlImages(this.source)
-      return (
-        images.length === this.source.match(/<img\b/gi)?.length &&
-        images.every(({ src }) => this.sameAsset(other, src, false))
-      )
-    }
-    return this.sameAsset(other, this.target, this.source.startsWith('![['))
+    // Both describe the one element that stays.
+    const lookups = (this.lookups ??= other.lookups)
+    other.lookups ??= lookups
+    const recolored = this.props.dark !== other.props.dark
+    if (this.props.entries === other.props.entries && !recolored) return true
+    // CodeMirror compares in both directions, so either one can be the new one.
+    return (
+      !!lookups?.current(this.props.entries) &&
+      lookups.current(other.props.entries) &&
+      !(recolored && lookups.notes)
+    )
   }
   // The Markdown of the picture under the pointer in a block at `pos`.
   pictureAt(state: EditorState, host: HTMLElement, target: Element, pos: number): Span | null {
@@ -208,20 +207,6 @@ export class Rendered extends WidgetType {
       },
     })
     return (slot && spans.length === slots.length && spans[slots.indexOf(slot)]) || null
-  }
-  private sameAsset(other: Rendered, target: string, wiki: boolean) {
-    if (/^https?:\/\//i.test(target)) return true
-    // A save or sync of another note doesn't invalidate an unchanged asset.
-    const a = resolve(target, wiki, this.props.doc.path, this.props.entries)
-    const b = resolve(target, wiki, other.props.doc.path, other.props.entries)
-    return (
-      a.length === 1 &&
-      b.length === 1 &&
-      a[0].kind === 'asset' &&
-      a[0].id === b[0].id &&
-      a[0].path === b[0].path &&
-      sameContent(a[0], b[0])
-    )
   }
   private markSelection(host: HTMLElement) {
     host.classList.toggle('fr-selected', this.selected !== null)
@@ -354,6 +339,7 @@ export class Rendered extends WidgetType {
           placeCaret(host)
         },
       },
+      (this.lookups = new Lookups()),
     )
     const grid =
       this.kind === 'table' && !this.editing
