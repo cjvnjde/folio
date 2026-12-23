@@ -33,15 +33,17 @@ The arrows to AI and the browser API share the same origin and session checks. A
 
 | Concern | Start here | Responsibility |
 | --- | --- | --- |
-| Startup and CLI | [cmd/workspace/main.go](../cmd/workspace/main.go) | Environment, admin commands, open/close order, HTTP timeouts, signals. |
-| Browser API | [internal/server](../internal/server/) | `routes.go` lists every route and `wire.go` their JSON bodies. `server.go` applies the request policy, `auth.go` has owner bootstrap and cookie sessions, and the other files hold the handlers by area. |
-| Vault | [internal/vault](../internal/vault/) | `types.go` defines wire data; `mutation.go` plans changes, `paths.go` resolves structural conflicts, `disk.go` publishes recoverable batches, `store.go` owns SQLite and reads, `reconcile.go` imports disk edits. |
-| Text and links | [internal/merge](../internal/merge/), [internal/links](../internal/links/) | Three-way text reconciliation, edit provenance, anchor mapping and parsed target rewriting. `vault/index.go` maintains references and searches note content. |
-| Optional integrations | [internal/ai](../internal/ai/), [internal/bridge](../internal/bridge/), [internal/backup](../internal/backup/) | Model requests and private chat, MCP authorization and tools, Git checkpoints and replication. |
+| Startup and CLI | [cmd/workspace](../cmd/workspace/) | `config.go` reads and checks every environment variable except `AI_*`, `serve.go` opens and closes the services in order, and `main.go` has the admin commands. |
+| Browser API | [internal/server](../internal/server/) | `routes.go` lists every route and `wire.go` their JSON bodies. `server.go` applies the request policy, `session.go` signs in and out, `auth.go` stores the owner, devices and sessions, and the other files hold the handlers by area. |
+| Vault | [internal/vault](../internal/vault/) | The comment at the top of `store.go` follows a change through the files: `apply.go` accepts it, `mutation.go` makes it, `publish.go` adds what follows from it and `disk.go` writes a batch that survives a crash. `reconcile.go` takes over edits of the files. `types.go` defines the wire data, `errors.go` the errors a caller can tell apart. |
+| Text and links | [internal/merge](../internal/merge/), [internal/links](../internal/links/) | Three-way text reconciliation, edit provenance, anchor mapping, tags and link rewriting. `vault/index.go` maintains references and `vault/search.go` searches notes. [internal/offset](../internal/offset/) counts UTF-16 units: every position in the API is one, while Go counts bytes. |
+| Optional integrations | [internal/ai](../internal/ai/), [internal/bridge](../internal/bridge/), [internal/backup](../internal/backup/) | Model requests and private chat, MCP authorization and tools, Git checkpoints and replication. The comments in `ai/routes.go`, `bridge/bridge.go` and `backup/worker.go` say what each file does. |
 | Page addresses | [vault/address.ts](../web/src/vault/address.ts), `LinksTo` in [vault/paths.go](../internal/vault/paths.go) | Builds and reads readable addresses. The code is the end of the file ID in base 36: six characters, or more when files clash. An address that fits several files asks which one to open. Links stored in notes and chats keep the ID. |
 | Client contracts | [web/src/api](../web/src/api/), [tygo.yaml](../tygo.yaml) | One function per route and the same-origin requests behind them. `wire/` holds the body types, generated from the Go types by [scripts/check.sh](../scripts/check.sh). |
 | Web app | [web/src](../web/src/) | See [web app folders](#web-app-folders). |
 | Packaging | [web/vite.config.ts](../web/vite.config.ts), [web/embed.go](../web/embed.go), [Dockerfile](../Dockerfile) | Versioned static shell and offline dependencies, production embedding, non-root image. |
+
+The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `documents` interface, which has no way to change anything.
 
 ### Web app folders
 
@@ -49,13 +51,13 @@ A folder of `web/src` may import only from the folders above it in this table. T
 
 | Folder | What belongs there |
 | --- | --- |
-| [lib](../web/src/lib/) | Small helpers that know nothing about Folio: errors, hashes, downloads. |
+| [lib](../web/src/lib/) | Small helpers that know nothing about Folio: errors, hashes, downloads, small settings in the browser (`storage.ts`), parts that load later (`lazyPart.ts`). |
 | [api](../web/src/api/) | Every request to the server and the types of its bodies. Nothing else builds an `/api` address. |
 | [ui](../web/src/ui/) | Reusable interface parts: dialogs, menus, toasts, shortcuts, theme. They import only `lib`. |
 | [markdown](../web/src/markdown/) | What Markdown text means, without an editor or a page: grammar, properties, headings, tags, passages. |
 | [vault](../web/src/vault/) | Rules about files: paths, addresses, titles, link lookup, name checks, templates. No requests and no storage. |
 | [session](../web/src/session/) | Who is signed in on this device, and the sign-in form. |
-| [sync](../web/src/sync/) | The device's copy of the vault: outbox, cache, exchange with the server, local search. Every change to a file goes through its `Vault`. |
+| [sync](../web/src/sync/) | The device's copy of the vault: outbox, cache, exchange with the server, local search. `client.ts` ties the parts together. The rest of the app sees only the `Vault` of `types.ts`, and every change to a file goes through its actions. |
 | [icons](../web/src/icons/) | Page icons, the emoji picker and generated icons. |
 | [editor](../web/src/editor/) | CodeMirror: transactions, live preview, tables, media, drawing. |
 | [history](../web/src/history/), [navigation](../web/src/navigation/), [assistant](../web/src/assistant/) | Versions of a page; file tree, switcher and file dialogs; chat, comments and proposed edits. |
@@ -75,6 +77,7 @@ Paths below are relative to `DATA_DIR` (`data` in a native checkout, `/data` in 
 | `vault/.workspace/threads/{id}.json` | Passage anchors, status and ordered messages. | Portable and **included in Git** unless excluded. Do not store private page chat here. |
 | `vault/.git/` | Grouped checkpoints on a local branch. | Not an operation log. Multiple revisions can fall between commits. |
 | `state/app.sqlite` and SQLite sidecars | Owner, device tokens and sessions, operations, receipts, revisions, paths, pending journal, private page conversations, completed run IDs and Git approval state when enabled. | Private. Page conversations are in `ai_turns`, **not** a directory of transcript files. Back up SQLite consistently with the other directories. |
+| `state/lock` | Empty. The server that has the vault open holds a lock on it. | A second server on the same volume waits ten seconds and stops. Some network file systems have no locks: keep to one writer there yourself. |
 | `recovery/blobs/` | Content-addressed bytes of saved versions, bases and alternatives. | References from the journal and history depend on these blobs. Do not prune them by age or Git reachability. |
 | Browser profile | UI preferences, app shell, and on trusted browsers the IndexedDB catalog, pins, documents, outbox, blobs and private assistant cache. | Only the profile can contain a not-yet-uploaded draft. A server backup cannot recover it. |
 
