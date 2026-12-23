@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"strings"
 	"unicode/utf8"
 
@@ -13,11 +14,16 @@ import (
 func validNote(text string) bool {
 	return len(text) <= noteLimit && utf8.ValidString(text) && !strings.ContainsRune(text, 0)
 }
+
+// textBase returns the text that the client started from, or ErrNotFound.
 func (w *work) textBase() (string, error) {
 	if w.b.Base == "" {
 		return "", ErrNotFound
 	}
 	b, err := w.s.blobs.ReadFile(w.b.Base)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", ErrNotFound
+	}
 	return string(b), err
 }
 

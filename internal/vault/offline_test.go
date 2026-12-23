@@ -2,6 +2,8 @@ package vault
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -138,5 +140,23 @@ func TestQueuedLinkTargetsUploadingDeviceBlob(t *testing.T) {
 	refs := s.Links("n").Outbound
 	if len(refs) != 1 || refs[0].ID != "two" {
 		t.Fatalf("attachment points at another device's file: %+v", refs)
+	}
+}
+
+// Without this the device could never send the change, nor any after it.
+func TestEditFromAVersionThatIsGone(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	create(t, s, "n", "note.md", "one")
+	edit := op("n", "edit", "A", 8, 1)
+	edit.Text = "two"
+	apply(t, s, edit)
+	if err := os.Remove(filepath.Join(dir, "recovery/blobs", hash([]byte("one")))); err != nil {
+		t.Fatal(err)
+	}
+	late := op("n", "edit", "B", 9, 1)
+	late.Text = "three"
+	if saved := apply(t, s, late); saved.Text != "three" || saved.Merge == "" {
+		t.Fatalf("%+v", saved)
 	}
 }

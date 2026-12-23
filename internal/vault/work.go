@@ -49,10 +49,10 @@ func editedAt(o Operation, now time.Time) (at time.Time, estimated bool) {
 	if o.EditedAt.IsZero() {
 		return now, true
 	}
-	const day = 24 * 60 * 60 * 1000
+	limit := day.Milliseconds()
 	at = o.EditedAt.UTC()
 	estimated = o.Source == SourceExternal || o.Source == SourceGit
-	if o.ClockOffsetMs >= -day && o.ClockOffsetMs <= day {
+	if o.ClockOffsetMs >= -limit && o.ClockOffsetMs <= limit {
 		at = at.Add(time.Duration(o.ClockOffsetMs) * time.Millisecond)
 	} else {
 		estimated = true
