@@ -1,196 +1,25 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import Fuse from 'fuse.js'
-import { CornerDownLeft, Hash, RotateCcw, Search, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import type { Entry, Hit, Tag } from '../api'
-import type { Vault } from '../sync/types'
-import type { NavigationProps } from './types'
-import { emptyTrash } from '../api'
-import { Modal } from '../ui/Modal'
-import { pageImage } from '../icons/pageIcons'
-import { snippet } from '../markdown/plain'
-import { Select } from '../ui/Select'
-import { matchTags, noteCount } from '../markdown/tags'
-import { invalidParent, pathError, presentation } from './files'
-import { basename, dirname, join } from '../vault/paths'
 import { errorMessage } from '../lib/errors'
-import type { Tree } from './files'
-
-interface Props {
-  tree: Tree
-  vault: Vault
-  close: () => void
-}
-
-export type OperationDialog = { type: 'move'; entry: Entry }
-
-export function Operation({
-  tree,
-  vault,
-  close,
-  action,
-  completed,
-}: Props & {
-  action: OperationDialog
-  completed: (path: string) => void
-}) {
-  const original = action.entry
-  const [folder, setFolder] = useState(dirname(original.path))
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const file = basename(original.path)
-  const path = join(folder, file)
-  const stale = tree.byId.get(original.id)?.path !== original.path
-
-  async function submit() {
-    if (busy) return
-    const problem = pathError(tree, folder, file, original)
-    if (problem) {
-      setError(problem)
-      return
-    }
-    setBusy(true)
-    try {
-      await vault.move(original.id, path)
-      completed(path)
-      close()
-    } catch (reason) {
-      setError(errorMessage(reason))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal
-      title="Move to"
-      close={() => {
-        if (!busy) close()
-      }}
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submit()
-        }}
-      >
-        <p className="fn-path">{original.path}</p>
-        <label>
-          Folder
-          <Select
-            data-focus
-            value={folder}
-            options={[
-              { value: '', label: 'Vault root' },
-              ...tree.folders.filter((item) => !invalidParent(original, item.path)).map((item) => item.path),
-            ]}
-            onChange={(path) => {
-              setFolder(path)
-              setError('')
-            }}
-          />
-        </label>
-        {(stale || error) && (
-          <p role="alert">{stale ? 'This item moved or was deleted. Reopen it to continue.' : error}</p>
-        )}
-        <footer>
-          <button className="primary" type="submit" disabled={busy || stale || path === original.path}>
-            Move
-          </button>
-        </footer>
-      </form>
-    </Modal>
-  )
-}
-
-export function Trash({ tree, vault, close }: Props) {
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
-  const [confirm, setConfirm] = useState(false)
-  async function apply(entry?: Entry) {
-    setBusy(entry?.id ?? 'clear')
-    setError('')
-    try {
-      if (entry) await vault.restore(entry.id)
-      else {
-        await vault.sync()
-        await emptyTrash()
-        await vault.sync()
-      }
-      setConfirm(false)
-    } catch (reason) {
-      setError(errorMessage(reason))
-    } finally {
-      setBusy('')
-    }
-  }
-  return (
-    <Modal title="Trash" close={close} size="list">
-      {error && <p role="alert">{error}</p>}
-      <div className="fn-results">
-        {tree.trash.length === 0 && (
-          <p className="fn-empty" role="status">
-            Trash is empty
-          </p>
-        )}
-        {tree.trash.map((item) => {
-          const { icon, title, Glyph } = presentation(item)
-          return (
-            <div key={item.id} className="fn-result">
-              {pageImage(tree.paths, item, vault) || icon || <Glyph size={17} />}
-              <div>
-                <strong>{title}</strong>
-                <small>{dirname(item.path)}</small>
-              </div>
-              <button
-                type="button"
-                aria-label={`Restore ${item.path}`}
-                disabled={!!busy}
-                onClick={() => void apply(item)}
-              >
-                <RotateCcw size={14} /> {busy === item.id ? 'Restoring…' : 'Restore'}
-              </button>
-            </div>
-          )
-        })}
-      </div>
-      {tree.trash.length > 0 && (
-        <footer className="fn-trash-tools">
-          {confirm ? (
-            <>
-              <span>Permanently delete everything in the trash?</span>
-              <button disabled={!!busy} onClick={() => setConfirm(false)}>
-                Cancel
-              </button>
-              <button className="primary fn-destructive" disabled={!!busy} onClick={() => void apply()}>
-                {busy === 'clear' ? 'Clearing…' : 'Delete permanently'}
-              </button>
-            </>
-          ) : (
-            <>
-              <span>Items are kept for 30 days.</span>
-              <button disabled={!!busy || !vault.online || vault.expired} onClick={() => setConfirm(true)}>
-                Clear trash
-              </button>
-            </>
-          )}
-        </footer>
-      )}
-    </Modal>
-  )
-}
-
-function highlight(excerpt: string, pattern: RegExp) {
-  const parts = excerpt.split(pattern)
-  return parts.map((part, index) => (index % 2 ? <mark key={index}>{part}</mark> : part))
-}
+import { matchTags } from '../markdown/tags'
+import type { Vault } from '../sync/types'
+import { Modal } from '../ui/Modal'
+import { FinderRow } from './FinderRow'
+import { presentation, type Tree } from './tree'
+import type { NavigationProps } from './types'
 
 interface Matches {
   hits: Hit[]
   partial: boolean
   error?: string
 }
-type Row = Entry | Hit | Tag
+// A note or folder found by name, a place in a note, or a tag to search in.
+export type Result = Entry | Hit | Tag
 
+/** Finds notes and folders by name and text, and notes by tag. */
 export function Finder({
   tree,
   vault,
@@ -198,7 +27,15 @@ export function Finder({
   close,
   onOpen,
   onFolder,
-}: Props & { tag?: string; onOpen: NavigationProps['onOpen']; onFolder: (path: string) => void }) {
+}: {
+  tree: Tree
+  vault: Vault
+  // Searches in the notes with this tag.
+  tag?: string
+  close: () => void
+  onOpen: NavigationProps['onOpen']
+  onFolder: (path: string) => void
+}) {
   const [text, setText] = useState('')
   const [cursor, setCursor] = useState(0)
   const [limit, setLimit] = useState(50)
@@ -230,14 +67,14 @@ export function Finder({
       }),
     [files],
   )
-  const matches = useMemo((): Row[] => {
+  const matches = useMemo((): Result[] => {
     if (listing) return listed
     if (!query && tagged) return tagged.hits.filter((hit) => tree.byId.has(hit.id))
     const names = query ? fuse.search(query).map((hit) => hit.item) : files
     if (!found?.hits.length) return names
     const live = new Map(files.map((entry) => [entry.id, entry.kind]))
     const seen = new Set(names.map((entry) => entry.id))
-    const items: Row[] = [...names]
+    const items: Result[] = [...names]
     for (const hit of found.hits) {
       if (seen.has(hit.id) || live.get(hit.id) !== 'note') continue
       items.push(hit)
@@ -323,7 +160,7 @@ export function Finder({
     setTagged(undefined)
     input.current?.focus()
   }
-  function open(item: Row) {
+  function open(item: Result) {
     if ('notes' in item) return choose(item.name)
     close()
     // Approximate hits provide a useful jump position, not an exact selection.
@@ -401,43 +238,20 @@ export function Finder({
             setLimit(shown + 50)
         }}
       >
-        {visible.map((item, index) => {
-          const option = {
-            className: 'fn-result',
-            role: 'option',
-            'aria-selected': index === current,
-            id: `${listId}-${index}`,
-            'aria-posinset': index + 1,
-            'aria-setsize': results.length,
-            onClick: () => open(item),
-          }
-          if ('notes' in item)
-            return (
-              <div key={'#' + item.name} {...option}>
-                <Hash size={17} />
-                <div>{item.name}</div>
-                <small>{noteCount(item)}</small>
-              </div>
-            )
-          const entry = 'kind' in item ? item : tree.byId.get(item.id)
-          if (!entry) return
-          const { icon, title, Glyph } = presentation(entry)
-          return (
-            <div key={item.id} {...option}>
-              {pageImage(tree.paths, entry, vault) || icon || <Glyph size={17} />}
-              <div>
-                <strong>{title}</strong>
-                <small>{dirname(entry.path)}</small>
-                {'excerpt' in item && item.excerpt && (
-                  <span>
-                    {query ? highlight(snippet(item.excerpt, pattern), pattern) : snippet(item.excerpt)}
-                  </span>
-                )}
-              </div>
-              {index === current && <CornerDownLeft size={15} />}
-            </div>
-          )
-        })}
+        {visible.map((item, index) => (
+          <FinderRow
+            key={'notes' in item ? '#' + item.name : item.id}
+            id={`${listId}-${index}`}
+            item={item}
+            index={index}
+            count={results.length}
+            current={index === current}
+            pattern={query ? pattern : undefined}
+            tree={tree}
+            vault={vault}
+            onClick={() => open(item)}
+          />
+        ))}
       </div>
       {!results.length && !error && (
         <p className={'fn-empty' + (loading ? ' fn-wait' : '')} role="status">

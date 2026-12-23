@@ -1,51 +1,59 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
   ChevronsDownUp,
-  Cloud,
-  CloudAlert,
-  CloudOff,
   Crosshair,
   FilePlus2,
   FolderPlus,
   LogOut,
   PanelLeftClose,
-  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react'
-import type { NavigationHandle, NavigationProps } from './types'
-import { Finder, Operation, Trash } from './Dialogs'
-import type { OperationDialog } from './Dialogs'
-import FileTree, { useTreeVault } from './FileTree'
-import type { TreeHandle } from './FileTree'
-import { organize } from './files'
+import type { Entry } from '../api'
+import type { NavigationProps } from './types'
+import { FileTree, useTreeVault, type TreeHandle } from './FileTree'
+import { Finder } from './Finder'
+import { MoveDialog } from './MoveDialog'
+import { SyncButton } from './SyncButton'
+import { TrashDialog } from './TrashDialog'
+import { organize } from './tree'
 import { useFileActions } from './useFileActions'
-import { errorMessage } from '../lib/errors'
 import { keys } from '../ui/shortcuts'
 import { useStableCallback } from '../ui/useStableCallback'
 import './navigation.css'
 
-type Panel = OperationDialog | { type: 'search'; tag?: string } | { type: 'bin' }
+type Dialog = { type: 'move'; entry: Entry } | { type: 'search'; tag?: string } | { type: 'trash' }
 
-const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Navigation(
-  { session, vault, active, onOpen, onCreated, onDropNote, onShowTree, onSignOut, onClose, onError, footer },
+/** The sidebar: search, the file tree, the trash, and the dialogs they open. */
+export default function Navigation({
   ref,
-) {
+  session,
+  vault,
+  active,
+  onOpen,
+  onCreated,
+  onDropNote,
+  onShowTree,
+  onSignOut,
+  onClose,
+  onError,
+  footer,
+}: NavigationProps) {
   const tree = useMemo(() => organize(vault.entries, session.assets), [vault.entries, session.assets])
   const treeRef = useRef<TreeHandle>(null)
-  const [panel, setPanel] = useState<Panel>()
+  const [dialog, setDialog] = useState<Dialog>()
   const [notice, setNotice] = useState('')
   const storageKey = `folio:${session.vaultId}:${session.ownerId}:${session.deviceId}:expanded`
   const activeEntry = tree.byId.get(active)
   // Release the native modal's focus trap before opening a result.
-  const close = useCallback(() => flushSync(() => setPanel(undefined)), [])
-  const search = useCallback((tag?: string) => setPanel({ type: 'search', tag }), [])
+  const close = useCallback(() => flushSync(() => setDialog(undefined)), [])
+  const search = useCallback((tag?: string) => setDialog({ type: 'search', tag }), [])
   const actions = useFileActions({
     vault,
     tree,
     treeRef,
-    move: (entry) => setPanel({ type: 'move', entry }),
+    move: (entry) => setDialog({ type: 'move', entry }),
     onCopied: setNotice,
     onOpen,
     onCreated,
@@ -69,24 +77,6 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
     return () => clearTimeout(timer)
   }, [notice])
 
-  async function sync() {
-    try {
-      await vault.flush()
-      await vault.sync()
-    } catch (error) {
-      onError(errorMessage(error))
-    }
-  }
-  // Online edits sync within moments, so only count changes that have to wait.
-  const waiting = vault.expired || vault.error || !vault.online ? vault.pending : 0
-  const SyncIcon =
-    vault.expired || vault.error
-      ? CloudAlert
-      : !vault.online
-        ? CloudOff
-        : vault.status === 'Syncing' && vault.pending
-          ? RefreshCw
-          : Cloud
   const name = session.vaultName
   const shared = { tree, vault, close }
   return (
@@ -145,7 +135,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         onDropNote={dropNote}
       />
       <footer>
-        <button className="fn-bin" onClick={() => setPanel({ type: 'bin' })}>
+        <button className="fn-bin" onClick={() => setDialog({ type: 'trash' })}>
           <Trash2 size={16} />
           Trash{tree.trash.length > 0 && <small>{tree.trash.length}</small>}
         </button>
@@ -156,29 +146,16 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         )}
         <div className="fn-bottom">
           {footer}
-          <button
-            onClick={() => void sync()}
-            title={vault.error || `${vault.status} · Save and sync now`}
-            aria-label="Save and sync now"
-            aria-description={vault.status}
-            className={vault.pending ? 'icon fn-pending' : 'icon'}
-          >
-            <SyncIcon size={16} />
-            {waiting > 0 && (
-              <span className="fn-badge" aria-hidden="true">
-                {waiting > 99 ? '99+' : waiting}
-              </span>
-            )}
-          </button>
+          <SyncButton vault={vault} onError={onError} />
           <button className="icon" title="Sign out" aria-label="Sign out" onClick={onSignOut}>
             <LogOut size={17} />
           </button>
         </div>
       </footer>
-      {panel?.type === 'search' && (
+      {dialog?.type === 'search' && (
         <Finder
           {...shared}
-          tag={panel.tag}
+          tag={dialog.tag}
           onOpen={onOpen}
           onFolder={(path) => {
             onShowTree()
@@ -186,17 +163,14 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
           }}
         />
       )}
-      {panel?.type === 'bin' && <Trash {...shared} />}
-      {panel?.type === 'move' && (
-        <Operation
+      {dialog?.type === 'trash' && <TrashDialog {...shared} />}
+      {dialog?.type === 'move' && (
+        <MoveDialog
           {...shared}
-          key={panel.type}
-          action={panel}
-          completed={(path) => treeRef.current?.reveal(path, false)}
+          entry={dialog.entry}
+          onMoved={(path) => treeRef.current?.reveal(path, false)}
         />
       )}
     </nav>
   )
-})
-
-export default Navigation
+}

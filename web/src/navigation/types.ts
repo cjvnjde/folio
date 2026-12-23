@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import type { Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
@@ -11,6 +11,7 @@ export interface NavigationHandle {
   create: (kind: 'note' | 'folder', parent?: string) => void
 }
 export interface NavigationProps {
+  ref?: Ref<NavigationHandle>
   session: Session
   vault: Vault
   active: string

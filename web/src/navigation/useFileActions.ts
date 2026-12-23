@@ -8,8 +8,9 @@ import { useStableCallbacks } from '../ui/useStableCallback'
 import { pageAddress } from '../vault/address'
 import { join } from '../vault/paths'
 import { newNote } from '../vault/templates'
-import { download, duplicate, outermost, presentation, type Tree } from './files'
+import { download, duplicate } from './files'
 import type { TreeHandle } from './FileTree'
+import { outermost, presentation, type Tree } from './tree'
 import type { NavigationProps } from './types'
 
 /** What can be done with files from the tree, its menu and the buttons above it. */
