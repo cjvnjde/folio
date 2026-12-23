@@ -9,8 +9,9 @@ import (
 	"path"
 	"strings"
 
-	"folio/internal/vault"
 	_ "golang.org/x/image/webp"
+
+	"folio/internal/vault"
 )
 
 func raster(name string) bool {
@@ -23,8 +24,8 @@ func raster(name string) bool {
 
 // A high-resolution attachment can be much larger than a provider turn.
 // Decode only when content is requested and never replace the original.
-func (s *Service) imagePreview(entry vault.Entry) ([]byte, error) {
-	f, current, err := s.docs.Asset(entry.ID)
+func imagePreview(docs documents, entry vault.Entry) ([]byte, error) {
+	f, current, err := docs.Asset(entry.ID)
 	if err != nil {
 		return nil, errContext
 	}

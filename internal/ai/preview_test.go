@@ -77,14 +77,14 @@ func checkUpright(t *testing.T, img image.Image, want image.Point) {
 }
 
 func TestPreviewShowsPhotosUpright(t *testing.T) {
-	s, store, _ := fixture(t, nil)
+	_, store, _ := fixture(t, nil)
 	data := photo(t, 6, 1800, 2700, binary.BigEndian)
 	if len(data) <= 2<<20 {
 		t.Fatal("the photo fits without a preview")
 	}
 	addAsset(t, store, "photo", "Photo.jpg", data)
 	entry, _ := store.Lookup("photo")
-	preview, err := s.imagePreview(entry)
+	preview, err := imagePreview(store, entry)
 	if err != nil {
 		t.Fatal(err)
 	}

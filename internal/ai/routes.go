@@ -4,7 +4,8 @@
 // A request for a run goes through these files in order:
 //
 //   - runs.go starts it, streams its events and keeps them for a reconnect
-//   - work.go checks the request and collects what the model may see and edit
+//   - work.go checks the request and collects what the model may see and edit:
+//     target.go the text to change, attachments.go the other files
 //   - generate.go asks the model, runs the tools it calls and takes its answer
 //   - tools.go lists the tools, which live beside the data they read
 //   - proposal.go and plan.go check the changes the model proposes

@@ -229,7 +229,7 @@ func TestLargeImageOnDemand(t *testing.T) {
 	if _, err := work.lookup(t.Context(), call); err != nil || len(work.media) != 1 {
 		t.Fatalf("image read: %v", err)
 	}
-	raw := work.media[0].(map[string]any)["image_url"].(map[string]string)["url"]
+	raw := work.media[0].ImageURL.URL
 	decoded, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(raw, "data:image/jpeg;base64,"))
 	if err != nil || len(decoded) > 2<<20 {
 		t.Fatalf("bad image payload: %v", err)

@@ -1,13 +1,15 @@
 package ai
 
 import (
+	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json/jsontext"
 	"io"
+	"net/http"
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"folio/internal/links"
 	"folio/internal/vault"
@@ -46,6 +48,38 @@ func describeFile(from string, entry vault.Entry) fileLink {
 	return f
 }
 
+// attach adds the files of the request: read ones with their contents, the
+// others with only a name and a link.
+func (w *work) attach() error {
+	seen := map[string]bool{w.DocumentID: true}
+	for _, id := range slices.Concat(w.LinkIDs, w.AutoIDs, w.ContextIDs) {
+		entry, ok := w.docs.Lookup(id)
+		if !ok || seen[id] || entry.Deleted || entry.Kind == vault.KindFolder {
+			return errContext
+		}
+		seen[id] = true
+		f := describeFile(w.in.Document, entry)
+		switch {
+		case slices.Contains(w.LinkIDs, id):
+			f.LinkOnly = true
+		case slices.Contains(w.AutoIDs, id):
+			f.OnDemand = true
+			w.available[entry.Path] = entry
+		default:
+			if err := w.load(entry, w.excerptBytes()); err != nil {
+				return err
+			}
+		}
+		w.in.Files = append(w.in.Files, f)
+	}
+	return nil
+}
+
+// excerptBytes is how much text each file that the owner attached may take.
+func (w *work) excerptBytes() int {
+	return (12 << 10) / max(1, len(w.ContextIDs)+len(w.AutoIDs))
+}
+
 func (w *work) readAttachment(_ context.Context, args string) (any, error) {
 	var q struct {
 		Path string `json:"path"`
@@ -53,8 +87,10 @@ func (w *work) readAttachment(_ context.Context, args string) (any, error) {
 	if err := arguments(args, &q); err != nil {
 		return nil, err
 	}
+	excerpt := w.excerptBytes()
 	entry, offered := w.available[q.Path]
 	if !offered {
+		excerpt = 2048
 		for _, file := range w.in.Files {
 			if file.Path == q.Path && file.LinkOnly {
 				return nil, mistake("This file is shared as a link only. Its contents are not available.")
@@ -63,7 +99,7 @@ func (w *work) readAttachment(_ context.Context, args string) (any, error) {
 				return nil, mistake("This file is already attached to the user message.")
 			}
 		}
-		if len(w.in.Files) >= 6 {
+		if len(w.in.Files) >= maxFiles {
 			return nil, mistake("No more files can be attached to this request.")
 		}
 		tree, _ := w.docs.Tree()
@@ -75,7 +111,7 @@ func (w *work) readAttachment(_ context.Context, args string) (any, error) {
 		}
 		entry = tree[at]
 	}
-	if err := w.load(entry); err == errContext {
+	if err := w.load(entry, excerpt); err == errContext {
 		return nil, mistake("This file cannot be read. Its format is not supported or it is too large.")
 	} else if err != nil {
 		return nil, err
@@ -87,6 +123,55 @@ func (w *work) readAttachment(_ context.Context, args string) (any, error) {
 	return map[string]string{"path": q.Path, "result": "Attached to user message as read-only context."}, nil
 }
 
+// load reads a note or attachment into the input. The entry is from when it
+// was offered: a file that changed since then needs a fresh request.
+func (w *work) load(entry vault.Entry, excerpt int) error {
+	if now, ok := w.docs.Lookup(entry.ID); !ok || now != entry {
+		return errSnapshot
+	}
+	switch entry.Kind {
+	case vault.KindNote:
+		doc, err := w.docs.Read(entry.ID)
+		if err != nil || doc.Entry != entry {
+			return errSnapshot
+		}
+		w.include(entry.Path, doc.Text, excerpt)
+		return nil
+	case vault.KindAsset:
+		data, err := readAsset(w.docs, entry)
+		if err != nil {
+			return err
+		}
+		return w.loadAsset(entry.Path, data, excerpt)
+	}
+	return errContext
+}
+
+// loadAsset goes by the contents of a file. Its name only has to agree.
+func (w *work) loadAsset(name string, data []byte, excerpt int) error {
+	mime := http.DetectContentType(data)
+	if (mime == "application/pdf") != strings.EqualFold(path.Ext(name), ".pdf") {
+		return errContext
+	}
+	switch mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		w.media = append(w.media, imagePart(mime, data))
+		w.in.Images = append(w.in.Images, name)
+		w.mediaBytes += len(data)
+	case "application/pdf":
+		w.media = append(w.media, filePart(path.Base(name), mime, data))
+		w.in.PDFs = append(w.in.PDFs, name)
+		w.mediaBytes += len(data)
+	default:
+		if !textFile(name) || !strings.HasPrefix(mime, "text/") && !strings.EqualFold(path.Ext(name), ".svg") || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+			return errContext
+		}
+		w.include(name, string(data), excerpt)
+	}
+	return nil
+}
+
+// include adds a text, or the parts of a long one that suit the instruction.
 func (w *work) include(name, text string, budget int) {
 	parts, omitted := retrieve(name, text, w.Prompt, budget)
 	w.in.ReadOnly = append(w.in.ReadOnly, parts...)
@@ -95,15 +180,16 @@ func (w *work) include(name, text string, budget int) {
 	}
 }
 
-func (s *Service) attachment(entry vault.Entry) ([]byte, error) {
+// readAsset returns a file as the provider gets it, up to 2 MiB.
+func readAsset(docs documents, entry vault.Entry) ([]byte, error) {
 	const limit = 2 << 20
 	if entry.Size > limit && raster(entry.Path) {
-		return s.imagePreview(entry)
+		return imagePreview(docs, entry)
 	}
 	if entry.Size > limit {
 		return nil, errContext
 	}
-	f, current, err := s.docs.Asset(entry.ID)
+	f, current, err := docs.Asset(entry.ID)
 	if err != nil {
 		return nil, errContext
 	}
@@ -133,16 +219,4 @@ func textFile(name string) bool {
 		}
 	}
 	return false
-}
-
-func dataURL(mime string, data []byte) string {
-	var url strings.Builder
-	url.Grow(len("data:;base64,") + len(mime) + base64.StdEncoding.EncodedLen(len(data)))
-	url.WriteString("data:")
-	url.WriteString(mime)
-	url.WriteString(";base64,")
-	encoder := base64.NewEncoder(base64.StdEncoding, &url)
-	encoder.Write(data)
-	encoder.Close()
-	return url.String()
 }

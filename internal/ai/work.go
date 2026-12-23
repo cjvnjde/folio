@@ -1,30 +1,24 @@
 package ai
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
-	"net/http"
 	"os"
-	"path"
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
-	"folio/internal/merge"
 	"folio/internal/vault"
 )
 
 const (
-	maxNoteBytes    = 4 << 20
-	wholeScopeBytes = 24 << 10
-	discussionBytes = 8192
+	maxNoteBytes = 4 << 20
+	maxFiles     = 6
 )
 
+// documents is the part of the vault that the assistant reads.
 type documents interface {
 	Tree() ([]vault.Entry, int64)
 	Find(ctx context.Context, query, folder, tag string) []vault.Hit
@@ -41,12 +35,7 @@ var (
 	errContext  = errors.New("Choose up to six distinct live files. This attachment may be unavailable or too large to read.")
 )
 
-type region struct {
-	ID   string `json:"regionId"`
-	Text string `json:"text"`
-	from int
-}
-
+// input is the owner's message to the model, sent as JSON.
 type input struct {
 	Files       []fileLink `json:"files,omitempty"`
 	Instruction string     `json:"instruction"`
@@ -67,53 +56,45 @@ type input struct {
 	Omissions   []string   `json:"omissions,omitempty"`
 }
 
+// work is one run: the checked request, what the model may see and edit, and
+// how far the run got. Only the goroutine of the run uses it.
 type work struct {
-	docs       documents
-	web        webAccess
-	send       func(RunEvent) // events of the run, once it started
-	foreign    map[string]noteRegion
-	lookups    int
-	available  map[string]vault.Entry
-	load       func(vault.Entry) error
-	mediaBytes int
 	RunRequest
-	now            time.Time // on the owner's clock
-	in             input
-	scope          string
-	regions        map[string]*region
-	media          []any // Chat Completions image_url and file parts in attachment order
+	docs documents
+	web  webAccess
+	now  time.Time      // on the owner's clock
+	send func(RunEvent) // events of the run, once it started
+
+	in        input
+	media     []contentPart          // pictures and PDFs, in the order of their names in the input
+	available map[string]vault.Entry // attachments offered by path but not read yet
+	threads   []vault.Thread         // of the page, never sent without a comment tool call
+
+	scope   string                // the text to change: the selection or the whole page
+	regions map[string]*region    // editable parts of the scope the model has seen
+	foreign map[string]noteRegion // editable parts of other notes it has read
+
+	toolHistory []message // calls and results so far
+
+	// Budgets
 	callsLeft      int
-	threads        []vault.Thread // page snapshot, never sent without a comment tool call
-	toolHistory    []message
+	lookups        int
+	pageCalls      int
+	mediaBytes     int
 	toolBytes      int
 	reasoningBytes int
-	pageCalls      int
 }
 
+// prepare checks a request against the vault and collects what the model gets.
 func (s *Service) prepare(q RunRequest) (*work, error) {
-	if !vault.ValidID(q.DocumentID) || q.Text == nil || len(*q.Text) > maxNoteBytes || strings.ContainsRune(*q.Text, 0) ||
-		strings.TrimSpace(q.Prompt) == "" || len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > 6 || q.Theme != "" && q.Theme != "light" && q.Theme != "dark" {
+	if !validRequest(q) {
 		return nil, errRequest
 	}
-	cfg := s.Config()
-	if q.Model == "" {
-		q.Model = cfg.Model
+	if err := chooseModel(&q, s.Config()); err != nil {
+		return nil, err
 	}
-	if q.Model == cfg.Model && q.ReasoningEffort == "" {
-		q.ReasoningEffort = cfg.DefaultEffort
-	}
-	levels, allowed := cfg.Models[q.Model]
-	if !allowed || q.ReasoningEffort != "" && !slices.Contains(levels, q.ReasoningEffort) {
-		return nil, errors.New("Choose an available AI model and thinking level.")
-	}
-	if q.ThreadID != "" {
-		if !vault.ValidID(q.ThreadID) || q.Selection == nil || q.ConversationID != "" {
-			return nil, errRequest
-		}
-	} else if q.ConversationID == "" {
+	if q.ThreadID == "" && q.ConversationID == "" {
 		q.ConversationID = q.ID
-	} else if !vault.ValidID(q.ConversationID) {
-		return nil, errRequest
 	}
 	now := time.Now()
 	if q.Now != "" {
@@ -122,212 +103,78 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 			return nil, errRequest
 		}
 	}
-	text := *q.Text
-	h := sha256.Sum256([]byte(text))
-	if q.Hash != hex.EncodeToString(h[:]) {
-		return nil, errSnapshot
-	}
-	doc, err := s.docs.Read(q.DocumentID)
-	if err != nil || doc.Kind != vault.KindNote || doc.Deleted {
-		return nil, errRequest
-	}
-	if q.BaseRevision < 1 || q.BaseRevision > doc.Revision {
-		return nil, errSnapshot
+	doc, err := s.snapshotOf(q)
+	if err != nil {
+		return nil, err
 	}
 	w := &work{
-		docs: s.docs, web: s.web, foreign: make(map[string]noteRegion),
-		RunRequest: q, now: now, scope: text, callsLeft: s.maxCalls,
-		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Document: doc.Path},
+		RunRequest: q, docs: s.docs, web: s.web, now: now, scope: *q.Text, callsLeft: s.maxCalls,
+		in:        input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Document: doc.Path},
+		available: make(map[string]vault.Entry), regions: make(map[string]*region), foreign: make(map[string]noteRegion),
 	}
-	if q.ThreadID == "" {
+	if inChat(w) {
 		w.threads = doc.Threads
 		w.in.Page = "/n/" + q.DocumentID
 	}
-	if len(q.Passages) > 0 {
-		if q.Selection != nil || q.ThreadID != "" || len(q.Passages) > 16 {
-			return nil, errRequest
-		}
-		if len(q.Passages) == 1 {
-			// Keep the existing selection window and long-selection tools.
-			p := q.Passages[0]
-			if p.ID < 1 {
-				return nil, errRequest
-			}
-			w.Selection = &Selection{From: &p.From, To: p.To, Quote: p.Quote}
-		}
+	if err := w.selectTarget(doc); err != nil {
+		return nil, err
 	}
-	if sel := w.Selection; sel != nil {
-		if sel.From == nil || *sel.From < 0 || sel.To <= *sel.From {
-			return nil, errSnapshot
-		}
-		quote, err := merge.Slice(text, *sel.From, sel.To)
-		if err != nil || quote != sel.Quote || quote == "" {
-			return nil, errSnapshot
-		}
-		prefix, err := merge.Slice(text, 0, *sel.From)
-		if err != nil {
-			return nil, errSnapshot
-		}
-		w.scope, w.in.Selection = quote, true
-		w.in.Before, w.in.After = right(prefix, 512), left(text[len(prefix)+len(quote):], 512)
-		if q.ThreadID != "" {
-			thread, ok := threadFor(doc, q.ThreadID, text, *sel.From, sel.To, quote)
-			if !ok {
-				return nil, errSnapshot
-			}
-			messages := thread.Messages
-			if n := len(messages); n > 0 && messages[n-1].Author != "ai" && messages[n-1].Text == q.Prompt {
-				messages = messages[:n-1]
-			}
-			w.discussion(messages)
-		}
+	if err := w.attach(); err != nil {
+		return nil, err
 	}
-	seen := map[string]bool{q.DocumentID: true}
-	// Capture attachment metadata before reads. A changed or replaced file
-	// must be looked up again in a fresh request.
-	w.available = make(map[string]vault.Entry)
-	w.load = func(entry vault.Entry) error {
-		if now, ok := s.docs.Lookup(entry.ID); !ok || now != entry {
-			return errSnapshot
-		}
-		budget := (12 << 10) / max(1, len(q.ContextIDs)+len(q.AutoIDs))
-		if !seen[entry.ID] {
-			budget = 2048
-		}
-		switch entry.Kind {
-		case vault.KindNote:
-			other, err := s.docs.Read(entry.ID)
-			if err != nil || other.Entry != entry {
-				return errSnapshot
-			}
-			w.include(entry.Path, other.Text, budget)
-		case vault.KindAsset:
-			data, err := s.attachment(entry)
-			if err != nil {
-				return err
-			}
-			mime := http.DetectContentType(data)
-			if (mime == "application/pdf") != strings.EqualFold(path.Ext(entry.Path), ".pdf") {
-				return errContext
-			}
-			switch mime {
-			case "image/png", "image/jpeg", "image/gif", "image/webp":
-				w.media = append(w.media, map[string]any{
-					"type": "image_url", "image_url": map[string]string{"url": dataURL(mime, data)},
-				})
-				w.in.Images = append(w.in.Images, entry.Path)
-			case "application/pdf":
-				w.media = append(w.media, map[string]any{
-					"type": "file", "file": map[string]string{
-						"filename":  path.Base(entry.Path),
-						"file_data": dataURL(mime, data),
-					},
-				})
-				w.in.PDFs = append(w.in.PDFs, entry.Path)
-			default:
-				if !textFile(entry.Path) || (!strings.HasPrefix(mime, "text/") && !strings.EqualFold(path.Ext(entry.Path), ".svg")) || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-					return errContext
-				}
-				w.include(entry.Path, string(data), budget)
-				return nil
-			}
-			w.mediaBytes += len(data)
-		default:
-			return errContext
-		}
-		return nil
-	}
-	for _, id := range slices.Concat(q.LinkIDs, q.AutoIDs, q.ContextIDs) {
-		entry, ok := s.docs.Lookup(id)
-		if !ok || seen[id] || entry.Deleted || entry.Kind == vault.KindFolder {
-			return nil, errContext
-		}
-		seen[id] = true
-		f := describeFile(doc.Path, entry)
-		switch {
-		case slices.Contains(q.LinkIDs, id):
-			f.LinkOnly = true
-		case slices.Contains(q.AutoIDs, id):
-			f.OnDemand = true
-			w.available[entry.Path] = entry
-		default:
-			if err := w.load(entry); err != nil {
-				return nil, err
-			}
-		}
-		w.in.Files = append(w.in.Files, f)
-	}
-	w.regions = make(map[string]*region)
-	if len(q.Passages) > 1 {
-		total := 0
-		for _, p := range q.Passages {
-			label := fmt.Sprintf("@selection:%d", p.ID)
-			if p.ID < 1 || w.regions[label] != nil {
-				return nil, errRequest
-			}
-			quote, err := merge.Slice(text, p.From, p.To)
-			if err != nil || quote == "" || quote != p.Quote {
-				return nil, errSnapshot
-			}
-			total += len(quote)
-			if total > wholeScopeBytes {
-				return nil, errors.New("Select shorter passages or send one long selection at a time.")
-			}
-			r := &region{ID: label, Text: quote, from: p.From}
-			w.in.Passages = append(w.in.Passages, r)
-			w.regions[label] = r
-		}
-		w.in.Selection = true
-		w.scope = ""
-	} else if len(w.scope) <= wholeScopeBytes {
-		w.in.Editable = w.expose(w.scope, 0)
-	} else {
-		w.in.Bytes = len(w.scope)
-		w.in.Lines = 1 + strings.Count(strings.TrimSuffix(w.scope, "\n"), "\n")
+	if err := w.showTarget(); err != nil {
+		return nil, err
 	}
 	return w, nil
 }
 
-// Only exact slices supplied to the provider become edit targets. Keep their
-// absolute offsets server-side, even when the provider reads overlapping ranges.
-func (w *work) expose(text string, start int) *region {
-	from := units(w.scope[:start])
-	if w.Selection != nil {
-		from += *w.Selection.From
+func validRequest(q RunRequest) bool {
+	if !vault.ValidID(q.DocumentID) || strings.TrimSpace(q.Prompt) == "" {
+		return false
 	}
-	r := &region{ID: fmt.Sprintf("part-%d", len(w.regions)+1), Text: text, from: from}
-	w.regions[r.ID] = r
-	return r
+	if q.Text == nil || len(*q.Text) > maxNoteBytes || strings.ContainsRune(*q.Text, 0) {
+		return false
+	}
+	if len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > maxFiles || q.Theme != "" && q.Theme != "light" && q.Theme != "dark" {
+		return false
+	}
+	if q.ThreadID != "" {
+		return vault.ValidID(q.ThreadID) && q.Selection != nil && q.ConversationID == "" && len(q.Passages) == 0
+	}
+	if q.ConversationID != "" && !vault.ValidID(q.ConversationID) {
+		return false
+	}
+	return len(q.Passages) == 0 || len(q.Passages) <= maxPassages && q.Selection == nil
 }
 
-func threadFor(doc vault.Document, id, text string, from, to int, quote string) (vault.Thread, bool) {
-	for _, t := range doc.Threads {
-		if t.ID != id || t.Status != vault.ThreadStatusOpen || t.DocumentID != doc.ID || t.Quote != quote {
-			continue
-		}
-		a, b, ok := t.From, t.To, true
-		if doc.Text != text {
-			a, b, ok = merge.Reanchor(doc.Text, text, a, b, t.Quote, t.Prefix, t.Suffix)
-		}
-		return t, ok && a == from && b == to
+// chooseModel fills in the owner's defaults and refuses what is not turned on.
+func chooseModel(q *RunRequest, cfg Config) error {
+	if q.Model == "" {
+		q.Model = cfg.Model
 	}
-	return vault.Thread{}, false
+	if q.Model == cfg.Model && q.ReasoningEffort == "" {
+		q.ReasoningEffort = cfg.DefaultEffort
+	}
+	levels, enabled := cfg.Models[q.Model]
+	if !enabled || q.ReasoningEffort != "" && !slices.Contains(levels, q.ReasoningEffort) {
+		return errors.New("Choose an available AI model and thinking level.")
+	}
+	return nil
 }
 
-func (w *work) discussion(messages []vault.Message) {
-	start, remaining := len(messages), discussionBytes
-	for start > 0 && len(messages)-start < 12 {
-		n := len(messages[start-1].Text)
-		if n > remaining {
-			break
-		}
-		remaining -= n
-		start--
+// snapshotOf reads the note that a request is about. The text of the request
+// can be newer than the note, but must not come from another version of it.
+func (s *Service) snapshotOf(q RunRequest) (vault.Document, error) {
+	hash := sha256.Sum256([]byte(*q.Text))
+	if q.Hash != hex.EncodeToString(hash[:]) {
+		return vault.Document{}, errSnapshot
 	}
-	if start > 0 {
-		w.in.Omissions = append(w.in.Omissions, "Earlier discussion was omitted.")
+	doc, err := s.docs.Read(q.DocumentID)
+	if err != nil || doc.Kind != vault.KindNote || doc.Deleted {
+		return vault.Document{}, errRequest
 	}
-	for _, m := range messages[start:] {
-		w.in.History = append(w.in.History, Remark{Author: m.Author, Text: m.Text})
+	if q.BaseRevision < 1 || q.BaseRevision > doc.Revision {
+		return vault.Document{}, errSnapshot
 	}
+	return doc, nil
 }

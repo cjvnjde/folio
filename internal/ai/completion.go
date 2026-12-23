@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
@@ -37,10 +38,41 @@ func (t toolSpec) MarshalJSON() ([]byte, error) {
 
 type message struct {
 	Role       string     `json:"role"`
-	Content    any        `json:"content,omitempty"`
+	Content    any        `json:"content,omitempty"` // string or []contentPart
 	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	reasoning
+}
+
+// A contentPart is one of several things in a message.
+type contentPart struct {
+	Type     string        `json:"type"`
+	Text     string        `json:"text,omitempty"`
+	ImageURL *imageContent `json:"image_url,omitempty"`
+	File     *fileContent  `json:"file,omitempty"`
+}
+
+type imageContent struct {
+	URL string `json:"url"`
+}
+
+type fileContent struct {
+	Name string `json:"filename"`
+	Data string `json:"file_data"`
+}
+
+func textPart(text string) contentPart { return contentPart{Type: "text", Text: text} }
+
+func imagePart(mime string, data []byte) contentPart {
+	return contentPart{Type: "image_url", ImageURL: &imageContent{dataURL(mime, data)}}
+}
+
+func filePart(name, mime string, data []byte) contentPart {
+	return contentPart{Type: "file", File: &fileContent{name, dataURL(mime, data)}}
+}
+
+func dataURL(mime string, data []byte) string {
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
 }
 
 type toolCall struct {

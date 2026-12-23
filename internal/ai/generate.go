@@ -93,5 +93,5 @@ func (w *work) prompt() (message, error) {
 	if len(w.media) == 0 {
 		return message{Role: "user", Content: string(text)}, nil
 	}
-	return message{Role: "user", Content: append([]any{map[string]any{"type": "text", "text": string(text)}}, w.media...)}, nil
+	return message{Role: "user", Content: append([]contentPart{textPart(string(text))}, w.media...)}, nil
 }

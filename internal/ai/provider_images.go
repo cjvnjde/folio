@@ -79,13 +79,9 @@ func (p *openAI) editImage(ctx context.Context, q ImageRequest) (*http.Response,
 	// OpenRouter has no /images/edits and takes the picture as a reference. Do
 	// not send that to /images/generations: a provider that ignores the unknown
 	// field there would return an unrelated picture.
-	type reference struct {
-		Type string            `json:"type"`
-		URL  map[string]string `json:"image_url"`
-	}
 	return p.post(ctx, "/images", "application/json", struct {
-		Model      string      `json:"model"`
-		Prompt     string      `json:"prompt"`
-		References []reference `json:"input_references"`
-	}{q.Model, q.Prompt, []reference{{"image_url", map[string]string{"url": dataURL("image/"+src.format, src.data)}}}})
+		Model      string        `json:"model"`
+		Prompt     string        `json:"prompt"`
+		References []contentPart `json:"input_references"`
+	}{q.Model, q.Prompt, []contentPart{imagePart("image/"+src.format, src.data)}})
 }

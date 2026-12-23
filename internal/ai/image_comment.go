@@ -79,10 +79,8 @@ func (s *Service) imageComment(w http.ResponseWriter, r *http.Request) {
 		}
 		details += " Marks drawn on it earlier, as data with bounding boxes from 0 to 1000: " + string(marks)
 	}
-	req.Messages = append(req.Messages, message{Role: "user", Content: []any{
-		map[string]string{"type": "text", "text": q.Prompt},
-		map[string]string{"type": "text", "text": details},
-		map[string]any{"type": "image_url", "image_url": map[string]string{"url": dataURL("image/"+q.Source.format, q.Source.data)}},
+	req.Messages = append(req.Messages, message{Role: "user", Content: []contentPart{
+		textPart(q.Prompt), textPart(details), imagePart("image/"+q.Source.format, q.Source.data),
 	}})
 	out, err := s.provider.complete(ctx, req, nil)
 	if err != nil {
