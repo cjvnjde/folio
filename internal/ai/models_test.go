@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -163,6 +164,70 @@ func TestModelDiscoveryFailure(t *testing.T) {
 		raw := call(t, mux, "GET", "/api/ai/models", nil, 502)
 		if !bytes.Contains(raw, []byte(`"error"`)) || bytes.Contains(raw, []byte("synthetic")) {
 			t.Fatalf("missing or unsafe model discovery error: %s", raw)
+		}
+	}
+}
+
+func TestInvalidModelSettings(t *testing.T) {
+	_, _, mux := modelFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Error("malformed settings reached provider")
+	})
+	for _, raw := range []string{
+		`null`, `[]`, `{}`, `{"models":null,"imageModels":[]}`, `{"models":{},"imageModels":null}`,
+		`{"models":{"a":"low"},"imageModels":[]}`, `{"models":{"a":[],"a":["low"]},"imageModels":[]}`,
+		`{"models":{},"imageModels":[],"endpoint":"https://untrusted.invalid"}`,
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("PUT", "/api/ai/models", strings.NewReader(raw)))
+		if w.Code != 400 {
+			t.Errorf("accepted malformed model settings %s: %d", raw, w.Code)
+		}
+	}
+}
+
+func TestAllowedThinkingLevels(t *testing.T) {
+	var calls atomic.Int32
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		calls.Add(1)
+		if in.Model != "synthetic-model" || in.ReasoningEffort == nil || *in.ReasoningEffort != "medium" {
+			t.Errorf("wrong thinking settings: %+v", in)
+		}
+		sendChunks(w, "answer")
+	})
+	data, err := json.Marshal(s.Config())
+	if err != nil || !bytes.Contains(data, []byte(`"synthetic-model":["low","medium"]`)) || !bytes.Contains(data, []byte(`"fast":[]`)) {
+		t.Fatalf("missing model choices: %s: %v", data, err)
+	}
+	q := snapshot("model", "one two")
+	for _, invalid := range [][2]string{{"unknown", ""}, {"", "high"}, {"other-model", "medium"}, {"fast", "high"}, {"fast", "bogus"}} {
+		q.Model, q.ReasoningEffort = invalid[0], invalid[1]
+		call(t, mux, "POST", "/api/ai/runs", q, 400)
+	}
+	q.Model, q.ReasoningEffort = "", "medium"
+	if _, e := runEvents(t, mux, q); e.Error != "" || e.Reply != "answer" || calls.Load() != 1 {
+		t.Fatalf("wrong provider invocation: %+v", e)
+	}
+}
+
+func TestDefaultReasoningEffort(t *testing.T) {
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		effort := "unset"
+		if in.ReasoningEffort != nil {
+			effort = *in.ReasoningEffort
+		}
+		sendChunks(w, effort)
+	})
+	s.config.DefaultEffort = "medium"
+	for _, tc := range []struct{ model, effort, want string }{
+		{"", "", "medium"},
+		{"synthetic-model", "", "medium"},
+		{"", "low", "low"},
+		{"fast", "", "unset"},
+	} {
+		q := snapshot("default-"+tc.model+"-"+tc.effort, "one two")
+		q.Model, q.ReasoningEffort = tc.model, tc.effort
+		if _, e := runEvents(t, mux, q); e.Reply != tc.want {
+			t.Errorf("model %q, effort %q: got %+v, want %q", tc.model, tc.effort, e, tc.want)
 		}
 	}
 }

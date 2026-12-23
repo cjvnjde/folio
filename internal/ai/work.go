@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path"
@@ -17,7 +15,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"folio/internal/links"
 	"folio/internal/merge"
 	"folio/internal/vault"
 )
@@ -38,19 +35,16 @@ type documents interface {
 	Asset(string) (*os.File, vault.Entry, error)
 }
 
+var (
+	errSnapshot = errors.New("The editor snapshot or selection no longer matches. Sync and send again.")
+	errRequest  = errors.New("Invalid AI request, document, or scope.")
+	errContext  = errors.New("Choose up to six distinct live files. This attachment may be unavailable or too large to read.")
+)
+
 type region struct {
 	ID   string `json:"regionId"`
 	Text string `json:"text"`
 	from int
-}
-
-type fileLink struct {
-	Image    string `json:"image,omitempty"`
-	OnDemand bool   `json:"onDemand,omitzero"`
-	Path     string `json:"path"`
-	Bytes    int64  `json:"bytes"`
-	Markdown string `json:"markdown"`
-	LinkOnly bool   `json:"linkOnly"`
 }
 
 type input struct {
@@ -71,15 +65,6 @@ type input struct {
 	Passages    []*region  `json:"passages,omitempty"`
 	Editable    *region    `json:"editable,omitempty"`
 	Omissions   []string   `json:"omissions,omitempty"`
-}
-
-func describeFile(from string, entry vault.Entry) fileLink {
-	f := fileLink{Path: entry.Path, Bytes: entry.Size, Markdown: links.Markdown(from, entry.Path)}
-	switch strings.ToLower(path.Ext(entry.Path)) {
-	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg":
-		f.Image = "!" + f.Markdown
-	}
-	return f
 }
 
 type work struct {
@@ -105,12 +90,6 @@ type work struct {
 	reasoningBytes int
 	snapshotCalls  int
 }
-
-var (
-	errSnapshot = errors.New("The editor snapshot or selection no longer matches. Sync and send again.")
-	errRequest  = errors.New("Invalid AI request, document, or scope.")
-	errContext  = errors.New("Choose up to six distinct live files. This attachment may be unavailable or too large to read.")
-)
 
 func (s *Service) prepare(q RunRequest) (*work, error) {
 	if !vault.ValidID(q.DocumentID) || q.Text == nil || len(*q.Text) > maxNoteBytes || strings.ContainsRune(*q.Text, 0) ||
@@ -325,58 +304,6 @@ func (w *work) expose(text string, start int) *region {
 	return r
 }
 
-func textFile(name string) bool {
-	switch strings.ToLower(path.Ext(name)) {
-	case ".svg", ".txt", ".csv", ".tsv", ".json", ".jsonc", ".jsonl", ".yaml", ".yml", ".xml", ".html", ".htm", ".md", ".mdx", ".log", ".rst",
-		".toml", ".ini", ".cfg", ".conf", ".css", ".scss", ".sass", ".less", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte",
-		".py", ".pyi", ".rb", ".php", ".go", ".rs", ".c", ".h", ".cc", ".hh", ".cpp", ".hpp", ".cxx", ".hxx", ".cs", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".scala",
-		".sh", ".bash", ".zsh", ".fish", ".ps1", ".sql", ".lua", ".r", ".dart", ".ex", ".exs", ".erl", ".hrl", ".hs", ".clj", ".pl", ".pm", ".jl", ".groovy", ".zig",
-		".proto", ".graphql", ".gql", ".diff", ".patch", ".tex", ".mod", ".sum":
-		return true
-	case "":
-		switch strings.ToLower(path.Base(name)) {
-		case "makefile", "dockerfile", "containerfile", "gemfile", "rakefile":
-			return true
-		}
-	}
-	return false
-}
-
-func dataURL(mime string, data []byte) string {
-	var url strings.Builder
-	url.Grow(len("data:;base64,") + len(mime) + base64.StdEncoding.EncodedLen(len(data)))
-	url.WriteString("data:")
-	url.WriteString(mime)
-	url.WriteString(";base64,")
-	encoder := base64.NewEncoder(base64.StdEncoding, &url)
-	encoder.Write(data)
-	encoder.Close()
-	return url.String()
-}
-
-func (s *Service) attachment(entry vault.Entry) ([]byte, error) {
-	const limit = 2 << 20
-	if entry.Size > limit && raster(entry.Path) {
-		return s.imagePreview(entry)
-	}
-	if entry.Size > limit {
-		return nil, errContext
-	}
-	f, current, err := s.docs.Asset(entry.ID)
-	if err != nil {
-		return nil, errContext
-	}
-	defer f.Close()
-	if current.Hash != entry.Hash {
-		return nil, errSnapshot
-	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || len(data) > limit {
-		return nil, errContext
-	}
-	return data, nil
-}
-
 func threadFor(doc vault.Document, id, text string, from, to int, quote string) (vault.Thread, bool) {
 	for _, t := range doc.Threads {
 		if t.ID != id || t.Status != vault.ThreadStatusOpen || t.DocumentID != doc.ID || t.Quote != quote {
@@ -389,14 +316,6 @@ func threadFor(doc vault.Document, id, text string, from, to int, quote string) 
 		return t, ok && a == from && b == to
 	}
 	return vault.Thread{}, false
-}
-
-func (w *work) include(name, text string, budget int) {
-	parts, omitted := retrieve(name, text, w.Prompt, budget)
-	w.in.ReadOnly = append(w.in.ReadOnly, parts...)
-	if omitted {
-		w.in.Omissions = append(w.in.Omissions, "Only relevant excerpts of "+name+" were included.")
-	}
 }
 
 func (w *work) discussion(messages []vault.Message) {

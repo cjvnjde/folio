@@ -1,12 +1,15 @@
 package ai
 
 import (
+	"context"
 	"encoding/json/v2"
 	"io"
 	"net/http"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestToolArgumentsBoundedAndComplete(t *testing.T) {
@@ -108,4 +111,26 @@ data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","type":"function",
 	if stream, e := runEvents(t, mux, snapshot("thinking", "one two")); e.Error != "" || stream != "done" {
 		t.Fatalf("%q %+v", stream, e)
 	}
+}
+
+func TestLongAnswerIsNotCutOff(t *testing.T) {
+	t.Setenv("AI_BASE_URL", "https://provider.example/v1")
+	p, _ := configuredProvider()
+	synctest.Test(t, func(t *testing.T) {
+		body, answer := io.Pipe()
+		p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
+			context.AfterFunc(r.Context(), func() { body.CloseWithError(r.Context().Err()) })
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: body, Request: r}, nil
+		})
+		go func() {
+			for range 4 {
+				time.Sleep(2 * time.Minute)
+				io.WriteString(answer, `data: {"choices":[{"delta":{"content":"a"}}]}`+"\n\n")
+			}
+			io.WriteString(answer, "data: [DONE]\n\n")
+		}()
+		if out, err := p.complete(t.Context(), completionRequest{}, nil); err != nil || out.Content != "aaaa" {
+			t.Errorf("%q, %v", out.Content, err)
+		}
+	})
 }

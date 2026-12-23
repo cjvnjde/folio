@@ -1,5 +1,3 @@
-// Package ai produces proposals against immutable editor snapshots. It has no
-// access to the vault's mutation API.
 package ai
 
 import (

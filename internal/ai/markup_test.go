@@ -7,19 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"folio/internal/vault"
 )
-
-func addNotes(t *testing.T, store *vault.Store, notes map[string]string) {
-	t.Helper()
-	for path, text := range notes {
-		id := strings.NewReplacer("/", "-", " ", "-", ".", "-").Replace(path)
-		if _, err := store.Apply(vault.Operation{Kind: "create", EntityID: id, Path: path, Text: text, DeviceID: "test-" + id, DeviceSequence: 1, OpID: "add-" + id}); err != nil {
-			t.Fatal(path, err)
-		}
-	}
-}
 
 func TestTagsAndTemplatesInARequest(t *testing.T) {
 	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {

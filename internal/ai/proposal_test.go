@@ -43,14 +43,6 @@ func TestLongSummaryKeepsTheChanges(t *testing.T) {
 	}
 }
 
-func TestLongAttachmentRetrieval(t *testing.T) {
-	text := "# First\r\n" + strings.Repeat("\U0001f680", 4000) + strings.Repeat("\r\nhello ", 1500) + "\r\n## Endangered\r\nLast section"
-	parts, omitted := retrieve("Example.md", text, "Which are endangered?", 2048)
-	if !omitted || len(parts) == 0 || !strings.Contains(parts[len(parts)-1].Text, "Last section") {
-		t.Fatalf("lost relevant heading: %v, %d sections", omitted, len(parts))
-	}
-}
-
 func TestLayoutEdits(t *testing.T) {
 	regions := map[string]*region{"a": {ID: "a", Text: "😃\r\n| Name | Price |", from: 3}}
 	request := func(args string) string {

@@ -1,0 +1,194 @@
+package ai
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"folio/internal/vault"
+)
+
+type providerInput struct {
+	input
+	Model           string  `json:"model"`
+	ReasoningEffort *string `json:"reasoning_effort"`
+	Messages        []struct {
+		Role       string     `json:"role"`
+		Content    string     `json:"content"`
+		ToolCalls  []toolCall `json:"tool_calls"`
+		ToolCallID string     `json:"tool_call_id"`
+	} `json:"messages"`
+	Tools []struct {
+		Function struct {
+			Name string `json:"name"`
+		} `json:"function"`
+	} `json:"tools"`
+}
+
+func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, providerInput)) (*Service, *vault.Store, http.Handler) {
+	t.Helper()
+	return providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var in providerInput
+		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer synthetic" || json.UnmarshalRead(r.Body, &in) != nil || len(in.Messages) < 2 || json.Unmarshal([]byte(in.Messages[1].Content), &in.input) != nil {
+			t.Error("provider received malformed chat request")
+			w.WriteHeader(400)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		upstream(w, r, in)
+	})
+}
+
+func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Store, http.Handler) {
+	t.Helper()
+	s, store, mux := modelFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"synthetic-model"},{"id":"other-model"},{"id":"fast"},{"id":"camera"},{"id":"illustrator"}]}`)
+			return
+		}
+		handler(w, r)
+	})
+	call(t, mux, "PUT", "/api/ai/models", ModelSettings{
+		Model:      "synthetic-model",
+		Models:     map[string][]string{"synthetic-model": {"low", "medium"}, "other-model": {"high"}, "fast": {}},
+		ImageModel: "illustrator", ImageModels: []string{"camera", "illustrator"},
+	}, 200)
+	return s, store, mux
+}
+
+func modelFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Store, http.Handler) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	t.Setenv("AI_API_KEY_FILE", "")
+	t.Setenv("AI_API_KEY", "synthetic")
+	t.Setenv("AI_BASE_URL", server.URL+"/v1/")
+	t.Setenv("AI_MAX_CALLS", "")
+	t.Setenv("AI_MAX_OUTPUT_BYTES", "")
+	root := t.TempDir()
+	store, err := vault.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	for i, op := range []vault.Operation{
+		{Kind: "create", EntityID: "main", Path: "Main.md", Text: "one two"},
+		{Kind: "create", EntityID: "extra", Path: "Extra.md", Text: "explicit reference"},
+		{Kind: "create", EntityID: "other", Path: "Other.md", Text: "not attached"},
+	} {
+		op.DeviceID = "test"
+		op.DeviceSequence = int64(i + 1)
+		op.OpID = "create-" + op.EntityID
+		if _, err := store.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := New(root, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	mux := http.NewServeMux()
+	s.Register(mux)
+	return s, store, mux
+}
+
+func sendChunks(w http.ResponseWriter, chunks ...string) {
+	for _, chunk := range chunks {
+		body, _ := json.Marshal(chunk)
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%s}}]}\n\n", body)
+		w.(http.Flusher).Flush()
+	}
+	io.WriteString(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+}
+
+func sendTool(w http.ResponseWriter, id, name string, args ...string) {
+	fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":%q,\"type\":\"function\",\"function\":{\"name\":%q,\"arguments\":\"\"}}]}}]}\n\n", id, name)
+	for _, chunk := range args {
+		body, _ := json.Marshal(chunk)
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":%s}}]}}]}\n\n", body)
+	}
+	io.WriteString(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n")
+}
+
+func sendCalls(w http.ResponseWriter, calls []toolCall) {
+	body, _ := json.Marshal(calls)
+	fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":%s},\"finish_reason\":\"tool_calls\"}]}\n\n", body)
+}
+
+func snapshot(id, text string) RunRequest {
+	return RunRequest{ID: id, DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(text))), Text: &text, Prompt: "Explain"}
+}
+
+func call(t *testing.T, mux http.Handler, method, path string, q any, status int) []byte {
+	t.Helper()
+	body, err := json.Marshal(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(method, path, bytes.NewReader(body))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != status {
+		t.Fatalf("%s %s: wanted %d, got %d: %s", method, path, status, w.Code, w.Body.String())
+	}
+	return w.Body.Bytes()
+}
+
+func runEvents(t *testing.T, mux http.Handler, q RunRequest) (string, RunEvent) {
+	t.Helper()
+	call(t, mux, "POST", "/api/ai/runs", q, 200)
+	raw := call(t, mux, "GET", "/api/ai/runs/"+q.ID+"/events", nil, 200)
+	var answer string
+	for line := range bytes.SplitSeq(raw, []byte("\n")) {
+		if data, ok := bytes.CutPrefix(line, []byte("data: ")); ok {
+			var e RunEvent
+			if err := json.Unmarshal(data, &e); err != nil {
+				t.Fatal(err)
+			}
+			if e.Done {
+				return answer, e
+			}
+			if len(e.Edits) != 0 {
+				t.Fatal("published unvalidated edits")
+			}
+			answer += e.Delta
+		}
+	}
+	t.Fatal("missing terminal event")
+	return "", RunEvent{}
+}
+
+func addAsset(t *testing.T, store *vault.Store, id, name string, data []byte) {
+	t.Helper()
+	_, err := store.Apply(vault.Operation{Kind: "asset", OpID: "upload-" + id, EntityID: id, DeviceID: id, DeviceSequence: 1, Path: name, Data: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func addNotes(t *testing.T, store *vault.Store, notes map[string]string) {
+	t.Helper()
+	for path, text := range notes {
+		id := strings.NewReplacer("/", "-", " ", "-", ".", "-").Replace(path)
+		if _, err := store.Apply(vault.Operation{Kind: "create", EntityID: id, Path: path, Text: text, DeviceID: "test-" + id, DeviceSequence: 1, OpID: "add-" + id}); err != nil {
+			t.Fatal(path, err)
+		}
+	}
+}
+
+func correctable(err error) bool {
+	_, ok := errors.AsType[mistake](err)
+	return ok
+}
+
+type mockTransport func(*http.Request) (*http.Response, error)
+
+func (m mockTransport) RoundTrip(r *http.Request) (*http.Response, error) { return m(r) }
