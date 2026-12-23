@@ -138,8 +138,10 @@ export function propertyPatches(text: string, fields: Field[]): Patch[] {
   const { fields: original, start, end, newline, existing, error, keys } = properties(text)
   if (error) throw new Error(error)
   const patches: Patch[] = []
-  const put = (from: number, to: number, replacement: string) =>
-    patches.push({ from, to, quote: text.slice(from, to), replacement })
+  const put = (from: number, to: number, replacement: string) => {
+    const quote = text.slice(from, to)
+    if (quote !== replacement) patches.push({ from, to, quote, replacement })
+  }
   const used = new Set<string>(),
     kept = new Set<string>()
   const added: string[] = []

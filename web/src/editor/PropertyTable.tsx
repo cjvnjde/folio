@@ -7,13 +7,13 @@ import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { bodyStart, properties, propertyPatches, type Field, type PropertyType } from '../markdown/properties'
 import { Select } from '../ui/Select'
 import { buffer, exact, Snapshots } from './buffer'
+import { blankRow, fits, mergeRows, rowsFor } from './propertyRows'
 import { errorMessage } from '../lib/errors'
 
 type Header = ReturnType<typeof properties>
 const types: PropertyType[] = ['Text', 'List', 'Date', 'Number', 'Checkbox']
 // Collapsed until the user opens a table; the choice applies to every note.
 const OPEN = 'folio.properties.open'
-const blank = (): Field => ({ name: '', type: 'Text', value: '' })
 
 // "Add properties" shows an empty table before the note has a YAML header.
 export const drafting = StateEffect.define<boolean>()
@@ -114,16 +114,16 @@ export function PropertyList({ text }: { text: string }) {
 function Table({ header, view }: { header: Header | null; view: EditorView }) {
   const draft = !header
   const stored = header?.fields ?? []
-  const fromFile = (): Field[] => stored.map(({ name, type, value }) => ({ name, type, value, was: name }))
-  const [rows, setRows] = useState<Field[]>(() => (draft ? [blank()] : fromFile()))
+  const reset = () => (draft ? [blankRow()] : rowsFor(stored))
+  const [rows, setRows] = useState(reset)
+  const [shown, setShown] = useState(header)
   const { open, toggle } = useOpen(draft)
   const [error, setError] = useState('')
   const box = useRef<HTMLDivElement>(null)
-  // Follow the file; keep rows the user is still adding.
-  useEffect(() => {
-    if (header)
-      setRows((current) => [...fromFile(), ...current.filter((row) => !row.was && !row.name.trim())])
-  }, [header])
+  if (header !== shown) {
+    setShown(header)
+    setRows(mergeRows(shown?.fields ?? [], stored, rows))
+  }
   useEffect(() => {
     const target =
       restore && Date.now() - restore.at < 1000
@@ -151,7 +151,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     const target = event.target as HTMLElement
     if (event.key === 'Escape') {
       event.preventDefault()
-      setRows(draft ? [blank()] : fromFile())
+      setRows(reset())
       setError('')
       if (draft) view.dispatch({ effects: drafting.of(false) })
       view.focus()
@@ -197,9 +197,10 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
                 value={row.type}
                 options={types}
                 onChange={(type) => {
+                  const ready = !!row.name.trim() && fits({ ...row, type })
                   // The focus is still in the list of types.
-                  restore = { row: String(i), part: 'type', at: Date.now() }
-                  change(i, { type }, !!row.name.trim())
+                  if (ready) restore = { row: String(i), part: 'type', at: Date.now() }
+                  change(i, { type }, ready)
                 }}
               />
               {row.type === 'Checkbox' ? (
@@ -242,7 +243,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
             type="button"
             className="add-field"
             onClick={() => {
-              setRows([...rows, blank()])
+              setRows([...rows, blankRow()])
               requestAnimationFrame(() =>
                 box.current
                   ?.querySelector<HTMLElement>(`[data-row="${rows.length}"][data-part="name"]`)
