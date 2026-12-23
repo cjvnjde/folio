@@ -78,7 +78,7 @@ Offsets count UTF-16 code units from zero in the exact saved source. `from` is i
 
 1. Store `/api/tree` entries and cursor together. Fetch live documents by ID as needed. A document can already be newer than that snapshot.
 2. Request `/api/changes?after=<stored cursor>` (`0` starts at the beginning). Apply `receipts` in ascending cursor order, replacing metadata by `id`, honoring tombstones and refreshing changed cached documents, including thread-only changes. Keep local drafts separate.
-3. Persist the applied page and its cursor together. A nonempty page ends at the last receipt's cursor. Continue until `receipts` is empty, when the cursor is unchanged. A short page is not the end: the server stops at 100 receipts or after accumulating at least 8 MiB of note text, not encoded JSON.
+3. Persist the applied page and its cursor together. A nonempty page ends at the last receipt's cursor. Continue until `receipts` is empty, when the cursor is unchanged. A short page is not the end: the server stops at 100 receipts. These receipts have no `text`: compare `hash` with your copy and read the note again if it differs.
 4. On `410` (cursor ahead of the server or predating a permanent deletion), a gap or a non-advancing nonempty page, compare a fresh tree with the local manifest. Remove missing entries and their cached contents, preserving the outbox and pending bytes. A cursor alone cannot identify a different vault.
 
 **Do not advance the pull cursor from a POST.** A write can cause other revisions, such as new parents, renamed children and rewritten links. Their `implicit:` receipts precede the explicit one in the feed. A POST can also skip unrelated writes or replay an older receipt.

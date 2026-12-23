@@ -124,7 +124,8 @@ type Receipt struct {
 	// Cursor is the position of this change in the vault's change feed.
 	Cursor int64  `json:"cursor"`
 	Merge  string `json:"merge,omitempty"`
-	Text   string `json:"text,omitempty"`
+	// Text is the note as it was saved. The change feed leaves it out.
+	Text string `json:"text,omitempty"`
 }
 
 // Revision is an earlier state of an entry.

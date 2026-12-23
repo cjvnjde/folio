@@ -345,27 +345,23 @@ const revCols = `cursor,op_id,head,summary`
 
 type scanner interface{ Scan(...any) error }
 
-func (s *Store) receipt(row scanner) (Receipt, error) {
+// receipt reads a revision as a receipt, without the text of the note.
+func receipt(row scanner) (Receipt, error) {
 	var r Receipt
 	var buf []byte
-	err := row.Scan(&r.Cursor, &r.OpID, &buf, &r.Merge)
-	if errors.Is(err, sql.ErrNoRows) {
-		return r, ErrNotFound
-	}
-	if err != nil {
-		return r, err
+	if err := row.Scan(&r.Cursor, &r.OpID, &buf, &r.Merge); err != nil {
+		return Receipt{}, err
 	}
 	var h item
-	if err = json.Unmarshal(buf, &h); err != nil {
-		return r, err
-	}
-	if err = s.hydrate(&h); err != nil {
-		return r, err
+	if err := json.Unmarshal(buf, &h); err != nil {
+		return Receipt{}, err
 	}
 	r.Entry = h.Entry
-	r.Text = h.Text
 	return r, nil
 }
+
+// Changes pages through the feed after a cursor. A client that keeps a copy of
+// a note compares its hash and reads the note again.
 func (s *Store) Changes(after int64, limit int) ([]Receipt, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -381,17 +377,12 @@ func (s *Store) Changes(after int64, limit int) ([]Receipt, error) {
 	}
 	defer rows.Close()
 	out := []Receipt{}
-	size := 0
 	for rows.Next() {
-		r, err := s.receipt(rows)
+		r, err := receipt(rows)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, r)
-		size += len(r.Text)
-		if size >= 8<<20 {
-			break
-		}
 	}
 	return out, rows.Err()
 }
@@ -488,7 +479,16 @@ func (s *Store) replay(opID, digest string) (Receipt, error) {
 	if stored != digest {
 		return Receipt{}, errReuse
 	}
-	return s.receipt(s.db.QueryRow(`SELECT `+revCols+` FROM vault_revisions WHERE cursor=?`, c))
+	r, err := receipt(s.db.QueryRow(`SELECT `+revCols+` FROM vault_revisions WHERE cursor=?`, c))
+	if err != nil {
+		return Receipt{}, err
+	}
+	h := item{Entry: r.Entry}
+	if err = s.hydrate(&h); err != nil {
+		return Receipt{}, err
+	}
+	r.Text = h.Text
+	return r, nil
 }
 func newID() string        { var id [16]byte; rand.Read(id[:]); return hex.EncodeToString(id[:]) }
 func hash(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }

@@ -127,6 +127,9 @@ export interface Receipt extends Entry {
    */
   cursor: number /* int64 */
   merge?: string
+  /**
+   * Text is the note as it was saved. The change feed leaves it out.
+   */
   text?: string
 }
 /**

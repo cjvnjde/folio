@@ -247,6 +247,7 @@ func TestPurgeRecoveryResetsCursorAndPreservesSharedHistory(t *testing.T) {
 		t.Fatalf("shared history lost: %+v %v", history, err)
 	}
 	fresh := create(t, s, "fresh", "New.md", "after restart")
+	fresh.Text = "" // the feed only says that the note changed
 	if changes, err := s.Changes(cursor, 100); err != nil || len(changes) != 1 || changes[0] != fresh {
 		t.Fatalf("could not resume incremental sync: %+v %v", changes, err)
 	}
