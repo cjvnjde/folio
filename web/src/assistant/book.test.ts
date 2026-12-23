@@ -1,11 +1,19 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Document, Entry, Thread } from '../api'
 import type { Patch } from '../markdown/passages'
 import type { AssistantProps } from './types'
 import { Book, modelSettings } from './book'
 import { commentOnImage } from './images'
+import { run } from './run'
 
+vi.mock('./run', () => ({ run: vi.fn() }))
 vi.mock('./images', () => ({ commentOnImage: vi.fn() }))
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  getConversations: vi.fn(async () => []),
+  reportOutcome: vi.fn(async () => ({})),
+}))
+beforeEach(() => vi.mocked(run).mockReset())
 
 const ai: AssistantProps['session']['ai'] = {
   configured: true,
@@ -20,6 +28,41 @@ const fixture = {
   preferences: { enabled: true },
 }
 const options = fixture as AssistantProps
+
+// A workspace with one open note. The vault keeps what is written to it.
+function workspace(text = 'hello world', revision = 1) {
+  const doc: Document = {
+    id: 'page',
+    kind: 'note',
+    path: 'Page.md',
+    text,
+    size: text.length,
+    hash: 'h',
+    revision,
+    threads: [],
+  }
+  const vault = {
+    doc,
+    entries: [] as Entry[],
+    online: true,
+    flush: vi.fn(async () => {}),
+    sync: vi.fn(async () => {}),
+    read: vi.fn(async () => vault.doc),
+    create: vi.fn(async () => {}),
+    thread: vi.fn(async (thread: Thread) => {
+      const others = vault.doc.threads.filter((t) => t.id !== thread.id)
+      vault.doc = { ...vault.doc, threads: [...others, thread] }
+    }),
+  }
+  const editor = { getText: () => vault.doc.text, apply: vi.fn(() => true) }
+  const props = { ...fixture, vault, editor: { current: editor }, onError: vi.fn() }
+  return { doc, vault, editor, book: new Book(props as unknown as AssistantProps) }
+}
+const capitalize = {
+  done: true,
+  reply: 'Done.',
+  edits: [{ from: 0, to: 5, expected: 'hello', replacement: 'Hello' }],
+}
 
 it('keeps unposted comments separate for repeated passages and resumes the right draft', () => {
   const book = new Book(options)
@@ -139,4 +182,33 @@ it('adds the reply to the thread as the edit left it, not as last rendered', asy
   expect(live.text).toBe('![[cat-drawing.png]]')
   expect(live.threads[0]).toMatchObject({ quote: '![[cat-drawing.png]]', status: 'open' })
   expect(live.threads[0].messages.map((m) => m.text)).toEqual(['Underline the title', 'Done.'])
+})
+
+describe('a run that is still going', () => {
+  it('may change the page after the connection was lost and came back', async () => {
+    const { book, doc, editor } = workspace()
+    await book.open(doc.id)
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    vi.mocked(run).mockImplementationOnce(async () => {
+      await book.open(doc.id)
+      return capitalize
+    })
+    await book.submit(doc)
+    expect(editor.apply).toHaveBeenCalledOnce()
+    expect(book.get(doc.id).errors.page).toBe('')
+  })
+
+  it('may not change a page that was left, even after coming back to it', async () => {
+    const { book, doc, editor } = workspace()
+    await book.open(doc.id)
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    vi.mocked(run).mockImplementationOnce(async () => {
+      await book.open('other')
+      await book.open(doc.id)
+      return capitalize
+    })
+    await book.submit(doc)
+    expect(editor.apply).not.toHaveBeenCalled()
+    expect(book.get(doc.id).errors.page).toBe('The original page is no longer open.')
+  })
 })

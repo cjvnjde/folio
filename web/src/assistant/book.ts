@@ -94,6 +94,7 @@ export function conversation(page: Page) {
 export class Book {
   private pages = new Map<string, Page>()
   private listeners = new Set<() => void>()
+  private shown = ''
   private visit = 0
   private mounted = true
   private history?: AbortController
@@ -128,8 +129,14 @@ export class Book {
       if (pending?.ai) pending.controller.abort()
     }
   }
-  async open(id: string): Promise<void> {
-    this.visit++
+  // Also called for the page on screen, when its server or AI becomes available.
+  // Only another page ends the visit that lets a run change this one.
+  open(id: string) {
+    if (id !== this.shown) this.visit++
+    this.shown = id
+    return this.load(id)
+  }
+  private async load(id: string): Promise<void> {
     if (!id || this.get(id).loading) return
     const first = !this.pages.has(id)
     const history = this.props.preferences.enabled && !this.get(id).historyLoaded
@@ -173,7 +180,7 @@ export class Book {
       }
       this.set(id, { loading: false, historyLoaded: history })
       // AI may have been enabled while the comment drafts were loading.
-      if (!history && this.props.preferences.enabled) return this.open(id)
+      if (!history && this.props.preferences.enabled) return this.load(id)
     }
     if (this.props.preferences.enabled) await this.refresh(id)
   }
