@@ -1064,7 +1064,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-card:not(.is-draft) .ai-compact {
   margin-top: 10px;
 }
-.ai-margin .ai-card.is-draft:has(.ai-compact):not(:has(.ai-image-hint)) {
+.ai-margin .ai-card.is-draft:has(.ai-compact) {
   padding: 0;
   border: none;
   border-radius: var(--corner-xl);

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Entry, Thread } from '../api'
 import type { AssistantProps } from './types'
-import { commentOnImage } from './images'
+import { commentImage, commentOnImage } from './images'
 import { imageTarget, isImageReference, isVideoReference } from '../editor/imageReference'
 
 const asset: Entry = {
@@ -38,6 +38,16 @@ it('rejects non-image, remote, deleted, ambiguous and partial targets', () => {
   ])
     expect(imageTarget(quote, path, [asset, other])).toBeUndefined()
   expect(imageTarget('![[files/My cat.png]]', path, [{ ...asset, deleted: true }])).toBeUndefined()
+})
+
+it('tells an image the assistant can look at from one it cannot, and from other passages', () => {
+  const image = (fields: Partial<Entry>) =>
+    commentImage('![cat](../files/My%20cat.png)', path, [{ ...asset, ...fields }])
+  expect(image({ hash: 'h' })).toMatchObject({ file: { path: asset.path } })
+  expect(image({ hash: '' })).toEqual({})
+  expect(image({ hash: 'h', size: 17 * 1024 ** 2 })).toEqual({})
+  expect(commentImage('![cat](https://example.org/cat.png)', path, [asset])).toEqual({})
+  expect(commentImage('A cat', path, [asset])).toBeUndefined()
 })
 
 it('stops before sending a request for an attachment that changed while the comment was syncing', async () => {

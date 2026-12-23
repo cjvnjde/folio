@@ -1,61 +1,49 @@
 import type { RefObject } from 'react'
-import type { Pending } from './pageState'
 import { Send } from '../ui/Send'
 import { TextInput } from '../ui/TextInput'
+import type { Pending } from './pageState'
 
 interface Props {
+  label: string
   placeholder: string
   value: string
   onChange: (text: string) => void
   onSend: () => void
-  onEscape?: () => void
-  autoFocus?: boolean
-  disabled?: boolean
-  readOnly?: boolean
   sendLabel: string
-  label?: string
-  inputRef?: RefObject<HTMLTextAreaElement | null>
+  sendDisabled: boolean
+  readOnly: boolean
+  /** The answer on its way, which the button stops. */
   pending?: Pending
-  sendDisabled?: boolean
+  inputRef: RefObject<HTMLTextAreaElement | null>
 }
 
+/** The field for a comment or a reply. */
 export function CompactInput({
+  label,
   placeholder,
   value,
   onChange,
   onSend,
-  onEscape,
-  autoFocus,
-  disabled,
-  readOnly,
   sendLabel,
-  label,
-  inputRef,
-  pending,
   sendDisabled,
+  readOnly,
+  pending,
+  inputRef,
 }: Props) {
-  const canSend = !disabled && !readOnly && !sendDisabled && !pending && !!value.trim()
+  const canSend = !readOnly && !sendDisabled && !!value.trim()
   return (
     <div className="ai-controls ai-compact">
       <TextInput
         expandable
         inputRef={inputRef}
-        aria-label={label ?? placeholder}
+        aria-label={label}
         placeholder={placeholder}
         value={value}
-        autoFocus={autoFocus}
-        disabled={disabled}
-        readOnly={readOnly || !!pending}
+        readOnly={readOnly}
         send={() => {
           if (canSend) onSend()
         }}
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (onEscape && event.key === 'Escape' && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            onEscape()
-          }
-        }}
       />
       <Send
         label={sendLabel}

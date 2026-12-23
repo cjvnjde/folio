@@ -8,7 +8,20 @@ import type { Vault } from '../sync/types'
 import type { AssistantProps } from './types'
 import { matches } from '../markdown/passages'
 import { abortable } from './abortable'
-import { imageTarget } from '../editor/imageReference'
+import { imageTarget, isImageReference } from '../editor/imageReference'
+
+// What the server accepts.
+const sizeLimit = 16 * 1024 ** 2
+
+/**
+ * The image that a passage consists of. Without its file, the assistant cannot
+ * look at it. Undefined for any other passage.
+ */
+export function commentImage(quote: string, path: string, entries: Entry[]): { file?: Entry } | undefined {
+  const file = imageTarget(quote, path, entries)?.entry
+  if (file?.hash && file.size <= sizeLimit) return { file }
+  return file || isImageReference(quote) ? {} : undefined
+}
 
 // Open the picture with the drawing tools, which load Fabric.js on demand.
 async function withPicture<T>(
