@@ -204,8 +204,8 @@ export class Client {
     return task
   }
 
-  private reload = async () => {
-    const data = await this.repo.snapshot()
+  private async reload(data?: Snapshot) {
+    data ??= await this.repo.snapshot()
     const entries = project(data)
     const id = this.view?.id
     const entry = id ? entries.find((e) => e.id === id) : undefined
@@ -255,7 +255,7 @@ export class Client {
       else this.localFailure(new Error('Device forgotten in another tab.'))
       return
     }
-    void this.order(this.reload).then(() => {
+    void this.order(() => this.reload()).then(() => {
       if (this.pending) this.planSync()
     }, this.localFailure)
   }
@@ -412,6 +412,18 @@ export class Client {
   }
   private flush = () => this.order(this.persist)
 
+  // Shows what an exchange stored, and tells the other tabs. IndexedDB returns
+  // new objects even for a no-op focus refresh. Keep the current buffer and
+  // widget identities until the shared head or outbox moves.
+  private async catchUp(before: Snapshot, changed: boolean) {
+    const shown = this.data
+    const stored = await this.repo.snapshot()
+    const moved = (from: Snapshot) =>
+      from.cursor !== stored.cursor || from.pending.length !== stored.pending.length
+    if (changed || moved(shown) || shown.pending.length || shown.pins?.length !== stored.pins?.length)
+      await this.reload(stored)
+    if (moved(before)) this.channel?.postMessage('head')
+  }
   private async reconcile(signal: AbortSignal) {
     const previous = this.ai
     const { offset, ai } = await identify(this.session, signal)
@@ -420,33 +432,22 @@ export class Client {
     this.expired = false
     this.online = true
     const snapshot = await this.repo.snapshot()
-    const changed = await exchange(this.repo, snapshot, offset, signal, ({ id, path, cursor, merge }) => {
-      if (merge && cursor > (this.review?.cursor ?? 0)) this.review = { id, path, cursor, summary: merge }
-    })
-    signal.throwIfAborted()
-    await this.order(async () => {
-      // IndexedDB returns new objects even for a no-op focus refresh. Keep the
-      // current buffer and widget identities until the shared head or outbox moves.
-      if (
-        changed ||
-        snapshot.cursor !== this.data.cursor ||
-        snapshot.pending.length ||
-        this.data.pending.length ||
-        snapshot.pins?.length !== this.data.pins?.length
-      )
-        await this.reload()
-      this.data.offset = offset
-      this.checked = true
-      if (this.loading) {
-        this.loading = false
-        this.emit()
-      }
-      if (
-        changed &&
-        (snapshot.cursor !== this.data.cursor || snapshot.pending.length !== this.data.pending.length)
-      )
-        this.channel?.postMessage('head')
-    })
+    let changed = false
+    try {
+      changed = await exchange(this.repo, snapshot, offset, signal, ({ id, path, cursor, merge }) => {
+        if (merge && cursor > (this.review?.cursor ?? 0)) this.review = { id, path, cursor, summary: merge }
+      })
+      signal.throwIfAborted()
+    } finally {
+      // An exchange that breaks off can have sent a part of the queue.
+      await this.order(() => this.catchUp(snapshot, changed))
+    }
+    this.data.offset = offset
+    this.checked = true
+    if (this.loading) {
+      this.loading = false
+      this.emit()
+    }
     const { cursor, entries, pins } = this.data
     if (this.session.trusted && !pins?.includes('')) {
       // Mark the vault complete only after a successful fill, including on

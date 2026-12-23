@@ -120,3 +120,22 @@ describe('while the server is away', () => {
     expect(server.requests).toEqual([])
   })
 })
+
+it('shows how far an interrupted sync got', async () => {
+  const server = new FakeServer(session('interrupted'))
+  const client = open(server.session)
+  await status(client, 'Synced')
+  server.intercept = () => {
+    throw new TypeError('Connection lost')
+  }
+  const { upload } = client.snapshot()
+  for (const name of ['a.png', 'b.png']) await upload(new File(['bytes'], name), '')
+  let uploads = 0
+  server.intercept = (path) => {
+    if (path === '/api/assets' && ++uploads === 2) throw new TypeError('Connection lost')
+    return undefined
+  }
+  await expect(client.snapshot().sync()).rejects.toThrow('Connection lost')
+  expect(client.snapshot().status).toBe('Offline · 1 pending')
+  expect(client.snapshot().entries.map((entry) => entry.revision)).toEqual([1, 0])
+})
