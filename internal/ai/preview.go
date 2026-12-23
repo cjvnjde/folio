@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"folio/internal/vault"
-	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
 
@@ -43,10 +42,7 @@ func (s *Service) imagePreview(entry vault.Entry) ([]byte, error) {
 	if err != nil {
 		return nil, errContext
 	}
-	longest := max(cfg.Width, cfg.Height, 1600)
-	dst := image.NewRGBA(image.Rect(0, 0, max(1, cfg.Width*1600/longest), max(1, cfg.Height*1600/longest)))
-	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
-	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Over, nil)
+	dst := upright(img, orientation(source()), image.Pt(cfg.Width, cfg.Height), 1600)
 	var out bytes.Buffer
 	for _, quality := range []int{85, 70} {
 		out.Reset()

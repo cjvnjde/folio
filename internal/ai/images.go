@@ -138,6 +138,9 @@ func (s *Service) imageComment(w http.ResponseWriter, r *http.Request) {
 	}
 	// The true proportions let the model draw squares and circles.
 	size, _, _ := image.DecodeConfig(bytes.NewReader(q.Source.data))
+	if orientation(bytes.NewReader(q.Source.data)) >= 5 {
+		size.Width, size.Height = size.Height, size.Width
+	}
 	details := fmt.Sprintf("The picture is %d × %d pixels. %s", size.Width, size.Height, labelSize(size.Width, size.Height))
 	if len(q.Marks) > 0 {
 		marks, err := json.Marshal(q.Marks)

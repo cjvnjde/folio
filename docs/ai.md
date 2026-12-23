@@ -88,7 +88,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
 | File metadata | Any live note or attachment. Uploads follow the vault limit (`UPLOAD_LIMIT_MIB`, default 64 MiB). Markdown uploads follow the 4 MiB note limit. |
 | File contents | NUL-free UTF-8 text, data, SVG source, common source files, PDFs, PNG, JPEG, GIF or WebP up to 2 MiB each. Choose a provider and model that support these formats. Folio counts media on each provider call, up to 16 MiB per run. |
-| Larger pictures | For PNG, JPEG, GIF and WebP over 2 MiB, Folio can send a JPEG preview of the first frame, up to 1,600 pixels on its longest side. The original stays in the vault. Decoding is limited to 64 MiB of input, 32 megapixels and 32,768 pixels per side. |
+| Larger pictures | For PNG, JPEG, GIF and WebP over 2 MiB, Folio can send a JPEG preview of the first frame, up to 1,600 pixels on its longest side and turned upright. The original stays in the vault. Decoding is limited to 64 MiB of input, 32 megapixels and 32,768 pixels per side. |
 
 ### Long notes
 
