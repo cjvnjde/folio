@@ -47,6 +47,8 @@ func TestFill(t *testing.T) {
 		{"---\nfolder: Trips\ntags: [trip]\n---\n\nText", "", "---\ntags: [trip]\n---\n\nText"},
 		{"---\nfolder:\n  - Trips\n  - Work\n# Mine\ntags: [trip]\n---\nText", "", "---\n# Mine\ntags: [trip]\n---\nText"},
 		{"---\nfolder: Trips\n---\n\nText", "", "Text"},
+		{"---\nfolder: [Trips,\n  Work\n]\ntags: [trip]\n---\nText", "", "---\ntags: [trip]\n---\nText"},
+		{"---\ntags: [trip]\nfolder: >\n  Trips\n---\nText", "", "---\ntags: [trip]\n---\nText"},
 		{"---\r\nfolder: Trips\r\nx: 1\r\n---\r\n\r\nText\r\n", "", "---\r\nx: 1\r\n---\r\n\r\nText\r\n"},
 		{"---\nname: {{title}}\nquote: \"{{title}}!\"\nday: {{date}}\ndue: {{When?}}\nby: \"{{Who?}}\"\ntags: [a, {{b}}]\n---\n", "A: \"b\"",
 			"---\nname: \"A: \\\"b\\\"\"\nquote: \"A: \\\"b\\\"!\"\nday: 2026-12-22\ndue:\nby:\ntags: [a,]\n---\n"},
@@ -59,6 +61,7 @@ func TestFill(t *testing.T) {
 	for name, want := range map[string]string{
 		"A/Porto.md": "Porto", "🌍 Porto in June.md": "Porto in June", "👩🏽‍🚀 Mia.md": "Mia", "1️⃣ One.md": "One",
 		"Untitled.md": "", "Untitled (3).md": "", "Untitled ideas.md": "Untitled ideas", "2026 plan.md": "2026 plan", "🎉party time.md": "🎉party time",
+		"ℹ️ About.md": "About", "🇩🇪 Berlin.md": "Berlin", "🏴󠁧󠁢󠁳󠁣󠁴󠁿 Skye.md": "Skye", "🌍🌍 Both.md": "🌍🌍 Both", "№ 12.md": "№ 12",
 	} {
 		if got := title(name); got != want {
 			t.Errorf("%s: %q", name, got)

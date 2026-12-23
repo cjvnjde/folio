@@ -45,7 +45,18 @@ var (
 	plainValue  = regexp.MustCompile(`^\p{L}[\p{L}\p{N} _-]*$`)
 	emptyLines  = regexp.MustCompile("^(?:[ \t]*(?:\r\n?|\n))+")
 	untitled    = regexp.MustCompile(`^Untitled(?: \(\d+\))?$`)
-	icon        = regexp.MustCompile(`^(?:[\p{So}\x{203C}\x{2049}\x{2194}-\x{21AA}]|[0-9#*]\x{FE0F}?\x{20E3})[\p{So}\p{M}\x{200D}\x{1F3FB}-\x{1F3FF}]* +`)
+	// What stays in a header after the folder property: an empty line or a comment.
+	kept = regexp.MustCompile(`^[ \t\r]*(?:#.*)?\n?$`)
+	icon = regexp.MustCompile(`^(?:[0-9#*]\x{FE0F}?\x{20E3}|` + flag + `|` + emoji + `(?:\x{200D}` + emoji + `)*) +`)
+)
+
+// One emoji at the start of a file name is the icon of the page. Go has no
+// class for them, so these are the blocks of Unicode that they come from.
+const (
+	flag  = `[\x{1F1E6}-\x{1F1FF}]{1,2}`
+	emoji = `[\x{A9}\x{AE}\x{203C}\x{2049}\x{2122}\x{2139}\x{2194}-\x{21AA}\x{231A}-\x{23FA}\x{24C2}\x{25AA}-\x{27BF}` +
+		`\x{2934}\x{2935}\x{2B05}-\x{2B55}\x{3030}\x{303D}\x{3297}\x{3299}\x{1F000}-\x{1FAFF}]` +
+		`[\p{M}\x{1F3FB}-\x{1F3FF}\x{E0020}-\x{E007F}]*` // variants, skin tones and regional flags
 )
 
 // Is tells whether a note is a template.
@@ -208,19 +219,23 @@ func fields(header string) []*yaml.Node {
 	return doc.Content[0].Content
 }
 
-func folderField(header string) (key, value *yaml.Node) {
+// The folder property and the key of the one after it.
+func folderField(header string) (key, value, next *yaml.Node) {
 	pairs := fields(header)
 	for i := 0; i+1 < len(pairs); i += 2 {
 		if pairs[i].Value == "folder" {
-			return pairs[i], pairs[i+1]
+			if i+2 < len(pairs) {
+				next = pairs[i+2]
+			}
+			return pairs[i], pairs[i+1], next
 		}
 	}
-	return nil, nil
+	return nil, nil, nil
 }
 
 func folders(text string) []string {
 	text = strings.TrimPrefix(text, "\uFEFF")
-	_, value := folderField(text[:bodyStart(text)])
+	_, value, _ := folderField(text[:bodyStart(text)])
 	if value == nil {
 		return nil
 	}
@@ -240,9 +255,10 @@ func folders(text string) []string {
 	return out
 }
 
-// The lines of the folder property.
+// The lines of the folder property, up to the next one. Comments between the
+// two stay.
 func folderLines(header string) (from, to int, ok bool) {
-	key, value := folderField(header)
+	key, value, next := folderField(header)
 	if key == nil {
 		return 0, 0, false
 	}
@@ -250,16 +266,17 @@ func folderLines(header string) (from, to int, ok bool) {
 	for _, item := range value.Content {
 		last = max(last, item.Line)
 	}
-	line := 1
-	for i := 0; i < len(header); i++ {
-		if line == key.Line && from == 0 {
-			from = i
-		}
-		if header[i] == '\n' {
-			if line++; line > last {
-				return from, i + 1, true
-			}
-		}
+	lines := strings.SplitAfter(header, "\n")
+	end := len(lines) - 1 // the closing line
+	if next != nil {
+		end = next.Line - 1
 	}
-	return 0, 0, false
+	for end > last && kept.MatchString(lines[end-1]) {
+		end--
+	}
+	if end < last {
+		return 0, 0, false
+	}
+	from = len(strings.Join(lines[:key.Line-1], ""))
+	return from, from + len(strings.Join(lines[key.Line-1:end], "")), true
 }
