@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Drawer } from '@base-ui/react/drawer'
 import { Settings as SettingsIcon } from 'lucide-react'
-import { revokeSession } from '../api'
 import Assistant from '../assistant/Assistant'
 import type { AssistantHandle } from '../assistant/types'
 import { RecentEditors } from '../editor/recent'
@@ -130,10 +129,7 @@ export default function App({
   }
   async function logout() {
     try {
-      await vault.flush()
-      await vault.sync()
-      await revokeSession()
-      await vault.forget()
+      await vault.signOut()
       signOut()
     } catch (error) {
       report(error)

@@ -41,11 +41,7 @@ export interface VaultActions {
    * Changes the text of the open note and saves it soon after. Text for a note
    * that is no longer open is left out, so that it can never end up in another.
    */
-  edit: {
-    (id: string, text: string): void
-    /** Name the note instead. This form goes when nothing uses it anymore. */
-    (text: string): void
-  }
+  edit: (id: string, text: string) => void
   editOther: (base: Document, text: string) => Promise<void>
   flush: () => Promise<void>
   sync: () => Promise<void>
@@ -68,8 +64,6 @@ export interface VaultActions {
    * Fails, still signed in, while anything here is not on the server.
    */
   signOut: () => Promise<void>
-  /** Use signOut. This goes when nothing uses it anymore. */
-  forget: () => Promise<void>
 }
 
 export interface Vault extends VaultState, VaultActions {

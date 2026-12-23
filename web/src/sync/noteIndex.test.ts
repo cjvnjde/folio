@@ -12,8 +12,10 @@ const files = [
 // internal/links/cases_test.go checks the same file: the tags of a note and its
 // links to Old.md, with their UTF-16 offsets. Offline search has to find what
 // the server finds.
-it.each(cases)('finds the tags and links of $text', ({ text, tags, links }) => {
-  const index = new LocalIndex([{ ...files[0], text } as Document])
+it.each(cases)('finds the tags and links of $text', async ({ text, tags, links }) => {
+  const note = { ...files[0], text } as Document
+  const index = new LocalIndex({ document: async () => note, allDocuments: async () => [note] })
+  await index.refresh(files, () => new Map())
   expect(Object.fromEntries(noteTags(text).map(({ name, from }) => [name, from]))).toEqual(tags)
   const found = index.links('old', files).inbound.map((hit) => hit.from)
   expect(found.sort((a, b) => a - b)).toEqual(links)

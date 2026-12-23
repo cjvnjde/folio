@@ -75,10 +75,9 @@ export class OpenNote {
     return entry ? refresh(view, entry, stored, this.copy.data.pending) : null
   }
 
-  edit = (id: string, changed?: string) => {
-    const text = changed ?? id
+  edit = (id: string, text: string) => {
     const doc = this.view
-    if (!doc || (changed !== undefined && doc.id !== id) || doc.text === text) return
+    if (doc?.id !== id || doc.text === text) return
     this.draft = { base: this.draft?.base ?? doc, at: new Date().toISOString() }
     this.view = { ...doc, text, threads: mapThreads(doc.threads, doc.text, text) }
     this.events.changed()

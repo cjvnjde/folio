@@ -127,7 +127,7 @@ export function Versions({
     try {
       if (alternative) {
         if (vault.doc?.id !== item.id) throw new Error('Open this note before restoring')
-        vault.edit(text)
+        vault.edit(item.id, text)
         await vault.flush()
       } else await vault.restore(item.id, version)
       close()

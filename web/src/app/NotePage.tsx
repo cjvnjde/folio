@@ -76,7 +76,7 @@ export function NotePage({
         />
       }
       pageTitle={() => title.current?.value ?? ''}
-      onChange={vault.edit}
+      onChange={(text) => vault.edit(doc.id, text)}
       tags={vault.tags}
       onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
       saveThread={vault.thread}

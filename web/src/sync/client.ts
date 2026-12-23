@@ -92,7 +92,6 @@ export class Client {
       links: queries.links,
       exportPending: this.exportPending,
       signOut: this.signOut,
-      forget: this.forget,
     }
   }
 
