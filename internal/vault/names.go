@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 	"syscall"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // checkName finds out whether the file system can store a name. It has to
@@ -35,10 +37,11 @@ func ignoresCase(r *os.Root) bool {
 	return err == nil && other == nil && os.SameFile(a, b)
 }
 
-// key is the same for two paths that the file system can't keep apart.
+// key is the same for two paths that the file system can't keep apart. Those
+// that ignore case also take é for e with an accent behind it.
 func (s *Store) key(p string) string {
 	if s.ignoreCase {
-		return strings.ToLower(p)
+		return strings.ToLower(norm.NFC.String(p))
 	}
 	return p
 }

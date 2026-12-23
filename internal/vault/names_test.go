@@ -55,6 +55,16 @@ func TestRenameThatOnlyChangesCase(t *testing.T) {
 	}
 }
 
+func TestNamesThatDifferOnlyInTheirAccents(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	s.ignoreCase = true
+	first := create(t, s, "a", "caf\u00e9.md", "first")
+	second := create(t, s, "b", "cafe\u0301.md", "second")
+	if first.Path != "caf\u00e9.md" || !strings.HasPrefix(second.Path, "cafe\u0301-") {
+		t.Fatalf("%q %q", first.Path, second.Path)
+	}
+}
+
 func TestNamesThatDifferOnlyInCase(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	s.ignoreCase = true
