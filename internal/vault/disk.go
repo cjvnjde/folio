@@ -272,11 +272,19 @@ func (s *Store) applyDisk(b *batch) error {
 		if now == d.After || now != d.Before && !(d.changesKind() && now == "") {
 			continue
 		}
+		if parent, err := token(s.root, path.Dir(d.Path)); err != nil {
+			return err
+		} else if parent != directory {
+			continue // someone removed the folder since the change was journaled
+		}
 		if d.After == directory {
 			if err = ensureDir(s.root, d.Path); err != nil {
 				return err
 			}
 			continue
+		}
+		if now == directory {
+			continue // the folder still holds files that Folio doesn't track
 		}
 		f, err := s.blobs.Open(d.After)
 		if err != nil {
