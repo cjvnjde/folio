@@ -23,6 +23,8 @@ const (
 	manifestFile = ".workspace/manifest.json"
 	// The names of files that are not complete yet start with this.
 	temporary = ".folio-"
+	// The IDs of changes that follow from another one start with this.
+	implicitOp = "implicit:"
 )
 
 type portable struct {
@@ -452,7 +454,7 @@ func (s *Store) recordChanges(tx *sql.Tx, b *batch) error {
 		c++
 		opID := b.Op.OpID
 		if i != len(b.Changes)-1 {
-			opID = fmt.Sprintf("implicit:%d", c)
+			opID = fmt.Sprint(implicitOp, c)
 		}
 		buf, err := json.Marshal(h)
 		if err != nil {
