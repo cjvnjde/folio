@@ -27,11 +27,11 @@ func TestTagsAndLinksOfTheBrowser(t *testing.T) {
 	index := NewIndex(map[string]string{"n": "n.md", "old": "Old.md"})
 	for _, tc := range cases {
 		tags := map[string]int{}
-		for _, tag := range Tags(tc.Text) {
+		for _, tag := range Read(tc.Text).Tags {
 			tags[tag.Name] = tag.From
 		}
 		links := []int{}
-		for _, link := range index.Parse(tc.Text, "n.md") {
+		for _, link := range index.References(Read(tc.Text), "n.md") {
 			if link.ID == "old" {
 				links = append(links, link.From)
 			}

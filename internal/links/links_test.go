@@ -7,6 +7,14 @@ import (
 	"unicode/utf8"
 )
 
+func references(text, source string, paths map[string]string) []Reference {
+	return NewIndex(paths).References(Read(text), source)
+}
+
+func rewrite(text, from, to string, before, after map[string]string) string {
+	return NewIndex(before).Rewrite(text, from, to, NewIndex(after))
+}
+
 func TestResolution(t *testing.T) {
 	idx := NewIndex(map[string]string{
 		"source": "docs/Page.md", "root": "Plan.md", "sibling": "docs/Plan.md",
@@ -23,7 +31,7 @@ func TestResolution(t *testing.T) {
 		{"[x](mailto:Plan.md)", ""}, {"[x](https://test/Plan.md)", ""},
 	} {
 		t.Run(tc.text, func(t *testing.T) {
-			refs := idx.Parse(tc.text, "docs/Page.md")
+			refs := idx.References(Read(tc.text), "docs/Page.md")
 			if tc.id == "" && len(refs) == 0 {
 				return
 			}
@@ -43,7 +51,7 @@ func TestMovePreservesSyntax(t *testing.T) {
 	want := "![[ Next One#^item-id|caption ]]  [[new/Next One\\|alias]]\r\n" +
 		"[My Note.md](<../new/Next One.md#H>  \"caption\") ![photo.png](../art/My%20photo.png?raw=1#x)\r\n" +
 		"[title `](My%20Note.md)`](../new/Next%20One.md#%C3%A9 'My Note.md')  "
-	if got := Rewrite(input, before["s"], after["s"], before, after); got != want {
+	if got := rewrite(input, before["s"], after["s"], before, after); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
@@ -53,7 +61,7 @@ func TestRelativeMovesAndAmbiguity(t *testing.T) {
 	after := map[string]string{"s": "two/Page.md", "a": "one/A.md", "b": "two/A.md", "c": "two/C.md", "z": "three/Y.md", "z2": "four/Z.md"}
 	input := "[[A|a]] [A](./A.md) [C](./C.md) [[Z]] [[#Heading]] [ext](https://host/one/A.md)"
 	want := "[[one/A|a]] [A](../one/A.md) [C](./C.md) [[Z]] [[#Heading]] [ext](https://host/one/A.md)"
-	if got := Rewrite(input, before["s"], after["s"], before, after); got != want {
+	if got := rewrite(input, before["s"], after["s"], before, after); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
@@ -68,10 +76,10 @@ func TestCodeCommentsAndHTML(t *testing.T) {
 	before := map[string]string{"o": "Old.md"}
 	after := map[string]string{"o": "New.md"}
 	input := literal + "[[Old]]"
-	if refs := Parse(input, "test.md", before); len(refs) != 1 || refs[0].From != len(literal) {
+	if refs := references(input, "test.md", before); len(refs) != 1 || refs[0].From != len(literal) {
 		t.Fatalf("unexpected refs %#v", refs)
 	}
-	if got := Rewrite(input, "test.md", "test.md", before, after); got != literal+"[[New]]" {
+	if got := rewrite(input, "test.md", "test.md", before, after); got != literal+"[[New]]" {
 		t.Fatalf("unexpected rewrite %q", got)
 	}
 }
@@ -79,10 +87,10 @@ func TestCodeCommentsAndHTML(t *testing.T) {
 func TestCommentedReferenceDefinitionStaysLiteral(t *testing.T) {
 	const input = "---\nstatus: active\n---\n[read][id]\n\n%%\n\n[id]: <Old.md>\n\n%%\n"
 	before := map[string]string{"o": "Old.md"}
-	if refs := Parse(input, "Index.md", before); len(refs) != 0 {
+	if refs := references(input, "Index.md", before); len(refs) != 0 {
 		t.Fatal(refs)
 	}
-	if got := Rewrite(input, "Index.md", "Index.md", before, map[string]string{"o": "New.md"}); got != input {
+	if got := rewrite(input, "Index.md", "Index.md", before, map[string]string{"o": "New.md"}); got != input {
 		t.Fatalf("rewrote a comment: %q", got)
 	}
 }
@@ -91,19 +99,19 @@ func TestReferenceLinksAndUTF16(t *testing.T) {
 	input := "\U0001D11Eé [first][Note] ![Note][]\r\n\r\n[NOTE]:\r\n  <Old.md#top> \"Old.md\"\r\n[Note]: Old.md\r\n"
 	before := map[string]string{"o": "Old.md"}
 	after := map[string]string{"o": "New.md"}
-	refs := Parse(input, "p.md", before)
+	refs := references(input, "p.md", before)
 	if len(refs) != 2 || refs[0].From != 4 || refs[1].From != 18 || refs[1].Excerpt != "\U0001D11Eé [first][Note] ![Note][]" {
 		t.Fatalf("got %#v", refs)
 	}
 	want := strings.Replace(input, "Old.md#top", "New.md#top", 1)
-	if got := Rewrite(input, "p.md", "p.md", before, after); got != want {
+	if got := rewrite(input, "p.md", "p.md", before, after); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
 func TestEmptyTargetsDoNotBecomeSelfLinks(t *testing.T) {
 	const prefix = "---\nx: y\n---\n# Title\n[x]() [x](<>) "
-	refs := Parse(prefix+"[x](#Heading)", "N.md", map[string]string{"n": "N.md"})
+	refs := references(prefix+"[x](#Heading)", "N.md", map[string]string{"n": "N.md"})
 	if len(refs) != 1 || refs[0].ID != "n" || refs[0].From != len(prefix) {
 		t.Fatalf("got %#v", refs)
 	}
@@ -114,7 +122,7 @@ func TestEscapedFilenameSurvivesDirectoryChanges(t *testing.T) {
 	after := map[string]string{"a": "é.md", "b": "new/東京.md", "c": "old/new/same/See.md"}
 	input := "[a](old/%c3%a9.md) [b](%e6%9d%b1%e4%ba%ac.md) [c](old/same/%53ee.md)"
 	want := "[a](%c3%a9.md) [b](new/%e6%9d%b1%e4%ba%ac.md) [c](old/new/same/%53ee.md)"
-	if got := Rewrite(input, "X.md", "X.md", before, after); got != want {
+	if got := rewrite(input, "X.md", "X.md", before, after); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
@@ -124,10 +132,10 @@ func TestEncodingAndNestedLinks(t *testing.T) {
 	after := map[string]string{"p": "Archive/é.png", "n": "Next(2).md"}
 	input := `[![x](Images/%c3%a9.png)](N\(1\).md)`
 	want := `[![x](Archive/%c3%a9.png)](Next\(2\).md)`
-	if got := Rewrite(input, "X.md", "X.md", before, after); got != want {
+	if got := rewrite(input, "X.md", "X.md", before, after); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	refs := Parse(strings.Repeat("é", 500)+want, "X.md", after)
+	refs := references(strings.Repeat("é", 500)+want, "X.md", after)
 	var ids []string
 	for _, r := range refs {
 		ids = append(ids, r.ID)
@@ -149,7 +157,7 @@ func TestRenameUsesOriginalSourceSpans(t *testing.T) {
 	want := "\uFEFF---\r\nrelated: ['😀', '[[Plan B]]'] # [[R&D]]\r\n---\r\n" +
 		"[R&D][] and ![R&D] and [here](Plan%20B.md) [^1]\r\n\r\n" +
 		"[R&D]: <Plan B.md#section> \"R&D.md\"\r\n\r\n[^1]: [[Plan B]]\n"
-	if got := Rewrite(input, "Index.md", "Index.md", before, after); got != want {
+	if got := rewrite(input, "Index.md", "Index.md", before, after); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
@@ -159,10 +167,10 @@ func TestPropertyLinksAndShadowedNames(t *testing.T) {
 	after := map[string]string{"n": "P/Topic.md", "o": "New.md", "r": "Topic.md"}
 	input := "---\r\nproject: \"[[Old#Plan|p]]\" # [[Old]]\r\nrelated: ['[[Topic]]', \"![[Old]]\"]\r\n---\r\n[[Topic]]"
 	want := "---\r\nproject: \"[[New#Plan|p]]\" # [[Old]]\r\nrelated: ['[[P/Topic]]', \"![[New]]\"]\r\n---\r\n[[P/Topic]]"
-	if got := Rewrite(input, "P/Index.md", "P/Index.md", before, after); got != want {
+	if got := rewrite(input, "P/Index.md", "P/Index.md", before, after); got != want {
 		t.Fatalf("got %q", got)
 	}
-	if got := Parse(input, "P/Index.md", before); len(got) != 4 {
+	if got := references(input, "P/Index.md", before); len(got) != 4 {
 		t.Fatal(got)
 	}
 }
@@ -178,7 +186,7 @@ func TestLinksAfterARuleAndAStrayPercentMark(t *testing.T) {
 		"%%hidden%% then 5%% more [[Old]]",
 	} {
 		want := strings.ReplaceAll(input, "Old", "New")
-		if got := Rewrite(input, "n.md", "n.md", before, after); got != want {
+		if got := rewrite(input, "n.md", "n.md", before, after); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}

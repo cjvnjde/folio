@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"folio/internal/links"
 	"folio/internal/vault"
 	"go.yaml.in/yaml/v4"
 )
@@ -37,9 +38,6 @@ var (
 	automatic = regexp.MustCompile(`(?i)\{\{[ \t]*(date|time|title)[ \t]*(?::[ \t]*([^{}\r\n]*[^{}\s])[ \t]*)?\}\}`)
 	// A blank in a property leaves an empty value.
 	headerBlank = regexp.MustCompile(`[ \t]*(?:"\{\{[^{}\r\n]+\}\}"|'\{\{[^{}\r\n]+\}\}'|\{\{[^{}\r\n]+\}\})`)
-	opening     = regexp.MustCompile("^---[ \t]*(?:\r\n|\n|\r)")
-	closing     = regexp.MustCompile(`(?m)^(?:---|\.\.\.)[ \t]*\r?$`)
-	yamlStart   = regexp.MustCompile(`^[ \t]*(?:#|(?:[\w.-]+|".+?"|'.+?')[ \t]*:)`)
 	valueStart  = regexp.MustCompile(`:[ \t]*$`)
 	valueEnd    = regexp.MustCompile(`^[ \t]*(?:\r?\n|$)`)
 	plainValue  = regexp.MustCompile(`^\p{L}[\p{L}\p{N} _-]*$`)
@@ -137,22 +135,9 @@ func title(name string) string {
 	return name
 }
 
-// Where the header ends, after its closing line but before the line break.
-func bodyStart(text string) int {
-	start := len(opening.FindString(text))
-	if start == 0 {
-		return 0
-	}
-	end := closing.FindStringIndex(text[start:])
-	if end == nil || end[0] > 65536 || !yamlStart.MatchString(text[start:start+end[0]]) {
-		return 0
-	}
-	return start + len(strings.TrimSuffix(text[start:start+end[1]], "\r"))
-}
-
 func fill(text, title string, now time.Time) string {
 	text = strings.TrimPrefix(text, "\uFEFF")
-	start := bodyStart(text)
+	start := links.Frontmatter(text)
 	header, body := "", fillWords(text[start:], title, now, nil)
 	if start > 0 {
 		header = headerBlank.ReplaceAllString(fillWords(text[:start], title, now, quote), "")
@@ -235,7 +220,7 @@ func folderField(header string) (key, value, next *yaml.Node) {
 
 func folders(text string) []string {
 	text = strings.TrimPrefix(text, "\uFEFF")
-	_, value, _ := folderField(text[:bodyStart(text)])
+	_, value, _ := folderField(text[:links.Frontmatter(text)])
 	if value == nil {
 		return nil
 	}

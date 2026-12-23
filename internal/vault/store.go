@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"folio/internal/links"
 	"folio/internal/merge"
 	"github.com/fsnotify/fsnotify"
 	_ "github.com/mattn/go-sqlite3"
@@ -48,12 +47,7 @@ type Store struct {
 	items       map[string]*item
 	cursor      int64
 	purgeCursor int64
-	index       *links.Index
-	filters     map[string]*pairFilter
-	paths       map[string]string
-	refs        map[string][]links.Reference
-	inbound     map[string]map[string]bool
-	tags        map[string][]links.Tag
+	index       index
 	pending     *batch
 	subscribers map[chan struct{}]struct{}
 	watcher     *fsnotify.Watcher
@@ -214,7 +208,7 @@ func (s *Store) load() error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	s.reindex()
+	s.index = newIndex(s.items, s.index)
 	var payload []byte
 	err = s.db.QueryRow(`SELECT payload FROM vault_journal`).Scan(&payload)
 	if errors.Is(err, sql.ErrNoRows) {

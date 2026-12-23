@@ -11,7 +11,6 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
-	"go.yaml.in/yaml/v4"
 )
 
 // Tag is the first use of a tag in a note. One from the properties points at
@@ -31,7 +30,6 @@ var (
 	tagText  = regexp.MustCompile(`[\p{L}\p{N}\p{So}]`)
 	tagOther = regexp.MustCompile(`[^\p{N}/]`)
 	tagUse   = regexp.MustCompile(`#` + tagWord)
-	tagKey   = regexp.MustCompile(`(?m)^tags[ \t]*:`)
 )
 
 func validTag(name string) bool { return tagText.MatchString(name) && tagOther.MatchString(name) }
@@ -61,55 +59,50 @@ func (tagParser) Parse(_ ast.Node, r text.Reader, _ parser.Context) ast.Node {
 	return &tagNode{ast.NewText(text.NewSingleLineValue(text.NewIndex(pos.Start, end), nil)), name, pos.Start}
 }
 
-// Tags lists every tag of a note once, in the order of the text.
-func Tags(input string) []Tag {
-	base := frontmatter(input)
+// tags lists every tag of a note once, in the order of the text.
+func (d document) tags() []Tag {
 	var out []Tag
 	add := func(name string, from int, at int) {
 		if !slices.ContainsFunc(out, func(t Tag) bool { return strings.EqualFold(t.Name, name) }) {
-			out = append(out, Tag{strings.Clone(name), from, tagLine(input, at)})
+			out = append(out, Tag{strings.Clone(name), from, tagLine(d.text, at)})
 		}
 	}
-	if names := propertyTags(input[:base]); len(names) > 0 {
-		at := base + len(input[base:]) - len(strings.TrimLeft(input[base:], " \t\r\n"))
+	if names := propertyTags(d.text[:d.body]); len(names) > 0 {
+		at := len(d.text) - len(strings.TrimLeft(d.text[d.body:], " \t\r\n"))
 		// Keep the indentation of the first line.
-		at = max(base, strings.LastIndexAny(input[:at], "\r\n")+1)
-		from := offset.UTF16(input[:at])
+		at = max(d.body, strings.LastIndexAny(d.text[:at], "\r\n")+1)
+		from := offset.UTF16(d.text[:at])
 		for _, name := range names {
 			add(name, from, at)
 		}
 	}
-	if !tagUse.MatchString(input[base:]) {
+	if d.root == nil {
 		return out
 	}
-	doc := markdown.Parse([]byte(input[base:]))
-	var comment bool
-	marks := commentMarks(doc)
-	at, from := 0, 0
-	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering {
-			return ast.WalkContinue, nil
-		}
-		switch v := n.(type) {
-		case *commentMark:
-			if comment || marks > 1 {
-				comment = !comment
-			}
-			marks--
+	comments := commentsOf(d.root)
+	labels, at, from := 0, 0, 0
+	ast.Walk(d.root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		switch n.(type) {
 		case *ast.Link, *ast.Image:
 			// The whole label opens the link.
-			return ast.WalkSkipChildren, nil
-		case *tagNode:
-			if comment {
-				break
+			if entering {
+				labels++
+			} else {
+				labels--
 			}
+		}
+		if !entering || comments.hide(n) || labels > 0 {
+			return ast.WalkContinue, nil
+		}
+		if tag, ok := n.(*tagNode); ok {
+			next := d.body + tag.at
 			// Footnotes can come before earlier text.
-			if v.at+base < at {
+			if next < at {
 				at, from = 0, 0
 			}
-			from += offset.UTF16(input[at : v.at+base])
-			at = v.at + base
-			add(v.name, from, at)
+			from += offset.UTF16(d.text[at:next])
+			at = next
+			add(tag.name, from, at)
 		}
 		return ast.WalkContinue, nil
 	})
@@ -131,39 +124,6 @@ func tagLine(text string, at int) string {
 		after = string(rest[:100])
 	}
 	return strings.TrimSpace(line + after)
-}
-
-// The tags property is a list, or text with commas or spaces between the names.
-func propertyTags(header string) []string {
-	if !tagKey.MatchString(header) {
-		return nil
-	}
-	var doc struct {
-		Tags any `yaml:"tags"`
-	}
-	if err := yaml.Load([]byte(header), &doc, yaml.WithSingleDocument()); err != nil {
-		return nil
-	}
-	var names []string
-	add := func(value string) {
-		name := strings.TrimPrefix(strings.TrimSpace(value), "#")
-		if tagName.FindString(name) == name && validTag(name) {
-			names = append(names, name)
-		}
-	}
-	switch v := doc.Tags.(type) {
-	case string:
-		for _, name := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
-			add(name)
-		}
-	case []any:
-		for _, item := range v {
-			if name, ok := item.(string); ok {
-				add(name)
-			}
-		}
-	}
-	return names
 }
 
 // HasTag tells whether a tag is the given one or nested below it.

@@ -53,15 +53,15 @@ func TestSearchRanksExactBeforeTyposWithSourceOffsets(t *testing.T) {
 		t.Fatal("canceled search returned results")
 	}
 	for _, query := range []string{"installation", "instxllation"} {
-		hits := s.Search(query, "")
+		hits := s.SearchContext(t.Context(), query, "")
 		if len(hits) != 2 || hits[0].ID != "exact" || hits[1].ID != "typo" || hits[1].From != 4 {
 			t.Fatalf("%q: %+v", query, hits)
 		}
 	}
-	if hits := s.Search("installaton", "sub"); len(hits) != 1 || hits[0].ID != "exact" {
+	if hits := s.SearchContext(t.Context(), "installaton", "sub"); len(hits) != 1 || hits[0].ID != "exact" {
 		t.Fatalf("scope lost: %+v", hits)
 	}
-	if hits := s.Search("xyz", ""); len(hits) != 0 {
+	if hits := s.SearchContext(t.Context(), "xyz", ""); len(hits) != 0 {
 		t.Fatalf("short query matched unrelated text: %+v", hits)
 	}
 }

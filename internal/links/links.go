@@ -2,17 +2,14 @@
 package links
 
 import (
-	"net/url"
-	"path"
-	"slices"
-	"strings"
-	"unicode/utf8"
-
-	"folio/internal/offset"
 	"github.com/yuin/goldmark/v2/text"
 	"github.com/yuin/goldmark/v2/util"
+	"net/url"
+	"path"
+	"strings"
 )
 
+// Reference is a link that leads to a file of the vault.
 type Reference struct {
 	ID      string
 	From    int // UTF-16 offset of the link or embed, not its definition
@@ -91,52 +88,30 @@ func decode(raw string, wiki bool) (string, bool) {
 	return name, !strings.Contains(first, ":")
 }
 
-func (idx *Index) lookup(input, source string, s span) (string, string) {
+// target is the file that a link names, as it is written. The zero value leads
+// nowhere, and self stands for the note with the link.
+type target struct {
+	name       string
+	wiki, self bool
+}
+
+func (s span) target(text string) target {
 	if s.start == s.end {
-		if s.start > 0 && s.start < len(input) && input[s.start] == '#' {
-			return idx.exact[source], ""
-		}
-		return "", ""
+		return target{self: s.start > 0 && s.start < len(text) && text[s.start] == '#'}
 	}
-	name, ok := decode(input[s.start:s.end], s.wiki)
+	name, ok := decode(text[s.start:s.end], s.wiki)
 	if !ok {
-		return "", ""
+		return target{}
 	}
-	return idx.resolve(source, name, s.wiki), name
+	return target{name: name, wiki: s.wiki}
 }
 
-func Parse(text, source string, paths map[string]string) []Reference {
-	return NewIndex(paths).Parse(text, source)
-}
-
-func (idx *Index) Parse(text, source string) []Reference {
-	var refs []Reference
-	var at, from int
-	links := sites(text)
-	// Footnote bodies can occur before their first use in the source.
-	slices.SortFunc(links, func(a, b site) int { return a.at - b.at })
-	for _, s := range links {
-		id, _ := idx.lookup(text, source, s.span)
-		if id == "" {
-			continue
-		}
-		from += offset.UTF16(text[at:s.at])
-		at = s.at
-		refs = append(refs, Reference{id, from, excerpt(text, at)})
+func (idx *Index) lookup(source string, t target) string {
+	switch {
+	case t.self:
+		return idx.exact[source]
+	case t.name == "":
+		return ""
 	}
-	return refs
-}
-
-func excerpt(text string, at int) string {
-	left, right := at, at
-	for i := 0; i < 40 && left > 0 && text[left-1] != '\n'; i++ {
-		_, size := utf8.DecodeLastRuneInString(text[:left])
-		left -= size
-	}
-	for i := 0; i < 96 && right < len(text) && text[right] != '\n'; i++ {
-		_, size := utf8.DecodeRuneInString(text[right:])
-		right += size
-	}
-	// A cached hit must not retain the entire source file.
-	return strings.Clone(strings.TrimSpace(text[left:right]))
+	return idx.resolve(source, t.name, t.wiki)
 }

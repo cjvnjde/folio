@@ -8,7 +8,7 @@ import (
 
 func TestTagPositions(t *testing.T) {
 	const text = "---\r\ntags: [trip]\r\n---\r\n\r\n  Zoë 🌱 went\r\nand #back"
-	tags := Tags(text)
+	tags := Read(text).Tags
 	if len(tags) != 2 || tags[0].Excerpt != "Zoë 🌱 went" || tags[1].Excerpt != "and #back" {
 		t.Fatalf("%+v", tags)
 	}
@@ -23,7 +23,7 @@ func TestTagPositions(t *testing.T) {
 
 func TestTagExcerptStartsAtAWord(t *testing.T) {
 	line := strings.Repeat("walking ", 20)
-	tags := Tags("Before\r\n" + line + "#trip " + line + "\r\nAfter")
+	tags := Read("Before\r\n" + line + "#trip " + line + "\r\nAfter").Tags
 	if got := tags[0].Excerpt; !strings.HasPrefix(got, "…walking walking") || !strings.Contains(got, "walking #trip walking") || strings.Contains(got, "After") {
 		t.Fatal(got)
 	}

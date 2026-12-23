@@ -130,6 +130,20 @@
     "links": [19]
   },
   {
+    "text": " ---\ntags: [no]\n---\n#yes [[Old]]",
+    "tags": {
+      "yes": 20
+    },
+    "links": [25]
+  },
+  {
+    "text": "\uFEFF---\ntags: [trip]\n... \nText [[Old]]",
+    "tags": {
+      "trip": 23
+    },
+    "links": [28]
+  },
+  {
     "text": "Up 20%% a year #fact [[Old]]",
     "tags": {
       "fact": 15
@@ -142,6 +156,13 @@
       "shown": 20
     },
     "links": [27]
+  },
+  {
+    "text": "[a %% b](x) #hidden [[Old]] %% #shown",
+    "tags": {
+      "shown": 31
+    },
+    "links": []
   },
   {
     "text": "$\\color{#abc} x$ and $$[[Old]] #x$$, $5 #price or $6",

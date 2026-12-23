@@ -410,10 +410,10 @@ func (s *Store) finish() error {
 	}
 	s.pending = nil
 	if rebuild {
-		s.reindex()
+		s.index = newIndex(s.items, s.index)
 	} else {
 		for _, ch := range b.Changes {
-			s.indexNote(ch.Head)
+			s.index.update(ch.Head)
 		}
 	}
 	for ch := range s.subscribers {

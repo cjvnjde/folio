@@ -184,7 +184,7 @@ func (s *Store) protectReferences(assets, expired map[string]bool) error {
 	mentions := links.Mentions{}
 	for id := range assets {
 		p := s.items[id].Path
-		if len(s.inbound[id]) > 0 {
+		if len(s.index.inbound[id]) > 0 {
 			delete(assets, id)
 			continue
 		}

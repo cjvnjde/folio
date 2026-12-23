@@ -10,12 +10,10 @@ import (
 	"strings"
 )
 
-func Rewrite(text, oldSource, newSource string, before, after map[string]string) string {
-	return NewIndex(before).Rewrite(text, oldSource, newSource, NewIndex(after))
-}
-
+// Rewrite changes the links of a text after files moved. Before and after are
+// the paths then and now. The text itself can have moved too.
 func (before *Index) Rewrite(text, oldSource, newSource string, after *Index) string {
-	links := sites(text)
+	links := read(text).sites()
 	// Edits are ordered by destination, not use. This also groups all uses
 	// of the same reference definition into a single replacement.
 	slices.SortFunc(links, func(a, b site) int { return a.start - b.start })
@@ -25,7 +23,8 @@ func (before *Index) Rewrite(text, oldSource, newSource string, after *Index) st
 		if s.start == s.end || i > 0 && links[i-1].start == s.start {
 			continue
 		}
-		id, old := before.lookup(text, oldSource, s.span)
+		target := s.target(text)
+		id, old := before.lookup(oldSource, target), target.name
 		_, exists := after.paths[id]
 		if id == "" || !exists {
 			continue
