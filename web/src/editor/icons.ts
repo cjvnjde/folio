@@ -1,6 +1,7 @@
 import { __iconData as arrowDown } from 'lucide-react/icons/arrow-down'
 import { __iconData as arrowLeft } from 'lucide-react/icons/arrow-left'
 import { __iconData as arrowRight } from 'lucide-react/icons/arrow-right'
+import { __iconData as exchange } from 'lucide-react/icons/arrow-right-left'
 import { __iconData as arrowUp } from 'lucide-react/icons/arrow-up'
 import { __iconData as rowAbove } from 'lucide-react/icons/between-horizontal-start'
 import { __iconData as rowBelow } from 'lucide-react/icons/between-horizontal-end'
@@ -87,6 +88,7 @@ export const icons = {
   copy,
   divider,
   draw,
+  exchange,
   file,
   fileCode,
   film,

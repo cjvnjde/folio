@@ -70,7 +70,7 @@ Use a single source string and one undo history for both modes. Use TypeScript, 
 | `- [ ] Review` | Clickable checkbox | Toggle one character and record one undoable edit |
 | `[[Scoring#Weights\|weights]]` | Internal link labeled “weights” | Edit syntax at the caret, follow via modifier-click or explicit open action |
 | Markdown table | Aligned table | Reveal table source on edit, preserve alignment syntax |
-| Fenced Mermaid block | Rendered diagram | Edit a flowchart as a picture and other kinds as fence contents, display parse errors locally and keep source accessible |
+| Fenced Mermaid block | Rendered diagram | Edit a flowchart or a sequence diagram as a picture and other kinds as fence contents, display parse errors locally and keep source accessible |
 | Embedded image | Constrained preview | Open original or edit its target and alt text |
 
 Support selection across formatted spans, paste as Markdown or plain text, nested lists with Tab and Shift+Tab, Enter continuation, multi-line indent, fenced-code editing, IME composition, keyboard selection and undo/redo. Preserve YAML frontmatter, unknown extensions, blank lines, trailing spaces, newline style and final newline wherever untouched. Opening, toggling modes and closing a file must produce zero byte changes. Unsupported syntax stays editable as source.

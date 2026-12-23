@@ -1,7 +1,8 @@
 import { htmlLimit } from '../markdown/htmlLimit'
 import { bodyStart } from '../markdown/properties'
 import type { Sides } from './sides'
-import type { FlowJob, FlowResult, Job } from './renderer.worker'
+import type { FlowJob, FlowResult, Job, SequenceJob, SequenceResult } from './renderer.worker'
+import type { Change } from './sequence'
 
 // The longest source of each kind of block that is worth a preview.
 export const limits = {
@@ -29,7 +30,7 @@ let queue = Promise.resolve()
 
 // Only one untrusted parser runs at a time. A stuck parser can be terminated
 // without interrupting the editor, the next job or another visible preview.
-function run<Result>(job: Job | FlowJob) {
+function run<Result>(job: Job | FlowJob | SequenceJob) {
   return new Promise<Result>((resolve, reject) => {
     const active = (worker ??= new Worker(new URL('./renderer.worker.ts', import.meta.url), {
       type: 'module',
@@ -159,7 +160,16 @@ export async function drawFlowchart(source: string, dark: boolean, sides: Sides,
   return enqueue(signal, () => run<FlowResult>({ kind: 'flowchart', source, dark, sides }))
 }
 
-/** Keeps the picture of an edited flowchart for when it closes. */
+/**
+ * Draws a sequence diagram that is open for editing, and tells what is in it. After a change
+ * on the canvas, the ends of bars can go that Mermaid doesn't accept any more.
+ */
+export async function drawSequence(source: Change, dark: boolean, signal: AbortSignal, mends = false) {
+  if (source.text.length > limits.mermaid) throw new Error('Source is too large to preview')
+  return enqueue(signal, () => run<SequenceResult>({ kind: 'sequence', source, dark, mends }))
+}
+
+/** Keeps the picture of an edited diagram for when it closes. */
 export function keepDiagram(source: string, dark: boolean, svg: string) {
   keep(previewKey('mermaid', source, dark)!, svg)
 }

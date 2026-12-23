@@ -9,7 +9,7 @@ import { liveData } from './liveData'
 import { editView } from './openView'
 import { Lookups } from './lookups'
 import { dragPictures } from './mediaDrag'
-import { isFlowchart } from './diagramKind'
+import { hasEditor } from './diagramKind'
 import { editEquation, type Point } from './equationWidget'
 import {
   editDiagram,
@@ -243,7 +243,7 @@ export class Rendered extends WidgetType {
     const isFormula = kind === 'math' || kind === 'inlineMath'
     const edit = (point?: Point) =>
       isFormula ? editEquation(view, span(), point) : shown.get(host)!.toggleSource(view, span().from)
-    const isCanvas = kind === 'mermaid' && this.block && !props.source && isFlowchart(source)
+    const isCanvas = kind === 'mermaid' && this.block && !props.source && hasEditor(source)
     const openTools = isCanvas
       ? (next?: Opening) => editDiagram(view, span(), next)
       : kind === 'view'

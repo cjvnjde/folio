@@ -1,21 +1,18 @@
-import { isolateHistory } from '@codemirror/commands'
-import { EditorView, repositionTooltips } from '@codemirror/view'
+import type { EditorView } from '@codemirror/view'
 import { createElement } from 'react'
-import { canvasMenus } from './blockMenu'
-import { changesBetween } from './buffer'
+import { byHand, CanvasEditor, pointIn, type CanvasState } from './canvasEditor'
 import { drawFlowchart, keepDiagram } from './compile'
-import { drawingIn } from './diagram'
 import { DiagramCanvas } from './DiagramCanvas'
+import { OnlyCode } from './diagramCode'
 import { isFlowchart } from './diagramKind'
 import { DiagramMenu } from './DiagramMenu'
 import { DiagramTools } from './DiagramTools'
-import { changed, Flowchart, OnlyCode, type Arrow, type Direction, type Edit, type Shape } from './flowchart'
+import { changed, Flowchart, type Arrow, type Direction, type Edit, type Shape } from './flowchart'
 import {
   boundsOf,
   centerOf,
   closest,
   distance,
-  EDGE,
   groupAt,
   meet,
   newBox,
@@ -27,11 +24,7 @@ import {
   type Rect,
 } from './flowPicture'
 import type { Opening, Press, Slot } from './openDiagram'
-import { blockAt, leaveView, revert, showDiagramTools, toggleMarkdown } from './openView'
-import { openView } from './presentation'
-import { render, unmount } from './reactWidget'
 import { ahead, opposite, steps, type Side, type Sides } from './sides'
-import './diagram.css'
 
 /** The text of a box, an arrow or a group that is being typed. */
 export interface Typing extends Picked {
@@ -53,22 +46,16 @@ interface Moving {
   guides: Partial<Point>
 }
 
-export interface DiagramState {
+export interface DiagramState extends CanvasState {
   /** Nothing while its code has a mistake, or when it can only be changed there. */
   flow: Flowchart | null
   /** The last good picture. */
   picture: FlowPicture | null
-  /** Why there is no flowchart to change. */
-  message: string
   picked: Picked | null
   /** The other boxes that are picked together with that one. */
   more: ReadonlySet<string>
   typing: Typing | null
   moving: Moving | null
-  /** Whether it covers the page. */
-  big: boolean
-  /** Whether its Markdown shows above it. */
-  markdown: boolean
   /** Goes up when everything should fit in again. */
   fits: number
 }
@@ -118,7 +105,6 @@ export function prepare(source: string, dark: boolean) {
   })
   return one.drawing
 }
-const pointIn = ({ x, y, width, height }: Rect, at: Point) => ({ x: x + at.x * width, y: y + at.y * height })
 /** Whether a point of a closed flowchart is surely not on a box. */
 export function isBeside(source: string, dark: boolean, at: Point) {
   const picture = prepared?.key === dark + source && prepared.picture
@@ -134,31 +120,14 @@ const isSame = (one: Picked | null, other: Picked | null) =>
  * Edits the open flowchart on a canvas. Every change is made in its Mermaid code, drawn
  * and read back before it goes into the note, as one step to undo.
  */
-export class DiagramEditor {
-  /** The canvas. It keeps its element when the block gets another one in the note. */
-  readonly element = document.createElement('div')
-  /** Whether the canvas is in the note, in place of the picture. */
-  isDrawn = false
-  /** Where the canvas starts: with everything at its place in the picture. */
-  start = { x: EDGE, y: EDGE, zoom: 1, height: 0 }
+export class DiagramEditor extends CanvasEditor<DiagramState> {
   /** How large the canvas shows the boxes. */
   zoom = 1
-  /** The most that it does, unless it covers the page. */
-  private scale = 1
   /** The point of the canvas at a point of the screen. */
   pointAt = (point: Point) => point
-  /** Ends typing in the text field that is open, and keeps its text. */
-  finish: (() => void) | undefined
-  private state: DiagramState
-  private readonly listeners = new Set<() => void>()
-  private readonly closing = new AbortController()
-  private source: string
-  private dark: boolean
   // The sides of boxes that arrows were drawn to. The code has no place for them, so they
   // are forgotten when the diagram closes.
   private sides: Sides = {}
-  private queue: Promise<unknown> = Promise.resolve()
-  private waiting = 0
   private held: {
     id: string
     from: Rect
@@ -171,97 +140,29 @@ export class DiagramEditor {
   } | null = null
   private nudged = 0
 
-  constructor(
-    private readonly view: EditorView,
-    private slot: Slot,
-    private opening: Opening,
-  ) {
-    this.source = slot.source
-    this.dark = slot.props.dark
-    this.state = {
-      ...{ flow: null, picture: null, message: '', picked: null, more: none, typing: null, moving: null },
-      ...{ big: false, markdown: this.hasMarkdown(), fits: 0 },
-    }
-    const { element } = this
-    element.className = 'folio-diagram is-coming'
-    element.tabIndex = -1
-    element.role = 'group'
-    element.ariaLabel = 'Diagram'
-    element.addEventListener('keydown', this.press)
-    canvasMenus.set(element, this.menu)
-    // The keyboard of a phone takes a half of the page when it opens.
-    const observer = new ResizeObserver(() =>
-      element.querySelector('textarea')?.scrollIntoView({ block: 'nearest' }),
-    )
-    observer.observe(view.scrollDOM)
-    this.closing.signal.addEventListener('abort', () => observer.disconnect())
-    void this.enqueue(async () => {
-      const first = await prepare(this.source, this.dark)
-      this.closing.signal.throwIfAborted()
-      this.show(first)
-      this.showTools()
-      // What can't be changed here opens with its Markdown.
-      if (!first.flow && !this.hasMarkdown()) toggleMarkdown(view)
-      else if (!first.flow) view.focus()
-    })
+  constructor(view: EditorView, slot: Slot, opening: Opening) {
+    const empty = { flow: null, picture: null, picked: null, typing: null, moving: null }
+    super(view, slot, opening, { ...empty, more: none, fits: 0 })
   }
 
-  readonly subscribe = (listener: () => void) => {
-    this.listeners.add(listener)
-    return () => void this.listeners.delete(listener)
+  protected async open() {
+    const first = await prepare(this.source, this.dark)
+    this.closing.signal.throwIfAborted()
+    this.show(first)
+    return !!first.flow
   }
-  readonly getState = () => this.state
-  private set(change: Partial<DiagramState>) {
-    this.state = { ...this.state, ...change }
-    for (const listener of this.listeners) listener()
+  protected get frame() {
+    return this.state.picture?.frame
   }
-
-  /* Its place in the note */
-
-  /** Shows what the note says now, or moves to another element that shows the block. */
-  receive(slot: Slot) {
-    const moved = slot.body !== this.slot.body
-    this.slot = slot
-    if (moved && this.element.parentElement && !this.state.big) this.put()
-    const markdown = this.hasMarkdown()
-    if (markdown !== this.state.markdown) this.set({ markdown })
-    const { source, props } = slot
-    if (source === this.source && props.dark === this.dark) return
-    this.source = source
-    this.dark = props.dark
-    // A change that wasn't made on the canvas can be of any size.
-    void this.enqueue(() => this.refresh())
+  protected tools() {
+    return createElement(DiagramTools, { editor: this })
   }
 
-  private hasMarkdown() {
-    return !!this.view.state.facet(openView)?.markdown
-  }
-
-  private async refresh() {
+  protected async refresh() {
     const { source, dark } = this
     const next = await drawing(source, dark, this.sides, this.closing.signal)
     // There can be a newer one to draw by now.
     if (source === this.source && dark === this.dark) this.show(next, true)
-  }
-
-  /** How large the closed picture shows the boxes. */
-  zoomFor(frame: Rect) {
-    const { element, slot, state, scale } = this
-    const width = state.big ? slot.body.clientWidth : element.offsetWidth - 2 * EDGE
-    return Math.max(0.2, Math.min(scale, width / frame.width))
-  }
-
-  // A diagram that was resized keeps its scale, also when it gets another shape.
-  private keepScale() {
-    const { view, slot, state } = this
-    const { sizes } = slot
-    const { from, to } = view.state.facet(openView) ?? {}
-    if (!state.picture || from === undefined || !sizes.get(from, 'mermaid')) return
-    const { frame } = state.picture
-    const zoom = this.zoomFor(frame)
-    const [width, height] = [frame.width * zoom, frame.height * zoom].map(Math.round)
-    sizes.set(from, to!, 'mermaid', { width, height })
-    sizes.refresh()
   }
 
   private show(next: Drawing, fits = false) {
@@ -281,32 +182,7 @@ export class DiagramEditor {
     })
     if (svg && !Object.keys(sides).length) keepDiagram(next.source, next.dark, svg)
     if (this.isDrawn && next.picture && next.source !== state.flow?.text) this.keepScale()
-    if (flow && !this.element.parentElement) this.mount()
-  }
-
-  // The canvas is drawn beside the picture first, and takes its place when it is ready.
-  private mount() {
-    const { element, slot } = this
-    const { body } = slot
-    const { frame } = this.state.picture!
-    const page = body.closest('.fr-widget')!.getBoundingClientRect()
-    const image = body.querySelector<HTMLImageElement>('.fr-diagram:not(.fr-expanded) > img')
-    const area = image && drawingIn(image)
-    const zoom = area ? area.width / frame.width : Math.min(1, page.width / frame.width)
-    // A picture with its own size can have some room around it.
-    const left = area ? area.left - page.left : 0,
-      top = area ? area.top - body.getBoundingClientRect().top : 0
-    this.zoom = zoom
-    if (slot.sizes.get(this.view.state.facet(openView)?.from ?? -1, 'mermaid')) this.scale = zoom
-    this.start = {
-      x: EDGE + left - frame.x * zoom,
-      y: EDGE + top - frame.y * zoom,
-      zoom,
-      height: 2 * top + (area?.height ?? frame.height * zoom) + 2 * EDGE,
-    }
-    element.style.width = page.width + 2 * EDGE + 'px'
-    body.append(element)
-    render(element, createElement(DiagramCanvas, { editor: this }))
+    if (flow && !this.element.parentElement) this.mount(createElement(DiagramCanvas, { editor: this }))
   }
 
   /** The canvas is there, with all of its images. */
@@ -315,26 +191,10 @@ export class DiagramEditor {
     const { boxes, groups, arrows, title } = this.state.picture!
     const parts = [...boxes.values(), ...groups.values(), ...arrows.flatMap(({ label }) => label ?? [])]
     await Promise.all((title ? [...parts, title] : parts).map(({ src }) => decoded(src)))
-    if (this.closing.signal.aborted || this.isDrawn) return
-    this.isDrawn = true
-    this.element.classList.remove('is-coming')
-    this.element.style.width = ''
-    this.put()
-    this.set({})
-    this.begin(this.opening)
+    this.arrive()
   }
 
-  private put() {
-    this.slot.body.replaceChildren(this.element)
-    repositionTooltips(this.view)
-  }
-
-  /** Goes on with what opened the diagram. */
-  begin(next: Opening) {
-    if (!this.isDrawn) {
-      this.opening = { ...this.opening, ...next }
-      return
-    }
+  protected resume(next: Opening) {
     const { flow, picture } = this.state
     if (!flow || !picture) return
     const [first] = flow.boxes.keys()
@@ -365,24 +225,7 @@ export class DiagramEditor {
     if (!held) setTimeout(() => send(window, 'mouseup', at), 50)
   }
 
-  /** Stops editing. The canvas stays until the picture takes its place. */
-  freeze() {
-    this.element.inert = true
-    this.element.classList.add('is-leaving')
-    if (this.state.big) this.expand(false)
-    this.closing.abort()
-  }
-
-  destroy() {
-    this.closing.abort()
-    this.element.remove()
-    unmount(this.element)
-  }
-
-  readonly focus = () => this.element.focus({ preventScroll: true })
-
-  /** Picks what is under the pointer, and tells the right-click menu what to do with it. */
-  private readonly menu = (event: MouseEvent) => {
+  protected menuAt(event: MouseEvent) {
     const target = event.target as Element
     const [, kind, id] =
       /^(box|group) ([^]*)$/.exec(target.closest<HTMLElement>('.react-flow__node')?.dataset.id ?? '') ?? []
@@ -394,100 +237,10 @@ export class DiagramEditor {
         : null
     if (this.state.flow && !(kind === 'box' && this.chosen().includes(id))) this.pick(one)
     const at = this.pointAt({ x: event.clientX, y: event.clientY })
-    return {
-      items: createElement(DiagramMenu, { editor: this, at }),
-      focus: () => this.element.querySelector('textarea') ?? this.element,
-    }
-  }
-  readonly leave = () => {
-    this.finish?.()
-    leaveView(this.view)
-  }
-  readonly toggleMarkdown = () => {
-    this.finish?.()
-    toggleMarkdown(this.view)
-  }
-
-  /** Covers the page with the canvas, or puts it back into the note. */
-  readonly expand = (big = !this.state.big) => {
-    const { element, view, slot } = this
-    this.finish?.()
-    if (big) {
-      const room = document.createElement('div')
-      room.style.height = element.offsetHeight - 2 * EDGE + 'px'
-      view.dom.append(element)
-      slot.body.replaceChildren(room)
-    } else this.put()
-    element.classList.toggle('is-big', big)
-    this.set({ big })
-    // The note can be as high as before, and then CodeMirror leaves the toolbar in its place.
-    repositionTooltips(view)
-    this.focus()
-  }
-
-  private showTools() {
-    this.view.dispatch({
-      effects: showDiagramTools.of({
-        pos: this.view.state.facet(openView)?.from ?? 0,
-        above: false,
-        strictSide: true,
-        create: () => {
-          const dom = document.createElement('div')
-          dom.className = 'folio-edit-tools is-diagram'
-          render(dom, createElement(DiagramTools, { editor: this }))
-          return {
-            dom,
-            offset: { x: 0, y: 6 },
-            // CodeMirror wouldn't make it small again after a shelf closes.
-            resize: false,
-            getCoords: () => this.place(dom),
-            destroy: () => unmount(dom),
-          }
-        },
-      }),
-    })
-  }
-
-  /** How much of the page is under the bars of the app and the toolbar of the canvas. */
-  bars() {
-    const { view } = this
-    const page = view.dom.getBoundingClientRect(),
-      tools = view.dom.querySelector('.folio-edit-tools .edit-row')?.getBoundingClientRect()
-    const margins = view.state.facet(EditorView.scrollMargins).map((one) => one(view)?.bottom ?? 0)
-    return { top: (tools?.bottom ?? page.top) - page.top, bottom: Math.max(0, ...margins) }
-  }
-
-  // The toolbar is centered below the canvas, or at the bottom of the page while the
-  // canvas goes on below that. Over a canvas that covers the page, it is at the top.
-  private place(tools: HTMLElement) {
-    const { view, state, slot } = this
-    const page = view.dom.getBoundingClientRect()
-    const margins = view.state.facet(EditorView.scrollMargins).map((one) => one(view))
-    const top = page.top + Math.max(0, ...margins.map((one) => one?.top ?? 0)),
-      bottom = page.bottom - Math.max(0, ...margins.map((one) => one?.bottom ?? 0))
-    const { offsetWidth: width, offsetHeight: height } = tools
-    const own = (this.isDrawn ? this.element : slot.body).getBoundingClientRect()
-    const center = state.big ? (page.left + page.right) / 2 : (own.left + own.right) / 2
-    const left = Math.max(page.left + 8, Math.min(center - width / 2, page.right - width - 8))
-    if (state.big) return { top, bottom: top + 2, left, right: left + width }
-    const highest = Math.max(own.top + 40, bottom - height - 14)
-    return { top: own.top, bottom: Math.min(own.bottom, highest), left, right: own.right }
+    return createElement(DiagramMenu, { editor: this, at })
   }
 
   /* Changes. They are made one after the other. */
-
-  private enqueue<Result>(job: () => Promise<Result>) {
-    this.waiting++
-    const { signal } = this.closing
-    const run = this.queue.then(async () => {
-      signal.throwIfAborted()
-      return job()
-    })
-    this.queue = run
-      .catch((error) => signal.aborted || this.slot.props.onError((error as Error).message))
-      .finally(() => this.waiting--)
-    return this.queue
-  }
 
   private change(make: (now: Drawn) => Promise<void>) {
     this.finish?.()
@@ -516,36 +269,7 @@ export class DiagramEditor {
     this.show(next, fits)
   }
 
-  private write(text: string, joins = false) {
-    const { view } = this
-    const open = view.state.facet(openView)
-    const block = open && blockAt(view.state.doc, open)
-    if (!block || block.source !== this.source) return false
-    if (text === block.source) return true
-    this.source = text
-    const changes: { from: number; to: number; insert: string }[] = []
-    changesBetween(block.source, text).iterChanges((from, to, _from, _to, insert) =>
-      changes.push({ from: block.from + from, to: block.from + to, insert: insert.toString() }),
-    )
-    view.dispatch({
-      changes,
-      // The rules for typing in the note are not for Mermaid.
-      filter: false,
-      userEvent: joins ? 'input.type.compose' : 'input',
-      annotations: joins ? undefined : isolateHistory.of('full'),
-    })
-    return true
-  }
-
-  readonly undo = (forward = false) => {
-    this.finish?.()
-    revert(this.view, forward)
-  }
-
-  /**
-   * Writes the text of a box, an arrow or a group. It goes into the note at once, because a click
-   * somewhere else can close the diagram, and is taken back if that isn't right.
-   */
+  /** Writes the text of a box, an arrow or a group. */
   readonly rename = (one: Typing, text: string) => {
     const { flow } = this.state
     if (!flow) return
@@ -557,18 +281,11 @@ export class DiagramEditor {
           : flow.restyle(one.id, { label: text })
     const before = flow.text
     const edit = edited(flow)
-    const early = !this.waiting && before === this.source && this.write(changed(flow, edit), one.joins)
-    void this.enqueue(async () => {
+    void this.writeFirst(before, changed(flow, edit), one.joins, async (early) => {
       const { flow, picture } = this.state
       if (!flow || !picture || (!early && flow.text !== this.source)) return
       const now = { flow, picture }
-      let next: Drawing & Drawn
-      try {
-        next = await this.after(now, early ? edit : edited(flow))
-      } catch (error) {
-        if (early) this.write(before, true)
-        throw error
-      }
+      let next = await this.after(now, early ? edit : edited(flow))
       if (one.kind === 'box') next = await this.settle(now, next, one.id)
       this.commit(next, { joins: early || one.joins })
     })
@@ -939,7 +656,7 @@ export class DiagramEditor {
     else this.pick(one)
   }
 
-  private readonly press = (event: KeyboardEvent) => {
+  protected press(event: KeyboardEvent) {
     const { key, target } = event
     const { picked, more, big, flow } = this.state
     if (event.isComposing || (target as Element).matches('textarea')) return
@@ -971,7 +688,6 @@ export class DiagramEditor {
 }
 
 const none: ReadonlySet<string> = new Set()
-const byHand = 'That can only be changed in the code of the diagram.'
 // How far the next box is from the one before it.
 const GAP = 60
 
@@ -1011,3 +727,5 @@ async function decoded(src: string) {
   // An image that can't be drawn doesn't keep the others from the page.
   await image.decode?.().catch(() => {})
 }
+
+export { DiagramEditor as Editor }

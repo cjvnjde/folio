@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { editDiagram } from './openDiagram'
+import { describe, expect, it, vi } from 'vitest'
 import { openView } from './presentation'
-import { setView } from './reveal'
-import { openNote, settled } from './testNote'
+import { openDiagram } from './testDiagram'
 
 vi.stubGlobal(
   'DOMMatrixReadOnly',
@@ -11,32 +9,7 @@ vi.stubGlobal(
     m22 = 1
   },
 )
-// jsdom doesn't load images.
-vi.stubGlobal(
-  'Image',
-  class extends Image {
-    override decode = () => Promise.resolve()
-  },
-)
-// React draws by itself here, as it does in the app.
-vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
-const nowhere = new DOMRect()
-Element.prototype.getBoundingClientRect = function () {
-  return this.matches('.fr-widget') ? new DOMRect(0, 0, 700, 300) : nowhere
-}
 await import('./diagramEditor')
-
-/** Resolves once nothing on the page changes any more. */
-async function quiet() {
-  let same = 0,
-    last = ''
-  while (same < 3 || document.querySelector('.is-coming')) {
-    await settled()
-    const now = document.body.innerHTML
-    same = now === last ? same + 1 : 0
-    last = now
-  }
-}
 
 const chart = `flowchart LR
   %% how it goes
@@ -44,53 +17,18 @@ const chart = `flowchart LR
   B --> C[Call back]
   classDef hot fill:#fdd
   class C hot`
-const fenced = (code: string) => '```mermaid\n' + code + '\n```'
 
-async function openWith(code: string, eol = '\n') {
-  const onError = vi.fn()
-  const text = `Before\n\n${fenced(code)}\n\nAfter`.replaceAll('\n', eol)
-  const note = await openNote(text, { onError })
-  const { view } = note
-  const canvas = () => document.querySelector<HTMLElement>('.folio-diagram:not(.is-coming)')
-  const run = async (action: () => unknown) => {
-    action()
-    await quiet()
-  }
-  // React takes the canvas away itself.
-  onTestFinished(() => run(() => view.dispatch({ effects: setView.of(null) })))
-  const from = view.state.doc.toString().indexOf('```')
-  const to = view.state.doc.toString().lastIndexOf('```') + 3
-  await run(() => editDiagram(view, { from, to }))
+async function openWith(code: string, eol?: string) {
+  const note = await openDiagram(code, eol)
   return {
     ...note,
-    onError,
-    canvas,
-    do: run,
-    isOpen: () => !!view.state.facet(openView),
-    /** The code of the diagram, as the note has it. */
-    code: () => note.text().split(eol).slice(3, -3).join('\n'),
-    key: (key: string, modifiers: KeyboardEventInit = {}) =>
-      run(() =>
-        (document.activeElement?.closest('.folio-diagram')
-          ? document.activeElement
-          : canvas()
-        )?.dispatchEvent(
-          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }),
-        ),
-      ),
     /** Clicks a box, or a group. */
     box: (name: string, modifiers: MouseEventInit = {}) =>
-      run(() =>
+      note.do(() =>
         document
           .querySelector(`.react-flow__node[aria-label="${name}"]`)!
           .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...modifiers })),
       ),
-    press: (name: string) =>
-      run(() => document.querySelector<HTMLElement>(`.folio-edit-tools [aria-label="${name}"]`)!.click()),
-    /** Writes into the open text field. */
-    type: (text: string) => {
-      document.querySelector<HTMLTextAreaElement>('.diagram-text')!.value = text
-    },
   }
 }
 

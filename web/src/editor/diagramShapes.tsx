@@ -4,7 +4,7 @@ import type { Arrow, Direction, Line, Shape } from './flowchart'
 
 // What the toolbar and the menu of a diagram offer, with a small picture of each.
 
-const picture = (content: ReactNode) => (
+export const picture = (content: ReactNode) => (
   <svg className="diagram-picture" viewBox="0 0 34 22" aria-hidden="true">
     {content}
   </svg>

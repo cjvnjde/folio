@@ -1,7 +1,7 @@
 import type { EditorView } from '@codemirror/view'
 import { LoadError } from '../lib/lazyPart'
 import { drawingIn } from './diagram'
-import type { DiagramEditor } from './diagramEditor'
+import { isFlowchart } from './diagramKind'
 import type { Point } from './flowPicture'
 import type { Span } from './gallery'
 import { editView, leaveView } from './openView'
@@ -9,15 +9,38 @@ import { openView } from './presentation'
 import type { PreviewSizes } from './resize'
 import type { EditorProps } from './types'
 
-// A flowchart in the note opens for editing in its place, on a canvas where its boxes
-// can move (see diagramEditor.ts). This opens it, and gives the canvas its place in the
-// note.
+// A flowchart or a sequence diagram in the note opens for editing in its place, on a canvas
+// where its parts can move (see canvasEditor.ts). This opens it, and gives the canvas its
+// place in the note.
+
+/** What the note does with an open diagram, whatever kind it is. */
+interface Canvas {
+  readonly isDrawn: boolean
+  receive: (slot: Slot) => void
+  begin: (next: Opening) => void
+  freeze: () => void
+  destroy: () => void
+}
+/** Edits one kind of diagram. */
+interface Part {
+  Editor: new (view: EditorView, slot: Slot, opening: Opening) => Canvas
+  /** Draws a diagram that will probably be opened. */
+  prepare: (source: string, dark: boolean) => unknown
+  /** Whether there is surely nothing to move at a point of a closed diagram. */
+  isBeside: (source: string, dark: boolean, at: Point) => boolean
+}
 
 // The canvas is only needed by those who edit diagrams.
-let part: typeof import('./diagramEditor') | undefined
-async function load() {
+const loaders = {
+  flowchart: (): Promise<Part> => import('./diagramEditor'),
+  sequence: (): Promise<Part> => import('./sequenceEditor'),
+}
+const loaded: Partial<Record<keyof typeof loaders, Part>> = {}
+const kindOf = (source: string) => (isFlowchart(source) ? 'flowchart' : 'sequence')
+async function load(source: string) {
+  const kind = kindOf(source)
   try {
-    return (part ??= await import('./diagramEditor'))
+    return (loaded[kind] ??= await loaders[kind]())
   } catch (error) {
     throw new LoadError(error)
   }
@@ -30,20 +53,20 @@ export interface Press {
   held: boolean
 }
 
-/** What to do with a flowchart once it is open. */
+/** What to do with a diagram once it is open. */
 export interface Opening {
   /** Where it was clicked, as a part of the picture's width and height. */
   at?: Point
   /** Whether to edit the text there. */
   typing?: boolean
-  /** Moves the box there at once, for as long as the button is held. */
+  /** Moves what is there at once, for as long as the button is held. */
   press?: Press
   /** Whether it was just put into the note. */
   isNew?: boolean
 }
 let opening: Opening = {}
 
-/** Opens a flowchart of the note for editing. */
+/** Opens a diagram of the note for editing. */
 export function editDiagram(view: EditorView, span: Span, next: Opening = {}) {
   if (view.state.facet(openView)?.from === span.from) editors.get(view)?.resume(next)
   opening = next
@@ -51,7 +74,7 @@ export function editDiagram(view: EditorView, span: Span, next: Opening = {}) {
   opening = {}
 }
 
-/** Where a flowchart is drawn, and what it is. */
+/** Where a diagram is drawn, and what it is. */
 export interface Slot {
   host: HTMLElement
   body: HTMLElement
@@ -60,9 +83,9 @@ export interface Slot {
   sizes: PreviewSizes
 }
 
-/** Edits the open flowchart of a note, also while its element in the note changes. */
+/** Edits the open diagram of a note, also while its element in the note changes. */
 class OpenDiagram {
-  private editor?: DiagramEditor
+  private editor?: Canvas
   private closed = false
 
   constructor(
@@ -76,8 +99,8 @@ class OpenDiagram {
   private async open() {
     try {
       // CodeMirror puts the element on the page before this continues.
-      const { DiagramEditor } = await (part ?? load())
-      if (!this.closed) this.editor = new DiagramEditor(this.view, this.slot, this.next)
+      const { Editor } = await load(this.slot.source)
+      if (!this.closed) this.editor = new Editor(this.view, this.slot, this.next)
     } catch (error) {
       if (this.closed) return
       this.slot.props.onError((error as Error).message)
@@ -137,7 +160,7 @@ function glide(element: HTMLElement, before: number) {
   )
 }
 
-/** Draws an open flowchart in an element of the note, or what became of it there. */
+/** Draws an open diagram in an element of the note, or what became of it there. */
 export function showDiagram(view: EditorView, slot: Slot) {
   const open = editors.get(view)
   if (open) open.receive(slot)
@@ -149,7 +172,7 @@ export const leaveDiagram = (view: EditorView, redraw: () => Promise<void>) =>
   editors.get(view)?.leave(redraw) ?? redraw()
 export const releaseDiagram = (view: EditorView, host: HTMLElement) => editors.get(view)?.release(host)
 
-/** Opens a closed flowchart with a click, or by moving one of its boxes. */
+/** Opens a closed diagram with a click, or by moving something in it. */
 export function opensCanvas(body: HTMLElement, open: (next: Opening) => void, source: string, dark: boolean) {
   const inside = (event: MouseEvent) => {
     const { target } = event
@@ -163,7 +186,7 @@ export function opensCanvas(body: HTMLElement, open: (next: Opening) => void, so
     }
   }
   const prepare = () =>
-    void load().then(
+    void load(source).then(
       ({ prepare }) => prepare(source, dark),
       () => {},
     )
@@ -184,8 +207,7 @@ export function opensCanvas(body: HTMLElement, open: (next: Opening) => void, so
       ({ clientX: x, clientY: y }) => {
         press.at = { x, y }
         if (moved || Math.hypot(x - from.x, y - from.y) <= 3) return
-        // There is nothing to move beside the boxes.
-        if (part?.isBeside(source, dark, next.at)) return following.abort()
+        if (loaded[kindOf(source)]?.isBeside(source, dark, next.at)) return following.abort()
         moved = true
         open({ ...next, press })
       },

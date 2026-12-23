@@ -3,7 +3,7 @@ import type { Extension, StateEffect, Text } from '@codemirror/state'
 import { EditorView, keymap, showTooltip, type TooltipView } from '@codemirror/view'
 import { createElement } from 'react'
 import { keyboardClosed } from '../ui/typing'
-import { isFlowchart } from './diagramKind'
+import { hasEditor } from './diagramKind'
 import type { Span } from './gallery'
 import { openView } from './presentation'
 import { render, unmount } from './reactWidget'
@@ -44,15 +44,15 @@ const focus = (view: EditorView) =>
   view.dom.querySelector<HTMLElement>('.folio-view-tools > *, .folio-diagram')?.focus({ preventScroll: true })
 
 /**
- * Opens a view or a flowchart for editing. A view that its toolbar can't change opens
- * with its Markdown, and only that opens for other diagrams.
+ * Opens a view or a diagram for editing. A view that its toolbar can't change opens
+ * with its Markdown, and only that opens for diagrams without an editor.
  */
 export function editView(view: EditorView, { from, to }: Span) {
   const { doc } = view.state
   const block = blockAt(doc, { from, to })
   if (!block) return
   if (view.state.facet(openView)?.from === from) return focus(view)
-  const opens = block.kind === 'view' || isFlowchart(block.source)
+  const opens = block.kind === 'view' || hasEditor(block.source)
   const fixed = !opens || (block.kind === 'view' && !openSettings(block.source).settings)
   const anchor = fixed ? block.from : to
   const effects: StateEffect<unknown>[] = opens ? [setView.of({ from, to })] : []

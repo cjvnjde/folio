@@ -5,6 +5,7 @@ import { headingSlugs } from '../markdown/slugs'
 import { tagMarkup } from '../markdown/tags'
 import { isFlowchart } from './diagramKind'
 import type { Parsed } from './flowchart'
+import { withoutBar, type Change, type ParsedSequence } from './sequence'
 import type { Sides } from './sides'
 
 export interface Job {
@@ -26,6 +27,19 @@ export interface FlowResult {
   /** Null when the picture has places that the editor can't tell. */
   layout: LayoutModel | null
   parsed: Parsed
+}
+/** Draws a sequence diagram that is open for editing. */
+export interface SequenceJob {
+  kind: 'sequence'
+  source: Change
+  dark: boolean
+  /** Whether the end of a bar can go when it comes before the start. */
+  mends: boolean
+}
+export interface SequenceResult {
+  svg: string
+  source: Change
+  parsed: ParsedSequence
 }
 
 function escape(text: string) {
@@ -223,6 +237,20 @@ async function flowchart(job: FlowJob): Promise<FlowResult> {
   }
 }
 
+async function sequence({ source, dark, mends }: SequenceJob): Promise<SequenceResult> {
+  const { prepare } = await mermaid()
+  for (let tries = 0; ; tries++)
+    try {
+      const { parse } = await prepare(source.text)
+      const svg = await diagram(source.text, dark)
+      return { svg, source, parsed: parse as unknown as ParsedSequence }
+    } catch (error) {
+      const { line, message } = error as { line?: number; message: string }
+      if (!mends || tries > 30 || !line || !message.includes('is not active here')) throw error
+      source = withoutBar(source, line - 1)
+    }
+}
+
 async function render({ kind, source, dark, fragment }: Job) {
   // Choose the heavyweight renderer at runtime; an image or table should
   // never load either the diagram engine or the TeX engine.
@@ -264,13 +292,16 @@ function mistakeOf(reason: unknown) {
   return line && shortMessage ? `Line ${line}: ${shortMessage.split('\n')[0]}` : messageOf(reason)
 }
 
-self.onmessage = async ({ data }: MessageEvent<Job | FlowJob>) => {
-  const forEditor = data.kind === 'flowchart'
+const result = (data: Job | FlowJob | SequenceJob) =>
+  data.kind === 'flowchart' ? flowchart(data) : data.kind === 'sequence' ? sequence(data) : render(data)
+
+self.onmessage = async ({ data }: MessageEvent<Job | FlowJob | SequenceJob>) => {
+  const forEditor = data.kind === 'flowchart' || data.kind === 'sequence'
   try {
-    const result = forEditor ? await flowchart(data) : await render(data)
-    if ((typeof result === 'string' ? result : result.svg).length > maxOutput)
+    const output = await result(data)
+    if ((typeof output === 'string' ? output : output.svg).length > maxOutput)
       throw new Error('Preview is too large')
-    self.postMessage({ result })
+    self.postMessage({ result: output })
   } catch (err) {
     self.postMessage({ error: forEditor ? mistakeOf(err) : messageOf(err) })
   }

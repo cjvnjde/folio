@@ -14,7 +14,7 @@ export interface BlockMenu {
   comment: () => void
   // Set when the picture under the pointer can be drawn on.
   draw?: () => void
-  // Opens the toolbar of a dynamic view, or a flowchart for editing.
+  // Opens the toolbar of a dynamic view, or a diagram for editing.
   openTools?: () => void
   // Opens the Markdown, or an equation.
   edit: () => void

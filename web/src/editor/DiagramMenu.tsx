@@ -1,19 +1,6 @@
 import { ContextMenu } from '@base-ui/react/context-menu'
-import {
-  ArrowRight,
-  Check,
-  ChevronRight,
-  Code,
-  Group,
-  Maximize2,
-  Minimize2,
-  Network,
-  PenLine,
-  Plus,
-  Trash2,
-  Ungroup,
-} from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ArrowRight, Check, Group, Network, PenLine, Plus, Trash2, Ungroup } from 'lucide-react'
+import { Choices, Submenu, ViewItems } from './CanvasMenu'
 import type { DiagramEditor } from './diagramEditor'
 import {
   ArrowPicture,
@@ -23,13 +10,12 @@ import {
   lineChoices,
   quickShapes,
   shapeChoices,
-  type Choice,
 } from './diagramShapes'
 import type { Point } from './flowPicture'
 
 /** What the right-click menu has for a place in an open diagram. */
 export function DiagramMenu({ editor, at }: { editor: DiagramEditor; at: Point }) {
-  const { flow, picked, more, big, markdown } = editor.getState()
+  const { flow, picked, more } = editor.getState()
   const box = picked?.kind === 'box' ? flow?.boxes.get(picked.id) : undefined
   const arrow = picked?.kind === 'arrow' ? flow?.arrow(picked.id) : undefined
   const remove = (
@@ -168,59 +154,11 @@ export function DiagramMenu({ editor, at }: { editor: DiagramEditor; at: Point }
           <ContextMenu.Item onClick={() => void editor.arrange()}>
             <Network /> Arrange
           </ContextMenu.Item>
-          <ContextMenu.Item onClick={() => editor.expand()}>
-            {big ? <Minimize2 /> : <Maximize2 />} {big ? 'Fit diagram' : 'Expand diagram'}
-          </ContextMenu.Item>
         </>
       )}
-      <ContextMenu.Item onClick={editor.toggleMarkdown}>
-        <Code /> {markdown ? 'Hide source' : 'Show source'}
-      </ContextMenu.Item>
+      <ViewItems editor={editor} canExpand={!!flow} />
     </>
   )
 }
 
 const faceOf = (shape: string) => (shapeChoices.find(({ value }) => value === shape) ?? shapeChoices[0]).face
-
-function Submenu({ name, icon, children }: { name: string; icon: ReactNode; children: ReactNode }) {
-  return (
-    <ContextMenu.SubmenuRoot>
-      <ContextMenu.SubmenuTrigger delay={0}>
-        {icon} {name} <ChevronRight className="diagram-more" />
-      </ContextMenu.SubmenuTrigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Positioner className="folio-diagram-layer z-50" sideOffset={2} alignOffset={-6}>
-          <ContextMenu.Popup className="menu">{children}</ContextMenu.Popup>
-        </ContextMenu.Positioner>
-      </ContextMenu.Portal>
-    </ContextMenu.SubmenuRoot>
-  )
-}
-
-/** Pictures to choose from. Their names show on hover, and screen readers say them. */
-function Choices<Value extends string>({
-  label,
-  choices,
-  chosen,
-  pick,
-}: {
-  label: string
-  choices: Choice<Value>[]
-  chosen: string
-  pick: (value: Value) => void
-}) {
-  return (
-    <ContextMenu.RadioGroup
-      className="diagram-choices"
-      aria-label={label}
-      value={chosen as Value}
-      onValueChange={(value: Value) => pick(value)}
-    >
-      {choices.map(({ value, name, face }) => (
-        <ContextMenu.RadioItem key={value} value={value} title={name} aria-label={name} closeOnClick>
-          {face}
-        </ContextMenu.RadioItem>
-      ))}
-    </ContextMenu.RadioGroup>
-  )
-}

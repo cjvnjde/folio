@@ -28,6 +28,7 @@ import {
 import '@xyflow/react/dist/base.css'
 import { useTouch } from '../ui/typing'
 import type { DiagramEditor, Typing } from './diagramEditor'
+import { DiagramField } from './DiagramField'
 import {
   boundsOf,
   centerOf,
@@ -378,55 +379,16 @@ function Group({ id: node, data: { src }, selected }: NodeProps<PartNode>) {
 /** Types the text of a box, an arrow or a group in its place. */
 function Field({ typing, label }: { typing: Typing; label: string }) {
   const { editor } = useContext(Canvas)
-  const field = useRef<HTMLTextAreaElement>(null)
-  const done = useRef(false)
-  const stop = (keep: boolean) => {
-    if (done.current) return
-    done.current = true
-    const { value } = field.current!
-    const text = value.trim()
-    const focused = document.activeElement === field.current
-    editor.finish = undefined
-    editor.stopTyping()
-    if (keep && text !== label && (text || typing.kind === 'arrow')) editor.rename(typing, text)
-    if (focused) editor.focus()
-  }
-  const start = useEffectEvent(() => {
-    const node = field.current!
-    editor.finish = () => stop(true)
-    node.focus({ preventScroll: true })
-    if (typing.typed) node.setSelectionRange(1, 1)
-    else node.select()
-    return () => {
-      // It can be gone from the canvas by a change somewhere else.
-      if (!done.current) editor.finish = undefined
-    }
-  })
-  useLayoutEffect(() => start(), [])
+  const { kind, id, typed } = typing
   return (
-    <textarea
-      ref={field}
-      className="diagram-text nodrag nopan nowheel"
-      rows={1}
-      defaultValue={typing.typed ?? label}
-      autoCapitalize="sentences"
-      autoComplete="off"
-      aria-label={fields[typing.kind]}
-      onBlur={() => stop(true)}
-      onClick={(event) => event.stopPropagation()}
-      onDoubleClick={(event) => event.stopPropagation()}
-      // It has the menu of the browser, for the clipboard.
-      onContextMenu={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        event.stopPropagation()
-        if (event.nativeEvent.isComposing) return
-        if (event.key === 'Escape') stop(false)
-        else if (event.key === 'Enter' && !event.shiftKey) {
-          stop(true)
-          if ((event.metaKey || event.ctrlKey) && typing.kind === 'box') void editor.addNext(typing.id)
-        } else return
-        event.preventDefault()
-      }}
+    <DiagramField
+      editor={editor}
+      name={fields[kind]}
+      value={label}
+      typed={typed}
+      optional={kind === 'arrow'}
+      keep={(text) => editor.rename(typing, text)}
+      then={(withMod) => withMod && kind === 'box' && void editor.addNext(id)}
     />
   )
 }

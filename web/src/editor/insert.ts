@@ -23,7 +23,11 @@ const templates = {
   ],
   table: [newTable, undefined],
   code: ['```\n\n```', ''],
-  diagram: ['```mermaid\nflowchart LR\n  A --> B\n```', 'A --> B'],
+  flowchart: ['```mermaid\nflowchart LR\n  A --> B\n```', 'A --> B'],
+  sequence: [
+    '```mermaid\nsequenceDiagram\n  participant A as First\n  participant B as Second\n```',
+    'First',
+  ],
   html: ['```html-embed\n<p>Hello</p>\n```', 'Hello'],
   math: [`$$\n${missing}\n$$`, missing],
   divider: ['---', undefined],
@@ -110,7 +114,8 @@ export function insertBlock(
   if (kind === 'chart') return putBlock(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]
   // These open for editing in Live Preview, without their Markdown.
-  const opens = (kind === 'view' || kind === 'diagram') && !!view.state.facet(formatting)
+  const isDiagram = kind === 'flowchart' || kind === 'sequence'
+  const opens = (kind === 'view' || isDiagram) && !!view.state.facet(formatting)
   const start = putBlock(view, insertionPoint(view.state), text, opens ? undefined : select)
   const span = { from: start, to: start + text.length }
   if (opens && kind === 'view') editView(view, span)

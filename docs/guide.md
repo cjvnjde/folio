@@ -9,7 +9,7 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 3. Type `/h1`, press Enter and type `Release checklist`. On the next line type `/todo`, press Enter and type `Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
 4. Edits save automatically. Click the sidebar cloud to sync immediately or hover to check for **Synced**. **Saved on device** is not a server acknowledgement.
 
-Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a callout, a [collapsible block](#collapse-headings-and-long-text), diagram, code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type, block or [template](#templates), such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. Type `/image` or `/video` to pick one or more pictures or videos from your device, or to [add one from a link](#images-and-videos-from-the-web). **Insert block → Image or video** opens an empty frame that accepts dropped files, **Attach** or **Link**. With image generation enabled, choose **Generate** there, or type `/generate` to start with the description. Write what you want to see, pick landscape, square or portrait and press Enter. Escape stops a picture that is being made and keeps your words; without one it goes back. Only the prompt, with the chosen shape, and the model go to the provider. The resulting image is saved as an ordinary attachment named after the first words of the prompt.
+Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a callout, a [collapsible block](#collapse-headings-and-long-text), [flowchart](#flowcharts), [sequence diagram](#sequence-diagrams), code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type, block or [template](#templates), such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. Type `/image` or `/video` to pick one or more pictures or videos from your device, or to [add one from a link](#images-and-videos-from-the-web). **Insert block → Image or video** opens an empty frame that accepts dropped files, **Attach** or **Link**. With image generation enabled, choose **Generate** there, or type `/generate` to start with the description. Write what you want to see, pick landscape, square or portrait and press Enter. Escape stops a picture that is being made and keeps your words; without one it goes back. Only the prompt, with the chosen shape, and the model go to the provider. The resulting image is saved as an ordinary attachment named after the first words of the prompt.
 
 On a phone or tablet, a row of the same text types and blocks replaces the chat bar while the on-screen keyboard is open. Swipe it sideways for the rest. Its first button opens the page chat over the note. Tap the note to bring the row back, or close the keyboard to return to the chat bar.
 
@@ -84,9 +84,11 @@ Open the menu next to the page name in the breadcrumbs and choose **Show content
 | Mod+click or Mod+Enter with the caret on a link | Follow the link; in Live Preview you can also place the caret in it and choose **Open** |
 | Mod+Enter with the caret beside an equation | Edit the equation; Enter or Escape closes it |
 | Mod+Enter with the caret beside a dynamic view | Open its toolbar; Escape closes it |
-| Mod+Enter with the caret beside a flowchart | [Edit the flowchart](#flowcharts); Escape closes it |
+| Mod+Enter with the caret beside a flowchart or a sequence diagram | Edit the [flowchart](#flowcharts) or the [sequence diagram](#sequence-diagrams); Escape closes it |
 | In an open flowchart: Tab / arrow keys; add Shift for larger steps | Go to the next box or arrow / move the picked box |
 | Enter or F2 / Mod+Enter / Delete on a picked box, arrow or group | Edit its text / add the next box / delete it, or ungroup |
+| In an open sequence diagram: Tab / arrow keys | Go to the next part / move the picked part by one place |
+| Enter or F2 / Mod+Enter / Delete on a picked part | Edit its text / add a message, or the reply to the picked one / delete it, or ungroup a frame |
 | Click a tag in Live Preview, Mod+click it in Source, or Mod+Enter with the caret in it | Show the notes with this tag |
 | Mod+Shift+V | Paste text without the rich-text conversion |
 | Tab / Shift+Tab | Indent / outdent lines; in a list, move the item under the one above or back out, and renumber; while filling in a template, go to the next or previous blank; Tab or Enter accepts an active completion |
@@ -222,7 +224,7 @@ Omit `folder` to include all folders. Filters must all match a property value or
 
 ### Flowcharts
 
-Click a flowchart to edit it in its place, without writing Mermaid code. Choose **Insert block → Diagram**, or type `/diagram`, for a new one.
+Click a flowchart to edit it in its place, without writing Mermaid code. Choose **Insert block → Flowchart**, or type `/flowchart`, for a new one.
 
 - **Move** a box by dragging it. It snaps into line with other boxes. Shift-click picks several boxes to move them together.
 - **Connect** boxes by dragging one of the four circles around a box to another box. Drop it on an empty place to add a box there. A click on a circle adds the next box on that side.
@@ -236,7 +238,23 @@ Right-click a box, an arrow, a group or an empty place for a menu with the same 
 
 A diagram has the same size while you edit it and after that. It shrinks only when it is wider than the page. One that you [resized](#what-previews-can-display) keeps its scale.
 
-The note keeps ordinary Mermaid code, and Folio changes only the part that you changed. The places of boxes that you moved are saved as lines such as `A@{ x: 40, y: 80 }`. The side of a box where an arrow starts or ends is not saved: Mermaid chooses it again when the diagram closes. The `</>` button shows the code above the diagram, and you can edit both. A flowchart with a mistake opens as code, and so do other kinds of diagrams with **Show source**.
+The note keeps ordinary Mermaid code, and Folio changes only the part that you changed. The places of boxes that you moved are saved as lines such as `A@{ x: 40, y: 80 }`. The side of a box where an arrow starts or ends is not saved: Mermaid chooses it again when the diagram closes. The `</>` button shows the code above the diagram, and you can edit both. A flowchart with a mistake opens as code. So do kinds of diagrams that have no editor, with **Show source**.
+
+### Sequence diagrams
+
+A sequence diagram shows who says what to whom, from top to bottom. Click one to edit it in its place. Choose **Insert block → Sequence diagram**, or type `/sequence`, for a new one with two boxes. Type their names one after the other.
+
+- **Add a message** by dragging from the line below someone to the line of someone else, at the height where it belongs. Then type its text. Drop it on an empty place to add someone there. A message that goes straight back becomes a dotted reply. Mod+Enter writes a text and adds the reply at once.
+- **Move** a message, a note or a frame by dragging it up or down. The others make room, so you see the result before you let go. Drag a name to the left or right to change the order.
+- **Change who** sends or gets a message by dragging one of the two circles at the ends of the picked message.
+- **Write** any text with a double click, or pick the part and type.
+- **Add** a box, a person, a note or a loop with the toolbar, or with a double click on an empty place for a box. A note can go over one or more people: drag its circles to make it wider, or drag it beside someone.
+- **Frame** messages: Shift-click several and choose the loop button. The list beside it has the other kinds, such as **Either or** and **Optional**. Drag the top or bottom border to take in more or less, and the line between two parts to move it. **Ungroup** takes only the frame away.
+- **Pick** a message to change its line and its ends, add the reply, or show that the other side is busy until it answers. Pick someone to change their shape.
+
+Right-click a part or an empty place for a menu with the same actions. The toolbar also turns on numbers for the messages. The full page view, `</>`, Escape and touchscreens work as for flowcharts.
+
+The note keeps ordinary Mermaid code, with your comments and names. Folio changes only the lines that you changed. A diagram with a mistake, or with something that only code can say, opens as code.
 
 ### Templates
 

@@ -1,7 +1,8 @@
 import { prepare } from 'mermaid'
 import { expect, it } from 'vitest'
+import { OnlyCode } from './diagramCode'
 import { isFlowchart } from './diagramKind'
-import { changed, Flowchart, linkOf, OnlyCode, shapes, type Edit, type Parsed, type Shape } from './flowchart'
+import { changed, Flowchart, linkOf, shapes, type Edit, type Parsed, type Shape } from './flowchart'
 
 async function read(text: string) {
   const { parse } = await prepare(text)
