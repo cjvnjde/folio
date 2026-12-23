@@ -3,8 +3,10 @@ package ai
 import (
 	"bytes"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -162,4 +164,54 @@ func TestCancelDisconnectsProvider(t *testing.T) {
 	if string(call(t, mux, "GET", "/api/files/main/chat", nil, 200)) != "[]" {
 		t.Fatal("canceled request stored")
 	}
+}
+
+func TestEventsResumeAfterTheLastOne(t *testing.T) {
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		sendChunks(w, "one", "two", "three")
+	})
+	runEvents(t, mux, snapshot("resumed", "one two"))
+	events := func(last string) (int, string) {
+		r := httptest.NewRequest("GET", "/api/ai/runs/resumed/events", nil)
+		r.Header.Set("Last-Event-ID", last)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	_, all := events("")
+	if status, body := events("0"); status != 200 || body != all {
+		t.Errorf("from the start: %d %s", status, body)
+	}
+	if status, body := events("2"); status != 200 || !strings.HasPrefix(body, "id: 3\ndata: {\"delta\":\"three\"}\n") || !strings.HasSuffix(all, body) {
+		t.Errorf("after two: %d %s", status, body)
+	}
+	if status, body := events("4"); status != 200 || body != "" {
+		t.Errorf("after the last one: %d %s", status, body)
+	}
+	for _, last := range []string{"5", "-1", "x"} {
+		if status, _ := events(last); status != 400 {
+			t.Errorf("after %s: %d", last, status)
+		}
+	}
+}
+
+func TestOldestFinishedRunIsForgottenFirst(t *testing.T) {
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if in.Instruction == "Wait" {
+			<-r.Context().Done()
+			return
+		}
+		sendChunks(w, "done")
+	})
+	waiting := snapshot("waiting", "one two")
+	waiting.Prompt = "Wait"
+	call(t, mux, "POST", "/api/ai/runs", waiting, 200)
+	for i := range maxRuns {
+		runEvents(t, mux, snapshot(fmt.Sprint("run-", i), "one two"))
+	}
+	call(t, mux, "GET", "/api/ai/runs/run-0/events", nil, 404)
+	call(t, mux, "GET", "/api/ai/runs/run-1/events", nil, 200)
+	// It is still known as done, so that a late repeat costs nothing.
+	call(t, mux, "POST", "/api/ai/runs", snapshot("run-0", "one two"), 409)
+	call(t, mux, "DELETE", "/api/ai/runs/waiting", nil, 204)
 }

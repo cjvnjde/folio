@@ -117,3 +117,42 @@ func TestProviderResearchUsesSearchAndPageText(t *testing.T) {
 		t.Fatal(done)
 	}
 }
+
+func TestRedirectsStayPublic(t *testing.T) {
+	a := configuredWeb()
+	var visited []string
+	a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
+		visited = append(visited, r.URL.String())
+		if r.Header.Get("Referer") != "" {
+			t.Error("a site learned where the visit came from")
+		}
+		res := &http.Response{StatusCode: 302, Header: http.Header{}, Body: http.NoBody, Request: r}
+		switch r.URL.Path {
+		case "/moved":
+			res.Header.Set("Location", "https://other.example/page")
+		case "/loop":
+			res.Header.Set("Location", "/loop")
+		case "/port":
+			res.Header.Set("Location", "http://other.example:8080/")
+		case "/file":
+			res.Header.Set("Location", "file:///etc/hosts")
+		case "/login":
+			res.Header.Set("Location", "https://name:word@other.example/")
+		default:
+			res.StatusCode = 200
+			res.Header.Set("Content-Type", "text/plain")
+			res.Body = io.NopCloser(strings.NewReader("contents"))
+		}
+		return res, nil
+	})
+	page, err := a.open(t.Context(), "https://source.example/moved")
+	if data, _ := json.Marshal(page); err != nil || !strings.Contains(string(data), `"https://other.example/page"`) {
+		t.Errorf("the source is not the page that was read: %s %v", data, err)
+	}
+	for path, want := range map[string]int{"/port": 1, "/file": 1, "/login": 1, "/loop": 5} {
+		visited = nil
+		if _, err := a.open(t.Context(), "https://source.example"+path); err == nil || len(visited) != want {
+			t.Errorf("%s: %v after %q", path, err, visited)
+		}
+	}
+}
