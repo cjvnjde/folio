@@ -54,14 +54,12 @@ function fenceOf(view: EditorView, host: HTMLElement) {
   return node
 }
 
-function code(view: EditorView, host: HTMLElement) {
-  const fence = fenceOf(view, host),
-    { doc } = view.state
-  const close = fence.getChildren('CodeMark')[1]
-  const from = Math.min(doc.length, doc.lineAt(fence.from).to + 1)
-  const to = close ? doc.lineAt(close.from).from - 1 : fence.to
-  return passage(view.state, from, Math.max(from, to)).quote
-}
+// Without the indentation or the marks of a list or quote around the block.
+const code = (view: EditorView, host: HTMLElement) =>
+  fenceOf(view, host)
+    .getChildren('CodeText')
+    .map(({ from, to }) => passage(view.state, from, to).quote)
+    .join('')
 
 function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLElement; language: string }) {
   const [open, setOpen] = useState(false)
