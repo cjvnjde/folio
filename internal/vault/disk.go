@@ -21,6 +21,8 @@ import (
 const (
 	directory    = "/"
 	manifestFile = ".workspace/manifest.json"
+	// The names of files that are not complete yet start with this.
+	temporary = ".folio-"
 )
 
 type portable struct {
@@ -140,7 +142,7 @@ func token(r *os.Root, p string) (string, error) {
 
 func atomicFile(r *os.Root, p string, src io.Reader, replace bool) error {
 	dir := path.Dir(p)
-	tmp := path.Join(dir, ".folio-"+newID())
+	tmp := path.Join(dir, temporary+newID())
 	f, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
@@ -236,6 +238,28 @@ func (s *Store) writeThreads(h *item) error {
 	return s.writeJSON(p, h.Threads)
 }
 
+// remove deletes a file or an empty folder. What Finder or an interrupted save
+// left in a folder doesn't count.
+func remove(r *os.Root, p string) error {
+	err := r.Remove(p)
+	if !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	entries, readErr := fs.ReadDir(r.FS(), p)
+	if readErr != nil {
+		return readErr
+	}
+	for _, e := range entries {
+		if e.Name() != ".DS_Store" && !strings.HasPrefix(e.Name(), temporary) {
+			return err
+		}
+		if err := r.Remove(path.Join(p, e.Name())); err != nil {
+			return err
+		}
+	}
+	return r.Remove(p)
+}
+
 // checkDisk makes sure that the files are what the change expects and that the
 // new ones can be written.
 func (s *Store) checkDisk(disk []delta) error {
@@ -281,10 +305,9 @@ func (s *Store) applyDisk(b *batch) error {
 		if now != d.Before {
 			continue
 		}
-		if err = s.root.Remove(d.Path); err != nil {
-			if errors.Is(err, syscall.ENOTEMPTY) {
-				continue
-			}
+		if err = remove(s.root, d.Path); errors.Is(err, fs.ErrExist) {
+			continue // the folder still holds files that Folio doesn't track
+		} else if err != nil {
 			return err
 		}
 		if err = syncDir(s.root, path.Dir(d.Path)); err != nil {
@@ -314,7 +337,7 @@ func (s *Store) applyDisk(b *batch) error {
 			continue
 		}
 		if now == directory {
-			continue // the folder still holds files that Folio doesn't track
+			continue // that folder stayed
 		}
 		f, err := s.blobs.Open(d.After)
 		if err != nil {

@@ -72,3 +72,17 @@ func TestReplaySkipsAFileWhoseFolderIsGone(t *testing.T) {
 		t.Fatalf("lost the text: %+v %v", history, err)
 	}
 }
+
+func TestFolderWithOnlyLeftoversGoesToTrash(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	create(t, s, "n", "work/note.md", "text")
+	write(t, dir, "work/.DS_Store", "Finder")
+	write(t, dir, "work/.folio-0123", "an interrupted save")
+	tree, _ := s.Tree()
+	apply(t, s, op(tree[0].ID, "trash", "A", 9, tree[0].Revision))
+	create(t, s, "other", "other.md", "")
+	if got := livePaths(s); got != "other.md" {
+		t.Fatalf("the folder came back: %s", got)
+	}
+}
