@@ -11,6 +11,7 @@ import { TreeFragment, type ChangedRange, type Input, type SyntaxNode, type Tree
 import { stylePending } from './format'
 import { formatting } from './presentation'
 import { markdownSupport } from '../markdown/grammar'
+import { singleChange } from './transactions'
 
 // Live Preview formats text with the "/" menu and the toolbar, not with
 // Markdown typed as text. A "#", "- ", "1." or "**" typed there stays a
@@ -133,17 +134,10 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const typing = event === 'input.type',
     deleting = event === 'delete' || !!event?.startsWith('delete.')
   if ((!typing && !deleting) || state.selection.ranges.length !== 1 || stylePending(state)) return tr
-  let count = 0,
-    from = 0,
-    to = 0,
-    insert = ''
-  tr.changes.iterChanges((a, b, _c, _d, text) => {
-    count++
-    from = a
-    to = b
-    insert = text.toString()
-  })
-  if (count !== 1) return tr
+  const change = singleChange(tr)
+  if (!change) return tr
+  let { from, to } = change
+  const { insert } = change
   const { doc } = state
   const tree = ensureSyntaxTree(state, Math.min(doc.length, doc.lineAt(to).to + 1), 50)
   if (!tree) return tr

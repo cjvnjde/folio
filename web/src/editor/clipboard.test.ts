@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { asMarkdown } from './input'
+import { asMarkdown } from './clipboard'
 
 describe('pasted HTML', () => {
   it('is not all bold when it comes from Google Docs', () => {

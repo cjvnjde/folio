@@ -31,7 +31,7 @@ import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { findPanel } from './FindPanel'
 import { liveData } from './liveData'
 import { noteHover } from './noteHover'
-import { equations, leaveEquation } from './equation'
+import { leaveEquation } from './equation'
 import { ImageSlot, type Ask } from './ImageSlot'
 import { imageSlot, insertBlock, newTable, showImage } from './insert'
 import { pictureTypes, refreshLinks } from './embeds'
@@ -68,14 +68,13 @@ import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from 
 import { openTable } from './table'
 import { highlightCells, selectedCells } from './tableSelection'
 import { FOLD_MOTION, foldMotion } from './foldMotion'
-import { activeFormats, currentBlock, formatKeys, formatSelection } from './format'
-import { blockEdges, separateBlocks } from './edges'
+import { activeFormats, currentBlock, formatSelection } from './format'
+import { editingRules } from './editingRules'
 import { caretAtOpen, newFirstLine } from './firstLine'
-import { headerEdges } from './headerEdges'
-import { besideBlocks, clipboard, edgeTyping, galleryEdits } from './input'
+import { clipboard } from './clipboard'
+import { edgeTyping } from './input'
 import { lineHints } from './hints'
 import { newLines } from './newLine'
-import { literalTyping } from './literal'
 import { indentItems, outdentItems } from './listIndent'
 import { continueMarkdown } from './enter'
 import { dragLink } from '../vault/links'
@@ -244,19 +243,7 @@ function mount(
     edgeTyping,
     lineHints,
     newLines,
-    // The last of these filters sees an edit first: equations keeps an open one
-    // whole, headerEdges keeps text out of the YAML header, blockEdges stops
-    // edits that would break a block, besideBlocks keeps text off a block's own
-    // line, formatKeys places the text, separateBlocks adds blank lines around it
-    // and literalTyping escapes its markers.
-    literalTyping,
-    separateBlocks,
-    formatKeys,
-    besideBlocks,
-    galleryEdits,
-    blockEdges,
-    headerEdges,
-    equations,
+    editingRules,
     liveData,
     preview(props, cached?.viewport),
     sourcePreview(props),

@@ -1,15 +1,9 @@
 import { syntaxTree } from '@codemirror/language'
-import {
-  ChangeSet,
-  EditorSelection,
-  EditorState,
-  Transaction,
-  type Line,
-  type TransactionSpec,
-} from '@codemirror/state'
+import { ChangeSet, EditorSelection, EditorState, Transaction, type Line } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { leaveGap } from './folds'
 import { formatting } from './presentation'
+import { singleChange, type Filtered } from './transactions'
 
 // Live Preview draws some blocks in place of their Markdown: pictures,
 // formulas, tables, rules and the fences around code. The caret stops beside
@@ -151,25 +145,15 @@ function needsGap(state: EditorState, upper: Line, lower: Line) {
   return prose(state, upper) && fragile(state, lower)
 }
 
-type Filtered = Transaction | TransactionSpec | readonly TransactionSpec[]
-
 function guardDelete(tr: Transaction): Filtered {
   const state = tr.startState,
     { doc } = state,
     { head } = state.selection.main
   const event = tr.annotation(Transaction.userEvent)
   const backward = event === 'delete.backward'
-  let count = 0,
-    from = 0,
-    to = 0,
-    insert = ''
-  tr.changes.iterChanges((a, b, _c, _d, text) => {
-    count++
-    from = a
-    to = b
-    insert = text.toString()
-  })
-  if (count !== 1 || insert || (backward ? to : from) !== head) return tr
+  const change = singleChange(tr)
+  if (!change || change.insert || (backward ? change.to : change.from) !== head) return tr
+  const { from, to } = change
   const go = (target: number): Filtered => {
     const pos = leaveGap(state, target, !backward, head)
     return pos === head ? [] : { selection: { anchor: pos }, userEvent: 'select', scrollIntoView: true }
@@ -230,13 +214,9 @@ function guardReplace(tr: Transaction): Filtered {
   const state = tr.startState,
     { doc } = state,
     { from, to } = state.selection.main
-  let count = 0,
-    text = ''
-  tr.changes.iterChanges((a, b, _c, _d, insert) => {
-    count += a === from && b === to ? 1 : 2
-    text = insert.toString()
-  })
-  if (count !== 1) return tr
+  const change = singleChange(tr)
+  if (!change || change.from !== from || change.to !== to) return tr
+  const text = change.insert
   // The lines of these hidden parts, with the breaks and the gap around them.
   const kept: { from: number; to: number }[] = []
   let at = from

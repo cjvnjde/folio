@@ -19,6 +19,7 @@ import { keys } from '../ui/shortcuts'
 import './formatting.css'
 import { InlineSpan, formatting } from './presentation'
 import { treeTo } from './syntax'
+import { singleChange } from './transactions'
 
 const blocks = {
   text: '',
@@ -434,17 +435,10 @@ function input(tr: Transaction): TransactionSpec {
     const broken = breakLine(tr, hidden)
     if (broken) return broken
   }
-  let from = -1,
-    to = -1,
-    insert = '',
-    count = 0
-  tr.changes.iterChanges((a, b, _c, _d, text) => {
-    ++count
-    from = a
-    to = b
-    insert = text.toString()
-  })
-  if (count !== 1) return tr
+  const change = singleChange(tr)
+  if (!change) return tr
+  let { from, to } = change
+  const { insert } = change
   const originalFrom = from,
     originalTo = to
   const spec = { userEvent: event, scrollIntoView: tr.scrollIntoView, effects: tr.effects }

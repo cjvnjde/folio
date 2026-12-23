@@ -25,6 +25,7 @@ import type { EditorProps } from './types'
 import { iconButton, relabel } from './blockTools'
 import { formatting } from './presentation'
 import { redraw } from './reveal'
+import { singleChange, type Filtered } from './transactions'
 import { readSections, type Details, type Section, type Sections } from './sections'
 
 // Collapsed headings and blocks in Live Preview. What is open is a matter of
@@ -270,8 +271,6 @@ export function leaveGap(state: EditorState, pos: number, forward: boolean | nul
   return pos
 }
 
-type Filtered = Transaction | TransactionSpec | readonly TransactionSpec[]
-
 function select(tr: Transaction): Filtered {
   const state = tr.startState,
     { main } = tr.newSelection
@@ -375,20 +374,13 @@ function edit(tr: Transaction): Filtered {
   if (event === 'move.line' || event === 'input.copyline')
     return blocks.some(({ section: s }) => main.from <= s.hide - 1 && main.to >= s.from) ? [] : tr
   if (event.startsWith('move')) return tr
-  let count = 0,
-    from = 0,
-    to = 0,
-    text = ''
-  tr.changes.iterChanges((a, b, _c, _d, insert) => {
-    count++
-    from = a
-    to = b
-    text = insert.toString()
-  })
+  const change = singleChange(tr)
+  let { from, to } = change ?? { from: 0, to: 0 }
+  const text = change?.insert ?? ''
   const go = (anchor: number): Filtered =>
     anchor === main.head ? [] : { selection: { anchor }, userEvent: 'select', scrollIntoView: true }
 
-  if (count === 1 && main.empty && !text && /^delete\.(?:back|for)ward$/.test(event)) {
+  if (change && main.empty && !text && /^delete\.(?:back|for)ward$/.test(event)) {
     const backward = event === 'delete.backward',
       { head } = main
     const title = titleAt(state, head)
@@ -425,18 +417,11 @@ function edit(tr: Transaction): Filtered {
   }
 
   // Before the hidden tag, the caret is at the start of the title as well.
-  if (
-    count === 1 &&
-    main.empty &&
-    from === to &&
-    from === main.head &&
-    /^input(?:\.type|\.paste)?$/.test(event)
-  ) {
+  if (change && main.empty && from === to && from === main.head && /^input(?:\.type|\.paste)?$/.test(event)) {
     const own = blocks.find(({ section: s }) => from >= s.line && from < s.details.title)
     if (own) from = to = own.section.details.title
   }
-  const title =
-    count === 1 ? blocks.find(({ section: s }) => from >= s.details.title && to <= s.head) : undefined
+  const title = change ? blocks.find(({ section: s }) => from >= s.details.title && to <= s.head) : undefined
   if (title) {
     if (/^\n[ \t]*$/.test(text)) return enterTitle(state, title, from, to)
     // The title is one line of HTML.
@@ -450,7 +435,7 @@ function edit(tr: Transaction): Filtered {
     }
   }
 
-  if (count === 1 && from < to) {
+  if (change && from < to) {
     const replace = (from: number, to: number): Filtered => ({
       changes: { from, to, insert: text },
       selection: { anchor: from + text.length },

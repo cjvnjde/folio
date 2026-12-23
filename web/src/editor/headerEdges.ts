@@ -1,6 +1,7 @@
-import { EditorState, Transaction, type ChangeSpec, type TransactionSpec } from '@codemirror/state'
+import { EditorState, Transaction, type ChangeSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { drawnHeader } from './presentation'
+import type { Filtered } from './transactions'
 
 // Live Preview draws the YAML header of a note as the property table. The header
 // has to stay the first thing in the file, on lines of its own, and nobody can
@@ -10,7 +11,7 @@ import { drawnHeader } from './presentation'
 // property or an edit by the assistant, know what they do in the header.
 const placed = /^(?:input(?:$|\.(?:type|paste|drop|upload|format|complete)\b)|delete\b)/
 
-const guard = EditorState.transactionFilter.of((tr): Transaction | TransactionSpec | TransactionSpec[] => {
+const guard = EditorState.transactionFilter.of((tr): Filtered => {
   const state = tr.startState,
     { doc, lineBreak } = state,
     { main } = state.selection

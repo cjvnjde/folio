@@ -1,60 +1,21 @@
-import { history, undo } from '@codemirror/commands'
+import { undo } from '@codemirror/commands'
 import { ensureSyntaxTree } from '@codemirror/language'
-import { EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
+import { EditorState, Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps } from './types'
-import { blockEdges, separateBlocks } from './edges'
 import { collapsed, keysToSave, sectionTags, setOpen, shownSections } from './folds'
-import { formatKeys, formatSelection } from './format'
+import { formatSelection } from './format'
 import { formatting } from './presentation'
-import { literalTyping } from './literal'
-import { markdownSupport } from '../markdown/grammar'
-import { preview } from './preview'
+import { apply, backspace, del, editorState, show, type } from './testState'
 
-// A "‸" in the text marks the caret. Two of them mark a selection.
-function editor(marked: string, open: string[] = [], source = false) {
-  const [before, middle, after] = marked.split('‸')
-  const text = marked.replaceAll('‸', '')
-  const props = { doc: { id: 'note', text }, source, revealMarkup: false } as EditorProps
-  const state = EditorState.create({
-    doc: text,
-    selection: { anchor: before.length, head: before.length + (after === undefined ? 0 : middle.length) },
-    extensions: [
-      history(),
-      literalTyping,
-      separateBlocks,
-      formatKeys,
-      blockEdges,
-      preview(() => props),
-      markdownSupport,
-    ],
-  })
-  return open.reduce((next, title) => set(next, title, true), state)
-}
+const editor = (text: string, open: string[] = [], source = false) =>
+  open.reduce((next, title) => set(next, title, true), editorState(text, { source }))
 function set(state: EditorState, title: string, open: boolean) {
   const line = state.doc.lineAt(state.doc.toString().indexOf(title)).from
   return state.update({ effects: setOpen.of({ line, open }), userEvent: 'select' }).state
 }
-function show(state: EditorState) {
-  const { from, to } = state.selection.main
-  const text = state.doc.toString()
-  return text.slice(0, from) + '‸' + (from === to ? '' : text.slice(from, to) + '‸') + text.slice(to)
-}
-const apply = (state: EditorState, spec: TransactionSpec) => state.update(spec).state
 const hidden = (state: EditorState) => collapsed(state).map(({ from, to }) => state.sliceDoc(from, to))
-const type = (state: EditorState, text: string, userEvent = 'input.type') =>
-  apply(state, { ...state.replaceSelection(text), userEvent })
 const enter = (state: EditorState) => type(state, '\n', 'input')
-function backspace(state: EditorState) {
-  const { head } = state.selection.main
-  return apply(state, { changes: { from: head - 1, to: head }, userEvent: 'delete.backward' })
-}
-function del(state: EditorState) {
-  const { head } = state.selection.main
-  return apply(state, { changes: { from: head, to: head + 1 }, userEvent: 'delete.forward' })
-}
-const cut = (state: EditorState) =>
-  apply(state, { ...state.replaceSelection(''), userEvent: 'delete.selection' })
+const cut = (state: EditorState) => type(state, '', 'delete.selection')
 const move = (state: EditorState, to: number, userEvent = 'select') =>
   apply(state, { selection: { anchor: to }, userEvent })
 

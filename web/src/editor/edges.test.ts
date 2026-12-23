@@ -1,73 +1,22 @@
-import { history, undo } from '@codemirror/commands'
-import { EditorState, type TransactionSpec } from '@codemirror/state'
+import { undo } from '@codemirror/commands'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps } from './types'
-import { blockEdges, separateBlocks } from './edges'
-import { formatKeys } from './format'
 import { lineHint } from './hints'
-import { besideBlocks } from './input'
-import { literalTyping } from './literal'
-import { markdownSupport } from '../markdown/grammar'
-import { preview } from './preview'
+import { apply, backspace as pressBackspace, del as pressDelete, editorState, show, type } from './testState'
 
-// A "‸" in the text marks the caret.
-function editor(marked: string, revealMarkup = false) {
-  const at = marked.indexOf('‸')
-  const text = marked.slice(0, at) + marked.slice(at + 1)
-  const props = { doc: { id: 'note', text }, source: false, revealMarkup } as EditorProps
-  return EditorState.create({
-    doc: text,
-    selection: { anchor: at },
-    extensions: [
-      history(),
-      literalTyping,
-      separateBlocks,
-      formatKeys,
-      besideBlocks,
-      blockEdges,
-      preview(() => props),
-      markdownSupport,
-    ],
-  })
-}
-function show(state: EditorState) {
-  const { head } = state.selection.main
-  return state.sliceDoc(0, head) + '‸' + state.sliceDoc(head)
-}
-const apply = (state: EditorState, spec: TransactionSpec) => state.update(spec).state
-function backspace(marked: string) {
-  const state = editor(marked),
-    { head } = state.selection.main
-  return show(apply(state, { changes: { from: head - 1, to: head }, userEvent: 'delete.backward' }))
-}
-function del(marked: string) {
-  const state = editor(marked),
-    { head } = state.selection.main
-  return show(apply(state, { changes: { from: head, to: head + 1 }, userEvent: 'delete.forward' }))
-}
-function insert(marked: string, text: string, userEvent = 'input.type', revealMarkup = false) {
-  const state = editor(marked, revealMarkup)
-  return show(apply(state, { ...state.replaceSelection(text), userEvent }))
-}
-function move(marked: string, to: number, userEvent = 'select') {
-  return show(apply(editor(marked), { selection: { anchor: to }, userEvent }))
-}
+const editor = (text: string, revealMarkup = false) => editorState(text, { revealMarkup })
+const backspace = (text: string) => show(pressBackspace(editor(text)))
+const del = (text: string) => show(pressDelete(editor(text)))
+const insert = (text: string, added: string, userEvent = 'input.type', revealMarkup = false) =>
+  show(type(editor(text, revealMarkup), added, userEvent))
+const move = (text: string, to: number, userEvent = 'select') =>
+  show(apply(editor(text), { selection: { anchor: to }, userEvent }))
+const replace = (text: string, added: string) =>
+  show(type(editor(text), added, added ? 'input.type' : 'delete.selection'))
 
 const code = '```js\nlet a\n```'
 const math = '$$\nx\n$$'
 const image = '![a](a.png)'
 const html = '<div>a</div>'
-
-// Two "‸" mark a selection.
-function replace(marked: string, text: string) {
-  const from = marked.indexOf('‸')
-  const state = apply(editor(marked.replace('‸', '\0').replace('‸', '').replace('\0', '‸')), {
-    selection: { anchor: from, head: marked.lastIndexOf('‸') - 1 },
-    userEvent: 'select',
-  })
-  const userEvent = text ? 'input.type' : 'delete.selection'
-  return show(apply(state, { ...state.replaceSelection(text), userEvent }))
-}
 
 describe('a selection that covers part of a hidden block', () => {
   it('leaves the fences around code in place', () => {

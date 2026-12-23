@@ -1,63 +1,15 @@
 import { insertNewlineAndIndent } from '@codemirror/commands'
-import { EditorState, type Transaction, type TransactionSpec } from '@codemirror/state'
+import type { Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { Entry } from '../api'
-import { markdownSupport } from '../markdown/grammar'
-import { blockEdges, separateBlocks } from './edges'
-import { formatKeys, formatSelection } from './format'
-import { belowHeader, headerEdges } from './headerEdges'
-import { besideBlocks } from './input'
-import { literalTyping } from './literal'
-import { preview } from './preview'
-import type { EditorProps } from './types'
+import { formatSelection } from './format'
+import { belowHeader } from './headerEdges'
+import { apply, backspace, editorState as editor, show, type as typeAt } from './testState'
 
 const header = '---\ntitle: x\n---'
 
-// A "‸" in the text marks the caret, two mark a selection.
-function editor(marked: string) {
-  const text = marked.replaceAll('‸', '')
-  const anchor = marked.indexOf('‸')
-  const head = marked.lastIndexOf('‸')
-  const props = {
-    doc: { id: 'note', path: 'a.md', text },
-    entries: [] as Entry[],
-    source: false,
-  } as EditorProps
-  return EditorState.create({
-    doc: text,
-    selection: { anchor, head: head === anchor ? head : head - 1 },
-    extensions: [
-      literalTyping,
-      separateBlocks,
-      formatKeys,
-      besideBlocks,
-      blockEdges,
-      headerEdges,
-      preview(() => props),
-      markdownSupport,
-    ],
-  })
-}
-function show(state: EditorState) {
-  const { head } = state.selection.main
-  return state.sliceDoc(0, head) + '‸' + state.sliceDoc(head)
-}
-const apply = (state: EditorState, spec: TransactionSpec) => state.update(spec).state
-function press(marked: string, forward = false) {
-  const state = editor(marked),
-    { from, to, empty } = state.selection.main
-  const range = !empty ? { from, to } : forward ? { from, to: to + 1 } : { from: from - 1, to }
-  return show(
-    apply(state, {
-      changes: range,
-      userEvent: `delete.${empty ? (forward ? 'forward' : 'backward') : 'selection'}`,
-    }),
-  )
-}
-function type(marked: string, text: string, userEvent = 'input.type') {
-  const state = editor(marked)
-  return show(apply(state, { ...state.replaceSelection(text), userEvent }))
-}
+const press = (text: string) => show(backspace(editor(text)))
+const type = (text: string, added: string, userEvent = 'input.type') =>
+  show(typeAt(editor(text), added, userEvent))
 
 describe('the lines around the property table', () => {
   it('stay apart when Backspace is pressed at the start of the text', () => {
