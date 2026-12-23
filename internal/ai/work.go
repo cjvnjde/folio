@@ -12,10 +12,8 @@ import (
 	"folio/internal/vault"
 )
 
-const (
-	maxNoteBytes = 4 << 20
-	maxFiles     = 6
-)
+// The most files that a request can attach, link and offer together.
+const maxFiles = 6
 
 // documents is the part of the vault that the assistant reads.
 type documents interface {
@@ -125,7 +123,7 @@ func validRequest(q RunRequest) bool {
 	if !vault.ValidID(q.DocumentID) || strings.TrimSpace(q.Prompt) == "" {
 		return false
 	}
-	if len(q.Text) > maxNoteBytes || strings.ContainsRune(q.Text, 0) {
+	if len(q.Text) > vault.MaxNoteBytes || strings.ContainsRune(q.Text, 0) {
 		return false
 	}
 	if len(q.ContextIDs)+len(q.LinkIDs)+len(q.AutoIDs) > maxFiles || q.Theme != "" && q.Theme != ThemeLight && q.Theme != ThemeDark {

@@ -6,6 +6,9 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"folio/internal/textpos"
+	"folio/internal/vault"
 )
 
 var applyEdits = tool{
@@ -55,7 +58,7 @@ func checkSize(size int64, edits []ProposedEdit) error {
 	for _, edit := range edits {
 		size += int64(len(edit.Replacement) - len(edit.Expected))
 	}
-	if size > maxNoteBytes {
+	if size > vault.MaxNoteBytes {
 		return errBudget
 	}
 	return nil
@@ -108,8 +111,8 @@ func resolve(regions map[string]*region, changes []change) ([]ProposedEdit, erro
 		if old == replacement && c.Layout == nil {
 			continue
 		}
-		start := r.from + units(r.Text[:at])
-		edits = append(edits, ProposedEdit{Layout: c.Layout, From: start, To: start + units(old), Expected: old, Replacement: replacement})
+		start := r.from + textpos.Units(r.Text[:at])
+		edits = append(edits, ProposedEdit{Layout: c.Layout, From: start, To: start + textpos.Units(old), Expected: old, Replacement: replacement})
 	}
 	slices.SortFunc(edits, func(a, b ProposedEdit) int { return a.From - b.From })
 	for i := 1; i < len(edits); i++ {

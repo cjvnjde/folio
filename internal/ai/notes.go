@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 
+	"folio/internal/textpos"
 	"folio/internal/vault"
 )
 
@@ -108,7 +109,7 @@ func (w *work) readNote(_ context.Context, args string) (any, error) {
 		if !boundary(doc.Text, q.Offset) || q.Offset > 0 && q.Offset == len(doc.Text) {
 			return nil, mistake("byteOffset is outside this note or inside a character. Pass next unchanged.")
 		}
-		r := &region{ID: fmt.Sprintf("note-%d", len(w.foreign)+1), Text: left(doc.Text[q.Offset:], 8192), from: units(doc.Text[:q.Offset])}
+		r := &region{ID: fmt.Sprintf("note-%d", len(w.foreign)+1), Text: left(doc.Text[q.Offset:], 8192), from: textpos.Units(doc.Text[:q.Offset])}
 		w.foreign[r.ID] = noteRegion{e, r}
 		result := map[string]any{"path": q.Path, "regionId": r.ID, "text": r.Text}
 		if q.Offset += len(r.Text); q.Offset < len(doc.Text) {

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"folio/internal/textpos"
 )
 
 func TestNumberedPassages(t *testing.T) {
@@ -18,9 +20,9 @@ func TestNumberedPassages(t *testing.T) {
 	const prefix = "word\r\n🌱 private gap "
 	q := snapshot("passages", prefix+"word")
 	q.Prompt = "Use @selection:1 as context. Rewrite @selection:7"
-	q.Passages = []Passage{{ID: 1, From: 0, To: 4, Quote: "word"}, {ID: 7, From: units(prefix), To: units(prefix) + 4, Quote: "word"}}
+	q.Passages = []Passage{{ID: 1, From: 0, To: 4, Quote: "word"}, {ID: 7, From: textpos.Units(prefix), To: textpos.Units(prefix) + 4, Quote: "word"}}
 	_, done := runEvents(t, mux, q)
-	if done.Error != "" || len(done.Edits) != 1 || done.Edits[0].From != units(prefix) || done.Edits[0].To != units(prefix)+4 {
+	if done.Error != "" || len(done.Edits) != 1 || done.Edits[0].From != textpos.Units(prefix) || done.Edits[0].To != textpos.Units(prefix)+4 {
 		t.Fatalf("wrong edit: %+v", done)
 	}
 	chats, err := s.conversations(t.Context(), "main", -1, 0)
@@ -29,7 +31,7 @@ func TestNumberedPassages(t *testing.T) {
 	}
 	q.Passages = q.Passages[1:]
 	work, err := s.prepare(q)
-	if err != nil || work.in.Editable == nil || work.in.Editable.from != units(prefix) || work.in.Editable.Text != "word" {
+	if err != nil || work.in.Editable == nil || work.in.Editable.from != textpos.Units(prefix) || work.in.Editable.Text != "word" {
 		t.Fatalf("single selection did not keep its exact offset: %v", err)
 	}
 }

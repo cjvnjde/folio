@@ -107,7 +107,7 @@ func planFiles(tree []vault.Entry, changes []FileChange) ([]VaultAction, error) 
 		var ok bool
 		switch f.Kind {
 		case ChangeKindCreateNote:
-			ok = f.To == "" && f.Text != nil && len(*f.Text) <= maxNoteBytes && !strings.ContainsRune(*f.Text, 0) &&
+			ok = f.To == "" && f.Text != nil && len(*f.Text) <= vault.MaxNoteBytes && !strings.ContainsRune(*f.Text, 0) &&
 				staged.create(f.Path, vault.KindNote)
 		case ChangeKindCreateFolder:
 			ok = f.To == "" && f.Text == nil && staged.create(f.Path, vault.KindFolder)
