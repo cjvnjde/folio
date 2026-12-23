@@ -20,7 +20,7 @@ import {
   type TableModel,
 } from './tableModel'
 import { tableSelection } from './tableSelection'
-import type { OpenCell, Session, TableSessions, Target } from './tableSession'
+import { keepInside, type OpenCell, type Session, type TableSessions, type Target } from './tableSession'
 import type { EditorProps } from './types'
 
 type Cell = HTMLTableCellElement
@@ -159,14 +159,14 @@ export class TableGrid {
 
   // Goes on in the cell that was selected before the table was drawn again.
   private resume() {
-    const { session, table, view } = this
+    const { model, session, sessions, view } = this
+    const { target } = session
     const fresh = view.hasFocus && session.inserted === view.state.doc
     session.inserted = undefined
-    if (!session.target || (!fresh && document.activeElement !== document.body)) return
-    // Undo can remove the selected row or column.
-    session.target.row = Math.min(session.target.row, table.rows.length - 1)
-    session.target.col = Math.min(session.target.col, table.rows[0].cells.length - 1)
-    this.activate(session.target)
+    const free = sessions.resume(session) || document.activeElement === document.body
+    if (!target || (!fresh && !free)) return
+    keepInside(target, model)
+    this.activate(target)
   }
 
   private mark(cells: Iterable<Cell>) {
@@ -279,7 +279,8 @@ export class TableGrid {
     } finally {
       updating.delete(host)
     }
-    if (!plain || events.signal.aborted || !frame.isConnected) return
+    if (events.signal.aborted) return sessions.standIn(session, anchor)
+    if (!plain || !frame.isConnected) return
     const tools = current.querySelectorAll(':scope > .fr-table-grip, :scope > .fr-column-resize')
     current.replaceChildren(document.createTextNode(insert), ...tools)
     this.activate(next)
@@ -330,7 +331,7 @@ export class TableGrid {
       if (!session.source.trim()) {
         sessions.places.delete(mapped)
         view.focus()
-      }
+      } else sessions.standIn(session, mapped)
     }
     command({ state: view.state, dispatch })
   }

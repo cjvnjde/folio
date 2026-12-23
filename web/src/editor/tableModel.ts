@@ -16,8 +16,10 @@ export function cellRanges(line: string) {
   if (line[start] === '|') start++
   function push(stop: number) {
     const raw = line.slice(start, stop)
-    const from = start + raw.length - raw.trimStart().length
-    cells.push({ from, to: from + raw.trim().length })
+    const text = raw.trim()
+    // An empty cell begins after its first space, and keeps the other one.
+    const from = start + (text ? raw.indexOf(text) : Math.min(1, raw.length))
+    cells.push({ from, to: from + text.length })
   }
   for (let i = start; i < end; i++) {
     if (line[i] === '\\') i++

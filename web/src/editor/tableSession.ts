@@ -3,7 +3,16 @@ import type { ChangeSet, EditorState, Text } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { Places } from './places'
 import { treeTo } from './syntax'
-import { cellAt, cellChange, cellStart, cellValue, parseTable, setCell, type Axis } from './tableModel'
+import {
+  cellAt,
+  cellChange,
+  cellStart,
+  cellValue,
+  parseTable,
+  setCell,
+  type Axis,
+  type TableModel,
+} from './tableModel'
 
 /** What is selected in a table: a cell, or its row or column while their menu is open. */
 export interface Target {
@@ -28,6 +37,20 @@ export interface Session {
   // The note right after the table was inserted.
   inserted?: Text
 }
+
+/** Undo can remove the selected row or column. */
+export function keepInside(target: Target, { rows, rules }: TableModel) {
+  target.row = Math.min(target.row, rows.length - 1)
+  target.col = Math.min(target.col, rules.length - 1)
+}
+/** Takes over what was typed in the input of a cell. */
+export function typeInto(target: Target, { value, selectionStart }: HTMLTextAreaElement) {
+  target.edit = value
+  target.caret = selectionStart
+  target.end = undefined
+  target.selectText = false
+}
+export const cellLabel = ({ row, col }: Target) => `Edit row ${row + 1}, column ${col + 1}`
 
 export interface OpenCell {
   readonly session: Session
@@ -70,6 +93,8 @@ function sameRow(before: string[], after: string[] | undefined, col: number) {
 export class TableSessions {
   readonly places = new Places<Session>()
   private cell?: OpenCell
+  // Has the focus while no widget shows the selected cell.
+  private stand?: HTMLTextAreaElement
   private events = new AbortController()
 
   constructor(private view: EditorView) {
@@ -110,10 +135,55 @@ export class TableSessions {
     })
   }
 
+  /**
+   * Takes what is typed until the next widget shows the selected cell. A worker
+   * draws the table, and without the focus the text would go into the note.
+   */
+  standIn(session: Session, table: number) {
+    const { target } = session
+    const model = parseTable(session.source)
+    if (!target || target.menu || !model || document.activeElement !== document.body) return
+    keepInside(target, model)
+    this.dismiss()
+    this.open(session, target, table)
+    const input = document.createElement('textarea')
+    input.className = 'fr-cell-stand-in'
+    input.setAttribute('aria-label', cellLabel(target))
+    // The first key replaces a text that is selected.
+    if (target.edit && !target.selectText) input.value = target.edit
+    input.oninput = () => typeInto(target, input)
+    input.onkeydown = (event) => {
+      if (event.key === 'Tab' || event.key === 'Enter') event.preventDefault()
+    }
+    input.onblur = () => {
+      session.target = undefined
+      this.save()
+      this.dismiss()
+    }
+    this.stand = input
+    this.view.dom.append(input)
+    input.focus({ preventScroll: true })
+    if (target.caret !== undefined) input.setSelectionRange(target.caret, target.end ?? target.caret)
+  }
+  /** The widget of a table is there. True when it has to take over the focus. */
+  resume(session: Session) {
+    if (!this.stand || this.cell?.session !== session) return false
+    this.dismiss()
+    return true
+  }
+  private dismiss() {
+    const { stand } = this
+    if (!stand) return
+    this.stand = undefined
+    this.cell = undefined
+    stand.onblur = null
+    stand.remove()
+  }
+
   /** Writes the open cell into the note. The next widget opens it again. */
   save = () => {
     const { cell, view } = this
-    if (!cell || cell.target.edit === cell.saved) return
+    if (!cell || cell.target.edit === undefined || cell.target.edit === cell.saved) return
     const found = this.find(view.state, cell)
     if (!found) return
     const { from, source, model, row, col } = found
@@ -127,6 +197,7 @@ export class TableSessions {
       annotations: isolateHistory.of('full'),
       userEvent: 'input.table',
     })
+    if (this.stand) this.open(cell.session, cell.target, from)
   }
 
   update({ docChanged, changes, startState, state }: ViewUpdate) {
@@ -171,6 +242,7 @@ export class TableSessions {
 
   destroy() {
     this.events.abort()
+    this.dismiss()
     this.cell = undefined
   }
 }

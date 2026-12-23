@@ -126,6 +126,17 @@
   scrollbar-width: thin;
   caret-color: var(--fg);
 }
+.fr-cell-stand-in {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  /* Safari zooms in on smaller text. */
+  font-size: 16px;
+  opacity: 0;
+  pointer-events: none;
+}
 .fr-grid th .fr-cell-editor {
   background: var(--ed-code);
 }

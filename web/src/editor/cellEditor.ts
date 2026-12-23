@@ -2,7 +2,7 @@ import { blankAt } from '../markdown/blank'
 import { markdownOffset } from './cellText'
 import { cellValue } from './tableModel'
 import { cellPoint, preselected } from './tableSelection'
-import type { Target } from './tableSession'
+import { cellLabel, typeInto, type Target } from './tableSession'
 
 type Cell = HTMLTableCellElement
 
@@ -42,7 +42,7 @@ export function clicked(cell: Cell, event: MouseEvent, row: string[]) {
 export function cellEditor(cell: Cell, target: Target, original: string, typed: (text: string) => void) {
   const input = document.createElement('textarea')
   input.className = 'fr-cell-editor'
-  input.setAttribute('aria-label', `Edit row ${target.row + 1}, column ${target.col + 1}`)
+  input.setAttribute('aria-label', cellLabel(target))
   input.value = target.edit!
 
   // Lets the row grow with the lines of the text, including pasted Markdown.
@@ -69,10 +69,7 @@ export function cellEditor(cell: Cell, target: Target, original: string, typed: 
   if (input.value !== original) typed(input.value)
   input.oninput = () => {
     typed(input.value)
-    target.edit = input.value
-    target.caret = input.selectionStart
-    target.end = undefined
-    target.selectText = false
+    typeInto(target, input)
     fit()
   }
   cell.append(input)

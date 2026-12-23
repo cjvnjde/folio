@@ -21,7 +21,67 @@ function type(text: string) {
   field()!.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+const standIn = () => document.querySelector<HTMLTextAreaElement>('.fr-cell-stand-in')
+
 const plain = '| Name | N |\n| --- | --- |\n| a | 1 |\n| b | 2 |\n\nafter'
+
+describe('text typed before the table is drawn again', () => {
+  function keys(text: string) {
+    standIn()!.value += text
+    standIn()!.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
+  it('goes into the row that Tab has added', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[2].cells[1])
+    press(field()!, 'Tab')
+    expect(document.activeElement).toBe(standIn())
+    keys('Mi')
+    await settled()
+    expect(standIn()).toBeNull()
+    expect(field()?.value).toBe('Mi')
+    expect(field()?.selectionStart).toBe(2)
+    press(field()!, 'Enter')
+    expect(text()).toBe(plain.replace('| b | 2 |', '| b | 2 |\n| Mi |  |'))
+  })
+
+  it('edits the selected cell', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('**bold**')
+    press(field()!, 'Enter')
+    keys('x')
+    await settled()
+    expect(field()?.value).toBe('x')
+    press(field()!, 'Enter')
+    expect(text()).toBe(plain.replace('| a |', '| **bold** |').replace('| b |', '| x |'))
+  })
+
+  it('is saved when something else takes the focus', async () => {
+    const { table, text } = await openTable(plain)
+    const other = document.body.appendChild(document.createElement('input'))
+    onTestFinished(() => other.remove())
+    click(table().rows[2].cells[1])
+    press(field()!, 'Tab')
+    keys('Milk')
+    other.focus()
+    await settled()
+    expect(text()).toBe(plain.replace('| b | 2 |', '| b | 2 |\n| Milk |  |'))
+    expect(document.activeElement).toBe(other)
+  })
+
+  it('keeps a cell selected when undo removes the row', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[2].cells[1])
+    press(field()!, 'Tab')
+    await settled()
+    press(field()!, 'Escape')
+    press(document.activeElement!, 'z', { metaKey: true })
+    expect(text()).toBe(plain)
+    await settled()
+    expect(document.activeElement).toBe(table().rows[2].cells[0])
+  })
+})
 
 describe('text typed in a cell', () => {
   it('is saved when the focus leaves the cell', async () => {
