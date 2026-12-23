@@ -1,22 +1,23 @@
 import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { onTestFinished } from 'vitest'
 
 // React components and hooks in unit tests. The test file needs a page:
 // start it with "@vitest-environment jsdom".
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-export function render(node: ReactNode) {
+/** Shows a component on the page until the test ends, or it is unmounted. */
+export function render(node: ReactNode, className = '') {
   const host = document.body.appendChild(document.createElement('div'))
+  host.className = className
   const root = createRoot(host)
-  act(() => root.render(node))
-  return {
-    host,
-    rerender: (next: ReactNode) => act(() => root.render(next)),
-    unmount: () => {
-      act(() => root.unmount())
-      host.remove()
-    },
+  const unmount = () => {
+    act(() => root.unmount())
+    host.remove()
   }
+  onTestFinished(unmount)
+  act(() => root.render(node))
+  return { host, rerender: (next: ReactNode) => act(() => root.render(next)), unmount }
 }
 
 /** Runs a hook and gives its last result. */
