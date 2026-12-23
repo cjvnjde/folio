@@ -1,11 +1,80 @@
-import { expect, it } from 'vitest'
-import { lists } from './models'
+import { describe, expect, it } from 'vitest'
+import type { AvailableModel, ModelSettings } from '../api'
+import { lists, missingDefault, reconcile, setLevels, toggleChat, toggleImage } from './models'
 
-const model = (id: string) => ({ id, chat: true, image: true })
-const saved = { model: 'a', models: { a: [], b: [] }, imageModel: 'c', imageModels: ['c'] }
+const model = (id: string, fields: Partial<AvailableModel> = {}) => ({
+  id,
+  chat: true,
+  image: true,
+  ...fields,
+})
+const saved: ModelSettings = {
+  model: 'a',
+  defaultEffort: 'low',
+  models: { a: ['low', 'high'], b: [] },
+  imageModel: 'c',
+  imageModels: ['c'],
+}
+const none: ModelSettings = { model: '', defaultEffort: '', models: {}, imageModel: '', imageModels: [] }
 
 it('notices a list of models that is older than the saved choices', () => {
   expect(lists([model('a'), model('b'), model('c'), model('d')], saved)).toBe(true)
   expect(lists([model('a'), model('c')], saved)).toBe(false)
   expect(lists([model('a'), model('b')], saved)).toBe(false)
+})
+
+describe('Editing the saved choices', () => {
+  it('keeps them as they are and lists the enabled models first', () => {
+    const { choices, catalog, stale } = reconcile(
+      ['d', '0', 'c', 'b', 'a'].map((id) => model(id)),
+      saved,
+    )
+    expect(choices).toEqual(saved)
+    expect(catalog.map((m) => m.id)).toEqual(['a', 'b', 'c', '0', 'd'])
+    expect(stale).toBe(false)
+  })
+
+  it('keeps thinking levels that the provider says nothing about', () => {
+    expect(reconcile([model('a'), model('b'), model('c')], saved).choices.models.a).toEqual(['low', 'high'])
+  })
+
+  it('leaves out models, kinds and levels that are gone, with their defaults', () => {
+    const { choices, stale } = reconcile(
+      [model('a', { levels: ['high'] }), model('b', { chat: false }), model('c', { image: false })],
+      saved,
+    )
+    expect(stale).toBe(true)
+    expect(choices).toEqual({ ...none, model: 'a', models: { a: ['high'] } })
+    expect(reconcile([model('b'), model('c')], saved)).toMatchObject({
+      stale: true,
+      choices: { models: { b: [] }, model: '', defaultEffort: '' },
+    })
+  })
+})
+
+describe('Choosing models', () => {
+  it('makes the first chat model the default, and leaves none when that one is disabled', () => {
+    const one = toggleChat(none, 'a')
+    const two = toggleChat(one, 'b')
+    expect(two).toMatchObject({ models: { a: [], b: [] }, model: 'a' })
+    expect(toggleChat(two, 'b')).toEqual(one)
+    const left = toggleChat(two, 'a')
+    expect(left).toMatchObject({ models: { b: [] }, model: '' })
+    expect(missingDefault(left)).toBe(true)
+  })
+
+  it('does the same for image models', () => {
+    const two = toggleImage(toggleImage(none, 'a'), 'b')
+    expect(two).toMatchObject({ imageModels: ['a', 'b'], imageModel: 'a' })
+    expect(missingDefault(two)).toBe(false)
+    expect(missingDefault(toggleImage(two, 'a'))).toBe(true)
+  })
+
+  it('drops the default thinking level with the level or the model it belongs to', () => {
+    expect(setLevels(saved, 'a', ['high']).defaultEffort).toBe('')
+    expect(setLevels(saved, 'a', ['low']).defaultEffort).toBe('low')
+    expect(setLevels(saved, 'b', ['high']).defaultEffort).toBe('low')
+    expect(toggleChat(saved, 'a').defaultEffort).toBe('')
+    expect(toggleChat(saved, 'b').defaultEffort).toBe('low')
+  })
 })

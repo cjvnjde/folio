@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Image, MessageSquare, RefreshCw } from 'lucide-react'
-import { getPrivate, putPrivate } from '../sync/storage'
+import { RefreshCw } from 'lucide-react'
 import {
   getModels,
   saveModels,
@@ -8,119 +7,30 @@ import {
   type AvailableModel,
   type ModelSettings as Choices,
 } from '../api'
-import { Select } from '../ui/Select'
-import type { Session } from '../session/session'
-import './model-settings.css'
 import { errorMessage } from '../lib/errors'
-import { lists } from './models'
+import type { Session } from '../session/session'
+import { getPrivate, putPrivate } from '../sync/storage'
+import { lists, reconcile } from './models'
+import { ModelsForm } from './ModelsForm'
+import { SelectedModels } from './SelectedModels'
+import './model-settings.css'
 
-type AI = AIConfig
-type ProviderModel = AvailableModel
-
-function ThinkingLevels({
-  model,
-  enabled,
-  change,
-}: {
-  model: ProviderModel
-  enabled: string[]
-  change: (levels: string[]) => void
-}) {
-  const [custom, setCustom] = useState('')
-  const name = custom.trim()
-  const levels = model.levels ?? [...new Set(['minimal', 'low', 'medium', 'high', 'xhigh', ...enabled])]
-  if (!levels.length) return <span className="muted">No thinking levels</span>
-  return (
-    <div className="model-levels" role="group" aria-label={`Thinking levels for ${model.id}`}>
-      <span className="muted">
-        {model.levels ? 'Thinking' : 'Thinking · select supported levels manually'}
-      </span>
-      {levels.map((level) => (
-        <button
-          type="button"
-          key={level}
-          aria-pressed={enabled.includes(level)}
-          onClick={() =>
-            change(enabled.includes(level) ? enabled.filter((l) => l !== level) : [...enabled, level])
-          }
-        >
-          {level}
-        </button>
-      ))}
-      {!model.levels && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!name || levels.includes(name)) return
-            change([...enabled, name])
-            setCustom('')
-          }}
-        >
-          <input
-            aria-label={`Custom thinking level for ${model.id}`}
-            placeholder="Custom level"
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-          />
-          <button disabled={!name || levels.includes(name)}>Add</button>
-        </form>
-      )}
-    </div>
-  )
-}
-
+/** The provider's models as they were last loaded, kept on a trusted device. */
 interface Catalog {
-  models: ProviderModel[]
+  models: AvailableModel[]
   fetched: number
 }
 
-function SelectedModels({ config }: { config: AI }) {
-  const chat = Object.entries(config.models)
-  const images = config.imageModels ?? []
-  if (!chat.length && !images.length) return <p className="muted">No models enabled</p>
-  return (
-    <ul className="selected-models" aria-label="Enabled models">
-      {[
-        ...chat.map(([id, levels]) => ({ id, levels, kind: 'Chat' })),
-        ...images.map((id) => ({ id, levels: [], kind: 'Image' })),
-      ].map(({ id, kind, levels }) => {
-        const primary = id === (kind === 'Chat' ? config.model : config.imageModel)
-        const Icon = kind === 'Chat' ? MessageSquare : Image
-        return (
-          <li key={kind + id}>
-            <Icon size={15} aria-hidden="true" />
-            <div>
-              <strong>{id}</strong>
-              <div className="model-summary">
-                <span>{kind}</span>
-                {levels.length > 0 && <span>· Thinking</span>}
-                {levels.map((level) => {
-                  const chosen = primary && level === config.defaultEffort
-                  return (
-                    <span
-                      className="model-level"
-                      key={level}
-                      title={chosen ? 'Default thinking level' : undefined}
-                    >
-                      {chosen && <Check size={11} aria-label="Default" />} {level}
-                    </span>
-                  )
-                })}
-              </div>
-            </div>
-            {primary && <span className="model-default">Default</span>}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-export function ModelSettings({ session, onSave }: { session: Session; onSave: (config: AI) => void }) {
+/** Shows which AI models are enabled, and lets the owner change that. */
+export function ModelSettings({ session, onSave }: { session: Session; onSave: (config: AIConfig) => void }) {
   const config = session.ai
   const cacheKey = 'provider-models:' + config.endpoint
   const [cache, setCache] = useState<Catalog>()
-  const [catalog, setCatalog] = useState<ProviderModel[]>([])
+  const [editing, setEditing] = useState<{ choices: Choices; catalog: AvailableModel[]; opened: number }>()
+  const [busy, setBusy] = useState<'saving' | 'refreshing'>()
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
   useEffect(() => {
     if (!session.trusted) return
     let live = true
@@ -132,94 +42,41 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
     return () => {
       live = false
     }
-  }, [session.trusted, session.vaultId, session.ownerId, cacheKey])
-  const [draft, setDraft] = useState<Choices>()
-  const [query, setQuery] = useState('')
-  const [limit, setLimit] = useState(50)
-  const [busy, setBusy] = useState<'saving' | 'refreshing'>()
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  }, [session, cacheKey])
 
-  function manage(models: ProviderModel[], saved: AI | Choices) {
+  function manage(models: AvailableModel[], saved: Choices) {
+    const { choices, catalog, stale } = reconcile(models, saved)
     setError('')
-    setNotice('')
-    const chat = new Map<string, string[]>()
-    const images = new Set(saved.imageModels)
-    const byID = new Map(models.map((m) => [m.id, m]))
-    let stale = false
-    for (const [id, levels] of Object.entries(saved.models)) {
-      const m = byID.get(id)
-      if (!m?.chat) {
-        stale = true
-        continue
-      }
-      const supported = m.levels
-      const available = supported ? levels.filter((l) => supported.includes(l)) : levels
-      if (available.length !== levels.length) stale = true
-      chat.set(id, available)
-    }
-    for (const id of images) {
-      if (!byID.get(id)?.image) {
-        stale = true
-        images.delete(id)
-      }
-    }
-    if (stale) setNotice('Some saved choices are no longer available. Saving will remove them.')
-    setCatalog(
-      [...models].sort((a, b) => {
-        const aEnabled = chat.has(a.id) || images.has(a.id)
-        const bEnabled = chat.has(b.id) || images.has(b.id)
-        return Number(bEnabled) - Number(aEnabled) || a.id.localeCompare(b.id)
-      }),
-    )
-    setDraft({
-      models: Object.fromEntries(chat),
-      model: chat.has(saved.model) ? saved.model : '',
-      defaultEffort:
-        saved.defaultEffort && chat.get(saved.model)?.includes(saved.defaultEffort)
-          ? saved.defaultEffort
-          : '',
-      imageModels: [...images],
-      imageModel: saved.imageModel && images.has(saved.imageModel) ? saved.imageModel : '',
-    })
-    setQuery('')
-    setLimit(50)
+    setNotice(stale ? 'Some saved choices are no longer available. Saving will remove them.' : '')
+    setEditing({ choices, catalog, opened: Date.now() })
   }
-
-  async function refresh(open = false) {
-    setBusy('refreshing')
+  async function run(kind: 'saving' | 'refreshing', task: () => Promise<void>) {
+    setBusy(kind)
     setError('')
     try {
+      await task()
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(undefined)
+    }
+  }
+  const refresh = (open: boolean) =>
+    run('refreshing', async () => {
       const { models, config: saved } = await getModels()
       const next = { models, fetched: Date.now() }
       setCache(next)
       if (session.trusted) void putPrivate(session, cacheKey, next).catch(() => {})
       onSave(saved)
-      if (open || draft) manage(models, draft ?? saved)
+      if (open) manage(models, editing?.choices ?? saved)
       else setNotice('Model list refreshed.')
-    } catch (e) {
-      setError(errorMessage(e))
-    } finally {
-      setBusy(undefined)
-    }
-  }
-
-  async function save() {
-    if (!draft) return
-    setBusy('saving')
-    setError('')
-    try {
-      const saved = await saveModels(draft)
-      onSave(saved)
-      setDraft(undefined)
-      setCatalog([])
+    })
+  const save = (choices: Choices) =>
+    run('saving', async () => {
+      onSave(await saveModels(choices))
+      setEditing(undefined)
       setNotice('Models saved for this workspace.')
-    } catch (e) {
-      setError(errorMessage(e))
-    } finally {
-      setBusy(undefined)
-    }
-  }
+    })
 
   if (!config.configured) return null
   const refreshButton = (
@@ -229,190 +86,57 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
       disabled={!!busy}
       aria-label="Refresh models"
       title="Refresh models"
-      onClick={() => void refresh()}
+      onClick={() => void refresh(!!editing)}
     >
       <RefreshCw size={15} />
     </button>
   )
-  if (!draft) {
+  if (editing) {
+    const { choices, catalog, opened } = editing
     return (
-      <div className="model-settings">
-        <div className="model-actions">
-          <h3>Models</h3>
-          {refreshButton}
-          <button
-            className="secondary"
-            disabled={!!busy}
-            onClick={() =>
-              cache && lists(cache.models, config) ? manage(cache.models, config) : void refresh(true)
-            }
-          >
-            {busy ? 'Refreshing…' : 'Manage models'}
-          </button>
-        </div>
-        <SelectedModels config={config} />
-        <div className="muted model-provider">
-          {config.endpoint}
-          {cache && (
-            <span title={new Date(cache.fetched).toLocaleString()}>
-              {' '}
-              · {cache.models.length} models in catalog
-            </span>
-          )}
-        </div>
-        {error && <small role="alert">{error}</small>}
-        {notice && <small role="status">{notice}</small>}
-      </div>
+      <ModelsForm
+        // A new list starts at the top, without a search.
+        key={opened}
+        {...{ choices, catalog, busy }}
+        refresh={refreshButton}
+        messages={{ notice, error }}
+        change={(choices) => setEditing({ ...editing, choices })}
+        cancel={() => {
+          setEditing(undefined)
+          setError('')
+          setNotice('')
+        }}
+        save={() => void save(choices)}
+      />
     )
   }
-
-  const ids = Object.keys(draft.models)
-  const levels = draft.models[draft.model] ?? []
-  const filter = query.trim().toLowerCase()
-  const visible = filter ? catalog.filter((m) => m.id.toLowerCase().includes(filter)) : catalog
-  const missingDefault =
-    (ids.length > 0 && !draft.model) || (draft.imageModels.length > 0 && !draft.imageModel)
   return (
-    <fieldset className="model-settings" disabled={!!busy} aria-label="Workspace models">
+    <div className="model-settings">
       <div className="model-actions">
-        <input
-          type="search"
-          aria-label="Search models"
-          placeholder={`Search ${catalog.length} provider models…`}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setLimit(50)
-          }}
-        />
+        <h3>Models</h3>
         {refreshButton}
-      </div>
-      <div className="model-list" key={filter}>
-        {!visible.length && <div className="muted">No matching models</div>}
-        {visible.slice(0, limit).map((m) => {
-          const { id } = m
-          const chat = Object.hasOwn(draft.models, id)
-          const image = draft.imageModels.includes(id)
-          return (
-            <div className="model-row" key={id}>
-              <div className="model-actions">
-                <span>{id}</span>
-                <label>
-                  <input
-                    type="checkbox"
-                    aria-label={`Chat: ${id}`}
-                    checked={chat}
-                    disabled={!m.chat}
-                    onChange={() => {
-                      const models: AI['models'] = { ...draft.models, [id]: [] }
-                      if (chat) delete models[id]
-                      const model = chat ? (draft.model === id ? '' : draft.model) : draft.model || id
-                      setDraft({
-                        ...draft,
-                        models,
-                        model,
-                        defaultEffort: model === draft.model ? draft.defaultEffort : '',
-                      })
-                    }}
-                  />
-                  Chat
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    aria-label={`Image: ${id}`}
-                    checked={image}
-                    disabled={!m.image}
-                    onChange={() => {
-                      const imageModels = image
-                        ? draft.imageModels.filter((i) => i !== id)
-                        : [...draft.imageModels, id]
-                      const imageModel = image
-                        ? draft.imageModel === id
-                          ? ''
-                          : draft.imageModel
-                        : draft.imageModel || id
-                      setDraft({ ...draft, imageModels, imageModel })
-                    }}
-                  />
-                  Image
-                </label>
-              </div>
-              {chat && (
-                <ThinkingLevels
-                  model={m}
-                  enabled={draft.models[id]}
-                  change={(selected) =>
-                    setDraft({
-                      ...draft,
-                      models: { ...draft.models, [id]: selected },
-                      defaultEffort:
-                        draft.model === id && !selected.includes(draft.defaultEffort ?? '')
-                          ? ''
-                          : draft.defaultEffort,
-                    })
-                  }
-                />
-              )}
-            </div>
-          )
-        })}
-        {visible.length > limit && <button onClick={() => setLimit(limit + 50)}>Show more models</button>}
-      </div>
-      {ids.length > 0 && (
-        <>
-          <label>
-            Chat model
-            <Select
-              value={draft.model}
-              options={ids}
-              placeholder="Choose default"
-              onChange={(model) => setDraft({ ...draft, model, defaultEffort: '' })}
-            />
-          </label>
-          <label>
-            Thinking level
-            <Select
-              disabled={!levels.length}
-              value={draft.defaultEffort ?? ''}
-              options={[{ value: '', label: 'Provider default' }, ...levels]}
-              onChange={(defaultEffort) => setDraft({ ...draft, defaultEffort })}
-            />
-          </label>
-        </>
-      )}
-      {draft.imageModels.length > 0 && (
-        <label>
-          Image model
-          <Select
-            value={draft.imageModel}
-            options={draft.imageModels}
-            placeholder="Choose default"
-            onChange={(imageModel) => setDraft({ ...draft, imageModel })}
-          />
-        </label>
-      )}
-      {notice && <small role="status">{notice}</small>}
-      {missingDefault && <small>Choose a default for each enabled feature before saving.</small>}
-      {error && <small role="alert">{error}</small>}
-      <div className="model-actions">
-        <span className="muted">
-          {ids.length} chat · {draft.imageModels.length} image
-        </span>
         <button
-          onClick={() => {
-            setDraft(undefined)
-            setCatalog([])
-            setError('')
-            setNotice('')
-          }}
+          className="secondary"
+          disabled={!!busy}
+          onClick={() =>
+            cache && lists(cache.models, config) ? manage(cache.models, config) : void refresh(true)
+          }
         >
-          Cancel
-        </button>
-        <button className="primary" disabled={missingDefault} onClick={save}>
-          {busy === 'saving' ? 'Saving…' : busy ? 'Refreshing…' : 'Save models'}
+          {busy ? 'Refreshing…' : 'Manage models'}
         </button>
       </div>
-    </fieldset>
+      <SelectedModels config={config} />
+      <div className="muted model-provider">
+        {config.endpoint}
+        {cache && (
+          <span title={new Date(cache.fetched).toLocaleString()}>
+            {' '}
+            · {cache.models.length} models in catalog
+          </span>
+        )}
+      </div>
+      {error && <small role="alert">{error}</small>}
+      {notice && <small role="status">{notice}</small>}
+    </div>
   )
 }
