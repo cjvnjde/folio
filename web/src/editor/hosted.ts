@@ -1,4 +1,5 @@
 import getVideoId from 'get-video-id'
+import { linkedFile, videoPath } from '../vault/fileTypes'
 
 // A video on YouTube or Vimeo. A note shows its picture, and the site's own
 // player loads only once someone plays it. The content security policy in
@@ -53,6 +54,9 @@ export function hostedVideo(target: string): HostedVideo | undefined {
     size: [1280, 720],
   }
 }
+
+/** Whether a link in a note leads to a video, in the vault or on the web. */
+export const isVideoLink = (target: string) => videoPath.test(linkedFile(target)) || !!hostedVideo(target)
 
 interface About {
   title?: string

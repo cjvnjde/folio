@@ -1,10 +1,10 @@
 import type { Entry } from '../api'
 import { markdownSupport } from '../markdown/grammar'
 import { htmlImages } from '../markdown/htmlImages'
-import { imagePath } from '../vault/fileTypes'
+import { imagePath, linkedFile } from '../vault/fileTypes'
 import { resolve, wikiPath } from '../vault/links'
 import { relative } from '../vault/paths'
-import { isVideoLink } from './embeds'
+import { isVideoLink } from './hosted'
 
 // Accept only the exact image, never other content in the same passage.
 function destination(quote: string) {
@@ -33,7 +33,7 @@ function destination(quote: string) {
 export function isImageReference(quote: string) {
   const span = destination(quote)
   if (!span || isVideoLink(span.target)) return false
-  return imagePath.test(span.target.split(/[?#]/, 1)[0]) || /^https?:\/\//i.test(span.target)
+  return imagePath.test(linkedFile(span.target)) || /^https?:\/\//i.test(span.target)
 }
 
 export function isVideoReference(quote: string) {

@@ -1,5 +1,5 @@
 import type { Document } from '../api'
-import { rememberPicture } from '../editor/embeds'
+import { rememberPicture } from '../editor/picture'
 import { videoFileSize } from '../editor/video'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'

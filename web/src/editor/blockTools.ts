@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors'
 import { copyText } from '../ui/clipboard'
 import { icon, type IconName } from './icons'
 import './blockTools.css'
@@ -19,6 +20,25 @@ export function iconButton(label: string, name: IconName, click: () => void) {
   button.onmousedown = (event) => event.preventDefault()
   relabel(button, label, name)
   return button
+}
+
+// A button with its label written out, inside a block.
+export function action(label: string, click: () => void) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = label
+  button.className = 'fr-action'
+  button.onclick = click
+  return button
+}
+
+/** Takes the place of what could not be drawn. */
+export function showError(host: HTMLElement, err: unknown) {
+  const message = document.createElement('span')
+  message.className = 'fr-error'
+  message.role = 'status'
+  message.textContent = errorMessage(err)
+  host.replaceChildren(message)
 }
 
 // Shows for a moment that the text was copied.

@@ -1,7 +1,7 @@
 import { requestImage, sendImageComment } from '../api'
 import { extract } from '../editor/annotations'
 import type { Picture } from '../editor/drawing'
-import { primeImage } from '../editor/render'
+import { primeImage } from '../editor/compile'
 import { relative, attachmentFolder } from '../vault/paths'
 import type { Drawing, Entry, ImageComment, Thread } from '../api'
 import type { Vault } from '../sync/types'

@@ -8,7 +8,7 @@ import { liveData, maxTableCells } from './liveData'
 import { sizesFor } from './layout'
 import { markdownOffset } from './cellText'
 import { cellPoint, preselected, tableSelection } from './tableSelection'
-import { primeTable } from './render'
+import { primeTable } from './compile'
 import { revealBlock } from './reveal'
 import { tableMenu } from './tableMenu'
 import {

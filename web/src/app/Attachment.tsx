@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Entry } from '../api'
-import { previewAsset } from '../editor/render'
+import { previewAsset } from '../editor/asset'
 import { errorMessage } from '../lib/errors'
 import { saveFile } from '../lib/saveFile'
 import type { Vault } from '../sync/types'

@@ -123,7 +123,12 @@ const cache = new WeakMap<
   EditorProps['doc'],
   { entries: Entry[]; summaries: Map<string, Promise<Summary>> }
 >()
-export async function renderView(host: HTMLElement, source: string, props: EditorProps, signal: AbortSignal) {
+export async function renderView(
+  host: HTMLElement,
+  source: string,
+  props: Pick<EditorProps, 'doc' | 'entries' | 'read' | 'onLink'>,
+  signal: AbortSignal,
+) {
   const cfg = definition(source)
   const entries = props.entries.filter(
     (e) =>

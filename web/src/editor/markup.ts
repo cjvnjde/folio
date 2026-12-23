@@ -1,0 +1,325 @@
+import type { Entry } from '../api'
+import { htmlImages } from '../markdown/htmlImages'
+import { videoPath } from '../vault/fileTypes'
+import { decodeFragment, missing } from '../vault/links'
+import { asset } from './asset'
+import { action, showError } from './blockTools'
+import { calloutMark, calloutStyle } from './callouts'
+import { compile, limits } from './compile'
+import { diagram } from './diagram'
+import { formula } from './formula'
+import { isPicture, showGalleries } from './gallery'
+import { hostedVideo } from './hosted'
+import { icon } from './icons'
+import type { Lookups } from './lookups'
+import { picture } from './picture'
+import type { EditorProps } from './types'
+
+/** What a drawn block may do, and how much of it. */
+export interface Context {
+  connectData?: () => MessagePort | undefined
+  showTools?: (subject: string, primary?: HTMLButtonElement) => void
+  editEmbed?: () => void
+  htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
+  comment?: () => void
+  draw?: () => void
+  props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'>
+  path: string
+  lookups: Lookups
+  trail: string[]
+  remaining: { notes: number; media: number; formulas: number }
+  signal: AbortSignal
+}
+
+/** Draws a formula or a diagram. */
+export async function graphic(
+  host: HTMLElement,
+  kind: 'mermaid' | 'math' | 'inlineMath',
+  source: string,
+  { remaining, signal, props, showTools }: Context,
+) {
+  if (remaining.formulas-- <= 0) throw new Error('Too many formulas or diagrams to preview')
+  const output = await compile(kind, source, signal, props.dark)
+  if (kind === 'mermaid') diagram(host, output, signal, showTools)
+  else await formula(host, output, signal)
+}
+
+function linkAction(target: string, wiki: boolean, ctx: Context) {
+  return () => ctx.props.onLink(target, wiki, ctx.path)
+}
+
+/** Rendered links keep their elements when another note appears or goes away. */
+export function refreshLinks(host: HTMLElement, entries: Entry[]) {
+  for (const link of host.querySelectorAll<HTMLElement>('.fr-link')) {
+    const { noteTarget, wiki, noteSource } = link.dataset
+    if (noteSource !== undefined)
+      link.classList.toggle('is-missing', missing(noteTarget!, wiki === 'true', noteSource, entries))
+  }
+}
+
+const scheme = /^[a-z][a-z\d+.\-]*:/i
+const unsafe = /[\x00-\x1f\\]|^\/\//
+
+function link(target: string, wiki: boolean, ctx: Context) {
+  if (!target || unsafe.test(target)) return
+  if (scheme.test(target)) {
+    if (!/^(https?:\/\/|mailto:)/i.test(target) || !URL.canParse(target)) return
+    const url = new URL(target)
+    if (url.username || url.password) return
+    const anchor = document.createElement('a')
+    anchor.href = url.href
+    anchor.target = '_blank'
+    anchor.rel = 'noreferrer noopener nofollow'
+    return anchor
+  }
+  const button = action('', linkAction(target, wiki, ctx))
+  button.className = 'fr-link'
+  button.classList.toggle('is-missing', missing(target, wiki, ctx.path, ctx.props.entries))
+  button.dataset.noteTarget = target
+  button.dataset.wiki = String(wiki)
+  button.dataset.noteSource = ctx.path
+  return button
+}
+
+function tagButton(name: string, ctx: Context) {
+  const button = action('', () => ctx.props.onTag(name))
+  button.className = 'folio-tag'
+  return button
+}
+
+/** Shows what an image element points at: a picture, a video, another file or a note. */
+export async function embed(host: HTMLElement, node: Element, ctx: Context) {
+  const target = node.getAttribute('src')?.trim() ?? ''
+  const alt = node.getAttribute('alt') ?? ''
+  const widthText = node.getAttribute('width') ?? ''
+  const width = /^\d{1,4}$/.test(widthText) ? Number(widthText) : 0
+  const { props, signal } = ctx
+  if (!target || unsafe.test(target)) throw new Error('Invalid image or embed target')
+  if (scheme.test(target)) {
+    if (!/^https?:\/\//i.test(target) || !URL.canParse(target))
+      throw new Error('Only HTTP and HTTPS images and videos can be loaded remotely')
+    const url = new URL(target)
+    if (url.username || url.password) throw new Error('Invalid external URL')
+    if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
+    picture(
+      host,
+      url.href,
+      {
+        alt,
+        width,
+        video: videoPath.test(url.pathname),
+        hosted: hostedVideo(url.href),
+        open: linkAction(target, false, ctx),
+        edit: ctx.editEmbed,
+        comment: ctx.comment,
+      },
+      signal,
+    )
+    return
+  }
+  const wiki = node.hasAttribute('data-wiki')
+  const matches = ctx.lookups.find(target, wiki, ctx.path, props.entries)
+  const open = linkAction(target, wiki, ctx)
+  if (matches.length !== 1) {
+    showError(host, matches.length ? 'Multiple matches' : 'Not found')
+    host.append(action(`${matches.length ? 'Choose' : 'Resolve'} ${target}`, open))
+    return
+  }
+  const [entry] = matches
+  if (entry.kind === 'asset') {
+    if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
+    await asset(host, entry, props.assetURL, signal, {
+      alt,
+      width,
+      open,
+      edit: ctx.editEmbed,
+      allowHtml: !ctx.htmlImage && !!ctx.editEmbed,
+      connectData: ctx.connectData,
+      comment: ctx.comment,
+      draw: ctx.draw,
+    })
+    return
+  }
+  const hash = target.indexOf('#')
+  const fragment = hash === -1 ? '' : decodeFragment(target.slice(hash + 1))
+  const key = `${entry.id}#${fragment}`
+  const cycle = ctx.trail.includes(key)
+  if (cycle || ctx.trail.length >= 5 || ctx.remaining.notes-- <= 0) {
+    host.replaceChildren(action(`${cycle ? 'Recursive embed' : 'Embed limit'} · Open ${target}`, open))
+    return
+  }
+  ctx.showTools?.('embedded note')
+  host.className = 'fr-note'
+  const header = document.createElement('span')
+  header.className = 'fr-actions'
+  const title = document.createElement('strong')
+  title.textContent = alt || target
+  header.append(title)
+  header.append(action('Open original', open))
+  const body = document.createElement('span')
+  body.className = 'fr-projection'
+  host.replaceChildren(header, body)
+  try {
+    if (entry.size > limits.note * 4) throw new Error('Note is too large to preview')
+    const doc = entry.id === props.doc.id ? props.doc : await props.read(entry.id)
+    signal.throwIfAborted()
+    const content = await compile('note', doc.text, signal, props.dark, fragment)
+    markup(
+      body,
+      content,
+      {
+        ...ctx,
+        showTools: undefined,
+        editEmbed: undefined,
+        connectData: undefined,
+        comment: undefined,
+        draw: undefined,
+        htmlImage: undefined,
+        path: entry.path,
+        trail: [...ctx.trail, key],
+      },
+      true,
+    )
+  } catch (err) {
+    if (!signal.aborted) showError(body, err)
+  }
+}
+
+const allowedTags = new Set(
+  (
+    'a abbr address article aside b bdi bdo blockquote br caption cite code col colgroup data dd del details dfn div dl dt em figcaption figure footer ' +
+    'h1 h2 h3 h4 h5 h6 header hr i img ins kbd li main mark ol p pre q rp rt ruby s samp section small span strong sub summary sup table tbody td tfoot th thead time tr u ul var wbr'
+  ).split(' '),
+)
+
+// Turns the "[!NOTE]" of a quote into the label of a callout, on a line of its
+// own with any title.
+function callout(quote: Element, el: HTMLElement) {
+  const text = quote.firstElementChild?.firstChild
+  const mark = text?.nodeType === Node.TEXT_NODE && calloutMark.exec(text.textContent!)
+  if (!mark) return
+  const style = calloutStyle(mark[1])
+  el.className = `callout callout-${style.kind}`
+  const label = document.createElement('span')
+  label.className = 'callout-label'
+  const name = document.createElement('span')
+  name.className = 'callout-name'
+  name.textContent = mark[1]
+  label.append(icon(style.icon), name)
+  const [title, ...lines] = text.textContent!.slice(mark[0].length).split('\n')
+  text.textContent = lines.join('\n')
+  if (title) text.before(' ' + title)
+  if (lines.length) text.before(document.createElement('br'))
+  return label
+}
+
+// Strikes the text of a finished task, but not the list or lines below it.
+function completed(box: HTMLInputElement) {
+  if (!box.checked) return
+  const text = document.createElement('span')
+  text.className = 'folio-completed'
+  const end = 'ul, ol, p, blockquote, pre, table, hr, div, details, h1, h2, h3, h4, h5, h6, br'
+  while (box.nextSibling && !(box.nextSibling instanceof Element && box.nextSibling.matches(end)))
+    text.append(box.nextSibling)
+  if (text.firstChild instanceof Text) text.firstChild.data = text.firstChild.data.trimStart()
+  box.after(' ', text)
+}
+
+// A template has an inert owner document: parsing cannot fetch <img>, activate
+// custom elements, or submit forms. Never transplant anything from it. Only new
+// nodes and validated attributes cross into the live document.
+export function markup(host: HTMLElement, source: string, ctx: Context, markdown: boolean) {
+  const template = document.createElement('template')
+  const start = performance.now()
+  template.innerHTML = source
+  // Match the parsed tags to inert elements before copying only allowed
+  // nodes. A skipped element must never shift later image anchors.
+  const imageRanges = new Map<Element, { from: number; to: number }>()
+  if (ctx.htmlImage) {
+    const tags = htmlImages(source)
+    const nodes = template.content.querySelectorAll('img')
+    if (tags.length === nodes.length)
+      nodes.forEach((node, i) => {
+        if (tags[i].src === node.getAttribute('src')) imageRanges.set(node, tags[i])
+      })
+  }
+  const result = document.createDocumentFragment()
+  const pending: (() => void)[] = []
+  let count = 0
+  function copy(parent: HTMLElement | DocumentFragment, node: Node, depth: number) {
+    if (++count > 4000 || depth > 40 || (count % 64 === 0 && performance.now() - start > 80)) {
+      throw new Error('Preview is too complex')
+    }
+    if (node.nodeType === Node.TEXT_NODE) {
+      parent.append(node.textContent ?? '')
+      return
+    }
+    if (!(node instanceof Element)) return
+    const tag = node.localName
+    const token = markdown && tag === 'span' && node.getAttribute('data-render')
+    const render = token === 'math' || token === 'inlineMath' || token === 'mermaid' ? token : null
+    if (tag === 'img' || render) {
+      const slot = document.createElement('span')
+      slot.className = render === 'inlineMath' ? 'fr-inline' : 'fr-embed'
+      if (markdown && !render && isPicture(node.getAttribute('src') ?? '')) slot.dataset.picture = ''
+      parent.append(slot)
+      pending.push(() => {
+        const range = imageRanges.get(node)
+        const task = render
+          ? graphic(slot, render, node.textContent ?? '', ctx)
+          : embed(slot, node, range && ctx.htmlImage ? ctx.htmlImage(slot, range) : ctx)
+        void task.catch((err) => {
+          if (!ctx.signal.aborted) showError(slot, err)
+        })
+      })
+      return
+    }
+    if (markdown && tag === 'input' && node.getAttribute('type') === 'checkbox') {
+      const box = document.createElement('input')
+      box.className = 'folio-task'
+      box.type = 'checkbox'
+      box.disabled = true
+      box.checked = node.hasAttribute('checked')
+      box.setAttribute('aria-label', box.checked ? 'Completed task' : 'Incomplete task')
+      parent.append(box)
+      return
+    }
+    const name = markdown && node.localName === 'a' && node.getAttribute('data-tag')
+    const el = name
+      ? tagButton(name, ctx)
+      : tag === 'a'
+        ? link(node.getAttribute('href')?.trim() ?? '', markdown && node.hasAttribute('data-wiki'), ctx)
+        : allowedTags.has(tag)
+          ? document.createElement(tag)
+          : undefined
+    if (!el) {
+      const inert = document.createElement('code')
+      inert.className = 'fr-inert'
+      inert.textContent = node.outerHTML
+      parent.append(inert)
+      return
+    }
+    if (markdown && node.hasAttribute('data-blank')) el.className = 'folio-field'
+    if (node.hasAttribute('title')) el.title = node.getAttribute('title')!
+    if (tag === 'details' && node.hasAttribute('open')) el.setAttribute('open', '')
+    if (tag === 'ol' && /^-?\d{1,6}$/.test(node.getAttribute('start') ?? ''))
+      el.setAttribute('start', node.getAttribute('start')!)
+    if (tag === 'td' || tag === 'th') {
+      const align = node.getAttribute('align')
+      if (align && /^(left|center|right)$/.test(align)) el.style.textAlign = align
+      for (const attr of ['colspan', 'rowspan']) {
+        const size = Number(node.getAttribute(attr))
+        if (Number.isInteger(size) && size > 0 && size <= 100) el.setAttribute(attr, String(size))
+      }
+    }
+    const label = markdown && tag === 'blockquote' && callout(node, el)
+    for (const child of node.childNodes) copy(el, child, depth + 1)
+    if (label) (el.firstElementChild ?? el).prepend(label)
+    parent.append(el)
+  }
+  for (const node of template.content.childNodes) copy(result, node, 0)
+  result.querySelectorAll<HTMLInputElement>('.folio-task').forEach(completed)
+  host.replaceChildren(result)
+  if (markdown) showGalleries(host)
+  for (const start of pending) start()
+}
