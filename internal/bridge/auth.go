@@ -240,6 +240,12 @@ func remoteHandler(ctx context.Context, tools http.Handler, origin string, subje
 func streamable(server *mcp.Server) http.Handler {
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 12 << 20, PropagateRequestCancellation: true,
+		// The SDK turns down a loopback request for another host name, which is
+		// how a reverse proxy on the same machine connects. The check protects
+		// servers without sign-in from web pages (DNS rebinding). Here every
+		// request needs a bearer token, a page's Origin has to be the app's own,
+		// and the local socket is out of a browser's reach.
+		DisableLocalhostProtection: true,
 	})
 }
 

@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -240,4 +241,56 @@ func TestRemoteStaticToken(t *testing.T) {
 		call(t, c, "read", noteArgs{entries[path].ID}, "")
 	}
 	call(t, c, "create_note", map[string]any{"path": "Shared2/new.md", "text": "hi", "expectedRevision": 0, "idempotencyKey": "new"}, "")
+}
+
+// A reverse proxy on the same machine connects over loopback and passes the
+// public host name on.
+func TestRemoteEndpointBehindALocalProxy(t *testing.T) {
+	const origin = "https://notes.example"
+	_, _, tokens, err := parseGrants(`[{"tokenSha256":"` + digest("secret") + `","scopes":["read"],"remote":true}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, _ := localWorkspace(t)
+	handler, err := remoteHandler(t.Context(), streamable(newServer(store, 64<<20, nil)), origin, nil, tokens, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loopback := httptest.NewServer(handler)
+	defer loopback.Close()
+	for _, tc := range []struct {
+		name, token, from string
+		want              int
+	}{
+		{"with a token", "secret", "", http.StatusOK},
+		{"from the app's own origin", "secret", origin, http.StatusOK},
+		// A page that points its own name at this machine has neither.
+		{"without a token", "", "", http.StatusUnauthorized},
+		{"from another origin", "secret", "http://notes.example", http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, loopback.URL+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Host = "notes.example"
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Accept", "application/json, text/event-stream")
+			if tc.token != "" {
+				r.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			if tc.from != "" {
+				r.Header.Set("Origin", tc.from)
+			}
+			res, err := loopback.Client().Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != tc.want {
+				body, _ := io.ReadAll(res.Body)
+				t.Fatalf("got %d %s, want %d", res.StatusCode, body, tc.want)
+			}
+		})
+	}
 }
