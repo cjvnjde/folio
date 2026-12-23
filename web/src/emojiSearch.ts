@@ -46,69 +46,329 @@ export const findEmoji = (emoji: string) => known.get(emoji) ?? knownBare.get(ba
 // Ideas people search for that emoji names and keywords rarely contain.
 // Each concept adds phrases to look for in emoji names and keywords.
 const concepts: [string[], string[]][] = [
-  [['happy', 'glad', 'joy', 'cheerful', 'positive', 'smile', 'smiley'], ['smiling', 'grinning', 'joy', 'beaming']],
-  [['sad', 'unhappy', 'upset', 'grief', 'sorrow'], ['crying', 'frowning', 'disappointed', 'tear', 'pensive']],
-  [['angry', 'mad', 'furious', 'annoyed'], ['angry', 'pouting', 'rage', 'steam']],
-  [['love', 'romance', 'crush', 'valentine'], ['heart', 'kiss', 'love']],
-  [['money', 'finance', 'budget', 'expense', 'expenses', 'salary', 'invoice', 'invoices', 'cost', 'price', 'pay', 'payment', 'tax', 'taxes', 'accounting', 'bookkeeping', 'investing', 'investment'], ['money', 'dollar', 'coin', 'bank', 'credit card', 'receipt', 'chart increasing']],
-  [['work', 'job', 'office', 'career', 'business', 'company'], ['briefcase', 'office', 'building', 'necktie']],
-  [['idea', 'ideas', 'insight', 'brainstorm', 'inspiration', 'creative'], ['light bulb', 'brain', 'sparkles', 'thought balloon']],
-  [['code', 'coding', 'programming', 'developer', 'software', 'dev', 'engineering', 'tech'], ['laptop', 'computer', 'keyboard', 'technologist', 'gear', 'bug']],
-  [['note', 'notes', 'writing', 'write', 'journal', 'diary', 'draft', 'docs', 'document', 'documents', 'documentation', 'paperwork', 'paper', 'papers', 'forms', 'form'], ['memo', 'notebook', 'pencil', 'writing hand', 'page facing up', 'ledger']],
-  [['plan', 'planning', 'schedule', 'agenda', 'todo', 'task', 'tasks', 'checklist', 'roadmap'], ['calendar', 'clipboard', 'check mark', 'pushpin', 'spiral notepad']],
-  [['meeting', 'meetings', 'call', 'discussion', 'standup'], ['speech balloon', 'handshake', 'busts in silhouette', 'telephone', 'calendar']],
-  [['travel', 'trip', 'vacation', 'holiday', 'journey', 'flight'], ['airplane', 'luggage', 'beach', 'world map', 'globe', 'passport']],
-  [['home', 'house', 'household', 'apartment'], ['house', 'home', 'key']],
-  [['health', 'fitness', 'workout', 'gym', 'exercise', 'training'], ['flexed biceps', 'running', 'weight lifting', 'heart', 'apple', 'stethoscope']],
-  [['medical', 'doctor', 'medicine', 'hospital', 'sick', 'ill'], ['pill', 'syringe', 'stethoscope', 'hospital', 'thermometer', 'health worker']],
-  [['food', 'recipe', 'recipes', 'cooking', 'cook', 'meal', 'kitchen', 'dinner', 'lunch', 'breakfast'], ['cooking', 'fork and knife', 'pot of food', 'cook', 'bowl', 'plate']],
-  [['music', 'song', 'songs', 'playlist', 'audio', 'podcast'], ['musical note', 'headphone', 'guitar', 'microphone', 'radio']],
-  [['learn', 'learning', 'study', 'school', 'education', 'course', 'class', 'university', 'lecture'], ['books', 'graduation cap', 'school', 'pencil', 'student', 'teacher']],
-  [['science', 'research', 'experiment', 'lab', 'biology', 'chemistry', 'physics'], ['microscope', 'test tube', 'dna', 'telescope', 'atom', 'alembic']],
-  [['danger', 'warning', 'alert', 'important', 'urgent', 'caution', 'risk'], ['warning', 'exclamation', 'police car light', 'fire', 'no entry', 'siren']],
-  [['done', 'complete', 'completed', 'finished', 'success', 'win', 'achievement', 'goal', 'goals'], ['check mark', 'trophy', 'party popper', 'medal', 'direct hit', 'star']],
-  [['fast', 'speed', 'quick', 'launch', 'startup', 'ship', 'release'], ['rocket', 'high voltage', 'racing car', 'zap']],
-  [['security', 'secure', 'password', 'passwords', 'secret', 'private', 'privacy', 'auth', 'login'], ['locked', 'key', 'shield', 'closed lock']],
-  [['time', 'deadline', 'clock', 'timer', 'hour', 'late', 'history'], ['clock', 'hourglass', 'stopwatch', 'alarm', 'timer']],
-  [['weather', 'forecast', 'climate'], ['sun', 'cloud', 'rain', 'snowflake', 'umbrella', 'rainbow']],
-  [['nature', 'garden', 'gardening', 'plant', 'plants', 'green', 'eco', 'environment'], ['seedling', 'herb', 'potted plant', 'tree', 'flower', 'leaf']],
-  [['pet', 'pets', 'animal', 'animals'], ['dog', 'cat', 'paw prints', 'rabbit']],
-  [['party', 'celebrate', 'celebration', 'birthday', 'anniversary', 'event', 'events'], ['party popper', 'balloon', 'birthday cake', 'confetti', 'wrapped gift']],
-  [['family', 'kids', 'children', 'parent', 'parents', 'baby'], ['family', 'baby', 'child', 'house']],
-  [['photo', 'photos', 'picture', 'pictures', 'image', 'images', 'photography'], ['camera', 'framed picture', 'mobile phone']],
-  [['video', 'videos', 'movie', 'movies', 'film', 'films', 'cinema', 'watch', 'tv', 'series'], ['clapper', 'film', 'movie camera', 'television', 'popcorn']],
-  [['game', 'games', 'gaming', 'play'], ['video game', 'joystick', 'game die', 'chess pawn', 'puzzle']],
-  [['shopping', 'shop', 'buy', 'purchase', 'store', 'groceries', 'grocery', 'wishlist'], ['shopping cart', 'shopping bags', 'department store', 'convenience store', 'gift']],
-  [['mail', 'email', 'inbox', 'letter', 'message', 'messages', 'newsletter'], ['envelope', 'e-mail', 'incoming envelope', 'speech balloon', 'mailbox']],
-  [['phone', 'mobile', 'contact', 'contacts'], ['telephone', 'mobile phone', 'address book']],
-  [['ai', 'robot', 'bot', 'assistant', 'llm', 'gpt', 'agent', 'automation', 'machine'], ['robot', 'sparkles', 'brain', 'gear']],
-  [['data', 'chart', 'charts', 'analytics', 'stats', 'statistics', 'metrics', 'report', 'reports', 'dashboard', 'kpi'], ['chart', 'bar chart', 'chart increasing', 'clipboard', 'abacus']],
-  [['bug', 'bugs', 'issue', 'issues', 'error', 'errors', 'crash', 'debug', 'incident'], ['bug', 'lady beetle', 'warning', 'collision', 'fire']],
-  [['tool', 'tools', 'settings', 'setting', 'config', 'configuration', 'setup', 'admin', 'maintenance', 'fix', 'repair'], ['gear', 'hammer and wrench', 'wrench', 'toolbox', 'screwdriver']],
-  [['book', 'books', 'reading', 'read', 'library', 'novel', 'literature'], ['books', 'open book', 'bookmark', 'glasses']],
-  [['art', 'design', 'paint', 'painting', 'draw', 'drawing', 'sketch', 'ui', 'ux', 'color', 'colors'], ['artist palette', 'paintbrush', 'crayon', 'art', 'pencil', 'framed picture']],
-  [['sport', 'sports', 'football', 'soccer', 'team sport'], ['soccer ball', 'basketball', 'trophy', 'medal']],
-  [['car', 'cars', 'drive', 'driving', 'vehicle', 'transport', 'commute'], ['automobile', 'bus', 'train', 'bicycle', 'fuel pump']],
-  [['cloud', 'server', 'servers', 'database', 'storage', 'backup', 'infrastructure', 'hosting', 'deploy', 'deployment'], ['cloud', 'file cabinet', 'card file box', 'floppy disk', 'computer disk', 'package']],
-  [['world', 'global', 'international', 'internet', 'web', 'website', 'online'], ['globe', 'world map', 'spider web', 'link']],
-  [['question', 'questions', 'help', 'faq', 'support', 'ask'], ['question mark', 'information', 'sos', 'raising hand']],
-  [['archive', 'archives', 'old', 'legacy', 'box', 'files', 'folder', 'folders'], ['card file box', 'file folder', 'package', 'file cabinet', 'open file folder']],
-  [['link', 'links', 'bookmark', 'bookmarks', 'reference', 'references', 'resources'], ['link', 'bookmark', 'paperclip', 'books']],
-  [['target', 'objective', 'objectives', 'focus', 'okr', 'okrs', 'mission'], ['direct hit', 'trophy', 'flag', 'compass']],
-  [['growth', 'grow', 'progress', 'improve', 'improvement', 'improvements', 'better'], ['chart increasing', 'seedling', 'up arrow', 'sparkles', 'rocket']],
-  [['team', 'people', 'collaboration', 'community', 'group', 'users', 'customers', 'hr', 'hiring'], ['people', 'handshake', 'busts in silhouette', 'family']],
-  [['think', 'thinking', 'thoughts', 'reflection', 'philosophy', 'mind'], ['thinking face', 'brain', 'thought balloon']],
-  [['sleep', 'sleeping', 'tired', 'rest', 'bed', 'night'], ['sleeping', 'zzz', 'bed', 'crescent moon']],
-  [['magic', 'magical', 'fantasy', 'wizard', 'dream', 'dreams'], ['sparkles', 'crystal ball', 'magic wand', 'mage', 'unicorn']],
-  [['energy', 'power', 'electric', 'electricity', 'battery', 'charge'], ['high voltage', 'battery', 'electric plug', 'light bulb']],
-  [['news', 'blog', 'article', 'articles', 'press', 'announcement', 'announcements'], ['newspaper', 'megaphone', 'loudspeaker', 'rolled-up newspaper']],
-  [['location', 'place', 'places', 'map', 'maps', 'address', 'city'], ['round pushpin', 'world map', 'compass', 'cityscape']],
-  [['legal', 'law', 'contract', 'contracts', 'policy', 'policies', 'compliance', 'rules'], ['balance scale', 'page with curl', 'scroll', 'judge', 'classical building']],
-  [['question answer', 'interview', 'interviews', 'chat', 'conversation', 'feedback', 'review', 'reviews'], ['speech balloon', 'left speech bubble', 'thought balloon', 'memo']],
-  [['inbox', 'later', 'someday', 'backlog', 'queue', 'waiting'], ['inbox tray', 'hourglass', 'card index', 'spiral notepad']],
-  [['cool', 'awesome', 'nice', 'great'], ['smiling face with sunglasses', 'fire', 'star', 'hundred points', 'thumbs up']],
-  [['coffee', 'tea', 'cafe', 'break'], ['hot beverage', 'teacup without handle', 'coffee']],
-  [['holiday', 'christmas', 'xmas', 'winter'], ['christmas tree', 'snowflake', 'snowman', 'wrapped gift']],
+  [
+    ['happy', 'glad', 'joy', 'cheerful', 'positive', 'smile', 'smiley'],
+    ['smiling', 'grinning', 'joy', 'beaming'],
+  ],
+  [
+    ['sad', 'unhappy', 'upset', 'grief', 'sorrow'],
+    ['crying', 'frowning', 'disappointed', 'tear', 'pensive'],
+  ],
+  [
+    ['angry', 'mad', 'furious', 'annoyed'],
+    ['angry', 'pouting', 'rage', 'steam'],
+  ],
+  [
+    ['love', 'romance', 'crush', 'valentine'],
+    ['heart', 'kiss', 'love'],
+  ],
+  [
+    [
+      'money',
+      'finance',
+      'budget',
+      'expense',
+      'expenses',
+      'salary',
+      'invoice',
+      'invoices',
+      'cost',
+      'price',
+      'pay',
+      'payment',
+      'tax',
+      'taxes',
+      'accounting',
+      'bookkeeping',
+      'investing',
+      'investment',
+    ],
+    ['money', 'dollar', 'coin', 'bank', 'credit card', 'receipt', 'chart increasing'],
+  ],
+  [
+    ['work', 'job', 'office', 'career', 'business', 'company'],
+    ['briefcase', 'office', 'building', 'necktie'],
+  ],
+  [
+    ['idea', 'ideas', 'insight', 'brainstorm', 'inspiration', 'creative'],
+    ['light bulb', 'brain', 'sparkles', 'thought balloon'],
+  ],
+  [
+    ['code', 'coding', 'programming', 'developer', 'software', 'dev', 'engineering', 'tech'],
+    ['laptop', 'computer', 'keyboard', 'technologist', 'gear', 'bug'],
+  ],
+  [
+    [
+      'note',
+      'notes',
+      'writing',
+      'write',
+      'journal',
+      'diary',
+      'draft',
+      'docs',
+      'document',
+      'documents',
+      'documentation',
+      'paperwork',
+      'paper',
+      'papers',
+      'forms',
+      'form',
+    ],
+    ['memo', 'notebook', 'pencil', 'writing hand', 'page facing up', 'ledger'],
+  ],
+  [
+    ['plan', 'planning', 'schedule', 'agenda', 'todo', 'task', 'tasks', 'checklist', 'roadmap'],
+    ['calendar', 'clipboard', 'check mark', 'pushpin', 'spiral notepad'],
+  ],
+  [
+    ['meeting', 'meetings', 'call', 'discussion', 'standup'],
+    ['speech balloon', 'handshake', 'busts in silhouette', 'telephone', 'calendar'],
+  ],
+  [
+    ['travel', 'trip', 'vacation', 'holiday', 'journey', 'flight'],
+    ['airplane', 'luggage', 'beach', 'world map', 'globe', 'passport'],
+  ],
+  [
+    ['home', 'house', 'household', 'apartment'],
+    ['house', 'home', 'key'],
+  ],
+  [
+    ['health', 'fitness', 'workout', 'gym', 'exercise', 'training'],
+    ['flexed biceps', 'running', 'weight lifting', 'heart', 'apple', 'stethoscope'],
+  ],
+  [
+    ['medical', 'doctor', 'medicine', 'hospital', 'sick', 'ill'],
+    ['pill', 'syringe', 'stethoscope', 'hospital', 'thermometer', 'health worker'],
+  ],
+  [
+    ['food', 'recipe', 'recipes', 'cooking', 'cook', 'meal', 'kitchen', 'dinner', 'lunch', 'breakfast'],
+    ['cooking', 'fork and knife', 'pot of food', 'cook', 'bowl', 'plate'],
+  ],
+  [
+    ['music', 'song', 'songs', 'playlist', 'audio', 'podcast'],
+    ['musical note', 'headphone', 'guitar', 'microphone', 'radio'],
+  ],
+  [
+    ['learn', 'learning', 'study', 'school', 'education', 'course', 'class', 'university', 'lecture'],
+    ['books', 'graduation cap', 'school', 'pencil', 'student', 'teacher'],
+  ],
+  [
+    ['science', 'research', 'experiment', 'lab', 'biology', 'chemistry', 'physics'],
+    ['microscope', 'test tube', 'dna', 'telescope', 'atom', 'alembic'],
+  ],
+  [
+    ['danger', 'warning', 'alert', 'important', 'urgent', 'caution', 'risk'],
+    ['warning', 'exclamation', 'police car light', 'fire', 'no entry', 'siren'],
+  ],
+  [
+    ['done', 'complete', 'completed', 'finished', 'success', 'win', 'achievement', 'goal', 'goals'],
+    ['check mark', 'trophy', 'party popper', 'medal', 'direct hit', 'star'],
+  ],
+  [
+    ['fast', 'speed', 'quick', 'launch', 'startup', 'ship', 'release'],
+    ['rocket', 'high voltage', 'racing car', 'zap'],
+  ],
+  [
+    ['security', 'secure', 'password', 'passwords', 'secret', 'private', 'privacy', 'auth', 'login'],
+    ['locked', 'key', 'shield', 'closed lock'],
+  ],
+  [
+    ['time', 'deadline', 'clock', 'timer', 'hour', 'late', 'history'],
+    ['clock', 'hourglass', 'stopwatch', 'alarm', 'timer'],
+  ],
+  [
+    ['weather', 'forecast', 'climate'],
+    ['sun', 'cloud', 'rain', 'snowflake', 'umbrella', 'rainbow'],
+  ],
+  [
+    ['nature', 'garden', 'gardening', 'plant', 'plants', 'green', 'eco', 'environment'],
+    ['seedling', 'herb', 'potted plant', 'tree', 'flower', 'leaf'],
+  ],
+  [
+    ['pet', 'pets', 'animal', 'animals'],
+    ['dog', 'cat', 'paw prints', 'rabbit'],
+  ],
+  [
+    ['party', 'celebrate', 'celebration', 'birthday', 'anniversary', 'event', 'events'],
+    ['party popper', 'balloon', 'birthday cake', 'confetti', 'wrapped gift'],
+  ],
+  [
+    ['family', 'kids', 'children', 'parent', 'parents', 'baby'],
+    ['family', 'baby', 'child', 'house'],
+  ],
+  [
+    ['photo', 'photos', 'picture', 'pictures', 'image', 'images', 'photography'],
+    ['camera', 'framed picture', 'mobile phone'],
+  ],
+  [
+    ['video', 'videos', 'movie', 'movies', 'film', 'films', 'cinema', 'watch', 'tv', 'series'],
+    ['clapper', 'film', 'movie camera', 'television', 'popcorn'],
+  ],
+  [
+    ['game', 'games', 'gaming', 'play'],
+    ['video game', 'joystick', 'game die', 'chess pawn', 'puzzle'],
+  ],
+  [
+    ['shopping', 'shop', 'buy', 'purchase', 'store', 'groceries', 'grocery', 'wishlist'],
+    ['shopping cart', 'shopping bags', 'department store', 'convenience store', 'gift'],
+  ],
+  [
+    ['mail', 'email', 'inbox', 'letter', 'message', 'messages', 'newsletter'],
+    ['envelope', 'e-mail', 'incoming envelope', 'speech balloon', 'mailbox'],
+  ],
+  [
+    ['phone', 'mobile', 'contact', 'contacts'],
+    ['telephone', 'mobile phone', 'address book'],
+  ],
+  [
+    ['ai', 'robot', 'bot', 'assistant', 'llm', 'gpt', 'agent', 'automation', 'machine'],
+    ['robot', 'sparkles', 'brain', 'gear'],
+  ],
+  [
+    [
+      'data',
+      'chart',
+      'charts',
+      'analytics',
+      'stats',
+      'statistics',
+      'metrics',
+      'report',
+      'reports',
+      'dashboard',
+      'kpi',
+    ],
+    ['chart', 'bar chart', 'chart increasing', 'clipboard', 'abacus'],
+  ],
+  [
+    ['bug', 'bugs', 'issue', 'issues', 'error', 'errors', 'crash', 'debug', 'incident'],
+    ['bug', 'lady beetle', 'warning', 'collision', 'fire'],
+  ],
+  [
+    [
+      'tool',
+      'tools',
+      'settings',
+      'setting',
+      'config',
+      'configuration',
+      'setup',
+      'admin',
+      'maintenance',
+      'fix',
+      'repair',
+    ],
+    ['gear', 'hammer and wrench', 'wrench', 'toolbox', 'screwdriver'],
+  ],
+  [
+    ['book', 'books', 'reading', 'read', 'library', 'novel', 'literature'],
+    ['books', 'open book', 'bookmark', 'glasses'],
+  ],
+  [
+    ['art', 'design', 'paint', 'painting', 'draw', 'drawing', 'sketch', 'ui', 'ux', 'color', 'colors'],
+    ['artist palette', 'paintbrush', 'crayon', 'art', 'pencil', 'framed picture'],
+  ],
+  [
+    ['sport', 'sports', 'football', 'soccer', 'team sport'],
+    ['soccer ball', 'basketball', 'trophy', 'medal'],
+  ],
+  [
+    ['car', 'cars', 'drive', 'driving', 'vehicle', 'transport', 'commute'],
+    ['automobile', 'bus', 'train', 'bicycle', 'fuel pump'],
+  ],
+  [
+    [
+      'cloud',
+      'server',
+      'servers',
+      'database',
+      'storage',
+      'backup',
+      'infrastructure',
+      'hosting',
+      'deploy',
+      'deployment',
+    ],
+    ['cloud', 'file cabinet', 'card file box', 'floppy disk', 'computer disk', 'package'],
+  ],
+  [
+    ['world', 'global', 'international', 'internet', 'web', 'website', 'online'],
+    ['globe', 'world map', 'spider web', 'link'],
+  ],
+  [
+    ['question', 'questions', 'help', 'faq', 'support', 'ask'],
+    ['question mark', 'information', 'sos', 'raising hand'],
+  ],
+  [
+    ['archive', 'archives', 'old', 'legacy', 'box', 'files', 'folder', 'folders'],
+    ['card file box', 'file folder', 'package', 'file cabinet', 'open file folder'],
+  ],
+  [
+    ['link', 'links', 'bookmark', 'bookmarks', 'reference', 'references', 'resources'],
+    ['link', 'bookmark', 'paperclip', 'books'],
+  ],
+  [
+    ['target', 'objective', 'objectives', 'focus', 'okr', 'okrs', 'mission'],
+    ['direct hit', 'trophy', 'flag', 'compass'],
+  ],
+  [
+    ['growth', 'grow', 'progress', 'improve', 'improvement', 'improvements', 'better'],
+    ['chart increasing', 'seedling', 'up arrow', 'sparkles', 'rocket'],
+  ],
+  [
+    ['team', 'people', 'collaboration', 'community', 'group', 'users', 'customers', 'hr', 'hiring'],
+    ['people', 'handshake', 'busts in silhouette', 'family'],
+  ],
+  [
+    ['think', 'thinking', 'thoughts', 'reflection', 'philosophy', 'mind'],
+    ['thinking face', 'brain', 'thought balloon'],
+  ],
+  [
+    ['sleep', 'sleeping', 'tired', 'rest', 'bed', 'night'],
+    ['sleeping', 'zzz', 'bed', 'crescent moon'],
+  ],
+  [
+    ['magic', 'magical', 'fantasy', 'wizard', 'dream', 'dreams'],
+    ['sparkles', 'crystal ball', 'magic wand', 'mage', 'unicorn'],
+  ],
+  [
+    ['energy', 'power', 'electric', 'electricity', 'battery', 'charge'],
+    ['high voltage', 'battery', 'electric plug', 'light bulb'],
+  ],
+  [
+    ['news', 'blog', 'article', 'articles', 'press', 'announcement', 'announcements'],
+    ['newspaper', 'megaphone', 'loudspeaker', 'rolled-up newspaper'],
+  ],
+  [
+    ['location', 'place', 'places', 'map', 'maps', 'address', 'city'],
+    ['round pushpin', 'world map', 'compass', 'cityscape'],
+  ],
+  [
+    ['legal', 'law', 'contract', 'contracts', 'policy', 'policies', 'compliance', 'rules'],
+    ['balance scale', 'page with curl', 'scroll', 'judge', 'classical building'],
+  ],
+  [
+    ['question answer', 'interview', 'interviews', 'chat', 'conversation', 'feedback', 'review', 'reviews'],
+    ['speech balloon', 'left speech bubble', 'thought balloon', 'memo'],
+  ],
+  [
+    ['inbox', 'later', 'someday', 'backlog', 'queue', 'waiting'],
+    ['inbox tray', 'hourglass', 'card index', 'spiral notepad'],
+  ],
+  [
+    ['cool', 'awesome', 'nice', 'great'],
+    ['smiling face with sunglasses', 'fire', 'star', 'hundred points', 'thumbs up'],
+  ],
+  [
+    ['coffee', 'tea', 'cafe', 'break'],
+    ['hot beverage', 'teacup without handle', 'coffee'],
+  ],
+  [
+    ['holiday', 'christmas', 'xmas', 'winter'],
+    ['christmas tree', 'snowflake', 'snowman', 'wrapped gift'],
+  ],
 ]
 // Phrases match whole words: "key" is not in "monkey", nor "joy" in "joystick".
 const conceptIndex = new Map<string, RegExp[]>()
@@ -188,7 +448,10 @@ function concept(term: string): RegExp[] | undefined {
   // Fuse scores typos per letter when location is ignored.
   const found = conceptNames
     .search(term)
-    .find(({ item, score = 1 }) => Math.round(score * term.length) <= typos && Math.abs(item.length - term.length) <= typos)
+    .find(
+      ({ item, score = 1 }) =>
+        Math.round(score * term.length) <= typos && Math.abs(item.length - term.length) <= typos,
+    )
   return found && conceptIndex.get(found.item)
 }
 

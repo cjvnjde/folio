@@ -93,7 +93,10 @@ export function showGalleries(root: HTMLElement) {
     let line: Node[] = []
     const end = () => {
       const slots = line.filter((node) => !(node instanceof Text) || node.data.trim())
-      if (slots.length > 1 && slots.every((slot) => slot instanceof HTMLElement && 'picture' in slot.dataset)) {
+      if (
+        slots.length > 1 &&
+        slots.every((slot) => slot instanceof HTMLElement && 'picture' in slot.dataset)
+      ) {
         const strip = document.createElement('span')
         strip.className = 'fr-strip'
         const place = document.createComment('')

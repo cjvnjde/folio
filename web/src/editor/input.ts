@@ -111,13 +111,16 @@ export const galleryEdits = EditorState.transactionFilter.of((tr) => {
   if (!pictures) return tr
   const forward = empty && tr.isUserEvent('delete.forward')
   const index = empty
-    ? forward ? 0 : pictures.length - 1
+    ? forward
+      ? 0
+      : pictures.length - 1
     : pictures.findIndex((one) => one.from === from && one.to === to)
   if (index < 0) return tr
   const one = pictures[index]
   let only = true
   tr.changes.iterChanges((a, b, _a, _b, insert) => {
-    only &&= a >= pictures[0].from && a <= one.from && b >= one.to && b <= pictures.at(-1)!.to && !insert.length
+    only &&=
+      a >= pictures[0].from && a <= one.from && b >= one.to && b <= pictures.at(-1)!.to && !insert.length
   })
   if (!only) return tr
   const changes = leaves(pictures, index)
@@ -142,9 +145,11 @@ export const edgeTyping = [
         text = event.data
       const { from, to } = state.selection.main
       if (event.inputType !== 'insertText' || !text || event.isComposing || view.composing) return false
-      if (event.target !== view.contentDOM || state.readOnly || state.selection.ranges.length !== 1) return false
+      if (event.target !== view.contentDOM || state.readOnly || state.selection.ranges.length !== 1)
+        return false
       if (!state.facet(formatting) || state.doc.lineAt(from).to >= to) return false
-      const insert = () => state.update({ ...state.replaceSelection(text), userEvent: 'input.type', scrollIntoView: true })
+      const insert = () =>
+        state.update({ ...state.replaceSelection(text), userEvent: 'input.type', scrollIntoView: true })
       if (!state.facet(EditorView.inputHandler).some((handler) => handler(view, from, to, text, insert)))
         view.dispatch(insert())
       return true
@@ -155,7 +160,10 @@ export const edgeTyping = [
       if ([...event.key].length !== 1) return false
       const { from, to } = view.state.selection.main
       if (!typeBeside(view, from, to, event.key))
-        view.dispatch(view.state.replaceSelection(event.key), { scrollIntoView: true, userEvent: 'input.type' })
+        view.dispatch(view.state.replaceSelection(event.key), {
+          scrollIntoView: true,
+          userEvent: 'input.type',
+        })
       return true
     },
   }),
@@ -232,8 +240,7 @@ export function clipboard(props: () => EditorProps) {
     }),
     EditorView.domEventHandlers({
       keydown(event) {
-        plainPaste =
-          event.shiftKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v'
+        plainPaste = event.shiftKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v'
       },
       keyup() {
         plainPaste = false

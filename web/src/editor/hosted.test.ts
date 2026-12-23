@@ -29,7 +29,9 @@ describe('a video on another site', () => {
 
   it('starts where the link says', () => {
     expect(hostedVideo(`https://youtu.be/${id}?t=90`)?.player).toBe(youtube + '&start=90')
-    expect(hostedVideo(`https://www.youtube.com/watch?v=${id}&t=1h2m3s`)?.player).toBe(youtube + '&start=3723')
+    expect(hostedVideo(`https://www.youtube.com/watch?v=${id}&t=1h2m3s`)?.player).toBe(
+      youtube + '&start=3723',
+    )
     expect(hostedVideo(`https://www.youtube.com/embed/${id}?start=30`)?.player).toBe(youtube + '&start=30')
     expect(hostedVideo(`https://youtu.be/${id}?t=soon`)?.player).toBe(youtube)
     expect(hostedVideo('https://vimeo.com/76979871#t=1m30s')?.player).toBe(vimeo + '#t=90s')

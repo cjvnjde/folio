@@ -313,9 +313,7 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
   }
   const controls = blockTools(video ? 'video' : 'image', {
     // A video has its button in the middle of the picture.
-    primary: video
-      ? undefined
-      : iconButton('Zoom image', 'zoomIn', () => zoom(image)),
+    primary: video ? undefined : iconButton('Zoom image', 'zoomIn', () => zoom(image)),
     comment: options.comment,
     draw: options.draw,
     edit: options.edit,

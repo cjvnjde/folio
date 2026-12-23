@@ -23,9 +23,21 @@ describe('previewAt', () => {
       source: '![logo](<assets/l b.png>)',
       target: 'assets/l b.png',
     })
-    expect(at('![[pic¦ture.png|200]]')).toEqual({ kind: 'embed', source: '![[picture.png|200]]', target: 'picture.png' })
-    expect(at('<img src="a.png" al¦t="">')).toEqual({ kind: 'html', source: '<img src="a.png" alt="">', target: undefined })
-    expect(at('Text <img src="a.png"¦> text')).toEqual({ kind: 'html', source: '<img src="a.png">', target: undefined })
+    expect(at('![[pic¦ture.png|200]]')).toEqual({
+      kind: 'embed',
+      source: '![[picture.png|200]]',
+      target: 'picture.png',
+    })
+    expect(at('<img src="a.png" al¦t="">')).toEqual({
+      kind: 'html',
+      source: '<img src="a.png" alt="">',
+      target: undefined,
+    })
+    expect(at('Text <img src="a.png"¦> text')).toEqual({
+      kind: 'html',
+      source: '<img src="a.png">',
+      target: undefined,
+    })
   })
 
   it('finds diagrams, charts, views and formulas from anywhere in the block', () => {

@@ -8,7 +8,8 @@ const listItem = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/
 // All there is before the text of a quote or list item.
 const marker = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?$/
 // Blocks whose lines must stay together: media never lands inside them.
-const solid = /^(FencedCode|CodeBlock|FrameBlock|Frontmatter|Table|HTMLBlock|CommentBlock|DisplayMath|FolioBlock)$/
+const solid =
+  /^(FencedCode|CodeBlock|FrameBlock|Frontmatter|Table|HTMLBlock|CommentBlock|DisplayMath|FolioBlock)$/
 
 // Keep a drop after line `after` outside code, tables, front matter and other
 // multi-line blocks: before the block when it starts there, otherwise after it.
@@ -141,7 +142,10 @@ export function joinPicture(
 ): TransactionSpec | null {
   const [left, right] = before ? [source, target] : [target, source]
   // It is already there.
-  if (source.from === target.from || (left.to <= right.from && !/[^ \t]/.test(state.sliceDoc(left.to, right.from))))
+  if (
+    source.from === target.from ||
+    (left.to <= right.from && !/[^ \t]/.test(state.sliceDoc(left.to, right.from)))
+  )
     return null
   const taken = take(state, source)
   return before
@@ -176,7 +180,13 @@ type Drop =
 
 // Where a drop at this point would land: after a line, or beside a picture.
 // Nothing over the picture's own place in a gallery.
-function dropTarget(view: EditorView, x: number, y: number, moving: HTMLElement, joins: boolean): Drop | null {
+function dropTarget(
+  view: EditorView,
+  x: number,
+  y: number,
+  moving: HTMLElement,
+  joins: boolean,
+): Drop | null {
   const over = joins ? pictureAt(view, x, y) : null
   if (over) {
     const { box, strip, element } = over
@@ -224,7 +234,12 @@ export function dragMedia(
     line.hidden = !target
     if (!target) return
     const draw = (left: number, top: number, width: number, height: number) =>
-      Object.assign(line.style, { left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px' })
+      Object.assign(line.style, {
+        left: left + 'px',
+        top: top + 'px',
+        width: width + 'px',
+        height: height + 'px',
+      })
     if ('target' in target) {
       const { box, strip } = target
       const shown = strip?.getBoundingClientRect()

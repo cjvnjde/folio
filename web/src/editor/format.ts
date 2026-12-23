@@ -185,7 +185,13 @@ export function activeFormats(state: EditorState): Format[] {
   if (live?.links.some((l) => l.from <= from && to <= l.to)) found.add('Link')
   for (let node: SyntaxNode | null = syntaxTree(state).resolve(from, 1); node; node = node.parent) {
     const { name, firstChild, lastChild } = node
-    if (firstChild && lastChild && (live || from <= firstChild.to) && to <= node.to && (live || lastChild.from <= to))
+    if (
+      firstChild &&
+      lastChild &&
+      (live || from <= firstChild.to) &&
+      to <= node.to &&
+      (live || lastChild.from <= to)
+    )
       found.add(name)
   }
   return (Object.keys(spans) as (keyof typeof spans)[]).filter((kind) => found.has(spans[kind][0]))

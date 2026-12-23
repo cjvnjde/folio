@@ -1,7 +1,15 @@
 import { expect, it } from 'vitest'
 import { emptyPage } from './editor/blanks'
 import dates from './templates.dates.json'
-import { fillTemplate, headerChanges, isTemplate, newNote, relocate, templateFolder, templates } from './templates'
+import {
+  fillTemplate,
+  headerChanges,
+  isTemplate,
+  newNote,
+  relocate,
+  templateFolder,
+  templates,
+} from './templates'
 import { pageTitle } from './title'
 import type { Document, Entry } from './api'
 
@@ -12,13 +20,19 @@ const entry = (path: string, more: Partial<Entry> = {}) =>
   ({ id: path, path, kind: path.endsWith('.md') ? 'note' : 'folder', deleted: false, ...more }) as Entry
 
 it('fills in the date, the time and the title, and keeps the blanks', () => {
-  expect(fill('{{date}} {{ time }} {{Title}} {{Where to?}}', 'Porto').body).toBe('2026-12-22 09:05 Porto {{Where to?}}')
+  expect(fill('{{date}} {{ time }} {{Title}} {{Where to?}}', 'Porto').body).toBe(
+    '2026-12-22 09:05 Porto {{Where to?}}',
+  )
   expect(fill('{{date:dddd, D MMMM YYYY}} {{time: H.mm}} {{date:[Week] W, Do}}').body).toBe(
     'Tuesday, 22 December 2026 9.05 Week 52, 22nd',
   )
   // A page without a title leaves a blank for it.
   expect(fill('# {{title}}').body).toBe('# {{title}}')
-  expect([pageTitle('Untitled'), pageTitle('Untitled (3)'), pageTitle(' Untitled ideas ')]).toEqual(['', '', 'Untitled ideas'])
+  expect([pageTitle('Untitled'), pageTitle('Untitled (3)'), pageTitle(' Untitled ideas ')]).toEqual([
+    '',
+    '',
+    'Untitled ideas',
+  ])
 })
 
 it('writes dates like the server does for the assistant', () => {
@@ -38,7 +52,10 @@ it('keeps the folder with the template, and writes valid properties', () => {
   })
   expect(fill('---\nfolder: Trips\n---\n\nText')).toEqual({ header: '', body: 'Text' })
   expect(
-    fill('---\nname: {{title}}\nquote: "{{title}}!"\nday: {{date}}\ndue: {{When?}}\nby: "{{Who?}}"\ntags: [a, {{b}}]\n---\n', 'A: "b"').header,
+    fill(
+      '---\nname: {{title}}\nquote: "{{title}}!"\nday: {{date}}\ndue: {{When?}}\nby: "{{Who?}}"\ntags: [a, {{b}}]\n---\n',
+      'A: "b"',
+    ).header,
   ).toBe('---\nname: "A: \\"b\\""\nquote: "A: \\"b\\"!"\nday: 2026-12-22\ndue:\nby:\ntags: [a,]\n---')
   expect(fill('---\r\nfolder: Trips\r\nx: 1\r\n---\r\n\r\nText\r\n')).toEqual({
     header: '---\r\nx: 1\r\n---',
@@ -47,19 +64,25 @@ it('keeps the folder with the template, and writes valid properties', () => {
 })
 
 const merged = (text: string, header: string) =>
-  headerChanges(text, header).reduceRight((s, { from, to, insert }) => s.slice(0, from) + insert + s.slice(to), text)
+  headerChanges(text, header).reduceRight(
+    (s, { from, to, insert }) => s.slice(0, from) + insert + s.slice(to),
+    text,
+  )
 
 it('adds properties without changing the ones a note has', () => {
   const header = '---\nstatus: draft\ntags: [trip, Family]\nday: 2026-12-22\n---'
   expect(merged('Text', header)).toBe(header + '\n\nText')
   expect(merged('', header)).toBe(header + '\n')
   const text = merged('---\n# Mine\nstatus: done\ntags: [family, x]\nday:\nmap: {a: 1}\n---\nText', header)
-  expect(text).toBe('---\n# Mine\nstatus: done\ntags: ["family","x","trip"]\nday: "2026-12-22"\nmap: {a: 1}\n---\nText')
+  expect(text).toBe(
+    '---\n# Mine\nstatus: done\ntags: ["family","x","trip"]\nday: "2026-12-22"\nmap: {a: 1}\n---\nText',
+  )
   expect(merged('---\na: [\n---\nText', header)).toBe('---\na: [\n---\nText')
 })
 
 it('keeps relative links working in another folder', () => {
-  const text = '[a](../Trips/A%20b.md#x) ![p](p.png) <img src="p.png" width="3"> [w](https://x.y) [h](#h) [[A b]] [b]({{Link}})\n\n[r]: <A.md>'
+  const text =
+    '[a](../Trips/A%20b.md#x) ![p](p.png) <img src="p.png" width="3"> [w](https://x.y) [h](#h) [[A b]] [b]({{Link}})\n\n[r]: <A.md>'
   expect(relocate(text, 'Templates/T.md', 'Work/2026/N.md')).toBe(
     '[a](../../Trips/A%20b.md#x) ![p](../../Templates/p.png) <img src="../../Templates/p.png" width="3"> [w](https://x.y) [h](#h) [[A b]] [b]({{Link}})\n\n[r]: <../../Templates/A.md>',
   )
@@ -74,7 +97,10 @@ it('lists the notes in the templates folder by name', () => {
     entry('Notes/Templates/No.md'),
     entry('templates'),
   ]
-  expect(templates(entries).map((one) => one.path)).toEqual(['Templates/Work/Trip 9.md', 'Templates/Trip 10.md'])
+  expect(templates(entries).map((one) => one.path)).toEqual([
+    'Templates/Work/Trip 9.md',
+    'Templates/Trip 10.md',
+  ])
   expect(templateFolder(entries)).toBe('templates')
   expect(templateFolder([entry('Work/Templates')])).toBe('Templates')
   expect(isTemplate('Templates.md')).toBe(false)

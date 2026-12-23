@@ -11,7 +11,9 @@ export function TextMenu({
   compact,
   onOpenChange,
 }: {
-  editor: { current: (Pick<EditorHandle, 'format'> & Partial<Pick<EditorHandle, 'blockType' | 'focus'>>) | null }
+  editor: {
+    current: (Pick<EditorHandle, 'format'> & Partial<Pick<EditorHandle, 'blockType' | 'focus'>>) | null
+  }
   compact?: boolean
   onOpenChange?: (open: boolean) => void
 }) {

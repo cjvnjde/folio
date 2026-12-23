@@ -1,4 +1,9 @@
-import { pickedCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+import {
+  pickedCompletion,
+  type Completion,
+  type CompletionContext,
+  type CompletionResult,
+} from '@codemirror/autocomplete'
 import type { EditorView } from '@codemirror/view'
 import { noteTags } from '../noteTags'
 import { canStartTag, groupTags, matchTags, noteCount, typedTag, validTag, withoutNotes } from '../tags'
@@ -54,9 +59,12 @@ export function tagSuggestions(props: () => Pick<EditorProps, 'doc' | 'tags'>) {
       return null
     }
     if (context.aborted) return null
-    const options = matchTags(tags, name).map(
-      (tag): Suggestion => ({ label: tag.name, detail: noteCount(tag), icon: 'hash', apply: apply(tag.name) }),
-    )
+    const options = matchTags(tags, name).map((tag): Suggestion => ({
+      label: tag.name,
+      detail: noteCount(tag),
+      icon: 'hash',
+      apply: apply(tag.name),
+    }))
     const written = tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase())
     // A finished word leaves Enter to start a new line.
     if (written && options.length === 1) return null

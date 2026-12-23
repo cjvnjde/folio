@@ -1,6 +1,13 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
-import { Decoration, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate, type EditorView } from '@codemirror/view'
+import {
+  Decoration,
+  ViewPlugin,
+  WidgetType,
+  type DecorationSet,
+  type ViewUpdate,
+  type EditorView,
+} from '@codemirror/view'
 import { formatting } from './format'
 
 // Muted text on the caret's empty block, such as "Heading 1" on an empty

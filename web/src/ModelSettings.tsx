@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Check, Image, MessageSquare, RefreshCw } from 'lucide-react'
 import { getPrivate, putPrivate } from './sync/storage'
-import { getModels, saveModels, type AIConfig, type AvailableModel, type ModelSettings as Choices } from './api'
+import {
+  getModels,
+  saveModels,
+  type AIConfig,
+  type AvailableModel,
+  type ModelSettings as Choices,
+} from './api'
 import { Select } from './Select'
 import type { Session } from './session'
 import './model-settings.css'

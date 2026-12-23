@@ -21,7 +21,9 @@ describe('a picture from a link', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it('is named after the video', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ title: 'Lake [4K]\n at  dawn' }))
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      Response.json({ title: 'Lake [4K]\n at  dawn' }),
+    )
     expect(await linkPicture(' youtu.be/aqz-KE-bpKQ?t=5 ')).toBe(
       '![Lake \\[4K\\] at dawn](https://youtu.be/aqz-KE-bpKQ?t=5)',
     )

@@ -118,10 +118,7 @@ const extra: MarkdownConfig = {
       before: 'HorizontalRule',
       endLeaf: (_, line) => /^\$\$\s*$/.test(line.text),
       parse(cx, line) {
-        const yaml =
-          cx.lineStart === 0 &&
-          /^\uFEFF?---\s*$/.test(line.text) &&
-          yamlStart.test(cx.peekLine())
+        const yaml = cx.lineStart === 0 && /^\uFEFF?---\s*$/.test(line.text) && yamlStart.test(cx.peekLine())
         if (!yaml && !/^\$\$\s*$/.test(line.text)) return false
         const end = yaml ? /^(?:---|\.\.\.)\s*$/ : /^\$\$\s*$/
         const from = cx.lineStart
@@ -145,7 +142,15 @@ const extra: MarkdownConfig = {
           if (cx.slice(pos, pos + 3) === '<u>') return cx.addDelimiter(underline, pos, pos + 3, true, false)
           if (cx.slice(pos, pos + 4) === '</u>') return cx.addDelimiter(underline, pos, pos + 4, false, true)
         }
-        if (char !== 91 && char !== 33 && char !== 61 && char !== 37 && char !== 36 && char !== 35 && char !== 123)
+        if (
+          char !== 91 &&
+          char !== 33 &&
+          char !== 61 &&
+          char !== 37 &&
+          char !== 36 &&
+          char !== 35 &&
+          char !== 123
+        )
           return -1
         const i = pos - cx.offset
         if (char === 35) {
@@ -224,7 +229,11 @@ function nextItem(target: Parameters<StateCommand>[0]) {
   const changes: { from: number; to?: number; insert: string }[] = [{ from: head, insert }]
   // Renumber the following items of an ordered list.
   if (number)
-    for (let next = item.nextSibling, n = number + 1; next?.name === 'ListItem'; next = next.nextSibling, n++) {
+    for (
+      let next = item.nextSibling, n = number + 1;
+      next?.name === 'ListItem';
+      next = next.nextSibling, n++
+    ) {
       const at = /^[ \t]*\d{1,9}/.exec(state.sliceDoc(next.from, next.from + 16))
       if (!at) break
       const digits = /\d+/.exec(at[0])!

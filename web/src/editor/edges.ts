@@ -69,7 +69,11 @@ function leaveFence(state: EditorState, pos: number, forward: boolean | null) {
     if (!hidden) return pos
     const { fence, part } = hidden
     const last = doc.lineAt(fence.to).number === doc.lines
-    if (part === 'head' ? !fence.empty && forward !== false : !fence.empty && (forward === false || (forward === null && !last)))
+    if (
+      part === 'head'
+        ? !fence.empty && forward !== false
+        : !fence.empty && (forward === false || (forward === null && !last))
+    )
       return part === 'head' ? fence.start : fence.end
     if (forward === null) return pos
     if (forward) {
@@ -98,7 +102,9 @@ function absorbs(state: EditorState, line: Line): 'table' | 'html' | 'lazy' | nu
   for (let node: SyntaxNode | null = nodeAt(state, line, -1); node; node = node.parent) {
     if (node.name === 'Table') return 'table'
     if (node.name === 'HTMLBlock')
-      return /^\s*<(script|pre|style|textarea)\b[^]*<\/\1>/i.test(state.sliceDoc(node.from, node.to)) ? null : 'html'
+      return /^\s*<(script|pre|style|textarea)\b[^]*<\/\1>/i.test(state.sliceDoc(node.from, node.to))
+        ? null
+        : 'html'
     if (node.name === 'Paragraph' || node.name === 'Task') text = true
     else if (text && (node.name === 'ListItem' || node.name === 'Blockquote')) return 'lazy'
   }
@@ -253,16 +259,20 @@ function guardReplace(tr: Transaction): Filtered {
     // From the blank line below a block, the text goes to what is left after it.
     if (from > a && from < b) at = start ?? end ?? (from > lower.to ? b : from)
   }
-  state.facet(formatting)!.hidden.between(Math.max(0, from - 1), Math.min(doc.length, to + 1), (a, b, { spec }) => {
-    const { part, fence } = spec as Hidden
-    if (!part || (from <= (fence ?? { from: a }).from && to >= (fence ?? { to: b }).to)) return
-    if (!fence || fence.empty) keep((fence ?? { from: a }).from, (fence ?? { to: b }).to)
-    else if (part === 'head') keep(fence.from, fence.from, fence.start)
-    else keep(fence.to, fence.to, undefined, fence.end)
-  })
+  state
+    .facet(formatting)!
+    .hidden.between(Math.max(0, from - 1), Math.min(doc.length, to + 1), (a, b, { spec }) => {
+      const { part, fence } = spec as Hidden
+      if (!part || (from <= (fence ?? { from: a }).from && to >= (fence ?? { to: b }).to)) return
+      if (!fence || fence.empty) keep((fence ?? { from: a }).from, (fence ?? { to: b }).to)
+      else if (part === 'head') keep(fence.from, fence.from, fence.start)
+      else keep(fence.to, fence.to, undefined, fence.end)
+    })
   if (!kept.length) return tr
   kept.sort((a, b) => a.from - b.from)
-  const changes: { from: number; to: number; insert?: string }[] = text ? [{ from: at, to: at, insert: text }] : []
+  const changes: { from: number; to: number; insert?: string }[] = text
+    ? [{ from: at, to: at, insert: text }]
+    : []
   let pos = from
   for (const part of [...kept, { from: to, to }]) {
     if (part.from > pos) changes.push({ from: pos, to: part.from })
@@ -315,7 +325,8 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
   const next = tr.newDoc
   const breaks = new Set<number>()
   // Single characters are left to guardDelete.
-  const cut = tr.isUserEvent('delete') && !(state.selection.main.empty && /^delete\.(?:back|for)ward$/.test(event))
+  const cut =
+    tr.isUserEvent('delete') && !(state.selection.main.empty && /^delete\.(?:back|for)ward$/.test(event))
   if (cut || written.test(event)) {
     const back = tr.changes.invertedDesc
     // The line this one was before the edit, unless it is new or was empty.
@@ -349,7 +360,9 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
         }
         if (!gap && (a ? prose(state, a) : !interrupts.test(upper.text) && !weak.test(upper.text)))
           // Typed markers stay literal text, so only a command adds real ones.
-          gap = b ? fragile(state, b) : event !== 'input.type' && (weak.test(lower.text) || underline.test(lower.text))
+          gap = b
+            ? fragile(state, b)
+            : event !== 'input.type' && (weak.test(lower.text) || underline.test(lower.text))
         if (gap) breaks.add(lower.from)
       }
     })
@@ -362,7 +375,8 @@ export const separateBlocks = EditorState.transactionFilter.of((tr): Filtered =>
       let item: SyntaxNode | null = nodeAt(state, line, 1)
       while (item && item.name !== 'ListItem') item = item.parent
       const sibling = item?.nextSibling
-      if (!item || item.parent?.name !== 'OrderedList' || item.prevSibling || sibling?.name !== 'ListItem') return
+      if (!item || item.parent?.name !== 'OrderedList' || item.prevSibling || sibling?.name !== 'ListItem')
+        return
       if (doc.lineAt(item.from).number !== line.number) return
       const first = next.lineAt(at),
         rest = next.lineAt(tr.changes.mapPos(doc.lineAt(sibling.from).from, 1))

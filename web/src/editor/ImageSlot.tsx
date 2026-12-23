@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ImagePlus, Link, Paperclip, RectangleHorizontal, RectangleVertical, Sparkles, Square, X } from 'lucide-react'
+import {
+  ImagePlus,
+  Link,
+  Paperclip,
+  RectangleHorizontal,
+  RectangleVertical,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react'
 import type { EditorView } from '@codemirror/view'
 import { Send, TextInput } from '../assistant/feedback'
 import type { EditorProps } from './types'
@@ -7,9 +16,19 @@ import { picturePath, pictureTypes } from './embeds'
 import { dropImage, fillImage, generateImage, imageSlot, linkPicture } from './insert'
 
 const shapes = [
-  { name: 'Landscape', Icon: RectangleHorizontal, ratio: 16 / 9, ask: 'landscape picture with a 16:9 aspect ratio' },
+  {
+    name: 'Landscape',
+    Icon: RectangleHorizontal,
+    ratio: 16 / 9,
+    ask: 'landscape picture with a 16:9 aspect ratio',
+  },
   { name: 'Square', Icon: Square, ratio: 1, ask: 'square picture with a 1:1 aspect ratio' },
-  { name: 'Portrait', Icon: RectangleVertical, ratio: 3 / 4, ask: 'portrait picture with a 3:4 aspect ratio' },
+  {
+    name: 'Portrait',
+    Icon: RectangleVertical,
+    ratio: 3 / 4,
+    ask: 'portrait picture with a 3:4 aspect ratio',
+  },
 ]
 
 // What the frame asks for in words: a picture to generate, or a link to one.

@@ -736,7 +736,8 @@ export default function App({ session: initial, signIn, signOut }: Props) {
         },
         () => undefined,
       )
-    else if (videoPath.test(file.name)) rememberPicture(entry.hash || entry.id, ...(await videoFileSize(file)))
+    else if (videoPath.test(file.name))
+      rememberPicture(entry.hash || entry.id, ...(await videoFileSize(file)))
     return entry
   }
   async function attach(files: File[]) {

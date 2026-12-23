@@ -19,7 +19,10 @@ it('draws the boxes of tasks in a list', async () => {
 it.each([
   ['[] Call', `<p>${open} Call</p>`],
   ['- [] Call', `<ul><li>${open} Call</li></ul>`],
-  ['Soon:\n[x] Call *now*\n[ ] Pay\nLater', `<p>Soon:<br>${done} Call <em>now</em><br>${open} Pay<br>Later</p>`],
+  [
+    'Soon:\n[x] Call *now*\n[ ] Pay\nLater',
+    `<p>Soon:<br>${done} Call <em>now</em><br>${open} Pay<br>Later</p>`,
+  ],
 ])('draws the boxes of tasks without a list in %j', async (source, expected) => {
   expect(await html(source)).toBe(expected)
 })
@@ -45,7 +48,10 @@ it.each([
 it.each([
   ['Go #trip/hiking, #7 `#no`', '<p>Go <a data-tag="trip/hiking">#trip/hiking</a>, #7 <code>#no</code></p>'],
   ['a#b [see #x](y.md)', '<p>a#b <a href="y.md">see #x</a></p>'],
-  ['- {{Where *to*?}} `{{no}}` {{ }}', '<ul><li><span data-blank>Where *to*?</span> <code>{{no}}</code> {{ }}</li></ul>'],
+  [
+    '- {{Where *to*?}} `{{no}}` {{ }}',
+    '<ul><li><span data-blank>Where *to*?</span> <code>{{no}}</code> {{ }}</li></ul>',
+  ],
 ])('marks tags and blanks in %j', async (source, expected) => {
   expect(await html(source)).toBe(expected)
 })

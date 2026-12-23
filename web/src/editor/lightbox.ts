@@ -67,7 +67,8 @@ export function zoom(still: Still) {
     index = next
     // The slides out of view take no focus, so it moves on with the picture.
     slides[index].inert = false
-    if (focused) (slides[index].querySelector<HTMLElement>('.fr-zoomed') ?? dialog).focus({ preventScroll: true })
+    if (focused)
+      (slides[index].querySelector<HTMLElement>('.fr-zoomed') ?? dialog).focus({ preventScroll: true })
     slides.forEach((slide, i) => (slide.inert = i !== index))
     // A video loads once a swipe can bring it into view.
     for (const i of [index - 1, index, index + 1]) {

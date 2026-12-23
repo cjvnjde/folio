@@ -94,7 +94,9 @@ function blankIn(cell: Cell, event: MouseEvent, value: string) {
   const field = (event.target as Element).closest('.folio-field')
   if (!field) return
   const words = field.textContent
-  let nth = [...cell.querySelectorAll('.folio-field')].filter((one) => one.textContent === words).indexOf(field)
+  let nth = [...cell.querySelectorAll('.folio-field')]
+    .filter((one) => one.textContent === words)
+    .indexOf(field)
   for (let at = value.indexOf('{{'); at >= 0; at = value.indexOf('{{', at + 1)) {
     const found = blankAt(value, at)
     if (found?.[1] === words && !nth--) return { caret: at, end: at + found[0].length }
@@ -510,8 +512,7 @@ function grid(
       { key, shiftKey } = event
     const mod = event.metaKey || event.ctrlKey
     // With nothing typed in the cell, undo goes on with the note.
-    const history =
-      mod && /^(z|y)$/i.test(key) && (!field || field.value === cellValue(model.rows[row], col))
+    const history = mod && /^(z|y)$/i.test(key) && (!field || field.value === cellValue(model.rows[row], col))
     const last = model.rows.length - 1,
       end = model.rules.length - 1
     if (key === 'Escape') {

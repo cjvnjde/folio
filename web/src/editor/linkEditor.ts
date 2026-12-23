@@ -38,7 +38,8 @@ export function linkTools(
   { open, exists }: Pick<Presentation, 'open' | 'exists'>,
   range: { from: number; to: number } = state.selection.main,
 ): LinkTooltip {
-  const from = link?.from ?? range.from, to = link?.to ?? range.to
+  const from = link?.from ?? range.from,
+    to = link?.to ?? range.to
   return {
     pos: state.selection.main.head,
     marked: editing && from < to ? { from, to } : undefined,
@@ -106,11 +107,14 @@ export function linkTools(
           finish()
         }
       }
-      dom.onfocusout = () => queueMicrotask(() => {
-        if (dom.isConnected && !dom.contains(document.activeElement)) view.dispatch({ effects: editLink.of(null) })
-      })
+      dom.onfocusout = () =>
+        queueMicrotask(() => {
+          if (dom.isConnected && !dom.contains(document.activeElement))
+            view.dispatch({ effects: editLink.of(null) })
+        })
       return {
-        dom, offset,
+        dom,
+        offset,
         mount() {
           queueMicrotask(() => {
             if (!dom.isConnected) return

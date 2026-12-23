@@ -30,8 +30,15 @@ export function templates(entries: Entry[]) {
 }
 
 export function templateFolder(entries: Entry[]) {
-  return entries.find((entry) => entry.kind === 'folder' && !entry.deleted && isTemplate(entry.path + '/') && !entry.path.includes('/'))
-    ?.path ?? folder
+  return (
+    entries.find(
+      (entry) =>
+        entry.kind === 'folder' &&
+        !entry.deleted &&
+        isTemplate(entry.path + '/') &&
+        !entry.path.includes('/'),
+    )?.path ?? folder
+  )
 }
 
 export interface Values {
@@ -42,7 +49,11 @@ export interface Values {
 const automatic = /\{\{[ \t]*(date|time|title)[ \t]*(?::[ \t]*([^{}\r\n]*[^{}\s])[ \t]*)?\}\}/gi
 const formats: Record<string, string> = { date: 'YYYY-MM-DD', time: 'HH:mm' }
 
-function fill(text: string, { title, now }: Values, write = (value: string, _at: number, _end: number) => value) {
+function fill(
+  text: string,
+  { title, now }: Values,
+  write = (value: string, _at: number, _end: number) => value,
+) {
   return text.replace(automatic, (all, name: string, format: string | undefined, at: number) => {
     const kind = name.toLowerCase()
     if (kind === 'title') return title ? write(title, at, at + all.length) : all
@@ -71,7 +82,10 @@ function folders(text: string) {
   const field = folderField(withoutBlanks(text.slice(0, bodyStart(text))))
   if (!field?.value.trim()) return []
   return (field.type === 'List' ? field.value.split(',') : [field.value]).map((path) =>
-    path.trim().replace(/^\/+|\/+$/g, '').toLowerCase(),
+    path
+      .trim()
+      .replace(/^\/+|\/+$/g, '')
+      .toLowerCase(),
   )
 }
 
@@ -95,7 +109,8 @@ export function fillTemplate(text: string, values: Values) {
 // the new items.
 export function headerChanges(text: string, header: string) {
   if (!header) return []
-  if (!bodyStart(text)) return [{ from: 0, to: 0, insert: header + '\n' + (/^\s*(?:\n|$)/.test(text) ? '' : '\n') }]
+  if (!bodyStart(text))
+    return [{ from: 0, to: 0, insert: header + '\n' + (/^\s*(?:\n|$)/.test(text) ? '' : '\n') }]
   const { fields, keys, error } = properties(text)
   if (error) return []
   const items = (field: Field) => field.value.split(/,\s*/).filter(Boolean)
@@ -121,7 +136,8 @@ export function relocate(text: string, from: string, to: string) {
   const move = (start: number, end: number, target: string) => {
     if (/^(?:[a-z][a-z\d+.-]*:|[/#?])|\{\{/i.test(target)) return
     const path = linkPath(target, false, from)?.path
-    if (path) edits.push({ from: start, to: end, insert: relative(to, path) + (/[?#].*$/.exec(target)?.[0] ?? '') })
+    if (path)
+      edits.push({ from: start, to: end, insert: relative(to, path) + (/[?#].*$/.exec(target)?.[0] ?? '') })
   }
   markdownSupport.language.parser.parse(text).iterate({
     enter({ name, from: start, to: end, node }) {
@@ -151,7 +167,8 @@ export async function newNote(path: string, title: string, entries: Entry[], rea
       const { text } = await read(entry.id)
       for (const folder of folders(text)) {
         const depth = folder.length
-        if ((!folder || parent.startsWith(folder + '/')) && depth > (best?.depth ?? -1)) best = { depth, entry, text }
+        if ((!folder || parent.startsWith(folder + '/')) && depth > (best?.depth ?? -1))
+          best = { depth, entry, text }
       }
     }),
   )

@@ -1,14 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Popover } from '@base-ui/react/popover'
-import {
-  ActiveSelection,
-  Canvas,
-  FabricImage,
-  IText,
-  PencilBrush,
-  util,
-  type FabricObject,
-} from 'fabric'
+import { ActiveSelection, Canvas, FabricImage, IText, PencilBrush, util, type FabricObject } from 'fabric'
 import {
   ArrowUpRight,
   Circle,
@@ -108,12 +100,22 @@ function Choices({
         setOpen(next)
       }}
     >
-      <Popover.Trigger className="icon" title={name} aria-label={name} aria-pressed={pressed} onClick={onPress}>
+      <Popover.Trigger
+        className="icon"
+        title={name}
+        aria-label={name}
+        aria-pressed={pressed}
+        onClick={onPress}
+      >
         {icon}
       </Popover.Trigger>
       <Popover.Portal container={container}>
         <Popover.Positioner side="top" sideOffset={12} collisionPadding={10}>
-          <Popover.Popup className="annotator-island annotator-choices" aria-label={name} initialFocus={false}>
+          <Popover.Popup
+            className="annotator-island annotator-choices"
+            aria-label={name}
+            initialFocus={false}
+          >
             {children}
             <BackCloses />
           </Popover.Popup>
@@ -736,7 +738,12 @@ export function Annotator({
             <X />
           </button>
         </div>
-        <div className="annotator-island annotator-confirm" role="group" aria-label="Unsaved drawing" inert={!confirming}>
+        <div
+          className="annotator-island annotator-confirm"
+          role="group"
+          aria-label="Unsaved drawing"
+          inert={!confirming}
+        >
           <span>Discard your drawing?</span>
           <button onClick={() => setConfirming(false)}>Keep drawing</button>
           <button className="annotator-discard" onClick={close}>

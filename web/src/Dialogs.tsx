@@ -21,7 +21,9 @@ const sources: Record<string, string> = {
 function day(at: string) {
   const date = new Date(at),
     now = new Date()
-  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
+  const days = Math.round(
+    (new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000,
+  )
   if (days === 0) return 'Today'
   if (days === 1) return 'Yesterday'
   const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
@@ -29,7 +31,14 @@ function day(at: string) {
 }
 
 type RenderOptions = { dark: boolean; vault: Vault } & Pick<EditorProps, 'onLink' | 'onTag'>
-function VersionContent({ row, text, vault, dark, onLink, onTag }: RenderOptions & { row: Revision; text: string }) {
+function VersionContent({
+  row,
+  text,
+  vault,
+  dark,
+  onLink,
+  onTag,
+}: RenderOptions & { row: Revision; text: string }) {
   const host = useRef<HTMLDivElement>(null)
   const { entries, assetURL, read } = vault
   const latest = useRef({ onLink, onTag })

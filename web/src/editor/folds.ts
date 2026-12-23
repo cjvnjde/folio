@@ -600,7 +600,13 @@ const frames = layer({
         const inset = s.details.depth * FRAME_ROOM
         const top = view.lineBlockAt(s.line).top,
           { bottom } = view.lineBlockAt(s.to)
-        return new RectangleMarker('folio-details', x + inset, y + top, content.width - 2 * inset, bottom - top)
+        return new RectangleMarker(
+          'folio-details',
+          x + inset,
+          y + top,
+          content.width - 2 * inset,
+          bottom - top,
+        )
       })
   },
 })

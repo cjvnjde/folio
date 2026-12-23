@@ -127,7 +127,12 @@ it('adds the reply to the thread as the edit left it, not as last rendered', asy
       edits: [{ from: 3, to: 10, expected: 'cat.png', replacement: 'cat-drawing.png' }],
     }
   })
-  const book = new Book({ ...fixture, vault, editor: { current: editor }, onError: vi.fn() } as unknown as AssistantProps)
+  const book = new Book({
+    ...fixture,
+    vault,
+    editor: { current: editor },
+    onError: vi.fn(),
+  } as unknown as AssistantProps)
   book.input('page', 'a', 'Underline the title')
   await book.submit(live, thread, { image })
   expect(book.get('page').errors.a).toBe('')

@@ -36,11 +36,13 @@ function show(state: EditorState) {
 }
 const apply = (state: EditorState, spec: TransactionSpec) => state.update(spec).state
 function backspace(marked: string) {
-  const state = editor(marked), { head } = state.selection.main
+  const state = editor(marked),
+    { head } = state.selection.main
   return show(apply(state, { changes: { from: head - 1, to: head }, userEvent: 'delete.backward' }))
 }
 function del(marked: string) {
-  const state = editor(marked), { head } = state.selection.main
+  const state = editor(marked),
+    { head } = state.selection.main
   return show(apply(state, { changes: { from: head, to: head + 1 }, userEvent: 'delete.forward' }))
 }
 function insert(marked: string, text: string, userEvent = 'input.type', revealMarkup = false) {
@@ -74,7 +76,9 @@ describe('a selection that covers part of a hidden block', () => {
     expect(replace('up\n```js\nlet a‸\n‸```\ndown', 'x')).toBe('up\n```js\nlet ax‸\n```\ndown')
     expect(replace('up\n```js\nlet‸ a\n```\ndo‸wn', 'x')).toBe('up\n```js\nletx‸\n```\nwn')
     expect(replace('u‸p\n```js\nlet‸ a\n```\ndown', 'x')).toBe('ux‸\n```js\n a\n```\ndown')
-    expect(replace('```js\nlet‸ a\n```\n\nmid\n\n```js\nlet‸ b\n```', '')).toBe('```js\nlet‸\n```\n\n\n\n```js\n b\n```')
+    expect(replace('```js\nlet‸ a\n```\n\nmid\n\n```js\nlet‸ b\n```', '')).toBe(
+      '```js\nlet‸\n```\n\n\n\n```js\n b\n```',
+    )
   })
 
   it('keeps the text beside other blocks on its own line', () => {
@@ -177,7 +181,12 @@ describe('writing next to a block', () => {
   it('undoes the blank line together with the text', () => {
     let state = editor(`${html}\n‸`)
     state = apply(state, { ...state.replaceSelection('x'), userEvent: 'input.type' })
-    undo({ state, dispatch: (tr) => { state = tr.state } })
+    undo({
+      state,
+      dispatch: (tr) => {
+        state = tr.state
+      },
+    })
     expect(show(state)).toBe(`${html}\n‸`)
   })
 
@@ -201,7 +210,9 @@ describe('writing next to a block', () => {
 
   it('leaves the text alone where Markdown is shown', () => {
     const state = editor(`${html}\n‸`, true)
-    expect(show(apply(state, { ...state.replaceSelection('x'), userEvent: 'input.type' }))).toBe(`${html}\nx‸`)
+    expect(show(apply(state, { ...state.replaceSelection('x'), userEvent: 'input.type' }))).toBe(
+      `${html}\nx‸`,
+    )
   })
 })
 

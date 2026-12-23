@@ -119,7 +119,9 @@ export default function PageTitle({
   return (
     <div className="page-heading">
       <div className="page-heading-actions">
-        {!icon && !image && <IconPicker icon="" busy={busy} select={changeIcon} ai={ai && { ...ai, subject: title }} />}
+        {!icon && !image && (
+          <IconPicker icon="" busy={busy} select={changeIcon} ai={ai && { ...ai, subject: title }} />
+        )}
         <button type="button" className="add-icon add-properties" onClick={addProperties}>
           <ListPlus size={15} /> Add properties
         </button>

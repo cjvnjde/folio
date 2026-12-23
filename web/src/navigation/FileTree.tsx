@@ -31,7 +31,17 @@ import type { Vault } from '../sync/types'
 import type { NavigationProps } from './types'
 import { pageImage } from '../pageIcons'
 import { shareTouch } from '../typing'
-import { basename, dirname, filename, join, label, message, outermost, pathError, presentation } from './files'
+import {
+  basename,
+  dirname,
+  filename,
+  join,
+  label,
+  message,
+  outermost,
+  pathError,
+  presentation,
+} from './files'
 import type { Tree } from './files'
 
 export interface TreeHandle {

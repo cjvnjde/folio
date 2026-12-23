@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { findEmoji, searchEmoji } from './emojiSearch'
 
-const top = (query: string, count = 8) => searchEmoji(query).slice(0, count).map(({ item }) => item.emoji)
+const top = (query: string, count = 8) =>
+  searchEmoji(query)
+    .slice(0, count)
+    .map(({ item }) => item.emoji)
 
 describe('searchEmoji', () => {
   it('ranks names before keywords and keeps Unicode order for ties', () => {

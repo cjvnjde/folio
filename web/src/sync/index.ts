@@ -104,7 +104,9 @@ export class LocalIndex {
   }
   tags(entries: Entry[]) {
     const { notes, partial } = this.tagged(entries)
-    const tags = notes.flatMap(({ entry, tags }) => tags.map(({ name }): Tag => ({ name, notes: [entry.id] })))
+    const tags = notes.flatMap(({ entry, tags }) =>
+      tags.map(({ name }): Tag => ({ name, notes: [entry.id] })),
+    )
     return { tags, partial }
   }
   withTag(name: string, entries: Entry[]) {

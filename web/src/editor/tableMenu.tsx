@@ -36,8 +36,17 @@ function Items({
   return (
     <>
       {item('before', column ? 'Insert column left' : 'Insert row above', column ? 'columnLeft' : 'rowAbove')}
-      {item('after', column ? 'Insert column right' : 'Insert row below', column ? 'columnRight' : 'rowBelow')}
-      {item('previous', column ? 'Move column left' : 'Move row up', column ? 'arrowLeft' : 'arrowUp', !index)}
+      {item(
+        'after',
+        column ? 'Insert column right' : 'Insert row below',
+        column ? 'columnRight' : 'rowBelow',
+      )}
+      {item(
+        'previous',
+        column ? 'Move column left' : 'Move row up',
+        column ? 'arrowLeft' : 'arrowUp',
+        !index,
+      )}
       {item(
         'next',
         column ? 'Move column right' : 'Move row down',
@@ -94,9 +103,7 @@ export function tableMenu(
             event.preventDefault()
             choose()
           }}
-          {...(axis === 'column'
-            ? { align: 'end' }
-            : { side: 'right', align: 'start', alignOffset: -6 })}
+          {...(axis === 'column' ? { align: 'end' } : { side: 'right', align: 'start', alignOffset: -6 })}
         >
           <Items axis={axis} index={index} count={count} choose={choose} />
         </MenuPopup>

@@ -106,5 +106,5 @@ it('ignores indented Markdown examples in both file and passage references', () 
   const index = contextFiles([file('Private.md', 'note')], 'current')
   const text = 'An example\n\n    @Private.md @selection:1\n\nContinue'
   expect(mentions(text, index).ranges).toEqual([])
-  expect(passageMentions(text, [{id:1,from:0,to:1,quote:'x'}])).toEqual([])
+  expect(passageMentions(text, [{ id: 1, from: 0, to: 1, quote: 'x' }])).toEqual([])
 })

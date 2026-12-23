@@ -79,8 +79,7 @@ const parser = new Marked({
       start: (src) => src.indexOf('$'),
       tokenizer(src) {
         const match = /^\$\$([\s\S]+?)\$\$|^\$(?!\s)((?:\\.|[^$\n\\])+?)\$(?!\d)/.exec(src)
-        if (match)
-          return { type: 'formula', raw: match[0], display: !!match[1], text: match[1] ?? match[2] }
+        if (match) return { type: 'formula', raw: match[0], display: !!match[1], text: match[1] ?? match[2] }
       },
       renderer({ display, text }) {
         return `<span data-render="${display ? 'math' : 'inlineMath'}">${escape(text)}</span>`
@@ -108,8 +107,7 @@ function section(tokens: Token[], fragment: string): Token[] {
       const token = tokens[i]
       if (token.type === 'code' || token.type === 'html') continue
       const lines = token.raw.trimEnd().split('\n')
-      if (!lines.some((line) => line.trim() === fragment || line.trimEnd().endsWith(' ' + fragment)))
-        continue
+      if (!lines.some((line) => line.trim() === fragment || line.trimEnd().endsWith(' ' + fragment))) continue
       if (token.raw.trim() !== fragment) return [token]
       while (i > 0 && tokens[i - 1].type === 'space') i--
       if (i > 0) return [tokens[i - 1]]

@@ -3,7 +3,9 @@ import { excerpt, plainText, snippet } from './plain'
 
 it('keeps note previews readable without exposing YAML or Markdown syntax', () => {
   expect(
-    excerpt('---\r\nstatus: open\r\n---\n## **Plan** for [[Trips/Lake.md|the lake]]\n\n- [ ] Pack\n- [X] Book\n- Later'),
+    excerpt(
+      '---\r\nstatus: open\r\n---\n## **Plan** for [[Trips/Lake.md|the lake]]\n\n- [ ] Pack\n- [X] Book\n- Later',
+    ),
   ).toBe('Plan for the lake\n☐ Pack\n☑ Book\n• Later')
   expect(excerpt('---\nstatus: open\n---\n')).toBe('Empty note')
 })
@@ -12,8 +14,14 @@ describe('plain text', () => {
   it.each([
     ['> [!WARNING] Hot\n> Use *gloves*', 'Warning Hot\nUse gloves'],
     ['| Trail | Ascent |\n| --- | ---: |\n| North | **220** |\n|  |  |', 'Trail · Ascent\nNorth · 220'],
-    ['See [the map](../Map.md "Map"), ![A lake](lake.png) and <https://example.com>', 'See the map, A lake and https://example.com'],
-    ['[[Trips/Lake.md#Boats]], [[#Next steps]] and ![[assets/lake.png|300]]', 'Lake#Boats, Next steps and lake.png'],
+    [
+      'See [the map](../Map.md "Map"), ![A lake](lake.png) and <https://example.com>',
+      'See the map, A lake and https://example.com',
+    ],
+    [
+      '[[Trips/Lake.md#Boats]], [[#Next steps]] and ![[assets/lake.png|300]]',
+      'Lake#Boats, Next steps and lake.png',
+    ],
     ['```js\nconst a = b ** c\n```\nand `x_y_z`', 'const a = b ** c\nand x_y_z'],
     ['<details><summary>More</summary>\n\nInside ==this==[^1]\n\n</details>', 'More\nInside this'],
     ['[] Call\n[x] Pay\n\n- [] Pack', '☐ Call\n☑ Pay\n☐ Pack'],

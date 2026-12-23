@@ -25,7 +25,9 @@ export const propertyDraft = StateField.define<boolean>({
   provide: (field) =>
     EditorView.decorations.from(field, (on) =>
       on
-        ? Decoration.set(Decoration.widget({ widget: new PropertyTable('', null), block: true, side: -1 }).range(0))
+        ? Decoration.set(
+            Decoration.widget({ widget: new PropertyTable('', null), block: true, side: -1 }).range(0),
+          )
         : Decoration.none,
     ),
 })
@@ -118,7 +120,8 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
   const box = useRef<HTMLDivElement>(null)
   // Follow the file; keep rows the user is still adding.
   useEffect(() => {
-    if (header) setRows((current) => [...fromFile(), ...current.filter((row) => !row.was && !row.name.trim())])
+    if (header)
+      setRows((current) => [...fromFile(), ...current.filter((row) => !row.was && !row.name.trim())])
   }, [header])
   useEffect(() => {
     const target =
@@ -151,11 +154,17 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
       setError('')
       if (draft) view.dispatch({ effects: drafting.of(false) })
       view.focus()
-    } else if (event.key === 'Enter' && target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
+    } else if (
+      event.key === 'Enter' &&
+      target instanceof HTMLInputElement &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault()
       // Enter on a name moves to its value; on a value it saves the table.
       if (target.dataset.part === 'name')
-        box.current?.querySelector<HTMLElement>(`[data-row="${target.dataset.row}"][data-part="value"]`)?.focus()
+        box.current
+          ?.querySelector<HTMLElement>(`[data-row="${target.dataset.row}"][data-part="value"]`)
+          ?.focus()
       else commit()
     }
   }
@@ -234,7 +243,9 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
             onClick={() => {
               setRows([...rows, blank()])
               requestAnimationFrame(() =>
-                box.current?.querySelector<HTMLElement>(`[data-row="${rows.length}"][data-part="name"]`)?.focus(),
+                box.current
+                  ?.querySelector<HTMLElement>(`[data-row="${rows.length}"][data-part="name"]`)
+                  ?.focus(),
               )
             }}
           >

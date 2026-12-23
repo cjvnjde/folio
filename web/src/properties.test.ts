@@ -83,14 +83,27 @@ it('filters and sorts dynamic views, ignoring code examples and YAML tasks', () 
 it('renames a property in place and lets another field take the freed name', () => {
   const input = '---\nstatus: open\n"Due date": 2027-01-02\ntags: [a]\n---\nBody\n'
   const stored = properties(input).fields.map((f) => ({ ...f, was: f.name }))
-  expect(apply(input, stored.map((f, i) => (i === 0 ? { ...f, name: 'state' } : f)))).toBe(
-    input.replace('status:', 'state:'),
-  )
-  expect(apply(input, stored.map((f, i) => (i === 1 ? { ...f, name: 'due', value: '2027-02-03' } : f)))).toBe(
-    input.replace('"Due date": 2027-01-02', 'due: "2027-02-03"'),
-  )
   expect(
-    apply(input, [{ ...stored[0], name: 'old status' }, stored[1], stored[2], { name: 'status', type: 'Text', value: 'new' }]),
-  ).toBe(input.replace('status: open', '"old status": open').replace('tags: [a]\n', 'tags: [a]\nstatus: "new"\n'))
+    apply(
+      input,
+      stored.map((f, i) => (i === 0 ? { ...f, name: 'state' } : f)),
+    ),
+  ).toBe(input.replace('status:', 'state:'))
+  expect(
+    apply(
+      input,
+      stored.map((f, i) => (i === 1 ? { ...f, name: 'due', value: '2027-02-03' } : f)),
+    ),
+  ).toBe(input.replace('"Due date": 2027-01-02', 'due: "2027-02-03"'))
+  expect(
+    apply(input, [
+      { ...stored[0], name: 'old status' },
+      stored[1],
+      stored[2],
+      { name: 'status', type: 'Text', value: 'new' },
+    ]),
+  ).toBe(
+    input.replace('status: open', '"old status": open').replace('tags: [a]\n', 'tags: [a]\nstatus: "new"\n'),
+  )
   expect(() => apply(input, [{ ...stored[0], name: 'tags' }, stored[1], stored[2]])).toThrow()
 })

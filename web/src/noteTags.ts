@@ -7,7 +7,8 @@ import { anyTag, validTag } from './tags'
 // The whole label of a link opens the link. Brackets alone are not a link.
 export function inLink(node: SyntaxNode) {
   for (let up = node.parent; up; up = up.parent)
-    if ((up.name === 'Link' || up.name === 'Image') && (up.getChild('URL') || up.getChild('LinkLabel'))) return true
+    if ((up.name === 'Link' || up.name === 'Image') && (up.getChild('URL') || up.getChild('LinkLabel')))
+      return true
   return false
 }
 

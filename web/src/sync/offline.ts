@@ -66,10 +66,9 @@ export async function saveExport(repo: Repository, snapshot: Snapshot, unsaved?:
       blobs[op.entityId] = await dataURL(data.blob)
     }
     link.download = `folio-pending-${new Date().toISOString().slice(0, 10)}.json`
-    blob = new Blob(
-      [JSON.stringify({ manifest: snapshot.entries, operations, blobs, unsaved }, null, 2)],
-      { type: 'application/json' },
-    )
+    blob = new Blob([JSON.stringify({ manifest: snapshot.entries, operations, blobs, unsaved }, null, 2)], {
+      type: 'application/json',
+    })
   }
   link.href = URL.createObjectURL(blob)
   link.click()

@@ -1,5 +1,13 @@
 import { syntaxTree } from '@codemirror/language'
-import { countColumn, EditorSelection, StateEffect, StateField, type EditorState, type Range, type Text } from '@codemirror/state'
+import {
+  countColumn,
+  EditorSelection,
+  StateEffect,
+  StateField,
+  type EditorState,
+  type Range,
+  type Text,
+} from '@codemirror/state'
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view'
 import { IterMode, type SyntaxNode, type Tree } from '@lezer/common'
 import type { EditorProps, LayoutEdit } from './types'
@@ -23,7 +31,16 @@ import { CodeHeader } from './CodeHeader'
 import { fenceAt, type Fence, type Hidden } from './edges'
 import { formatting, type InlineSpan, type Link } from './format'
 import { foldMotion } from './foldMotion'
-import { collapsed, folding, FRAME_ROOM, parsed, SectionEnd, sectionTags, SectionToggle, shownSections } from './folds'
+import {
+  collapsed,
+  folding,
+  FRAME_ROOM,
+  parsed,
+  SectionEnd,
+  sectionTags,
+  SectionToggle,
+  shownSections,
+} from './folds'
 import { Hint } from './hints'
 import { equationSource } from './equation'
 import { redraw, revealBlock } from './reveal'
@@ -57,7 +74,9 @@ export function itemColumn(doc: Text, item: SyntaxNode) {
 function innerItem(node: SyntaxNode | null) {
   for (; node; node = node.parent) {
     if (node.name === 'ListItem') return node
-    if (/^(?:Blockquote|FencedCode|CodeBlock|HTMLBlock|Table|FrameBlock|FrameCode|DisplayMath)$/.test(node.name))
+    if (
+      /^(?:Blockquote|FencedCode|CodeBlock|HTMLBlock|Table|FrameBlock|FrameCode|DisplayMath)$/.test(node.name)
+    )
       return null
   }
   return null
@@ -202,8 +221,7 @@ function decorate(
           main.to <= to &&
           /^<img\b/i.test(doc.sliceString(main.from, main.from + 5))))
     const editing = explicit || (!selected && active(from, to))
-    const block =
-      kind !== 'inlineMath' && (line.from === from || lead > 0) && doc.lineAt(to).to === to
+    const block = kind !== 'inlineMath' && (line.from === from || lead > 0) && doc.lineAt(to).to === to
     // The native caret can't sit beside a block widget. Draw it on the media.
     const caret =
       block && !editing && region.focused && main.empty && selection.ranges.length === 1
@@ -381,15 +399,24 @@ function decorate(
             from,
             to,
             // Code in a list item starts below its fence, not at the margin.
-            start: empty ? to : first.from + Math.min(/^[ \t]*/.exec(first.text)![0].length, from - head.from),
+            start: empty
+              ? to
+              : first.from + Math.min(/^[ \t]*/.exec(first.text)![0].length, from - head.from),
             end: tail ? tail.from - 1 : to,
             empty,
           }
           if (!selection.main.empty || !active(from + 1, head.to))
-            replace(from, head.to, new CodeHeader(language, props.onError, props.onMediaComment), false, undefined, {
-              part: 'head',
-              fence,
-            })
+            replace(
+              from,
+              head.to,
+              new CodeHeader(language, props.onError, props.onMediaComment),
+              false,
+              undefined,
+              {
+                part: 'head',
+                fence,
+              },
+            )
           if (tail) {
             const raw = selection.main.empty && active(tail.from, tail.to)
             let style = raw ? '' : empty ? ' folio-code-empty' : ' folio-code-end'
@@ -477,7 +504,9 @@ function decorate(
             if (live && mark) {
               ranges.push(Decoration.mark({ class: 'callout-label' }).range(from, to))
               ranges.push(
-                Decoration.widget({ widget: new CalloutIcon(calloutStyle(mark[1]).icon), side: -1 }).range(from),
+                Decoration.widget({ widget: new CalloutIcon(calloutStyle(mark[1]).icon), side: -1 }).range(
+                  from,
+                ),
               )
               if (!active(from, to)) {
                 ranges.push(Decoration.mark({ class: 'callout-name' }).range(a + 1, b))
@@ -559,7 +588,14 @@ function decorate(
           if (!active(from, to)) {
             // The browser draws no caret on a line without any text.
             const { empty, head } = selection.main
-            const caret = !formatted || !region.focused || !empty ? '' : head === from ? 'start' : head === to ? 'end' : ''
+            const caret =
+              !formatted || !region.focused || !empty
+                ? ''
+                : head === from
+                  ? 'start'
+                  : head === to
+                    ? 'end'
+                    : ''
             if (caret) edge = true
             const rule = new SymbolWidget(caret ? `rule folio-rule-${caret}` : 'rule', '')
             const top = doc.lineAt(from).from === from
@@ -671,7 +707,9 @@ function decorate(
       const inset = insets.get(line.from)
       if (inset)
         ranges.push(
-          Decoration.line({ class: 'folio-inset', attributes: { style: `--inset:${inset}px` } }).range(line.from),
+          Decoration.line({ class: 'folio-inset', attributes: { style: `--inset:${inset}px` } }).range(
+            line.from,
+          ),
         )
       const space = /^[ \t]*/.exec(line.text)![0].length
       if (space === line.length) continue
@@ -793,7 +831,9 @@ function pinnedCodeComment(view: EditorView, props: () => EditorProps) {
   const top = () => (parseFloat(getComputedStyle(view.dom).getPropertyValue('--bar-space')) || 0) + 2
   function fence() {
     if (props().source) return
-    const at = view.lineBlockAtHeight(view.scrollDOM.getBoundingClientRect().top + top() - view.documentTop).from
+    const at = view.lineBlockAtHeight(
+      view.scrollDOM.getBoundingClientRect().top + top() - view.documentTop,
+    ).from
     const { node } = view.domAtPos(at)
     const line = (node instanceof Element ? node : node.parentElement)?.closest('.folio-code-line')
     if (!line || line.classList.contains('folio-code-head') || line.classList.contains('folio-code-tail'))
@@ -801,7 +841,8 @@ function pinnedCodeComment(view: EditorView, props: () => EditorProps) {
     let block = syntaxTree(view.state).resolve(at, 1)
     while (block.parent && block.name !== 'FencedCode') block = block.parent
     // Without a pointer to hover with, only the code in use shows its actions.
-    if (block.name === 'FencedCode' && (!touch.matches || selected(view.state, block.from, block.to))) return block
+    if (block.name === 'FencedCode' && (!touch.matches || selected(view.state, block.from, block.to)))
+      return block
   }
   const button = blockTools('code', {
     comment: () => {
@@ -932,7 +973,12 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       !!hidden && widget instanceof Rendered && widget.block && /^(?:embed|gallery|html)$/.test(widget.kind)
     let leave: number | undefined
     ranges.between(line.from, line.to, (from, to, decoration) => {
-      if (media(decoration.spec.widget) && from === line.from && to === line.to && (head === from || head === to))
+      if (
+        media(decoration.spec.widget) &&
+        from === line.from &&
+        to === line.to &&
+        (head === from || head === to)
+      )
         leave = down ? to : from
     })
     if (leave !== undefined) {
@@ -945,7 +991,8 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
       // Pass over hidden code fences and keep the column.
       let target = view.moveVertically(selection.main, down)
       if (fenceAt(view.state, target.head)) {
-        for (let i = 0; i < 4 && fenceAt(view.state, target.head); i++) target = view.moveVertically(target, down)
+        for (let i = 0; i < 4 && fenceAt(view.state, target.head); i++)
+          target = view.moveVertically(target, down)
         // At the end of the note there may be nothing to move on to. The
         // blockEdges filter then finds the nearest place for the caret.
         view.dispatch({ selection: target, userEvent: 'select', scrollIntoView: true })
@@ -1071,7 +1118,8 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
         key: 'Mod-Enter',
         run(view) {
           const pos = view.state.selection.main.head
-          const tag = [-1, 1].map((side) => syntaxTree(view.state).resolveInner(pos, side as -1 | 1))
+          const tag = [-1, 1]
+            .map((side) => syntaxTree(view.state).resolveInner(pos, side as -1 | 1))
             .find((node) => node.name === 'Tag')
           if (tag) {
             props().onTag(view.state.sliceDoc(tag.from + 1, tag.to))
@@ -1094,7 +1142,10 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
           view.focus()
           return true
         }
-        if (!(event.ctrlKey || event.metaKey) || !(event.target as Element).closest('[data-folio-link],[data-tag]'))
+        if (
+          !(event.ctrlKey || event.metaKey) ||
+          !(event.target as Element).closest('[data-folio-link],[data-tag]')
+        )
           return false
         event.preventDefault()
         return true

@@ -79,7 +79,9 @@ describe('slash commands', () => {
         () => {},
         (action) => action !== 'generate' || model,
       )
-      return source(new CompletionContext(current, current.selection.main.head, false))?.options.map((o) => o.label)
+      return source(new CompletionContext(current, current.selection.main.head, false))?.options.map(
+        (o) => o.label,
+      )
     }
     expect(labels('/gen|', true)?.[0]).toBe('Generate image')
     expect(labels('/gen|', false)).not.toContain('Generate image')
@@ -111,11 +113,19 @@ describe('slash commands', () => {
 
   it('lists templates after the blocks, and finds them by name or as a template', () => {
     const list = () =>
-      ['Trip plan', 'Meeting notes'].map((name) => ({ id: name, path: `Templates/${name}.md`, kind: 'note' }) as Entry)
+      ['Trip plan', 'Meeting notes'].map(
+        (name) => ({ id: name, path: `Templates/${name}.md`, kind: 'note' }) as Entry,
+      )
     const labels = (text: string) => {
       const current = state(text)
-      const source = slashCommands(() => {}, () => true, { list, insert: () => {}, preview: () => () => null })
-      return source(new CompletionContext(current, current.selection.main.head, false))?.options.map((o) => o.label)
+      const source = slashCommands(
+        () => {},
+        () => true,
+        { list, insert: () => {}, preview: () => () => null },
+      )
+      return source(new CompletionContext(current, current.selection.main.head, false))?.options.map(
+        (o) => o.label,
+      )
     }
     expect(labels('/|')?.slice(-3)).toEqual(['Attach files…', 'Trip plan', 'Meeting notes'])
     expect(labels('/template|')).toEqual(['Trip plan', 'Meeting notes'])

@@ -17,18 +17,35 @@ interface LanguageOption {
   alias: readonly string[]
 }
 // The languages people reach for most come first, then all others by name.
-const common = ['javascript', 'typescript', 'python', 'html', 'css', 'json', 'shell', 'sql', 'yaml', 'markdown', 'mermaid']
+const common = [
+  'javascript',
+  'typescript',
+  'python',
+  'html',
+  'css',
+  'json',
+  'shell',
+  'sql',
+  'yaml',
+  'markdown',
+  'mermaid',
+]
 function place({ value }: LanguageOption) {
   const at = common.indexOf(value)
   return at < 0 ? common.length : at
 }
 const plain = { label: 'Plain text', value: '', alias: ['text', 'txt', 'plaintext'] }
-const options: LanguageOption[] = [plain, ...languages.flatMap(({ name, alias }) => {
-  // A Markdown info string names the language with its first word only.
-  const value = /\s/.test(name) ? alias.find((a) => !/\s/.test(a)) : name.toLowerCase()
-  return value ? [{ label: name, value, alias }] : []
-}).concat({ label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] })
-  .sort((a, b) => place(a) - place(b) || a.label.localeCompare(b.label))]
+const options: LanguageOption[] = [
+  plain,
+  ...languages
+    .flatMap(({ name, alias }) => {
+      // A Markdown info string names the language with its first word only.
+      const value = /\s/.test(name) ? alias.find((a) => !/\s/.test(a)) : name.toLowerCase()
+      return value ? [{ label: name, value, alias }] : []
+    })
+    .concat({ label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] })
+    .sort((a, b) => place(a) - place(b) || a.label.localeCompare(b.label)),
+]
 
 // The code block below a header.
 function fenceOf(view: EditorView, host: HTMLElement) {
@@ -38,7 +55,8 @@ function fenceOf(view: EditorView, host: HTMLElement) {
 }
 
 function code(view: EditorView, host: HTMLElement) {
-  const fence = fenceOf(view, host), { doc } = view.state
+  const fence = fenceOf(view, host),
+    { doc } = view.state
   const close = fence.getChildren('CodeMark')[1]
   const from = Math.min(doc.length, doc.lineAt(fence.from).to + 1)
   const to = close ? doc.lineAt(close.from).from - 1 : fence.to
@@ -52,13 +70,18 @@ function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLEl
 
   function choose(item: LanguageOption | null) {
     if (!item || item === selected) return
-    const fence = fenceOf(view, host), info = fence.getChild('CodeInfo')
+    const fence = fenceOf(view, host),
+      info = fence.getChild('CodeInfo')
     const from = info?.from ?? fence.firstChild!.to
     // Keep any attributes after the language, including spacing. A blank
     // language with attributes needs an explicit plain-text identifier.
     const to = from + language.length
     const insert = !item.value && info && info.to > to ? 'text' : item.value
-    view.dispatch({ changes: { from, to, insert }, annotations: isolateHistory.of('full'), userEvent: 'input.language' })
+    view.dispatch({
+      changes: { from, to, insert },
+      annotations: isolateHistory.of('full'),
+      userEvent: 'input.language',
+    })
     view.focus()
   }
   return (
@@ -89,7 +112,9 @@ function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLEl
               {(item: LanguageOption) => (
                 <Combobox.Item key={item.value} value={item}>
                   {item.label}
-                  <Combobox.ItemIndicator><Check size={14} /></Combobox.ItemIndicator>
+                  <Combobox.ItemIndicator>
+                    <Check size={14} />
+                  </Combobox.ItemIndicator>
                 </Combobox.Item>
               )}
             </Combobox.List>
@@ -105,7 +130,11 @@ function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLEl
 // to the code and resolve its current source position only on interaction.
 const roots = new WeakMap<HTMLElement, Root>()
 export class CodeHeader extends WidgetType {
-  constructor(readonly language: string, readonly onError: EditorProps['onError'], readonly comment: EditorProps['onMediaComment']) {
+  constructor(
+    readonly language: string,
+    readonly onError: EditorProps['onError'],
+    readonly comment: EditorProps['onMediaComment'],
+  ) {
     super()
   }
   eq(other: CodeHeader) {

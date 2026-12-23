@@ -440,7 +440,11 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     const target = imageTarget(range.quote, doc.path, entries, drawable)
     if (!target) return false
     view.dispatch({
-      changes: { from: source.cm(from), to: source.cm(from + range.quote.length), insert: target.replace(path) },
+      changes: {
+        from: source.cm(from),
+        to: source.cm(from + range.quote.length),
+        insert: target.replace(path),
+      },
       annotations: isolateHistory.of('full'),
       userEvent: 'input.draw',
     })
@@ -458,8 +462,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
     else if (kind === 'image' || kind === 'generate' || kind === 'linked') {
       const host = showImage(view)
       if (host) setImage({ host, ask: kind === 'image' ? undefined : kind })
-    }
-    else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, latest.current.source)
+    } else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, latest.current.source)
     else insertBlock(view, kind)
   }
   const [offer] = useState(() => document.createElement('div'))
@@ -601,7 +604,8 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       effects.push(view.scrollSnapshot(), mode.reconfigure(modeExtensions(props.source)))
     }
     if (props.dark !== prev.dark) effects.push(theme.reconfigure(props.dark ? darkTheme : []))
-    if (props.invisibles !== prev.invisibles) effects.push(whitespace.reconfigure(invisibles(props.invisibles)))
+    if (props.invisibles !== prev.invisibles)
+      effects.push(whitespace.reconfigure(invisibles(props.invisibles)))
     if (
       prev.source !== props.source ||
       prev.revealMarkup !== props.revealMarkup ||
@@ -898,7 +902,11 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
         />
         <ContextMenu.Portal>
           <ContextMenu.Positioner className="z-50">
-            <ContextMenu.Popup className="menu" aria-label="Editor actions" finalFocus={() => !reading.current}>
+            <ContextMenu.Popup
+              className="menu"
+              aria-label="Editor actions"
+              finalFocus={() => !reading.current}
+            >
               {block ? (
                 <>
                   {props.comments && (
@@ -929,9 +937,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
                   <ContextMenu.Item onClick={block.edit}>
                     <Code /> Show source
                   </ContextMenu.Item>
-                  <ContextMenu.Item
-                    onClick={() => void copyText(block.range.quote, props.onError)}
-                  >
+                  <ContextMenu.Item onClick={() => void copyText(block.range.quote, props.onError)}>
                     <Copy /> Copy Markdown
                   </ContextMenu.Item>
                   {block.remove && (
@@ -1025,7 +1031,9 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
             save={async (file) => {
               const saved = await props.onUpload(file)
               if (!relink(drawing.range, saved.path))
-                throw new Error(`The picture moved while you were drawing. The drawing is saved as ${saved.path}.`)
+                throw new Error(
+                  `The picture moved while you were drawing. The drawing is saved as ${saved.path}.`,
+                )
               setDrawing(undefined)
             }}
             restore={(original) => {

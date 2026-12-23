@@ -286,8 +286,12 @@
   font-weight: 660;
   font-size: 1.08em;
 }
-.ai-input .ai-h1 { font-size: 1.35em; }
-.ai-input .ai-h2 { font-size: 1.2em; }
+.ai-input .ai-h1 {
+  font-size: 1.35em;
+}
+.ai-input .ai-h2 {
+  font-size: 1.2em;
+}
 .ai-controls textarea {
   display: block;
   flex: 1;
@@ -373,7 +377,9 @@
 .ai-controls.is-multiline .ai-prompt-field {
   padding-right: 32px;
 }
-.is-docked .ai-input .cm-content { min-height: 52px; }
+.is-docked .ai-input .cm-content {
+  min-height: 52px;
+}
 .is-docked .ai-add,
 .ai-controls.is-multiline .ai-add {
   margin-right: auto;
@@ -461,7 +467,8 @@
   overflow: auto;
   padding: 9px 12px 0;
 }
-.ai-file, .ai-file-preview {
+.ai-file,
+.ai-file-preview {
   position: relative;
   flex: none;
   display: flex;
@@ -740,7 +747,9 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   color: var(--muted);
 }
 @keyframes ai-thinking {
-  50% { color: var(--accent); }
+  50% {
+    color: var(--accent);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .ai-activity {
@@ -787,7 +796,9 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   max-height: 14rem;
   overflow: auto;
   scrollbar-width: thin;
-  font: 12px/1.5 ui-monospace, monospace;
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
   border-radius: var(--corner-m);
   margin-top: 5px;
   color: var(--fg);
@@ -808,8 +819,12 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   font-size: 1.08em;
   font-weight: 630;
 }
-.ai-markdown h1 { font-size: 1.35em; }
-.ai-markdown h2 { font-size: 1.2em; }
+.ai-markdown h1 {
+  font-size: 1.35em;
+}
+.ai-markdown h2 {
+  font-size: 1.2em;
+}
 .ai-markdown :is(p, ul, ol, blockquote, pre, table) {
   margin: 0.9em 0;
 }
@@ -879,8 +894,12 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   border: none;
   border-top: 1px solid var(--ai-edge);
 }
-.ai-markdown > :first-child { margin-top: 0; }
-.ai-markdown > :last-child { margin-bottom: 0; }
+.ai-markdown > :first-child {
+  margin-top: 0;
+}
+.ai-markdown > :last-child {
+  margin-bottom: 0;
+}
 .ai-threads {
   font-size: 13px;
   line-height: 1.55;
@@ -1135,11 +1154,20 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 }
 
 @keyframes folio-pop {
-  from { opacity: 0; scale: 0.975; translate: 0 4px; }
+  from {
+    opacity: 0;
+    scale: 0.975;
+    translate: 0 4px;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .ai-composer:not(.is-docked) .ai-header {
-    transition: height var(--smooth) var(--ease), padding-block var(--smooth) var(--ease), opacity var(--quick) var(--ease), translate var(--smooth) var(--ease), visibility var(--smooth);
+    transition:
+      height var(--smooth) var(--ease),
+      padding-block var(--smooth) var(--ease),
+      opacity var(--quick) var(--ease),
+      translate var(--smooth) var(--ease),
+      visibility var(--smooth);
   }
   .ai-changes summary svg {
     transition: rotate var(--smooth) var(--ease);
@@ -1150,19 +1178,28 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
     transition: opacity var(--quick) var(--ease);
   }
   .typing-tools[inert] {
-    transition: opacity var(--quick) var(--ease), visibility var(--quick);
+    transition:
+      opacity var(--quick) var(--ease),
+      visibility var(--quick);
   }
   .typing-list {
     animation: folio-fade var(--quick) var(--ease);
   }
   .ai-layer:is(.is-typing, .is-selecting) > :is(.ai-composer, .ai-bubble) {
-    transition: opacity var(--quick) var(--ease) var(--quick), visibility 0s calc(2 * var(--quick));
+    transition:
+      opacity var(--quick) var(--ease) var(--quick),
+      visibility 0s calc(2 * var(--quick));
   }
   .ai-picker {
     --transform-origin: bottom center;
   }
-  .ai-toolbar, .note-hover, .ai-bubble, .ai-diff, .ai-card.is-draft,
-  .ai-composer:not(.is-docked) .ai-log, .comments-search {
+  .ai-toolbar,
+  .note-hover,
+  .ai-bubble,
+  .ai-diff,
+  .ai-card.is-draft,
+  .ai-composer:not(.is-docked) .ai-log,
+  .comments-search {
     animation: folio-pop var(--smooth) var(--ease);
   }
 }

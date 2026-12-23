@@ -100,7 +100,13 @@ export function box(kind: 'rect' | 'ellipse', from: Position, to: Position, colo
   return kind === 'rect' ? new Rect(options) : new Ellipse(options)
 }
 export function label(text: string, at: Position, color: string, width: number) {
-  return new IText(text, { left: at.x, top: at.y, originX: 'left', originY: 'top', ...textStyle(color, width) })
+  return new IText(text, {
+    left: at.x,
+    top: at.y,
+    originX: 'left',
+    originY: 'top',
+    ...textStyle(color, width),
+  })
 }
 
 export interface Picture {

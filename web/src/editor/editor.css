@@ -82,7 +82,11 @@
 .folio-editor .cm-line.folio-inset {
   margin-inline: var(--inset);
 }
-.folio-editor.is-live .cm-line:not(.folio-code-line, .folio-frontmatter, .folio-new-line):is(:has(> br:only-child), .folio-blank) {
+.folio-editor.is-live
+  .cm-line:not(.folio-code-line, .folio-frontmatter, .folio-new-line):is(
+    :has(> br:only-child),
+    .folio-blank
+  ) {
   line-height: 1;
 }
 .folio-editor .cm-editor .cm-gutters {
@@ -278,7 +282,9 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .folio-editor .folio-fold {
-    transition: opacity var(--quick) var(--ease), background-color var(--quick);
+    transition:
+      opacity var(--quick) var(--ease),
+      background-color var(--quick);
   }
   .folio-editor .folio-fold svg {
     transition: rotate var(--smooth) var(--ease);
@@ -664,7 +670,9 @@
   width: 100%;
   vertical-align: top;
   color: var(--muted);
-  font: 500 13px/1.4 system-ui, sans-serif;
+  font:
+    500 13px/1.4 system-ui,
+    sans-serif;
   user-select: none;
 }
 .folio-code-menu {
@@ -685,7 +693,9 @@
 }
 @media (hover: none) {
   .folio-code-tools .fr-block-tools {
-    transition: opacity var(--quick) var(--ease), pointer-events 0s var(--quick) allow-discrete;
+    transition:
+      opacity var(--quick) var(--ease),
+      pointer-events 0s var(--quick) allow-discrete;
   }
   .folio-code-head:not(.is-used) .fr-block-tools {
     opacity: 0;
@@ -742,7 +752,9 @@
 /* Line numbers go in the blank margin, so the text stays where it is when the
    mode changes. They only move it when the margin is too narrow for them. */
 .folio-editor.is-source .cm-editor .cm-gutters-before {
-  --margin: calc(max(0px, var(--ed-edge) - 4px) + max(0px, (100% - var(--ed-gutter) - var(--measure, 800px)) / 2));
+  --margin: calc(
+    max(0px, var(--ed-edge) - 4px) + max(0px, (100% - var(--ed-gutter) - var(--measure, 800px)) / 2)
+  );
   /* The gutter is sticky, which keeps it out of the padding unless told otherwise. */
   inset-inline-start: calc(-1 * var(--ed-edge));
   justify-content: flex-end;
@@ -806,7 +818,9 @@
   border-radius: var(--corner-xl);
   box-shadow: var(--shadow);
   color: var(--muted);
-  font: 14px/1.45 system-ui, sans-serif;
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
 }
 .find-row,
 .find-actions {
@@ -889,7 +903,9 @@
   background: var(--panel);
   border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent);
   border-radius: var(--corner-l);
-  font: 14px/1.4 system-ui, sans-serif;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
   white-space: normal;
 }
 .image-slot.is-asking {
@@ -1015,7 +1031,9 @@
 @media (prefers-reduced-motion: no-preference) {
   .image-slot {
     animation: folio-pop var(--smooth) var(--ease);
-    transition: width var(--smooth) var(--ease), aspect-ratio var(--smooth) var(--ease);
+    transition:
+      width var(--smooth) var(--ease),
+      aspect-ratio var(--smooth) var(--ease);
   }
   .image-slot.is-busy::before {
     animation: image-light 2.8s linear infinite;

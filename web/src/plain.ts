@@ -31,7 +31,10 @@ export function plainText(source: string) {
         replace(from, to, /x/i.test(value) ? '☑' : '☐')
       else if (name === 'Wiki' || name === 'WikiEmbed') {
         const [target, label] = value.slice(name === 'Wiki' ? 2 : 3, -2).split('|')
-        const file = target.split('/').at(-1)!.replace(/\.md(?=#|$)/i, '')
+        const file = target
+          .split('/')
+          .at(-1)!
+          .replace(/\.md(?=#|$)/i, '')
         // An embed keeps its size where a link has its label.
         replace(from, to, (name === 'Wiki' && label) || file.replace(/^#\^?/, ''))
       } else if (name === 'Link' || name === 'Image') {
@@ -40,7 +43,9 @@ export function plainText(source: string) {
       } else if (name === 'LinkMark' || name === 'URL' || name === 'LinkLabel') {
         const link = node.parent!
         // Brackets around ordinary words are not a link.
-        if (link.name === 'Autolink' ? name === 'LinkMark' : link.getChild('URL') || link.getChild('LinkLabel'))
+        if (
+          link.name === 'Autolink' ? name === 'LinkMark' : link.getChild('URL') || link.getChild('LinkLabel')
+        )
           replace(from, to)
       } else return
       return at < to

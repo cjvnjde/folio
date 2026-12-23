@@ -24,7 +24,8 @@ export function hostedVideo(target: string): HostedVideo | undefined {
   if (!/^https?:\/\//i.test(target) || !URL.canParse(target)) return
   const url = new URL(target)
   // The library looks for these names anywhere in an address.
-  const [, site] = /^(?:[\w-]+\.)?(youtube|youtube-nocookie|youtu|vimeo)\.(?:com|be)$/.exec(url.hostname) ?? []
+  const [, site] =
+    /^(?:[\w-]+\.)?(youtube|youtube-nocookie|youtu|vimeo)\.(?:com|be)$/.exec(url.hostname) ?? []
   if (!site) return
   const { id = '' } = getVideoId(url.href)
   const { searchParams: query } = url

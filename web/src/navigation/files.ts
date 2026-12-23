@@ -70,8 +70,7 @@ export function organize(entries: Entry[], assets: string): Tree {
   for (const entry of entries) {
     // Hidden paths are still occupied for create, rename and move.
     if (!entry.deleted) paths.set(entry.path, entry)
-    if (entry.kind === 'folder' && (entry.deleted ? storage.deleted : storage.live).has(entry.path))
-      continue
+    if (entry.kind === 'folder' && (entry.deleted ? storage.deleted : storage.live).has(entry.path)) continue
     if (entry.deleted) {
       trash.push(entry)
       continue
@@ -105,8 +104,7 @@ export function pathError(tree: Tree, folder: string, name: string, entry?: Entr
   if (!name || name === '.' || name === '..' || name.toLowerCase() === '.md' || /[\\/]/.test(name)) {
     return 'Enter a name without slashes.'
   }
-  if (folder && tree.paths.get(folder)?.kind !== 'folder')
-    return 'The destination folder no longer exists.'
+  if (folder && tree.paths.get(folder)?.kind !== 'folder') return 'The destination folder no longer exists.'
   if (entry && invalidParent(entry, folder)) return 'Cannot move a folder into itself.'
   const other = tree.paths.get(join(folder, name))
   if (other && other.id !== entry?.id) return 'This name is already taken. Choose a different name.'

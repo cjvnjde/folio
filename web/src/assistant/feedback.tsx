@@ -368,7 +368,9 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
         continue
       }
       const code = pre.querySelector('code')!
-      pre.prepend(blockTools('code', { primary: copyButton('code', () => code.textContent, options.onError) }))
+      pre.prepend(
+        blockTools('code', { primary: copyButton('code', () => code.textContent, options.onError) }),
+      )
     }
     ref.current!.replaceChildren(content)
   }, [text])

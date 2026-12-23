@@ -217,7 +217,10 @@ function diagram(host: HTMLElement, svg: string, { signal, showTools }: Context)
   function expand() {
     // A small diagram grows to the width of the page.
     const filled = viewport.classList.contains('fr-filled')
-    if (filled || (!host.closest('.fr-sized') && viewport.offsetWidth < host.closest('.fr-widget')!.clientWidth - 1)) {
+    if (
+      filled ||
+      (!host.closest('.fr-sized') && viewport.offsetWidth < host.closest('.fr-widget')!.clientWidth - 1)
+    ) {
       viewport.classList.toggle('fr-filled')
       return label(!filled)
     }
@@ -568,7 +571,11 @@ function gallery(host: HTMLElement, { pictures, left, scrolled }: Gallery, ctx: 
   const inert = document.createElement('template').content.ownerDocument
   const slots = pictures.map((one) => {
     const node = inert.createElement('img')
-    for (const [key, value] of Object.entries({ src: one.target, alt: one.alt, width: String(one.width || '') }))
+    for (const [key, value] of Object.entries({
+      src: one.target,
+      alt: one.alt,
+      width: String(one.width || ''),
+    }))
       node.setAttribute(key, value)
     if (one.wiki) node.setAttribute('data-wiki', '')
     const slot = document.createElement('span')
@@ -590,7 +597,8 @@ function gallery(host: HTMLElement, { pictures, left, scrolled }: Gallery, ctx: 
   for (const slot of slots) settle.observe(slot)
   setTimeout(done, 1500)
   signal.addEventListener('abort', done, { once: true })
-  for (const type of ['wheel', 'pointerdown']) strip.addEventListener(type, done, { passive: true, once: true })
+  for (const type of ['wheel', 'pointerdown'])
+    strip.addEventListener(type, done, { passive: true, once: true })
   strip.addEventListener('scroll', () => scrolled(strip.scrollLeft), { passive: true })
 }
 

@@ -71,7 +71,7 @@ const comment = new TextEncoder().encode(keyword + ':')
 function pngChunks(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const chunks: { type: string; start: number; data: Uint8Array }[] = []
-  for (let at = 8; at + 12 <= bytes.length; ) {
+  for (let at = 8; at + 12 <= bytes.length;) {
     const length = view.getUint32(at)
     const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8))
     if (at + 12 + length > bytes.length) break
@@ -84,7 +84,7 @@ function pngChunks(bytes: Uint8Array) {
 function jpegSegments(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const found: { marker: number; start: number; end: number; data: Uint8Array }[] = []
-  for (let at = 2; at + 4 <= bytes.length && bytes[at] === 0xff; ) {
+  for (let at = 2; at + 4 <= bytes.length && bytes[at] === 0xff;) {
     const marker = bytes[at + 1]
     if (marker === 0xda || marker === 0xd9) break
     const end = at + 2 + view.getUint16(at + 2)
@@ -159,7 +159,8 @@ export function extract(bytes: Uint8Array): Annotations | undefined {
     const prefix = new TextEncoder().encode(keyword + '\0')
     const chunk = pngChunks(bytes).find((item) => item.type === 'iTXt' && startsWith(item.data, prefix))
     // keyword, NUL, compression flag and method, empty language and translation.
-    if (chunk && chunk.data[prefix.length] === 0) text = new TextDecoder().decode(chunk.data.subarray(prefix.length + 4))
+    if (chunk && chunk.data[prefix.length] === 0)
+      text = new TextDecoder().decode(chunk.data.subarray(prefix.length + 4))
   } else if (isJPEG(bytes)) {
     const pieces = jpegSegments(bytes)
       .filter((item) => item.marker === 0xfe && startsWith(item.data, comment))

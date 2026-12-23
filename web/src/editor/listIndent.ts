@@ -48,7 +48,7 @@ function selectedItems(state: EditorState) {
   }
   if (!first || !last) return null
   const items = [first]
-  for (let next = first; !same(next, last); ) {
+  for (let next = first; !same(next, last);) {
     const after = sibling(next, 1)
     if (!after) return null
     items.push((next = after))

@@ -5,8 +5,7 @@ import type { Snapshot } from './storage'
 export const bytes = (text: string) => new Blob([text]).size
 
 export function validateText(text: string) {
-  if (text.includes('\0') || /[\ud800-\udfff]/u.test(text))
-    throw new Error('The note contains invalid text.')
+  if (text.includes('\0') || /[\ud800-\udfff]/u.test(text)) throw new Error('The note contains invalid text.')
   if (bytes(text) > 4 * 1024 * 1024)
     throw new Error('Note exceeds 4 MiB. Export a copy or shorten the note before syncing.')
 }
@@ -183,11 +182,7 @@ export function withThread(
   return threads.map((t) => (t === previous ? combined : t))
 }
 
-export function overlay(
-  entry: Entry,
-  base: Document | undefined,
-  pending: Operation[],
-): View | undefined {
+export function overlay(entry: Entry, base: Document | undefined, pending: Operation[]): View | undefined {
   let view: View | undefined = base && { ...base, path: entry.path, deleted: entry.deleted }
   for (const op of pending) {
     if (op.entityId !== entry.id) continue

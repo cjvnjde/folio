@@ -55,7 +55,12 @@ it('groups saves from outside Folio, but not with others or with real merges', (
 })
 
 describe('changes of a version', () => {
-  const base = { revision: 2, kind: 'note', path: 'Trips/Lake.md', text: '# Lake\n\nBring a **boat**.\n' } as Revision
+  const base = {
+    revision: 2,
+    kind: 'note',
+    path: 'Trips/Lake.md',
+    text: '# Lake\n\nBring a **boat**.\n',
+  } as Revision
   const describeEdit = (row: Partial<Revision>, before: Partial<Revision> = {}) =>
     describeChange({ ...base, revision: 3, ...row }, { ...base, ...before })
       .map(({ text, kind }) => (kind === 'added' ? `+${text}+` : kind === 'removed' ? `-${text}-` : text))
@@ -78,7 +83,9 @@ describe('changes of a version', () => {
 
   it('starts a long line near the change', () => {
     const start = 'All of us will meet at the northern jetty at '
-    expect(describeEdit({ text: start + 'nine' }, { text: start + 'ten' })).toBe('…northern jetty at -ten-+nine+')
+    expect(describeEdit({ text: start + 'nine' }, { text: start + 'ten' })).toBe(
+      '…northern jetty at -ten-+nine+',
+    )
   })
 
   it('needs an older version, except for the first one', () => {

@@ -107,7 +107,13 @@ export function pictureName(prompt: string) {
     .replace(/[^\p{L}\p{N}\p{M} ,'’-]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  const name = words.length > 60 ? words.slice(0, 61).replace(/\s+\S*$/, '').slice(0, 60) : words
+  const name =
+    words.length > 60
+      ? words
+          .slice(0, 61)
+          .replace(/\s+\S*$/, '')
+          .slice(0, 60)
+      : words
   return name.replace(/[ ,'’-]+$/, '') || 'Generated image'
 }
 
@@ -120,7 +126,8 @@ export async function generateImage(prompt: string, model: string, signal: Abort
 // The Markdown for an image or a video on the web, once it turns out to load.
 export async function linkPicture(link: string) {
   const typed = linkAddress(webAddress(link.trim(), () => false))
-  if (!/^https?:\/\//i.test(typed) || !URL.canParse(typed)) throw new Error('Enter a web address, such as https://…')
+  if (!/^https?:\/\//i.test(typed) || !URL.canParse(typed))
+    throw new Error('Enter a web address, such as https://…')
   const url = new URL(typed)
   if (url.username || url.password) throw new Error('A link with a password in it can’t be used.')
   const hosted = hostedVideo(url.href)
@@ -135,7 +142,9 @@ export async function linkPicture(link: string) {
           () => undefined,
         )
     if (!size || (video && !size[0]))
-      throw new Error(video ? 'This video can’t be loaded.' : 'This link doesn’t lead to an image or a video.')
+      throw new Error(
+        video ? 'This video can’t be loaded.' : 'This link doesn’t lead to an image or a video.',
+      )
     rememberPicture(url.href, ...size)
     label = url.pathname.slice(url.pathname.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
     try {
@@ -179,8 +188,7 @@ function put(view: EditorView, pos: number, text: string, select?: string | numb
   const anchor =
     select === undefined
       ? pos + insert.length
-      : start +
-        (typeof select === 'number' ? select : select ? text.indexOf(select) : text.indexOf('\n') + 1)
+      : start + (typeof select === 'number' ? select : select ? text.indexOf(select) : text.indexOf('\n') + 1)
   const length = typeof select === 'string' ? select.length : 0
   view.dispatch({
     changes: { from: pos, insert },
@@ -250,7 +258,9 @@ function insertEquation(view: EditorView) {
   const start = from + before.length + 1
   view.dispatch({
     changes: { from, to, insert: `${before}$${formula || sample}$${after}` },
-    selection: formula ? { anchor: start + formula.length + 1 } : { anchor: start, head: start + sample.length },
+    selection: formula
+      ? { anchor: start + formula.length + 1 }
+      : { anchor: start, head: start + sample.length },
     effects: formula ? undefined : revealBlock.of(start),
     annotations: isolateHistory.of('full'),
     userEvent: 'input.insert',

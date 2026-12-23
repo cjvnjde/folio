@@ -1,6 +1,18 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Group } from 'unicode-emoji'
-import { Apple, Bike, Cat, Flag, Hand, Hash, Lightbulb, LoaderCircle, Smile, Sparkles, Trophy } from 'lucide-react'
+import {
+  Apple,
+  Bike,
+  Cat,
+  Flag,
+  Hand,
+  Hash,
+  Lightbulb,
+  LoaderCircle,
+  Smile,
+  Sparkles,
+  Trophy,
+} from 'lucide-react'
 import { suggestEmoji } from './api'
 import { choices, findEmoji, searchEmoji, type Choice } from './emojiSearch'
 import { keys } from './shortcuts'
@@ -22,7 +34,8 @@ const columns = 8
 const batch = columns * 12
 
 // Emoji the chat model suggested for a query, kept only when known.
-type Suggestions = { query: string; list: Choice[] } | { query: string; busy: true } | { query: string; error: string }
+type Suggestions =
+  { query: string; list: Choice[] } | { query: string; busy: true } | { query: string; error: string }
 
 export default function EmojiPicker({
   icon,
@@ -62,7 +75,9 @@ export default function EmojiPicker({
     try {
       const emoji = await suggestEmoji(text, controller.signal)
       const list = [...new Set(emoji.map(findEmoji).filter((choice) => choice !== undefined))]
-      setAI(list.length ? { query: text, list } : { query: text, error: 'No emoji suggested. Try other words.' })
+      setAI(
+        list.length ? { query: text, list } : { query: text, error: 'No emoji suggested. Try other words.' },
+      )
       setCursor(0)
       grid.current?.scrollTo({ top: 0 })
     } catch (error) {

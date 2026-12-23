@@ -24,7 +24,14 @@ function referenceTarget(state: EditorState, label: string) {
       if (node.name !== 'LinkReference') return
       const key = node.node.getChild('LinkLabel'),
         url = node.node.getChild('URL')
-      if (key && url && state.sliceDoc(key.from + 1, key.to - 1).trim().toLowerCase() === wanted)
+      if (
+        key &&
+        url &&
+        state
+          .sliceDoc(key.from + 1, key.to - 1)
+          .trim()
+          .toLowerCase() === wanted
+      )
         target = state.sliceDoc(url.from, url.to)
       return false
     },
@@ -50,7 +57,13 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
           : referenceTarget(state, key ? text(key.from + 1, key.to - 1) || label : label)
         if (!target) return null
         const path = target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1')
-        return { from, to, kind: 'embed', source: url ? text(from, to) : `![${label}](${target})`, target: path }
+        return {
+          from,
+          to,
+          kind: 'embed',
+          source: url ? text(from, to) : `![${label}](${target})`,
+          target: path,
+        }
       }
       case 'WikiEmbed': {
         const source = text(from, to)

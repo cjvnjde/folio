@@ -7,7 +7,9 @@
 .fr-lightbox > .fr-close {
   color: var(--fg);
   background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line), 0 1px 5px #0002;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 5px #0002;
 }
 :is(.fr-arrow, .fr-play):is(:hover, :focus-visible),
 .fr-lightbox > .fr-close:hover {

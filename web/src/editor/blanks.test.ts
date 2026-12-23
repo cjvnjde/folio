@@ -8,7 +8,11 @@ import { markdownSupport } from './markdown'
 
 const now = new Date(2026, 11, 22)
 const create = (doc: string, at = 0) =>
-  EditorState.create({ doc, selection: { anchor: at }, extensions: [markdownSupport, filling, buffer.init(() => new BufferText(doc))] })
+  EditorState.create({
+    doc,
+    selection: { anchor: at },
+    extensions: [markdownSupport, filling, buffer.init(() => new BufferText(doc))],
+  })
 
 // The text with what is selected between "‹" and "›".
 function shown(state: EditorState) {
@@ -41,7 +45,9 @@ describe('adding a template', () => {
   const template = '---\ntags: [trip]\n---\n\nTo **{{Where?}}** on {{date}}\n\n- {{Idea}}\n'
 
   it('fills an empty page', () => {
-    expect(shown(add('', template))).toBe('---\ntags: [trip]\n---\n\nTo **‹{{Where?}}›** on 2026-12-22\n\n- {{Idea}}\n')
+    expect(shown(add('', template))).toBe(
+      '---\ntags: [trip]\n---\n\nTo **‹{{Where?}}›** on 2026-12-22\n\n- {{Idea}}\n',
+    )
     expect(shown(add('/t', template))).toBe(shown(add('', template)))
     expect(shown(add('', 'Just text\n'))).toBe('Just text‹›\n')
   })
@@ -83,7 +89,8 @@ describe('adding a template', () => {
 describe('filling in blanks', () => {
   const props = { source: false, doc: { path: 'Trips/A.md' } } as EditorProps
   const { run, shift } = blankKeys(() => props)
-  const type = (view: EditorView, text: string) => view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input.type' })
+  const type = (view: EditorView, text: string) =>
+    view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input.type' })
 
   it('goes through them with Tab, also after some were skipped', () => {
     const view = editor(create('{{a}} and {{b}}\n\n| {{t}} |\n| --- |\n\n- {{c}}'))

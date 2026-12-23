@@ -26,7 +26,12 @@ export const textBlocks: Block<TextBlock>[] = [
 const others: Block<BlockKind>[] = [
   { action: 'table', label: 'Table', icon: 'table', aliases: 'grid columns rows' },
   { action: 'divider', label: 'Divider', icon: 'divider', aliases: 'hr rule line separator' },
-  { action: 'callout', label: 'Callout', icon: 'info', aliases: 'note tip important warning caution alert admonition' },
+  {
+    action: 'callout',
+    label: 'Callout',
+    icon: 'info',
+    aliases: 'note tip important warning caution alert admonition',
+  },
   {
     action: 'details',
     label: 'Collapsible',
@@ -54,6 +59,11 @@ export const insertBlocks: Block<BlockKind>[] = [
 export const insertCommands: Block<BlockKind>[] = [
   { action: 'pictures', label: 'Image or video', icon: 'image', aliases: 'picture photo media movie clip' },
   { action: 'generate', label: 'Generate image', icon: 'sparkles', aliases: 'ai picture create' },
-  { action: 'linked', label: 'Image or video from link', icon: 'link', aliases: 'url youtube vimeo web embed' },
+  {
+    action: 'linked',
+    label: 'Image or video from link',
+    icon: 'link',
+    aliases: 'url youtube vimeo web embed',
+  },
   ...others,
 ]

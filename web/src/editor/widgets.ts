@@ -82,7 +82,8 @@ function placeCaret(host: HTMLElement) {
   const inside = host.querySelector('.fr-strip') ? Math.min(Math.max(x, 2), width - 4) : x
   host.style.setProperty('--fr-caret', `${inside}px`)
 }
-const controls = 'button, a, summary, input, select, textarea, audio, video, iframe, canvas, .fr-picture, .fr-grid'
+const controls =
+  'button, a, summary, input, select, textarea, audio, video, iframe, canvas, .fr-picture, .fr-grid'
 
 // A press in the page margin counts as one at the near edge of its row. The
 // browser drops the focus there, or picks a line above or below a block.
@@ -190,7 +191,9 @@ export class Rendered extends WidgetType {
     if (this.kind !== 'table') return null
     // The cells show their embeds in the order they are written.
     const slot = target.closest('[data-picture]')
-    const slots = [...host.querySelectorAll('.fr-embed')].filter((one) => !one.parentElement!.closest('.fr-embed'))
+    const slots = [...host.querySelectorAll('.fr-embed')].filter(
+      (one) => !one.parentElement!.closest('.fr-embed'),
+    )
     const spans: Span[] = []
     syntaxTree(state).iterate({
       from: pos,
@@ -375,7 +378,8 @@ export class Rendered extends WidgetType {
           block: passage(view.state, pos, pos + this.length),
           resizes: this.kind !== 'gallery',
           video,
-          image: (picture && !video && shown.querySelector<HTMLImageElement>('.fr-picture > img')) || undefined,
+          image:
+            (picture && !video && shown.querySelector<HTMLImageElement>('.fr-picture > img')) || undefined,
           remove: picture
             ? () => {
                 const inside = this.kind === 'html' || this.kind === 'table'
@@ -423,8 +427,10 @@ export class Rendered extends WidgetType {
       if (this.block && this.kind !== 'math' && this.kind !== 'mermaid' && this.kind !== 'table')
         element.addEventListener('click', (event) => {
           const target = event.target as Element
-          if (event.defaultPrevented || event.button !== 0 || event.detail > 1 || this.props.revealMarkup) return
-          if (!target.closest('.fr-body') || target.closest(controls) || host.querySelector('.fr-picture')) return
+          if (event.defaultPrevented || event.button !== 0 || event.detail > 1 || this.props.revealMarkup)
+            return
+          if (!target.closest('.fr-body') || target.closest(controls) || host.querySelector('.fr-picture'))
+            return
           if (window.getSelection()?.isCollapsed) place(event, false)
         })
     }

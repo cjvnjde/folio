@@ -77,7 +77,8 @@ export interface Change {
 export function describeChange(row: Revision, before?: Revision): Change[] {
   if (row.revision === 1) return [{ text: 'Created' }]
   if (!before) return []
-  if (row.deleted !== before.deleted) return [{ text: row.deleted ? 'Moved to Trash' : 'Restored from Trash' }]
+  if (row.deleted !== before.deleted)
+    return [{ text: row.deleted ? 'Moved to Trash' : 'Restored from Trash' }]
   if (row.kind !== 'note') return [{ text: row.path === before.path ? 'File replaced' : moved(row, before) }]
   const old = before.text ?? '',
     text = row.text ?? ''

@@ -7,15 +7,18 @@ function entry(path: string, kind: Entry['kind'] = 'folder'): Entry {
 }
 
 it('hides per-note attachment storage without hiding ordinary folders or freeing their paths', () => {
-  const tree = organize([
-    entry('Notes'),
-    entry('Notes/assets'),
-    entry('Notes/assets/photo.png', 'asset'),
-    { ...entry('Notes/assets/Old.md', 'note'), deleted: true },
-    entry('assets'),
-    entry('Diagrams'),
-    entry('Diagrams/chart.svg', 'asset'),
-  ], '')
+  const tree = organize(
+    [
+      entry('Notes'),
+      entry('Notes/assets'),
+      entry('Notes/assets/photo.png', 'asset'),
+      { ...entry('Notes/assets/Old.md', 'note'), deleted: true },
+      entry('assets'),
+      entry('Diagrams'),
+      entry('Diagrams/chart.svg', 'asset'),
+    ],
+    '',
+  )
   expect(tree.children.get('')).toEqual([entry('assets'), entry('Diagrams'), entry('Notes')])
   expect(tree.children.has('Notes')).toBe(false)
   expect(tree.trash.map((item) => item.path)).toEqual(['Notes/assets/Old.md'])

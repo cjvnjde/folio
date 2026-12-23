@@ -4,7 +4,10 @@ import { groupTags, hasTag, matchTags, validTag, withoutNotes } from './tags'
 import { noteTags } from './noteTags'
 import type { Document } from './api'
 
-const names = (text: string) => noteTags(text).map((tag) => tag.name).join(' ')
+const names = (text: string) =>
+  noteTags(text)
+    .map((tag) => tag.name)
+    .join(' ')
 
 // internal/links/tags_test.go checks the same examples on the server.
 it.each([

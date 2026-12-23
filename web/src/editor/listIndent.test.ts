@@ -24,7 +24,9 @@ describe('Tab in a list', () => {
   })
 
   it('lines a numbered item up with the text above it and renumbers', () => {
-    expect(run(indentItems, '1. one\n2. two\n3. two-a‸\n4. three')).toBe('1. one\n2. two\n   1. two-a\n3. three')
+    expect(run(indentItems, '1. one\n2. two\n3. two-a‸\n4. three')).toBe(
+      '1. one\n2. two\n   1. two-a\n3. three',
+    )
     expect(run(indentItems, '1. one\n   1. a\n2. b‸\n3. c')).toBe('1. one\n   1. a\n   2. b\n2. c')
   })
 

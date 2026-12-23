@@ -3,12 +3,18 @@ import { expect, it } from 'vitest'
 import { markdownSupport } from './markdown'
 import { joinPicture, moveMedia, removePicture } from './mediaDrag'
 
-type Change = (state: EditorState, find: (media: string) => { from: number; to: number }) => TransactionSpec | null
+type Change = (
+  state: EditorState,
+  find: (media: string) => { from: number; to: number },
+) => TransactionSpec | null
 // Applies a change to `media`, which stays selected, and returns the text.
 function apply(lines: string[], media: string, change: Change) {
   const state = EditorState.create({ doc: lines.join('\n'), extensions: markdownSupport })
   const text = lines.join('\n')
-  const spec = change(state, (found) => ({ from: text.indexOf(found), to: text.indexOf(found) + found.length }))
+  const spec = change(state, (found) => ({
+    from: text.indexOf(found),
+    to: text.indexOf(found) + found.length,
+  }))
   if (!spec) return null
   const next = state.update(spec).state
   const { from, to } = next.selection.main
@@ -17,7 +23,9 @@ function apply(lines: string[], media: string, change: Change) {
 }
 // Moves the media on line `source` after line `after`.
 const move = (lines: string[], source: number, after: number) =>
-  apply(lines, lines[source - 1].trim(), (state, find) => moveMedia(state, find(lines[source - 1].trim()), after))
+  apply(lines, lines[source - 1].trim(), (state, find) =>
+    moveMedia(state, find(lines[source - 1].trim()), after),
+  )
 const join = (lines: string[], media: string, target: string, before: boolean) =>
   apply(lines, media, (state, find) => joinPicture(state, find(media), find(target), before))
 
@@ -49,7 +57,20 @@ it('joins a list item and leaves one with its indentation removed', () => {
 
 it('never lands inside code or front matter', () => {
   const doc = ['---', 'a: 1', '---', 'Text', '', '```', 'x', 'y', '```', '', '![a](a.png)']
-  expect(move(doc, 11, 1)).toEqual(['---', 'a: 1', '---', '![a](a.png)', '', 'Text', '', '```', 'x', 'y', '```', ''])
+  expect(move(doc, 11, 1)).toEqual([
+    '---',
+    'a: 1',
+    '---',
+    '![a](a.png)',
+    '',
+    'Text',
+    '',
+    '```',
+    'x',
+    'y',
+    '```',
+    '',
+  ])
   expect(move(doc, 11, 7)?.slice(5, 10)).toEqual(['![a](a.png)', '', '```', 'x', 'y'])
 })
 
@@ -75,7 +96,9 @@ it('reorders a gallery', () => {
 
 it('moves a picture out of a gallery', () => {
   const out = (media: string, after: number) =>
-    apply(['One', '', `${a} ${b} ${c}`, '', 'Two'], media, (state, find) => moveMedia(state, find(media), after))
+    apply(['One', '', `${a} ${b} ${c}`, '', 'Two'], media, (state, find) =>
+      moveMedia(state, find(media), after),
+    )
   expect(out(b, 3)).toEqual(['One', '', `${a} ${c}`, '', b, '', 'Two'])
   expect(out(c, 0)).toEqual([c, '', 'One', '', `${a} ${b}`, '', 'Two'])
 })

@@ -297,9 +297,7 @@ function Prompt({
 
   function choices(): Choice[] {
     if (!shown) return []
-    const needle = (
-      shown.source === 'mention' ? shown.query : shown.query.replace(/^\/+/, '')
-    ).toLowerCase()
+    const needle = (shown.source === 'mention' ? shown.query : shown.query.replace(/^\/+/, '')).toLowerCase()
     const attachChoice: Choice | undefined = selection
       ? {
           icon: ScanText,

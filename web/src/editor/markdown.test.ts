@@ -4,7 +4,14 @@ import type { EditorProps } from './types'
 import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { currentBlock, formatSelection } from './format'
-import { continueMarkdown, dragLink, fileSuggestions, markdownSupport, noteMentions, wikiTarget } from './markdown'
+import {
+  continueMarkdown,
+  dragLink,
+  fileSuggestions,
+  markdownSupport,
+  noteMentions,
+  wikiTarget,
+} from './markdown'
 import { placeMedia } from './input'
 
 // These ranges determine which characters may turn into interactive widgets.

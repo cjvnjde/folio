@@ -1,4 +1,9 @@
-import { closeCompletion, pickedCompletion, type Completion, type CompletionContext } from '@codemirror/autocomplete'
+import {
+  closeCompletion,
+  pickedCompletion,
+  type Completion,
+  type CompletionContext,
+} from '@codemirror/autocomplete'
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
@@ -62,7 +67,7 @@ function opens(state: EditorState, from: number) {
   if (!state.facet(formatting)) return false
   const line = state.doc.lineAt(from)
   if (from > line.from && !/\s/.test(state.sliceDoc(from - 1, from))) return false
-  for (let node = syntaxTree(state).resolveInner(from, 1); node; ) {
+  for (let node = syntaxTree(state).resolveInner(from, 1); node;) {
     if (excluded.test(node.name)) return false
     if (!node.parent) break
     node = node.parent
@@ -86,7 +91,9 @@ export function slashCommands(
         const next = removal.state
         const kind = command.action as TextBlock
         const format = currentBlock(next) === kind ? null : formatSelection(next, kind)
-        const changes = format?.changes ? removal.changes.compose(next.changes(format.changes)) : removal.changes
+        const changes = format?.changes
+          ? removal.changes.compose(next.changes(format.changes))
+          : removal.changes
         view.dispatch({
           changes,
           selection: format?.selection ?? { anchor: from },
@@ -97,7 +104,9 @@ export function slashCommands(
         return
       }
       // A block replaces a line that only held its list or quote marker.
-      const bare = !inline.has(command.action) && /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]?\][ \t]*)?|>[ \t]*|#{1,6}[ \t]*)?$/.test(rest)
+      const bare =
+        !inline.has(command.action) &&
+        /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]?\][ \t]*)?|>[ \t]*|#{1,6}[ \t]*)?$/.test(rest)
       view.dispatch({
         changes: bare ? { from: line.from, to: line.to } : { from, to },
         selection: { anchor: bare ? line.from : from },
@@ -116,7 +125,12 @@ export function slashCommands(
     const all: { option: Completion & { icon: IconName }; aliases?: string }[] = commands
       .filter((command) => available(command.action))
       .map((command) => ({
-        option: { label: command.label, section: section(command.section), apply: apply(command), icon: command.icon },
+        option: {
+          label: command.label,
+          section: section(command.section),
+          apply: apply(command),
+          icon: command.icon,
+        },
         aliases: command.aliases,
       }))
     for (const entry of templates?.list() ?? [])

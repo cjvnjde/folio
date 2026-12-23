@@ -172,14 +172,22 @@ const marker = /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]?\][ \t]*)?|>[ \t]*|#
 
 // Fills an empty page with a template, or adds it to a note in place of `typed`,
 // such as the command that chose it. The first blank is selected.
-export function templateEdit(state: EditorState, source: string, values: Values, typed: Span): TransactionSpec {
+export function templateEdit(
+  state: EditorState,
+  source: string,
+  values: Values,
+  typed: Span,
+): TransactionSpec {
   const { doc } = state
   const text = doc.toString()
   const { header, body } = fillTemplate(source.replace(/\r\n?/g, '\n'), values)
   const rest = text.slice(0, typed.from) + text.slice(typed.to)
   const changes: ChangeSpec[] = []
   // Where the text goes, what goes before it, and how far that moves it.
-  let at: number, before: string, written: string, moved = 0
+  let at: number,
+    before: string,
+    written: string,
+    moved = 0
   const merge = (note: string) => {
     for (const change of headerChanges(note, header)) {
       changes.push(change)

@@ -248,7 +248,14 @@ it('maps local comment ranges in UTF-16 without guessing between ambiguous repla
 })
 
 it('treats an upload and its first stored revision as the same content', () => {
-  const upload = { ...edit, kind: 'asset', entityId: 'p', path: 'a.png', fileKind: 'asset', deviceSequence: 1 } as const
+  const upload = {
+    ...edit,
+    kind: 'asset',
+    entityId: 'p',
+    path: 'a.png',
+    fileKind: 'asset',
+    deviceSequence: 1,
+  } as const
   const [, pending] = project({ entries: [entry], pending: [upload] })
   const stored: Entry = { ...pending, revision: 1, hash: 'b', size: 9 }
   expect(sameContent(pending, stored)).toBe(true)

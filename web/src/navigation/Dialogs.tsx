@@ -11,15 +11,7 @@ import { pageImage } from '../pageIcons'
 import { snippet } from '../plain'
 import { Select } from '../Select'
 import { matchTags, noteCount } from '../tags'
-import {
-  basename,
-  dirname,
-  invalidParent,
-  join,
-  message,
-  pathError,
-  presentation,
-} from './files'
+import { basename, dirname, invalidParent, join, message, pathError, presentation } from './files'
 import type { Tree } from './files'
 
 interface Props {
@@ -164,7 +156,9 @@ export function Trash({ tree, vault, close }: Props) {
           {confirm ? (
             <>
               <span>Permanently delete everything in the trash?</span>
-              <button disabled={!!busy} onClick={() => setConfirm(false)}>Cancel</button>
+              <button disabled={!!busy} onClick={() => setConfirm(false)}>
+                Cancel
+              </button>
               <button className="primary fn-destructive" disabled={!!busy} onClick={() => void apply()}>
                 {busy === 'clear' ? 'Clearing…' : 'Delete permanently'}
               </button>
@@ -365,7 +359,12 @@ export function Finder({
       <div className="fn-query">
         <Search size={17} />
         {tag && (
-          <button type="button" className="folio-tag fn-tag" aria-label={`Remove tag ${tag}`} onClick={() => choose()}>
+          <button
+            type="button"
+            className="folio-tag fn-tag"
+            aria-label={`Remove tag ${tag}`}
+            onClick={() => choose()}
+          >
             <span>#{tag}</span>
             <X size={13} />
           </button>

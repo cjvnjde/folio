@@ -55,7 +55,11 @@ suite('marks from the assistant', () => {
 
   it('replaces and removes earlier marks by number and keeps the others as they are', () => {
     const line = { kind: 'line' as const, points: [at(0, 0), at(1000, 1000)] }
-    const before = change([], { marks: [line, { ...line, color: 'blue' }, { ...line, color: 'black' }] }, image)
+    const before = change(
+      [],
+      { marks: [line, { ...line, color: 'blue' }, { ...line, color: 'black' }] },
+      image,
+    )
     const after = change(before, { marks: [{ ...line, color: 'white' }], remove: [2] }, image)
     expect(after.map((object) => object.stroke)).toEqual(['#e5383b', '#111111', '#ffffff'])
     expect(after[0]).toBe(before[0])

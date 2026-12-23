@@ -20,7 +20,10 @@ it('replaces only the destination of a local image and preserves titles and wiki
   const wiki = imageTarget('![[files/My cat.png|360]]', path, [asset])
   expect(wiki?.replace('pets/assets/New image (2).jpeg')).toBe('![[./assets/New image (2).jpeg|360]]')
   expect(wiki?.replace('files/50% [draft].png')).toBe('![[../files/50%25 %5Bdraft%5D.png|360]]')
-  expect(imageTarget('![[../files/50%25 %5Bdraft%5D.png]]', path, [{ ...asset, path: 'files/50% [draft].png' }])?.entry.id).toBe(asset.id)
+  expect(
+    imageTarget('![[../files/50%25 %5Bdraft%5D.png]]', path, [{ ...asset, path: 'files/50% [draft].png' }])
+      ?.entry.id,
+  ).toBe(asset.id)
 })
 
 it('rejects non-image, remote, deleted, ambiguous and partial targets', () => {
