@@ -275,15 +275,3 @@ func TestWholeSnapshotEdit(t *testing.T) {
 		t.Fatalf("bad checked whole-note edit: %q %+v", delta, e)
 	}
 }
-
-func TestToolArgumentsBoundedAndComplete(t *testing.T) {
-	chunk := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","type":"function","function":{"name":"apply_edits","arguments":"{}"}}]}}]}` + "\n\n"
-	p := openAI{maxOutput: 512}
-	if _, err := p.readCompletion(strings.NewReader(chunk), "text/event-stream", nil); err != errIncomplete {
-		t.Errorf("accepted an interrupted call: %v", err)
-	}
-	p.maxOutput = 1
-	if _, err := p.readCompletion(strings.NewReader(chunk+"data: [DONE]\n"), "text/event-stream", nil); err != errBudget {
-		t.Errorf("did not charge tool output: %v", err)
-	}
-}

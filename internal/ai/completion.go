@@ -1,0 +1,279 @@
+package ai
+
+import (
+	"bufio"
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"io"
+	"maps"
+	"strings"
+)
+
+type completionRequest struct {
+	Model           string           `json:"model"`
+	ReasoningEffort string           `json:"reasoning_effort,omitempty"`
+	Stream          bool             `json:"stream"`
+	Messages        []message        `json:"messages"`
+	Tools           []jsontext.Value `json:"tools,omitempty"`
+}
+
+type message struct {
+	Role       string     `json:"role"`
+	Content    any        `json:"content,omitempty"`
+	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+	reasoning
+}
+
+type toolCall struct {
+	Index    *int   `json:"index,omitempty"` // only present on streamed fragments
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+	// Google signs its reasoning here.
+	Extra jsontext.Value `json:"extra_content,omitzero"`
+}
+
+type completion struct {
+	Content   string     `json:"content"`
+	ToolCalls []toolCall `json:"tool_calls"`
+	reasoning
+}
+
+func (c completion) empty() bool {
+	return c.Content == "" && len(c.ToolCalls) == 0 && c.reasoning.size() == 0
+}
+
+// A model that thinks before it calls a tool can need its thoughts back with
+// the result. They return to the provider as it sent them, and nowhere else.
+type reasoning struct {
+	Reasoning string            `json:"reasoning_content,omitempty"`
+	Details   []reasoningDetail `json:"reasoning_details,omitempty"`
+}
+
+type reasoningDetail struct {
+	Type    string                    `json:"type"`
+	Text    string                    `json:"text,omitempty"`
+	Summary string                    `json:"summary,omitempty"`
+	Rest    map[string]jsontext.Value `json:",embed"`
+}
+
+func (r *reasoning) add(part reasoning) {
+	r.Reasoning += part.Reasoning
+	for _, d := range part.Details {
+		if n := len(r.Details); n == 0 || !r.Details[n-1].extend(d) {
+			r.Details = append(r.Details, d)
+		}
+	}
+}
+
+// extend adds the next streamed fragment of the same block of text. The
+// signature comes last and covers the whole block.
+func (d *reasoningDetail) extend(next reasoningDetail) bool {
+	if d.Type != next.Type || string(d.Rest["index"]) != string(next.Rest["index"]) || d.signed() || next.Text+next.Summary == "" && !next.signed() {
+		return false
+	}
+	d.Text += next.Text
+	d.Summary += next.Summary
+	if d.Rest == nil {
+		d.Rest = make(map[string]jsontext.Value)
+	}
+	maps.Copy(d.Rest, next.Rest)
+	return true
+}
+
+func (d *reasoningDetail) signed() bool {
+	return d.Rest["signature"].Kind() == '"'
+}
+
+func (r reasoning) size() int {
+	n := len(r.Reasoning)
+	for _, d := range r.Details {
+		n += len(d.Text) + len(d.Summary)
+		for _, value := range d.Rest {
+			n += len(value)
+		}
+	}
+	return n
+}
+
+type completionChunk struct {
+	Choices []struct {
+		Delta        completion `json:"delta"`
+		Message      completion `json:"message"`
+		FinishReason string     `json:"finish_reason"`
+	} `json:"choices"`
+	Error any `json:"error"`
+}
+
+func (p *openAI) complete(ctx context.Context, in completionRequest, stream func(string)) (completion, error) {
+	in.Stream = true
+	res, err := p.post(ctx, "/chat/completions", "text/event-stream", in)
+	if err != nil {
+		return completion{}, err
+	}
+	defer res.Body.Close()
+	return p.readCompletion(res.Body, res.Header.Get("Content-Type"), stream)
+}
+
+func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(string)) (completion, error) {
+	// Bound transport overhead independently of generated text (reasoning
+	// tokens, usage, logprobs).
+	body := io.LimitReader(r, 32<<20)
+	line := p.maxOutput*6 + 128<<10
+	out := assembly{remaining: p.maxOutput, stream: stream}
+	if strings.HasPrefix(contentType, "application/json") {
+		// Some compatible servers ignore stream:true.
+		data, err := io.ReadAll(io.LimitReader(body, int64(line)))
+		if err != nil {
+			return completion{}, errProvider
+		}
+		if err := out.add(data); err != nil {
+			return completion{}, err
+		}
+		return out.completion()
+	}
+	scan := bufio.NewScanner(body)
+	scan.Buffer(nil, line)
+	for !out.finished && scan.Scan() {
+		data, found := bytes.CutPrefix(scan.Bytes(), []byte("data:"))
+		if !found {
+			continue
+		}
+		data = bytes.TrimSpace(data)
+		if bytes.Equal(data, []byte("[DONE]")) {
+			out.finished = true
+		} else if err := out.add(data); err != nil {
+			return completion{}, err
+		}
+	}
+	if scan.Err() != nil {
+		return completion{}, errProvider
+	}
+	return out.completion()
+}
+
+// An assembly puts an answer together from its chunks.
+type assembly struct {
+	remaining int // bytes left of the output budget
+	stream    func(string)
+	finished  bool
+	text      strings.Builder
+	reasoning reasoning
+	calls     []*pendingCall
+	latest    map[int]*pendingCall // by the index of its fragments
+}
+
+type pendingCall struct {
+	toolCall
+	arguments strings.Builder // parallel calls can arrive interleaved
+}
+
+func (a *assembly) add(data []byte) error {
+	var chunk completionChunk
+	if json.Unmarshal(data, &chunk) != nil || chunk.Error != nil {
+		return errProvider
+	}
+	if len(chunk.Choices) == 0 {
+		return nil // optional usage trailer
+	}
+	if len(chunk.Choices) != 1 {
+		return errIncomplete
+	}
+	choice := chunk.Choices[0]
+	delta := choice.Delta
+	if delta.empty() && a.text.Len() == 0 && len(a.calls) == 0 {
+		// A complete answer in one piece. Some providers also repeat the whole
+		// text here at the end of a stream.
+		delta = choice.Message
+	}
+	a.reasoning.add(delta.reasoning)
+	for i, part := range delta.ToolCalls {
+		if part.Index != nil {
+			i = *part.Index
+		}
+		if err := a.addCall(i, part); err != nil {
+			return err
+		}
+	}
+	if a.remaining -= len(delta.Content); a.remaining < 0 {
+		return errBudget
+	}
+	if delta.Content != "" {
+		a.text.WriteString(delta.Content)
+		if a.stream != nil && len(a.calls) == 0 {
+			a.stream(delta.Content)
+		}
+	}
+	switch choice.FinishReason {
+	case "":
+	case "stop":
+		a.finished = true
+	case "tool_calls":
+		if len(a.calls) == 0 {
+			return errIncomplete
+		}
+		a.finished = true
+	default:
+		return errIncomplete
+	}
+	return nil
+}
+
+func (a *assembly) addCall(index int, part toolCall) error {
+	const maxCalls = 8
+	if part.Type != "" && part.Type != "function" || len(part.ID) > 256 || len(part.Function.Name) > 64 {
+		return errIncomplete
+	}
+	if a.remaining -= len(part.ID) + len(part.Type) + len(part.Function.Name) + len(part.Function.Arguments); a.remaining < 0 {
+		return errBudget
+	}
+	call := a.latest[index]
+	// Some providers give all parallel calls the same index.
+	if call == nil || part.ID != "" && call.ID != "" && part.ID != call.ID {
+		if len(a.calls) == maxCalls {
+			return errIncomplete
+		}
+		call = &pendingCall{}
+		if a.latest == nil {
+			a.latest = make(map[int]*pendingCall)
+		}
+		a.latest[index] = call
+		a.calls = append(a.calls, call)
+	}
+	// Some providers repeat these with every fragment of the arguments.
+	call.ID = cmp.Or(part.ID, call.ID)
+	call.Function.Name = cmp.Or(part.Function.Name, call.Function.Name)
+	call.arguments.WriteString(part.Function.Arguments)
+	if part.Extra != nil {
+		call.Extra = part.Extra
+	}
+	return nil
+}
+
+// completion checks that the answer is whole. The end of the stream alone does
+// not say so.
+func (a *assembly) completion() (completion, error) {
+	out := completion{Content: a.text.String(), reasoning: a.reasoning}
+	if !a.finished || len(a.calls) == 0 && strings.TrimSpace(out.Content) == "" {
+		return completion{}, errIncomplete
+	}
+	ids := make(map[string]bool)
+	for _, call := range a.calls {
+		if call.ID == "" || call.Function.Name == "" || ids[call.ID] {
+			return completion{}, errIncomplete
+		}
+		ids[call.ID] = true
+		call.Type = "function"
+		// Some providers send nothing for a call without arguments.
+		call.Function.Arguments = cmp.Or(call.arguments.String(), "{}")
+		out.ToolCalls = append(out.ToolCalls, call.toolCall)
+	}
+	return out, nil
+}

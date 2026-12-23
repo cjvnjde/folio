@@ -283,7 +283,12 @@ func (w *work) readAttachment(call toolCall) (any, error) {
 func (w *work) addResults(answer completion) error {
 	const budget = 64 << 10
 	w.toolBytes += len(answer.Content)
-	w.toolHistory = append(w.toolHistory, message{Role: "assistant", Content: answer.Content, ToolCalls: answer.ToolCalls})
+	w.toolHistory = append(w.toolHistory, message{Role: "assistant", Content: answer.Content, ToolCalls: answer.ToolCalls, reasoning: answer.reasoning})
+	// Not part of the budget for results: the model did not ask for it, and the
+	// provider can refuse an answer without it.
+	if w.reasoningBytes += answer.reasoning.size(); w.reasoningBytes > 1<<20 {
+		return errCalls
+	}
 	for _, call := range answer.ToolCalls {
 		w.toolBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments)
 		if w.toolBytes > budget {

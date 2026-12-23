@@ -93,16 +93,17 @@ type work struct {
 	load       func(vault.Entry) error
 	mediaBytes int
 	RunRequest
-	now           time.Time // on the owner's clock
-	in            input
-	scope         string
-	regions       map[string]*region
-	media         []any // Chat Completions image_url and file parts in attachment order
-	callsLeft     int
-	threads       []vault.Thread // page snapshot, never sent without a comment tool call
-	toolHistory   []message
-	toolBytes     int
-	snapshotCalls int
+	now            time.Time // on the owner's clock
+	in             input
+	scope          string
+	regions        map[string]*region
+	media          []any // Chat Completions image_url and file parts in attachment order
+	callsLeft      int
+	threads        []vault.Thread // page snapshot, never sent without a comment tool call
+	toolHistory    []message
+	toolBytes      int
+	reasoningBytes int
+	snapshotCalls  int
 }
 
 var (

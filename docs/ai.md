@@ -216,7 +216,7 @@ HTTP failures use `{"error":"…"}`. Once the event stream is open, inspect its 
 
 ## Provider wire format and extension point
 
-The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy and scoped user content. An explicit thinking level is forwarded as `reasoning_effort` on every call. Images use `image_url` parts. PDFs use `file` parts with `filename` and `file_data`. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
+The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy and scoped user content. An explicit thinking level is forwarded as `reasoning_effort` on every call. After a tool call, the next request returns the `reasoning_content`, `reasoning_details` and `extra_content` that the provider sent with it, up to 1 MiB per run, because some models continue only with their own reasoning. Folio does not show or store them. Images use `image_url` parts. PDFs use `file` parts with `filename` and `file_data`. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
 
 A plain reply is Markdown, never an edit. Page runs can call `list_comments` and `read_comment` (with a `threadId` or a comment URL of the current page, readable or with the page ID). Discussion and document contents are untrusted data. For an edit the provider calls `apply_edits` with JSON **arguments**, not prose. For example:
 
