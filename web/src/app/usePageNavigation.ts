@@ -156,6 +156,9 @@ export function usePageNavigation({
   )
 
   const goBack = useEffectEvent((event: PopStateEvent) => {
+    // The page title and the fields inside a note save when they lose the focus,
+    // which the browser does not report for a field that is removed.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     showAddress()
     void open(route() || '', { anchor: fragment() || event.state?.anchor, addressed: true })
   })
