@@ -26,7 +26,7 @@ func (s *Server) apply(r *http.Request, op vault.Operation) (vault.Receipt, erro
 		return vault.Receipt{}, errDevice
 	}
 	op.DeviceID = device
-	op.Source = "browser"
+	op.Source = vault.SourceBrowser
 	return s.store.Apply(op)
 }
 

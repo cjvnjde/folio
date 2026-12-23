@@ -45,7 +45,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		}
 		before = n
 	}
-	revisions, err := s.store.HistoryPage(r.PathValue("id"), before, historyPageSize)
+	revisions, err := s.store.History(r.PathValue("id"), before, historyPageSize)
 	if err != nil {
 		problem(w, err)
 		return

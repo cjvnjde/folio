@@ -16,7 +16,7 @@ import (
 type LoginRequest struct {
 	Password string `json:"password"`
 	// Remember keeps the session cookie for 30 days, not just until the browser closes.
-	Remember bool `json:"remember,omitempty"`
+	Remember bool `json:"remember,omitzero"`
 }
 
 // Session tells a signed-in browser who it is and how this server is set up.
@@ -63,11 +63,11 @@ type SyncFailure struct {
 	FailedOpID string          `json:"failedOpId"`
 	Receipts   []vault.Receipt `json:"receipts"`
 	// Purged says the item was permanently deleted, so retrying cannot help.
-	Purged bool `json:"purged,omitempty"`
+	Purged bool `json:"purged,omitzero"`
 }
 
 // GitSyncRequest is the body of POST /api/git/sync.
 type GitSyncRequest struct {
 	// Confirm accepts the previewed remote changes that need the owner's approval.
-	Confirm bool `json:"confirm,omitempty"`
+	Confirm bool `json:"confirm,omitzero"`
 }

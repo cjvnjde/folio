@@ -14,11 +14,11 @@ func TestHistoryPageExclusiveAcrossMove(t *testing.T) {
 	edit := op("n", "edit", "A", 9, 2)
 	edit.Text = "current"
 	apply(t, s, edit)
-	recent, err := s.HistoryPage("n", 0, 2)
+	recent, err := s.History("n", 0, 2)
 	if err != nil || len(recent) != 2 || recent[0].Text != "current" || recent[1].Path != "next.md" {
 		t.Fatalf("%+v %v", recent, err)
 	}
-	earlier, err := s.HistoryPage("n", recent[1].Revision, 2)
+	earlier, err := s.History("n", recent[1].Revision, 2)
 	if err != nil || len(earlier) != 1 || earlier[0].Path != "first.md" || earlier[0].Text != "original" {
 		t.Fatalf("%+v %v", earlier, err)
 	}
@@ -36,7 +36,7 @@ func TestHistoryBranchKeepsBothPaths(t *testing.T) {
 	next := op("n", "edit", "A", 10, 3)
 	next.Text = "second path"
 	apply(t, s, next)
-	rows, err := s.History("n")
+	rows, err := s.History("n", 0, 0)
 	if err != nil || len(rows) != 4 || rows[0].Text != "second path" || rows[0].BranchFrom != 0 || rows[1].BranchFrom != 1 || rows[1].Text != "original" || rows[2].Text != "first path" {
 		t.Fatalf("unexpected history %+v %v", rows, err)
 	}
@@ -49,7 +49,7 @@ func TestHistoryDistinguishesClearedAlternativeFromAbsentAlternative(t *testing.
 	later.Text = "updated"
 	apply(t, s, later)
 	apply(t, s, op("doc", "edit", "A", 10, 1)) // a stale edit cleared the whole note
-	rows, err := s.History("doc")
+	rows, err := s.History("doc", 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -61,12 +61,12 @@ func (g git) materialize(ctx context.Context, dir string, a, b tree) (candidates
 			for _, e := range m.Entries {
 				if oid := t[e.Path].oid; oid != "" {
 					if e.Kind == vault.KindNote && a[threadName(e.ID)] != b[threadName(e.ID)] {
-						limits[oid] = 4 << 20
+						limits[oid] = vault.MaxNoteBytes
 					}
 					if prev, ok := ids[e.Path]; ok && prev != e.ID {
 						limits[oid] = 256 << 20
 						if e.Kind == vault.KindNote {
-							limits[oid] = 4 << 20
+							limits[oid] = vault.MaxNoteBytes
 						}
 					}
 					ids[e.Path] = e.ID
@@ -85,7 +85,7 @@ func (g git) materialize(ctx context.Context, dir string, a, b tree) (candidates
 			case threadID(name) != "":
 				limit = 32 << 20
 			case strings.EqualFold(path.Ext(name), ".md"):
-				limit = 4 << 20
+				limit = vault.MaxNoteBytes
 			}
 			if prev, ok := limits[obj.oid]; !ok || limit < prev {
 				limits[obj.oid] = limit

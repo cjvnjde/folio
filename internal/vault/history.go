@@ -53,20 +53,16 @@ func (s *Store) Changes(after int64, limit int) ([]Receipt, error) {
 	return out, rows.Err()
 }
 
-// History returns the first page of HistoryPage.
-func (s *Store) History(id string) ([]Revision, error) {
-	return s.HistoryPage(id, 0, 0)
-}
-
 // A page of the history ends after this many revisions or bytes of text.
 const (
 	historyPageSize  = 100
 	historyPageBytes = 16 << 20
 )
 
-// HistoryPage returns a descending page, exclusive of before. A byte bound
-// may end a page before limit; continue with the last revision until empty.
-func (s *Store) HistoryPage(id string, before int64, limit int) ([]Revision, error) {
+// History returns a descending page, exclusive of before, or the newest one
+// without it. A byte bound may end a page before limit; continue with the last
+// revision until empty.
+func (s *Store) History(id string, before int64, limit int) ([]Revision, error) {
 	if limit <= 0 || limit > historyPageSize {
 		limit = historyPageSize
 	}

@@ -4,8 +4,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"unicode/utf16"
 
+	"folio/internal/offset"
 	"folio/internal/vault"
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
@@ -116,27 +116,19 @@ func (a access) outline(in backlinksArgs) result {
 	source := []byte(doc.Text)
 	root := parser.New().Parse(source)
 	var headings []result
-	prev, offset := 0, 0
+	prev, from := 0, 0
 	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if h, ok := n.(*ast.Heading); entering && ok && len(h.Source()) > 0 {
 			start := h.Source()[0].Start
-			offset += units(doc.Text[prev:start])
+			from += offset.UTF16(doc.Text[prev:start])
 			prev = start
-			headings = append(headings, result{"level": h.Level, "text": text.NewLines(h.Source()).Str(source), "from": offset})
+			headings = append(headings, result{"level": h.Level, "text": text.NewLines(h.Source()).Str(source), "from": from})
 		}
 		return ast.WalkContinue, nil
 	})
 	out := page("headings", headings, in.Offset)
 	out["revision"] = doc.Revision
 	return out
-}
-
-func units(s string) int {
-	n := 0
-	for _, r := range s {
-		n += utf16.RuneLen(r)
-	}
-	return n
 }
 
 type backlinksArgs struct {
@@ -183,7 +175,7 @@ func (a access) history(in historyArgs) result {
 	if in.Before < 0 || in.Limit < 0 || in.Limit > 100 {
 		return failure("invalid_arguments")
 	}
-	rows, err := a.store.HistoryPage(in.ID, in.Before, in.Limit)
+	rows, err := a.store.History(in.ID, in.Before, in.Limit)
 	if now, visible := a.entry(in.ID); err != nil || !visible || now != entry {
 		return failure("not_found")
 	}

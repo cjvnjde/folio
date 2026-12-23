@@ -51,7 +51,7 @@ type past []string
 
 func (p past) Purged(id string) (bool, error) { return slices.Contains(p, id), nil }
 
-func (past) HistoryPage(string, int64, int) ([]vault.Revision, error) { return nil, nil }
+func (past) History(string, int64, int) ([]vault.Revision, error) { return nil, nil }
 
 func TestImportPlan(t *testing.T) {
 	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

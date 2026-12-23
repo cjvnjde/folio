@@ -67,7 +67,7 @@ func TestOfflineParentUsesSubmittedNotMergedSnapshot(t *testing.T) {
 			if _, err := s.Apply(a); !errors.Is(err, errReuse) {
 				t.Fatalf("accepted changed request: %v", err)
 			}
-			history, err := s.History("doc")
+			history, err := s.History("doc", 0, 0)
 			if err != nil {
 				t.Fatal(err)
 			}

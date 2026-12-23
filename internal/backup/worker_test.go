@@ -358,7 +358,7 @@ func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
 	}
 	peerCommit(tree{"late.md": {"100644", blob("late remote edit")}})
 	syncNow(t, w, false)
-	if _, err := w.store.History("another"); !errors.Is(err, vault.ErrNotFound) || run(t, repo, "show", "HEAD^2:late.md") != "late remote edit" {
+	if _, err := w.store.History("another", 0, 0); !errors.Is(err, vault.ErrNotFound) || run(t, repo, "show", "HEAD^2:late.md") != "late remote edit" {
 		t.Fatalf("remote edit should remain only in Git history: %v", err)
 	}
 	before := w.Status().Head

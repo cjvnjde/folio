@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"folio/internal/merge"
+	"folio/internal/offset"
 	"folio/internal/vault"
 )
 
@@ -62,8 +63,8 @@ func (p passage) anchor(t *vault.Thread, doc vault.Document) bool {
 	} else if at != strings.LastIndex(doc.Text, p.Quote) {
 		return false
 	}
-	from := units(doc.Text[:at])
-	to := from + units(p.Quote)
+	from := offset.UTF16(doc.Text[:at])
+	to := from + offset.UTF16(p.Quote)
 	quote, err := merge.Slice(doc.Text, from, to)
 	if err != nil || quote != p.Quote {
 		return false

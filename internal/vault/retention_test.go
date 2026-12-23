@@ -63,7 +63,7 @@ func TestSweepKeepsReferencesUntilRemoved(t *testing.T) {
 			t.Errorf("lost %s: %v", id, err)
 		}
 	}
-	if _, err := s.History(orphan.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := s.History(orphan.ID, 0, 0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("orphan appeared in trash or history: %v", err)
 	}
 	if st, err := os.Stat(filepath.Join(dir, "vault/empty")); err != nil || !st.IsDir() {
@@ -81,7 +81,7 @@ func TestSweepKeepsReferencesUntilRemoved(t *testing.T) {
 			if _, err := s.Read(id); err != nil {
 				t.Fatal("lost file referenced in a comment")
 			}
-		} else if _, err := s.History(id); !errors.Is(err, ErrNotFound) {
+		} else if _, err := s.History(id, 0, 0); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s was retained by historical text: %v", id, err)
 		}
 	}
@@ -141,7 +141,7 @@ func TestClearTrashDefersOrphansToDailySweep(t *testing.T) {
 		}
 	}
 	for _, file := range []Receipt{image, icon} {
-		if _, err := s.History(file.ID); !errors.Is(err, ErrNotFound) {
+		if _, err := s.History(file.ID, 0, 0); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("orphan survived daily sweep: %s, %v", file.ID, err)
 		}
 		if _, err := s.blobs.Lstat(file.Hash); !os.IsNotExist(err) {
@@ -219,7 +219,7 @@ func TestPurgeRecoveryResetsCursorAndPreservesSharedHistory(t *testing.T) {
 	if err := s.ClearTrash(); err == nil {
 		t.Fatal("acknowledged an uncommitted purge")
 	}
-	if _, err := s.History(first.EntityID); err != nil {
+	if _, err := s.History(first.EntityID, 0, 0); err != nil {
 		t.Fatalf("removed recovery data before commit: %v", err)
 	}
 	if err := s.Close(); err == nil {
@@ -243,7 +243,7 @@ func TestPurgeRecoveryResetsCursorAndPreservesSharedHistory(t *testing.T) {
 	if _, err := s.blobs.Lstat(unique.Hash); !os.IsNotExist(err) {
 		t.Fatalf("unshared bytes retained: %v", err)
 	}
-	if history, err := s.History("survivor"); err != nil || len(history) != 2 || history[1].Text != first.Text || history[0].Text != edit.Text {
+	if history, err := s.History("survivor", 0, 0); err != nil || len(history) != 2 || history[1].Text != first.Text || history[0].Text != edit.Text {
 		t.Fatalf("shared history lost: %+v %v", history, err)
 	}
 	fresh := create(t, s, "fresh", "New.md", "after restart")

@@ -131,7 +131,7 @@ func (u *uploads) upload(a access, in uploadArgs) result {
 	if in.Total == 0 {
 		in.Total = n
 	}
-	if in.Total > u.limit || note && in.Total > 4<<20 {
+	if in.Total > u.limit || note && in.Total > vault.MaxNoteBytes {
 		return failure("upload_too_large")
 	}
 	if in.Total < 0 || in.Offset < 0 || in.Offset > in.Total-n || (n == 0 && in.Total > 0) {

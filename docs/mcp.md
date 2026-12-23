@@ -143,7 +143,7 @@ Every call in the next table also takes two top-level fields. Supply the current
 
 For repeated quotes supply the zero-based UTF-16 `from` offset in the exact Markdown, counting both characters in CRLF. Use the block’s raw source to comment on an image, table or diagram.
 
-If a response is lost, retry with the original key and arguments. Failures set `isError` and a `structuredContent.code`. For `stale_revision`, reread the entry, reconsider the edit and use a **new key**. Other errors include `insufficient_scope`, `not_found` (including outside the grant), `text_mismatch`, `idempotency_conflict` and `mutation_rejected`.
+If a response is lost, retry with the original key and arguments. Failures set `isError` and a `structuredContent.code`. For `stale_revision`, reread the entry, reconsider the edit and use a **new key**. Other errors include `insufficient_scope`, `not_found` (including outside the grant), `text_mismatch`, `idempotency_conflict` and `mutation_rejected`. After `unavailable`, a fault of the server, retry with the original key.
 
 ### Resources
 

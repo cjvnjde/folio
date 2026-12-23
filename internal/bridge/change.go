@@ -3,6 +3,7 @@ package bridge
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -81,15 +82,18 @@ func (a access) prepare(c change, tool string, on target, args any) (vault.Opera
 		// The newline is part of the fingerprints that vaults already hold.
 		OpID: "mcp-" + digest(a.info.UserID+":"+c.Key), RequestHash: digest(append(call, '\n')),
 		DeviceID: "mcp-" + a.info.UserID[:32], EntityID: on.id, BaseRevision: c.Expected,
-		Source: "mcp", Strict: true, RestrictedFolder: a.folder, EditedAt: time.Now().UTC(),
+		Source: vault.SourceMCP, Strict: true, RestrictedFolder: a.folder, EditedAt: time.Now().UTC(),
 	}
 	op.DeviceSequence = op.EditedAt.UnixMicro()
 	r, err := a.store.Replay(op.OpID, op.RequestHash)
 	if err == nil {
 		return reject(a.receipt(r))
 	}
-	if !errors.Is(err, vault.ErrNotFound) {
+	if errors.Is(err, vault.ErrRejected) {
 		return reject(failure("idempotency_conflict"))
+	}
+	if !errors.Is(err, vault.ErrNotFound) {
+		return reject(unavailable(tool, err))
 	}
 	if on.state == absent {
 		return op, vault.Document{}, nil
@@ -106,13 +110,22 @@ func (a access) prepare(c change, tool string, on target, args any) (vault.Opera
 
 func (a access) commit(op vault.Operation) result {
 	r, err := a.store.Apply(op)
-	if errors.Is(err, vault.ErrStale) {
+	switch {
+	case err == nil:
+		return a.receipt(r)
+	case errors.Is(err, vault.ErrStale):
 		return a.stale(op)
-	}
-	if err != nil {
+	case errors.Is(err, vault.ErrRejected), errors.Is(err, vault.ErrNotFound):
 		return failure("mutation_rejected")
 	}
-	return a.receipt(r)
+	return unavailable("change", err)
+}
+
+// unavailable is a fault of this server. The same call with the same key can
+// succeed later.
+func unavailable(what string, err error) result {
+	log.Printf("mcp %s: %v", what, err)
+	return failure("unavailable")
 }
 
 func (a access) receipt(r vault.Receipt) result {

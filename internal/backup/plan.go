@@ -36,7 +36,7 @@ type step struct {
 // history is the part of the vault's past that a plan depends on.
 type history interface {
 	Purged(id string) (bool, error)
-	HistoryPage(id string, before int64, limit int) ([]vault.Revision, error)
+	History(id string, before int64, limit int) ([]vault.Revision, error)
 }
 
 // plan lists the steps in the order they have to happen. It turns a proposal
@@ -207,7 +207,7 @@ func (p proposal) baseRevision(past history, id string) int64 {
 		return here.Revision
 	}
 	for before := here.Revision; ; {
-		page, err := past.HistoryPage(id, before, 100)
+		page, err := past.History(id, before, 100)
 		if err != nil || len(page) == 0 {
 			return 0
 		}

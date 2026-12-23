@@ -68,7 +68,7 @@ func TestReplaySkipsAFileWhoseFolderIsGone(t *testing.T) {
 	}
 	s = testStore(t, dir)
 	create(t, s, "other", "other.md", "still saves")
-	if history, err := s.HistoryPage("n", 0, 0); err != nil || history[len(history)-1].Text != "text" {
+	if history, err := s.History("n", 0, 0); err != nil || history[len(history)-1].Text != "text" {
 		t.Fatalf("lost the text: %+v %v", history, err)
 	}
 }

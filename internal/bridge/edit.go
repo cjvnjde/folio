@@ -203,7 +203,7 @@ func (a access) restoreVersion(in versionArgs) result {
 		if in.Revision <= 0 || in.Revision >= doc.Revision || doc.Kind == vault.KindFolder {
 			return "invalid_revision"
 		}
-		rows, err := a.store.HistoryPage(in.ID, in.Revision+1, 1)
+		rows, err := a.store.History(in.ID, in.Revision+1, 1)
 		if err != nil || len(rows) == 0 || rows[0].Revision != in.Revision || !inside(a.folder, rows[0].Path) {
 			return "not_found"
 		}

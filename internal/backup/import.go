@@ -105,7 +105,7 @@ func (w *Worker) applyStep(s step, files candidates, tip string) error {
 	}
 	key := digest(tip, s.entry.ID, string(s.kind), thread)
 	op := vault.Operation{
-		OpID: "git-" + key, RequestHash: key, Source: "git",
+		OpID: "git-" + key, RequestHash: key, Source: vault.SourceGit,
 		DeviceID: "git-" + tip + "-" + s.entry.ID, DeviceSequence: s.sequence,
 		Kind: s.kind, FileKind: s.entry.Kind, EntityID: s.entry.ID, Path: s.entry.Path,
 		EditedAt: s.at, BaseRevision: s.base,

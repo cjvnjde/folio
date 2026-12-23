@@ -26,7 +26,7 @@ type Entry struct {
 	Hash     string `json:"hash"`
 	Size     int64  `json:"size"`
 	// Deleted entries are in the trash. They keep their path.
-	Deleted bool `json:"deleted,omitempty"`
+	Deleted bool `json:"deleted,omitzero"`
 	// TrashGroup is shared by entries that were trashed together.
 	TrashGroup string `json:"trashGroup,omitempty"`
 }
@@ -112,13 +112,13 @@ type Operation struct {
 	BaseRevision    int64     `json:"baseRevision"`
 	ParentOpID      string    `json:"parentOpId,omitempty"`
 	EditedAt        time.Time `json:"editedAt"`
-	ClockOffsetMs   int64     `json:"clockOffsetMs,omitempty"`
+	ClockOffsetMs   int64     `json:"clockOffsetMs,omitzero"`
 	Text            string    `json:"text,omitempty"`
 	BaseText        *string   `json:"baseText,omitempty"`
 	Thread          *Thread   `json:"thread,omitempty"`
 	EditMessageID   string    `json:"editMessageId,omitempty"`
-	DeleteThread    bool      `json:"deleteThread,omitempty"`
-	RestoreRevision int64     `json:"restoreRevision,omitempty"`
+	DeleteThread    bool      `json:"deleteThread,omitzero"`
+	RestoreRevision int64     `json:"restoreRevision,omitzero"`
 	Adapter         `json:"-"`
 }
 
