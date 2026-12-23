@@ -165,7 +165,7 @@ func digest(parts ...string) string {
 
 // A foreign Git editor can leave the manifest stale. Prefer explicit IDs;
 // otherwise match an existing path or an unambiguous exact-content rename.
-func (c candidates) catalog(files tree, previous catalog, local map[string]string, tip string) (catalog, error) {
+func (c candidates) catalog(files tree, previous catalog, local map[string]string, base string) (catalog, error) {
 	cat := catalog{map[string]item{}, map[string]string{}, files, map[string][]vault.Thread{}}
 	m := c.manifests[files[manifestName].oid]
 	declared := map[string]item{}
@@ -187,8 +187,8 @@ func (c candidates) catalog(files tree, previous catalog, local map[string]strin
 	removed := map[string][]string{}
 	added := map[string]int{}
 	for name, obj := range previous.files {
-		if files[name].oid == "" && previous.paths[name] != "" {
-			removed[obj.oid] = append(removed[obj.oid], previous.paths[name])
+		if id := previous.paths[name]; files[name].oid == "" && id != "" && !ids[id] {
+			removed[obj.oid] = append(removed[obj.oid], id)
 		}
 	}
 	for name, obj := range files {
@@ -210,6 +210,9 @@ func (c candidates) catalog(files tree, previous catalog, local map[string]strin
 		}
 		if !ok {
 			id := previous.paths[name]
+			if ids[id] {
+				id = "" // the manifest says that file is elsewhere now
+			}
 			if id == "" && added[obj.oid] == 1 && len(removed[obj.oid]) == 1 {
 				id = removed[obj.oid][0]
 			}
@@ -217,7 +220,7 @@ func (c candidates) catalog(files tree, previous catalog, local map[string]strin
 				id = local[name]
 			}
 			if id == "" {
-				id = "git_" + digest(tip, name)[:32]
+				id = "git_" + digest(base, name)[:32]
 			}
 			e.Entry = vault.Entry{ID: id, Path: name, Kind: kind}
 		}
@@ -337,7 +340,9 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 	if err != nil {
 		return err
 	}
-	after, err := c.catalog(b, before, nil, tip)
+	// Name files without an ID after the common commit, not the tip: an import
+	// that starts over for a newer tip must find the same IDs again.
+	after, err := c.catalog(b, before, nil, base)
 	if err != nil {
 		return err
 	}
@@ -432,20 +437,28 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 			}
 			continue
 		}
-		// A restored ID has no live row in the common manifest. Compare
-		// against the tombstone, not a new create with a colliding identity.
-		restored := old.ID == "" && here.Deleted
-		if restored && e.Kind == vault.KindFolder {
-			if err := apply(vault.OpKindRestore); err != nil {
-				return err
+		// The common commit does not have this file, but the vault knows it.
+		// Either the remote brought it back from the trash, or an import that
+		// was interrupted has already created it.
+		known := old.ID == "" && here.ID != ""
+		if known {
+			// Bringing a file back restores its old edit time as well. The
+			// commit that did it is what has to be later than the deletion.
+			if t := times[e.Path]; t.After(op.EditedAt) {
+				op.EditedAt = t
+			}
+			if here.Deleted {
+				if err := apply(vault.OpKindRestore); err != nil {
+					return err
+				}
 			}
 		}
-		if old.ID != "" && here.ID != "" && old.Path != e.Path || restored && here.Path != e.Path {
+		if old.ID != "" && here.ID != "" && old.Path != e.Path && !carried(before, after, old, e) || known && here.Path != e.Path {
 			if err := apply(vault.OpKindMove); err != nil {
 				return err
 			}
 		}
-		if !restored && old.ID == "" || here.ID == "" || e.Kind != vault.KindFolder && a[old.Path].oid != b[e.Path].oid {
+		if here.ID == "" || e.Kind != vault.KindFolder && (known && here.Hash != e.Hash || !known && a[old.Path].oid != b[e.Path].oid) {
 			kind := vault.OpKindCreate
 			if e.Kind != vault.KindFolder {
 				raw, err := c.read(b[e.Path])
@@ -455,9 +468,14 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 				if e.Kind == vault.KindAsset {
 					kind = vault.OpKindAsset
 					op.Data = raw
+					if here.ID != "" {
+						// Without a common revision, the later content wins
+						// unless the first one was never replaced.
+						op.BaseRevision = max(op.BaseRevision, 1)
+					}
 				} else {
 					op.Text = string(raw)
-					if restored {
+					if known {
 						kind = vault.OpKindEdit
 					} else if old.ID != "" && here.ID != "" {
 						kind = vault.OpKindEdit
@@ -508,6 +526,13 @@ func (w *Worker) integrate(ctx context.Context, dir, base, tip string) error {
 		}
 	}
 	return nil
+}
+
+// carried reports whether an entry has a new path only because its folder
+// moved. Moving the folder moves it along, to wherever that folder ends up.
+func carried(before, after catalog, old, now item) bool {
+	was, is := before.paths[path.Dir(old.Path)], after.paths[path.Dir(now.Path)]
+	return was != "" && was == is && path.Base(old.Path) == path.Base(now.Path)
 }
 
 // occupied reports whether a folder has live entries.

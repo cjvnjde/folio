@@ -209,3 +209,95 @@ func TestRemovedFolderGoesToTheTrash(t *testing.T) {
 
 	expect(t, first, map[string]string{})
 }
+
+func TestRevertedDeletionBringsTheFileBack(t *testing.T) {
+	for name, op := range map[string]vault.Operation{
+		"note":       {Kind: vault.OpKindCreate, Path: "lake.md", Text: "lake"},
+		"attachment": {Kind: vault.OpKindAsset, Path: "lake.bin", Data: []byte("lake")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, remote := twoWay(t)
+			op.EntityID = "file"
+			submit(t, w, op)
+			connect(t, w)
+			before := w.Status().Head
+			trash(t, w, "file")
+			syncNow(t, w, false)
+
+			remote.revert(before)
+			syncNow(t, w, false)
+
+			expect(t, w, map[string]string{op.Path: "lake"})
+			if got := run(t, remote.repo, "show", "HEAD:"+op.Path); got != "lake" {
+				t.Fatalf("remote has %q", got)
+			}
+		})
+	}
+}
+
+// The server can stop after it applied remote changes and before it recorded
+// that in a merge commit. The remote may have moved on by the next start.
+func TestInterruptedImportContinues(t *testing.T) {
+	add := func(p peer, name, text string, declared bool) string {
+		delta := tree{name: p.blob(text)}
+		if declared {
+			m := p.manifest()
+			m.Entries = append(m.Entries, item{Entry: vault.Entry{ID: digest(name)[:32], Kind: vault.KindNote, Path: name}})
+			delta[manifestName] = p.declare(m)
+		}
+		return p.commit(delta)
+	}
+	for name, declared := range map[string]bool{"from another Folio": true, "from a Git client": false} {
+		t.Run(name, func(t *testing.T) {
+			w, remote := twoWay(t)
+			create(t, w, "note", "todo.md", "todo")
+			connect(t, w)
+			base := w.Status().Head
+			tip := add(remote, "first.md", "one", declared)
+			local := w.repo.with("GIT_ALLOW_PROTOCOL=file", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=protocol.file.allow", "GIT_CONFIG_VALUE_0=always")
+			run(t, local, "fetch", "-q", "--no-write-fetch-head", remote.repo.dir, "main")
+			if err := w.integrate(t.Context(), t.TempDir(), base, tip); err != nil {
+				t.Fatal(err)
+			}
+
+			add(remote, "second.md", "two", declared)
+			syncNow(t, w, false)
+
+			expect(t, w, map[string]string{"todo.md": "todo", "first.md": "one", "second.md": "two"})
+		})
+	}
+}
+
+func TestNewFileCanTakeThePathOfAMovedOne(t *testing.T) {
+	w, remote := twoWay(t)
+	create(t, w, "note", "lake.md", "lake")
+	connect(t, w)
+
+	m := remote.manifest()
+	m.Entries[0].Path = "alpine lake.md"
+	remote.commit(tree{"lake.md": removed, "alpine lake.md": remote.blob("lake"), manifestName: remote.declare(m)})
+	remote.commit(tree{"lake.md": remote.blob("another lake")})
+	syncNow(t, w, false)
+
+	expect(t, w, map[string]string{"alpine lake.md": "lake", "lake.md": "another lake"})
+	if e, _ := w.store.Lookup("note"); e.Path != "alpine lake.md" {
+		t.Fatalf("the moved note is now %q", e.Path)
+	}
+}
+
+func TestFolderRenamedOnBothSidesIsNotDoubled(t *testing.T) {
+	first, _ := twoWay(t)
+	createFolder(t, first, "folder", "Trips")
+	create(t, first, "note", "Trips/lake.md", "lake")
+	connect(t, first)
+	second := secondFolio(t, first)
+
+	submit(t, first, vault.Operation{Kind: vault.OpKindMove, EntityID: "folder", Path: "Travel"})
+	time.Sleep(10 * time.Millisecond)
+	submit(t, second, vault.Operation{Kind: vault.OpKindMove, EntityID: "folder", Path: "Journeys"})
+	settle(t, first, second)
+
+	want := map[string]string{"Journeys": "/", "Journeys/lake.md": "lake"}
+	expect(t, first, want)
+	expect(t, second, want)
+}
