@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
 import { act, createRef } from 'react'
 import { expect, it, vi } from 'vitest'
-import { Book } from './book'
 import { Composer } from './Composer'
-import { note, render, surroundings } from './testing'
+import { workspace } from './testing'
+import { render } from './testingDom'
 
 async function chat() {
-  const doc = note('hello')
-  const options = surroundings(doc)
-  const book = new Book(options)
+  const { doc, options, book } = workspace()
   const answer = '```html-embed\n<button>1</button>\n```\n'
   book.set(doc.id, {
     conversationId: 'c',

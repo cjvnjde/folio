@@ -1,0 +1,264 @@
+import {
+  reportOutcome,
+  type ChatMessage,
+  type Document,
+  type EditOutcome,
+  type Entry,
+  type Passage,
+  type RunEvent,
+  type Thread,
+} from '../api'
+import { errorMessage } from '../lib/errors'
+import { matches, scope } from '../markdown/passages'
+import type { Vault } from '../sync/types'
+import { abortable } from './abortable'
+import type { Book } from './book'
+import { applyChange, resizeBlocks, validate, type Change } from './changes'
+import { passageMentions } from './context'
+import type { PromptDraft } from './drafts'
+import { commentOnImage } from './images'
+import { modelSettings, unavailable } from './models'
+import type { Pending } from './pageState'
+import { run } from './run'
+import type { AssistantProps } from './types'
+import { prepareWorkspace } from './workspace'
+
+/** What goes along with a prompt or a comment. */
+export interface Extras {
+  /** Files that the assistant may read. */
+  autoIds?: string[]
+  /** Files that it only gets to know the names of. */
+  linkIds?: string[]
+  /** The picture a comment is about. */
+  image?: Entry
+  /** Save the comment without asking the assistant. */
+  commentOnly?: boolean
+}
+
+/** A message with the note as it was when it was sent. What the answer does is checked against that. */
+interface Request extends Extras {
+  /** Names the run and, as on the server, the two messages of the turn. */
+  id: string
+  doc: Document
+  text: string
+  prompt: PromptDraft
+  question: string
+  passages?: Passage[]
+  /** A comment belongs to a thread, a prompt to a conversation. */
+  thread?: Thread
+  conversationId?: string
+  signal: AbortSignal
+  /** The workspace, for as long as the page is not left. */
+  current: () => AssistantProps | undefined
+}
+
+/** What became of the changes an answer proposed. */
+interface Applied {
+  outcome: EditOutcome
+  change?: Change
+  error?: string
+}
+
+const outcomes: Partial<Record<EditOutcome, string>> = {
+  skipped: 'Changes skipped. Nothing was applied.',
+  partial: 'Some changes were applied. Check the affected notes.',
+}
+
+// The server gives the messages of a chat the same IDs (internal/ai/history.go),
+// so its copy of the history replaces this one unseen.
+const message = (requestId: string, author: 'user' | 'ai', text: string): ChatMessage => ({
+  id: `${requestId}-${author}`,
+  author,
+  text,
+  at: new Date().toISOString(),
+})
+
+function quotedPassages({ text, passages }: PromptDraft) {
+  const quoted = new Set(passageMentions(text, passages).map((mention) => mention.passage))
+  return quoted.size ? [...quoted] : undefined
+}
+
+// What the assistant reads has to be on the server first.
+async function ask(
+  book: Book,
+  request: Request,
+  progress: (update: Partial<Pending>) => void,
+): Promise<RunEvent> {
+  const { doc, thread, question, image, signal, autoIds = [], linkIds = [] } = request
+  const { vault } = book.props
+  signal.throwIfAborted()
+  if (thread || autoIds.length || linkIds.length || !doc.revision) {
+    await abortable(vault.flush(), signal)
+    await abortable(vault.sync(), signal)
+  }
+  const baseRevision = doc.revision || (await abortable(vault.read(doc.id), signal)).revision
+  if (!baseRevision) throw new Error('Sync this note before sending to AI.')
+  if (image && thread)
+    return commentOnImage(request.current, thread, image, question, signal, () => progress({ image: true }))
+  return run(
+    {
+      requestId: request.id,
+      documentId: doc.id,
+      baseRevision,
+      text: request.text,
+      ...modelSettings(book.props, request.prompt),
+      prompt: question,
+      theme: book.props.dark ? 'dark' : 'light',
+      passages: request.passages,
+      selection: thread && scope(thread),
+      autoIds,
+      linkIds,
+      conversationId: request.conversationId,
+      threadId: thread?.id,
+    },
+    signal,
+    progress,
+  )
+}
+
+// Whether a picture that a comment changed is still the one in the note.
+function shows({ vault }: AssistantProps, doc: Document, image: Entry) {
+  return (
+    vault.doc?.path === doc.path &&
+    vault.entries.some(
+      (entry) =>
+        !entry.deleted && entry.id === image.id && entry.hash === image.hash && entry.path === image.path,
+    )
+  )
+}
+
+// Changes the open note, then the other files. Those stay as they are when the
+// note cannot be changed.
+async function applyAnswer(
+  book: Book,
+  request: Request,
+  { edits = [], actions = [] }: RunEvent,
+): Promise<Applied> {
+  const { doc, text, question: prompt, passages, thread, image, signal } = request
+  const limits = thread ? [thread] : passages
+  let change: Change | undefined
+  let applied = false
+  try {
+    const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
+    const props = request.current()
+    if (!props) throw new Error('The original page is no longer open.')
+    if (edits.some((edit) => edit.layout)) {
+      resizeBlocks(props, text, edits, limits, thread)
+      applied = true
+      change = { applied, prompt, passages }
+    } else if (edits.length) {
+      const patches = validate(text, edits, limits)
+      if (!patches.length) throw new Error('Empty edit.')
+      applied = (!image || shows(props, doc, image)) && applyChange(props, doc.id, text, patches, thread)
+      change = { applied, prompt, passages, edits: applied ? patches : undefined }
+    }
+    if (edits.length && !applied) return { outcome: 'skipped', change }
+    for (const step of steps) {
+      signal.throwIfAborted()
+      await step()
+      applied = true
+    }
+    return { outcome: applied ? 'applied' : 'skipped', change }
+  } catch (error) {
+    return {
+      outcome: applied ? 'partial' : 'skipped',
+      change,
+      error: signal.aborted ? 'Stopped.' : errorMessage(error),
+    }
+  }
+}
+
+// An edit moves the thread to its new text. Wait until that is saved and read
+// the store, since the rendered copy can still be behind.
+async function reply(vault: Vault, thread: Thread, answer: ChatMessage, signal?: AbortSignal) {
+  await vault.flush()
+  const { threads } = await vault.read(thread.documentId)
+  signal?.throwIfAborted()
+  const live = threads?.find((t) => t.id === thread.id)
+  if (!live) throw new Error('The original thread is unavailable.')
+  await vault.thread({ ...live, messages: [...live.messages, answer], updatedAt: answer.at })
+}
+
+/**
+ * Sends the comment on a thread or, without one, the page's prompt. Saves the
+ * comment, asks the assistant, makes the changes it proposes and keeps its
+ * answer. The page's state shows how far it is and what went wrong.
+ */
+export async function submit(book: Book, doc: Document, thread?: Thread, extras: Extras = {}) {
+  const { id } = doc
+  const page = book.get(id)
+  const { editor, vault } = book.props
+  if (!editor.current || vault.doc?.id !== id || page.pending) return
+  const { prompt, inputs } = page.drafts
+  const question = thread ? inputs[thread.id]?.text : prompt.text
+  const ai = !extras.commentOnly && !unavailable(book.props)
+  if (!question?.trim() || (!thread && !ai)) return
+
+  const text = editor.current.getText()
+  const passages = thread ? undefined : quotedPassages(prompt)
+  const lane = thread?.id ?? 'page'
+  const quoted = thread ? [thread] : (passages ?? [])
+  if (!quoted.every((range) => matches(text, range)) || (thread && thread.status !== 'open')) {
+    book.setError(id, lane, 'The passage changed. Select it again before sending.')
+    return
+  }
+
+  const controller = new AbortController()
+  const { signal } = controller
+  const conversationId = page.conversationId ?? crypto.randomUUID()
+  const request: Request = {
+    ...extras,
+    id: crypto.randomUUID(),
+    doc,
+    text,
+    prompt,
+    question,
+    passages,
+    thread,
+    conversationId: thread ? undefined : conversationId,
+    signal,
+    current: book.visiting(id),
+  }
+  const user = { ...message(request.id, 'user', question), passages }
+  const pending: Pending = { ai, threadId: thread?.id, user, controller }
+  const progress = (update: Partial<Pending>) => book.set(id, { pending: { ...pending, ...update } })
+  const changed = thread?.id ?? conversationId
+  book.set(id, { pending, conversationId: thread ? page.conversationId : conversationId })
+  book.setError(id, lane, '')
+  book.setChange(id, changed)
+  try {
+    if (thread) {
+      await vault.thread({ ...thread, messages: [...thread.messages, user], updatedAt: user.at })
+      book.discard(id, thread.id)
+    }
+    if (!ai) return
+    const result = await ask(book, request, progress)
+    signal.throwIfAborted()
+
+    let applied: Applied | undefined
+    if (result.edits?.length || result.actions?.length) {
+      progress({ progress: 'Applying changes…' })
+      applied = await applyAnswer(book, request, result)
+      if (applied.change) book.setChange(id, changed, applied.change)
+      if (applied.error) book.setError(id, lane, applied.error)
+      if (!thread) {
+        try {
+          await reportOutcome(request.id, applied.outcome, AbortSignal.timeout(5000))
+        } catch {
+          book.setError(id, lane, 'Could not confirm the change status in chat history.')
+        }
+      }
+    }
+    const answer = message(request.id, 'ai', (applied && outcomes[applied.outcome]) ?? result.reply ?? '')
+    if (thread) {
+      // The thread has to tell about an edit that is already in the note, also after a stop.
+      const kept = applied && applied.outcome !== 'skipped'
+      await reply(book.props.vault, thread, answer, kept ? undefined : signal)
+    } else book.addTurn(id, conversationId, user, answer)
+  } catch (error) {
+    if (!signal.aborted || book.props.preferences.enabled)
+      book.setError(id, lane, signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error))
+  } finally {
+    book.set(id, { pending: undefined })
+  }
+}

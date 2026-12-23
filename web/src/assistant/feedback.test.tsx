@@ -1,21 +1,14 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest'
-import type { ChatMessage, Entry } from '../api'
+import type { ChatMessage } from '../api'
 import { Messages } from './feedback'
-import { note, render, surroundings } from './testing'
+import { file, note, workspace } from './testing'
+import { render } from './testingDom'
 
-const file = (id: string, path: string): Entry => ({
-  id,
-  path,
-  kind: 'note',
-  revision: 1,
-  size: 1,
-  hash: 'h',
-})
 async function show(author: 'user' | 'ai', text: string) {
   const doc = note('hello')
   const message: ChatMessage = { id: author, author, text, at: '' }
-  const options = surroundings(doc, [doc, file('plan', 'Plan.md')])
+  const { options } = workspace(doc, [doc, file('Plan.md', { id: 'plan' })])
   const { host } = await render(<Messages chat doc={doc} options={options} items={[message]} />)
   return host
 }

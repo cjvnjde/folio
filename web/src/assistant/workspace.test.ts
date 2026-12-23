@@ -1,23 +1,15 @@
 import { expect, it, vi } from 'vitest'
-import type { Entry, VaultAction } from '../api'
+import type { VaultAction } from '../api'
 import type { AssistantProps } from './types'
 import { project } from '../sync/model'
 import { validatePath } from '../vault/validation'
+import { file } from './testing'
 import { prepareWorkspace } from './workspace'
-
-const entry = (path: string): Entry => ({
-  id: path,
-  path,
-  kind: path.endsWith('.md') ? 'note' : 'folder',
-  revision: 1,
-  size: 1,
-  hash: path,
-})
 
 // A vault that refuses the same paths as the real one when a change is made.
 function setup(...paths: string[]) {
   const vault = {
-    entries: paths.map(entry),
+    entries: paths.map((path) => file(path)),
     sync: async () => {},
     move: vi.fn(async (id: string, path: string) => {
       validatePath(vault.entries, path, vault.entries.find((e) => e.id === id)!.kind, id)
@@ -41,7 +33,7 @@ function setup(...paths: string[]) {
     },
   }
 }
-const move = (path: string, to: string): VaultAction => ({ kind: 'move', path, to, entry: entry(path) })
+const move = (path: string, to: string): VaultAction => ({ kind: 'move', path, to, entry: file(path) })
 
 it('checks each file operation against the vault as the ones before leave it', async () => {
   // A name that a move sets free.

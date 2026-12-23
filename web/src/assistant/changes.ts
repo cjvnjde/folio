@@ -2,29 +2,33 @@ import type { Passage, ProposedEdit, Thread } from '../api'
 import type { Patch, SourceRange } from '../markdown/passages'
 import type { AssistantProps } from './types'
 import { anchor, matches } from '../markdown/passages'
+import { sameRange } from './context'
 
-export type Edit = ProposedEdit
+/** What an answer did to the note, to show below it. */
 export interface Change {
   applied: boolean
+  /** None when only the size of a block changed. */
   edits?: Pick<Patch, 'quote' | 'replacement'>[]
+  /** The request, to send it again if nothing was applied. */
   prompt: string
   passages?: Passage[]
 }
 
-export function within(from: number, to: number, selection?: SourceRange | SourceRange[]) {
-  if (!selection) return true
-  const ranges = Array.isArray(selection) ? selection : [selection]
-  return ranges.some((r) => r.from <= from && r.to >= to)
-}
+/** The passages an answer may change. Without any it is the whole note. */
+type Limits = SourceRange[] | undefined
 
-export function validate(base: string, edits: Edit[], selection?: SourceRange | SourceRange[]): Patch[] {
+const within = (from: number, to: number, limits: Limits) =>
+  !limits || limits.some((r) => r.from <= from && r.to >= to)
+
+/** Turns proposed edits into patches. Fails unless every one fits the text it was made for. */
+export function validate(base: string, edits: ProposedEdit[], limits?: Limits): Patch[] {
   const patches: Patch[] = []
   let end = 0
-  for (const { from, to, expected: quote, replacement } of edits.sort((a, b) => a.from - b.from)) {
+  for (const { from, to, expected: quote, replacement } of edits.toSorted((a, b) => a.from - b.from)) {
     const patch = { from, to, quote, replacement }
     if (
       from < end ||
-      !within(from, to, selection) ||
+      !within(from, to, limits) ||
       !matches(base, patch) ||
       typeof replacement !== 'string' ||
       /[\uD800-\uDFFF]/u.test(replacement)
@@ -37,6 +41,27 @@ export function validate(base: string, edits: Edit[], selection?: SourceRange | 
   return patches
 }
 
+/** Shows blocks in the sizes an answer asks for. The Markdown stays the same. */
+export function resizeBlocks(
+  { editor, vault }: AssistantProps,
+  base: string,
+  edits: ProposedEdit[],
+  limits: Limits,
+  thread?: Thread,
+) {
+  const sizes = edits.map(({ from, to, expected: quote, layout }) => {
+    if (!layout || !quote || !matches(base, { from, to, quote }) || !within(from, to, limits))
+      throw new Error('The layout request does not match the selected block.')
+    return { from, to, quote, layout }
+  })
+  const anchored =
+    !thread ||
+    vault.doc?.threads.some((t) => t.id === thread.id && t.status === 'open' && sameRange(t, thread))
+  if (!anchored || !editor.current?.applyLayout(base, sizes))
+    throw new Error('Could not resize this block. Check the selection and try again.')
+}
+
+/** Edits the open note. Gives false when its text is no longer what the patches are for. */
 export function applyChange(
   props: AssistantProps,
   id: string,

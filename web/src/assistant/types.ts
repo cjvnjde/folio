@@ -4,12 +4,6 @@ import type { SourceRange } from '../markdown/passages'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 
-// The notes and files that go to the assistant with a prompt.
-export interface ChatAttachments {
-  autoIds?: string[]
-  contextIds?: string[]
-  linkIds?: string[]
-}
 export interface AIPreferences {
   enabled: boolean
 }

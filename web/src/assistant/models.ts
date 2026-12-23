@@ -1,0 +1,27 @@
+import type { AssistantProps } from './types'
+import type { PromptDraft } from './drafts'
+
+/** Why nothing can be sent to the assistant now. Empty when it can. */
+export function unavailable({ preferences, session, vault }: AssistantProps) {
+  if (!preferences.enabled) return 'AI is turned off.'
+  if (vault.expired) return 'Sign in to send to AI.'
+  if (!vault.online) return 'Offline. Reconnect to send.'
+  if (!session.ai.configured) return 'AI is not configured.'
+  if (!session.ai.model) return 'Enable a chat model in Settings.'
+  return ''
+}
+
+/**
+ * What a prompt chose that differs from the workspace's defaults. Stored
+ * choices can outlive the models and levels enabled in Settings.
+ */
+export function modelSettings({ session: { ai } }: AssistantProps, prompt: PromptDraft) {
+  const allowed = !!prompt.model && Object.hasOwn(ai.models, prompt.model)
+  const model = allowed ? prompt.model! : ai.model
+  const levels = ai.models[model]
+  const effort = !prompt.model || allowed ? prompt.reasoningEffort : undefined
+  return {
+    model: model !== ai.model ? model : undefined,
+    reasoningEffort: effort && levels?.includes(effort) ? effort : undefined,
+  }
+}

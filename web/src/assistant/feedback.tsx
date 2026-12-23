@@ -13,13 +13,14 @@ import type { EditorHandle } from '../editor/types'
 import type { SourceRange } from '../markdown/passages'
 import type { AssistantProps } from './types'
 import { blockTools, copyButton } from '../editor/blockTools'
-import type { Book, Page } from './book'
+import type { Book } from './book'
+import type { PageState, Pending } from './pageState'
 import { type Change } from './changes'
 import { matches } from '../markdown/passages'
 
 export interface Surface {
   book: Book
-  page: Page
+  page: PageState
   doc: Document
   options: AssistantProps
 }
@@ -44,7 +45,7 @@ export function useHighlight(
 export function useFollowLog(
   log: RefObject<HTMLDivElement | null>,
   active: string | null,
-  pending: Page['pending'],
+  pending: Pending | undefined,
   messages: unknown,
 ) {
   const following = useRef(true)
@@ -136,7 +137,7 @@ function StreamingAnswer({ text }: { text: string }) {
   return <div className="ai-stream ai-message ai-markdown" ref={ref} dir="auto" />
 }
 
-export function Activity({ pending }: { pending: NonNullable<Page['pending']> }) {
+export function Activity({ pending }: { pending: Pending }) {
   if (pending.stream) return <StreamingAnswer text={pending.stream} />
   return (
     <span className="ai-activity" role="status">

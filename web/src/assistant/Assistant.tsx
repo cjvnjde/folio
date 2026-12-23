@@ -13,6 +13,8 @@ import type { Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import type { AssistantHandle, AssistantProps } from './types'
 import { Book } from './book'
+import { chatPending } from './pageState'
+import { sameRange } from './context'
 import { errorMessage } from '../lib/errors'
 import { anchor, matches } from '../markdown/passages'
 import { Composer } from './Composer'
@@ -214,7 +216,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     dismiss(range)
     deactivate()
     if (commentsHost && window.matchMedia('(max-width: 760px)').matches) options.hideComments()
-    if (range && (!page.pending || page.pending.threadId)) {
+    if (range && !chatPending(page)) {
       if (options.minimized) pendingRange.current = range
       else insertPassage.current?.(range)
     }
@@ -228,9 +230,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       if (!enabled) return
       if (create) return comment(range)
       if (!doc || !matches(doc.text, range)) return
-      const existing = doc.threads.find(
-        (t) => t.status === 'open' && t.from === range.from && t.to === range.to && t.quote === range.quote,
-      )
+      const existing = doc.threads.find((t) => t.status === 'open' && sameRange(t, range))
       dismiss(selection)
       reveal(existing?.id ?? book.newThread(doc, range))
     },
@@ -273,7 +273,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         onClick={focusChat}
       >
         <MessageCircle size={18} />
-        {page.pending && !page.pending.threadId && <span role="status" aria-label="Working" />}
+        {chatPending(page) && <span role="status" aria-label="Working" />}
       </button>
     ) : (
       <Composer
@@ -317,9 +317,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     bounds &&
     // Selected table cells offer only AI actions.
     (enabled || moving || rect.table !== 'cells') &&
-    (dismissed?.from !== selection.from ||
-      dismissed.to !== selection.to ||
-      dismissed.quote !== selection.quote) &&
+    !(dismissed && sameRange(dismissed, selection)) &&
     selection
   // On touch, the handles and the phone's own menu are around the text. The
   // actions stay out of their way, in the bar at the bottom.
@@ -339,7 +337,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       <TypingTools
         editor={editor}
         typing={typing}
-        working={!!page.pending && !page.pending.threadId}
+        working={!!chatPending(page)}
         chat={
           enabled
             ? () => {
@@ -401,7 +399,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
                 <button
                   title={`Add to chat (${keys('Mod-j')})`}
                   aria-label="Add to chat"
-                  disabled={!!page.pending && !page.pending.threadId}
+                  disabled={!!chatPending(page)}
                   onClick={() => compose(selection)}
                 >
                   <MessageCircle size={16} /> <span>Chat</span>

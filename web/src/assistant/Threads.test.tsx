@@ -3,8 +3,9 @@ import { act, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { Document } from '../api'
 import type { AssistantProps } from './types'
-import { Book } from './book'
-import { note, render, surroundings } from './testing'
+import type { Book } from './book'
+import { workspace } from './testing'
+import { render } from './testingDom'
 import { Threads } from './Threads'
 
 function Panel({
@@ -33,9 +34,7 @@ function Panel({
 }
 
 it('shows and discards an unsent comment whose passage is gone', async () => {
-  const doc = note('hello world')
-  const options = surroundings(doc)
-  const book = new Book(options)
+  const { doc, options, book } = workspace()
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
   book.input(doc.id, id, 'Why this greeting?')
   const select = vi.fn()
@@ -50,9 +49,7 @@ it('shows and discards an unsent comment whose passage is gone', async () => {
 })
 
 it('keeps an empty comment when another window is used, not when the comment is left', async () => {
-  const doc = note('hello world')
-  const options = surroundings(doc)
-  const book = new Book(options)
+  const { doc, options, book } = workspace()
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
   const select = vi.fn()
   const { host } = await render(<Panel {...{ book, doc, options, select }} active={id} />)

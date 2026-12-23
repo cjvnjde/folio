@@ -18,7 +18,7 @@ import { PanelHeader } from '../ui/PanelHeader'
 import type { Message, Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import { keyboardClosed } from '../ui/typing'
-import { unavailable } from './book'
+import { unavailable } from './models'
 import { errorMessage } from '../lib/errors'
 import { imageTarget, isImageReference, isVideoReference } from '../editor/imageReference'
 import { matches } from '../markdown/passages'
@@ -133,7 +133,7 @@ function Card({
       } else if (action === 'delete') {
         await vault.deleteThread(thread)
         book.discard(id, key)
-        book.change(id, key)
+        book.setChange(id, key)
         select(null)
       }
     } catch (reason) {

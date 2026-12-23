@@ -1,0 +1,188 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Entry, Thread } from '../api'
+import { commentOnImage } from './images'
+import { run } from './run'
+import { note, workspace } from './testing'
+
+vi.mock('./run', () => ({ run: vi.fn() }))
+vi.mock('./images', () => ({ commentOnImage: vi.fn() }))
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  getConversations: vi.fn(async () => []),
+  reportOutcome: vi.fn(async () => ({})),
+}))
+beforeEach(() => vi.mocked(run).mockReset())
+
+const capitalize = {
+  done: true,
+  reply: 'Done.',
+  edits: [{ from: 0, to: 5, expected: 'hello', replacement: 'Hello' }],
+}
+
+it('sends a comment and a quoted passage after the note was edited above them', async () => {
+  const { book, doc, vault } = workspace()
+  await book.open(doc.id)
+  book.follow(doc)
+  const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+  book.input(doc.id, id, 'Capitalize it')
+  book.prompt(doc.id, {
+    text: 'Explain @selection:1',
+    passages: [{ id: 1, from: 6, to: 11, quote: 'world' }],
+  })
+  vault.doc = { ...doc, text: 'Oh, hello world' }
+  book.follow(vault.doc)
+
+  vi.mocked(run).mockResolvedValue({ done: true, reply: 'Fine as it is.' })
+  await book.submit(vault.doc, book.get(doc.id).drafts.comments[0])
+  expect(vault.doc.threads).toMatchObject([{ id, from: 4, to: 9, quote: 'hello' }])
+
+  // Typing goes on while the assistant answers. The sent prompt still leaves its field.
+  vi.mocked(run).mockImplementation(async () => {
+    vault.doc = { ...vault.doc, text: 'Oh well, hello world' }
+    book.follow(vault.doc)
+    return { done: true, reply: 'A planet.' }
+  })
+  await book.submit(vault.doc)
+  expect(vi.mocked(run).mock.lastCall![0].passages).toEqual([{ id: 1, from: 10, to: 15, quote: 'world' }])
+  expect(book.get(doc.id).drafts.prompt).toEqual({ text: '' })
+})
+
+it('names the messages of a chat like the server, so that a refresh does not rebuild them', async () => {
+  const { book, doc } = workspace()
+  await book.open(doc.id)
+  book.prompt(doc.id, { text: 'What is this?' })
+  vi.mocked(run).mockResolvedValue({ done: true, reply: 'A greeting.' })
+  await book.submit(doc)
+  const { requestId } = vi.mocked(run).mock.lastCall![0]
+  const [{ messages }] = book.get(doc.id).conversations
+  expect(messages.map((m) => m.id)).toEqual([`${requestId}-user`, `${requestId}-ai`])
+})
+
+it('adds the reply to the thread as the edit left it, not as last rendered', async () => {
+  const quote = '![[cat.png]]'
+  const thread: Thread = {
+    id: 'a',
+    documentId: 'page',
+    baseRevision: 1,
+    from: 0,
+    to: quote.length,
+    quote,
+    visible: quote,
+    prefix: '',
+    suffix: '',
+    status: 'open',
+    updatedAt: '',
+    messages: [],
+  }
+  const image = { id: 'pic', path: 'cat.png', kind: 'asset', hash: 'one' } as Entry
+  // The store changes at once. The rendered copy in `vault.doc` stays behind.
+  let live = note(quote, { threads: [thread] })
+  const { book, vault, editor } = workspace(live, [image])
+  vault.read.mockImplementation(async () => live)
+  vault.thread.mockImplementation(async (next) => {
+    if (live.text.slice(next.from, next.to) !== next.quote) throw new Error('The passage changed.')
+    live = { ...live, threads: [next] }
+  })
+  editor.getText = () => live.text
+  editor.apply.mockImplementation((_base, patches, mapped) => {
+    const [{ from, to, replacement }] = patches
+    const text = live.text.slice(0, from) + replacement + live.text.slice(to)
+    live = { ...live, text, threads: [{ ...live.threads[0], status: 'detached' }] }
+    mapped!(patches)
+    return true
+  })
+  vi.mocked(commentOnImage).mockImplementationOnce(async () => {
+    // The posted comment renders while the assistant works, its edit does not.
+    vault.doc = live
+    return {
+      reply: 'Done.',
+      edits: [{ from: 3, to: 10, expected: 'cat.png', replacement: 'cat-drawing.png' }],
+    }
+  })
+  book.input('page', 'a', 'Underline the title')
+  await book.submit(live, thread, { image })
+  expect(book.get('page').errors.a).toBe('')
+  expect(live.text).toBe('![[cat-drawing.png]]')
+  expect(live.threads[0]).toMatchObject({ quote: '![[cat-drawing.png]]', status: 'open' })
+  expect(live.threads[0].messages.map((m) => m.text)).toEqual(['Underline the title', 'Done.'])
+})
+
+describe('a run that is still going', () => {
+  it('may change the page after the connection was lost and came back', async () => {
+    const { book, doc, editor } = workspace()
+    await book.open(doc.id)
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    vi.mocked(run).mockImplementationOnce(async () => {
+      await book.open(doc.id)
+      return capitalize
+    })
+    await book.submit(doc)
+    expect(editor.apply).toHaveBeenCalledOnce()
+    expect(book.get(doc.id).errors.page).toBe('')
+  })
+
+  it('may not change a page that was left, even after coming back to it', async () => {
+    const { book, doc, editor } = workspace()
+    await book.open(doc.id)
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    vi.mocked(run).mockImplementationOnce(async () => {
+      await book.open('other')
+      await book.open(doc.id)
+      return capitalize
+    })
+    await book.submit(doc)
+    expect(editor.apply).not.toHaveBeenCalled()
+    expect(book.get(doc.id).errors.page).toBe('The original page is no longer open.')
+  })
+})
+
+describe('Stop', () => {
+  it('ends the request at once while the note is still syncing', async () => {
+    const { book, doc, vault } = workspace()
+    await book.open(doc.id)
+    vault.sync.mockReturnValue(new Promise(() => {}))
+    book.prompt(doc.id, { text: 'Read this' })
+    const sent = book.submit(doc, undefined, { autoIds: ['other'] })
+    await vi.waitFor(() => expect(vault.sync).toHaveBeenCalled())
+    book.get(doc.id).pending!.controller.abort()
+    await sent
+    expect(book.get(doc.id)).toMatchObject({ pending: undefined, errors: { page: 'Stopped.' } })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('ends the changes at once while the vault is still syncing', async () => {
+    const { book, doc, vault } = workspace()
+    await book.open(doc.id)
+    vault.sync.mockReturnValue(new Promise(() => {}))
+    vi.mocked(run).mockResolvedValue({
+      done: true,
+      reply: 'Done.',
+      actions: [{ kind: 'create_note', path: 'New.md', text: '' }],
+    })
+    book.prompt(doc.id, { text: 'Make a note' })
+    const sent = book.submit(doc)
+    await vi.waitFor(() => expect(vault.sync).toHaveBeenCalled())
+    book.get(doc.id).pending!.controller.abort()
+    await sent
+    expect(book.get(doc.id).errors.page).toBe('Stopped.')
+    expect(book.get(doc.id).conversations[0].messages.at(-1)!.text).toBe(
+      'Changes skipped. Nothing was applied.',
+    )
+    expect(vault.create).not.toHaveBeenCalled()
+  })
+
+  it('does not lose the reply to a comment whose edit is already in the note', async () => {
+    const { book, doc, vault, editor } = workspace()
+    await book.open(doc.id)
+    const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+    book.input(doc.id, id, 'Capitalize it')
+    vi.mocked(run).mockResolvedValue(capitalize)
+    editor.apply.mockImplementation(() => {
+      book.get(doc.id).pending!.controller.abort()
+      return true
+    })
+    await book.submit(doc, book.get(doc.id).drafts.comments[0])
+    expect(vault.doc.threads[0].messages.map((m) => m.text)).toEqual(['Capitalize it', 'Done.'])
+    expect(book.get(doc.id).errors[id]).toBe('')
+  })
+})

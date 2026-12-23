@@ -41,7 +41,8 @@ import { fileDrop } from '../ui/fileDrop'
 import { IconPicker } from '../icons/IconPicker'
 import { useExit } from '../ui/useExit'
 import { attachmentFolder } from '../vault/paths'
-import { conversation, modelSettings, unavailable } from './book'
+import { modelSettings, unavailable } from './models'
+import { chatPending, conversation } from './pageState'
 import { errorMessage } from '../lib/errors'
 import type { SourceRange } from '../markdown/passages'
 import { matches } from '../markdown/passages'
@@ -130,7 +131,7 @@ function Prompt({
     onError,
   } = options
   const { prompt } = page.drafts
-  const pending = page.pending?.threadId ? undefined : page.pending
+  const pending = chatPending(page)
   const [uploading, setUploading] = useState(false)
   const locked = !!pending || uploading
   const { model, reasoningEffort } = modelSettings(options, prompt)
@@ -746,7 +747,7 @@ export function Composer(props: Props) {
   const chat = conversation(page)
   const icon = page.conversationId && page.icons[page.conversationId]
   const change = page.conversationId && page.changes[page.conversationId]
-  const pending = page.pending?.threadId ? undefined : page.pending
+  const pending = chatPending(page)
   const locked = !!pending
   const hasDraft = !!page.drafts.prompt.text && !pending
   const title =

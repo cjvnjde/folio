@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import type { Page } from './book'
+import type { Pending } from './pageState'
 import { Send } from '../ui/Send'
 import { TextInput } from '../ui/TextInput'
 
@@ -15,7 +15,7 @@ interface Props {
   sendLabel: string
   label?: string
   inputRef?: RefObject<HTMLTextAreaElement | null>
-  pending?: Page['pending']
+  pending?: Pending
   sendDisabled?: boolean
 }
 

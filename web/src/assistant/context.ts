@@ -99,8 +99,13 @@ export function passageLabel(id: number) {
   return `@selection:${id}`
 }
 
+/** Whether two ranges of one text are the same passage. */
+export function sameRange(a: SourceRange, b: SourceRange) {
+  return a.from === b.from && a.quote === b.quote
+}
+
 export function addPassage(passages: Passage[] = [], range: SourceRange) {
-  const existing = passages.find((p) => p.from === range.from && p.to === range.to && p.quote === range.quote)
+  const existing = passages.find((p) => sameRange(p, range))
   const passage = existing ?? {
     id: Math.max(0, ...passages.map((p) => p.id)) + 1,
     from: range.from,
@@ -119,7 +124,7 @@ export function passageMentions(text: string, passages: Passage[] = []) {
   for (const match of text.matchAll(/(?<![\p{L}\p{N}_@/])@selection:([1-9]\d*)(?![\p{L}\p{N}_/])/gu)) {
     const from = match.index
     const passage = passages.find((p) => String(p.id) === match[1])
-    if (passage && !(tree && codeAt(tree, from + 1))) refs.push({ from, to: from + match[0].length, passage })
+    if (passage && !codeAt(tree, from + 1)) refs.push({ from, to: from + match[0].length, passage })
   }
   return refs
 }
