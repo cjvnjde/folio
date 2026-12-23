@@ -61,6 +61,7 @@ func TestCommentsOfARun(t *testing.T) {
 	comment(t, store, vault.Thread{ID: "a", From: 0, To: 3, Quote: "one", Messages: said})
 	comment(t, store, vault.Thread{ID: "b", From: 4, To: 7, Quote: "two", Messages: said})
 	w := prepared(t, s, snapshot("comments", "Not saved yet. one two"))
+	w.learn("comments")
 	for _, step := range []struct{ tool, args, want string }{
 		{"list_threads", `{"id":"Main.md"}`, `"from":15`},
 		{"create_thread", `{"id":"Other.md","quote":"attached","text":"To what?"}`, `"threadId"`},

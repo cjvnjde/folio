@@ -214,11 +214,6 @@ type ChatMessage struct {
 	Summary string `json:"summary,omitempty"`
 }
 
-// CompactRequest is the body of POST /api/files/{id}/chat/{conversation}/compact.
-type CompactRequest struct {
-	Model string `json:"model,omitempty"`
-}
-
 // Compacted tells that a summary took the place of the messages up to an answer.
 type Compacted struct {
 	MessageID string `json:"messageId"`

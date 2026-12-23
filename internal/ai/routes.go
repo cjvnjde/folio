@@ -38,7 +38,6 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	// A note's chats, and what became of the changes a turn proposed: history.go
 	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)
-	mux.HandleFunc("POST /api/files/{id}/chat/{conversation}/compact", s.compactChat)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/outcome", s.outcome)
 
 	// Pictures: images.go and image_comment.go

@@ -45,6 +45,7 @@ func TestModelCanCorrectItsMistakes(t *testing.T) {
 		t.Errorf("a mistake ended the run: %+v", e)
 	}
 	w := prepared(t, s, q)
+	w.learn("comments")
 	for _, c := range wrong {
 		var result struct {
 			Code, Message string

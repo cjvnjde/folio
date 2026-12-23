@@ -26,7 +26,7 @@ func TestTheFixedTextStaysSmall(t *testing.T) {
 	for _, spec := range specs {
 		size += len(spec.Name) + len(spec.Description) + len(spec.Parameters)
 	}
-	if size > 27<<10 {
+	if size > 24<<10 {
 		t.Errorf("each message starts with %d bytes", size)
 	}
 }
@@ -92,6 +92,7 @@ func TestTopicsThatNobodyHasToAskFor(t *testing.T) {
 		"outside of what is selected": {"one\n![Plan](Plan.excalidraw)", func(q *RunRequest) {
 			q.Selection = &Selection{From: 0, To: 3, Quote: "one"}
 		}, nil},
+		"a link to a comment": {"one two", func(q *RunRequest) { q.Prompt = "Compare with /n/main#comment-a" }, []string{"comments"}},
 		"in one of several passages": {"one ![Plan](Plan.excalidraw)", func(q *RunRequest) {
 			q.Passages = []Passage{{ID: 1, From: 0, To: 3, Quote: "one"}, {ID: 2, From: 4, To: 28, Quote: "![Plan](Plan.excalidraw)"}}
 		}, []string{"canvas"}},
@@ -149,7 +150,7 @@ func TestAChatIsSentAsAWhole(t *testing.T) {
 func TestCompactingAChat(t *testing.T) {
 	var said, material string
 	summaries := 0
-	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		if in.Messages[0].Content == compactPolicy {
 			summaries++
 			material = in.Messages[1].Content
@@ -159,18 +160,24 @@ func TestCompactingAChat(t *testing.T) {
 		said = in.said()
 		sendChunks(w, "answer to "+in.Instruction)
 	})
-	const path = "/api/files/main/chat/chat/compact"
-	call(t, mux, "POST", path, CompactRequest{}, 409)
-	q := longChat(t, mux, 3)
-	call(t, mux, "POST", path, CompactRequest{Model: "unknown"}, 400)
-	var done Compacted
-	if err := json.Unmarshal(call(t, mux, "POST", path, CompactRequest{}, 200), &done); err != nil || done != (Compacted{"turn-2-ai", "summary 1"}) {
-		t.Fatal(done, err)
+	compact := func(want Compacted) {
+		t.Helper()
+		turns, _, err := s.prior(t.Context(), "main", "chat")
+		if err != nil || !compactable(turns) {
+			t.Fatal(turns, err)
+		}
+		if turns, err = s.compact(t.Context(), "synthetic-model", turns, room(usualWindow), 0); err != nil || len(turns) != 1 || *turns[0].compacted() != want {
+			t.Fatal(turns, err)
+		}
+		if turns, _, err = s.prior(t.Context(), "main", "chat"); err != nil || compactable(turns) {
+			t.Fatal("nothing is left to summarize", turns, err)
+		}
 	}
+	q := longChat(t, mux, 3)
+	compact(Compacted{"turn-2-ai", "summary 1"})
 	if !strings.Contains(material, "question 0") || !strings.Contains(material, "answer to question 2") {
 		t.Error(material)
 	}
-	call(t, mux, "POST", path, CompactRequest{}, 409)
 	if all := messagesOf(t, mux); len(all) != 6 || all[5].Summary != "summary 1" || all[3].Summary != "" {
 		t.Errorf("the owner lost messages: %+v", all)
 	}
@@ -179,7 +186,7 @@ func TestCompactingAChat(t *testing.T) {
 	if want := "user {\"summary\":\"summary 1\",\"instruction\":\"question 2\"}\nassistant answer to question 2"; said != want {
 		t.Errorf("got %s", said)
 	}
-	call(t, mux, "POST", path, CompactRequest{}, 200)
+	compact(Compacted{"next-ai", "summary 2"})
 	if !strings.Contains(material, `"summary":"summary 1"`) || !strings.Contains(material, "go on") || strings.Contains(material, "question 1") {
 		t.Errorf("the second summary has to start from the first: %s", material)
 	}

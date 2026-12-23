@@ -2,10 +2,9 @@ import type { ChatMessage, Conversation } from '../api'
 import type { Change } from './changes'
 import type { Drafts } from './drafts'
 
-/** What a page waits for: a comment that is being saved, or the assistant. */
+/** A message on its way: a comment that is being saved, or a run of the assistant. */
 export interface Pending {
-  /** The message on its way. There is none while the chat is compacted. */
-  user?: ChatMessage
+  user: ChatMessage
   controller: AbortController
   /** Set for a comment. The page's chat has none. */
   threadId?: string
@@ -50,13 +49,7 @@ export function conversation(page: PageState) {
   return page.conversations.find((c) => c.id === page.conversationId)
 }
 
-/** Whether the chat has messages that no summary stands for yet. */
-export function canCompact(page: PageState) {
-  const last = conversation(page)?.messages.at(-1)
-  return !!last && !last.summary
-}
-
-/** What the page's chat waits for, not a comment. */
+/** The message on its way in the page's chat, not one of a comment. */
 export function chatPending({ pending }: PageState) {
   return pending?.threadId ? undefined : pending
 }

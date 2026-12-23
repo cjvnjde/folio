@@ -73,16 +73,6 @@ export function getConversations(documentId: string, signal?: AbortSignal) {
   return json<wire.Conversation[]>(`/api/files/${encodeURIComponent(documentId)}/chat`, { signal })
 }
 
-// Gives the messages of a chat so far a summary, which the assistant gets in
-// their place. Without a model, the default one writes it. Fails with status 409
-// when nothing is new since the last one.
-export function compactChat(documentId: string, conversation: string, model?: string, signal?: AbortSignal) {
-  return json<wire.Compacted>(
-    `/api/files/${encodeURIComponent(documentId)}/chat/${encodeURIComponent(conversation)}/compact`,
-    sending('POST', { model } satisfies wire.CompactRequest, signal),
-  )
-}
-
 // A new picture, or with a source a changed copy of that one.
 export async function requestImage(body: wire.ImageRequest, signal?: AbortSignal) {
   const response = await request('/api/ai/images', sending('POST', body, signal))

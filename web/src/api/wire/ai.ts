@@ -259,12 +259,6 @@ export interface ChatMessage extends vault.Message {
   summary?: string
 }
 /**
- * CompactRequest is the body of POST /api/files/{id}/chat/{conversation}/compact.
- */
-export interface CompactRequest {
-  model?: string
-}
-/**
  * Compacted tells that a summary took the place of the messages up to an answer.
  */
 export interface Compacted {

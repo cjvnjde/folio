@@ -45,6 +45,8 @@ var (
 	canvasGuide string
 	//go:embed guide/widgets.md
 	widgetGuide string
+	//go:embed guide/comments.md
+	commentGuide string
 )
 
 // Topics are the parts of the guide beside the basics.
@@ -67,6 +69,16 @@ var Topics = []Topic{{
 	Text:  widgetGuide,
 	Words: []string{"widget*", "interactive", "html", "slider*", "calculator*"},
 	Signs: []string{"html-embed", ".html)", ".html]]"},
+}, {
+	Name: "comments",
+	Description: "Comments on passages of a note, with their replies, which the owner sees beside the text. " +
+		"ALWAYS load this when the owner wants comments read, answered, worked through, resolved or deleted, asks what is still open or was discussed about a text, or wants a review with remarks at the places that they are about. " +
+		"Do not say that there are no comments, and do not write remarks into the text of the note instead; load this first. " +
+		"Not for a question or an opinion about a text that you answer in the chat, not for open tasks, which are in the Markdown, and not for comments in code.",
+	Text:  commentGuide,
+	Tools: []string{"list_threads", "create_thread", "reply", "resolve", "reopen", "reanchor_thread", "delete_thread"},
+	Words: []string{"comment*"},
+	Signs: []string{"#comment-"},
 }}
 
 // TopicNamed finds a topic.

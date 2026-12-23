@@ -44,7 +44,6 @@ Type `/` in the chat:
 | Command | What it does |
 | --- | --- |
 | `/new` | Starts a new conversation. The earlier ones are in the menu of the title |
-| `/compact` | Lets the assistant go on from [a summary](#long-chats) of this conversation |
 | `/model` | Changes the model |
 | `/effort` | Changes how long the model thinks |
 
@@ -52,9 +51,9 @@ Type `/` in the chat:
 
 The assistant always gets the **whole conversation**, with what it looked up for your earlier questions. So you can say “make the second one shorter”.
 
-A long conversation makes answers slower and costs more. Type `/compact` to replace it with a summary. You still see every message. A line shows where the summary ends: click **Chat compacted** to read what the assistant remembers. It gets later messages word for word.
+When a conversation gets too long for the model, Folio gives the assistant a summary of the older messages. You still see all of them. A line shows where the summary ends: click **Chat compacted** to read what the assistant remembers. It gets later messages word for word.
 
-When a conversation gets too long for the model, Folio does this by itself. Start a new one with `/new` when you change the subject.
+A long conversation makes answers slower and costs more. Start a new one with `/new` when you change the subject.
 
 ## Place the chat
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
-	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -175,46 +174,6 @@ func (s *Service) prior(ctx context.Context, document, conversation string) ([]t
 		return nil, nil, errHistory
 	}
 	return turns, topics, nil
-}
-
-// compactChat compacts a chat when the owner asks for it.
-func (s *Service) compactChat(w http.ResponseWriter, r *http.Request) {
-	var q CompactRequest
-	if !wire.Read(w, r, &q, 4096) {
-		return
-	}
-	id, conversation := r.PathValue("id"), r.PathValue("conversation")
-	choice := RunRequest{Model: q.Model}
-	if err := chooseModel(&choice, s.Config()); err != nil {
-		refuse(w, err)
-		return
-	}
-	if doc, err := s.docs.Read(id); err != nil || doc.Kind != vault.KindNote || doc.Deleted {
-		wire.Fail(w, 404, "Note not found.")
-		return
-	}
-	ctx, done, err := s.begin(r)
-	if err != nil {
-		refuse(w, err)
-		return
-	}
-	defer done()
-	turns, _, err := s.prior(ctx, id, conversation)
-	if err == nil && !compactable(turns) {
-		err = errNothing
-	}
-	if err == nil {
-		turns, err = s.compact(ctx, choice.Model, turns, room(s.window(ctx, choice.Model)), 0)
-	}
-	if _, ok := errors.AsType[requestError](err); ok {
-		refuse(w, err)
-		return
-	}
-	if err != nil {
-		refuseProvider(ctx, w, err)
-		return
-	}
-	wire.Write(w, 200, turns[0].compacted())
 }
 
 func (s *Service) chat(w http.ResponseWriter, r *http.Request) {

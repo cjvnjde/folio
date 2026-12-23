@@ -44,6 +44,9 @@ func TestTopicsOfAMessage(t *testing.T) {
 		"Clean the drawers and withdraw 20 €": "",
 		"The htmlish drawbridge":              "",
 		"Fix my typos":                        "",
+		"Do what my comments say":             "comments",
+		"Compare with /n/a#comment-b":         "comments",
+		"We are committed to the community":   "",
 		"":                                    "",
 	} {
 		var found []string

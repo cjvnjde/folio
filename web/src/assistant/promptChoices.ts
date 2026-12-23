@@ -3,7 +3,6 @@ import {
   Box,
   Brain,
   FileText,
-  FoldVertical,
   MessageSquarePlus,
   Paperclip,
   ScanText,
@@ -105,17 +104,14 @@ export function commandChoices(
     /** Another file fits, and the vault has one. */
     room: boolean
     files: boolean
-    /** The chat has something to summarize. */
-    compact: boolean
   },
   actions: {
     open: (kind: Picker['kind']) => void
     upload: () => void
-    compact: () => void
     newChat: () => void
   },
 ): Choice[] {
-  const { ai, use, room, files, compact } = available
+  const { ai, use, room, files } = available
   const commands: (Choice | false)[] = [
     room &&
       files && {
@@ -147,12 +143,6 @@ export function commandChoices(
         submenu: true,
         choose: () => actions.open('effort'),
       },
-    compact && {
-      icon: FoldVertical,
-      label: 'Compact chat',
-      hint: 'Go on from a summary',
-      choose: actions.compact,
-    },
     { icon: MessageSquarePlus, label: 'New chat', hint: 'Start fresh', choose: actions.newChat },
   ]
   return commands.filter((command) => command !== false)

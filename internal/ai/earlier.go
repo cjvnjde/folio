@@ -97,7 +97,7 @@ const (
 	usualWindow = 128_000
 	// Below this, any model that can use the tools has room.
 	smallTokens = 16_000
-	// The latest turns stay as they are when a chat is compacted by itself.
+	// The latest turns stay as they are when a chat is compacted.
 	keptTokens = 20_000
 )
 
@@ -203,14 +203,9 @@ func compactable(turns []turn) bool {
 	return len(turns) > 1 || len(turns) == 1 && turns[0].summary == ""
 }
 
-var errNothing = requestError{409, "There is nothing new in this chat to compact."}
-
-// compact summarizes a chat, saves the summary and returns what the model gets
+// compact summarizes a chat that is compactable, saves the summary and returns what the model gets
 // from now on. The latest turns stay as they are, as long as they fit in keep.
 func (s *Service) compact(ctx context.Context, model string, turns []turn, limit, keep int) ([]turn, error) {
-	if !compactable(turns) {
-		return nil, errNothing
-	}
 	summary := turns[0].summary
 	if summary != "" {
 		turns = turns[1:]

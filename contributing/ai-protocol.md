@@ -66,15 +66,14 @@ The instructions stay the same during a chat, and what changes, such as the time
 
 #### Compaction
 
-A summary takes the place of older messages, for the model only. The owner asks for it with `/compact`, or it happens by itself before a message:
+When a chat gets too long, a summary takes the place of older messages, for the model only. This happens by itself before a message, and there is no command for it:
 
 | When | What stays word for word |
 | --- | --- |
-| The owner asks | Nothing but the last message and answer, up to 8 KiB each |
 | The request is over ¾ of what the model reads, or over 200,000 tokens | The latest turns, up to 20,000 tokens |
 | The provider says that the request is too long | The latest turns, up to an eighth of the request. Then Folio sends it again. |
 
-Folio estimates four bytes for each token. It asks the provider's `/models` for `context_length`, only when a chat gets over 16,000 tokens, and assumes 128,000 when it isn't there. The chat's model writes the summary, with little thinking. It starts from the summary before, so nothing gets lost on the way, and a chat that is longer than the model reads is summarized part by part. The summary is stored with the last turn that it stands for. When it fails, the message fails too, and nothing is changed.
+Folio estimates four bytes for each token. It asks the provider's `/models` for `context_length`, only when a chat gets over 16,000 tokens, and assumes 128,000 when it isn't there. The chat's model writes the summary, with little thinking. It starts from the summary before, so nothing gets lost on the way, and a chat that is longer than the model reads is summarized part by part. The summary is stored with the last turn that it stands for, and that turn's message and answer also go along, up to 8 KiB each. When it fails, the message fails too, and nothing is changed.
 
 Page prompts, transcripts, summaries and final replies (including edit summaries, not the patch set) are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
 
@@ -186,9 +185,7 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 ]}]
 ```
 
-An answer has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages.
-
-`POST /api/files/{id}/chat/{conversation}/compact` with `{}` or `{"model":"…"}` compacts a conversation now and returns `{"messageId":"run-demo-1-ai","summary":"…"}`. It takes one of the four active slots. It returns 409 when nothing is new since the last summary. A run that compacts its chat sends the same object as `compacted` in an event.
+An answer has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
 
 History requires a live note (404 otherwise). There is no deletion or durable patch retrieval through chat.
 
