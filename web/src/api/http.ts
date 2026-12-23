@@ -1,0 +1,54 @@
+import type { Failure } from './wire/shared'
+
+// A request that the server turned down.
+export class ApiError extends Error {
+  readonly status: number
+  // What the server answered: a Failure, or for /api/sync a SyncFailure.
+  readonly body: unknown
+  constructor(message: string, status: number, body?: unknown) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.body = body
+  }
+}
+
+// The HTTP status of a request the server turned down. Undefined for
+// anything else, such as a lost connection.
+export function statusOf(error: unknown) {
+  return error instanceof ApiError ? error.status : undefined
+}
+
+// Every request to the API goes through here: to this origin only, never
+// from a cache, and with the header that tells the server the app itself
+// is asking (see serveAPI in internal/server/server.go).
+export async function request(path: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers)
+  headers.set('X-Folio', '1')
+  if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  const response = await fetch(path, {
+    ...init,
+    headers,
+    mode: 'same-origin',
+    cache: 'no-store',
+  })
+  if (!response.ok) {
+    const body: Partial<Failure> | null = await response.json().catch(() => null)
+    throw new ApiError(
+      body?.error || `Request failed (${response.status})`,
+      response.status,
+      body ?? undefined,
+    )
+  }
+  return response
+}
+
+export async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await request(path, init)
+  return response.status === 204 ? (undefined as T) : response.json()
+}
+
+// The options of a request that sends a JSON body.
+export function sending(method: 'POST' | 'PUT', body: unknown, signal?: AbortSignal): RequestInit {
+  return { method, body: JSON.stringify(body), signal }
+}

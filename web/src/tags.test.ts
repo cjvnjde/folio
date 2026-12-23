@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { LocalIndex } from './sync/index'
 import { groupTags, hasTag, matchTags, validTag, withoutNotes } from './tags'
 import { noteTags } from './noteTags'
-import type { Document } from './types'
+import type { Document } from './api'
 
 const names = (text: string) => noteTags(text).map((tag) => tag.name).join(' ')
 

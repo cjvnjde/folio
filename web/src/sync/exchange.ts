@@ -1,38 +1,32 @@
-import { api } from '../api'
-import type { Document, Entry, Operation, Receipt, Session, SyncFailure } from '../types'
+import {
+  ApiError,
+  getChanges,
+  getDocument,
+  getSession,
+  getTree,
+  postOperations,
+  statusOf,
+  syncFailure,
+  uploadAsset,
+  type Document,
+  type Entry,
+  type Operation,
+  type Page,
+  type Receipt,
+  type Tree,
+} from '../api'
+import { sameSession, type Session } from '../session'
 import type { Catalog, Repository, Snapshot } from './storage'
-
-interface Page {
-  receipts: Receipt[]
-  cursor: number
-}
-interface Manifest {
-  entries: Entry[]
-  cursor: number
-}
-export function status(error: unknown) {
-  return error instanceof Error && 'status' in error ? error.status : undefined
-}
 
 export async function identify(session: Session, signal: AbortSignal) {
   const start = Date.now()
-  const active = await api<Session>('/api/session', { signal })
-  if (
-    active.ownerId !== session.ownerId ||
-    active.vaultId !== session.vaultId ||
-    active.deviceId !== session.deviceId
-  ) {
-    throw Object.assign(new Error('Sign in to the original vault on this device to resume syncing.'), {
-      status: 401,
-    })
-  }
+  const active = await getSession(signal)
+  if (!sameSession(session, active))
+    throw new ApiError('Sign in to the original vault on this device to resume syncing.', 401)
   return { ai: active.ai, offset: Math.round(Date.parse(active.serverTime) - (start + Date.now()) / 2) }
 }
 
 type Review = (receipt: Receipt) => void
-function failure(error: unknown): SyncFailure | undefined {
-  return error instanceof Error && 'failure' in error ? (error.failure as SyncFailure) : undefined
-}
 
 async function send(
   queue: Operation[],
@@ -47,10 +41,7 @@ async function send(
     if (op.kind === 'asset') {
       const data = await repo.blob(op.entityId)
       if (!data) throw new Error('Pending attachment bytes are unavailable. Export your pending work.')
-      const body = new FormData()
-      body.append('operation', JSON.stringify(op))
-      body.append('file', data.blob, op.path!.split('/').pop())
-      const receipt = await api<Receipt>('/api/assets', { method: 'POST', body, signal })
+      const receipt = await uploadAsset(op, data.blob, op.path!.split('/').pop(), signal)
       if (receipt.opId !== op.opId) throw new Error('Attachment receipt mismatch')
       accepted.push(op)
       if (receipt.merge) review?.(receipt)
@@ -69,12 +60,11 @@ async function send(
       length += encoded.length
       i++
     }
-    const body = `{"operations":[${batch.join(',')}]}`
     let receipts: Receipt[]
     try {
-      receipts = (await api<Page>('/api/sync', { method: 'POST', body, signal })).receipts
+      receipts = (await postOperations(batch, signal)).receipts
     } catch (error) {
-      const failed = failure(error)
+      const failed = syncFailure(error)
       const prefix = failed?.receipts
       if (
         failed &&
@@ -100,7 +90,7 @@ async function send(
 // IDs one at a time to get positive receipts before retiring any operation.
 // Never split on network, identity or protocol failures.
 function rejected(error: unknown) {
-  return [400, 404, 409, 413, 422].includes(Number(status(error)))
+  return [400, 404, 409, 413, 422].includes(Number(statusOf(error)))
 }
 
 async function push(snapshot: Snapshot, repo: Repository, signal: AbortSignal, review?: Review) {
@@ -114,7 +104,7 @@ async function push(snapshot: Snapshot, repo: Repository, signal: AbortSignal, r
       return { accepted, blocked }
     } catch (error) {
       if (!rejected(error)) throw error
-      const failed = failure(error)
+      const failed = syncFailure(error)
       const op = queue[accepted.length]
       if (failed?.purged && op?.opId === failed.failedOpId) purged.add(op.entityId)
     }
@@ -150,7 +140,7 @@ async function push(snapshot: Snapshot, repo: Repository, signal: AbortSignal, r
           continue
         } catch (error) {
           if (!rejected(error)) throw error
-          const failed = failure(error)
+          const failed = syncFailure(error)
           if (failed?.purged && failed.failedOpId === op.opId) purged.add(op.entityId)
         }
       }
@@ -172,20 +162,20 @@ function metadata({ id, kind, path, hash, revision, size, deleted, trashGroup }:
 
 // The POST cursor can skip unrelated operations. Only a complete change feed
 // or an authoritative tree snapshot is allowed to advance the local cursor.
-export async function compare(snapshot: Snapshot, signal: AbortSignal): Promise<Manifest> {
-  if (snapshot.cursor < 0) return api('/api/tree', { signal })
+export async function compare(snapshot: Snapshot, signal: AbortSignal): Promise<Tree> {
+  if (snapshot.cursor < 0) return getTree(signal)
   let cursor = snapshot.cursor
   let entries: Map<string, Entry> | undefined
   for (;;) {
     let page: Page
     try {
-      page = await api(`/api/changes?after=${cursor}`, { signal })
+      page = await getChanges(cursor, signal)
     } catch (error) {
-      if (status(error) !== 410) throw error
-      return api('/api/tree', { signal })
+      if (statusOf(error) !== 410) throw error
+      return getTree(signal)
     }
     if (!page.receipts.length) break
-    if (page.cursor <= cursor || page.receipts[0].cursor !== cursor + 1) return api('/api/tree', { signal })
+    if (page.cursor <= cursor || page.receipts[0].cursor !== cursor + 1) return getTree(signal)
     entries ??= new Map(snapshot.entries.map((e) => [e.id, e]))
     for (const receipt of page.receipts) entries.set(receipt.id, metadata(receipt))
     cursor = page.cursor
@@ -225,8 +215,7 @@ export async function exchange(
   }
   const docs: Document[] = []
   await eachLimited(changed, async (entry) => {
-    const doc = await api<Document>(`/api/files/${entry.id}`, { signal })
-    docs.push(doc)
+    docs.push(await getDocument(entry.id, signal))
   })
   signal.throwIfAborted()
   // A purge invalidates the cursor. Only IDs absent from the authoritative

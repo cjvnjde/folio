@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { hoverTooltip, type EditorView, type TooltipView } from '@codemirror/view'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { liveData, tableInput } from './liveData'
 import { renderBlock } from './render'
 

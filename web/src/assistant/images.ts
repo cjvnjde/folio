@@ -1,4 +1,4 @@
-import { api, request } from '../api'
+import { requestImage, sendImageComment } from '../api'
 import { extract } from '../editor/annotations'
 import type { Picture } from '../editor/drawing'
 import { imagePath, isVideoLink, resolve } from '../editor/embeds'
@@ -7,16 +7,9 @@ import { markdownSupport, wikiPath } from '../editor/markdown'
 import { primeImage } from '../editor/render'
 import { relative } from '../paths'
 import { attachmentFolder } from '../sync/model'
-import type {
-  AssistantProps,
-  Drawing,
-  Entry,
-  ImageComment,
-  ImageDecision,
-  ImageRequest,
-  Thread,
-  Vault,
-} from '../types'
+import type { Drawing, Entry, ImageComment, Thread } from '../api'
+import type { Vault } from '../sync/types'
+import type { AssistantProps } from './types'
 import { matches } from './changes'
 
 // Accept only the exact image, never other content in the same passage.
@@ -152,13 +145,9 @@ export async function commentOnImage(
     history: thread.messages.slice(-8).map(({ author, text }) => ({ author, text })),
     marks,
   }
-  const decision = await api<ImageDecision>('/api/ai/image-comment', {
-    method: 'POST',
-    body: JSON.stringify(comment),
-    signal,
-  })
+  const decision = await sendImageComment(comment, signal)
   const { props: live } = check()
-  if ('reply' in decision)
+  if (decision.reply !== undefined)
     return {
       reply: decision.reply,
       edits: decision.layout
@@ -174,7 +163,7 @@ export async function commentOnImage(
         : [],
     }
   let result: File | Entry
-  if ('draw' in decision) {
+  if (decision.draw) {
     onEdit?.()
     result = await draw(live.vault, original, decision.draw, signal)
   } else {
@@ -182,9 +171,7 @@ export async function commentOnImage(
     if (!model || model !== live.session.ai.imageModel)
       throw new Error('Check the image model in Settings and try again.')
     onEdit?.()
-    const body: ImageRequest = { prompt: decision.edit, model, source: comment.source }
-    const response = await request('/api/ai/images', { method: 'POST', body: JSON.stringify(body), signal })
-    const blob = await response.blob()
+    const blob = await requestImage({ prompt: decision.edit ?? '', model, source: comment.source }, signal)
     if (!['image/png', 'image/jpeg'].includes(blob.type)) throw new Error('Invalid image response.')
     result = new File([blob], 'Edited image.' + blob.type.split('/')[1], { type: blob.type })
   }

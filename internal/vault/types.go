@@ -3,8 +3,9 @@ package vault
 import "time"
 
 // The types in this file are what the store hands to its adapters, and the
-// JSON the browser and MCP clients see. web/src/types.ts mirrors them for the
-// browser: change both, and docs/api.md.
+// JSON the browser and MCP clients see. The browser's copy in web/src/api/wire
+// is generated from it: run ./scripts/check.sh --fix after a change, and update
+// docs/api.md.
 
 // Kind is what an entry of the vault is.
 type Kind string

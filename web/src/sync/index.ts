@@ -1,4 +1,4 @@
-import type { Document, Entry, Hit, Tag } from '../types'
+import type { Document, Entry, Hit, Tag } from '../api'
 import { noteTags, type TagUse } from '../noteTags'
 import { properties } from '../properties'
 import { hasTag } from '../tags'

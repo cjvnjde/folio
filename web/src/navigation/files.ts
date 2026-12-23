@@ -1,7 +1,8 @@
 import { FileText, Folder, FolderOpen } from 'lucide-react'
 import { splitTitle } from '../title'
 import { iconFolder, iconPath } from '../pageIcons'
-import type { Entry, Vault } from '../types'
+import type { Entry } from '../api'
+import type { Vault } from '../sync/types'
 
 const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1)

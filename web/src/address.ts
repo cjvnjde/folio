@@ -1,5 +1,5 @@
 import slugify from '@sindresorhus/slugify'
-import type { Entry } from './types'
+import type { Entry } from './api'
 
 // A page lives at /n/launch-plan-k3f9x2. Only the code at the end finds the
 // file. The name is for people, so an address with an old one keeps working.

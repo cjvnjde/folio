@@ -1,4 +1,5 @@
-import type { AssistantProps, VaultAction } from '../types'
+import type { VaultAction } from '../api'
+import type { AssistantProps } from './types'
 import { validatePath, validateText } from '../sync/model'
 import { validate } from './changes'
 

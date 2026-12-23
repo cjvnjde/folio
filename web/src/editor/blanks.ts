@@ -11,7 +11,7 @@ import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { Tree } from '@lezer/common'
 import { bodyStart } from '../properties'
 import { fillTemplate, headerChanges, isTemplate, type Values } from '../templates'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { markdownSupport } from './markdown'
 
 // CodeMirror's own snippets forget their fields when the caret leaves them and

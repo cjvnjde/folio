@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Group } from 'unicode-emoji'
 import { Apple, Bike, Cat, Flag, Hand, Hash, Lightbulb, LoaderCircle, Smile, Sparkles, Trophy } from 'lucide-react'
-import { api } from './api'
+import { suggestEmoji } from './api'
 import { choices, findEmoji, searchEmoji, type Choice } from './emojiSearch'
 import { keys } from './shortcuts'
 import { keyboardClosed } from './typing'
@@ -60,11 +60,7 @@ export default function EmojiPicker({
     asking.current = controller
     setAI({ query: text, busy: true })
     try {
-      const { emoji } = await api<{ emoji: string[] }>('/api/ai/emoji', {
-        method: 'POST',
-        body: JSON.stringify({ query: text }),
-        signal: controller.signal,
-      })
+      const emoji = await suggestEmoji(text, controller.signal)
       const list = [...new Set(emoji.map(findEmoji).filter((choice) => choice !== undefined))]
       setAI(list.length ? { query: text, list } : { query: text, error: 'No emoji suggested. Try other words.' })
       setCursor(0)

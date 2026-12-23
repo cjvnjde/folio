@@ -17,7 +17,10 @@ import { resolve } from '../editor/embeds'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
 import { attachments, contextFiles, mentions, passageMentions } from './context'
 import { tagMarkup } from '../tags'
-import type { AssistantProps, Document, EditorHandle, Entry, Message, Passage, Range, Vault } from '../types'
+import type { ChatMessage, Document, Entry, Passage } from '../api'
+import type { Vault } from '../sync/types'
+import type { EditorHandle, Range } from '../editor/types'
+import type { AssistantProps } from './types'
 import { blockTools, copyButton } from '../editor/blockTools'
 import type { Book, Page } from './book'
 import { matches, type Change } from './changes'
@@ -600,7 +603,7 @@ export function Messages({
   chat,
 }: {
   chat?: boolean
-  items: Message[]
+  items: ChatMessage[]
   doc: Document
   options: AssistantProps
 }) {

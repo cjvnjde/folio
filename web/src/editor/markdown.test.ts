@@ -1,5 +1,6 @@
 import { CompletionContext } from '@codemirror/autocomplete'
-import type { EditorProps, Entry } from '../types'
+import type { Entry } from '../api'
+import type { EditorProps } from './types'
 import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { currentBlock, formatSelection } from './format'

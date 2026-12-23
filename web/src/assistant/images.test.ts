@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import type { Entry, AssistantProps, Thread } from '../types'
+import type { Entry, Thread } from '../api'
+import type { AssistantProps } from './types'
 import { commentOnImage, imageTarget, isImageReference, isVideoReference } from './images'
 
 const asset: Entry = {

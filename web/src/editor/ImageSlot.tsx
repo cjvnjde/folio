@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ImagePlus, Link, Paperclip, RectangleHorizontal, RectangleVertical, Sparkles, Square, X } from 'lucide-react'
 import type { EditorView } from '@codemirror/view'
 import { Send, TextInput } from '../assistant/feedback'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { picturePath, pictureTypes } from './embeds'
 import { dropImage, fillImage, generateImage, imageSlot, linkPicture } from './insert'
 

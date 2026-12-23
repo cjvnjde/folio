@@ -1,4 +1,6 @@
-import type { ProposedEdit, AssistantProps, Document, Passage, Patch, Range, Thread } from '../types'
+import type { Document, Passage, ProposedEdit, Thread } from '../api'
+import type { Patch, Range } from '../editor/types'
+import type { AssistantProps } from './types'
 
 export type Edit = ProposedEdit
 export interface Change {

@@ -1,25 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Check, Image, MessageSquare, RefreshCw } from 'lucide-react'
 import { getPrivate, putPrivate } from './sync/storage'
-import { api } from './api'
+import { getModels, saveModels, type AIConfig, type AvailableModel, type ModelSettings as Choices } from './api'
 import { Select } from './Select'
-import type { Session } from './types'
+import type { Session } from './session'
 import './model-settings.css'
 
-type AI = Session['ai']
-interface ProviderModel {
-  id: string
-  chat: boolean
-  image: boolean
-  levels?: string[]
-}
-interface Choices {
-  model: string
-  models: AI['models']
-  defaultEffort: string
-  imageModel: string
-  imageModels: string[]
-}
+type AI = AIConfig
+type ProviderModel = AvailableModel
 
 function ThinkingLevels({
   model,
@@ -194,7 +182,7 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
     setBusy('refreshing')
     setError('')
     try {
-      const { models, config: saved } = await api<{ models: ProviderModel[]; config: AI }>('/api/ai/models')
+      const { models, config: saved } = await getModels()
       const next = { models, fetched: Date.now() }
       setCache(next)
       if (session.trusted) void putPrivate(session, cacheKey, next).catch(() => {})
@@ -209,10 +197,11 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
   }
 
   async function save() {
+    if (!draft) return
     setBusy('saving')
     setError('')
     try {
-      const saved = await api<AI>('/api/ai/models', { method: 'PUT', body: JSON.stringify(draft) })
+      const saved = await saveModels(draft)
       onSave(saved)
       setDraft(undefined)
       setCatalog([])
@@ -348,7 +337,7 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
                       ...draft,
                       models: { ...draft.models, [id]: selected },
                       defaultEffort:
-                        draft.model === id && !selected.includes(draft.defaultEffort)
+                        draft.model === id && !selected.includes(draft.defaultEffort ?? '')
                           ? ''
                           : draft.defaultEffort,
                     })
@@ -375,7 +364,7 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
             Thinking level
             <Select
               disabled={!levels.length}
-              value={draft.defaultEffort}
+              value={draft.defaultEffort ?? ''}
               options={[{ value: '', label: 'Provider default' }, ...levels]}
               onChange={(defaultEffort) => setDraft({ ...draft, defaultEffort })}
             />

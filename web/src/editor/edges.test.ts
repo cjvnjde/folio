@@ -1,7 +1,7 @@
 import { history, undo } from '@codemirror/commands'
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { blockEdges, separateBlocks } from './edges'
 import { formatKeys } from './format'
 import { lineHint } from './hints'

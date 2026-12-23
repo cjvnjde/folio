@@ -1,5 +1,5 @@
 import { isMap, isScalar, isSeq, parseDocument, visit } from 'yaml'
-import type { Patch } from './types'
+import type { Patch } from './editor/types'
 
 export type PropertyType = 'Text' | 'Date' | 'Number' | 'Checkbox' | 'List'
 export interface Field {

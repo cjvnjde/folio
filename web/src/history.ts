@@ -1,6 +1,6 @@
 import { diffLines, diffWordsWithSpace } from 'diff'
 import { fragment } from './plain'
-import type { Revision } from './types'
+import type { Revision } from './api'
 
 // A pause this long starts another entry in the list.
 const pause = 10 * 60_000

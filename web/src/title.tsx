@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { ListPlus } from 'lucide-react'
 import { IconPicker, type IconAI } from './IconPicker'
 import { IconImage, iconFile, iconFolder, iconPath } from './pageIcons'
-import type { Entry, Vault } from './types'
+import type { Entry } from './api'
+import type { Vault } from './sync/types'
 
 // Keep the icon in the portable filename, not in the note's Markdown.
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })

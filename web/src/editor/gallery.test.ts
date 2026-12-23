@@ -3,7 +3,7 @@ import { EditorSelection, EditorState, type Transaction } from '@codemirror/stat
 import { EditorView, type Command } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { galleryAt, stepPicture } from './gallery'
 import { galleryEdits } from './input'
 import { markdownSupport } from './markdown'

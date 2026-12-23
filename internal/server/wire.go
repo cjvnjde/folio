@@ -9,8 +9,8 @@ import (
 
 // This file has the JSON bodies of the routes in routes.go that are not a
 // vault type (internal/vault/types.go) or the assistant's (internal/ai/wire.go).
-// web/src/types.ts mirrors all three for the browser: change both sides, and
-// docs/api.md.
+// The browser's copy in web/src/api/wire is generated from all three: run
+// ./scripts/check.sh --fix after a change, and update docs/api.md.
 
 // LoginRequest is the body of POST /api/session.
 type LoginRequest struct {

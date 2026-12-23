@@ -3,8 +3,8 @@ package ai
 import "folio/internal/vault"
 
 // This file has the JSON bodies of the assistant's routes (routes.go). The
-// browser mirrors them in web/src/types.ts and beside its calls: change both
-// sides, and docs/api.md.
+// browser's copy in web/src/api/wire is generated from it: run
+// ./scripts/check.sh --fix after a change, and update docs/api.md.
 //
 // Some of these types are also what the model sends in a tool call. Its
 // JSON Schema is beside the code that handles the call.

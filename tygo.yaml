@@ -1,0 +1,45 @@
+# The browser's types for the API, generated from the Go types that the server
+# encodes. After changing one of these Go files run: ./scripts/check.sh --fix
+#
+# A type of another package needs a line here. Without one it becomes unknown,
+# and the web app stops compiling where it is used.
+type_mappings:
+  time.Time: string /* RFC 3339 */
+  ai.Config: ai.Config
+  vault.Entry: vault.Entry
+  vault.Operation: vault.Operation
+  vault.Receipt: vault.Receipt
+
+packages:
+  - path: folio/internal/wire
+    output_path: web/src/api/wire/shared.ts
+    include_files: [wire.go]
+    enum_style: union
+    fallback_type: unknown
+    preserve_comments: types
+
+  - path: folio/internal/vault
+    output_path: web/src/api/wire/vault.ts
+    include_files: [types.go]
+    enum_style: union
+    fallback_type: unknown
+    preserve_comments: types
+
+  - path: folio/internal/ai
+    output_path: web/src/api/wire/ai.ts
+    include_files: [wire.go]
+    enum_style: union
+    fallback_type: unknown
+    preserve_comments: types
+    frontmatter: |
+      import type * as vault from './vault'
+
+  - path: folio/internal/server
+    output_path: web/src/api/wire/server.ts
+    include_files: [wire.go]
+    enum_style: union
+    fallback_type: unknown
+    preserve_comments: types
+    frontmatter: |
+      import type * as ai from './ai'
+      import type * as vault from './vault'

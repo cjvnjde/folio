@@ -42,7 +42,7 @@ import { IconPicker } from '../IconPicker'
 import { useExit } from '../useExit'
 import { attachmentFolder } from '../sync/model'
 import { conversation, errorMessage, modelSettings, unavailable } from './book'
-import type { Range } from '../types'
+import type { Range } from '../editor/types'
 import { matches } from './changes'
 import {
   addPassage,

@@ -1,6 +1,7 @@
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps, Entry } from '../types'
+import type { Entry } from '../api'
+import type { EditorProps } from './types'
 import { formatKeys, formatSelection, formatting } from './format'
 import { markdownSupport } from './markdown'
 import { preview } from './preview'

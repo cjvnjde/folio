@@ -2,7 +2,7 @@ import { Menu } from '@base-ui/react/menu'
 import { PlusSquare } from 'lucide-react'
 import { TextMenu } from '../assistant/TextMenu'
 import { MenuPopup } from '../MenuPopup'
-import type { AssistantProps } from '../types'
+import type { AssistantProps } from '../assistant/types'
 import { BlockIcon } from './BlockIcon'
 import { insertBlocks } from './blocks'
 

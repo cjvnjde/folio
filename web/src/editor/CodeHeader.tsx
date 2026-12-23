@@ -7,7 +7,7 @@ import { languages } from '@codemirror/language-data'
 import { EditorView, WidgetType } from '@codemirror/view'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { BackCloses } from '../BackCloses'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { blockTools, copyButton } from './blockTools'
 import { passage } from './buffer'
 

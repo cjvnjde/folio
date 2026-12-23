@@ -2,8 +2,10 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, use
 import type { KeyboardEvent } from 'react'
 import Fuse from 'fuse.js'
 import { CornerDownLeft, Hash, RotateCcw, Search, X } from 'lucide-react'
-import type { Entry, Hit, NavigationProps, Tag, Vault } from '../types'
-import { api } from '../api'
+import type { Entry, Hit, Tag } from '../api'
+import type { Vault } from '../sync/types'
+import type { NavigationProps } from './types'
+import { emptyTrash } from '../api'
 import { Modal } from '../Modal'
 import { pageImage } from '../pageIcons'
 import { snippet } from '../plain'
@@ -117,7 +119,7 @@ export function Trash({ tree, vault, close }: Props) {
       if (entry) await vault.restore(entry.id)
       else {
         await vault.sync()
-        await api('/api/trash', { method: 'DELETE' })
+        await emptyTrash()
         await vault.sync()
       }
       setConfirm(false)

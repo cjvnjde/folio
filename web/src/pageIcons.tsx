@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ImageOff } from 'lucide-react'
-import type { Entry, Vault } from './types'
+import type { Entry } from './api'
+import type { Vault } from './sync/types'
 
 // Page IDs survive renames and moves. Keep one stable path, independent of
 // the folder used for ordinary attachments beside each note.

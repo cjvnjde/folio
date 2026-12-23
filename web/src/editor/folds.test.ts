@@ -1,7 +1,7 @@
 import { history, undo } from '@codemirror/commands'
 import { EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { blockEdges, separateBlocks } from './edges'
 import { collapsed, sectionTags, setOpen, shownSections } from './folds'
 import { formatKeys, formatSelection, formatting } from './format'

@@ -2,7 +2,8 @@ import { pickedCompletion, type Completion, type CompletionContext, type Complet
 import type { EditorView } from '@codemirror/view'
 import { noteTags } from '../noteTags'
 import { canStartTag, groupTags, matchTags, noteCount, typedTag, validTag, withoutNotes } from '../tags'
-import type { EditorProps, Tag } from '../types'
+import type { Tag } from '../api'
+import type { EditorProps } from './types'
 import { literal, type Suggestion } from './markdown'
 
 // Writes the whole tag, and a space so that the text can go on.

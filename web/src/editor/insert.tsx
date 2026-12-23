@@ -3,8 +3,7 @@ import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import type { ImageRequest } from '../types'
-import { request } from '../api'
+import { requestImage } from '../api'
 import { hiddenAt, pastPrefix } from './edges'
 import { rememberPicture, videoPath } from './embeds'
 import { leaveEquation } from './equation'
@@ -113,12 +112,7 @@ export function pictureName(prompt: string) {
 }
 
 export async function generateImage(prompt: string, model: string, signal: AbortSignal, shape = '') {
-  const response = await request('/api/ai/images', {
-    method: 'POST',
-    signal,
-    body: JSON.stringify({ prompt: prompt.trim() + shape, model } satisfies ImageRequest),
-  })
-  const blob = await response.blob()
+  const blob = await requestImage({ prompt: prompt.trim() + shape, model }, signal)
   signal.throwIfAborted()
   return new File([blob], `${pictureName(prompt)}.${blob.type.split('/')[1]}`, { type: blob.type })
 }

@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import type { AssistantProps, Document, Entry, Patch, Thread } from '../types'
+import type { Document, Entry, Thread } from '../api'
+import type { Patch } from '../editor/types'
+import type { AssistantProps } from './types'
 import { Book, modelSettings } from './book'
 import { commentOnImage } from './images'
 
@@ -10,6 +12,8 @@ const ai: AssistantProps['session']['ai'] = {
   endpoint: 'example.org',
   model: 'server',
   models: { server: ['low'], other: ['low', 'high'], fast: [] },
+  imageModel: '',
+  imageModels: [],
 }
 const fixture = {
   session: { trusted: false, ai },

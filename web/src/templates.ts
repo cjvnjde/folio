@@ -10,7 +10,8 @@ import { htmlImages } from './editor/htmlImages'
 import { dirname, label } from './navigation/files'
 import { linkPath, relative } from './paths'
 import { bodyStart, properties, propertyPatches, type Field } from './properties'
-import type { Entry, Vault } from './types'
+import type { Entry } from './api'
+import type { Vault } from './sync/types'
 
 // Week numbers, years and time zones for formats such as {{date:[Week] W}}.
 // internal/templates has the same rules for the assistant and MCP.

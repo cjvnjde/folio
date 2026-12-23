@@ -1,9 +1,26 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { api } from '../api'
+import {
+  assetPath,
+  changeEvents,
+  getDocument,
+  getLinks,
+  getTagged,
+  getTags,
+  searchNotes,
+  statusOf,
+  type AIConfig,
+  type Document,
+  type Entry,
+  type Hit,
+  type Operation,
+  type Revision,
+  type Thread,
+} from '../api'
 import { imagePath } from '../editor/embeds'
 import { groupTags, withoutNotes } from '../tags'
-import type { Document, Entry, Hit, Operation, Revision, Session, Tag, Thread, Vault } from '../types'
-import { eachLimited, exchange, identify, status } from './exchange'
+import type { Session } from '../session'
+import type { Vault } from './types'
+import { eachLimited, exchange, identify } from './exchange'
 import { LocalIndex } from './index'
 import {
   availableName,
@@ -26,7 +43,7 @@ type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
 
 class Client {
   private session: Session
-  private ai: Session['ai']
+  private ai: AIConfig
   private repo = new Repository()
   private data: Snapshot = { entries: [], cursor: -1, pending: [], offset: 0 }
   private entries: Entry[] = []
@@ -65,7 +82,7 @@ class Client {
     this.session = session
     this.ai = session.ai
   }
-  private setAI = (config: Session['ai']) => {
+  private setAI = (config: AIConfig) => {
     this.ai = config
     this.emit()
   }
@@ -149,13 +166,13 @@ class Client {
   private failed = (error: unknown) => {
     if (!this.active || this.forgotten) return
     if (quota(error)) return this.localFailure(error)
-    if (status(error) === 401) {
+    if (statusOf(error) === 401) {
       this.expired = true
       this.stream?.close()
       this.stream = undefined
     } else if (
       !navigator.onLine ||
-      [502, 503, 504].includes(Number(status(error))) ||
+      [502, 503, 504].includes(Number(statusOf(error))) ||
       error instanceof TypeError ||
       (error instanceof DOMException && error.name === 'TimeoutError')
     ) {
@@ -460,7 +477,7 @@ class Client {
       this.pinnedCursor = cursor
     }
     if (!this.stream && typeof EventSource !== 'undefined') {
-      this.stream = new EventSource('/api/events')
+      this.stream = changeEvents()
       this.stream.onmessage = this.invalidate
       this.stream.onerror = this.invalidate
     }
@@ -536,7 +553,7 @@ class Client {
     // Files in the server's trash cannot be fetched until the restore lands.
     if (restoring) await this.sync()
     try {
-      const doc = await api<Document>(`/api/files/${id}`, { signal: this.controller.signal })
+      const doc = await getDocument(id, this.controller.signal)
       await this.order(async () => {
         if (doc.revision < this.entry(id).revision) return
         try {
@@ -743,7 +760,7 @@ class Client {
     let blob = local && (!entry.revision || local.hash === entry.hash) ? local.blob : undefined
     if (!blob) {
       if (!this.online || this.expired) throw new Error('Attachment not downloaded on this device.')
-      if (!imagePath.test(entry.path) || entry.size > 32 * 1024 ** 2) return `/api/assets/${entry.id}`
+      if (!imagePath.test(entry.path) || entry.size > 32 * 1024 ** 2) return assetPath(entry.id)
       // Even a non-persistent session reuses decoded image URLs in memory.
       // Never put authenticated files in the shared HTTP cache.
       blob = await this.repo.download(entry, this.controller.signal)
@@ -771,10 +788,10 @@ class Client {
   }
   // Asks the server while it can be reached. Otherwise the answer has to come
   // from the notes on this device.
-  private async ask<T>(path: string, signal?: AbortSignal) {
+  private async ask<T>(route: () => Promise<T>, signal?: AbortSignal) {
     if (!this.online || this.expired) return
     try {
-      const result = await api<T>(path, { signal })
+      const result = await route()
       signal?.throwIfAborted()
       return result
     } catch (error) {
@@ -791,11 +808,11 @@ class Client {
   }
   // Combines the server's hits with those in notes it has yet to receive.
   private async hits(
-    path: string,
+    route: () => Promise<Hit[]>,
     local: (index: LocalIndex, entries: Entry[]) => { hits: Hit[]; partial: boolean },
     signal?: AbortSignal,
   ) {
-    const hits = await this.ask<Hit[]>(path, signal)
+    const hits = await this.ask(route, signal)
     if (!hits) return local(await this.localIndex(), this.entries)
     if (!this.pending) return { hits, partial: false }
     const changed = this.changed()
@@ -807,18 +824,18 @@ class Client {
   }
   private search = (query: string, folder: string, signal?: AbortSignal) =>
     this.hits(
-      `/api/search?${new URLSearchParams({ q: query, folder })}`,
+      () => searchNotes(query, folder, signal),
       (index, entries) => index.search(query, folder, entries),
       signal,
     )
   private tagged = (name: string, signal?: AbortSignal) =>
     this.hits(
-      `/api/tags/${name.split('/').map(encodeURIComponent).join('/')}`,
+      () => getTagged(name, signal),
       (index, entries) => index.withTag(name, entries),
       signal,
     )
   private tags = async (signal?: AbortSignal) => {
-    const tags = await this.ask<Tag[]>('/api/tags', signal)
+    const tags = await this.ask(() => getTags(signal), signal)
     if (tags && !this.pending) return { tags: groupTags(tags), partial: false }
     const changed = tags && this.changed()
     const local = (await this.localIndex()).tags(
@@ -831,7 +848,7 @@ class Client {
   }
   private links = async (id: string, signal?: AbortSignal) => {
     if (!this.pending) {
-      const links = await this.ask<{ inbound: Hit[]; outbound: Hit[] }>(`/api/files/${id}/links`, signal)
+      const links = await this.ask(() => getLinks(id, signal), signal)
       if (links) return links
     }
     const index = await this.localIndex()

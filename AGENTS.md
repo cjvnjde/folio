@@ -23,7 +23,7 @@ For current behavior, use the [documentation index](docs/README.md) and [archite
 - **Preserve Markdown bytes.** Live Preview and Source share a CodeMirror buffer. Display positions can differ from stored offsets. Switching modes without editing must not rewrite whitespace, line endings or unfamiliar syntax.
 - **Keep private data separate.** Passage comments live in `vault/.workspace/threads/` and can travel with Git. Private page chat belongs in `state/app.sqlite`. Git is not a full backup: recovery needs `vault/`, `state/` and `recovery/` together. Never commit local `.env` files, credentials or vault data.
 - **Keep AI read-only on the server.** The browser validates and applies proposed edits as undoable editor transactions through the normal save path. See the [AI protocol](docs/ai.md).
-- **Update both sides of API changes.** Go and TypeScript types are maintained by hand. Change the relevant Go types and handlers, `web/src/types.ts`, the calling client and the [HTTP reference](docs/api.md) together.
+- **The Go types are the API contract.** Request and response bodies live in `internal/vault/types.go`, `internal/server/wire.go`, `internal/ai/wire.go` and `internal/wire/wire.go`. The browser's copy in `web/src/api/wire/` is generated: change the Go type, run `./scripts/check.sh --fix`, then fix what no longer compiles and update the [HTTP reference](docs/api.md). Only `web/src/api/` talks to the server; nothing else builds an `/api` address.
 
 ## Design style
 

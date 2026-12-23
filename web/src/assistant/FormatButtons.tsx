@@ -1,6 +1,6 @@
 import { Bold, Code, Italic, Link, Strikethrough, Underline, type LucideIcon } from 'lucide-react'
 import { formatTitle } from '../editor/format'
-import type { Format } from '../types'
+import type { Format } from '../editor/types'
 
 const formats = {
   bold: ['Bold', Bold],

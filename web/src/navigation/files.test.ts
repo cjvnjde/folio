@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Entry } from '../types'
+import type { Entry } from '../api'
 import { organize, outermost, pathError, presentation } from './files'
 
 function entry(path: string, kind: Entry['kind'] = 'folder'): Entry {

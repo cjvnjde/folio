@@ -1,5 +1,5 @@
 import type { EditorView } from '@codemirror/view'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { touchMenu } from '../typing'
 import { relabel } from './blockTools'
 import { buffer, passage } from './buffer'

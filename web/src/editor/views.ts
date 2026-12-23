@@ -2,7 +2,8 @@ import { parseDocument } from 'yaml'
 import { relative } from '../paths'
 import { properties } from '../properties'
 import { eachLimited } from '../sync/exchange'
-import type { EditorProps, Entry } from '../types'
+import type { Entry } from '../api'
+import type { EditorProps } from './types'
 import { markdownSupport } from './markdown'
 
 type Row = Map<string, string>

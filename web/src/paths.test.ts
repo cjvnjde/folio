@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { resolve } from './editor/embeds'
 import { missingNotePath } from './paths'
-import type { Entry } from './types'
+import type { Entry } from './api'
 
 const source = 'Notes/Week/Today.md'
 const note = (path: string): Entry => ({ path, id: path, kind: 'note', hash: '', revision: 1, size: 0 })

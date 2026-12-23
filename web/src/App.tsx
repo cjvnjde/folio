@@ -35,7 +35,7 @@ import { Drawer } from '@base-ui/react/drawer'
 import { Menu } from '@base-ui/react/menu'
 import type { BaseUIEvent } from '@base-ui/react/types'
 import { findPage, findPages, pageAddress } from './address'
-import { api } from './api'
+import { revokeSession } from './api'
 import { copyText } from './clipboard'
 import { missingNotePath, relative } from './paths'
 import { useDeployedRelease } from './release'
@@ -63,16 +63,12 @@ import { PanelHeader } from './PanelHeader'
 import { Sheet, useSheetTouches } from './Sheet'
 import { keys } from './shortcuts'
 import { notify, Toasts } from './Toasts'
-import type {
-  AssistantHandle,
-  EditorHandle,
-  Entry,
-  Hit,
-  NavigationHandle,
-  Range,
-  Session,
-  Vault,
-} from './types'
+import type { Entry, Hit } from './api'
+import type { Session } from './session'
+import type { Vault } from './sync/types'
+import type { EditorHandle, Range } from './editor/types'
+import type { AssistantHandle } from './assistant/types'
+import type { NavigationHandle } from './navigation/types'
 
 const reviewTools = [
   ['Backlinks', Link2],
@@ -801,7 +797,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
     try {
       await vault.flush()
       await vault.sync()
-      await api('/api/session', { method: 'DELETE' })
+      await revokeSession()
       await vault.forget()
       signOut()
     } catch (error) {

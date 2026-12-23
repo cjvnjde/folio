@@ -1,7 +1,7 @@
 import { invertedEffects, isolateHistory } from '@codemirror/commands'
 import { StateEffect } from '@codemirror/state'
 import { ViewPlugin, type EditorView } from '@codemirror/view'
-import type { BlockLayout } from '../types'
+import type { BlockLayout } from '../api'
 import { maximum, type PreviewSizes, type SavedSize, type Size } from './resize'
 
 type Update = Pick<SavedSize, 'from' | 'to' | 'kind'> & { before?: SavedSize; after?: SavedSize }

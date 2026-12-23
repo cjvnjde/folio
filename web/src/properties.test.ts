@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { properties, propertyPatches, type Field } from './properties'
 import { BufferText, Snapshots } from './editor/buffer'
 import { definition, selectRows, summarize } from './editor/views'
-import type { Entry } from './types'
+import type { Entry } from './api'
 
 function apply(text: string, fields: Field[]) {
   return new Snapshots().prepare(text, propertyPatches(text, fields), new BufferText(text))?.source.text

@@ -2,14 +2,14 @@
 
 This is the same-origin, single-owner API used by the editor. A session can read and change the whole vault. For scoped automation or strict revision checks, use [MCP](mcp.md), not an owner cookie. For a working client, see [Create, edit and replay a note](#create-edit-and-replay-a-note).
 
-Every route is listed in [routes.go](../internal/server/routes.go), and the assistant's in [internal/ai/routes.go](../internal/ai/routes.go). Their JSON bodies are Go types: [vault items](../internal/vault/types.go), [sessions and sync](../internal/server/wire.go) and [the assistant](../internal/ai/wire.go). Compare them with the [browser types](../web/src/types.ts), [fetch wrapper](../web/src/api.ts) and [sync client](../web/src/sync/exchange.ts). Paths below are relative to the configured `APP_ORIGIN`, without a trailing slash.
+Every route is listed in [routes.go](../internal/server/routes.go), and the assistant's in [internal/ai/routes.go](../internal/ai/routes.go). Their JSON bodies are Go types: [vault items](../internal/vault/types.go), [sessions and sync](../internal/server/wire.go) and [the assistant](../internal/ai/wire.go). The [browser client](../web/src/api/) has a function for each route, with types generated from the Go ones, and the [sync client](../web/src/sync/exchange.ts) shows how to use them. Paths below are relative to the configured `APP_ORIGIN`, without a trailing slash.
 
 ## Headers and identity
 
 - `GET /healthz` is public: `200`, empty body. It does not report vault, Git or AI state. All `/api/` routes except `POST /api/session` require a valid session.
 - For every method other than `GET` and `HEAD`, including login and logout, send **both** `Origin: <exact APP_ORIGIN>` and `X-Folio: 1`. On reads, `Origin` may be absent but must match if supplied. No cross-origin browser API is offered. Use HTTPS except on loopback.
 - Send UTF-8 `application/json` for JSON bodies. Use `multipart/form-data` for uploads. Do not put credentials in URLs. Use canonical paths with a single ID per `{id}` segment, not filenames. Encoded slashes, backslashes, NULs and unclean paths are rejected.
-- In a browser, use same-origin `fetch` and let it send cookies and set `Origin`. `api<T>` adds `X-Folio`, sets the JSON content type except for `FormData`, disables caching and throws an `Error` with numeric `status` for HTTP failures. Use `EventSource` for streams and a binary reader for downloads, not `api<T>`.
+- In a browser, use same-origin `fetch` and let it send cookies and set `Origin`. The client's `request` adds `X-Folio`, sets the JSON content type except for `FormData`, disables caching and throws an `ApiError` with the numeric `status` for HTTP failures. Use `EventSource` for streams.
 - Login sets `folio_session` (session cookie unless `remember: true`, then 30 days) and `folio_device` (365 days). Both have `Path=/`, `HttpOnly`, `SameSite=Strict` and `Secure` on HTTPS. Server sessions expire after 30 days without sliding renewal. The device cookie alone cannot authorize a request.
 
 | Method and path | Body → result |

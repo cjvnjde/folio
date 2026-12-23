@@ -1,7 +1,8 @@
 import type { Tree } from '@lezer/common'
 import { parser } from '@lezer/markdown'
 import { iconFolder } from '../pageIcons'
-import type { Entry, Passage, Range } from '../types'
+import type { Entry, Passage } from '../api'
+import type { Range } from '../editor/types'
 
 export const contextLimit = 6
 export const passageLimit = 16

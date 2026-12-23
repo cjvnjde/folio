@@ -1,4 +1,4 @@
-import type { BlockKind } from '../types'
+import type { BlockKind } from './types'
 import type { TextBlock } from './format'
 import type { IconName } from './icons'
 

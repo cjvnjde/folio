@@ -1,5 +1,5 @@
 import type { TokenizerAndRendererExtension } from 'marked'
-import type { Tag } from './types'
+import type { Tag } from './api'
 
 // The same rules as internal/links/tags.go: letters, digits, emoji, "_" and
 // "-", with "/" between nested names, and more than a number.

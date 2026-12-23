@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Check, ChevronDown, Type } from 'lucide-react'
 import { BlockIcon } from '../editor/BlockIcon'
 import { textBlocks } from '../editor/blocks'
-import type { EditorHandle } from '../types'
+import type { EditorHandle } from '../editor/types'
 import { Popup } from './feedback'
 
 export function TextMenu({

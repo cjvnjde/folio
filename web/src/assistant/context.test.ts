@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { parser } from '@lezer/markdown'
-import type { Entry } from '../types'
+import type { Entry } from '../api'
 import { validate } from './changes'
 import { addPassage, attachments, codeAt, contextFiles, mentions, passageMentions } from './context'
 

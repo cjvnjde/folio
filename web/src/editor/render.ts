@@ -1,6 +1,6 @@
 import { renderView } from './views'
 import DOMPurify from 'dompurify'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { bodyStart } from '../properties'
 import type { Job } from './renderer.worker'
 import { blockTools, iconButton, relabel } from './blockTools'

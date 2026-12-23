@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle, MessageSquarePlus } from 'lucide-react'
 import { FormatButtons } from '../assistant/FormatButtons'
-import type { AssistantProps, Format } from '../types'
+import type { Format } from './types'
+import type { AssistantProps } from '../assistant/types'
 import { BlockIcon } from './BlockIcon'
 import { insertBlocks, textBlocks } from './blocks'
 

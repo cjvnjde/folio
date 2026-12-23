@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Button } from '@base-ui/react/button'
 import './style.css'
-import { api } from './api'
+import { getSession, signIn, statusOf } from './api'
 import { chosenTheme, showTheme } from './theme'
-import type { Session } from './types'
+import { forgetSession, remember, remembered, sameSession, type Session } from './session'
 
 // A deployment can replace the workspace bundle while the sign-in page is open.
 function WorkspaceUnavailable() {
@@ -28,17 +28,6 @@ const opening = (
   </div>
 )
 
-const key = 'folio.trusted'
-function remembered(): Session | null {
-  try {
-    return JSON.parse(localStorage.getItem(key) || 'null')
-  } catch {
-    return null
-  }
-}
-function same(a: Session | null, b: Session) {
-  return a?.ownerId === b.ownerId && a?.vaultId === b.vaultId && a?.deviceId === b.deviceId
-}
 function SignIn({
   onLogin,
   relogin,
@@ -50,23 +39,19 @@ function SignIn({
 }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
-  const [remember, setRemember] = useState(relogin?.trusted ?? true)
+  const [trusted, setTrusted] = useState(relogin?.trusted ?? true)
   const [visible, setVisible] = useState(false)
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setBusy(true)
     setError('')
-    const password = new FormData(e.currentTarget).get('password')
+    const password = String(new FormData(e.currentTarget).get('password') ?? '')
     try {
-      const next = await api<Session>('/api/session', {
-        method: 'POST',
-        body: JSON.stringify({ password, remember }),
-      })
-      if (relogin && !same(relogin, next))
+      const next: Session = { ...(await signIn(password, trusted)), trusted }
+      if (relogin && !sameSession(relogin, next))
         throw new Error('This is a different device or vault. Export pending work before switching.')
-      next.trusted = remember
-      if (remember) localStorage.setItem(key, JSON.stringify(next))
-      else localStorage.removeItem(key)
+      if (trusted) remember(next)
+      else forgetSession()
       onLogin(next)
     } catch (e) {
       setError((e as Error).message)
@@ -104,7 +89,7 @@ function SignIn({
         </div>
         {!relogin && (
           <label className="row">
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            <input type="checkbox" checked={trusted} onChange={(e) => setTrusted(e.target.checked)} />
             Keep me signed in
           </label>
         )}
@@ -134,13 +119,13 @@ function Root() {
     return () => system.removeEventListener('change', apply)
   }, [session])
   useEffect(() => {
-    api<Session>('/api/session', remembered() ? { signal: AbortSignal.timeout(4000) } : {})
-      .then((s) => {
-        s.trusted = same(remembered(), s)
-        if (s.trusted) localStorage.setItem(key, JSON.stringify(s))
-        setSession(s)
+    getSession(remembered() ? AbortSignal.timeout(4000) : undefined)
+      .then((active) => {
+        const next: Session = { ...active, trusted: sameSession(remembered(), active) }
+        if (next.trusted) remember(next)
+        setSession(next)
       })
-      .catch((e) => setSession(e.status === 401 ? null : remembered()))
+      .catch((error) => setSession(statusOf(error) === 401 ? null : remembered()))
   }, [])
   if (session === undefined) return opening
   if (!session) return <SignIn onLogin={setSession} />
@@ -151,7 +136,7 @@ function Root() {
         session={session}
         signIn={() => setLogin(true)}
         signOut={() => {
-          localStorage.removeItem(key)
+          forgetSession()
           history.replaceState(null, '', '/')
           document.title = 'Folio'
           setSession(null)

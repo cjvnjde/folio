@@ -1,7 +1,7 @@
 import { history, historyField, isolateHistory } from '@codemirror/commands'
 import { StateEffect, EditorState, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import type { Patch } from '../types'
+import type { Patch } from './types'
 import { buffer, BufferText, exact, Snapshots } from './buffer'
 import { markdownSupport } from './markdown'
 

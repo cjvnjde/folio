@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { label } from '../navigation/files'
 import { fillTemplate, readTemplate, templates } from '../templates'
 import { pageTitle } from '../title'
-import type { EditorProps, Entry } from '../types'
+import type { Entry } from '../api'
+import type { EditorProps } from './types'
 import { renderVersion } from './render'
 
 const few = 12

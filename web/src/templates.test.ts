@@ -3,7 +3,7 @@ import { emptyPage } from './editor/blanks'
 import dates from './templates.dates.json'
 import { fillTemplate, headerChanges, isTemplate, newNote, relocate, templateFolder, templates } from './templates'
 import { pageTitle } from './title'
-import type { Document, Entry } from './types'
+import type { Document, Entry } from './api'
 
 const now = new Date(2026, 11, 22, 9, 5)
 const fill = (text: string, title = '') => fillTemplate(text, { title, now })

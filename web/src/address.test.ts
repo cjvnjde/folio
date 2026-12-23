@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { findPage, findPages, pageAddress } from './address'
-import type { Entry } from './types'
+import type { Entry } from './api'
 
 // In base 36 this ID ends in 4ps1ltx8nk3grre4fz7ua. TestLinksTo in
 // internal/vault reads addresses of the same file.

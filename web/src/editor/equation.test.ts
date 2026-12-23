@@ -1,7 +1,7 @@
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { blockEdges, separateBlocks } from './edges'
 import { equations, leaveEquation } from './equation'
 import { formatKeys, formatting } from './format'

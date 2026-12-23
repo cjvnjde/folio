@@ -1,7 +1,7 @@
 import { history, redo, undo } from '@codemirror/commands'
 import { EditorState, type Transaction } from '@codemirror/state'
 import { expect, it } from 'vitest'
-import type { Document, Thread } from '../types'
+import type { Document, Thread } from '../api'
 import { BufferText, buffer } from './buffer'
 import { markdownSupport } from './markdown'
 import { rememberWidgetEdit, widgetThreads } from './threads'

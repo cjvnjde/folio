@@ -1,7 +1,7 @@
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { blankKeys, filling, fillTitle, focusBlank, templateEdit } from './blanks'
 import { buffer, BufferText } from './buffer'
 import { markdownSupport } from './markdown'

@@ -2,7 +2,8 @@ import { Modal } from './Modal'
 import { ModelSettings } from './ModelSettings'
 import { release } from './release'
 import { Select } from './Select'
-import type { AIPreferences, Session } from './types'
+import type { Session } from './session'
+import type { AIPreferences } from './assistant/types'
 
 export interface SettingsValues {
   theme?: Session['theme']

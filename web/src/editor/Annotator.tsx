@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import { BackCloses } from '../BackCloses'
 import { closeOnBackdrop } from '../backdrop'
-import type { Entry } from '../types'
+import type { Entry } from '../api'
 import { keys as shortcut } from '../shortcuts'
 import {
   arrow,

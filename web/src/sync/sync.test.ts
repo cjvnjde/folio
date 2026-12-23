@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Document, Entry, Session, Thread } from '../types'
+import type { Document, Entry, Thread } from '../api'
+import type { Session } from '../session'
 import { compare, exchange } from './exchange'
 import { LocalIndex } from './index'
 import { mapThreads, overlay, project, rebaseDraft, sameContent } from './model'
@@ -12,7 +13,7 @@ const session = (vaultId: string): Session => ({
   deviceId: 'device',
   vaultName: 'Vault',
   trusted: true,
-  ai: { configured: false, endpoint: '', model: '', models: {} },
+  ai: { configured: false, endpoint: '', model: '', models: {}, imageModel: '', imageModels: [] },
   theme: 'system',
   vimMode: false,
   assets: '',

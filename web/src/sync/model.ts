@@ -1,5 +1,5 @@
 import { diff } from '@codemirror/merge'
-import type { Document, Entry, Operation, Thread } from '../types'
+import type { Document, Entry, Operation, Thread } from '../api'
 import type { Snapshot } from './storage'
 
 export const bytes = (text: string) => new Blob([text]).size

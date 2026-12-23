@@ -8,7 +8,7 @@ import {
 } from '@codemirror/state'
 import { diff } from '@codemirror/merge'
 import { invertedEffects } from '@codemirror/commands'
-import type { Patch, Range } from '../types'
+import type { Patch, Range } from './types'
 
 // CodeMirror counts a line break as one position. The vault, thread and AI
 // coordinates count UTF-16 units of the exact file, including both CR and LF.

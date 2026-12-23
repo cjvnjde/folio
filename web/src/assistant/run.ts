@@ -1,48 +1,35 @@
 import dayjs from 'dayjs'
-import { api } from '../api'
-import type { AssistantEvent, ChatAttachments, Passage, Range } from '../types'
+import { runEvents, startRun, statusOf, stopRun, type RunRequest } from '../api'
+import type { AssistantEvent } from './types'
 
-interface Request extends ChatAttachments {
-  documentId: string
-  baseRevision: number
-  text: string
-  model?: string
-  reasoningEffort?: string
-  prompt: string
-  theme: 'light' | 'dark'
-  passages?: Passage[]
-  selection?: Range
-  threadId?: string
-  conversationId?: string
-}
+// A prompt as its caller describes it. run adds what identifies the request.
+type Prompt = Omit<RunRequest, 'requestId' | 'hash' | 'now'>
+
 async function digest(text: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 export async function run(
-  request: Request,
+  prompt: Prompt,
   signal: AbortSignal,
   update?: (value: { stream: string; progress: string }) => void,
 ): Promise<AssistantEvent> {
   const requestId = crypto.randomUUID()
-  const hash = await digest(request.text)
+  const hash = await digest(prompt.text)
   signal.throwIfAborted()
-  let path = `/api/ai/runs/${requestId}`
+  // The server names a run after its request.
+  let id: string = requestId
   let running = false
   try {
-    const { id } = await api<{ id: string }>('/api/ai/runs', {
-      method: 'POST',
-      signal,
-      // The date and time zone of this device, for "today" and for templates.
-      body: JSON.stringify({ ...request, requestId, hash, now: dayjs().format() }),
-    })
-    path = `/api/ai/runs/${encodeURIComponent(id)}`
+    // The date and time zone of this device, for "today" and for templates.
+    const started = await startRun({ ...prompt, requestId, hash, now: dayjs().format() }, signal)
+    id = started.id
     running = true
     signal.throwIfAborted()
     // The workspace targets ES2023, before Promise.withResolvers.
     return await new Promise<AssistantEvent>((resolve, reject) => {
-      const stream = new EventSource(`${path}/events`)
+      const stream = runEvents(id)
       let disconnect: number | undefined
       let reply = ''
       let preview: number | undefined
@@ -108,10 +95,9 @@ export async function run(
   } catch (error) {
     if (running || signal.aborted) {
       try {
-        await api(path, { method: 'DELETE', signal: AbortSignal.timeout(4000) })
+        await stopRun(id, AbortSignal.timeout(4000))
       } catch (reason) {
-        const missing = reason instanceof Error && 'status' in reason && reason.status === 404
-        if (signal.aborted && !missing) {
+        if (signal.aborted && statusOf(reason) !== 404) {
           throw new Error('Stopped locally. Could not confirm cancellation with the server.')
         }
       }

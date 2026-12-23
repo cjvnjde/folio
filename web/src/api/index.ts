@@ -1,0 +1,49 @@
+// The browser's side of the server API: one function per route, and the
+// types of what they send and receive.
+//
+// - session.ts, vault.ts and assistant.ts call the routes that
+//   internal/server/routes.go and internal/ai/routes.go list
+// - wire/ mirrors the Go types of the request and response bodies
+// - http.ts is the one place that talks to fetch
+//
+// Nothing outside this folder builds an /api address.
+export { ApiError, statusOf } from './http'
+export * from './session'
+export * from './vault'
+export * from './assistant'
+export type {
+  Document,
+  Entry,
+  Hit,
+  Kind,
+  Message,
+  Operation,
+  OpKind,
+  Receipt,
+  References,
+  Revision,
+  Tag,
+  Thread,
+  ThreadStatus,
+} from './wire/vault'
+export type { Page, Session as ServerSession, SyncFailure, Tree } from './wire/server'
+export type {
+  AvailableModel,
+  BlockLayout,
+  ChatMessage,
+  Config as AIConfig,
+  Conversation,
+  Drawing,
+  ImageComment,
+  ImageDecision,
+  ImageRequest,
+  ImageSource,
+  Mark,
+  ModelCatalog,
+  ModelSettings,
+  Passage,
+  PlacedMark,
+  Point,
+  ProposedEdit,
+  RunRequest,
+} from './wire/ai'

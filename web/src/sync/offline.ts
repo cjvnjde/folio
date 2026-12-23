@@ -1,5 +1,4 @@
-import { api } from '../api'
-import type { Document, Entry, Operation } from '../types'
+import { getDocument, type Document, type Entry, type Operation } from '../api'
 import { eachLimited } from './exchange'
 import type { Repository, Snapshot } from './storage'
 
@@ -9,19 +8,6 @@ export function pinned(entry: Entry, folders: string[]) {
     entry.kind === 'asset' &&
     folders.some((folder) => !folder || entry.path.startsWith(folder + '/'))
   )
-}
-
-export async function download(entry: Entry, signal: AbortSignal) {
-  const response = await fetch(`/api/assets/${entry.id}`, {
-    mode: 'same-origin',
-    cache: 'no-store',
-    signal,
-  })
-  if (!response.ok)
-    throw Object.assign(new Error(`Could not download ${entry.path}`), { status: response.status })
-  if (response.headers.get('ETag') !== `"${entry.hash}"`)
-    throw new Error(`${entry.path} changed during download. Sync and retry.`)
-  return response.blob()
 }
 
 export async function fill(repo: Repository, entries: Entry[], signal: AbortSignal) {
@@ -43,7 +29,7 @@ export async function fill(repo: Repository, entries: Entry[], signal: AbortSign
   }
   await eachLimited(missing, async (entry) => {
     if (entry.kind === 'note') {
-      const doc = await api<Document>(`/api/files/${entry.id}`, { signal })
+      const doc = await getDocument(entry.id, signal)
       signal.throwIfAborted()
       await repo.cache(doc)
     } else {

@@ -21,7 +21,7 @@ import {
   WidgetType,
   type DecorationSet,
 } from '@codemirror/view'
-import type { EditorProps } from '../types'
+import type { EditorProps } from './types'
 import { iconButton, relabel } from './blockTools'
 import { formatting } from './format'
 import { redraw } from './reveal'

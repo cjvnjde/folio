@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describeChange, historyBranches, historyGroups } from './history'
-import type { Revision } from './types'
+import type { Revision } from './api'
 
 it('groups a stretch of saves until a long pause but preserves branches and alternatives', () => {
   const rows = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(

@@ -5,10 +5,12 @@ import { describeChange, historyBranches, mergeNote, type Change } from './histo
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
 import { Check, ChevronRight, GitBranch } from 'lucide-react'
-import { api } from './api'
+import { getHistory } from './api'
 import { Modal } from './Modal'
 import { PanelHeader } from './PanelHeader'
-import type { EditorProps, Entry, Revision, Vault } from './types'
+import type { Entry, Revision } from './api'
+import type { Vault } from './sync/types'
+import type { EditorProps } from './editor/types'
 
 const sources: Record<string, string> = {
   external: 'Edited outside Folio',
@@ -81,7 +83,7 @@ export function Versions({
     setBusy(true)
     setError('')
     try {
-      const page = await api<Revision[]>(`/api/files/${item.id}/history?before=${before}`, { signal })
+      const page = await getHistory(item.id, before, signal)
       if (signal.aborted) return
       setRows((previous) => (before ? [...previous, ...page] : page))
       setEnd(!page.length || page.at(-1)?.revision === 1)

@@ -12,7 +12,7 @@ import {
 } from '@codemirror/state'
 import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import type { EditorProps, Format } from '../types'
+import type { EditorProps, Format } from './types'
 import { titleAt } from './folds'
 import { editLink, linkEditor, linkTools } from './linkEditor'
 import { keys } from '../shortcuts'

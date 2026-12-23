@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { download, pinned } from './offline'
-import type { Document, Entry, Operation, Session } from '../types'
+import { fetchAsset, type Document, type Entry, type Operation } from '../api'
+import { pinned } from './offline'
+import type { Session } from '../session'
 
 export type Draft = Omit<Operation, 'deviceSequence'>
 export interface Catalog {
@@ -200,7 +201,7 @@ export class Repository {
     const key = `${entry.id}:${entry.hash}`
     let pending = this.downloads.get(key)
     if (!pending) {
-      pending = download(entry, signal).finally(() => this.downloads.delete(key))
+      pending = fetchAsset(entry, signal).finally(() => this.downloads.delete(key))
       this.downloads.set(key, pending)
     }
     return pending

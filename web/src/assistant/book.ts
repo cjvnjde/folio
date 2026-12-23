@@ -1,18 +1,9 @@
-import { api } from '../api'
+import { getConversations, reportOutcome } from '../api'
 import { iconFile } from '../pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
-import type {
-  AssistantProps,
-  AssistantEvent,
-  EditOutcome,
-  ChatAttachments,
-  Document,
-  Entry,
-  Message,
-  Passage,
-  Range,
-  Thread,
-} from '../types'
+import type { ChatMessage, Conversation, Document, EditOutcome, Entry, Passage, Thread } from '../api'
+import type { Range } from '../editor/types'
+import type { AssistantEvent, AssistantProps, ChatAttachments } from './types'
 import { anchor, applyChange, matches, scope, validate, within, type Edit, type Change } from './changes'
 import { commentOnImage } from './images'
 import { addPassage, passageLabel, passageMentions } from './context'
@@ -30,17 +21,13 @@ interface Drafts {
   inputs: Record<string, { text: string }>
   comments: Thread[]
 }
-interface Conversation {
-  id: string
-  messages: Message[]
-}
 interface Pending {
   stream?: string
   progress?: string
   ai: boolean
   threadId?: string
   image?: boolean
-  user: Message
+  user: ChatMessage
   controller: AbortController
 }
 export interface Page {
@@ -63,13 +50,12 @@ const initial: Page = {
   errors: {},
   changes: {},
 }
-const message = (text: string, author = 'user'): Message => ({
+const message = (text: string, author = 'user'): ChatMessage => ({
   text,
   author,
   id: crypto.randomUUID(),
   at: new Date().toISOString(),
 })
-const chatURL = (id: string) => `/api/files/${encodeURIComponent(id)}/chat`
 
 export function errorMessage(reason: unknown) {
   return reason instanceof Error ? reason.message : String(reason)
@@ -202,7 +188,7 @@ export class Book {
     this.history ??= new AbortController()
     const { signal } = this.history
     try {
-      const conversations = (await api<Conversation[]>(chatURL(id), { signal })) ?? []
+      const conversations = (await getConversations(id, signal)) ?? []
       const page = this.get(id)
       if (signal.aborted || page.pending || page.conversations !== start.conversations) return
       this.set(id, {
@@ -444,11 +430,7 @@ export class Book {
         if (outcome === 'partial') reply = 'Some changes were applied. Check the affected notes.'
         if (!thread && result.requestId) {
           try {
-            await api('/api/ai/runs/' + result.requestId + '/outcome', {
-              method: 'PUT',
-              body: JSON.stringify({ outcome }),
-              signal: AbortSignal.timeout(5000),
-            })
+            await reportOutcome(result.requestId, outcome, AbortSignal.timeout(5000))
           } catch {
             this.error(id, lane, 'Could not confirm the change status in chat history.')
           }

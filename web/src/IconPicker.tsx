@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { Popover } from '@base-ui/react/popover'
 import { ArrowLeft, ImagePlus, LoaderCircle, RotateCcw, SmilePlus, Sparkles, Trash2, WandSparkles } from 'lucide-react'
 import { BackCloses } from './BackCloses'
-import { request } from './api'
+import { requestImage } from './api'
 import { cutOut, iconPrompt } from './pageIcons'
 import './pageIcons.css'
 
@@ -140,12 +140,8 @@ function Painter({
     setBusy(true)
     setError('')
     try {
-      const response = await request('/api/ai/images', {
-        method: 'POST',
-        signal: controller.signal,
-        body: JSON.stringify({ prompt: iconPrompt(description), model }),
-      })
-      const png = await cutOut(await response.blob())
+      const picture = await requestImage({ prompt: iconPrompt(description), model }, controller.signal)
+      const png = await cutOut(picture)
       controller.signal.throwIfAborted()
       const file = new File([png], 'icon.png', { type: 'image/png' })
       setResult({ file, url: URL.createObjectURL(file) })
