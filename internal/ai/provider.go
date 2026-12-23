@@ -5,6 +5,7 @@ package ai
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -265,7 +266,7 @@ func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(str
 	}
 	for i := range calls {
 		call := &calls[i]
-		if call.ID == "" || call.Function.Name == "" || arguments[i].Len() == 0 {
+		if call.ID == "" || call.Function.Name == "" {
 			return completion{}, errIncomplete
 		}
 		for _, prior := range calls[:i] {
@@ -273,7 +274,8 @@ func (p *openAI) readCompletion(r io.Reader, contentType string, stream func(str
 				return completion{}, errIncomplete
 			}
 		}
-		call.Function.Arguments = arguments[i].String()
+		// Some providers send nothing for a call without arguments.
+		call.Function.Arguments = cmp.Or(arguments[i].String(), "{}")
 	}
 	return completion{Content: text.String(), ToolCalls: calls}, nil
 }

@@ -104,13 +104,13 @@ func TestTagSearchAndTemplateLimits(t *testing.T) {
 		{"search_vault", `{"tag":"t7"}`, `"excerpt":"#t0 #t1`},
 		{"search_vault", `{"tag":"unknown"}`, `{"matches":[]}`},
 		{"list_tags", `{}`, `"next":{"offset":200}`},
-		{"list_tags", `{"offset":-1}`, errTool.Error()},
-		{"list_tags", `{"name":"x"}`, errTool.Error()},
+		{"list_tags", `{"offset":-1}`, "Pass next unchanged"},
+		{"list_tags", `{"name":"x"}`, "Invalid arguments"},
 		{"fill_template", `{"path":"New.md"}`, "No template is set"},
 		{"fill_template", `{"path":"Main.md","template":"templates/plan.md"}`, `"text":"Main {{Goal}}"`},
 		{"fill_template", `{"path":"New.md","template":"Main.md"}`, "Template not found"},
 		{"fill_template", `{"path":"New.md","template":"Templates/Long.md"}`, "too long"},
-		{"fill_template", `{"path":"../New.md"}`, errTool.Error()},
+		{"fill_template", `{"path":"../New.md"}`, "path from the root"},
 	} {
 		if got := ask(tc.name, tc.args); !strings.Contains(got, tc.want) {
 			t.Errorf("%s %s: %s", tc.name, tc.args, got[:min(len(got), 300)])

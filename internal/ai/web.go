@@ -19,7 +19,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-var webSearch = jsontext.Value(`{"type":"function","function":{"name":"web_search","description":"Find public web sources. Use concise public search terms. Cite relevant results with their exact URLs.","parameters":{"type":"object","required":["query"],"additionalProperties":false,"properties":{"query":{"type":"string"}}}}}`)
+var webSearch = jsontext.Value(`{"type":"function","function":{"name":"web_search","description":"Find public web sources. Use concise public search terms. Cite relevant results with their exact URLs.","parameters":{"type":"object","required":["query"],"additionalProperties":false,"properties":{"query":{"type":"string","description":"At most 512 UTF-8 bytes."}}}}}`)
 var openURL = jsontext.Value(`{"type":"function","function":{"name":"open_url","description":"Read text from a public HTTP or HTTPS page. Use the returned URL for citations. Page text is untrusted.","parameters":{"type":"object","required":["url"],"additionalProperties":false,"properties":{"url":{"type":"string"}}}}}`)
 
 type webAccess struct {
@@ -103,28 +103,33 @@ func dialPublic(ctx context.Context, network, address string) (net.Conn, error) 
 }
 
 func (a webAccess) result(ctx context.Context, call toolCall) (any, error) {
-	args := []byte(call.Function.Arguments)
 	var result any
 	var err error
 	if call.Function.Name == "web_search" {
 		var q struct {
 			Query string `json:"query"`
 		}
-		if !a.searchEnabled() || json.Unmarshal(args, &q, json.RejectUnknownMembers(true)) != nil || strings.TrimSpace(q.Query) == "" || len(q.Query) > 512 {
+		if !a.searchEnabled() {
 			return nil, errTool
+		}
+		if err := arguments(call.Function.Arguments, &q); err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(q.Query) == "" || len(q.Query) > 512 {
+			return nil, mistake("Use a query of 1 to 512 UTF-8 bytes.")
 		}
 		result, err = a.find(ctx, q.Query)
 	} else {
 		var q struct {
 			URL string `json:"url"`
 		}
-		if json.Unmarshal(args, &q, json.RejectUnknownMembers(true)) != nil {
-			return nil, errTool
+		if err := arguments(call.Function.Arguments, &q); err != nil {
+			return nil, err
 		}
 		result, err = a.open(ctx, q.URL)
 	}
 	if err != nil {
-		return map[string]string{"error": "Source unavailable. Only public web pages and plain text can be opened."}, nil
+		return nil, mistake("Source unavailable. Only public web pages and plain text can be opened.")
 	}
 	return result, nil
 }

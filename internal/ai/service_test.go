@@ -122,6 +122,11 @@ func sendTool(w http.ResponseWriter, id, name string, args ...string) {
 	io.WriteString(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n")
 }
 
+func sendCalls(w http.ResponseWriter, calls []toolCall) {
+	body, _ := json.Marshal(calls)
+	fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":%s},\"finish_reason\":\"tool_calls\"}]}\n\n", body)
+}
+
 func snapshot(id, text string) RunRequest {
 	return RunRequest{ID: id, DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(text))), Text: &text, Prompt: "Explain"}
 }
@@ -487,7 +492,7 @@ func TestReadAttachmentOnDemand(t *testing.T) {
 	call.Function.Name = "read_attachment"
 	for _, args := range []string{`{"path":"Other.md"}`, `{"path":"../Extra.md"}`, `{"path":"Main.md"}`} {
 		call.Function.Arguments = args
-		if _, err := work.lookup(call); err != errTool {
+		if _, err := work.lookup(call); !correctable(err) {
 			t.Fatalf("read outside scope: %s, %v", args, err)
 		}
 	}

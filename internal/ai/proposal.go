@@ -69,7 +69,7 @@ func validate(regions map[string]*region, response string) (string, []ProposedEd
 }
 
 func validateChanges(regions map[string]*region, p proposal) (string, []ProposedEdit, error) {
-	if p.Edits == nil || len(*p.Edits) > 128 || strings.TrimSpace(p.Reply) == "" || len(p.Reply) > 4096 {
+	if p.Edits == nil || len(*p.Edits) > 128 || strings.TrimSpace(p.Reply) == "" {
 		return "", nil, errPatch
 	}
 	var edits []ProposedEdit
@@ -107,7 +107,16 @@ func validateChanges(regions map[string]*region, p proposal) (string, []Proposed
 			return "", nil, errPatch
 		}
 	}
-	return p.Reply, edits, nil
+	return summary(p.Reply), edits, nil
+}
+
+// A long summary is no reason to lose the changes it describes.
+func summary(reply string) string {
+	const limit = 4096
+	if len(reply) <= limit {
+		return reply
+	}
+	return left(reply, limit-len("…")) + "…"
 }
 
 func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (RunEvent, error) {

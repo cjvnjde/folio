@@ -224,9 +224,11 @@ A plain reply is Markdown, never an edit. Page runs can call `list_comments` and
 {"reply":"Capitalized the greeting.","edits":[{"regionId":"part-1","expected":"hello","replacement":"Hello"}]}
 ```
 
-Each edit must name an issued region and give an exact, unique source substring. Include nearby text to disambiguate or insert; empty `expected` works only in an empty region. Return `edits: []` for no change. Unknown fields, missing strings, NUL in replacements, overlapping edits and invalid boundaries fail validation. Identical replacements are skipped. Folio resolves absolute coordinates itself. Limits: 128 entries, a nonblank reply of at most 4,096 bytes and a 4 MiB resulting note.
+Each edit must name an issued region and give an exact, unique source substring. Include nearby text to disambiguate or insert; empty `expected` works only in an empty region. Return `edits: []` for no change. Unknown fields, missing strings, NUL in replacements, overlapping edits and invalid boundaries fail validation. Identical replacements are skipped. Folio resolves absolute coordinates itself. Limits: 128 entries, a nonblank reply (shortened to 4,096 bytes) and a 4 MiB resulting note.
 
 ### Workspace and web tools
+
+A lookup with a bad argument, an unknown path or a file that cannot be read returns `{"error":"…"}`, so the model can correct itself within the same budgets. The run ends when a budget is used up, a file changed since the run started or the model calls a tool that it was not offered. Invalid changes also end it.
 
 - `search_vault` lists up to 20 live paths, optionally filtered by `folder`, `query` and `tag`. It searches names and note content. Pass the returned `next` object to continue.
 - `read_note` takes another note’s exact `path` and an optional `byteOffset`. It returns up to 8 KiB, an editable `regionId` and an optional `next`. Search snippets never supply edit coordinates.

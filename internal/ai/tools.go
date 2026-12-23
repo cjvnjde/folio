@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 
 	"folio/internal/vault"
@@ -28,7 +29,7 @@ var readAttachment = jsontext.Value(`{
 var applyEdits = jsontext.Value(`{
   "type":"function", "function":{
     "name":"apply_edits",
-    "description":"Call alone, once, with all changes to the supplied editable regions. The editor applies validated edits atomically. Include a brief Markdown summary in reply.",
+    "description":"Call alone, once, with all changes to the supplied editable regions. The editor applies validated edits atomically. Include a brief Markdown summary in reply, at most 4096 UTF-8 bytes.",
     "parameters":{
       "type":"object", "additionalProperties":false, "required":["reply","edits"],
       "properties":{
@@ -71,9 +72,25 @@ var readComment = jsontext.Value(`{
 }`)
 
 var (
-	errTool  = errors.New("The AI requested an invalid or unavailable tool. Nothing was applied.")
+	errTool  = errors.New("The AI requested an unavailable tool. Nothing was applied.")
 	errCalls = errors.New("This request exceeds the AI call or context budget. Select a smaller passage or use fewer attachments or comments.")
 )
+
+// A mistake is something the model can correct, such as a bad argument or a
+// path that does not exist. It gets the text as the result of its call, and the
+// budgets of the run bound how often it tries again. Any other error of a call
+// ends the run.
+type mistake string
+
+func (m mistake) Error() string { return string(m) }
+
+// arguments decodes what the model sent to a tool.
+func arguments(raw string, into any) error {
+	if err := json.Unmarshal([]byte(raw), into, json.RejectUnknownMembers(true)); err != nil {
+		return mistake("Invalid arguments. " + err.Error())
+	}
+	return nil
+}
 
 // Only look up IDs in the original page snapshot. Never follow a URL or use
 // the document ID from a model-supplied link to choose a document.
@@ -103,17 +120,16 @@ type commentCursor struct {
 }
 
 func (w *work) commentResult(call toolCall) (any, error) {
-	args := jsontext.Value(call.Function.Arguments)
-	if args.Kind() != '{' {
-		return nil, errTool
-	}
 	switch call.Function.Name {
 	case "list_comments":
 		var page struct {
 			Offset int `json:"offset"`
 		}
-		if json.Unmarshal(args, &page, json.RejectUnknownMembers(true)) != nil || page.Offset < 0 || page.Offset > len(w.threads) {
-			return nil, errTool
+		if err := arguments(call.Function.Arguments, &page); err != nil {
+			return nil, err
+		}
+		if page.Offset < 0 || page.Offset > len(w.threads) {
+			return nil, mistake("This page has no comments at that offset.")
 		}
 		var comments []map[string]string
 		for ; page.Offset < len(w.threads) && len(comments) < 20; page.Offset++ {
@@ -134,8 +150,8 @@ func (w *work) commentResult(call toolCall) (any, error) {
 		return result, nil
 	case "read_comment":
 		var cursor commentCursor
-		if json.Unmarshal(args, &cursor, json.RejectUnknownMembers(true)) != nil || cursor.ThreadID == "" || cursor.Offset < 0 || cursor.ByteOffset < 0 {
-			return nil, errTool
+		if err := arguments(call.Function.Arguments, &cursor); err != nil {
+			return nil, err
 		}
 		cursor.ThreadID = w.commentID(cursor.ThreadID)
 		for i := range w.threads {
@@ -144,7 +160,7 @@ func (w *work) commentResult(call toolCall) (any, error) {
 				return readMessages(t, cursor)
 			}
 		}
-		return map[string]string{"error": "Comment not found on this page."}, nil
+		return nil, mistake("Comment not found on this page.")
 	default:
 		return nil, errTool
 	}
@@ -153,8 +169,8 @@ func (w *work) commentResult(call toolCall) (any, error) {
 // A single long AI message can exceed the discussion budget. Return a cursor
 // into that message rather than dropping it or breaking a UTF-8 character.
 func readMessages(t *vault.Thread, cursor commentCursor) (any, error) {
-	if cursor.Offset >= len(t.Messages) || !boundary(t.Messages[cursor.Offset].Text, cursor.ByteOffset) {
-		return nil, errTool
+	if cursor.Offset < 0 || cursor.Offset >= len(t.Messages) || !boundary(t.Messages[cursor.Offset].Text, cursor.ByteOffset) {
+		return nil, mistake("This comment has no message at that offset. Pass next unchanged.")
 	}
 	remaining := discussionBytes
 	var messages []Remark
@@ -196,39 +212,13 @@ func (w *work) lookup(call toolCall) (any, error) {
 	case "web_search", "open_url":
 		return w.web.result(w.ctx, call)
 	case "read_attachment":
-		var args struct {
-			Path string `json:"path"`
+		return w.readAttachment(call)
+	case "apply_edits":
+		return nil, mistake("Call apply_edits alone, after everything you need is read.")
+	case "update_vault":
+		if w.ThreadID == "" {
+			return nil, mistake("Call update_vault alone, after everything you need is read.")
 		}
-		if json.Unmarshal([]byte(call.Function.Arguments), &args, json.RejectUnknownMembers(true)) != nil {
-			return nil, errTool
-		}
-		entry, ok := w.available[args.Path]
-		if !ok {
-			if len(w.in.Files) >= 6 || !vault.ValidPath(args.Path) {
-				return nil, errTool
-			}
-			for _, file := range w.in.Files {
-				if file.Path == args.Path {
-					return nil, errTool
-				}
-			}
-			tree, _ := w.docs.Tree()
-			for _, e := range tree {
-				if e.Kind == vault.KindAsset && !e.Deleted && e.Path == args.Path {
-					entry = e
-					break
-				}
-			}
-			if entry.ID == "" {
-				return nil, errTool
-			}
-			w.in.Files = append(w.in.Files, describeFile(w.in.Document, entry))
-		}
-		delete(w.available, args.Path)
-		if err := w.load(entry); err != nil {
-			return nil, err
-		}
-		return map[string]string{"path": args.Path, "result": "Attached to user message as read-only context."}, nil
 	case "search_page", "read_page":
 		if w.in.Lines == 0 {
 			return nil, errTool
@@ -249,6 +239,47 @@ func (w *work) lookup(call toolCall) (any, error) {
 	return nil, errTool
 }
 
+func (w *work) readAttachment(call toolCall) (any, error) {
+	var args struct {
+		Path string `json:"path"`
+	}
+	if err := arguments(call.Function.Arguments, &args); err != nil {
+		return nil, err
+	}
+	entry, offered := w.available[args.Path]
+	if !offered {
+		for _, file := range w.in.Files {
+			if file.Path == args.Path && file.LinkOnly {
+				return nil, mistake("This file is shared as a link only. Its contents are not available.")
+			}
+			if file.Path == args.Path {
+				return nil, mistake("This file is already attached to the user message.")
+			}
+		}
+		if len(w.in.Files) >= 6 {
+			return nil, mistake("No more files can be attached to this request.")
+		}
+		tree, _ := w.docs.Tree()
+		at := slices.IndexFunc(tree, func(e vault.Entry) bool {
+			return e.Kind == vault.KindAsset && !e.Deleted && e.Path == args.Path
+		})
+		if at < 0 {
+			return nil, mistake("Attachment not found. Check the exact path with search_vault, and read notes with read_note.")
+		}
+		entry = tree[at]
+	}
+	if err := w.load(entry); err == errContext {
+		return nil, mistake("This file cannot be read. Its format is not supported or it is too large.")
+	} else if err != nil {
+		return nil, err
+	}
+	delete(w.available, args.Path)
+	if !offered {
+		w.in.Files = append(w.in.Files, describeFile(w.in.Document, entry))
+	}
+	return map[string]string{"path": args.Path, "result": "Attached to user message as read-only context."}, nil
+}
+
 func (w *work) addResults(answer completion) error {
 	const budget = 64 << 10
 	w.toolBytes += len(answer.Content)
@@ -259,7 +290,9 @@ func (w *work) addResults(answer completion) error {
 			return errCalls
 		}
 		result, err := w.lookup(call)
-		if err != nil {
+		if problem, ok := errors.AsType[mistake](err); ok {
+			result = map[string]string{"error": string(problem)}
+		} else if err != nil {
 			return err
 		}
 		data, err := json.Marshal(result)

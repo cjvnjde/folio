@@ -2,7 +2,7 @@ package ai
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -68,16 +68,21 @@ type searchResult struct {
 
 func (w *work) searchPage(args string) (*searchResult, error) {
 	q := pageSearch{StartLine: 1, Limit: 20}
-	if json.Unmarshal([]byte(args), &q, json.RejectUnknownMembers(true)) != nil || len(q.Query) == 0 || len(q.Query) > 256 ||
-		q.StartLine < 1 || q.StartLine > w.in.Lines || q.Limit < 1 || q.Limit > 20 {
-		return nil, errTool
+	if err := arguments(args, &q); err != nil {
+		return nil, err
+	}
+	if len(q.Query) == 0 || len(q.Query) > 256 || q.Limit < 1 || q.Limit > 20 {
+		return nil, mistake("Use a query of 1 to 256 UTF-8 bytes and a limit of 1 to 20.")
+	}
+	if q.StartLine < 1 || q.StartLine > w.in.Lines {
+		return nil, mistake(fmt.Sprintf("The target has lines 1 to %d.", w.in.Lines))
 	}
 	var re *regexp.Regexp
 	if q.Regex {
 		var err error
 		re, err = regexp.Compile(q.Query)
 		if err != nil {
-			return nil, errTool
+			return nil, mistake("Use RE2 syntax, which has no lookaround or backreferences. " + err.Error())
 		}
 	}
 	result := &searchResult{}
@@ -127,18 +132,17 @@ type pageResult struct {
 
 func (w *work) readPage(args string) (*pageResult, error) {
 	cursor := pageRange{EndLine: w.in.Lines}
-	if json.Unmarshal([]byte(args), &cursor, json.RejectUnknownMembers(true)) != nil || cursor.StartLine < 1 ||
-		cursor.StartLine > cursor.EndLine || cursor.EndLine > w.in.Lines || cursor.ByteOffset < 0 {
-		return nil, errTool
+	if err := arguments(args, &cursor); err != nil {
+		return nil, err
+	}
+	if cursor.StartLine < 1 || cursor.StartLine > cursor.EndLine || cursor.EndLine > w.in.Lines {
+		return nil, mistake(fmt.Sprintf("The target has lines 1 to %d, and startLine cannot follow endLine.", w.in.Lines))
 	}
 	start := lineStart(w.scope, cursor.StartLine)
-	if cursor.ByteOffset >= len(w.scope)-start || strings.Contains(w.scope[start:start+cursor.ByteOffset], "\n") {
-		return nil, errTool
+	if at := cursor.ByteOffset; at < 0 || at >= len(w.scope)-start || strings.Contains(w.scope[start:start+at], "\n") || !boundary(w.scope, start+at) {
+		return nil, mistake("byteOffset is outside this line or inside a character. Pass next unchanged.")
 	}
 	start += cursor.ByteOffset
-	if !boundary(w.scope, start) {
-		return nil, errTool
-	}
 	result := &pageResult{StartLine: cursor.StartLine}
 	end := start
 	for raw := range strings.Lines(left(w.scope[start:], 8192)) {

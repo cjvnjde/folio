@@ -35,6 +35,14 @@ func TestProposalBoundaries(t *testing.T) {
 	}
 }
 
+func TestLongSummaryKeepsTheChanges(t *testing.T) {
+	regions := map[string]*region{"a": {ID: "a", Text: "one"}}
+	reply, edits, err := validate(regions, `{"reply":"`+strings.Repeat("я", 5000)+`","edits":[{"regionId":"a","expected":"one","replacement":"two"}]}`)
+	if err != nil || len(edits) != 1 || len(reply) > 4096 || !strings.HasSuffix(reply, "я…") {
+		t.Fatalf("%d bytes, %d edits, %v", len(reply), len(edits), err)
+	}
+}
+
 func TestLongAttachmentRetrieval(t *testing.T) {
 	text := "# First\r\n" + strings.Repeat("\U0001f680", 4000) + strings.Repeat("\r\nhello ", 1500) + "\r\n## Endangered\r\nLast section"
 	parts, omitted := retrieve("Example.md", text, "Which are endangered?", 2048)

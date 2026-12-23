@@ -91,7 +91,7 @@ func TestLargeImageOnDemand(t *testing.T) {
 	if err != nil || cfg.Width != 1600 || cfg.Height != 400 {
 		t.Fatalf("unexpected preview: %+v %v", cfg, err)
 	}
-	if _, err := work.lookup(call); err != errTool {
+	if _, err := work.lookup(call); !correctable(err) {
 		t.Fatal("allowed a repeated read")
 	}
 }

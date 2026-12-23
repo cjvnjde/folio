@@ -2,7 +2,6 @@ package ai
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"strings"
 
 	"folio/internal/templates"
@@ -21,22 +20,27 @@ var fillTemplate = jsontext.Value(`{"type":"function","function":{"name":"fill_t
 const templateBytes = 24 << 10
 
 func (w *work) markupResult(call toolCall) (any, error) {
-	args := []byte(call.Function.Arguments)
 	if call.Function.Name == "fill_template" {
 		var q struct {
 			Path     string `json:"path"`
 			Template string `json:"template"`
 		}
-		if json.Unmarshal(args, &q, json.RejectUnknownMembers(true)) != nil || !vault.ValidPath(q.Path) {
-			return nil, errTool
+		if err := arguments(call.Function.Arguments, &q); err != nil {
+			return nil, err
 		}
-		return w.fillTemplate(q.Path, q.Template), nil
+		if !vault.ValidPath(q.Path) {
+			return nil, mistake("Use a path from the root of the vault, such as Trips/Porto.md.")
+		}
+		return w.fillTemplate(q.Path, q.Template)
 	}
 	var page struct {
 		Offset int `json:"offset"`
 	}
-	if json.Unmarshal(args, &page, json.RejectUnknownMembers(true)) != nil || page.Offset < 0 {
-		return nil, errTool
+	if err := arguments(call.Function.Arguments, &page); err != nil {
+		return nil, err
+	}
+	if page.Offset < 0 {
+		return nil, mistake("Pass next unchanged.")
 	}
 	result := map[string]any{}
 	if call.Function.Name == "list_tags" {
@@ -76,13 +80,13 @@ func (w *work) templates() []templates.Template {
 	return templates.List(w.docs, func(string) bool { return true })
 }
 
-func (w *work) fillTemplate(path, name string) map[string]string {
+func (w *work) fillTemplate(path, name string) (map[string]string, error) {
 	var found templates.Template
 	list := w.templates()
 	if name == "" {
 		t, ok := templates.For(list, path)
 		if !ok {
-			return map[string]string{"result": "No template is set for this folder. Write the note without one."}
+			return map[string]string{"result": "No template is set for this folder. Write the note without one."}, nil
 		}
 		found = t
 	} else {
@@ -92,12 +96,12 @@ func (w *work) fillTemplate(path, name string) map[string]string {
 			}
 		}
 		if found.ID == "" {
-			return map[string]string{"error": "Template not found. Check the exact path with list_templates."}
+			return nil, mistake("Template not found. Check the exact path with list_templates.")
 		}
 	}
 	text := found.Text(w.docs, path, w.now)
 	if len(text) > templateBytes {
-		return map[string]string{"template": found.Path, "error": "This template is too long to use here. The owner can choose it on an empty page or in the / menu."}
+		return map[string]string{"template": found.Path, "error": "This template is too long to use here. The owner can choose it on an empty page or in the / menu."}, nil
 	}
-	return map[string]string{"template": found.Path, "text": text}
+	return map[string]string{"template": found.Path, "text": text}, nil
 }

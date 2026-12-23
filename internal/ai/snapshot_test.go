@@ -133,7 +133,7 @@ func TestSnapshotSelectionPaging(t *testing.T) {
 	if at != len(quote) || pos != q.Selection.To {
 		t.Fatal("read did not cover the complete selection")
 	}
-	if _, err := w.readPage(`{"startLine":4}`); err != errTool {
+	if _, err := w.readPage(`{"startLine":4}`); !correctable(err) {
 		t.Fatal("allowed a read beyond the selection")
 	}
 }
@@ -141,12 +141,12 @@ func TestSnapshotSelectionPaging(t *testing.T) {
 func TestSnapshotToolBounds(t *testing.T) {
 	w := work{in: input{Lines: 2}, scope: "\U0001f680\r\nlast", regions: make(map[string]*region)}
 	for _, raw := range []string{`{}`, `{"query":"[","regex":true}`, `{"query":"x","path":"other"}`, `{"query":"x","limit":21}`, `{"query":"x","startLine":0}`, `{"query":"` + strings.Repeat("a", 257) + `"}`} {
-		if _, err := w.searchPage(raw); err != errTool {
+		if _, err := w.searchPage(raw); !correctable(err) {
 			t.Errorf("accepted search %s", raw)
 		}
 	}
 	for _, raw := range []string{`{}`, `{"startLine":2,"endLine":1}`, `{"startLine":1,"endLine":3}`, `{"startLine":1,"byteOffset":2}`, `{"startLine":1,"byteOffset":5}`, `{"startLine":1,"byteOffset":6}`, `{"startLine":2,"byteOffset":9223372036854775807}`, `{"startLine":1,"file":"other"}`} {
-		if _, err := w.readPage(raw); err != errTool {
+		if _, err := w.readPage(raw); !correctable(err) {
 			t.Errorf("accepted range %s", raw)
 		}
 	}
