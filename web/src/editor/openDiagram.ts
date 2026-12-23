@@ -1,0 +1,211 @@
+import type { EditorView } from '@codemirror/view'
+import { LoadError } from '../lib/lazyPart'
+import { drawingIn } from './diagram'
+import type { DiagramEditor } from './diagramEditor'
+import type { Point } from './flowPicture'
+import type { Span } from './gallery'
+import { editView, leaveView } from './openView'
+import { openView } from './presentation'
+import type { EditorProps } from './types'
+
+// A flowchart in the note opens for editing in its place, on a canvas where its boxes
+// can move (see diagramEditor.ts). This opens it, and gives the canvas its place in the
+// note.
+
+// The canvas is only needed by those who edit diagrams.
+let part: typeof import('./diagramEditor') | undefined
+async function load() {
+  try {
+    return (part ??= await import('./diagramEditor'))
+  } catch (error) {
+    throw new LoadError(error)
+  }
+}
+
+/** The mouse, from the moment its button went down on a closed diagram. */
+export interface Press {
+  readonly from: Point
+  at: Point
+  held: boolean
+}
+
+/** What to do with a flowchart once it is open. */
+export interface Opening {
+  /** Where it was clicked, as a part of the picture's width and height. */
+  at?: Point
+  /** Whether to edit the text there. */
+  typing?: boolean
+  /** Moves the box there at once, for as long as the button is held. */
+  press?: Press
+  /** Whether it was just put into the note. */
+  isNew?: boolean
+}
+let opening: Opening = {}
+
+/** Opens a flowchart of the note for editing. */
+export function editDiagram(view: EditorView, span: Span, next: Opening = {}) {
+  if (view.state.facet(openView)?.from === span.from) editors.get(view)?.resume(next)
+  opening = next
+  editView(view, span)
+  opening = {}
+}
+
+/** Where a flowchart is drawn, and what it is. */
+export interface Slot {
+  host: HTMLElement
+  body: HTMLElement
+  source: string
+  props: EditorProps
+}
+
+/** Edits the open flowchart of a note, also while its element in the note changes. */
+class OpenDiagram {
+  private editor?: DiagramEditor
+  private closed = false
+
+  constructor(
+    private readonly view: EditorView,
+    private slot: Slot,
+    private next: Opening,
+  ) {
+    void this.open()
+  }
+
+  private async open() {
+    try {
+      // CodeMirror puts the element on the page before this continues.
+      const { DiagramEditor } = await (part ?? load())
+      if (!this.closed) this.editor = new DiagramEditor(this.view, this.slot, this.next)
+    } catch (error) {
+      if (this.closed) return
+      this.slot.props.onError((error as Error).message)
+      leaveView(this.view)
+    }
+  }
+
+  /** Whether the canvas is drawn, and not the picture of the closed diagram. */
+  get isDrawn() {
+    return !!this.editor?.isDrawn
+  }
+
+  receive(slot: Slot) {
+    this.slot = slot
+    this.editor?.receive(slot)
+  }
+
+  resume(next: Opening) {
+    if (this.editor) this.editor.begin(next)
+    else this.next = next
+  }
+
+  /** Ends when another element shows the diagram, unless that was only moved. */
+  release(host: HTMLElement) {
+    queueMicrotask(() => {
+      if (this.slot.host === host) this.close()
+    })
+  }
+
+  /** Puts the picture back that the note shows. The canvas stays until it is there. */
+  async leave(redraw: () => Promise<void>) {
+    editors.delete(this.view)
+    const { body } = this.slot
+    const height = body.offsetHeight
+    const drawn = this.isDrawn
+    this.editor?.freeze()
+    await redraw()
+    if (drawn) glide(body, height)
+    this.close()
+  }
+
+  private close() {
+    this.closed = true
+    if (editors.get(this.view) === this) editors.delete(this.view)
+    this.editor?.destroy()
+  }
+}
+const editors = new WeakMap<EditorView, OpenDiagram>()
+
+// The page below follows when the picture is less high than the canvas was.
+function glide(element: HTMLElement, before: number) {
+  const after = element.offsetHeight
+  if (before === after || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  element.animate(
+    [before, after].map((height) => ({ height: height + 'px', overflow: 'clip' })),
+    { duration: 180, easing: 'cubic-bezier(0.2, 0.75, 0.25, 1)' },
+  )
+}
+
+/** Draws an open flowchart in an element of the note, or what became of it there. */
+export function showDiagram(view: EditorView, slot: Slot) {
+  const open = editors.get(view)
+  if (open) open.receive(slot)
+  else editors.set(view, new OpenDiagram(view, slot, opening))
+}
+/** Whether the canvas has taken the place of the picture. */
+export const isDrawn = (view: EditorView) => !!editors.get(view)?.isDrawn
+export const leaveDiagram = (view: EditorView, redraw: () => Promise<void>) =>
+  editors.get(view)?.leave(redraw) ?? redraw()
+export const releaseDiagram = (view: EditorView, host: HTMLElement) => editors.get(view)?.release(host)
+
+/** Opens a closed flowchart with a click, or by moving one of its boxes. */
+export function opensCanvas(body: HTMLElement, open: (next: Opening) => void, source: string, dark: boolean) {
+  const inside = (event: MouseEvent) => {
+    const { target } = event
+    if (event.button !== 0 || !(target instanceof Element)) return null
+    if (target.closest('button, .folio-diagram')) return null
+    const image = body.querySelector<HTMLImageElement>('.fr-diagram > img')
+    const area = image && drawingIn(image)
+    if (!area) return {}
+    return {
+      at: { x: (event.clientX - area.left) / area.width, y: (event.clientY - area.top) / area.height },
+    }
+  }
+  const prepare = () =>
+    void load().then(
+      ({ prepare }) => prepare(source, dark),
+      () => {},
+    )
+  let moved = false
+  body.addEventListener('pointerenter', ({ pointerType }) => pointerType === 'touch' || prepare())
+  body.addEventListener('pointerdown', (event) => {
+    moved = false
+    const next = event.isPrimary && inside(event)
+    if (!next) return
+    prepare()
+    if (event.pointerType === 'touch' || !next.at || body.querySelector('.fr-expanded')) return
+    const from = { x: event.clientX, y: event.clientY }
+    const press: Press = { from, at: from, held: true }
+    const following = new AbortController()
+    const { signal } = following
+    window.addEventListener(
+      'pointermove',
+      ({ clientX: x, clientY: y }) => {
+        press.at = { x, y }
+        if (moved || Math.hypot(x - from.x, y - from.y) <= 3) return
+        // There is nothing to move beside the boxes.
+        if (part?.isBeside(source, dark, next.at)) return following.abort()
+        moved = true
+        open({ ...next, press })
+      },
+      { signal },
+    )
+    const stop = () => {
+      press.held = false
+      following.abort()
+    }
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, stop, { signal })
+  })
+  body.addEventListener('click', (event) => {
+    const next = event.detail < 2 && !moved && inside(event)
+    if (!next) return
+    event.preventDefault()
+    event.stopPropagation()
+    open(next)
+  })
+  body.addEventListener('dblclick', (event) => {
+    const next = inside(event)
+    if (!next) return
+    event.preventDefault()
+    open({ ...next, typing: true })
+  })
+}

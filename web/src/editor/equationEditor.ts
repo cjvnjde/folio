@@ -74,7 +74,7 @@ export class EquationEditor {
         above: false,
         create: () => {
           const dom = document.createElement('div')
-          dom.className = 'folio-equation-tools'
+          dom.className = 'folio-edit-tools'
           render(dom, createElement(EquationTools, { editor: this }))
           return {
             dom,

@@ -1,8 +1,9 @@
-import { EditorState, StateEffect, StateField, type Text } from '@codemirror/state'
-import { keymap, showTooltip, type EditorView, type Tooltip } from '@codemirror/view'
+import { EditorState, type Text } from '@codemirror/state'
+import { keymap, type EditorView } from '@codemirror/view'
 import type { Span } from './gallery'
 import { openEquation } from './presentation'
 import { revealBlock } from './reveal'
+import { toolbarFor } from './toolbar'
 import type { Filtered } from './transactions'
 
 // An equation in the note is LaTeX between dollar signs. In Live Preview it is
@@ -124,17 +125,8 @@ const dropBlank = EditorState.transactionFilter.of((tr): Filtered => {
 })
 
 /** Shows the toolbar of the open equation. */
-export const showTools = StateEffect.define<Tooltip>()
-const tools = StateField.define<Tooltip | null>({
-  create: () => null,
-  update(value, tr) {
-    for (const effect of tr.effects) if (effect.is(showTools)) value = effect.value
-    const open = value && tr.state.facet(openEquation)
-    if (!open) return null
-    return value!.pos === open.from ? value : { ...value!, pos: open.from }
-  },
-  provide: (field) => showTooltip.from(field),
-})
+const { show: showTools, field: tools } = toolbarFor(openEquation)
+export { showTools }
 
 export const equations = [
   dropBlank,

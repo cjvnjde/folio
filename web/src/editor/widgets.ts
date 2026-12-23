@@ -9,7 +9,17 @@ import { liveData } from './liveData'
 import { editView } from './openView'
 import { Lookups } from './lookups'
 import { dragPictures } from './mediaDrag'
+import { isFlowchart } from './diagramKind'
 import { editEquation, type Point } from './equationWidget'
+import {
+  editDiagram,
+  isDrawn,
+  leaveDiagram,
+  opensCanvas,
+  releaseDiagram,
+  showDiagram,
+  type Opening,
+} from './openDiagram'
 import { showPicture } from './reel'
 import { renderBlock, type Block } from './render'
 import { resizable, type PreviewSizes } from './resize'
@@ -20,8 +30,10 @@ import type { EditorProps } from './types'
 import type { OtherNotes } from './views'
 
 const cleanup = new WeakMap<HTMLElement, () => void>()
-// Draws other settings of a view in the element that it has.
-const redraws = new WeakMap<HTMLElement, (source: string, props: EditorProps) => void>()
+// Draws other settings of a view, or another diagram, in the element that it has.
+const redraws = new WeakMap<HTMLElement, (source: string, props: EditorProps) => Promise<void>>()
+// Where the blocks that open on a canvas are drawn.
+const bodies = new WeakMap<HTMLElement, HTMLElement>()
 // The latest description of the block that an element shows.
 const shown = new WeakMap<HTMLElement, Rendered>()
 
@@ -55,7 +67,7 @@ interface Description {
   length: number
   /** Whether it is shown below its Markdown, which is being edited. */
   editing: boolean
-  /** Whether it is a dynamic view with its toolbar open. */
+  /** Whether it is a dynamic view with its toolbar open, or a diagram being edited. */
   open: boolean
   /** Where the selection begins in it, if it is selected. */
   selected: number | null
@@ -180,11 +192,15 @@ export class Rendered extends WidgetType {
       }
     }
   }
-  override updateDOM(host: HTMLElement, _view: EditorView, previous: Rendered) {
-    if (this.samePreview(previous)) this.markSelection(host)
+  override updateDOM(host: HTMLElement, view: EditorView, previous: Rendered) {
+    if (this.kind === 'mermaid' && (this.open || previous.open) && this.sameFrame(previous)) {
+      this.markSelection(host)
+      if (this.open) this.showCanvas(host, view)
+      else void leaveDiagram(view, () => redraws.get(host)!(this.source, this.props))
+    } else if (this.samePreview(previous)) this.markSelection(host)
     else if (this.kind === 'view' && this.sameFrame(previous)) {
       this.markSelection(host)
-      redraws.get(host)!(this.source, this.props)
+      void redraws.get(host)!(this.source, this.props)
     } else if (this.kind !== 'table' || this.editing || !updatingTable(host, this.source)) return false
     shown.set(host, this)
     return true
@@ -227,19 +243,22 @@ export class Rendered extends WidgetType {
     const isFormula = kind === 'math' || kind === 'inlineMath'
     const edit = (point?: Point) =>
       isFormula ? editEquation(view, span(), point) : shown.get(host)!.toggleSource(view, span().from)
-    const openTools = () => {
-      const { from, to } = span()
-      editView(view, { from, to })
-    }
+    const isCanvas = kind === 'mermaid' && this.block && !props.source && isFlowchart(source)
+    const openTools = isCanvas
+      ? (next?: Opening) => editDiagram(view, span(), next)
+      : kind === 'view'
+        ? () => editView(view, span())
+        : undefined
     const comment: EditorProps['onMediaComment'] = (range, create) =>
       keepInPlace(host, view, () => props.onMediaComment(range, create))
-    const { frame, redraw, stop } = renderBlock(host, {
+    const { frame, body, redraw, stop } = renderBlock(host, {
       kind,
       source,
       props,
       edit,
       editing,
       openTools: kind === 'view' ? openTools : undefined,
+      isOpen: isCanvas ? () => shown.get(host)!.open && isDrawn(view) : undefined,
       others: this.others,
       interact: (action, part) => {
         const { from, to } = span()
@@ -266,6 +285,12 @@ export class Rendered extends WidgetType {
     })
     redraws.set(host, redraw)
     const ends = [this.watchHeight(host, view)]
+    if (kind === 'mermaid') {
+      bodies.set(host, body)
+      if (isCanvas) opensCanvas(body, openTools!, source, props.dark)
+      if (this.open) this.showCanvas(host, view)
+      ends.push(() => releaseDiagram(view, host))
+    }
     if (kind !== 'table' && kind !== 'view' && kind !== 'gallery') {
       const resize = resizable(frame, sizes.get(this.from, kind), (size) => {
         const { from, to } = span()
@@ -275,7 +300,7 @@ export class Rendered extends WidgetType {
     }
     if (!editing) {
       if (kind === 'table') ends.push(tableEditor(frame, view, () => span().from, source, comment))
-      offerMenu(element, { edit, comment, openTools: kind === 'view' ? openTools : undefined })
+      offerMenu(element, { edit, comment, openTools: openTools && (() => openTools()) })
       clickBeside(element)
       // A picture on a line of its own or in a gallery can be dragged elsewhere.
       if (this.block && (kind === 'embed' || kind === 'gallery')) dragPictures(element)
@@ -304,6 +329,9 @@ export class Rendered extends WidgetType {
       host.style.setProperty(kind === 'mermaid' ? '--diagram-height' : '--preview-height', height + 'px')
     this.markSelection(host)
     return host
+  }
+  private showCanvas(host: HTMLElement, view: EditorView) {
+    showDiagram(view, { host, body: bodies.get(host)!, source: this.source, props: this.props })
   }
   // Remembers how high the block is once it is drawn.
   private watchHeight(host: HTMLElement, view: EditorView) {

@@ -57,18 +57,18 @@ export function EquationTools({ editor }: { editor: EquationEditor }) {
     <div
       role="group"
       aria-label="Equation tools"
-      className="equation-tools"
+      className="edit-tools equation-tools"
       // Pressing a button leaves the caret in the formula.
       onMouseDown={(event) => event.preventDefault()}
     >
-      <div className="equation-row">
+      <div className="edit-row">
         {basics.map(key)}
         <hr />
         {menus.map(({ name, face: picture }) => (
           <button
             key={name}
             type="button"
-            className="equation-menu"
+            className="edit-menu"
             title={name}
             aria-label={name}
             aria-expanded={name === open}
@@ -91,7 +91,7 @@ export function EquationTools({ editor }: { editor: EquationEditor }) {
         </button>
       </div>
       {menu && (
-        <div key={menu.name} className="equation-shelf">
+        <div key={menu.name} className="edit-shelf">
           {menu.groups.map(({ name, parts }) => (
             <section key={name} aria-label={name}>
               <h3>{name}</h3>

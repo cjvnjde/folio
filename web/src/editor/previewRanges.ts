@@ -23,7 +23,7 @@ export interface Region {
   ime: boolean
   // The block or equation whose Markdown is open for editing.
   revealed: { from: number; to: number } | null
-  // The dynamic view whose toolbar is open.
+  // The dynamic view or diagram that is open for editing.
   view: OpenView | null
 }
 
@@ -257,10 +257,11 @@ export class PreviewRanges {
         : 0
     const indent = media && (lead || line.from === from) ? listColumn(this.tree, doc, from) : 0
     const selected = this.isSelected(from, to, kind, pictures)
-    const open = kind === 'view' && this.view !== null && this.view.from >= from && this.view.from <= to
-    // The toolbar of a view shows its Markdown, and the caret beside it does not.
+    const opens = kind === 'view' || kind === 'mermaid'
+    const open = opens && this.view?.kind === kind && this.view.from >= from && this.view.from <= to
+    // The toolbar of an open block shows its Markdown, and the caret beside it does not.
     const editing = explicit || (!selected && !open && this.active(from, to))
-    if (open) this.view = { from, to, markdown: editing }
+    if (open) this.view = { kind, from, to, markdown: editing }
     const block = kind !== 'inlineMath' && (line.from === from || lead > 0) && doc.lineAt(to).to === to
     const inset = (block && this.insets.get(line.from)) || 0
     const hides = block ? ({ part: 'block' } as const) : undefined

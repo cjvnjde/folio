@@ -1,6 +1,7 @@
 import { htmlLimit } from '../markdown/htmlLimit'
 import { bodyStart } from '../markdown/properties'
-import type { Job } from './renderer.worker'
+import type { Sides } from './sides'
+import type { FlowJob, FlowResult, Job } from './renderer.worker'
 
 // The longest source of each kind of block that is worth a preview.
 export const limits = {
@@ -28,8 +29,8 @@ let queue = Promise.resolve()
 
 // Only one untrusted parser runs at a time. A stuck parser can be terminated
 // without interrupting the editor, the next job or another visible preview.
-function run(job: Job) {
-  return new Promise<string>((resolve, reject) => {
+function run<Result>(job: Job | FlowJob) {
+  return new Promise<Result>((resolve, reject) => {
     const active = (worker ??= new Worker(new URL('./renderer.worker.ts', import.meta.url), {
       type: 'module',
     }))
@@ -51,6 +52,30 @@ function run(job: Job) {
     }
     active.postMessage(job)
   })
+}
+
+// Runs a job after all others.
+async function enqueue<Result>(signal: AbortSignal, job: () => Promise<Result>) {
+  const pending = queue.then(async () => {
+    signal.throwIfAborted()
+    clearTimeout(idle)
+    try {
+      return await job()
+    } finally {
+      idle = window.setTimeout(() => {
+        worker?.terminate()
+        worker = undefined
+      }, 120_000)
+    }
+  })
+  // Keep subsequent previews running even if this one rejected.
+  queue = pending.then(
+    () => undefined,
+    () => undefined,
+  )
+  const result = await pending
+  signal.throwIfAborted()
+  return result
 }
 
 // Standalone previews can be restored before the first paint. Only embedded
@@ -79,6 +104,18 @@ function lookup(key: string) {
   return value
 }
 
+function keep(key: string, output: string) {
+  keepPreviews()
+  if (cache.has(key)) return
+  cache.set(key, output)
+  cacheSize += key.length + output.length
+  while (cacheSize > 2_000_000 || cache.size > 100) {
+    const first = cache.keys().next().value!
+    cacheSize -= first.length + cache.get(first)!.length
+    cache.delete(first)
+  }
+}
+
 /** The result of an earlier call, to draw the block without waiting for the worker. */
 export function compiled(kind: keyof typeof limits, source: string, dark: boolean) {
   const key = source.length <= limits[kind] && previewKey(kind, source, dark)
@@ -104,37 +141,27 @@ export async function compile(
   signal.throwIfAborted()
   const hit = lookup(key)
   if (hit !== undefined) return hit
-  const pending = queue.then(async () => {
-    signal.throwIfAborted()
+  return enqueue(signal, async () => {
     const cached = lookup(key)
     if (cached !== undefined) return cached
-    clearTimeout(idle)
-    try {
-      const output = await run({ kind, source, dark, fragment })
-      cache.set(key, output)
-      cacheSize += key.length + output.length
-      keepPreviews()
-      while (cacheSize > 2_000_000 || cache.size > 100) {
-        const first = cache.keys().next().value!
-        cacheSize -= first.length + cache.get(first)!.length
-        cache.delete(first)
-      }
-      return output
-    } finally {
-      idle = window.setTimeout(() => {
-        worker?.terminate()
-        worker = undefined
-      }, 120_000)
-    }
+    const output = await run<string>({ kind, source, dark, fragment })
+    keep(key, output)
+    return output
   })
-  // Keep subsequent previews running even if this one rejected.
-  queue = pending.then(
-    () => undefined,
-    () => undefined,
-  )
-  const value = await pending
-  signal.throwIfAborted()
-  return value
+}
+
+/**
+ * Draws a flowchart that is open for editing, and tells what is in it. Its arrows can be
+ * held to sides of the boxes.
+ */
+export async function drawFlowchart(source: string, dark: boolean, sides: Sides, signal: AbortSignal) {
+  if (source.length > limits.mermaid) throw new Error('Source is too large to preview')
+  return enqueue(signal, () => run<FlowResult>({ kind: 'flowchart', source, dark, sides }))
+}
+
+/** Keeps the picture of an edited flowchart for when it closes. */
+export function keepDiagram(source: string, dark: boolean, svg: string) {
+  keep(previewKey('mermaid', source, dark)!, svg)
 }
 
 // Plain edits keep the live grid. Prepare the same sanitized-on-display

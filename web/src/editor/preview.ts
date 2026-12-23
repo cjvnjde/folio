@@ -12,7 +12,7 @@ import { collapsed, folding, parsed, shownSections } from './folds'
 import type { Span } from './gallery'
 import { layouts } from './layout'
 import { pinnedCodeComment } from './pinnedCode'
-import { editView, viewAt, viewTools } from './openView'
+import { blockAt, editView, viewTools } from './openView'
 import { drawnHeader, formatting, openEquation, openView } from './presentation'
 import type { Drawn, Region } from './previewRanges'
 import { PreviewSizes } from './resize'
@@ -103,8 +103,9 @@ function drawing(
       }
       if (!changed) return value
       if (props().source) revealed = view = null
-      // An edit of its Markdown can make something else of a view.
-      const shown = view && viewAt(tr.state.doc, view) && { ...view, markdown: !!value.view?.markdown }
+      // An edit of its Markdown can make something else of what is open.
+      const block = view && blockAt(tr.state.doc, view)
+      const shown = block && { ...view!, kind: block.kind, markdown: !!value.view?.markdown }
       const region = { from, to, focused, ime, revealed, view: shown }
       if (!ime) return draw(tr.state, region)
       // Drawing the text anew would end the composition.
@@ -173,8 +174,9 @@ function followViewport(field: DrawingField) {
   })
 }
 
-// The toolbars of an equation and a view, and the menus that open from them.
-const editingTools = '.folio-equation, .folio-equation-tools, .folio-view-tools, .folio-view-layer'
+// An open equation or diagram, the toolbars, and the menus that open from them.
+const editingTools =
+  '.folio-equation, .folio-diagram, .folio-edit-tools, .folio-diagram-layer, .folio-view-tools, .folio-view-layer, [data-base-ui-inert]'
 
 // Closes the Markdown of a block, an equation or the toolbar of a view on a click
 // outside of it.
@@ -222,7 +224,7 @@ function saveSizes(sizes: PreviewSizes) {
   })
 }
 
-// Opens the tag, the equation, the link or the dynamic view at the caret.
+// Opens the tag, the equation, the link, the dynamic view or the diagram at the caret.
 function openAtCaret(field: DrawingField, props: () => EditorProps, open: EditorProps['onLink']) {
   return (view: EditorView) => {
     const { state } = view
@@ -240,7 +242,7 @@ function openAtCaret(field: DrawingField, props: () => EditorProps, open: Editor
     }
     const block = beside
       .map((node) => enclosing(node, (name) => name === 'FencedCode'))
-      .find((node) => node && viewAt(state.doc, node))
+      .find((node) => node && blockAt(state.doc, node))
     if (block && !props().source) {
       editView(view, block)
       return true

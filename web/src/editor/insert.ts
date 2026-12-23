@@ -9,6 +9,7 @@ import { setOpen } from './folds'
 import { formatSelection } from './format'
 import { sampleChart } from './liveChart'
 import { insertionPoint, putBlock } from './newBlock'
+import { editDiagram } from './openDiagram'
 import { editView } from './openView'
 import { formatting } from './presentation'
 import { revealBlock } from './reveal'
@@ -108,9 +109,11 @@ export function insertBlock(
   if (kind === 'details') return insertDetails(view)
   if (kind === 'chart') return putBlock(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]
-  const start = putBlock(view, insertionPoint(view.state), text, select)
-  // It opens with its toolbar in Live Preview.
-  if (kind === 'view' && view.state.facet(formatting))
-    editView(view, { from: start, to: start + text.length })
+  // These open for editing in Live Preview, without their Markdown.
+  const opens = (kind === 'view' || kind === 'diagram') && !!view.state.facet(formatting)
+  const start = putBlock(view, insertionPoint(view.state), text, opens ? undefined : select)
+  const span = { from: start, to: start + text.length }
+  if (opens && kind === 'view') editView(view, span)
+  else if (opens) editDiagram(view, span, { isNew: true })
   return start
 }

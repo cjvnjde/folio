@@ -6,7 +6,7 @@ export const revealBlock = StateEffect.define<number | null>({
   map: (pos, changes) => (pos === null ? null : changes.mapPos(pos, 1)),
 })
 
-// Opens the toolbar of a dynamic view, or closes it.
+// Opens a dynamic view or a diagram for editing, or closes it.
 export const setView = StateEffect.define<Span | null>({
   map: (span, changes) => span && { from: changes.mapPos(span.from, 1), to: changes.mapPos(span.to, -1) },
 })

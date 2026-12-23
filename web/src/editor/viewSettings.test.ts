@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  applyChanges,
-  changeSettings,
-  openSettings,
-  otherSource,
-  readSettings,
-  type ViewSettings,
-} from './viewSettings'
+import { changeSettings, openSettings, otherSource, readSettings, type ViewSettings } from './viewSettings'
+import { applyChanges } from './textChanges'
 
 const change = (text: string, wanted: Partial<ViewSettings>) =>
   applyChanges(text, changeSettings(text, wanted))

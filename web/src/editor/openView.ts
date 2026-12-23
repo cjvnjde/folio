@@ -1,12 +1,14 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
-import type { Extension, Text } from '@codemirror/state'
+import type { Extension, StateEffect, Text } from '@codemirror/state'
 import { EditorView, keymap, showTooltip, type TooltipView } from '@codemirror/view'
 import { createElement } from 'react'
 import { keyboardClosed } from '../ui/typing'
+import { isFlowchart } from './diagramKind'
 import type { Span } from './gallery'
 import { openView } from './presentation'
 import { render, unmount } from './reactWidget'
 import { revealBlock, setView } from './reveal'
+import { toolbarFor } from './toolbar'
 import type { EditorProps } from './types'
 import type { OtherNotes } from './views'
 import { changeSettings, openSettings, type ViewSettings } from './viewSettings'
@@ -16,43 +18,51 @@ import './view.css'
 // A dynamic view is YAML in a code block. In Live Preview a toolbar above the view
 // changes its settings (see ViewTools.tsx), and the YAML follows (see viewSettings.ts).
 
-const opening = /^(?:`{3,}|~{3,})[ \t]*folio-view[ \t]*$/
+const opening = /^(?:`{3,}|~{3,})[ \t]*(\S+)(.*)$/
 const closing = /^ {0,3}(?:`{3,}|~{3,})[ \t]*$/
 
-/** Reads the Markdown between two positions as a dynamic view, and tells where its YAML is. */
-export function viewAt(doc: Text, { from, to }: Span) {
+/**
+ * Reads the Markdown between two positions as a block that opens for editing: a dynamic
+ * view or a Mermaid diagram. Tells where its YAML or its code is.
+ */
+export function blockAt(doc: Text, { from, to }: Span) {
   if (from >= to) return null
   const first = doc.lineAt(from),
     last = doc.lineAt(to)
   if (first.from !== from || first.number === last.number) return null
-  if (!opening.test(first.text) || !closing.test(last.text)) return null
+  const [, name, rest] = opening.exec(first.text) ?? []
+  const kind =
+    name === 'folio-view' && !rest.trim() ? 'view' : name?.toLowerCase() === 'mermaid' ? 'mermaid' : null
+  if (!kind || !closing.test(last.text)) return null
   const start = first.to + 1,
     end = Math.max(start, last.from - 1)
-  return { from: start, to: end, source: doc.sliceString(start, end) }
+  return { kind, from: start, to: end, source: doc.sliceString(start, end) } as const
 }
 
-const toolsOf = (view: EditorView) => view.dom.querySelector<HTMLElement>('.folio-view-tools > *')
+// What has the focus while a view or a diagram is open.
+const focus = (view: EditorView) =>
+  view.dom.querySelector<HTMLElement>('.folio-view-tools > *, .folio-diagram')?.focus({ preventScroll: true })
 
-/** Opens the toolbar of a view. One that it can't change opens with its Markdown. */
+/**
+ * Opens a view or a flowchart for editing. A view that its toolbar can't change opens
+ * with its Markdown, and only that opens for other diagrams.
+ */
 export function editView(view: EditorView, { from, to }: Span) {
   const { doc } = view.state
-  const yaml = viewAt(doc, { from, to })
-  if (!yaml) return
-  if (view.state.facet(openView)?.from === from) {
-    toolsOf(view)?.focus({ preventScroll: true })
-    return
-  }
-  const fixed = !openSettings(yaml.source).settings
-  const anchor = fixed ? yaml.from : to
-  view.dispatch({
-    selection: { anchor },
-    effects: [setView.of({ from, to }), ...(fixed ? [revealBlock.of(anchor), view.scrollSnapshot()] : [])],
-  })
+  const block = blockAt(doc, { from, to })
+  if (!block) return
+  if (view.state.facet(openView)?.from === from) return focus(view)
+  const opens = block.kind === 'view' || isFlowchart(block.source)
+  const fixed = !opens || (block.kind === 'view' && !openSettings(block.source).settings)
+  const anchor = fixed ? block.from : to
+  const effects: StateEffect<unknown>[] = opens ? [setView.of({ from, to })] : []
+  if (fixed) effects.push(revealBlock.of(anchor), view.scrollSnapshot())
+  view.dispatch({ selection: { anchor }, effects })
   // The toolbar takes the focus otherwise.
   if (fixed) view.focus()
 }
 
-/** Closes the toolbar and puts the caret on the line below the view. */
+/** Closes what is open and puts the caret on the line below it. */
 export function leaveView(view: EditorView) {
   const open = view.state.facet(openView)
   if (!open) return false
@@ -65,24 +75,24 @@ export function leaveView(view: EditorView) {
   return true
 }
 
-/** Shows the Markdown of the open view above it, or hides it. */
-function toggleMarkdown(view: EditorView) {
+/** Shows the Markdown of what is open above it, or hides it. */
+export function toggleMarkdown(view: EditorView) {
   const open = view.state.facet(openView)
-  const yaml = open && viewAt(view.state.doc, open)
-  if (!yaml) return
-  const anchor = open.markdown ? open.to : yaml.from
+  const block = open && blockAt(view.state.doc, open)
+  if (!block) return
+  const anchor = open.markdown ? open.to : block.from
   view.dispatch({
     selection: { anchor },
     effects: [revealBlock.of(open.markdown ? null : anchor), view.scrollSnapshot()],
   })
-  if (open.markdown) toolsOf(view)?.focus({ preventScroll: true })
+  if (open.markdown) focus(view)
   else view.focus()
 }
 
 /** Writes other settings into the YAML of the open view, as one step to undo. */
 function changeView(view: EditorView, wanted: Partial<ViewSettings>) {
   const open = view.state.facet(openView)
-  const yaml = open && viewAt(view.state.doc, open)
+  const yaml = open && blockAt(view.state.doc, open)
   if (!yaml) return
   const changes = changeSettings(yaml.source, wanted).map(({ from, to, insert }) => ({
     from: yaml.from + from,
@@ -99,9 +109,11 @@ function changeView(view: EditorView, wanted: Partial<ViewSettings>) {
   })
 }
 
-// Undoes a change of the note from the toolbar. The page stays where it is, unless
-// that was a change somewhere else, which closes the toolbar.
-function revert(view: EditorView, forward: boolean) {
+/**
+ * Undoes a change of the note while something is open. The page stays where it is, unless
+ * that was a change somewhere else, which closes what is open.
+ */
+export function revert(view: EditorView, forward: boolean) {
   const scroll = view.scrollSnapshot()
   const command = forward ? redo : undo
   command({
@@ -129,6 +141,11 @@ function place(view: EditorView, tools: HTMLElement) {
   // CodeMirror hides a toolbar whose view is outside of the page.
   return { left, right: Math.max(left, frame.right), top, bottom: Math.max(top, frame.bottom) }
 }
+
+/** Shows the toolbar of the open diagram, which the part that edits it brings along. */
+const { show: showDiagramTools, field: diagramTools } = toolbarFor(openView)
+export { showDiagramTools }
+
 // How far the toolbar is from the view.
 const GAP = 12
 
@@ -150,8 +167,8 @@ export function viewTools(props: () => EditorProps, others: OtherNotes): Extensi
     }
     function draw() {
       const open = view.state.facet(openView)
-      const yaml = open && viewAt(view.state.doc, open)
-      if (!yaml) return
+      const yaml = open && blockAt(view.state.doc, open)
+      if (!open || yaml?.kind !== 'view') return
       const { source } = yaml
       const { markdown } = open
       render(dom, createElement(ViewTools, { source, markdown, props: props(), others, actions }))
@@ -169,9 +186,10 @@ export function viewTools(props: () => EditorProps, others: OtherNotes): Extensi
     }
   }
   return [
+    diagramTools,
     showTooltip.compute([openView], (state) => {
       const open = state.facet(openView)
-      return open && { pos: open.from, above: true, strictSide: true, create }
+      return open?.kind === 'view' ? { pos: open.from, above: true, strictSide: true, create } : null
     }),
     keymap.of([{ key: 'Escape', run: leaveView }]),
   ]

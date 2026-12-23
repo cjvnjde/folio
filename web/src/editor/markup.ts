@@ -19,6 +19,8 @@ import type { EditorProps } from './types'
 export interface Context {
   connectData?: () => MessagePort | undefined
   showTools?: (subject: string, primary?: HTMLButtonElement) => void
+  /** Whether a diagram is open for editing in place of its picture. */
+  isOpen?: () => boolean
   editEmbed?: () => void
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void
@@ -36,11 +38,12 @@ export async function graphic(
   host: HTMLElement,
   kind: 'mermaid' | 'math' | 'inlineMath',
   source: string,
-  { remaining, signal, props, showTools }: Context,
+  ctx: Context,
 ) {
+  const { remaining, signal, props } = ctx
   if (remaining.formulas-- <= 0) throw new Error('Too many formulas or diagrams to preview')
   const output = await compile(kind, source, signal, props.dark)
-  if (kind === 'mermaid') diagram(host, output, signal, showTools)
+  if (kind === 'mermaid') await diagram(host, output, ctx)
   else await formula(host, output, signal)
 }
 

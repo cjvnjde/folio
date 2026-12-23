@@ -13,8 +13,8 @@ const svgAttrs = (
   'marker-start marker-mid marker-end markerWidth markerHeight refX refY orient offset stop-color stop-opacity gradientUnits gradientTransform'
 ).split(' ')
 
-export function svgImage(source: string, signal: AbortSignal) {
-  signal.throwIfAborted()
+/** An SVG without anything that could run or load something. It is for an image only. */
+export function cleanSvg(source: string) {
   if (source.length > 768 * 1024) throw new Error('SVG is too large to preview')
   let elements = 0
   for (let i = 0; i < source.length; i++) {
@@ -39,9 +39,12 @@ export function svgImage(source: string, signal: AbortSignal) {
     }
   }
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-  const url = URL.createObjectURL(
-    new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }),
-  )
+  return new XMLSerializer().serializeToString(svg)
+}
+
+export function svgImage(source: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const url = URL.createObjectURL(new Blob([cleanSvg(source)], { type: 'image/svg+xml' }))
   signal.addEventListener('abort', () => URL.revokeObjectURL(url), { once: true })
   return url
 }

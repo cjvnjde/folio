@@ -6,7 +6,7 @@ import { act } from 'react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../api'
 import { insertBlock } from './insert'
-import { editView, viewAt } from './openView'
+import { blockAt, editView } from './openView'
 import { openView } from './presentation'
 import { setView } from './reveal'
 import { openNote, settled } from './testNote'
@@ -68,13 +68,23 @@ async function openWith(text: string, props: Partial<EditorProps> = {}) {
   }
 }
 
-describe('viewAt', () => {
-  const at = (text: string, from = 0, to = text.length) => viewAt(Text.of(text.split('\n')), { from, to })
+describe('blockAt', () => {
+  const at = (text: string, from = 0, to = text.length) => blockAt(Text.of(text.split('\n')), { from, to })
 
   it('finds the YAML between the fences', () => {
-    expect(at(block('a: b\nc: d'))).toEqual({ from: 14, to: 23, source: 'a: b\nc: d' })
+    expect(at(block('a: b\nc: d'))).toEqual({ kind: 'view', from: 14, to: 23, source: 'a: b\nc: d' })
     expect(at('~~~~ folio-view \na: b\n~~~~')).toMatchObject({ source: 'a: b' })
-    expect(at('```folio-view\n```')).toEqual({ from: 14, to: 14, source: '' })
+    expect(at('```folio-view\n```')).toEqual({ kind: 'view', from: 14, to: 14, source: '' })
+  })
+
+  it('finds the code of a diagram', () => {
+    expect(at('```mermaid\nflowchart LR\n```')).toEqual({
+      kind: 'mermaid',
+      from: 11,
+      to: 23,
+      source: 'flowchart LR',
+    })
+    expect(at('~~~ Mermaid title\ngraph\n~~~')).toMatchObject({ kind: 'mermaid', source: 'graph' })
   })
 
   it('takes nothing else for a view', () => {
@@ -205,7 +215,7 @@ describe('the menus', () => {
     const note = await openWith(block(source))
     await note.do(() => editView(note.view, { from: 0, to: note.view.state.doc.length }))
     return Object.assign(note, {
-      yaml: () => viewAt(note.view.state.doc, { from: 0, to: note.view.state.doc.length })!.source,
+      yaml: () => blockAt(note.view.state.doc, { from: 0, to: note.view.state.doc.length })!.source,
     })
   }
   const names = (elements: HTMLElement[]) => elements.map((one) => one.querySelector('span')!.textContent)

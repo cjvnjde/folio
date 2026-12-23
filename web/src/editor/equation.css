@@ -100,105 +100,15 @@
   border-radius: var(--corner-m);
 }
 
-.folio-editor .cm-editor .cm-tooltip.folio-equation-tools {
-  display: flex;
-  width: min(404px, 100vw - 16px);
-  font:
-    14px/1.4 system-ui,
-    sans-serif;
-  user-select: none;
-}
-.equation-tools {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  min-height: 0;
-  padding: 4px;
-}
-/* The row with the menus stays beside the equation. */
-.cm-tooltip-above > .equation-tools {
-  flex-direction: column-reverse;
-}
-.equation-tools button {
-  padding: 0 3px;
-  overflow: hidden;
-}
-.equation-tools button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
+/* Its toolbar. The parts it has in common with other toolbars are in toolbar.css. */
 .equation-tools .ML__latex {
   pointer-events: none;
-}
-.equation-row {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 1px;
-}
-.equation-row button {
-  flex: 1 0 31px;
-  height: 36px;
-  gap: 2px;
-}
-.equation-row .equation-menu {
-  flex-basis: 40px;
 }
 .equation-tools .is-tall {
   font-size: 0.78em;
 }
 .equation-tools .is-large {
   font-size: 0.62em;
-}
-.equation-row svg {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  color: var(--muted);
-}
-.equation-row [aria-pressed='true'] svg {
-  color: inherit;
-}
-.equation-menu svg {
-  width: 13px;
-  height: 13px;
-  transition: rotate var(--smooth) var(--ease);
-}
-.equation-menu[aria-expanded='true'] {
-  background: var(--hover);
-}
-.equation-menu[aria-expanded='true'] svg {
-  rotate: 180deg;
-}
-.equation-row hr {
-  flex: none;
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  border: 0;
-  background: var(--line);
-}
-.equation-shelf {
-  min-height: 0;
-  max-height: 290px;
-  margin-top: 4px;
-  padding-bottom: 4px;
-  border-top: 1px solid var(--line);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.cm-tooltip-above .equation-shelf {
-  margin-block: 0 4px;
-  border-top: 0;
-  border-bottom: 1px solid var(--line);
-}
-.equation-shelf h3 {
-  margin: 0;
-  padding: 9px 8px 3px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
 }
 .equation-grid {
   display: grid;
@@ -219,21 +129,4 @@
   border: 1px solid var(--line);
   font-size: 13px;
   white-space: nowrap;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .folio-equation-tools,
-  .equation-shelf {
-    animation: folio-pop var(--smooth) var(--ease);
-  }
-}
-@media (max-width: 420px) {
-  .equation-row hr {
-    margin-inline: 2px;
-  }
-  .equation-row button {
-    flex-basis: 29px;
-  }
-  .equation-row .equation-menu {
-    flex-basis: 36px;
-  }
 }

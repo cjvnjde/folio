@@ -32,8 +32,9 @@ export const formatting = Facet.define<Presentation | null, Presentation | null>
 export const openEquation = Facet.define<Span | null, Span | null>({
   combine: (values) => values[0] ?? null,
 })
-// A dynamic view whose toolbar is open.
+// A dynamic view whose toolbar is open, or a diagram that is being edited.
 export interface OpenView extends Span {
+  kind: 'view' | 'mermaid'
   // Whether its Markdown shows as well, above it.
   markdown: boolean
 }

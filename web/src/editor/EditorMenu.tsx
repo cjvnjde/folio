@@ -18,6 +18,7 @@ import {
   SlidersHorizontal,
   TextSelect,
   Trash2,
+  Workflow,
 } from 'lucide-react'
 import type { BlockLayout } from '../api'
 import { BackCloses } from '../ui/BackCloses'
@@ -28,12 +29,12 @@ import { applyLayout } from './applyLayout'
 import { buffer, selection } from './buffer'
 import { openEquation, openView } from './presentation'
 import type { EditorProps } from './types'
-import { blockMenus, type BlockMenu } from './blockMenu'
+import { blockMenus, canvasMenus, type BlockMenu } from './blockMenu'
 
 // A long press on text selects it, and the phone brings its handles and a menu.
 // Ours would cover both and close the keyboard, so there it is only for blocks
 // without text of their own.
-const pressable = '.fr-picture, .fr-diagram, .fr-math, .fr-inlineMath'
+const pressable = '.fr-picture, .fr-diagram, .folio-diagram, .fr-math, .fr-inlineMath'
 function selectable(target: EventTarget | null) {
   if (!(target instanceof Element)) return true
   return !target.closest(pressable) || !!target.closest('.fr-projection')
@@ -70,6 +71,7 @@ interface Props {
 
 function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { block: BlockMenu }) {
   const { comments, onError } = props
+  const isEquation = block.kind === 'math' || block.kind === 'inlineMath'
   function resize(layout: BlockLayout) {
     const base = view().state.field(buffer).text
     if (!applyLayout(view(), props, base, [{ ...block.block, layout }]))
@@ -104,11 +106,12 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
       )}
       {block.openTools && (
         <ContextMenu.Item onClick={block.openTools}>
-          <SlidersHorizontal /> Edit view
+          {block.kind === 'mermaid' ? <Workflow /> : <SlidersHorizontal />}
+          {block.kind === 'mermaid' ? 'Edit diagram' : 'Edit view'}
         </ContextMenu.Item>
       )}
       <ContextMenu.Item onClick={block.edit}>
-        {block.equation ? <Radical /> : <Code />} {block.equation ? 'Edit equation' : 'Show source'}
+        {isEquation ? <Radical /> : <Code />} {isEquation ? 'Edit equation' : 'Show source'}
       </ContextMenu.Item>
       <ContextMenu.Item onClick={() => void copyText(block.range.quote, onError)}>
         <Copy /> Copy Markdown
@@ -178,11 +181,13 @@ function TextItems({ selected, props, view, attach }: Omit<Props, 'host'> & { se
 export function EditorMenu({ props, host, view, attach }: Props) {
   const [selected, setSelected] = useState(false)
   const [block, setBlock] = useState<BlockMenu>()
+  const [canvas, setCanvas] = useState<ReturnType<NonNullable<ReturnType<typeof canvasMenus.get>>>>()
   // Back in the editor, a phone opens its keyboard. After a long press on a
   // picture that is only wanted if the note was being written.
   const reading = useRef(false)
   // An equation or a view that was opened takes the focus itself.
   const returns = () => {
+    if (canvas) return canvas.focus()
     const { state } = view()
     return !reading.current && !state.facet(openEquation) && !state.facet(openView)
   }
@@ -199,7 +204,12 @@ export function EditorMenu({ props, host, view, attach }: Props) {
     return () => element.removeEventListener('contextmenu', press)
   }, [host, view])
   function open(event: Event) {
-    const actions = blockUnder(event.target instanceof Element ? event.target : null)
+    const target = event.target instanceof Element ? event.target : null
+    const diagram = target?.closest('.folio-diagram')
+    const own = diagram && canvasMenus.get(diagram)?.(event as MouseEvent)
+    setCanvas(own ?? undefined)
+    if (own) return
+    const actions = blockUnder(target)
     setBlock(actions)
     if (actions) return
     const { state } = view()
@@ -224,9 +234,11 @@ export function EditorMenu({ props, host, view, attach }: Props) {
         }}
       />
       <ContextMenu.Portal>
-        <ContextMenu.Positioner className="z-50">
+        <ContextMenu.Positioner className={canvas ? 'folio-diagram-layer z-50' : 'z-50'}>
           <ContextMenu.Popup className="menu" aria-label="Editor actions" finalFocus={returns}>
-            {block ? (
+            {canvas ? (
+              canvas.items
+            ) : block ? (
               <BlockItems block={block} props={props} view={view} />
             ) : (
               <TextItems selected={selected} props={props} view={view} attach={attach} />

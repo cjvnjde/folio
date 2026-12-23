@@ -1,21 +1,23 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
+import type { ReactNode } from 'react'
 import type { SourceRange } from '../markdown/passages'
 import { settle, type BlockElement } from './blockElement'
 import { passage } from './buffer'
 import { isPicture, type Span } from './gallery'
 import { removePicture } from './mediaDrag'
+import type { Block } from './render'
 
 export interface BlockMenu {
+  kind: Block
   range: SourceRange
   comment: () => void
   // Set when the picture under the pointer can be drawn on.
   draw?: () => void
-  // Opens the toolbar of a dynamic view.
+  // Opens the toolbar of a dynamic view, or a flowchart for editing.
   openTools?: () => void
+  // Opens the Markdown, or an equation.
   edit: () => void
-  // Whether that opens an equation, and not the Markdown.
-  equation: boolean
   block: SourceRange
   // Set when the block has a size to choose.
   resizes: boolean
@@ -28,6 +30,11 @@ export interface BlockMenu {
 }
 // CodeMirror can reuse DOM for an equivalent widget description.
 export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMenu>()
+/** What the menu has for a place in an open diagram, and what has the focus after it. */
+export const canvasMenus = new WeakMap<
+  Element,
+  (event: MouseEvent) => { items: ReactNode; focus: () => HTMLElement }
+>()
 // The editor component owns the drawing dialog. Raw offsets, like comments.
 export const drawEvent = 'folio-draw'
 export function drawOn(view: EditorView, range: SourceRange) {
@@ -77,12 +84,12 @@ export function offerMenu(
     const slot = target.closest('.fr-picture') ?? image ?? host
     const video = !!slot.querySelector('video, [data-player]')
     return {
+      kind,
       range,
       comment: () => comment(range, true),
       draw: (image ?? host).querySelector('.fr-draw') ? () => drawOn(view, range) : undefined,
       openTools,
       edit: () => edit(),
-      equation: kind === 'math' || kind === 'inlineMath',
       block: passage(view.state, from, to),
       resizes: kind !== 'gallery',
       video,

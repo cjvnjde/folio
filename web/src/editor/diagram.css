@@ -1,0 +1,517 @@
+/* An open flowchart: a canvas in place of its picture (see DiagramCanvas.tsx). */
+.folio-diagram {
+  position: relative;
+  display: block;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fr-widget .folio-diagram.folio-diagram:focus-visible,
+.folio-diagram:focus {
+  outline: none;
+}
+/* It reaches out around the picture, by EDGE in flowPicture.ts. */
+.fr-widget .fr-body > .folio-diagram.folio-diagram {
+  margin: -16px;
+}
+/* Below its Markdown, it leaves some room. */
+.fr-widget.fr-editing .fr-body > .folio-diagram.folio-diagram {
+  margin-top: 2px;
+}
+.folio-diagram.is-coming {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: none;
+  visibility: hidden;
+}
+/* It takes the whole width, also of a diagram that has its own size. */
+.folio-editor .folio-rendered.folio-rendered:has(> .fr-widget .folio-diagram:not(.is-coming)),
+.fr-widget.fr-mermaid:has(.folio-diagram:not(.is-coming)) {
+  overflow: visible;
+}
+.fr-frame.fr-frame:has(> .fr-body > .folio-diagram:not(.is-coming)) {
+  width: auto !important;
+  height: auto !important;
+  outline: none;
+}
+.fr-frame > .fr-body.fr-body:has(> .folio-diagram:not(.is-coming)) {
+  /* The margins of the canvas stay in it. */
+  display: flow-root;
+  overflow: visible;
+}
+.fr-frame:has(> .fr-body > .folio-diagram) > .fr-handles {
+  display: none;
+}
+.diagram-stage {
+  --zoom: 1;
+  position: relative;
+  border-radius: var(--corner-l);
+  outline: 1.5px solid var(--focus);
+  outline-offset: -1.5px;
+  overflow: clip;
+  transition: height var(--smooth) var(--ease);
+}
+.is-leaving > .diagram-stage {
+  outline-color: transparent;
+}
+.diagram-stage.is-off {
+  opacity: 0.6;
+}
+.diagram-stage .react-flow {
+  --xy-background-color: transparent;
+  --xy-background-pattern-dots-color-default: light-dark(#00000030, #ffffff28);
+  position: absolute;
+  inset: 0;
+}
+.is-leaving .react-flow__background {
+  opacity: 0;
+}
+.diagram-stage .react-flow__background circle {
+  stroke: none;
+}
+.diagram-stage .react-flow__pane {
+  cursor: default;
+  touch-action: pan-y;
+}
+.diagram-stage :is(.react-flow__node, .react-flow__pane):focus-visible {
+  outline: none;
+}
+
+/* Over the whole page */
+.folio-diagram.is-big {
+  position: absolute;
+  /* The bars of the app stay in view. */
+  z-index: 4;
+  inset: 0;
+  background: var(--bg);
+}
+.is-big > .diagram-stage {
+  height: 100%;
+  transition: none;
+  border-radius: 0;
+  outline: none;
+}
+.is-big .react-flow__pane {
+  cursor: grab;
+  touch-action: none;
+}
+.is-big .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+
+/* Boxes */
+.diagram-stage .react-flow__node {
+  cursor: default;
+}
+.diagram-stage .react-flow__node.draggable {
+  cursor: grab;
+}
+.diagram-stage .react-flow__node.dragging {
+  cursor: grabbing;
+}
+.diagram-box {
+  width: 100%;
+  height: 100%;
+}
+.diagram-box > img {
+  position: absolute;
+  /* By ROOM in flowPicture.ts. */
+  inset: -10px;
+  width: calc(100% + 20px);
+  height: calc(100% + 20px);
+  max-width: none;
+  pointer-events: none;
+}
+.diagram-box::after {
+  content: '';
+  position: absolute;
+  inset: calc(-4px / var(--zoom));
+  border: calc(1.5px / var(--zoom)) solid transparent;
+  border-radius: calc(8px / var(--zoom));
+  pointer-events: none;
+  transition: border-color var(--quick);
+}
+.diagram-box.is-picked::after {
+  border-color: var(--focus);
+}
+.diagram-box.is-aim::after {
+  border-color: var(--focus);
+  border-width: calc(2.5px / var(--zoom));
+  background: color-mix(in srgb, var(--focus) 12%, transparent);
+}
+.diagram-title {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+/* The circles of a box: a click adds the next one, and dragging draws an arrow. They
+   stay clear of the box, so that a double click on it never hits one. */
+.diagram-dot.diagram-dot {
+  --size: calc(24px / var(--zoom));
+  position: absolute;
+  z-index: 2;
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--bg);
+  cursor: crosshair;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity var(--quick);
+}
+.diagram-dot::before {
+  content: '';
+  position: absolute;
+  inset: calc(6px / var(--zoom));
+  border: calc(1.5px / var(--zoom)) solid var(--focus);
+  border-radius: 50%;
+  background: var(--bg);
+  transition:
+    inset var(--quick) var(--ease),
+    background-color var(--quick);
+}
+.diagram-dot svg {
+  position: relative;
+  width: calc(12px / var(--zoom));
+  height: calc(12px / var(--zoom));
+  stroke-width: 3;
+  opacity: 0;
+  transition: opacity var(--quick);
+}
+.diagram-box.is-picked > .diagram-dot {
+  opacity: 1;
+  pointer-events: auto;
+}
+.diagram-dot:is(.is-left, .is-right) {
+  top: 50%;
+  translate: 0 -50%;
+}
+.diagram-dot:is(.is-top, .is-bottom) {
+  left: 50%;
+  translate: -50%;
+}
+.diagram-dot.is-left {
+  right: calc(100% + 3px / var(--zoom));
+}
+.diagram-dot.is-right {
+  left: calc(100% + 3px / var(--zoom));
+}
+.diagram-dot.is-top {
+  bottom: calc(100% + 3px / var(--zoom));
+}
+.diagram-dot.is-bottom {
+  top: calc(100% + 3px / var(--zoom));
+}
+@media (hover: hover) {
+  .diagram-stage:not(.is-moving) .react-flow__node-box:hover {
+    .diagram-box:not(.is-picked)::after {
+      border-color: color-mix(in srgb, var(--focus) 45%, transparent);
+    }
+    .diagram-dot {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+  .diagram-dot.diagram-dot:hover {
+    background: none;
+    &::before {
+      inset: calc(2px / var(--zoom));
+      background: var(--focus);
+    }
+    svg {
+      opacity: 1;
+    }
+  }
+}
+@media (hover: none) {
+  .diagram-dot.diagram-dot {
+    --size: calc(clamp(22px, var(--zoom) * 44px, 40px) / var(--zoom));
+  }
+  .diagram-dot::before {
+    inset: calc((var(--size) - clamp(9px, var(--zoom) * 18px, 15px) / var(--zoom)) / 2);
+  }
+}
+
+/* Arrows */
+.diagram-stage .react-flow__viewport-portal {
+  pointer-events: none;
+}
+:is(.diagram-arrows, .diagram-guides, .diagram-wire) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+.diagram-arrows {
+  z-index: -1;
+}
+:is(.diagram-guides, .diagram-wire) {
+  z-index: 5;
+}
+.diagram-arrow {
+  cursor: pointer;
+}
+.diagram-stage .diagram-arrow.diagram-arrow:focus-visible,
+.diagram-arrow:focus {
+  outline: none;
+}
+.diagram-arrow :is(path, polygon, circle, image) {
+  pointer-events: none;
+}
+.diagram-halo,
+.diagram-arrow > g > .diagram-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-linecap: round;
+}
+.diagram-halo {
+  stroke-width: calc(8px / var(--zoom));
+  transition: stroke var(--quick);
+}
+.diagram-arrow > g > .diagram-hit {
+  stroke-width: calc(20px / var(--zoom));
+  pointer-events: stroke;
+}
+.diagram-tag {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: calc(1.5px / var(--zoom));
+  pointer-events: all;
+}
+@media (hover: hover) {
+  .diagram-stage:not(.is-moving) .diagram-arrow:not(.is-picked):hover .diagram-halo {
+    stroke: color-mix(in srgb, var(--focus) 20%, transparent);
+  }
+}
+.diagram-arrow.is-picked .diagram-halo {
+  stroke: color-mix(in srgb, var(--focus) 32%, transparent);
+}
+.diagram-arrow.is-picked > .diagram-tag {
+  stroke: var(--focus);
+}
+.diagram-arrow.is-pulled {
+  opacity: 0.25;
+}
+.diagram-over > * {
+  position: absolute;
+  z-index: 6;
+  translate: -50% -50%;
+  pointer-events: auto;
+}
+.diagram-grip {
+  width: calc(26px / var(--zoom));
+  height: calc(26px / var(--zoom));
+  cursor: grab;
+  touch-action: none;
+}
+.diagram-grip::before {
+  content: '';
+  position: absolute;
+  inset: calc(7px / var(--zoom));
+  border: calc(1.5px / var(--zoom)) solid var(--focus);
+  border-radius: 50%;
+  background: var(--bg);
+}
+.diagram-ghost.diagram-ghost {
+  padding: calc(1px / var(--zoom)) calc(9px / var(--zoom));
+  border: calc(1px / var(--zoom)) dashed var(--focus);
+  border-radius: calc(8px / var(--zoom));
+  background: var(--bg);
+  color: var(--accent);
+  font-size: calc(13px / var(--zoom));
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.diagram-ghost.is-above {
+  margin-top: calc(-24px / var(--zoom));
+}
+.diagram-ghost.is-beside {
+  margin-left: calc(58px / var(--zoom));
+}
+.diagram-guides path {
+  fill: none;
+  stroke: #e0559a;
+  stroke-width: calc(1px / var(--zoom));
+}
+.diagram-wire path {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: calc(2px / var(--zoom));
+}
+.diagram-wire :is(polygon, circle) {
+  fill: var(--focus);
+}
+.diagram-wire rect {
+  fill: color-mix(in srgb, var(--focus) 8%, transparent);
+  stroke: var(--focus);
+  stroke-width: calc(1.5px / var(--zoom));
+  stroke-dasharray: 5 4;
+}
+
+/* The text of a box or an arrow */
+.diagram-text.diagram-text {
+  display: block;
+  min-width: 72px;
+  max-width: 260px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  outline: calc(2px / var(--zoom)) solid var(--focus);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: max(14px, 13px / var(--zoom));
+  line-height: 1.3;
+  text-align: center;
+  resize: none;
+  field-sizing: content;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.diagram-box > .diagram-text {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  min-width: calc(100% - 12px);
+  translate: -50% -50%;
+}
+
+/* The toolbar and the menu */
+.diagram-picture.diagram-picture {
+  width: 25px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.diagram-line {
+  display: contents;
+}
+.diagram-line.is-dotted path:first-child {
+  stroke-dasharray: 2 4;
+}
+.diagram-line.is-thick path:first-child {
+  stroke-width: 3.5;
+}
+.folio-editor .cm-editor .cm-tooltip.is-diagram {
+  width: min(456px, 100vw - 16px);
+}
+.is-diagram .edit-row > button {
+  flex: 0 1 34px;
+}
+.is-diagram .edit-row > .edit-menu {
+  flex-basis: 48px;
+}
+.is-diagram .edit-row .edit-menu.is-narrow {
+  flex: 0 0 24px;
+}
+.diagram-end {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-inline-start: auto;
+}
+.diagram-end > button.diagram-arrange {
+  flex: none;
+  gap: 6px;
+  padding-inline: 8px 6px;
+}
+.diagram-message {
+  margin: 0;
+  padding: 5px 8px 6px;
+  border-top: 1px solid var(--line);
+  color: var(--danger);
+  font-size: 13px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.diagram-message:only-child {
+  border: 0;
+}
+.diagram-shelf {
+  display: flex;
+  align-items: center;
+  padding-block: 4px 0;
+}
+.diagram-shelf > hr {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  border: 0;
+  background: var(--line);
+}
+.diagram-choices {
+  display: flex;
+  flex: 1 1 0;
+  gap: 1px;
+}
+.diagram-choices > button {
+  flex: 1 1 36px;
+  height: 38px;
+}
+.diagram-choices > button svg {
+  width: 17px;
+  height: 17px;
+}
+/* In the right-click menu they are in rows as well. */
+.menu .diagram-choices {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+.menu .diagram-choices.is-quick {
+  grid-template-columns: repeat(4, 1fr);
+}
+.menu .diagram-choices > * {
+  justify-content: center;
+  padding-inline: 0;
+}
+.menu .diagram-choices > [data-checked] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.menu .diagram-choices .diagram-picture.diagram-picture {
+  width: 25px;
+  stroke-width: 1.75;
+}
+.menu .diagram-picture.diagram-picture {
+  width: 17px;
+  height: 16px;
+  stroke-width: 2.5;
+}
+.menu .diagram-more {
+  margin-inline-start: auto;
+}
+.diagram-name {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .diagram-arrange > span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .diagram-stage:not(.is-moving) .react-flow__node {
+    transition: transform var(--smooth) var(--ease);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .diagram-stage,
+  .diagram-stage * {
+    transition: none !important;
+  }
+}

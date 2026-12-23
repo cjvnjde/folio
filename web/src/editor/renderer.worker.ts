@@ -1,13 +1,31 @@
+import type { LayoutModel } from '@mermaid-js/core/layout'
 import { Marked, type Token, type Tokens } from 'marked'
 import { blankAt } from '../markdown/blank'
 import { headingSlugs } from '../markdown/slugs'
 import { tagMarkup } from '../markdown/tags'
+import { isFlowchart } from './diagramKind'
+import type { Parsed } from './flowchart'
+import type { Sides } from './sides'
 
 export interface Job {
   kind: 'mermaid' | 'math' | 'inlineMath' | 'table' | 'embed' | 'note'
   source: string
   dark: boolean
   fragment: string
+}
+/** Draws a flowchart that is open for editing. */
+export interface FlowJob {
+  kind: 'flowchart'
+  source: string
+  dark: boolean
+  sides: Sides
+}
+/** A flowchart, or why there is none. */
+export interface FlowResult {
+  svg: string
+  /** Null when the picture has places that the editor can't tell. */
+  layout: LayoutModel | null
+  parsed: Parsed
 }
 
 function escape(text: string) {
@@ -151,30 +169,64 @@ function section(tokens: Token[], fragment: string): Token[] {
 
 const maxOutput = 512 * 1024
 
+// What the next flowchart is laid out with, and what became of the last one.
+const flow: { sides: Sides; layout: LayoutModel | null } = { sides: {}, layout: null }
+
+// Mermaid is large, and only needed by notes with diagrams.
+let loading: Promise<typeof import('mermaid')> | undefined
+const mermaid = () =>
+  (loading ??= Promise.all([import('mermaid'), import('./flowLayout')]).then(
+    ([mermaid, { layoutFlowchart }]) => {
+      mermaid.registerLayoutLoaders([
+        {
+          name: 'folio',
+          supports: ['pin'],
+          loader: async () => (graph, context) => (flow.layout = layoutFlowchart(graph, flow.sides, context)),
+        },
+      ])
+      return mermaid
+    },
+  ))
+
+async function diagram(source: string, dark: boolean) {
+  const { render } = await mermaid()
+  const { svg } = await render('folio', source, {
+    config: {
+      securityLevel: 'strict',
+      startOnLoad: false,
+      linkSchemes: [],
+      deterministic: true,
+      theme: dark ? 'dark' : 'default',
+      ...(isFlowchart(source) && { layout: 'folio' }),
+      output: { cssVariables: false },
+      limits: {
+        maxSourceLength: 24_000,
+        maxEdges: 400,
+        maxNodes: 300,
+        maxDepth: 32,
+        maxOutputLength: maxOutput,
+      },
+    },
+  })
+  return svg
+}
+
+async function flowchart(job: FlowJob): Promise<FlowResult> {
+  const { prepare } = await mermaid()
+  const { parse } = await prepare(job.source)
+  Object.assign(flow, { sides: job.sides, layout: null })
+  try {
+    const svg = await diagram(job.source, job.dark)
+    return { svg, layout: flow.layout, parsed: parse as unknown as Parsed }
+  } finally {
+    flow.sides = {}
+  }
+}
+
 async function render({ kind, source, dark, fragment }: Job) {
   // Choose the heavyweight renderer at runtime; an image or table should
   // never load either the diagram engine or the TeX engine.
-  if (kind === 'mermaid') {
-    const { render } = await import('mermaid')
-    const { svg } = await render('folio', source, {
-      config: {
-        securityLevel: 'strict',
-        startOnLoad: false,
-        linkSchemes: [],
-        deterministic: true,
-        theme: dark ? 'dark' : 'default',
-        output: { cssVariables: false },
-        limits: {
-          maxSourceLength: 24_000,
-          maxEdges: 400,
-          maxNodes: 300,
-          maxDepth: 32,
-          maxOutputLength: maxOutput,
-        },
-      },
-    })
-    return svg
-  }
+  if (kind === 'mermaid') return diagram(source, dark)
   if (kind === 'math' || kind === 'inlineMath') {
     const { renderToString } = await import('katex')
     return renderToString(source, {
@@ -202,13 +254,24 @@ async function render({ kind, source, dark, fragment }: Job) {
   return parser.parser(section(tokens, fragment))
 }
 
-self.onmessage = async ({ data }: MessageEvent<Job>) => {
+const messageOf = (reason: unknown) =>
+  reason instanceof Error ? reason.message.slice(0, 320) : 'Preview unavailable'
+
+// Mermaid's message repeats the code around a mistake. Where the code shows as well,
+// the number of its line is enough.
+function mistakeOf(reason: unknown) {
+  const { line, shortMessage } = reason as { line?: number; shortMessage?: string }
+  return line && shortMessage ? `Line ${line}: ${shortMessage.split('\n')[0]}` : messageOf(reason)
+}
+
+self.onmessage = async ({ data }: MessageEvent<Job | FlowJob>) => {
+  const forEditor = data.kind === 'flowchart'
   try {
-    const result = await render(data)
-    if (result.length > maxOutput) throw new Error('Preview is too large')
+    const result = forEditor ? await flowchart(data) : await render(data)
+    if ((typeof result === 'string' ? result : result.svg).length > maxOutput)
+      throw new Error('Preview is too large')
     self.postMessage({ result })
   } catch (err) {
-    const error = err instanceof Error ? err.message.slice(0, 320) : 'Preview unavailable'
-    self.postMessage({ error })
+    self.postMessage({ error: forEditor ? mistakeOf(err) : messageOf(err) })
   }
 }

@@ -1,5 +1,6 @@
 import { isMap, isScalar, isSeq, parseDocument, stringify, visit } from 'yaml'
 import type { Pair } from 'yaml'
+import { applyChanges, inOrder, type Change } from './textChanges'
 
 // The settings of a dynamic view are YAML in the note. The toolbar of a view
 // changes them there, and leaves everything else in the YAML as it was written.
@@ -115,11 +116,6 @@ export function otherSource({ tasks, columns, filters, sort }: ViewSettings): Pa
 
 const same = (one: string[], other: string[]) => one.join('\n') === other.join('\n')
 
-export interface Change {
-  from: number
-  to: number
-  insert: string
-}
 interface Span {
   from: number
   to: number
@@ -286,18 +282,6 @@ class Editing {
     const texts = [...added].map(([one, value]) => write({ [one]: value }).slice(1, -1))
     this.append(places.at(-1)!, texts, flow)
   }
-}
-
-const inOrder = (a: Change, b: Change) => a.from - b.from || a.to - b.to
-
-export function applyChanges(text: string, changes: readonly Change[]) {
-  let result = '',
-    at = 0
-  for (const { from, to, insert } of [...changes].sort(inOrder)) {
-    result += text.slice(at, from) + insert
-    at = to
-  }
-  return result + text.slice(at)
 }
 
 const comparable = ({ tasks, layout, folder, columns, filters, sort, limit }: ViewSettings) => {

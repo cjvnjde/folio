@@ -1,13 +1,25 @@
 import { blockTools, iconButton, relabel, showError } from './blockTools'
+import type { Context } from './markup'
 import { pointerDrag } from './pointerDrag'
 import { svgImage } from './svgImage'
 
-/** Shows a Mermaid diagram, which can grow and then be moved around. */
-export function diagram(
+/** Where the drawing itself is on the page, in an image that can be larger. */
+export function drawingIn(image: HTMLImageElement) {
+  const { left, top, width, height } = image.getBoundingClientRect()
+  const [w, h] = image.style.aspectRatio.split('/').map(Number)
+  const scale = Math.min(width / w, height / h)
+  if (!scale) return null
+  return new DOMRect(left + (width - w * scale) / 2, top + (height - h * scale) / 2, w * scale, h * scale)
+}
+
+/**
+ * Shows a Mermaid diagram, which can grow and then be moved around. It takes the place of
+ * an earlier one once it can be drawn.
+ */
+export async function diagram(
   host: HTMLElement,
   svg: string,
-  signal: AbortSignal,
-  showTools?: (subject: string, primary: HTMLButtonElement) => void,
+  { signal, showTools, isOpen }: Pick<Context, 'signal' | 'showTools' | 'isOpen'>,
 ) {
   const viewport = document.createElement('span')
   viewport.className = 'fr-diagram'
@@ -72,6 +84,12 @@ export function diagram(
   }
   const toggle = iconButton('Expand diagram', 'maximize', expand)
   toggle.setAttribute('aria-pressed', 'false')
+  if (host.firstElementChild) {
+    // An image that can't be drawn says so itself.
+    await image.decode?.().catch(() => {})
+    signal.throwIfAborted()
+  }
+  if (isOpen?.()) return
   host.replaceChildren(viewport)
   if (showTools) showTools('diagram', toggle)
   else {

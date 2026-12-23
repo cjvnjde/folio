@@ -136,7 +136,7 @@ async function draw(
     case 'embed':
       return markup(body, cached ?? (await compile(kind, source, signal, props.dark)), ctx, true)
     default:
-      if (cached !== undefined && kind === 'mermaid') diagram(body, cached, signal, ctx.showTools)
+      if (cached !== undefined && kind === 'mermaid') await diagram(body, cached, ctx)
       else await graphic(body, kind, source, ctx)
   }
 }
@@ -243,6 +243,8 @@ interface BlockOptions {
   editing?: boolean
   /** Opens the toolbar of a dynamic view. */
   openTools?: () => void
+  /** For a diagram that opens for editing with a click. Tells whether it is open now. */
+  isOpen?: () => boolean
   interact: Interact
   /** Gives an HTML preview a table of the note, until the signal. */
   connect: (signal: AbortSignal) => MessagePort | undefined
@@ -264,6 +266,7 @@ export function renderBlock(
     edit = () => {},
     editing = false,
     openTools,
+    isOpen,
     interact,
     connect,
     strip,
@@ -278,6 +281,7 @@ export function renderBlock(
     ...(kind === 'embed' && { editEmbed: edit, comment, draw: () => interact('draw') }),
     connectData: () => connect(signal),
     props,
+    isOpen,
     path: props.doc.path,
     lookups,
     signal,
@@ -324,12 +328,13 @@ export function renderBlock(
       }
     }
   if (isFormula && !props.source) opensFormula(frame, body, edit)
-  else if (kind === 'embed' || kind === 'mermaid' || kind === 'math') selects(body, kind, interact)
+  else if (kind === 'embed' || (kind === 'mermaid' && !isOpen) || kind === 'math')
+    selects(body, kind, interact)
   root.onmousedown = (event) => {
     if ((event.target as Element).closest('button,.fr-diagram,.fr-picture')) event.preventDefault()
   }
   if (openTools) opensTools(body, openTools)
-  if (!editing && !isFormula && kind !== 'table')
+  if (!editing && !isFormula && kind !== 'table' && !isOpen)
     opensSource(body, kind, edit, props.revealMarkup && !openTools)
   host.replaceChildren(root)
 
@@ -337,6 +342,7 @@ export function renderBlock(
   async function show(cached?: string) {
     if (signal.aborted) return
     near = true
+    if (isOpen?.()) return
     root.setAttribute('aria-busy', 'true')
     try {
       if (source.length > limits[kind]) throw new Error('Source is too large to preview')
@@ -358,11 +364,13 @@ export function renderBlock(
   else whenNear(host, signal, () => void show())
   return {
     frame,
-    /** Shows a dynamic view with other settings or notes. */
-    redraw: (next: string, props: EditorProps) => {
+    body,
+    /** Shows a dynamic view with other settings or notes, or an edited diagram. */
+    redraw: async (next: string, props: EditorProps) => {
       source = next
       ctx.props = props
-      if (near) void show()
+      ctx.remaining.formulas = 64
+      if (near) await show(kind === 'mermaid' ? compiled(kind, next, props.dark) : undefined)
     },
     stop: () => {
       controller.abort()
