@@ -9,11 +9,20 @@ import (
 	"folio/internal/vault"
 )
 
-var updateVault = jsontext.Value(`{"type":"function","function":{"name":"update_vault","description":"Submit all requested workspace changes together. Edits precede file operations. For create_note provide path ending in .md and text. For create_folder provide path. For move or rename provide existing path and full destination path in to. Attachments cannot be moved. Never overwrite.","parameters":{"type":"object","required":["reply"],"additionalProperties":false,"properties":{
+var updateVault = tool{
+	toolSpec: toolSpec{
+		Name:        "update_vault",
+		Description: "Submit all requested workspace changes together. Edits precede file operations. For create_note provide path ending in .md and text. For create_folder provide path. For move or rename provide existing path and full destination path in to. Attachments cannot be moved. Never overwrite.",
+		Parameters: jsontext.Value(`{"type":"object","required":["reply"],"additionalProperties":false,"properties":{
  "reply":{"type":"string","description":"Brief Markdown summary, at most 4096 UTF-8 bytes."},
  "edits":{"type":"array","maxItems":128,"items":{"type":"object","required":["regionId","expected","replacement"],"additionalProperties":false,"properties":{"regionId":{"type":"string"},"expected":{"type":"string","description":"Exact unique excerpt from the region, empty only for an empty note."},"replacement":{"type":"string"}}}},
  "files":{"type":"array","maxItems":32,"items":{"type":"object","required":["kind","path"],"additionalProperties":false,"properties":{"kind":{"type":"string","enum":["create_note","create_folder","move"]},"path":{"type":"string"},"to":{"type":"string"},"text":{"type":"string"}}}}
-}}}}`)
+}}`),
+	},
+	activity: "Checking changes…",
+	offered:  inChat,
+	propose:  (*work).plan,
+}
 
 // A plan is a proposal for the browser. This service never mutates the vault.
 func (w *work) plan(args string) (RunEvent, error) {
@@ -59,6 +68,9 @@ func (w *work) plan(args string) (RunEvent, error) {
 			return RunEvent{}, err
 		}
 		if id == w.DocumentID {
+			if err := checkSize(int64(len(*w.Text)), edits); err != nil {
+				return RunEvent{}, err
+			}
 			out.Edits = edits
 			continue
 		}
@@ -66,12 +78,8 @@ func (w *work) plan(args string) (RunEvent, error) {
 			continue
 		}
 		e := entries[id]
-		size := e.Size
-		for _, edit := range edits {
-			size += int64(len(edit.Replacement) - len(edit.Expected))
-		}
-		if size > maxNoteBytes {
-			return RunEvent{}, errBudget
+		if err := checkSize(e.Size, edits); err != nil {
+			return RunEvent{}, err
 		}
 		out.Actions = append(out.Actions, VaultAction{FileChange: FileChange{Kind: "edit", Path: e.Path}, Entry: &e, Edits: edits})
 	}

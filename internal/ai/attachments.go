@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"io"
@@ -12,12 +13,20 @@ import (
 	"folio/internal/vault"
 )
 
-var readAttachment = jsontext.Value(`{
-  "type":"function","function":{
-    "name":"read_attachment",
-    "description":"Read a supported attachment when necessary. Use an onDemand files[].path or an exact asset path discovered through search_vault. For images and PDFs this adds media to the user message. For text this adds readOnly excerpts. Linking, embedding or resizing does not require this call.",
-    "parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}
-  }}`)
+var readAttachment = tool{
+	toolSpec: toolSpec{
+		Name:        "read_attachment",
+		Description: "Read a supported attachment when necessary. Use an onDemand files[].path or an exact asset path discovered through search_vault. For images and PDFs this adds media to the user message. For text this adds readOnly excerpts. Linking, embedding or resizing does not require this call.",
+		Parameters: jsontext.Value(`{
+  "type":"object","required":["path"],"additionalProperties":false,
+  "properties":{
+    "path":{"type":"string"}
+  }
+}`),
+	},
+	activity: "Reading an attachment…",
+	lookup:   (*work).readAttachment,
+}
 
 type fileLink struct {
 	Image    string `json:"image,omitempty"`
@@ -37,20 +46,20 @@ func describeFile(from string, entry vault.Entry) fileLink {
 	return f
 }
 
-func (w *work) readAttachment(call toolCall) (any, error) {
-	var args struct {
+func (w *work) readAttachment(_ context.Context, args string) (any, error) {
+	var q struct {
 		Path string `json:"path"`
 	}
-	if err := arguments(call.Function.Arguments, &args); err != nil {
+	if err := arguments(args, &q); err != nil {
 		return nil, err
 	}
-	entry, offered := w.available[args.Path]
+	entry, offered := w.available[q.Path]
 	if !offered {
 		for _, file := range w.in.Files {
-			if file.Path == args.Path && file.LinkOnly {
+			if file.Path == q.Path && file.LinkOnly {
 				return nil, mistake("This file is shared as a link only. Its contents are not available.")
 			}
-			if file.Path == args.Path {
+			if file.Path == q.Path {
 				return nil, mistake("This file is already attached to the user message.")
 			}
 		}
@@ -59,7 +68,7 @@ func (w *work) readAttachment(call toolCall) (any, error) {
 		}
 		tree, _ := w.docs.Tree()
 		at := slices.IndexFunc(tree, func(e vault.Entry) bool {
-			return e.Kind == vault.KindAsset && !e.Deleted && e.Path == args.Path
+			return e.Kind == vault.KindAsset && !e.Deleted && e.Path == q.Path
 		})
 		if at < 0 {
 			return nil, mistake("Attachment not found. Check the exact path with search_vault, and read notes with read_note.")
@@ -71,11 +80,11 @@ func (w *work) readAttachment(call toolCall) (any, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	delete(w.available, args.Path)
+	delete(w.available, q.Path)
 	if !offered {
 		w.in.Files = append(w.in.Files, describeFile(w.in.Document, entry))
 	}
-	return map[string]string{"path": args.Path, "result": "Attached to user message as read-only context."}, nil
+	return map[string]string{"path": q.Path, "result": "Attached to user message as read-only context."}, nil
 }
 
 func (w *work) include(name, text string, budget int) {

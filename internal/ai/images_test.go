@@ -289,9 +289,13 @@ func TestImageCommentOnlyProposesEdits(t *testing.T) {
 	s, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		body, err := io.ReadAll(r.Body)
-		var q completionRequest
+		var q struct {
+			Model    string        `json:"model"`
+			Messages []message     `json:"messages"`
+			Tools    []offeredTool `json:"tools"`
+		}
 		if err != nil || r.URL.Path != "/v1/chat/completions" || json.Unmarshal(body, &q) != nil ||
-			q.Model != "synthetic-model" || len(q.Tools) != 3 || !bytes.Contains(q.Tools[1], []byte("resize_preview")) || !bytes.Contains(q.Tools[0], []byte("edit_image")) || !bytes.Contains(q.Tools[2], []byte("draw_on_image")) ||
+			q.Model != "synthetic-model" || len(q.Tools) != 3 || q.Tools[1].Function.Name != "resize_preview" || q.Tools[0].Function.Name != "edit_image" || q.Tools[2].Function.Name != "draw_on_image" ||
 			len(q.Messages) != 3 || q.Messages[1].Role != "assistant" || q.Messages[1].Content != "Last reply" ||
 			!bytes.Contains(body, []byte(dataURL("image/png", imageBytes.Bytes()))) || bytes.Contains(body, []byte("private.png")) {
 			t.Error("unexpected vision request")

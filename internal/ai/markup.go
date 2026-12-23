@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"strings"
 
@@ -8,50 +9,79 @@ import (
 	"folio/internal/vault"
 )
 
-var listTags = jsontext.Value(`{"type":"function","function":{"name":"list_tags","description":"List the tags in use with their number of notes. Pass next for another page.","parameters":{"type":"object","properties":{"offset":{"type":"integer","minimum":0}},"additionalProperties":false}}}`)
-var listTemplates = jsontext.Value(`{"type":"function","function":{"name":"list_templates","description":"List the owner's templates with their blanks and the folders whose new notes start from them. Pass next for another page.","parameters":{"type":"object","properties":{"offset":{"type":"integer","minimum":0}},"additionalProperties":false}}}`)
-var fillTemplate = jsontext.Value(`{"type":"function","function":{"name":"fill_template","description":"Get the Markdown a note starts with, from a template with the date, time, title and links filled in for that note. Changes nothing by itself.","parameters":{"type":"object","required":["path"],"properties":{"path":{"type":"string","description":"Path of the note that gets the text, also when it does not exist yet."},"template":{"type":"string","description":"Exact path of a template. Omit it for the one set for the note's folder."}},"additionalProperties":false}}}`)
+var listTags = tool{
+	toolSpec: toolSpec{
+		Name:        "list_tags",
+		Description: "List the tags in use with their number of notes. Pass next for another page.",
+		Parameters:  offsetParameters,
+	},
+	activity: "Reading tags…",
+	lookup:   (*work).listTags,
+}
+
+var listTemplates = tool{
+	toolSpec: toolSpec{
+		Name:        "list_templates",
+		Description: "List the owner's templates with their blanks and the folders whose new notes start from them. Pass next for another page.",
+		Parameters:  offsetParameters,
+	},
+	activity: "Reading templates…",
+	lookup:   (*work).listTemplates,
+}
+
+var fillTemplate = tool{
+	toolSpec: toolSpec{
+		Name:        "fill_template",
+		Description: "Get the Markdown a note starts with, from a template with the date, time, title and links filled in for that note. Changes nothing by itself.",
+		Parameters: jsontext.Value(`{
+  "type":"object","required":["path"],"additionalProperties":false,
+  "properties":{
+    "path":{"type":"string","description":"Path of the note that gets the text, also when it does not exist yet."},
+    "template":{"type":"string","description":"Exact path of a template. Omit it for the one set for the note's folder."}
+  }
+}`),
+	},
+	activity: "Reading templates…",
+	lookup:   (*work).fillTemplate,
+}
 
 const templateBytes = 24 << 10
 
-func (w *work) markupResult(call toolCall) (any, error) {
-	if call.Function.Name == "fill_template" {
-		var q struct {
-			Path     string `json:"path"`
-			Template string `json:"template"`
-		}
-		if err := arguments(call.Function.Arguments, &q); err != nil {
-			return nil, err
-		}
-		if !vault.ValidPath(q.Path) {
-			return nil, mistake("Use a path from the root of the vault, such as Trips/Porto.md.")
-		}
-		return w.fillTemplate(q.Path, q.Template)
-	}
+func (w *work) listTags(_ context.Context, args string) (any, error) {
 	var page struct {
 		Offset int `json:"offset"`
 	}
-	if err := arguments(call.Function.Arguments, &page); err != nil {
+	if err := arguments(args, &page); err != nil {
 		return nil, err
 	}
 	if page.Offset < 0 {
 		return nil, mistake("Pass next unchanged.")
 	}
-	result := map[string]any{}
-	if call.Function.Name == "list_tags" {
-		type use struct {
-			Name  string `json:"name"`
-			Notes int    `json:"notes"`
-		}
-		all := w.docs.Tags()
-		uses := []use{}
-		for ; page.Offset < len(all) && len(uses) < 200; page.Offset++ {
-			uses = append(uses, use{all[page.Offset].Name, len(all[page.Offset].Notes)})
-		}
-		if result["tags"] = uses; page.Offset < len(all) {
-			result["next"] = page
-		}
-		return result, nil
+	type use struct {
+		Name  string `json:"name"`
+		Notes int    `json:"notes"`
+	}
+	all := w.docs.Tags()
+	uses := []use{}
+	for ; page.Offset < len(all) && len(uses) < 200; page.Offset++ {
+		uses = append(uses, use{all[page.Offset].Name, len(all[page.Offset].Notes)})
+	}
+	result := map[string]any{"tags": uses}
+	if page.Offset < len(all) {
+		result["next"] = page
+	}
+	return result, nil
+}
+
+func (w *work) listTemplates(_ context.Context, args string) (any, error) {
+	var page struct {
+		Offset int `json:"offset"`
+	}
+	if err := arguments(args, &page); err != nil {
+		return nil, err
+	}
+	if page.Offset < 0 {
+		return nil, mistake("Pass next unchanged.")
 	}
 	type template struct {
 		Path    string   `json:"path"`
@@ -64,7 +94,7 @@ func (w *work) markupResult(call toolCall) (any, error) {
 		t := all[page.Offset]
 		list = append(list, template{t.Path, t.Folders, t.Blanks[:min(len(t.Blanks), 40)]})
 	}
-	result["folder"], result["templates"] = templates.Folder(w.docs), list
+	result := map[string]any{"folder": templates.Folder(w.docs), "templates": list}
 	if page.Offset < len(all) {
 		result["next"] = page
 	}
@@ -75,18 +105,28 @@ func (w *work) templates() []templates.Template {
 	return templates.List(w.docs, func(string) bool { return true })
 }
 
-func (w *work) fillTemplate(path, name string) (map[string]string, error) {
+func (w *work) fillTemplate(_ context.Context, args string) (any, error) {
+	var q struct {
+		Path     string `json:"path"`
+		Template string `json:"template"`
+	}
+	if err := arguments(args, &q); err != nil {
+		return nil, err
+	}
+	if !vault.ValidPath(q.Path) {
+		return nil, mistake("Use a path from the root of the vault, such as Trips/Porto.md.")
+	}
 	var found templates.Template
 	list := w.templates()
-	if name == "" {
-		t, ok := templates.For(list, path)
+	if q.Template == "" {
+		t, ok := templates.For(list, q.Path)
 		if !ok {
 			return map[string]string{"result": "No template is set for this folder. Write the note without one."}, nil
 		}
 		found = t
 	} else {
 		for _, t := range list {
-			if t.Path == name || strings.EqualFold(t.Path, name) && found.ID == "" {
+			if t.Path == q.Template || strings.EqualFold(t.Path, q.Template) && found.ID == "" {
 				found = t
 			}
 		}
@@ -94,7 +134,7 @@ func (w *work) fillTemplate(path, name string) (map[string]string, error) {
 			return nil, mistake("Template not found. Check the exact path with list_templates.")
 		}
 	}
-	text := found.Text(w.docs, path, w.now)
+	text := found.Text(w.docs, q.Path, w.now)
 	if len(text) > templateBytes {
 		return map[string]string{"template": found.Path, "error": "This template is too long to use here. The owner can choose it on an empty page or in the / menu."}, nil
 	}

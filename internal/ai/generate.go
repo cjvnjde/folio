@@ -6,35 +6,22 @@ import (
 	"strings"
 )
 
+// generate runs a prepared request to its last event.
 func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (RunEvent, error) {
-	w.ctx = ctx
-	w.progress = func(label string) { send(RunEvent{Progress: label}) }
+	w.send = send
 	notice := strings.Join(w.in.Omissions, " ")
 	if notice != "" {
-		send(RunEvent{Progress: notice})
+		w.report(notice)
 	}
-	answer, err := s.complete(ctx, w, func(delta string) { send(RunEvent{Delta: delta}) })
+	answer, err := s.converse(ctx, w, func(delta string) { send(RunEvent{Delta: delta}) })
 	if err != nil {
 		return RunEvent{}, err
 	}
 	final := RunEvent{Reply: answer.Content}
-	if len(answer.ToolCalls) != 0 {
-		call := answer.ToolCalls[0].Function
-		w.progress("Checking changes…")
-		if call.Name == "update_vault" {
-			final, err = w.plan(call.Arguments)
-		} else {
-			final.Reply, final.Edits, err = validate(w.regions, call.Arguments)
-		}
-		if err != nil {
+	if t, args := w.proposal(answer); t.propose != nil {
+		w.report(t.activity)
+		if final, err = t.propose(w, args); err != nil {
 			return RunEvent{}, err
-		}
-		size := len(*w.Text)
-		for _, edit := range final.Edits {
-			size += len(edit.Replacement) - len(edit.Expected)
-		}
-		if size > maxNoteBytes {
-			return RunEvent{}, errBudget
 		}
 	}
 	if notice != "" {
@@ -43,68 +30,68 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	return final, nil
 }
 
-func (s *Service) complete(ctx context.Context, w *work, stream func(string)) (completion, error) {
-	instructions := policy
-	switch w.Theme {
-	case "light":
-		instructions += "Folio is currently in light mode. "
-	case "dark":
-		instructions += "Folio is currently in dark mode. "
+// report tells the owner what the run is doing.
+func (w *work) report(activity string) {
+	if w.send != nil {
+		w.send(RunEvent{Progress: activity})
 	}
-	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}
-	query.Tools = append(query.Tools, applyEdits, searchVault, readNote, listTags, listTemplates, fillTemplate, readAttachment, openURL)
-	if w.web.searchEnabled() {
-		query.Tools = append(query.Tools, webSearch)
+}
+
+// proposal returns the tool that ends the run, if the answer calls it alone.
+func (w *work) proposal(answer completion) (tool, string) {
+	if len(answer.ToolCalls) != 1 {
+		return tool{}, ""
 	}
-	instructions += vaultPolicy + markupPolicy
-	if len(w.in.Passages) > 0 {
-		instructions += " The numbered @selection:N references in this instruction identify passages by regionId. Each passages[].text is separately editable. Only edit passages requested by the user. Keep comparison and reference passages unchanged. Never insert reference tokens into the note."
-	} else if len(w.Passages) == 1 {
-		instructions += " The numbered @selection reference in this instruction means the supplied selection. Use the supplied editable region IDs. Never insert the reference token into the note."
+	t, err := w.tool(answer.ToolCalls[0])
+	if err != nil || t.propose == nil {
+		return tool{}, ""
 	}
-	if w.in.Lines > 0 {
-		instructions += snapshotPolicy
-		query.Tools = append(query.Tools, searchPage, readPage)
-	}
-	if w.ThreadID == "" {
-		instructions += commentPolicy + updatePolicy
-		query.Tools = append(query.Tools, listComments, readComment, updateVault)
-	}
-	query.Messages = []message{{Role: "system", Content: instructions}, {Role: "user"}}
-	remaining := 16 << 20
+	return t, answer.ToolCalls[0].Function.Arguments
+}
+
+// converse asks the model and runs the tools it calls until it answers or
+// proposes changes.
+func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (completion, error) {
+	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort, Tools: w.toolSpecs()}
+	system := message{Role: "system", Content: w.instructions()}
+	media := 16 << 20 // bytes of pictures and PDFs left to send
 	for {
 		if err := ctx.Err(); err != nil {
 			return completion{}, err
 		}
-		// Rebuild the multimodal message after a tool read. Charge the bytes
-		// actually sent on each call, including subsequent tool follow-ups.
-		if w.mediaBytes > remaining {
+		// Every call sends all of them again.
+		if media -= w.mediaBytes; media < 0 {
 			return completion{}, errCalls
 		}
-		remaining -= w.mediaBytes
-		text, err := json.Marshal(w.in)
+		prompt, err := w.prompt()
 		if err != nil {
-			return completion{}, errProvider
+			return completion{}, err
 		}
-		var content any = string(text)
-		if len(w.media) > 0 {
-			content = append([]any{map[string]any{"type": "text", "text": content}}, w.media...)
-		}
-		query.Messages[1].Content = content
-		w.callsLeft--
-		query.Messages = append(query.Messages[:2], w.toolHistory...)
+		query.Messages = append([]message{system, prompt}, w.toolHistory...)
 		answer, err := s.provider.complete(ctx, query, stream)
 		if err != nil || len(answer.ToolCalls) == 0 {
 			return answer, err
 		}
-		if len(answer.ToolCalls) == 1 && (answer.ToolCalls[0].Function.Name == "apply_edits" || (answer.ToolCalls[0].Function.Name == "update_vault" && w.ThreadID == "")) {
+		if t, _ := w.proposal(answer); t.propose != nil {
 			return answer, nil
 		}
-		if w.callsLeft == 0 {
+		if w.callsLeft--; w.callsLeft == 0 {
 			return completion{}, errCalls
 		}
-		if err := w.addResults(answer); err != nil {
+		if err := w.addResults(ctx, answer); err != nil {
 			return completion{}, err
 		}
 	}
+}
+
+// prompt is the owner's message. A tool that reads an attachment adds to it.
+func (w *work) prompt() (message, error) {
+	text, err := json.Marshal(w.in)
+	if err != nil {
+		return message{}, errProvider
+	}
+	if len(w.media) == 0 {
+		return message{Role: "user", Content: string(text)}, nil
+	}
+	return message{Role: "user", Content: append([]any{map[string]any{"type": "text", "text": string(text)}}, w.media...)}, nil
 }

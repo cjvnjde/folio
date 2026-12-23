@@ -1,42 +1,63 @@
 package ai
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"fmt"
 	"regexp"
 	"strings"
 )
 
-var searchPage = jsontext.Value(`{
-  "type":"function", "function":{
-    "name":"search_page",
-    "description":"Find matching lines in the immutable page or selection only. Returns one snippet per matching line, its 1-based line and the 0-based UTF-8 byteOffset of the first match. Pass next as arguments for more. Use read_page before editing.",
-    "parameters":{
-      "type":"object","additionalProperties":false,"required":["query"],
-      "properties":{
-        "query":{"type":"string","minLength":1,"maxLength":256,"description":"Case-sensitive literal by default. Maximum 256 UTF-8 bytes."},
-        "regex":{"type":"boolean","description":"Use RE2 on each line without line endings. Use (?i) for case-insensitive matching."},
-        "startLine":{"type":"integer","minimum":1},
-        "limit":{"type":"integer","minimum":1,"maximum":20}
-      }
-    }
+var searchPage = tool{
+	toolSpec: toolSpec{
+		Name:        "search_page",
+		Description: "Find matching lines in the immutable page or selection only. Returns one snippet per matching line, its 1-based line and the 0-based UTF-8 byteOffset of the first match. Pass next as arguments for more. Use read_page before editing.",
+		Parameters: jsontext.Value(`{
+  "type":"object","additionalProperties":false,"required":["query"],
+  "properties":{
+    "query":{"type":"string","minLength":1,"maxLength":256,"description":"Case-sensitive literal by default. Maximum 256 UTF-8 bytes."},
+    "regex":{"type":"boolean","description":"Use RE2 on each line without line endings. Use (?i) for case-insensitive matching."},
+    "startLine":{"type":"integer","minimum":1},
+    "limit":{"type":"integer","minimum":1,"maximum":20}
   }
-}`)
+}`),
+	},
+	activity: "Checking the current page…",
+	offered:  largeTarget,
+	lookup:   pageTool((*work).searchPage),
+}
 
-var readPage = jsontext.Value(`{
-  "type":"function", "function":{
-    "name":"read_page",
-    "description":"Read editable Markdown from the original page or selection only. Lines are 1-based and inclusive. Returns up to 8192 UTF-8 bytes, preserving line endings. Pass next as arguments to continue the requested range.",
-    "parameters":{
-      "type":"object","additionalProperties":false,"required":["startLine"],
-      "properties":{
-        "startLine":{"type":"integer","minimum":1},
-        "endLine":{"type":"integer","minimum":1,"description":"Defaults to the last line. Specify a narrow range when possible."},
-        "byteOffset":{"type":"integer","minimum":0,"description":"Optional UTF-8 byte offset within startLine for very long lines."}
-      }
-    }
+var readPage = tool{
+	toolSpec: toolSpec{
+		Name:        "read_page",
+		Description: "Read editable Markdown from the original page or selection only. Lines are 1-based and inclusive. Returns up to 8192 UTF-8 bytes, preserving line endings. Pass next as arguments to continue the requested range.",
+		Parameters: jsontext.Value(`{
+  "type":"object","additionalProperties":false,"required":["startLine"],
+  "properties":{
+    "startLine":{"type":"integer","minimum":1},
+    "endLine":{"type":"integer","minimum":1,"description":"Defaults to the last line. Specify a narrow range when possible."},
+    "byteOffset":{"type":"integer","minimum":0,"description":"Optional UTF-8 byte offset within startLine for very long lines."}
   }
-}`)
+}`),
+	},
+	activity: "Checking the current page…",
+	offered:  largeTarget,
+	lookup:   pageTool((*work).readPage),
+}
+
+// largeTarget tells that the target is too long to send, so the model reads
+// the parts it needs.
+func largeTarget(w *work) bool { return w.in.Lines > 0 }
+
+// pageTool counts how often a run reads the page, which has its own limit.
+func pageTool[T any](read func(*work, string) (*T, error)) func(*work, context.Context, string) (any, error) {
+	return func(w *work, _ context.Context, args string) (any, error) {
+		if w.pageCalls++; w.pageCalls > 32 {
+			return nil, errCalls
+		}
+		return read(w, args)
+	}
+}
 
 // Locate an already checked line without building a per-line index, which can
 // be several times larger than a snapshot consisting mostly of newlines.

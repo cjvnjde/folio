@@ -25,11 +25,13 @@ type providerInput struct {
 		ToolCalls  []toolCall `json:"tool_calls"`
 		ToolCallID string     `json:"tool_call_id"`
 	} `json:"messages"`
-	Tools []struct {
-		Function struct {
-			Name string `json:"name"`
-		} `json:"function"`
-	} `json:"tools"`
+	Tools []offeredTool `json:"tools"`
+}
+
+type offeredTool struct {
+	Function struct {
+		Name string `json:"name"`
+	} `json:"function"`
 }
 
 func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, providerInput)) (*Service, *vault.Store, http.Handler) {

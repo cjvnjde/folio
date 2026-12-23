@@ -83,7 +83,7 @@ func TestWorkspaceRejectsStaleUnknownAndOverwritingActions(t *testing.T) {
 	var call toolCall
 	call.Function.Name = "read_note"
 	call.Function.Arguments = `{"path":"Other.md"}`
-	if _, err = w.lookup(call); err != nil {
+	if _, err = w.lookup(t.Context(), call); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = store.Apply(vault.Operation{Kind: "edit", OpID: "other-edit", EntityID: "other", DeviceID: "test", DeviceSequence: 4, BaseRevision: 1, Text: "changed"}); err != nil {

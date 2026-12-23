@@ -73,12 +73,12 @@ func TestTagSearchAndTemplateLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.ctx = t.Context()
+
 	ask := func(name, args string) string {
 		t.Helper()
 		var c toolCall
 		c.Function.Name, c.Function.Arguments = name, args
-		result, err := w.lookup(c)
+		result, err := w.lookup(t.Context(), c)
 		if err != nil {
 			return err.Error()
 		}

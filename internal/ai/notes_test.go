@@ -19,13 +19,13 @@ func TestSearchVaultListsTheBestMatchFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.ctx = t.Context()
+
 	var found []string
 	args := `{"query":"budget"}`
 	for args != "" {
 		var search toolCall
 		search.Function.Name, search.Function.Arguments = "search_vault", args
-		result, err := w.lookup(search)
+		result, err := w.lookup(t.Context(), search)
 		if err != nil {
 			t.Fatal(err)
 		}

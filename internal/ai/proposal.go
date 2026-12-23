@@ -8,28 +8,30 @@ import (
 	"strings"
 )
 
-var applyEdits = jsontext.Value(`{
-  "type":"function", "function":{
-    "name":"apply_edits",
-    "description":"Call alone, once, with all changes to the supplied editable regions. The editor applies validated edits atomically. Include a brief Markdown summary in reply, at most 4096 UTF-8 bytes.",
-    "parameters":{
-      "type":"object", "additionalProperties":false, "required":["reply","edits"],
+var applyEdits = tool{
+	toolSpec: toolSpec{
+		Name:        "apply_edits",
+		Description: "Call alone, once, with all changes to the supplied editable regions. The editor applies validated edits atomically. Include a brief Markdown summary in reply, at most 4096 UTF-8 bytes.",
+		Parameters: jsontext.Value(`{
+  "type":"object", "additionalProperties":false, "required":["reply","edits"],
+  "properties":{
+    "reply":{"type":"string"},
+    "edits":{"type":"array","maxItems":128,"items":{
+      "type":"object", "additionalProperties":false, "required":["regionId","expected"],
       "properties":{
-        "reply":{"type":"string"},
-        "edits":{"type":"array","maxItems":128,"items":{
-          "type":"object", "additionalProperties":false, "required":["regionId","expected"],
-          "properties":{
-            "regionId":{"type":"string","description":"Copy editable.regionId exactly."},
-            "expected":{"type":"string","description":"Exact unique substring of editable.text, including whitespace and line endings. Include adjacent words to disambiguate or insert. Empty only for an empty region."},
-             "replacement":{"type":"string","description":"New Markdown replacing expected, or empty to delete. Omit for layout."},
-            "layout":{"type":"object","description":"Resize the block containing expected without changing its source. Use instead of replacement.","additionalProperties":false,
-            "properties":{` + layoutProperties + `,"equalColumns":{"type":"boolean"},"columnWidths":{"type":"array","maxItems":256,"items":{"type":"integer","minimum":64,"maximum":4096}}}}
-          }
-        }}
+        "regionId":{"type":"string","description":"Copy editable.regionId exactly."},
+        "expected":{"type":"string","description":"Exact unique substring of editable.text, including whitespace and line endings. Include adjacent words to disambiguate or insert. Empty only for an empty region."},
+         "replacement":{"type":"string","description":"New Markdown replacing expected, or empty to delete. Omit for layout."},
+        "layout":{"type":"object","description":"Resize the block containing expected without changing its source. Use instead of replacement.","additionalProperties":false,
+        "properties":{` + layoutProperties + `,"equalColumns":{"type":"boolean"},"columnWidths":{"type":"array","maxItems":256,"items":{"type":"integer","minimum":64,"maximum":4096}}}}
       }
-    }
+    }}
   }
-}`)
+}`),
+	},
+	activity: "Checking changes…",
+	propose:  (*work).applyEdits,
+}
 
 type change struct {
 	Layout      *BlockLayout `json:"layout,omitempty"`
@@ -44,6 +46,28 @@ type proposal struct {
 }
 
 var errPatch = errors.New("The AI returned an invalid or ambiguous edit. Nothing was applied. Try a narrower selection.")
+
+func (w *work) applyEdits(args string) (RunEvent, error) {
+	reply, edits, err := validate(w.regions, args)
+	if err != nil {
+		return RunEvent{}, err
+	}
+	if err := checkSize(int64(len(*w.Text)), edits); err != nil {
+		return RunEvent{}, err
+	}
+	return RunEvent{Reply: reply, Edits: edits}, nil
+}
+
+// checkSize refuses edits that would make a note larger than the vault accepts.
+func checkSize(size int64, edits []ProposedEdit) error {
+	for _, edit := range edits {
+		size += int64(len(edit.Replacement) - len(edit.Expected))
+	}
+	if size > maxNoteBytes {
+		return errBudget
+	}
+	return nil
+}
 
 // Resolve each excerpt within its issued region. Check overlaps in absolute
 // UTF-16 coordinates, including edits made via different reads of the same text.

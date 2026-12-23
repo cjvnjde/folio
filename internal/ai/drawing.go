@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"slices"
@@ -9,14 +10,18 @@ import (
 
 // Marks use the kinds, colors and widths of the drawing tools in the editor.
 // The browser draws them, so the owner can move, restyle or delete each one.
-const drawTool = `{"type":"function","function":{"name":"draw_on_image","description":"Draw simple marks on top of this picture, or replace marks drawn earlier. The picture underneath stays unchanged and every mark stays editable.","parameters":{"type":"object","required":["marks"],"additionalProperties":false,"properties":{
+var drawOnImage = toolSpec{
+	Name:        "draw_on_image",
+	Description: "Draw simple marks on top of this picture, or replace marks drawn earlier. The picture underneath stays unchanged and every mark stays editable.",
+	Parameters: jsontext.Value(`{"type":"object","required":["marks"],"additionalProperties":false,"properties":{
  "marks":{"type":"array","maxItems":64,"description":"New marks in drawing order. Empty when only removing.","items":{"type":"object","required":["kind","points"],"additionalProperties":false,"properties":{
   "kind":{"type":"string","enum":["line","arrow","rect","ellipse","pen","highlighter","text"]},
   "points":{"type":"array","minItems":1,"maxItems":256,"description":"line: both ends. arrow: tail, then tip, at least 80 units apart. rect and ellipse: two opposite corners of the bounding box. pen and highlighter: at least two points of a freehand stroke. text: only the top left corner.","items":{"type":"object","required":["x","y"],"additionalProperties":false,"properties":{"x":{"type":"number","description":"0 is the left edge and 1000 the right edge."},"y":{"type":"number","description":"0 is the top edge and 1000 the bottom edge."}}}},
   "color":{"type":"string","enum":["red","orange","yellow","green","blue","purple","black","white"]},
   "size":{"type":"string","enum":["thin","medium","thick"],"description":"Line width or text size. Default medium."},
   "text":{"type":"string","description":"The label of kind text, or an optional label for an arrow. An arrow label is placed behind its tail automatically, so leave room for it there and do not add a separate text mark. At most 1024 UTF-8 bytes."}}}},
- "remove":{"type":"array","maxItems":200,"description":"IDs of earlier marks to delete or replace.","items":{"type":"integer","minimum":1}}}}}}`
+ "remove":{"type":"array","maxItems":200,"description":"IDs of earlier marks to delete or replace.","items":{"type":"integer","minimum":1}}}}`),
+}
 
 const drawPolicy = ` For simple marks on top of the picture (lines, arrows, boxes, circles, underlines, highlights, crossing out, freehand strokes, short labels) call draw_on_image once with every mark. Place them precisely on what the user refers to, without covering it. Pick a color that stands out unless the user names one. To move, restyle or delete an earlier mark, put its ID in remove and add its replacement to marks. Match each ID by kind, color and position. Every earlier mark that the latest comment does not mention stays: never list it in remove. Leave a gap between labels, arrows and other marks, using the given label size. Prefer draw_on_image over edit_image whenever such marks do what the user asks.`
 

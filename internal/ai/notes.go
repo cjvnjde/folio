@@ -1,63 +1,96 @@
 package ai
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"fmt"
 
 	"folio/internal/vault"
 )
 
-var searchVault = jsontext.Value(`{"type":"function","function":{"name":"search_vault","description":"List vault paths or find matching paths and note text. Omit query to browse. Optional folder is a vault-relative path. Optional tag keeps only notes with that tag or one nested in it. Pass next for another page.","parameters":{"type":"object","properties":{"query":{"type":"string","description":"At most 4096 UTF-8 bytes."},"folder":{"type":"string"},"tag":{"type":"string"},"offset":{"type":"integer","minimum":0}},"additionalProperties":false}}}`)
-var readNote = jsontext.Value(`{"type":"function","function":{"name":"read_note","description":"Read a different live Markdown note by exact vault path. Pass next to continue.","parameters":{"type":"object","required":["path"],"properties":{"path":{"type":"string"},"byteOffset":{"type":"integer","minimum":0}},"additionalProperties":false}}}`)
+var searchVault = tool{
+	toolSpec: toolSpec{
+		Name:        "search_vault",
+		Description: "List vault paths or find matching paths and note text. Omit query to browse. Optional folder is a vault-relative path. Optional tag keeps only notes with that tag or one nested in it. Pass next for another page.",
+		Parameters: jsontext.Value(`{
+  "type":"object","additionalProperties":false,
+  "properties":{
+    "query":{"type":"string","description":"At most 4096 UTF-8 bytes."},
+    "folder":{"type":"string"},
+    "tag":{"type":"string"},
+    "offset":{"type":"integer","minimum":0}
+  }
+}`),
+	},
+	activity: "Searching notes…",
+	lookup:   (*work).searchVault,
+}
+
+var readNote = tool{
+	toolSpec: toolSpec{
+		Name:        "read_note",
+		Description: "Read a different live Markdown note by exact vault path. Pass next to continue.",
+		Parameters: jsontext.Value(`{
+  "type":"object","required":["path"],"additionalProperties":false,
+  "properties":{
+    "path":{"type":"string"},
+    "byteOffset":{"type":"integer","minimum":0}
+  }
+}`),
+	},
+	activity: "Reading a note…",
+	lookup:   (*work).readNote,
+}
+
+func (w *work) searchVault(ctx context.Context, args string) (any, error) {
+	var q struct {
+		Query  string `json:"query,omitempty"`
+		Folder string `json:"folder,omitempty"`
+		Tag    string `json:"tag,omitempty"`
+		Offset int    `json:"offset,omitzero"`
+	}
+	if err := arguments(args, &q); err != nil {
+		return nil, err
+	}
+	if q.Offset < 0 || len(q.Query) > 4096 {
+		return nil, mistake("Use a query of up to 4096 UTF-8 bytes, and pass next unchanged.")
+	}
+	hits := w.docs.Find(ctx, q.Query, q.Folder, q.Tag)
+	hits = hits[min(q.Offset, len(hits)):]
+	result := map[string]any{}
+	if len(hits) > 20 {
+		hits = hits[:20]
+		q.Offset += len(hits)
+		result["next"] = q
+	}
+	matches := []map[string]string{}
+	for _, hit := range hits {
+		e, ok := w.docs.Lookup(hit.ID)
+		if !ok || e.Deleted {
+			continue
+		}
+		item := map[string]string{"kind": string(e.Kind), "path": e.Path}
+		// A match in the path alone has nothing to quote.
+		if hit.Excerpt != hit.Path {
+			item["excerpt"] = hit.Excerpt
+		}
+		matches = append(matches, item)
+	}
+	result["matches"] = matches
+	return result, nil
+}
 
 type noteRegion struct {
 	entry  vault.Entry
 	region *region
 }
 
-func (w *work) vaultResult(call toolCall) (any, error) {
-	if call.Function.Name == "search_vault" {
-		var q struct {
-			Query  string `json:"query,omitempty"`
-			Folder string `json:"folder,omitempty"`
-			Tag    string `json:"tag,omitempty"`
-			Offset int    `json:"offset,omitzero"`
-		}
-		if err := arguments(call.Function.Arguments, &q); err != nil {
-			return nil, err
-		}
-		if q.Offset < 0 || len(q.Query) > 4096 {
-			return nil, mistake("Use a query of up to 4096 UTF-8 bytes, and pass next unchanged.")
-		}
-		hits := w.docs.Find(w.ctx, q.Query, q.Folder, q.Tag)
-		hits = hits[min(q.Offset, len(hits)):]
-		result := map[string]any{}
-		if len(hits) > 20 {
-			hits = hits[:20]
-			q.Offset += len(hits)
-			result["next"] = q
-		}
-		matches := []map[string]string{}
-		for _, hit := range hits {
-			e, ok := w.docs.Lookup(hit.ID)
-			if !ok || e.Deleted {
-				continue
-			}
-			item := map[string]string{"kind": string(e.Kind), "path": e.Path}
-			// A match in the path alone has nothing to quote.
-			if hit.Excerpt != hit.Path {
-				item["excerpt"] = hit.Excerpt
-			}
-			matches = append(matches, item)
-		}
-		result["matches"] = matches
-		return result, nil
-	}
+func (w *work) readNote(_ context.Context, args string) (any, error) {
 	var q struct {
 		Path   string `json:"path"`
 		Offset int    `json:"byteOffset"`
 	}
-	if err := arguments(call.Function.Arguments, &q); err != nil {
+	if err := arguments(args, &q); err != nil {
 		return nil, err
 	}
 	tree, _ := w.docs.Tree()

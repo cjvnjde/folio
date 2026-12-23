@@ -46,14 +46,14 @@ func TestModelCanCorrectItsMistakes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.ctx = t.Context()
+
 	var answer completion
 	for i, c := range wrong {
 		call := toolCall{ID: fmt.Sprint(i)}
 		call.Function.Name, call.Function.Arguments = c.tool, c.args
 		answer.ToolCalls = append(answer.ToolCalls, call)
 	}
-	if err := w.addResults(answer); err != nil {
+	if err := w.addResults(t.Context(), answer); err != nil {
 		t.Fatal(err)
 	}
 	for i, c := range wrong {
@@ -83,5 +83,21 @@ func TestToolCallWithoutArguments(t *testing.T) {
 	})
 	if _, e := runEvents(t, mux, snapshot("empty", "one two")); e.Error != "" || e.Reply != "done" {
 		t.Fatal(e)
+	}
+}
+
+func TestToolsAreComplete(t *testing.T) {
+	names := make(map[string]bool)
+	for _, tool := range tools {
+		var schema struct {
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal(tool.Parameters, &schema); err != nil || schema.Type != "object" {
+			t.Errorf("%s: invalid parameters: %v", tool.Name, err)
+		}
+		if names[tool.Name] || tool.Description == "" || tool.activity == "" || (tool.lookup == nil) == (tool.propose == nil) {
+			t.Errorf("%s: incomplete or listed twice", tool.Name)
+		}
+		names[tool.Name] = true
 	}
 }

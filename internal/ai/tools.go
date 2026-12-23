@@ -1,37 +1,62 @@
 package ai
 
 import (
+	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 )
 
-func activity(tool string) string {
-	switch tool {
-	case "search_vault":
-		return "Searching notes…"
-	case "read_note":
-		return "Reading a note…"
-	case "list_tags":
-		return "Reading tags…"
-	case "list_templates", "fill_template":
-		return "Reading templates…"
-	case "web_search":
-		return "Searching the web…"
-	case "open_url":
-		return "Reading a web page…"
-	case "read_attachment":
-		return "Reading an attachment…"
-	case "list_comments", "read_comment":
-		return "Reading comments…"
-	default:
-		return "Checking the current page…"
+// A tool is something the model may call during a run. To add one, define it
+// beside the data it reads and list it in tools.
+type tool struct {
+	toolSpec
+	// activity is what the owner sees while the tool runs.
+	activity string
+	// offered tells whether a run has this tool. Without it every run does.
+	offered func(*work) bool
+	// A tool either looks something up for the model, or ends the run with the
+	// changes it proposes. Exactly one of these is set. Both get the arguments
+	// as the model wrote them.
+	lookup  func(*work, context.Context, string) (any, error)
+	propose func(*work, string) (RunEvent, error)
+}
+
+// tools are all tools of a run, in the order the model sees them.
+var tools = []tool{
+	applyEdits, searchVault, readNote, listTags, listTemplates, fillTemplate, readAttachment, openURL, webSearch,
+	searchPage, readPage, listComments, readComment, updateVault,
+}
+
+func (w *work) offers(t tool) bool { return t.offered == nil || t.offered(w) }
+
+// A reply in a comment thread is about its passage alone.
+func inChat(w *work) bool { return w.ThreadID == "" }
+
+func (w *work) toolSpecs() []toolSpec {
+	var list []toolSpec
+	for _, t := range tools {
+		if w.offers(t) {
+			list = append(list, t.toolSpec)
+		}
 	}
+	return list
 }
 
 var (
 	errTool  = errors.New("The AI requested an unavailable tool. Nothing was applied.")
 	errCalls = errors.New("This request exceeds the AI call or context budget. Select a smaller passage or use fewer attachments or comments.")
 )
+
+// tool finds the tool that a call names. Never run one that was not offered.
+func (w *work) tool(call toolCall) (tool, error) {
+	for _, t := range tools {
+		if t.Name == call.Function.Name && w.offers(t) {
+			return t, nil
+		}
+	}
+	return tool{}, errTool
+}
 
 // A mistake is something the model can correct, such as a bad argument or a
 // path that does not exist. It gets the text as the result of its call, and the
@@ -49,50 +74,27 @@ func arguments(raw string, into any) error {
 	return nil
 }
 
-func (w *work) lookup(call toolCall) (any, error) {
-	w.lookups++
-	if w.lookups > 64 {
+// offsetParameters are for a tool that returns a list in pages.
+var offsetParameters = jsontext.Value(`{"type":"object","additionalProperties":false,"properties":{"offset":{"type":"integer","minimum":0}}}`)
+
+// lookup runs one call of a tool that reads.
+func (w *work) lookup(ctx context.Context, call toolCall) (any, error) {
+	if w.lookups++; w.lookups > 64 {
 		return nil, errCalls
 	}
-	if w.progress != nil {
-		w.progress(activity(call.Function.Name))
+	t, err := w.tool(call)
+	if err != nil {
+		return nil, err
 	}
-	switch call.Function.Name {
-	case "search_vault", "read_note":
-		return w.vaultResult(call)
-	case "list_tags", "list_templates", "fill_template":
-		return w.markupResult(call)
-	case "web_search", "open_url":
-		return w.web.result(w.ctx, call)
-	case "read_attachment":
-		return w.readAttachment(call)
-	case "apply_edits":
-		return nil, mistake("Call apply_edits alone, after everything you need is read.")
-	case "update_vault":
-		if w.ThreadID == "" {
-			return nil, mistake("Call update_vault alone, after everything you need is read.")
-		}
-	case "search_page", "read_page":
-		if w.in.Lines == 0 {
-			return nil, errTool
-		}
-		w.snapshotCalls++
-		if w.snapshotCalls > 32 {
-			return nil, errCalls
-		}
-		if call.Function.Name == "search_page" {
-			return w.searchPage(call.Function.Arguments)
-		}
-		return w.readPage(call.Function.Arguments)
-	case "list_comments", "read_comment":
-		if w.ThreadID == "" {
-			return w.commentResult(call)
-		}
+	if t.lookup == nil {
+		return nil, mistake("Call " + t.Name + " alone, after everything you need is read.")
 	}
-	return nil, errTool
+	w.report(t.activity)
+	return t.lookup(w, ctx, call.Function.Arguments)
 }
 
-func (w *work) addResults(answer completion) error {
+// addResults runs the calls of an answer and adds both to the conversation.
+func (w *work) addResults(ctx context.Context, answer completion) error {
 	const budget = 64 << 10
 	w.toolBytes += len(answer.Content)
 	w.toolHistory = append(w.toolHistory, message{Role: "assistant", Content: answer.Content, ToolCalls: answer.ToolCalls, reasoning: answer.reasoning})
@@ -106,7 +108,7 @@ func (w *work) addResults(answer completion) error {
 		if w.toolBytes > budget {
 			return errCalls
 		}
-		result, err := w.lookup(call)
+		result, err := w.lookup(ctx, call)
 		if problem, ok := errors.AsType[mistake](err); ok {
 			result = map[string]string{"error": string(problem)}
 		} else if err != nil {

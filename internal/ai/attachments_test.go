@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -93,20 +94,28 @@ func TestAttachmentTypesAndBudget(t *testing.T) {
 			t.Errorf("expected refusal for %s, got %v", invalid.name, err)
 		}
 	}
+}
 
-	// Eight calls fit with just the 2 MiB PDF, but not with the image as well.
+func TestAttachmentsAreChargedOnEveryCall(t *testing.T) {
+	calls := 0
+	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		sendTool(w, fmt.Sprint(calls), "list_tags")
+	})
 	pdf := make([]byte, 2<<20)
 	copy(pdf, "%PDF-1.7\n")
 	addAsset(t, store, "pdf", "manual.pdf", pdf)
 	addAsset(t, store, "gif", "chart.gif", []byte("GIF89a"))
-	q = snapshot("long", strings.Repeat("a", 48<<10))
-	q.ContextIDs = []string{"pdf"}
-	if w, err := s.prepare(q); err != nil || w.callsLeft != 8 {
-		t.Fatalf("expected eight calls with a 2 MiB PDF: %v", err)
-	}
-	q.ContextIDs = append(q.ContextIDs, "gif")
-	if w, err := s.prepare(q); err != nil || w.callsLeft != 7 {
-		t.Fatalf("combined media did not reduce the tool round budget: %v", err)
+	// Eight calls fit with just the 2 MiB PDF, but not with the image as well.
+	for want, ids := range map[int][]string{8: {"pdf"}, 7: {"pdf", "gif"}} {
+		calls = 0
+		q := snapshot(fmt.Sprint("calls-", want), "one two")
+		q.ContextIDs = ids
+		if _, e := runEvents(t, mux, q); e.Error != errCalls.Error() || calls != want {
+			t.Errorf("%v: %d calls, want %d: %s", ids, calls, want, e.Error)
+		}
 	}
 }
 
@@ -159,7 +168,7 @@ func TestReadAttachmentOnDemand(t *testing.T) {
 	call.Function.Name = "read_attachment"
 	for _, args := range []string{`{"path":"Other.md"}`, `{"path":"../Extra.md"}`, `{"path":"Main.md"}`} {
 		call.Function.Arguments = args
-		if _, err := work.lookup(call); !correctable(err) {
+		if _, err := work.lookup(t.Context(), call); !correctable(err) {
 			t.Fatalf("read outside scope: %s, %v", args, err)
 		}
 	}
@@ -167,7 +176,7 @@ func TestReadAttachmentOnDemand(t *testing.T) {
 		t.Fatal(err)
 	}
 	call.Function.Arguments = `{"path":"Extra.md"}`
-	if _, err := work.lookup(call); err != errSnapshot {
+	if _, err := work.lookup(t.Context(), call); err != errSnapshot {
 		t.Fatalf("read a changed file: %v", err)
 	}
 	image := describeFile("Main.md", vault.Entry{Path: "assets/Test image.PNG"})
@@ -217,7 +226,7 @@ func TestLargeImageOnDemand(t *testing.T) {
 	var call toolCall
 	call.Function.Name = "read_attachment"
 	call.Function.Arguments = `{"path":"assets/Photo.png"}`
-	if _, err := work.lookup(call); err != nil || len(work.media) != 1 {
+	if _, err := work.lookup(t.Context(), call); err != nil || len(work.media) != 1 {
 		t.Fatalf("image read: %v", err)
 	}
 	raw := work.media[0].(map[string]any)["image_url"].(map[string]string)["url"]
@@ -229,7 +238,7 @@ func TestLargeImageOnDemand(t *testing.T) {
 	if err != nil || cfg.Width != 1600 || cfg.Height != 400 {
 		t.Fatalf("unexpected preview: %+v %v", cfg, err)
 	}
-	if _, err := work.lookup(call); !correctable(err) {
+	if _, err := work.lookup(t.Context(), call); !correctable(err) {
 		t.Fatal("allowed a repeated read")
 	}
 }

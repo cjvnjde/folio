@@ -13,11 +13,26 @@ import (
 )
 
 type completionRequest struct {
-	Model           string           `json:"model"`
-	ReasoningEffort string           `json:"reasoning_effort,omitempty"`
-	Stream          bool             `json:"stream"`
-	Messages        []message        `json:"messages"`
-	Tools           []jsontext.Value `json:"tools,omitempty"`
+	Model           string     `json:"model"`
+	ReasoningEffort string     `json:"reasoning_effort,omitempty"`
+	Stream          bool       `json:"stream"`
+	Messages        []message  `json:"messages"`
+	Tools           []toolSpec `json:"tools,omitempty"`
+}
+
+// A toolSpec describes a tool to the model.
+type toolSpec struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Parameters  jsontext.Value `json:"parameters"` // JSON Schema
+}
+
+func (t toolSpec) MarshalJSON() ([]byte, error) {
+	type function toolSpec
+	return json.Marshal(struct {
+		Type     string   `json:"type"`
+		Function function `json:"function"`
+	}{"function", function(t)})
 }
 
 type message struct {

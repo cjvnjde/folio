@@ -138,12 +138,12 @@ func TestSnapshotToolExhaustion(t *testing.T) {
 	var search toolCall
 	search.Function.Name, search.Function.Arguments = "search_page", `{"query":"^$","regex":true}`
 	for range 32 {
-		result, err := w.lookup(search)
+		result, err := w.lookup(t.Context(), search)
 		if err != nil || len(result.(*searchResult).Matches) != 0 {
 			t.Fatalf("search reported a phantom line after the final newline: %+v %v", result, err)
 		}
 	}
-	if _, err := w.lookup(search); err != errCalls {
+	if _, err := w.lookup(t.Context(), search); err != errCalls {
 		t.Fatal("allowed an unbounded number of snapshot scans")
 	}
 	var calls atomic.Int32

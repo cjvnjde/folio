@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"net/url"
 	"strings"
@@ -8,27 +9,34 @@ import (
 	"folio/internal/vault"
 )
 
-var listComments = jsontext.Value(`{
-  "type":"function", "function":{
-    "name":"list_comments",
-    "description":"List comment threads anywhere on this page, including outside a selection. Returns IDs, status, passage and latest message previews. Pass next as arguments for the next page.",
-    "parameters":{"type":"object","additionalProperties":false,"properties":{"offset":{"type":"integer","minimum":0}}}
-  }
-}`)
+var listComments = tool{
+	toolSpec: toolSpec{
+		Name:        "list_comments",
+		Description: "List comment threads anywhere on this page, including outside a selection. Returns IDs, status, passage and latest message previews. Pass next as arguments for the next page.",
+		Parameters:  offsetParameters,
+	},
+	activity: "Reading comments…",
+	offered:  inChat,
+	lookup:   (*work).listComments,
+}
 
-var readComment = jsontext.Value(`{
-  "type":"function", "function":{
-    "name":"read_comment",
-    "description":"Read a comment thread from this page by ID or copied link. Pass next as arguments for more messages.",
-    "parameters":{
-      "type":"object","additionalProperties":false,"required":["threadId"],
-      "properties":{
-        "threadId":{"type":"string","description":"Thread ID or the full link containing /n/<page>#comment-<threadId>. <page> is a page ID or a readable name with a short code."},
-        "offset":{"type":"integer","minimum":0},"byteOffset":{"type":"integer","minimum":0}
-      }
-    }
+var readComment = tool{
+	toolSpec: toolSpec{
+		Name:        "read_comment",
+		Description: "Read a comment thread from this page by ID or copied link. Pass next as arguments for more messages.",
+		Parameters: jsontext.Value(`{
+  "type":"object","additionalProperties":false,"required":["threadId"],
+  "properties":{
+    "threadId":{"type":"string","description":"Thread ID or the full link containing /n/<page>#comment-<threadId>. <page> is a page ID or a readable name with a short code."},
+    "offset":{"type":"integer","minimum":0},
+    "byteOffset":{"type":"integer","minimum":0}
   }
-}`)
+}`),
+	},
+	activity: "Reading comments…",
+	offered:  inChat,
+	lookup:   (*work).readComment,
+}
 
 type commentCursor struct {
 	ThreadID   string `json:"threadId"`
@@ -36,51 +44,48 @@ type commentCursor struct {
 	ByteOffset int    `json:"byteOffset,omitzero"`
 }
 
-func (w *work) commentResult(call toolCall) (any, error) {
-	switch call.Function.Name {
-	case "list_comments":
-		var page struct {
-			Offset int `json:"offset"`
-		}
-		if err := arguments(call.Function.Arguments, &page); err != nil {
-			return nil, err
-		}
-		if page.Offset < 0 || page.Offset > len(w.threads) {
-			return nil, mistake("This page has no comments at that offset.")
-		}
-		var comments []map[string]string
-		for ; page.Offset < len(w.threads) && len(comments) < 20; page.Offset++ {
-			t := &w.threads[page.Offset]
-			if t.DocumentID != w.DocumentID {
-				continue
-			}
-			item := map[string]string{"threadId": t.ID, "status": string(t.Status), "quote": left(t.Quote, 160)}
-			if n := len(t.Messages); n > 0 {
-				item["latest"] = left(t.Messages[n-1].Text, 160)
-			}
-			comments = append(comments, item)
-		}
-		result := map[string]any{"comments": comments}
-		if page.Offset < len(w.threads) {
-			result["next"] = page
-		}
-		return result, nil
-	case "read_comment":
-		var cursor commentCursor
-		if err := arguments(call.Function.Arguments, &cursor); err != nil {
-			return nil, err
-		}
-		cursor.ThreadID = w.commentID(cursor.ThreadID)
-		for i := range w.threads {
-			t := &w.threads[i]
-			if t.ID == cursor.ThreadID && t.DocumentID == w.DocumentID {
-				return readMessages(t, cursor)
-			}
-		}
-		return nil, mistake("Comment not found on this page.")
-	default:
-		return nil, errTool
+func (w *work) listComments(_ context.Context, args string) (any, error) {
+	var page struct {
+		Offset int `json:"offset"`
 	}
+	if err := arguments(args, &page); err != nil {
+		return nil, err
+	}
+	if page.Offset < 0 || page.Offset > len(w.threads) {
+		return nil, mistake("This page has no comments at that offset.")
+	}
+	var comments []map[string]string
+	for ; page.Offset < len(w.threads) && len(comments) < 20; page.Offset++ {
+		t := &w.threads[page.Offset]
+		if t.DocumentID != w.DocumentID {
+			continue
+		}
+		item := map[string]string{"threadId": t.ID, "status": string(t.Status), "quote": left(t.Quote, 160)}
+		if n := len(t.Messages); n > 0 {
+			item["latest"] = left(t.Messages[n-1].Text, 160)
+		}
+		comments = append(comments, item)
+	}
+	result := map[string]any{"comments": comments}
+	if page.Offset < len(w.threads) {
+		result["next"] = page
+	}
+	return result, nil
+}
+
+func (w *work) readComment(_ context.Context, args string) (any, error) {
+	var cursor commentCursor
+	if err := arguments(args, &cursor); err != nil {
+		return nil, err
+	}
+	cursor.ThreadID = w.commentID(cursor.ThreadID)
+	for i := range w.threads {
+		t := &w.threads[i]
+		if t.ID == cursor.ThreadID && t.DocumentID == w.DocumentID {
+			return readMessages(t, cursor)
+		}
+	}
+	return nil, mistake("Comment not found on this page.")
 }
 
 // Only look up IDs in the original page snapshot. Never follow a URL or use

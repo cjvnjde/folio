@@ -70,8 +70,7 @@ type input struct {
 type work struct {
 	docs       documents
 	web        webAccess
-	ctx        context.Context
-	progress   func(string)
+	send       func(RunEvent) // events of the run, once it started
 	foreign    map[string]noteRegion
 	lookups    int
 	available  map[string]vault.Entry
@@ -88,7 +87,7 @@ type work struct {
 	toolHistory    []message
 	toolBytes      int
 	reasoningBytes int
-	snapshotCalls  int
+	pageCalls      int
 }
 
 func (s *Service) prepare(q RunRequest) (*work, error) {
@@ -257,9 +256,6 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 			}
 		}
 		w.in.Files = append(w.in.Files, f)
-	}
-	if w.mediaBytes > 0 {
-		w.callsLeft = min(w.callsLeft, (16<<20)/w.mediaBytes)
 	}
 	w.regions = make(map[string]*region)
 	if len(q.Passages) > 1 {
