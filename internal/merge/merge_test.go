@@ -2,6 +2,7 @@ package merge
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -131,5 +132,17 @@ func TestSameTextTwiceStaysAsItIs(t *testing.T) {
 	)
 	if got != "buy tea " {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// Without a limit this takes minutes.
+func TestLongLineOfOpenBrackets(t *testing.T) {
+	for _, bracket := range []string{"[", "](", "[["} {
+		base := strings.Repeat(bracket, 1<<17/len(bracket))
+		a := operation{base, "first " + base, stamp(9, "a")}
+		b := operation{base, base + " last", stamp(10, "b")}
+		if got := replay(t, base, a, b); got != "first "+base+" last" {
+			t.Fatalf("%s: lost an edit", bracket)
+		}
 	}
 }

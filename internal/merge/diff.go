@@ -79,12 +79,27 @@ type tokens struct {
 func (t tokens) at(i int) string     { return t.text[t.pos[i]:t.pos[i+1]] }
 func (t tokens) sub(i, j int) tokens { return tokens{t.text, t.pos[i : j+1]} }
 
+// A line with this many brackets that never close is not Markdown. Looking for
+// the end of each one would take forever in a very long line.
+const maxUnclosed = 100
+
 func tokenize(s string, words bool) tokens {
 	pos := []int{0}
-	destination := -1
+	destination, unclosed := -1, 0
+	closed := func(s, open, close string, singleLine bool) int {
+		if unclosed == maxUnclosed {
+			return 0
+		}
+		n := delimited(s, open, close, singleLine)
+		if n == 0 {
+			unclosed++
+		}
+		return n
+	}
 	for i := 0; i < len(s); {
 		n := 0
 		if i == 0 || s[i-1] == '\n' {
+			unclosed = 0
 			n = block(s[i:])
 			if words && n == 0 {
 				line := s[i : i+lineLen(s[i:])]
@@ -101,16 +116,16 @@ func tokenize(s string, words bool) tokens {
 				if i > 0 && s[i-1] == ']' {
 					switch s[i] {
 					case '(':
-						n = delimited(s[i:], "(", ")", true)
+						n = closed(s[i:], "(", ")", true)
 					case '[':
-						n = delimited(s[i:], "[", "]", true)
+						n = closed(s[i:], "[", "]", true)
 					}
 				}
 				if n == 0 && i == destination {
 					n = referenceDestination(s[i:])
 				}
 				if n == 0 {
-					n = word(s[i:])
+					n = word(s[i:], closed)
 				}
 			} else {
 				n = lineLen(s[i:])
@@ -273,7 +288,7 @@ func referenceDestination(s string) int {
 	return i
 }
 
-func word(s string) int {
+func word(s string, closed func(s, open, close string, singleLine bool) int) int {
 	var n int
 	switch s[0] {
 	case '\r':
@@ -286,16 +301,16 @@ func word(s string) int {
 		}
 	case '[':
 		if strings.HasPrefix(s, "[[") {
-			n = delimited(s, "[[", "]]", true)
+			n = closed(s, "[[", "]]", true)
 		}
 	case '`':
 		tag := s[:runLen(s)]
-		n = delimited(s, tag, tag, true)
+		n = closed(s, tag, tag, true)
 	case '$':
 		if strings.HasPrefix(s, "$$") {
-			n = delimited(s, "$$", "$$", false)
+			n = closed(s, "$$", "$$", false)
 		} else {
-			n = delimited(s, "$", "$", true)
+			n = closed(s, "$", "$", true)
 		}
 	}
 	if n > 0 {
