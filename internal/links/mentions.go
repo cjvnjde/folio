@@ -23,7 +23,11 @@ type Mentions map[string][]mention
 
 type mention struct{ name, id string }
 
-func word(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' || r == '-' }
+func word(r rune) bool {
+	return (unicode.IsLetter(r) || unicode.IsNumber(r)) && !unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana)
+}
+
+var assetID = regexp.MustCompile(`^[A-Za-z0-9_-]+`)
 
 func token(s string) string {
 	r, n := utf8.DecodeRuneInString(s)
@@ -93,7 +97,7 @@ func (m Mentions) scan(text string, keep func(string)) {
 		if !ok {
 			break
 		}
-		keep(token(after))
+		keep(assetID.FindString(after))
 		rest = after
 	}
 	for rest := strings.ToLower(text); len(rest) > 0; {
