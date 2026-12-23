@@ -71,83 +71,61 @@ func (s *Store) watch() {
 type diskFile struct {
 	kind  Kind
 	token string
-	stat  fs.FileInfo
+	stat  fs.FileInfo // nil when it can't be read
+	// An empty folder of a restored vault: Git doesn't keep those on disk.
+	absent bool
 }
+
+func (f diskFile) unchanged(st fs.FileInfo) bool {
+	return f.stat != nil && os.SameFile(f.stat, st) && st.Size() == f.stat.Size() && st.ModTime() == f.stat.ModTime()
+}
+
+// errUntracked marks what stays on disk without being an entry of the vault:
+// links, special files and notes that the editor can't open.
+var errUntracked = errors.New("not a file of the vault")
 
 func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 	files := map[string]diskFile{}
 	blocked := map[string]bool{}
-	err := fs.WalkDir(s.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	// A file that can't be read is still there. Folio keeps what it knows about
+	// it, and doesn't touch one that it doesn't know.
+	unreadable := func(p string) {
+		delete(files, p)
+		blocked[s.key(p)] = true
+		for _, h := range s.items {
+			if !h.Deleted && (h.Path == p || nested(h.Path, p)) {
+				files[h.Path] = diskFile{kind: h.Kind, token: diskToken(h)}
+				delete(blocked, s.key(p))
+			}
 		}
-		if p != "." && !ValidPath(p) {
+	}
+	err := fs.WalkDir(s.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && p != "." && !ValidPath(p) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if d.Type()&fs.ModeSymlink != 0 {
+		var file diskFile
+		if err == nil {
+			file, err = s.scan(p, d, full)
+		}
+		switch {
+		case errors.Is(err, errUntracked):
 			blocked[s.key(p)] = true
 			return nil
-		}
-		if d.IsDir() && s.watcher != nil {
-			_ = s.watcher.Add(path.Join(s.root.Name(), p))
-		}
-		if p == "." {
+		case errors.Is(err, fs.ErrPermission) && p != ".":
+			unreadable(p)
+			if d.IsDir() {
+				return fs.SkipDir
+			}
 			return nil
-		}
-		st, err := d.Info()
-		if err != nil {
+		case err != nil:
 			return err
 		}
-		if st.IsDir() {
-			files[p] = diskFile{KindFolder, directory, st}
-			return nil
+		if p != "." {
+			files[p] = file
 		}
-		if !st.Mode().IsRegular() {
-			blocked[s.key(p)] = true
-			return nil
-		}
-		kind := fileKind(p)
-		if !full {
-			if prev, ok := s.observed[p]; ok && prev.stat != nil && os.SameFile(prev.stat, st) && st.Size() == prev.stat.Size() && st.ModTime() == prev.stat.ModTime() {
-				files[p] = prev
-				return nil
-			}
-		}
-		var digest string
-		if kind == KindNote {
-			// A binary file named .md or a note outside the editor's size
-			// budget must not prevent the rest of a plain vault from opening.
-			if st.Size() > noteLimit {
-				blocked[s.key(p)] = true
-				return nil
-			}
-			file, err := s.root.Open(p)
-			if err != nil {
-				return err
-			}
-			raw, err := io.ReadAll(io.LimitReader(file, noteLimit+1))
-			file.Close()
-			if err != nil {
-				return err
-			}
-			if !validNote(string(raw)) {
-				blocked[s.key(p)] = true
-				return nil
-			}
-			digest = hash(raw)
-		} else {
-			digest, err = token(s.root, p)
-		}
-		if err != nil {
-			return err
-		}
-		if digest == "" || digest == directory {
-			return errors.New("file changed during scan")
-		}
-		files[p] = diskFile{kind, digest, st}
 		return nil
 	})
 	if err == nil {
@@ -155,6 +133,59 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 	}
 	return files, err
 }
+
+func (s *Store) scan(p string, d fs.DirEntry, full bool) (diskFile, error) {
+	st, err := d.Info()
+	if err != nil {
+		return diskFile{}, err
+	}
+	if st.IsDir() {
+		if s.watcher != nil {
+			_ = s.watcher.Add(path.Join(s.root.Name(), p))
+		}
+		return diskFile{kind: KindFolder, token: directory, stat: st}, nil
+	}
+	if !st.Mode().IsRegular() {
+		return diskFile{}, errUntracked
+	}
+	if prev := s.observed[p]; !full && prev.unchanged(st) {
+		return prev, nil
+	}
+	file := diskFile{kind: fileKind(p), stat: st}
+	if file.kind == KindNote {
+		// A binary file named .md or a note outside the editor's size budget
+		// must not prevent the rest of a plain vault from opening.
+		if st.Size() > noteLimit {
+			return diskFile{}, errUntracked
+		}
+		raw, err := s.readNote(p)
+		if err != nil {
+			return diskFile{}, err
+		}
+		if !validNote(string(raw)) {
+			return diskFile{}, errUntracked
+		}
+		file.token = hash(raw)
+	} else if file.token, err = token(s.root, p); err != nil {
+		return diskFile{}, err
+	}
+	if file.token == "" || file.token == directory {
+		return diskFile{}, errors.New("file changed during scan")
+	}
+	return file, nil
+}
+
+// readNote stops reading one byte after the limit, so that a note which grows
+// meanwhile is seen as too large.
+func (s *Store) readNote(p string) ([]byte, error) {
+	file, err := s.root.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return io.ReadAll(io.LimitReader(file, noteLimit+1))
+}
+
 func (s *Store) readPortable(p string, out any) error {
 	st, err := inspect(s.root, p)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -203,12 +234,7 @@ func (s *Store) importFile(w *work, h *item, f diskFile) error {
 		h.ContentAt = w.stamp
 		return nil
 	}
-	file, err := s.root.Open(h.Path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, noteLimit+1))
+	data, err := s.readNote(h.Path)
 	if err != nil {
 		return err
 	}
@@ -268,7 +294,7 @@ func (s *Store) importChanges(full bool) error {
 			used[e.ID] = true
 			if e.Kind == KindFolder {
 				if _, ok := files[e.Path]; !ok {
-					files[e.Path] = diskFile{kind: KindFolder, token: directory}
+					files[e.Path] = diskFile{kind: KindFolder, token: directory, absent: true}
 				}
 			}
 			if f, ok := files[e.Path]; ok && f.kind == e.Kind {
@@ -305,7 +331,7 @@ func (s *Store) importChanges(full bool) error {
 	for _, p := range unclaimed[directory] {
 		for id, old := range missing {
 			prior := s.observed[old.Path]
-			if old.Kind == KindFolder && prior.stat != nil && os.SameFile(prior.stat, files[p].stat) {
+			if old.Kind == KindFolder && prior.stat != nil && files[p].stat != nil && os.SameFile(prior.stat, files[p].stat) {
 				ids[p] = id
 				delete(missing, id)
 				break
@@ -321,7 +347,7 @@ func (s *Store) importChanges(full bool) error {
 	w := s.begin(op, op.OpID)
 	seen := map[string]string{}
 	for p, f := range files {
-		if f.stat != nil {
+		if !f.absent {
 			seen[p] = f.token
 		}
 		id := ids[p]
