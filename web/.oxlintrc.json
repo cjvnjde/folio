@@ -12,7 +12,7 @@
     "eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_", "ignoreRestSiblings": true }],
     "eslint/preserve-caught-error": "error",
     "import/no-cycle": ["error", { "ignoreTypes": true }],
-    "react/exhaustive-deps": "warn",
+    "react/exhaustive-deps": "error",
     "react/rules-of-hooks": "error",
     "react/only-export-components": "off",
     // These prepare code for the React Compiler, which the app does not use.

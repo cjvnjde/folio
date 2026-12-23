@@ -17,7 +17,7 @@ import { titleAt } from './folds'
 import { editLink, linkEditor, linkTools } from './linkEditor'
 import { keys } from '../ui/shortcuts'
 import './formatting.css'
-import { InlineSpan, formatting } from './presentation'
+import { formatting, type InlineSpan } from './presentation'
 import { treeTo } from './syntax'
 import { ownMarkup, singleChange } from './transactions'
 

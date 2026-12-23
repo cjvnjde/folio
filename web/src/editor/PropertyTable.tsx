@@ -16,6 +16,7 @@ import { Select } from '../ui/Select'
 import { buffer, exact, Snapshots } from './buffer'
 import { blankRow, fits, mergeRows, rowsFor } from './propertyRows'
 import { errorMessage } from '../lib/errors'
+import { readStored, store } from '../lib/storage'
 import { render, unmount } from './reactWidget'
 
 type Header = ReturnType<typeof properties>
@@ -73,9 +74,9 @@ function save(view: EditorView, fields: Field[]) {
 }
 
 function useOpen(draft = false) {
-  const [open, setOpen] = useState(() => draft || localStorage.getItem(OPEN) === '1')
+  const [open, setOpen] = useState(() => draft || readStored(OPEN) === '1')
   function toggle() {
-    localStorage.setItem(OPEN, open ? '0' : '1')
+    store(OPEN, open ? '0' : '1')
     setOpen(!open)
   }
   return { open, toggle }
@@ -287,7 +288,7 @@ export class PropertyTable extends WidgetType {
   ) {
     super()
   }
-  eq(other: PropertyTable) {
+  override eq(other: PropertyTable) {
     return other.raw === this.raw && !other.header === !this.header
   }
   toDOM(view: EditorView) {
@@ -297,15 +298,15 @@ export class PropertyTable extends WidgetType {
     render(host, <Table header={this.header} view={view} />)
     return host
   }
-  updateDOM(host: HTMLElement, view: EditorView) {
+  override updateDOM(host: HTMLElement, view: EditorView) {
     if (!this.header) return false
     render(host, <Table header={this.header} view={view} />)
     return true
   }
-  destroy(host: HTMLElement) {
+  override destroy(host: HTMLElement) {
     unmount(host)
   }
-  get estimatedHeight() {
+  override get estimatedHeight() {
     return 36
   }
 }

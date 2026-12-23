@@ -103,12 +103,12 @@ export class Rendered extends WidgetType {
     this.inset = description.inset
     this.pictures = description.pictures
   }
-  get estimatedHeight() {
+  override get estimatedHeight() {
     if (!this.block) return -1
     const saved = this.sizes.get(this.from, this.kind)
     return saved?.height || this.sizes.measure(this.source) || (this.kind === 'mermaid' ? 432 : -1)
   }
-  eq(other: Rendered) {
+  override eq(other: Rendered) {
     return this.selected === other.selected && this.caret === other.caret && this.samePreview(other)
   }
   private samePreview(other: Rendered) {
@@ -156,7 +156,7 @@ export class Rendered extends WidgetType {
       }
     }
   }
-  updateDOM(host: HTMLElement, _view: EditorView, previous: Rendered) {
+  override updateDOM(host: HTMLElement, _view: EditorView, previous: Rendered) {
     if (this.samePreview(previous)) this.markSelection(host)
     else if (this.kind !== 'table' || this.editing || !updatingTable(host, this.source)) return false
     shown.set(host, this)
@@ -297,7 +297,7 @@ export class Rendered extends WidgetType {
       view.focus()
     }
   }
-  destroy(host: HTMLElement) {
+  override destroy(host: HTMLElement) {
     cleanup.get(host)?.()
     cleanup.delete(host)
   }

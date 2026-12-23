@@ -6,7 +6,7 @@ import { LoadError } from '../lib/lazyPart'
  * React does otherwise. Put one around every lazyPart, outside its Suspense.
  */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { message?: string }> {
-  state: { message?: string } = {}
+  override state: { message?: string } = {}
 
   static getDerivedStateFromError(error: unknown) {
     return {
@@ -14,7 +14,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { message?
     }
   }
 
-  render() {
+  override render() {
     if (!this.state.message) return this.props.children
     return (
       <div className="loading">

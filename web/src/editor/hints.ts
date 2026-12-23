@@ -18,7 +18,7 @@ export class Hint extends WidgetType {
   constructor(readonly text: string) {
     super()
   }
-  eq(other: Hint) {
+  override eq(other: Hint) {
     return other.text === this.text
   }
   toDOM() {
@@ -28,7 +28,7 @@ export class Hint extends WidgetType {
     span.textContent = this.text
     return span
   }
-  ignoreEvent() {
+  override ignoreEvent() {
     return false
   }
 }

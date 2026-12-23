@@ -83,7 +83,7 @@ class FileWidget extends WidgetType {
   constructor(readonly path: string) {
     super()
   }
-  eq(other: FileWidget) {
+  override eq(other: FileWidget) {
     return this.path === other.path
   }
   toDOM() {

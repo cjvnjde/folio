@@ -1,3 +1,5 @@
+import { readStored, store } from '../lib/storage'
+
 export function showTheme(dark: boolean) {
   const root = document.documentElement
   root.dataset.theme = dark ? 'dark' : 'light'
@@ -16,17 +18,6 @@ export function showTheme(dark: boolean) {
 // was chosen last on this device, and follows the system when none was.
 const chosen = 'folio.theme'
 export function rememberTheme(theme: 'light' | 'dark' | 'system') {
-  try {
-    if (theme === 'system') localStorage.removeItem(chosen)
-    else localStorage.setItem(chosen, theme)
-  } catch {
-    // Without storage the sign-in page follows the system.
-  }
+  store(chosen, theme === 'system' ? null : theme)
 }
-export function chosenTheme() {
-  try {
-    return localStorage.getItem(chosen)
-  } catch {
-    return null
-  }
-}
+export const chosenTheme = () => readStored(chosen)

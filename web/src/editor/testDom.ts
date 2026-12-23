@@ -20,6 +20,11 @@ vi.stubGlobal(
 vi.stubGlobal('CSS', { escape: (text: string) => text })
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+Object.assign(Element.prototype, {
+  scrollIntoView() {},
+  getAnimations: () => [],
+  setPointerCapture() {},
+})
 Object.assign(Range.prototype, {
   getClientRects: () => [],
   getBoundingClientRect: () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }),

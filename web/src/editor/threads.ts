@@ -101,10 +101,10 @@ class Discussion extends GutterMarker {
   ) {
     super()
   }
-  eq(other: Discussion) {
+  override eq(other: Discussion) {
     return other.items.length === this.items.length && this.items.every((item, i) => item === other.items[i])
   }
-  toDOM() {
+  override toDOM() {
     const group = document.createElement('span')
     for (const item of this.items) {
       const button = document.createElement('button')

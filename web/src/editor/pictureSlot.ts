@@ -16,10 +16,10 @@ class Slot extends WidgetType {
     this.resize.observe(this.host)
     return this.host
   }
-  destroy() {
+  override destroy() {
     this.resize?.disconnect()
   }
-  get estimatedHeight() {
+  override get estimatedHeight() {
     return 400
   }
 }

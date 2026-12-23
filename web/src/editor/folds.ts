@@ -21,6 +21,7 @@ import {
   WidgetType,
   type DecorationSet,
 } from '@codemirror/view'
+import { readStoredJSON, store } from '../lib/storage'
 import type { EditorProps } from './types'
 import { iconButton, relabel } from './blockTools'
 import { formatting } from './presentation'
@@ -110,20 +111,11 @@ function arrange(state: EditorState, sections: Sections, done: boolean, flipped:
 
 const storageKey = (id: string) => `folio.folds.${id}`
 function saved(id: string): Set<string> {
-  try {
-    const keys = JSON.parse(localStorage.getItem(storageKey(id)) ?? '[]')
-    return new Set(Array.isArray(keys) ? keys : [])
-  } catch {
-    return new Set()
-  }
+  const keys = readStoredJSON(storageKey(id))
+  return new Set(Array.isArray(keys) ? keys : [])
 }
 function save(id: string, keys: string[]) {
-  try {
-    if (keys.length) localStorage.setItem(storageKey(id), JSON.stringify(keys))
-    else localStorage.removeItem(storageKey(id))
-  } catch {
-    /* Browser storage may be unavailable. */
-  }
+  store(storageKey(id), keys.length ? JSON.stringify(keys) : null)
 }
 
 // Moving the caret with a key or the pointer passes over hidden text. Anything
@@ -491,7 +483,7 @@ export class SectionToggle extends WidgetType {
   ) {
     super()
   }
-  eq(other: SectionToggle) {
+  override eq(other: SectionToggle) {
     return this.open === other.open && this.inTitle === other.inTitle
   }
   private show(button: HTMLElement) {
@@ -509,7 +501,7 @@ export class SectionToggle extends WidgetType {
     this.show(button)
     return button
   }
-  updateDOM(button: HTMLElement) {
+  override updateDOM(button: HTMLElement) {
     this.show(button)
     return true
   }
@@ -517,10 +509,10 @@ export class SectionToggle extends WidgetType {
 
 // Room below the text of an open block, in place of its closing tag.
 export class SectionEnd extends WidgetType {
-  eq() {
+  override eq() {
     return true
   }
-  get estimatedHeight() {
+  override get estimatedHeight() {
     return 8
   }
   toDOM() {
@@ -528,7 +520,7 @@ export class SectionEnd extends WidgetType {
     end.className = 'folio-details-end'
     return end
   }
-  ignoreEvent() {
+  override ignoreEvent() {
     return false
   }
 }

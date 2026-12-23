@@ -63,7 +63,7 @@ class AnswerRenderer extends Renderer {
     return `<pre title="preview-${this.previews.push(frame) - 1}"></pre>`
   }
 
-  code(token: Tokens.Code) {
+  override code(token: Tokens.Code) {
     if (token.lang === 'html-embed') {
       const fence = /^ {0,3}(`{3,}|~{3,})/.exec(token.raw)?.[1]
       const close = /\n {0,3}(`{3,}|~{3,})[ \t]*\n*$/.exec(token.raw)?.[1]
@@ -72,7 +72,7 @@ class AnswerRenderer extends Renderer {
     return super.code(token)
   }
 
-  html(token: Tokens.HTML | Tokens.Tag) {
+  override html(token: Tokens.HTML | Tokens.Tag) {
     const frame = token.block && iframePreview(token.raw)
     return frame ? this.embed(frame) : ''
   }

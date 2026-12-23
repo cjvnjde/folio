@@ -1,5 +1,6 @@
 // Opens a note in Live Preview for tests that need the page, with the real
 // Markdown renderer in place of its worker. Use it with the jsdom environment.
+import './testDom'
 import { history } from '@codemirror/commands'
 import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -13,20 +14,14 @@ import type { Job } from './renderer.worker'
 import { threads } from './threads'
 import type { EditorProps } from './types'
 
-class Observer {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-
 // Everything is on screen.
-class VisibleObserver extends Observer {
-  constructor(private changed: (entries: { isIntersecting: boolean }[], observer: unknown) => void) {
-    super()
-  }
-  override observe() {
+class VisibleObserver {
+  constructor(private changed: (entries: { isIntersecting: boolean }[], observer: unknown) => void) {}
+  observe() {
     queueMicrotask(() => this.changed([{ isIntersecting: true }], this))
   }
+  unobserve() {}
+  disconnect() {}
 }
 
 // What the renderer has instead of a window.
@@ -45,20 +40,8 @@ class RendererWorker {
   terminate() {}
 }
 
-// jsdom has no layout.
-function fillInBrowser() {
-  vi.stubGlobal('ResizeObserver', Observer)
-  vi.stubGlobal('IntersectionObserver', VisibleObserver)
-  vi.stubGlobal('Worker', RendererWorker)
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-  Element.prototype.scrollIntoView = () => {}
-  Element.prototype.getAnimations = () => []
-  Element.prototype.setPointerCapture = () => {}
-}
-
-fillInBrowser()
+vi.stubGlobal('IntersectionObserver', VisibleObserver)
+vi.stubGlobal('Worker', RendererWorker)
 vi.stubGlobal('self', scope)
 await import('./renderer.worker')
 

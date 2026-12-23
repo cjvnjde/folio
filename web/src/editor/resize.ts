@@ -1,4 +1,5 @@
 import type { ChangeDesc } from '@codemirror/state'
+import { readStoredJSON, store } from '../lib/storage'
 import { Places } from './places'
 import { pointerDrag } from './pointerDrag'
 
@@ -12,6 +13,24 @@ export interface SavedSize extends Size {
   from: number
   to: number
   kind: string
+}
+
+const between = (value: unknown, least: number, most: number) =>
+  Number.isInteger(value) && Number(value) >= least && Number(value) <= most
+
+// What this browser kept can be older than this version of the app, or damaged.
+function isSavedSize(value: unknown): value is SavedSize {
+  if (typeof value !== 'object' || !value) return false
+  const { kind, from, to, width, height, fullWidth, columns } = value as Record<string, unknown>
+  return (
+    typeof kind === 'string' &&
+    between(from, 0, Infinity) &&
+    between(to, Number(from) + 1, Infinity) &&
+    between(width, 0, 16384) &&
+    between(height, 0, 16384) &&
+    (fullWidth === undefined || typeof fullWidth === 'boolean') &&
+    (columns === undefined || (Array.isArray(columns) && columns.every((n) => between(n, 1, 4096))))
+  )
 }
 
 // Track occurrences, not URLs: the same picture can be a thumbnail in one
@@ -58,40 +77,15 @@ export class PreviewSizes {
 
   constructor(id: string, length: number) {
     this.key = `folio.previewSizes.${id}`
-    try {
-      const stored = localStorage.getItem(this.key)
-      if (!stored) return
-      const sizes = JSON.parse(stored)
-      if (Array.isArray(sizes))
-        this.sizes = sizes
-          .filter(
-            (s) =>
-              s &&
-              typeof s.kind === 'string' &&
-              Number.isInteger(s.from) &&
-              s.from >= 0 &&
-              Number.isInteger(s.to) &&
-              s.from < s.to &&
-              s.to <= length &&
-              (s.fullWidth === undefined || typeof s.fullWidth === 'boolean') &&
-              Number.isInteger(s.width) &&
-              s.width >= 0 &&
-              s.width <= 16384 &&
-              Number.isInteger(s.height) &&
-              s.height >= 0 &&
-              s.height <= 16384 &&
-              (s.columns === undefined ||
-                (Array.isArray(s.columns) &&
-                  s.columns.every((n: number) => Number.isInteger(n) && n > 0 && n <= 4096))),
-          )
-          .map((s: SavedSize) => ({
-            ...s,
-            width: Math.min(maximum, s.width),
-            height: Math.min(maximum, s.height),
-          }))
-    } catch {
-      /* Browser storage may be unavailable. */
-    }
+    const stored = readStoredJSON(this.key)
+    if (!Array.isArray(stored)) return
+    this.sizes = stored
+      .filter((size) => isSavedSize(size) && size.to <= length)
+      .map((size) => ({
+        ...size,
+        width: Math.min(maximum, size.width),
+        height: Math.min(maximum, size.height),
+      }))
   }
 
   get(from: number, kind: string) {
@@ -128,12 +122,7 @@ export class PreviewSizes {
   private save = () => {
     clearTimeout(this.pending)
     this.pending = undefined
-    try {
-      if (this.sizes.length) localStorage.setItem(this.key, JSON.stringify(this.sizes))
-      else localStorage.removeItem(this.key)
-    } catch {
-      /* Keep in-memory sizes when storage is blocked or full. */
-    }
+    store(this.key, this.sizes.length ? JSON.stringify(this.sizes) : null)
   }
 }
 

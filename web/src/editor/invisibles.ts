@@ -11,7 +11,7 @@ import {
 } from '@codemirror/view'
 
 class LineEnd extends WidgetType {
-  eq() {
+  override eq() {
     return true
   }
   toDOM() {
@@ -20,7 +20,7 @@ class LineEnd extends WidgetType {
     mark.setAttribute('aria-hidden', 'true')
     return mark
   }
-  ignoreEvent() {
+  override ignoreEvent() {
     return false
   }
 }

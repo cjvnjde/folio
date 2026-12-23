@@ -8,7 +8,7 @@ export class Checkbox extends WidgetType {
   constructor(readonly checked: boolean) {
     super()
   }
-  eq(other: Checkbox) {
+  override eq(other: Checkbox) {
     return other.checked === this.checked
   }
   toDOM(view: EditorView) {
@@ -43,7 +43,7 @@ export class SymbolWidget extends WidgetType {
   ) {
     super()
   }
-  eq(other: SymbolWidget) {
+  override eq(other: SymbolWidget) {
     return this.name === other.name && this.label === other.label && this.width === other.width
   }
   toDOM(view: EditorView) {
@@ -67,7 +67,7 @@ export class CalloutIcon extends WidgetType {
   constructor(readonly name: IconName) {
     super()
   }
-  eq(other: CalloutIcon) {
+  override eq(other: CalloutIcon) {
     return this.name === other.name
   }
   toDOM() {
@@ -76,7 +76,7 @@ export class CalloutIcon extends WidgetType {
     span.append(icon(this.name))
     return span
   }
-  ignoreEvent() {
+  override ignoreEvent() {
     return false
   }
 }
@@ -89,7 +89,7 @@ export class OpenLink extends WidgetType {
   ) {
     super()
   }
-  eq(other: OpenLink) {
+  override eq(other: OpenLink) {
     return this.target === other.target && this.wiki === other.wiki
   }
   toDOM() {

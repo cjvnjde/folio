@@ -134,7 +134,7 @@ export class CodeHeader extends WidgetType {
   ) {
     super()
   }
-  eq(other: CodeHeader) {
+  override eq(other: CodeHeader) {
     return other.language === this.language
   }
   toDOM(view: EditorView) {
@@ -158,7 +158,7 @@ export class CodeHeader extends WidgetType {
     render(menu, <LanguageMenu view={view} host={host} language={this.language} />)
     return host
   }
-  destroy(host: HTMLElement) {
+  override destroy(host: HTMLElement) {
     unmount(host.querySelector<HTMLElement>('.folio-code-menu')!)
   }
 }

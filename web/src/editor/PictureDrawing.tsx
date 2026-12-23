@@ -1,15 +1,13 @@
-import { lazy, Suspense, useEffectEvent, useLayoutEffect, useState, type RefObject } from 'react'
+import { useEffectEvent, useLayoutEffect, useState, type RefObject } from 'react'
 import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import type { Entry } from '../api'
+import { LoadError } from '../lib/lazyPart'
 import type { SourceRange } from '../markdown/passages'
 import { buffer } from './buffer'
 import { imageTarget } from './imageReference'
 import type { EditorProps } from './types'
 import { drawEvent } from './blockMenu'
-
-// The drawing tools load Fabric.js only when someone opens them.
-const Annotator = lazy(() => import('./Annotator').then((module) => ({ default: module.Annotator })))
 
 const drawable = /\.(png|jpe?g|webp)$/i
 
@@ -41,6 +39,11 @@ export function relinkPicture(
   return true
 }
 
+interface Drawing {
+  range: SourceRange
+  entry: Entry
+  Annotator: typeof import('./Annotator').Annotator
+}
 interface Props {
   props: EditorProps
   // The element that the editor is in, where a picture asks to be drawn on.
@@ -50,43 +53,45 @@ interface Props {
 
 export function PictureDrawing({ props, host, view }: Props) {
   const { doc, entries, onError } = props
-  const [drawing, setDrawing] = useState<{ range: SourceRange; entry: Entry }>()
-  const start = useEffectEvent((range: SourceRange) => {
+  const [drawing, setDrawing] = useState<Drawing>()
+  const start = useEffectEvent(async (range: SourceRange) => {
     const target = imageTarget(range.quote, doc.path, entries, drawable)
-    if (target) setDrawing({ range, entry: target.entry })
-    else onError('Only PNG, JPEG and WebP pictures stored in the vault can be drawn on.')
+    if (!target) return onError('Only PNG, JPEG and WebP pictures stored in the vault can be drawn on.')
+    try {
+      // The tools load Fabric.js only when someone opens them.
+      const { Annotator } = await import('./Annotator')
+      setDrawing({ range, entry: target.entry, Annotator })
+    } catch (error) {
+      onError(new LoadError(error).message)
+    }
   })
   useLayoutEffect(() => {
     const element = host.current!
-    const listener = (event: Event) => start((event as CustomEvent<SourceRange>).detail)
+    const listener = (event: Event) => void start((event as CustomEvent<SourceRange>).detail)
     element.addEventListener(drawEvent, listener)
     return () => element.removeEventListener(drawEvent, listener)
   }, [host])
   if (!drawing) return null
-  const { range, entry } = drawing
+  const { range, entry, Annotator } = drawing
   const close = () => setDrawing(undefined)
   return (
-    <Suspense fallback={null}>
-      <Annotator
-        key={range.from + range.quote}
-        entry={entry}
-        entries={entries}
-        assetURL={props.assetURL}
-        save={async (file) => {
-          const saved = await props.onUpload(file)
-          if (!relinkPicture(view(), props, range, saved.path))
-            throw new Error(
-              `The picture moved while you were drawing. The drawing is saved as ${saved.path}.`,
-            )
-          close()
-        }}
-        restore={(original) => {
-          if (!relinkPicture(view(), props, range, original.path))
-            onError('The picture moved while you were drawing, so its link was not changed.')
-          close()
-        }}
-        close={close}
-      />
-    </Suspense>
+    <Annotator
+      key={range.from + range.quote}
+      entry={entry}
+      entries={entries}
+      assetURL={props.assetURL}
+      save={async (file) => {
+        const saved = await props.onUpload(file)
+        if (!relinkPicture(view(), props, range, saved.path))
+          throw new Error(`The picture moved while you were drawing. The drawing is saved as ${saved.path}.`)
+        close()
+      }}
+      restore={(original) => {
+        if (!relinkPicture(view(), props, range, original.path))
+          onError('The picture moved while you were drawing, so its link was not changed.')
+        close()
+      }}
+      close={close}
+    />
   )
 }

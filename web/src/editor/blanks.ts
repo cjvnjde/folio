@@ -30,7 +30,7 @@ export class BlankWidget extends WidgetType {
   ) {
     super()
   }
-  eq(other: BlankWidget) {
+  override eq(other: BlankWidget) {
     return other.words === this.words && other.selected === this.selected
   }
   toDOM() {
@@ -41,12 +41,12 @@ export class BlankWidget extends WidgetType {
     this.updateDOM(span)
     return span
   }
-  updateDOM(span: HTMLElement) {
+  override updateDOM(span: HTMLElement) {
     if (span.dataset.blank !== this.words) return false
     span.classList.toggle('is-selected', this.selected)
     return true
   }
-  ignoreEvent() {
+  override ignoreEvent() {
     return false
   }
 }
@@ -152,7 +152,7 @@ export function emptyPageSlot(host: HTMLElement) {
       this.resize.observe(host)
       return host
     }
-    destroy() {
+    override destroy() {
       this.resize?.disconnect()
     }
   })()
