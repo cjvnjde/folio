@@ -2,128 +2,183 @@ package ai
 
 import (
 	"context"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"log"
+	"slices"
+	"strings"
+
+	"github.com/google/jsonschema-go/jsonschema"
+
+	"folio/internal/offset"
+	"folio/internal/tools"
 )
 
-// A tool is something the model may call during a run. To add one, define it
-// beside the data it reads and list it in tools.
-type tool struct {
-	toolSpec
-	// activity is what the owner sees while the tool runs.
-	activity string
-	// offered tells whether a run has this tool. Without it every run does.
-	offered func(*work) bool
-	// A tool either looks something up for the model, or ends the run with the
-	// changes it proposes. Exactly one of these is set. Both get the arguments
-	// as the model wrote them.
-	lookup  func(*work, context.Context, string) (any, error)
-	propose func(*work, string) (RunEvent, error)
+// The assistant has the shared tools of internal/tools, and Own on top of them.
+// Add a tool there, not here, unless an MCP client can't have it: docs/tools.md.
+
+// Own are the tools that only the assistant has.
+var Own = []tools.Tool{resizeBlock}
+
+// inComment are the tools with which a reply to a comment can change something.
+var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
+
+// The arguments that only the assistant's tools have.
+var finalReply = map[string]*jsonschema.Schema{
+	"finalReply": {Type: "string", Description: "Only with your last change: your short answer to the owner in Markdown. It ends your turn, so leave it out while something is left to do."},
 }
 
-// tools are all tools of a run, in the order the model sees them.
-var tools = []tool{
-	applyEdits, searchVault, readNote, listTags, listTemplates, fillTemplate, readAttachment, openURL, webSearch,
-	searchPage, readPage, listComments, readComment, readCanvas, editCanvas, updateVault,
-}
-
-func (w *work) offers(t tool) bool { return t.offered == nil || t.offered(w) }
-
-// A reply in a comment thread is about its passage alone.
-func inChat(w *work) bool { return w.ThreadID == "" }
-
-func (w *work) toolSpecs() []toolSpec {
-	var list []toolSpec
-	for _, t := range tools {
-		if w.offers(t) {
-			list = append(list, t.toolSpec)
-		}
-	}
-	return list
-}
+// What a run may use, in bytes unless it says otherwise.
+const (
+	maxLookups     = 64 // calls
+	resultBytes    = 64 << 10
+	changeBytes    = 256 << 10 // of what the model writes in calls that change something
+	reasoningBytes = 1 << 20
+	mediaBytes     = 16 << 20
+	summaryBytes   = 4096
+)
 
 var (
-	errTool  = errors.New("The AI requested an unavailable tool. Nothing was applied.")
 	errCalls = errors.New("This request exceeds the AI call or context budget. Select a smaller passage or use fewer attachments or comments.")
+	errVault = errors.New("The assistant could not read the workspace. Nothing was applied.")
 )
 
-// tool finds the tool that a call names. Never run one that was not offered.
-func (w *work) tool(call toolCall) (tool, error) {
-	for _, t := range tools {
-		if t.Name == call.Function.Name && w.offers(t) {
-			return t, nil
+// tools are those that this run has.
+func (w *work) tools() []tools.Tool {
+	return slices.DeleteFunc(append(tools.For(w.web), Own...), func(t tools.Tool) bool {
+		return !w.inChat() && t.Changes && !slices.Contains(inComment, t.Name)
+	})
+}
+
+// inChat tells whether the run is a turn of the chat. A reply in a comment
+// thread is about its passage alone.
+func (w *work) inChat() bool { return w.ThreadID == "" }
+
+// ends tells whether a tool can take the last answer along. After a drawing the
+// model has to look at it first.
+func ends(t tools.Tool) bool { return t.Changes && t.Name != "edit_canvas" }
+
+func (w *work) toolSpecs() ([]toolSpec, error) {
+	var list []toolSpec
+	for _, t := range w.tools() {
+		schema := t.Schema(nil)
+		if ends(t) {
+			schema = t.Schema(finalReply)
+		}
+		parameters, err := json.Marshal(schema)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, toolSpec{Name: t.Name, Description: t.Description, Parameters: parameters})
+	}
+	return list, nil
+}
+
+// answered is what came of one call.
+type answered struct {
+	fields tools.Fields
+	media  []tools.Media
+	reply  string // the last answer to the owner, if the call has one
+}
+
+// use runs one call. Its problems are for the model to correct, and any other
+// error ends the run.
+func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
+	if w.lookups++; w.lookups > maxLookups {
+		return answered{}, errCalls
+	}
+	size := len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments)
+	all := w.tools()
+	// Never run a tool that this run does not have.
+	at := slices.IndexFunc(all, func(t tools.Tool) bool { return t.Name == call.Function.Name })
+	if at >= 0 && all[at].Changes {
+		w.changeBytes += size
+	} else {
+		w.resultBytes += size
+	}
+	if w.resultBytes > resultBytes || w.changeBytes > changeBytes {
+		return answered{}, errCalls
+	}
+	if at < 0 {
+		return answered{}, problem("unknown_tool", "There is no such tool in this request.")
+	}
+	t, args := all[at], []byte(call.Function.Arguments)
+	var last struct {
+		Reply string `json:"finalReply"`
+	}
+	if ends(t) {
+		var err error
+		if args, err = tools.Take(args, &last, "finalReply"); err != nil {
+			return answered{}, err
 		}
 	}
-	return tool{}, errTool
+	w.report(t.Activity)
+	c := &tools.Call{
+		Context: ctx, Files: w.staged, Web: w.web,
+		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Documents: true, Brief: true},
+		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
+	}
+	c.Changes = recorder{&w.changes, c}
+	fields, err := t.Run(c, args)
+	return answered{fields, c.Media, strings.TrimSpace(last.Reply)}, err
 }
 
-// A mistake is something the model can correct, such as a bad argument or a
-// path that does not exist. It gets the text as the result of its call, and the
-// budgets of the run bound how often it tries again. Any other error of a call
-// ends the run.
-type mistake string
-
-func (m mistake) Error() string { return string(m) }
-
-// arguments decodes what the model sent to a tool.
-func arguments(raw string, into any) error {
-	if err := json.Unmarshal([]byte(raw), into, json.RejectUnknownMembers(true)); err != nil {
-		return mistake("Invalid arguments. " + err.Error())
-	}
-	return nil
-}
-
-// offsetParameters are for a tool that returns a list in pages.
-var offsetParameters = jsontext.Value(`{"type":"object","additionalProperties":false,"properties":{"offset":{"type":"integer","minimum":0}}}`)
-
-// lookup runs one call of a tool that reads.
-func (w *work) lookup(ctx context.Context, call toolCall) (any, error) {
-	if w.lookups++; w.lookups > 64 {
-		return nil, errCalls
-	}
-	t, err := w.tool(call)
-	if err != nil {
-		return nil, err
-	}
-	if t.lookup == nil {
-		return nil, mistake("Call " + t.Name + " alone, after everything you need is read.")
-	}
-	w.report(t.activity)
-	return t.lookup(w, ctx, call.Function.Arguments)
-}
-
-// addResults runs the calls of an answer and adds both to the conversation.
-func (w *work) addResults(ctx context.Context, answer completion) error {
-	const budget = 64 << 10
-	w.toolBytes += len(answer.Content)
+// addResults runs the calls of an answer and adds both to the conversation. It
+// returns the last answer to the owner, once every call worked.
+func (w *work) addResults(ctx context.Context, answer completion) (string, error) {
+	w.resultBytes += len(answer.Content)
 	w.toolHistory = append(w.toolHistory, message{Role: "assistant", Content: answer.Content, ToolCalls: answer.ToolCalls, reasoning: answer.reasoning})
 	// Not part of the budget for results: the model did not ask for it, and the
 	// provider can refuse an answer without it.
-	if w.reasoningBytes += answer.reasoning.size(); w.reasoningBytes > 1<<20 {
-		return errCalls
+	if w.reasoningBytes += answer.reasoning.size(); w.reasoningBytes > reasoningBytes {
+		return "", errCalls
 	}
+	var media []tools.Media
+	reply, failed := "", false
 	for _, call := range answer.ToolCalls {
-		w.toolBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments)
-		if w.toolBytes > budget {
-			return errCalls
-		}
-		result, err := w.lookup(ctx, call)
-		if problem, ok := errors.AsType[mistake](err); ok {
-			result = map[string]string{"error": string(problem)}
+		result, err := w.use(ctx, call)
+		if problem, ok := tools.AsProblem(err); ok {
+			result.fields, failed = problem.Fields(), true
 		} else if err != nil {
-			return err
+			return "", fault(ctx, call, err)
 		}
-		data, err := json.Marshal(result)
+		if len(result.media) > 0 && w.blind {
+			result.fields["picture"] = "Not shown, because you can't see pictures or files."
+		} else {
+			media = append(media, result.media...)
+		}
+		data, err := json.Marshal(result.fields)
 		if err != nil {
-			return errTool
+			return "", fault(ctx, call, err)
 		}
-		w.toolBytes += len(data)
-		if w.toolBytes > budget {
-			return errCalls
+		if w.resultBytes += len(data); w.resultBytes > resultBytes {
+			return "", errCalls
 		}
 		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: string(data)})
+		if result.reply != "" {
+			reply = result.reply
+		}
 	}
-	w.showCanvases()
-	return nil
+	if failed || reply == "" {
+		w.show(media)
+		return "", nil
+	}
+	return summary(reply), nil
+}
+
+// fault is an error of a tool as the owner sees it.
+func fault(ctx context.Context, call toolCall, err error) error {
+	if ctx.Err() != nil || err == errCalls {
+		return err
+	}
+	log.Printf("ai %s: %v", call.Function.Name, err)
+	return errVault
+}
+
+// A long summary is no reason to lose the changes it describes.
+func summary(reply string) string {
+	if len(reply) <= summaryBytes {
+		return reply
+	}
+	return offset.Left(reply, summaryBytes-len("…")) + "…"
 }

@@ -1,4 +1,4 @@
-import { changeEvents, statusOf } from '../api'
+import { changeEvents, statusOf, type CanvasCall } from '../api'
 import { retryDelay } from './retryDelay'
 
 interface Pass {
@@ -10,6 +10,8 @@ interface Pass {
   failed: (error: unknown) => boolean
   /** A pass began or ended. */
   changed: () => void
+  /** An agent wants to see or change a canvas. */
+  asked: (call: CanvasCall) => void
 }
 
 /**
@@ -98,6 +100,7 @@ export class Scheduler {
     if (this.stream || typeof EventSource === 'undefined') return
     const stream = (this.stream = changeEvents())
     stream.onmessage = () => this.attemptIn(120)
+    stream.addEventListener('canvas', ({ data }) => this.pass.asked(JSON.parse(data)))
     stream.onerror = () => {
       // The browser connects again by itself, except after an answer such as 502.
       // The next pass that works opens another stream then.

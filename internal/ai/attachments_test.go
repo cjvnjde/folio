@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"folio/internal/vault"
@@ -46,7 +45,7 @@ func TestMixedChatAttachments(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		if in.Editable == nil || in.Editable.Text != "one" || len(in.ReadOnly) != 1 || in.ReadOnly[0].File != "label.TSX" || in.ReadOnly[0].Text != source {
+		if in.Editable == nil || *in.Editable.Text != "one" || len(in.ReadOnly) != 1 || in.ReadOnly[0].File != "label.TSX" || in.ReadOnly[0].Text != source {
 			t.Errorf("source attachment escaped read-only scope: %+v", in)
 		}
 		if parts[1].Type != "file" || parts[1].File.Name != "Brief.PDF" || parts[1].File.Data != "data:application/pdf;base64,"+base64.StdEncoding.EncodeToString([]byte(pdf)) {
@@ -135,48 +134,48 @@ func (s linkOnlyStore) Asset(id string) (*os.File, vault.Entry, error) {
 	return s.Store.Asset(id)
 }
 
-func TestReadAttachmentOnDemand(t *testing.T) {
-	var calls atomic.Int32
+func TestReadAFileOnDemand(t *testing.T) {
+	calls := 0
 	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		if len(in.Files) != 2 || !in.Files[0].LinkOnly || !in.Files[1].OnDemand || strings.Contains(in.Messages[1].Content, "not attached") {
+		if len(in.Files) != 2 || !in.Files[0].LinkOnly || !in.Files[1].OnDemand || len(in.ReadOnly) > 0 || strings.Contains(in.Messages[1].Content, "not attached") || strings.Contains(in.Messages[1].Content, "explicit reference") {
 			t.Errorf("unexpected file scope: %+v", in.Files)
 		}
-		if calls.Add(1) == 1 {
-			if len(in.ReadOnly) > 0 || strings.Contains(in.Messages[1].Content, "explicit reference") {
-				t.Error("file content sent before a read")
-			}
-			sendTool(w, "read", "read_attachment", `{"path":"Extra.md"}`)
+		if calls++; calls == 1 {
+			sendTool(w, "read", "read", `{"id":"Extra.md"}`)
 			return
 		}
-		if len(in.ReadOnly) != 1 || in.ReadOnly[0].Text != "explicit reference" {
-			t.Errorf("wrong context: %+v", in.ReadOnly)
+		if !strings.Contains(in.Messages[3].Content, "explicit reference") {
+			t.Error(in.Messages[3].Content)
 		}
 		sendChunks(w, "done")
 	})
 	q := snapshot("on-demand", "one two")
-	q.AutoIDs = []string{"extra"}
-	q.LinkIDs = []string{"other"}
-	if _, done := runEvents(t, mux, q); done.Error != "" || done.Reply != "done" || calls.Load() != 2 {
+	q.AutoIDs, q.LinkIDs = []string{"extra"}, []string{"other"}
+	if _, done := runEvents(t, mux, q); done.Error != "" || done.Reply != "done" || calls != 2 {
 		t.Fatal(done)
 	}
-	work, err := s.prepare(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var call toolCall
-	call.Function.Name = "read_attachment"
-	for _, args := range []string{`{"path":"Other.md"}`, `{"path":"../Extra.md"}`, `{"path":"Main.md"}`} {
-		call.Function.Arguments = args
-		if _, err := work.lookup(t.Context(), call); !correctable(err) {
-			t.Fatalf("read outside scope: %s, %v", args, err)
+	w := prepared(t, s, q)
+	for _, step := range []struct{ tool, args, want string }{
+		{"read", `{"id":"Other.md"}`, "link_only"},
+		{"search_note", `{"id":"Other.md","query":"a"}`, "link_only"},
+		{"write_note", `{"id":"Other.md","text":""}`, "link_only"},
+		{"read", `{"id":"../Extra.md"}`, "not_found"},
+	} {
+		if got := use(t, w, step.tool, step.args); !strings.Contains(got, step.want) {
+			t.Errorf("%s %s: %s", step.tool, step.args, got)
 		}
 	}
 	if _, err := store.Apply(vault.Operation{DeviceID: "test", DeviceSequence: 4, OpID: "changed", EntityID: "extra", Kind: "edit", BaseRevision: 1, Text: "new contents"}); err != nil {
 		t.Fatal(err)
 	}
-	call.Function.Arguments = `{"path":"Extra.md"}`
-	if _, err := work.lookup(t.Context(), call); err != errSnapshot {
-		t.Fatalf("read a changed file: %v", err)
+	// A file that changed since then is read and edited as it is now.
+	if got := use(t, w, "read", `{"id":"Extra.md"}`); !strings.Contains(got, "new contents") {
+		t.Error(got)
+	}
+	use(t, w, "move_entry", `{"id":"Extra.md","path":"More.md"}`)
+	use(t, w, "patch_note", `{"id":"More.md","edits":[{"expectedText":"new","replacement":"newer"}]}`)
+	if _, actions := w.proposal(); summed(actions) != "edit Extra.md #extra new=newer\nmove Extra.md > More.md #extra" || actions[0].Entry.Revision != 2 || actions[0].Entry.Path != "Extra.md" {
+		t.Errorf("%s %+v", summed(actions), actions[0].Entry)
 	}
 	image := describeFile("Main.md", vault.Entry{Path: "assets/Test image.PNG"})
 	if image.Image != "![Test image.PNG](assets/Test%20image.PNG)" {
@@ -190,7 +189,7 @@ func TestLinkOnlyChat(t *testing.T) {
 		if len(in.Files) != 2 || !in.Files[0].LinkOnly || in.Files[0].Markdown != link || in.Files[0].Bytes <= 2<<20 || !in.Files[1].LinkOnly || in.Files[1].Markdown != "[Extra](Extra.md)" || len(in.ReadOnly) != 0 || strings.Contains(in.Messages[1].Content, "explicit reference") {
 			t.Errorf("wrong link metadata: %+v", in.Files)
 		}
-		sendTool(w, "add", "apply_edits", `{"reply":"Linked","edits":[{"regionId":"part-1","expected":"two","replacement":"two `+link+`"}]}`)
+		sendTool(w, "add", "patch_note", `{"id":"Main.md","finalReply":"Linked","edits":[{"expectedText":"two","replacement":"two `+link+`"}]}`)
 	})
 	addAsset(t, store, "zip", "assets/Guide (1).zip", bytes.Repeat([]byte("hidden"), 512<<10))
 	service.docs = linkOnlyStore{store, t}
@@ -208,7 +207,7 @@ func TestLinkOnlyChat(t *testing.T) {
 	call(t, mux, "POST", "/api/ai/runs", q, 400)
 }
 
-func TestLargeImageOnDemand(t *testing.T) {
+func TestLargePictures(t *testing.T) {
 	s, store, _ := fixture(t, nil)
 	var data bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.NoCompression}
@@ -216,28 +215,40 @@ func TestLargeImageOnDemand(t *testing.T) {
 		t.Fatalf("invalid fixture: %v", err)
 	}
 	addAsset(t, store, "large", "assets/Photo.png", data.Bytes())
+	check := func(part contentPart) {
+		t.Helper()
+		decoded, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(part.ImageURL.URL, "data:image/jpeg;base64,"))
+		if err != nil || len(decoded) > 2<<20 {
+			t.Fatalf("bad image payload: %v", err)
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(decoded))
+		if err != nil || cfg.Width != 1600 || cfg.Height != 400 {
+			t.Fatalf("unexpected preview: %+v %v", cfg, err)
+		}
+	}
 	q := snapshot("image", "one two")
-	q.AutoIDs = []string{"large"}
-	work, err := s.prepare(q)
-	if err != nil || len(work.media) > 0 || !work.in.Files[0].OnDemand {
-		t.Fatalf("unexpected initial image: %v", err)
+	q.ContextIDs = []string{"large"}
+	if w := prepared(t, s, q); len(w.media) != 1 {
+		t.Error("the owner attached it")
+	} else {
+		check(w.media[0])
 	}
-	var call toolCall
-	call.Function.Name = "read_attachment"
-	call.Function.Arguments = `{"path":"assets/Photo.png"}`
-	if _, err := work.lookup(t.Context(), call); err != nil || len(work.media) != 1 {
-		t.Fatalf("image read: %v", err)
+	q.ContextIDs, q.AutoIDs = nil, []string{"large"}
+	w := prepared(t, s, q)
+	if len(w.media) > 0 || !w.in.Files[0].OnDemand {
+		t.Fatal("unexpected initial image")
 	}
-	raw := work.media[0].ImageURL.URL
-	decoded, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(raw, "data:image/jpeg;base64,"))
-	if err != nil || len(decoded) > 2<<20 {
-		t.Fatalf("bad image payload: %v", err)
+	for range 2 {
+		use(t, w, "read_asset", `{"id":"assets/Photo.png"}`)
 	}
-	cfg, err := jpeg.DecodeConfig(bytes.NewReader(decoded))
-	if err != nil || cfg.Width != 1600 || cfg.Height != 400 {
-		t.Fatalf("unexpected preview: %+v %v", cfg, err)
+	var shown []contentPart
+	for _, m := range w.toolHistory {
+		if parts, ok := m.Content.([]contentPart); ok {
+			shown = append(shown, parts[1])
+		}
 	}
-	if _, err := work.lookup(t.Context(), call); !correctable(err) {
-		t.Fatal("allowed a repeated read")
+	if len(shown) != 1 {
+		t.Fatalf("%d pictures of one file", len(shown))
 	}
+	check(shown[0])
 }

@@ -30,7 +30,7 @@ func TestResourcesFollowTheGrant(t *testing.T) {
 	editor := w.client(t, "editor")
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
 	call(t, editor, "create_folder", map[string]any{"path": "Shared/a b", "expectedRevision": 0, "idempotencyKey": "dir"}, "")
-	call(t, editor, "create_note", createArgs{change{0, "emoji"}, "Shared/a b/😀 idea.md", "hello"}, "")
+	call(t, editor, "create_note", changing(0, "emoji", fields{"path": "Shared/a b/😀 idea.md", "text": "hello"}), "")
 	call(t, editor, "upload_asset", map[string]any{"path": "Shared/pic.png", "dataBase64": base64.StdEncoding.EncodeToString(png), "expectedRevision": 0, "idempotencyKey": "pic"}, "")
 
 	want := []string{"Shared/a b/😀 idea.md", "Shared/note.md", "Shared/pic.png", "Shared/ref.md"}

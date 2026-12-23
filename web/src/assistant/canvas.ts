@@ -1,14 +1,14 @@
-import type { CanvasCall, CanvasEdit, CanvasResult, Document } from '../api'
+import { fetchAsset, type CanvasCall, type CanvasEdit, type CanvasResult, type Entry } from '../api'
 import { openBoard } from '../editor/whiteboard'
 import type { Pictures } from '../editor/whiteboardAnswer'
 import { LoadError } from '../lib/lazyPart'
 import type { Vault } from '../sync/types'
 import { imagePath } from '../vault/fileTypes'
-import { attachmentFolder, availableName, basename, dirname } from '../vault/paths'
-import type { AssistantProps } from './types'
+import { basename, dirname } from '../vault/paths'
 
-// The canvases that the assistant looks at and changes. Only the browser can read and draw
-// them, so a run asks for them here. Nothing changes before the run is over.
+// The canvases that the assistant and connected agents look at and change. Only the browser
+// can read and draw them, so the server asks for them here. The changes of a run are made
+// when it is over, and those of an agent by the server.
 
 async function load() {
   try {
@@ -61,21 +61,25 @@ async function picturesFor({ entries, assetURL }: Vault, edits: CanvasEdit[], { 
   return pictures
 }
 
-/** Tells a run what is on a canvas after the changes it wants to make. */
+// The newest version of a canvas, or what is on the server for an agent.
+async function contents({ readScene }: Tools, vault: Vault, entry?: Entry, saved?: boolean) {
+  if (!entry) return readScene('')
+  if (saved) return readScene(await (await fetchAsset(entry)).text())
+  return openBoard(entry.id)?.scene ?? readScene(await vault.readAsset(entry.id))
+}
+
+/** Tells what is on a canvas after some changes. */
 export async function lookAtCanvas(
-  { vault, session, dark }: AssistantProps,
-  doc: Document,
+  vault: () => Vault,
+  dark: boolean,
   call: CanvasCall,
 ): Promise<CanvasResult> {
-  const { entry, name, edits = [] } = call
+  const { entry, edits = [], saved } = call
+  // An agent can use a picture that this device has not heard of.
+  if (saved && edits.some(({ add = [] }) => add.some(({ image }) => image))) await vault().sync()
   const tools = await load()
-  const scene = entry
-    ? (openBoard(entry.id)?.scene ?? tools.readScene(await vault.readAsset(entry.id)))
-    : tools.readScene('')
-  const result = await tools.describeScene(scene, call, await picturesFor(vault, edits, tools), dark)
-  if (entry) return result
-  const folder = attachmentFolder(session.assets, doc.path)
-  return { ...result, path: availableName(vault.entries, folder, `${name}.excalidraw`) }
+  const scene = await contents(tools, vault(), entry, saved)
+  return tools.describeScene(scene, call, await picturesFor(vault(), edits, tools), dark)
 }
 
 /** Makes the changes of a run. On a canvas that is open, they can be undone. */
@@ -90,9 +94,11 @@ export async function changeCanvas(vault: Vault, id: string, edits: CanvasEdit[]
     )
 }
 
-export async function createCanvas(vault: Vault, path: string, edits: CanvasEdit[]) {
+/** Makes a canvas, empty or with what is on another one. */
+export async function createCanvas(vault: Vault, path: string, edits: CanvasEdit[], from?: Entry) {
   const tools = await load()
-  const scene = await tools.changeScene(tools.readScene(''), edits, await picturesFor(vault, edits, tools))
+  const start = await contents(tools, vault, from)
+  const scene = await tools.changeScene(start, edits, await picturesFor(vault, edits, tools))
   const file = new File([tools.writeScene(scene)], basename(path))
   const entry = await vault.upload(file, dirname(path))
   if (entry.path !== path) throw new Error(`${path} already exists.`)

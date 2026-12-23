@@ -32,11 +32,11 @@ func TestStdioScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	note := call(t, client, "read", noteArgs{w.entries["Shared/note.md"].ID}, "")
+	note := call(t, client, "read", fields{"id": w.entries["Shared/note.md"].ID}, "")
 	if note["text"] != "needle one" {
 		t.Fatal("stdio lost Markdown")
 	}
-	call(t, client, "read", noteArgs{w.entries["Shared2/hidden.md"].ID}, "not_found")
+	call(t, client, "read", fields{"id": w.entries["Shared2/hidden.md"].ID}, "not_found")
 	for tool, err := range client.Tools(t.Context(), nil) {
 		if err != nil {
 			t.Fatal(err)
@@ -66,7 +66,7 @@ func TestStdioScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer uploader.Close()
-	args := importArgs{change: change{Key: "from-device"}, pathArgs: pathArgs{"Shared/Example.zip"}, Source: "example.zip"}
+	args := importArgs{change: change{Key: "from-device"}, Path: "Shared/Example.zip", Source: "example.zip"}
 	for _, source := range []string{"../example.zip", "escape", ".hidden"} {
 		bad := args
 		bad.Source = source
@@ -78,7 +78,7 @@ func TestStdioScope(t *testing.T) {
 	if replay := call(t, uploader, "import_asset", args, ""); replay["id"] != file["id"] {
 		t.Fatal(replay)
 	}
-	if e := call(t, client, "lookup", args.pathArgs, "")["entry"].(map[string]any); e["hash"] != digest(raw) || e["id"] != file["id"] {
+	if e := call(t, client, "lookup", fields{"path": args.Path}, "")["entry"].(map[string]any); e["hash"] != digest(raw) || e["id"] != file["id"] {
 		t.Fatal(e)
 	}
 }

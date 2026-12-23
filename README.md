@@ -135,7 +135,7 @@ You can also [ask about a local PNG or JPEG](docs/ai.md#image-comments) from its
 
 ## Connect an agent
 
-With [MCP](docs/mcp.md), an agent can search the vault, organize folders, move files, edit notes, manage comments and recover versions. To link a file already in Folio, use `lookup` and `attach_file`. Set `MCP_UPLOAD_DIR` on the local stdio client to [import a file](docs/mcp.md#import-a-local-file) without passing its contents through the model. Git sync and permanent trash deletion each require a separate grant.
+With [MCP](docs/mcp.md), an agent can do [what the assistant in the app can](docs/tools.md): search the vault, organize folders, move files, edit notes, draw on canvases, manage comments and recover versions. To link a file already in Folio, use `lookup` and `attach_file`. Set `MCP_UPLOAD_DIR` on the local stdio client to [import a file](docs/mcp.md#import-a-local-file) without passing its contents through the model. Git sync and permanent trash deletion each require a separate grant.
 
 ## Run and maintain Folio
 

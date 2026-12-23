@@ -119,7 +119,7 @@ func TestOIDCIntrospectionAndRevocation(t *testing.T) {
 
 	t.Run("remote file tools", func(t *testing.T) {
 		w := newWorkspace(t)
-		handler, err := publicEndpoint(t.Context(), cfg, owner("read", "write"), streamable(newServer(w.store, uploadLimit, w.git)), issuer.Client())
+		handler, err := publicEndpoint(t.Context(), cfg, owner("read", "write"), streamable(newServer(w.store, Config{UploadLimit: uploadLimit}, w.git)), issuer.Client())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,10 +143,10 @@ func TestOIDCIntrospectionAndRevocation(t *testing.T) {
 		file := call(t, c, "upload_asset", map[string]any{"path": "Shared/manual.zip", "dataBase64": "UEsDBA==", "expectedRevision": 0, "idempotencyKey": "archive"}, "")
 		note := w.entries["Shared/note.md"]
 		call(t, c, "attach_file", map[string]any{"id": note.ID, "fileId": file["id"], "expectedRevision": note.Revision, "idempotencyKey": "link"}, "")
-		if text := call(t, c, "read", noteArgs{note.ID}, "")["text"].(string); !strings.Contains(text, "[manual.zip](manual.zip)") {
+		if text := call(t, c, "read", fields{"id": note.ID}, "")["text"].(string); !strings.Contains(text, "[manual.zip](manual.zip)") {
 			t.Fatal(text)
 		}
-		call(t, c, "lookup", pathArgs{"Shared2/hidden.md"}, "not_found")
+		call(t, c, "lookup", fields{"path": "Shared2/hidden.md"}, "not_found")
 		call(t, c, "git_status", struct{}{}, "insufficient_scope")
 	})
 	revoked.Store(true)
@@ -167,7 +167,7 @@ func TestRemoteStaticToken(t *testing.T) {
 	}
 
 	w := newWorkspace(t)
-	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, uploadLimit, w.git)), nil)
+	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, Config{UploadLimit: uploadLimit}, w.git)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestRemoteStaticToken(t *testing.T) {
 	defer c.Close()
 	// No folder restriction: notes in every folder are visible and writable.
 	for _, path := range []string{"Shared/note.md", "Shared2/hidden.md"} {
-		call(t, c, "read", noteArgs{w.entries[path].ID}, "")
+		call(t, c, "read", fields{"id": w.entries[path].ID}, "")
 	}
 	call(t, c, "create_note", map[string]any{"path": "Shared2/new.md", "text": "hi", "expectedRevision": 0, "idempotencyKey": "new"}, "")
 }
@@ -235,7 +235,7 @@ func TestRemoteEndpointBehindALocalProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := newWorkspace(t)
-	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, uploadLimit, w.git)), nil)
+	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, Config{UploadLimit: uploadLimit}, w.git)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

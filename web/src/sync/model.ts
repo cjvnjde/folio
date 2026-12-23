@@ -55,7 +55,8 @@ export function sameContent(a: Pick<Entry, 'hash' | 'revision'>, b: Pick<Entry, 
   return a.hash === b.hash || (!a.hash !== !b.hash && a.revision + b.revision === 1)
 }
 
-function locate(thread: Thread, text: string) {
+/** Finds the passage of a thread in a text by its words and those around it, or gives -1. */
+export function locate(thread: Thread, text: string) {
   const { quote, prefix, suffix } = thread
   if (!quote) return -1
   let selected = -1,

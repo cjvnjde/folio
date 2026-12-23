@@ -1,4 +1,15 @@
-import type { AIConfig, Document, Entry, Hit, References, Revision, Tag, Thread } from '../api'
+import type {
+  AIConfig,
+  CanvasCall,
+  CanvasResult,
+  Document,
+  Entry,
+  Hit,
+  References,
+  Revision,
+  Tag,
+  Thread,
+} from '../api'
 
 // The vault as the interface sees it. useVault provides it.
 
@@ -43,12 +54,19 @@ export interface OpenedAsset {
   close: () => Promise<string>
 }
 
+/** Finds out how a canvas looks after some changes. */
+export type CanvasReader = (vault: () => Vault, call: CanvasCall) => Promise<CanvasResult>
+
 /**
  * The ways to read and change the vault. They never change, so effects and
  * callbacks can depend on them without running again at every keystroke.
  */
 export interface VaultActions {
   setAI: (config: AIConfig) => void
+  /** Answers agents that ask for a canvas, until the returned function is called. */
+  lookWith: (look: CanvasReader) => () => void
+  /** What is at a path, also right after a change. */
+  at: (path: string) => Entry | undefined
   /** Whether it is open now: false when the owner went on to another note meanwhile. */
   open: (id: string | null) => Promise<boolean>
   read: (id: string) => Promise<Document>

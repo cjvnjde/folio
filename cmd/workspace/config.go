@@ -80,6 +80,9 @@ func loadConfig(env environment) (config, error) {
 		return config{}, err
 	}
 	cfg.mcp.Origin, cfg.mcp.UploadLimit = cfg.server.Origin, cfg.server.UploadLimit
+	// Agents get the same tools as the assistant, set up in the same way.
+	cfg.ai.Attachments, cfg.mcp.Attachments = cfg.server.Assets, cfg.server.Assets
+	cfg.mcp.SearchURL, cfg.mcp.SearchKey = cfg.ai.SearchURL, cfg.ai.SearchKey
 	return cfg, nil
 }
 

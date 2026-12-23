@@ -20,17 +20,17 @@ func TestThreadScopeAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := w.client(t, "commenter")
-	call(t, c, "read", noteArgs{note.ID}, "insufficient_scope")
-	args := replyArgs{threadArgs{change{r.Revision, "reply"}, noteArgs{note.ID}, "thread"}, "Done"}
+	call(t, c, "read", fields{"id": note.ID}, "insufficient_scope")
+	args := changing(r.Revision, "reply", fields{"id": note.ID, "threadId": "thread", "text": "Done"})
 	call(t, c, "reply", args, "")
 	call(t, c, "reply", args, "")
 	doc, err := w.store.Read(note.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	call(t, c, "resolve", threadArgs{change{doc.Revision, "resolve"}, noteArgs{note.ID}, "thread"}, "")
+	call(t, c, "resolve", changing(doc.Revision, "resolve", fields{"id": note.ID, "threadId": "thread"}), "")
 	reader := w.client(t, "reader")
-	threads := call(t, reader, "list_threads", noteArgs{note.ID}, "")
+	threads := call(t, reader, "list_threads", fields{"id": note.ID}, "")
 	data, _ := json.Marshal(threads)
 	if strings.Count(string(data), `"Done"`) != 1 || !strings.Contains(string(data), `"status":"resolved"`) {
 		t.Errorf("wrong discussion: %s", data)
@@ -44,8 +44,8 @@ func TestThreadOnRepeatedText(t *testing.T) {
 	args := map[string]any{"id": note["id"], "quote": "x", "text": "Which?", "expectedRevision": note["revision"], "idempotencyKey": "comment"}
 	call(t, client, "create_thread", args, "text_mismatch")
 	args["from"] = 1
-	call(t, client, "create_thread", args, "text_mismatch")
-	args["from"] = 5
+	call(t, client, "create_thread", args, "invalid_offset")
+	args["from"] = 3
 	thread := call(t, client, "create_thread", args, "")
 	threads := call(t, client, "list_threads", map[string]any{"id": note["id"]}, "")["threads"].([]any)
 	if len(threads) != 1 || threads[0].(map[string]any)["from"] != json.Number("5") {

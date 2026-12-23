@@ -13,18 +13,12 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	if notice != "" {
 		w.report(notice)
 	}
-	answer, err := s.converse(ctx, w, func(delta string) { send(RunEvent{Delta: delta}) })
+	reply, err := s.converse(ctx, w, func(delta string) { send(RunEvent{Delta: delta}) })
 	if err != nil {
 		return RunEvent{}, err
 	}
-	final := RunEvent{Reply: answer.Content}
-	if t, args := w.proposal(answer); t.propose != nil {
-		w.report(t.activity)
-		if final, err = t.propose(w, args); err != nil {
-			return RunEvent{}, err
-		}
-	}
-	final.Actions = append(w.canvasActions(), final.Actions...)
+	final := RunEvent{Reply: reply}
+	final.Edits, final.Actions = w.proposal()
 	if notice != "" {
 		final.Reply += "\n\nContext: " + notice
 	}
@@ -38,35 +32,27 @@ func (w *work) report(activity string) {
 	}
 }
 
-// proposal returns the tool that ends the run, if the answer calls it alone.
-func (w *work) proposal(answer completion) (tool, string) {
-	if len(answer.ToolCalls) != 1 {
-		return tool{}, ""
+// converse asks the model and runs the tools it calls, until it answers. The
+// answer can come along with its last change.
+func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (string, error) {
+	specs, err := w.toolSpecs()
+	if err != nil {
+		return "", err
 	}
-	t, err := w.tool(answer.ToolCalls[0])
-	if err != nil || t.propose == nil {
-		return tool{}, ""
-	}
-	return t, answer.ToolCalls[0].Function.Arguments
-}
-
-// converse asks the model and runs the tools it calls until it answers or
-// proposes changes.
-func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (completion, error) {
-	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort, Tools: w.toolSpecs()}
+	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort, Tools: specs}
 	system := message{Role: "system", Content: w.instructions()}
-	media := 16 << 20 // bytes of pictures and PDFs left to send
+	media := mediaBytes
 	for {
 		if err := ctx.Err(); err != nil {
-			return completion{}, err
+			return "", err
 		}
 		// Every call sends all of them again.
 		if media -= w.mediaBytes; media < 0 {
-			return completion{}, errCalls
+			return "", errCalls
 		}
 		prompt, err := w.prompt()
 		if err != nil {
-			return completion{}, err
+			return "", err
 		}
 		query.Messages = append([]message{system, prompt}, w.toolHistory...)
 		answer, err := s.provider.complete(ctx, query, stream)
@@ -74,21 +60,18 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (c
 			continue
 		}
 		if err != nil || len(answer.ToolCalls) == 0 {
-			return answer, err
+			return answer.Content, err
 		}
-		if t, _ := w.proposal(answer); t.propose != nil {
-			return answer, nil
+		if reply, err := w.addResults(ctx, answer); err != nil || reply != "" {
+			return reply, err
 		}
 		if w.callsLeft--; w.callsLeft == 0 {
-			return completion{}, errCalls
-		}
-		if err := w.addResults(ctx, answer); err != nil {
-			return completion{}, err
+			return "", errCalls
 		}
 	}
 }
 
-// prompt is the owner's message. A tool that reads an attachment adds to it.
+// prompt is the owner's message.
 func (w *work) prompt() (message, error) {
 	text, err := json.Marshal(w.in)
 	if err != nil {

@@ -133,3 +133,8 @@ func decide(answer completion, marks int) (ImageDecision, error) {
 	}
 	return ImageDecision{}, invalidEdit
 }
+
+// arguments decodes what the model sent for a picture.
+func arguments(raw string, into any) error {
+	return json.Unmarshal([]byte(raw), into, json.RejectUnknownMembers(true))
+}

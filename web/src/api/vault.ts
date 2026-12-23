@@ -1,6 +1,7 @@
-import { ApiError, json, limited, request } from './http'
+import { ApiError, json, limited, request, sending } from './http'
 import type { Page, SyncFailure, Tree } from './wire/server'
 import type { Ack } from './wire/shared'
+import type { CanvasResult } from './wire/tools'
 import type { Document, Entry, Hit, Operation, Receipt, References, Revision, Tag } from './wire/vault'
 
 const file = (id: string) => `/api/files/${encodeURIComponent(id)}`
@@ -98,7 +99,14 @@ export async function fetchAsset({ id, hash, path, size }: Entry, signal?: Abort
 }
 
 // Tells when something in the vault changed. A message carries no data:
-// getChanges has it.
+// getChanges has it. An event named canvas is the CanvasCall of an agent, which
+// answerAgent answers.
 export function changeEvents() {
   return new EventSource('/api/events')
+}
+
+// Tells an agent how a canvas looks. Fails with status 404 when another browser
+// did that already.
+export function answerAgent(call: string, result: CanvasResult) {
+  return json<Ack>(`/api/canvas/${encodeURIComponent(call)}`, sending('PUT', result))
 }

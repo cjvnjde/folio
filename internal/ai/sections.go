@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"folio/internal/offset"
 )
 
 type section struct {
@@ -22,7 +24,7 @@ func sections(text string, size int) []section {
 		for start < end {
 			next := end
 			if next-start > size {
-				piece := left(text[start:end], size)
+				piece := offset.Left(text[start:end], size)
 				for _, sep := range []string{"\n\n", "\r\n\r\n", "\n", " "} {
 					if i := strings.LastIndex(piece, sep); i >= size/2 {
 						piece = piece[:i+len(sep)]
@@ -56,7 +58,7 @@ func sections(text string, size int) []section {
 						finish(pos)
 					}
 					if start == pos || heading == "" {
-						heading = left(strings.TrimSpace(title), 120)
+						heading = offset.Left(strings.TrimSpace(title), 120)
 					}
 				}
 			}
@@ -85,7 +87,7 @@ func retrieve(name, text, query string, budget int) ([]fragment, bool) {
 	}
 	terms := make(map[string]bool)
 	// Bound the ranking vocabulary independently of the instruction sent in full.
-	for w := range words(right(query, 12<<10)) {
+	for w := range words(offset.Right(query, 12<<10)) {
 		terms[strings.ToLower(w)] = true
 	}
 	parts := sections(text, min(4096, budget))

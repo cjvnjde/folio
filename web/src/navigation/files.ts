@@ -1,5 +1,6 @@
 import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
+import { copyAsset } from '../sync/copyAsset'
 import type { Vault } from '../sync/types'
 import { basename, dirname, iconPath, join } from '../vault/paths'
 import { saveNote } from '../vault/saveNote'
@@ -32,12 +33,7 @@ export async function duplicate(vault: Vault, tree: Tree, entry: Entry) {
       if (image?.kind === 'asset') await duplicateTo(image, iconPath(note.id))
       return note
     }
-    if (source.kind === 'asset') {
-      const response = await fetch(await vault.assetURL(source.id))
-      if (!response.ok) throw new Error(`Could not read ${source.path}.`)
-      const blob = await response.blob()
-      return vault.upload(new window.File([blob], basename(path), { type: blob.type }), dirname(path))
-    }
+    if (source.kind === 'asset') return copyAsset(vault, source, path)
     return vault.create(path, 'folder')
   }
 

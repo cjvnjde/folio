@@ -37,9 +37,9 @@ func TestScopesAndExcerpts(t *testing.T) {
 		args any
 		want string
 	}{
-		{"list", listArgs{}, "Shared/note.md"},
-		{"search", searchArgs{Query: "needle"}, "needle one"},
-		{"backlinks", noteArgs{note.ID}, "Shared/ref.md"},
+		{"list", fields{}, "Shared/note.md"},
+		{"search", fields{"query": "needle"}, "needle one"},
+		{"backlinks", fields{"id": note.ID}, "Shared/ref.md"},
 	} {
 		out := call(t, reader, q.name, q.args, "")
 		raw, _ := json.Marshal(out)
@@ -49,12 +49,11 @@ func TestScopesAndExcerpts(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"read", "list_threads", "backlinks"} {
-		call(t, reader, name, noteArgs{hidden.ID}, "not_found")
+		call(t, reader, name, fields{"id": hidden.ID}, "not_found")
 	}
-	call(t, reader, "list", listArgs{Folder: "Shared/../Shared2"}, "invalid_folder")
-	call(t, reader, "create_note", createArgs{change{0, "create"}, "Shared/new.md", "text"}, "insufficient_scope")
+	call(t, reader, "list", fields{"folder": "Shared/../Shared2"}, "invalid_folder")
+	call(t, reader, "create_note", changing(0, "create", fields{"path": "Shared/new.md", "text": "text"}), "insufficient_scope")
 	editor := w.client(t, "editor")
-	call(t, editor, "create_note", createArgs{change{0, "create"}, "Shared/../else.md", "text"}, "invalid_destination")
-	call(t, editor, "patch_note", patchArgs{change{hidden.Revision, "patch"}, noteArgs{hidden.ID}, "secret", "new"}, "not_found")
-	call(t, editor, "move_note", moveArgs{change{note.Revision, "move"}, noteArgs{note.ID}, "Shared/renamed.md"}, "unrestricted_folder_required")
+	call(t, editor, "create_note", changing(0, "create", fields{"path": "Shared/../else.md", "text": "text"}), "invalid_destination")
+	call(t, editor, "patch_note", changing(hidden.Revision, "patch", fields{"id": hidden.ID, "edits": []any{fields{"expectedText": "secret", "replacement": "new"}}}), "not_found")
 }

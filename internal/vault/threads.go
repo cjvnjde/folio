@@ -39,11 +39,18 @@ func mapAnchor(t *Thread, before, after string, rev int64) {
 	t.BaseRevision = rev
 }
 func mapThreads(h *item, before string) {
-	h.Threads = slices.Clone(h.Threads)
-	for i := range h.Threads {
-		mapAnchor(&h.Threads[i], before, h.Text, h.Revision)
+	h.Threads = FollowThreads(h.Threads, before, h.Text, h.Revision)
+}
+
+// FollowThreads returns the threads of a note after its text changed. They stay
+// with their passages, and one whose passage is gone is detached.
+func FollowThreads(threads []Thread, before, after string, revision int64) []Thread {
+	threads = slices.Clone(threads)
+	for i := range threads {
+		mapAnchor(&threads[i], before, after, revision)
 	}
-	sortThreads(h.Threads)
+	sortThreads(threads)
+	return threads
 }
 
 // discussion is a change of one thread. In is what the client sent, origin and

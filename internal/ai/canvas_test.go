@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -67,7 +68,8 @@ func canvasFixture(t *testing.T, note string, upstream func(http.ResponseWriter,
 }
 
 // browse answers the calls of a run like the browser.
-func browse(t *testing.T, s *Service, mux http.Handler, id string, answer func(CanvasCall) CanvasResult) {
+func browse(t *testing.T, s *Service, mux http.Handler, id string, answer func(tools.CanvasCall) tools.CanvasResult) {
+	t.Helper()
 	seen := 0
 	for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(time.Millisecond) {
 		s.mu.Lock()
@@ -84,7 +86,7 @@ func browse(t *testing.T, s *Service, mux http.Handler, id string, answer func(C
 			if json.Unmarshal(frame, &e) == nil && e.Canvas != nil {
 				path := "/api/ai/runs/" + id + "/canvas/" + e.Canvas.ID
 				call(t, mux, "PUT", path, answer(*e.Canvas), 200)
-				call(t, mux, "PUT", path, CanvasResult{}, 404)
+				call(t, mux, "PUT", path, tools.CanvasResult{}, 404)
 			}
 		}
 		if done {
@@ -103,70 +105,76 @@ func TestCanvasesInAChat(t *testing.T) {
 			if text, _ := in.Messages[1].Content.(string); !strings.Contains(text, `"canvases":["Plan one.excalidraw"]`) {
 				t.Error(text)
 			}
-			sendTool(w, "1", "read_attachment", `{"path":"Plan one.excalidraw"}`)
+			sendTool(w, "1", "read_asset", `{"id":"Plan one.excalidraw"}`)
 		case 2:
 			if !strings.Contains(in.result(), "read_canvas") {
 				t.Error(in.result())
 			}
-			sendTool(w, "2", "read_canvas", `{"path":"Plan%20one.excalidraw"}`)
+			sendTool(w, "2", "read_canvas", `{"id":"Plan one.excalidraw"}`)
 		case 3:
-			if !strings.Contains(in.result(), `"path":"Plan one.excalidraw"`) || !strings.Contains(in.result(), `"shapes":[{"id":"a","kind":"rect","x":1}]`) || in.pictures() != 1 || !strings.Contains(in.last(), "Plan one.excalidraw as it looks now") {
+			if !strings.Contains(in.result(), `"path":"Plan one.excalidraw"`) || !strings.Contains(in.result(), `"shapes":[{"id":"a","kind":"rect","x":1}]`) || in.pictures() != 1 || !strings.Contains(in.last(), "Plan one.excalidraw:") {
 				t.Error(in.result(), in.last())
 			}
-			sendTool(w, "3", "edit_canvas", `{"path":"Plan one.excalidraw","change":[{"id":"a","x":20,"color":"red"}]}`)
+			sendTool(w, "3", "edit_canvas", `{"id":"Plan one.excalidraw","change":[{"id":"a","x":20,"color":"red"}]}`)
 		case 4:
 			if in.pictures() != 1 || !strings.Contains(in.result(), `"problems":["a and b overlap."]`) {
 				t.Error("the newest picture alone goes along", in.pictures(), in.result())
 			}
-			sendTool(w, "4", "edit_canvas", `{"path":"/Plan one.excalidraw","remove":["gone"]}`)
+			sendTool(w, "4", "edit_canvas", `{"id":"asset-a","remove":["gone"]}`)
 		case 5:
 			if !strings.Contains(in.result(), "There is no shape") {
 				t.Error(in.result())
 			}
-			sendTool(w, "5", "edit_canvas", `{"name":"Trip","add":[{"id":"cat","kind":"image","x":0,"y":0,"image":"/assets/cat.png"}]}`)
+			sendTool(w, "5", "edit_canvas", `{"name":"Trip","add":[{"id":"cat","kind":"image","x":0,"y":0,"image":"assets/cat.png"}]}`)
 		case 6:
 			if in.pictures() != 2 || !strings.Contains(in.result(), `"embed":"![Trip](assets/Trip.excalidraw)"`) {
 				t.Error(in.pictures(), in.result())
 			}
-			sendTool(w, "6", "edit_canvas", `{"path":"assets/Trip.excalidraw","change":[{"id":"cat","width":50}]}`)
+			sendTool(w, "6", "edit_canvas", `{"id":"assets/Trip.excalidraw","change":[{"id":"cat","width":50}]}`)
 		case 7:
 			sendTool(w, "7", "edit_canvas", `{"name":"trip","change":[{"id":"cat","width":50}]}`)
 		case 8:
-			if !strings.Contains(in.result(), "already made") {
+			if !strings.Contains(in.result(), "already a canvas") {
 				t.Error(in.result())
 			}
-			sendTool(w, "8", "apply_edits", `{"reply":"Drawn","edits":[{"regionId":"part-1","expected":"one\n","replacement":"one\n\n![Trip](assets/Trip.excalidraw)"}]}`)
+			sendTool(w, "8", "duplicate_file", `{"sourceId":"assets/Trip.excalidraw","path":"Copy.excalidraw"}`)
+		case 9:
+			sendTool(w, "9", "edit_canvas", `{"id":"Copy.excalidraw","remove":["cat"]}`)
+		case 10:
+			sendTool(w, "10", "patch_note", `{"id":"Main.md","finalReply":"Drawn","edits":[{"expectedText":"one\n","replacement":"one\n\n![Trip](assets/Trip.excalidraw)"}]}`)
 		}
 	})
 	call(t, mux, "POST", "/api/ai/runs", q, 200)
-	var calls []CanvasCall
-	browse(t, s, mux, q.ID, func(c CanvasCall) CanvasResult {
+	var calls []tools.CanvasCall
+	browse(t, s, mux, q.ID, func(c tools.CanvasCall) tools.CanvasResult {
 		calls = append(calls, c)
-		x := 1.0
-		result := CanvasResult{Shapes: []Shape{{ID: "a", Kind: ShapeKindRect, X: &x}}, Picture: samplePNG}
+		result := tools.CanvasResult{Shapes: []tools.Shape{{ID: "a", Kind: tools.ShapeKindRect, X: new(1.0)}}, Picture: samplePNG}
 		switch len(calls) {
 		case 2:
 			result.Problems = []string{"a and b overlap."}
 		case 3:
-			return CanvasResult{Error: `There is no shape with the ID "gone".`}
-		}
-		if c.Entry == nil {
-			result.Path = "assets/" + c.Name + ".excalidraw"
+			return tools.CanvasResult{Error: `There is no shape with the ID "gone".`}
 		}
 		return result
 	})
-	if len(calls) != 5 || !calls[0].All || calls[0].Entry.ID != "asset-a" || calls[1].All || len(calls[2].Edits) != 2 || calls[3].Name != "Trip" || calls[3].Edits[0].Add[0].Image != "assets/cat.png" || len(calls[4].Edits) != 2 || calls[4].Entry != nil {
+	if len(calls) != 6 || !calls[0].All || calls[0].Entry.ID != "asset-a" || calls[1].All || len(calls[2].Edits) != 2 || calls[3].Entry != nil || calls[3].Edits[0].Add[0].Image != "assets/cat.png" || len(calls[4].Edits) != 2 || calls[4].Entry != nil || len(calls[5].Edits) != 3 {
 		t.Fatalf("%+v", calls)
 	}
 	_, done := runEvents(t, mux, q)
-	if done.Error != "" || len(done.Edits) != 1 || len(done.Actions) != 2 {
+	if done.Error != "" || done.Reply != "Drawn" || len(done.Edits) != 1 || len(done.Actions) != 3 {
 		t.Fatalf("%+v", done)
 	}
 	// What the browser refused is not part of it.
-	if a := done.Actions[0]; a.Kind != ChangeKindEditCanvas || a.Entry.ID != "asset-a" || len(a.Canvas) != 1 || a.Canvas[0].Change[0].Color != ShapeColorRed {
-		t.Errorf("%+v", a)
+	for i, want := range []struct {
+		kind  ChangeKind
+		path  string
+		edits int
+	}{{ChangeKindCreateCanvas, "assets/Trip.excalidraw", 2}, {ChangeKindCreateCanvas, "Copy.excalidraw", 3}, {ChangeKindEditCanvas, "Plan one.excalidraw", 1}} {
+		if a := done.Actions[i]; a.Kind != want.kind || a.Path != want.path || len(a.Canvas) != want.edits || (a.Entry != nil) != (want.kind == ChangeKindEditCanvas) {
+			t.Errorf("%+v", a)
+		}
 	}
-	if a := done.Actions[1]; a.Kind != ChangeKindCreateCanvas || a.Path != "assets/Trip.excalidraw" || len(a.Canvas) != 2 {
+	if a := done.Actions[2]; a.Entry.ID != "asset-a" || a.Canvas[0].Change[0].Color != tools.ShapeColorRed {
 		t.Errorf("%+v", a)
 	}
 }
@@ -177,12 +185,12 @@ func TestCanvasesInAComment(t *testing.T) {
 		turn++
 		switch turn {
 		case 1:
-			sendTool(w, "1", "edit_canvas", `{"path":"assets/Other.excalidraw","remove":["a"]}`)
+			sendTool(w, "1", "edit_canvas", `{"id":"assets/Other.excalidraw","remove":["a"]}`)
 		case 2:
-			if !strings.Contains(in.result(), "canvas of its passage") {
+			if !strings.Contains(in.result(), "out_of_scope") {
 				t.Error(in.result())
 			}
-			sendTool(w, "2", "edit_canvas", `{"path":"Plan one.excalidraw","remove":["a"]}`)
+			sendTool(w, "2", "edit_canvas", `{"id":"Plan one.excalidraw","remove":["a"]}`)
 		default:
 			sendChunks(w, "Removed.")
 		}
@@ -194,7 +202,7 @@ func TestCanvasesInAComment(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(t, mux, "POST", "/api/ai/runs", q, 200)
-	browse(t, s, mux, q.ID, func(CanvasCall) CanvasResult { return CanvasResult{} })
+	browse(t, s, mux, q.ID, func(tools.CanvasCall) tools.CanvasResult { return tools.CanvasResult{} })
 	if _, done := runEvents(t, mux, q); done.Reply != "Removed." || len(done.Actions) != 1 || done.Actions[0].Entry.ID != "asset-a" {
 		t.Errorf("%+v", done)
 	}
@@ -208,17 +216,21 @@ func TestAModelThatTakesNoPictures(t *testing.T) {
 			refused = true
 			w.WriteHeader(404)
 		case len(in.Messages) == 2:
-			sendTool(w, "1", "read_canvas", `{"path":"assets/Other.excalidraw"}`)
-		case len(in.Messages) == 4:
-			sendTool(w, "2", "read_canvas", `{"path":"assets/Other.excalidraw"}`)
+			sendTool(w, "1", "read_canvas", `{"id":"assets/Other.excalidraw"}`)
+		case len(in.Messages) == 5:
+			sendTool(w, "2", "read_canvas", `{"id":"assets/Other.excalidraw"}`)
 		default:
 			sendChunks(w, "Empty.")
 		}
 	})
 	call(t, mux, "POST", "/api/ai/runs", q, 200)
-	browse(t, s, mux, q.ID, func(CanvasCall) CanvasResult { return CanvasResult{Picture: samplePNG} })
-	if _, done := runEvents(t, mux, q); !refused || done.Reply != "Empty." || done.Error != "" || len(done.Actions) != 0 {
-		t.Errorf("%+v", done)
+	looks := 0
+	browse(t, s, mux, q.ID, func(tools.CanvasCall) tools.CanvasResult {
+		looks++
+		return tools.CanvasResult{Picture: samplePNG}
+	})
+	if _, done := runEvents(t, mux, q); !refused || looks != 2 || done.Reply != "Empty." || done.Error != "" || len(done.Actions) != 0 {
+		t.Errorf("%d %+v", looks, done)
 	}
 }
 
@@ -234,32 +246,5 @@ func TestABrowserThatDoesNotAnswer(t *testing.T) {
 	if _, done := runEvents(t, mux, q); !strings.Contains(done.Reply, "in time") || len(done.Actions) != 0 {
 		t.Errorf("%+v", done)
 	}
-	call(t, mux, "PUT", "/api/ai/runs/other/canvas/x", CanvasResult{}, 404)
-}
-
-func TestShapesThatNoCanvasCanHave(t *testing.T) {
-	for _, args := range []string{
-		`{}`,
-		`{"name":"a","path":"b","remove":["a"]}`,
-		`{"name":"a"}`,
-		`{"name":"a/b","remove":["a"]}`,
-		`{"name":"a","add":[{"kind":"rect"}]}`,
-		`{"name":"a","add":[{"id":"a","kind":"star"}]}`,
-		`{"name":"a","add":[{"id":"a","color":"pink"}]}`,
-		`{"name":"a","add":[{"id":"a","x":1e9}]}`,
-		`{"name":"a","add":[{"id":"a","width":-1}]}`,
-		`{"name":"a","add":[{"id":"a","textSize":2}]}`,
-		`{"name":"a","add":[{"id":"a","points":[[1]]}]}`,
-		`{"name":"a","add":[{"id":"a","glow":true}]}`,
-		`{"name":"a","add":[{"id":"a","image":"gone.png"}]}`,
-		`{"path":"gone.excalidraw","remove":["a"]}`,
-	} {
-		_, store, _ := fixture(t, nil)
-		w := &work{docs: store}
-		if _, err := w.editCanvas(t.Context(), args); err == nil {
-			t.Error(args)
-		} else if !correctable(err) {
-			t.Error(args, err)
-		}
-	}
+	call(t, mux, "PUT", "/api/ai/runs/other/canvas/x", tools.CanvasResult{}, 404)
 }

@@ -2,70 +2,50 @@ package bridge
 
 import (
 	"encoding/json"
+	"log"
 	"maps"
 
+	"folio/internal/tools"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// answer is what a tool returns. It turns itself into the form the SDK sends.
-type answer interface {
-	send() (*mcp.CallToolResult, any, error)
-}
+// failure is something that the agent can act on. docs/mcp.md lists the codes.
+func failure(code, message string) error { return &tools.Problem{Code: code, Message: message} }
 
-// result is a structured answer. One with a "code" is a failure: docs/mcp.md
-// lists the codes an agent can act on.
-type result map[string]any
-
-func failure(code string) result { return result{"code": code} }
-
-func (r result) failed() bool { return r["code"] != nil }
-
-func (r result) send() (*mcp.CallToolResult, any, error) {
-	if !r.failed() {
-		return nil, r, nil
+// answer packs what a tool returned. Any error but a problem is a fault of this
+// server, and the same call can succeed later.
+func answer(tool string, fields tools.Fields, media []tools.Media, err error) (*mcp.CallToolResult, error) {
+	if err == nil {
+		return pack(fields, media)
 	}
-	// The SDK only packs the structured answer when there is no error.
-	text, err := json.Marshal(r)
-	return &mcp.CallToolResult{
-		IsError: true, StructuredContent: r,
-		Content: []mcp.Content{&mcp.TextContent{Text: string(text)}},
-	}, nil, err
+	problem, ok := tools.AsProblem(err)
+	if !ok {
+		log.Printf("mcp %s: %v", tool, err)
+		problem = &tools.Problem{Code: "unavailable", Message: "Folio could not do this now. Repeat the same call later."}
+	}
+	out, err := pack(problem.Fields(), nil)
+	if err != nil {
+		return nil, err
+	}
+	out.IsError = true
+	return out, nil
 }
 
-// pictured is a result whose file a model can look at. The structured answer
-// keeps the bytes for programs, so the text leaves them out instead of sending
-// them twice.
-type pictured struct {
-	result
-	image image
-}
-
-func (p pictured) send() (*mcp.CallToolResult, any, error) {
-	summary := maps.Clone(p.result)
-	delete(summary, "dataBase64")
+// pack puts the answer in the structured form for programs and in a text for
+// models. The text leaves out the bytes of a file that the model sees anyway.
+func pack(fields tools.Fields, media []tools.Media) (*mcp.CallToolResult, error) {
+	summary := fields
+	if len(media) > 0 {
+		summary = maps.Clone(fields)
+		delete(summary, "dataBase64")
+	}
 	text, err := json.Marshal(summary)
-	return &mcp.CallToolResult{Content: []mcp.Content{
-		&mcp.TextContent{Text: string(text)},
-		&mcp.ImageContent{Data: p.image.data, MIMEType: p.image.mime},
-	}}, p.result, err
-}
-
-const pageSize = 100
-
-// page is a part of a list under its key, with the offset of the next part.
-func page[T any](key string, items []T, offset int) result {
-	if offset < 0 {
-		return failure("invalid_offset")
+	if err != nil {
+		return nil, err
 	}
-	items = items[min(offset, len(items)):]
-	out := result{}
-	if len(items) > pageSize {
-		items = items[:pageSize]
-		out["nextOffset"] = offset + pageSize
+	out := &mcp.CallToolResult{StructuredContent: fields, Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}}
+	for _, m := range media {
+		out.Content = append(out.Content, &mcp.ImageContent{Data: m.Data, MIMEType: m.Type})
 	}
-	if items == nil {
-		items = []T{}
-	}
-	out[key] = items
-	return out
+	return out, nil
 }

@@ -1,0 +1,205 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json/v2"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"folio/internal/ai"
+	"folio/internal/backup"
+	"folio/internal/bridge"
+	"folio/internal/tools"
+	"folio/internal/vault"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// The tools and arguments that only one side has. docs/tools.md says why, and
+// how to add a tool. Don't make this list longer to get a test to pass: what
+// one AI can do, the other one should be able to do too.
+var (
+	onlyAssistant = []string{"resize_block"}
+	onlyMCP       = []string{"guide", "upload_asset", "clear_trash", "git_status", "git_sync"}
+	extra         = []string{"finalReply", "expectedRevision", "idempotencyKey"}
+)
+
+// offered is a tool as a model sees it.
+type offered struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Parameters  map[string]any `json:"parameters"`
+}
+
+func TestTheAssistantAndAgentsHaveTheSameTools(t *testing.T) {
+	dir := t.TempDir()
+	store, err := vault.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	note := vault.Operation{Kind: "create", OpID: "create", EntityID: "main", Path: "Main.md", DeviceID: "test", DeviceSequence: 1}
+	if _, err := store.Apply(note); err != nil {
+		t.Fatal(err)
+	}
+	assistant, agents := ofAssistant(t, store), ofAgents(t, dir, store)
+
+	doc, err := os.ReadFile("../../docs/tools.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range append(append(append([]string{"import_asset"}, onlyAssistant...), onlyMCP...), extra...) {
+		if !bytes.Contains(doc, []byte("`"+name+"`")) {
+			t.Errorf("docs/tools.md doesn't explain the exception %s", name)
+		}
+	}
+	for _, name := range onlyAssistant {
+		if _, ok := assistant[name]; !ok || agents[name].Name != "" {
+			t.Errorf("%s is not a tool of the assistant alone", name)
+		}
+		delete(assistant, name)
+	}
+	for _, name := range onlyMCP {
+		if _, ok := agents[name]; !ok || assistant[name].Name != "" {
+			t.Errorf("%s is not a tool of agents alone", name)
+		}
+		delete(agents, name)
+	}
+	for _, shared := range tools.Shared {
+		a, b := assistant[shared.Name], agents[shared.Name]
+		if a.Name == "" || !reflect.DeepEqual(a, b) {
+			t.Errorf("%s differs\nassistant %+v\nagents    %+v", shared.Name, a, b)
+		}
+		delete(assistant, shared.Name)
+		delete(agents, shared.Name)
+	}
+	if len(assistant)+len(agents) > 0 {
+		t.Errorf("these tools are not in internal/tools: %v %v", assistant, agents)
+	}
+}
+
+// common leaves out the arguments that belong to one side.
+func common(t *testing.T, tool offered) offered {
+	t.Helper()
+	properties, _ := tool.Parameters["properties"].(map[string]any)
+	required, _ := tool.Parameters["required"].([]any)
+	var rest []any
+	for _, name := range extra {
+		delete(properties, name)
+	}
+	for _, name := range required {
+		if _, ok := properties[name.(string)]; ok {
+			rest = append(rest, name)
+		}
+	}
+	tool.Parameters["properties"], tool.Parameters["required"] = properties, rest
+	return tool
+}
+
+// ofAssistant are the tools that a provider gets with a message in the chat.
+func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
+	t.Helper()
+	found := map[string]offered{}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/models") {
+			io.WriteString(w, `{"data":[{"id":"model"}]}`)
+			return
+		}
+		var in struct {
+			Tools []struct {
+				Function offered `json:"function"`
+			} `json:"tools"`
+		}
+		if err := json.UnmarshalRead(r.Body, &in); err != nil {
+			t.Error(err)
+		}
+		for _, tool := range in.Tools {
+			found[tool.Function.Name] = common(t, tool.Function)
+		}
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer provider.Close()
+	s, err := ai.New(ai.Settings{BaseURL: provider.URL, Key: "key", MaxCalls: 1, MaxOutput: 1 << 10, SearchKey: "key"}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	mux := http.NewServeMux()
+	s.Register(mux)
+	for _, request := range []struct {
+		method, path string
+		body         any
+	}{
+		{"PUT", "/api/ai/models", ai.ModelSettings{Model: "model", Models: map[string][]string{"model": {}}}},
+		{"POST", "/api/ai/runs", ai.RunRequest{ID: "run", DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256(nil)), Prompt: "Hello"}},
+		{"GET", "/api/ai/runs/run/events", nil}, // until the run is over
+	} {
+		body, err := json.Marshal(request.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(request.method, request.path, bytes.NewReader(body)))
+		if w.Code != 200 {
+			t.Fatalf("%s: %s", request.path, w.Body)
+		}
+	}
+	return found
+}
+
+type bearer struct{ http.RoundTripper }
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer token")
+	return b.RoundTripper.RoundTrip(r)
+}
+
+// ofAgents are the tools that an agent finds over MCP.
+func ofAgents(t *testing.T, dir string, store *vault.Store) map[string]offered {
+	t.Helper()
+	git, err := backup.New(dir, store, backup.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { git.Close() })
+	// The kernel takes only short paths for a socket.
+	short, err := os.MkdirTemp("", "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	socket := filepath.Join(short, "s")
+	grant := fmt.Sprintf(`[{"tokenSHA256":"%x","scopes":["read"]}]`, sha256.Sum256([]byte("token")))
+	if _, err := bridge.New(t.Context(), bridge.Config{Grants: grant, Socket: socket, Origin: "https://notes.example", SearchKey: "key", Screens: tools.NewScreens()}, store, git); err != nil {
+		t.Fatal(err)
+	}
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), &mcp.StreamableClientTransport{
+		Endpoint: "http://localhost/mcp", DisableStandaloneSSE: true,
+		HTTPClient: &http.Client{Transport: bearer{&http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		}}}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	found := map[string]offered{}
+	for tool, err := range client.Tools(t.Context(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		parameters, _ := tool.InputSchema.(map[string]any)
+		found[tool.Name] = common(t, offered{tool.Name, tool.Description, parameters})
+	}
+	return found
+}

@@ -1,0 +1,231 @@
+package tools
+
+import (
+	"context"
+	"net/url"
+	"os"
+	"path"
+	"slices"
+	"strings"
+
+	"folio/internal/vault"
+)
+
+// Files is the vault as a caller may see it. It has no way to change anything.
+// The vault's store is one without limits.
+type Files interface {
+	Tree() ([]vault.Entry, int64)
+	Lookup(id string) (vault.Entry, bool)
+	Read(id string) (vault.Document, error)
+	Asset(id string) (*os.File, vault.Entry, error)
+	Find(ctx context.Context, query, folder, tag string) []vault.Hit
+	Tags() []vault.Tag
+	Links(id string) vault.References
+	History(id string, before int64, limit int) ([]vault.Revision, error)
+	Relocate(text, from, to string) string
+}
+
+// Within limits what a caller sees to one folder, so that no tool has to check
+// it. Everything is there if the folder is empty.
+func Within(files Files, folder string) Files {
+	if folder == "" {
+		return files
+	}
+	return scoped{files, folder}
+}
+
+type scoped struct {
+	Files
+	folder string
+}
+
+func (s scoped) sees(path string) bool { return Inside(s.folder, path) }
+
+func (s scoped) Tree() ([]vault.Entry, int64) {
+	entries, _ := s.Files.Tree()
+	// The cursor would tell about changes elsewhere.
+	return slices.DeleteFunc(entries, func(e vault.Entry) bool { return !s.sees(e.Path) }), 0
+}
+
+func (s scoped) Lookup(id string) (vault.Entry, bool) {
+	e, ok := s.Files.Lookup(id)
+	if !ok || !s.sees(e.Path) {
+		return vault.Entry{}, false
+	}
+	return e, true
+}
+
+func (s scoped) Read(id string) (vault.Document, error) {
+	doc, err := s.Files.Read(id)
+	if err != nil || !s.sees(doc.Path) {
+		return vault.Document{}, vault.ErrNotFound
+	}
+	return doc, nil
+}
+
+func (s scoped) Asset(id string) (*os.File, vault.Entry, error) {
+	f, e, err := s.Files.Asset(id)
+	if err != nil {
+		return nil, vault.Entry{}, err
+	}
+	if !s.sees(e.Path) {
+		f.Close()
+		return nil, vault.Entry{}, vault.ErrNotFound
+	}
+	return f, e, nil
+}
+
+func (s scoped) hits(found []vault.Hit) []vault.Hit {
+	return slices.DeleteFunc(found, func(h vault.Hit) bool { return !s.sees(h.Path) })
+}
+
+func (s scoped) Find(ctx context.Context, query, folder, tag string) []vault.Hit {
+	return s.hits(s.Files.Find(ctx, query, folder, tag))
+}
+
+// Tags leaves out the notes elsewhere, so that a tag never hints at them.
+func (s scoped) Tags() []vault.Tag {
+	var tags []vault.Tag
+	for _, tag := range s.Files.Tags() {
+		tag.Notes = slices.DeleteFunc(slices.Clone(tag.Notes), func(id string) bool {
+			_, ok := s.Lookup(id)
+			return !ok
+		})
+		if len(tag.Notes) > 0 {
+			tags = append(tags, tag)
+		}
+	}
+	return tags
+}
+
+func (s scoped) Links(id string) vault.References {
+	before, ok := s.Lookup(id)
+	if !ok {
+		return vault.References{}
+	}
+	refs := s.Files.Links(id)
+	// The file can leave the folder while the links are collected.
+	if now, ok := s.Lookup(id); !ok || now != before {
+		return vault.References{}
+	}
+	return vault.References{Inbound: s.hits(refs.Inbound), Outbound: s.hits(refs.Outbound)}
+}
+
+// History leaves only the number of a version that was elsewhere.
+func (s scoped) History(id string, before int64, limit int) ([]vault.Revision, error) {
+	if _, ok := s.Lookup(id); !ok {
+		return nil, vault.ErrNotFound
+	}
+	rows, err := s.Files.History(id, before, limit)
+	if _, ok := s.Lookup(id); err != nil || !ok {
+		return nil, vault.ErrNotFound
+	}
+	for i, r := range rows {
+		if !s.sees(r.Path) {
+			rows[i] = vault.Revision{Entry: vault.Entry{Revision: r.Revision}}
+		}
+	}
+	return rows, nil
+}
+
+// Inside tells whether a path is in a folder, which is the whole vault if
+// empty. Never clean an invalid path into or out of a folder.
+func Inside(folder, path string) bool {
+	return (folder == "" || path == folder || strings.HasPrefix(path, folder+"/")) && vault.ValidPath(path)
+}
+
+// entry finds a file or folder by what a model has of it: its ID, its path from
+// the root of the vault, or a copied link. It can be in the trash only by ID.
+func (c *Call) entry(ref string) (vault.Entry, bool) {
+	if e, ok := c.Files.Lookup(ref); ok {
+		return e, true
+	}
+	// No path of the vault starts with a slash or has a colon.
+	if page, ok := linked(ref); ok {
+		tree, _ := c.Files.Tree()
+		found := slices.DeleteFunc(tree, func(e vault.Entry) bool { return e.Kind == vault.KindFolder || !vault.LinksTo(page, e.ID) })
+		// Don't guess when an old short code fits several files.
+		if len(found) != 1 || found[0].Deleted {
+			return vault.Entry{}, false
+		}
+		return found[0], true
+	}
+	names := []string{ref, strings.TrimPrefix(ref, "/")}
+	if e, ok := c.Files.Lookup(c.Note); ok {
+		// As it is written in the page that the owner has open.
+		names = append(names, path.Join(path.Dir(e.Path), ref))
+	}
+	for _, name := range names {
+		if e, ok := c.at(name); ok {
+			return e, true
+		}
+		if plain, err := url.PathUnescape(name); err == nil && plain != name {
+			if e, ok := c.at(plain); ok {
+				return e, true
+			}
+		}
+	}
+	return vault.Entry{}, false
+}
+
+// at finds what is at an exact path.
+func (c *Call) at(name string) (vault.Entry, bool) {
+	tree, _ := c.Files.Tree()
+	for _, e := range tree {
+		if !e.Deleted && e.Path == name {
+			return e, true
+		}
+	}
+	return vault.Entry{}, false
+}
+
+var errNotFound = problem("not_found", "Not found. Use an ID, an exact path from the root of the vault, or a copied link. Find paths with list or search.")
+
+// file finds a live note or attachment.
+func (c *Call) file(ref string) (vault.Entry, error) {
+	e, ok := c.entry(ref)
+	if !ok || e.Deleted || e.Kind == vault.KindFolder {
+		return vault.Entry{}, errNotFound
+	}
+	return e, nil
+}
+
+// note reads a live note.
+func (c *Call) note(ref string) (vault.Document, error) {
+	e, err := c.file(ref)
+	if err != nil {
+		return vault.Document{}, err
+	}
+	if e.Kind != vault.KindNote {
+		return vault.Document{}, problem("not_found", "This is not a note. Read attachments with read_asset, and canvases with read_canvas.")
+	}
+	doc, err := c.Files.Read(e.ID)
+	if _, ok := AsProblem(err); ok {
+		return vault.Document{}, err
+	}
+	if err != nil || doc.Kind != vault.KindNote || doc.Deleted {
+		return vault.Document{}, errNotFound
+	}
+	return doc, nil
+}
+
+// folder is the one that a call wants to look in, by default all that the
+// caller may see.
+func (c *Call) folder(name string) (string, error) {
+	if name == "" {
+		return c.Folder, nil
+	}
+	if !Inside(c.Folder, name) {
+		return "", problem("invalid_folder", "Use the path of a folder from the root of the vault.")
+	}
+	return name, nil
+}
+
+// destination checks that a file may be put at a path. The folder of a limited
+// caller itself belongs to the owner.
+func (c *Call) destination(path string) error {
+	if !Inside(c.Folder, path) || path == c.Folder {
+		return problem("invalid_destination", "Use a path from the root of the vault, such as Trips/Porto.md, that you may write to.")
+	}
+	return nil
+}

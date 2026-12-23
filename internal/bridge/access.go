@@ -3,13 +3,15 @@ package bridge
 import (
 	"context"
 	"slices"
+	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// access is the vault as one request may use it. Its methods are the tools.
+// access is the vault as one request may use it.
 type access struct {
 	ctx    context.Context
 	store  *vault.Store
@@ -17,48 +19,47 @@ type access struct {
 	folder string // the granted folder, or empty for the whole vault
 }
 
-// newAccess checks the request's token against the scopes a tool needs. If one
-// is missing, it names the first.
-func newAccess(ctx context.Context, store *vault.Store, extra *mcp.RequestExtra, needs ...string) (a access, missing string, err error) {
+// newAccess checks the request's token against the scopes a tool needs. The
+// problem names the first that is missing.
+func newAccess(ctx context.Context, store *vault.Store, extra *mcp.RequestExtra, needs ...string) (access, *tools.Problem, error) {
+	missing := func(scope string) *tools.Problem {
+		return &tools.Problem{
+			Code: "insufficient_scope", Message: "The owner did not allow this: the grant has no " + scope + " scope.",
+			Details: tools.Fields{"requiredScope": scope},
+		}
+	}
 	if extra == nil || extra.TokenInfo == nil {
-		return access{}, needs[0], nil
+		return access{}, missing(needs[0]), nil
 	}
 	info := extra.TokenInfo
 	for _, scope := range needs {
 		if !slices.Contains(info.Scopes, scope) {
-			return access{}, scope, nil
+			return access{}, missing(scope), nil
 		}
 	}
 	folder, ok := info.Extra["folder"].(string)
 	if !ok {
 		// Never take a grant without a folder for one of the whole vault.
-		return access{}, "", auth.ErrInvalidToken
+		return access{}, nil, auth.ErrInvalidToken
 	}
-	return access{ctx, store, info, folder}, "", nil
+	return access{ctx, store, info, folder}, nil, nil
 }
 
-// entry finds a file or folder in the grant, also in the trash.
-func (a access) entry(id string) (vault.Entry, bool) {
-	e, ok := a.store.Lookup(id)
-	return e, ok && inside(a.folder, e.Path)
-}
+// files are those of the grant.
+func (a access) files() tools.Files { return tools.Within(a.store, a.folder) }
 
-// note reads a live note in the grant.
-func (a access) note(id string) (vault.Document, bool) {
-	doc, err := a.store.Read(id)
-	return doc, err == nil && doc.Kind == vault.KindNote && inside(a.folder, doc.Path)
-}
+// How much an agent gets of a file. A client can show a picture to the model,
+// and use the bytes of any other file itself.
+const (
+	pictureLimit = 4 << 20
+	assetPart    = 512 << 10
+)
 
-// subfolder is the folder a call wants to look in, by default all of the grant.
-func (a access) subfolder(folder string) (string, bool) {
-	if folder == "" {
-		return a.folder, true
+// call is what the shared tools get. Whoever makes it adds the Changes.
+func (a access) call(cfg Config, web *tools.WebAccess) *tools.Call {
+	return &tools.Call{
+		Context: a.ctx, Files: a.files(), Folder: a.folder, Web: web,
+		Limits: tools.Limits{Picture: pictureLimit, Raw: assetPart},
+		Now:    time.Now(), Author: "mcp", Attachments: cfg.Attachments,
 	}
-	return folder, inside(a.folder, folder)
-}
-
-// destination reports whether a file may be put at a path. The granted folder
-// itself belongs to the owner.
-func (a access) destination(path string) bool {
-	return inside(a.folder, path) && path != a.folder
 }

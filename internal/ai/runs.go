@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json/v2"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 	"folio/internal/wire"
 )
@@ -33,7 +35,7 @@ type run struct {
 	expires time.Time
 	// What the run waits for from the browser.
 	call   string
-	answer chan CanvasResult
+	answer chan tools.CanvasResult
 }
 
 func (s *Service) start(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +133,9 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	if job.ThreadID == "" {
 		err = s.prior(ctx, job)
 	}
-	job.ask = func(ctx context.Context, call CanvasCall) (CanvasResult, error) { return s.ask(ctx, r, call) }
+	job.ask = func(ctx context.Context, call tools.CanvasCall) (tools.CanvasResult, error) {
+		return s.ask(ctx, r, call)
+	}
 	if err == nil {
 		final, err = s.generate(ctx, job, func(e RunEvent) {
 			s.mu.Lock()
@@ -160,25 +164,26 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 }
 
 // ask sends a call to the browser that follows the run and waits for its answer.
-func (s *Service) ask(ctx context.Context, r *run, call CanvasCall) (CanvasResult, error) {
-	answer := make(chan CanvasResult, 1)
+func (s *Service) ask(ctx context.Context, r *run, call tools.CanvasCall) (tools.CanvasResult, error) {
+	call.ID = rand.Text()
+	answer := make(chan tools.CanvasResult, 1)
 	s.mu.Lock()
 	r.call, r.answer = call.ID, answer
 	r.append(RunEvent{Canvas: &call})
 	s.mu.Unlock()
 	select {
 	case result := <-answer:
-		return result, nil
+		return result, result.Problem()
 	case <-ctx.Done():
-		return CanvasResult{}, ctx.Err()
+		return tools.CanvasResult{}, ctx.Err()
 	case <-time.After(s.answerTimeout):
-		return CanvasResult{}, mistake("The app did not open the canvas in time. Finish without it.")
+		return tools.CanvasResult{}, tools.ErrNoAnswer
 	}
 }
 
 // canvas takes the browser's answer to a call of a run.
 func (s *Service) canvas(w http.ResponseWriter, req *http.Request) {
-	var result CanvasResult
+	var result tools.CanvasResult
 	if !wire.Read(w, req, &result, maxRequestBytes) {
 		return
 	}

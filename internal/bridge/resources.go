@@ -61,9 +61,9 @@ func (a access) resources(cursor string) (*mcp.ListResourcesResult, error) {
 		}
 		offset = n
 	}
-	entries, _ := a.store.Tree()
+	entries, _ := a.files().Tree()
 	entries = slices.DeleteFunc(entries, func(e vault.Entry) bool {
-		return e.Deleted || e.Kind == vault.KindFolder || !inside(a.folder, e.Path)
+		return e.Deleted || e.Kind == vault.KindFolder
 	})
 	out := &mcp.ListResourcesResult{Resources: []*mcp.Resource{}, Cacheable: private}
 	entries = entries[min(offset, len(entries)):]
@@ -82,11 +82,11 @@ func (a access) resources(cursor string) (*mcp.ListResourcesResult, error) {
 
 func (a access) readResource(uri string) (*mcp.ReadResourceResult, error) {
 	p, ok := resourcePath(uri)
-	if !ok || !inside(a.folder, p) {
+	if !ok {
 		return nil, mcp.ResourceNotFoundError(uri)
 	}
 	var entry vault.Entry
-	entries, _ := a.store.Tree()
+	entries, _ := a.files().Tree()
 	for _, e := range entries {
 		if !e.Deleted && e.Path == p {
 			entry = e
@@ -98,8 +98,8 @@ func (a access) readResource(uri string) (*mcp.ReadResourceResult, error) {
 	contents := &mcp.ResourceContents{URI: uri, MIMEType: mimeOf(entry)}
 	switch entry.Kind {
 	case vault.KindNote:
-		doc, ok := a.note(entry.ID)
-		if !ok {
+		doc, err := a.files().Read(entry.ID)
+		if err != nil {
 			return nil, mcp.ResourceNotFoundError(uri)
 		}
 		contents.Text = doc.Text
@@ -107,7 +107,7 @@ func (a access) readResource(uri string) (*mcp.ReadResourceResult, error) {
 		if entry.Size > resourceMaxBytes {
 			return nil, invalidParams("file is larger than 4 MiB; use the read_asset tool")
 		}
-		f, current, err := a.store.Asset(entry.ID)
+		f, current, err := a.files().Asset(entry.ID)
 		if err != nil {
 			return nil, mcp.ResourceNotFoundError(uri)
 		}
@@ -149,8 +149,8 @@ func registerResources(server *mcp.Server, s *vault.Store) {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			switch method {
 			case "resources/list":
-				a, missing, err := newAccess(ctx, s, req.GetExtra(), scopeRead)
-				if missing != "" || err != nil {
+				a, problem, err := newAccess(ctx, s, req.GetExtra(), scopeRead)
+				if problem != nil || err != nil {
 					return &mcp.ListResourcesResult{Resources: []*mcp.Resource{}, Cacheable: private}, nil
 				}
 				params, _ := req.GetParams().(*mcp.ListResourcesParams)
@@ -164,8 +164,8 @@ func registerResources(server *mcp.Server, s *vault.Store) {
 				if params == nil {
 					return nil, invalidParams("missing uri")
 				}
-				a, missing, err := newAccess(ctx, s, req.GetExtra(), scopeRead)
-				if missing != "" || err != nil {
+				a, problem, err := newAccess(ctx, s, req.GetExtra(), scopeRead)
+				if problem != nil || err != nil {
 					return nil, mcp.ResourceNotFoundError(params.URI)
 				}
 				return a.readResource(params.URI)

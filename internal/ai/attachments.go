@@ -2,8 +2,6 @@ package ai
 
 import (
 	"bytes"
-	"context"
-	"encoding/json/jsontext"
 	"io"
 	"net/http"
 	"path"
@@ -12,23 +10,9 @@ import (
 	"unicode/utf8"
 
 	"folio/internal/links"
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
-
-var readAttachment = tool{
-	toolSpec: toolSpec{
-		Name:        "read_attachment",
-		Description: "Read a supported attachment when necessary. Use an onDemand files[].path or an exact asset path discovered through search_vault. For images and PDFs this adds media to the user message. For text this adds readOnly excerpts. Linking, embedding or resizing does not require this call.",
-		Parameters: jsontext.Value(`{
-  "type":"object","required":["path"],"additionalProperties":false,
-  "properties":{
-    "path":{"type":"string"}
-  }
-}`),
-	},
-	activity: "Reading an attachment…",
-	lookup:   (*work).readAttachment,
-}
 
 type fileLink struct {
 	Image    string `json:"image,omitempty"`
@@ -42,7 +26,7 @@ type fileLink struct {
 func describeFile(from string, entry vault.Entry) fileLink {
 	f := fileLink{Path: entry.Path, Bytes: entry.Size, Markdown: links.Markdown(from, entry.Path)}
 	switch strings.ToLower(path.Ext(entry.Path)) {
-	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg", canvasExt:
+	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg", tools.CanvasExt:
 		f.Image = "!" + f.Markdown
 	}
 	return f
@@ -53,7 +37,7 @@ func describeFile(from string, entry vault.Entry) fileLink {
 func (w *work) attach() error {
 	seen := map[string]bool{w.DocumentID: true}
 	for _, id := range slices.Concat(w.LinkIDs, w.AutoIDs, w.ContextIDs) {
-		entry, ok := w.docs.Lookup(id)
+		entry, ok := w.staged.Lookup(id)
 		if !ok || seen[id] || entry.Deleted || entry.Kind == vault.KindFolder {
 			return errContext
 		}
@@ -61,10 +45,9 @@ func (w *work) attach() error {
 		f := describeFile(w.in.Document, entry)
 		switch {
 		case slices.Contains(w.LinkIDs, id):
-			f.LinkOnly = true
+			f.LinkOnly, w.linkOnly[id] = true, true
 		case slices.Contains(w.AutoIDs, id):
 			f.OnDemand = true
-			w.available[entry.Path] = entry
 		default:
 			if err := w.load(entry, w.excerptBytes()); err != nil {
 				return err
@@ -78,52 +61,6 @@ func (w *work) attach() error {
 // excerptBytes is how much text each file that the owner attached may take.
 func (w *work) excerptBytes() int {
 	return (12 << 10) / max(1, len(w.ContextIDs)+len(w.AutoIDs))
-}
-
-func (w *work) readAttachment(_ context.Context, args string) (any, error) {
-	var q struct {
-		Path string `json:"path"`
-	}
-	if err := arguments(args, &q); err != nil {
-		return nil, err
-	}
-	if isCanvas(q.Path) {
-		return nil, mistake("This is a canvas. Look at it with read_canvas.")
-	}
-	excerpt := w.excerptBytes()
-	entry, offered := w.available[q.Path]
-	if !offered {
-		excerpt = 2048
-		for _, file := range w.in.Files {
-			if file.Path == q.Path && file.LinkOnly {
-				return nil, mistake("This file is shared as a link only. Its contents are not available.")
-			}
-			if file.Path == q.Path {
-				return nil, mistake("This file is already attached to the user message.")
-			}
-		}
-		if len(w.in.Files) >= maxFiles {
-			return nil, mistake("No more files can be attached to this request.")
-		}
-		tree, _ := w.docs.Tree()
-		at := slices.IndexFunc(tree, func(e vault.Entry) bool {
-			return e.Kind == vault.KindAsset && !e.Deleted && e.Path == q.Path
-		})
-		if at < 0 {
-			return nil, mistake("Attachment not found. Check the exact path with search_vault, and read notes with read_note.")
-		}
-		entry = tree[at]
-	}
-	if err := w.load(entry, excerpt); err == errContext {
-		return nil, mistake("This file cannot be read. Its format is not supported or it is too large.")
-	} else if err != nil {
-		return nil, err
-	}
-	delete(w.available, q.Path)
-	if !offered {
-		w.in.Files = append(w.in.Files, describeFile(w.in.Document, entry))
-	}
-	return map[string]string{"path": q.Path, "result": "Attached to user message as read-only context."}, nil
 }
 
 // load reads a note or attachment into the input. The entry is from when it
@@ -166,7 +103,7 @@ func (w *work) loadAsset(name string, data []byte, excerpt int) error {
 		w.in.PDFs = append(w.in.PDFs, name)
 		w.mediaBytes += len(data)
 	default:
-		if !textFile(name) || !strings.HasPrefix(mime, "text/") && !strings.EqualFold(path.Ext(name), ".svg") || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		if !tools.TextFile(name, mime) || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 			return errContext
 		}
 		w.include(name, string(data), excerpt)
@@ -183,15 +120,12 @@ func (w *work) include(name, text string, budget int) {
 	}
 }
 
-// readAsset returns a file as the provider gets it, up to 2 MiB.
-func readAsset(docs documents, entry vault.Entry) ([]byte, error) {
-	const limit = 2 << 20
-	if entry.Size > limit && raster(entry.Path) {
-		return imagePreview(docs, entry)
-	}
-	if entry.Size > limit {
-		return nil, errContext
-	}
+// The most that one picture or PDF has when the provider gets it.
+const maxMedia = 2 << 20
+
+// readAsset returns a file as the provider gets it: a smaller copy of a large
+// picture, and nothing of any other large file.
+func readAsset(docs tools.Files, entry vault.Entry) ([]byte, error) {
 	f, current, err := docs.Asset(entry.ID)
 	if err != nil {
 		return nil, errContext
@@ -200,26 +134,20 @@ func readAsset(docs documents, entry vault.Entry) ([]byte, error) {
 	if current.Hash != entry.Hash {
 		return nil, errSnapshot
 	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || len(data) > limit {
+	if entry.Size > maxMedia {
+		head := make([]byte, 512)
+		if _, err := io.ReadFull(f, head); err != nil || !tools.IsPicture(http.DetectContentType(head)) {
+			return nil, errContext
+		}
+		data, err := tools.Preview(f)
+		if err != nil {
+			return nil, errContext
+		}
+		return data, nil
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxMedia+1))
+	if err != nil || len(data) > maxMedia {
 		return nil, errContext
 	}
 	return data, nil
-}
-
-func textFile(name string) bool {
-	switch strings.ToLower(path.Ext(name)) {
-	case ".svg", ".txt", ".csv", ".tsv", ".json", ".jsonc", ".jsonl", ".yaml", ".yml", ".xml", ".html", ".htm", ".md", ".mdx", ".log", ".rst",
-		".toml", ".ini", ".cfg", ".conf", ".css", ".scss", ".sass", ".less", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte",
-		".py", ".pyi", ".rb", ".php", ".go", ".rs", ".c", ".h", ".cc", ".hh", ".cpp", ".hpp", ".cxx", ".hxx", ".cs", ".java", ".kt", ".kts", ".swift", ".m", ".mm", ".scala",
-		".sh", ".bash", ".zsh", ".fish", ".ps1", ".sql", ".lua", ".r", ".dart", ".ex", ".exs", ".erl", ".hrl", ".hs", ".clj", ".pl", ".pm", ".jl", ".groovy", ".zig",
-		".proto", ".graphql", ".gql", ".diff", ".patch", ".tex", ".mod", ".sum":
-		return true
-	case "":
-		switch strings.ToLower(path.Base(name)) {
-		case "makefile", "dockerfile", "containerfile", "gemfile", "rakefile":
-			return true
-		}
-	}
-	return false
 }

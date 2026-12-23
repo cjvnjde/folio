@@ -1,33 +1,65 @@
-import type { Entry, VaultAction } from '../api'
-import type { AssistantProps } from './types'
+import type { Entry, Operation, Revision, Thread, VaultAction } from '../api'
+import { copyAsset } from '../sync/copyAsset'
+import { locate, project } from '../sync/model'
+import type { Queued } from '../sync/storage'
+import type { Vault } from '../sync/types'
 import { dirname } from '../vault/paths'
 import { validatePath, validateText } from '../vault/validation'
 import { abortable } from './abortable'
 import { changeCanvas, createCanvas } from './canvas'
 import { validate } from './changes'
+import type { AssistantProps } from './types'
 
-// The entries as the vault leaves them after one more operation: a file or
-// folder is new at the path, or it moved there with everything in it.
-function place(entries: Entry[], path: string, kind: Entry['kind'], id?: string): Entry[] {
-  const add = (path: string, kind: Entry['kind']) =>
-    placed.push({ id: crypto.randomUUID(), path, kind, revision: 0, size: 0, hash: '' })
-  const from = entries.find((e) => e.id === id)?.path
-  const placed = entries.map((e) =>
-    from && !e.deleted && (e.path === from || e.path.startsWith(from + '/'))
-      ? { ...e, path: path + e.path.slice(from.length) }
-      : e,
-  )
-  if (!from) add(path, kind)
+// The entries as the vault leaves them after one more operation.
+function after(entries: Entry[], op: Partial<Operation>): Entry[] {
+  const staged = project({ entries, pending: [{ opId: crypto.randomUUID(), ...op } as Queued] })
   // The vault creates missing parents by itself.
-  for (let parent = dirname(path); parent; parent = dirname(parent))
-    if (!placed.some((e) => !e.deleted && e.path === parent)) add(parent, 'folder')
-  return placed
+  for (let parent = dirname(op.path ?? ''); parent; parent = dirname(parent))
+    if (!staged.some((e) => !e.deleted && e.path === parent))
+      staged.push({ id: crypto.randomUUID(), path: parent, kind: 'folder', revision: 0, size: 0, hash: '' })
+  return staged
 }
 
-// Resolve and stage every target before modifying the first buffer. Paths are
-// advisory for edits. Identity, revision and the actual quote all have to match.
-// Files are named by the paths they had before the plan. Where they go is
-// checked against the vault as the operations before leave it.
+// Changes to a canvas name single shapes and those to a discussion single
+// messages, so they also fit a newer version. A move leaves the content alone.
+const tolerant = new Set<VaultAction['kind']>(['edit_canvas', 'create_canvas', 'thread', 'delete_thread'])
+
+function check(kind: VaultAction['kind'], seen: Entry, now?: Entry) {
+  if (!now || (now.deleted && !seen.deleted)) throw new Error(`${seen.path} is gone.`)
+  if (tolerant.has(kind)) return
+  const moved = now.path !== seen.path || !now.deleted !== !seen.deleted
+  const edited = now.revision !== seen.revision || now.hash !== seen.hash
+  if (moved || (edited && kind !== 'move')) throw new Error('A target changed. Try again.')
+}
+
+/** Brings a discussion to where the assistant left it, with what others said meanwhile. */
+async function discuss(vault: Vault, documentId: string, thread: Thread, anchored?: boolean) {
+  await vault.flush()
+  const { text, threads } = await vault.read(documentId)
+  const live = threads.find((t) => t.id === thread.id)
+  if (!live && !anchored) throw new Error('A discussion is gone.')
+  const said = new Set(live?.messages.map((m) => m.id))
+  const next: Thread = {
+    ...(live ?? thread),
+    documentId,
+    updatedAt: thread.updatedAt,
+    messages: [...(live?.messages ?? []), ...thread.messages.filter((m) => !said.has(m.id))],
+  }
+  if (anchored) {
+    const { quote, visible, prefix, suffix } = thread
+    const from = text.startsWith(quote, thread.from) ? thread.from : locate(thread, text)
+    if (from < 0) throw new Error('The passage of a comment changed.')
+    Object.assign(next, { from, to: from + quote.length, quote, visible, prefix, suffix })
+  }
+  // Only the text decides whether a passage is still there.
+  const lost = !anchored && thread.status !== 'resolved' && live?.status === 'detached'
+  if (!lost && thread.status !== 'detached') next.status = thread.status
+  await vault.thread(next)
+}
+
+// Resolve and stage every target before modifying the first buffer. Identity,
+// place and for most changes the content have to be those that the run saw.
+// Where files go is checked against the vault as the operations before leave it.
 export async function prepareWorkspace(
   props: () => AssistantProps,
   actions: VaultAction[],
@@ -35,22 +67,27 @@ export async function prepareWorkspace(
 ) {
   const { vault, recent } = props()
   await abortable(vault.sync(), signal)
-  let staged = props().vault.entries
-  const steps: (() => Promise<void>)[] = []
+  const { entries } = props().vault
+  let staged = entries
+  const steps: (() => Promise<unknown>)[] = []
   for (const action of actions) {
     signal.throwIfAborted()
-    // Changes to a canvas name single shapes, so they also fit a newer version.
-    if ('entry' in action && action.kind !== 'edit_canvas') {
-      const e = props().vault.entries.find((e) => e.id === action.entry.id)
-      if (
-        !e ||
-        e.deleted ||
-        e.path !== action.path ||
-        e.kind !== action.entry.kind ||
-        e.revision !== action.entry.revision ||
-        e.hash !== action.entry.hash
-      )
-        throw new Error('A target changed. Try again.')
+    const { path } = action
+    const seen = 'entry' in action ? action.entry : undefined
+    if (seen) {
+      const now = entries.find((e) => e.id === seen.id)
+      check(action.kind, seen, now)
+    }
+    // The file of the change, now and when its turn comes.
+    const target = () => {
+      const entry = staged.find((e) => (seen ? e.id === seen.id : !e.deleted && e.path === path))
+      if (!entry) throw new Error(`${path} is gone.`)
+      return entry
+    }
+    const id = () => {
+      const entry = seen ?? vault.at(path)
+      if (!entry) throw new Error(`${path} is gone.`)
+      return entry.id
     }
     switch (action.kind) {
       case 'edit': {
@@ -58,7 +95,7 @@ export async function prepareWorkspace(
         if (
           base.kind !== 'note' ||
           base.deleted ||
-          base.path !== action.path ||
+          base.path !== action.entry.path ||
           base.revision !== action.entry.revision ||
           base.hash !== action.entry.hash ||
           ('parentOpId' in base && base.parentOpId)
@@ -73,33 +110,66 @@ export async function prepareWorkspace(
         break
       }
       case 'move': {
-        if (action.entry.kind === 'asset') throw new Error('Expected a note or folder.')
-        validatePath(staged, action.to, action.entry.kind, action.entry.id)
-        staged = place(staged, action.to, action.entry.kind, action.entry.id)
-        steps.push(() => vault.move(action.entry.id, action.to))
+        const { id: entityId, kind } = target()
+        validatePath(staged, action.to, kind, entityId)
+        staged = after(staged, { kind: 'move', entityId, path: action.to })
+        steps.push(() => vault.move(id(), action.to))
+        break
+      }
+      case 'trash': {
+        staged = after(staged, { kind: 'trash', entityId: target().id })
+        steps.push(() => vault.trash(id()))
+        break
+      }
+      case 'restore': {
+        const { entry, revision } = action
+        if (revision) {
+          const version = { id: entry.id, kind: entry.kind, revision } as Revision
+          steps.push(() => vault.restore(entry.id, version))
+          break
+        }
+        validatePath(staged, path, entry.kind, entry.id)
+        staged = after(staged, { kind: 'restore', entityId: entry.id, path })
+        steps.push(() => vault.restore(entry.id))
         break
       }
       case 'edit_canvas': {
-        if (!props().vault.entries.some((e) => e.id === action.entry.id && !e.deleted))
-          throw new Error(`${action.path} is gone.`)
         steps.push(() => changeCanvas(props().vault, action.entry.id, action.canvas))
         break
       }
-      case 'create_canvas': {
-        validatePath(staged, action.path, 'asset')
-        staged = place(staged, action.path, 'asset')
-        steps.push(() => createCanvas(props().vault, action.path, action.canvas))
+      case 'create_canvas':
+      case 'copy': {
+        validatePath(staged, path, 'asset')
+        staged = after(staged, { kind: 'create', entityId: crypto.randomUUID(), fileKind: 'asset', path })
+        steps.push(async () => {
+          if (action.kind === 'create_canvas')
+            return createCanvas(props().vault, path, action.canvas ?? [], action.entry)
+          const copy = await copyAsset(vault, action.entry, path)
+          if (copy.path !== path) throw new Error(`${path} already exists.`)
+        })
         break
       }
       case 'create_folder':
       case 'create_note': {
-        const kind = action.kind === 'create_note' ? 'note' : 'folder'
+        const fileKind = action.kind === 'create_note' ? 'note' : 'folder'
         const text = action.kind === 'create_note' ? action.text : ''
         validateText(text)
-        validatePath(staged, action.path, kind)
-        staged = place(staged, action.path, kind)
+        validatePath(staged, path, fileKind)
+        staged = after(staged, { kind: 'create', entityId: crypto.randomUUID(), fileKind, path, text })
+        steps.push(() => vault.create(path, fileKind, text))
+        break
+      }
+      case 'thread': {
+        target()
+        steps.push(() => discuss(vault, id(), action.thread, action.anchored))
+        break
+      }
+      case 'delete_thread': {
+        target()
         steps.push(async () => {
-          await vault.create(action.path, kind, text)
+          const { threads } = await vault.read(id())
+          const live = threads.find((t) => t.id === action.thread.id)
+          if (live) await vault.deleteThread(live)
         })
         break
       }

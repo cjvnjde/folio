@@ -1,5 +1,73 @@
 package ai
 
+import (
+	"encoding/json/v2"
+	"strings"
+
+	"github.com/google/jsonschema-go/jsonschema"
+
+	"folio/internal/offset"
+	"folio/internal/tools"
+)
+
+// A size is no part of the Markdown. The browser keeps it, so no MCP client can
+// change one.
+var resizeBlock = tools.DefineWith(tools.Tool{
+	Name:        "resize_block",
+	Description: "Change how large a picture, table, diagram, embed, HTML preview or formula of the open page is shown. The Markdown stays the same. For the full page width use fullWidth alone. For a picture set only one side, and the other follows. Use pixels, or widthScale and heightScale relative to the size now (1.25 is 25% larger). Tables also take equalColumns or columnWidths. For the usual size use reset alone. Can't be combined with changes to the text of the page.",
+	Activity:    "Changing a size…", Needs: []tools.Scope{tools.Write}, Changes: true,
+}, resizeSchema(), func(c *tools.Call, in resizeArgs) (tools.Fields, error) {
+	r, ok := c.Changes.(recorder)
+	if !ok {
+		return nil, problem("unsupported", "Sizes can only be changed in the app.")
+	}
+	return r.resize(c, in)
+})
+
+type resizeArgs struct {
+	Expected string `json:"expectedText"`
+	From     *int   `json:"from"`
+	BlockLayout
+}
+
+func resizeSchema() *jsonschema.Schema {
+	var s jsonschema.Schema
+	if err := json.Unmarshal([]byte(`{"type":"object","additionalProperties":false,"required":["expectedText"],"properties":{
+  "expectedText":{"type":"string","description":"Exact text inside the block, which is there once, or give from. For a picture its whole Markdown."},
+  "from":{"type":"integer","description":"Take the first place at or after this offset, for text that is there more than once."},
+  "equalColumns":{"type":"boolean"},
+  "columnWidths":{"type":"array","maxItems":256,"items":{"type":"integer","minimum":64,"maximum":4096},"description":"Pixels"},
+  `+layoutProperties+`
+}}`), &s); err != nil {
+		panic(err)
+	}
+	return &s
+}
+
+var errMixed = problem("mixed_changes", "The text and the sizes of a page can't change in one answer. Finish with one, and offer the other.")
+
+func (r recorder) resize(c *tools.Call, in resizeArgs) (tools.Fields, error) {
+	d := r.drafts[r.page]
+	if len(d.edits) > 0 {
+		return nil, errMixed
+	}
+	if !in.BlockLayout.valid() {
+		return nil, problem("invalid_arguments", "These sizes don't go together. Set one side, fullWidth, columns, or reset alone.")
+	}
+	if strings.TrimSpace(in.Expected) == "" {
+		return nil, problem("text_mismatch", "Quote text inside the block.")
+	}
+	at, err := c.Locate(d.Document, tools.Quote{Text: in.Expected, From: in.From})
+	if err != nil {
+		return nil, err
+	}
+	from := offset.UTF16(d.Text[:at.From])
+	r.sizes = append(r.sizes, ProposedEdit{
+		Layout: &in.BlockLayout, From: from, To: from + offset.UTF16(in.Expected), Expected: in.Expected, Replacement: in.Expected,
+	})
+	return tools.Fields{"path": d.Path}, nil
+}
+
 const layoutProperties = `"fullWidth":{"type":"boolean","description":"Fill the usable page width, preserving the natural aspect ratio for pictures."},
   "width":{"type":"integer","minimum":48,"maximum":8192},
   "height":{"type":"integer","minimum":32,"maximum":8192},

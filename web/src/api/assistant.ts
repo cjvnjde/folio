@@ -1,16 +1,23 @@
 import { json, request, sending } from './http'
 import type * as wire from './wire/ai'
-import type { Entry } from './wire/vault'
+import type { CanvasEdit, CanvasResult } from './wire/tools'
+import type { Entry, Thread } from './wire/vault'
 
-// A change to another file that a run proposes. The server sends only what
-// a kind needs (plan in internal/ai/plan.go).
-export type VaultAction =
-  | { kind: 'edit'; path: string; entry: Entry; edits: wire.ProposedEdit[] }
-  | { kind: 'move'; path: string; entry: Entry; to: string }
-  | { kind: 'create_note'; path: string; text: string }
-  | { kind: 'create_folder'; path: string }
-  | { kind: 'edit_canvas'; path: string; entry: Entry; canvas: wire.CanvasEdit[] }
-  | { kind: 'create_canvas'; path: string; canvas: wire.CanvasEdit[] }
+// A change that a run proposes, other than in the open note. The server sends
+// only what a kind needs (proposal in internal/ai/changes.go). Without an entry
+// it is about a file that a change before it makes.
+export type VaultAction = { path: string } & (
+  | { kind: 'edit'; entry: Entry; edits: wire.ProposedEdit[] }
+  | { kind: 'move'; entry?: Entry; to: string }
+  | { kind: 'create_note'; text: string }
+  | { kind: 'create_folder' }
+  | { kind: 'copy'; entry: Entry }
+  | { kind: 'trash'; entry?: Entry }
+  | { kind: 'restore'; entry: Entry; revision?: number }
+  | { kind: 'edit_canvas'; entry: Entry; canvas: CanvasEdit[] }
+  | { kind: 'create_canvas'; entry?: Entry; canvas?: CanvasEdit[] }
+  | { kind: 'thread' | 'delete_thread'; entry?: Entry; thread: Thread; anchored?: boolean }
+)
 
 // One message of a run's event stream.
 export interface RunEvent extends Omit<wire.RunEvent, 'actions'> {
@@ -44,7 +51,7 @@ export function runEvents(id: string) {
 }
 
 // Answers what a run asked about a canvas.
-export function answerCanvas(id: string, call: string, result: wire.CanvasResult, signal?: AbortSignal) {
+export function answerCanvas(id: string, call: string, result: CanvasResult, signal?: AbortSignal) {
   return json<void>(`${run(id)}/canvas/${encodeURIComponent(call)}`, sending('PUT', result, signal))
 }
 

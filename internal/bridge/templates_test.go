@@ -30,53 +30,53 @@ func TestTagsAndTemplatesStayInsideTheGrant(t *testing.T) {
 	}
 	reader, operator := w.client(t, "reader"), w.client(t, "operator")
 
-	if got := text(call(t, reader, "list_tags", listArgs{}, "")); !strings.EqualFold(got, `{"tags":[{"name":"trip","notes":1},{"name":"trip/hiking","notes":1}]}`) {
+	if got := text(call(t, reader, "list_tags", fields{}, "")); !strings.EqualFold(got, `{"tags":[{"name":"trip","notes":1},{"name":"trip/hiking","notes":1}]}`) {
 		t.Error(got)
 	}
-	if got := text(call(t, operator, "list_tags", listArgs{Folder: "Shared2"}, "")); !strings.Contains(got, "secret") || strings.Contains(got, "hiking") {
+	if got := text(call(t, operator, "list_tags", fields{"folder": "Shared2"}, "")); !strings.Contains(got, "secret") || strings.Contains(got, "hiking") {
 		t.Error(got)
 	}
-	call(t, reader, "list_tags", listArgs{Folder: "Shared2"}, "invalid_folder")
+	call(t, reader, "list_tags", fields{"folder": "Shared2"}, "invalid_folder")
 	for _, tc := range []struct {
-		args searchArgs
+		args fields
 		want int
 	}{
-		{searchArgs{Tag: "#trip"}, 2},
-		{searchArgs{Tag: "trip", Query: "needle"}, 1},
-		{searchArgs{Tag: "secret"}, 0},
+		{fields{"tag": "#trip"}, 2},
+		{fields{"tag": "trip", "query": "needle"}, 1},
+		{fields{"tag": "secret"}, 0},
 	} {
 		if hits := call(t, reader, "search", tc.args, "")["hits"].([]any); len(hits) != tc.want {
 			t.Errorf("%+v: %v", tc.args, hits)
 		}
 	}
-	call(t, reader, "search", searchArgs{}, "invalid_query")
+	call(t, reader, "search", fields{}, "invalid_query")
 
 	// A template outside the grant doesn't exist for its owner.
-	if got := text(call(t, reader, "list_templates", templatesArgs{}, "")); got != `{"templates":[]}` {
+	if got := text(call(t, reader, "list_templates", fields{}, "")); got != `{"templates":[]}` {
 		t.Error(got)
 	}
-	call(t, reader, "fill_template", fillArgs{Path: "Shared2/New.md"}, "invalid_destination")
-	listed := call(t, operator, "list_templates", templatesArgs{}, "")
+	call(t, reader, "fill_template", fields{"path": "Shared2/New.md"}, "invalid_destination")
+	listed := call(t, operator, "list_templates", fields{}, "")
 	template := listed["templates"].([]any)[0].(map[string]any)
 	if listed["folder"] != "Templates" || template["path"] != "Templates/Meeting.md" || !strings.Contains(text(template), `"blanks":["Who?"],"folders":["Shared2"]`) {
 		t.Error(text(listed))
 	}
-	call(t, reader, "fill_template", fillArgs{Path: "Shared/New.md", ID: template["id"].(string)}, "not_found")
-	args := fillArgs{Path: "Shared2/Weekly.md", Now: "2026-12-22T09:05:00+01:00"}
+	call(t, reader, "fill_template", fields{"path": "Shared/New.md", "template": template["id"].(string)}, "not_found")
+	args := fields{"path": "Shared2/Weekly.md", "now": "2026-12-22T09:05:00+01:00"}
 	filled := call(t, operator, "fill_template", args, "")
 	if filled["text"] != "# Weekly\n2026-12-22 {{Who?}} ![](a.png)" {
 		t.Error(text(filled))
 	}
-	args.Path = "Shared/Other.md"
+	args["path"] = "Shared/Other.md"
 	if out := call(t, operator, "fill_template", args, ""); out["text"] != "" {
 		t.Error(text(out))
 	}
-	args.ID = template["id"].(string)
+	args["template"] = template["path"]
 	if out := call(t, operator, "fill_template", args, ""); !strings.HasPrefix(out["text"].(string), "# Other") {
 		t.Error(text(out))
 	}
-	args.Now = "now"
+	args["now"] = "now"
 	call(t, operator, "fill_template", args, "invalid_arguments")
 	// The commenter cannot read anything.
-	call(t, w.client(t, "commenter"), "list_tags", listArgs{}, "insufficient_scope")
+	call(t, w.client(t, "commenter"), "list_tags", fields{}, "insufficient_scope")
 }

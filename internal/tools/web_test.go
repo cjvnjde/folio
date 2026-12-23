@@ -1,4 +1,4 @@
-package ai
+package tools
 
 import (
 	"bytes"
@@ -31,7 +31,7 @@ func TestWebToolsAndOutboundBoundaries(t *testing.T) {
 		w.Write([]byte(`{"results":[{"title":"Result","url":"https://example.org/","content":"text"},{"url":"file:///tmp"}]}`))
 	}))
 	defer server.Close()
-	a := newWebAccess(Settings{})
+	a := NewWebAccess("", "")
 	a.endpoint = server.URL
 	a.key = "never send to custom server"
 	result, err := a.find(t.Context(), "test + term")
@@ -50,7 +50,7 @@ func TestWebToolsAndOutboundBoundaries(t *testing.T) {
 func TestPagesInAnyEncoding(t *testing.T) {
 	const cyrillic, japanese = "\xcf\xf0\xe8\xe2\xb3\xf2, \xf1\xe2\xb3\xf2", "\x1b$B$3$s$K$A$O\x1b(B"
 	late := strings.Repeat("plain ", 300)
-	a := newWebAccess(Settings{})
+	a := NewWebAccess("", "")
 	for _, tc := range []struct{ contentType, body, want string }{
 		{"text/html; charset=windows-1251", "<p>" + cyrillic, "Привіт, світ"},
 		{"text/html", `<meta charset="windows-1251"><p>` + cyrillic, "Привіт, світ"},
@@ -79,47 +79,8 @@ func TestPageTextSkipsNestedDrawings(t *testing.T) {
 	}
 }
 
-func TestProviderResearchUsesSearchAndPageText(t *testing.T) {
-	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		switch len(in.Messages) {
-		case 2:
-			sendTool(w, "find", "web_search", `{"query":"example news"}`)
-		case 4:
-			if !strings.Contains(in.Messages[3].Content, "https://source.example/story") {
-				t.Error("search result missing")
-			}
-			sendTool(w, "open", "open_url", `{"url":"https://source.example/story"}`)
-		case 6:
-			if !strings.Contains(in.Messages[5].Content, "source text") || strings.Contains(in.Messages[5].Content, "script text") {
-				t.Error("unexpected web result")
-			}
-			sendChunks(w, "[Story](https://source.example/story)")
-		default:
-			t.Error("unexpected round")
-		}
-	})
-	s.web.endpoint = ""
-	s.web.key = "mock"
-	s.web.search.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Host != "api.search.brave.com" || r.URL.Query().Get("q") != "example news" || r.Header.Get("X-Subscription-Token") != "mock" {
-			t.Error("search API configuration")
-		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"web":{"results":[{"title":"Story","url":"https://source.example/story","description":"news"}]}}`)), Request: r}, nil
-	})
-	s.web.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Host != "source.example" || r.Header.Get("X-Subscription-Token") != "" || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
-			t.Error("unexpected headers")
-		}
-		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}}, Body: io.NopCloser(strings.NewReader("<h1>source text</h1><script>script text</script>")), Request: r}, nil
-	})
-	_, done := runEvents(t, mux, snapshot("research", "one two"))
-	if done.Error != "" || done.Reply != "[Story](https://source.example/story)" {
-		t.Fatal(done)
-	}
-}
-
 func TestRedirectsStayPublic(t *testing.T) {
-	a := newWebAccess(Settings{})
+	a := NewWebAccess("", "")
 	var visited []string
 	a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 		visited = append(visited, r.URL.String())
@@ -156,3 +117,7 @@ func TestRedirectsStayPublic(t *testing.T) {
 		}
 	}
 }
+
+type mockTransport func(*http.Request) (*http.Response, error)
+
+func (m mockTransport) RoundTrip(r *http.Request) (*http.Response, error) { return m(r) }

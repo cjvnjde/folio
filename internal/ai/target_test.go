@@ -2,6 +2,7 @@ package ai
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,10 +13,13 @@ import (
 
 func TestNumberedPassages(t *testing.T) {
 	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
-		if in.Editable != nil || in.Lines != 0 || !in.Selection || len(in.Passages) != 2 || strings.Contains(in.Messages[1].Content, "private gap") {
+		if in.Editable != nil || !in.Selection || len(in.Passages) != 2 || strings.Contains(in.Messages[1].Content, "private gap") {
 			t.Errorf("unexpected scope: %+v", in.input)
 		}
-		sendTool(w, "edit", "apply_edits", `{"reply":"Changed the second word.","edits":[{"regionId":"@selection:7","expected":"word","replacement":"second"}]}`)
+		if in.Passages[1].ID != "@selection:7" || *in.Passages[1].Text != "word" {
+			t.Errorf("%+v", in.Passages)
+		}
+		sendTool(w, "edit", "patch_note", fmt.Sprintf(`{"id":"Main.md","finalReply":"Changed the second word.","edits":[{"expectedText":"word","from":%d,"replacement":"second"}]}`, in.Passages[1].From))
 	})
 	const prefix = "word\r\n🌱 private gap "
 	q := snapshot("passages", prefix+"word")
@@ -31,7 +35,7 @@ func TestNumberedPassages(t *testing.T) {
 	}
 	q.Passages = q.Passages[1:]
 	work, err := s.prepare(q)
-	if err != nil || work.in.Editable == nil || work.in.Editable.from != offset.UTF16(prefix) || work.in.Editable.Text != "word" {
+	if err != nil || work.in.Editable == nil || work.in.Editable.From != offset.UTF16(prefix) || *work.in.Editable.Text != "word" {
 		t.Fatalf("single selection did not keep its exact offset: %v", err)
 	}
 }
@@ -67,7 +71,7 @@ func TestLongPromptAndHistory(t *testing.T) {
 			if len(in.History) != 1 || in.History[0].Text != "received" || len(in.Omissions) == 0 {
 				t.Error("older prompt was partially replayed or silently dropped")
 			}
-		} else if in.Instruction != prompt || !strings.Contains(in.Messages[0].Content, "currently in dark mode") {
+		} else if in.Instruction != prompt || !strings.Contains(in.Messages[0].Content, "in dark mode now") {
 			t.Error("provider did not receive the full instruction and theme")
 		}
 		sendChunks(w, "received")

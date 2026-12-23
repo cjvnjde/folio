@@ -3,150 +3,174 @@ package bridge
 import (
 	"encoding/json"
 	"errors"
-	"log"
+	"io"
 	"slices"
 	"strings"
 	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
+// change is what every call that changes the vault carries.
 type change struct {
-	Expected int64  `json:"expectedRevision" jsonschema:"Exact current entry revision, or zero for creation"`
-	Key      string `json:"idempotencyKey" jsonschema:"Unique per mutation; reuse only for an exact retry"`
+	Expected int64  `json:"expectedRevision" jsonschema:"Current revision of the entry, or 0 for something new"`
+	Key      string `json:"idempotencyKey" jsonschema:"Unique for each change. Repeat it only to repeat the same call"`
 }
 
-// target is what a tool changes and the state it has to be in.
-type target struct {
-	id    string
-	state state
+// direct saves the changes of the shared tools at once. A call says which
+// revision it knows and has a key, so that it can be repeated.
+type direct struct {
+	access
+	change
+	call    *tools.Call
+	screens *tools.Screens
+	limit   int64 // of a file, in bytes
 }
 
-type state int
-
-const (
-	absent      state = iota // the change creates it, at revision zero
-	inPlace                  // a note, attachment or folder
-	noteInPlace              // a note whose text the change needs
-	inTrash
-)
-
-var newEntry = target{state: absent}
-
-func liveEntry(id string) target { return target{id, inPlace} }
-
-func liveNote(id string) target { return target{id, noteInPlace} }
-
-func trashedEntry(id string) target { return target{id, inTrash} }
-
-// find reads the target. The document has text only for a note.
-func (a access) find(t target) (vault.Document, bool) {
-	if t.state == noteInPlace {
-		return a.note(t.id)
-	}
-	entry, ok := a.entry(t.id)
-	return vault.Document{Entry: entry}, ok && entry.Deleted == (t.state == inTrash)
-}
-
-// apply runs a change once per key. build completes the operation from the
-// target as it is now, or returns the code of what is wrong.
-func (a access) apply(c change, tool string, on target, args any, build func(*vault.Operation, vault.Document) string) result {
-	op, doc, out := a.prepare(c, tool, on, args)
-	if out != nil {
-		return out
-	}
-	if problem := build(&op, doc); problem != "" {
-		return failure(problem)
-	}
-	return a.commit(op)
-}
-
-// Fingerprint the submitted arguments, not the generated operation (which
-// contains server time and text derived from the pre-edit snapshot). Replay
-// precedes the revision check so a lost response is safe to retry.
-func (a access) prepare(c change, tool string, on target, args any) (vault.Operation, vault.Document, result) {
-	reject := func(out result) (vault.Operation, vault.Document, result) {
-		return vault.Operation{}, vault.Document{}, out
-	}
-	if strings.TrimSpace(c.Key) == "" || len(c.Key) > 256 {
-		return reject(failure("invalid_key"))
-	}
-	if on.state == absent && c.Expected != 0 || on.state != absent && (c.Expected <= 0 || on.id == "") {
-		return reject(failure("invalid_revision"))
-	}
-	call, err := json.Marshal([]any{tool, args})
+// Begin checks the call against what is there now. The fingerprint is that of
+// the submitted arguments, not of the generated operation, which contains server
+// time and text derived from the note before the edit.
+func (d *direct) Begin(tool string, args any, on tools.Target) (*tools.Change, tools.Fields, error) {
+	known, err := json.Marshal(d.change)
 	if err != nil {
-		return reject(failure("invalid_arguments"))
+		return nil, nil, err
 	}
-	op := vault.Operation{
-		// The newline is part of the fingerprints that vaults already hold.
-		OpID: "mcp-" + digest(a.info.UserID+":"+c.Key), RequestHash: digest(append(call, '\n')),
-		DeviceID: "mcp-" + a.info.UserID[:32], EntityID: on.id, BaseRevision: c.Expected,
-		Source: vault.SourceMCP, Strict: true, RestrictedFolder: a.folder, EditedAt: time.Now().UTC(),
+	call, err := json.Marshal(args)
+	if err != nil {
+		return nil, nil, err
 	}
-	op.DeviceSequence = op.EditedAt.UnixMicro()
-	r, err := a.store.Replay(op.OpID, op.RequestHash)
-	if err == nil {
-		return reject(a.receipt(r))
-	}
-	if errors.Is(err, vault.ErrRejected) {
-		return reject(failure("idempotency_conflict"))
-	}
-	if !errors.Is(err, vault.ErrNotFound) {
-		return reject(unavailable(tool, err))
-	}
-	if on.state == absent {
-		return op, vault.Document{}, nil
-	}
-	doc, ok := a.find(on)
-	if !ok {
-		return reject(failure("not_found"))
-	}
-	if doc.Revision != c.Expected {
-		return reject(a.stale(op))
-	}
-	return op, doc, nil
+	// The fields that every change has come first.
+	return d.begin(tool, slices.Concat(known[:len(known)-1], []byte(","), call[1:]), on)
 }
 
-func (a access) commit(op vault.Operation) result {
-	r, err := a.store.Apply(op)
+func (d *direct) begin(tool string, args []byte, on tools.Target) (*tools.Change, tools.Fields, error) {
+	if strings.TrimSpace(d.Key) == "" || len(d.Key) > 256 {
+		return nil, nil, failure("invalid_key", "Give an idempotencyKey of up to 256 bytes.")
+	}
+	if on.State == tools.Absent && d.Expected != 0 || on.State != tools.Absent && (d.Expected <= 0 || on.Ref == "") {
+		return nil, nil, failure("invalid_revision", "Give the current revision of the entry as expectedRevision, or 0 for something new.")
+	}
+	ch := &tools.Change{Seed: d.info.UserID + ":" + d.Key}
+	now := time.Now().UTC()
+	ch.Operation = vault.Operation{
+		// Vaults hold fingerprints of this form, with its newline.
+		OpID: "mcp-" + digest(ch.Seed), RequestHash: digest(`["` + tool + `",` + string(args) + "]\n"),
+		DeviceID: "mcp-" + d.info.UserID[:32], DeviceSequence: now.UnixMicro(), BaseRevision: d.Expected,
+		Source: vault.SourceMCP, Strict: true, RestrictedFolder: d.folder, EditedAt: now,
+	}
+	// A repeated call comes before the check of the revision, or a lost answer
+	// could never be fetched again.
+	r, err := d.store.Replay(ch.OpID, ch.RequestHash)
 	switch {
 	case err == nil:
-		return a.receipt(r)
+		out, err := d.receipt(r)
+		return ch, out, err
+	case errors.Is(err, vault.ErrRejected):
+		return nil, nil, failure("idempotency_conflict", "This idempotencyKey belongs to another call. Use a new one.")
+	case !errors.Is(err, vault.ErrNotFound):
+		return nil, nil, err
+	}
+	if on.State == tools.Absent {
+		return ch, nil, nil
+	}
+	if ch.Before, err = d.call.Find(on); err != nil {
+		return nil, nil, err
+	}
+	ch.EntityID = ch.Before.ID
+	if ch.Before.Revision != d.Expected {
+		out, err := d.stale(ch.Operation)
+		return ch, out, err
+	}
+	return ch, nil, nil
+}
+
+func (d *direct) Apply(ch *tools.Change) (tools.Fields, error) {
+	if ch.Copy != nil {
+		data, err := d.content(*ch.Copy)
+		if err != nil {
+			return nil, err
+		}
+		ch.Data = data
+	}
+	r, err := d.store.Apply(ch.Operation)
+	switch {
+	case err == nil:
+		return d.receipt(r)
 	case errors.Is(err, vault.ErrStale):
-		return a.stale(op)
+		return d.stale(ch.Operation)
 	case errors.Is(err, vault.ErrRejected), errors.Is(err, vault.ErrNotFound):
-		return failure("mutation_rejected")
+		return nil, failure("mutation_rejected", "Folio turned this change down and did none of it. There may be a file at this path already, or it would change files that you may not change, such as notes that link to this one.")
 	}
-	return unavailable("change", err)
+	return nil, err
 }
 
-// unavailable is a fault of this server. The same call with the same key can
-// succeed later.
-func unavailable(what string, err error) result {
-	log.Printf("mcp %s: %v", what, err)
-	return failure("unavailable")
+// content reads an attachment to copy it.
+func (d *direct) content(e vault.Entry) ([]byte, error) {
+	if e.Size > d.limit {
+		return nil, failure("upload_too_large", "The file is too large to copy.")
+	}
+	f, current, err := d.call.Files.Asset(e.ID)
+	if err != nil {
+		return nil, failure("not_found", "The file is gone.")
+	}
+	defer f.Close()
+	if current != e {
+		return nil, failure("stale_revision", "The file changed. Look at it again.")
+	}
+	data := make([]byte, e.Size)
+	_, err = io.ReadFull(f, data)
+	return data, err
 }
 
-func (a access) receipt(r vault.Receipt) result {
-	if !inside(a.folder, r.Path) {
-		return failure("not_found")
-	}
-	// Never return canonical text or merge alternatives to comment/write-only
-	// clients. A replay is subject to the current grant, too.
-	return result{"id": r.ID, "revision": r.Revision}
+// Editable has no limits: a grant is for whole files.
+func (d *direct) Editable(string) []tools.Span { return nil }
+
+func (d *direct) Look(call tools.CanvasCall) (tools.CanvasResult, error) {
+	call.Saved = true
+	return d.screens.Ask(d.ctx, call)
 }
 
-func (a access) stale(op vault.Operation) result {
-	// A simultaneous retry may have committed after the initial Replay.
-	if r, err := a.store.Replay(op.OpID, op.RequestHash); err == nil {
-		return a.receipt(r)
+// Draw has a browser make the change, and saves the file that it returns.
+func (d *direct) Draw(ch *tools.Change, edit tools.CanvasEdit) (tools.CanvasResult, tools.Fields, error) {
+	call := tools.CanvasCall{Edits: []tools.CanvasEdit{edit}, Saved: true}
+	if ch.Before.ID != "" {
+		call.Entry = &ch.Before.Entry
 	}
-	out := result{"code": "stale_revision", "expectedRevision": op.BaseRevision, "message": "Read again and submit a new mutation with a new idempotency key."}
-	if slices.Contains(a.info.Scopes, scopeRead) {
-		if doc, ok := a.entry(op.EntityID); ok {
-			out["currentRevision"] = doc.Revision
+	seen, err := d.screens.Ask(d.ctx, call)
+	if err != nil {
+		return seen, nil, err
+	}
+	if seen.File == "" || int64(len(seen.File)) > d.limit {
+		return seen, nil, failure("upload_too_large", "The canvas would be too large.")
+	}
+	ch.Data = []byte(seen.File)
+	out, err := d.Apply(ch)
+	return seen, out, err
+}
+
+// receipt never has the text of a note, which a client that only comments or
+// writes may not read. A repeated call is subject to the current grant, too.
+func (d *direct) receipt(r vault.Receipt) (tools.Fields, error) {
+	if !tools.Inside(d.folder, r.Path) {
+		return nil, failure("not_found", "The entry is outside the folder of this grant.")
+	}
+	return tools.Fields{"id": r.ID, "revision": r.Revision}, nil
+}
+
+func (d *direct) stale(op vault.Operation) (tools.Fields, error) {
+	// The same call may have been repeated at the same time and be done by now.
+	if r, err := d.store.Replay(op.OpID, op.RequestHash); err == nil {
+		return d.receipt(r)
+	}
+	details := tools.Fields{"expectedRevision": op.BaseRevision}
+	if slices.Contains(d.info.Scopes, scopeRead) {
+		if e, ok := d.call.Files.Lookup(op.EntityID); ok {
+			details["currentRevision"] = e.Revision
 		}
 	}
-	return out
+	return nil, &tools.Problem{
+		Code: "stale_revision", Message: "The entry changed. Read it again, and send the change with its current revision and a new idempotencyKey.",
+		Details: details,
+	}
 }

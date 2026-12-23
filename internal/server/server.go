@@ -10,6 +10,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"io/fs"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"folio/internal/ai"
 	"folio/internal/backup"
+	"folio/internal/tools"
 	"folio/internal/vault"
 	"folio/internal/wire"
 )
@@ -44,16 +46,19 @@ type Services struct {
 	Git   *backup.Worker
 	MCP   http.Handler // the public endpoint for agents
 	App   fs.FS        // the built web app
+	// Screens passes on what agents want to draw, or is nil without any.
+	Screens *tools.Screens
 }
 
 type Server struct {
-	cfg    Config
-	auth   *auth
-	logins throttle
-	store  *vault.Store
-	ai     *ai.Service
-	git    *backup.Worker
-	mcp    http.Handler
+	cfg     Config
+	auth    *auth
+	logins  throttle
+	store   *vault.Store
+	ai      *ai.Service
+	git     *backup.Worker
+	mcp     http.Handler
+	screens *tools.Screens
 
 	open, private *http.ServeMux // the API before and after sign-in
 	app           http.Handler   // the web app's files
@@ -66,7 +71,7 @@ func New(cfg Config, services Services) (http.Handler, error) {
 		return nil, err
 	}
 	s := &Server{
-		cfg: cfg, auth: auth, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP,
+		cfg: cfg, auth: auth, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP, screens: cmp.Or(services.Screens, tools.NewScreens()),
 		app: http.FileServerFS(services.App), appPolicy: appPolicy(cfg.Origin),
 	}
 	s.open, s.private = s.routes()

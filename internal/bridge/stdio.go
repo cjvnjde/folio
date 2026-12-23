@@ -31,7 +31,7 @@ func Stdio(ctx context.Context, cfg ClientConfig) error {
 		return err
 	}
 	defer upstream.Close()
-	proxy := mcp.NewServer(implementation, nil)
+	proxy := mcp.NewServer(implementation, &mcp.ServerOptions{Instructions: upstream.InitializeResult().Instructions})
 	for tool, err := range upstream.Tools(ctx, nil) {
 		if err != nil {
 			return err

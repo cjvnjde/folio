@@ -11,13 +11,15 @@ flowchart LR
   end
   subgraph Go process
     API[Session and HTTP API] --> Store[Serialized vault store]
-    MCP[Scoped MCP adapter] --> Store
+    MCP[Scoped MCP adapter] -->|write| Store
     Watch[Filesystem reconciliation] --> Store
     Store --> Vault[Markdown and attachments]
     Store --> State[(SQLite and recovery blobs)]
     Git[Git worker] -->|checkpoint| Vault
     Git -->|import| Store
-    AI[AI service] -->|read context| Store
+    AI[AI service] --> Tools[Shared tools]
+    MCP --> Tools
+    Tools -->|read| Store
   end
   Client <-->|HTTPS and invalidations| API
   Assistant <-->|snapshot and streamed proposal| AI
@@ -27,7 +29,7 @@ flowchart LR
   Git <--> Remote[Optional private remote]
 ```
 
-The arrows to AI and the browser API share the same origin and session checks. AI has a **read-only** vault interface. The assistant can look up live files across the vault. The browser validates edits, stages background notes in CodeMirror states and sends file changes through the normal outbox. Browser outcomes control the reply shown in private history. MCP writes and two-way Git imports, by contrast, call the server's mutation service directly.
+The arrows to AI and the browser API share the same origin and session checks. AI has a **read-only** vault interface. The assistant and MCP agents use [the same tools](tools.md), and only what happens to a change differs. The assistant can look up live files across the vault. The browser validates edits, stages background notes in CodeMirror states and sends file changes through the normal outbox. Browser outcomes control the reply shown in private history. MCP writes and two-way Git imports, by contrast, call the server's mutation service directly.
 
 ## Where to make a change
 
@@ -37,13 +39,14 @@ The arrows to AI and the browser API share the same origin and session checks. A
 | Browser API | [internal/server](../internal/server/) | `routes.go` lists every route and `wire.go` their JSON bodies. `server.go` applies the request policy, `session.go` signs in and out, `auth.go` stores the owner, devices and sessions, and the other files hold the handlers by area. |
 | Vault | [internal/vault](../internal/vault/) | The comment at the top of `store.go` follows a change through the files: `apply.go` accepts it, `mutation.go` makes it, `publish.go` adds what follows from it and `disk.go` writes a batch that survives a crash. `reconcile.go` takes over edits of the files. `types.go` defines the wire data, `errors.go` the errors a caller can tell apart. |
 | Text and links | [internal/merge](../internal/merge/), [internal/links](../internal/links/) | Three-way text reconciliation, edit provenance, anchor mapping, tags and link rewriting. `vault/index.go` maintains references and `vault/search.go` searches notes. [internal/offset](../internal/offset/) counts UTF-16 units: every position in the API is one, while Go counts bytes. |
-| Optional integrations | [internal/ai](../internal/ai/), [internal/bridge](../internal/bridge/), [internal/backup](../internal/backup/) | Model requests and private chat, MCP authorization and tools, Git checkpoints and replication. The comments in `ai/routes.go`, `bridge/bridge.go` and `backup/worker.go` say what each file does. |
+| Tools of every AI | [internal/tools](../internal/tools/) | What the assistant and MCP agents can do, defined once. [Tools for AI](tools.md) has the rule and its exceptions. |
+| Optional integrations | [internal/ai](../internal/ai/), [internal/bridge](../internal/bridge/), [internal/backup](../internal/backup/) | Model requests and private chat, MCP authorization and direct changes, Git checkpoints and replication. The comments in `ai/routes.go`, `bridge/bridge.go` and `backup/worker.go` say what each file does. |
 | Page addresses | [vault/address.ts](../web/src/vault/address.ts), `LinksTo` in [vault/paths.go](../internal/vault/paths.go) | Builds and reads readable addresses. The code is the end of the file ID in base 36: six characters, or more when files clash. An address that fits several files asks which one to open. Links stored in notes and chats keep the ID. |
 | Client contracts | [web/src/api](../web/src/api/), [tygo.yaml](../tygo.yaml) | One function per route and the same-origin requests behind them. `wire/` holds the body types, generated from the Go types by [scripts/check.sh](../scripts/check.sh). |
 | Web app | [web/src](../web/src/) | See [web app folders](#web-app-folders). |
 | Packaging | [web/vite.config.ts](../web/vite.config.ts), [web/embed.go](../web/embed.go), [Dockerfile](../Dockerfile) | Versioned static shell and offline dependencies, production embedding, non-root image. |
 
-The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `documents` interface, which has no way to change anything.
+The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `tools`, then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `Files` interface of `tools`, which has no way to change anything.
 
 ### Adding something
 
@@ -53,8 +56,7 @@ The Go packages depend on each other in one direction: `offset`, then `links` an
 | A setting of the server | A field in the `Config` or `Settings` of the package that uses it, then [config.go](../cmd/workspace/config.go), `.env.example` and the table in the [operations guide](operations.md). No other file reads the environment. |
 | A choice in the settings dialog | `SettingsValues` and its control in [Settings.tsx](../web/src/settings/Settings.tsx), then how it is read back in [preferences.ts](../web/src/app/preferences.ts). |
 | Another kind of change to a file | An `OpKind` in [types.go](../internal/vault/types.go) and its case in [mutation.go](../internal/vault/mutation.go), then a method in [changes.ts](../web/src/sync/changes.ts) and how it shows before the server has it in [model.ts](../web/src/sync/model.ts). |
-| A tool of the assistant | A `tool` beside the others of its topic and its name in [tools.go](../internal/ai/tools.go). It may only read. |
-| An MCP tool | A method in the file of its topic and a line with its scopes in [tools.go](../internal/bridge/tools.go). A change goes through [change.go](../internal/bridge/change.go). |
+| A tool for the assistant or for agents | It is always for both: a definition in the file of its topic in [internal/tools](../internal/tools/) and its name in [tools.go](../internal/tools/tools.go). [Tools for AI](tools.md#add-or-change-a-tool) has the steps and the few exceptions. |
 | A block in the "/" menu | [blocks.ts](../web/src/editor/blocks.ts), then its Markdown in [insert.ts](../web/src/editor/insert.ts). |
 | A keyboard shortcut | [useShortcuts.ts](../web/src/app/useShortcuts.ts) for the app, [mount.ts](../web/src/editor/mount.ts) for the text. Show it with `keys()` of [shortcuts.ts](../web/src/ui/shortcuts.ts). |
 
@@ -97,7 +99,7 @@ Put new code in the first folder of this list that has everything it needs. A te
 | Editing a sequence diagram in place | [sequence.ts](../web/src/editor/sequence.ts) changes single lines of the Mermaid code. [sequenceEditor.ts](../web/src/editor/sequenceEditor.ts) has the actions, the keys and the pointer. [sequenceStage.ts](../web/src/editor/sequenceStage.ts) shows Mermaid's own picture with clear parts over it that can be picked, [sequencePicture.ts](../web/src/editor/sequencePicture.ts) makes that picture safe, measures it and lets it slide. [sequenceDrag.ts](../web/src/editor/sequenceDrag.ts) has the ways to drag. |
 | Editing a flowchart in place | [flowchart.ts](../web/src/editor/flowchart.ts) changes single parts of the Mermaid code, and knows what can't be changed. [flowLayout.ts](../web/src/editor/flowLayout.ts) is the layout for Mermaid that keeps moved boxes in their places. [diagramEditor.ts](../web/src/editor/diagramEditor.ts) makes each change in the code. [DiagramCanvas.tsx](../web/src/editor/DiagramCanvas.tsx) is the canvas, React Flow, with the images that [flowPicture.ts](../web/src/editor/flowPicture.ts) cuts out of Mermaid's drawing. |
 | Canvases | [whiteboard.ts](../web/src/editor/whiteboard.ts) is the window in the note, and [insertCanvas.ts](../web/src/editor/insertCanvas.ts) adds a new one. [WhiteboardPage.tsx](../web/src/editor/WhiteboardPage.tsx) opens Excalidraw over the page without its own interface, and [WhiteboardTools.tsx](../web/src/editor/WhiteboardTools.tsx) is the toolbar. [whiteboardScene.ts](../web/src/editor/whiteboardScene.ts) reads, writes and draws the file. [openAsset.ts](../web/src/sync/openAsset.ts) saves it, and [canvas.go](../internal/merge/canvas.go) merges two versions on the server. |
-| What the assistant can do on a canvas | [whiteboardShapes.ts](../web/src/editor/whiteboardShapes.ts) makes its changes, [whiteboardOutline.ts](../web/src/editor/whiteboardOutline.ts) tells it what is there, and [whiteboardAnswer.ts](../web/src/editor/whiteboardAnswer.ts) adds a picture. The tools are in [canvas.go](../internal/ai/canvas.go), and [assistant/canvas.ts](../web/src/assistant/canvas.ts) connects both. |
+| What the assistant can do on a canvas | [whiteboardShapes.ts](../web/src/editor/whiteboardShapes.ts) makes its changes, [whiteboardOutline.ts](../web/src/editor/whiteboardOutline.ts) tells it what is there, and [whiteboardAnswer.ts](../web/src/editor/whiteboardAnswer.ts) adds a picture. The tools are in [canvas.go](../internal/tools/canvas.go), and [assistant/canvas.ts](../web/src/assistant/canvas.ts) connects both. |
 | Previews while the mouse rests | [rest.ts](../web/src/ui/rest.ts) decides when one shows and when it goes away. [sourcePreview.ts](../web/src/editor/sourcePreview.ts) uses it for blocks in Source, [noteHover.ts](../web/src/editor/noteHover.ts) for links and footnotes, and [useReferencePreview.tsx](../web/src/assistant/useReferencePreview.tsx) for the page chat. |
 | The toolbar of an equation, a diagram or a dynamic view | [toolbar.ts](../web/src/editor/toolbar.ts) and [toolbar.css](../web/src/editor/toolbar.css) for its place and look, then [EquationTools.tsx](../web/src/editor/EquationTools.tsx), [DiagramTools.tsx](../web/src/editor/DiagramTools.tsx), [SequenceTools.tsx](../web/src/editor/SequenceTools.tsx) and [ViewTools.tsx](../web/src/editor/ViewTools.tsx) |
 | Callouts | [callouts.ts](../web/src/editor/callouts.ts) reads them and lists the types, [calloutEdits.ts](../web/src/editor/calloutEdits.ts) has the rules for typing in a title, and [CalloutMenu.tsx](../web/src/editor/CalloutMenu.tsx) is the list behind the icon. |
@@ -148,7 +150,7 @@ Use a disposable data directory, not your production mount. From the repository 
 | Change | Checks from the repository root |
 | --- | --- |
 | Storage or merge | `go test ./internal/merge ./internal/links ./internal/vault` plus affected callers. |
-| API or integrations | `go test ./internal/server ./internal/ai ./internal/bridge ./internal/backup` with Git available. |
+| API or integrations | `go test ./internal/server ./internal/tools ./internal/ai ./internal/bridge ./internal/backup ./cmd/workspace` with Git available. |
 | Browser | `npm run check --prefix web` for types, `npm test --prefix web` for Vitest cases. `npm run build --prefix web` includes the type check. |
 | Release | `./scripts/check.sh`, production build, then [container and browser smoke checks](operations.md#verify-a-deployment). |
 

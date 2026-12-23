@@ -42,7 +42,7 @@ type message struct {
 	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	reasoning
-	canvas *canvasView // what this message shows
+	view *view // what this message shows
 }
 
 // A contentPart is one of several things in a message.

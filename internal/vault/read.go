@@ -23,7 +23,7 @@ func (s *Store) Tree() ([]Entry, int64) {
 	for _, h := range s.items {
 		out = append(out, h.Entry)
 	}
-	sortEntries(out)
+	SortEntries(out)
 	return out, s.cursor
 }
 

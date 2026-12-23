@@ -4,10 +4,11 @@
 //   - bridge.go starts the endpoints that Config asks for
 //   - grants.go says who may do what, public.go serves them over HTTPS,
 //     local.go over a private socket, and stdio.go is the client of that socket
-//   - tools.go lists every tool with the permission it needs
-//   - access.go is the vault as one grant may see it, change.go the one way to
-//     change it, and answer.go what goes back to the agent
-//   - the other files hold the tools, grouped by what they work on
+//   - tools.go lists every tool. Most of them come from internal/tools, which
+//     the assistant in the app has too: add new ones there
+//   - access.go is the vault as one grant may see it, change.go saves changes,
+//     and answer.go is what goes back to the agent
+//   - uploads.go, import.go and whole.go are the tools that only agents have
 package bridge
 
 import (
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"folio/internal/backup"
+	"folio/internal/tools"
 	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -34,6 +36,13 @@ type Config struct {
 	Origin string
 	// UploadLimit is the largest attachment in bytes.
 	UploadLimit int64
+	// Attachments is the folder for new canvases, or empty for one beside each
+	// note.
+	Attachments string
+	// SearchURL and SearchKey are those of the assistant's web search.
+	SearchURL, SearchKey string
+	// Screens are the browsers that can draw canvases.
+	Screens *tools.Screens
 }
 
 // New returns the public endpoint, which answers 404 unless a grant asks for
@@ -46,11 +55,11 @@ func New(ctx context.Context, cfg Config, s *vault.Store, git *backup.Worker) (h
 	if err != nil {
 		return nil, err
 	}
-	tools := streamable(newServer(s, cfg.UploadLimit, git))
+	handler := streamable(newServer(s, cfg, git))
 	public := http.NotFoundHandler()
 	if len(g.subjects) > 0 || len(g.remote) > 0 {
 		client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: noRedirect}
-		public, err = publicEndpoint(ctx, cfg, g, tools, client)
+		public, err = publicEndpoint(ctx, cfg, g, handler, client)
 		if err != nil {
 			return nil, err
 		}
@@ -58,7 +67,7 @@ func New(ctx context.Context, cfg Config, s *vault.Store, git *backup.Worker) (h
 	if len(g.local) > 0 {
 		// Static tokens carry no expiry.
 		secured := auth.RequireBearerToken(verifyHash(g.local), &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})
-		if err := serveLocal(ctx, cfg.Socket, secured(tools)); err != nil {
+		if err := serveLocal(ctx, cfg.Socket, secured(handler)); err != nil {
 			return nil, err
 		}
 	}

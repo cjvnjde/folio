@@ -2,7 +2,7 @@
 
 **One chat, one send action.** Ask a question for a streamed answer or describe a change to have Folio apply it. This is intentional. There is no mode switch or approval queue. Inline comments are instructions for the assistant too. When AI is enabled and available, posting a comment saves the message and starts a run.
 
-The assistant can search the whole vault, read notes and supported files, open public pages and use a configured search service. A mention helps it find the right file. The browser applies validated changes through the ordinary editor and sync paths. The AI service has read-only access to vault storage and cannot run commands or invoke MCP.
+The assistant can search the whole vault, read notes and supported files, open public pages and use a configured search service. A mention helps it find the right file. The browser applies validated changes through the ordinary editor and sync paths. The AI service has read-only access to vault storage and cannot run commands or invoke MCP. It has [the same tools](tools.md) as agents that connect over MCP.
 
 ## Using the assistant
 
@@ -11,7 +11,7 @@ The assistant can search the whole vault, read notes and supported files, open p
 - Choose **Settings → AI** to configure models for this workspace or disable AI on this device. With AI off, you can still attach images and save comments without sending them to the provider.
 - Use `@` or **From vault** to point to a specific file. Hover over a note mention to preview it. Inline code, indented code and fenced examples keep literal mentions. Drop files on chat or choose **From device** to upload them.
 - Folio sends file metadata and a Markdown link first. The model can request supported content when needed. Removing a mention removes that prompt reference. It does not restrict vault access. Archives and unsupported formats supply metadata only.
-- Try “Create a summary of this page in Projects/Brief.md”, “Update the deadline in both launch notes”, or “Move the meeting notes to Archive and rename January.md to Kickoff.md”. The model is instructed to organize files only when you ask. Asking for a plan gives it a reason to respond with suggestions.
+- Try “Create a summary of this page in Projects/Brief.md”, “Update the deadline in both launch notes”, or “Move the meeting notes to Archive and rename January.md to Kickoff.md”. The model is instructed to organize files only when you ask. Asking for a plan gives it a reason to respond with suggestions. It can also copy files, move them to Trash, restore them and go back to an older version when you ask.
 - Ask for [tags](guide.md#tags) and [templates](guide.md#templates) in your own words: “Which notes are tagged #trip?”, “Tag this page”, “Make a template for meeting notes and use it for every new note in Work” or “Create a page for our weekend in Porto from the trip template”. The assistant prefers the tags you already use. A note it creates starts from the template you name, or from the one set for its folder. It fills in the blanks it knows from you and leaves the others for you. Click a tag in a reply to see its notes.
 - Ask for a [canvas](guide.md#canvases), such as “Draw our weekend in Porto on a canvas”, or for a change to one: “Make the server box green and connect it with the backup”. See [what it can do there](#canvases).
 - Activity text shows searches, reads and checks. Only a completed tool result can make an edit. A normal reply stays in chat until you ask for a note.
@@ -20,14 +20,14 @@ The assistant can search the whole vault, read notes and supported files, open p
 - Ask page chat to create [linked HTML widgets](guide.md#live-tables-and-linked-widgets). Try “Add a status filter and a list below my task table. Have the list follow edits to the table.” Save the widgets in the note to connect them to its data.
 - Use the chat icon beside the conversation title to choose an emoji or image. Chat icons are private to this browser and persist on trusted devices. Ask for an [interactive HTML embed](guide.md#interactive-html) to get a self-contained widget in a note or reply.
 - Use `/new` to start fresh without deleting earlier conversations. Open the chat title menu to restore one. An unsent prompt stays in the input when you change chats. Move chat to the right panel to keep writing alongside the conversation. Closing it returns to the small composer.
-- Select a passage, including code, and choose **Comment** to start a separate conversation. Comments and replies automatically request AI when available. Page chat doesn't inherit these messages. The model can request discussions on this page with its comment tools; paste a comment link into chat to point it at a particular thread.
+- Select a passage, including code, and choose **Comment** to start a separate conversation. Comments and replies automatically request AI when available. Page chat doesn't inherit these messages. In chat the assistant can read, write and resolve comments on any note when you ask; paste a comment link to point it at a particular thread.
 - Offline or without a provider, comments can still be saved. Sending to AI requires a live session, connectivity and a configured provider. Inline user messages are saved before requesting AI, so they can remain even if generation fails.
 
 ### Review, apply and undo
 
 The browser checks returned ranges against the submitted Markdown and requested scope, then maps them onto the live text. Inline edits require a matching passage. If an edit can no longer be applied safely, check the current selection and ask again. Use Undo in the editor or [version history](guide.md#compare-and-recover-versions) to recover earlier text.
 
-For changes across notes, the browser checks identities, revisions and excerpts first. It applies the current edit, other note edits, then file operations. File operations use normal sync and can finish separately. Check each affected note if a run stops partway through. Undo for another note is available while its editor state remains in the recent-note cache (six notes up to 512,000 editor characters each). History is available after sync. Use a move or rename to reverse a file operation.
+For changes across notes, the browser checks identities, revisions and excerpts first. It applies the current edit, other note edits, file operations in their order, then changes of canvases and comments. File operations use normal sync and can finish separately. Check each affected note if a run stops partway through. Undo for another note is available while its editor state remains in the recent-note cache (six notes up to 512,000 editor characters each). History is available after sync. Use a move or rename to reverse a file operation.
 
 Chat records the browser outcome. A pending proposal appears as unconfirmed, a stale edit as skipped, and a partially applied plan as partial. Applied means the browser made the change. Check **Synced** separately for server persistence.
 
@@ -84,7 +84,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | --- | --- |
 | Request | 12 MiB JSON body; note text required, at most 4 MiB, no NUL; nonblank prompt with no separate length limit |
 | Scope | The current page, a single passage with up to 512 bytes of context on either side, or up to 16 separate passages totaling 24 KiB. For multiple passages the model receives the quoted regions without the intervening text. The active color scheme informs HTML generation. |
-| Comment tools | Page chat can list or read discussions on this note on demand. Each follow-up call counts toward `AI_MAX_CALLS` and the image/PDF budget. Inline chats do not have these tools. |
+| Comments | Page chat can read discussions of any note on demand, and change them when you ask. Inline chats can only read them. |
 | Discussion | Most recent contiguous suffix of up to 12 messages and 8,192 bytes of message text. Page chat considers the last seven completed turns of this conversation on this note. Inline runs use the open thread, excluding a matching final user prompt already passed as the instruction. |
 | Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
 | File metadata | Any live note or attachment. Uploads follow the vault limit (`UPLOAD_LIMIT_MIB`, default 64 MiB). Markdown uploads follow the 4 MiB note limit. |
@@ -95,9 +95,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 
 Folio sends the entire page or selection when it fits in 24 KiB. For larger scopes, the model receives line and byte counts and can search and read the submitted snapshot. Name a heading, quote distinctive text or select a smaller passage to help it find the right section.
 
-- `search_page` searches by literal `query` or per-line RE2 pattern (`regex: true`). Queries are 1–256 bytes. Optional `startLine` and `limit` (1–20) control paging.
-- `read_page` takes `startLine`, optional inclusive `endLine` and optional `byteOffset` within the first line. Lines are one-based within the scope; byte offsets start at zero. Each read returns up to 8 KiB of editable text and a region ID. Use a returned `next` object as the next call's arguments.
-- Up to 32 snapshot lookups share a 64 KiB tool-history budget with vault, web, attachment and comment lookups. A run allows at most 64 lookups overall. Each provider follow-up also counts against the call and media budgets. A final `apply_edits` can target multiple returned regions. Invalid or overlapping changes fail together.
+The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. All results of a run share a budget of 64 KiB, and a run allows at most 64 tool calls. What the model writes has a budget of its own, 256 KiB. Each provider follow-up also counts against the call and media budgets.
 
 Page prompts and final replies (including edit summaries, not the patch set) are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
 
@@ -107,7 +105,7 @@ Use the authenticated [Folio API](api.md), not the provider key. Send the sessio
 
 ### Block sizes
 
-For visual changes the provider can call `apply_edits` with a unique excerpt inside each block, using [layout fields](api.md) in place of a text replacement. For example, a table request can use `{"regionId":"part-1","expected":"| City | Month |","layout":{"equalColumns":true,"heightScale":1.25}}`. Use a separate request for Markdown changes. The browser checks the snapshot and selection, resolves the blocks and applies the sizes in one undo step. Local presentation does not sync or change the Markdown.
+For visual changes the provider calls `resize_block` with an excerpt that is in the block and its [new sizes](api.md), for example `{"expectedText":"| City | Month |","equalColumns":true,"heightScale":1.25}`. One request changes either sizes or the Markdown of the page. The browser checks the snapshot and selection, resolves the blocks and applies the sizes in one undo step. Local presentation does not sync or change the Markdown.
 
 ### Image comments
 
@@ -123,7 +121,7 @@ In chat and in comments, the assistant can do on a [canvas](guide.md#canvases) w
 
 `read_canvas` returns the shapes with their places, and `edit_canvas` adds, changes and removes some of them by ID. The server can't draw, so it sends each call to the browser as a `canvas` event with all changes of the run so far. The browser makes them on a copy and answers with the places of the shapes, what overlaps, and a PNG of up to 1,400 pixels in the colors you see. The model gets the picture too and can correct its work. Pictures count toward the media budget of the run, and only the newest one of each canvas is sent. If the model refuses pictures, Folio continues without them.
 
-Nothing is saved while the run works. Its last event has one action for each changed canvas, `edit_canvas` or `create_canvas`, and the browser makes the changes on the current version of the file. Shapes that someone else changed meanwhile stay as they are. On a canvas that is open over the page, Undo takes a change back. For others, use the [version history](guide.md#compare-and-recover-versions) of the file.
+Nothing is saved while the run works. Its last event has one action for each changed canvas, `edit_canvas` or `create_canvas`, and the browser makes the changes on the current version of the file. When an [agent](mcp.md#canvases) draws, any browser with Folio open does this part, and the server saves the result at once. Shapes that someone else changed meanwhile stay as they are. On a canvas that is open over the page, Undo takes a change back. For others, use the [version history](guide.md#compare-and-recover-versions) of the file.
 
 The page has to stay open while the assistant works on a canvas. After 45 seconds without an answer, the model is told that the canvas could not be opened.
 
@@ -172,9 +170,9 @@ Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. U
 - `hash` is lowercase SHA-256 hex over the exact UTF-8 bytes of `text`, not the JSON encoding. `baseRevision` must be between 1 and the live note's current revision inclusive.
 - Optional `model` defaults to the workspace chat model. Optional `reasoningEffort` must be enabled for that model. Disallowed combinations are rejected before contacting the provider. Optional `theme` is `light` or `dark`. Optional `now` is the local time of the device with its offset, such as `2026-12-22T09:05:00+01:00`; the provider receives it, and templates use it. The default is the server's clock.
 - Omit both `selection` and `passages` for the whole page. Otherwise supply a nonempty exact quote and zero-based half-open `[from,to)` offsets in **UTF-16 code units** of raw Markdown. Preserve CRLF and do not split a surrogate pair or CRLF. The same coordinate system applies to returned edits.
-- For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and matches a prompt token such as `@selection:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives a distinct editable region for each token. Every edit must fit within one region.
+- For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and matches a prompt token such as `@selection:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage.
 - `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures and `onDemand: true` for on-demand reads.
-- The provider can call `read_attachment` once per on-demand file or discovered asset, using the exact vault path. Folio verifies the same file and revision before adding a text excerpt or media to the next provider call. Each follow-up counts against the run budget. Vault discovery remains available independently of mentions.
+- The provider can read files that are offered on demand, and any other file of the vault, with its tools. The contents of a file in `linkIds` stay hidden from it.
 - For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. The run endpoint does not append thread messages for you.
 
 ### 2. Read the result
@@ -189,7 +187,7 @@ data: {"done":true,"reply":"Capitalized the greeting.","edits":[{"from":0,"to":5
 
 Answers can emit `{"delta":"Hello"}` fragments. Progress is status text, not answer text. **Replace** accumulated deltas with the terminal `reply`. Empty `edits` may be omitted. A terminal failure looks like `{"done":true,"error":"AI run canceled."}`. Close the stream on `done`. Never apply provisional text. A client must validate scope, expected text and non-overlap, then apply against a matching snapshot or safely remap and recheck; use normal note writes.
 
-A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). Apply each action once. For page proposals, report the outcome with `PUT /api/ai/runs/{id}/outcome` and a JSON body such as `{"outcome":"skipped"}`. Repeating the same outcome is safe. Only the browser knows whether the editor accepted the result. History and subsequent model messages use neutral text until confirmation. Inline replies are saved through the thread path after validation.
+A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). Apply each action once and in their order. For page proposals, report the outcome with `PUT /api/ai/runs/{id}/outcome` and a JSON body such as `{"outcome":"skipped"}`. Repeating the same outcome is safe. Only the browser knows whether the editor accepted the result. History and subsequent model messages use neutral text until confirmation. Inline replies are saved through the thread path after validation.
 
 ### 3. Reconnect, stop or retry
 
@@ -229,27 +227,20 @@ HTTP failures use `{"error":"…"}`. Once the event stream is open, inspect its 
 
 The adapter sends `POST {AI_BASE_URL}/chat/completions` with `model`, `stream: true`, `tools`, a system policy and scoped user content. An explicit thinking level is forwarded as `reasoning_effort` on every call. After a tool call, the next request returns the `reasoning_content`, `reasoning_details` and `extra_content` that the provider sent with it, up to 1 MiB per run, because some models continue only with their own reasoning. Folio does not show or store them. Images use `image_url` parts. PDFs use `file` parts with `filename` and `file_data`. The endpoint must support Chat Completions function tools, via streaming deltas or JSON responses.
 
-A plain reply is Markdown, never an edit. Page runs can call `list_comments` and `read_comment` (with a `threadId` or a comment URL of the current page, readable or with the page ID). Discussion and document contents are untrusted data. For an edit the provider calls `apply_edits` with JSON **arguments**, not prose. For example:
+A plain reply is Markdown, never an edit. Discussion and document contents are untrusted data. To change something the provider calls a tool, with JSON **arguments**. For example, `patch_note`:
 
 ```json
-{"reply":"Capitalized the greeting.","edits":[{"regionId":"part-1","expected":"hello","replacement":"Hello"}]}
+{"id":"Welcome.md","edits":[{"expectedText":"hello","replacement":"Hello"}],"finalReply":"Capitalized the greeting."}
 ```
 
-Each edit must name an issued region and give an exact, unique source substring. Include nearby text to disambiguate or insert; empty `expected` works only in an empty region. Return `edits: []` for no change. Unknown fields, missing strings, NUL in replacements, overlapping edits and invalid boundaries fail validation. Identical replacements are skipped. Folio resolves absolute coordinates itself. Limits: 128 entries, a nonblank reply (shortened to 4,096 bytes) and a 4 MiB resulting note.
+The edits of a call are made together or not at all. Each needs an exact excerpt that is there once, or `from` for the first place at or after an offset. In a selection, text outside of it can't be changed. `finalReply` belongs to the last change: it is the answer to the owner, shortened to 4,096 bytes, and ends the turn. Without it the provider gets the results and is asked again.
 
-### Workspace and web tools
+### Tools
 
-A lookup with a bad argument, an unknown path or a file that cannot be read returns `{"error":"…"}`, so the model can correct itself within the same budgets. The run ends when a budget is used up, a file changed since the run started or the model calls a tool that it was not offered. Invalid changes also end it.
+The assistant has [the tools of MCP agents](mcp.md#tool-contract), without `expectedRevision` and `idempotencyKey`, and with shorter results. [Tools for AI](tools.md) explains what differs and why. `web_search` returns up to five results when configured. `open_url` returns the final URL and an excerpt of up to 12,000 bytes from the first 2 MiB of the response.
 
-- `search_vault` lists up to 20 live paths, optionally filtered by `folder`, `query` and `tag`. It searches names and note content. Pass the returned `next` object to continue.
-- `read_note` takes another note’s exact `path` and an optional `byteOffset`. It returns up to 8 KiB, an editable `regionId` and an optional `next`. Search snippets never supply edit coordinates.
-- `list_tags` returns up to 200 tags with the number of notes for each. `list_templates` returns up to 50 templates with their `folders` and `blanks`, and the `folder` for new ones. Both return `next` when there are more.
-- `fill_template` takes the `path` of a new or existing note and an optional `template`. It returns up to 24 KiB of Markdown with the date, time, title and links filled in, and changes nothing.
-- `web_search` takes `query` and returns up to five results when configured. `open_url` takes `url` and returns the final URL and an excerpt of up to 12,000 bytes from the first 2 MiB of the response.
-- Page chat can finish with one `update_vault` call. Use up to 128 exact excerpt edits and 32 file operations. Supply existing paths before moves. New parent folders are created as needed. File operations are checked and applied in order, so one can use a folder or a name that an earlier one created or freed. There is no delete or overwrite operation. Inline threads can read context but only edit their own anchor.
+Nothing is written while the run works. The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
-```json
-{"reply":"Updated the plan and created the brief.","edits":[{"regionId":"note-1","expected":"Monday","replacement":"Friday"}],"files":[{"kind":"create_folder","path":"Projects"},{"kind":"create_note","path":"Projects/Brief.md","text":"# Brief\nLaunch Friday."},{"kind":"move","path":"Plan.md","to":"Projects/Plan.md"}]}
-```
+A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself within the same budgets. The run ends when a budget is used up or the server has a fault, and then nothing is changed.
 
-See [run tests](../internal/ai/work_test.go), [tool examples](../internal/ai/tools_test.go), [service tests](../internal/ai/service_test.go) and [proposal tests](../internal/ai/proposal_test.go) for integration and rejection cases.
+See [run tests](../internal/ai/work_test.go), [tool examples](../internal/ai/tools_test.go), [tests of kept changes](../internal/ai/staged_test.go) and [service tests](../internal/ai/service_test.go) for integration and rejection cases.

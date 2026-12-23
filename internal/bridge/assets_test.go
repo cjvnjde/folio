@@ -19,7 +19,7 @@ func TestAttachmentRoundTrip(t *testing.T) {
 	note := w.entries["Shared/ref.md"]
 	folder := call(t, editor, "create_folder", map[string]any{"path": "Shared/files", "expectedRevision": 0, "idempotencyKey": "mkdir"}, "")
 	raw := []byte("PK\x03\x04\x00\xffarchive")
-	args := uploadArgs{uploadMeta: uploadMeta{change: change{Key: "upload"}, pathArgs: pathArgs{Path: "Shared/files/A (1).zip"}, Total: int64(len(raw)), SHA: digest(raw)}, Data: base64.StdEncoding.EncodeToString(raw[:4])}
+	args := uploadArgs{uploadMeta: uploadMeta{change: change{Key: "upload"}, Path: "Shared/files/A (1).zip", Total: int64(len(raw)), SHA: digest(raw)}, Data: base64.StdEncoding.EncodeToString(raw[:4])}
 	call(t, w.client(t, "reader"), "upload_asset", args, "insufficient_scope")
 	for range 2 {
 		out := call(t, editor, "upload_asset", args, "")
@@ -27,7 +27,7 @@ func TestAttachmentRoundTrip(t *testing.T) {
 			t.Fatal(out)
 		}
 	}
-	call(t, editor, "lookup", args.pathArgs, "not_found")
+	call(t, editor, "lookup", fields{"path": args.Path}, "not_found")
 	wrong := args
 	wrong.Data = base64.StdEncoding.EncodeToString([]byte("BAD!"))
 	call(t, editor, "upload_asset", wrong, "idempotency_conflict")
@@ -40,7 +40,7 @@ func TestAttachmentRoundTrip(t *testing.T) {
 			t.Fatal(out)
 		}
 	}
-	if hits := call(t, editor, "search", searchArgs{Query: "(1).zip"}, "")["hits"].([]any); len(hits) != 1 {
+	if hits := call(t, editor, "search", fields{"query": "(1).zip"}, "")["hits"].([]any); len(hits) != 1 {
 		t.Fatal(hits)
 	}
 	download := map[string]any{"id": file["id"], "expectedRevision": file["revision"]}
@@ -53,7 +53,7 @@ func TestAttachmentRoundTrip(t *testing.T) {
 	for range 2 {
 		call(t, editor, "attach_file", attach, "")
 	}
-	read := func() string { return call(t, editor, "read", noteArgs{note.ID}, "")["text"].(string) }
+	read := func() string { return call(t, editor, "read", fields{"id": note.ID}, "")["text"].(string) }
 	if text := read(); !strings.HasSuffix(text, "\n\n[A (1).zip](files/A%20%281%29.zip)") || strings.Count(text, ".zip]") != 1 {
 		t.Fatal(text)
 	}
@@ -62,12 +62,12 @@ func TestAttachmentRoundTrip(t *testing.T) {
 		t.Fatal(text)
 	}
 	trash := map[string]any{"id": folder["id"], "expectedRevision": folder["revision"], "idempotencyKey": "trash"}
-	call(t, editor, "trash", trash, "mutation_rejected")
+	call(t, editor, "trash", trash, "folder_not_empty")
 	trash["recursive"] = true
 	gone := call(t, editor, "trash", trash, "")
-	call(t, editor, "lookup", pathArgs{"Shared/files/new.zip"}, "not_found")
+	call(t, editor, "lookup", fields{"path": "Shared/files/new.zip"}, "not_found")
 	call(t, editor, "restore", map[string]any{"id": gone["id"], "expectedRevision": gone["revision"], "idempotencyKey": "restore"}, "")
-	restored := call(t, editor, "lookup", pathArgs{"Shared/files/new.zip"}, "")["entry"].(map[string]any)
+	restored := call(t, editor, "lookup", fields{"path": "Shared/files/new.zip"}, "")["entry"].(map[string]any)
 	if restored["id"] != file["id"] {
 		t.Fatal(restored)
 	}

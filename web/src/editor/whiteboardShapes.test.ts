@@ -261,6 +261,16 @@ describe('changes to shapes', () => {
     expect([...touched].map(nameOf)).not.toContain('b')
   })
 
+  it('knows it by that name after a save, too, unless there are two', () => {
+    const saved = applyShapes([], [{ id: '0a1b2c3d', add: boxes }]).elements
+    const { elements } = change(saved, { add: [arrow], change: [{ id: 'a', x: 50 }] })
+    expect(byText(elements, 'Start').x).toBe(50)
+    expect(byText(elements, 'next').to).toBe(byText(elements, 'End').id)
+    const twice = applyShapes(saved, [{ id: '4e5f6a7b', add: [{ ...boxes[0], text: 'Again' }] }]).elements
+    expect(() => change(twice, { remove: ['a'] })).toThrow('no shape with the ID "a"')
+    expect(byText(change(twice, { remove: ['b'] }).elements, 'End')).toBeUndefined()
+  })
+
   it('leaves out what is gone meanwhile, once the changes are final', () => {
     const before = start()
     const edits: CanvasEdit[] = [

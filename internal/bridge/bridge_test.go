@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"folio/internal/backup"
+	"folio/internal/tools"
 	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -22,6 +23,7 @@ type workspace struct {
 	git     *backup.Worker
 	entries map[string]vault.Entry // by path, as they were at the start
 	socket  string
+	screens *tools.Screens
 }
 
 func newWorkspace(t *testing.T) workspace {
@@ -58,7 +60,7 @@ func newWorkspace(t *testing.T) workspace {
 			t.Error(err)
 		}
 	})
-	socket := testSocket(t)
+	socket, screens := testSocket(t), tools.NewScreens()
 	grants, _ := json.Marshal([]grant{
 		{TokenSHA256: digest("reader"), Scopes: []string{"read"}, Folder: "Shared"},
 		{TokenSHA256: digest("editor"), Scopes: []string{"read", "write"}, Folder: "Shared"},
@@ -66,7 +68,7 @@ func newWorkspace(t *testing.T) workspace {
 		{TokenSHA256: digest("operator"), Scopes: []string{"read", "write", "comment", "purge", "git"}},
 		{TokenSHA256: digest("unrestricted"), Scopes: []string{"write"}},
 	})
-	h, err := New(t.Context(), Config{Grants: string(grants), Socket: socket, Origin: "https://notes.example", UploadLimit: uploadLimit}, s, git)
+	h, err := New(t.Context(), Config{Grants: string(grants), Socket: socket, Origin: "https://notes.example", UploadLimit: uploadLimit, Screens: screens}, s, git)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +84,7 @@ func newWorkspace(t *testing.T) workspace {
 	for _, e := range tree {
 		entries[e.Path] = e
 	}
-	return workspace{s, git, entries, socket}
+	return workspace{s, git, entries, socket, screens}
 }
 
 // testSocket returns a socket path short enough for the kernel. A Unix socket
@@ -111,6 +113,14 @@ func (w workspace) client(t *testing.T, token string) *mcp.ClientSession {
 	}
 	t.Cleanup(func() { client.Close() })
 	return client
+}
+
+type fields = map[string]any
+
+// changing adds what every change carries to the arguments of a tool.
+func changing(revision any, key string, args fields) fields {
+	args["expectedRevision"], args["idempotencyKey"] = revision, key
+	return args
 }
 
 func call(t *testing.T, c *mcp.ClientSession, name string, args any, code string) map[string]any {

@@ -163,9 +163,18 @@ class Canvas {
   }
 
   private find(name: string): Live | undefined {
-    const element = this.scene.getNonDeletedElement(this.ids.get(name) ?? name)
+    const element = this.scene.getNonDeletedElement(this.ids.get(name) ?? name) ?? this.earlier(name)
     if (element) return element
     if (this.strict) throw new ShapeMistake(`There is no shape with the ID "${name}".`)
+  }
+
+  // A shape by the name it had when it was drawn, without the step in its ID.
+  private earlier(name: string): Live | undefined {
+    const step = /^-[0-9a-f]{8}$/
+    const found = [...this.shown.values()].filter(
+      ({ id }) => id.startsWith(name) && step.test(id.slice(name.length)),
+    )
+    return found.length === 1 ? found[0] : undefined
   }
 
   private set<T extends ExcalidrawElement>(element: T, change: Partial<T>) {

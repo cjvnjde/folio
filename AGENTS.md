@@ -10,6 +10,7 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | HTTP routes, owner sessions and origin checks | `internal/server/` |
 | Storage, revisions, filesystem changes and recovery | `internal/vault/` — start with the comment at the top of `store.go`, then `apply.go` and `mutation.go` for writes, `disk.go` for crash recovery and `reconcile.go` for external edits |
 | Text merges and link rewriting | `internal/merge/`, `internal/links/` |
+| Tools of the assistant and of MCP agents | `internal/tools/`, for both: see [tools for AI](docs/tools.md) |
 | AI, MCP and Git on the server | `internal/ai/`, `internal/bridge/`, `internal/backup/` |
 | Requests from the browser to the server | `web/src/api/` |
 | Offline cache, pending edits and sync | `web/src/sync/` |
@@ -28,7 +29,8 @@ For current behavior, use the [documentation index](docs/README.md) and [archite
 - **Preserve Markdown bytes.** Live Preview and Source share a CodeMirror buffer. Display positions can differ from stored offsets. Switching modes without editing must not rewrite whitespace, line endings or unfamiliar syntax.
 - **Keep private data separate.** Passage comments live in `vault/.workspace/threads/` and can travel with Git. Private page chat belongs in `state/app.sqlite`. Git is not a full backup: recovery needs `vault/`, `state/` and `recovery/` together. Never commit local `.env` files, credentials or vault data.
 - **Keep AI read-only on the server.** The browser validates and applies proposed edits as undoable editor transactions through the normal save path. See the [AI protocol](docs/ai.md).
-- **The Go types are the API contract.** Request and response bodies live in `internal/vault/types.go`, `internal/server/wire.go`, `internal/ai/wire.go` and `internal/wire/wire.go`. The browser's copy in `web/src/api/wire/` is generated: change the Go type, run `./scripts/check.sh --fix`, then fix what no longer compiles and update the [HTTP reference](docs/api.md). Only `web/src/api/` talks to the server; nothing else builds an `/api` address.
+- **One set of tools for every AI.** The assistant in the app and agents over MCP have the same tools, with the same names and descriptions. Add or change a tool in `internal/tools/`, never on one side alone. Only the place where a change happens differs. The few exceptions, with their reasons, are in [tools for AI](docs/tools.md), and a test compares both sides.
+- **The Go types are the API contract.** Request and response bodies live in `internal/vault/types.go`, `internal/server/wire.go`, `internal/ai/wire.go`, `internal/tools/wire.go` and `internal/wire/wire.go`. The browser's copy in `web/src/api/wire/` is generated: change the Go type, run `./scripts/check.sh --fix`, then fix what no longer compiles and update the [HTTP reference](docs/api.md). Only `web/src/api/` talks to the server; nothing else builds an `/api` address.
 
 ## Design style
 

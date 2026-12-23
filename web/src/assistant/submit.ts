@@ -113,7 +113,7 @@ async function ask(
       threadId: thread?.id,
     },
     signal,
-    { update: progress, look: (call) => lookAtCanvas(book.props, doc, call) },
+    { update: progress, look: (call) => lookAtCanvas(() => book.props.vault, book.props.dark, call) },
   )
 }
 

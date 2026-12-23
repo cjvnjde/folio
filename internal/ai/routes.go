@@ -6,10 +6,11 @@
 //   - runs.go starts it, streams its events and keeps them for a reconnect
 //   - work.go checks the request and collects what the model may see and edit:
 //     target.go the text to change, attachments.go the other files
-//   - generate.go asks the model, runs the tools it calls and takes its answer
-//   - tools.go lists the tools, which live beside the data they read
-//   - canvas.go looks at drawings and changes them, with the help of the browser
-//   - proposal.go and plan.go check the changes the model proposes
+//   - generate.go asks the model until it answers, and policy.go instructs it
+//   - tools.go runs the tools that it calls. They are those of internal/tools,
+//     which MCP clients get too
+//   - staged.go is the vault as these tools see it, with the changes so far
+//   - changes.go keeps the changes for the browser, draft.go those of a text
 //   - history.go saves the turn
 //
 // provider*.go and completion.go speak the provider's protocol. wire.go has

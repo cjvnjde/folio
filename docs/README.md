@@ -15,7 +15,7 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | Install or maintain Folio | [Operations](operations.md) · [Dokploy](operations.md#dokploy-and-reverse-proxies) · [Settings and defaults](operations.md#configuration-reference) · [Import a vault](operations.md#import-an-existing-vault) · [Troubleshooting](operations.md#upgrades-and-incident-response) |
 | Protect access and private data | [Security and privacy](security.md) · [Reset the owner password](operations.md#reset-access) · [Respond to exposure](security.md#if-access-is-lost-or-exposed) |
 | Configure an optional integration | [AI provider](ai.md#configure-an-openai-compatible-provider) · [MCP agents](mcp.md) · [Git checkpoints and replication](git.md) |
-| Build a client or change Folio | [Monorepo and development](architecture.md) · [HTTP API and Python example](api.md) · [AI protocol](ai.md#folio-http-protocol) · [MCP tools](mcp.md#tool-contract) |
+| Build a client or change Folio | [Monorepo and development](architecture.md) · [HTTP API and Python example](api.md) · [AI protocol](ai.md#folio-http-protocol) · [Tools for AI](tools.md) · [MCP tools](mcp.md#tool-contract) |
 | Compare the design with current behavior | [Implementation coverage and limits](coverage.md) · [Original build specification](specification.md) |
 
 ## Which copy is safe?

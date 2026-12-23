@@ -6,21 +6,27 @@ import (
 
 	"folio/internal/merge"
 	"folio/internal/offset"
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
 const (
-	// A longer target is not sent. The model reads it with the page tools.
+	// A longer target is not sent. The model reads the parts that it needs.
 	wholeScopeBytes = 24 << 10
 	discussionBytes = 8192
 	maxPassages     = 16
 )
 
-// A region is text the model may edit. Its offset stays on the server.
-type region struct {
-	ID   string `json:"regionId"`
-	Text string `json:"text"`
-	from int
+// A part is text of the page that the model may change.
+type part struct {
+	// ID is the reference to it in the instruction, if there are several.
+	ID   string `json:"id,omitempty"`
+	From int    `json:"from"`
+	// Text is absent when it is too long to send. Then To and Lines tell how much
+	// there is.
+	Text  *string `json:"text,omitzero"`
+	To    int     `json:"to,omitzero"`
+	Lines int     `json:"lines,omitzero"`
 }
 
 // selectTarget narrows the work to the selection of the request, if it has
@@ -47,7 +53,8 @@ func (w *work) selectTarget(doc vault.Document) error {
 		return errSnapshot
 	}
 	w.scope, w.in.Selection = quote, true
-	w.in.Before, w.in.After = right(before, 512), left(text[len(before)+len(quote):], 512)
+	w.spans = []tools.Span{{From: len(before), To: len(before) + len(quote)}}
+	w.in.Before, w.in.After = offset.Right(before, 512), offset.Left(text[len(before)+len(quote):], 512)
 	if w.ThreadID == "" {
 		return nil
 	}
@@ -66,25 +73,29 @@ func (w *work) selectTarget(doc vault.Document) error {
 // showTarget puts the text to change in the input, or only its size when it
 // is too long to send.
 func (w *work) showTarget() error {
-	switch {
-	case len(w.Passages) > 1:
+	if len(w.Passages) > 1 {
 		return w.showPassages()
-	case len(w.scope) <= wholeScopeBytes:
-		w.in.Editable = w.expose(w.scope, 0)
-	default:
-		w.in.Bytes = len(w.scope)
-		w.in.Lines = 1 + strings.Count(strings.TrimSuffix(w.scope, "\n"), "\n")
+	}
+	w.in.Editable = &part{Text: &w.scope}
+	if w.Selection != nil {
+		w.in.Editable.From = w.Selection.From
+	}
+	if len(w.scope) > wholeScopeBytes {
+		w.in.Editable.Text = nil
+		w.in.Editable.To = w.in.Editable.From + offset.UTF16(w.scope)
+		w.in.Editable.Lines = 1 + strings.Count(strings.TrimSuffix(w.scope, "\n"), "\n")
 	}
 	return nil
 }
 
 func (w *work) showPassages() error {
 	total := 0
+	seen := map[int]bool{}
 	for _, p := range w.Passages {
-		label := fmt.Sprintf("@selection:%d", p.ID)
-		if p.ID < 1 || w.regions[label] != nil {
+		if p.ID < 1 || seen[p.ID] {
 			return errRequest
 		}
+		seen[p.ID] = true
 		quote, ok := quoted(w.Text, p.From, p.To, p.Quote)
 		if !ok {
 			return errSnapshot
@@ -93,9 +104,12 @@ func (w *work) showPassages() error {
 		if total > wholeScopeBytes {
 			return requestError{400, "Select shorter passages or send one long selection at a time."}
 		}
-		r := &region{ID: label, Text: quote, from: p.From}
-		w.in.Passages = append(w.in.Passages, r)
-		w.regions[label] = r
+		before, err := merge.Slice(w.Text, 0, p.From)
+		if err != nil {
+			return errSnapshot
+		}
+		w.in.Passages = append(w.in.Passages, part{ID: fmt.Sprintf("@selection:%d", p.ID), From: p.From, Text: &quote})
+		w.spans = append(w.spans, tools.Span{From: len(before), To: len(before) + len(quote)})
 	}
 	w.in.Selection = true
 	w.scope = ""
@@ -109,18 +123,6 @@ func quoted(text string, from, to int, want string) (string, bool) {
 	}
 	quote, err := merge.Slice(text, from, to)
 	return quote, err == nil && quote != "" && quote == want
-}
-
-// Only exact slices supplied to the provider become edit targets. Keep their
-// absolute offsets server-side, even when the provider reads overlapping ranges.
-func (w *work) expose(text string, start int) *region {
-	from := offset.UTF16(w.scope[:start])
-	if w.Selection != nil {
-		from += w.Selection.From
-	}
-	r := &region{ID: fmt.Sprintf("part-%d", len(w.regions)+1), Text: text, from: from}
-	w.regions[r.ID] = r
-	return r
 }
 
 func threadFor(doc vault.Document, id, text string, from, to int, quote string) (vault.Thread, bool) {

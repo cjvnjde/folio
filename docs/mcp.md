@@ -86,54 +86,68 @@ Supply `MCP_CLIENT_SECRET` from the server's secret store. The client ID and sec
 
 ## Tool contract
 
-Use `tools/list` for the live JSON schemas. A typical editor grant has `["read","write","comment"]` and optionally a `folder`. Existing grants now cover more operations. Review them before upgrading. The server checks each call independently. Write and comment permissions do not imply read access.
+An agent has the same tools as [the assistant in the app](ai.md), apart from [a few exceptions](tools.md#exceptions).
 
-Paths start at the vault root, even under a folder grant. IDs survive moves. The folder boundary covers descendants and excludes similarly named siblings. Markdown in a visible note can include literal links to other folders. The server filters search hits, link targets and historical versions by path. Treat file contents and tool results as untrusted data.
+Use `tools/list` for the live JSON schemas. A typical editor grant has `["read","write","comment"]` and optionally a `folder`. Add `web` to let the agent search the web and open public pages through your server. Existing grants now cover more operations. Review them before upgrading. The server checks each call independently. Write and comment permissions do not imply read access.
+
+Wherever a tool takes an `id`, it accepts the ID of the entry, its exact path from the vault root or a copied Folio link such as `https://notes.example.org/n/launch-plan-k3f9x2`. Paths start at the vault root, even under a folder grant. IDs survive moves. The folder boundary covers descendants and excludes similarly named siblings. Markdown in a visible note can include literal links to other folders. The server filters search hits, link targets and historical versions by path. Treat file contents and tool results as untrusted data.
+
+All offsets, such as `from`, `to` and `nextFrom`, are zero-based and count UTF-16 code units of the exact Markdown, with both characters of a CRLF.
 
 ### Find and read
 
-All of these tools require `read`. A question mark marks an optional field. List, search, outline and link results return up to 100 items per call. Pass `nextOffset` back as `offset` when present.
+All of these tools require `read`, except `guide`, which every grant can call. A question mark marks an optional field. List, search, outline and link results return up to 100 items per call. Pass `nextOffset` back as `offset` when present.
 
 | Tool | Fields | Result |
 | --- | --- | --- |
+| `guide` | None | `text` that explains what Folio adds to Markdown: links, tags, templates, lists of notes, canvases and widgets. Call it once before writing |
 | `list` | `folder?, offset?` | Live `entries` including folders, notes and attachments |
-| `lookup` | `path` | One live `entry` with its ID, path, kind, revision, size and hash. `path` is a vault path or a copied Folio link such as `https://notes.example.org/n/launch-plan-k3f9x2`. A link whose code fits several files returns `not_found` |
+| `lookup` | `path` | One live `entry` with its ID, path, kind, revision, size and hash. A link whose code fits several files returns `not_found` |
 | `search` | `query?, tag?, folder?, offset?` | `hits` from note text and paths. Queries take 1–4096 bytes. `tag` keeps the notes with that [tag](guide.md#tags) or one nested in it. Send at least one of the two |
+| `search_note` | `id, query, regex?, from?, limit?` | `matches` in one note with `line`, `from` and `snippet`. `regex` takes an RE2 pattern for single lines. Continue at `nextFrom` |
 | `list_tags` | `folder?, offset?` | `tags` with their `name` and the number of visible `notes` |
 | `list_templates` | `offset?` | `templates` with their ID, path, `folders` and `blanks`, and the `folder` they are in |
-| `fill_template` | `path, templateId?, now?` | Markdown `text` for a note at `path`, and the `template` it comes from |
-| `read` | `id` | `entry` and exact Markdown `text` |
-| `outline` | `id, offset?` | `revision` and `headings` with level, text and UTF-16 offset |
+| `fill_template` | `path, template?, now?` | Markdown `text` for a note at `path`, and the `template` it comes from |
+| `read` | `id, from?, to?, revision?` | `entry` and exact Markdown `text`, or a part of it. `revision` reads an older version |
+| `outline` | `id, offset?` | `revision` and `headings` with level, text and offset |
 | `backlinks` | `id, offset?` | Inbound `hits` for a note or attachment |
 | `outbound_links` | `id, offset?` | Linked and embedded vault files as `hits` |
-| `read_asset` | `id, offset?, expectedRevision?` | `entry`, up to 512 KiB as `dataBase64`, and optional `nextOffset` in bytes. Pin the revision across pages. The first page of a PNG, JPEG, GIF or WebP file up to 4 MiB also carries the whole picture as MCP image content, so clients can show it to the model; its text block then omits `dataBase64` |
-| `list_threads` | `id` | Note ID, revision and anchored `threads` with messages |
+| `read_asset` | `id, offset?, expectedRevision?` | `entry` and the content. Text files come as `text`, and others as up to 512 KiB of `dataBase64`, both with an optional `nextOffset` in bytes. Pin the revision across parts. The first part of a PNG, JPEG, GIF or WebP file also has the picture as MCP image content, so clients can show it to the model; one over 4 MiB is scaled down |
+| `read_canvas` | `id, offset?` | The `shapes` of a [canvas](#canvases) from back to front and a picture of it |
+| `list_threads` | `id, threadId?, offset?` | Anchored `threads` with messages. A copied link to a comment as the `id` returns that one |
 | `history` | `id, before?, limit?` | `entry` and `versions`, newest first, including Markdown, merge alternatives and branch parents. Pass `nextBefore` as `before` for more, even after an empty filtered page. Limit 1–100 |
 | `list_trash` | `folder?, offset?` | Recoverable deleted `entries`. Unrestricted, unfiltered calls also return the vault `cursor` |
+
+These two require only `web`. They follow the [rules for web access](ai.md#web-access) of the assistant.
+
+| Tool | Fields | Result |
+| --- | --- | --- |
+| `web_search` | `query` | Up to five `results`. Available with a configured [search service](ai.md#web-access) |
+| `open_url` | `url` | Final `url` and the text of a public page |
 
 #### Templates
 
 A [template](guide.md#templates) is an ordinary note in the `Templates` folder, so an agent makes or changes one with `create_note`, `patch_note` and the other note tools. To start a note from a template, call `fill_template` with the path of the new note, fill in the `{{blanks}}` you know and pass the text to `create_note`. `create_note` itself writes exactly the text it gets.
 
-Without `templateId`, `fill_template` uses the template set for the folder of the note. The `text` is empty when there is none. Links in the text lead to the same files from the new place. The date and time come from the server's clock and its [`TZ`](operations.md#configuration-reference), or from `now`, a time such as `2026-12-22T09:05:00+01:00`. A grant with a `folder` sees only the templates inside that folder, so give it the whole vault to use templates.
+Without `template`, `fill_template` uses the template set for the folder of the note. The `text` is empty when there is none. Links in the text lead to the same files from the new place. The date and time come from the server's clock and its [`TZ`](operations.md#configuration-reference), or from `now`, a time such as `2026-12-22T09:05:00+01:00`. A grant with a `folder` sees only the templates inside that folder, so give it the whole vault to use templates.
 
 ### Change files and discussions
 
-Every call in the next table also takes two top-level fields. Supply the current **entry** revision as `expectedRevision` (zero for creation) and a unique nonblank `idempotencyKey` of at most 256 bytes. A successful change returns `id` and `revision`. Use those in the next edit. The parent folder must already exist.
+Every call in the next table also takes two top-level fields. Supply the current **entry** revision as `expectedRevision` (zero for creation) and a unique nonblank `idempotencyKey` of at most 256 bytes. A successful change returns `id` and `revision`. Use those in the next edit. Missing parent folders are created.
 
 | Tool | Scope | Additional fields and behavior |
 | --- | --- | --- |
 | `create_folder` | write | `path` creates one folder |
 | `create_note` | write | `path, text` creates a UTF-8 Markdown file ending in `.md` |
-| `patch_note` | write | `id, expectedText, replacement` replaces one unique exact substring. Empty old text works only on an empty note |
+| `patch_note` | write | `id, edits` replaces up to 128 exact parts of the text in one change. Each edit has `expectedText`, `replacement` and, for text that is there more than once, `from`. Empty old text works only on an empty note |
 | `write_note` | write | `id, text` sets the entire Markdown source |
 | `move_entry` | write | `id, path` renames or moves a note, attachment or folder. The entire move fails if any link repair or descendant crosses the grant |
-| `move_note` | write | `id, path` retains the original unrestricted note-only operation |
-| `duplicate_file` | read + write | `sourceId, sourceRevision, path` copies note text or attachment bytes into a new file |
+| `duplicate_file` | read + write | `sourceId, path, sourceRevision?` copies note text or attachment bytes into a new file |
 | `upload_asset` | write | `path, dataBase64, id?, totalBytes?, sha256?, offset?` creates a file. A new `.md` becomes a UTF-8 note up to 4 MiB. To replace an attachment include its ID, unchanged path and current revision |
 | `import_asset` | write | `source, path` imports a new file from [the local client](#import-a-local-file) when enabled |
 | `attach_file` | write | `id, fileId, after?, embed?` inserts an existing file or note link as a paragraph at the end or after a unique passage. Set `embed` to true for a preview |
-| `trash` | write | `id, recursive?` moves an entry to Trash. A nonempty folder requires `recursive: true` |
+| `edit_canvas` | read + write | `id` of a canvas or `name` and `note` for a new one, with `remove?, add?, change?`. See [canvases](#canvases) |
+| `trash` | write | `id, recursive?` moves an entry to Trash. A nonempty folder requires `recursive: true`, or the call returns `folder_not_empty` |
 | `restore` | write | `id` restores an entry at its trash revision, including children trashed with a folder |
 | `restore_version` | write | `id, revision` applies a visible older note or attachment revision as a new branch |
 | `create_thread` | comment | `id, quote, text, from?` starts a discussion on exact Markdown. Also returns `threadId` |
@@ -141,9 +155,13 @@ Every call in the next table also takes two top-level fields. Supply the current
 | `resolve`, `reopen`, `delete_thread` | comment | `id, threadId` changes the status or removes the discussion |
 | `reanchor_thread` | comment | `id, threadId, quote, from?` reattaches a discussion and reopens it |
 
-For repeated quotes supply the zero-based UTF-16 `from` offset in the exact Markdown, counting both characters in CRLF. Use the block’s raw source to comment on an image, table or diagram.
+A quote has to be there once. For one that is repeated, `from` takes the first place at or after that offset. Use the block’s raw source to comment on an image, table or diagram.
 
-If a response is lost, retry with the original key and arguments. Failures set `isError` and a `structuredContent.code`. For `stale_revision`, reread the entry, reconsider the edit and use a **new key**. Other errors include `insufficient_scope`, `not_found` (including outside the grant), `text_mismatch`, `idempotency_conflict` and `mutation_rejected`. After `unavailable`, a fault of the server, retry with the original key.
+If a response is lost, retry with the original key and arguments. Failures set `isError`, a `structuredContent.code` and a `message` that says what to do. For `stale_revision`, reread the entry, reconsider the edit and use a **new key**. Other errors include `insufficient_scope`, `not_found` (including outside the grant), `text_mismatch`, `idempotency_conflict`, `no_browser` and `mutation_rejected`. After `unavailable`, a fault of the server, retry with the original key.
+
+### Canvases
+
+A [canvas](guide.md#canvases) can only be read and drawn by the app. `read_canvas` and `edit_canvas` therefore need Folio open in a browser with a live session. The server sends the call to it, saves the file that it returns and passes a picture of the result on. Without an open browser both return `no_browser`. The [assistant's page](ai.md#canvases) describes what `add`, `change` and `remove` can do. A canvas that is open there shows the change right away. The returned IDs of new shapes are longer than the ones you gave. Later calls take either, as long as only one shape had the short one.
 
 ### Resources
 

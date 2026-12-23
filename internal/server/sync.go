@@ -1,12 +1,14 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"strconv"
 	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 	"folio/internal/wire"
 )
@@ -72,6 +74,20 @@ func (s *Server) syncFailed(w http.ResponseWriter, status int, message string, f
 	wire.Write(w, status, SyncFailure{Error: message, FailedOpID: failed.OpID, Receipts: saved, Purged: purged})
 }
 
+// drawn takes the browser's answer to a canvas event.
+func (s *Server) drawn(w http.ResponseWriter, r *http.Request) {
+	var result tools.CanvasResult
+	if !wire.Read(w, r, &result, maxSyncBytes) {
+		return
+	}
+	if !s.screens.Answer(r.PathValue("call"), result) {
+		// Another browser was faster, or it took too long.
+		wire.Fail(w, http.StatusNotFound, "Nobody waits for this any more")
+		return
+	}
+	wire.Write(w, http.StatusOK, wire.Ack{OK: true})
+}
+
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	var op vault.Operation
 	if !wire.Read(w, r, &op, 8192) {
@@ -120,12 +136,15 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
 }
 
 // events tells the browser that something changed, as a server-sent event
-// stream. An event carries no data: the browser asks /api/changes for it.
+// stream. Such an event carries no data: the browser asks /api/changes for it. An
+// event named canvas is a tools.CanvasCall, which the browser answers.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
 	events, cancel := s.store.Subscribe()
 	defer cancel()
+	calls, leave := s.screens.Watch()
+	defer leave()
 	tick := time.NewTicker(20 * time.Second)
 	defer tick.Stop()
 	controller := http.NewResponseController(w)
@@ -143,6 +162,12 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			msg = changed
+		case call := <-calls:
+			data, err := json.Marshal(call)
+			if err != nil {
+				continue
+			}
+			msg = "event: canvas\ndata: " + string(data) + "\n\n"
 		case <-tick.C:
 			msg = keepalive
 		}

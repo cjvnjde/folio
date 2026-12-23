@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Drawer } from '@base-ui/react/drawer'
 import { Settings as SettingsIcon } from 'lucide-react'
 import Assistant from '../assistant/Assistant'
+import { lookAtCanvas } from '../assistant/canvas'
 import type { AssistantHandle } from '../assistant/types'
 import { RecentEditors } from '../editor/recent'
 import type { EditorHandle } from '../editor/types'
@@ -102,6 +103,10 @@ export default function App({
   useEffect(() => {
     document.title = documentTitle
   }, [documentTitle])
+
+  // A connected agent has no browser of its own to draw a canvas with.
+  const { lookWith } = vault
+  useEffect(() => lookWith((current, call) => lookAtCanvas(current, dark, call)), [lookWith, dark])
 
   const save = () => void vault.sync().catch(report)
   const toggleSource = () => update({ source: !prefs.source })

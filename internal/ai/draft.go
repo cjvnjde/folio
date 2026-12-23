@@ -1,0 +1,95 @@
+package ai
+
+import (
+	"slices"
+
+	"folio/internal/offset"
+	"folio/internal/tools"
+	"folio/internal/vault"
+)
+
+// A draft is a note as a run leaves it.
+type draft struct {
+	vault.Document
+	saved string       // the text that the browser has
+	edits []tools.Edit // of the saved text, in order. They never touch.
+	// The discussions that the run changed or moved to another passage, by ID.
+	discussed, moved map[string]bool
+	deleted          []vault.Thread
+}
+
+func newDraft(doc vault.Document) *draft {
+	return &draft{Document: doc, saved: doc.Text, discussed: map[string]bool{}, moved: map[string]bool{}}
+}
+
+// apply replaces parts of the text as it is now.
+func (d *draft) apply(edits []tools.Edit) {
+	before := d.Text
+	// From the end, so that the places of the others stay right.
+	for _, e := range slices.Backward(edits) {
+		d.edits = join(d.edits, d.Text, e)
+		d.Text = d.Text[:e.From] + e.Text + d.Text[e.To:]
+	}
+	d.edits = slices.DeleteFunc(d.edits, func(e tools.Edit) bool { return d.saved[e.From:e.To] == e.Text })
+	d.Threads = vault.FollowThreads(d.Threads, before, d.Text, d.Revision)
+	d.Size = int64(len(d.Text))
+}
+
+// join adds a change of the current text to those of the saved one. It becomes
+// one with each change that it touches.
+func join(edits []tools.Edit, text string, e tools.Edit) []tools.Edit {
+	var before, after []tools.Edit
+	from, to := e.From, e.To // in the current text
+	saved := e.Span
+	shift := 0 // from the saved text to the current one
+	for _, other := range edits {
+		start := other.From + shift
+		end := start + len(other.Text)
+		shift = end - other.To
+		switch {
+		case end < e.From:
+			before = append(before, other)
+			saved.From, saved.To = e.From-shift, e.To-shift
+		case start > e.To:
+			after = append(after, other)
+		default:
+			if start < from {
+				from, saved.From = start, other.From
+			}
+			if saved.To = e.To - shift; end > e.To {
+				to, saved.To = end, other.To
+			}
+		}
+	}
+	joined := tools.Edit{Span: saved, Text: text[from:e.From] + e.Text + text[e.To:to]}
+	return append(append(before, joined), after...)
+}
+
+// now is where a part of the saved text is in the current one, with what was
+// put at its ends.
+func (d *draft) now(s tools.Span) tools.Span {
+	out := s
+	for _, e := range d.edits {
+		grown := len(e.Text) - (e.To - e.From)
+		if e.From < s.From && e.To <= s.From {
+			out.From += grown
+		}
+		if e.To <= s.To {
+			out.To += grown
+		}
+	}
+	return out
+}
+
+// proposed are the changes of the saved text as the browser counts it.
+func (d *draft) proposed() []ProposedEdit {
+	var out []ProposedEdit
+	at, units := 0, 0
+	for _, e := range d.edits {
+		units += offset.UTF16(d.saved[at:e.From])
+		old := d.saved[e.From:e.To]
+		out = append(out, ProposedEdit{From: units, To: units + offset.UTF16(old), Expected: old, Replacement: e.Text})
+		at, units = e.To, units+offset.UTF16(old)
+	}
+	return out
+}

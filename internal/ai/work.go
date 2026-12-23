@@ -1,30 +1,18 @@
 package ai
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
 // The most files that a request can attach, link and offer together.
 const maxFiles = 6
-
-// documents is the part of the vault that the assistant reads.
-type documents interface {
-	Tree() ([]vault.Entry, int64)
-	Find(ctx context.Context, query, folder, tag string) []vault.Hit
-	Lookup(string) (vault.Entry, bool)
-	Read(string) (vault.Document, error)
-	Tags() []vault.Tag
-	Relocate(text, from, to string) string
-	Asset(string) (*os.File, vault.Entry, error)
-}
 
 // input is the owner's message to the model, sent as JSON.
 type input struct {
@@ -40,45 +28,35 @@ type input struct {
 	Selection   bool       `json:"selection,omitzero"`
 	Before      string     `json:"readOnlyBefore,omitempty"`
 	After       string     `json:"readOnlyAfter,omitempty"`
-	Lines       int        `json:"lines,omitzero"`
-	Bytes       int        `json:"bytes,omitzero"`
-	Passages    []*region  `json:"passages,omitempty"`
-	Editable    *region    `json:"editable,omitempty"`
+	Passages    []part     `json:"passages,omitempty"`
+	Editable    *part      `json:"editable,omitempty"`
 	Canvases    []string   `json:"canvases,omitempty"`
 	Omissions   []string   `json:"omissions,omitempty"`
 }
 
-// work is one run: the checked request, what the model may see and edit, and
+// work is one run: the checked request, what the model may see and change, and
 // how far the run got. Only the goroutine of the run uses it.
 type work struct {
 	RunRequest
-	docs documents
-	web  webAccess
-	now  time.Time      // on the owner's clock
-	send func(RunEvent) // events of the run, once it started
+	changes     // and with them the vault as the run sees it
+	web         *tools.WebAccess
+	now         time.Time      // on the owner's clock
+	attachments string         // folder for new ones
+	send        func(RunEvent) // events of the run, once it started
 
-	in        input
-	media     []contentPart          // pictures and PDFs, in the order of their names in the input
-	available map[string]vault.Entry // attachments offered by path but not read yet
-	threads   []vault.Thread         // of the page, never sent without a comment tool call
-
-	scope   string                // the text to change: the selection or the whole page
-	regions map[string]*region    // editable parts of the scope the model has seen
-	foreign map[string]noteRegion // editable parts of other notes it has read
+	in    input
+	media []contentPart // pictures and PDFs, in the order of their names in the input
+	scope string        // the text to change: the selection or the whole page
 
 	toolHistory []message // calls and results so far
-
-	ask      func(context.Context, CanvasCall) (CanvasResult, error) // the browser
-	canvases []*canvas                                               // those the run saw or changed
-	views    []canvasView                                            // new pictures of them for the model
-	blind    bool                                                    // the model takes no pictures
+	blind       bool      // the model takes no pictures
 
 	// Budgets
 	callsLeft      int
 	lookups        int
-	pageCalls      int
 	mediaBytes     int
-	toolBytes      int
+	resultBytes    int
+	changeBytes    int
 	reasoningBytes int
 }
 
@@ -105,14 +83,14 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		return nil, err
 	}
 	w := &work{
-		RunRequest: q, docs: s.docs, web: s.web, now: now, scope: q.Text, callsLeft: s.maxCalls,
-		in:        input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Document: doc.Path},
-		available: make(map[string]vault.Entry), regions: make(map[string]*region), foreign: make(map[string]noteRegion),
+		RunRequest: q, web: s.web, now: now, attachments: s.attachments, scope: q.Text, callsLeft: s.maxCalls,
+		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Document: doc.Path, Page: "/n/" + q.DocumentID},
+		changes: changes{
+			staged: stage(s.docs), run: q.ID, page: q.DocumentID, comment: q.ThreadID != "",
+			shown: map[string]bool{}, canvases: map[string]*canvas{},
+		},
 	}
-	if inChat(w) {
-		w.threads = doc.Threads
-		w.in.Page = "/n/" + q.DocumentID
-	}
+	w.open(doc, q.Text)
 	if err := w.selectTarget(doc); err != nil {
 		return nil, err
 	}

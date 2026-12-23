@@ -15,14 +15,14 @@ import (
 
 type importArgs struct {
 	change
-	pathArgs
+	Path   string `json:"path" jsonschema:"Path from the root of the vault, with the name of the file"`
 	Source string `json:"source" jsonschema:"Relative path inside the client's configured MCP_UPLOAD_DIR"`
 }
 
 // This tool lives only on the stdio client. A remote caller can never ask
 // the workspace service to read an arbitrary server path.
 func registerImport(proxy *mcp.Server, upstream *mcp.ClientSession, root *os.Root) {
-	mcp.AddTool(proxy, &mcp.Tool{Name: "import_asset", Description: "Upload a file from MCP_UPLOAD_DIR without sending bytes to the model. A .md file becomes a note. Use expectedRevision 0, then attach_file with the returned ID."},
+	mcp.AddTool(proxy, &mcp.Tool{Name: "import_asset", Description: "Upload a file from MCP_UPLOAD_DIR without its content passing through you. A .md file becomes a note. Use expectedRevision 0, then attach_file with the returned ID."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in importArgs) (*mcp.CallToolResult, any, error) {
 			reject := errors.New("Choose a regular file within MCP_UPLOAD_DIR and a new vault path")
 			if !vault.ValidPath(in.Source) || !vault.ValidPath(in.Path) || in.Expected != 0 {
@@ -45,7 +45,7 @@ func registerImport(proxy *mcp.Server, upstream *mcp.ClientSession, root *os.Roo
 			if n, err := io.Copy(h, io.LimitReader(f, info.Size()+1)); err != nil || n != info.Size() {
 				return nil, nil, reject
 			}
-			args := uploadArgs{uploadMeta: uploadMeta{change: in.change, pathArgs: in.pathArgs, Total: info.Size(), SHA: hex.EncodeToString(h.Sum(nil))}}
+			args := uploadArgs{uploadMeta: uploadMeta{change: in.change, Path: in.Path, Total: info.Size(), SHA: hex.EncodeToString(h.Sum(nil))}}
 			buf := make([]byte, min(partLimit, info.Size()))
 			for {
 				n := min(int64(len(buf)), info.Size()-args.Offset)

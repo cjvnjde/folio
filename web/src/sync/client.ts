@@ -1,4 +1,5 @@
-import { revokeSession, type AIConfig } from '../api'
+import { answerAgent, revokeSession, type AIConfig, type CanvasCall } from '../api'
+import { errorMessage } from '../lib/errors'
 import type { Session } from '../session/session'
 import { availableName, basename, dirname } from '../vault/paths'
 import { validatePath } from '../vault/validation'
@@ -15,7 +16,7 @@ import { Queries } from './queries'
 import { saveExport } from './saveExport'
 import { Scheduler } from './scheduler'
 import { namespace, recoverable, type Snapshot } from './storage'
-import type { Vault, VaultActions, VaultState } from './types'
+import type { CanvasReader, Vault, VaultActions, VaultState } from './types'
 
 /**
  * The vault of one session on this page. It ties the parts together: what is on
@@ -26,6 +27,7 @@ export class Client {
   private current?: Vault
   private ai: AIConfig
   private review?: Vault['review']
+  private look?: CanvasReader
 
   private readonly health: Health
   private readonly copy: LocalCopy
@@ -48,6 +50,7 @@ export class Client {
         return !health.expired && !health.storageError
       },
       changed: this.emit,
+      asked: (call) => void this.answer(call),
     }))
     const copy = (this.copy = new LocalCopy(session, health, {
       loaded: this.emit,
@@ -81,6 +84,8 @@ export class Client {
     const changes = new Changes(copy, note, asset, this.emit)
     this.actions = {
       setAI: this.setAI,
+      lookWith: this.lookWith,
+      at: (path) => copy.entries.find((entry) => !entry.deleted && entry.path === path),
       open: note.open,
       read: note.read,
       edit: note.edit,
@@ -201,6 +206,21 @@ export class Client {
   private setAI = (config: AIConfig) => {
     this.ai = config
     this.emit()
+  }
+
+  private lookWith = (look: CanvasReader) => {
+    this.look = look
+    return () => {
+      if (this.look === look) this.look = undefined
+    }
+  }
+
+  // Every browser of the owner is asked, and the first answer counts.
+  private async answer(call: CanvasCall) {
+    const result = await this.look?.(this.snapshot, call).catch((error: unknown) => ({
+      error: errorMessage(error),
+    }))
+    if (result) await answerAgent(call.id, result).catch(() => {})
   }
 
   private warn = (event: BeforeUnloadEvent) => {

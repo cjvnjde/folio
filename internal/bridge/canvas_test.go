@@ -1,0 +1,128 @@
+package bridge
+
+import (
+	"io"
+	"strings"
+	"testing"
+
+	"folio/internal/tools"
+)
+
+// browser answers every call for a canvas like an open page would.
+func (w workspace) browser(t *testing.T, answer func(tools.CanvasCall) tools.CanvasResult) {
+	t.Helper()
+	calls, leave := w.screens.Watch()
+	t.Cleanup(leave)
+	go func() {
+		for {
+			select {
+			case call := <-calls:
+				w.screens.Answer(call.ID, answer(call))
+			case <-t.Context().Done():
+				return
+			}
+		}
+	}()
+}
+
+func TestAgentsDrawWithAnOpenBrowser(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	draw := fields{"name": "Trip plan", "note": "Shared/note.md", "add": []fields{{"id": "a", "kind": "rect"}}, "idempotencyKey": "draw"}
+	call(t, editor, "edit_canvas", draw, "no_browser")
+
+	const drawn, changed = `{"type":"excalidraw","elements":[1]}`, `{"type":"excalidraw","elements":[1,2]}`
+	w.browser(t, func(call tools.CanvasCall) tools.CanvasResult {
+		switch {
+		case !call.Saved:
+			return tools.CanvasResult{Error: "Asked for what the browser has not saved."}
+		case call.All:
+			return tools.CanvasResult{Shapes: []tools.Shape{{ID: "a"}, {ID: "b"}}}
+		case call.Entry == nil:
+			return tools.CanvasResult{File: drawn, Shapes: []tools.Shape{{ID: "a"}}}
+		case len(call.Edits[0].Remove) > 0:
+			return tools.CanvasResult{Error: "There is no shape x."}
+		}
+		return tools.CanvasResult{File: changed, Shapes: []tools.Shape{{ID: "b"}}, Problems: []string{"b covers a"}}
+	})
+	made := call(t, editor, "edit_canvas", draw, "")
+	name, _ := made["path"].(string)
+	if name != "Shared/assets/Trip plan.excalidraw" || !strings.HasPrefix(made["embed"].(string), "![") {
+		t.Fatalf("got %v", made)
+	}
+	if again := call(t, editor, "edit_canvas", draw, ""); again["id"] != made["id"] {
+		t.Fatalf("a repeated call drew another canvas: %v", again)
+	}
+	if got := w.content(t, name); got != drawn {
+		t.Fatalf("saved %s", got)
+	}
+
+	edit := changing(made["revision"], "more", fields{"id": name, "add": []fields{{"id": "b", "kind": "rect"}}})
+	if out := call(t, editor, "edit_canvas", edit, ""); len(out["problems"].([]any)) != 1 {
+		t.Fatalf("got %v", out)
+	}
+	if got := w.content(t, name); got != changed {
+		t.Fatalf("saved %s", got)
+	}
+	edit["idempotencyKey"] = "late"
+	call(t, editor, "edit_canvas", edit, "stale_revision")
+	wrong := changing(2, "wrong", fields{"id": name, "remove": []string{"x"}})
+	call(t, editor, "edit_canvas", wrong, "invalid_shape")
+	if got := w.content(t, name); got != changed {
+		t.Fatalf("a failed call saved %s", got)
+	}
+
+	reader := w.client(t, "reader")
+	if out := call(t, reader, "read_canvas", fields{"id": name}, ""); len(out["shapes"].([]any)) != 2 {
+		t.Fatalf("got %v", out)
+	}
+	call(t, reader, "edit_canvas", wrong, "insufficient_scope")
+	call(t, reader, "read_canvas", fields{"id": "Shared/note.md"}, "not_found")
+}
+
+func (w workspace) content(t *testing.T, path string) string {
+	t.Helper()
+	tree, _ := w.store.Tree()
+	for _, e := range tree {
+		if e.Path != path {
+			continue
+		}
+		f, _, err := w.store.Asset(e.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		data, err := io.ReadAll(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	t.Fatalf("no file at %s", path)
+	return ""
+}
+
+func TestTheWebNeedsItsOwnScope(t *testing.T) {
+	w := newWorkspace(t)
+	page := fields{"url": "https://example.org/"}
+	for _, token := range []string{"reader", "editor", "operator"} {
+		call(t, w.client(t, token), "open_url", page, "insufficient_scope")
+	}
+}
+
+func TestTheGuideAndPathsWorkForEveryAgent(t *testing.T) {
+	w := newWorkspace(t)
+	for _, token := range []string{"reader", "commenter", "unrestricted"} {
+		if out := call(t, w.client(t, token), "guide", fields{}, ""); len(out) == 0 {
+			t.Fatalf("%s got no guide", token)
+		}
+	}
+	reader := w.client(t, "reader")
+	note := w.entries["Shared/note.md"]
+	for _, ref := range []string{note.ID, note.Path} {
+		if doc := call(t, reader, "read", fields{"id": ref}, ""); doc["text"] != "needle one" {
+			t.Fatalf("%s: got %v", ref, doc)
+		}
+	}
+	call(t, reader, "read", fields{"id": "Shared2/hidden.md"}, "not_found")
+}

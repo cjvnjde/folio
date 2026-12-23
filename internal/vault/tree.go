@@ -10,7 +10,7 @@ import (
 
 // Resolve the parent by identity, not the last known name of its directory.
 // Missing path components are real folders, with their own revisions.
-func (w *work) folder(p string, strict bool) (string, error) {
+func (w *work) folder(p string) (string, error) {
 	if w.s.occupied(p) {
 		return "", reject("destination occupied by an unsupported file")
 	}
@@ -25,9 +25,6 @@ func (w *work) folder(p string, strict bool) (string, error) {
 			}
 			return h.ID, nil
 		}
-	}
-	if strict {
-		return "", ErrNotFound
 	}
 	// The destination itself may have moved while this device was offline.
 	// Resolve its stable identity from the path visible at the submitted base;
@@ -45,7 +42,7 @@ func (w *work) folder(p string, strict bool) (string, error) {
 			return id, nil
 		}
 	}
-	parent, err := w.folder(parentPath(p), false)
+	parent, err := w.folder(parentPath(p))
 	if err != nil {
 		return "", err
 	}
@@ -85,7 +82,7 @@ func (w *work) locate(h *item, o Operation) error {
 	}
 	if w.origin == nil || parentPath(w.origin.Path) != p {
 		if w.origin == nil || w.wins(h.ParentAt, w.origin.ParentAt) {
-			id, err := w.folder(p, o.Strict)
+			id, err := w.folder(p)
 			if err != nil {
 				return err
 			}

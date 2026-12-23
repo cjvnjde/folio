@@ -90,7 +90,9 @@ func natural(a, b string) int {
 	}
 	return cmp.Compare(len(a), len(b))
 }
-func sortEntries(entries []Entry) {
+
+// SortEntries puts folders first, and then goes by path as a person would.
+func SortEntries(entries []Entry) {
 	slices.SortFunc(entries, func(a, b Entry) int {
 		if (a.Kind == KindFolder) != (b.Kind == KindFolder) {
 			if a.Kind == KindFolder {

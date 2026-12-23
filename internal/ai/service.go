@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -16,12 +17,14 @@ import (
 const maxActive = 4
 
 type Service struct {
-	docs     documents
-	web      webAccess
+	docs     tools.Files
+	web      *tools.WebAccess
 	db       *sql.DB
 	provider provider
 	maxCalls int
 	modelKey [32]byte
+	// The folder for new attachments, or empty for one beside each note.
+	attachments string
 	// How long a picture, an image comment or emoji may take. A chat run streams
 	// its answer and has its own, longer limit.
 	requestTimeout time.Duration
@@ -48,12 +51,14 @@ type Settings struct {
 	MaxCalls, MaxOutput int
 	// A search endpoint, or a key for Brave without one.
 	SearchURL, SearchKey string
+	// The folder for new attachments, or empty for one beside each note.
+	Attachments string
 }
 
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
-		docs: store, web: newWebAccess(cfg), db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second,
+		docs: store, web: tools.NewWebAccess(cfg.SearchURL, cfg.SearchKey), attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second,
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {

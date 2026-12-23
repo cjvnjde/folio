@@ -84,7 +84,7 @@ Offsets count UTF-16 code units from zero in the exact saved source. `from` is i
 
 **Do not advance the pull cursor from a POST.** A write can cause other revisions, such as new parents, renamed children and rewritten links. Their `implicit:` receipts precede the explicit one in the feed. A POST can also skip unrelated writes or replay an older receipt.
 
-`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
+`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Named `canvas` events ask the browser to [draw for an agent](#git-ai-and-tools). Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
 
 ## Writing operations
 
@@ -167,6 +167,7 @@ See [AI runs and chat](ai.md) for exact request fields, event frames, replay and
 | `POST /api/ai/runs` | [Scoped request](ai.md#folio-http-protocol) up to 12 MiB, including optional `passages: {id: number, from: number, to: number, quote: string}[]` for numbered page references (up to 16, mutually exclusive with `selection` and `threadId`), `autoIds: string[]` for on-demand reads, `contextIds: string[]` for immediate content and `linkIds: string[]` for metadata only (six distinct files combined) → `{id: string}`. |
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
 | `PUT /api/ai/runs/{id}/canvas/{call}` | Answer a `canvas` event of a run with a `CanvasResult`, up to 12 MiB → `{ok: true}`. The run [waits up to 45 seconds](ai.md#canvases) for it. Returns 404 when it doesn't wait for this call. |
+| `PUT /api/canvas/{call}` | Answer a `canvas` event of `/api/events` with a `CanvasResult`, up to 32 MiB → `{ok: true}`. Returns 404 when nobody waits for this call anymore. |
 | `PUT /api/ai/runs/{id}/outcome` | Report `{"outcome":"applied"}`, `{"outcome":"skipped"}` or `{"outcome":"partial"}` for a page edit. Returns the same JSON. Invalid values return 400. Missing proposals or conflicting confirmations return 409. |
 | `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |
 | `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. User messages can include `passages` with the original IDs, offsets and quoted text for that turn. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
@@ -175,19 +176,29 @@ The event stream sends provisional `delta` text and `progress` labels. A progres
 
 ```ts
 type ProposedEdit = {from: number, to: number, expected: string, replacement: string, layout?: BlockLayout}
-type VaultAction =
-  | {kind: 'edit', path: string, entry: Entry, edits: ProposedEdit[]}
-  | {kind: 'create_note', path: string, text: string}
-  | {kind: 'create_folder', path: string}
-  | {kind: 'move', path: string, entry: Entry, to: string}
-  | {kind: 'edit_canvas', path: string, entry: Entry, canvas: CanvasEdit[]}
-  | {kind: 'create_canvas', path: string, canvas: CanvasEdit[]}
+type VaultAction = {
+  kind: 'edit' | 'move' | 'create_note' | 'create_folder' | 'copy' | 'trash' | 'restore'
+    | 'edit_canvas' | 'create_canvas' | 'thread' | 'delete_thread'
+  path: string        // where the file is at this point, after the actions before
+  entry?: Entry       // the file, as the run saw it. Absent for one that an earlier action makes
+  to?: string         // move
+  text?: string       // create_note
+  edits?: ProposedEdit[]  // edit
+  canvas?: CanvasEdit[]   // edit_canvas, create_canvas
+  revision?: number   // restore this version instead of a file from Trash
+  thread?: Thread     // the discussion as it should be, or the one to delete
+  anchored?: boolean  // the thread is new or belongs to another passage now
+}
 type CanvasEdit = {id: string, remove?: string[], add?: Shape[], change?: Shape[]}
-type CanvasCall = {id: string, entry?: Entry, name?: string, edits?: CanvasEdit[], all?: boolean}
-type CanvasResult = {error?: string, path?: string, shapes?: Shape[], problems?: string[], picture?: string}
+type CanvasCall = {id: string, entry?: Entry, edits?: CanvasEdit[], all?: boolean, saved?: boolean}
+type CanvasResult = {error?: string, shapes?: Shape[], problems?: string[], picture?: string, file?: string}
 ```
 
-A `canvas` event is a `CanvasCall`: how does this canvas look after these edits? Without an `entry`, it is a new one called `name`, and the answer has the `path` it would get. `all` asks for every shape and not only for those of the last edit. `picture` is a PNG in base64. An `error` goes to the model, which can correct the edit. `Shape` is in [wire.go](../internal/ai/wire.go). Nothing may be saved before the terminal event.
+For `copy`, `entry` is the attachment to copy. For `create_canvas`, it is a canvas to start from, if there is one. Apply the actions in their order.
+
+A `canvas` event is a `CanvasCall`: how does this canvas look after these edits? Without an `entry`, it is a new one. `all` asks for every shape and not only for those of the last edit. `picture` is a PNG in base64. An `error` goes to the model, which can correct the edit. `Shape` is in [wire.go](../internal/tools/wire.go). Nothing may be saved before the terminal event.
+
+[Agents](mcp.md#canvases) draw through any browser. For them, `/api/events` sends `event: canvas` with a `CanvasCall` as its data to every connected browser. Answer with `PUT /api/canvas/{id}`; the first answer counts. `saved` asks for the file on the server, not the one that is open or changed on this device, and for the whole changed `file` as text, which the server saves.
 
 Check the original `entry` identity, path, revision and hash. Apply each note's validated UTF-16 edits in one transaction. Send the outcome only for page turns that proposed changes. Replaying SSE frames must never replay a mutation. See the [assistant protocol](ai.md#folio-http-protocol).
 

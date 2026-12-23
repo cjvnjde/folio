@@ -185,12 +185,20 @@ export class FakeEvents {
   readyState = 1
   onmessage?: () => void
   onerror?: () => void
+  private readonly named = new Map<string, (event: { data: string }) => void>()
   constructor(readonly url: string) {
     FakeEvents.opened.push(this)
+  }
+  addEventListener(name: string, listener: (event: { data: string }) => void) {
+    this.named.set(name, listener)
   }
   /** Another device changed something. */
   message() {
     this.onmessage?.()
+  }
+  /** The server sends an event that has a name. */
+  send(name: string, data: object) {
+    this.named.get(name)?.({ data: JSON.stringify(data) })
   }
   /** The connection broke. The browser connects again by itself, unless the server refused it. */
   fail(refused = false) {

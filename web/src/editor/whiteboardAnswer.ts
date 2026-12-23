@@ -4,7 +4,7 @@ import { newTextElement } from '@excalidraw/element'
 import type { BinaryFileData } from '@excalidraw/excalidraw/types'
 import type { CanvasCall, CanvasEdit, CanvasResult } from '../api'
 import { outline, problems } from './whiteboardOutline'
-import type { Scene } from './whiteboardScene'
+import { writeScene, type Scene } from './whiteboardScene'
 import { applyShapes, type Picture } from './whiteboardShapes'
 
 // What the assistant gets to see of a canvas, and the canvas with its changes.
@@ -51,11 +51,13 @@ export const changeScene = async (scene: Scene, edits: CanvasEdit[], pictures: P
 /** The canvas as it is after some changes: everything on it, or where the last of them put shapes. */
 export async function describeScene(
   before: Scene,
-  { edits = [], all }: Pick<CanvasCall, 'edits' | 'all'>,
+  { edits = [], all, saved }: Pick<CanvasCall, 'edits' | 'all' | 'saved'>,
   pictures: Pictures,
   dark: boolean,
 ): Promise<CanvasResult> {
-  const { scene, touched, nameOf } = await change(before, edits, pictures, true)
+  const { scene, touched, nameOf: named } = await change(before, edits, pictures, true)
+  // What is saved has its final IDs, and the next call needs those.
+  const nameOf = saved ? (id: string) => id : named
   const { elements } = scene
   const picture = await draw(scene, dark)
   if (all) return { shapes: outline(elements, nameOf), picture }
@@ -70,6 +72,7 @@ export async function describeScene(
     })),
     problems: problems(elements, touched, nameOf),
     picture,
+    file: saved ? writeScene(scene) : undefined,
   }
 }
 

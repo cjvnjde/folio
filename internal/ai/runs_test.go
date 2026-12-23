@@ -22,7 +22,7 @@ func TestScopedChatReplay(t *testing.T) {
 		}
 		switch in.Instruction {
 		case "Explain":
-			if in.Editable == nil || in.Editable.Text != "latest unsynced" || len(in.ReadOnly) != 1 || in.ReadOnly[0].Text != "explicit reference" || len(in.History) != 0 {
+			if in.Editable == nil || *in.Editable.Text != "latest unsynced" || len(in.ReadOnly) != 1 || in.ReadOnly[0].Text != "explicit reference" || len(in.History) != 0 {
 				t.Errorf("wrong context: %+v", in)
 			}
 		case "Continue":

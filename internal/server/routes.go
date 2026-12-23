@@ -32,6 +32,7 @@ func (s *Server) routes() (open, private *http.ServeMux) {
 	private.HandleFunc("DELETE /api/trash", s.clearTrash)
 	private.HandleFunc("GET /api/changes", s.changes)
 	private.HandleFunc("GET /api/events", s.events)
+	private.HandleFunc("PUT /api/canvas/{call}", s.drawn)
 
 	// Attachments: assets.go
 	private.HandleFunc("POST /api/assets", s.upload)

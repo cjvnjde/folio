@@ -1,58 +1,222 @@
 package ai
 
 import (
+	"net/http"
+	"strings"
 	"testing"
 
 	"folio/internal/vault"
 )
 
-func TestStagedTree(t *testing.T) {
-	entry := func(id, path string, kind vault.Kind) vault.Entry { return vault.Entry{ID: id, Path: path, Kind: kind} }
-	tree := []vault.Entry{
-		entry("a", "A.md", vault.KindNote), entry("b", "B.md", vault.KindNote), entry("p", "Photo.png", vault.KindAsset),
-		entry("trips", "Trips", vault.KindFolder), entry("porto", "Trips/Porto.md", vault.KindNote),
-		{ID: "old", Path: "Old.md", Kind: vault.KindNote, Deleted: true},
-	}
-	note := func(path string) func(*stagedTree) bool {
-		return func(s *stagedTree) bool { return s.create(path, vault.KindNote) }
-	}
-	folder := func(path string) func(*stagedTree) bool {
-		return func(s *stagedTree) bool { return s.create(path, vault.KindFolder) }
-	}
-	move := func(from, to string) func(*stagedTree) bool {
-		return func(s *stagedTree) bool { _, ok := s.move(from, to); return ok }
-	}
-	type steps = []func(*stagedTree) bool
-	// Every step but the last one is possible.
-	for name, tc := range map[string]struct {
-		steps steps
-		want  bool
-	}{
-		"over a note":                     {steps{note("A.md")}, false},
-		"where a trashed note was":        {steps{note("Old.md")}, true},
-		"not a note":                      {steps{note("C.txt")}, false},
-		"invalid path":                    {steps{note("../C.md")}, false},
-		"into a note":                     {steps{note("A.md/C.md")}, false},
-		"twice":                           {steps{note("C.md"), note("C.md")}, false},
-		"a folder that a note implied":    {steps{note("New/C.md"), folder("New")}, false},
-		"a path that a move leaves":       {steps{move("A.md", "C.md"), note("A.md")}, true},
-		"move over a note":                {steps{move("A.md", "B.md")}, false},
-		"swap through a third path":       {steps{move("A.md", "C.md"), move("B.md", "A.md")}, true},
-		"move twice":                      {steps{move("A.md", "C.md"), move("A.md", "D.md")}, false},
-		"move by the new path":            {steps{move("A.md", "C.md"), move("C.md", "D.md")}, false},
-		"move something new":              {steps{note("C.md"), move("C.md", "D.md")}, false},
-		"move an attachment":              {steps{move("Photo.png", "Other.png")}, false},
-		"move a folder into itself":       {steps{move("Trips", "Trips/Old")}, false},
-		"into a moved folder":             {steps{move("Trips", "Travel"), note("Travel/Lisbon.md")}, true},
-		"over the note in a moved folder": {steps{move("Trips", "Travel"), note("Travel/Porto.md")}, false},
-		"a note out of a moved folder":    {steps{move("Trips", "Travel"), move("Trips/Porto.md", "Porto.md")}, true},
-	} {
-		s := stage(tree)
-		for i, step := range tc.steps {
-			want := tc.want || i < len(tc.steps)-1
-			if got := step(s); got != want {
-				t.Errorf("%s: step %d: got %v", name, i+1, got)
+// summed are the actions of a run in short, such as "move A.md > B.md".
+func summed(actions []VaultAction) string {
+	var out []string
+	for _, a := range actions {
+		text := string(a.Kind) + " " + a.Path
+		if a.To != "" {
+			text += " > " + a.To
+		}
+		if a.Entry != nil {
+			text += " #" + a.Entry.ID
+		}
+		if a.Text != nil {
+			text += " " + *a.Text
+		}
+		if a.Thread != nil {
+			text += " " + string(a.Thread.Status)
+			for _, m := range a.Thread.Messages {
+				text += " " + m.Author + ":" + m.Text
 			}
 		}
+		for _, e := range a.Edits {
+			text += " " + e.Expected + "=" + e.Replacement
+		}
+		out = append(out, text)
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestChangesAreForTheBrowser(t *testing.T) {
+	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if in.Instruction == "follow up" {
+			if len(in.History) != 2 || !strings.Contains(in.History[1].Text, "skipped") {
+				t.Errorf("wrong history: %v", in.History)
+			}
+			sendChunks(w, "ok")
+			return
+		}
+		last := in.Messages[len(in.Messages)-1].Content
+		switch len(in.Messages) {
+		case 2:
+			sendTool(w, "find", "search", `{"query":"not attached"}`)
+		case 4:
+			if !strings.Contains(last, "Other.md") {
+				t.Error(last)
+			}
+			sendTool(w, "read", "read", `{"id":"Other.md"}`)
+		case 6:
+			if !strings.Contains(last, "not attached") {
+				t.Error(last)
+			}
+			sendTool(w, "edit", "patch_note", `{"id":"Other.md","edits":[{"expectedText":"attached","replacement":"here"}]}`)
+		case 8:
+			sendTool(w, "new", "create_note", `{"path":"Folder/New.md","text":"new"}`)
+		case 10:
+			sendTool(w, "finish", "move_entry", `{"id":"Other.md","path":"Folder/Moved.md","finalReply":"Updated files"}`)
+		default:
+			t.Error("unexpected round")
+		}
+	})
+	q := snapshot("plan", "one two")
+	q.ConversationID = "conversation"
+	_, done := runEvents(t, mux, q)
+	const want = "edit Other.md #other attached=here\ncreate_note Folder/New.md new\nmove Other.md > Folder/Moved.md #other"
+	if done.Error != "" || summed(done.Actions) != want || done.Actions[0].Edits[0].From != 4 {
+		t.Fatalf("%+v\n%s", done, summed(done.Actions))
+	}
+	if doc, _ := store.Read("other"); doc.Text != "not attached" || doc.Path != "Other.md" {
+		t.Fatal("the server made the changes")
+	}
+	get := func() string { return string(call(t, mux, "GET", "/api/files/main/chat", nil, 200)) }
+	if !strings.Contains(get(), "unconfirmed") || strings.Contains(get(), "Updated files") {
+		t.Fatal(get())
+	}
+	path := "/api/ai/runs/plan/outcome"
+	for _, tc := range []struct {
+		label string
+		want  int
+	}{{"bad", 400}, {"skipped", 200}, {"skipped", 200}, {"applied", 409}} {
+		call(t, mux, "PUT", path, map[string]string{"outcome": tc.label}, tc.want)
+	}
+	if !strings.Contains(get(), "skipped") || strings.Contains(get(), "Updated files") {
+		t.Fatal(get())
+	}
+	q.ID, q.Prompt = "follow", "follow up"
+	if _, done = runEvents(t, mux, q); done.Reply != "ok" {
+		t.Fatal(done)
+	}
+}
+
+// A run sees the vault as if its changes were made already.
+func TestLaterCallsSeeEarlierChanges(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	addNotes(t, store, map[string]string{"Trips/Porto.md": "Porto #trip", "Trips/Alps.md": "Alps", "Old/Gone.md": "gone"})
+	addAsset(t, store, "cat", "cat.png", samplePNG)
+	if _, err := store.Apply(vault.Operation{Kind: "trash", OpID: "trash", EntityID: "Old-Gone-md", DeviceID: "test", DeviceSequence: 9, BaseRevision: 1}); err != nil {
+		t.Fatal(err)
+	}
+	w := prepared(t, s, snapshot("steps", "one two"))
+	for _, step := range []struct{ tool, args, want string }{
+		{"move_entry", `{"id":"Trips","path":"Archive/Trips"}`, `{"path":"Archive/Trips"}`},
+		{"read", `{"id":"Trips/Porto.md"}`, "not_found"},
+		{"read", `{"id":"Archive/Trips/Porto.md"}`, "Porto #trip"},
+		{"search", `{"query":"Alps","folder":"Archive"}`, "Archive/Trips/Alps.md"},
+		{"create_note", `{"path":"Archive/Trips/Porto.md","text":""}`, `"exists"`},
+		{"create_folder", `{"path":"Archive"}`, `"exists"`},
+		{"create_note", `{"path":"Porto.md/In.md","text":""}`, `{"path":"Porto.md/In.md"}`},
+		{"create_note", `{"path":"Extra.md/In.md","text":""}`, "Extra.md is not a folder"},
+		{"move_entry", `{"id":"Archive","path":"Archive/In"}`, "inside itself"},
+		{"move_entry", `{"id":"cat.png","path":"cat.md"}`, "ends in .md"},
+		{"create_note", `{"path":"../x.md","text":""}`, "invalid_destination"},
+		// A new note takes its edits along.
+		{"create_note", `{"path":"Plan.md","text":"first"}`, `{"path":"Plan.md"}`},
+		{"patch_note", `{"id":"Plan.md","edits":[{"expectedText":"first","replacement":"second"}]}`, `{"path":"Plan.md"}`},
+		{"move_entry", `{"id":"Plan.md","path":"Archive/Plan.md"}`, `{"path":"Archive/Plan.md"}`},
+		{"read", `{"id":"Archive/Plan.md"}`, "second"},
+		// One that nobody has seen is just not made.
+		{"create_note", `{"path":"Draft.md","text":""}`, `{"path":"Draft.md"}`},
+		{"trash", `{"id":"Draft.md"}`, `{"path":"Draft.md"}`},
+		{"read", `{"id":"Draft.md"}`, "not_found"},
+		{"trash", `{"id":"Extra.md"}`, `{"path":"Extra.md"}`},
+		{"list", `{}`, "Other.md"},
+		{"restore", `{"id":"Old-Gone-md"}`, `{"path":"Old/Gone.md"}`},
+		{"read", `{"id":"Old/Gone.md"}`, "comes back"},
+		{"duplicate_file", `{"path":"Archive/cat.png","sourceId":"cat.png"}`, `{"path":"Archive/cat.png"}`},
+		{"duplicate_file", `{"path":"Copy.md","sourceId":"Archive/Trips/Alps.md"}`, `{"path":"Copy.md"}`},
+	} {
+		if got := use(t, w, step.tool, step.args); !strings.Contains(got, step.want) {
+			t.Errorf("%s %s: %s", step.tool, step.args, got)
+		}
+	}
+	if got := use(t, w, "list", `{}`); strings.Contains(got, "Extra.md\"") || strings.Contains(got, "Draft") {
+		t.Error(got)
+	}
+	const want = `move Trips > Archive/Trips #folder
+create_note Porto.md/In.md` + " " + `
+create_note Archive/Plan.md second
+trash Extra.md #extra
+restore Old/Gone.md #Old-Gone-md
+copy Archive/cat.png #cat
+create_note Copy.md Alps`
+	_, actions := w.proposal()
+	folder, _ := s.docs.Lookup(actions[0].Entry.ID)
+	if got := strings.Replace(summed(actions), folder.ID, "folder", 1); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestEditsStayInTheSelection(t *testing.T) {
+	s, _, _ := fixture(t, nil)
+	q := snapshot("selection", "one two one")
+	q.Selection = &Selection{From: 4, To: 7, Quote: "two"}
+	w := prepared(t, s, q)
+	for _, step := range []struct{ tool, args, want string }{
+		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"two one","replacement":"x"}]}`, "out_of_scope"},
+		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"one","replacement":"x"}]}`, "out_of_scope"},
+		{"write_note", `{"id":"Main.md","text":"x"}`, "out_of_scope"},
+		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"two","replacement":"2, 2"}]}`, `{"path":"Main.md"}`},
+		{"patch_note", `{"id":"Main.md","edits":[{"expectedText":"2, ","replacement":"two "}]}`, `{"path":"Main.md"}`},
+		// The rest of the vault has nothing to do with a selection.
+		{"write_note", `{"id":"Other.md","text":"not here"}`, `{"path":"Other.md"}`},
+	} {
+		if got := use(t, w, step.tool, step.args); !strings.Contains(got, step.want) {
+			t.Errorf("%s %s: %s", step.tool, step.args, got)
+		}
+	}
+	edits, actions := w.proposal()
+	if len(edits) != 1 || edits[0] != (ProposedEdit{From: 4, To: 7, Expected: "two", Replacement: "two 2"}) || summed(actions) != "edit Other.md #other attached=here" {
+		t.Errorf("%+v %s", edits, summed(actions))
+	}
+}
+
+func TestAnOlderVersionIsAnEdit(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	if _, err := store.Apply(vault.Operation{Kind: "edit", OpID: "newer", EntityID: "other", DeviceID: "test", DeviceSequence: 9, BaseRevision: 1, BaseText: new("not attached"), Text: "not there"}); err != nil {
+		t.Fatal(err)
+	}
+	w := prepared(t, s, snapshot("version", "one two"))
+	use(t, w, "restore_version", `{"id":"Other.md","revision":1}`)
+	if _, actions := w.proposal(); summed(actions) != "edit Other.md #other there=attached" || actions[0].Entry.Revision != 2 {
+		t.Error(summed(actions))
+	}
+}
+
+func TestLayoutEdits(t *testing.T) {
+	s, _, _ := fixture(t, nil)
+	const text = "😃\r\n| Name | Price |\n\nName"
+	const place = `{"id":"Main.md","expectedText":"| Name",`
+	size := func(args string) (string, []ProposedEdit) {
+		w := prepared(t, s, snapshot("size", text))
+		got := use(t, w, "resize_block", strings.Replace(place, `"id":"Main.md",`, "", 1)+args+`}`)
+		edits, _ := w.proposal()
+		return got, edits
+	}
+	if got, edits := size(`"heightScale":1.25,"equalColumns":true`); len(edits) != 1 || !edits[0].Layout.EqualColumns || edits[0].From != 4 || edits[0].Replacement != "| Name" {
+		t.Errorf("%s %+v", got, edits)
+	}
+	for _, args := range []string{`"widthScale":null`, `"fullWidth":true,"widthScale":1.1`, `"fullWidth":true,"width":400`, `"reset":true,"width":120`, `"height":999999`, `"heightScale":-1`, `"columnWidths":[12,88]`, `"style":"foo"`} {
+		if got, edits := size(args); len(edits) != 0 || !strings.Contains(got, "invalid_arguments") {
+			t.Errorf("accepted %s: %s", args, got)
+		}
+	}
+	w := prepared(t, s, snapshot("mixed", text))
+	use(t, w, "resize_block", `{"expectedText":"Price","reset":true}`)
+	if got := use(t, w, "patch_note", `{"id":"Main.md","edits":[{"expectedText":"Price","replacement":"Cost"}]}`); !strings.Contains(got, "mixed_changes") {
+		t.Error(got)
+	}
+	w = prepared(t, s, snapshot("mixed", text))
+	use(t, w, "patch_note", `{"id":"Main.md","edits":[{"expectedText":"Price","replacement":"Cost"}]}`)
+	if got := use(t, w, "resize_block", `{"expectedText":"Cost","reset":true}`); !strings.Contains(got, "mixed_changes") {
+		t.Error(got)
 	}
 }

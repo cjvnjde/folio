@@ -61,7 +61,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		},
 		ai: ai.Settings{
 			BaseURL: "https://ai.example/v1", Key: "key", KeyFile: "/run/secrets/ai", MaxCalls: 128, MaxOutput: 1,
-			SearchURL: "https://search.example/search", SearchKey: "search",
+			SearchURL: "https://search.example/search", SearchKey: "search", Attachments: "Files/Media",
 		},
 		git: backup.Config{
 			Mode: backup.ModeTwoWay, URL: "https://git.example/notes.git", Branch: "main", Username: "folio",
@@ -70,7 +70,8 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		},
 		mcp: bridge.Config{
 			Grants: "[]", Socket: "/run/mcp.sock", Issuer: "https://login.example", ClientID: "folio", ClientSecret: "secret",
-			Origin: "https://notes.example", UploadLimit: 512 << 20,
+			Origin: "https://notes.example", UploadLimit: 512 << 20, Attachments: "Files/Media",
+			SearchURL: "https://search.example/search", SearchKey: "search",
 		},
 	}
 	if got != want {

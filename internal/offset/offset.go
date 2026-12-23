@@ -19,3 +19,16 @@ func UTF16(text string) int {
 	}
 	return n
 }
+
+// Bytes turns an offset in UTF-16 code units into one in bytes. It is false
+// outside the text or inside a character.
+func Bytes(text string, units int) (int, bool) {
+	at := 0
+	for i, r := range text {
+		if at >= units {
+			return i, at == units
+		}
+		at += utf16.RuneLen(r)
+	}
+	return len(text), at == units
+}

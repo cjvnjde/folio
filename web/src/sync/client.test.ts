@@ -123,6 +123,37 @@ describe('while the server is away', () => {
   })
 })
 
+it('answers an agent that asks for a canvas while the page can draw one', async () => {
+  vi.stubGlobal('EventSource', FakeEvents)
+  FakeEvents.opened = []
+  const server = new FakeServer(session('agent'), { 'A.md': 'one' })
+  const answers: [string, unknown][] = []
+  server.intercept = (path, init) => {
+    if (!path.startsWith('/api/canvas/')) return
+    answers.push([path, JSON.parse(init.body as string)])
+    return Response.json({ ok: true })
+  }
+  const client = open(server.session)
+  await status(client, 'Synced')
+  const [events] = FakeEvents.opened
+  const look = vi.fn(async (_vault: () => unknown, call: { id: string }) => {
+    if (call.id === 'bad') throw new Error('No such shape.')
+    return { shapes: [] }
+  })
+  const leave = client.snapshot().lookWith(look)
+  events.send('canvas', { id: 'one', saved: true })
+  events.send('canvas', { id: 'bad', saved: true })
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+  expect(answers).toContainEqual(['/api/canvas/one', { shapes: [] }])
+  expect(answers).toContainEqual(['/api/canvas/bad', { error: 'No such shape.' }])
+
+  leave()
+  events.send('canvas', { id: 'late', saved: true })
+  await client.snapshot().sync()
+  expect(look).toHaveBeenCalledTimes(2)
+  expect(answers).toHaveLength(2)
+})
+
 it('sends an edit while a large file still downloads', async () => {
   const server = new FakeServer(session('large-file'), { 'A.md': 'one' })
   server.attach('film.mp4')

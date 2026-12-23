@@ -22,11 +22,12 @@ const (
 	scopeRead    = "read"
 	scopeComment = "comment"
 	scopeWrite   = "write"
+	scopeWeb     = "web"
 	scopePurge   = "purge"
 	scopeGit     = "git"
 )
 
-var scopes = []string{scopeRead, scopeComment, scopeWrite, scopePurge, scopeGit}
+var scopes = []string{scopeRead, scopeComment, scopeWrite, scopeWeb, scopePurge, scopeGit}
 
 // grant says what one agent may do. It holds either the hash of the agent's
 // token or its subject at the OAuth issuer.
@@ -120,12 +121,6 @@ func verifyHash(tokens []grant) auth.TokenVerifier {
 		}
 		return nil, auth.ErrInvalidToken
 	}
-}
-
-// inside reports whether a path is in a granted folder, which is the whole
-// vault if empty. Never clean an invalid path into or out of a grant.
-func inside(folder, p string) bool {
-	return (folder == "" || p == folder || strings.HasPrefix(p, folder+"/")) && vault.ValidPath(p)
 }
 
 // isDigest reports whether a string could come from digest.

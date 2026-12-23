@@ -1,4 +1,4 @@
-package ai
+package tools
 
 import (
 	"bufio"
@@ -11,10 +11,10 @@ import (
 	"golang.org/x/image/math/f64"
 )
 
-// orientation tells how a picture is stored compared to how it is shown: the
+// Orientation tells how a picture is stored compared to how it is shown: the
 // value of the Exif tag, 1 to 8, where 1 is upright. Phones store portrait
 // photos on their side, and image.Decode ignores the tag. Only a JPEG has it.
-func orientation(picture io.Reader) int {
+func Orientation(picture io.Reader) int {
 	const upright = 1
 	r := bufio.NewReader(picture)
 	var start [2]byte

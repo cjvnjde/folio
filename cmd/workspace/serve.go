@@ -11,6 +11,7 @@ import (
 	"folio/internal/backup"
 	"folio/internal/bridge"
 	"folio/internal/server"
+	"folio/internal/tools"
 	"folio/internal/vault"
 	"folio/web"
 )
@@ -40,11 +41,13 @@ func serve(ctx context.Context, cfg config) error {
 	// Whatever runs from here on stops before the services above close.
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	screens := tools.NewScreens()
+	cfg.mcp.Screens = screens
 	mcp, err := bridge.New(ctx, cfg.mcp, store, git)
 	if err != nil {
 		return err
 	}
-	handler, err := server.New(cfg.server, server.Services{Vault: store, AI: assistant, Git: git, MCP: mcp, App: web.Files()})
+	handler, err := server.New(cfg.server, server.Services{Vault: store, AI: assistant, Git: git, MCP: mcp, App: web.Files(), Screens: screens})
 	if err != nil {
 		return err
 	}

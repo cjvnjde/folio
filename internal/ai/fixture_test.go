@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -185,9 +185,29 @@ func addNotes(t *testing.T, store *vault.Store, notes map[string]string) {
 	}
 }
 
-func correctable(err error) bool {
-	_, ok := errors.AsType[mistake](err)
-	return ok
+// use runs one call of the model, and returns what the model gets for it.
+func use(t *testing.T, w *work, name, args string) string {
+	t.Helper()
+	call := toolCall{ID: "call", Type: "function"}
+	call.Function.Name, call.Function.Arguments = name, args
+	if _, err := w.addResults(t.Context(), completion{ToolCalls: []toolCall{call}}); err != nil {
+		t.Fatalf("%s %s: %v", name, args, err)
+	}
+	for _, m := range slices.Backward(w.toolHistory) {
+		if m.Role == "tool" {
+			return m.Content.(string)
+		}
+	}
+	return ""
+}
+
+func prepared(t *testing.T, s *Service, q RunRequest) *work {
+	t.Helper()
+	w, err := s.prepare(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
 
 type mockTransport func(*http.Request) (*http.Response, error)

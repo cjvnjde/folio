@@ -6,9 +6,12 @@
 type_mappings:
   time.Time: string /* RFC 3339 */
   ai.Config: ai.Config
+  tools.CanvasCall: tools.CanvasCall
+  tools.CanvasEdit: tools.CanvasEdit
   vault.Entry: vault.Entry
   vault.Operation: vault.Operation
   vault.Receipt: vault.Receipt
+  vault.Thread: vault.Thread
 
 packages:
   - path: folio/internal/wire
@@ -25,6 +28,15 @@ packages:
     fallback_type: unknown
     preserve_comments: types
 
+  - path: folio/internal/tools
+    output_path: web/src/api/wire/tools.ts
+    include_files: [wire.go]
+    enum_style: union
+    fallback_type: unknown
+    preserve_comments: types
+    frontmatter: |
+      import type * as vault from './vault'
+
   - path: folio/internal/ai
     output_path: web/src/api/wire/ai.ts
     include_files: [wire.go]
@@ -32,6 +44,7 @@ packages:
     fallback_type: unknown
     preserve_comments: types
     frontmatter: |
+      import type * as tools from './tools'
       import type * as vault from './vault'
 
   - path: folio/internal/server
