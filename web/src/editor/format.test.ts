@@ -1,7 +1,9 @@
-import { EditorState } from '@codemirror/state'
+import { insertNewlineAndIndent } from '@codemirror/commands'
+import { EditorState, type Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
 import type { EditorProps } from './types'
+import { continueMarkdown } from './enter'
 import { formatKeys, formatSelection } from './format'
 import { formatting } from './presentation'
 import { markdownSupport } from '../markdown/grammar'
@@ -31,6 +33,75 @@ function visible(state: EditorState) {
   })
   return result + state.sliceDoc(pos)
 }
+
+// A "‸" in the text marks the caret.
+function at(marked: string) {
+  return editor(marked.replace('‸', ''), marked.indexOf('‸'))
+}
+function show(state: EditorState) {
+  const { head } = state.selection.main
+  return state.sliceDoc(0, head) + '‸' + state.sliceDoc(head)
+}
+function type(state: EditorState, text: string) {
+  for (const ch of text)
+    state = state.update({ ...state.replaceSelection(ch), userEvent: 'input.type' }).state
+  return state
+}
+function enter(state: EditorState) {
+  const dispatch = (tr: Transaction) => (state = tr.state)
+  if (!continueMarkdown({ state, dispatch })) insertNewlineAndIndent({ state, dispatch })
+  return state
+}
+
+describe('a new line in formatted text', () => {
+  it('ends a bold list item where its bold text ends', () => {
+    let state = editor('')
+    state = state.update(formatSelection(state, 'bullet')).state
+    state = state.update(formatSelection(state, 'bold')).state
+    state = type(enter(type(state, 'one')), 'two')
+    expect(state.sliceDoc()).toBe('- **one**\n- two')
+  })
+
+  it.each([
+    ['- a **b‸** c', '- a **b**\n- ‸c'],
+    ['- a **‸b** c', '- a \n- ‸**b** c'],
+    ['- ***b‸***', '- ***b***\n- ‸'],
+    ['> a ~~b‸~~', '> a ~~b~~\n> ‸'],
+    ['1. a `b‸`\n2. c', '1. a `b`\n2. ‸\n3. c'],
+    ['- [ ] [b‸](u)', '- [ ] [b](u)\n- [ ] ‸'],
+    ['# a **b‸**', '# a **b**\n‸'],
+    ['a **b‸** c', 'a **b**\n‸c'],
+    ['a **‸b** c', 'a \n‸**b** c'],
+  ])('goes outside the format at its edge in %s', (before, after) => {
+    expect(show(enter(at(before)))).toBe(after)
+  })
+
+  it.each([
+    ['- a **one ‸two** b', '- a **one**\n- **‸two** b'],
+    ['- **one‸ two**', '- **one**\n- **‸two**'],
+    ['1. ***o‸ne***\n2. two', '1. ***o***\n2. ***‸ne***\n3. two'],
+    ['> <u>a **b‸c** d</u>', '> <u>a **b**</u>\n> <u>**‸c** d</u>'],
+    ['- [on‸e](u)', '- [on](u)\n- [‸e](u)'],
+    ['## a ~~b‸c~~', '## a ~~b~~\n~~‸c~~'],
+  ])('ends the format and starts it again in the middle of %s', (before, after) => {
+    expect(show(enter(at(before)))).toBe(after)
+  })
+})
+
+describe('a space at the start of formatted text', () => {
+  it.each([
+    ['a **‸bold** b', 'a  **‸bold** b'],
+    ['***‸b***', ' ***‸b***'],
+    ['a ~~‸b~~', 'a  ~~‸b~~'],
+    ['a [‸b](u)', 'a  [‸b](u)'],
+  ])('goes before the hidden marks of %s, which would no longer be marks', (before, after) => {
+    expect(show(type(at(before), ' '))).toBe(after)
+  })
+
+  it('leaves the next words in the format', () => {
+    expect(type(at('a **‸bold**'), ' x').sliceDoc()).toBe('a  **xbold**')
+  })
+})
 
 describe('formatted editing', () => {
   it('keeps task, heading, emphasis and link syntax concealed across a selection', () => {

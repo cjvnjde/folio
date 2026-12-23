@@ -6,6 +6,7 @@ import {
   StateEffect,
   StateField,
   Transaction,
+  type ChangeSpec,
   type TransactionSpec,
 } from '@codemirror/state'
 import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
@@ -297,6 +298,57 @@ function edge(hidden: DecorationSet, pos: number, forward: boolean) {
   return result
 }
 
+// Where text goes to be outside the formats that end, or start, right at pos.
+function outside(hidden: DecorationSet, pos: number, forward: boolean) {
+  for (;;) {
+    const next = edge(hidden, pos, forward)
+    if (!next || next.guard === 'prefix' || next.guard[forward ? 'end' : 'start'] !== pos) return pos
+    pos = forward ? next.to : next.from
+  }
+}
+
+// The formats around pos, from the inside out.
+function formatsAround(state: EditorState, hidden: DecorationSet, pos: number) {
+  const found = new Map<number, InlineSpan>()
+  for (let node: SyntaxNode | null = treeTo(state, pos).resolveInner(pos); node; node = node.parent) {
+    const guard = edge(hidden, node.from, true)?.guard
+    if (guard && guard !== 'prefix' && guard.start < pos && pos < guard.end) found.set(guard.from, guard)
+  }
+  return [...found.values()]
+}
+
+// Enter at the edge of a format starts the new line outside it. In the middle it
+// ends the format and starts it again: the lines can be blocks of their own, and
+// no format goes on from one block to the next.
+function breakLine(tr: Transaction, hidden: DecorationSet): TransactionSpec | null {
+  const { startState: state } = tr,
+    { doc } = state,
+    { head } = state.selection.main
+  const end = outside(hidden, head, true)
+  const pos = end === head ? outside(hidden, head, false) : end
+  const around = formatsAround(state, hidden, pos)
+  if (pos === head && !around.length) return null
+  // Marks beside a space would no longer be marks.
+  let from = pos,
+    to = pos
+  while (around.length && /[ \t]/.test(doc.sliceString(from - 1, from))) from--
+  while (/[ \t]/.test(doc.sliceString(to, to + 1))) to++
+  const close = around.map((span) => doc.sliceString(span.end, span.to)).join('')
+  const open = around.map((span) => doc.sliceString(span.from, span.start)).reverse()
+  let anchor = -1
+  const changes: ChangeSpec[] = []
+  tr.changes.iterChanges((a, b, _c, _d, text) => {
+    const insert = text.toString()
+    if (anchor < 0 && a <= head && head <= b && insert.startsWith('\n')) {
+      changes.push({ from, to, insert: close + insert + open.join('') })
+      anchor = from + close.length + insert.length + open.join('').length
+    } else changes.push({ from: a, to: b, insert: text })
+  })
+  if (anchor < 0) return null
+  const userEvent = tr.annotation(Transaction.userEvent)
+  return { changes, selection: { anchor }, effects: tr.effects, userEvent, scrollIntoView: tr.scrollIntoView }
+}
+
 // Skip invisible boundaries and one visible grapheme on a single keypress.
 // Keep the outside stop at a line edge, so typing can leave a styled run.
 function move(view: EditorView, right: boolean, extend: boolean) {
@@ -372,6 +424,10 @@ function input(tr: Transaction): TransactionSpec {
   const event = tr.annotation(Transaction.userEvent)
   if (!tr.isUserEvent('delete') && event !== 'input.type' && event !== 'input.paste' && event !== 'input')
     return tr
+  if (event === 'input' && sel.empty) {
+    const broken = breakLine(tr, hidden)
+    if (broken) return broken
+  }
   let from = -1,
     to = -1,
     insert = '',
@@ -437,6 +493,10 @@ function input(tr: Transaction): TransactionSpec {
               ? prepare.of({ styles, resume: { from, to: pos } })
               : tr.effects,
         }
+      // "** bold**" isn't bold: a space at the start goes before the marks.
+      pos = outside(hidden, from, false)
+      if (pos !== from)
+        return { ...spec, changes: { from: pos, insert }, selection: { anchor: from + insert.length } }
     }
     if (from !== originalFrom)
       return { ...spec, changes: { from, insert }, selection: { anchor: from + insert.length } }
