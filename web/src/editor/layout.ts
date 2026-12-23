@@ -3,6 +3,7 @@ import { StateEffect } from '@codemirror/state'
 import { ViewPlugin, type EditorView } from '@codemirror/view'
 import type { BlockLayout } from '../api'
 import { maximum, type PreviewSizes, type SavedSize, type Size } from './resize'
+import { tableSessions } from './tableSession'
 
 type Update = Pick<SavedSize, 'from' | 'to' | 'kind'> & { before?: SavedSize; after?: SavedSize }
 const resizeBlock = StateEffect.define<Update>({
@@ -18,6 +19,7 @@ export const sizesFor = new WeakMap<EditorView, PreviewSizes>()
 // stack as typing without generating a note change or a sync revision.
 export function layouts(sizes: PreviewSizes) {
   return [
+    tableSessions,
     invertedEffects.of((tr) =>
       tr.effects.flatMap((effect) => {
         if (!effect.is(resizeBlock)) return []

@@ -1,5 +1,4 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
-import type { Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { blankAt } from '../markdown/blank'
 import type { EditorProps } from './types'
@@ -21,34 +20,10 @@ import {
   type Axis,
   type TableModel,
 } from './tableModel'
+import { tableSessions, type OpenCell, type Session, type TableSessions, type Target } from './tableSession'
 import './table.css'
 
 type Cell = HTMLTableCellElement
-interface Target {
-  row: number
-  col: number
-  menu?: Axis
-  edit?: string
-  caret?: number
-  // Selects from the caret to here.
-  end?: number
-  selectText?: boolean
-  reveal?: boolean
-}
-interface Session {
-  source: string
-  target?: Target
-  widths?: number[]
-  height?: number
-  left?: number
-  // The note right after the table was inserted.
-  inserted?: Text
-}
-
-// Replacing Markdown destroys the widget synchronously. Carry the active cell
-// and local presentation to the asynchronous preview, not into the Markdown.
-const sessions = new WeakMap<EditorView, Map<number, Session>>()
-
 // Puts the caret in the first cell of a new table. In Live Preview the grid
 // takes it as soon as it is drawn, unless the user is already typing below.
 export function openTable(view: EditorView, from: number, source: string, asSource: boolean) {
@@ -57,10 +32,8 @@ export function openTable(view: EditorView, from: number, source: string, asSour
     const anchor = from + source.indexOf(edit)
     return view.dispatch({ selection: { anchor, head: anchor + edit.length } })
   }
-  const saved = sessions.get(view) ?? new Map<number, Session>()
-  sessions.set(view, saved)
   const target = { row: 0, col: 0, edit, selectText: true }
-  saved.set(from, { source, target, inserted: view.state.doc })
+  view.plugin(tableSessions)?.places.set(from, { source, target, inserted: view.state.doc })
 }
 
 // During a plain cell transaction CodeMirror can keep the existing grid,
@@ -109,7 +82,7 @@ function grid(
   view: EditorView,
   start: () => number,
   session: Session,
-  saved: Map<number, Session>,
+  sessions: TableSessions,
   comment: EditorProps['onMediaComment'],
 ) {
   const body = table.parentElement!,
@@ -133,7 +106,9 @@ function grid(
   }
   const header = table.rows[0].cells
   let current = header[0],
-    field: HTMLTextAreaElement | undefined
+    field: HTMLTextAreaElement | undefined,
+    opened: OpenCell | undefined
+  const saved = sessions.places
   let closeMenu: (() => void) | undefined
   const selection: Cell[] = []
   table.classList.add('fr-grid')
@@ -241,6 +216,7 @@ function grid(
         fitInput()
       }
       current.append(input)
+      opened = sessions.open(session, next, start())
       fitInput()
       input.focus({ preventScroll: true })
       if (next.selectText || next.end) {
@@ -265,6 +241,7 @@ function grid(
       const { row, col } = position(current)
       if (!cancel && setCell(model.rows[row], col, field.value) && !changed)
         patch = cellChange(session.source, row, col, model.rows[row])
+      sessions.close()
       current.style.height = ''
       field.remove()
       field = undefined
@@ -474,11 +451,13 @@ function grid(
       }),
     { signal },
   )
-  // Show source prevents mousedown focus changes, so blur alone cannot commit.
+  // The buttons in a block keep the focus where it is, so blur alone cannot commit.
   frame.addEventListener(
     'click',
     (event) => {
-      if (!field || !(event.target instanceof Element) || !event.target.closest('.fr-source')) return
+      if (!field || !(event.target instanceof Element)) return
+      if (event.target.closest('.fr-link, .folio-tag, .fr-action')) select(position(current))
+      if (!event.target.closest('.fr-source')) return
       event.stopPropagation()
       const anchor = start()
       select()
@@ -557,10 +536,10 @@ function grid(
             session.source = tr.newDoc.sliceString(mapped, tr.changes.mapPos(to, 1))
             session.height = body.offsetHeight
             session.left = body.scrollLeft
-            if (mapped !== from) saved.delete(from)
+            saved.delete(from)
+            view.dispatch(tr)
             saved.set(mapped, session)
-          }
-          view.dispatch(tr)
+          } else view.dispatch(tr)
           if (snapshot) view.dispatch({ effects: snapshot })
           // Undoing the table itself hands the caret back to the text.
           if (!session.source.trim()) {
@@ -617,8 +596,11 @@ function grid(
     table.onkeydown = table.onpaste = table.oncopy = null
     rowGrip.remove()
     columnGrip.remove()
-    if (field) data?.previewCell()
-    field?.remove()
+    if (field) {
+      data?.previewCell()
+      sessions.abandon(opened!)
+      field.remove()
+    }
     for (const cell of header) cell.querySelector(':scope > .fr-column-resize')?.remove()
   }
 }
@@ -637,26 +619,25 @@ export function tableEditor(
     observer.disconnect()
     body.style.minHeight = ''
     const table = body.querySelector<HTMLTableElement>(':scope > table:only-child')
-    if (!table || !frame.isConnected || view.state.readOnly) return
+    const sessions = view.plugin(tableSessions)
+    if (!table || !sessions || !frame.isConnected || view.state.readOnly) return
     const model = parseTable(source)
     // Inline HTML can alter table structure. Only enable edits on an exact
     // correspondence between the sanitized rows and the parsed GFM cells.
     if (!model || table.rows.length !== model.rows.length) return
     for (const row of table.rows) if (row.cells.length !== model.rules.length) return
     const from = start(),
-      saved = sessions.get(view) ?? new Map<number, Session>()
-    sessions.set(view, saved)
-    const old = saved.get(from)
+      old = sessions.places.get(from)
     const session: Session = old?.source === source ? old : { source }
-    if (!session.target && !session.widths) saved.delete(from)
-    cleanup = grid(table, model, view, start, session, saved, comment)
+    if (!session.target && !session.widths) sessions.places.delete(from)
+    cleanup = grid(table, model, view, start, session, sessions, comment)
   })
   observer.observe(body, { childList: true })
   // posAtDOM becomes valid after CodeMirror has attached the widget. Keep the
   // old block's height while the rendering worker is pending to avoid a jump.
   queueMicrotask(() => {
     if (disposed || cleanup || !frame.isConnected) return
-    const session = sessions.get(view)?.get(start())
+    const session = view.plugin(tableSessions)?.places.get(start())
     if (session?.source === source && session.height) body.style.minHeight = `${session.height}px`
   })
   return () => {

@@ -34,6 +34,32 @@ function splitRow(line: string) {
   return cellRanges(line).map(({ from, to }) => line.slice(from, to))
 }
 
+// Rows count from the header. The rule row below it isn't one of them.
+function rowRange(source: string, row: number) {
+  let from = 0
+  for (let i = 0; i < (row ? row + 1 : 0); i++) from = source.indexOf('\n', from) + 1
+  const end = source.indexOf('\n', from)
+  return { from, to: end < 0 ? source.length : end }
+}
+
+/** Where a cell begins in the source, or the end of a row that is too short to have it. */
+export function cellStart(source: string, row: number, col: number) {
+  const { from, to } = rowRange(source, row)
+  const cell = cellRanges(source.slice(from, to))[col]
+  return cell ? from + cell.from : to
+}
+
+/** The cell at an offset of the source. */
+export function cellAt(source: string, offset: number) {
+  const line = source.slice(0, offset).split('\n').length - 1
+  if (line === 1) return
+  const row = Math.max(0, line - 1)
+  const { from, to } = rowRange(source, row)
+  const cells = cellRanges(source.slice(from, to))
+  const col = cells.findIndex((cell) => offset <= from + cell.to)
+  return { row, col: col < 0 ? cells.length - 1 : col }
+}
+
 export interface CellPoint {
   row: number
   col: number
@@ -57,10 +83,8 @@ export function* cellOffsets(raw: string, text: string) {
 // contiguous Markdown span, including intervening pipes and the rule row.
 export function tableSpan(source: string, first: CellPoint, last: CellPoint) {
   function endpoint({ row, col, text, offset }: CellPoint, end: boolean) {
-    let start = 0
-    for (let i = 0; i < (row ? row + 1 : 0); i++) start = source.indexOf('\n', start) + 1
-    const stop = source.indexOf('\n', start)
-    const line = source.slice(start, stop < 0 ? undefined : stop)
+    const { from: start, to: stop } = rowRange(source, row)
+    const line = source.slice(start, stop)
     const cell = cellRanges(line)[col]
     if (!cell) return start + line.length
     const raw = line.slice(cell.from, cell.to)
@@ -82,10 +106,8 @@ export function tableSpan(source: string, first: CellPoint, last: CellPoint) {
 // A cell edit should not reformat other rows or change their line endings.
 // A missing or newly empty edge cell can require additional pipe delimiters.
 export function cellChange(source: string, row: number, col: number, cells: string[]) {
-  let start = 0
-  for (let i = 0; i < (row ? row + 1 : 0); i++) start = source.indexOf('\n', start) + 1
-  const end = source.indexOf('\n', start)
-  const line = source.slice(start, end < 0 ? undefined : end)
+  const { from: start, to: end } = rowRange(source, row)
+  const line = source.slice(start, end)
   const range = cellRanges(line)[col]
   const insert = cells[col]
   if (range) {

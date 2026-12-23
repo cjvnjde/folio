@@ -1,116 +1,168 @@
-import { marked, type Tokens } from 'marked'
-import { describe, expect, it } from 'vitest'
-import {
-  cellChange,
-  cellValue,
-  changeTable,
-  parseTable,
-  serializeTable,
-  setCell,
-  tableSpan,
-  type TableModel,
-} from './tableModel'
+// @vitest-environment jsdom
+import { undo } from '@codemirror/commands'
+import type { EditorView } from '@codemirror/view'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { redraw } from './reveal'
+import { openNote, settled } from './testNote'
 
-function rendered(model: TableModel) {
-  return marked.lexer(serializeTable(model))[0] as Tokens.Table
+const open: EditorView[] = []
+async function openTable(text: string, props = {}) {
+  const note = await openNote(text, props)
+  open.push(note.view)
+  return { ...note, table: () => note.view.contentDOM.querySelector('table')! }
 }
-
-describe('visual Markdown tables', () => {
-  it('changes only the selected cell, keeping irregular padding, emoji and escaped delimiters', () => {
-    const source = 'L | R\n:--|--:\n  | a\\|b |  🌲  |\n  | x | y |'
-    const table = parseTable(source)!
-    setCell(table.rows[1], 1, 'wet|dry')
-    const { from, to, insert } = cellChange(source, 1, 1, table.rows[1])
-    expect(source.slice(from, to)).toBe('🌲')
-    expect(insert).toBe('wet\\|dry')
-    expect(parseTable(source.slice(0, from) + insert + source.slice(to))).toEqual(table)
-  })
-
-  it('adds delimiters when clearing a pipe-less edge or editing a missing cell', () => {
-    for (const [col, value] of [
-      [0, ''],
-      [2, 'added'],
-    ] as const) {
-      const source = 'A | B | C\n---|---|---\nx | y'
-      const table = parseTable(source)!
-      setCell(table.rows[1], col, value)
-      const { from, to, insert } = cellChange(source, 1, col, table.rows[1])
-      expect(parseTable(source.slice(0, from) + insert + source.slice(to))).toEqual(table)
-    }
-  })
-
-  it('moves a column with its alignment, inline markup, links and escaped pipes intact', () => {
-    const table = parseTable('Left | Code\n:--- | ---:\n**one** | `a\\|b`\n[link](x) | [[Note\\|Title]]')!
-    changeTable(table, 'column', 1, 'previous')
-    const result = rendered(table)
-    expect(result.align).toEqual(['right', 'left'])
-    expect(result.rows.map((row) => row.map((cell) => cell.text))).toEqual([
-      ['`a|b`', '**one**'],
-      ['[[Note|Title]]', '[link](x)'],
-    ])
-  })
-
-  it('keeps literal pipes, backslash pairs and pasted line breaks inside one cell', () => {
-    const table = parseTable('| L | R |\n| --- | --- |\n| a\\\\| b\\|c |')!
-    expect(cellValue(table.rows[1], 1)).toBe('b|c')
-    setCell(table.rows[1], 1, 'a|b\n`x|y`')
-    expect(rendered(table).rows[0].map((cell) => cell.text)).toEqual(['a\\\\', 'a|b<br>`x|y`'])
-  })
-
-  it('allows deleting back to a single-column header and adding a row again', () => {
-    const table = parseTable('| A | B |\n| --- | :---: |\n| x | y |')!
-    changeTable(table, 'column', 0, 'delete')
-    changeTable(table, 'row', 1, 'delete')
-    changeTable(table, 'row', 0, 'delete')
-    changeTable(table, 'column', 0, 'delete')
-    expect(rendered(table).header[0].text).toBe('B')
-    changeTable(table, 'row', 0, 'after')
-    setCell(table.rows[1], 0, 'new')
-    const result = rendered(table)
-    expect(result.align).toEqual(['center'])
-    expect(result.rows[0][0].text).toBe('new')
-  })
-
-  it('preserves ragged body cells even when promoting an overflow row to the header', () => {
-    const table = parseTable('| A | B |\n| :-- | --- |\n| x | y | hidden |\n| z |')!
-    changeTable(table, 'column', 0, 'next')
-    changeTable(table, 'row', 0, 'delete')
-    const result = rendered(table)
-    expect(result.header.map((cell) => cell.text)).toEqual(['y', 'x', 'hidden'])
-    expect(result.rows[0].map((cell) => cell.text)).toEqual(['', 'z', ''])
-  })
-
-  it('can insert before the header without losing its content or changing column alignment', () => {
-    const table = parseTable('| Left | Right |\n| :--- | ---: |')!
-    changeTable(table, 'row', 0, 'before')
-    changeTable(table, 'column', 1, 'before')
-    const result = rendered(table)
-    expect(result.align).toEqual(['left', null, 'right'])
-    expect(result.rows[0].map((cell) => cell.text)).toEqual(['Left', '', 'Right'])
-  })
+afterEach(() => {
+  for (const view of open.splice(0)) view.destroy()
+  document.body.replaceChildren()
 })
 
-describe('table comment anchors', () => {
-  const source = '| Trail | Notes |\n| --- | --- |\n| North | 🌲 **Blue** path |\n| East | a\\|b |'
-  it('maps partial formatted selections and UTF-16 offsets', () => {
-    const point = { row: 1, col: 1, text: '🌲 Blue path' }
-    const span = tableSpan(source, { ...point, offset: 3 }, { ...point, offset: 7 })!
-    expect(source.slice(span.from, span.to)).toBe('Blue')
+function press(target: Element, key: string, init: KeyboardEventInit = {}) {
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }))
+}
+const click = (target: Element) =>
+  target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+const field = () => document.querySelector<HTMLTextAreaElement>('.fr-cell-editor')
+function type(text: string) {
+  field()!.value = text
+  field()!.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+const plain = '| Name | N |\n| --- | --- |\n| a | 1 |\n| b | 2 |\n\nafter'
+
+describe('text typed in a cell', () => {
+  it('is saved when the focus leaves the cell', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('typed')
+    field()!.blur()
+    await settled()
+    expect(text()).toBe(plain.replace('| a |', '| typed |'))
   })
-  it('preserves separators and escapes across cells, in source order', () => {
-    const span = tableSpan(
-      source,
-      { row: 0, col: 1, text: 'Notes', offset: 2 },
-      { row: 2, col: 1, text: 'a|b', offset: 2 },
-    )!
-    expect(source.slice(span.from, span.to)).toBe(
-      'tes |\n| --- | --- |\n| North | 🌲 **Blue** path |\n| East | a\\|',
-    )
+
+  it('is one step to undo', async () => {
+    const { view, table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('typed')
+    press(field()!, 'Enter')
+    undo(view)
+    expect(text()).toBe(plain)
   })
-  it('keeps editor Markdown literal and ignores empty spans', () => {
-    const point = { row: 1, col: 1, text: '🌲 **Blue** path', offset: 3 }
-    const span = tableSpan(source, point, { ...point, offset: 11 })!
-    expect(source.slice(span.from, span.to)).toBe('**Blue**')
-    expect(tableSpan(source, point, point)).toBeUndefined()
+
+  it.each([
+    ['another row of the table', '| b |', '| changed |'],
+    ['the rows above it', '| a |', '| new | 0 |\n| a |'],
+    [
+      'the columns before it',
+      '| Name | N |\n| --- | --- |\n| a |',
+      '| Id | Name | N |\n| --- | --- | --- |\n| 7 | a |',
+    ],
+    ['the text right before the table', '| Name |', 'Intro\n\n| Name |'],
+  ])('survives a change of %s on another device', async (_, before, after) => {
+    const { sync, table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('typed')
+    field()!.setSelectionRange(2, 2)
+    field()!.dispatchEvent(new Event('input', { bubbles: true }))
+    sync(plain.replace(before, after))
+    await settled()
+    expect(text()).toBe(plain.replace(before, after).replace('| a |', '| typed |'))
+    // Typing goes on in the same cell.
+    expect(field()?.value).toBe('typed')
+    expect(field()?.selectionStart).toBe(2)
+    expect(field()?.closest('td')?.nextElementSibling?.textContent).toBe('1')
+  })
+
+  it('wins over a change of the same cell on another device', async () => {
+    const { sync, table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('typed')
+    sync(plain.replace('| a |', '| other |'))
+    await settled()
+    expect(text()).toBe(plain.replace('| a |', '| typed |'))
+  })
+
+  it('does not take back a change from another device if nothing was typed', async () => {
+    const { sync, table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    sync(plain.replace('| a |', '| other |'))
+    await settled()
+    expect(field()?.value).toBe('other')
+    field()!.blur()
+    await settled()
+    expect(text()).toBe(plain.replace('| a |', '| other |'))
+  })
+
+  it('is not written into another row after its own was deleted', async () => {
+    const { sync, table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('typed')
+    sync(plain.replace('| a | 1 |\n', ''))
+    await settled()
+    expect(text()).toBe(plain.replace('| a | 1 |\n', ''))
+  })
+
+  it('finds its cell in a table that was rewritten', async () => {
+    const { view, table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('typed')
+    const rewritten = '| Name | Count |\n|---|---|\n| a | 1 |\n| c | 3 |'
+    view.dispatch({ changes: { from: 0, to: plain.indexOf('\n\n'), insert: rewritten } })
+    await settled()
+    expect(text()).toBe(rewritten.replace('| a |', '| typed |') + '\n\nafter')
+  })
+
+  it('is saved when the table is no longer drawn', async () => {
+    const { view, table, text, update } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('typed')
+    update({ source: true })
+    view.dispatch({ effects: redraw.of(null) })
+    expect(table()).toBeNull()
+    await settled()
+    expect(text()).toBe(plain.replace('| a |', '| typed |'))
+  })
+
+  it.each(['pagehide', 'beforeunload', 'popstate'])('is saved before the app handles %s', async (event) => {
+    const { table, text } = await openTable(plain)
+    let saved = ''
+    const listener = () => (saved = text())
+    window.addEventListener(event, listener)
+    click(table().rows[1].cells[0])
+    type('typed')
+    window.dispatchEvent(new Event(event))
+    window.removeEventListener(event, listener)
+    expect(saved).toBe(plain.replace('| a |', '| typed |'))
+  })
+
+  it('is saved when the app goes to the background, and the cell stays open', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('typed')
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    hidden.mockRestore()
+    expect(text()).toBe(plain.replace('| a |', '| typed |'))
+    await settled()
+    expect(field()?.value).toBe('typed')
+  })
+
+  it('is saved before a link in the table opens another page', async () => {
+    const source = plain.replace('| b |', '| [[Other]] |')
+    let saved = ''
+    const { table, text } = await openTable(source, { onLink: () => (saved = text()) })
+    click(table().rows[1].cells[0])
+    type('typed')
+    click(table().rows[2].cells[0].querySelector('.fr-link')!)
+    expect(saved).toBe(source.replace('| a |', '| typed |'))
+  })
+
+  it('is dropped with Escape', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('typed')
+    press(field()!, 'Escape')
+    window.dispatchEvent(new Event('pagehide'))
+    expect(text()).toBe(plain)
+    expect(field()).toBeNull()
   })
 })
