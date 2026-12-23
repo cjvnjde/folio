@@ -63,6 +63,9 @@ const area = ({ x, y, width, height }: Rect, name = '', grow = 0) =>
     height: Math.max(0, height + 2 * grow),
   })
 
+// The ring around what is picked, as far from it as around a box of a flowchart.
+const RING = 4
+
 export class SequenceStage {
   readonly svg: SVGSVGElement
   shown: (Drawn & { layout: Layout; about?: string }) | undefined
@@ -222,6 +225,7 @@ export class SequenceStage {
         },
         ...children,
       )
+    const ring = (own: Rect) => area(own, 'is-ring', RING * px)
     const strip = (token: Token, { x, width }: Rect, y: number) => {
       const made = area({ x, y: y - 7 * px, width, height: 14 * px }, 'is-border')
       Object.assign(made.dataset, { role: 'border', border: token.index })
@@ -251,16 +255,19 @@ export class SequenceStage {
           const grips = (['left', 'right'] as const).map((side) =>
             this.grip(
               'stretch',
-              { x: own.x + (side === 'left' ? 0 : own.width), y: own.y + own.height / 2 },
+              {
+                x: own.x + (side === 'left' ? -RING * px : own.width + RING * px),
+                y: own.y + own.height / 2,
+              },
               side,
             ),
           )
           others.push(
-            part('note', token.id, area(own, 'is-ring'), ...(hasGrips('note', token.id) ? grips : [])),
+            part('note', token.id, area(own), ring(own), ...(hasGrips('note', token.id) ? grips : [])),
           )
         } else if (token.type === 'open') {
-          frames.push(part('frame', token.id, area(own, 'is-ring'), strip(token, own, own.y)))
-          if (own.tab) titled('frame', token.id, area(own.tab, 'is-ring'), tag)
+          frames.push(part('frame', token.id, area(own), ring(own), strip(token, own, own.y)))
+          if (own.tab) titled('frame', token.id, area(own.tab, 'is-tab'), tag)
         } else if (token.type === 'section') {
           const line = make('line', {
             ...{ class: 'sequence-halo', x1: own.x, x2: own.x + own.width, y1: own.y, y2: own.y },
@@ -277,9 +284,9 @@ export class SequenceStage {
       part('line', id, area({ x: x - 13 * px, y: top, width: 26 * px, height: Math.max(0, bottom - top) })),
     )
     const people = layout.people.map(({ id, head, foot }) => {
-      const below = foot && area(foot, 'is-ring')
+      const below = foot && area(foot)
       if (below) Object.assign(below.dataset, { role: 'person', side: 'foot' })
-      return part('person', id, area(head, 'is-ring'), !!below && below)
+      return part('person', id, area(head), ring(head), !!below && below, !!foot && ring(foot))
     })
     // What is picked is on top, with its circles.
     const isOver = (node: Element) => Number(node.classList.contains('is-picked'))

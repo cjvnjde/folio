@@ -1,5 +1,5 @@
 import { keyboardClosed } from '../ui/typing'
-import { blockTools, iconButton, showError } from './blockTools'
+import { blockTools, showError } from './blockTools'
 import { compile, compiled, limits } from './compile'
 import { diagram } from './diagram'
 import type { Picture, Span } from './gallery'
@@ -245,6 +245,8 @@ interface BlockOptions {
   openTools?: () => void
   /** For a diagram that opens for editing with a click. Tells whether it is open now. */
   isOpen?: () => boolean
+  /** Opens that diagram over the page. Tells whether it can. */
+  expand?: () => Promise<boolean>
   interact: Interact
   /** Gives an HTML preview a table of the note, until the signal. */
   connect: (signal: AbortSignal) => MessagePort | undefined
@@ -269,6 +271,7 @@ export function renderBlock(
     editing = false,
     openTools,
     isOpen,
+    expand,
     interact,
     connect,
     strip,
@@ -285,6 +288,7 @@ export function renderBlock(
     connectData: () => connect(signal),
     props,
     isOpen,
+    expand,
     path: props.doc.path,
     lookups,
     signal,
@@ -303,10 +307,8 @@ export function renderBlock(
   if (kind !== 'inlineMath') {
     // Source stays reachable even if the renderer fails. Once the content
     // resolves, specialize the actions for the actual embed or diagram.
-    const primary = openTools && iconButton('Edit view', 'sliders', openTools)
     const tools = blockTools(subjects[kind], {
       comment,
-      primary,
       edit: isFormula ? undefined : edit,
       editing,
     })

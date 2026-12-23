@@ -3,7 +3,6 @@ import {
   Check,
   ChevronDown,
   ListOrdered,
-  PersonStanding,
   RectangleVertical,
   Repeat,
   Reply,
@@ -22,7 +21,9 @@ import {
   frameNames,
   messageEnds,
   MessagePicture,
+  numbersName,
   personChoices,
+  removals,
   strokeChoices,
 } from './sequenceShapes'
 
@@ -46,10 +47,6 @@ export function SequenceTools({ editor }: { editor: SequenceEditor }) {
   const token = one && one.kind !== 'person' ? seq?.get(one.id) : undefined
   const message = token?.type === 'message' ? token : undefined
   const frame = token?.type === 'open' ? token : undefined
-  const remove = {
-    ...{ person: 'Delete person', message: 'Delete message', note: 'Delete note' },
-    ...{ frame: 'Ungroup', section: 'Delete part' },
-  }
   const style = (name: string, face: React.ReactNode) => (
     <ShelfButton name={name} face={face} isOpen={open} toggle={() => setOpen(!open)} />
   )
@@ -93,7 +90,7 @@ export function SequenceTools({ editor }: { editor: SequenceEditor }) {
       <Tool
         name="Person"
         className={picked ? 'is-less' : undefined}
-        icon={<PersonStanding />}
+        icon={faceOf('actor')}
         disabled={!seq}
         act={() => editor.addPerson('actor')}
       />
@@ -121,24 +118,24 @@ export function SequenceTools({ editor }: { editor: SequenceEditor }) {
             <Tool name="Add part" icon={<Rows2 />} act={() => editor.addPart(frame.id)} />
           )}
           <Tool
-            name={more.size ? 'Delete' : remove[picked.kind]}
+            name={more.size ? 'Delete' : removals[picked.kind]}
             icon={frame ? <Ungroup /> : <Trash2 />}
             act={editor.remove}
           />
         </>
       )}
-      <span className="diagram-end">
-        <Tool
-          name="Numbers"
-          className={picked ? 'is-less' : undefined}
-          icon={<ListOrdered />}
-          disabled={!seq}
-          pressed={!!seq?.isNumbered}
-          act={editor.toggleNumbers}
-        />
-        <hr className={picked ? 'is-less' : undefined} />
-        <ViewTools editor={editor} canExpand={!!seq} />
-      </span>
+      <span className="edit-space" />
+      {seq && picked && <hr />}
+      <Tool
+        name={numbersName(!!seq?.isNumbered)}
+        className={picked ? 'is-less' : undefined}
+        icon={<ListOrdered />}
+        disabled={!seq}
+        pressed={!!seq?.isNumbered}
+        act={editor.toggleNumbers}
+      />
+      <hr className={picked ? 'is-less' : undefined} />
+      <ViewTools editor={editor} canExpand={!!seq} />
     </CanvasTools>
   )
 }

@@ -9,6 +9,7 @@ import type { Opening, Slot } from './openDiagram'
 import { blockAt, leaveView, revert, showDiagramTools, toggleMarkdown } from './openView'
 import { openView } from './presentation'
 import { render, unmount } from './reactWidget'
+import { placeBelow } from './toolbar'
 import './diagram.css'
 
 export interface CanvasState {
@@ -70,7 +71,8 @@ export abstract class CanvasEditor<State extends CanvasState> {
     element.addEventListener('keydown', (event) => this.press(event))
     canvasMenus.set(element, (event) => ({
       items: this.menuAt(event),
-      focus: () => element.querySelector('textarea') ?? element,
+      // A menu would give the focus to the first thing in the canvas, which picks that.
+      focus: () => (element.querySelector('textarea') ?? element).focus({ preventScroll: true }),
     }))
     // The keyboard of a phone takes a half of the page when it opens.
     const observer = new ResizeObserver(() =>
@@ -194,8 +196,10 @@ export abstract class CanvasEditor<State extends CanvasState> {
 
   /** Goes on with what opened the diagram, once it is there. */
   begin(next: Opening) {
-    if (this.isDrawn) this.resume(next)
-    else this.opening = { ...this.opening, ...next }
+    if (this.isDrawn) {
+      this.resume(next)
+      if (next.big) this.expand(true)
+    } else this.opening = { ...this.opening, ...next }
   }
 
   /** Stops editing. The canvas stays until the picture takes its place. */
@@ -277,21 +281,15 @@ export abstract class CanvasEditor<State extends CanvasState> {
     const margins = view.state.facet(EditorView.scrollMargins).map((one) => one(view)?.top ?? 0)
     return view.dom.getBoundingClientRect().top + Math.max(0, ...margins)
   }
-  // The toolbar is centered below the canvas, or at the bottom of the page while the
-  // canvas goes on below that. Over a canvas that covers the page, it is at the top.
+  // Over a canvas that covers the page, the toolbar is at the top.
   private place(tools: HTMLElement) {
-    const { view, state, slot } = this
+    const { view, state, slot, top } = this
+    if (!state.big)
+      return placeBelow(view, tools, (this.isDrawn ? this.element : slot.body).getBoundingClientRect())
     const page = view.dom.getBoundingClientRect()
-    const margins = view.state.facet(EditorView.scrollMargins).map((one) => one(view))
-    const { top } = this
-    const bottom = page.bottom - Math.max(0, ...margins.map((one) => one?.bottom ?? 0))
-    const { offsetWidth: width, offsetHeight: height } = tools
-    const own = (this.isDrawn ? this.element : slot.body).getBoundingClientRect()
-    const center = state.big ? (page.left + page.right) / 2 : (own.left + own.right) / 2
-    const left = Math.max(page.left + 8, Math.min(center - width / 2, page.right - width - 8))
-    if (state.big) return { top, bottom: top + 2, left, right: left + width }
-    const highest = Math.max(own.top + 40, bottom - height - 14)
-    return { top: own.top, bottom: Math.min(own.bottom, highest), left, right: own.right }
+    const { offsetWidth: width } = tools
+    const left = Math.max(page.left + 8, (page.left + page.right - width) / 2)
+    return { top, bottom: top + 2, left, right: left + width }
   }
 
   /* Changes. They are made one after the other. */

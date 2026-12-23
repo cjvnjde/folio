@@ -21,7 +21,7 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
-  Code,
+  CodeXml,
   Folder,
   GripVertical,
   List,
@@ -112,9 +112,9 @@ export function ViewTools({ source, markdown, props, others, actions }: Props) {
       open={menu === name && !!settings}
       onOpenChange={(shown) => setMenu(shown ? name : undefined)}
     >
-      <Popover.Trigger className="view-menu-button" disabled={!settings}>
+      <Popover.Trigger className="edit-menu has-name" disabled={!settings}>
         {label}
-        <ChevronDown className="view-chevron" />
+        <ChevronDown />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner className="folio-view-layer" align="start" sideOffset={9} collisionPadding={8}>
@@ -128,56 +128,56 @@ export function ViewTools({ source, markdown, props, others, actions }: Props) {
       ref={group}
       role="group"
       aria-label="Dynamic view tools"
-      className="view-tools"
+      className="edit-tools view-tools"
       tabIndex={-1}
       onKeyDown={press}
     >
-      {layouts.map(([layout, name, Icon]) => (
+      <div className="edit-row">
+        {layouts.map(([layout, name, Icon]) => (
+          <button
+            key={layout}
+            type="button"
+            title={name}
+            aria-label={name}
+            aria-pressed={last?.layout === layout}
+            disabled={!settings}
+            onClick={() => change({ layout })}
+          >
+            <Icon />
+          </button>
+        ))}
+        <hr />
+        {open(
+          'Source',
+          (all) => (
+            <SourceMenu {...all} folders={foldersOf(props.entries)} />
+          ),
+          last?.tasks ? 'Tasks' : 'Notes',
+        )}
+        {open('Columns', (all) => (
+          <ColumnsMenu {...all} />
+        ))}
+        {open(
+          'Filter',
+          (all) => (
+            <FilterMenu {...all} />
+          ),
+          <>Filter {!!used && <span className="view-count">{used}</span>}</>,
+        )}
+        {open('Sort', (all) => (
+          <SortMenu {...all} />
+        ))}
+        <hr />
         <button
-          key={layout}
           type="button"
-          className="icon"
-          title={name}
-          aria-label={name}
-          aria-pressed={last?.layout === layout}
-          disabled={!settings}
-          onClick={() => change({ layout })}
+          title={markdown ? 'Hide source' : 'Show source'}
+          aria-label={markdown ? 'Hide source' : 'Show source'}
+          aria-pressed={markdown}
+          onClick={actions.toggleMarkdown}
         >
-          <Icon />
+          <CodeXml />
         </button>
-      ))}
-      <hr />
-      {open(
-        'Source',
-        (all) => (
-          <SourceMenu {...all} folders={foldersOf(props.entries)} />
-        ),
-        last?.tasks ? 'Tasks' : 'Notes',
-      )}
-      {open('Columns', (all) => (
-        <ColumnsMenu {...all} />
-      ))}
-      {open(
-        'Filter',
-        (all) => (
-          <FilterMenu {...all} />
-        ),
-        <>Filter {!!used && <span className="view-count">{used}</span>}</>,
-      )}
-      {open('Sort', (all) => (
-        <SortMenu {...all} />
-      ))}
-      <hr />
-      <button
-        type="button"
-        className="icon"
-        title={markdown ? 'Hide source' : 'Show source'}
-        aria-label={markdown ? 'Hide source' : 'Show source'}
-        aria-pressed={markdown}
-        onClick={actions.toggleMarkdown}
-      >
-        <Code />
-      </button>
+      </div>
       {message && <p role="status">{message}</p>}
     </div>
   )

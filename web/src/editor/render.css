@@ -306,9 +306,14 @@
   display: inline;
   overflow-wrap: normal;
 }
+/* It has words right beside it and lines above and below it. */
 .fr-inlineMath .fr-frame:not(.fr-sized) > .fr-handles {
-  inset: -6px;
+  inset: -2px -3px;
   outline-offset: 0;
+  border-radius: var(--corner-s);
+}
+.fr-inlineMath .fr-frame:not(.fr-sized) > .fr-handles > .fr-grip:not(.fr-se) {
+  display: none;
 }
 .fr-widget .katex {
   font-size: 1.1em;
@@ -906,6 +911,10 @@
   .fr-handles .fr-grip {
     width: 24px;
     height: 24px;
+  }
+  /* It would cover the words around it, and a tap there would open the formula. */
+  .fr-inlineMath .fr-frame:not(.fr-sized) > .fr-handles > .fr-grip {
+    display: none;
   }
   .fr-widget .fr-picture {
     min-width: min(100%, 140px);

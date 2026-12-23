@@ -67,6 +67,13 @@
     14px/1.45 system-ui,
     sans-serif;
 }
+@media (pointer: coarse) {
+  /* Safari zooms into smaller ones. */
+  .folio-editor .folio-link-tools input,
+  .folio-editor .folio-footnote-box textarea {
+    font-size: 16px;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .folio-editor .folio-footnote-box {
     animation: folio-pop var(--smooth) var(--ease);

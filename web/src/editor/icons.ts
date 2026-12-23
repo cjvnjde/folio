@@ -12,7 +12,6 @@ import { __iconData as check } from 'lucide-react/icons/check'
 import { __iconData as chevronLeft } from 'lucide-react/icons/chevron-left'
 import { __iconData as chevronRight } from 'lucide-react/icons/chevron-right'
 import { __iconData as code } from 'lucide-react/icons/code'
-import { __iconData as codeBlock } from 'lucide-react/icons/code-xml'
 import { __iconData as copy } from 'lucide-react/icons/copy'
 import { __iconData as file } from 'lucide-react/icons/file'
 import { __iconData as fileCode } from 'lucide-react/icons/file-code'
@@ -33,10 +32,10 @@ import { __iconData as checklist } from 'lucide-react/icons/list-checks'
 import { __iconData as collapsible } from 'lucide-react/icons/list-collapse'
 import { __iconData as filter } from 'lucide-react/icons/list-filter'
 import { __iconData as numbers } from 'lucide-react/icons/list-ordered'
-import { __iconData as maximize } from 'lucide-react/icons/maximize'
+import { __iconData as maximize } from 'lucide-react/icons/maximize-2'
 import { __iconData as important } from 'lucide-react/icons/message-square-exclamation-point'
 import { __iconData as comment } from 'lucide-react/icons/message-square-text'
-import { __iconData as minimize } from 'lucide-react/icons/minimize'
+import { __iconData as minimize } from 'lucide-react/icons/minimize-2'
 import { __iconData as divider } from 'lucide-react/icons/minus'
 import { __iconData as caution } from 'lucide-react/icons/octagon-exclamation-point'
 import { __iconData as paperclip } from 'lucide-react/icons/paperclip'
@@ -46,8 +45,9 @@ import { __iconData as plus } from 'lucide-react/icons/plus'
 import { __iconData as quote } from 'lucide-react/icons/quote'
 import { __iconData as radical } from 'lucide-react/icons/radical'
 import { __iconData as sigma } from 'lucide-react/icons/sigma'
-import { __iconData as sliders } from 'lucide-react/icons/sliders-horizontal'
+import { __iconData as source } from 'lucide-react/icons/code-xml'
 import { __iconData as sparkles } from 'lucide-react/icons/sparkles'
+import { __iconData as codeBlock } from 'lucide-react/icons/square-code'
 import { __iconData as footnote } from 'lucide-react/icons/superscript'
 import { __iconData as table } from 'lucide-react/icons/table-2'
 import { __iconData as template } from 'lucide-react/icons/layout-template'
@@ -118,7 +118,7 @@ export const icons = {
   rowAbove,
   rowBelow,
   sigma,
-  sliders,
+  source,
   sparkles,
   table,
   template,

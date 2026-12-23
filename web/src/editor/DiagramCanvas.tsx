@@ -49,8 +49,6 @@ import { opposite, steps, type Side } from './sides'
 // The canvas of an open flowchart. React Flow moves the boxes, and Mermaid draws them
 // and the arrows (see diagramEditor.ts).
 
-// The room below the boxes, to put another one there.
-const FOOT = 36
 // How close to a box the pointer catches it, on the screen.
 const REACH = 15
 const sides = Object.keys(steps) as Side[]
@@ -135,7 +133,7 @@ function Stage({ editor }: { editor: DiagramEditor }) {
     const last = settled.current
     settled.current = { picture, fits, big, ready: true }
     const area = boundsOf(picture)
-    const { x, y, width, height: high } = area
+    const { x, y, width } = area
     const view = rf.getViewport(),
       room = stage.current!.clientWidth
     const move = (next: typeof view) => {
@@ -158,13 +156,12 @@ function Stage({ editor }: { editor: DiagramEditor }) {
       return move({ ...next, y: next.y + top })
     }
     const { frame } = picture
-    if (!last.ready)
-      return setHeight(Math.max(height, (frame.y + frame.height) * view.zoom + view.y + EDGE + FOOT))
+    if (!last.ready) return setHeight(Math.max(height, (frame.y + frame.height) * view.zoom + view.y + EDGE))
     // Everything has the size that it will have in the closed picture. When that changes,
     // or with Undo and Arrange, which can change everything, it goes to its place there.
     const zoom = editor.zoomFor(frame)
     if (fits !== last.fits || last.big || Math.abs(zoom - view.zoom) > 0.01) {
-      setHeight(frame.height * zoom + 2 * EDGE + FOOT)
+      setHeight(frame.height * zoom + 2 * EDGE)
       return move({ x: EDGE - frame.x * zoom, y: EDGE - frame.y * zoom, zoom })
     }
     // Its circles need some room beside the boxes.
@@ -173,7 +170,7 @@ function Stage({ editor }: { editor: DiagramEditor }) {
     next.x += Math.max(0, EDGE - (x * view.zoom + next.x))
     next.x -= Math.max(0, (x + width) * view.zoom + next.x - room + edge)
     next.y += Math.max(0, EDGE - (y * view.zoom + next.y))
-    setHeight(Math.max(height, (y + high) * view.zoom + next.y + FOOT))
+    setHeight(Math.max(height, (frame.y + frame.height) * view.zoom + next.y + EDGE))
     move(next)
   })
   useEffect(() => {
@@ -229,7 +226,7 @@ function Stage({ editor }: { editor: DiagramEditor }) {
     <Canvas value={shared}>
       <div
         ref={stage}
-        className={`diagram-stage${moving || pull ? ' is-moving' : ''}${flow ? '' : ' is-off'}`}
+        className={`diagram-stage${moving || pull ? ' is-moving' : ''}${flow ? '' : ' is-off'}${typing ? ' is-typing' : ''}`}
         style={{ height: big ? undefined : height }}
         onPointerDownCapture={press}
         onMouseDownCapture={press}

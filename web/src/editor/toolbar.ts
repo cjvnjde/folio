@@ -1,5 +1,5 @@
 import { StateEffect, StateField, type Facet } from '@codemirror/state'
-import { showTooltip, type Tooltip } from '@codemirror/view'
+import { EditorView, showTooltip, type Tooltip } from '@codemirror/view'
 import type { Span } from './gallery'
 import './toolbar.css'
 
@@ -20,4 +20,23 @@ export function toolbarFor(opened: Facet<Span | null, Span | null>) {
     provide: (field) => showTooltip.from(field),
   })
   return { show, field }
+}
+
+/**
+ * Where a toolbar goes: centered below what is open, or at the bottom of the page while that
+ * goes on below it.
+ */
+export function placeBelow(view: EditorView, tools: HTMLElement, own: DOMRect) {
+  const page = view.dom.getBoundingClientRect()
+  const bars = view.state.facet(EditorView.scrollMargins).map((margins) => margins(view)?.bottom ?? 0)
+  const { offsetWidth: width, offsetHeight: height } = tools
+  const lowest = page.bottom - Math.max(0, ...bars) - height - 14
+  const left = Math.max(page.left + 8, Math.min((own.left + own.right - width) / 2, page.right - width - 8))
+  // CodeMirror hides a toolbar when what it belongs to is outside of the page.
+  return {
+    top: own.top,
+    bottom: Math.min(own.bottom, Math.max(own.top + 40, lowest)),
+    left,
+    right: own.right,
+  }
 }

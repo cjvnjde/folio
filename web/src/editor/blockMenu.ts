@@ -30,10 +30,10 @@ export interface BlockMenu {
 }
 // CodeMirror can reuse DOM for an equivalent widget description.
 export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMenu>()
-/** What the menu has for a place in an open diagram, and what has the focus after it. */
+/** What the menu has for a place in an open diagram, and what takes the focus after it. */
 export const canvasMenus = new WeakMap<
   Element,
-  (event: MouseEvent) => { items: ReactNode; focus: () => HTMLElement }
+  (event: MouseEvent) => { items: ReactNode; focus: () => void }
 >()
 // The editor component owns the drawing dialog. Raw offsets, like comments.
 export const drawEvent = 'folio-draw'

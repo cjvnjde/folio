@@ -1,6 +1,6 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
 import type { Extension, StateEffect, Text } from '@codemirror/state'
-import { EditorView, keymap, showTooltip, type TooltipView } from '@codemirror/view'
+import { EditorView, keymap, repositionTooltips, showTooltip, type TooltipView } from '@codemirror/view'
 import { createElement } from 'react'
 import { keyboardClosed } from '../ui/typing'
 import { hasEditor } from './diagramKind'
@@ -8,14 +8,14 @@ import type { Span } from './gallery'
 import { openView } from './presentation'
 import { render, unmount } from './reactWidget'
 import { revealBlock, setView } from './reveal'
-import { toolbarFor } from './toolbar'
+import { placeBelow, toolbarFor } from './toolbar'
 import type { EditorProps } from './types'
 import type { OtherNotes } from './views'
 import { changeSettings, openSettings, type ViewSettings } from './viewSettings'
 import { ViewTools } from './ViewTools'
 import './view.css'
 
-// A dynamic view is YAML in a code block. In Live Preview a toolbar above the view
+// A dynamic view is YAML in a code block. In Live Preview a toolbar below the view
 // changes its settings (see ViewTools.tsx), and the YAML follows (see viewSettings.ts).
 
 const opening = /^(?:`{3,}|~{3,})[ \t]*(\S+)(.*)$/
@@ -127,41 +127,38 @@ export function revert(view: EditorView, forward: boolean) {
   })
 }
 
-// Above the view, or at the top of the page while the rest of the view is below it.
-function place(view: EditorView, tools: HTMLElement) {
-  const open = view.state.facet(openView)
-  const frame = view.contentDOM.querySelector('.folio-view-open .fr-frame')?.getBoundingClientRect()
-  const start = open?.markdown ? view.coordsAtPos(open.from, 1) : frame
-  if (!frame || !start) return new DOMRect(-1e4, -1e4, 0, 0)
-  const page = view.dom.getBoundingClientRect()
-  const bars = view.state.facet(EditorView.scrollMargins).map((margins) => margins(view)?.top ?? 0)
-  const highest = page.top + Math.max(0, ...bars) + tools.offsetHeight
-  const left = Math.max(page.left + 8, Math.min(frame.left, page.right - tools.offsetWidth - 8))
-  const top = Math.max(start.top - GAP, highest)
-  // CodeMirror hides a toolbar whose view is outside of the page.
-  return { left, right: Math.max(left, frame.right), top, bottom: Math.max(top, frame.bottom) }
-}
-
 /** Shows the toolbar of the open diagram, which the part that edits it brings along. */
 const { show: showDiagramTools, field: diagramTools } = toolbarFor(openView)
 export { showDiagramTools }
 
-// How far the toolbar is from the view.
-const GAP = 12
-
 export function viewTools(props: () => EditorProps, others: OtherNotes): Extension {
   function create(view: EditorView): TooltipView {
     const dom = document.createElement('div')
-    dom.className = 'folio-view-tools'
+    dom.className = 'folio-edit-tools folio-view-tools'
+    // A view gets another height with other settings. The toolbar stays where it is while it
+    // is being used for that, and follows after that.
+    let stays = false,
+      height = 0,
+      left = 0
+    const isUsed = () => dom.matches(':hover') || !!dom.querySelector('[data-popup-open]')
+    // A menu gives the focus back when it closes.
+    for (const type of ['pointerleave', 'focusin']) dom.addEventListener(type, () => repositionTooltips(view))
+    // The view and what is above it get their height after CodeMirror has placed the toolbar.
+    const observer = new ResizeObserver(() => repositionTooltips(view))
+    observer.observe(view.contentDOM)
     const actions = {
       change: (wanted: Partial<ViewSettings>) => {
+        stays = true
         try {
           changeView(view, wanted)
         } catch (error) {
           props().onError((error as Error).message)
         }
       },
-      toggleMarkdown: () => toggleMarkdown(view),
+      toggleMarkdown: () => {
+        stays = false
+        toggleMarkdown(view)
+      },
       leave: () => void leaveView(view),
       revert: (forward: boolean) => revert(view, forward),
     }
@@ -178,18 +175,31 @@ export function viewTools(props: () => EditorProps, others: OtherNotes): Extensi
       dom,
       // CodeMirror wouldn't make it wide again after the window was narrow.
       resize: false,
-      getCoords: () => place(view, dom),
+      offset: { x: 0, y: 7 },
+      getCoords: () => {
+        // It keeps its height while the view in it is drawn anew.
+        const host = view.contentDOM.querySelector('.folio-view-open')?.getBoundingClientRect()
+        if (!host) return new DOMRect(-1e4, -1e4, 0, 0)
+        stays &&= isUsed()
+        if (!stays) ({ height } = host)
+        const place = placeBelow(view, dom, new DOMRect(host.x, host.y, host.width, height))
+        if (!stays) ({ left } = place)
+        return { ...place, left }
+      },
       update: ({ transactions }) => {
         if (transactions.length) draw()
       },
-      destroy: () => unmount(dom),
+      destroy: () => {
+        observer.disconnect()
+        unmount(dom)
+      },
     }
   }
   return [
     diagramTools,
     showTooltip.compute([openView], (state) => {
       const open = state.facet(openView)
-      return open?.kind === 'view' ? { pos: open.from, above: true, strictSide: true, create } : null
+      return open?.kind === 'view' ? { pos: open.from, above: false, strictSide: true, create } : null
     }),
     keymap.of([{ key: 'Escape', run: leaveView }]),
   ]

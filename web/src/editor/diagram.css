@@ -136,6 +136,10 @@
 .diagram-box.is-picked::after {
   border-color: var(--focus);
 }
+/* The field for its text has a ring of its own. */
+.is-typing .diagram-box.is-picked::after {
+  border-color: transparent;
+}
 .diagram-box.is-aim::after {
   border-color: var(--focus);
   border-width: calc(2.5px / var(--zoom));
@@ -223,7 +227,7 @@
   .diagram-dot.diagram-dot:hover {
     background: none;
     &::before {
-      inset: calc(2px / var(--zoom));
+      inset: calc(3px / var(--zoom));
       background: var(--focus);
     }
     svg {
@@ -296,7 +300,7 @@
 .diagram-arrow.is-picked .diagram-halo {
   stroke: color-mix(in srgb, var(--focus) 32%, transparent);
 }
-.diagram-arrow.is-picked > .diagram-tag {
+.diagram-stage:not(.is-typing) .diagram-arrow.is-picked > .diagram-tag {
   stroke: var(--focus);
 }
 .diagram-arrow.is-pulled {
@@ -367,7 +371,7 @@
   padding: 4px 8px;
   border: 0;
   border-radius: 5px;
-  outline: calc(2px / var(--zoom)) solid var(--focus);
+  outline: calc(1.5px / var(--zoom)) solid var(--focus);
   background: var(--bg);
   color: var(--fg);
   font: inherit;
@@ -378,6 +382,12 @@
   field-sizing: content;
   user-select: text;
   -webkit-user-select: text;
+}
+@media (pointer: coarse) {
+  .diagram-text.diagram-text {
+    /* Safari zooms into smaller ones. */
+    font-size: max(16px, 13px / var(--zoom));
+  }
 }
 .diagram-box > .diagram-text {
   position: absolute;
@@ -408,25 +418,11 @@
   stroke-width: 3.5;
 }
 .folio-editor .cm-editor .cm-tooltip.is-diagram {
-  width: min(490px, 100vw - 16px);
+  width: min(510px, 100vw - 16px);
 }
-.is-diagram .edit-row > button {
-  flex: 0 1 34px;
-}
-.is-diagram .edit-row > .edit-menu {
-  flex-basis: 48px;
-}
-.is-diagram .edit-row .edit-menu.is-narrow {
-  flex: 0 0 24px;
-}
-.diagram-end {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  margin-inline-start: auto;
-}
-.diagram-end > button.diagram-arrange {
+.edit-row > button.diagram-arrange {
   flex: none;
+  width: auto;
   gap: 6px;
   padding-inline: 8px 6px;
 }
@@ -510,7 +506,7 @@
 }
 @media (max-width: 420px) {
   .diagram-arrange > span,
-  .is-diagram .edit-row > [aria-label='Circle'] {
+  .edit-row > [aria-label='Circle'] {
     display: none;
   }
 }

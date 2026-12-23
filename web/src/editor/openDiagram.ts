@@ -25,7 +25,7 @@ interface Canvas {
 interface Part {
   Editor: new (view: EditorView, slot: Slot, opening: Opening) => Canvas
   /** Draws a diagram that will probably be opened. */
-  prepare: (source: string, dark: boolean) => unknown
+  prepare: (source: string, dark: boolean) => Promise<{ picture: unknown }>
   /** Whether there is surely nothing to move at a point of a closed diagram. */
   isBeside: (source: string, dark: boolean, at: Point) => boolean
 }
@@ -63,6 +63,8 @@ export interface Opening {
   press?: Press
   /** Whether it was just put into the note. */
   isNew?: boolean
+  /** Whether it covers the page. */
+  big?: boolean
 }
 let opening: Opening = {}
 
@@ -72,6 +74,19 @@ export function editDiagram(view: EditorView, span: Span, next: Opening = {}) {
   opening = next
   editView(view, span)
   opening = {}
+}
+
+/** Opens a diagram over the page, unless it can only be changed in its code. */
+export async function expandDiagram(view: EditorView, span: () => Span, source: string, dark: boolean) {
+  try {
+    const { prepare } = await load(source)
+    if (!(await prepare(source, dark)).picture) return false
+  } catch {
+    // It can still grow in its place.
+    return false
+  }
+  editDiagram(view, span(), { big: true })
+  return true
 }
 
 /** Where a diagram is drawn, and what it is. */

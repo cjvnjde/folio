@@ -52,8 +52,14 @@
 .sequence-stage.is-moving * {
   cursor: grabbing;
 }
-.sequence-area:is(.is-ring, .is-tag) {
+.sequence-area.is-ring {
+  rx: calc(8px / var(--zoom));
+  pointer-events: none;
+}
+.sequence-area.is-tag {
   rx: 4px;
+}
+.sequence-area:is(.is-ring, .is-tag, .is-tab) {
   stroke-width: calc(1.5px / var(--zoom));
   transition: stroke var(--quick);
 }
@@ -69,6 +75,10 @@
 .sequence-part.is-picked:is(.is-message, .is-section) > .is-tag {
   stroke: var(--focus);
 }
+/* The field for its text has a ring of its own. */
+.is-typing .sequence-part.is-picked > :is(.is-ring, .is-tag) {
+  stroke: transparent;
+}
 .sequence-part.is-picked > .sequence-halo {
   stroke: color-mix(in srgb, var(--focus) 32%, transparent);
 }
@@ -81,7 +91,7 @@
       stroke: color-mix(in srgb, var(--focus) 20%, transparent);
     }
   }
-  .sequence-stage:not(.is-moving) .sequence-part.is-frame:not(.is-picked):hover > .is-ring {
+  .sequence-stage:not(.is-moving) .sequence-part.is-frame:not(.is-picked):hover > :is(.is-ring, .is-tab) {
     stroke: color-mix(in srgb, var(--focus) 30%, transparent);
   }
 }
@@ -89,6 +99,9 @@
 .sequence-part.is-picked,
 .sequence-grip {
   touch-action: none;
+}
+.is-typing .sequence-grip {
+  visibility: hidden;
 }
 
 /* Circles: the ends of a message, the sides of a note, and where a new message starts */
@@ -211,26 +224,22 @@
 .sequence-field {
   position: absolute;
   z-index: 6;
+  /* Not only as wide as the room to the right of its middle. */
+  width: max-content;
   translate: -50% -50%;
 }
 .sequence-field > .diagram-text.diagram-text {
   max-width: 280px;
-  outline-width: 2px;
+  outline-width: 1.5px;
   font-size: 14px;
 }
-@media (hover: none) {
+@media (pointer: coarse) {
   .sequence-field > .diagram-text.diagram-text {
-    /* Safari zooms into smaller ones. */
     font-size: 16px;
   }
 }
 
 /* The toolbar */
-.edit-row > .edit-menu.has-name {
-  flex: 0 0 auto;
-  gap: 5px;
-  padding-inline: 9px 6px;
-}
 @media (max-width: 480px) {
   .edit-row .is-less {
     display: none;

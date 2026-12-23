@@ -170,8 +170,8 @@ it('shows numbers in the text and in front of what they lead to', async () => {
   expect([...view.contentDOM.querySelectorAll('.cm-line')].map((line) => line.textContent)).toEqual([
     'A1x b',
     '',
-    '1: word',
-    'x: https://example.com',
+    '1 word',
+    'x https://example.com',
   ])
   // Two numbers side by side are not one.
   expect(view.contentDOM.querySelector('.is-next')?.textContent).toBe('x')

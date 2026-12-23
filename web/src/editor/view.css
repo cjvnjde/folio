@@ -14,59 +14,13 @@
   }
 }
 
+/* Its toolbar. The parts it has in common with other toolbars are in toolbar.css. */
 .folio-editor .cm-editor .cm-tooltip.folio-view-tools {
-  overflow: visible;
+  width: max-content;
+  max-width: calc(100vw - 16px);
 }
-.folio-view-tools,
-.view-menu {
-  font:
-    14px/1.4 system-ui,
-    sans-serif;
-  user-select: none;
-}
-.view-tools {
-  display: flex;
+.view-tools .edit-row {
   flex-wrap: wrap;
-  align-items: center;
-  gap: 1px;
-  padding: 4px;
-  border-radius: inherit;
-}
-.view-tools:focus-visible {
-  outline: none;
-}
-.view-tools button {
-  height: 36px;
-  white-space: nowrap;
-}
-.view-tools .icon {
-  width: 34px;
-}
-.view-tools .icon[aria-pressed='true'] {
-  color: var(--accent);
-}
-.view-menu-button {
-  gap: 5px;
-}
-.view-menu-button[data-popup-open] {
-  background: var(--hover);
-}
-.view-chevron {
-  width: 13px;
-  height: 13px;
-  color: var(--muted);
-  transition: rotate var(--smooth) var(--ease);
-}
-[data-popup-open] > .view-chevron {
-  rotate: 180deg;
-}
-.view-tools hr {
-  flex: none;
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  border: 0;
-  background: var(--line);
 }
 .view-tools p {
   /* It has the width of the buttons. */
@@ -95,6 +49,10 @@
 .menu.view-menu {
   width: min(264px, var(--available-width));
   max-height: min(340px, var(--available-height));
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  user-select: none;
 }
 .view-menu h3 {
   margin: 0;
@@ -236,34 +194,12 @@
   height: 15px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .folio-view-tools {
-    animation: folio-pop var(--smooth) var(--ease);
-  }
-}
 @media (max-width: 480px) {
   .folio-view-tools {
-    width: calc(100vw - 16px);
     font-size: 13px;
   }
-  .view-tools {
-    gap: 0;
-  }
-  .view-tools button {
-    flex: 1 0 auto;
-    height: var(--button-touch);
-    padding-inline: 5px;
-  }
-  .view-tools .icon {
-    flex-basis: 30px;
-    width: 30px;
-    padding: 0;
-  }
-  .view-chevron {
+  .view-tools .edit-menu > svg {
     display: none;
-  }
-  .view-tools hr {
-    margin-inline: 2px;
   }
   .menu.view-menu {
     width: calc(100vw - 16px);
@@ -277,5 +213,12 @@
   .view-pair > .icon {
     width: var(--button-touch);
     height: var(--button-touch);
+  }
+}
+@media (pointer: coarse) {
+  /* Safari zooms into smaller ones. */
+  .view-find,
+  .view-limit input {
+    font-size: 16px;
   }
 }

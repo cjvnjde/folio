@@ -5,7 +5,7 @@ import { openSearchPanel } from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
 import {
   ClipboardPaste,
-  Code,
+  CodeXml,
   Copy,
   Images,
   MessageSquarePlus,
@@ -111,7 +111,7 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
         </ContextMenu.Item>
       )}
       <ContextMenu.Item onClick={block.edit}>
-        {isEquation ? <Radical /> : <Code />} {isEquation ? 'Edit equation' : 'Show source'}
+        {isEquation ? <Radical /> : <CodeXml />} {isEquation ? 'Edit equation' : 'Show source'}
       </ContextMenu.Item>
       <ContextMenu.Item onClick={() => void copyText(block.range.quote, onError)}>
         <Copy /> Copy Markdown
@@ -187,7 +187,10 @@ export function EditorMenu({ props, host, view, attach }: Props) {
   const reading = useRef(false)
   // An equation or a view that was opened takes the focus itself.
   const returns = () => {
-    if (canvas) return canvas.focus()
+    if (canvas) {
+      canvas.focus()
+      return false
+    }
     const { state } = view()
     return !reading.current && !state.facet(openEquation) && !state.facet(openView)
   }

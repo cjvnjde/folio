@@ -1,4 +1,4 @@
-import { ChevronDown, Code, Maximize2, Minimize2 } from 'lucide-react'
+import { ChevronDown, CodeXml, Maximize2, Minimize2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { CanvasEditor, CanvasState } from './canvasEditor'
 import type { Choice } from './diagramShapes'
@@ -112,7 +112,7 @@ export function ViewTools<State extends CanvasState>({
       />
       <Tool
         name={markdown ? 'Hide source' : 'Show source'}
-        icon={<Code />}
+        icon={<CodeXml />}
         pressed={markdown}
         act={editor.toggleMarkdown}
       />

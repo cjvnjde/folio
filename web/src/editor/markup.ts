@@ -21,6 +21,8 @@ export interface Context {
   showTools?: (subject: string, primary?: HTMLButtonElement) => void
   /** Whether a diagram is open for editing in place of its picture. */
   isOpen?: () => boolean
+  /** Opens a diagram over the page for editing. Tells whether it can. */
+  expand?: () => Promise<boolean>
   editEmbed?: () => void
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void

@@ -112,22 +112,22 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
           />
         </>
       )}
-      <span className="diagram-end">
-        <button
-          type="button"
-          className="diagram-arrange"
-          title="Arrange"
-          aria-label="Arrange"
-          disabled={!flow}
-          onClick={() => then(() => editor.arrange())}
-        >
-          <Network />
-          <span>Arrange</span>
-        </button>
-        <Directions editor={editor} direction={flow?.direction} />
-        <hr />
-        <ViewTools editor={editor} canExpand={!!flow} />
-      </span>
+      <span className="edit-space" />
+      {flow && picked && <hr />}
+      <button
+        type="button"
+        className="diagram-arrange"
+        title="Arrange"
+        aria-label="Arrange"
+        disabled={!flow}
+        onClick={() => then(() => editor.arrange())}
+      >
+        <Network />
+        <span>Arrange</span>
+      </button>
+      <Directions editor={editor} direction={flow?.direction} />
+      <hr />
+      <ViewTools editor={editor} canExpand={!!flow} />
     </CanvasTools>
   )
 }

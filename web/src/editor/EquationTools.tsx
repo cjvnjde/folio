@@ -1,5 +1,5 @@
 import { convertLatexToMarkup } from 'mathlive'
-import { ChevronDown, Code } from 'lucide-react'
+import { ChevronDown, CodeXml } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
 import type { EquationEditor, Resize } from './equationEditor'
 import { basics, matrices, menus, type Part } from './equationSymbols'
@@ -34,6 +34,7 @@ export function EquationTools({ editor }: { editor: EquationEditor }) {
   const { latex, visual, words, matrix } = useSyncExternalStore(editor.subscribe, editor.getState)
   const [open, setOpen] = useState<string>()
   const menu = menus.find((one) => one.name === open)
+  const source = latex ? 'Hide LaTeX' : 'Show LaTeX'
 
   const key = ({ latex: part, name }: Part) => (
     <button
@@ -81,13 +82,13 @@ export function EquationTools({ editor }: { editor: EquationEditor }) {
         <hr />
         <button
           type="button"
-          title={visual ? 'Edit as LaTeX' : 'This equation can only be edited as LaTeX'}
-          aria-label="Edit as LaTeX"
+          title={visual ? source : 'This equation can only be edited as LaTeX'}
+          aria-label={source}
           aria-pressed={latex}
           disabled={!visual}
           onClick={() => editor.toggleLatex()}
         >
-          <Code />
+          <CodeXml />
         </button>
       </div>
       {menu && (

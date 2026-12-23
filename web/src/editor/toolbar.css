@@ -1,10 +1,10 @@
-/* The toolbar of an equation or a diagram that is open for editing, with shelves that
-   its menus open. */
+/* The toolbar of an equation, a diagram or a dynamic view that is open for editing, with
+   shelves that its menus open. */
 /* Menus open over it. */
 .folio-editor .cm-editor .cm-tooltip.folio-edit-tools {
   z-index: 30;
   display: flex;
-  width: min(404px, 100vw - 16px);
+  width: min(422px, 100vw - 16px);
   font:
     14px/1.4 system-ui,
     sans-serif;
@@ -24,6 +24,9 @@
 .cm-tooltip-above > .edit-tools {
   flex-direction: column-reverse;
 }
+.edit-tools:focus-visible {
+  outline: none;
+}
 .edit-tools button {
   padding: 0 3px;
   overflow: hidden;
@@ -39,31 +42,45 @@
   gap: 1px;
 }
 .edit-row button {
-  flex: 1 0 31px;
+  width: 34px;
   height: 36px;
   gap: 2px;
 }
 .edit-row .edit-menu {
-  flex-basis: 40px;
+  width: 48px;
+}
+.edit-row .edit-menu.is-narrow {
+  flex: none;
+  width: 24px;
+}
+/* One with a word has the width of that. */
+.edit-row .edit-menu.has-name {
+  flex: none;
+  width: auto;
+  gap: 5px;
+  padding-inline: 9px 6px;
+  white-space: nowrap;
 }
 .edit-row svg {
   flex: none;
   width: 17px;
   height: 17px;
-  color: var(--muted);
+  stroke-width: 1.75;
 }
-.edit-row [aria-pressed='true'] svg {
-  color: inherit;
+/* What follows this is at the other end of the row. */
+.edit-space {
+  flex: 1;
 }
 .edit-menu > svg:last-child {
   width: 13px;
   height: 13px;
+  color: var(--muted);
   transition: rotate var(--smooth) var(--ease);
 }
-.edit-menu[aria-expanded='true'] {
+.edit-menu:is([aria-expanded='true'], [data-popup-open]) {
   background: var(--hover);
 }
-.edit-menu[aria-expanded='true'] > svg:last-child {
+.edit-menu:is([aria-expanded='true'], [data-popup-open]) > svg:last-child {
   rotate: 180deg;
 }
 .edit-row hr {
@@ -102,14 +119,24 @@
     animation: folio-pop var(--smooth) var(--ease);
   }
 }
-@media (max-width: 420px) {
+@media (max-width: 760px), (pointer: coarse) {
+  .edit-row button,
+  .edit-shelf button {
+    height: var(--button-touch);
+  }
+}
+@media (max-width: 480px) {
+  .edit-row {
+    gap: 0;
+  }
   .edit-row hr {
     margin-inline: 2px;
   }
-  .edit-row button {
-    flex-basis: 29px;
-  }
   .edit-row .edit-menu {
-    flex-basis: 36px;
+    width: 40px;
+    gap: 0;
+  }
+  .edit-row .edit-menu.has-name {
+    padding-inline: 5px;
   }
 }

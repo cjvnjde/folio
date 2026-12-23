@@ -305,10 +305,10 @@ const footnote: Draw = (page, node) => {
   return false
 }
 
-// The number in front of what a footnote says.
+// The number in front of what a footnote says, without the colon after it.
 function footnoteLabel(page: PreviewRanges, { from, to }: SyntaxNode) {
   page.mark(from, to, 'folio-footnote')
-  if (!page.active(from, to)) page.pair(from, from + 2, to - 1, to)
+  if (!page.active(from, to + 1)) page.pair(from, from + 2, to - 1, to + 1)
 }
 
 const span: Draw = (page, node) => {

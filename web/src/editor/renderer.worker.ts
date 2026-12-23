@@ -211,6 +211,14 @@ async function diagram(source: string, dark: boolean) {
       linkSchemes: [],
       deterministic: true,
       theme: dark ? 'dark' : 'default',
+      themeVariables: {
+        actorFooterPadding: 0,
+        // Its own notes are as bright in the dark theme as in the light one.
+        ...(dark && { noteBkgColor: '#332d1a', noteBorderColor: '#7d6c34', noteTextColor: '#ece3c6' }),
+      },
+      // As much room around the picture as a flowchart has, so that it starts where the text
+      // does.
+      sequence: { diagramMarginX: 8, diagramMarginY: 8, bottomMarginAdj: 10 },
       ...(isFlowchart(source) && { layout: 'folio' }),
       output: { cssVariables: false },
       limits: {

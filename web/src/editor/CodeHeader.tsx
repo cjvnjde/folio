@@ -43,7 +43,10 @@ const options: LanguageOption[] = [
       const value = /\s/.test(name) ? alias.find((a) => !/\s/.test(a)) : name.toLowerCase()
       return value ? [{ label: name, value, alias }] : []
     })
-    .concat({ label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] })
+    .concat(
+      { label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] },
+      { label: 'Dynamic view', value: 'folio-view', alias: ['folio-view'] },
+    )
     .sort((a, b) => place(a) - place(b) || a.label.localeCompare(b.label)),
 ]
 

@@ -1,5 +1,5 @@
 import { ContextMenu } from '@base-ui/react/context-menu'
-import { ChevronRight, Code, Maximize2, Minimize2 } from 'lucide-react'
+import { ChevronRight, CodeXml, Maximize2, Minimize2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { CanvasEditor, CanvasState } from './canvasEditor'
 import type { Choice } from './diagramShapes'
@@ -66,7 +66,7 @@ export function ViewItems<State extends CanvasState>({
         </ContextMenu.Item>
       )}
       <ContextMenu.Item onClick={editor.toggleMarkdown}>
-        <Code /> {markdown ? 'Hide source' : 'Show source'}
+        <CodeXml /> {markdown ? 'Hide source' : 'Show source'}
       </ContextMenu.Item>
     </>
   )

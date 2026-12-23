@@ -83,7 +83,7 @@ export function blockTools(subject: string, { comment, primary, draw, edit, edit
   }
   // A picture has little room, so its source opens from the right-click menu.
   if (edit && (!/^(?:image|video)$/.test(subject) || editing)) {
-    const button = iconButton(editing ? 'Hide source' : 'Show source', 'codeBlock', edit)
+    const button = iconButton(editing ? 'Hide source' : 'Show source', 'source', edit)
     button.classList.add('fr-source')
     button.setAttribute('aria-expanded', String(!!editing))
     tools.append(button)

@@ -13,10 +13,9 @@ it.each(parts.map(({ latex }) => latex))('puts in %s, which the note and the fie
   expect(fits(written, withMacros({}))).toBe(true)
 })
 
-it('has every part once in a group, with a name', () => {
-  for (const { parts } of groups) {
-    expect(new Set(parts.map(({ latex }) => latex)).size).toBe(parts.length)
-    expect(new Set(parts.map(({ name }) => name)).size).toBe(parts.length)
-    expect(parts.every(({ name }) => name)).toBe(true)
-  }
+it('has every part once in the toolbar, with a name', () => {
+  const all = [...basics, ...groups.flatMap(({ parts }) => parts)]
+  expect(new Set(all.map(({ latex }) => latex)).size).toBe(all.length)
+  expect(all.every(({ name }) => name)).toBe(true)
+  for (const { parts } of groups) expect(new Set(parts.map(({ name }) => name)).size).toBe(parts.length)
 })

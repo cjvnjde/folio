@@ -3,7 +3,6 @@ import {
   ArrowRight,
   ListOrdered,
   PenLine,
-  PersonStanding,
   Repeat,
   Reply,
   Rows2,
@@ -15,7 +14,15 @@ import type { ReactNode } from 'react'
 import { Choices, Submenu, ViewItems } from './CanvasMenu'
 import { hasParts } from './sequence'
 import type { SequenceEditor } from './sequenceEditor'
-import { faceOf, messageEnds, MessagePicture, personChoices, strokeChoices } from './sequenceShapes'
+import {
+  faceOf,
+  messageEnds,
+  MessagePicture,
+  numbersName,
+  personChoices,
+  removals,
+  strokeChoices,
+} from './sequenceShapes'
 
 /** What the right-click menu has for a place in an open sequence diagram. */
 export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index: number }) {
@@ -29,7 +36,7 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
     <>
       <ContextMenu.Separator />
       <ContextMenu.Item className="danger" onClick={() => void editor.remove()}>
-        <Trash2 /> Delete
+        <Trash2 /> {more.size ? 'Delete' : removals[picked!.kind]}
       </ContextMenu.Item>
     </>
   )
@@ -116,11 +123,11 @@ export function SequenceMenu({ editor, index }: { editor: SequenceEditor; index:
       {seq && (
         <>
           {item(faceOf('box'), 'Add box', () => editor.addPerson('box', index))}
-          {item(<PersonStanding />, 'Add person', () => editor.addPerson('actor', index))}
+          {item(faceOf('actor'), 'Add person', () => editor.addPerson('actor', index))}
           {!!seq.people.length && note}
           {!!seq.people.length && item(<Repeat />, 'Add loop', () => editor.wrap())}
           <ContextMenu.Separator />
-          {item(<ListOrdered />, seq.isNumbered ? 'Hide numbers' : 'Show numbers', editor.toggleNumbers)}
+          {item(<ListOrdered />, numbersName(seq.isNumbered), editor.toggleNumbers)}
         </>
       )}
       <ViewItems editor={editor} canExpand={!!seq} />

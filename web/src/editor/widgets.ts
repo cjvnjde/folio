@@ -13,6 +13,7 @@ import { hasEditor } from './diagramKind'
 import { editEquation, type Point } from './equationWidget'
 import {
   editDiagram,
+  expandDiagram,
   isDrawn,
   leaveDiagram,
   opensCanvas,
@@ -259,6 +260,12 @@ export class Rendered extends WidgetType {
       editing,
       openTools: kind === 'view' ? openTools : undefined,
       isOpen: isCanvas ? () => shown.get(host)!.open && isDrawn(view) : undefined,
+      expand: isCanvas
+        ? () => {
+            const { source, props } = shown.get(host)!
+            return expandDiagram(view, span, source, props.dark)
+          }
+        : undefined,
       others: this.others,
       interact: (action, part) => {
         const { from, to } = span()

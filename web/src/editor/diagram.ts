@@ -13,13 +13,14 @@ export function drawingIn(image: HTMLImageElement) {
 }
 
 /**
- * Shows a Mermaid diagram, which can grow and then be moved around. It takes the place of
- * an earlier one once it can be drawn.
+ * Shows a Mermaid diagram. One that can be edited opens over the page to be larger, and
+ * another one grows in its place and can then be moved around. It takes the place of an
+ * earlier one once it can be drawn.
  */
 export async function diagram(
   host: HTMLElement,
   svg: string,
-  { signal, showTools, isOpen }: Pick<Context, 'signal' | 'showTools' | 'isOpen'>,
+  { signal, showTools, isOpen, expand }: Pick<Context, 'signal' | 'showTools' | 'isOpen' | 'expand'>,
 ) {
   const viewport = document.createElement('span')
   viewport.className = 'fr-diagram'
@@ -61,7 +62,7 @@ export async function diagram(
   viewport.onclick = viewport.ondblclick = (event) => {
     if (dragged) event.stopPropagation()
   }
-  function expand() {
+  function grow() {
     // A small diagram grows to the width of the page.
     const filled = viewport.classList.contains('fr-filled')
     if (
@@ -83,7 +84,9 @@ export async function diagram(
     else relabel(toggle, 'Expand diagram', 'maximize')
     toggle.setAttribute('aria-pressed', String(expanded))
   }
-  const toggle = iconButton('Expand diagram', 'maximize', expand)
+  const toggle = iconButton('Expand diagram', 'maximize', async () => {
+    if (!(await expand?.())) grow()
+  })
   toggle.setAttribute('aria-pressed', 'false')
   if (host.firstElementChild) {
     // An image that can't be drawn says so itself.

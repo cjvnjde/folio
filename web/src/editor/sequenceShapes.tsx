@@ -1,5 +1,6 @@
 import { picture, type Choice } from './diagramShapes'
 import type { End, FrameKind, Message, Stroke } from './sequence'
+import type { Picked } from './sequenceStage'
 
 // What the toolbar and the menu of a sequence diagram offer, with a small picture of each.
 
@@ -63,6 +64,16 @@ export function MessagePicture({ message: { stroke, end } }: { message: Message 
   const { face } = messageEnds.find(({ value }) => value === end)!
   return <span className={`diagram-line is-${stroke}`}>{face}</span>
 }
+
+/** What takes away each kind of part. What is in a frame stays. */
+export const removals: Record<Picked['kind'], string> = {
+  person: 'Delete person',
+  message: 'Delete message',
+  note: 'Delete note',
+  frame: 'Ungroup',
+  section: 'Delete part',
+}
+export const numbersName = (isShown: boolean) => (isShown ? 'Hide numbers' : 'Show numbers')
 
 /** The frames, in words: no picture says what they mean. */
 export const frameNames: Record<FrameKind, string> = {

@@ -35,7 +35,7 @@ export function SequenceCanvas({ editor }: { editor: SequenceEditor }) {
   }, [editor, stage, big])
   return (
     <div
-      className={`diagram-stage is-sequence${seq ? '' : ' is-off'}`}
+      className={`diagram-stage is-sequence${seq ? '' : ' is-off'}${typing ? ' is-typing' : ''}`}
       onPointerDown={({ nativeEvent }) => editor.down(nativeEvent)}
       onPointerMove={({ nativeEvent }) => editor.hover(nativeEvent)}
       onPointerLeave={editor.unhover}

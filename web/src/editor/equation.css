@@ -4,14 +4,15 @@
 }
 .folio-equation.folio-rendered {
   /* As far from the text around it as when it is closed. */
-  padding-block: 8px;
-  line-height: 1.55;
+  padding-block: 9px;
+  line-height: 1.2;
   text-align: center;
 }
 /* `$$x$$` in the middle of a line, which is drawn below the text before it. */
 .folio-equation-between {
   display: block;
-  padding-block: 8px;
+  padding-block: 9px;
+  line-height: 1.2;
   text-align: center;
 }
 .folio-equation .katex {
@@ -33,6 +34,8 @@
   background: transparent;
   color: inherit;
   font-size: 1.1em;
+  /* As in a closed equation, so that the line stays as high as it is. */
+  line-height: 1.2;
   --caret-color: var(--accent);
   --selection-background-color: color-mix(in srgb, var(--accent) 24%, transparent);
   --selection-color: currentcolor;
@@ -45,7 +48,7 @@
 .folio-equation:is(.folio-rendered, .folio-equation-between) math-field {
   max-width: 100%;
   padding: 5px 10px;
-  margin: -5px 0;
+  margin: -5px 0 -5.5px;
   border-radius: var(--corner-m);
 }
 .folio-equation math-field::part(container),
@@ -68,7 +71,8 @@
   box-sizing: border-box;
   min-width: 7em;
   max-width: 100%;
-  margin: 0;
+  /* It is in the middle of its line, and the line stays as high as it is. */
+  margin: -6px 0;
   padding: 1px 6px;
   border: 0;
   border-radius: var(--corner-s);
@@ -78,8 +82,14 @@
   color: var(--fg);
   font: 0.88em/1.5 var(--ed-mono);
   text-align: start;
-  vertical-align: baseline;
+  vertical-align: middle;
   resize: none;
+}
+@media (pointer: coarse) {
+  .folio-equation .folio-equation-latex {
+    /* Safari zooms into smaller ones. */
+    font-size: 16px;
+  }
 }
 .folio-equation .folio-equation-latex[aria-invalid] {
   color: var(--danger);
@@ -94,7 +104,7 @@
   margin: 0;
 }
 .folio-equation.folio-rendered .folio-equation-latex {
-  margin-top: 0.7em;
+  margin-block: 0.7em 0;
   padding: 4px 9px;
   min-width: min(20em, 100%);
   border-radius: var(--corner-m);

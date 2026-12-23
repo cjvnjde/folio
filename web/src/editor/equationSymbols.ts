@@ -43,11 +43,7 @@ export const menus: { name: string; face: string; groups: Group[] }[] = [
       {
         name: 'Basic',
         parts: parts(
-          ['\\frac{#@}{#?}', 'Fraction'],
-          ['#@^{#?}', 'Power'],
-          ['#@_{#?}', 'Index'],
           ['#@_{#?}^{#?}', 'Index and power'],
-          ['\\sqrt{#@}', 'Square root'],
           ['\\sqrt[#?]{#@}', 'Root'],
           ['\\binom{#@}{#?}', 'Binomial'],
           ['\\text{#?}', 'Text'],
@@ -56,9 +52,7 @@ export const menus: { name: string; face: string; groups: Group[] }[] = [
       {
         name: 'Sums, integrals and limits',
         parts: parts(
-          ['\\sum_{#?}^{#?}', 'Sum'],
           ['\\prod_{#?}^{#?}', 'Product'],
-          ['\\int_{#?}^{#?}', 'Integral'],
           ['\\int', 'Integral without limits'],
           ['\\iint', 'Double integral'],
           ['\\iiint', 'Triple integral'],
