@@ -116,3 +116,45 @@ func TestRestoredVaultKeepsThreadsOfUnchangedNotes(t *testing.T) {
 		}
 	}
 }
+
+func TestPortableRestoreAndSymlinkBoundary(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := op("folder", "create", "x", 8, 0)
+	empty.Path, empty.FileKind = "empty", "folder"
+	apply(t, s, empty)
+	create(t, s, "n", "portable.md", "untouched\r\n")
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Mimic a Git-only checkout: move the working tree but neither SQLite,
+	// recovery objects, nor empty directories.
+	fresh := t.TempDir()
+	if err = os.Rename(filepath.Join(dir, "vault"), filepath.Join(fresh, "vault")); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(fresh, "vault/empty")); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(".workspace", filepath.Join(fresh, "vault/alias")); err != nil {
+		t.Fatal(err)
+	}
+	r := testStore(t, fresh)
+	if d, err := r.Read("n"); err != nil || d.Text != "untouched\r\n" {
+		t.Fatalf("portable restore changed note: %+v %v", d, err)
+	}
+	if d, err := r.Read("folder"); err != nil || d.Path != "empty" {
+		t.Fatalf("empty directory lost: %+v %v", d, err)
+	}
+	bad := op("bad", "create", "y", 9, 0)
+	bad.Path = "alias/injected.md"
+	if _, err := r.Apply(bad); err == nil {
+		t.Fatal("allowed a metadata alias")
+	}
+	if _, err = os.Stat(filepath.Join(fresh, "vault/.workspace/injected.md")); !os.IsNotExist(err) {
+		t.Fatal("unexpected write to metadata")
+	}
+}

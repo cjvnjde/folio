@@ -86,3 +86,49 @@ func TestFolderWithOnlyLeftoversGoesToTrash(t *testing.T) {
 		t.Fatalf("the folder came back: %s", got)
 	}
 }
+
+func TestCrashAfterFolderWriteBeforeFinalize(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create(t, s, "target", "old/target.md", "body")
+	create(t, s, "ref", "index.md", "[[old/target|go]]")
+	entries, _ := s.Tree()
+	var folder Entry
+	for _, e := range entries {
+		if e.Path == "old" {
+			folder = e
+		}
+	}
+	o := op(folder.ID, "move", "A", 12, folder.Revision)
+	o.Path = "new"
+	// A failing finalize leaves the synced file batch and durable redo record
+	// but no visible partial revision. The temporary trigger dies on close.
+	s.DB().SetMaxOpenConns(1)
+	if _, err = s.DB().Exec(`CREATE TEMP TRIGGER crash BEFORE INSERT ON vault_revisions BEGIN SELECT RAISE(ABORT,'power loss'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Apply(o); err == nil {
+		t.Fatal("acknowledged uncommitted changes")
+	}
+	if d, err := s.Read("ref"); err != nil || d.Text != "[[old/target|go]]" {
+		t.Fatalf("leaked batch: %+v %v", d, err)
+	}
+	if err = s.Close(); err == nil {
+		t.Fatal("unfinished journal was not reported")
+	}
+	reopened := testStore(t, dir)
+	if d, err := reopened.Read("ref"); err != nil || d.Text != "[[new/target|go]]" {
+		t.Fatalf("missing rewrite: %+v %v", d, err)
+	}
+	before, c := reopened.Tree()
+	r := apply(t, reopened, o)
+	if r.Cursor != c || r.Path != "new" {
+		t.Fatalf("non-idempotent replay: %+v (%v)", r, before)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "vault/new/target.md")); err != nil || string(b) != "body" {
+		t.Fatalf("lost file: %q %v", b, err)
+	}
+}
