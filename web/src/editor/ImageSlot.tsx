@@ -10,10 +10,13 @@ import {
   X,
 } from 'lucide-react'
 import type { EditorView } from '@codemirror/view'
-import { Send, TextInput } from '../assistant/feedback'
+import { Send } from '../ui/Send'
+import { TextInput } from '../ui/TextInput'
 import type { EditorProps } from './types'
-import { picturePath, pictureTypes } from './embeds'
+import { pictureTypes } from './embeds'
+import { picturePath } from '../vault/fileTypes'
 import { dropImage, fillImage, generateImage, imageSlot, linkPicture } from './insert'
+import { errorMessage } from '../lib/errors'
 
 const shapes = [
   {
@@ -118,7 +121,7 @@ export function ImageSlot({
       fillImage(view, link)
       close()
     } catch (reason) {
-      if (!controller.signal.aborted) setError((reason as Error).message)
+      if (!controller.signal.aborted) setError(errorMessage(reason))
       field.current?.focus()
     } finally {
       active.current = null
@@ -259,7 +262,7 @@ export function ImageSlot({
         {asking && (
           <Send
             label={fields[asking].send}
-            pending={pending as Parameters<typeof Send>[0]['pending']}
+            stop={pending && (() => pending.controller.abort())}
             disabled={!words.trim() || (asking === 'generate' && !model)}
             send={send}
           />

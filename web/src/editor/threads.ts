@@ -10,16 +10,17 @@ import { invertedEffects } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { Decoration, EditorView, gutter, GutterMarker } from '@codemirror/view'
 import type { Thread } from '../api'
-import type { EditorProps, Range as PassageRange } from './types'
-import { anchor, matches } from '../assistant/changes'
-import { isImageReference } from '../assistant/images'
+import type { EditorProps } from './types'
+import type { SourceRange } from '../markdown/passages'
+import { anchor, matches } from '../markdown/passages'
+import { isImageReference } from './imageReference'
 import { buffer } from './buffer'
 
 export const updateThreads = StateEffect.define<Thread[]>()
 
 // Preserve selections when the browser transfers its native selection to
 // the chat input. These decorations never enter the document or undo stack.
-export const markPassages = StateEffect.define<PassageRange[]>()
+export const markPassages = StateEffect.define<SourceRange[]>()
 const passageStyle = Decoration.mark({ class: 'folio-passage' })
 export const passageHighlights = StateField.define({
   create: () => Decoration.none,

@@ -1,7 +1,7 @@
 import type { EditorProps } from './types'
-import { excerpt } from '../plain'
-import { resolve } from './embeds'
-import { keys } from '../shortcuts'
+import { excerpt } from '../markdown/plain'
+import { resolve } from '../vault/links'
+import { keys } from '../ui/shortcuts'
 
 export const openHint = `${keys('Mod-click')} to open`
 

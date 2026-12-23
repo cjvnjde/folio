@@ -1,17 +1,8 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { BlockLayout, Document, Entry } from '../api'
 import type { Vault } from '../sync/types'
+import type { Patch, SourceRange } from '../markdown/passages'
 
-// A stretch of a note's source, with the text it had when it was taken.
-// Offsets count UTF-16 units.
-export interface Range {
-  from: number
-  to: number
-  quote: string
-}
-export interface Patch extends Range {
-  replacement: string
-}
 export type Format =
   | 'bold'
   | 'italic'
@@ -47,7 +38,7 @@ export type BlockKind =
   | 'chart'
   | 'math'
   | 'file'
-export interface LayoutEdit extends Range {
+export interface LayoutEdit extends SourceRange {
   layout: BlockLayout
 }
 // What the rest of the app can ask of the editor.
@@ -80,13 +71,16 @@ export interface EditorHandle {
   watchReading(update: () => void): () => void
   coordsAt(offset: number): DOMRect | null
   getText(): string
-  getSelection(): Range | null
-  highlightPassages(ranges: Range[]): void
+  getSelection(): SourceRange | null
+  highlightPassages(ranges: SourceRange[]): void
   // validate exact targets and remap if safe; single undo group, return false if stale
   apply(base: string, patches: Patch[], mapped?: (patches: Patch[]) => void): boolean
   scrollTop(): number
   restoreScroll(top: number): void
 }
+// Holds the open editor. Empty while no note is open.
+export type EditorRef = RefObject<EditorHandle | null>
+
 export interface EditorProps {
   doc: Document
   source: boolean
@@ -103,12 +97,12 @@ export interface EditorProps {
   // The title as typed so far.
   pageTitle: () => string
   onChange: (text: string) => void
-  onSelection: (range: Range | null, rect: DOMRect | null) => void
+  onSelection: (range: SourceRange | null, rect: DOMRect | null) => void
   onLink: (target: string, wiki: boolean, sourcePath?: string) => void
   // Shows the notes with a tag.
   onTag: (name: string) => void
   tags: Vault['tags']
-  onMediaComment: (range: Range, create: boolean) => void
+  onMediaComment: (range: SourceRange, create: boolean) => void
   saveThread: Vault['thread']
   onThread: (id: string) => void
   read: Vault['read']

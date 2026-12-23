@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react'
-import { excerpt } from '../plain'
+import { excerpt } from '../markdown/plain'
 import { createPortal, flushSync } from 'react-dom'
 import { insertNewline, insertNewlineAndIndent, isolateHistory } from '@codemirror/commands'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
@@ -37,13 +37,14 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { fileDrop } from '../fileDrop'
-import { IconPicker } from '../IconPicker'
-import { useExit } from '../useExit'
-import { attachmentFolder } from '../sync/model'
-import { conversation, errorMessage, modelSettings, unavailable } from './book'
-import type { Range } from '../editor/types'
-import { matches } from './changes'
+import { fileDrop } from '../ui/fileDrop'
+import { IconPicker } from '../icons/IconPicker'
+import { useExit } from '../ui/useExit'
+import { attachmentFolder } from '../vault/paths'
+import { conversation, modelSettings, unavailable } from './book'
+import { errorMessage } from '../lib/errors'
+import type { SourceRange } from '../markdown/passages'
+import { matches } from '../markdown/passages'
 import {
   addPassage,
   attachments,
@@ -61,12 +62,12 @@ import {
   useHighlight,
   Changes,
   Messages,
-  Popup,
-  Send,
   Thumbnail,
   hasThumbnail,
   type Surface,
 } from './feedback'
+import { Popup } from '../ui/Popup'
+import { Send } from '../ui/Send'
 import { PromptEditor } from './PromptEditor'
 
 type Props = Surface & {
@@ -74,7 +75,7 @@ type Props = Surface & {
   expand: (value: boolean) => void
   close: () => void
   input: RefObject<HTMLElement | null>
-  insertPassage: RefObject<((range: Range) => void) | null>
+  insertPassage: RefObject<((range: SourceRange) => void) | null>
 }
 
 type Picker = {
@@ -158,7 +159,7 @@ function Prompt({
   const refs = useMemo(() => passageMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
   const unique = new Set(refs.map((r) => r.passage))
   // Native table selections disappear when the prompt receives focus.
-  const [last, remember] = useState<Range | null>(null)
+  const [last, remember] = useState<SourceRange | null>(null)
   useLayoutEffect(() => {
     if (options.selection || !focused) remember(options.selection)
   }, [focused, options.selection])
@@ -226,7 +227,7 @@ function Prompt({
     setPicker(null)
   }
 
-  function attach(range: Range, replace?: { from: number; to: number }) {
+  function attach(range: SourceRange, replace?: { from: number; to: number }) {
     if (locked) return
     if (!matches(doc.text, range)) return onError('Select this passage again. The page has changed.')
     const { passages, passage } = addPassage(prompt.passages, range)
@@ -652,7 +653,7 @@ function Prompt({
         )}
         <Send
           label="Send to AI"
-          pending={pending}
+          stop={pending && (() => pending.controller.abort())}
           disabled={visible ? !items.length : locked || !!page.pending || !!disabled || !prompt.text.trim()}
           send={send}
         />

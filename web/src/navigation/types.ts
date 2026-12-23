@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Entry } from '../api'
-import type { Session } from '../session'
+import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 
 // What the rest of the app can ask of the sidebar.

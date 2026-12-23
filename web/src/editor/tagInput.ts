@@ -5,11 +5,19 @@ import {
   type CompletionResult,
 } from '@codemirror/autocomplete'
 import type { EditorView } from '@codemirror/view'
-import { noteTags } from '../noteTags'
-import { canStartTag, groupTags, matchTags, noteCount, typedTag, validTag, withoutNotes } from '../tags'
+import { noteTags } from '../markdown/noteTags'
+import {
+  canStartTag,
+  groupTags,
+  matchTags,
+  noteCount,
+  typedTag,
+  validTag,
+  withoutNotes,
+} from '../markdown/tags'
 import type { Tag } from '../api'
 import type { EditorProps } from './types'
-import { literal, type Suggestion } from './markdown'
+import { literal, type Suggestion } from './completions'
 
 // Writes the whole tag, and a space so that the text can go on.
 function apply(name: string) {

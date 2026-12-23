@@ -1,6 +1,6 @@
 import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from './types'
-import { touchMenu } from '../typing'
+import { touchMenu } from '../ui/typing'
 import { relabel } from './blockTools'
 import { buffer, passage } from './buffer'
 import { cellOffsets, cellRanges, tableSpan, type CellPoint } from './tableModel'

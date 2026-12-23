@@ -8,7 +8,7 @@ import {
 } from '@codemirror/state'
 import { diff } from '@codemirror/merge'
 import { invertedEffects } from '@codemirror/commands'
-import type { Patch, Range } from './types'
+import type { Patch, SourceRange } from '../markdown/passages'
 
 // CodeMirror counts a line break as one position. The vault, thread and AI
 // coordinates count UTF-16 units of the exact file, including both CR and LF.
@@ -119,14 +119,14 @@ export const buffer = StateField.define<BufferText>({
 })
 
 // Text of the note as it is stored, between two positions of the editor.
-export function passage(state: EditorState, start: number, end: number): Range {
+export function passage(state: EditorState, start: number, end: number): SourceRange {
   const source = state.field(buffer),
     from = source.raw(start),
     to = source.raw(end)
   return { from, to, quote: source.text.slice(from, to) }
 }
 
-export function selection(state: EditorState): Range | null {
+export function selection(state: EditorState): SourceRange | null {
   const main = state.selection.main
   return main.empty ? null : passage(state, main.from, main.to)
 }

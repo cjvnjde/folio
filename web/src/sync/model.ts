@@ -1,51 +1,7 @@
 import { diff } from '@codemirror/merge'
 import type { Document, Entry, Operation, Thread } from '../api'
 import type { Snapshot } from './storage'
-
-export const bytes = (text: string) => new Blob([text]).size
-
-export function validateText(text: string) {
-  if (text.includes('\0') || /[\ud800-\udfff]/u.test(text)) throw new Error('The note contains invalid text.')
-  if (bytes(text) > 4 * 1024 * 1024)
-    throw new Error('Note exceeds 4 MiB. Export a copy or shorten the note before syncing.')
-}
-
-export function validatePath(entries: Entry[], path: string, kind: Entry['kind'], id?: string) {
-  const parts = path.split('/')
-  if (
-    parts.some((p) => !p || /^(?:\.|%2e)/i.test(p) || p.trim() !== p || bytes(p) > 255) ||
-    bytes(path) > 4095 ||
-    /[\p{Cc}:\\]|%2f|%5c/iu.test(path)
-  ) {
-    throw new Error('Use a visible filename without reserved characters or empty path segments.')
-  }
-  if (kind !== 'folder' && /\.md$/i.test(path) !== (kind === 'note'))
-    throw new Error('Only notes can have a .md extension.')
-  for (const entry of entries) {
-    if (entry.deleted) continue
-    if (entry.id !== id && path === entry.path)
-      throw new Error('A file or folder with this name already exists.')
-    if (!path.startsWith(entry.path + '/')) continue
-    if (entry.id === id) throw new Error('A folder cannot be moved inside itself.')
-    if (entry.kind !== 'folder') throw new Error(`${entry.path} is not a folder.`)
-  }
-}
-
-export function attachmentFolder(assets: string, path: string) {
-  return assets || path.slice(0, path.lastIndexOf('/') + 1) + 'assets'
-}
-
-export function availableName(entries: Entry[], folder: string, name: string) {
-  const path = folder ? `${folder}/${name}` : name
-  const taken = new Set(entries.filter((e) => !e.deleted).map((e) => e.path))
-  if (!taken.has(path)) return path
-  const ext = path.match(/\.[^./]+$/)?.[0] ?? ''
-  const stem = path.slice(0, path.length - ext.length)
-  for (let i = 2; ; i++) {
-    const candidate = `${stem} (${i})${ext}`
-    if (!taken.has(candidate)) return candidate
-  }
-}
+import { bytes } from '../vault/validation'
 
 // Overlay local intent on the last compared manifest. Acknowledging one
 // operation never reverts the path, deletion state, or draft of a later one.

@@ -1,7 +1,7 @@
 import { Menu } from '@base-ui/react/menu'
 import { useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MenuPopup } from '../MenuPopup'
+import { MenuPopup } from '../ui/MenuPopup'
 import { BlockIcon } from './BlockIcon'
 import type { IconName } from './icons'
 import type { Axis, Change } from './tableModel'

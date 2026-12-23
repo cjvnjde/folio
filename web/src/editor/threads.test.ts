@@ -3,7 +3,7 @@ import { EditorState, type Transaction } from '@codemirror/state'
 import { expect, it } from 'vitest'
 import type { Document, Thread } from '../api'
 import { BufferText, buffer } from './buffer'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { rememberWidgetEdit, widgetThreads } from './threads'
 
 it('keeps a whole-table discussion on the correct occurrence across edits and undo', () => {

@@ -12,13 +12,13 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { formatKeys, formatSelection } from '../editor/format'
-import { markdownSupport } from '../editor/markdown'
-import { useTouch } from '../typing'
+import { markdownSupport } from '../markdown/grammar'
+import { useTouch } from '../ui/typing'
 import type { Passage } from '../api'
 import type { Format } from '../editor/types'
 import { codeAt } from './context'
-import { FormatButtons } from './FormatButtons'
-import { TextMenu } from './TextMenu'
+import { FormatButtons } from '../editor/FormatButtons'
+import { TextMenu } from '../editor/TextMenu'
 
 // Decorate text, never interpret HTML or load images from an unsent prompt.
 const marks: Record<string, Decoration> = {

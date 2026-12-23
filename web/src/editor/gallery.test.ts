@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { EditorProps } from './types'
 import { galleryAt, stepPicture } from './gallery'
 import { galleryEdits } from './input'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { preview } from './preview'
 
 const a = '![a](a.png)',

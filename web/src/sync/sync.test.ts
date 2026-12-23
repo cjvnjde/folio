@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Document, Entry, Thread } from '../api'
-import type { Session } from '../session'
+import type { Session } from '../session/session'
 import { compare, exchange } from './exchange'
-import { LocalIndex } from './index'
+import { LocalIndex } from './localIndex'
 import { mapThreads, overlay, project, rebaseDraft, sameContent } from './model'
 import { getPrivate, putPrivate, Repository, type Draft } from './storage'
 

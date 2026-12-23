@@ -23,7 +23,7 @@ type Tag struct {
 	Excerpt string
 }
 
-// The same rules as web/src/tags.ts: letters, digits, emoji, "_" and "-", with
+// The same rules as web/src/markdown/tags.ts: letters, digits, emoji, "_" and "-", with
 // "/" between nested names, and more than a number.
 const tagWord = `[\p{L}\p{M}\p{N}\p{So}\x{1F3FB}-\x{1F3FF}\x{200D}_-]+`
 

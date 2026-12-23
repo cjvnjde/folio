@@ -1,6 +1,6 @@
 import type { VaultAction } from '../api'
 import type { AssistantProps } from './types'
-import { validatePath, validateText } from '../sync/model'
+import { validatePath, validateText } from '../vault/validation'
 import { validate } from './changes'
 
 // Resolve and stage every target before modifying the first buffer. Paths are

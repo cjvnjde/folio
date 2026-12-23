@@ -1,7 +1,7 @@
 import { EditorState, type StateCommand } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { indentItems, outdentItems } from './listIndent'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 
 // A "‸" marks the caret, two of them a selection.
 function run(command: StateCommand, marked: string) {

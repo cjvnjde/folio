@@ -1,14 +1,16 @@
 import { getConversations, reportOutcome } from '../api'
-import { iconFile } from '../pageIcons'
+import { iconFile } from '../icons/pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
 import type { ChatMessage, Conversation, Document, EditOutcome, Entry, Passage, Thread } from '../api'
-import type { Range } from '../editor/types'
+import type { SourceRange } from '../markdown/passages'
 import type { AssistantEvent, AssistantProps, ChatAttachments } from './types'
-import { anchor, applyChange, matches, scope, validate, within, type Edit, type Change } from './changes'
+import { applyChange, validate, within, type Edit, type Change } from './changes'
+import { anchor, matches, scope } from '../markdown/passages'
 import { commentOnImage } from './images'
 import { addPassage, passageLabel, passageMentions } from './context'
 import { run } from './run'
 import { prepareWorkspace } from './workspace'
+import { errorMessage } from '../lib/errors'
 
 interface Prompt {
   passages?: Passage[]
@@ -56,10 +58,6 @@ const message = (text: string, author = 'user'): ChatMessage => ({
   id: crypto.randomUUID(),
   at: new Date().toISOString(),
 })
-
-export function errorMessage(reason: unknown) {
-  return reason instanceof Error ? reason.message : String(reason)
-}
 
 export function unavailable({ preferences, session, vault }: AssistantProps) {
   if (!preferences.enabled) return 'AI is turned off.'
@@ -142,7 +140,7 @@ export class Book {
         try {
           const [stored, conversations, icons] = await Promise.all([
             first &&
-              getPrivate<Drafts & { unsaved?: Thread; prompt: { selection?: Range | null } }>(
+              getPrivate<Drafts & { unsaved?: Thread; prompt: { selection?: SourceRange | null } }>(
                 session,
                 `drafts:${id}`,
               ),
@@ -243,7 +241,7 @@ export class Book {
   input(id: string, key: string, text: string) {
     this.drafts(id, { inputs: { ...this.get(id).drafts.inputs, [key]: { text } } })
   }
-  newThread(doc: Document, range: Range, moving?: string) {
+  newThread(doc: Document, range: SourceRange, moving?: string) {
     const { comments } = this.get(doc.id).drafts
     const index = comments.findIndex((t) =>
       moving ? t.id === moving : t.from === range.from && t.quote === range.quote,

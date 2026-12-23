@@ -4,7 +4,7 @@ import { EditorState, StateField, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { expect, it } from 'vitest'
 import { buffer, BufferText } from './buffer'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { RecentEditors } from './recent'
 
 function view(text: string, extensions: Extension = []) {

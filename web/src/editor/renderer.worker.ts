@@ -1,6 +1,6 @@
 import { Marked, type Token, type Tokens } from 'marked'
-import { blankAt } from '../blank'
-import { tagMarkup } from '../tags'
+import { blankAt } from '../markdown/blank'
+import { tagMarkup } from '../markdown/tags'
 
 export interface Job {
   kind: 'mermaid' | 'math' | 'inlineMath' | 'table' | 'embed' | 'note'

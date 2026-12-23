@@ -1,14 +1,10 @@
 import dayjs from 'dayjs'
 import { runEvents, startRun, statusOf, stopRun, type RunRequest } from '../api'
 import type { AssistantEvent } from './types'
+import { sha256 } from '../lib/sha256'
 
 // A prompt as its caller describes it. run adds what identifies the request.
 type Prompt = Omit<RunRequest, 'requestId' | 'hash' | 'now'>
-
-async function digest(text: string) {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
-}
 
 export async function run(
   prompt: Prompt,
@@ -16,7 +12,7 @@ export async function run(
   update?: (value: { stream: string; progress: string }) => void,
 ): Promise<AssistantEvent> {
   const requestId = crypto.randomUUID()
-  const hash = await digest(prompt.text)
+  const hash = await sha256(prompt.text)
   signal.throwIfAborted()
   // The server names a run after its request.
   let id: string = requestId

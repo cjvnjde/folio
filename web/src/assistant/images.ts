@@ -1,74 +1,13 @@
 import { requestImage, sendImageComment } from '../api'
 import { extract } from '../editor/annotations'
 import type { Picture } from '../editor/drawing'
-import { imagePath, isVideoLink, resolve } from '../editor/embeds'
-import { htmlImages } from '../editor/htmlImages'
-import { markdownSupport, wikiPath } from '../editor/markdown'
 import { primeImage } from '../editor/render'
-import { relative } from '../paths'
-import { attachmentFolder } from '../sync/model'
+import { relative, attachmentFolder } from '../vault/paths'
 import type { Drawing, Entry, ImageComment, Thread } from '../api'
 import type { Vault } from '../sync/types'
 import type { AssistantProps } from './types'
-import { matches } from './changes'
-
-// Accept only the exact image, never other content in the same passage.
-function destination(quote: string) {
-  if (quote.trimStart().startsWith('<')) {
-    const [tag] = htmlImages(quote)
-    if (!tag || quote.slice(0, tag.from).trim() || quote.slice(tag.to).trim()) return
-    return { from: tag.start, to: tag.end, target: tag.src, wiki: false, html: true }
-  }
-  if (!quote.startsWith('![') || quote.length > 8192) return
-  const node = markdownSupport.language.parser.parse(quote).topNode.firstChild?.firstChild
-  if (!node || node.from !== 0 || node.to !== quote.length) return
-  const wiki = node.name === 'WikiEmbed'
-  const url = node.name === 'Image' ? node.getChild('URL') : undefined
-  if (!wiki && !url) return
-  const from = url?.from ?? 3
-  const to = url?.to ?? (quote.includes('|') ? quote.indexOf('|') : quote.length - 2)
-  const target = quote
-    .slice(from, to)
-    .replace(/^<|>$/g, '')
-    .replace(/\\([\\()])/g, '$1')
-  return { from, to, target, wiki, html: false }
-}
-
-// Don't route a request for an unsupported image through Markdown edits.
-// A chat model can suggest styling that would leave the file unchanged.
-export function isImageReference(quote: string) {
-  const span = destination(quote)
-  if (!span || isVideoLink(span.target)) return false
-  return imagePath.test(span.target.split(/[?#]/, 1)[0]) || /^https?:\/\//i.test(span.target)
-}
-
-export function isVideoReference(quote: string) {
-  const span = destination(quote)
-  return !!span && isVideoLink(span.target)
-}
-
-export function imageTarget(quote: string, path: string, entries: Entry[], types = /\.(png|jpe?g)$/i) {
-  const span = destination(quote)
-  if (!span) return
-  const { from, to, target, wiki, html } = span
-  const found = resolve(target, wiki, path, entries)
-  const entry = found[0]
-  if (found.length !== 1 || entry.kind !== 'asset' || !types.test(entry.path)) return
-  return {
-    entry,
-    from,
-    to,
-    link(newPath: string) {
-      const encoded = relative(path, newPath)
-      if (!wiki) return html ? encoded.replaceAll("'", '%27') : encoded
-      const plain = wikiPath(decodeURIComponent(encoded))
-      return plain.startsWith('../') ? plain : './' + plain
-    },
-    replace(newPath: string) {
-      return quote.slice(0, from) + this.link(newPath) + quote.slice(to)
-    },
-  }
-}
+import { matches } from '../markdown/passages'
+import { imageTarget } from '../editor/imageReference'
 
 // Open the picture with the drawing tools, which load Fabric.js on demand.
 async function withPicture<T>(

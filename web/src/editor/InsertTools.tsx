@@ -1,12 +1,12 @@
 import { Menu } from '@base-ui/react/menu'
 import { PlusSquare } from 'lucide-react'
-import { TextMenu } from '../assistant/TextMenu'
-import { MenuPopup } from '../MenuPopup'
-import type { AssistantProps } from '../assistant/types'
+import { TextMenu } from './TextMenu'
+import { MenuPopup } from '../ui/MenuPopup'
+import type { EditorRef } from './types'
 import { BlockIcon } from './BlockIcon'
 import { insertBlocks } from './blocks'
 
-export function InsertTools({ editor }: Pick<AssistantProps, 'editor'>) {
+export function InsertTools({ editor }: { editor: EditorRef }) {
   return (
     <div role="group" aria-label="Insert" className="insert-tools">
       <TextMenu editor={editor} compact />

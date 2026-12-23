@@ -18,10 +18,10 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-import { BackCloses } from '../BackCloses'
-import { closeOnBackdrop } from '../backdrop'
+import { BackCloses } from '../ui/BackCloses'
+import { closeOnBackdrop } from '../ui/backdrop'
 import type { Entry } from '../api'
-import { keys as shortcut } from '../shortcuts'
+import { keys as shortcut } from '../ui/shortcuts'
 import {
   arrow,
   box,

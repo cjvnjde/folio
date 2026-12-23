@@ -2,7 +2,7 @@ package vault
 
 import "testing"
 
-// web/src/address.test.ts builds addresses of the same file.
+// web/src/vault/address.test.ts builds addresses of the same file.
 func TestLinksTo(t *testing.T) {
 	const id = "f57b28b8-61b5-42f3-bf0f-48a11f32b172"
 	for _, tc := range []struct {

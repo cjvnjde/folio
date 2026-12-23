@@ -1,61 +1,19 @@
 import DOMPurify from 'dompurify'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
-import { linkPath } from '../paths'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
 import { blockTools, iconButton } from './blockTools'
 import { hostedVideo, poster, type HostedVideo } from './hosted'
-import { htmlLimit, htmlPreview } from './htmlPreview'
+import { htmlPreview } from './htmlPreview'
+import { htmlLimit } from '../markdown/htmlLimit'
 import { zoom } from './lightbox'
 import { PreviewSizes, resizable } from './resize'
 import { firstFrame, playButton, stillSize, unload } from './video'
-
-interface LinkIndex {
-  paths: Map<string, Entry>
-  names: Map<string, Entry[]>
-}
-
-const indexes = new WeakMap<Entry[], LinkIndex>()
-
-function index(entries: Entry[]) {
-  let found = indexes.get(entries)
-  if (found) return found
-  found = { paths: new Map(), names: new Map() }
-  for (const entry of entries) {
-    if (entry.deleted || entry.kind === 'folder') continue
-    found.paths.set(entry.path, entry)
-    const name = entry.path.slice(entry.path.lastIndexOf('/') + 1)
-    const group = found.names.get(name)
-    if (group) group.push(entry)
-    else found.names.set(name, [entry])
-  }
-  indexes.set(entries, found)
-  return found
-}
-
-/** A miss, a unique target, or all ambiguous basename matches for the chooser. */
-export function resolve(target: string, wiki: boolean, sourcePath: string, entries: Entry[]): Entry[] {
-  const { paths, names } = index(entries)
-  if (target.trim().startsWith('#')) {
-    const current = paths.get(sourcePath)
-    return current ? [current] : []
-  }
-  const location = linkPath(target, wiki, sourcePath)
-  if (!location) return []
-  const { path, sibling } = location
-  const explicit = paths.get(path) ?? paths.get(path + '.md')
-  if (explicit) return [explicit]
-  if (!sibling) return []
-  const nearby = paths.get(sibling) ?? paths.get(sibling + '.md')
-  if (nearby) return [nearby]
-  return names.get(path) ?? names.get(path + '.md') ?? []
-}
-
-/** Whether a link to a file in the vault leads nowhere. */
-export function missing(target: string, wiki: boolean, sourcePath: string, entries: Entry[]) {
-  return entries.length > 0 && !resolve(target, wiki, sourcePath, entries).length
-}
+import { missing } from '../vault/links'
+import { imagePath, videoPath } from '../vault/fileTypes'
+import { saveFile } from '../lib/saveFile'
+import { errorMessage } from '../lib/errors'
 
 /** Rendered links keep their elements when another note appears or goes away. */
 export function refreshLinks(host: HTMLElement, entries: Entry[]) {
@@ -75,11 +33,11 @@ export function action(label: string, click: () => void) {
   return button
 }
 
-export function errorMessage(host: HTMLElement, err: unknown) {
+export function showError(host: HTMLElement, err: unknown) {
   const message = document.createElement('span')
   message.className = 'fr-error'
   message.role = 'status'
-  message.textContent = err instanceof Error ? err.message : String(err)
+  message.textContent = errorMessage(err)
   host.replaceChildren(message)
 }
 
@@ -151,7 +109,7 @@ async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSi
   signal.addEventListener('abort', stop, { once: true })
   const timeout = window.setTimeout(() => {
     stop()
-    errorMessage(host, 'PDF took too long to load')
+    showError(host, 'PDF took too long to load')
   }, 15_000)
   const doc = await task.promise.finally(() => clearTimeout(timeout))
   signal.throwIfAborted()
@@ -172,7 +130,7 @@ async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSi
     canvas.setAttribute('aria-label', `${name}, ${page.textContent}`)
     const timer = window.setTimeout(() => {
       stop()
-      errorMessage(host, 'PDF page took too long to render')
+      showError(host, 'PDF page took too long to render')
     }, 12_000)
     try {
       const item = await doc.getPage(number)
@@ -191,7 +149,7 @@ async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSi
     } catch {
       if (!signal.aborted) {
         stop()
-        errorMessage(host, 'Cannot render this PDF page')
+        showError(host, 'Cannot render this PDF page')
       }
     } finally {
       clearTimeout(timer)
@@ -200,10 +158,6 @@ async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSi
   await draw(1)
 }
 
-export const imagePath = /\.(?:png|jpe?g|gif|webp|svg|avif)$/i
-export const videoPath = /\.(?:mp4|m4v|webm|ogv|mov)$/i
-// A video shows as a picture too: its first frame, with a button to play it.
-export const picturePath = new RegExp(`${imagePath.source}|${videoPath.source}`, 'i')
 // Whether a link in a note leads to a video, in the vault or on the web.
 export const isVideoLink = (target: string) =>
   videoPath.test(target.split(/[?#]/, 1)[0]) || !!hostedVideo(target)
@@ -289,9 +243,9 @@ export function picture(host: HTMLElement, url: string, options: ImageOptions, s
     image.height = known[1]
   }
   image.onerror = () => {
-    if (!video) return errorMessage(host, `Image unavailable: ${options.alt}`)
+    if (!video) return showError(host, `Image unavailable: ${options.alt}`)
     // The file may well be fine, but not for this browser.
-    errorMessage(host, `Video unavailable${hosted ? '' : ' or unsupported by this browser'}: ${options.alt}`)
+    showError(host, `Video unavailable${hosted ? '' : ' or unsupported by this browser'}: ${options.alt}`)
     if (options.open) host.append(action('Open original', options.open))
   }
   signal.addEventListener(
@@ -385,12 +339,7 @@ export async function asset(
     const url = await assetURL(entry.id)
     signal.throwIfAborted()
     actions?.append(
-      action('Download', () => {
-        const link = document.createElement('a')
-        link.download = name
-        link.href = url.startsWith('blob:') ? url : `${url}?download=1`
-        link.click()
-      }),
+      action('Download', () => saveFile(name, url.startsWith('blob:') ? url : `${url}?download=1`)),
     )
     if (still) {
       if (image && entry.size > (type === 'svg' ? 768 * 1024 : 32 * 1024 ** 2))
@@ -434,7 +383,7 @@ export async function asset(
       player.controls = true
       player.preload = 'metadata'
       player.setAttribute('aria-label', name)
-      player.onerror = () => errorMessage(content, 'Media unavailable or unsupported by this browser')
+      player.onerror = () => showError(content, 'Media unavailable or unsupported by this browser')
       signal.addEventListener('abort', () => unload(player), { once: true })
       player.src = url
       content.replaceChildren(player)
@@ -443,7 +392,7 @@ export async function asset(
       await pdf(content, url, name, signal)
     }
   } catch (error) {
-    if (!signal.aborted) errorMessage(content, error)
+    if (!signal.aborted) showError(content, error)
   }
 }
 

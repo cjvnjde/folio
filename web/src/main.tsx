@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react'
-import { Button } from '@base-ui/react/button'
 import './style.css'
-import { getSession, signIn, statusOf } from './api'
-import { chosenTheme, showTheme } from './theme'
-import { forgetSession, remember, remembered, sameSession, type Session } from './session'
+import { getSession, statusOf } from './api'
+import { registerServiceWorker } from './app/serviceWorker'
+import { chosenTheme, showTheme } from './ui/theme'
+import { forgetSession, remember, remembered, sameSession, type Session } from './session/session'
+import { SignIn } from './session/SignIn'
 
 // A deployment can replace the workspace bundle while the sign-in page is open.
 function WorkspaceUnavailable() {
@@ -21,91 +21,20 @@ function WorkspaceUnavailable() {
   )
 }
 
-const App = lazy(() => import('./App').catch(() => ({ default: WorkspaceUnavailable })))
+const App = lazy(async () => {
+  try {
+    const workspace = await import('./app/App')
+    registerServiceWorker()
+    return workspace
+  } catch {
+    return { default: WorkspaceUnavailable }
+  }
+})
 const opening = (
   <div className="loading" role="status">
     Opening Folio…
   </div>
 )
-
-function SignIn({
-  onLogin,
-  relogin,
-  onClose,
-}: {
-  onLogin: (session: Session) => void
-  relogin?: Session
-  onClose?: () => void
-}) {
-  const [error, setError] = useState(''),
-    [busy, setBusy] = useState(false)
-  const [trusted, setTrusted] = useState(relogin?.trusted ?? true)
-  const [visible, setVisible] = useState(false)
-  async function login(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-    const password = String(new FormData(e.currentTarget).get('password') ?? '')
-    try {
-      const next: Session = { ...(await signIn(password, trusted)), trusted }
-      if (relogin && !sameSession(relogin, next))
-        throw new Error('This is a different device or vault. Export pending work before switching.')
-      if (trusted) remember(next)
-      else forgetSession()
-      onLogin(next)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="signin">
-      <form onSubmit={login}>
-        <div className="brand">
-          <img width="34" height="34" src="/folio.svg" alt="" />
-          Folio
-        </div>
-        <h1>{relogin ? 'Sign in to sync' : 'Open your workspace'}</h1>
-        <label htmlFor="password">Password</label>
-        <div className="password">
-          <LockKeyhole size={16} />
-          <input
-            id="password"
-            autoFocus
-            name="password"
-            type={visible ? 'text' : 'password'}
-            autoComplete="current-password"
-            required
-          />
-          <Button
-            type="button"
-            className="icon absolute right-2 top-1/2 -translate-y-1/2"
-            aria-label={visible ? 'Hide password' : 'Show password'}
-            onClick={() => setVisible(!visible)}
-          >
-            {visible ? <EyeOff /> : <Eye />}
-          </Button>
-        </div>
-        {!relogin && (
-          <label className="row">
-            <input type="checkbox" checked={trusted} onChange={(e) => setTrusted(e.target.checked)} />
-            Keep me signed in
-          </label>
-        )}
-        {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={17} />
-        </button>
-        {onClose && (
-          <button type="button" onClick={onClose}>
-            Keep working offline
-          </button>
-        )}
-      </form>
-    </div>
-  )
-}
 
 function Root() {
   const [session, setSession] = useState<Session | null>(),

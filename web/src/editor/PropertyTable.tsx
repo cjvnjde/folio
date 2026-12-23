@@ -4,9 +4,10 @@ import { ChevronRight, Plus, X } from 'lucide-react'
 import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
-import { bodyStart, properties, propertyPatches, type Field, type PropertyType } from '../properties'
-import { Select } from '../Select'
+import { bodyStart, properties, propertyPatches, type Field, type PropertyType } from '../markdown/properties'
+import { Select } from '../ui/Select'
 import { buffer, exact, Snapshots } from './buffer'
+import { errorMessage } from '../lib/errors'
 
 type Header = ReturnType<typeof properties>
 const types: PropertyType[] = ['Text', 'List', 'Date', 'Number', 'Checkbox']
@@ -52,7 +53,7 @@ function save(view: EditorView, fields: Field[]) {
     })
     return ''
   } catch (error) {
-    return (error as Error).message
+    return errorMessage(error)
   }
 }
 

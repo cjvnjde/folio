@@ -1,20 +1,24 @@
 import { renderView } from './views'
 import DOMPurify from 'dompurify'
 import type { EditorProps } from './types'
-import { bodyStart } from '../properties'
+import { bodyStart } from '../markdown/properties'
 import type { Job } from './renderer.worker'
 import { blockTools, iconButton, relabel } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
-import { action, asset, errorMessage, missing, picture, resolve, svgImage, videoPath } from './embeds'
-import { htmlLimit, htmlPreview, iframePreview } from './htmlPreview'
+import { action, asset, showError, picture, svgImage } from './embeds'
+import { missing, resolve } from '../vault/links'
+import { videoPath } from '../vault/fileTypes'
+import { htmlPreview, iframePreview } from './htmlPreview'
+import { htmlLimit } from '../markdown/htmlLimit'
 import { isPicture, showGalleries, type Picture } from './gallery'
 import { hostedVideo } from './hosted'
 import { reel, showPicture } from './reel'
-import { htmlImages } from './htmlImages'
+import { htmlImages } from '../markdown/htmlImages'
 import { icon } from './icons'
 import './render.css'
 
-export { previewAsset, resolve } from './embeds'
+export { previewAsset } from './embeds'
+export { resolve } from '../vault/links'
 
 type Block = Exclude<Job['kind'], 'note'> | 'gallery' | 'html' | 'interactive' | 'srcdoc' | 'view'
 interface Context {
@@ -183,7 +187,7 @@ function diagram(host: HTMLElement, svg: string, { signal, showTools }: Context)
   }
   image.draggable = false
   image.src = svgImage(svg, signal)
-  image.onerror = () => errorMessage(viewport, 'Diagram could not be displayed')
+  image.onerror = () => showError(viewport, 'Diagram could not be displayed')
   viewport.append(image)
   // Wheel scrolling belongs to the page. Only an intentional drag pans a
   // magnified diagram, even when the pointer leaves the preview.
@@ -352,7 +356,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const matches = resolve(target, wiki, ctx.path, props.entries)
   const open = linkAction(target, wiki, ctx)
   if (matches.length !== 1) {
-    errorMessage(host, matches.length ? 'Multiple matches' : 'Not found')
+    showError(host, matches.length ? 'Multiple matches' : 'Not found')
     host.append(action(`${matches.length ? 'Choose' : 'Resolve'} ${target}`, open))
     return
   }
@@ -412,7 +416,7 @@ async function embed(host: HTMLElement, node: Element, ctx: Context) {
       true,
     )
   } catch (err) {
-    if (!signal.aborted) errorMessage(body, err)
+    if (!signal.aborted) showError(body, err)
   }
 }
 
@@ -500,7 +504,7 @@ function markup(host: HTMLElement, source: string, ctx: Context, markdown: boole
           ? formula(slot, render, node.textContent ?? '', ctx)
           : embed(slot, node, range && ctx.htmlImage ? ctx.htmlImage(slot, range) : ctx)
         void task.catch((err) => {
-          if (!ctx.signal.aborted) errorMessage(slot, err)
+          if (!ctx.signal.aborted) showError(slot, err)
         })
       })
       return
@@ -582,7 +586,7 @@ function gallery(host: HTMLElement, { pictures, left, scrolled }: Gallery, ctx: 
     slot.className = 'fr-embed'
     strip.append(slot)
     void embed(slot, node, ctx.htmlImage!(slot, one)).catch((err) => {
-      if (!signal.aborted) errorMessage(slot, err)
+      if (!signal.aborted) showError(slot, err)
     })
     return slot
   })
@@ -771,7 +775,7 @@ export function renderBlock(
     root.setAttribute('aria-busy', 'true')
     void draw(cached)
       .catch((err) => {
-        if (!signal.aborted) errorMessage(body, err)
+        if (!signal.aborted) showError(body, err)
       })
       .finally(() => root.removeAttribute('aria-busy'))
   }

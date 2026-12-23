@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { fetchAsset, type Document, type Entry, type Operation } from '../api'
 import { pinned } from './offline'
-import type { Session } from '../session'
+import type { Session } from '../session/session'
 
 export type Draft = Omit<Operation, 'deviceSequence'>
 export interface Catalog {

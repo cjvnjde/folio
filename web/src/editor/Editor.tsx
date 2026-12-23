@@ -56,14 +56,15 @@ import {
   tooltips,
 } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
-import { BackCloses } from '../BackCloses'
-import { copyImage, copyText } from '../clipboard'
-import { headings } from '../headings'
-import { bodyStart } from '../properties'
-import { fileDrop } from '../fileDrop'
-import { keyboardClosed, shareTouch, touchMenu } from '../typing'
+import { BackCloses } from '../ui/BackCloses'
+import { copyImage, copyText } from '../ui/clipboard'
+import { headings } from '../markdown/headings'
+import { bodyStart } from '../markdown/properties'
+import { fileDrop } from '../ui/fileDrop'
+import { keyboardClosed, shareTouch, touchMenu } from '../ui/typing'
 import type { Entry } from '../api'
-import type { BlockKind, EditorHandle, EditorProps, Patch, Range } from './types'
+import type { BlockKind, EditorHandle, EditorProps } from './types'
+import type { Patch, SourceRange } from '../markdown/passages'
 import { BufferText, Snapshots, buffer, changesBetween, exact, selection } from './buffer'
 import { openTable } from './table'
 import { highlightCells, selectedCells } from './tableSelection'
@@ -75,12 +76,15 @@ import { lineHints } from './hints'
 import { newLines } from './newLine'
 import { literalTyping } from './literal'
 import { indentItems, outdentItems } from './listIndent'
-import { continueMarkdown, dragLink, markdownSupport, wikiPicker } from './markdown'
+import { continueMarkdown } from './enter'
+import { dragLink } from '../vault/links'
+import { markdownSupport } from '../markdown/grammar'
+import { wikiPicker } from './completions'
 import { applyLayout, composing, preview } from './preview'
 import { redraw } from './reveal'
 import type { RecentEditors } from './recent'
 import { blockMenus, drawEvent, type BlockMenu } from './widgets'
-import { imageTarget } from '../assistant/images'
+import { imageTarget } from './imageReference'
 import { markPassages, passageHighlights, widgetThreads, threads, updateThreads } from './threads'
 import { invisibles } from './invisibles'
 import { sourcePreview } from './sourcePreview'
@@ -96,10 +100,11 @@ import {
   templateEdit,
 } from './blanks'
 import { previewTemplate, TemplateOffer } from './TemplateOffer'
-import { keys } from '../shortcuts'
-import { isTemplate, readTemplate, templates } from '../templates'
-import { pageTitle } from '../title'
+import { keys } from '../ui/shortcuts'
+import { isTemplate, readTemplate, templates } from '../vault/templates'
+import { pageTitle } from '../vault/titles'
 import './editor.css'
+import { errorMessage } from '../lib/errors'
 
 // The drawing tools load Fabric.js only when someone opens them.
 const Annotator = lazy(() => import('./Annotator').then((module) => ({ default: module.Annotator })))
@@ -195,7 +200,7 @@ function mount(
         right = Math.max(top.right, end.right)
       return { range, rect: new DOMRect(left, top.top, right - left, top.bottom - top.top) }
     },
-    write({ range, rect }: { range: Range | null; rect: DOMRect | null }) {
+    write({ range, rect }: { range: SourceRange | null; rect: DOMRect | null }) {
       if (range || hadSelection) props().onSelection(range, rect)
       hadSelection = !!range
     },
@@ -401,12 +406,12 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       props.onError('Select a single block to resize.')
   }
   const [image, setImage] = useState<{ host: HTMLElement; ask?: Ask } | null>(null)
-  const [drawing, setDrawing] = useState<{ range: Range; entry: Entry }>()
+  const [drawing, setDrawing] = useState<{ range: SourceRange; entry: Entry }>()
   const drawable = /\.(png|jpe?g|webp)$/i
   useLayoutEffect(() => {
     const element = host.current!
     const listener = (event: Event) => {
-      const range = (event as CustomEvent<Range>).detail
+      const range = (event as CustomEvent<SourceRange>).detail
       const { doc, entries, onError } = latest.current
       const target = imageTarget(range.quote, doc.path, entries, drawable)
       if (target) setDrawing({ range, entry: target.entry })
@@ -428,7 +433,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
   }, [])
   // Point the picture's link at another file in one undoable edit. Find the
   // link again if the note changed while the drawing dialog was open.
-  function relink(range: Range, path: string) {
+  function relink(range: SourceRange, path: string) {
     const { view } = current.current
     const { doc, entries } = latest.current
     const source = view.state.field(buffer)
@@ -476,7 +481,7 @@ const Editor = forwardRef<EditorHandle, EditorProps & { recent: RecentEditors }>
       view.dispatch(templateEdit(view.state, text, { title }, { from, to }))
       view.focus()
     } catch (error) {
-      latest.current.onError((error as Error).message)
+      latest.current.onError(errorMessage(error))
     }
   }
   useLayoutEffect(() => {

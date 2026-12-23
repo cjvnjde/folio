@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import type { Page } from './book'
-import { Send, TextInput } from './feedback'
+import { Send } from '../ui/Send'
+import { TextInput } from '../ui/TextInput'
 
 interface Props {
   placeholder: string
@@ -56,7 +57,12 @@ export function CompactInput({
           }
         }}
       />
-      <Send label={sendLabel} pending={pending} disabled={!canSend} send={onSend} />
+      <Send
+        label={sendLabel}
+        stop={pending && (() => pending.controller.abort())}
+        disabled={!canSend}
+        send={onSend}
+      />
     </div>
   )
 }

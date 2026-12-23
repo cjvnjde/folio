@@ -1,5 +1,5 @@
 // Package templates reads the notes that other notes start from. It follows
-// the same rules as web/src/templates.ts.
+// the same rules as web/src/vault/templates.ts.
 package templates
 
 import (

@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'react'
+import { ImageOff } from 'lucide-react'
+import type { Entry } from '../api'
+import type { Vault } from '../sync/types'
+import { iconPath } from '../vault/paths'
+
+// Let the browser decode its supported image formats, including SVG in image
+// mode. Store only a small raster so icons never run code or load resources.
+export async function iconFile(file: File, id: string, uploadLimit: number) {
+  if (file.size > uploadLimit) throw new Error('File exceeds the upload limit.')
+  const image = new Image()
+  const source = !file.type && /\.svg$/i.test(file.name) ? file.slice(0, file.size, 'image/svg+xml') : file
+  image.src = URL.createObjectURL(source)
+  try {
+    try {
+      await image.decode()
+    } catch {
+      throw new Error('Choose an image this browser can display.')
+    }
+    const scale = Math.min(1, 192 / Math.max(image.naturalWidth, image.naturalHeight))
+    const canvas = new OffscreenCanvas(
+      Math.max(1, Math.round(image.naturalWidth * scale)),
+      Math.max(1, Math.round(image.naturalHeight * scale)),
+    )
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Could not prepare the page icon.')
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const png = await canvas.convertToBlob({ type: 'image/png' })
+    return new File([png], `${id}.png`, { type: 'image/png' })
+  } finally {
+    URL.revokeObjectURL(image.src)
+  }
+}
+
+// Image models paint on an opaque background. Ask for a plain one.
+export const iconPrompt = (description: string) =>
+  `A single emoji-style icon of ${description.trim()}. One centered subject with bold, simple shapes, ` +
+  'smooth shading and a clear silhouette, like a modern emoji. Plain pure white background, generous margin. ' +
+  'No text, no letters, no border, no frame.'
+
+// Make a plain background transparent: flood from the edges through pixels
+// close to the border color, feathering the outline, then crop to the
+// subject on a square canvas. A busy background is kept as it is.
+export async function cutOut(blob: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob)
+  const scale = Math.min(1, 384 / Math.max(bitmap.width, bitmap.height))
+  const width = Math.max(1, Math.round(bitmap.width * scale)),
+    height = Math.max(1, Math.round(bitmap.height * scale))
+  const canvas = new OffscreenCanvas(width, height)
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return blob
+  context.drawImage(bitmap, 0, 0, width, height)
+  bitmap.close()
+  const image = context.getImageData(0, 0, width, height)
+  const px = image.data
+  const border: number[] = []
+  for (let x = 0; x < width; x++) border.push(x, x + (height - 1) * width)
+  for (let y = 1; y < height - 1; y++) border.push(y * width, y * width + width - 1)
+  const median = (channel: number) => {
+    const values = border.map((i) => px[i * 4 + channel]).sort((a, b) => a - b)
+    return values[values.length >> 1]
+  }
+  const background = [median(0), median(1), median(2)]
+  const away = (i: number) =>
+    Math.hypot(px[i * 4] - background[0], px[i * 4 + 1] - background[1], px[i * 4 + 2] - background[2])
+  const limit = 54
+  if (border.filter((i) => away(i) < limit / 2).length < border.length * 0.7) return blob
+  const seen = new Uint8Array(width * height)
+  const queue = border.filter((i) => away(i) < limit)
+  for (const i of queue) seen[i] = 1
+  while (queue.length) {
+    const i = queue.pop()!
+    const distance = away(i)
+    px[i * 4 + 3] = Math.round(px[i * 4 + 3] * Math.min(1, Math.max(0, (distance - limit / 2) / (limit / 2))))
+    const x = i % width
+    for (const next of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width])
+      if (next >= 0 && next < seen.length && !seen[next] && away(next) < limit) {
+        seen[next] = 1
+        queue.push(next)
+      }
+  }
+  let left = width,
+    top = height,
+    right = -1,
+    bottom = -1
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (px[(y * width + x) * 4 + 3] > 24) {
+        left = Math.min(left, x)
+        right = Math.max(right, x)
+        top = Math.min(top, y)
+        bottom = Math.max(bottom, y)
+      }
+  if (right < 0) return blob
+  context.putImageData(image, 0, 0)
+  const side = Math.ceil(Math.max(right - left + 1, bottom - top + 1) * 1.08)
+  const square = new OffscreenCanvas(side, side)
+  square
+    .getContext('2d')
+    ?.drawImage(
+      canvas,
+      left,
+      top,
+      right - left + 1,
+      bottom - top + 1,
+      Math.round((side - (right - left + 1)) / 2),
+      Math.round((side - (bottom - top + 1)) / 2),
+      right - left + 1,
+      bottom - top + 1,
+    )
+  return square.convertToBlob({ type: 'image/png' })
+}
+
+export function IconImage({ asset, vault }: { asset: Entry; vault: Vault }) {
+  const [url, setURL] = useState<string | null>()
+  useEffect(() => {
+    let current = true
+    vault.assetURL(asset.id).then(
+      (src) => {
+        if (current) setURL(src)
+      },
+      () => {
+        if (current) setURL(null)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [asset.id, asset.hash, vault.assetURL, vault.online])
+  if (url === null) return <ImageOff size="1em" aria-hidden="true" />
+  return (
+    <img
+      className="page-icon-image"
+      alt=""
+      src={url}
+      loading="lazy"
+      draggable={false}
+      onError={() => setURL(null)}
+    />
+  )
+}
+
+export function pageImage(paths: Map<string, Entry>, entry: Entry, vault: Vault) {
+  if (entry.kind !== 'note') return null
+  const asset = paths.get(iconPath(entry.id))
+  return asset?.kind === 'asset' && <IconImage key={asset.id} asset={asset} vault={vault} />
+}

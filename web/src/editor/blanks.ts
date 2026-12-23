@@ -9,10 +9,10 @@ import {
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { Tree } from '@lezer/common'
-import { bodyStart } from '../properties'
-import { fillTemplate, headerChanges, isTemplate, type Values } from '../templates'
+import { bodyStart } from '../markdown/properties'
+import { fillTemplate, headerChanges, isTemplate, type Values } from '../vault/templates'
 import type { EditorProps } from './types'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 
 // CodeMirror's own snippets forget their fields when the caret leaves them and
 // change the indentation. Blanks are part of the note instead, so they can

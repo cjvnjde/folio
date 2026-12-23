@@ -4,7 +4,7 @@ import { Decoration, type EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
 import { formatting } from './format'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { rank, slashCommands } from './slash'
 
 const live = formatting.of({

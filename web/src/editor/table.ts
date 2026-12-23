@@ -1,7 +1,7 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
 import type { Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { blankAt } from '../blank'
+import { blankAt } from '../markdown/blank'
 import type { EditorProps } from './types'
 import { iconButton } from './blockTools'
 import { chartTable, tableAt } from './liveChart'

@@ -1,10 +1,10 @@
 import { parseDocument } from 'yaml'
-import { relative } from '../paths'
-import { properties } from '../properties'
-import { eachLimited } from '../sync/exchange'
+import { relative } from '../vault/paths'
+import { properties } from '../markdown/properties'
+import { eachLimited } from '../lib/eachLimited'
 import type { Entry } from '../api'
 import type { EditorProps } from './types'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 
 type Row = Map<string, string>
 type Summary = { fields: Row; lists: Set<string>; tasks: Row[] }

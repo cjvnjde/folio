@@ -25,23 +25,16 @@ import {
 import type { CollisionDetection, DragEndEvent } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
 import { ChevronRight, Folder, Plus } from 'lucide-react'
-import { BackCloses } from '../BackCloses'
+import { BackCloses } from '../ui/BackCloses'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
 import type { NavigationProps } from './types'
-import { pageImage } from '../pageIcons'
-import { shareTouch } from '../typing'
-import {
-  basename,
-  dirname,
-  filename,
-  join,
-  label,
-  message,
-  outermost,
-  pathError,
-  presentation,
-} from './files'
+import { pageImage } from '../icons/pageIcons'
+import { shareTouch } from '../ui/typing'
+import { filename, outermost, pathError, presentation } from './files'
+import { basename, dirname, join } from '../vault/paths'
+import { label } from '../vault/titles'
+import { errorMessage } from '../lib/errors'
 import type { Tree } from './files'
 
 export interface TreeHandle {
@@ -106,7 +99,7 @@ function NameInput({
       }
       finish(focus)
     } catch (reason) {
-      setError(message(reason))
+      setError(errorMessage(reason))
       setBusy(false)
     }
   }
@@ -215,7 +208,7 @@ function useDrag(
       for (const entry of items) await vault.move(entry.id, join(parent, basename(entry.path)))
       if (items.length) expand(parent)
     } catch (reason) {
-      onError(message(reason))
+      onError(errorMessage(reason))
     }
   }
   return { sensors, entry, moving, folder, problem, setSource, setOver, reset, drop }

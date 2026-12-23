@@ -1,3 +1,4 @@
+import { eachLimited } from '../lib/eachLimited'
 import {
   ApiError,
   getChanges,
@@ -15,7 +16,7 @@ import {
   type Receipt,
   type Tree,
 } from '../api'
-import { sameSession, type Session } from '../session'
+import { sameSession, type Session } from '../session/session'
 import type { Catalog, Repository, Snapshot } from './storage'
 
 export async function identify(session: Session, signal: AbortSignal) {
@@ -181,14 +182,6 @@ export async function compare(snapshot: Snapshot, signal: AbortSignal): Promise<
     cursor = page.cursor
   }
   return { cursor, entries: entries ? [...entries.values()] : snapshot.entries }
-}
-
-export async function eachLimited<T>(items: T[], run: (item: T) => Promise<void>) {
-  let index = 0
-  const workers = async () => {
-    while (index < items.length) await run(items[index++])
-  }
-  await Promise.all(Array.from({ length: Math.min(4, items.length) }, workers))
 }
 
 export async function exchange(

@@ -9,7 +9,7 @@ import {
 } from '@codemirror/state'
 import { TreeFragment, type ChangedRange, type Input, type SyntaxNode, type Tree } from '@lezer/common'
 import { formatting, stylePending } from './format'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 
 // Live Preview formats text with the "/" menu and the toolbar, not with
 // Markdown typed as text. A "#", "- ", "1." or "**" typed there stays a

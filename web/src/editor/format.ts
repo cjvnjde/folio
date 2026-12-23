@@ -15,7 +15,7 @@ import type { SyntaxNode } from '@lezer/common'
 import type { EditorProps, Format } from './types'
 import { titleAt } from './folds'
 import { editLink, linkEditor, linkTools } from './linkEditor'
-import { keys } from '../shortcuts'
+import { keys } from '../ui/shortcuts'
 import './formatting.css'
 
 export interface InlineSpan {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { buffer, BufferText } from './buffer'
 import { chartChanges, sampleChart } from './liveChart'
 import { LiveData, tableInput, tableValues } from './liveData'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 
 const marker = '<!-- folio:table sales -->'
 const table = '| Location | Count |\n| --- | ---: |\n| A\\|B | 12 |\n| **C** |'

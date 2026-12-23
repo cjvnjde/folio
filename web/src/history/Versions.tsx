@@ -1,0 +1,344 @@
+import { createPortal } from 'react-dom'
+import { renderVersion } from '../editor/render'
+import { PropertyList } from '../editor/PropertyTable'
+import { describeChange, historyBranches, mergeNote, type Change } from './history'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { diffLines } from 'diff'
+import { Check, ChevronRight, GitBranch } from 'lucide-react'
+import { getHistory } from '../api'
+import { Modal } from '../ui/Modal'
+import { PanelHeader } from '../ui/PanelHeader'
+import type { Entry, Revision } from '../api'
+import type { Vault } from '../sync/types'
+import type { EditorProps } from '../editor/types'
+import { errorMessage } from '../lib/errors'
+
+const sources: Record<string, string> = {
+  external: 'Edited outside Folio',
+  git: 'Synced from Git',
+  mcp: 'Edited over MCP',
+}
+
+function day(at: string) {
+  const date = new Date(at),
+    now = new Date()
+  const days = Math.round(
+    (new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000,
+  )
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+  return date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year })
+}
+
+type RenderOptions = { dark: boolean; vault: Vault } & Pick<EditorProps, 'onLink' | 'onTag'>
+function VersionContent({
+  row,
+  text,
+  vault,
+  dark,
+  onLink,
+  onTag,
+}: RenderOptions & { row: Revision; text: string }) {
+  const host = useRef<HTMLDivElement>(null)
+  const { entries, assetURL, read } = vault
+  const latest = useRef({ onLink, onTag })
+  latest.current = { onLink, onTag }
+  useEffect(
+    () =>
+      renderVersion(host.current!, {
+        doc: { ...row, text, threads: [] },
+        dark,
+        entries,
+        assetURL,
+        read,
+        onLink: (...args) => latest.current.onLink(...args),
+        onTag: (name) => latest.current.onTag(name),
+      }),
+    [row, text, dark, entries, assetURL, read],
+  )
+  return (
+    <>
+      <PropertyList text={text} />
+      <div className="fr-widget" ref={host} />
+    </>
+  )
+}
+
+export function Versions({
+  item,
+  vault,
+  close,
+  previewHost,
+  dark,
+  onLink,
+  onTag,
+}: {
+  item: Entry
+  close: () => void
+  previewHost?: HTMLElement | null
+} & RenderOptions) {
+  const sidebar = previewHost !== undefined
+  const [rows, setRows] = useState<Revision[]>([])
+  const [selected, select] = useState<Revision>()
+  const [mode, setMode] = useState<'preview' | 'source' | 'compare'>(sidebar ? 'preview' : 'compare')
+  const [alternative, setAlternative] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [end, setEnd] = useState(false)
+  const request = useRef<AbortController | null>(null)
+  async function load(before = 0) {
+    request.current?.abort()
+    const { signal } = (request.current = new AbortController())
+    setBusy(true)
+    setError('')
+    try {
+      const page = await getHistory(item.id, before, signal)
+      if (signal.aborted) return
+      setRows((previous) => (before ? [...previous, ...page] : page))
+      setEnd(!page.length || page.at(-1)?.revision === 1)
+    } catch (e) {
+      if (!signal.aborted) setError(errorMessage(e))
+    } finally {
+      if (!signal.aborted) setBusy(false)
+    }
+  }
+  // Keep a preview stable even while the live editor receives new revisions.
+  const revision = selected || !sidebar ? undefined : item.revision
+  useEffect(() => {
+    if (item.revision > 0 && (!sidebar || !selected)) void load()
+    return () => request.current?.abort()
+  }, [item.id, revision])
+  const branches = useMemo(() => historyBranches(rows), [rows])
+  const row = selected ?? (sidebar ? undefined : rows[0])
+  const text = (alternative ? row?.alternative : row?.text) ?? ''
+  const current = vault.doc?.id === item.id ? vault.doc.text : ''
+  const changes = useMemo(
+    () => (row && mode === 'compare' ? diffLines(current, text, { timeout: 300 }) : undefined),
+    [mode, row, current, text],
+  )
+  async function restore(version: Revision) {
+    setBusy(true)
+    setError('')
+    try {
+      if (alternative) {
+        if (vault.doc?.id !== item.id) throw new Error('Open this note before restoring')
+        vault.edit(text)
+        await vault.flush()
+      } else await vault.restore(item.id, version)
+      close()
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  function choose(version?: Revision) {
+    select(version)
+    setAlternative(false)
+    if (!version) setMode('preview')
+  }
+  // Versions never change, so each one is compared only once.
+  const described = useRef(new Map<string, Change[]>())
+  function changesSince(r: Revision, first = r) {
+    const before = first.branchFrom
+      ? rows.find((other) => other.revision === first.branchFrom)
+      : rows[rows.indexOf(first) + 1]
+    const key = `${r.revision}-${before?.revision}`
+    const found = described.current.get(key) ?? describeChange(r, before)
+    described.current.set(key, found)
+    return found
+  }
+  // An entry for several saves says what they changed together.
+  function choice(r: Revision, first?: Revision) {
+    const date = new Date(r.at)
+    const notes = [r.revision === item.revision && 'Current', sources[r.source], mergeNote(r) && 'Merged']
+    const change = changesSince(r, first)
+    return (
+      <button
+        key={r.revision}
+        aria-pressed={r.revision === row?.revision}
+        disabled={busy}
+        onClick={() => choose(r)}
+      >
+        <span className="history-save">
+          <time dateTime={r.at} title={date.toLocaleString()}>
+            {date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+          </time>
+          <small title={r.actor}>{notes.filter(Boolean).join(' · ')}</small>
+          <small>v{r.revision}</small>
+        </span>
+        {!!change.length && (
+          <span className="history-change">
+            {change.map(({ text, kind }, i) =>
+              kind === 'added' ? (
+                <ins key={i}>{text}</ins>
+              ) : kind === 'removed' ? (
+                <del key={i}>{text}</del>
+              ) : (
+                text
+              ),
+            )}
+          </span>
+        )}
+      </button>
+    )
+  }
+  const list = (
+    <>
+      {branches.map(({ parent, groups }) => {
+        const origin = parent && rows.find((r) => r.revision === parent)
+        const tip = groups[0][0].revision
+        return (
+          <div key={tip} className={branches.length > 1 ? 'history-branch' : undefined}>
+            {(!!parent || branches.length > 1) && (
+              <div className="history-fork">
+                <GitBranch size={14} />
+                {parent ? (
+                  <>
+                    Branch from{' '}
+                    {origin ? (
+                      <button disabled={busy} onClick={() => choose(origin)}>
+                        v{parent}
+                      </button>
+                    ) : (
+                      'v' + parent
+                    )}
+                  </>
+                ) : groups.at(-1)?.at(-1)?.revision === 1 ? (
+                  'Original branch'
+                ) : (
+                  'Earlier edits'
+                )}
+              </div>
+            )}
+            {groups.map((group, i) => (
+              <div className="history-group" key={group[0].revision}>
+                {(!i || day(group[0].at) !== day(groups[i - 1][0].at)) && <h3>{day(group[0].at)}</h3>}
+                {choice(group[0], group.at(-1))}
+                {group.length > 1 && (
+                  <details>
+                    <summary>
+                      <ChevronRight size={13} />
+                      {group.length - 1} earlier {group.length === 2 ? 'save' : 'saves'}
+                    </summary>
+                    {group.slice(1).map((r) => choice(r))}
+                  </details>
+                )}
+              </div>
+            ))}
+          </div>
+        )
+      })}
+      {!end && item.revision > 0 && (
+        <button disabled={busy} onClick={() => load(rows.at(-1)?.revision)}>
+          {busy ? 'Loading…' : error ? 'Retry' : 'Older versions'}
+        </button>
+      )}
+    </>
+  )
+  const preview = row && (
+    <section className="history-preview" aria-label="Version preview">
+      <header>
+        {sidebar && <button onClick={() => choose()}>Back</button>}
+        <strong>v{row.revision}</strong>
+        {row.kind === 'note' && (
+          <>
+            <button
+              aria-pressed={mode === 'source'}
+              onClick={() => setMode(mode === 'source' ? 'preview' : 'source')}
+            >
+              Source
+            </button>
+            <button
+              aria-pressed={mode === 'compare'}
+              onClick={() => setMode(mode === 'compare' ? 'preview' : 'compare')}
+            >
+              Compare
+            </button>
+          </>
+        )}
+        <button
+          className="primary"
+          disabled={
+            busy ||
+            (!alternative &&
+              !item.deleted &&
+              item.revision === row.revision &&
+              (row.kind !== 'note' || text === current))
+          }
+          onClick={() => restore(row)}
+        >
+          <Check size={15} />
+          Apply version
+        </button>
+      </header>
+      <article key={row.revision + '-' + mode}>
+        {error && <p role="alert">{error}</p>}
+        <h2 title={row.path}>{row.path.split('/').at(-1)?.replace(/\.md$/i, '')}</h2>
+        {mergeNote(row) && <p>{mergeNote(row)}</p>}
+        {row.alternative !== undefined && (
+          <label className="row">
+            <input type="checkbox" checked={alternative} onChange={(e) => setAlternative(e.target.checked)} />
+            Review automatic merge · alternative
+          </label>
+        )}
+        {row.kind === 'note' &&
+          (mode === 'preview' ? (
+            text ? (
+              <VersionContent row={row} text={text} vault={vault} dark={dark} onLink={onLink} onTag={onTag} />
+            ) : (
+              <p>Empty note</p>
+            )
+          ) : (
+            <pre>
+              {changes
+                ? changes.map((part, i) =>
+                    part.removed ? (
+                      <del key={i}>{part.value}</del>
+                    ) : part.added ? (
+                      <ins key={i}>{part.value}</ins>
+                    ) : (
+                      part.value
+                    ),
+                  )
+                : text}
+            </pre>
+          ))}
+      </article>
+    </section>
+  )
+  if (sidebar)
+    return (
+      <>
+        <PanelHeader title="Version history" close={close}>
+          {!row && (
+            <button
+              disabled={!rows.length || busy}
+              onClick={() => {
+                choose(rows.find((r) => (r.text ?? '') !== current) ?? rows[0])
+                setMode('compare')
+              }}
+            >
+              Compare
+            </button>
+          )}
+        </PanelHeader>
+        <div className="context-body history-list">
+          {!item.revision && <p>History appears after the first sync.</p>}
+          {error && !row && <div role="alert">{error}</div>}
+          {list}
+        </div>
+        {previewHost && preview && createPortal(preview, previewHost)}
+      </>
+    )
+  return (
+    <Modal title="Version history" close={close} size="large">
+      {error && !row && <p role="alert">{error}</p>}
+      <div className="versions">
+        <aside>{list}</aside>
+        {preview}
+      </div>
+    </Modal>
+  )
+}

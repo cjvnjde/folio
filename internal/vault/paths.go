@@ -26,7 +26,7 @@ var uuid = regexp.MustCompile(`(?i)^([0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[
 // LinksTo reports whether page, the part after /n/ in an address, stands for
 // the file. It is the file's ID or a name and a code, as in launch-plan-k3f9x2.
 // The code is the end of the ID in base 36, at least six characters of it. The
-// name can be out of date. web/src/address.ts builds the same addresses.
+// name can be out of date. web/src/vault/address.ts builds the same addresses.
 func LinksTo(page, id string) bool {
 	if page == id {
 		return true

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
 import type { EditorProps } from './types'
 import { formatKeys, formatSelection, formatting } from './format'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { preview } from './preview'
 import { revealBlock } from './reveal'
 

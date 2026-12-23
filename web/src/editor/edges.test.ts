@@ -7,7 +7,7 @@ import { formatKeys } from './format'
 import { lineHint } from './hints'
 import { besideBlocks } from './input'
 import { literalTyping } from './literal'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { preview } from './preview'
 
 // A "‸" in the text marks the caret.

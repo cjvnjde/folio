@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Document, Entry, Thread } from '../api'
-import type { Patch } from '../editor/types'
+import type { Patch } from '../markdown/passages'
 import type { AssistantProps } from './types'
 import { Book, modelSettings } from './book'
 import { commentOnImage } from './images'

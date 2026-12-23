@@ -1,6 +1,6 @@
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { expect, it } from 'vitest'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { joinPicture, moveMedia, removePicture } from './mediaDrag'
 
 type Change = (

@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type Text as Doc } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
-import { picturePath } from './embeds'
+import { picturePath } from '../vault/fileTypes'
 import { reel } from './reel'
 
 export interface Span {

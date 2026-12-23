@@ -10,23 +10,24 @@ import {
 import { createPortal, flushSync } from 'react-dom'
 import { MessageCircle, MessageSquarePlus } from 'lucide-react'
 import type { Thread } from '../api'
-import type { Range } from '../editor/types'
+import type { SourceRange } from '../markdown/passages'
 import type { AssistantHandle, AssistantProps } from './types'
-import { Book, errorMessage } from './book'
-import { anchor, matches } from './changes'
+import { Book } from './book'
+import { errorMessage } from '../lib/errors'
+import { anchor, matches } from '../markdown/passages'
 import { Composer } from './Composer'
 import { TypingTools } from '../editor/TypingTools'
-import { keys } from '../shortcuts'
-import { useTouch, useTouchTyping } from '../typing'
-import { FormatButtons } from './FormatButtons'
-import { TextMenu } from './TextMenu'
+import { keys } from '../ui/shortcuts'
+import { useTouch, useTouchTyping } from '../ui/typing'
+import { FormatButtons } from '../editor/FormatButtons'
+import { TextMenu } from '../editor/TextMenu'
 import { Threads } from './Threads'
 import './assistant.css'
 
-function useSettledSelection(id: string, text: string | undefined, selection: Range | null) {
+function useSettledSelection(id: string, text: string | undefined, selection: SourceRange | null) {
   const [dragging, drag] = useState(false)
   const [settled, settle] = useState(false)
-  const [dismissed, dismiss] = useState<Range | null>(null)
+  const [dismissed, dismiss] = useState<SourceRange | null>(null)
   useEffect(() => {
     const start = (event: PointerEvent) => {
       if (
@@ -77,8 +78,8 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLElement>(null)
-  const insertPassage = useRef<((range: Range) => void) | null>(null)
-  const pendingRange = useRef<Range | null>(null)
+  const insertPassage = useRef<((range: SourceRange) => void) | null>(null)
+  const pendingRange = useRef<SourceRange | null>(null)
   const focusOnRestore = useRef(false)
   const [expanded, expand] = useState(false)
   const [active, activate] = useState<string | null>(null)
@@ -189,7 +190,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     }
     reveal(thread.id, thread.status !== 'open')
   }
-  function comment(range: Range) {
+  function comment(range: SourceRange) {
     if (!doc || !matches(doc.text, range)) return
     dismiss(range)
     reveal(book.newThread(doc, range))
@@ -205,7 +206,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       options.setMinimized(false)
     } else input.current?.focus({ preventScroll: true })
   }
-  function compose(range: Range | null) {
+  function compose(range: SourceRange | null) {
     if (!doc || !enabled) return
     dismiss(range)
     deactivate()
@@ -238,7 +239,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   }))
 
   if (!doc) return null
-  async function attach(range: Range) {
+  async function attach(range: SourceRange) {
     if (!moving || !doc || !matches(doc.text, range)) return
     const thread = doc.threads?.find((t) => t.id === moving.id)
     try {

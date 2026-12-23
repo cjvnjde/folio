@@ -1,6 +1,6 @@
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { previewAt } from './sourcePreview'
 
 // Finds the preview at the "¦" marker.

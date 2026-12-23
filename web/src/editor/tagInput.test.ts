@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import { expect, it, vi } from 'vitest'
 import type { Tag } from '../api'
 import type { EditorProps } from './types'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { tagSuggestions } from './tagInput'
 
 const known: Tag[] = [

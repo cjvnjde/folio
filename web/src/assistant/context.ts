@@ -1,8 +1,8 @@
 import type { Tree } from '@lezer/common'
 import { parser } from '@lezer/markdown'
-import { iconFolder } from '../pageIcons'
+import { iconFolder } from '../vault/paths'
 import type { Entry, Passage } from '../api'
-import type { Range } from '../editor/types'
+import type { SourceRange } from '../markdown/passages'
 
 export const contextLimit = 6
 export const passageLimit = 16
@@ -99,7 +99,7 @@ export function passageLabel(id: number) {
   return `@selection:${id}`
 }
 
-export function addPassage(passages: Passage[] = [], range: Range) {
+export function addPassage(passages: Passage[] = [], range: SourceRange) {
   const existing = passages.find((p) => p.from === range.from && p.to === range.to && p.quote === range.quote)
   const passage = existing ?? {
     id: Math.max(0, ...passages.map((p) => p.id)) + 1,

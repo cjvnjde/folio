@@ -16,28 +16,21 @@ import {
   type Revision,
   type Thread,
 } from '../api'
-import { imagePath } from '../editor/embeds'
-import { groupTags, withoutNotes } from '../tags'
-import type { Session } from '../session'
+import { imagePath } from '../vault/fileTypes'
+import { groupTags, withoutNotes } from '../markdown/tags'
+import type { Session } from '../session/session'
 import type { Vault } from './types'
-import { eachLimited, exchange, identify } from './exchange'
-import { LocalIndex } from './index'
-import {
-  availableName,
-  mapThreads,
-  overlay,
-  project,
-  rebaseDraft,
-  sameContent,
-  validatePath,
-  validateText,
-  withThread,
-  type View,
-} from './model'
+import { exchange, identify } from './exchange'
+import { eachLimited } from '../lib/eachLimited'
+import { LocalIndex } from './localIndex'
+import { mapThreads, overlay, project, rebaseDraft, sameContent, withThread, type View } from './model'
+import { availableName } from '../vault/paths'
+import { validatePath, validateText } from '../vault/validation'
 import { fill, pinned, saveExport } from './offline'
 import { namespace, recoverable, Repository, type Draft, type Snapshot } from './storage'
+import { sha256 } from '../lib/sha256'
+import { errorMessage } from '../lib/errors'
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const quota = (error: unknown) => error instanceof DOMException && error.name === 'QuotaExceededError'
 type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
 
@@ -160,7 +153,7 @@ class Client {
 
   private localFailure = (error: unknown) => {
     this.storageFull = quota(error)
-    this.storageError = `${message(error)} Export pending work before leaving this page.`
+    this.storageError = `${errorMessage(error)} Export pending work before leaving this page.`
     this.emit()
   }
   private failed = (error: unknown) => {
@@ -178,7 +171,7 @@ class Client {
     ) {
       this.online = false
     }
-    this.error = this.online && !this.expired ? message(error) : ''
+    this.error = this.online && !this.expired ? errorMessage(error) : ''
     this.emit()
   }
 
@@ -658,12 +651,8 @@ class Client {
         !note && this.entries.find((e) => e.kind === 'asset' && !e.deleted && e.path === requested)
       if (existing && (!existing.revision || existing.size === file.size)) {
         const pending = existing.hash ? undefined : await this.repo.blob(existing.id)
-        const digest = async (blob: Blob) => {
-          const bytes = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
-          return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
-        }
-        const hash = pending ? await digest(pending.blob) : existing.hash
-        if (hash && hash === (await digest(file))) return existing
+        const hash = pending ? await sha256(await pending.blob.arrayBuffer()) : existing.hash
+        if (hash && hash === (await sha256(await file.arrayBuffer()))) return existing
       }
       const path = availableName(this.entries, folder, file.name)
       return this.add(path, note ? 'note' : 'asset', text, note ? undefined : file)

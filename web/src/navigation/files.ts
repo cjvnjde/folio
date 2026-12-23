@@ -1,16 +1,12 @@
 import { FileText, Folder, FolderOpen } from 'lucide-react'
-import { splitTitle } from '../title'
-import { iconFolder, iconPath } from '../pageIcons'
+import { splitTitle, label } from '../vault/titles'
+import { iconFolder, iconPath, basename, dirname, join } from '../vault/paths'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
+import { saveNote } from '../vault/saveNote'
+import { errorMessage } from '../lib/errors'
 
 const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-export const dirname = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
-export const join = (parent: string, name: string) => (parent ? `${parent}/${name}` : name)
-export const label = (entry: Entry) =>
-  entry.kind === 'note' ? basename(entry.path).replace(/\.md$/i, '') : basename(entry.path)
-export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export function presentation(entry: Entry, expanded = false) {
   const name = label(entry)
@@ -115,13 +111,7 @@ async function noteText(vault: Vault, id: string) {
 }
 
 export async function download(vault: Vault, entry: Entry) {
-  const link = document.createElement('a')
-  link.download = basename(entry.path)
-  const text = await noteText(vault, entry.id)
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }))
-  link.href = url
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  link.click()
+  saveNote(entry.path, await noteText(vault, entry.id))
 }
 
 export async function duplicate(vault: Vault, tree: Tree, entry: Entry) {
@@ -168,7 +158,7 @@ export async function duplicate(vault: Vault, tree: Tree, entry: Entry) {
     return copy
   } catch (error) {
     if (entry.kind !== 'folder') throw error
-    throw new Error(`Copy incomplete. Check ${destination}. ${message(error)}`)
+    throw new Error(`Copy incomplete. Check ${destination}. ${errorMessage(error)}`)
   }
 }
 

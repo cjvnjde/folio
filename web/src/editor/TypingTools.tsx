@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle, MessageSquarePlus } from 'lucide-react'
-import { FormatButtons } from '../assistant/FormatButtons'
-import type { Format } from './types'
-import type { AssistantProps } from '../assistant/types'
+import { FormatButtons } from './FormatButtons'
+import type { Format, EditorRef } from './types'
 import { BlockIcon } from './BlockIcon'
 import { insertBlocks, textBlocks } from './blocks'
 
@@ -16,7 +15,7 @@ export function TypingTools({
   chat,
   working,
   passage,
-}: Pick<AssistantProps, 'editor'> & {
+}: { editor: EditorRef } & {
   typing: boolean
   // Not there when AI is off.
   chat?: () => void

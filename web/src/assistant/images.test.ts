@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import type { Entry, Thread } from '../api'
 import type { AssistantProps } from './types'
-import { commentOnImage, imageTarget, isImageReference, isVideoReference } from './images'
+import { commentOnImage } from './images'
+import { imageTarget, isImageReference, isVideoReference } from '../editor/imageReference'
 
 const asset: Entry = {
   id: 'pic',

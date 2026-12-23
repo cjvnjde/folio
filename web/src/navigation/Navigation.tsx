@@ -20,18 +20,20 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { pageAddress } from '../address'
-import { copyText } from '../clipboard'
-import { notify } from '../Toasts'
+import { pageAddress } from '../vault/address'
+import { copyText } from '../ui/clipboard'
+import { notify } from '../ui/Toasts'
 import type { Entry } from '../api'
 import type { NavigationHandle, NavigationProps } from './types'
 import { Finder, Operation, Trash } from './Dialogs'
 import type { OperationDialog } from './Dialogs'
 import FileTree from './FileTree'
 import type { TreeHandle } from './FileTree'
-import { download, duplicate, join, message, organize, outermost, presentation } from './files'
-import { keys } from '../shortcuts'
-import { newNote } from '../templates'
+import { download, duplicate, organize, outermost, presentation } from './files'
+import { join } from '../vault/paths'
+import { errorMessage } from '../lib/errors'
+import { keys } from '../ui/shortcuts'
+import { newNote } from '../vault/templates'
 import './navigation.css'
 
 type Panel = OperationDialog | { type: 'search'; tag?: string } | { type: 'bin' }
@@ -59,14 +61,14 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
           moved.push(entry)
         }
       } catch (error) {
-        return onError(message(error))
+        return onError(errorMessage(error))
       }
       const what = entries.length > 1 ? `${entries.length} items` : `“${presentation(entries[0]).title}”`
       notify(`Moved ${what} to trash`, async () => {
         try {
           for (const entry of moved) await vault.restore(entry.id)
         } catch (error) {
-          onError(message(error))
+          onError(errorMessage(error))
         }
       })
     },
@@ -98,7 +100,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
         treeRef.current?.reveal(entry.path, false)
         onCreated(entry)
       } catch (error) {
-        onError(message(error))
+        onError(errorMessage(error))
       } finally {
         pendingNames.current.delete(path)
       }
@@ -141,7 +143,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       treeRef.current?.reveal(created.path, false)
       if (created.kind === 'note') onOpen(created.id)
     } catch (error) {
-      onError(message(error))
+      onError(errorMessage(error))
     }
   }
   async function sync() {
@@ -149,7 +151,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
       await vault.flush()
       await vault.sync()
     } catch (error) {
-      onError(message(error))
+      onError(errorMessage(error))
     }
   }
   function menu(entries: Entry[]) {
@@ -195,7 +197,7 @@ const Navigation = forwardRef<NavigationHandle, NavigationProps>(function Naviga
               <Link size={16} /> Copy link
             </ContextMenu.Item>
             <ContextMenu.Item
-              onClick={() => download(vault, entry).catch((error) => onError(message(error)))}
+              onClick={() => download(vault, entry).catch((error) => onError(errorMessage(error)))}
             >
               <Download size={16} /> Download Markdown
             </ContextMenu.Item>

@@ -6,7 +6,7 @@ import { blockEdges, separateBlocks } from './edges'
 import { collapsed, sectionTags, setOpen, shownSections } from './folds'
 import { formatKeys, formatSelection, formatting } from './format'
 import { literalTyping } from './literal'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { preview } from './preview'
 
 // A "‸" in the text marks the caret. Two of them mark a selection.

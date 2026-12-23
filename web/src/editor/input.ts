@@ -6,7 +6,7 @@ import type { EditorProps } from './types'
 import { hiddenAt } from './edges'
 import { formatting } from './format'
 import { galleryAt, leaves } from './gallery'
-import { mediaLine } from './markdown'
+import { mediaLine } from '../markdown/grammar'
 import { listColumn } from './preview'
 
 // The prefix that keeps a new line in the same block: a list item's text

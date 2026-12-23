@@ -1,6 +1,7 @@
-import type { Document, Passage, ProposedEdit, Thread } from '../api'
-import type { Patch, Range } from '../editor/types'
+import type { Passage, ProposedEdit, Thread } from '../api'
+import type { Patch, SourceRange } from '../markdown/passages'
 import type { AssistantProps } from './types'
+import { anchor, matches } from '../markdown/passages'
 
 export type Edit = ProposedEdit
 export interface Change {
@@ -10,56 +11,13 @@ export interface Change {
   passages?: Passage[]
 }
 
-// Offsets refer to exact UTF-16 source, not rendered text or CodeMirror's LF view.
-function boundary(text: string, at: number) {
-  return (
-    Number.isInteger(at) &&
-    at >= 0 &&
-    at <= text.length &&
-    !(text[at - 1] === '\r' && text[at] === '\n') &&
-    !(text.charCodeAt(at) >= 0xdc00 && text.charCodeAt(at) <= 0xdfff)
-  )
-}
-
-export function matches(text: string, range: Range) {
-  return (
-    boundary(text, range.from) &&
-    boundary(text, range.to) &&
-    range.from <= range.to &&
-    text.slice(range.from, range.to) === range.quote
-  )
-}
-
-export function scope({ from, to, quote }: Range): Range {
-  return { from, to, quote }
-}
-
-export function anchor(doc: Document, range: Range) {
-  const { text } = doc
-  const start = Math.max(0, range.from - 64)
-  const end = Math.min(text.length, range.to + 64)
-  return {
-    ...scope(range),
-    documentId: doc.id,
-    baseRevision: doc.revision,
-    prefix: text.slice(boundary(text, start) ? start : start + 1, range.from),
-    suffix: text.slice(range.to, boundary(text, end) ? end : end - 1),
-    visible:
-      range.quote
-        .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
-        .replace(/(\*\*|__|~~|`+)(.+?)\1/g, '$2')
-        .replace(/\s+/g, ' ')
-        .trim() || range.quote,
-  }
-}
-
-export function within(from: number, to: number, selection?: Range | Range[]) {
+export function within(from: number, to: number, selection?: SourceRange | SourceRange[]) {
   if (!selection) return true
   const ranges = Array.isArray(selection) ? selection : [selection]
   return ranges.some((r) => r.from <= from && r.to >= to)
 }
 
-export function validate(base: string, edits: Edit[], selection?: Range | Range[]): Patch[] {
+export function validate(base: string, edits: Edit[], selection?: SourceRange | SourceRange[]): Patch[] {
   const patches: Patch[] = []
   let end = 0
   for (const { from, to, expected: quote, replacement } of edits.sort((a, b) => a.from - b.from)) {
@@ -113,7 +71,7 @@ export function applyChange(
   })
 }
 
-function retarget(thread: Thread, before: string, after: string, mapped: Patch[]): Range | undefined {
+function retarget(thread: Thread, before: string, after: string, mapped: Patch[]): SourceRange | undefined {
   if (mapped.some((p) => p.from < thread.from || p.to > thread.to)) return
   const from = thread.from
   const to = thread.to + after.length - before.length

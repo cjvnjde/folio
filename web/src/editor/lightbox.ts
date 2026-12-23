@@ -1,5 +1,5 @@
-import { closeOnBackdrop } from '../backdrop'
-import { keyboardClosed } from '../typing'
+import { closeOnBackdrop } from '../ui/backdrop'
+import { keyboardClosed } from '../ui/typing'
 import { iconButton } from './blockTools'
 import { arrows, showPicture } from './reel'
 import { firstFrame, isVideo, player, playSign, SitePlayer, stillLabel, unload, type Still } from './video'

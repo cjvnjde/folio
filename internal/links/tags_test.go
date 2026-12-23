@@ -14,7 +14,7 @@ func names(tags []Tag) string {
 	return strings.Join(out, " ")
 }
 
-// web/src/tags.test.ts checks the same examples against the editor's grammar.
+// web/src/markdown/tags.test.ts checks the same examples against the editor's grammar.
 func TestTags(t *testing.T) {
 	for _, tc := range []struct{ text, want string }{
 		{"#trip and #family", "trip family"},

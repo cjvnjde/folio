@@ -1,8 +1,8 @@
-import type { RefObject } from 'react'
 import type { RunEvent } from '../api'
 import type { RecentEditors } from '../editor/recent'
-import type { EditorHandle, Range } from '../editor/types'
-import type { Session } from '../session'
+import type { EditorRef } from '../editor/types'
+import type { SourceRange } from '../markdown/passages'
+import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 
 // How a run ended: its last event, with the request it answers.
@@ -20,9 +20,9 @@ export interface AIPreferences {
 }
 // What the rest of the app can ask of the assistant.
 export interface AssistantHandle {
-  compose: (selection: Range | null) => void
-  comment: (range: Range) => void
-  commentMedia: (range: Range, create: boolean) => void
+  compose: (selection: SourceRange | null) => void
+  comment: (range: SourceRange) => void
+  commentMedia: (range: SourceRange, create: boolean) => void
   showThread: (id: string) => void
   collapse: () => void
 }
@@ -32,8 +32,8 @@ export interface AssistantProps {
   session: Session
   preferences: AIPreferences
   vault: Vault
-  editor: RefObject<EditorHandle | null>
-  selection: Range | null
+  editor: EditorRef
+  selection: SourceRange | null
   rect: (DOMRect & { table?: 'cell' | 'cells' }) | null
   chatHost: HTMLElement | null
   minimized: boolean

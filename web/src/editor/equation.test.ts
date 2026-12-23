@@ -7,7 +7,7 @@ import { equations, leaveEquation } from './equation'
 import { formatKeys, formatting } from './format'
 import { insertBlock } from './insert'
 import { literalTyping } from './literal'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 import { preview } from './preview'
 
 // An editor in formatted Live Preview. "|" marks the caret, or both ends of

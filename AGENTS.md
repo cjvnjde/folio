@@ -10,9 +10,14 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | HTTP routes, owner sessions and origin checks | `internal/server/` |
 | Storage, revisions, filesystem changes and recovery | `internal/vault/` — start with `mutation.go` for writes, `disk.go` for crash recovery and `reconcile.go` for external edits |
 | Text merges and link rewriting | `internal/merge/`, `internal/links/` |
-| Browser shell, file tree and Markdown editor | `web/src/App.tsx`, `web/src/navigation/`, `web/src/editor/` |
+| AI, MCP and Git on the server | `internal/ai/`, `internal/bridge/`, `internal/backup/` |
+| Requests from the browser to the server | `web/src/api/` |
 | Offline cache, pending edits and sync | `web/src/sync/` |
-| AI, MCP and Git | `web/src/assistant/`, `internal/ai/`, `internal/bridge/`, `internal/backup/` |
+| Markdown editor and live preview | `web/src/editor/` |
+| File tree, search and the assistant | `web/src/navigation/`, `web/src/assistant/` |
+| Layout, page navigation and startup of the web app | `web/src/app/`, `web/src/main.tsx` |
+
+The [web app folder guide](docs/architecture.md#web-app-folders) says what belongs in each folder of `web/src` and which folders may import which. The linter enforces the direction.
 
 For current behavior, use the [documentation index](docs/README.md) and [architecture guide](docs/architecture.md). The original specification is a design brief, not the current API contract. See [implementation limits](docs/coverage.md) for differences.
 
@@ -45,6 +50,8 @@ From the repository root, use Go 1.27.5+, a C compiler for SQLite, Git, Node 26 
 It loads the gitignored `.env` (variables already set in the shell win), starts the Go API on port 8080 and Vite on port 5173, and asks for an owner password on the first start of a new `DATA_DIR`. Open `http://127.0.0.1:5173`. The browser origin must match `APP_ORIGIN`. For a throwaway vault run `DATA_DIR="$(mktemp -d)" ./scripts/dev.sh`.
 
 ## Verify changes
+
+`./scripts/check.sh` runs every check below side by side: generated API types, formatting, linters, types and unit tests. `./scripts/check.sh --fix` first regenerates the types and formats the code. A change is ready when it passes.
 
 Automated tests are unit tests only. Do not add browser or end-to-end tests, Playwright or a similar tool. Try interface changes by hand in a browser instead.
 

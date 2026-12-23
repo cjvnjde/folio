@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The formats of Day.js with the plugins that web/src/templates.ts loads.
+// The formats of Day.js with the plugins that web/src/vault/templates.ts loads.
 var dateToken = regexp.MustCompile(`\[[^\]]+\]|YYYY|YY|M{1,4}|Do|D{1,2}|d{1,4}|H{1,2}|h{1,2}|k{1,2}|m{1,2}|SSS|s{1,2}|a|A|ZZ?|z{3}|z|X|x|Q|wo|ww?|WW?|gggg|GGGG`)
 
 func format(t time.Time, layout string) string {

@@ -1,29 +1,21 @@
-import {
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type ReactNode,
-  type RefObject,
-  type TextareaHTMLAttributes,
-} from 'react'
-import { Menu } from '@base-ui/react/menu'
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import DOMPurify from 'dompurify'
 import { Marked, Renderer, type Tokens } from 'marked'
-import { ArrowUp, ChevronRight, Square } from 'lucide-react'
-import { findPage } from '../address'
-import { MenuPopup } from '../MenuPopup'
-import { resolve } from '../editor/embeds'
+import { ChevronRight } from 'lucide-react'
+import { findPage } from '../vault/address'
+import { resolve } from '../vault/links'
 import { htmlPreview, iframePreview } from '../editor/htmlPreview'
 import { attachments, contextFiles, mentions, passageMentions } from './context'
-import { tagMarkup } from '../tags'
+import { tagMarkup } from '../markdown/tags'
 import type { ChatMessage, Document, Entry, Passage } from '../api'
 import type { Vault } from '../sync/types'
-import type { EditorHandle, Range } from '../editor/types'
+import type { EditorHandle } from '../editor/types'
+import type { SourceRange } from '../markdown/passages'
 import type { AssistantProps } from './types'
 import { blockTools, copyButton } from '../editor/blockTools'
 import type { Book, Page } from './book'
-import { matches, type Change } from './changes'
+import { type Change } from './changes'
+import { matches } from '../markdown/passages'
 
 export interface Surface {
   book: Book
@@ -32,124 +24,13 @@ export interface Surface {
   options: AssistantProps
 }
 
-export function Popup({
-  label,
-  trigger,
-  children,
-  align = 'end',
-  onOpenChange,
-  onClosed,
-  finalFocus,
-}: {
-  label: string
-  trigger: ReactNode
-  children: ReactNode
-  align?: 'start' | 'end'
-  onOpenChange?: (open: boolean) => void
-  /** Runs once the menu has closed and left the page. */
-  onClosed?: () => void
-  finalFocus?: RefObject<HTMLElement | null> | boolean
-}) {
-  return (
-    <Menu.Root
-      modal={false}
-      onOpenChange={onOpenChange}
-      onOpenChangeComplete={(open) => !open && onClosed?.()}
-    >
-      <Menu.Trigger className="ai-menu-trigger" aria-label={label} title={label}>
-        {trigger}
-      </Menu.Trigger>
-      <MenuPopup layer="ai-menu-anchor" className="ai-menu" align={align} finalFocus={finalFocus}>
-        {children}
-      </MenuPopup>
-    </Menu.Root>
-  )
-}
-
-export function TextInput({
-  send,
-  inputRef,
-  expandable,
-  ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
-  send: () => void
-  inputRef?: RefObject<HTMLTextAreaElement | null>
-  expandable?: boolean
-}) {
-  const local = useRef<HTMLTextAreaElement>(null)
-  const ref = inputRef ?? local
-  const width = useRef(0)
-  const size = useCallback(() => {
-    const input = ref.current!
-    const parent = expandable ? input.closest('.ai-controls') : null
-    // Measure the inline width even when expanded, so wrapping cannot oscillate.
-    parent?.classList.remove('is-multiline')
-    input.style.height = 'auto'
-    width.current = input.clientWidth
-    // Without text it stays one line, however long its placeholder is.
-    if (!input.value) return
-    if (parent && input.scrollHeight > input.clientHeight + 1) parent.classList.add('is-multiline')
-    input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`
-    width.current = input.clientWidth
-  }, [expandable, ref])
-  useLayoutEffect(size, [props.value, size])
-  useLayoutEffect(() => {
-    const input = ref.current!
-    const observer = new ResizeObserver(() => {
-      if (width.current !== input.clientWidth) size()
-    })
-    observer.observe(input)
-    return () => observer.disconnect()
-  }, [size, ref])
-  return (
-    <textarea
-      {...props}
-      ref={ref}
-      rows={1}
-      onKeyDown={(event) => {
-        props.onKeyDown?.(event)
-        if (
-          !event.defaultPrevented &&
-          event.key === 'Enter' &&
-          !event.shiftKey &&
-          !event.nativeEvent.isComposing &&
-          event.keyCode !== 229
-        ) {
-          event.preventDefault()
-          send()
-        }
-      }}
-    />
-  )
-}
-
-export function Send({
-  pending,
-  label,
-  disabled,
-  send,
-}: {
-  pending?: Page['pending']
-  label: string
-  disabled: boolean
-  send: () => void
-}) {
-  return (
-    <button
-      className="ai-send"
-      aria-label={pending ? 'Stop' : label}
-      title={pending ? 'Stop' : label}
-      disabled={!pending && disabled}
-      onClick={pending ? () => pending.controller.abort() : send}
-    >
-      {pending ? <Square fill="currentColor" size={12} /> : <ArrowUp size={19} />}
-    </button>
-  )
-}
-
 // Keep a passage marked in the note while an input elsewhere has the focus.
 // The editor drops the mark when its text changes, so it is made again.
-export function useHighlight(editor: RefObject<EditorHandle | null>, range: Range | null, text: string) {
+export function useHighlight(
+  editor: RefObject<EditorHandle | null>,
+  range: SourceRange | null,
+  text: string,
+) {
   useLayoutEffect(() => {
     const active = editor.current
     if (!active || !range) return

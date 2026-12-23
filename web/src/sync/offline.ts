@@ -1,6 +1,8 @@
 import { getDocument, type Document, type Entry, type Operation } from '../api'
-import { eachLimited } from './exchange'
+import { eachLimited } from '../lib/eachLimited'
 import type { Repository, Snapshot } from './storage'
+import { saveFile } from '../lib/saveFile'
+import { saveNote } from '../vault/saveNote'
 
 export function pinned(entry: Entry, folders: string[]) {
   return (
@@ -51,26 +53,18 @@ function dataURL(blob: Blob) {
 }
 
 export async function saveExport(repo: Repository, snapshot: Snapshot, unsaved?: Document) {
-  const link = document.createElement('a')
-  let blob: Blob
-  if (unsaved && !snapshot.pending.length) {
-    link.download = unsaved.path.split('/').pop()!
-    blob = new Blob([unsaved.text], { type: 'text/markdown;charset=utf-8' })
-  } else {
-    const blobs: Record<string, string> = {}
-    const operations: Operation[] = snapshot.pending
-    for (const op of operations) {
-      if (op.kind !== 'asset') continue
-      const data = await repo.blob(op.entityId)
-      if (!data) throw new Error(`Missing pending attachment: ${op.path}`)
-      blobs[op.entityId] = await dataURL(data.blob)
-    }
-    link.download = `folio-pending-${new Date().toISOString().slice(0, 10)}.json`
-    blob = new Blob([JSON.stringify({ manifest: snapshot.entries, operations, blobs, unsaved }, null, 2)], {
-      type: 'application/json',
-    })
+  if (unsaved && !snapshot.pending.length) return saveNote(unsaved.path, unsaved.text)
+  const blobs: Record<string, string> = {}
+  const operations: Operation[] = snapshot.pending
+  for (const op of operations) {
+    if (op.kind !== 'asset') continue
+    const data = await repo.blob(op.entityId)
+    if (!data) throw new Error(`Missing pending attachment: ${op.path}`)
+    blobs[op.entityId] = await dataURL(data.blob)
   }
-  link.href = URL.createObjectURL(blob)
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+  const content = JSON.stringify({ manifest: snapshot.entries, operations, blobs, unsaved }, null, 2)
+  saveFile(
+    `folio-pending-${new Date().toISOString().slice(0, 10)}.json`,
+    new Blob([content], { type: 'application/json' }),
+  )
 }

@@ -6,12 +6,14 @@ import type { Entry, Hit, Tag } from '../api'
 import type { Vault } from '../sync/types'
 import type { NavigationProps } from './types'
 import { emptyTrash } from '../api'
-import { Modal } from '../Modal'
-import { pageImage } from '../pageIcons'
-import { snippet } from '../plain'
-import { Select } from '../Select'
-import { matchTags, noteCount } from '../tags'
-import { basename, dirname, invalidParent, join, message, pathError, presentation } from './files'
+import { Modal } from '../ui/Modal'
+import { pageImage } from '../icons/pageIcons'
+import { snippet } from '../markdown/plain'
+import { Select } from '../ui/Select'
+import { matchTags, noteCount } from '../markdown/tags'
+import { invalidParent, pathError, presentation } from './files'
+import { basename, dirname, join } from '../vault/paths'
+import { errorMessage } from '../lib/errors'
 import type { Tree } from './files'
 
 interface Props {
@@ -53,7 +55,7 @@ export function Operation({
       completed(path)
       close()
     } catch (reason) {
-      setError(message(reason))
+      setError(errorMessage(reason))
       setBusy(false)
     }
   }
@@ -116,7 +118,7 @@ export function Trash({ tree, vault, close }: Props) {
       }
       setConfirm(false)
     } catch (reason) {
-      setError(message(reason))
+      setError(errorMessage(reason))
     } finally {
       setBusy('')
     }
@@ -277,7 +279,7 @@ export function Finder({
       } catch (reason) {
         if (cancelled) return
         openPending.current = false
-        setFound({ hits: [], partial: false, error: message(reason) })
+        setFound({ hits: [], partial: false, error: errorMessage(reason) })
       }
     }, 160)
     return () => {
@@ -291,7 +293,7 @@ export function Finder({
     if (!tag) return
     const controller = new AbortController()
     notesWith(tag, controller.signal).then(setTagged, (reason) => {
-      if (!controller.signal.aborted) setTagged({ hits: [], partial: false, error: message(reason) })
+      if (!controller.signal.aborted) setTagged({ hits: [], partial: false, error: errorMessage(reason) })
     })
     return () => controller.abort()
   }, [tag, vault.online])

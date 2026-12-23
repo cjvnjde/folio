@@ -1,4 +1,4 @@
-import { copyText } from '../clipboard'
+import { copyText } from '../ui/clipboard'
 import { icon, type IconName } from './icons'
 import './blockTools.css'
 

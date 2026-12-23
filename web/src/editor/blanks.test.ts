@@ -2,9 +2,9 @@ import { EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import type { EditorProps } from './types'
-import { blankKeys, filling, fillTitle, focusBlank, templateEdit } from './blanks'
+import { blankKeys, emptyPage, filling, fillTitle, focusBlank, templateEdit } from './blanks'
 import { buffer, BufferText } from './buffer'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 
 const now = new Date(2026, 11, 22)
 const create = (doc: string, at = 0) =>
@@ -132,4 +132,9 @@ describe('filling in blanks', () => {
     fillTitle(view, 'Porto', props)
     expect(view.state.doc.toString()).toBe('# Porto\n\n`{{title}}` Porto {{x}}')
   })
+})
+
+it('knows an empty page', () => {
+  expect(['', ' \n\n', '---\na: 1\n---', '---\na: 1\n---\n\n'].every(emptyPage)).toBe(true)
+  expect(['a', '---', 'Text\n---', '---\na: 1\n---\nText'].some(emptyPage)).toBe(false)
 })

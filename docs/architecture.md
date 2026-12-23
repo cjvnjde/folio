@@ -38,12 +38,31 @@ The arrows to AI and the browser API share the same origin and session checks. A
 | Vault | [internal/vault](../internal/vault/) | `types.go` defines wire data; `mutation.go` plans changes, `paths.go` resolves structural conflicts, `disk.go` publishes recoverable batches, `store.go` owns SQLite and reads, `reconcile.go` imports disk edits. |
 | Text and links | [internal/merge](../internal/merge/), [internal/links](../internal/links/) | Three-way text reconciliation, edit provenance, anchor mapping and parsed target rewriting. `vault/index.go` maintains references and searches note content. |
 | Optional integrations | [internal/ai](../internal/ai/), [internal/bridge](../internal/bridge/), [internal/backup](../internal/backup/) | Model requests and private chat, MCP authorization and tools, Git checkpoints and replication. |
-| Browser shell | [web/src/main.tsx](../web/src/main.tsx), [App.tsx](../web/src/App.tsx), [Dialogs.tsx](../web/src/Dialogs.tsx) | Sign-in, offline startup, `/n/{name}-{code}` and `/n/{id}` navigation, layout, comparison and restoration. |
-| Page addresses | [web/src/address.ts](../web/src/address.ts), `LinksTo` in [vault/paths.go](../internal/vault/paths.go) | Builds and reads readable addresses. The code is the end of the file ID in base 36: six characters, or more when files clash. An address that fits several files asks which one to open. Links stored in notes and chats keep the ID. |
+| Page addresses | [vault/address.ts](../web/src/vault/address.ts), `LinksTo` in [vault/paths.go](../internal/vault/paths.go) | Builds and reads readable addresses. The code is the end of the file ID in base 36: six characters, or more when files clash. An address that fits several files asks which one to open. Links stored in notes and chats keep the ID. |
 | Client contracts | [web/src/api](../web/src/api/), [tygo.yaml](../tygo.yaml) | One function per route and the same-origin requests behind them. `wire/` holds the body types, generated from the Go types by [scripts/check.sh](../scripts/check.sh). |
-| File navigation and editing | [navigation](../web/src/navigation/), [editor](../web/src/editor/) | Tree, drag and drop, switcher, CodeMirror transactions, viewport decorations, safe previews and renderer workers. |
-| Client state | [sync](../web/src/sync/), [assistant](../web/src/assistant/) | Device outbox, cache, refresh and retries; page drafts, thread actions, stream consumption and patch application. |
+| Web app | [web/src](../web/src/) | See [web app folders](#web-app-folders). |
 | Packaging | [web/vite.config.ts](../web/vite.config.ts), [web/embed.go](../web/embed.go), [Dockerfile](../Dockerfile) | Versioned static shell and offline dependencies, production embedding, non-root image. |
+
+### Web app folders
+
+A folder of `web/src` may import only from the folders above it in this table. The linter reports anything else, see the `overrides` in [.oxlintrc.json](../web/.oxlintrc.json). `history`, `navigation` and `assistant` don't know each other; `app` connects them.
+
+| Folder | What belongs there |
+| --- | --- |
+| [lib](../web/src/lib/) | Small helpers that know nothing about Folio: errors, hashes, downloads. |
+| [api](../web/src/api/) | Every request to the server and the types of its bodies. Nothing else builds an `/api` address. |
+| [ui](../web/src/ui/) | Reusable interface parts: dialogs, menus, toasts, shortcuts, theme. They import only `lib`. |
+| [markdown](../web/src/markdown/) | What Markdown text means, without an editor or a page: grammar, properties, headings, tags, passages. |
+| [vault](../web/src/vault/) | Rules about files: paths, addresses, titles, link lookup, name checks, templates. No requests and no storage. |
+| [session](../web/src/session/) | Who is signed in on this device, and the sign-in form. |
+| [sync](../web/src/sync/) | The device's copy of the vault: outbox, cache, exchange with the server, local search. Every change to a file goes through its `Vault`. |
+| [icons](../web/src/icons/) | Page icons, the emoji picker and generated icons. |
+| [editor](../web/src/editor/) | CodeMirror: transactions, live preview, tables, media, drawing. |
+| [history](../web/src/history/), [navigation](../web/src/navigation/), [assistant](../web/src/assistant/) | Versions of a page; file tree, switcher and file dialogs; chat, comments and proposed edits. |
+| [settings](../web/src/settings/) | The settings dialog and the choice of AI models. |
+| [app](../web/src/app/) | The workspace: layout, page navigation, panels, shortcuts, the service worker. |
+
+Put new code in the first folder of this list that has everything it needs. A test sits beside the file that it tests.
 
 ## Ownership of data
 

@@ -4,7 +4,7 @@ import { Decoration } from '@codemirror/view'
 import { formatting } from './format'
 import { lazyLine, separateBlocks } from './edges'
 import { literalTyping } from './literal'
-import { markdownSupport } from './markdown'
+import { markdownSupport } from '../markdown/grammar'
 
 const live = formatting.of({
   hidden: Decoration.none,

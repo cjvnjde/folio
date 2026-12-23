@@ -11,9 +11,9 @@ import (
 	"folio/internal/vault"
 )
 
-// Written by Day.js, which web/src/templates.test.ts checks.
+// Written by Day.js, which web/src/vault/templates.test.ts checks.
 func TestDateFormats(t *testing.T) {
-	data, err := os.ReadFile("../../web/src/templates.dates.json")
+	data, err := os.ReadFile("../../web/src/vault/templates.dates.json")
 	if err != nil {
 		t.Fatal(err)
 	}

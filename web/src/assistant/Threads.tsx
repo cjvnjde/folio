@@ -12,20 +12,22 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react'
-import { pageAddress } from '../address'
-import { copyText } from '../clipboard'
-import { PanelHeader } from '../PanelHeader'
+import { pageAddress } from '../vault/address'
+import { copyText } from '../ui/clipboard'
+import { PanelHeader } from '../ui/PanelHeader'
 import type { Message, Thread } from '../api'
-import type { Range } from '../editor/types'
-import { keyboardClosed } from '../typing'
-import { errorMessage, unavailable } from './book'
-import { imageTarget, isImageReference, isVideoReference } from './images'
-import { matches } from './changes'
+import type { SourceRange } from '../markdown/passages'
+import { keyboardClosed } from '../ui/typing'
+import { unavailable } from './book'
+import { errorMessage } from '../lib/errors'
+import { imageTarget, isImageReference, isVideoReference } from '../editor/imageReference'
+import { matches } from '../markdown/passages'
 import { CompactInput } from './CompactInput'
-import { Activity, useFollowLog, useHighlight, Changes, Messages, Popup, type Surface } from './feedback'
+import { Activity, useFollowLog, useHighlight, Changes, Messages, type Surface } from './feedback'
+import { Popup } from '../ui/Popup'
 
 interface Props extends Surface {
-  comment: (selection: Range) => void
+  comment: (selection: SourceRange) => void
   active: string | null
   select: (thread: Thread | null) => void
   reattach: (thread: Thread) => void

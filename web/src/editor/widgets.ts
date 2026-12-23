@@ -2,11 +2,12 @@ import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Text } from '@codemirror/state'
 import { EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
-import type { EditorProps, Range } from './types'
+import type { EditorProps } from './types'
+import type { SourceRange } from '../markdown/passages'
 import { liveData } from './liveData'
 import { passage } from './buffer'
 import { isPicture, type Picture, type Span } from './gallery'
-import { htmlImages } from './htmlImages'
+import { htmlImages } from '../markdown/htmlImages'
 import { icon, type IconName } from './icons'
 import { showPicture } from './reel'
 import { renderBlock, resolve } from './render'
@@ -14,9 +15,9 @@ import { resizable, type PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
 import { dragMedia, removePicture } from './mediaDrag'
 import { tableEditor, updatingTable } from './table'
-import { keys } from '../shortcuts'
+import { keys } from '../ui/shortcuts'
 import { sameContent } from '../sync/model'
-import { keyboardClosed } from '../typing'
+import { keyboardClosed } from '../ui/typing'
 
 function edit(view: EditorView, host: HTMLElement) {
   const anchor = view.posAtDOM(host)
@@ -30,12 +31,12 @@ function settle(view: EditorView) {
 }
 
 export interface BlockMenu {
-  range: Range
+  range: SourceRange
   comment: () => void
   // Set when the picture under the pointer can be drawn on.
   draw?: () => void
   edit: () => void
-  block: Range
+  block: SourceRange
   // Set when the block has a size to choose.
   resizes: boolean
   // The picture under the pointer, unless it is a video.
@@ -50,8 +51,8 @@ export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMen
 const cleanup = new WeakMap<HTMLElement, () => void>()
 // The editor component owns the drawing dialog. Raw offsets, like comments.
 export const drawEvent = 'folio-draw'
-function drawOn(view: EditorView, range: Range) {
-  view.dom.dispatchEvent(new CustomEvent<Range>(drawEvent, { bubbles: true, detail: range }))
+function drawOn(view: EditorView, range: SourceRange) {
+  view.dom.dispatchEvent(new CustomEvent<SourceRange>(drawEvent, { bubbles: true, detail: range }))
 }
 // The drawn content that a caret or a click is beside. It can be narrower than
 // the block, such as a small picture, a table or a centered formula.
