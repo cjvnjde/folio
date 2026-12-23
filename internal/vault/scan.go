@@ -30,9 +30,11 @@ var errUntracked = errors.New("not a file of the vault")
 func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 	files := map[string]diskFile{}
 	blocked := map[string]bool{}
+	allRead := true
 	// A file that can't be read is still there. Folio keeps what it knows about
 	// it, and doesn't touch one that it doesn't know.
 	unreadable := func(p string) {
+		allRead = false
 		delete(files, p)
 		blocked[s.key(p)] = true
 		for _, h := range s.items {
@@ -72,7 +74,7 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 		return nil
 	})
 	if err == nil {
-		s.blocked = blocked
+		s.blocked, s.allRead = blocked, allRead
 	}
 	return files, err
 }

@@ -252,3 +252,29 @@ func TestPurgeRecoveryResetsCursorAndPreservesSharedHistory(t *testing.T) {
 		t.Fatalf("could not resume incremental sync: %+v %v", changes, err)
 	}
 }
+
+// Such a folder can hold notes that show the picture.
+func TestSweepWaitsForAFolderThatCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "photo", "photo.png")
+	private := filepath.Join(dir, "vault/private")
+	if err := os.Mkdir(private, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadDir(private); err == nil {
+		t.Skip("this user can read everything")
+	}
+	now := time.Now().UTC()
+	sweepAt(t, s, now.Add(2*day))
+	if _, err := s.Read("photo"); err != nil {
+		t.Fatalf("removed a file that may be in use: %v", err)
+	}
+	if err := os.Chmod(private, 0700); err != nil {
+		t.Fatal(err)
+	}
+	sweepAt(t, s, now.Add(3*day))
+	if _, err := s.Read("photo"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("kept an unused file: %v", err)
+	}
+}

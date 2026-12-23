@@ -175,6 +175,10 @@ func (s *Store) sweep(now time.Time) error {
 func (s *Store) protectReferences(assets, expired map[string]bool) error {
 	// An unreadable/oversize note can still contain links. Defer the asset
 	// sweep rather than inferring that its attachments are unused.
+	if !s.allRead {
+		clear(assets)
+		return nil
+	}
 	for p := range s.blocked {
 		if fileKind(p) == KindNote {
 			clear(assets)
