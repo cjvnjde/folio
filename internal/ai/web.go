@@ -15,8 +15,10 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/charset"
 )
 
 var webSearch = jsontext.Value(`{"type":"function","function":{"name":"web_search","description":"Find public web sources. Use concise public search terms. Cite relevant results with their exact URLs.","parameters":{"type":"object","required":["query"],"additionalProperties":false,"properties":{"query":{"type":"string","description":"At most 512 UTF-8 bytes."}}}}}`)
@@ -201,11 +203,19 @@ func (a webAccess) open(ctx context.Context, raw string) (any, error) {
 	if res.StatusCode != 200 {
 		return nil, errWeb
 	}
-	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
-	body, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
+	contentType := res.Header.Get("Content-Type")
+	kind, _, _ := mime.ParseMediaType(contentType)
+	const limit = 2 << 20
+	body, err := io.ReadAll(io.LimitReader(res.Body, limit))
 	if err != nil {
 		return nil, err
 	}
+	truncated := len(body) == limit
+	if truncated {
+		// Leave no half character behind.
+		body = body[:1+bytes.LastIndexFunc(body, func(r rune) bool { return r < utf8.RuneSelf })]
+	}
+	body = toUTF8(body, contentType)
 	var text string
 	switch kind {
 	case "text/plain", "text/markdown":
@@ -219,29 +229,47 @@ func (a webAccess) open(ctx context.Context, raw string) (any, error) {
 	if text == "" {
 		return nil, errWeb
 	}
-	return map[string]any{"url": res.Request.URL.String(), "text": left(text, 12000), "truncated": len(text) > 12000 || len(body) == 2<<20}, nil
+	return map[string]any{"url": res.Request.URL.String(), "text": left(text, 12000), "truncated": len(text) > 12000 || truncated}, nil
+}
+
+// toUTF8 decodes a page by its byte order mark, Content-Type or meta tag. One
+// that names no encoding is UTF-8 if it can be, and else what browsers assume.
+func toUTF8(body []byte, contentType string) []byte {
+	encoding, _, named := charset.DetermineEncoding(body, contentType)
+	if !named && utf8.Valid(body) {
+		return body
+	}
+	decoded, err := encoding.NewDecoder().Bytes(body)
+	if err != nil {
+		return body
+	}
+	return decoded
 }
 
 func pageText(body []byte) string {
 	z := html.NewTokenizer(bytes.NewReader(body))
 	var b strings.Builder
-	skip := ""
+	skip, depth := "", 0
 	for b.Len() <= 12000 {
 		switch z.Next() {
 		case html.ErrorToken:
 			return b.String()
 		case html.StartTagToken:
 			name, _ := z.TagName()
-			if skip == "" {
-				switch string(name) {
-				case "style", "script", "template", "noscript", "svg":
-					skip = string(name)
+			switch string(name) {
+			case skip:
+				depth++
+			case "style", "script", "template", "noscript", "svg":
+				if skip == "" {
+					skip, depth = string(name), 1
 				}
 			}
 		case html.EndTagToken:
 			name, _ := z.TagName()
 			if string(name) == skip {
-				skip = ""
+				if depth--; depth == 0 {
+					skip = ""
+				}
 			}
 		case html.TextToken:
 			if skip == "" {

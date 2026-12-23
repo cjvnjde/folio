@@ -166,6 +166,38 @@ func TestWebToolsAndOutboundBoundaries(t *testing.T) {
 	}
 }
 
+func TestPagesInAnyEncoding(t *testing.T) {
+	const cyrillic, japanese = "\xcf\xf0\xe8\xe2\xb3\xf2, \xf1\xe2\xb3\xf2", "\x1b$B$3$s$K$A$O\x1b(B"
+	late := strings.Repeat("plain ", 300)
+	a := configuredWeb()
+	for _, tc := range []struct{ contentType, body, want string }{
+		{"text/html; charset=windows-1251", "<p>" + cyrillic, "Привіт, світ"},
+		{"text/html", `<meta charset="windows-1251"><p>` + cyrillic, "Привіт, світ"},
+		{"text/plain; charset=windows-1251", cyrillic, "Привіт, світ"},
+		{"text/html; charset=iso-2022-jp", "<p>" + japanese, "こんにちは"},
+		{"text/html; charset=utf-8", "<p>Привіт", "Привіт"},
+		{"text/html", "<p>" + late + "Привіт", "Привіт"},
+		{"text/plain", "caf\xe9", "café"},
+		{"text/plain", strings.Repeat("Привіт ", 200000), "Привіт"},
+	} {
+		a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {tc.contentType}}, Body: io.NopCloser(strings.NewReader(tc.body)), Request: r}, nil
+		})
+		page, err := a.open(t.Context(), "https://source.example/")
+		data, _ := json.Marshal(page)
+		if err != nil || !strings.Contains(string(data), tc.want) || strings.Contains(string(data), "�") {
+			t.Errorf("%s %.40q: %.80s %v", tc.contentType, tc.body, data, err)
+		}
+	}
+}
+
+func TestPageTextSkipsNestedDrawings(t *testing.T) {
+	got := pageText([]byte("<svg><svg></svg><text>icon</text></svg><template><template>a</template>b</template><p>body</p>"))
+	if strings.TrimSpace(got) != "body" {
+		t.Error(got)
+	}
+}
+
 type mockTransport func(*http.Request) (*http.Response, error)
 
 func (m mockTransport) RoundTrip(r *http.Request) (*http.Response, error) { return m(r) }
