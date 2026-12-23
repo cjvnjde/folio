@@ -233,7 +233,7 @@ Each edit must name an issued region and give an exact, unique source substring.
 - `list_tags` returns up to 200 tags with the number of notes for each. `list_templates` returns up to 50 templates with their `folders` and `blanks`, and the `folder` for new ones. Both return `next` when there are more.
 - `fill_template` takes the `path` of a new or existing note and an optional `template`. It returns up to 24 KiB of Markdown with the date, time, title and links filled in, and changes nothing.
 - `web_search` takes `query` and returns up to five results when configured. `open_url` takes `url` and returns the final URL and an excerpt of up to 12,000 bytes from the first 2 MiB of the response.
-- Page chat can finish with one `update_vault` call. Use up to 128 exact excerpt edits and 32 file operations. Supply existing paths before moves. New parent folders are created as needed. There is no delete or overwrite operation. Inline threads can read context but only edit their own anchor.
+- Page chat can finish with one `update_vault` call. Use up to 128 exact excerpt edits and 32 file operations. Supply existing paths before moves. New parent folders are created as needed. File operations are checked and applied in order, so one can use a folder or a name that an earlier one created or freed. There is no delete or overwrite operation. Inline threads can read context but only edit their own anchor.
 
 ```json
 {"reply":"Updated the plan and created the brief.","edits":[{"regionId":"note-1","expected":"Monday","replacement":"Friday"}],"files":[{"kind":"create_folder","path":"Projects"},{"kind":"create_note","path":"Projects/Brief.md","text":"# Brief\nLaunch Friday."},{"kind":"move","path":"Plan.md","to":"Projects/Plan.md"}]}
