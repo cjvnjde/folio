@@ -1,13 +1,18 @@
 // Package backup checkpoints the vault without checking out or merging Git
 // content in the working tree. Only vault.Store may apply incoming changes.
+//
+//   - worker.go decides when to checkpoint and sync, and keeps the status
+//   - checkpoint.go makes a commit of the vault
+//   - remote.go exchanges commits with the remote
+//   - proposal.go reads what the remote changed, plan.go decides what that
+//     means for the vault, and import.go applies it
+//   - git.go runs the git command
 package backup
 
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"sync"
 	"time"
@@ -253,7 +258,7 @@ var errState = errors.New("cannot record Git settings; check state volume space 
 
 // Bind consent to both endpoints. Never persist a URL, token or secret path.
 func (w *Worker) review(ctx context.Context, local snapshot, r remote, confirm bool, before Status) error {
-	target := fmt.Sprintf("%x", sha256.Sum256([]byte(r.URL+"\x00"+r.Pin+"\x00"+r.Branch+"\x00"+local.branch)))
+	target := digest(r.URL, r.Pin, r.Branch, local.branch)
 	if w.approval == target {
 		return nil
 	}
