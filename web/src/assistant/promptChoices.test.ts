@@ -1,7 +1,28 @@
 import { expect, it, vi } from 'vitest'
-import { commandChoices, matching } from './promptChoices'
+import { commandChoices, fileFinder, matching } from './promptChoices'
 import { modelInUse } from './models'
-import { workspace } from './testing'
+import { file, workspace } from './testing'
+
+const paths = (files: { path: string }[]) => files.map((f) => f.path)
+
+it('finds a file in spite of a typing mistake, but only what an "@" names exactly', () => {
+  const files = [file('Travel/Lisbon.md'), file('Recipes.md')]
+  expect(paths(fileFinder(files, false)('lisbom', new Set()))).toEqual(['Travel/Lisbon.md'])
+  expect(fileFinder(files, true)('lisbom', new Set())).toEqual([])
+  expect(paths(fileFinder(files, true)('LISBON', new Set()))).toEqual(['Travel/Lisbon.md'])
+})
+
+it('does not offer a file for a long sentence that only starts with its path', () => {
+  const path = 'Projects/Garden/Vegetables and herbs.md'
+  expect(fileFinder([file(path)], true)(path + ' has the plan', new Set())).toEqual([])
+})
+
+it('offers a short list of files that the prompt does not have yet', () => {
+  const files = Array.from({ length: 80 }, (_, i) => file(`${i}.md`))
+  const found = fileFinder(files, false)('', new Set(['0.md']))
+  expect(found).toHaveLength(50)
+  expect(found[0].path).toBe('1.md')
+})
 
 it('offers only the commands a prompt has a use for', () => {
   const { options } = workspace()

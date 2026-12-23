@@ -41,7 +41,7 @@ import {
   commandChoices,
   effortChoices,
   fileChoices,
-  findFiles,
+  fileFinder,
   matching,
   modelChoices,
   passageChoice,
@@ -108,6 +108,11 @@ export function Prompt({
   const { entries: files, autoIds, linkIds } = attachments(ranges)
   const quotes = useMemo(() => passageMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
   const typed = shown?.source === 'mention'
+  const findFiles = useMemo(
+    () => (shown?.kind === 'files' ? fileFinder([...index.files.values()], typed) : null),
+    [shown?.kind, index, typed],
+  )
+
   // Native table selections disappear when the prompt receives focus.
   const [last, remember] = useState<SourceRange | null>(null)
   useLayoutEffect(() => {
@@ -250,7 +255,7 @@ export function Prompt({
       case 'files': {
         // The "@" already names something.
         if (typed && [...ranges, ...quotes].some(({ from }) => from === shown.from)) return []
-        const found = room ? findFiles(index.files.values(), query, ids) : []
+        const found = (room && findFiles?.(query, ids)) || []
         const offered = fileChoices(found, (file) => {
           // Restore the draft before making a single undoable edit in it.
           flushSync(finish)

@@ -1,3 +1,4 @@
+import Fuse from 'fuse.js'
 import {
   Box,
   Brain,
@@ -28,10 +29,23 @@ export interface Choice {
 
 type ModelInUse = ReturnType<typeof modelInUse>
 
-/** Finds files by path. */
-export function findFiles(files: Iterable<Entry>, query: string, except: Set<string>) {
-  const needle = query.toLowerCase()
-  return [...files].filter((file) => !except.has(file.id) && file.path.toLowerCase().includes(needle))
+const shownFiles = 50
+
+/**
+ * Finds files by path. An "@" in the prompt can start ordinary words too, so
+ * what is `typed` there has to be in the path. The search field forgives mistakes.
+ */
+export function fileFinder(files: Entry[], typed: boolean) {
+  const fuse = new Fuse(typed ? [] : files, { keys: ['path'], threshold: 0.4, ignoreLocation: true })
+  function find(query: string) {
+    if (!query) return files
+    if (!typed) return fuse.search(query).map((hit) => hit.item)
+    return files.filter((file) => file.path.toLowerCase().includes(query.toLowerCase()))
+  }
+  return (query: string, except: Set<string>) =>
+    find(query)
+      .filter((file) => !except.has(file.id))
+      .slice(0, shownFiles)
 }
 
 export function fileChoices(files: Entry[], choose: (file: Entry) => void): Choice[] {
