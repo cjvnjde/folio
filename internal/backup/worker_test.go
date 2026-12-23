@@ -43,14 +43,11 @@ func write(t *testing.T, dir, name, text string) {
 }
 func worker(t *testing.T, root string) *Worker {
 	t.Helper()
-	for _, key := range []string{"GIT_IDLE", "GIT_INTERVAL", "GIT_MODE", "GIT_BRANCH", "GIT_URL", "GIT_TOKEN", "GIT_TOKEN_FILE", "GIT_USERNAME", "GIT_PIN", "GIT_CA_FILE"} {
-		t.Setenv(key, "")
-	}
 	s, err := vault.Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := New(root, s)
+	w, err := New(root, s, Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +191,11 @@ func serve(t *testing.T, w *Worker, onPush ...func(*http.Request)) git {
 	sum := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
 	write(t, root, "ca.crt", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})))
 	write(t, root, "token", "local-test\n")
-	w.remote = remote{mode: "backup", url: ts.URL + "/private.git", tokenFile: filepath.Join(root, "token"), pin: "sha256//" + base64.StdEncoding.EncodeToString(sum[:]), caFile: filepath.Join(root, "ca.crt"), stall: w.remote.stall}
+	w.remote.Mode = ModeBackup
+	w.remote.URL = ts.URL + "/private.git"
+	w.remote.TokenFile = filepath.Join(root, "token")
+	w.remote.Pin = "sha256//" + base64.StdEncoding.EncodeToString(sum[:])
+	w.remote.CAFile = filepath.Join(root, "ca.crt")
 	return repo
 }
 
@@ -300,7 +301,7 @@ func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
 	if run(t, repo, "rev-parse", "HEAD") != tip || run(t, w.repo, "show", "HEAD:doc.md") != "ALPHA\nomega" {
 		t.Fatal("divergence modified the remote or stopped local commits")
 	}
-	w.remote.mode = "two-way"
+	w.remote.Mode = ModeTwoWay
 	syncNow(t, w, false)
 	if run(t, repo, "rev-parse", "HEAD^1") != local || run(t, repo, "rev-parse", "HEAD^2") != tip {
 		t.Fatal("both histories were not retained")
@@ -380,7 +381,7 @@ func TestRemoteErrorsDoNotBlockLocalCheckpoints(t *testing.T) {
 	if err := w.Sync(t.Context(), true); !errors.Is(err, errUnrelated) {
 		t.Fatalf("unrelated remote: %v", err)
 	}
-	w.remote.pin = "sha256//" + base64.StdEncoding.EncodeToString(make([]byte, 32))
+	w.remote.Pin = "sha256//" + base64.StdEncoding.EncodeToString(make([]byte, 32))
 	syncNow(t, w, false)
 	if err := w.Sync(t.Context(), true); !errors.Is(err, errNetwork) {
 		t.Fatalf("wrong TLS pin: %v", err)
@@ -393,27 +394,27 @@ func TestRemoteErrorsDoNotBlockLocalCheckpoints(t *testing.T) {
 		t.Fatal("failed to isolate network failure")
 	}
 	s := w.Status()
-	if s.LastSuccess != "" || strings.Contains(s.Error, w.remote.url) || strings.Contains(s.Error, "local-test") {
+	if s.LastSuccess != "" || strings.Contains(s.Error, w.remote.URL) || strings.Contains(s.Error, "local-test") {
 		t.Fatal("incorrect or private error status")
 	}
 }
 
 func TestTransportPolicy(t *testing.T) {
 	w := worker(t, t.TempDir())
-	r := remote{branch: "main", mode: "backup", pin: "sha256//" + base64.StdEncoding.EncodeToString(make([]byte, 32))}
+	r := remote{Config: Config{Branch: "main", Mode: ModeBackup, Pin: "sha256//" + base64.StdEncoding.EncodeToString(make([]byte, 32))}}
 	for _, s := range []string{"http://example.org/repo", "file:///somewhere", "ssh://host/path", "ext::command", "https://user:pass@host/path", "https://host/path?token=x"} {
-		r.url = s
+		r.URL = s
 		if err := r.validate(t.Context(), w.repo); err == nil || strings.Contains(err.Error(), s) {
 			t.Fatalf("accepted or exposed a private URL")
 		}
 	}
-	r.url = "https://example.org/repo"
-	r.pin = ""
+	r.URL = "https://example.org/repo"
+	r.Pin = ""
 	if err := r.validate(t.Context(), w.repo); err != nil {
 		t.Fatalf("the pin is optional: %v", err)
 	}
 	for _, s := range []string{"sha256//", "sha256//c2hvcnQ=", base64.StdEncoding.EncodeToString(make([]byte, 32))} {
-		r.pin = s
+		r.Pin = s
 		if err := r.validate(t.Context(), w.repo); err == nil {
 			t.Fatalf("a malformed pin %q must not disable pinning", s)
 		}
@@ -422,15 +423,11 @@ func TestTransportPolicy(t *testing.T) {
 
 // Hosts such as Dokploy only offer variables, so the remote must work without
 // a mounted token or a pin, while certificate checks stay on.
-func TestRemoteFromVariablesAlone(t *testing.T) {
+func TestRemoteWithoutMountedSecrets(t *testing.T) {
 	root := t.TempDir()
 	w := worker(t, root)
 	repo := serve(t, w)
-	t.Setenv("GIT_MODE", "backup")
-	t.Setenv("GIT_URL", w.remote.url)
-	t.Setenv("GIT_CA_FILE", w.remote.caFile)
-	t.Setenv("GIT_TOKEN", " local-test\n")
-	w, err := New(root, w.store)
+	w, err := New(root, w.store, Config{Mode: ModeBackup, URL: w.remote.URL, CAFile: w.remote.CAFile, Token: " local-test\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,10 +444,10 @@ func TestRemoteFromVariablesAlone(t *testing.T) {
 
 	good := w.remote
 	for name, change := range map[string]func(*remote){
-		"untrusted certificate":          func(r *remote) { r.caFile = "" },
-		"wrong token":                    func(r *remote) { r.token = "wrong-secret" },
-		"missing token":                  func(r *remote) { r.token = "" },
-		"unreadable file is no fallback": func(r *remote) { r.tokenFile = filepath.Join(root, "missing") },
+		"untrusted certificate":          func(r *remote) { r.CAFile = "" },
+		"wrong token":                    func(r *remote) { r.Token = "wrong-secret" },
+		"missing token":                  func(r *remote) { r.Token = "" },
+		"unreadable file is no fallback": func(r *remote) { r.TokenFile = filepath.Join(root, "missing") },
 	} {
 		w.remote = good
 		change(&w.remote)
@@ -468,8 +465,8 @@ func TestRemoteFromVariablesAlone(t *testing.T) {
 
 func TestIdleCheckpoint(t *testing.T) {
 	w := worker(t, t.TempDir())
-	w.idle = 20 * time.Millisecond
-	w.interval = 3 * time.Second
+	w.remote.Idle = 20 * time.Millisecond
+	w.remote.Interval = 3 * time.Second
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { defer close(done); w.Run(ctx) }()

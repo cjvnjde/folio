@@ -26,8 +26,8 @@ func resourceNames(t *testing.T, c *mcp.ClientSession) []string {
 }
 
 func TestResourcesFollowTheGrant(t *testing.T) {
-	localWorkspace(t)
-	editor := localClient(t, "editor")
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
 	call(t, editor, "create_folder", map[string]any{"path": "Shared/a b", "expectedRevision": 0, "idempotencyKey": "dir"}, "")
 	call(t, editor, "create_note", createArgs{change{0, "emoji"}, "Shared/a b/😀 idea.md", "hello"}, "")
@@ -61,7 +61,7 @@ func TestResourcesFollowTheGrant(t *testing.T) {
 	}
 
 	// Without read scope nothing is listed or readable.
-	commenter := localClient(t, "commenter")
+	commenter := w.client(t, "commenter")
 	if got := resourceNames(t, commenter); len(got) != 0 {
 		t.Fatal(got)
 	}
@@ -70,7 +70,7 @@ func TestResourcesFollowTheGrant(t *testing.T) {
 	}
 
 	// An unrestricted grant sees every folder.
-	operator := localClient(t, "operator")
+	operator := w.client(t, "operator")
 	if got := resourceNames(t, operator); !slices.Contains(got, "Shared2/hidden.md") {
 		t.Fatal(got)
 	}

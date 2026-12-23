@@ -18,12 +18,12 @@ import (
 
 	"folio/internal/ai"
 	"folio/internal/backup"
-	"folio/internal/bridge"
 	"folio/internal/vault"
 	"folio/internal/wire"
 )
 
-// Config is the part of the deployment's settings that the browser sees.
+// Config is how the owner set up the app. docs/operations.md describes each
+// setting.
 type Config struct {
 	// Origin is the only origin the app is served from, without a trailing slash.
 	Origin, VaultName string
@@ -31,6 +31,19 @@ type Config struct {
 	VimMode           bool
 	// UploadLimit is the largest attachment in bytes.
 	UploadLimit int64
+	// PasswordHash, or the content of PasswordHashFile, which wins, makes the
+	// owner of a new vault. An existing owner keeps the password they have.
+	PasswordHash, PasswordHashFile string
+}
+
+// Services is what the server puts in front of the browser. Whoever makes them
+// also runs and closes them.
+type Services struct {
+	Vault *vault.Store
+	AI    *ai.Service
+	Git   *backup.Worker
+	MCP   http.Handler // the public endpoint for agents
+	App   fs.FS        // the built web app
 }
 
 type Server struct {
@@ -39,25 +52,23 @@ type Server struct {
 	store *vault.Store
 	ai    *ai.Service
 	git   *backup.Worker
+	mcp   http.Handler
 
 	open, private *http.ServeMux // the API before and after sign-in
-	mcp           http.Handler
-	app           http.Handler // the web app's files
-	appPolicy     string       // their Content-Security-Policy
+	app           http.Handler   // the web app's files
+	appPolicy     string         // their Content-Security-Policy
 }
 
-func New(ctx context.Context, cfg Config, store *vault.Store, provider *ai.Service, git *backup.Worker, web fs.FS) (http.Handler, error) {
-	auth, err := newAuth(store.DB(), strings.HasPrefix(cfg.Origin, "https://"))
+func New(cfg Config, services Services) (http.Handler, error) {
+	auth, err := newAuth(services.Vault.DB(), cfg)
 	if err != nil {
 		return nil, err
 	}
-	mcp, err := bridge.New(ctx, store, cfg.Origin, cfg.UploadLimit, git)
-	if err != nil {
-		return nil, err
+	s := &Server{
+		cfg: cfg, auth: auth, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP,
+		app: http.FileServerFS(services.App), appPolicy: appPolicy(cfg.Origin),
 	}
-	s := &Server{cfg: cfg, auth: auth, store: store, ai: provider, git: git, mcp: mcp, app: http.FileServerFS(web), appPolicy: appPolicy(cfg.Origin)}
 	s.open, s.private = s.routes()
-	go store.RunRetention(ctx)
 	return s, nil
 }
 

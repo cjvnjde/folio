@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -13,8 +14,8 @@ import (
 )
 
 type remote struct {
-	mode, url, branch, pin, user, token, tokenFile, caFile string
-	stall                                                  time.Duration
+	Config
+	stall time.Duration // stallLimit, except in tests
 }
 
 var (
@@ -24,28 +25,28 @@ var (
 )
 
 func (r remote) validate(ctx context.Context, g git) error {
-	if r.mode != "backup" && r.mode != "two-way" {
+	if r.Mode != ModeBackup && r.Mode != ModeTwoWay {
 		return errors.New("set GIT_MODE to local, backup or two-way")
 	}
-	u, err := url.Parse(r.url)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(r.url, "\r\n\t \\#") {
+	u, err := url.Parse(r.URL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(r.URL, "\r\n\t \\#") {
 		return errors.New("GIT_URL must be an HTTPS repository URL without credentials, query or fragment")
 	}
 	// The pin is optional: public hosts rotate their keys, and CA and hostname
 	// verification always apply. A malformed one must not silently disable it.
-	if r.pin != "" {
-		pin, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(r.pin, "sha256//"))
-		if !strings.HasPrefix(r.pin, "sha256//") || err != nil || len(pin) != 32 || strings.ContainsAny(r.pin, "\r\n") {
+	if r.Pin != "" {
+		pin, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(r.Pin, "sha256//"))
+		if !strings.HasPrefix(r.Pin, "sha256//") || err != nil || len(pin) != 32 || strings.ContainsAny(r.Pin, "\r\n") {
 			return errors.New("GIT_PIN must be empty or a sha256// public key pin for the HTTPS host")
 		}
 	}
-	if strings.ContainsAny(r.user, ":\r\n") || r.tokenFile != "" && !filepath.IsAbs(r.tokenFile) {
+	if strings.ContainsAny(r.Username, ":\r\n") || r.TokenFile != "" && !filepath.IsAbs(r.TokenFile) {
 		return errors.New("use GIT_USERNAME and an absolute GIT_TOKEN_FILE secret path")
 	}
-	if r.caFile != "" && !filepath.IsAbs(r.caFile) {
+	if r.CAFile != "" && !filepath.IsAbs(r.CAFile) {
 		return errors.New("use an absolute GIT_CA_FILE certificate path")
 	}
-	if _, err := g.run(ctx, nil, "check-ref-format", "refs/heads/"+r.branch); err != nil || strings.HasPrefix(r.branch, "-") {
+	if _, err := g.run(ctx, nil, "check-ref-format", "refs/heads/"+r.Branch); err != nil || strings.HasPrefix(r.Branch, "-") {
 		return errors.New("invalid GIT_BRANCH")
 	}
 	return nil
@@ -54,25 +55,22 @@ func (r remote) validate(ctx context.Context, g git) error {
 func (r remote) client(g git) (git, error) {
 	settings := []string{"http.sslVerify", "true", "http.followRedirects", "false", "fetch.fsckObjects", "true", "credential.helper", "",
 		"http.lowSpeedLimit", "1", "http.lowSpeedTime", strconv.Itoa(int(r.stall.Seconds()))}
-	if r.pin != "" {
-		settings = append(settings, "http.pinnedPubkey", r.pin)
+	if r.Pin != "" {
+		settings = append(settings, "http.pinnedPubkey", r.Pin)
 	}
-	if r.caFile != "" {
-		settings = append(settings, "http.sslCAInfo", r.caFile)
+	if r.CAFile != "" {
+		settings = append(settings, "http.sslCAInfo", r.CAFile)
 	}
-	token := strings.TrimSpace(r.token)
-	if r.tokenFile != "" {
-		b, err := os.ReadFile(r.tokenFile)
+	token := strings.TrimSpace(r.Token)
+	if r.TokenFile != "" {
+		b, err := os.ReadFile(r.TokenFile)
 		token = strings.TrimSpace(string(b))
 		if err != nil || len(b) > 8192 || token == "" {
 			return git{}, errors.New("cannot read Git authentication secret; check GIT_TOKEN_FILE")
 		}
 	}
 	if token != "" {
-		user := r.user
-		if user == "" {
-			user = "git"
-		}
+		user := cmp.Or(r.Username, "git")
 		basic := base64.StdEncoding.EncodeToString([]byte(user + ":" + token))
 		settings = append(settings, "http.extraHeader", "Authorization: Basic "+basic)
 	}
@@ -93,7 +91,7 @@ func gitConfig(kv []string) []string {
 // the operator's FETCH_HEAD, remotes, tags, index or configuration. Objects
 // are shared so a successful two-parent checkpoint retains the fetched graph.
 func (w *Worker) replicate(ctx context.Context, local snapshot, r remote) error {
-	for _, setting := range []string{r.tokenFile, r.caFile} {
+	for _, setting := range []string{r.TokenFile, r.CAFile} {
 		if rel, err := filepath.Rel(w.repo.dir, setting); err == nil && filepath.IsLocal(rel) {
 			return errors.New("mount Git credentials and certificate files outside the vault")
 		}
@@ -123,9 +121,9 @@ func (w *Worker) replicate(ctx context.Context, local snapshot, r remote) error 
 	if err != nil {
 		return err
 	}
-	ref := "refs/heads/" + r.branch
+	ref := "refs/heads/" + r.Branch
 	for attempt := range 2 {
-		tip, err := fetch(ctx, peer, r.url, ref, attempt)
+		tip, err := fetch(ctx, peer, r.URL, ref, attempt)
 		if err != nil {
 			return err
 		}
@@ -141,7 +139,7 @@ func (w *Worker) replicate(ctx context.Context, local snapshot, r remote) error 
 				return errGit
 			}
 			if base != tip {
-				if r.mode != "two-way" {
+				if r.Mode != ModeTwoWay {
 					return errDiverged
 				}
 				if _, err := w.repo.paths(ctx, tip, local.head); err != nil {
@@ -159,12 +157,12 @@ func (w *Worker) replicate(ctx context.Context, local snapshot, r remote) error 
 				}
 			}
 		}
-		if _, err := peer.run(ctx, nil, "push", "--no-verify", "--no-follow-tags", "--recurse-submodules=no", "--porcelain", "--", r.url, local.head+":"+ref); err == nil {
+		if _, err := peer.run(ctx, nil, "push", "--no-verify", "--no-follow-tags", "--recurse-submodules=no", "--porcelain", "--", r.URL, local.head+":"+ref); err == nil {
 			return nil
 		}
 		// A racing writer may have advanced the branch. Refetch once, never
 		// force. Do not retry unchanged failures such as denied access.
-		now, err := advertised(ctx, peer, r.url, ref)
+		now, err := advertised(ctx, peer, r.URL, ref)
 		if err != nil || now == tip {
 			return errNetwork
 		}

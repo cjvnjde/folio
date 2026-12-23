@@ -19,28 +19,29 @@ import (
 // the child. This exercises both JSON-RPC hops and the forwarded error body.
 func TestStdioScope(t *testing.T) {
 	if os.Getenv("FOLIO_TEST_STDIO_CHILD") == "1" {
-		if err := Stdio(t.Context()); err != nil {
+		cfg := ClientConfig{Socket: os.Getenv("SOCKET"), Token: os.Getenv("TOKEN"), UploadDir: os.Getenv("UPLOAD_DIR")}
+		if err := Stdio(t.Context(), cfg); err != nil {
 			os.Exit(1)
 		}
 		os.Exit(0)
 	}
-	_, entries := localWorkspace(t)
+	w := newWorkspace(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestStdioScope$")
-	cmd.Env = []string{"FOLIO_TEST_STDIO_CHILD=1", "MCP_TOKEN=reader", "MCP_SOCKET=" + os.Getenv("MCP_SOCKET")}
+	cmd.Env = []string{"FOLIO_TEST_STDIO_CHILD=1", "TOKEN=reader", "SOCKET=" + w.socket}
 	client, err := mcp.NewClient(implementation, nil).Connect(t.Context(), &mcp.CommandTransport{Command: cmd}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	note := call(t, client, "read", noteArgs{entries["Shared/note.md"].ID}, "")
+	note := call(t, client, "read", noteArgs{w.entries["Shared/note.md"].ID}, "")
 	if note["text"] != "needle one" {
 		t.Fatal("stdio lost Markdown")
 	}
-	call(t, client, "read", noteArgs{entries["Shared2/hidden.md"].ID}, "not_found")
+	call(t, client, "read", noteArgs{w.entries["Shared2/hidden.md"].ID}, "not_found")
 	for tool, err := range client.Tools(t.Context(), nil) {
 		if err != nil {
 			t.Fatal(err)
@@ -64,7 +65,7 @@ func TestStdioScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	upload := exec.CommandContext(t.Context(), exe, "-test.run=^TestStdioScope$")
-	upload.Env = []string{"FOLIO_TEST_STDIO_CHILD=1", "MCP_TOKEN=editor", "MCP_SOCKET=" + os.Getenv("MCP_SOCKET"), "MCP_UPLOAD_DIR=" + dir}
+	upload.Env = []string{"FOLIO_TEST_STDIO_CHILD=1", "TOKEN=editor", "SOCKET=" + w.socket, "UPLOAD_DIR=" + dir}
 	uploader, err := mcp.NewClient(implementation, nil).Connect(t.Context(), &mcp.CommandTransport{Command: upload}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +105,18 @@ func testSocket(t *testing.T) string {
 	return filepath.Join(dir, "test.sock")
 }
 
-func localWorkspace(t *testing.T) (*vault.Store, map[string]vault.Entry) {
+const uploadLimit = 64 << 20
+
+// workspace is a vault with three notes, served on a private socket. Each agent
+// is named after what its token may do; all but "operator" and "unrestricted"
+// are confined to Shared.
+type workspace struct {
+	store   *vault.Store
+	entries map[string]vault.Entry // by path, as they were at the start
+	socket  string
+}
+
+func newWorkspace(t *testing.T) workspace {
 	t.Helper()
 	dir := t.TempDir()
 	for path, text := range map[string]string{
@@ -129,7 +141,7 @@ func localWorkspace(t *testing.T) (*vault.Store, map[string]vault.Entry) {
 			t.Error(err)
 		}
 	})
-	t.Setenv("MCP_SOCKET", testSocket(t))
+	socket := testSocket(t)
 	grants, _ := json.Marshal([]grant{
 		{TokenSHA256: digest("reader"), Scopes: []string{"read"}, Folder: "Shared"},
 		{TokenSHA256: digest("editor"), Scopes: []string{"read", "write"}, Folder: "Shared"},
@@ -137,8 +149,7 @@ func localWorkspace(t *testing.T) (*vault.Store, map[string]vault.Entry) {
 		{TokenSHA256: digest("operator"), Scopes: []string{"read", "write", "comment", "purge", "git"}},
 		{TokenSHA256: digest("unrestricted"), Scopes: []string{"write"}},
 	})
-	t.Setenv("MCP_GRANTS", string(grants))
-	h, err := New(t.Context(), s, "https://notes.example", 64<<20, nil)
+	h, err := New(t.Context(), Config{Grants: string(grants), Socket: socket, Origin: "https://notes.example", UploadLimit: uploadLimit}, s, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,13 +165,13 @@ func localWorkspace(t *testing.T) (*vault.Store, map[string]vault.Entry) {
 	for _, e := range tree {
 		entries[e.Path] = e
 	}
-	return s, entries
+	return workspace{s, entries, socket}
 }
 
-func localClient(t *testing.T, token string) *mcp.ClientSession {
+// client connects as the agent with this token.
+func (w workspace) client(t *testing.T, token string) *mcp.ClientSession {
 	t.Helper()
-	t.Setenv("MCP_TOKEN", token)
-	client, err := connectLocal(t.Context())
+	client, err := connect(t.Context(), ClientConfig{Socket: w.socket, Token: token})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,15 +194,14 @@ func call(t *testing.T, c *mcp.ClientSession, name string, args any, code string
 }
 
 func TestScopesAndExcerpts(t *testing.T) {
-	_, entries := localWorkspace(t)
-	t.Setenv("MCP_TOKEN", "wrong")
-	if bad, err := connectLocal(t.Context()); err == nil {
+	w := newWorkspace(t)
+	if bad, err := connect(t.Context(), ClientConfig{Socket: w.socket, Token: "wrong"}); err == nil {
 		bad.Close()
 		t.Fatal("accepted invalid credential")
 	}
-	reader := localClient(t, "reader")
-	note := entries["Shared/note.md"]
-	hidden := entries["Shared2/hidden.md"]
+	reader := w.client(t, "reader")
+	note := w.entries["Shared/note.md"]
+	hidden := w.entries["Shared2/hidden.md"]
 	for _, q := range []struct {
 		name string
 		args any
@@ -213,19 +223,19 @@ func TestScopesAndExcerpts(t *testing.T) {
 	}
 	call(t, reader, "list", listArgs{Folder: "Shared/../Shared2"}, "invalid_folder")
 	call(t, reader, "create_note", createArgs{change{0, "create"}, "Shared/new.md", "text"}, "insufficient_scope")
-	editor := localClient(t, "editor")
+	editor := w.client(t, "editor")
 	call(t, editor, "create_note", createArgs{change{0, "create"}, "Shared/../else.md", "text"}, "invalid_destination")
 	call(t, editor, "patch_note", patchArgs{change{hidden.Revision, "patch"}, noteArgs{hidden.ID}, "secret", "new"}, "not_found")
 	call(t, editor, "move_note", moveArgs{change{note.Revision, "move"}, noteArgs{note.ID}, "Shared/renamed.md"}, "unrestricted_folder_required")
 }
 
 func TestRevisionAndReplay(t *testing.T) {
-	s, _ := localWorkspace(t)
-	client := localClient(t, "editor")
+	w := newWorkspace(t)
+	client := w.client(t, "editor")
 	create := createArgs{change{0, "create"}, "Shared/new.md", "alpha alpha"}
 	created := call(t, client, "create_note", create, "")
 	id := created["id"].(string)
-	doc, err := s.Read(id)
+	doc, err := w.store.Read(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,36 +262,36 @@ func TestRevisionAndReplay(t *testing.T) {
 	if out["text"] != "beta" {
 		t.Fatalf("unexpected document: %v", out)
 	}
-	latest, err := s.Read(id)
+	latest, err := w.store.Read(id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer := localClient(t, "unrestricted")
+	writer := w.client(t, "unrestricted")
 	call(t, writer, "move_note", moveArgs{change{latest.Revision, "move"}, noteArgs{id}, "renamed.md"}, "")
 	call(t, client, "read", noteArgs{id}, "not_found")
 }
 
 func TestThreadScopeAndRetry(t *testing.T) {
-	s, entries := localWorkspace(t)
-	note := entries["Shared/note.md"]
+	w := newWorkspace(t)
+	note := w.entries["Shared/note.md"]
 	now := time.Now().UTC()
-	r, err := s.Apply(vault.Operation{Kind: "thread", OpID: "thread", EntityID: note.ID, DeviceID: "browser", DeviceSequence: 1, EditedAt: now, BaseRevision: note.Revision,
+	r, err := w.store.Apply(vault.Operation{Kind: "thread", OpID: "thread", EntityID: note.ID, DeviceID: "browser", DeviceSequence: 1, EditedAt: now, BaseRevision: note.Revision,
 		Thread: &vault.Thread{ID: "thread", DocumentID: note.ID, BaseRevision: note.Revision, From: 0, To: 6, Quote: "needle", Visible: "needle", Status: "open", UpdatedAt: now,
 			Messages: []vault.Message{{ID: "first", Author: "owner", Text: "Review", At: now}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := localClient(t, "commenter")
+	c := w.client(t, "commenter")
 	call(t, c, "read", noteArgs{note.ID}, "insufficient_scope")
 	args := replyArgs{threadArgs{change{r.Revision, "reply"}, noteArgs{note.ID}, "thread"}, "Done"}
 	call(t, c, "reply", args, "")
 	call(t, c, "reply", args, "")
-	doc, err := s.Read(note.ID)
+	doc, err := w.store.Read(note.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	call(t, c, "resolve", threadArgs{change{doc.Revision, "resolve"}, noteArgs{note.ID}, "thread"}, "")
-	reader := localClient(t, "reader")
+	reader := w.client(t, "reader")
 	threads := call(t, reader, "list_threads", noteArgs{note.ID}, "")
 	data, _ := json.Marshal(threads)
 	if strings.Count(string(data), `"Done"`) != 1 || !strings.Contains(string(data), `"status":"resolved"`) {

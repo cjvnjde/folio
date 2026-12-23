@@ -18,8 +18,7 @@ import (
 )
 
 func TestPublicEndpointDisabled(t *testing.T) {
-	t.Setenv("MCP_GRANTS", "")
-	h, err := New(t.Context(), nil, "https://notes.example", 64<<20, nil)
+	h, err := New(t.Context(), Config{Origin: "https://notes.example"}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +43,7 @@ func TestInvalidGrantsFailClosed(t *testing.T) {
 		`[{"tokenSha256":"weak","scopes":["write"]}]`,
 		`[{"subject":"A","scopes":["read"],"remote":true}]`,
 	} {
-		if _, _, _, err := parseGrants(raw); err == nil {
+		if _, err := parseGrants(raw); err == nil {
 			t.Errorf("accepted ambiguous or unsafe grant: %s", raw)
 		}
 	}
@@ -89,9 +88,10 @@ func TestOIDCIntrospectionAndRevocation(t *testing.T) {
 		json.NewEncoder(w).Encode(claims)
 	}))
 	defer issuer.Close()
-	t.Setenv("MCP_ISSUER", issuer.URL)
-	t.Setenv("MCP_CLIENT_ID", "resource")
-	t.Setenv("MCP_CLIENT_SECRET", "secret")
+	cfg := Config{Origin: origin, Issuer: issuer.URL, ClientID: "resource", ClientSecret: "secret"}
+	owner := func(scopes ...string) grants {
+		return grants{subjects: map[string]grant{"owner": {Folder: "Shared", Scopes: scopes}}}
+	}
 	tools := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		info := auth.TokenInfoFromContext(r.Context())
 		if info == nil || !slices.Equal(info.Scopes, []string{"read"}) || info.Extra["folder"] != "Shared" {
@@ -99,7 +99,7 @@ func TestOIDCIntrospectionAndRevocation(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	h, err := remoteHandler(t.Context(), tools, origin, map[string]grant{"owner": {Folder: "Shared", Scopes: []string{"read", "comment"}}}, nil, issuer.Client())
+	h, err := publicEndpoint(t.Context(), cfg, owner("read", "comment"), tools, issuer.Client())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +135,8 @@ func TestOIDCIntrospectionAndRevocation(t *testing.T) {
 	request("/mcp", "valid", "", 204)
 
 	t.Run("remote file tools", func(t *testing.T) {
-		store, entries := localWorkspace(t)
-		handler, err := remoteHandler(t.Context(), streamable(newServer(store, 64<<20, nil)), origin, map[string]grant{"owner": {Folder: "Shared", Scopes: []string{"read", "write"}}}, nil, issuer.Client())
+		w := newWorkspace(t)
+		handler, err := publicEndpoint(t.Context(), cfg, owner("read", "write"), streamable(newServer(w.store, uploadLimit, nil)), issuer.Client())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +158,7 @@ func TestOIDCIntrospectionAndRevocation(t *testing.T) {
 			}
 		}
 		file := call(t, c, "upload_asset", map[string]any{"path": "Shared/manual.zip", "dataBase64": "UEsDBA==", "expectedRevision": 0, "idempotencyKey": "archive"}, "")
-		note := entries["Shared/note.md"]
+		note := w.entries["Shared/note.md"]
 		call(t, c, "attach_file", map[string]any{"id": note.ID, "fileId": file["id"], "expectedRevision": note.Revision, "idempotencyKey": "link"}, "")
 		if text := call(t, c, "read", noteArgs{note.ID}, "")["text"].(string); !strings.Contains(text, "[manual.zip](manual.zip)") {
 			t.Fatal(text)
@@ -175,16 +175,16 @@ func TestRemoteStaticToken(t *testing.T) {
 	secret := strings.Repeat("ab", 32)
 	raw := `[{"tokenSha256":"` + digest(secret) + `","scopes":["read","write","comment","purge","git"],"remote":true},` +
 		`{"tokenSha256":"` + digest("socket-only") + `","scopes":["read"]}]`
-	local, subjects, tokens, err := parseGrants(raw)
-	if err != nil || len(local) != 2 || len(subjects) != 0 || len(tokens) != 1 {
-		t.Fatalf("parse: %v local=%d subjects=%d tokens=%d", err, len(local), len(subjects), len(tokens))
+	g, err := parseGrants(raw)
+	if err != nil || len(g.local) != 2 || len(g.subjects) != 0 || len(g.remote) != 1 {
+		t.Fatalf("parse: %v %+v", err, g)
 	}
-	if _, err := remoteHandler(t.Context(), http.NotFoundHandler(), "http://notes.example", nil, tokens, nil); err == nil {
+	if _, err := publicEndpoint(t.Context(), Config{Origin: "http://notes.example"}, g, http.NotFoundHandler(), nil); err == nil {
 		t.Fatal("accepted a static token over plain HTTP")
 	}
 
-	store, entries := localWorkspace(t)
-	handler, err := remoteHandler(t.Context(), streamable(newServer(store, 64<<20, nil)), origin, nil, tokens, nil)
+	w := newWorkspace(t)
+	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, uploadLimit, nil)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestRemoteStaticToken(t *testing.T) {
 	defer c.Close()
 	// No folder restriction: notes in every folder are visible and writable.
 	for _, path := range []string{"Shared/note.md", "Shared2/hidden.md"} {
-		call(t, c, "read", noteArgs{entries[path].ID}, "")
+		call(t, c, "read", noteArgs{w.entries[path].ID}, "")
 	}
 	call(t, c, "create_note", map[string]any{"path": "Shared2/new.md", "text": "hi", "expectedRevision": 0, "idempotencyKey": "new"}, "")
 }
@@ -247,12 +247,12 @@ func TestRemoteStaticToken(t *testing.T) {
 // public host name on.
 func TestRemoteEndpointBehindALocalProxy(t *testing.T) {
 	const origin = "https://notes.example"
-	_, _, tokens, err := parseGrants(`[{"tokenSha256":"` + digest("secret") + `","scopes":["read"],"remote":true}]`)
+	g, err := parseGrants(`[{"tokenSha256":"` + digest("secret") + `","scopes":["read"],"remote":true}]`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, _ := localWorkspace(t)
-	handler, err := remoteHandler(t.Context(), streamable(newServer(store, 64<<20, nil)), origin, nil, tokens, nil)
+	w := newWorkspace(t)
+	handler, err := publicEndpoint(t.Context(), Config{Origin: origin}, g, streamable(newServer(w.store, uploadLimit, nil)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

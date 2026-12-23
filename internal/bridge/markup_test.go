@@ -9,7 +9,7 @@ import (
 )
 
 func TestTagsAndTemplatesStayInsideTheGrant(t *testing.T) {
-	s, _ := localWorkspace(t)
+	w := newWorkspace(t)
 	for path, text := range map[string]string{
 		"Shared/Trip.md":       "Go #trip/hiking",
 		"Shared/Plan.md":       "---\ntags: [Trip]\n---\nneedle",
@@ -17,7 +17,7 @@ func TestTagsAndTemplatesStayInsideTheGrant(t *testing.T) {
 		"Templates/Meeting.md": "---\nfolder: Shared2\n---\n# {{title}}\n{{date}} {{Who?}} ![](a.png)",
 	} {
 		id := digest(path)[:32]
-		if _, err := s.Apply(vault.Operation{Kind: "create", EntityID: id, Path: path, Text: text, DeviceID: "test-" + id, DeviceSequence: 1, OpID: "add-" + id}); err != nil {
+		if _, err := w.store.Apply(vault.Operation{Kind: "create", EntityID: id, Path: path, Text: text, DeviceID: "test-" + id, DeviceSequence: 1, OpID: "add-" + id}); err != nil {
 			t.Fatal(path, err)
 		}
 	}
@@ -28,7 +28,7 @@ func TestTagsAndTemplatesStayInsideTheGrant(t *testing.T) {
 		}
 		return string(data)
 	}
-	reader, operator := localClient(t, "reader"), localClient(t, "operator")
+	reader, operator := w.client(t, "reader"), w.client(t, "operator")
 
 	if got := text(call(t, reader, "list_tags", listArgs{}, "")); !strings.EqualFold(got, `{"tags":[{"name":"trip","notes":1},{"name":"trip/hiking","notes":1}]}`) {
 		t.Error(got)
@@ -78,5 +78,5 @@ func TestTagsAndTemplatesStayInsideTheGrant(t *testing.T) {
 	args.Now = "now"
 	call(t, operator, "fill_template", args, "invalid_arguments")
 	// The commenter cannot read anything.
-	call(t, localClient(t, "commenter"), "list_tags", listArgs{}, "insufficient_scope")
+	call(t, w.client(t, "commenter"), "list_tags", listArgs{}, "insufficient_scope")
 }

@@ -39,10 +39,9 @@ func newApp(t *testing.T) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"OWNER_PASSWORD_HASH_FILE", "AI_API_KEY_FILE", "AI_BASE_URL", "MCP_GRANTS", "MCP_ISSUER", "GIT_URL", "GIT_MODE"} {
+	for _, name := range []string{"AI_API_KEY_FILE", "AI_BASE_URL"} {
 		t.Setenv(name, "")
 	}
-	t.Setenv("OWNER_PASSWORD_HASH", hash)
 	dir := t.TempDir()
 	store, err := vault.Open(dir)
 	if err != nil {
@@ -52,7 +51,7 @@ func newApp(t *testing.T) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	git, err := backup.New(dir, store)
+	git, err := backup.New(dir, store, backup.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +71,10 @@ func newApp(t *testing.T) *app {
 		"manifest-dark.webmanifest": {Data: []byte("{}")},
 		"assets/index-abc.js":       {Data: []byte("script")},
 	}
-	handler, err := New(t.Context(), Config{Origin: testOrigin, VaultName: "private", UploadLimit: 1024}, store, assistant, git, files)
+	handler, err := New(
+		Config{Origin: testOrigin, VaultName: "private", UploadLimit: 1024, PasswordHash: hash},
+		Services{Vault: store, AI: assistant, Git: git, MCP: http.NotFoundHandler(), App: files},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

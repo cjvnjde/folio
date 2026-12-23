@@ -83,7 +83,7 @@ func twoWay(t *testing.T) (*Worker, peer) {
 	t.Helper()
 	w := worker(t, t.TempDir())
 	repo := serve(t, w)
-	w.remote.mode = "two-way"
+	w.remote.Mode = ModeTwoWay
 	return w, peer{t, repo}
 }
 

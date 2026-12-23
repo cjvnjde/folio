@@ -238,9 +238,9 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 	next := make(map[string]cachedFile)
 	files := tree{}
 	portable := m.Entries[:0]
-	token := filepath.Clean(w.remote.tokenFile)
+	token := filepath.Clean(w.remote.TokenFile)
 	for _, e := range m.Entries {
-		if e.Deleted || !vault.ValidPath(e.Path) || !allowed(e.Path) || ignored[e.Path] || w.remote.tokenFile != "" && filepath.Join(w.repo.dir, e.Path) == token {
+		if e.Deleted || !vault.ValidPath(e.Path) || !allowed(e.Path) || ignored[e.Path] || w.remote.TokenFile != "" && filepath.Join(w.repo.dir, e.Path) == token {
 			delete(metadata, threadName(e.ID))
 			continue
 		}

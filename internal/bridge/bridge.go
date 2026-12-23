@@ -1,0 +1,84 @@
+// Package bridge exposes the vault as scoped MCP tools. Only the workspace
+// process opens the vault; the stdio command is an authenticated client.
+//
+//   - bridge.go starts the endpoints that Config asks for
+//   - grants.go says who may do what, public.go serves them over HTTPS,
+//     local.go over a private socket and stdio.go is the client of that socket
+//   - tools.go lists every tool with the permission it needs
+//   - change.go is the way every tool changes the vault: once per key, and only
+//     at the revision the agent has read
+//   - the other files hold the tools, grouped by what they work on
+package bridge
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"folio/internal/backup"
+	"folio/internal/vault"
+	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// Config is how the owner set up MCP. docs/mcp.md describes each setting.
+type Config struct {
+	// Grants is a JSON array. Without it there is no MCP at all.
+	Grants string
+	// Issuer verifies the access tokens of grants for an OAuth subject. The
+	// client ID and secret identify this server to it.
+	Issuer, ClientID, ClientSecret string
+	// Socket is where clients on this machine connect.
+	Socket string
+	// Origin is the app's own origin. The public endpoint is at its /mcp.
+	Origin string
+	// UploadLimit is the largest attachment in bytes.
+	UploadLimit int64
+}
+
+// New returns the public endpoint, which answers 404 unless a grant asks for
+// it, and serves the private socket until ctx ends if a grant has a token.
+func New(ctx context.Context, cfg Config, s *vault.Store, git *backup.Worker) (http.Handler, error) {
+	if cfg.Grants == "" {
+		return http.NotFoundHandler(), nil
+	}
+	g, err := parseGrants(cfg.Grants)
+	if err != nil {
+		return nil, err
+	}
+	tools := streamable(newServer(s, cfg.UploadLimit, git))
+	public := http.NotFoundHandler()
+	if len(g.subjects) > 0 || len(g.remote) > 0 {
+		client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: noRedirect}
+		public, err = publicEndpoint(ctx, cfg, g, tools, client)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(g.local) > 0 {
+		// Static tokens carry no expiry.
+		secured := auth.RequireBearerToken(verifyHash(g.local), &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})
+		if err := serveLocal(ctx, cfg.Socket, secured(tools)); err != nil {
+			return nil, err
+		}
+	}
+	return public, nil
+}
+
+// implementation is how Folio introduces itself, as a server and as a client.
+var implementation = &mcp.Implementation{Name: "folio", Version: "1.0.0"}
+
+func streamable(server *mcp.Server) http.Handler {
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
+		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 12 << 20, PropagateRequestCancellation: true,
+		// The SDK turns down a loopback request for another host name, which is
+		// how a reverse proxy on the same machine connects. The check protects
+		// servers without sign-in from web pages (DNS rebinding). Here every
+		// request needs a bearer token, a page's Origin has to be the app's own,
+		// and the local socket is out of a browser's reach.
+		DisableLocalhostProtection: true,
+	})
+}
+
+// A redirect could send the credentials somewhere else.
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

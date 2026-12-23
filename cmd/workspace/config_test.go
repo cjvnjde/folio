@@ -1,0 +1,121 @@
+package main
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"folio/internal/backup"
+	"folio/internal/bridge"
+	"folio/internal/server"
+)
+
+// variables is an environment with nothing but these in it.
+func variables(set map[string]string) environment {
+	return func(name string) string { return set[name] }
+}
+
+func TestDefaultConfig(t *testing.T) {
+	got, err := loadConfig(variables(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := config{
+		listen: "127.0.0.1:8080",
+		data:   "data",
+		server: server.Config{Origin: "http://127.0.0.1:8080", VaultName: "Folio", Theme: "system", UploadLimit: 64 << 20},
+		mcp:    bridge.Config{Socket: filepath.Join("data", "state", "mcp.sock"), Origin: "http://127.0.0.1:8080", UploadLimit: 64 << 20},
+	}
+	if got != want {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestConfigFromTheEnvironment(t *testing.T) {
+	got, err := loadConfig(variables(map[string]string{
+		"LISTEN_ADDR": "0.0.0.0:80", "DATA_DIR": "/data",
+		"APP_ORIGIN": "https://notes.example", "VAULT_NAME": "Home", "THEME": "dark", "VIM_MODE": "true",
+		"ATTACHMENT_FOLDER": "Files/Media/", "UPLOAD_LIMIT_MIB": "512",
+		"OWNER_PASSWORD_HASH": "hash", "OWNER_PASSWORD_HASH_FILE": "/run/secrets/owner",
+		"GIT_MODE": "two-way", "GIT_URL": "https://git.example/notes.git", "GIT_BRANCH": "main", "GIT_USERNAME": "folio",
+		"GIT_TOKEN": "token", "GIT_TOKEN_FILE": "/run/secrets/git", "GIT_PIN": "sha256//pin", "GIT_CA_FILE": "/run/ca.pem",
+		"GIT_IDLE": "30s", "GIT_INTERVAL": "1h",
+		"MCP_GRANTS": "[]", "MCP_SOCKET": "/run/mcp.sock", "MCP_ISSUER": "https://login.example",
+		"MCP_CLIENT_ID": "folio", "MCP_CLIENT_SECRET": "secret",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := config{
+		listen: "0.0.0.0:80",
+		data:   "/data",
+		server: server.Config{
+			Origin: "https://notes.example", VaultName: "Home", Theme: "dark", VimMode: true,
+			Assets: "Files/Media", UploadLimit: 512 << 20,
+			PasswordHash: "hash", PasswordHashFile: "/run/secrets/owner",
+		},
+		git: backup.Config{
+			Mode: backup.ModeTwoWay, URL: "https://git.example/notes.git", Branch: "main", Username: "folio",
+			Token: "token", TokenFile: "/run/secrets/git", Pin: "sha256//pin", CAFile: "/run/ca.pem",
+			Idle: 30 * time.Second, Interval: time.Hour,
+		},
+		mcp: bridge.Config{
+			Grants: "[]", Socket: "/run/mcp.sock", Issuer: "https://login.example", ClientID: "folio", ClientSecret: "secret",
+			Origin: "https://notes.example", UploadLimit: 512 << 20,
+		},
+	}
+	if got != want {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestInvalidConfig(t *testing.T) {
+	for name, values := range map[string][]string{
+		"UPLOAD_LIMIT_MIB":  {"0", "513", "many"},
+		"THEME":             {"Dark", "sepia"},
+		"VIM_MODE":          {"on"},
+		"ATTACHMENT_FOLDER": {"/Files", "../Files", "Files//Media"},
+		"GIT_IDLE":          {"30", "-1s", "0s"},
+		"GIT_INTERVAL":      {"soon"},
+	} {
+		for _, value := range values {
+			if _, err := loadConfig(variables(map[string]string{name: value})); err == nil {
+				t.Errorf("accepted %s=%s", name, value)
+			}
+		}
+	}
+	// Notes work without the remote, so its settings never stop the server.
+	if _, err := loadConfig(variables(map[string]string{"GIT_MODE": "sideways", "GIT_URL": "nowhere"})); err != nil {
+		t.Error("a mistake in the Git remote stopped the server: ", err)
+	}
+}
+
+func TestAppOrigin(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://notes.example":      "https://notes.example",
+		"https://notes.example/":     "https://notes.example",
+		"https://notes.example:8443": "https://notes.example:8443",
+		"http://localhost:8080":      "http://localhost:8080",
+		"http://127.0.0.1:8080":      "http://127.0.0.1:8080",
+		"http://[::1]:8080":          "http://[::1]:8080",
+	} {
+		if got, err := appOrigin(raw); err != nil || got != want {
+			t.Errorf("%s: got %q %v, want %q", raw, got, err, want)
+		}
+	}
+	for _, raw := range []string{
+		"", "notes.example", "https://", "http://notes.example", "http://10.0.0.1:8080", "ftp://notes.example",
+		"https://owner@notes.example", "https://notes.example/app", "https://notes.example?a=b", "https://notes.example#top",
+	} {
+		if got, err := appOrigin(raw); err == nil {
+			t.Errorf("accepted %q as %q", raw, got)
+		}
+	}
+}
+
+func TestClientConfig(t *testing.T) {
+	got := clientConfig(variables(map[string]string{"DATA_DIR": "/data", "MCP_TOKEN": "secret", "MCP_UPLOAD_DIR": "/uploads"}))
+	if want := (bridge.ClientConfig{Socket: "/data/state/mcp.sock", Token: "secret", UploadDir: "/uploads"}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}

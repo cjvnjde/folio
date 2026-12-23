@@ -3,11 +3,11 @@
 package backup
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -25,7 +25,7 @@ type Commit struct {
 // Status is what the owner needs to know about Git checkpoints and the
 // remote: what is saved, what is waiting, and what went wrong.
 type Status struct {
-	Mode           string   `json:"mode"`
+	Mode           Mode     `json:"mode"`
 	Branch         string   `json:"branch"`
 	RemoteBranch   string   `json:"remoteBranch"`
 	Busy           bool     `json:"busy"`
@@ -39,19 +39,46 @@ type Status struct {
 	Commits        []Commit `json:"commits"`
 }
 
+// Mode says what a sync does with the remote.
+type Mode string
+
+const (
+	// ModeLocal keeps checkpoints in the vault's own repository.
+	ModeLocal Mode = "local"
+	// ModeBackup pushes them, and stops when the remote has other changes.
+	ModeBackup Mode = "backup"
+	// ModeTwoWay brings changes of the remote into the vault before it pushes.
+	ModeTwoWay Mode = "two-way"
+)
+
+// Config is how the owner set up checkpoints and the remote: docs/git.md
+// describes each setting. What it says about the remote is checked when the
+// remote is used, so a mistake there never keeps the workspace from starting.
+type Config struct {
+	// A checkpoint follows the last change after Idle, two minutes unless set,
+	// and the first one after Interval, fifteen minutes unless set.
+	Idle, Interval time.Duration
+	Mode           Mode // ModeLocal unless set
+	URL            string
+	Branch         string // the vault's own branch unless set
+	// Token and the content of TokenFile, which wins, are secrets.
+	Username, Token, TokenFile string
+	// Pin and CAFile narrow down which certificates of the host are accepted.
+	Pin, CAFile string
+}
+
 type Worker struct {
-	store          *vault.Store
-	repo           git
-	state          string
-	idle, interval time.Duration
-	remote         remote
-	changes        <-chan struct{}
-	unsubscribe    func()
-	stop           context.Context
-	cancel         context.CancelFunc
-	serial         chan struct{}
-	mu             sync.Mutex
-	status         Status
+	store       *vault.Store
+	repo        git
+	state       string
+	remote      remote
+	changes     <-chan struct{}
+	unsubscribe func()
+	stop        context.Context
+	cancel      context.CancelFunc
+	serial      chan struct{}
+	mu          sync.Mutex
+	status      Status
 	// Access below is serialized by serial, not mu.
 	cached      map[string]cachedFile
 	approval    string
@@ -66,37 +93,20 @@ const syncLimit = time.Hour
 // Give up on a transfer sooner when nothing at all moves for this long.
 const stallLimit = 2 * time.Minute
 
-func duration(name string, fallback time.Duration) (time.Duration, error) {
-	if s := os.Getenv(name); s != "" {
-		d, err := time.ParseDuration(s)
-		if err != nil || d <= 0 {
-			return 0, fmt.Errorf("%s must be a positive duration", name)
-		}
-		return d, nil
-	}
-	return fallback, nil
-}
-
-func New(dataDir string, s *vault.Store) (*Worker, error) {
+// New prepares checkpoints of the vault in a data folder. They start with Run.
+func New(dataDir string, s *vault.Store, cfg Config) (*Worker, error) {
 	dir, err := filepath.Abs(dataDir)
 	if err != nil {
 		return nil, err
 	}
-	idle, err := duration("GIT_IDLE", 2*time.Minute)
-	if err != nil {
-		return nil, err
+	cfg.Idle = cmp.Or(cfg.Idle, 2*time.Minute)
+	cfg.Interval = cmp.Or(cfg.Interval, 15*time.Minute)
+	cfg.Mode = cmp.Or(cfg.Mode, ModeLocal)
+	w := &Worker{
+		store: s, repo: git{dir: filepath.Join(dir, "vault")}, state: filepath.Join(dir, "state"),
+		remote: remote{cfg, stallLimit},
+		serial: make(chan struct{}, 1), status: Status{Mode: cfg.Mode, Pending: true, Commits: []Commit{}, Preview: []string{}},
 	}
-	interval, err := duration("GIT_INTERVAL", 15*time.Minute)
-	if err != nil {
-		return nil, err
-	}
-	mode := os.Getenv("GIT_MODE")
-	if mode == "" {
-		mode = "local"
-	}
-	w := &Worker{store: s, repo: git{dir: filepath.Join(dir, "vault")}, state: filepath.Join(dir, "state"), idle: idle, interval: interval,
-		remote: remote{mode: mode, url: os.Getenv("GIT_URL"), branch: os.Getenv("GIT_BRANCH"), pin: os.Getenv("GIT_PIN"), user: os.Getenv("GIT_USERNAME"), token: os.Getenv("GIT_TOKEN"), tokenFile: os.Getenv("GIT_TOKEN_FILE"), caFile: os.Getenv("GIT_CA_FILE"), stall: stallLimit},
-		serial: make(chan struct{}, 1), status: Status{Mode: mode, Pending: true, Commits: []Commit{}, Preview: []string{}}}
 	w.stop, w.cancel = context.WithCancel(context.Background())
 	w.changes, w.unsubscribe = s.Subscribe()
 	return w, nil
@@ -131,12 +141,12 @@ func (w *Worker) Run(ctx context.Context) {
 				first = now
 			}
 			w.changed()
-			timer.Reset(min(w.idle, time.Until(first.Add(w.interval))))
+			timer.Reset(min(w.remote.Idle, time.Until(first.Add(w.remote.Interval))))
 		case <-timer.C:
 			first = time.Time{}
 			err := w.Sync(ctx, false)
-			if err != nil || w.remote.mode != "local" {
-				timer.Reset(w.interval)
+			if err != nil || w.remote.Mode != ModeLocal {
+				timer.Reset(w.remote.Interval)
 			}
 		}
 	}
@@ -207,15 +217,15 @@ func (w *Worker) sync(ctx context.Context, confirm bool) (err error) {
 	if err != nil {
 		return err
 	}
-	if w.remote.mode == "local" {
+	if w.remote.Mode == ModeLocal {
 		return nil
 	}
 	r := w.remote
-	if r.branch == "" {
-		r.branch = local.branch
+	if r.Branch == "" {
+		r.Branch = local.branch
 	}
 	w.mu.Lock()
-	w.status.RemoteBranch = r.branch
+	w.status.RemoteBranch = r.Branch
 	w.mu.Unlock()
 	if err = r.validate(ctx, w.repo); err != nil {
 		return err
@@ -243,7 +253,7 @@ var errState = errors.New("cannot record Git settings; check state volume space 
 
 // Bind consent to both endpoints. Never persist a URL, token or secret path.
 func (w *Worker) review(ctx context.Context, local snapshot, r remote, confirm bool, before Status) error {
-	target := fmt.Sprintf("%x", sha256.Sum256([]byte(r.url+"\x00"+r.pin+"\x00"+r.branch+"\x00"+local.branch)))
+	target := fmt.Sprintf("%x", sha256.Sum256([]byte(r.URL+"\x00"+r.Pin+"\x00"+r.Branch+"\x00"+local.branch)))
 	if w.approval == target {
 		return nil
 	}

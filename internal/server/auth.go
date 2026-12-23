@@ -64,19 +64,19 @@ type auth struct {
 	attempts         []time.Time
 }
 
-func newAuth(db *sql.DB, secure bool) (*auth, error) {
+func newAuth(db *sql.DB, cfg Config) (*auth, error) {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS folio_owner (singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL, vault TEXT NOT NULL, password TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS folio_sessions (token TEXT PRIMARY KEY, device TEXT NOT NULL, expires INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS folio_devices (token TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE);`)
 	if err != nil {
 		return nil, err
 	}
-	a := &auth{db: db, secure: secure}
+	a := &auth{db: db, secure: strings.HasPrefix(cfg.Origin, "https://")}
 	err = db.QueryRow(`SELECT id,vault FROM folio_owner`).Scan(&a.ownerID, &a.vaultID)
 	if errors.Is(err, sql.ErrNoRows) {
-		h := os.Getenv("OWNER_PASSWORD_HASH")
-		if path := os.Getenv("OWNER_PASSWORD_HASH_FILE"); path != "" {
-			b, err := os.ReadFile(path)
+		h := cfg.PasswordHash
+		if cfg.PasswordHashFile != "" {
+			b, err := os.ReadFile(cfg.PasswordHashFile)
 			if err != nil {
 				return nil, err
 			}

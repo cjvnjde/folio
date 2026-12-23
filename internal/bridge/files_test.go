@@ -16,8 +16,8 @@ import (
 )
 
 func TestOutlineKeepsMarkdownAndUTF16Offsets(t *testing.T) {
-	localWorkspace(t)
-	client := localClient(t, "editor")
+	w := newWorkspace(t)
+	client := w.client(t, "editor")
 	const body = "😀\r\n\r\n## A **B** ##\r\n\r\nÜberblick\r\n---------\r\n\r\n" +
 		"~~~md\n# example\n~~~\n"
 	note := call(t, client, "create_note", createArgs{change{0, "outline"}, "Shared/outline.md", body}, "")
@@ -37,13 +37,13 @@ func TestOutlineKeepsMarkdownAndUTF16Offsets(t *testing.T) {
 }
 
 func TestAttachmentRoundTrip(t *testing.T) {
-	_, entries := localWorkspace(t)
-	editor := localClient(t, "editor")
-	note := entries["Shared/ref.md"]
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	note := w.entries["Shared/ref.md"]
 	folder := call(t, editor, "create_folder", map[string]any{"path": "Shared/files", "expectedRevision": 0, "idempotencyKey": "mkdir"}, "")
 	raw := []byte("PK\x03\x04\x00\xffarchive")
 	args := uploadArgs{uploadMeta: uploadMeta{change: change{Key: "upload"}, pathArgs: pathArgs{Path: "Shared/files/A (1).zip"}, Total: int64(len(raw)), SHA: checksum(raw)}, Data: base64.StdEncoding.EncodeToString(raw[:4])}
-	call(t, localClient(t, "reader"), "upload_asset", args, "insufficient_scope")
+	call(t, w.client(t, "reader"), "upload_asset", args, "insufficient_scope")
 	for range 2 {
 		out := call(t, editor, "upload_asset", args, "")
 		if out["nextOffset"] != json.Number("4") {
@@ -97,8 +97,8 @@ func TestAttachmentRoundTrip(t *testing.T) {
 }
 
 func TestUploadValidationAndReplacement(t *testing.T) {
-	localWorkspace(t)
-	editor := localClient(t, "editor")
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
 	args := uploadArgs{uploadMeta: uploadMeta{change: change{Key: "upload"}, pathArgs: pathArgs{"Shared/export.zip"}}, Data: "YWJj"}
 	args.Total = 65 << 20
 	call(t, editor, "upload_asset", args, "upload_too_large")
@@ -127,8 +127,8 @@ func TestUploadValidationAndReplacement(t *testing.T) {
 }
 
 func TestUploadedMarkdownBecomesANote(t *testing.T) {
-	localWorkspace(t)
-	client := localClient(t, "editor")
+	w := newWorkspace(t)
+	client := w.client(t, "editor")
 	const text = "🌱\r\nPage\n"
 	args := uploadArgs{uploadMeta: uploadMeta{change: change{Key: "uploaded-note"}, pathArgs: pathArgs{"Shared/guide.md"}}, Data: base64.StdEncoding.EncodeToString([]byte(text))}
 	note := call(t, client, "upload_asset", args, "")
@@ -142,11 +142,11 @@ func TestUploadedMarkdownBecomesANote(t *testing.T) {
 }
 
 func TestLookupFollowsCopiedLinks(t *testing.T) {
-	store, _ := localWorkspace(t)
-	reader := localClient(t, "reader")
+	w := newWorkspace(t)
+	reader := w.client(t, "reader")
 	create := func(id, path string) {
 		t.Helper()
-		if _, err := store.Apply(vault.Operation{OpID: path, DeviceID: "test", EntityID: id, Kind: "create", FileKind: "note", Path: path, EditedAt: time.Now()}); err != nil {
+		if _, err := w.store.Apply(vault.Operation{OpID: path, DeviceID: "test", EntityID: id, Kind: "create", FileKind: "note", Path: path, EditedAt: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -171,16 +171,16 @@ func TestLookupFollowsCopiedLinks(t *testing.T) {
 }
 
 func TestMoveAndHistoryStayScoped(t *testing.T) {
-	store, entries := localWorkspace(t)
-	editor := localClient(t, "editor")
-	operator := localClient(t, "operator")
-	note := entries["Shared/note.md"]
-	hidden := entries["Shared2/hidden.md"]
-	_, cursor := store.Tree()
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	operator := w.client(t, "operator")
+	note := w.entries["Shared/note.md"]
+	hidden := w.entries["Shared2/hidden.md"]
+	_, cursor := w.store.Tree()
 	move := map[string]any{"id": note.ID, "expectedRevision": note.Revision, "idempotencyKey": "move", "path": "Shared/moved.md"}
 	// Repairing the link from Shared2/hidden.md would exceed the folder grant.
 	call(t, editor, "move_entry", move, "mutation_rejected")
-	if _, next := store.Tree(); next != cursor {
+	if _, next := w.store.Tree(); next != cursor {
 		t.Fatal("partial move")
 	}
 	call(t, editor, "lookup", pathArgs{note.Path}, "")
@@ -196,10 +196,10 @@ func TestMoveAndHistoryStayScoped(t *testing.T) {
 }
 
 func TestDestructiveToolsNeedSeparateGrants(t *testing.T) {
-	_, entries := localWorkspace(t)
-	editor := localClient(t, "editor")
-	operator := localClient(t, "operator")
-	note := entries["Shared/ref.md"]
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	operator := w.client(t, "operator")
+	note := w.entries["Shared/ref.md"]
 	call(t, editor, "git_sync", syncArgs{}, "insufficient_scope")
 	call(t, operator, "git_status", struct{}{}, "git_unavailable")
 	call(t, editor, "clear_trash", purgeArgs{Confirm: true, Cursor: 1}, "insufficient_scope")
@@ -224,8 +224,8 @@ func TestDestructiveToolsNeedSeparateGrants(t *testing.T) {
 }
 
 func TestThreadOnRepeatedText(t *testing.T) {
-	localWorkspace(t)
-	client := localClient(t, "operator")
+	w := newWorkspace(t)
+	client := w.client(t, "operator")
 	note := call(t, client, "create_note", map[string]any{"path": "Repeated.md", "text": "🌱x\r\nx", "expectedRevision": 0, "idempotencyKey": "create"}, "")
 	args := map[string]any{"id": note["id"], "quote": "x", "text": "Which?", "expectedRevision": note["revision"], "idempotencyKey": "comment"}
 	call(t, client, "create_thread", args, "text_mismatch")
@@ -247,8 +247,8 @@ func TestThreadOnRepeatedText(t *testing.T) {
 }
 
 func TestReadAssetShowsImages(t *testing.T) {
-	localWorkspace(t)
-	client := localClient(t, "editor")
+	w := newWorkspace(t)
+	client := w.client(t, "editor")
 	encode := func(w, h int, noise bool) []byte {
 		img := imagepkg.NewRGBA(imagepkg.Rect(0, 0, w, h))
 		if noise {

@@ -58,9 +58,7 @@ func TestResetPasswordNeedsAnOwner(t *testing.T) {
 	}
 	defer store.Close()
 	// A first start with an unusable hash leaves the tables without an owner.
-	t.Setenv("OWNER_PASSWORD_HASH_FILE", "")
-	t.Setenv("OWNER_PASSWORD_HASH", "nonsense")
-	if _, err := newAuth(store.DB(), true); err == nil {
+	if _, err := newAuth(store.DB(), Config{PasswordHash: "nonsense"}); err == nil {
 		t.Fatal("accepted an unusable hash")
 	}
 	if err := ResetPassword(store.DB(), "a new temporary test phrase"); err == nil {

@@ -1,0 +1,73 @@
+package main
+
+import (
+	"context"
+	"mime"
+	"net"
+	"net/http"
+	"time"
+
+	"folio/internal/ai"
+	"folio/internal/backup"
+	"folio/internal/bridge"
+	"folio/internal/server"
+	"folio/internal/vault"
+	"folio/web"
+)
+
+// serve builds the services, connects them and answers requests until ctx ends.
+func serve(ctx context.Context, cfg config) error {
+	// Not every system knows the type, and a browser runs no module without it.
+	if err := mime.AddExtensionType(".mjs", "text/javascript"); err != nil {
+		return err
+	}
+	store, err := vault.Open(cfg.data)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	assistant, err := ai.New(cfg.data, store)
+	if err != nil {
+		return err
+	}
+	defer assistant.Close()
+	git, err := backup.New(cfg.data, store, cfg.git)
+	if err != nil {
+		return err
+	}
+	defer git.Close()
+
+	// Whatever runs from here on stops before the services above close.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	mcp, err := bridge.New(ctx, cfg.mcp, store, git)
+	if err != nil {
+		return err
+	}
+	handler, err := server.New(cfg.server, server.Services{Vault: store, AI: assistant, Git: git, MCP: mcp, App: web.Files()})
+	if err != nil {
+		return err
+	}
+	go store.RunRetention(ctx)
+	go git.Run(ctx)
+	return listen(ctx, cfg.listen, handler)
+}
+
+func listen(ctx context.Context, addr string, handler http.Handler) error {
+	srv := http.Server{
+		Addr: addr, Handler: handler, MaxHeaderBytes: 16 << 10,
+		// An upload gets longer: internal/server/assets.go.
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: 90 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdown)
+}
