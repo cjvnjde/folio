@@ -1,0 +1,80 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Entry } from '../api'
+import type { Vault } from '../sync/types'
+import { render, type } from '../ui/testing'
+import PageTitle from './PageTitle'
+
+const move = vi.fn<Vault['move']>(async () => {})
+const onError = vi.fn()
+const note = (id: string, path: string): Entry => ({ id, path, kind: 'note', revision: 1, size: 1, hash: '' })
+
+function page(entry: Entry) {
+  const vault = { entries: [entry], move } as unknown as Vault
+  return (
+    <PageTitle
+      key={entry.id}
+      entry={entry}
+      fresh={false}
+      vault={vault}
+      uploadLimit={1}
+      inputRef={{ current: null }}
+      focusEditor={() => {}}
+      onTitled={() => {}}
+      addProperties={() => {}}
+      onError={onError}
+    />
+  )
+}
+const field = (host: HTMLElement) => host.querySelector<HTMLInputElement>('[aria-label="Page title"]')!
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  move.mockReset().mockResolvedValue()
+  onError.mockReset()
+})
+afterEach(() => vi.useRealTimers())
+
+it('saves a title after a pause in typing', async () => {
+  const { host, rerender, unmount } = render(page(note('a', 'Plans/🚀 Old.md')))
+  type(field(host), 'New')
+  expect(move).not.toHaveBeenCalled()
+  await act(() => vi.advanceTimersByTimeAsync(750))
+  expect(move.mock.calls).toEqual([['a', 'Plans/🚀 New.md']])
+  rerender(page(note('a', 'Plans/🚀 New.md')))
+  unmount()
+  expect(move).toHaveBeenCalledTimes(1)
+})
+
+it('saves what was just typed when another page takes its place', async () => {
+  const { host, rerender, unmount } = render(page(note('a', 'Old.md')))
+  type(field(host), 'New')
+  rerender(page(note('b', 'Other.md')))
+  await act(() => vi.runAllTimersAsync())
+  expect(move.mock.calls).toEqual([['a', 'New.md']])
+  unmount()
+})
+
+it('says so when the title of a page that is gone could not be saved', async () => {
+  const { host, unmount } = render(page(note('a', 'Old.md')))
+  type(field(host), 'a/b')
+  unmount()
+  await vi.runAllTimersAsync()
+  expect(move).not.toHaveBeenCalled()
+  expect(onError.mock.calls).toEqual([['A page title cannot contain a slash.']])
+})
+
+it('forgets the draft after Escape', async () => {
+  const { host, unmount } = render(page(note('a', 'Old.md')))
+  type(field(host), 'New')
+  act(
+    () =>
+      void field(host).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      ),
+  )
+  expect(field(host).value).toBe('Old')
+  unmount()
+  expect(move).not.toHaveBeenCalled()
+})

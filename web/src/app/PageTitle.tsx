@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type Ref } from 'react'
 import { ListPlus } from 'lucide-react'
 import { IconPicker, type IconAI } from '../icons/IconPicker'
 import { IconImage, iconFile } from '../icons/pageIcons'
-import { iconFolder, iconPath } from '../vault/paths'
+import { dirname, iconFolder, iconPath, join } from '../vault/paths'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
-import { pageTitle, splitTitle } from '../vault/titles'
+import { label, pageTitle, splitTitle } from '../vault/titles'
 import { errorMessage } from '../lib/errors'
 
 export default function PageTitle({
@@ -33,8 +33,8 @@ export default function PageTitle({
   // AI suggestions and generated icons, when available.
   ai?: Omit<IconAI, 'subject'>
 }) {
-  const folder = entry.path.slice(0, entry.path.lastIndexOf('/') + 1)
-  const { title, icon } = splitTitle(entry.path.slice(folder.length, -3))
+  const folder = dirname(entry.path)
+  const { title, icon } = splitTitle(label(entry))
   const [draft, setDraft] = useState<string | null>(fresh ? '' : null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<{ value: string; message: string }>()
@@ -46,13 +46,14 @@ export default function PageTitle({
   )
   const saving = useRef('')
   const cancel = useRef(false)
+  const left = useRef(false)
   const untitled = useRef(!pageTitle(title))
 
   async function save(value: string, nextIcon: string, finish: boolean) {
     const name = value.trim().replace(/\.md$/i, '').trim() || title
-    const path = folder + (nextIcon ? `${nextIcon} ` : '') + name + entry.path.slice(-3)
+    const path = join(folder, (nextIcon ? `${nextIcon} ` : '') + name + entry.path.slice(-3))
     function reject(message: string) {
-      if (value === draft && nextIcon === icon) setFailure({ value, message })
+      if (!left.current && value === draft && nextIcon === icon) setFailure({ value, message })
       else if (finish) onError(message)
       return false
     }
@@ -72,11 +73,23 @@ export default function PageTitle({
       if (saving.current === path) saving.current = ''
     }
   }
+  const saveDraft = useEffectEvent((finish: boolean) => {
+    if (draft !== null) void save(draft, icon, finish)
+  })
   useEffect(() => {
     if (busy || !draft?.trim() || draft === title) return
-    const timer = setTimeout(() => void save(draft, icon, false), 750)
+    const timer = setTimeout(() => saveDraft(false), 750)
     return () => clearTimeout(timer)
   }, [draft, title, folder, icon, busy])
+  // Another page can take the place of this one while its title has the focus.
+  // The browser reports no blur for a field that is removed.
+  useEffect(
+    () => () => {
+      left.current = true
+      saveDraft(true)
+    },
+    [],
+  )
 
   async function changeIcon(next: string | File) {
     setBusy(true)
