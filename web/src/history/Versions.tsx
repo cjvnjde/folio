@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom'
 import { renderVersion } from '../editor/render'
 import { PropertyList } from '../editor/PropertyTable'
 import { describeChange, historyBranches, mergeNote, type Change } from './history'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
 import { Check, ChevronRight, GitBranch } from 'lucide-react'
 import { getHistory } from '../api'
@@ -12,6 +12,7 @@ import type { Entry, Revision } from '../api'
 import type { Vault } from '../sync/types'
 import type { EditorProps } from '../editor/types'
 import { errorMessage } from '../lib/errors'
+import { label } from '../vault/titles'
 
 const sources: Record<string, string> = {
   external: 'Edited outside Folio',
@@ -105,8 +106,11 @@ export function Versions({
   }
   // Keep a preview stable even while the live editor receives new revisions.
   const revision = selected || !sidebar ? undefined : item.revision
-  useEffect(() => {
+  const loadNewest = useEffectEvent(() => {
     if (item.revision > 0 && (!sidebar || !selected)) void load()
+  })
+  useEffect(() => {
+    loadNewest()
     return () => request.current?.abort()
   }, [item.id, revision])
   const branches = useMemo(() => historyBranches(rows), [rows])
@@ -275,7 +279,7 @@ export function Versions({
       </header>
       <article key={row.revision + '-' + mode}>
         {error && <p role="alert">{error}</p>}
-        <h2 title={row.path}>{row.path.split('/').at(-1)?.replace(/\.md$/i, '')}</h2>
+        <h2 title={row.path}>{label(row)}</h2>
         {mergeNote(row) && <p>{mergeNote(row)}</p>}
         {row.alternative !== undefined && (
           <label className="row">

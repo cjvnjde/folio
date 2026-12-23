@@ -1,6 +1,8 @@
 import { diffLines, diffWordsWithSpace } from 'diff'
 import { fragment } from '../markdown/plain'
 import type { Revision } from '../api'
+import { dirname } from '../vault/paths'
+import { label } from '../vault/titles'
 
 // A pause this long starts another entry in the list.
 const pause = 10 * 60_000
@@ -121,10 +123,8 @@ function firstEdit(edits: [string, string][], read: (source: string) => string):
 }
 
 function moved(row: Revision, before: Revision) {
-  const [folder, name] = split(before.path)
-  return name === split(row.path)[1] ? `Moved from ${folder || 'the vault root'}` : `Renamed from ${name}`
-}
-function split(path: string) {
-  const at = path.lastIndexOf('/')
-  return [path.slice(0, Math.max(0, at)), path.slice(at + 1).replace(/\.md$/i, '')]
+  const name = label(before)
+  return name === label(row)
+    ? `Moved from ${dirname(before.path) || 'the vault root'}`
+    : `Renamed from ${name}`
 }
