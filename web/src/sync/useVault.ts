@@ -20,7 +20,7 @@ import {
 import { imagePath } from '../vault/fileTypes'
 import { groupTags, withoutNotes } from '../markdown/tags'
 import type { Session } from '../session/session'
-import type { Vault } from './types'
+import type { Vault, VaultActions, VaultState } from './types'
 import { exchange, identify } from './exchange'
 import { LocalIndex } from './localIndex'
 import {
@@ -124,11 +124,11 @@ export class Client {
       this.listeners.delete(listener)
     }
   }
-  snapshot = (): Vault =>
-    (this.current ??= {
+  snapshot = (): Vault => (this.current ??= { ...this.state(), ...this.actions, actions: this.actions })
+  private state(): VaultState {
+    return {
       entries: this.entries,
       ai: this.ai,
-      setAI: this.setAI,
       doc: this.view,
       restoring: !!this.view && this.restoring(this.view.id),
       loading: this.loading,
@@ -148,29 +148,9 @@ export class Client {
               : '. Keep this tab open or export pending work.')
           : ''),
       status: this.label(),
-      open: this.open,
-      read: this.read,
-      flush: this.flush,
-      sync: this.sync,
-      edit: this.edit,
-      editOther: this.editOther,
-      move: this.move,
-      create: this.create,
-      restore: this.restore,
-      trash: this.trash,
-      upload: this.upload,
-      thread: this.thread,
-      deleteThread: this.deleteThread,
-      assetURL: this.assetURL,
-      links: this.links,
-      search: this.search,
-      tags: this.tags,
-      tagged: this.tagged,
       recovery: this.recovery(),
-      exportPending: this.exportPending,
-      signOut: this.signOut,
-      forget: this.forget,
-    })
+    }
+  }
   private emit() {
     this.current = undefined
     for (const listener of this.listeners) listener()
@@ -338,7 +318,10 @@ export class Client {
     this.active = false
     this.controller.abort()
     this.offline.stop()
+    // The page can end between two saves, for example when a part of it breaks.
+    if (!this.forgotten) this.save()
     this.channel?.close()
+    this.channel = undefined
     this.stream?.close()
     this.stream = undefined
     for (const timer of [this.saveTimer, this.saveDeadline, this.syncTimer, this.syncDeadline])
@@ -358,9 +341,10 @@ export class Client {
     this.attempt()
   }
 
-  private edit = (text: string) => {
+  private edit = (id: string, changed?: string) => {
+    const text = changed ?? id
     const doc = this.view
-    if (!doc || doc.text === text) return
+    if (!doc || (changed !== undefined && doc.id !== id) || doc.text === text) return
     this.dirty = { base: this.dirty?.base ?? doc, at: new Date().toISOString() }
     this.view = { ...doc, text, threads: mapThreads(doc.threads, doc.text, text) }
     this.emit()
@@ -914,6 +898,31 @@ export class Client {
     })
     this.channel?.postMessage('forget')
     this.stop()
+  }
+
+  readonly actions: VaultActions = {
+    setAI: this.setAI,
+    open: this.open,
+    read: this.read,
+    flush: this.flush,
+    sync: this.sync,
+    edit: this.edit,
+    editOther: this.editOther,
+    move: this.move,
+    create: this.create,
+    restore: this.restore,
+    trash: this.trash,
+    upload: this.upload,
+    thread: this.thread,
+    deleteThread: this.deleteThread,
+    assetURL: this.assetURL,
+    links: this.links,
+    search: this.search,
+    tags: this.tags,
+    tagged: this.tagged,
+    exportPending: this.exportPending,
+    signOut: this.signOut,
+    forget: this.forget,
   }
 }
 

@@ -1,12 +1,16 @@
 import type { AIConfig, Document, Entry, Hit, References, Revision, Tag, Thread } from '../api'
 
-// The vault as the interface sees it: the entries and the open note, merged
-// with the edits that are still on their way to the server, and the ways to
-// change them. useVault provides it.
-export interface Vault {
+// The vault as the interface sees it. useVault provides it.
+
+/**
+ * What to show: the entries and the open note, merged with the edits that are
+ * still on their way to the server. Every change makes a new object.
+ */
+export interface VaultState {
   ai: AIConfig
-  setAI: (config: AIConfig) => void
   entries: Entry[]
+  /** The open note. It includes every keystroke at once, also before it is saved. */
+  doc: Document | null
   review?: { id: string; path: string; summary: string; cursor: number }
   loading: boolean
   status: string
@@ -15,12 +19,33 @@ export interface Vault {
   online: boolean
   expired: boolean
   error: string
-  // Current open document. edit updates memory synchronously, persists outbox async. Do not reset editor for echoes.
-  doc: Document | null
-  // Whether it is open now: false when the owner went on to another note meanwhile.
+  recovery?: { path: string; save: () => Promise<Entry> }
+}
+
+/** Results that lack notes which are not on this device are partial. */
+interface Found {
+  hits: Hit[]
+  partial: boolean
+}
+
+/**
+ * The ways to read and change the vault. They never change, so effects and
+ * callbacks can depend on them without running again at every keystroke.
+ */
+export interface VaultActions {
+  setAI: (config: AIConfig) => void
+  /** Whether it is open now: false when the owner went on to another note meanwhile. */
   open: (id: string | null) => Promise<boolean>
   read: (id: string) => Promise<Document>
-  edit: (text: string) => void
+  /**
+   * Changes the text of the open note and saves it soon after. Text for a note
+   * that is no longer open is left out, so that it can never end up in another.
+   */
+  edit: {
+    (id: string, text: string): void
+    /** Name the note instead. This form goes when nothing uses it anymore. */
+    (text: string): void
+  }
   editOther: (base: Document, text: string) => Promise<void>
   flush: () => Promise<void>
   sync: () => Promise<void>
@@ -32,15 +57,22 @@ export interface Vault {
   assetURL: (id: string) => Promise<string>
   thread: (thread: Thread, editMessageId?: string) => Promise<void>
   deleteThread: (thread: Thread) => Promise<void>
-  search: (query: string, folder: string, signal?: AbortSignal) => Promise<{ hits: Hit[]; partial: boolean }>
+  search: (query: string, folder: string, signal?: AbortSignal) => Promise<Found>
   tags: (signal?: AbortSignal) => Promise<{ tags: Tag[]; partial: boolean }>
-  // The first use in every note of a tag or one nested below it.
-  tagged: (name: string, signal?: AbortSignal) => Promise<{ hits: Hit[]; partial: boolean }>
+  /** The first use in every note of a tag or one nested below it. */
+  tagged: (name: string, signal?: AbortSignal) => Promise<Found>
   links: (id: string, signal?: AbortSignal) => Promise<References>
-  recovery?: { path: string; save: () => Promise<Entry> }
   exportPending: () => Promise<void>
-  // Sends all changes, ends the session and removes the vault from this device.
-  // Fails, still signed in, while anything here is not on the server.
+  /**
+   * Sends all changes, ends the session and removes the vault from this device.
+   * Fails, still signed in, while anything here is not on the server.
+   */
   signOut: () => Promise<void>
+  /** Use signOut. This goes when nothing uses it anymore. */
   forget: () => Promise<void>
+}
+
+export interface Vault extends VaultState, VaultActions {
+  /** Only the ways to change the vault, for code that has no use for its state. */
+  actions: VaultActions
 }

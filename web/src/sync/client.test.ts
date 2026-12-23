@@ -46,7 +46,7 @@ it('searches and lists tags while an open note is gone for good on the server', 
   server.intercept = (path) => {
     if (typed || !path.startsWith('/api/changes')) return
     typed = true
-    client.snapshot().edit('one more')
+    client.snapshot().edit('A.md', 'one more')
     return undefined
   }
   await client.snapshot().sync()
@@ -131,7 +131,7 @@ it('sends an edit while a large file still downloads', async () => {
   const client = open(server.session)
   await vi.waitFor(() => expect(server.requests).toContain('/api/assets/film.mp4'))
   await client.snapshot().open('A.md')
-  client.snapshot().edit('one more')
+  client.snapshot().edit('A.md', 'one more')
   await client.snapshot().sync()
   expect(server.files.get('A.md')?.text).toBe('one more')
   expect(client.snapshot().status).toBe('Syncing')
@@ -161,7 +161,7 @@ it('shows how far an interrupted sync got', async () => {
 it('removes everything from the device once it is all on the server', async () => {
   const server = new FakeServer(session('sign-out'), { 'A.md': 'one' })
   const client = await writing(server, 'A.md')
-  client.snapshot().edit('one more')
+  client.snapshot().edit('A.md', 'one more')
   await client.snapshot().signOut()
   expect(server.files.get('A.md')?.text).toBe('one more')
   expect(server.ended).toBe(true)
@@ -174,7 +174,7 @@ it('stays signed in while the server does not take a change', async () => {
   const server = new FakeServer(session('sign-out-blocked'), { 'A.md': 'one' })
   const client = await writing(server, 'A.md')
   server.purge('A.md')
-  client.snapshot().edit('one more')
+  client.snapshot().edit('A.md', 'one more')
   await expect(client.snapshot().signOut()).rejects.toThrow('could not sync')
   expect(server.ended).toBe(false)
   expect(client.snapshot().status).toBe('Needs recovery')
@@ -211,4 +211,33 @@ it('opens the version that arrives while a note is opening', async () => {
   await client.snapshot().open('A.md')
   await syncing
   expect(client.snapshot().doc?.text).toBe('two')
+})
+
+it('leaves out text for a note that is no longer open', async () => {
+  const server = new FakeServer(session('late-edit', false), { 'A.md': 'one', 'B.md': 'two' })
+  const client = await writing(server, 'B.md')
+  client.snapshot().edit('A.md', 'typed in A')
+  expect(client.snapshot().doc?.text).toBe('two')
+  client.snapshot().edit('B.md', 'typed in B')
+  expect(client.snapshot().doc?.text).toBe('typed in B')
+})
+
+it('keeps the last words when the page breaks', async () => {
+  const server = new FakeServer(session('broken-page'), { 'A.md': 'one' })
+  const client = await writing(server, 'A.md')
+  client.snapshot().edit('A.md', 'one more')
+  client.stop()
+  const next = await writing(server, 'A.md')
+  expect(next.snapshot().doc?.text).toBe('one more')
+})
+
+it('offers the same actions all the time', async () => {
+  const server = new FakeServer(session('actions', false), { 'A.md': 'one' })
+  const client = await writing(server, 'A.md')
+  const { actions, ...before } = client.snapshot()
+  client.snapshot().edit('A.md', 'one more')
+  const after = client.snapshot()
+  expect(after.doc).not.toBe(before.doc)
+  expect(after.actions).toBe(actions)
+  expect(after).toMatchObject(actions)
 })
