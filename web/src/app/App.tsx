@@ -13,6 +13,7 @@ import type { Session } from '../session/session'
 import { Settings, type SettingsValues } from '../settings/Settings'
 import { useVault } from '../sync/useVault'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
+import { leavesEscape } from '../ui/leavesEscape'
 import { Sheet, useSheetTouches } from '../ui/Sheet'
 import { notify, Toasts } from '../ui/Toasts'
 import { Attachment } from './Attachment'
@@ -256,8 +257,7 @@ export default function App({
         open={small && panels.tree}
         swipeDirection="left"
         modal={false}
-        // Escape has more to close than this. See useShortcuts above.
-        onOpenChange={(open, { reason }) => reason !== 'escape-key' && panels.showTree(open)}
+        onOpenChange={(open, details) => leavesEscape(details) || panels.showTree(open)}
       >
         <Sidebar small={small} open={panels.tree} width={prefs.width} onResize={(width) => update({ width })}>
           <Navigation

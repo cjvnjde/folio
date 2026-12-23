@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TouchEvent } from 'react'
 import { Drawer } from '@base-ui/react/drawer'
+import { leavesEscape } from './leavesEscape'
 import { useKeyboardOpen } from './typing'
 
 // The share of the screen a sheet opens to. style.css has the rest of it.
@@ -106,8 +107,7 @@ export function Sheet({
           document.activeElement.blur()
         setSize(point)
       }}
-      // Escape has more to close than this. See App.tsx.
-      onOpenChange={(open, { reason }) => !open && reason !== 'escape-key' && close()}
+      onOpenChange={(open, details) => leavesEscape(details) || open || close()}
       onOpenChangeComplete={(open) => {
         if (open) return
         setSize(half)

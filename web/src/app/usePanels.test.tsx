@@ -68,7 +68,21 @@ it('closes the topmost panel, and says when there is none', () => {
   expect(result.current.side).toBe(null)
   expect(refocus).toHaveBeenCalledTimes(1)
   expect(closed).toBe(true)
+  act(() => result.current.showOutline(true))
+  close()
+  expect(result.current.outline).toBe(false)
+  expect(closed).toBe(true)
   close()
   expect(closed).toBe(false)
+  unmount()
+})
+
+it('keeps the contents beside the page of a large screen', () => {
+  const { result, unmount } = open({ small: false, narrow: false })
+  act(() => result.current.showOutline(true))
+  let closed = true
+  act(() => void (closed = result.current.closeTop()))
+  expect(closed).toBe(false)
+  expect(result.current.outline).toBe(true)
   unmount()
 })

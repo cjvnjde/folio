@@ -46,6 +46,11 @@ export function usePanels({
     update(small && kind ? { side: kind, outline: false } : { side: kind })
     if (!kind) refocus()
   }
+  const showOutline = (value: boolean) => {
+    setDrawer(false)
+    update(small && value ? { outline: true, side: null } : { outline: value })
+    if (!value) refocus()
+  }
   return {
     tree: small ? drawer : prefs.left && !(narrow && side),
     showTree(value) {
@@ -61,11 +66,7 @@ export function usePanels({
     side,
     showSide,
     outline,
-    showOutline(value) {
-      setDrawer(false)
-      update(small && value ? { outline: true, side: null } : { outline: value })
-      if (!value) refocus()
-    },
+    showOutline,
     makeRoom() {
       setDrawer(false)
       if (small) update({ side: null })
@@ -74,6 +75,8 @@ export function usePanels({
     closeTop() {
       if (drawer) setDrawer(false)
       else if (side) showSide(null)
+      // Only on a small screen does it cover the note.
+      else if (small && outline) showOutline(false)
       else return false
       return true
     },
