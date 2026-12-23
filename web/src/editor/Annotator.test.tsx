@@ -9,7 +9,10 @@ vi.mock('./drawing', async (original) => ({
   ...(await original<typeof import('./drawing')>()),
   openPicture: async (base: Entry) => ({
     base,
-    image: Object.assign(new Image(), { width: 600, height: 400 }),
+    image: Object.defineProperties(new Image(), {
+      naturalWidth: { value: 600 },
+      naturalHeight: { value: 400 },
+    }),
     url: 'data:,',
     objects: [],
     annotated: false,
@@ -55,26 +58,33 @@ async function open() {
     document.querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!.click()
     await pause()
   }
+  const pointer = (type: string, x: number, y: number) =>
+    (type === 'mousedown' ? document.querySelector('.upper-canvas')! : document).dispatchEvent(
+      new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0 }),
+    )
+  const drag = async ([x, y]: number[], [x2, y2]: number[]) => {
+    pointer('mousedown', x, y)
+    pointer('mousemove', x2, y2)
+    pointer('mouseup', x2, y2)
+    await pause()
+  }
   return {
     press,
+    drag,
     write: async (text: string, x: number, y: number) => {
       await press('Text')
-      const canvas = document.querySelector('.upper-canvas')!
-      for (const type of ['mousedown', 'mouseup'])
-        (type === 'mousedown' ? canvas : document).dispatchEvent(
-          new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0 }),
-        )
+      await drag([x, y], [x, y])
       const input = [...document.querySelectorAll('textarea')].at(-1)!
       input.value = text
       input.selectionStart = input.selectionEnd = text.length
       input.dispatchEvent(new Event('input', { bubbles: true }))
     },
-    /** The texts that end up in the saved picture. */
+    /** The marks that end up in the saved picture. */
     saved: async () => {
       vi.mocked(renderPicture).mockClear()
       ;[...document.querySelectorAll('button')].find((one) => one.textContent === 'Save')!.click()
       await pause()
-      return vi.mocked(renderPicture).mock.lastCall?.[1].map(({ text }) => text)
+      return vi.mocked(renderPicture).mock.lastCall?.[1]
     },
   }
 }
@@ -87,5 +97,34 @@ it('undoes a text that is still being typed, and brings it back', async () => {
   await press('Undo')
   expect(document.querySelector('textarea')).toBeNull()
   await press('Redo')
-  expect(await saved()).toEqual(['one', 'two'])
+  expect(await saved()).toMatchObject([{ text: 'one' }, { text: 'two' }])
+})
+
+it('draws shapes within the picture, and leaves out a mere click', async () => {
+  const { drag, press, saved } = await open()
+  await press('Line')
+  await press('Rectangle')
+  await drag([500, 300], [900, 100])
+  await drag([10, 10], [11, 11])
+  expect(await saved()).toMatchObject([{ type: 'Rect', left: 500, top: 100, width: 100, height: 200 }])
+})
+
+it('ends the typing with a click beside the text, and starts another text with the next one', async () => {
+  const { drag, write, saved } = await open()
+  await write('one', 20, 20)
+  await drag([20, 200], [20, 200])
+  expect(document.querySelector('textarea')).toBeNull()
+  await drag([20, 200], [20, 200])
+  expect(document.querySelector('textarea')).not.toBeNull()
+  // A text without any words goes away again.
+  expect(await saved()).toMatchObject([{ text: 'one' }])
+})
+
+it('brings back marks that were deleted', async () => {
+  const { drag, press, saved } = await open()
+  await press('Line')
+  await drag([10, 10], [100, 10])
+  await press('Delete all marks')
+  await press('Undo')
+  expect(await saved()).toMatchObject([{ type: 'Path' }])
 })
