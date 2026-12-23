@@ -7,9 +7,9 @@
 //     over what changed in the files (reconcile.go, scan.go, watch.go).
 //   - mutate (mutation.go) has one method for each kind of operation. They
 //     change copies of the heads: content.go merges text, threads.go comments,
-//     paths.go names and folders. base.go finds what the client had seen.
-//   - publish (publish.go) adds what follows from the change, such as new links
-//     in other notes (relink.go), and makes one batch of it.
+//     tree.go names and folders. base.go finds what the client had seen.
+//   - publish (publish.go) adds what follows from the change, such as final paths
+//     (layout.go) and links in other notes (relink.go), and makes one batch of it.
 //   - commit (disk.go) writes the batch to the journal, then the files, then the
 //     history. After a crash the next start finishes it.
 //

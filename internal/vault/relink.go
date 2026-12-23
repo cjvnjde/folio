@@ -60,78 +60,93 @@ func (w *work) rewriteMoves() error {
 	return nil
 }
 
-// Reconstruct what an offline editor could resolve, without retaining a full
-// copy of the path manifest at every revision. Preserve current paths too for
-// files added since that base, particularly just-uploaded attachments.
+// repairOffline changes the links of a text that was written before files moved
+// to where the files are now. Base is the text that the client started from.
 func (w *work) repairOffline(h *item, base, incoming string) (string, string, error) {
 	if !strings.ContainsAny(incoming, "[!") && !strings.ContainsAny(base, "[!") {
 		return base, incoming, nil
 	}
-	before := maps.Clone(w.s.index.paths)
-	if w.baseCursor > 0 && w.baseCursor < w.s.cursor {
-		rows, err := w.s.db.Query(`SELECT p.id,p.path FROM vault_paths p WHERE p.cursor=(SELECT max(x.cursor) FROM vault_paths x WHERE x.id=p.id AND x.cursor<=?) AND p.id IN (SELECT id FROM vault_paths WHERE cursor>?)`, w.baseCursor, w.baseCursor)
-		if err != nil {
-			return "", "", err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id, p string
-			if err = rows.Scan(&id, &p); err != nil {
-				return "", "", err
-			}
-			if p != "" && before[id] != "" {
-				before[id] = p
-			}
-		}
-		if err = rows.Err(); err != nil {
-			return "", "", err
-		}
+	source := w.b.SubmittedPath
+	if source == "" {
+		source = h.Path
 	}
-	src := w.b.SubmittedPath
-	if src == "" {
-		src = h.Path
-	}
-	before[h.ID] = src
-	// A colliding upload from this device may have received a suffix while its
-	// dependent note was queued. Prefer that device's actual blob, not another
-	// device's attachment which happened to win the spelling.
-	rows, err := w.s.db.Query(`SELECT r.id,o.submitted_path,json_extract(CAST(r.head AS TEXT),'$.path') FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor WHERE o.device=? AND o.cursor>? AND o.submitted_path<>'' ORDER BY o.cursor`, w.b.Op.DeviceID, w.baseCursor)
+	before, err := w.offlinePaths()
 	if err != nil {
 		return "", "", err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, p, saved string
-		if err = rows.Scan(&id, &p, &saved); err != nil {
-			return "", "", err
-		}
-		target := w.heads[id]
-		if target == nil || target.Kind != KindAsset || target.Deleted || target.Path == p {
-			continue
-		}
-		taken := false
-		for k, v := range before {
-			if v == p && k != id {
-				if saved == p {
-					taken = true
-					continue
-				}
-				delete(before, k)
-			}
-		}
-		if !taken {
-			before[id] = p
-		}
-	}
-	if err = rows.Err(); err != nil {
+	before[h.ID] = source
+	if err = w.addUploads(before); err != nil {
 		return "", "", err
 	}
 	if maps.Equal(before, w.s.index.paths) {
 		return base, incoming, nil
 	}
-	if !ValidPath(src) {
+	if !ValidPath(source) {
 		return "", "", reject("invalid source path")
 	}
 	old := links.NewIndex(before)
-	return old.Rewrite(base, src, h.Path, w.s.index.links), old.Rewrite(incoming, src, h.Path, w.s.index.links), nil
+	repair := func(text string) string { return old.Rewrite(text, source, h.Path, w.s.index.links) }
+	return repair(base), repair(incoming), nil
+}
+
+// offlinePaths reconstructs what an offline editor could resolve, without
+// retaining a full copy of the path manifest at every revision. It preserves
+// current paths too for files added since that base, particularly just-uploaded
+// attachments.
+func (w *work) offlinePaths() (map[string]string, error) {
+	paths := maps.Clone(w.s.index.paths)
+	if w.baseCursor <= 0 || w.baseCursor >= w.s.cursor {
+		return paths, nil
+	}
+	rows, err := w.s.db.Query(`SELECT p.id,p.path FROM vault_paths p WHERE p.cursor=(SELECT max(x.cursor) FROM vault_paths x WHERE x.id=p.id AND x.cursor<=?) AND p.id IN (SELECT id FROM vault_paths WHERE cursor>?)`, w.baseCursor, w.baseCursor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, p string
+		if err = rows.Scan(&id, &p); err != nil {
+			return nil, err
+		}
+		if p != "" && paths[id] != "" {
+			paths[id] = p
+		}
+	}
+	return paths, rows.Err()
+}
+
+// addUploads gives attachments from this device the paths that it asked for.
+// A colliding upload may have received a suffix while its dependent note was
+// queued. Prefer that device's actual blob, not another device's attachment
+// which happened to win the spelling.
+func (w *work) addUploads(paths map[string]string) error {
+	rows, err := w.s.db.Query(`SELECT r.id,o.submitted_path,json_extract(CAST(r.head AS TEXT),'$.path') FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor WHERE o.device=? AND o.cursor>? AND o.submitted_path<>'' ORDER BY o.cursor`, w.b.Op.DeviceID, w.baseCursor)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, submitted, saved string
+		if err = rows.Scan(&id, &submitted, &saved); err != nil {
+			return err
+		}
+		h := w.heads[id]
+		if h == nil || h.Kind != KindAsset || h.Deleted || h.Path == submitted {
+			continue
+		}
+		var others []string
+		for other, p := range paths {
+			if p == submitted && other != id {
+				others = append(others, other)
+			}
+		}
+		if saved == submitted && len(others) > 0 {
+			continue // there was no collision, so the name belongs to a later file
+		}
+		for _, other := range others {
+			delete(paths, other)
+		}
+		paths[id] = submitted
+	}
+	return rows.Err()
 }

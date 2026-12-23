@@ -293,66 +293,67 @@ func (s *Store) checkDisk(disk []delta) error {
 	return nil
 }
 
+// applyDisk writes the files of a batch. It can run again after a crash: a file
+// that is neither as before nor as after the change stays as it is.
+//
+// Obsolete files go before their directories. Creation runs in the opposite
+// direction.
 func (s *Store) applyDisk(b *batch) error {
-	// Remove obsolete files before their directories. Creation runs in the
-	// opposite direction. Never recursively remove an untracked child.
-	for i := len(b.Disk) - 1; i >= 0; i-- {
-		d := b.Disk[i]
-		if d.After != "" && !d.changesKind() {
-			continue
-		}
-		now, err := token(s.root, d.Path)
-		if err != nil {
-			return err
-		}
-		if now != d.Before {
-			continue
-		}
-		if err = remove(s.root, d.Path); errors.Is(err, fs.ErrExist) {
-			continue // the folder still holds files that Folio doesn't track
-		} else if err != nil {
-			return err
-		}
-		if err = syncDir(s.root, path.Dir(d.Path)); err != nil {
-			return err
+	for _, d := range slices.Backward(b.Disk) {
+		if d.After == "" || d.changesKind() {
+			if err := s.removeOld(d); err != nil {
+				return err
+			}
 		}
 	}
 	for _, d := range b.Disk {
-		if d.After == "" {
-			continue
-		}
-		now, err := token(s.root, d.Path)
-		if err != nil {
-			return err
-		}
-		if now == d.After || now != d.Before && !(d.changesKind() && now == "") {
-			continue
-		}
-		if parent, err := token(s.root, path.Dir(d.Path)); err != nil {
-			return err
-		} else if parent != directory {
-			continue // someone removed the folder since the change was journaled
-		}
-		if d.After == directory {
-			if err = ensureDir(s.root, d.Path); err != nil {
+		if d.After != "" {
+			if err := s.writeNew(d); err != nil {
 				return err
 			}
-			continue
-		}
-		if now == directory {
-			continue // that folder stayed
-		}
-		f, err := s.blobs.Open(d.After)
-		if err != nil {
-			return err
-		}
-		err = atomicFile(s.root, d.Path, f, d.Before != "")
-		f.Close()
-		if err != nil {
-			return err
 		}
 	}
 	return nil
+}
+
+func (s *Store) removeOld(d delta) error {
+	now, err := token(s.root, d.Path)
+	if err != nil || now != d.Before {
+		return err
+	}
+	if err = remove(s.root, d.Path); errors.Is(err, fs.ErrExist) {
+		return nil // the folder still holds files that Folio doesn't track
+	} else if err != nil {
+		return err
+	}
+	return syncDir(s.root, path.Dir(d.Path))
+}
+
+func (s *Store) writeNew(d delta) error {
+	now, err := token(s.root, d.Path)
+	if err != nil {
+		return err
+	}
+	if now == d.After || now != d.Before && !(d.changesKind() && now == "") {
+		return nil
+	}
+	if parent, err := token(s.root, path.Dir(d.Path)); err != nil {
+		return err
+	} else if parent != directory {
+		return nil // someone removed the folder since the change was journaled
+	}
+	if d.After == directory {
+		return ensureDir(s.root, d.Path)
+	}
+	if now == directory {
+		return nil // that folder stayed
+	}
+	f, err := s.blobs.Open(d.After)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return atomicFile(s.root, d.Path, f, d.Before != "")
 }
 
 func (s *Store) commit(b *batch) error {
