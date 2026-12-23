@@ -33,6 +33,7 @@ const groups = {
 
 const columns = 8
 const batch = columns * 12
+const none: Choice[] = []
 
 // Emoji the chat model suggested for a query, kept only when known.
 type Suggestions =
@@ -58,7 +59,7 @@ export default function EmojiPicker({
   const [ai, setAI] = useState<Suggestions>()
   const asking = useRef<AbortController>(null)
   useEffect(() => () => asking.current?.abort(), [])
-  const suggested = ai && 'list' in ai && ai.query === query.trim() && !group ? ai.list : []
+  const suggested = ai && 'list' in ai && ai.query === query.trim() && !group ? ai.list : none
   const results = useMemo(() => {
     if (group) return choices.filter((choice) => choice.group === group)
     const found = searchEmoji(query)

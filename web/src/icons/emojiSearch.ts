@@ -383,8 +383,9 @@ for (const [names, phrases] of concepts) {
 const fuzzy = (term: string) => term.length >= 4
 let vocabulary: Fuse<string> | undefined
 function words() {
+  if (vocabulary) return vocabulary
   const all = new Set(choices.flatMap((choice) => choice.words).filter(Boolean))
-  return (vocabulary ??= new Fuse([...all], {
+  return (vocabulary = new Fuse([...all], {
     location: 0,
     distance: 10,
     threshold: 0.34,
