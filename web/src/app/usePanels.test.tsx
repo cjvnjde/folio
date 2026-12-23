@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { act, useState } from 'react'
+import { expect, it, vi } from 'vitest'
+import type { Document } from '../api'
+import { renderHook } from '../ui/testing'
+import { parsePreferences } from './preferences'
+import { usePanels } from './usePanels'
+import type { Screen } from './useScreen'
+
+const doc = { id: 'note', kind: 'note' } as Document
+const refocus = vi.fn()
+const wide: Screen = { small: false, phone: false, narrow: false, touch: false, dark: false }
+
+function open(screen: Partial<Screen>) {
+  return renderHook(
+    (screen: Screen) => {
+      const [prefs, setPrefs] = useState(() => parsePreferences({}, true))
+      const update = (change: object) => setPrefs((previous) => ({ ...previous, ...change }))
+      return usePanels({ doc, prefs, update, screen, refocus })
+    },
+    { ...wide, ...screen },
+  )
+}
+
+it('shows the tree, the contents and a side panel together on a wide screen', () => {
+  const { result, unmount } = open({})
+  act(() => result.current.showSide('Chat'))
+  act(() => result.current.showOutline(true))
+  expect(result.current).toMatchObject({ tree: true, side: 'Chat', outline: true })
+  act(() => result.current.makeRoom())
+  expect(result.current.side).toBe('Chat')
+  unmount()
+})
+
+it('shows the tree or a side panel when there is room for one', () => {
+  const { result, unmount } = open({ narrow: true })
+  act(() => result.current.showSide('History'))
+  expect(result.current.tree).toBe(false)
+  act(() => result.current.showTree(true))
+  expect(result.current).toMatchObject({ tree: true, side: null })
+  unmount()
+})
+
+it('shows one panel at a time on a small screen, and none over a new page', () => {
+  const { result, unmount } = open({ small: true, narrow: true })
+  expect(result.current.tree).toBe(false)
+  act(() => result.current.showOutline(true))
+  act(() => result.current.showSide('Chat'))
+  expect(result.current).toMatchObject({ side: 'Chat', outline: false })
+  act(() => result.current.showTree(true))
+  expect(result.current).toMatchObject({ tree: true, side: null })
+  act(() => result.current.showSide('Comments'))
+  act(() => result.current.makeRoom())
+  expect(result.current).toMatchObject({ tree: false, side: null, outline: false })
+  unmount()
+})
+
+it('closes the topmost panel, and says when there is none', () => {
+  const { result, unmount } = open({ small: true, narrow: true })
+  let closed = false
+  const close = () => act(() => void (closed = result.current.closeTop()))
+  act(() => result.current.showTree(true))
+  close()
+  expect(result.current.tree).toBe(false)
+  act(() => result.current.showSide('Chat'))
+  refocus.mockClear()
+  close()
+  expect(result.current.side).toBe(null)
+  expect(refocus).toHaveBeenCalledTimes(1)
+  expect(closed).toBe(true)
+  close()
+  expect(closed).toBe(false)
+  unmount()
+})

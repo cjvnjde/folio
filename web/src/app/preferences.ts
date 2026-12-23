@@ -1,0 +1,49 @@
+import type { SettingsValues } from '../settings/Settings'
+import type { RightPanel } from './panels'
+
+/** What this browser remembers about the workspace. The settings are a part of it. */
+export interface Preferences extends SettingsValues {
+  source: boolean
+  // The file tree: whether it is open, and how wide it is.
+  left: boolean
+  width: number
+  chatWidth?: number
+  outlineWidth?: number
+  reviewWidth?: number
+  chatMinimized: boolean
+  side: RightPanel | null
+  outline: boolean
+}
+
+export const defaultTreeWidth = 264
+
+const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined)
+const oneOf = <T extends string>(value: unknown, options: readonly T[]) =>
+  options.find((option) => option === value)
+
+/** Reads stored preferences. Anything missing or damaged gets its default. */
+export function parsePreferences(stored: unknown, aiConfigured: boolean): Preferences {
+  const given = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>
+  const fontSize = number(given.fontSize) ?? 0
+  const ai = given.ai as { enabled?: unknown } | null | undefined
+  return {
+    left: given.left !== false,
+    width: number(given.width) ?? defaultTreeWidth,
+    source: given.source === true,
+    // Without a choice of its own, this browser follows the server's.
+    theme: oneOf(given.theme, ['light', 'dark', 'system']),
+    fontSize: Number.isInteger(fontSize) && fontSize >= 12 && fontSize <= 24 ? fontSize : 0,
+    // Earlier versions only knew narrow and wide.
+    contentWidth: oneOf(given.contentWidth, ['narrow', 'medium', 'wide']) ?? (given.wide ? 'wide' : 'narrow'),
+    // A visit starts with the note alone.
+    side: null,
+    outline: given.outline === true,
+    chatMinimized: typeof given.chatMinimized === 'boolean' ? given.chatMinimized : !aiConfigured,
+    chatWidth: number(given.chatWidth),
+    outlineWidth: number(given.outlineWidth),
+    reviewWidth: number(given.reviewWidth),
+    revealMarkup: given.revealMarkup === true,
+    invisibles: given.invisibles === true,
+    ai: { enabled: ai?.enabled !== false },
+  }
+}

@@ -1,0 +1,59 @@
+import { useEffect, useEffectEvent } from 'react'
+
+type Shortcut = 'search' | 'find' | 'save' | 'source' | 'chat' | 'comment'
+
+/** What a key asks for anywhere in the workspace. docs/guide.md lists them. */
+function shortcut(event: KeyboardEvent): Shortcut | undefined {
+  if (!event.ctrlKey && !event.metaKey) return
+  switch (event.key.toLowerCase()) {
+    case 'o':
+    case 'k':
+      return 'search'
+    case 'f':
+      return event.shiftKey ? 'search' : 'find'
+    case 's':
+      return 'save'
+    case 'e':
+      return 'source'
+    case 'j':
+      return 'chat'
+    case 'm':
+      return event.altKey ? 'comment' : undefined
+  }
+}
+
+/**
+ * Runs the shortcuts of the workspace. One without a function is left to the
+ * browser, and so is every key while a dialog is open or a field needs it.
+ */
+export function useShortcuts({
+  escape,
+  covered,
+  ...run
+}: Record<Shortcut, (() => void) | false | null> & {
+  escape: () => void
+  // Something lies over the page, so only Escape works.
+  covered: () => boolean
+}) {
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return
+    if (document.querySelector('dialog[open],.signin')) return
+    const target = event.target as HTMLElement
+    if (event.key === 'Escape') {
+      if (!target.closest('.ai-menu-anchor, .icon-picker, [role="menu"]')) escape()
+      return
+    }
+    if (covered() || target.closest('.ai-composer')) return
+    const field = target.closest('input,textarea,[contenteditable]')
+    if (field && !target.closest('.folio-editor .cm-content')) return
+    const name = shortcut(event)
+    const action = name && run[name]
+    if (!action) return
+    action()
+    event.preventDefault()
+  })
+  useEffect(() => {
+    window.addEventListener('keydown', press)
+    return () => window.removeEventListener('keydown', press)
+  }, [])
+}
