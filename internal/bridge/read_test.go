@@ -59,6 +59,17 @@ func TestLookupFollowsCopiedLinks(t *testing.T) {
 	call(t, reader, "lookup", pathArgs{"/n/launch-plan-e4fz7ua"}, "")
 }
 
+func TestOutlineLeavesOutPropertiesAndComments(t *testing.T) {
+	w := newWorkspace(t)
+	client := w.client(t, "editor")
+	const body = "---\ntags: [trip]\nstatus: open\n---\n# One\n\n%%\n\n# Hidden\n\n%%\n"
+	note := call(t, client, "create_note", createArgs{change{0, "outline"}, "Shared/outline.md", body}, "")
+	rows := call(t, client, "outline", noteArgs{note["id"].(string)}, "")["headings"].([]any)
+	if len(rows) != 1 || rows[0].(map[string]any)["text"] != "One" {
+		t.Fatal(rows)
+	}
+}
+
 func TestOutboundLinksStayInsideTheGrant(t *testing.T) {
 	w := newWorkspace(t)
 	paths := func(token, id string) []string {

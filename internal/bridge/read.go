@@ -5,11 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"folio/internal/offset"
+	"folio/internal/links"
 	"folio/internal/vault"
-	"github.com/yuin/goldmark/v2/ast"
-	"github.com/yuin/goldmark/v2/parser"
-	"github.com/yuin/goldmark/v2/text"
 )
 
 type noteArgs struct {
@@ -113,19 +110,10 @@ func (a access) outline(in backlinksArgs) result {
 	if !ok {
 		return failure("not_found")
 	}
-	source := []byte(doc.Text)
-	root := parser.New().Parse(source)
 	var headings []result
-	prev, from := 0, 0
-	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if h, ok := n.(*ast.Heading); entering && ok && len(h.Source()) > 0 {
-			start := h.Source()[0].Start
-			from += offset.UTF16(doc.Text[prev:start])
-			prev = start
-			headings = append(headings, result{"level": h.Level, "text": text.NewLines(h.Source()).Str(source), "from": from})
-		}
-		return ast.WalkContinue, nil
-	})
+	for _, h := range links.Headings(doc.Text) {
+		headings = append(headings, result{"level": h.Level, "text": h.Text, "from": h.From})
+	}
 	out := page("headings", headings, in.Offset)
 	out["revision"] = doc.Revision
 	return out
@@ -141,12 +129,12 @@ func (a access) backlinks(in backlinksArgs) result {
 	if !ok || doc.Deleted || doc.Kind == vault.KindFolder {
 		return failure("not_found")
 	}
-	links := a.store.Links(in.ID)
+	found := a.store.Links(in.ID)
 	// The target may have moved across a scope boundary while querying links.
 	if now, visible := a.entry(in.ID); !visible || now != doc {
 		return failure("not_found")
 	}
-	return visibleHits(a.folder, links.Inbound, in.Offset)
+	return visibleHits(a.folder, found.Inbound, in.Offset)
 }
 
 func (a access) outbound(in backlinksArgs) result {
