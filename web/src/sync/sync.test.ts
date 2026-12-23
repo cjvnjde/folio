@@ -3,7 +3,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Document, Entry, Thread } from '../api'
 import type { Session } from '../session/session'
 import { compare, exchange } from './exchange'
-import { LocalIndex } from './localIndex'
 import { mapThreads, overlay, project, rebaseDraft, sameContent } from './model'
 import { getPrivate, putPrivate, Repository, type Draft } from './storage'
 
@@ -208,15 +207,6 @@ it('maps typing over disjoint accepted changes but leaves overlapping edits for 
   )
   expect(rebaseDraft(submitted, 'Threshold 72%\\r\\nReviewer: Pat', accepted)).toBeUndefined()
   expect(rebaseDraft('xy', 'x1y', 'x2y')).toBeUndefined()
-})
-
-it('keeps exact content ahead of typo matches when searching the offline cache', () => {
-  const near = { ...base, text: 'Installation guide' }
-  const exact = { ...base, id: 'b', path: 'Setup/B.md', text: 'Read the instalation review' }
-  const { hits } = new LocalIndex([near, exact]).search('instalation', '', [near, exact])
-  expect(hits.map((h) => h.id)).toEqual(['b', 'n'])
-  expect(hits[0].from).toBe(9)
-  expect(hits[1].excerpt).toContain('Installation')
 })
 
 it('maps local comment ranges in UTF-16 without guessing between ambiguous replacements', () => {

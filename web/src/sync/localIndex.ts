@@ -1,12 +1,12 @@
-import type { Document, Entry, Hit, Tag } from '../api'
+import type { Entry, Hit, Tag } from '../api'
 import { noteTags, type TagUse } from '../markdown/noteTags'
 import { properties } from '../markdown/properties'
 import { hasTag } from '../markdown/tags'
 import Fuse from 'fuse.js'
 import { linkTarget, resolve } from '../vault/links'
 import { markdownSupport } from '../markdown/grammar'
+import type { Repository } from './storage'
 
-type Note = Pick<Document, 'id' | 'text'>
 interface Target {
   target: string
   wiki: boolean
@@ -14,6 +14,8 @@ interface Target {
 }
 interface Indexed {
   text: string
+  /** Of the stored version with this text. A text that is not sent yet has none. */
+  hash?: string
   links?: Target[]
   tags?: TagUse[]
 }
@@ -54,13 +56,30 @@ function tagLine(text: string, at: number) {
   return (line + text.slice(at, at + 100).split(/[\r\n]/, 1)[0]).trim()
 }
 
+/**
+ * Answers from the notes on this device what the server answers for all notes.
+ * Reading a note's links and tags takes a while, so that is done once for a text.
+ */
 export class LocalIndex {
   private contents = new Map<string, Indexed>()
-  constructor(notes: Note[]) {
-    for (const note of notes) this.update(note)
+  constructor(private readonly repo: Pick<Repository, 'document' | 'allDocuments'>) {}
+
+  /** Reads what is new: stored versions, and the texts that are not sent yet. */
+  async refresh(entries: Entry[], unsent: () => Map<string, string>) {
+    const changed = entries.filter(
+      (entry) => entry.kind === 'note' && !entry.deleted && this.contents.get(entry.id)?.hash !== entry.hash,
+    )
+    const docs = this.contents.size
+      ? await Promise.all(changed.map((entry) => this.repo.document(entry.id)))
+      : await this.repo.allDocuments()
+    const texts = unsent()
+    for (const doc of docs) if (doc && !texts.has(doc.id)) this.set(doc.id, doc.text, doc.hash)
+    for (const [id, text] of texts) this.set(id, text)
   }
-  update({ id, text }: Note) {
-    if (this.contents.get(id)?.text !== text) this.contents.set(id, { text })
+  private set(id: string, text: string, hash?: string) {
+    const known = this.contents.get(id)
+    if (known?.text === text) known.hash = hash
+    else this.contents.set(id, { text, hash })
   }
   search(query: string, folder: string, entries: Entry[]) {
     const hits: Hit[] = []

@@ -52,7 +52,7 @@ export class Client {
   private entries: Entry[] = []
   private view: View | null = null
   private dirty?: { base: View; at: string }
-  private index?: LocalIndex
+  private index = new LocalIndex(this.repo)
   private urls = new Map<string, { hash: string; url: string }>()
   private listeners = new Set<() => void>()
   private current?: Vault
@@ -94,7 +94,6 @@ export class Client {
         this.exclusively(async () => {
           if (!(await this.repo.configure([''], cursor))) return
           this.data.pins = ['']
-          this.index = undefined
           this.channel?.postMessage('head')
         }),
     })
@@ -238,7 +237,6 @@ export class Client {
     const base = entry && (await this.repo.document(entry.id))
     this.data = data
     this.entries = entries
-    this.index = undefined
     if (this.urls.size) {
       const keep = new Map(entries.filter((e) => e.kind === 'asset' && !e.deleted).map((e) => [e.id, e]))
       for (const [id, shown] of this.urls) {
@@ -432,7 +430,6 @@ export class Client {
       this.dirty = undefined
       this.view = saved
     } else if (this.dirty) this.dirty.base = saved
-    this.index?.update(saved)
     this.storageError = ''
     this.storageFull = false
     this.emit()
@@ -573,7 +570,6 @@ export class Client {
         } catch (error) {
           this.localFailure(error)
         }
-        this.index?.update(doc)
       })
       const latest = this.entry(id)
       const source = latest.revision > doc.revision ? await this.repo.document(id) : doc
@@ -608,7 +604,6 @@ export class Client {
         baseRevision: base.revision,
         baseText: base.text,
       })
-      this.index?.update({ id: base.id, text })
       this.emit()
     })
 
@@ -663,7 +658,6 @@ export class Client {
       { kind: file ? 'asset' : 'create', entityId: id, fileKind: kind, path, text, baseRevision: 0 },
       file,
     )
-    if (text !== undefined) this.index?.update({ id, text })
     this.emit()
     return this.entry(id)
   }
@@ -717,7 +711,6 @@ export class Client {
         const doc = { ...entry, text, threads: [] as Thread[], parentOpId: op.opId }
         if (this.view?.id === id && !this.dirty)
           this.view = { ...doc, threads: mapThreads(this.view.threads, this.view.text, text) }
-        this.index?.update(doc)
       }
       this.emit()
     })
@@ -795,14 +788,12 @@ export class Client {
     return url
   }
   private async localIndex() {
-    if (!this.index) {
-      const docs = await this.repo.allDocuments()
-      const index = new LocalIndex(docs)
-      for (const op of this.data.pending)
-        if (op.text !== undefined) index.update({ id: op.entityId, text: op.text })
-      this.index = index
-    }
-    if (this.view) this.index.update(this.view)
+    await this.index.refresh(this.entries, () => {
+      const texts = new Map<string, string>()
+      for (const op of this.data.pending) if (op.text !== undefined) texts.set(op.entityId, op.text)
+      if (this.view) texts.set(this.view.id, this.view.text)
+      return texts
+    })
     return this.index
   }
   // Asks the server while it can be reached. Otherwise the answer has to come
