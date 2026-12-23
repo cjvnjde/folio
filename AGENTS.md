@@ -53,6 +53,8 @@ It loads the gitignored `.env` (variables already set in the shell win), starts 
 
 `./scripts/check.sh` runs every check below side by side: generated API types, formatting, linters, types and unit tests. `./scripts/check.sh --fix` first regenerates the types and formats the code. A change is ready when it passes.
 
+GitHub runs the same script, and the production build, on every push to `main` and on pull requests (`.github/workflows/check.yml`).
+
 Automated tests are unit tests only. Do not add browser or end-to-end tests, Playwright or a similar tool. Try interface changes by hand in a browser instead.
 
 - **Go:** run `go test` on the changed packages and their callers. For example, `go test ./internal/merge ./internal/links ./internal/vault ./internal/server` covers the main note-editing path.
