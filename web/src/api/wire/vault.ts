@@ -95,6 +95,17 @@ export type OpKind =
   | typeof OpKindThread
   | typeof OpKindAsset
 /**
+ * Source is the way a change reached the vault.
+ */
+export const SourceBrowser = 'browser'
+export const SourceMCP = 'mcp'
+export const SourceGit = 'git'
+/**
+ * Someone changed the files themselves.
+ */
+export const SourceExternal = 'external'
+export type Source = typeof SourceBrowser | typeof SourceMCP | typeof SourceGit | typeof SourceExternal
+/**
  * Operation is one change a client asks for. It can be retried safely: the
  * store answers a repeated OpID with the first receipt.
  */
@@ -138,7 +149,7 @@ export interface Receipt extends Entry {
 export interface Revision extends Entry {
   branchFrom?: number /* int64 */
   at: string /* RFC 3339 */
-  source: string
+  source: Source
   actor: string
   merge?: string
   alternative?: string // Empty text is a restorable alternative.

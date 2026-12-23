@@ -91,7 +91,7 @@ func (w *work) thread(h *item, in *Thread) error {
 	changeAnchor := newThread || in.Quote != "" && (origin.From != in.From || origin.To != in.To || origin.Quote != in.Quote || origin.Status == ThreadStatusDetached && in.Status == ThreadStatusOpen)
 	if changeAnchor && w.wins(clock.Anchor, baseClock.Anchor) {
 		var base string
-		if w.b.Source == "git" && (in.Status == ThreadStatusDetached || in.Status == ThreadStatusResolved) && in.Quote != "" {
+		if w.b.Source == SourceGit && (in.Status == ThreadStatusDetached || in.Status == ThreadStatusResolved) && in.Quote != "" {
 			t.BaseRevision = in.BaseRevision
 		} else {
 			var err error
@@ -135,7 +135,7 @@ func (w *work) thread(h *item, in *Thread) error {
 				continue
 			}
 			current, hasEdit := clock.Edits[m.ID]
-			if w.b.Source != "git" && m.ID != editID {
+			if w.b.Source != SourceGit && m.ID != editID {
 				if !hasEdit {
 					return reject("message ID reused")
 				}
@@ -144,7 +144,7 @@ func (w *work) thread(h *item, in *Thread) error {
 			if m.Author == "ai" {
 				return reject("cannot edit an assistant reply")
 			}
-			if w.b.Source == "git" && hasEdit && !merge.Later(w.stamp, current) ||
+			if w.b.Source == SourceGit && hasEdit && !merge.Later(w.stamp, current) ||
 				!w.wins(current, baseClock.Edits[m.ID]) {
 				continue
 			}

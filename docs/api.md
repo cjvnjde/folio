@@ -51,7 +51,7 @@ type Thread = {
   status: 'open' | 'resolved' | 'detached'; updatedAt: string; messages: Message[]
 }
 type Revision = Entry & {
-  at: string; source: string; actor: string; merge?: string; alternative?: string; text?: string
+  at: string; source: 'browser' | 'mcp' | 'git' | 'external'; actor: string; merge?: string; alternative?: string; text?: string
 }
 type Receipt = Entry & { opId: string; cursor: number; merge?: string; text?: string }
 type Page = { receipts: Receipt[]; cursor: number }

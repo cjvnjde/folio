@@ -343,7 +343,7 @@ func (s *Store) importChanges(full bool) error {
 			ids[p] = newID()
 		}
 	}
-	op := Operation{Kind: opKindExternal, OpID: newID(), DeviceID: "external", DeviceSequence: s.cursor + 1, Source: "external"}
+	op := Operation{Kind: opKindExternal, OpID: newID(), DeviceID: "external", DeviceSequence: s.cursor + 1, Source: SourceExternal}
 	w := s.begin(op, op.OpID)
 	seen := map[string]string{}
 	for p, f := range files {

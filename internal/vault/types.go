@@ -88,33 +88,38 @@ const (
 	opKindExternal OpKind = "external"
 )
 
+// Source is the way a change reached the vault.
+type Source string
+
+const (
+	SourceBrowser Source = "browser"
+	SourceMCP     Source = "mcp"
+	SourceGit     Source = "git"
+	// Someone changed the files themselves.
+	SourceExternal Source = "external"
+)
+
 // Operation is one change a client asks for. It can be retried safely: the
 // store answers a repeated OpID with the first receipt.
 type Operation struct {
-	OpID             string    `json:"opId"`
-	DeviceID         string    `json:"deviceId"`
-	DeviceSequence   int64     `json:"deviceSequence"`
-	EntityID         string    `json:"entityId"`
-	Kind             OpKind    `json:"kind"`
-	FileKind         Kind      `json:"fileKind,omitempty"`
-	Path             string    `json:"path,omitempty"`
-	BaseRevision     int64     `json:"baseRevision"`
-	ParentOpID       string    `json:"parentOpId,omitempty"`
-	EditedAt         time.Time `json:"editedAt"`
-	ClockOffsetMs    int64     `json:"clockOffsetMs,omitempty"`
-	Text             string    `json:"text,omitempty"`
-	BaseText         *string   `json:"baseText,omitempty"`
-	Thread           *Thread   `json:"thread,omitempty"`
-	EditMessageID    string    `json:"editMessageId,omitempty"`
-	DeleteThread     bool      `json:"deleteThread,omitempty"`
-	RestoreRevision  int64     `json:"restoreRevision,omitempty"`
-	Data             []byte    `json:"-"`
-	Source           string    `json:"-"`
-	Strict           bool      `json:"-"`
-	RestrictedFolder string    `json:"-"` // include implicit mutations in a scoped adapter's check
-	Recursive        bool      `json:"-"`
-	RequiredEntry    *Entry    `json:"-"` // adapter precondition for a linked or copied file
-	RequestHash      string    `json:"-"` // trusted adapter's digest of the original request
+	OpID            string    `json:"opId"`
+	DeviceID        string    `json:"deviceId"`
+	DeviceSequence  int64     `json:"deviceSequence"`
+	EntityID        string    `json:"entityId"`
+	Kind            OpKind    `json:"kind"`
+	FileKind        Kind      `json:"fileKind,omitempty"`
+	Path            string    `json:"path,omitempty"`
+	BaseRevision    int64     `json:"baseRevision"`
+	ParentOpID      string    `json:"parentOpId,omitempty"`
+	EditedAt        time.Time `json:"editedAt"`
+	ClockOffsetMs   int64     `json:"clockOffsetMs,omitempty"`
+	Text            string    `json:"text,omitempty"`
+	BaseText        *string   `json:"baseText,omitempty"`
+	Thread          *Thread   `json:"thread,omitempty"`
+	EditMessageID   string    `json:"editMessageId,omitempty"`
+	DeleteThread    bool      `json:"deleteThread,omitempty"`
+	RestoreRevision int64     `json:"restoreRevision,omitempty"`
+	Adapter         `json:"-"`
 }
 
 // Receipt is the outcome of an accepted operation: the entry as it is now.
@@ -133,7 +138,7 @@ type Revision struct {
 	Entry       `tstype:",extends"`
 	BranchFrom  int64     `json:"branchFrom,omitzero"`
 	At          time.Time `json:"at"`
-	Source      string    `json:"source"`
+	Source      Source    `json:"source"`
 	Actor       string    `json:"actor"`
 	Merge       string    `json:"merge,omitempty"`
 	Alternative *string   `json:"alternative,omitzero"` // Empty text is a restorable alternative.

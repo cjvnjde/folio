@@ -30,7 +30,7 @@ type work struct {
 func (s *Store) begin(o Operation, digest string) *work {
 	now := time.Now().UTC()
 	t := o.EditedAt.UTC()
-	estimated := t.IsZero() || o.Source == "external" || o.Source == "git"
+	estimated := t.IsZero() || o.Source == SourceExternal || o.Source == SourceGit
 	if t.IsZero() {
 		t = now
 	} else if o.ClockOffsetMs >= -86400000 && o.ClockOffsetMs <= 86400000 {
@@ -167,7 +167,7 @@ func (w *work) base(o Operation, h *item) error {
 			return reject("invalid base text")
 		}
 		digest := hash([]byte(*o.BaseText))
-		if o.Source == "git" {
+		if o.Source == SourceGit {
 			w.b.Base, err = w.s.saveText(*o.BaseText)
 			if err != nil {
 				return err
@@ -314,7 +314,7 @@ func (w *work) mutate(o Operation) error {
 		// Independent devices may have queued the very same attachment. Bind
 		// dependent offline operations to the already published identity, not
 		// to a second file or to a future occupant of this spelling.
-		if o.Kind == OpKindAsset && o.Source == "browser" {
+		if o.Kind == OpKindAsset && o.Source == SourceBrowser {
 			for _, existing := range w.heads {
 				if !existing.Deleted && existing.Kind == KindAsset && existing.Path == o.Path &&
 					existing.Size == int64(len(o.Data)) && existing.Hash == hash(o.Data) {
@@ -425,7 +425,7 @@ func (s *Store) Apply(o Operation) (Receipt, error) {
 		return Receipt{}, reject("invalid operation identity or revision")
 	}
 	if o.Source == "" {
-		o.Source = "browser"
+		o.Source = SourceBrowser
 	}
 	if strings.HasPrefix(o.OpID, "implicit:") {
 		return Receipt{}, reject("reserved operation ID")
@@ -436,7 +436,7 @@ func (s *Store) Apply(o Operation) (Receipt, error) {
 		if err != nil {
 			return Receipt{}, err
 		}
-		digest = hash(raw) + ":" + o.Source
+		digest = hash(raw) + ":" + string(o.Source)
 		if o.Kind == OpKindAsset {
 			digest += ":" + hash(o.Data)
 		}
@@ -444,7 +444,7 @@ func (s *Store) Apply(o Operation) (Receipt, error) {
 	if r, err := s.replay(o.OpID, digest); !errors.Is(err, ErrNotFound) {
 		return r, err
 	}
-	if o.Source == "browser" && s.items[o.EntityID] == nil {
+	if o.Source == SourceBrowser && s.items[o.EntityID] == nil {
 		var canonical string
 		err := s.db.QueryRow(`SELECT canonical FROM vault_upload_aliases WHERE device=? AND provisional=?`, o.DeviceID, o.EntityID).Scan(&canonical)
 		if err == nil {

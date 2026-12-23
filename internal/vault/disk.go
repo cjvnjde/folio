@@ -48,15 +48,16 @@ func (d delta) changesKind() bool {
 }
 
 type batch struct {
-	prepared                                       map[string]*item // only available before a restart
-	Op                                             Operation
-	UploadAlias                                    string
-	Source, Digest, Submitted, Base, SubmittedPath string
-	At, Received                                   time.Time
-	Estimated                                      bool
-	Changes                                        []change
-	Purge                                          []string `json:",omitempty"`
-	Disk                                           []delta
+	prepared                               map[string]*item // only available before a restart
+	Op                                     Operation
+	UploadAlias                            string
+	Source                                 Source
+	Digest, Submitted, Base, SubmittedPath string
+	At, Received                           time.Time
+	Estimated                              bool
+	Changes                                []change
+	Purge                                  []string `json:",omitempty"`
+	Disk                                   []delta
 }
 
 func syncDir(r *os.Root, dir string) error {
