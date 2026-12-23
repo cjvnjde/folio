@@ -6,9 +6,9 @@ import {
 } from '@codemirror/autocomplete'
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
-import type { SyntaxNode } from '@lezer/common'
 import type { Entry } from '../api'
 import { headings } from '../markdown/headings'
+import { enclosing, isInert, isRaw } from '../markdown/nodes'
 import { imagePath, videoPath } from '../vault/fileTypes'
 import { resolve, wikiTarget } from '../vault/links'
 import { iconFolder, noteLink } from '../vault/paths'
@@ -45,14 +45,8 @@ function sameSearch(query: string, valid: RegExp) {
 
 // Whether the text here is code, a link or another part that is taken as written.
 export function literal(state: EditorState, pos: number) {
-  for (let node: SyntaxNode | null = syntaxTree(state).resolve(pos, 1); node; node = node.parent)
-    if (
-      /^(InlineCode|FencedCode|CodeBlock|FrameBlock|FrameCode|Frontmatter|Comment|CommentBlock|NoteComment|HTMLBlock|HTMLTag|Link|Image|URL|Autolink|Wiki|WikiEmbed|InlineMath|DisplayMath)$/.test(
-        node.name,
-      )
-    )
-      return true
-  return false
+  const node = syntaxTree(state).resolveInner(pos, 1)
+  return !!enclosing(node, (name) => isRaw(name) || name === 'Link' || name === 'Image')
 }
 
 export function noteMentions(context: CompletionContext, path: string, entries: Entry[]) {
@@ -73,16 +67,7 @@ export function fileSuggestions(props: () => EditorProps) {
   return async function suggest(context: CompletionContext) {
     const match = context.matchBefore(/\[\[[^\[\]\n|]*/)
     if (!match) return noteMentions(context, props().doc.path, props().entries)
-    for (let node = syntaxTree(context.state).resolve(match.from, 1); node;) {
-      if (
-        /^(?:InlineCode|FencedCode|CodeBlock|FrameBlock|FrameCode|Frontmatter|Comment|CommentBlock|NoteComment)$/.test(
-          node.name,
-        )
-      )
-        return null
-      if (!node.parent) break
-      node = node.parent
-    }
+    if (enclosing(syntaxTree(context.state).resolveInner(match.from, 1), isInert)) return null
     const { entries, doc, read } = props()
     const after = context.state.doc.sliceString(context.pos, context.pos + 2)
     const query = match.text.slice(2),

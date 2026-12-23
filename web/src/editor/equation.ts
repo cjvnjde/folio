@@ -1,7 +1,8 @@
-import { EditorState, type Text, type TransactionSpec } from '@codemirror/state'
+import { EditorState, type Text } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
 import { formatting } from './presentation'
 import { revealBlock } from './reveal'
+import type { Filtered } from './transactions'
 
 // An inline equation is edited as Markdown inside its line, `$x^2$`, beside a
 // preview. Halfway through typing it often isn't valid: `$a $` and `$\$` are
@@ -43,7 +44,7 @@ export function leaveEquation(view: EditorView) {
 }
 
 export const equations = [
-  EditorState.transactionFilter.of((tr): TransactionSpec | readonly TransactionSpec[] => {
+  EditorState.transactionFilter.of((tr): Filtered => {
     const open = openEquation(tr.startState)
     if (!open) return tr
     const { from, to, source } = open

@@ -197,17 +197,36 @@ function opensSource(body: HTMLElement, kind: Block, edit: () => void, revealMar
   body.addEventListener('folio-edit-source', edit, true)
 }
 
+interface BlockOptions {
+  kind: Block
+  source: string
+  props: EditorProps
+  /** Shows the Markdown, or hides it while `editing`. */
+  edit?: () => void
+  editing?: boolean
+  interact: Interact
+  /** Gives an HTML preview a table of the note, until the signal. */
+  connect: (signal: AbortSignal) => MessagePort | undefined
+  /** What a gallery shows. */
+  strip?: Gallery
+  /** Takes down which files of the vault the block uses. */
+  lookups?: Lookups
+}
+
+/** Draws a block into `host` with its tools, once it is on screen or close to it. */
 export function renderBlock(
   host: HTMLElement,
-  kind: Block,
-  source: string,
-  props: EditorProps,
-  edit: () => void,
-  editing: boolean,
-  interact: Interact,
-  connect: (signal: AbortSignal) => MessagePort | undefined,
-  strip?: Gallery,
-  lookups = new Lookups(),
+  {
+    kind,
+    source,
+    props,
+    edit = () => {},
+    editing = false,
+    interact,
+    connect,
+    strip,
+    lookups = new Lookups(),
+  }: BlockOptions,
 ) {
   const comment = () => interact('comment')
   const controller = new AbortController()

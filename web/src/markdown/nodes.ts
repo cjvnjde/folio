@@ -1,0 +1,28 @@
+import type { SyntaxNode } from '@lezer/common'
+
+// Groups of nodes in the syntax tree, by their names in grammar.ts. A new kind of
+// block or span has to be sorted into them here.
+const group = (...names: string[]) => {
+  const set = new Set(names.flatMap((list) => list.split(' ')))
+  return (name: string) => set.has(name)
+}
+
+const code = 'FencedCode CodeBlock FrameCode FrameBlock'
+const comments = 'Comment CommentBlock NoteComment'
+const spans = 'InlineCode InlineMath HTMLTag URL Autolink Wiki WikiEmbed'
+
+// Blocks with a syntax of their own. No list, heading or quote starts in them.
+export const isOwnBlock = group(code, 'HTMLBlock DisplayMath Table')
+
+// Blocks and spans whose text is taken as written: a backslash in it would show,
+// or change where a link leads.
+export const isRaw = group(code, comments, spans, 'HTMLBlock DisplayMath Frontmatter')
+
+// What is no part of the text: links in it are only examples or notes.
+export const isInert = group(code, comments, 'InlineCode Frontmatter')
+
+// The innermost node around this one, or the node itself, that is in a group.
+export function enclosing(node: SyntaxNode | null, test: (name: string) => boolean) {
+  while (node && !test(node.name)) node = node.parent
+  return node
+}

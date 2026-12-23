@@ -8,6 +8,7 @@ import {
   type ViewUpdate,
   type EditorView,
 } from '@codemirror/view'
+import { enclosing, isOwnBlock } from '../markdown/nodes'
 import { formatting } from './presentation'
 
 // Muted text on the caret's empty block, such as "Heading 1" on an empty
@@ -35,16 +36,14 @@ export class Hint extends WidgetType {
 // The hint replaces the <br> that otherwise identifies a blank line.
 const blank = Decoration.line({ class: 'folio-blank' })
 
-const code = /^(?:FencedCode|CodeBlock|HTMLBlock|Frontmatter|DisplayMath|FrameBlock|FrameCode|Table)$/
-
 export function lineHint(state: EditorState): { at: number; text: string } | null {
   const { main } = state.selection
   if (!state.facet(formatting) || state.selection.ranges.length > 1 || !main.empty || !state.doc.length)
     return null
   const line = state.doc.lineAt(main.head)
   if (main.head !== line.to) return null
-  for (let node = syntaxTree(state).resolveInner(line.from, 1); node.parent; node = node.parent)
-    if (code.test(node.name)) return null
+  const own = (name: string) => isOwnBlock(name) || name === 'Frontmatter'
+  if (enclosing(syntaxTree(state).resolveInner(line.from, 1), own)) return null
   const { text } = line
   let hint = ''
   const heading = /^(#{1,6})[ \t]+$/.exec(text)

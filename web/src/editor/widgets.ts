@@ -37,32 +37,71 @@ function keepInPlace(host: HTMLElement, view: EditorView, change: () => void) {
   })
 }
 
+interface Description {
+  kind: Block
+  source: string
+  /** Whether it has lines of its own, instead of being part of the text. */
+  block: boolean
+  props: EditorProps
+  sizes: PreviewSizes
+  /** Where its Markdown begins in the note, and how long it is. */
+  from: number
+  length: number
+  /** Whether it is shown below its Markdown, which is being edited. */
+  editing: boolean
+  /** Where the selection begins in it, if it is selected. */
+  selected: number | null
+  /** The path of a picture, or the table that a chart reads. */
+  target?: string
+  /** Leading indentation the replacement covers before the Markdown source. */
+  lead: number
+  /** The list column that indents media placed inside a list item. */
+  indent: number
+  /** A collapsed selection right before or after this block. */
+  caret: 'start' | 'end' | null
+  /** How far the frames of collapsible blocks around it move it in. */
+  inset: number
+  /** The pictures of a gallery, by their place in its source. */
+  pictures: Picture[]
+}
+
+/** A block of the note as it looks, in place of its Markdown. */
 export class Rendered extends WidgetType {
+  readonly kind: Block
+  readonly source: string
+  readonly block: boolean
+  readonly props: EditorProps
+  readonly sizes: PreviewSizes
+  readonly from: number
+  readonly length: number
+  readonly editing: boolean
+  readonly selected: number | null
+  readonly target?: string
+  readonly lead: number
+  readonly indent: number
+  readonly caret: 'start' | 'end' | null
+  readonly inset: number
+  readonly pictures: Picture[]
   // Set by the widget that is drawn, and shared with every later one like it.
   private lookups?: Lookups
-  constructor(
-    readonly kind: Block,
-    readonly source: string,
-    readonly block: boolean,
-    readonly props: EditorProps,
-    readonly sizes: PreviewSizes,
-    readonly from: number,
-    readonly length: number,
-    readonly editing: boolean,
-    readonly selected: number | null,
-    readonly target?: string,
-    // Leading indentation the replacement covers before the Markdown source.
-    readonly lead = 0,
-    // The list column that indents media placed inside a list item.
-    readonly indent = 0,
-    // A collapsed selection right before or after this block.
-    readonly caret: 'start' | 'end' | null = null,
-    // How far the frames of collapsible blocks around it move it in.
-    readonly inset = 0,
-    // The pictures of a gallery, by their place in its source.
-    readonly pictures: Picture[] = [],
-  ) {
+
+  constructor(description: Description) {
     super()
+    this.kind = description.kind
+    this.source = description.source
+    this.block = description.block
+    this.props = description.props
+    this.sizes = description.sizes
+    this.from = description.from
+    this.length = description.length
+    this.editing = description.editing
+    this.selected = description.selected
+    this.target = description.target
+    this.lead = description.lead
+    this.indent = description.indent
+    this.caret = description.caret
+    this.inset = description.inset
+    this.pictures = description.pictures
   }
   get estimatedHeight() {
     if (!this.block) return -1
@@ -162,14 +201,13 @@ export class Rendered extends WidgetType {
     const edit = () => this.toggleSource(view, span().from)
     const comment: EditorProps['onMediaComment'] = (range, create) =>
       keepInPlace(host, view, () => props.onMediaComment(range, create))
-    const { frame, stop } = renderBlock(
-      host,
+    const { frame, stop } = renderBlock(host, {
       kind,
       source,
       props,
       edit,
       editing,
-      (action, part) => {
+      interact: (action, part) => {
         const { from, to } = span()
         const anchor = part ? from + part.from : from,
           head = part ? from + part.to : to
@@ -179,8 +217,9 @@ export class Rendered extends WidgetType {
         } else if (action === 'draw') drawOn(view, passage(view.state, anchor, head))
         else comment(passage(view.state, anchor, head), false)
       },
-      (signal) => view.plugin(liveData)?.connect(signal, kind === 'interactive' ? this.target : undefined),
-      {
+      connect: (signal) =>
+        view.plugin(liveData)?.connect(signal, kind === 'interactive' ? this.target : undefined),
+      strip: {
         pictures: this.pictures,
         // An edit draws the gallery again, where it was scrolled to.
         left: sizes.scrolled.get(this.from) ?? 0,
@@ -189,8 +228,8 @@ export class Rendered extends WidgetType {
           placeCaret(host)
         },
       },
-      (this.lookups = new Lookups()),
-    )
+      lookups: (this.lookups = new Lookups()),
+    })
     const ends = [this.watchHeight(host, view)]
     if (kind !== 'table' && kind !== 'view' && kind !== 'gallery') {
       const resize = resizable(frame, sizes.get(this.from, kind), (size) => {

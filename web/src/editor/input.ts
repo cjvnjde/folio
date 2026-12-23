@@ -1,13 +1,12 @@
 import { EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
-import { EditorState, Transaction, type ChangeDesc } from '@codemirror/state'
-import TurndownService from 'turndown'
-import type { EditorProps } from './types'
+import { EditorState, Transaction } from '@codemirror/state'
 import { hiddenAt } from './edges'
 import { formatting } from './presentation'
 import { galleryAt, leaves } from './gallery'
 import { mediaLine } from '../markdown/grammar'
-import { listColumn } from './preview'
+import { listColumn } from './lists'
+import { singleChange } from './transactions'
 
 // The prefix that keeps a new line in the same block: a list item's text
 // column, or the quote marks and indentation of the line.
@@ -79,18 +78,11 @@ export const besideBlocks = EditorState.transactionFilter.of((tr) => {
   const event = tr.annotation(Transaction.userEvent) ?? ''
   if (!tr.docChanged || !state.facet(formatting) || tr.annotation(Transaction.remote) || !placed.test(event))
     return tr
-  let count = 0,
-    at = -1,
-    text = ''
-  tr.changes.iterChanges((from, to, _a, _b, insert) => {
-    count += from === to ? 1 : 2
-    at = from
-    text = insert.toString()
-  })
-  if (count !== 1 || !text) return tr
-  const move = beside(state, at, text)
+  const change = singleChange(tr)
+  if (!change?.insert || change.from !== change.to) return tr
+  const move = beside(state, change.from, change.insert)
   // A line break on that side already keeps the text apart.
-  if (!move || (move.after ? /^\r?\n/ : /\n$/).test(text)) return tr
+  if (!move || (move.after ? /^\r?\n/ : /\n$/).test(change.insert)) return tr
   return {
     changes: move.change,
     selection: { anchor: move.anchor },
@@ -117,12 +109,10 @@ export const galleryEdits = EditorState.transactionFilter.of((tr) => {
     : pictures.findIndex((one) => one.from === from && one.to === to)
   if (index < 0) return tr
   const one = pictures[index]
-  let only = true
-  tr.changes.iterChanges((a, b, _a, _b, insert) => {
-    only &&=
-      a >= pictures[0].from && a <= one.from && b >= one.to && b <= pictures.at(-1)!.to && !insert.length
-  })
-  if (!only) return tr
+  const change = singleChange(tr)
+  if (!change || change.insert) return tr
+  const inside = change.from >= pictures[0].from && change.to <= pictures.at(-1)!.to
+  if (!inside || change.from > one.from || change.to < one.to) return tr
   const changes = leaves(pictures, index)
   return {
     changes,
@@ -168,107 +158,3 @@ export const edgeTyping = [
     },
   }),
 ]
-
-const markdown = new TurndownService({
-  headingStyle: 'atx',
-  codeBlockStyle: 'fenced',
-  bulletListMarker: '-',
-  emDelimiter: '*',
-})
-markdown.addRule('strike', { filter: ['del', 's'], replacement: (content) => `~~${content}~~` })
-markdown.addRule('underline', { filter: 'u', replacement: (content) => `<u>${content}</u>` })
-
-function asMarkdown(html: string) {
-  // Use an inert template, never a live DOM or a detached document that can
-  // start remote requests. Turndown only sees cleaned, inert elements.
-  const template = document.createElement('template')
-  template.innerHTML = html
-  const root = template.content
-  if (root.querySelector('.cm-content,.cm-line')) return ''
-  root
-    .querySelectorAll('head,style,script,iframe,form,object,embed,svg,link,meta,template')
-    .forEach((el) => el.remove())
-  for (const el of root.querySelectorAll('*')) {
-    for (const attr of [...el.attributes]) {
-      const key = attr.name
-      if (key === 'alt' || key === 'title') continue
-      if (
-        (key === 'href' || key === 'src') &&
-        !/^(?!(?:https?|mailto):)[a-z][\w+.\-]*:|^\/\/|[\u0000-\u001f]/i.test(attr.value.trim())
-      )
-        continue
-      el.removeAttribute(key)
-    }
-    if (el.tagName === 'IMG' && !el.hasAttribute('src')) el.replaceWith(el.getAttribute('alt') ?? '')
-  }
-  return markdown.turndown(root)
-}
-
-export function clipboard(props: () => EditorProps) {
-  const uploads = new Set<{ from: number; to: number }>()
-  async function upload(view: EditorView, files: File[], from: number, to = from) {
-    const span = { from, to }
-    uploads.add(span)
-    try {
-      const insert = await props().onFiles(files)
-      if (!insert || !view.dom.isConnected) return
-      const follow = view.hasFocus && view.state.selection.main.head === span.to
-      const placed = placeMedia(view.state, span.from, span.to, insert)
-      view.dispatch({
-        changes: placed.changes,
-        userEvent: 'input.upload',
-        selection: follow ? { anchor: placed.anchor } : undefined,
-        scrollIntoView: follow,
-      })
-    } catch (error) {
-      props().onError(error instanceof Error ? error.message : 'Could not upload files')
-    } finally {
-      uploads.delete(span)
-    }
-  }
-  function remap(changes: ChangeDesc) {
-    for (const span of uploads) {
-      const changed = changes.touchesRange(span.from, span.to)
-      span.to = changes.mapPos(span.to, 1)
-      span.from = changed ? span.to : changes.mapPos(span.from, -1)
-    }
-  }
-  let plainPaste = false
-  const extension = [
-    EditorView.updateListener.of((update) => {
-      if (update.docChanged && uploads.size) remap(update.changes)
-    }),
-    EditorView.domEventHandlers({
-      keydown(event) {
-        plainPaste = event.shiftKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v'
-      },
-      keyup() {
-        plainPaste = false
-      },
-      paste(event, view) {
-        const data = event.clipboardData
-        if (!data) return false
-        const { from, to } = view.state.selection.main
-        if (data.files.length) {
-          void upload(view, Array.from(data.files), from, to)
-          return true
-        }
-        if (plainPaste) return false
-        let insert = data.getData('text/markdown')
-        if (!insert) {
-          const html = data.getData('text/html')
-          if (!html || html.length > 500_000) return false
-          insert = asMarkdown(html)
-        }
-        if (!insert) return false
-        view.dispatch({
-          ...view.state.replaceSelection(insert),
-          userEvent: 'input.paste',
-          scrollIntoView: true,
-        })
-        return true
-      },
-    }),
-  ]
-  return { extension, upload }
-}

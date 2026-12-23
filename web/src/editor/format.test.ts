@@ -1,25 +1,16 @@
-import { EditorState } from '@codemirror/state'
+import { insertNewlineAndIndent } from '@codemirror/commands'
+import type { EditorState, Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { Entry } from '../api'
-import type { EditorProps } from './types'
-import { formatKeys, formatSelection } from './format'
+import type { Format } from './types'
+import { continueMarkdown } from './enter'
+import { currentBlock, formatSelection } from './format'
 import { formatting } from './presentation'
-import { markdownSupport } from '../markdown/grammar'
-import { preview } from './preview'
 import { revealBlock } from './reveal'
+import { editorState, show, type as typeAt } from './testState'
 
 function editor(text: string, anchor = 0, head = anchor) {
-  const props = {
-    doc: { id: 'note', text },
-    entries: [] as Entry[],
-    source: false,
-    revealMarkup: false,
-  } as EditorProps
-  return EditorState.create({
-    doc: text,
-    selection: { anchor, head },
-    extensions: [formatKeys, preview(() => props), markdownSupport],
-  })
+  const selected = head === anchor ? '' : text.slice(anchor, head) + '‸'
+  return editorState(text.slice(0, anchor) + '‸' + selected + text.slice(head))
 }
 
 function visible(state: EditorState) {
@@ -31,6 +22,88 @@ function visible(state: EditorState) {
   })
   return result + state.sliceDoc(pos)
 }
+
+const type = (state: EditorState, text: string) =>
+  Array.from(text).reduce((next, ch) => typeAt(next, ch), state)
+function enter(state: EditorState) {
+  const dispatch = (tr: Transaction) => (state = tr.state)
+  if (!continueMarkdown({ state, dispatch })) insertNewlineAndIndent({ state, dispatch })
+  return state
+}
+
+describe('a new line in formatted text', () => {
+  it('ends a bold list item where its bold text ends', () => {
+    let state = editor('')
+    state = state.update(formatSelection(state, 'bullet')).state
+    state = state.update(formatSelection(state, 'bold')).state
+    state = type(enter(type(state, 'one')), 'two')
+    expect(state.sliceDoc()).toBe('- **one**\n- two')
+  })
+
+  it.each([
+    ['- a **b‸** c', '- a **b**\n- ‸c'],
+    ['- a **‸b** c', '- a \n- ‸**b** c'],
+    ['- ***b‸***', '- ***b***\n- ‸'],
+    ['> a ~~b‸~~', '> a ~~b~~\n> ‸'],
+    ['1. a `b‸`\n2. c', '1. a `b`\n2. ‸\n3. c'],
+    ['- [ ] [b‸](u)', '- [ ] [b](u)\n- [ ] ‸'],
+    ['# a **b‸**', '# a **b**\n‸'],
+    ['a **b‸** c', 'a **b**\n‸c'],
+    ['a **‸b** c', 'a \n‸**b** c'],
+  ])('goes outside the format at its edge in %s', (before, after) => {
+    expect(show(enter(editorState(before)))).toBe(after)
+  })
+
+  it.each([
+    ['- a **one ‸two** b', '- a **one**\n- **‸two** b'],
+    ['- **one‸ two**', '- **one**\n- **‸two**'],
+    ['1. ***o‸ne***\n2. two', '1. ***o***\n2. ***‸ne***\n3. two'],
+    ['> <u>a **b‸c** d</u>', '> <u>a **b**</u>\n> <u>**‸c** d</u>'],
+    ['- [on‸e](u)', '- [on](u)\n- [‸e](u)'],
+    ['## a ~~b‸c~~', '## a ~~b~~\n~~‸c~~'],
+  ])('ends the format and starts it again in the middle of %s', (before, after) => {
+    expect(show(enter(editorState(before)))).toBe(after)
+  })
+})
+
+describe('a space at the start of formatted text', () => {
+  it.each([
+    ['a **‸bold** b', 'a  **‸bold** b'],
+    ['***‸b***', ' ***‸b***'],
+    ['a ~~‸b~~', 'a  ~~‸b~~'],
+    ['a [‸b](u)', 'a  [‸b](u)'],
+  ])('goes before the hidden marks of %s, which would no longer be marks', (before, after) => {
+    expect(show(type(editorState(before), ' '))).toBe(after)
+  })
+
+  it('leaves the next words in the format', () => {
+    expect(type(editorState('a **‸bold**'), ' x').sliceDoc()).toBe('a  **xbold**')
+  })
+})
+
+describe('block formats over several lines', () => {
+  const all = (text: string) => editor(text, 0, text.length)
+  const format = (text: string, kind: Format) => {
+    const state = all(text)
+    return state.update(formatSelection(state, kind)).state.sliceDoc()
+  }
+
+  it('leave the blank lines between them alone', () => {
+    expect(format('one\n\ntwo\n\nthree', 'bullet')).toBe('- one\n\n- two\n\n- three')
+    expect(format('one\n\ntwo\n\nthree', 'number')).toBe('1. one\n\n2. two\n\n3. three')
+    expect(format('- one\n\n- two', 'bullet')).toBe('one\n\ntwo')
+    expect(currentBlock(all('# one\n\n# two'))).toBe('h1')
+  })
+  it('quote the blank lines too, which would end the quote', () => {
+    expect(format('one\n\ntwo', 'quote')).toBe('> one\n> \n> two')
+    expect(format('> one\n>\n> two', 'quote')).toBe('one\n\ntwo')
+    expect(currentBlock(all('> one\n>\n> two'))).toBe('quote')
+  })
+  it('start a list on an empty line', () => {
+    expect(format('', 'bullet')).toBe('- ')
+    expect(format('\n', 'number')).toBe('1. \n')
+  })
+})
 
 describe('formatted editing', () => {
   it('keeps task, heading, emphasis and link syntax concealed across a selection', () => {
@@ -80,6 +153,10 @@ describe('formatted editing', () => {
     const state = editor(text, anchor, head)
     const edited = state.update(state.replaceSelection(''), { userEvent: 'delete.selection' }).state
     expect(edited.sliceDoc()).toBe(expected)
+  })
+
+  it('keeps the marks when typing over a selection that crosses them', () => {
+    expect(show(type(editor('**bold** and [link](url)', 4, 16), 'x'))).toBe('**bo**x‸[nk](url)')
   })
 
   it('keeps a selected diagram collapsed until explicitly opened, maps its source, and closes on exit', () => {

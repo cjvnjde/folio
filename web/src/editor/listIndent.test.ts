@@ -35,6 +35,15 @@ describe('Tab in a list', () => {
     expect(run(indentItems, '1. a\n‸2. b\n3. c‸\n4. d')).toBe('1. a\n   1. b\n   2. c\n2. d')
   })
 
+  it('lines items up that are indented by tabs or by four spaces', () => {
+    expect(run(indentItems, '- a\n\t- b\n\t- c‸')).toBe('- a\n\t- b\n\t  - c')
+    expect(run(indentItems, '- a\n    - b\n    - c‸')).toBe('- a\n    - b\n      - c')
+    expect(run(indentItems, '-\tone\n-\ttwo‸')).toBe('-\tone\n    -\ttwo')
+    expect(run(indentItems, '1. a\n    1. b\n    2. c‸\n    3. d')).toBe(
+      '1. a\n    1. b\n       1. c\n    2. d',
+    )
+  })
+
   it('leaves the first item where it is', () => {
     expect(run(indentItems, '- one‸\n- two')).toBe('- one\n- two')
   })
@@ -57,6 +66,14 @@ describe('Shift-Tab in a list', () => {
 
   it('keeps the items after it as its children', () => {
     expect(run(outdentItems, '1. one\n   1. a\n   2. b‸\n   3. c')).toBe('1. one\n   1. a\n2. b\n   1. c')
+  })
+
+  it('moves items all the way out that are indented by tabs or by four spaces', () => {
+    expect(run(outdentItems, '- a\n    - b‸')).toBe('- a\n- b')
+    expect(run(outdentItems, '- a\n\t- b‸\n\t  more')).toBe('- a\n- b\n  more')
+    expect(run(outdentItems, '- a\n\t- b\n\t\t- c‸')).toBe('- a\n\t- b\n\t- c')
+    expect(run(outdentItems, '1. a\n    1. b‸\n    2. c\n2. d')).toBe('1. a\n2. b\n    1. c\n3. d')
+    expect(run(outdentItems, '> - a\n>     - b‸')).toBe('> - a\n> - b')
   })
 
   it('leaves a top-level item to the editor', () => {

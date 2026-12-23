@@ -10,7 +10,9 @@ import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { label } from '../vault/titles'
 import type { Entry } from '../api'
+import { enclosing, isOwnBlock } from '../markdown/nodes'
 import type { BlockKind } from './types'
+import { literal } from './completions'
 import { insertCommands, textBlocks } from './blocks'
 import { currentBlock, formatSelection, type TextBlock } from './format'
 import { formatting } from './presentation'
@@ -39,9 +41,6 @@ export interface TemplateCommands {
 const text = new Set<Action>(textBlocks.map((block) => block.action))
 // These go into the line's own text.
 const inline = new Set<Action>(['equation', 'inlineCode'])
-const excluded =
-  /^(?:InlineCode|FencedCode|CodeBlock|FrameBlock|FrameCode|Frontmatter|Comment|CommentBlock|NoteComment|HTMLBlock|HTMLTag|Link|Image|URL|Autolink|Wiki|WikiEmbed|InlineMath|DisplayMath|Table)$/
-
 // How well a query names a command: whole-word prefixes of the name rank
 // first, then of an alias, then letters in order (such as "nl").
 export function rank(command: Pick<Command, 'label' | 'aliases'>, query: string) {
@@ -68,11 +67,7 @@ function opens(state: EditorState, from: number) {
   if (!state.facet(formatting)) return false
   const line = state.doc.lineAt(from)
   if (from > line.from && !/\s/.test(state.sliceDoc(from - 1, from))) return false
-  for (let node = syntaxTree(state).resolveInner(from, 1); node;) {
-    if (excluded.test(node.name)) return false
-    if (!node.parent) break
-    node = node.parent
-  }
+  if (literal(state, from) || enclosing(syntaxTree(state).resolveInner(from, 1), isOwnBlock)) return false
   return true
 }
 

@@ -106,6 +106,38 @@ describe('Markdown file coordinates', () => {
         }
   })
 
+  it('gives each break its own ending back when one undo step both typed and deleted some', () => {
+    const undone = (text: string, edits: { from: number; to?: number; insert?: string }[]) => {
+      let state = editor(text)
+      for (const changes of edits) state = state.update({ changes }).state
+      undo({ state, dispatch: (tr) => (state = tr.state) })
+      expect(state.doc.eq(editor(text).doc)).toBe(true)
+      return state.field(buffer).text
+    }
+    // Enter, Delete and Backspace: the typed break goes away again.
+    const text = 'a\nb\r\n'
+    expect(
+      undone(text, [
+        { from: 3, insert: '\n' },
+        { from: 4, to: 5 },
+        { from: 3, to: 4 },
+      ]),
+    ).toBe(text)
+    // The second deletion surrounds the first.
+    expect(
+      undone(text, [
+        { from: 1, to: 2 },
+        { from: 0, to: 3 },
+      ]),
+    ).toBe(text)
+    expect(
+      undone('a\r\nb\nc\r\nd', [
+        { from: 2, to: 4 },
+        { from: 0, to: 4 },
+      ]),
+    ).toBe('a\r\nb\nc\r\nd')
+  })
+
   it('maps the caret through a remote revision without adding a remote undo step', () => {
     let state = editor('one\r\nthree')
     state = state.update({ changes: { from: 4, insert: 'two\n' }, selection: { anchor: 8 } }).state

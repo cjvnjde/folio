@@ -23,6 +23,7 @@ describe('previewAt', () => {
       source: '![logo](<assets/l b.png>)',
       target: 'assets/l b.png',
     })
+    expect(at('![a¦][the  logo]\n\n[The logo]: logo.png')?.target).toBe('logo.png')
     expect(at('![[pic¦ture.png|200]]')).toEqual({
       kind: 'embed',
       source: '![[picture.png|200]]',

@@ -1,63 +1,46 @@
-import { history, undo } from '@codemirror/commands'
-import { EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
+import { undo } from '@codemirror/commands'
+import { ensureSyntaxTree } from '@codemirror/language'
+import { EditorState, Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import type { EditorProps } from './types'
-import { blockEdges, separateBlocks } from './edges'
-import { collapsed, sectionTags, setOpen, shownSections } from './folds'
-import { formatKeys, formatSelection } from './format'
+import { collapsed, keysToSave, sectionTags, setOpen, shownSections } from './folds'
+import { formatSelection } from './format'
 import { formatting } from './presentation'
-import { literalTyping } from './literal'
-import { markdownSupport } from '../markdown/grammar'
-import { preview } from './preview'
+import { apply, backspace, del, editorState, show, type } from './testState'
 
-// A "‸" in the text marks the caret. Two of them mark a selection.
-function editor(marked: string, open: string[] = [], source = false) {
-  const [before, middle, after] = marked.split('‸')
-  const text = marked.replaceAll('‸', '')
-  const props = { doc: { id: 'note', text }, source, revealMarkup: false } as EditorProps
-  const state = EditorState.create({
-    doc: text,
-    selection: { anchor: before.length, head: before.length + (after === undefined ? 0 : middle.length) },
-    extensions: [
-      history(),
-      literalTyping,
-      separateBlocks,
-      formatKeys,
-      blockEdges,
-      preview(() => props),
-      markdownSupport,
-    ],
-  })
-  return open.reduce((next, title) => set(next, title, true), state)
-}
+const editor = (text: string, open: string[] = [], source = false) =>
+  open.reduce((next, title) => set(next, title, true), editorState(text, { source }))
 function set(state: EditorState, title: string, open: boolean) {
   const line = state.doc.lineAt(state.doc.toString().indexOf(title)).from
   return state.update({ effects: setOpen.of({ line, open }), userEvent: 'select' }).state
 }
-function show(state: EditorState) {
-  const { from, to } = state.selection.main
-  const text = state.doc.toString()
-  return text.slice(0, from) + '‸' + (from === to ? '' : text.slice(from, to) + '‸') + text.slice(to)
-}
-const apply = (state: EditorState, spec: TransactionSpec) => state.update(spec).state
 const hidden = (state: EditorState) => collapsed(state).map(({ from, to }) => state.sliceDoc(from, to))
-const type = (state: EditorState, text: string, userEvent = 'input.type') =>
-  apply(state, { ...state.replaceSelection(text), userEvent })
 const enter = (state: EditorState) => type(state, '\n', 'input')
-function backspace(state: EditorState) {
-  const { head } = state.selection.main
-  return apply(state, { changes: { from: head - 1, to: head }, userEvent: 'delete.backward' })
-}
-function del(state: EditorState) {
-  const { head } = state.selection.main
-  return apply(state, { changes: { from: head, to: head + 1 }, userEvent: 'delete.forward' })
-}
-const cut = (state: EditorState) =>
-  apply(state, { ...state.replaceSelection(''), userEvent: 'delete.selection' })
+const cut = (state: EditorState) => type(state, '', 'delete.selection')
 const move = (state: EditorState, to: number, userEvent = 'select') =>
   apply(state, { selection: { anchor: to }, userEvent })
 
 const block = (title: string, body: string) => `<details><summary>${title}</summary>\n\n${body}\n\n</details>`
+
+describe('what is remembered on this device', () => {
+  it('is what the user opened or closed', () => {
+    const before = editor('# One\n\na\n\n# Two\n\nb‸')
+    const after = set(before, '# One', false)
+    expect(keysToSave(before, after)).toHaveLength(1)
+    expect(keysToSave(after, set(after, '# One', true))).toEqual([])
+    expect(keysToSave(before, apply(before, { selection: { anchor: 0 } }))).toBeNull()
+  })
+
+  it('includes what changed in a long note before all of it was read', () => {
+    const long = `# One\n\na\n\n# Two\n\n\`\`\`\n${`${'x'.repeat(5000)}\n`.repeat(210)}\`\`\`\n\nb‸`
+    const before = editor(long)
+    const closed = set(before, '# One', false)
+    expect(keysToSave(before, closed)).toBeNull()
+    ensureSyntaxTree(closed, closed.doc.length, 1e9)
+    const read = apply(closed, {})
+    const short = editor('# One\n\na\n\n# Two\n\nb‸')
+    expect(keysToSave(closed, read)).toEqual(keysToSave(short, set(short, '# One', false)))
+  })
+})
 
 describe('headings', () => {
   const note = '# One\n\na\n\n## Two\n\nb\n\n### Three\n\nc\n\n## Four\n\nd\n\n# Five‸'

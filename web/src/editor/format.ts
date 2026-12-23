@@ -6,6 +6,8 @@ import {
   StateEffect,
   StateField,
   Transaction,
+  type ChangeSpec,
+  type Line,
   type TransactionSpec,
 } from '@codemirror/state'
 import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
@@ -17,6 +19,7 @@ import { keys } from '../ui/shortcuts'
 import './formatting.css'
 import { InlineSpan, formatting } from './presentation'
 import { treeTo } from './syntax'
+import { ownMarkup, singleChange } from './transactions'
 
 const blocks = {
   text: '',
@@ -61,7 +64,7 @@ export function stylePending(state: EditorState) {
 // bullet, or the bare marker of a heading or quote ('#', '>'), '' for text.
 function linePrefix(text: string) {
   const prefix =
-    /^([ \t]*)(?:(?:#{1,6}|>)[ \t]+|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
+    /^([ \t]*)(?:#{1,6}[ \t]+|>[ \t]*|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
       text,
     )!
   const current = prefix[0].slice(prefix[1].length).trimEnd()
@@ -75,19 +78,25 @@ function linePrefix(text: string) {
   return { prefix, existing }
 }
 
+// The selected lines. Blank ones between others are no blocks of their own.
+function selectedLines({ doc, selection }: EditorState) {
+  const { from, to } = selection.main
+  const all: Line[] = []
+  const last = doc.lineAt(Math.max(from, to - 1)).number
+  for (let n = doc.lineAt(from).number; n <= last; n++) all.push(doc.line(n))
+  const text = all.filter((line) => /\S/.test(line.text))
+  return { all, text: text.length ? text : all }
+}
+
 export type TextBlock = keyof typeof blocks
 const kinds = Object.entries(blocks) as [TextBlock, string][]
 
 // The block type the selected lines share, or null when they differ or use
 // a type the text menu doesn't offer, such as a fourth level heading.
 export function currentBlock(state: EditorState): TextBlock | null {
-  const { doc } = state,
-    { from, to } = state.selection.main
-  const first = doc.lineAt(from).number,
-    last = doc.lineAt(Math.max(from, to - 1)).number
   let found: TextBlock | null = null
-  for (let n = first; n <= last; ++n) {
-    const { existing } = linePrefix(doc.line(n).text)
+  for (const { text } of selectedLines(state).text) {
+    const { existing } = linePrefix(text)
     const kind = kinds.find(([kind, marker]) => existing === kind || existing === marker.trimEnd())?.[0]
     if (!kind || (found && kind !== found)) return null
     found = kind
@@ -96,19 +105,18 @@ export function currentBlock(state: EditorState): TextBlock | null {
 }
 
 function blockFormat(state: EditorState, kind: keyof typeof blocks): TransactionSpec {
-  const { doc } = state,
-    { from, to } = state.selection.main
-  const first = doc.lineAt(from).number,
-    last = doc.lineAt(Math.max(from, to - 1)).number
+  const { all, text } = selectedLines(state)
+  const own = new Set(text)
   const edits = []
   let toggle = kind !== 'text'
-  for (let n = first; n <= last; ++n) {
-    const line = doc.line(n)
+  let n = 1
+  // A blank line would end a quote.
+  for (const line of kind === 'quote' ? all : text) {
     // The title of a collapsible block is no text block of its own.
     if (titleAt(state, line.from)) continue
     const { prefix, existing } = linePrefix(line.text)
-    if (existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
-    const insert = kind === 'number' ? `${n - first + 1}. ` : blocks[kind]
+    if (own.has(line) && existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
+    const insert = kind === 'number' ? `${n++}. ` : blocks[kind]
     edits.push({ from: line.from + prefix[1].length, to: line.from + prefix[0].length, insert })
   }
   if (toggle) for (const edit of edits) edit.insert = ''
@@ -297,6 +305,57 @@ function edge(hidden: DecorationSet, pos: number, forward: boolean) {
   return result
 }
 
+// Where text goes to be outside the formats that end, or start, right at pos.
+function outside(hidden: DecorationSet, pos: number, forward: boolean) {
+  for (;;) {
+    const next = edge(hidden, pos, forward)
+    if (!next || next.guard === 'prefix' || next.guard[forward ? 'end' : 'start'] !== pos) return pos
+    pos = forward ? next.to : next.from
+  }
+}
+
+// The formats around pos, from the inside out.
+function formatsAround(state: EditorState, hidden: DecorationSet, pos: number) {
+  const found = new Map<number, InlineSpan>()
+  for (let node: SyntaxNode | null = treeTo(state, pos).resolveInner(pos); node; node = node.parent) {
+    const guard = edge(hidden, node.from, true)?.guard
+    if (guard && guard !== 'prefix' && guard.start < pos && pos < guard.end) found.set(guard.from, guard)
+  }
+  return [...found.values()]
+}
+
+// Enter at the edge of a format starts the new line outside it. In the middle it
+// ends the format and starts it again: the lines can be blocks of their own, and
+// no format goes on from one block to the next.
+function breakLine(tr: Transaction, hidden: DecorationSet): TransactionSpec | null {
+  const { startState: state } = tr,
+    { doc } = state,
+    { head } = state.selection.main
+  const end = outside(hidden, head, true)
+  const pos = end === head ? outside(hidden, head, false) : end
+  const around = formatsAround(state, hidden, pos)
+  if (pos === head && !around.length) return null
+  // Marks beside a space would no longer be marks.
+  let from = pos,
+    to = pos
+  while (around.length && /[ \t]/.test(doc.sliceString(from - 1, from))) from--
+  while (/[ \t]/.test(doc.sliceString(to, to + 1))) to++
+  const close = around.map((span) => doc.sliceString(span.end, span.to)).join('')
+  const open = around.map((span) => doc.sliceString(span.from, span.start)).reverse()
+  let anchor = -1
+  const changes: ChangeSpec[] = []
+  tr.changes.iterChanges((a, b, _c, _d, text) => {
+    const insert = text.toString()
+    if (anchor < 0 && a <= head && head <= b && insert.startsWith('\n')) {
+      changes.push({ from, to, insert: close + insert + open.join('') })
+      anchor = from + close.length + insert.length + open.join('').length
+    } else changes.push({ from: a, to: b, insert: text })
+  })
+  if (anchor < 0) return null
+  const userEvent = tr.annotation(Transaction.userEvent)
+  return { changes, selection: { anchor }, effects: tr.effects, userEvent, scrollIntoView: tr.scrollIntoView }
+}
+
 // Skip invisible boundaries and one visible grapheme on a single keypress.
 // Keep the outside stop at a line edge, so typing can leave a styled run.
 function move(view: EditorView, right: boolean, extend: boolean) {
@@ -372,17 +431,14 @@ function input(tr: Transaction): TransactionSpec {
   const event = tr.annotation(Transaction.userEvent)
   if (!tr.isUserEvent('delete') && event !== 'input.type' && event !== 'input.paste' && event !== 'input')
     return tr
-  let from = -1,
-    to = -1,
-    insert = '',
-    count = 0
-  tr.changes.iterChanges((a, b, _c, _d, text) => {
-    ++count
-    from = a
-    to = b
-    insert = text.toString()
-  })
-  if (count !== 1) return tr
+  if (event === 'input' && sel.empty) {
+    const broken = breakLine(tr, hidden)
+    if (broken) return broken
+  }
+  const change = singleChange(tr)
+  if (!change) return tr
+  let { from, to } = change
+  const { insert } = change
   const originalFrom = from,
     originalTo = to
   const spec = { userEvent: event, scrollIntoView: tr.scrollIntoView, effects: tr.effects }
@@ -437,6 +493,10 @@ function input(tr: Transaction): TransactionSpec {
               ? prepare.of({ styles, resume: { from, to: pos } })
               : tr.effects,
         }
+      // "** bold**" isn't bold: a space at the start goes before the marks.
+      pos = outside(hidden, from, false)
+      if (pos !== from)
+        return { ...spec, changes: { from: pos, insert }, selection: { anchor: from + insert.length } }
     }
     if (from !== originalFrom)
       return { ...spec, changes: { from, insert }, selection: { anchor: from + insert.length } }
@@ -506,6 +566,7 @@ function input(tr: Transaction): TransactionSpec {
     ...spec,
     changes: { from, to, insert: before + insert + after },
     selection: { anchor: from + before.length + insert.length },
+    annotations: ownMarkup.of({ before: before.length, after: after.length }),
   }
 }
 

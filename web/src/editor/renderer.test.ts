@@ -1,13 +1,15 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { headings } from '../markdown/headings'
 import type { Job } from './renderer.worker'
 
 const worker = { postMessage: vi.fn(), onmessage: async (_: { data: Job }) => {} }
 vi.stubGlobal('self', worker)
 await import('./renderer.worker')
 
-async function html(source: string) {
-  await worker.onmessage({ data: { kind: 'note', source, dark: false, fragment: '' } })
-  return worker.postMessage.mock.lastCall![0].result.replace(/ disabled=""|=""|\n/g, '')
+async function html(source: string, fragment = '', kind: Job['kind'] = 'note') {
+  await worker.onmessage({ data: { kind, source, dark: false, fragment } })
+  const { result, error } = worker.postMessage.mock.lastCall![0]
+  return error ?? result.replace(/ disabled=""|=""|\n/g, '')
 }
 const open = '<input type="checkbox">'
 const done = '<input checked type="checkbox">'
@@ -54,4 +56,45 @@ it.each([
   ],
 ])('marks tags and blanks in %j', async (source, expected) => {
   expect(await html(source)).toBe(expected)
+})
+
+it('formats highlighted text', async () => {
+  expect(await html('==a **b** `c`==')).toBe('<p><mark>a <strong>b</strong> <code>c</code></mark></p>')
+})
+
+it('keeps the text of a footnote, even if it is one word', async () => {
+  const note = 'See[^1].\n\n[^1]: Here\n\n[site]: https://example.org\n\n[site]'
+  expect(await html(note)).toBe(
+    '<p>See[^1].</p><p>[^1]: Here</p><p><a href="https://example.org">site</a></p>',
+  )
+})
+
+describe('a section of a note', () => {
+  const note =
+    '# Same\n\none\n\n> # Same\n>\n> two\n>\n> ## Deep\n>\n> # Next\n\n- # Item\n\n  three\n\n# Same\n\nfour'
+
+  it('has the same anchor as in the list of headings', async () => {
+    const slugs = headings(note).map((heading) => heading.slug)
+    expect(slugs).toEqual(['same', 'same-1', 'deep', 'next', 'item', 'same-2'])
+    expect(await html(note, 'same-2')).toBe('<h1>Same</h1><p>four</p>')
+    expect(await html(note, 'Same')).toMatch(/^<h1>Same<\/h1><p>one<\/p>/)
+  })
+  it('can start in a quote or a list, and ends with it', async () => {
+    expect(await html(note, 'same-1')).toBe('<h1>Same</h1><p>two</p><h2>Deep</h2>')
+    expect(await html(note, 'Item')).toBe('<h1>Item</h1><p>three</p>')
+  })
+  it('is reported when it is missing', async () => {
+    expect(await html(note, 'Other')).toBe('Heading not found')
+  })
+})
+
+it.each([
+  ['in a quote', '| A | B |\n> | - | - |\n> | 1 | 2 |'],
+  ['in a nested quote', 'A | B\n> >- | -\n> >1 | 2'],
+  ['in a list that is indented by a tab', '| A | B |\n\t| - | - |\n\t| 1 | 2 |'],
+  ['deep in a list', '| A | B |\n      | - | - |\n      | 1 | 2 |'],
+])('draws a table %s', async (_, source) => {
+  expect(await html(source, '', 'table')).toBe(
+    '<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>',
+  )
 })

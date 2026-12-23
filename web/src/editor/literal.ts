@@ -7,10 +7,12 @@ import {
   type Text,
   type TransactionSpec,
 } from '@codemirror/state'
-import { TreeFragment, type ChangedRange, type Input, type SyntaxNode, type Tree } from '@lezer/common'
+import { TreeFragment, type ChangedRange, type Input, type Tree } from '@lezer/common'
 import { stylePending } from './format'
 import { formatting } from './presentation'
 import { markdownSupport } from '../markdown/grammar'
+import { enclosing, isRaw } from '../markdown/nodes'
+import { ownMarkup, singleChange } from './transactions'
 
 // Live Preview formats text with the "/" menu and the toolbar, not with
 // Markdown typed as text. A "#", "- ", "1." or "**" typed there stays a
@@ -29,10 +31,6 @@ const blockMarks = new Set([
 // Inline delimiters come in pairs. Each of their characters is escaped, so
 // neither half can pair with another one later.
 const inlineMarks = new Set(['EmphasisMark', 'StrikethroughMark', 'HighlightMark'])
-// Spans whose text is taken as written, where a backslash would show or
-// change a target.
-const raw =
-  /^(?:InlineCode|FencedCode|CodeBlock|FrameBlock|FrameCode|Frontmatter|Comment|CommentBlock|NoteComment|HTMLBlock|HTMLTag|URL|Autolink|Wiki|WikiEmbed|InlineMath|DisplayMath)$/
 const punctuation = /[!-/:-@[-`{-~]/
 
 interface Mark {
@@ -116,10 +114,11 @@ function parseAfter(state: EditorState, tree: Tree, changes: ChangeSet, upto: nu
   return null
 }
 
-function within(tree: Tree, pos: number, pattern: RegExp) {
-  for (let node: SyntaxNode | null = tree.resolveInner(pos, 0); node; node = node.parent)
-    if (pattern.test(node.name) && node.from < pos && pos < node.to) return true
-  return false
+// Whether this is inside text that is taken as written, and not just beside it.
+function inRaw(tree: Tree, pos: number) {
+  let node = enclosing(tree.resolveInner(pos, 0), isRaw)
+  while (node && (node.from === pos || node.to === pos)) node = enclosing(node.parent, isRaw)
+  return !!node
 }
 
 // Characters that can start or finish Markdown markup. Letters never do.
@@ -133,17 +132,10 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const typing = event === 'input.type',
     deleting = event === 'delete' || !!event?.startsWith('delete.')
   if ((!typing && !deleting) || state.selection.ranges.length !== 1 || stylePending(state)) return tr
-  let count = 0,
-    from = 0,
-    to = 0,
-    insert = ''
-  tr.changes.iterChanges((a, b, _c, _d, text) => {
-    count++
-    from = a
-    to = b
-    insert = text.toString()
-  })
-  if (count !== 1) return tr
+  const change = singleChange(tr)
+  if (!change) return tr
+  let { from, to } = change
+  const { insert } = change
   const { doc } = state
   const tree = ensureSyntaxTree(state, Math.min(doc.length, doc.lineAt(to).to + 1), 50)
   if (!tree) return tr
@@ -164,7 +156,7 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
     })
   const { revealed } = state.facet(formatting)!
   const open = !!revealed && revealed.from < from && to < revealed.to
-  if (typing && (open || within(tree, from, raw))) return changed ? rebuild() : tr
+  if (typing && (open || inRaw(tree, from))) return changed ? rebuild() : tr
   // Only look for new markup when the edit could have made some.
   const line = doc.lineAt(from)
   const before = doc.sliceString(line.from, from)
@@ -184,8 +176,14 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const known = marks(tree, doc, changes.invertedDesc.mapPos(start, -1), changes.invertedDesc.mapPos(end, 1))
     .map((m) => ({ ...m, from: changes.mapPos(m.from, 1), to: changes.mapPos(m.to, -1) }))
     .filter((m) => m.from < m.to)
+  const own = tr.annotation(ownMarkup) ?? { before: 0, after: 0 }
+  const typedFrom = from + own.before,
+    typedTo = from + insert.length - own.after
+  const intended = ({ from: a, to: b }: Mark) =>
+    (a >= from && b <= typedFrom) || (a >= typedTo && b <= from + insert.length)
   const escapes = new Set<number>()
   for (const mark of marks(after, next, start, end)) {
+    if (intended(mark)) continue
     if (known.some((k) => k.name === mark.name && k.from < mark.to && mark.from < k.to)) continue
     for (const pos of mark.escape) escapes.add(pos)
   }

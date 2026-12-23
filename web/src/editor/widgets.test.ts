@@ -51,7 +51,7 @@ describe('a block that shows files of the vault', () => {
   const texts: Record<string, string> = {
     'One.md': 'one ![[Two]]',
     'Two.md': 'two ![[Three]]',
-    'Three.md': 'three',
+    'Three.md': 'three #tag',
   }
   const notes = Object.keys(texts).map((path) => file(path))
   const read = async (id: string) => ({ ...file(id), text: texts[id], threads: [] })
@@ -107,6 +107,15 @@ describe('a block that shows files of the vault', () => {
     const { keeps } = await openWith(text, pictures)
     expect(await keeps({ entries: [...pictures, file('New.md')], dark: true })).toBe(true)
     expect(await keeps({ entries: [file('cat.png', 'changed'), pictures[1]] })).toBe(false)
+  })
+
+  it('opens a tag in a kept note the way the app does now', async () => {
+    const { block, keeps } = await openWith('![[One]]', notes)
+    await vi.waitUntil(() => block().textContent.includes('three'))
+    const onTag = vi.fn()
+    expect(await keeps({ entries: [...notes, file('New.md')], onTag })).toBe(true)
+    block().querySelector<HTMLElement>('.folio-tag')!.click()
+    expect(onTag.mock.calls).toEqual([['tag']])
   })
 
   it('shows a picture once it is in the vault', async () => {
