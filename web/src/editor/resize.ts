@@ -1,4 +1,5 @@
 import type { ChangeDesc } from '@codemirror/state'
+import { Places } from './places'
 
 export interface Size {
   fullWidth?: boolean
@@ -36,8 +37,8 @@ export class PreviewSizes {
   private pending?: number
   private measured = new Map<string, number>()
   private listeners = new Set<() => void>()
-  // How far each gallery is scrolled, by its place in the note.
-  readonly scrolled = new Map<number, number>()
+  // How far each gallery is scrolled.
+  readonly scrolled = new Places<number>()
 
   measure(key: string, height?: number) {
     if (height && height > 0) {
@@ -112,6 +113,7 @@ export class PreviewSizes {
   }
 
   map(changes: ChangeDesc) {
+    this.scrolled.map(changes)
     const sizes = mapSizes(this.sizes, changes)
     if (sizes === this.sizes) return
     this.sizes = sizes

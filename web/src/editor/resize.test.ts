@@ -1,6 +1,6 @@
 import { ChangeSet } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { dragSize, mapSizes } from './resize'
+import { dragSize, mapSizes, PreviewSizes } from './resize'
 
 describe('rendered previews', () => {
   it('keeps the surviving duplicate image’s dimensions when deleting the first occurrence', () => {
@@ -44,4 +44,12 @@ describe('rendered previews', () => {
 
 it('bounds very tall previews without reducing normal diagram sizes', () => {
   expect(dragSize({ width: 719, height: 300 }, 's', 0, 100000, false)).toEqual({ width: 719, height: 8192 })
+})
+
+it('remembers how far a gallery is scrolled when text is added above it', () => {
+  const sizes = new PreviewSizes('note', 20)
+  sizes.scrolled.set(10, 240)
+  sizes.map(ChangeSet.of({ from: 0, insert: 'above\n' }, 20))
+  expect(sizes.scrolled.get(16)).toBe(240)
+  expect(sizes.scrolled.get(10)).toBeUndefined()
 })
