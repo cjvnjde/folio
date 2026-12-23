@@ -259,7 +259,7 @@ function Prompt({
       onError(errorMessage(error))
     } finally {
       setUploading(false)
-      if (paths.length && book.get(id).drafts.prompt === prompt) insert(paths, from, to)
+      if (paths.length && book.get(id).drafts.prompt.text === prompt.text) insert(paths, from, to)
     }
   }
 

@@ -116,6 +116,9 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     void book.open(id)
   }, [book, id, enabled, available])
   useLayoutEffect(() => {
+    if (doc) book.follow(doc)
+  }, [book, doc])
+  useLayoutEffect(() => {
     activate(null)
     reattach(null)
     dismiss(null)

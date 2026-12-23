@@ -4,7 +4,14 @@ import { getPrivate, putPrivate } from '../sync/storage'
 import type { ChatMessage, Conversation, Document, EditOutcome, Entry, Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import type { AssistantEvent, AssistantProps, ChatAttachments } from './types'
-import { joinDrafts, readDrafts, type Drafts, type PromptDraft, type StoredDrafts } from './drafts'
+import {
+  followText,
+  joinDrafts,
+  readDrafts,
+  type Drafts,
+  type PromptDraft,
+  type StoredDrafts,
+} from './drafts'
 import { applyChange, validate, within, type Edit, type Change } from './changes'
 import { anchor, matches, scope } from '../markdown/passages'
 import { commentOnImage } from './images'
@@ -84,6 +91,8 @@ export function conversation(page: Page) {
 export class Book {
   private pages = new Map<string, Page>()
   private listeners = new Set<() => void>()
+  // The text each page's drafts refer to.
+  private texts = new Map<string, string>()
   private shown = ''
   private visit = 0
   private mounted = true
@@ -156,6 +165,15 @@ export class Book {
       if (!history && this.props.preferences.enabled) return this.load(id)
     }
     if (this.props.preferences.enabled) await this.refresh(id)
+  }
+  /** Tells the drafts of a page about its text, whenever that changed. */
+  follow({ id, text }: Document) {
+    const before = this.texts.get(id)
+    if (before === text) return
+    this.texts.set(id, text)
+    const { drafts } = this.get(id)
+    const moved = before === undefined ? drafts : followText(drafts, before, text)
+    if (moved !== drafts) this.drafts(id, moved)
   }
   async refresh(id: string) {
     if (!this.mounted || !this.props.preferences.enabled) return
@@ -436,7 +454,7 @@ export class Book {
         ]
         this.set(id, { conversations })
         this.persist(`chat:${id}`, conversations)
-        if (this.get(id).drafts.prompt === prompt) this.drafts(id, { prompt: resetPrompt(prompt) })
+        if (this.get(id).drafts.prompt.text === question) this.drafts(id, { prompt: resetPrompt(prompt) })
       }
     } catch (error) {
       if (!signal.aborted || this.props.preferences.enabled)

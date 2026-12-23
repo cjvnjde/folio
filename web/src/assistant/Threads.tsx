@@ -215,7 +215,7 @@ function Card({
             <Messages items={[message]} doc={doc} options={options} />
           </div>
         ))}
-        {!focused && unsaved && <div className="ai-thread-message">Draft · {text}</div>}
+        {unsaved && !(focused && attached) && <div className="ai-thread-message">Draft · {text}</div>}
         {aiPending && <Activity pending={aiPending} />}
         {focused && change && !pending && (
           <Changes
@@ -237,9 +237,21 @@ function Card({
         )}
       </div>
       {focused && !attached && !resolved && !pending && (
-        <button className="ai-reattach" disabled={locked} onClick={() => reattach(thread)}>
-          Reattach to a passage
-        </button>
+        <div className="row">
+          <button className="ai-reattach" disabled={locked} onClick={() => reattach(thread)}>
+            Reattach to a passage
+          </button>
+          {unsaved && (
+            <button
+              onClick={() => {
+                book.discard(id, key)
+                select(null)
+              }}
+            >
+              Discard
+            </button>
+          )}
+        </div>
       )}
       {text && (unsupportedImage || (image && !canDiscuss)) && options.session.ai.configured && (
         <div className="ai-hint">Comment only · AI unavailable for this image</div>

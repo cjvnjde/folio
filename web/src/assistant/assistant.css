@@ -1092,7 +1092,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   padding: 4px 12px;
 }
 .ai-reattach {
-  align-self: flex-start;
   color: var(--accent);
 }
 @container assistant (max-width: 580px) {

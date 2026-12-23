@@ -253,3 +253,31 @@ it('adds what is typed while the stored drafts load to those drafts', async () =
   await later.open(doc.id)
   expect(later.get(doc.id).drafts).toEqual(drafts)
 })
+
+it('sends a comment and a quoted passage after the note was edited above them', async () => {
+  const { book, doc, vault } = workspace()
+  await book.open(doc.id)
+  book.follow(doc)
+  const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+  book.input(doc.id, id, 'Capitalize it')
+  book.prompt(doc.id, {
+    text: 'Explain @selection:1',
+    passages: [{ id: 1, from: 6, to: 11, quote: 'world' }],
+  })
+  vault.doc = { ...doc, text: 'Oh, hello world' }
+  book.follow(vault.doc)
+
+  vi.mocked(run).mockResolvedValue({ done: true, reply: 'Fine as it is.' })
+  await book.submit(vault.doc, book.get(doc.id).drafts.comments[0])
+  expect(vault.doc.threads).toMatchObject([{ id, from: 4, to: 9, quote: 'hello' }])
+
+  // Typing goes on while the assistant answers. The sent prompt still leaves its field.
+  vi.mocked(run).mockImplementation(async () => {
+    vault.doc = { ...vault.doc, text: 'Oh well, hello world' }
+    book.follow(vault.doc)
+    return { done: true, reply: 'A planet.' }
+  })
+  await book.submit(vault.doc)
+  expect(vi.mocked(run).mock.lastCall![0].passages).toEqual([{ id: 1, from: 10, to: 15, quote: 'world' }])
+  expect(book.get(doc.id).drafts.prompt).toEqual({ text: '' })
+})

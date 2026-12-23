@@ -1,3 +1,4 @@
+import { diff } from '@codemirror/merge'
 import type { Passage, Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import { addPassage, passageLabel } from './context'
@@ -62,4 +63,29 @@ export function joinDrafts(stored: Drafts, written: Drafts): Drafts {
     inputs,
     comments: [...stored.comments, ...written.comments],
   }
+}
+
+/**
+ * Moves unsent comments and quoted passages along with their text when the note
+ * changes. An edit inside a passage leaves it where it is, so that undoing the
+ * edit brings it back. It never moves to another copy of the same words.
+ */
+export function followText(drafts: Drafts, before: string, after: string): Drafts {
+  const { prompt, comments } = drafts
+  if (!comments.length && !prompt.passages?.length) return drafts
+  const changes = diff(before, after, { scanLimit: 500, timeout: 35 })
+  let moved = false
+  const follow = <T extends SourceRange>(range: T): T => {
+    const last = changes.findLast((change) => change.toA <= range.from)
+    if (!last || last.toA === last.toB) return range
+    moved = true
+    const offset = last.toB - last.toA
+    return { ...range, from: range.from + offset, to: range.to + offset }
+  }
+  const next = {
+    ...drafts,
+    comments: comments.map(follow),
+    prompt: prompt.passages ? { ...prompt, passages: prompt.passages.map(follow) } : prompt,
+  }
+  return moved ? next : drafts
 }
