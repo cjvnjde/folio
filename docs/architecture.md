@@ -96,11 +96,13 @@ Use a disposable data directory, not your production mount. From the repository 
 - **Fast iteration:** run `APP_ORIGIN=http://127.0.0.1:5173 go run ./cmd/workspace` and, in another shell, `npm run dev --prefix web`. Browse `http://127.0.0.1:5173`. Vite proxies `/api` to `127.0.0.1:8080`. If Vite chooses another port, fix the mismatch before login. Without `-tags embed` the Go static handler reads `web/dist` relative to the working directory; it does not run Vite.
 - **Production parity:** run `npm ci --prefix web`, `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Rebuild the binary after changing the frontend. Exercise the service worker on this build over loopback or HTTPS, not on the Vite dev server.
 
+`./scripts/check.sh` runs every automated check side by side and prints only what fails: the generated API types, formatting (gofmt, Prettier), linters (go vet, staticcheck, oxlint), types and unit tests. Run `./scripts/check.sh --fix` before a commit; it also regenerates the types and formats the code. While you work, these are quicker:
+
 | Change | Checks from the repository root |
 | --- | --- |
 | Storage or merge | `go test ./internal/merge ./internal/links ./internal/vault` plus affected callers. |
 | API or integrations | `go test ./internal/server ./internal/ai ./internal/bridge ./internal/backup` with Git available. |
 | Browser | `npm run check --prefix web` for types, `npm test --prefix web` for Vitest cases. `npm run build --prefix web` includes the type check. |
-| Release | `go test ./...`, web unit tests, production build, then [container and browser smoke checks](operations.md#verify-a-deployment). |
+| Release | `./scripts/check.sh`, production build, then [container and browser smoke checks](operations.md#verify-a-deployment). |
 
 When changing a payload, change the Go type and handler, run `./scripts/check.sh --fix` to regenerate the browser's types, then update the client and the [API reference](api.md). When changing editing behavior, test CRLF, emoji, mixed endings, undo and mode switches: CodeMirror's display positions are not always the exact stored-source offsets. Exercise network loss with two independent browser profiles, not only tabs sharing IndexedDB. For an integration change, also test with the integration disabled.
