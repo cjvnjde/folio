@@ -135,6 +135,8 @@ An operation error stops the batch. Its JSON response contains `error`, `failedO
 - `operation`: JSON string for an `Operation`; the route forces `kind: "asset"`. For a new file send a fresh ID, `path`, `baseRevision: 0` and no `parentOpId`. To replace an asset, use its canonical ID and known revision or a parent operation. Use `move` for renaming.
 - `file`: binary file part with a filename. The operation path, not the multipart filename or MIME type, names a new asset. Let `FormData` set the boundary. File bytes cannot exceed `Session.uploadLimit` (`UPLOAD_LIMIT_MIB`, default 64, range 1–512); the whole form is capped at that limit plus 1 MiB.
 
+An upload may take up to an hour. `413` means that the file is too large and `400` that the form is not usable. After a `500`, the bytes did not arrive or could not be stored: send the same operation and file again.
+
 An upload to the same live path with identical bytes under a fresh ID can return the existing asset's ID. Use the receipt's canonical identity and path for subsequent references. A distinct file at an occupied name can receive a suffix. Save the bytes before publishing Markdown links.
 
 `GET /api/assets/{id}` returns live asset bytes; `HEAD` gets headers. `ETag` is the quoted content hash. Conditional and byte-range requests are supported (for example `Range: bytes=0-1023` → `206` when satisfiable; `304` for an unchanged conditional read; `416` for an unsatisfiable range). Only JPEG/JPG, GIF, PNG, WebP, MP3, WAV, OGG, M4A, MP4, M4V, MOV, WebM and OGV extensions are served inline. Other types, including SVG, or any request with `?download` use `application/octet-stream` and attachment disposition. These are private routes, unrelated to public app bundles under `/assets/`.

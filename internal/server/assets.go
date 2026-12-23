@@ -2,8 +2,10 @@ package server
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"mime"
 	"net/http"
 	"path"
@@ -14,12 +16,17 @@ import (
 	"folio/internal/wire"
 )
 
+// uploadTime is how long one attachment may take to arrive. Other requests get
+// two minutes (cmd/workspace), which is short for a video on a weak connection.
+const uploadTime = time.Hour
+
 // upload stores an attachment. The form has the operation as JSON in
 // "operation" and the bytes in "file".
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.UploadLimit+(1<<20))
 	if err := r.ParseMultipartForm(2 << 20); err != nil {
-		wire.Fail(w, http.StatusRequestEntityTooLarge, "Invalid or oversized upload")
+		uploadFailed(w, err)
 		return
 	}
 	defer r.MultipartForm.RemoveAll()
@@ -41,7 +48,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	op.Data, err = io.ReadAll(file)
 	if err != nil {
-		wire.Fail(w, http.StatusBadRequest, "Incomplete upload")
+		uploadFailed(w, err)
 		return
 	}
 	receipt, err := s.apply(r, op)
@@ -50,6 +57,22 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wire.Write(w, http.StatusOK, receipt)
+}
+
+// uploadFailed answers an upload that could not be read. The browser sets a file
+// aside for the owner after a 400 or 413, and sends it again after a 500.
+func uploadFailed(w http.ResponseWriter, err error) {
+	_, large := errors.AsType[*http.MaxBytesError](err)
+	switch {
+	case large:
+		wire.Fail(w, http.StatusRequestEntityTooLarge, "File too large")
+	case errors.Is(err, http.ErrNotMultipart), errors.Is(err, http.ErrMissingBoundary):
+		wire.Fail(w, http.StatusBadRequest, "Invalid upload")
+	default:
+		// It broke off or took too long, or the temporary disk is full.
+		log.Print("upload: ", err)
+		wire.Fail(w, http.StatusInternalServerError, "The upload did not arrive completely. Try again.")
+	}
 }
 
 // inlineMedia lists what a browser may show in place. Every other

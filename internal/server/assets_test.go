@@ -2,10 +2,13 @@ package server
 
 import (
 	"bytes"
+	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"folio/internal/vault"
 )
@@ -67,14 +70,17 @@ func TestRefusedUploads(t *testing.T) {
 	a := signedIn(t)
 	a.upload("Big.bin", strings.Repeat("x", 1025), http.StatusRequestEntityTooLarge)
 	whole, contentType := uploadForm(t, "{}", "x")
+	huge, hugeType := uploadForm(t, "{}", strings.Repeat("x", 2<<20))
 	unnamed, unnamedType := uploadForm(t, "", "x")
 	for name, tc := range map[string]struct {
 		body, contentType string
 		want              int
 	}{
-		"no form":        {"x", "text/plain", http.StatusRequestEntityTooLarge},
-		"half a request": {whole[:len(whole)/2], contentType, http.StatusRequestEntityTooLarge},
-		"no operation":   {unnamed, unnamedType, http.StatusBadRequest},
+		"no form":                 {"x", "text/plain", http.StatusBadRequest},
+		"no operation":            {unnamed, unnamedType, http.StatusBadRequest},
+		"form far over the limit": {huge, hugeType, http.StatusRequestEntityTooLarge},
+		// The browser sends it again: the file itself is fine.
+		"broken off": {whole[:len(whole)/2], contentType, http.StatusInternalServerError},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := a.request("POST", "/api/assets", tc.body)
@@ -84,5 +90,39 @@ func TestRefusedUploads(t *testing.T) {
 	}
 	if tree := decode[Tree](t, a.call("GET", "/api/tree", "", 200)); len(tree.Entries) != 0 {
 		t.Fatalf("stored a refused upload: %+v", tree)
+	}
+}
+
+// The server gives up on slow requests, but a large file over a weak
+// connection takes its time.
+func TestSlowUploadOutlivesTheRequestTimeout(t *testing.T) {
+	const timeout = 200 * time.Millisecond
+	a := signedIn(t)
+	server := httptest.NewUnstartedServer(a.handler)
+	server.Config.ReadTimeout = timeout
+	server.Start()
+	defer server.Close()
+	op := a.stamp(vault.Operation{Kind: vault.OpKindAsset, EntityID: random(), Path: "Clip.mp4"})
+	body, contentType := uploadForm(t, encode(t, op), "video")
+	sent, slowly := io.Pipe()
+	go func() {
+		io.WriteString(slowly, body[:len(body)/2])
+		time.Sleep(2 * timeout)
+		io.WriteString(slowly, body[len(body)/2:])
+		slowly.Close()
+	}()
+	r, err := http.NewRequestWithContext(t.Context(), "POST", server.URL+"/api/assets", sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header = a.request("POST", "/api/assets", "").Header
+	r.Header.Set("Content-Type", contentType)
+	res, err := server.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("slow upload: %s", res.Status)
 	}
 }
