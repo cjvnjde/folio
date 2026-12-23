@@ -77,32 +77,54 @@ export function usePageNavigation({
   })
   useEffect(() => showAddress(doc?.id), [vault.entries, doc?.id, showAddress])
 
+  // The address names this page already, so the old one can't stay under it.
+  async function showUnavailable(id: string, message: string) {
+    const intent = turn.current
+    if (id !== (item?.id ?? active)) {
+      onOpened()
+      setActive(id)
+    }
+    setFailed(message)
+    if (!doc) return
+    try {
+      await vault.open(null)
+    } catch {
+      if (intent !== turn.current) return
+      // Its last words can't be saved. It stays, and gets its address back.
+      history.replaceState(null, '', pageAddress(doc, entries.current))
+      setActive(doc.id)
+      setFailed('')
+      notify(message)
+    }
+  }
+
+  // Tells whether the page is open now. It isn't when a later call was faster.
   const open = useStableCallback(
-    async (page: string, { anchor, to, focus, addressed }: OpenOptions = {}): Promise<void> => {
+    async (page: string, { anchor, to, focus, addressed }: OpenOptions = {}): Promise<boolean> => {
       const intent = ++turn.current
       const found = findPages(page, entries.current)
-      if (found.length > 1) {
-        opening.current = false
-        setFailed('This link fits more than one file.')
-        onChoose({ path: page, anchor: typeof anchor === 'string' ? anchor : undefined, matches: found })
-        return
-      }
-      const id = found[0]?.id ?? page
+      const id = found.length === 1 ? found[0].id : page
       const sameNote = id === doc?.id
-      position.next.current = sameNote ? {} : { jump: anchor, to, focus }
       opening.current = true
       try {
+        if (found.length > 1) {
+          if (addressed) await showUnavailable(id, 'This link fits more than one file.')
+          if (intent === turn.current)
+            onChoose({ path: page, anchor: typeof anchor === 'string' ? anchor : undefined, matches: found })
+          return false
+        }
+        position.next.current = sameNote ? {} : { jump: anchor, to, focus }
         await vault.open(id || null)
+        if (intent !== turn.current) return false
       } catch (error) {
-        if (intent !== turn.current) return
+        if (intent !== turn.current) return false
         const message = errorMessage(error)
-        if (doc) notify(message)
-        else setFailed(message)
-        return
+        if (addressed) await showUnavailable(id, message)
+        else notify(message)
+        return false
       } finally {
         if (intent === turn.current) opening.current = false
       }
-      if (intent !== turn.current) return
       const entry = findPage(id, entries.current)
       const url = id
         ? (entry ? pageAddress(entry, entries.current) : `/n/${id}`) +
@@ -118,6 +140,7 @@ export function usePageNavigation({
         if (anchor !== undefined) jumpTo(anchor, to)
         else refocus()
       }
+      return true
     },
   )
 

@@ -21,15 +21,28 @@ const address = { alpha: '/n/alpha-bdrls1', beta: '/n/beta-bdrls2' }
 
 // The open note and the ways it can fail, like the vault has them.
 function fakeVault() {
-  const state = { doc: null as Document | null, offline: new Set<string>(), full: false }
+  const state = {
+    entries,
+    doc: null as Document | null,
+    offline: new Set<string>(),
+    online: true,
+    full: false,
+  }
   const open = vi.fn(async (next: string | null) => {
     if (next === (state.doc?.id ?? null)) return
     if (state.full) throw new Error('Storage full')
     if (next && state.offline.has(next)) throw new Error('Note not downloaded on this device.')
-    const entry = entries.find((e) => e.id === next)
+    const entry = state.entries.find((e) => e.id === next)
     state.doc = entry ? { ...entry, text: '', threads: [] } : null
   })
-  const view = () => ({ entries, open, doc: state.doc, loading: false, online: true }) as unknown as Vault
+  const view = () =>
+    ({
+      entries: state.entries,
+      open,
+      doc: state.doc,
+      loading: false,
+      online: state.online,
+    }) as unknown as Vault
   return { state, open, view }
 }
 
@@ -52,9 +65,9 @@ function navigation() {
   )
   // Lets the pending work finish and draws the vault as it is then.
   const settle = async () => {
-    await act(async () => void (await new Promise((done) => setTimeout(done))))
+    await act(() => new Promise<void>((done) => setTimeout(done)))
     rerender(vault.view())
-    await act(async () => void (await new Promise((done) => setTimeout(done))))
+    await act(() => new Promise<void>((done) => setTimeout(done)))
   }
   const back = async () => {
     const moved = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
@@ -108,4 +121,73 @@ it('saves a field that has the focus before Back opens another note', async () =
   vault.open.mockImplementationOnce(async () => void events.push('opened'))
   await back()
   expect(events).toEqual(['saved', 'opened'])
+})
+
+it('does not leave the old note under the address of one that cannot be opened', async () => {
+  const { result, settle, back } = await start()
+  await result.current.open(id(2))
+  await settle()
+  vault.state.offline.add(id(1))
+  onOpened.mockReset()
+  await back()
+  expect(location.pathname).toBe(address.alpha)
+  expect(result.current.doc).toBeNull()
+  expect(result.current.item?.path).toBe('Alpha.md')
+  expect(result.current.failed).toBe('Note not downloaded on this device.')
+  expect(onOpened).toHaveBeenCalledTimes(1)
+  // It opens on its own once it can be read.
+  vault.state.online = false
+  await settle()
+  vault.state.offline.clear()
+  vault.state.online = true
+  await settle()
+  await settle()
+  expect(result.current.doc?.path).toBe('Alpha.md')
+  expect(result.current.failed).toBe('')
+})
+
+it('keeps a note whose text cannot be saved, and its address', async () => {
+  const { result, settle, back } = await start()
+  await result.current.open(id(2))
+  await settle()
+  vault.state.full = true
+  await back()
+  expect(result.current.doc?.path).toBe('Beta.md')
+  expect(result.current.active).toBe(id(2))
+  expect(location.pathname).toBe(address.beta)
+  expect(result.current.failed).toBe('')
+})
+
+it('asks which file an old address means instead of keeping the last note', async () => {
+  const { result, settle, back } = await start()
+  await result.current.open(id(2))
+  await settle()
+  // Its ID ends like the one of Alpha.
+  const twin = { ...note(1, 'Twin.md'), id: '00000000-0000-4000-8000-000081bf1001' }
+  vault.state.entries = [...entries, twin]
+  await settle()
+  await back()
+  expect(onChoose.mock.calls).toEqual([
+    [{ path: 'alpha-bdrls1', anchor: undefined, matches: [entries[0], twin] }],
+  ])
+  expect(result.current.doc).toBeNull()
+})
+
+it('keeps the open note when a link leads to one that cannot be opened', async () => {
+  const { result, settle } = await start()
+  vault.state.offline.add(id(2))
+  await result.current.open(id(2))
+  await settle()
+  expect(location.pathname).toBe(address.alpha)
+  expect(result.current.doc?.path).toBe('Alpha.md')
+})
+
+it('tells whether the page opened', async () => {
+  const { result } = await start()
+  vault.state.offline.add(id(2))
+  await expect(result.current.open(id(2))).resolves.toBe(false)
+  vault.state.offline.clear()
+  const first = result.current.open(id(2))
+  const second = result.current.open(id(1))
+  await expect(Promise.all([first, second])).resolves.toEqual([false, true])
 })
