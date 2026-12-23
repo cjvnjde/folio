@@ -39,5 +39,8 @@ export interface Vault {
   links: (id: string, signal?: AbortSignal) => Promise<References>
   recovery?: { path: string; save: () => Promise<Entry> }
   exportPending: () => Promise<void>
+  // Sends all changes, ends the session and removes the vault from this device.
+  // Fails, still signed in, while anything here is not on the server.
+  signOut: () => Promise<void>
   forget: () => Promise<void>
 }

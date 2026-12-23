@@ -158,6 +158,28 @@ it('shows how far an interrupted sync got', async () => {
   expect(client.snapshot().entries.map((entry) => entry.revision)).toEqual([1, 0])
 })
 
+it('removes everything from the device once it is all on the server', async () => {
+  const server = new FakeServer(session('sign-out'), { 'A.md': 'one' })
+  const client = await writing(server, 'A.md')
+  client.snapshot().edit('one more')
+  await client.snapshot().signOut()
+  expect(server.files.get('A.md')?.text).toBe('one more')
+  expect(server.ended).toBe(true)
+  const repo = new Repository()
+  await repo.start(server.session)
+  expect(await repo.allDocuments()).toEqual([])
+})
+
+it('stays signed in while the server does not take a change', async () => {
+  const server = new FakeServer(session('sign-out-blocked'), { 'A.md': 'one' })
+  const client = await writing(server, 'A.md')
+  server.purge('A.md')
+  client.snapshot().edit('one more')
+  await expect(client.snapshot().signOut()).rejects.toThrow('could not sync')
+  expect(server.ended).toBe(false)
+  expect(client.snapshot().status).toBe('Needs recovery')
+})
+
 it('tells whether a note opened, or the owner went on to another', async () => {
   const server = new FakeServer(session('switching', false), { 'A.md': 'one', 'B.md': 'two' })
   const client = open(server.session)

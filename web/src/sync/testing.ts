@@ -52,6 +52,8 @@ export class FakeServer {
   readonly requests: string[] = []
   /** The operations it has stored, in order. */
   readonly stored: Operation[] = []
+  /** Whether this browser signed out. */
+  ended = false
   /** Answers a request instead of the vault, unless it returns nothing. */
   intercept: (path: string, init: RequestInit) => Answer = () => undefined
   private readonly receipts: Receipt[] = []
@@ -127,7 +129,10 @@ export class FakeServer {
   private async answer(path: string, init: RequestInit) {
     const { pathname, searchParams } = new URL(path, 'http://folio.test')
     if (pathname === '/api/session') {
-      if (init.method === 'DELETE') return Response.json({ ok: true })
+      if (init.method === 'DELETE') {
+        this.ended = true
+        return Response.json({ ok: true })
+      }
       return Response.json({ ...this.session, serverTime: new Date().toISOString() })
     }
     if (pathname === '/api/tree')

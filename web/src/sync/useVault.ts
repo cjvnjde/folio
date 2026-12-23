@@ -6,6 +6,7 @@ import {
   getLinks,
   getTagged,
   getTags,
+  revokeSession,
   searchNotes,
   statusOf,
   type AIConfig,
@@ -168,6 +169,7 @@ export class Client {
       tagged: this.tagged,
       recovery: this.recovery(),
       exportPending: this.exportPending,
+      signOut: this.signOut,
       forget: this.forget,
     })
   private emit() {
@@ -901,10 +903,21 @@ export class Client {
     await this.serial
     await saveExport(this.repo, this.data, this.dirty && this.view ? this.view : undefined)
   }
+  // Signing out removes everything from this device, so all of it has to be on
+  // the server while there is still a session to send it with.
+  private signOut = async () => {
+    await this.sync()
+    if (this.dirty || (await this.repo.snapshot()).pending.length)
+      throw new Error('Some changes could not sync. Recover or export them before you sign out.')
+    await revokeSession()
+    await this.forget()
+  }
   private forget = async () => {
     await this.flush()
     await this.order(async () => {
       if (this.dirty) throw new Error('Changes are pending. Sync before forgetting this device.')
+      // A download that ends now would put its file back.
+      this.offline.stop()
       await this.repo.clear()
       this.forgotten = true
     })
