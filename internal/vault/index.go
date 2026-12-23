@@ -388,26 +388,33 @@ func (w *work) repairOffline(h *item, base, incoming string) (string, string, er
 	// A colliding upload from this device may have received a suffix while its
 	// dependent note was queued. Prefer that device's actual blob, not another
 	// device's attachment which happened to win the spelling.
-	rows, err := w.s.db.Query(`SELECT r.id,o.submitted_path FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor WHERE o.device=? AND o.cursor>? AND o.submitted_path<>'' ORDER BY o.cursor`, w.b.Op.DeviceID, w.baseCursor)
+	rows, err := w.s.db.Query(`SELECT r.id,o.submitted_path,json_extract(CAST(r.head AS TEXT),'$.path') FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor WHERE o.device=? AND o.cursor>? AND o.submitted_path<>'' ORDER BY o.cursor`, w.b.Op.DeviceID, w.baseCursor)
 	if err != nil {
 		return "", "", err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, p string
-		if err = rows.Scan(&id, &p); err != nil {
+		var id, p, saved string
+		if err = rows.Scan(&id, &p, &saved); err != nil {
 			return "", "", err
 		}
 		target := w.heads[id]
 		if target == nil || target.Kind != KindAsset || target.Deleted || target.Path == p {
 			continue
 		}
+		taken := false
 		for k, v := range before {
 			if v == p && k != id {
+				if saved == p {
+					taken = true
+					continue
+				}
 				delete(before, k)
 			}
 		}
-		before[id] = p
+		if !taken {
+			before[id] = p
+		}
 	}
 	if err = rows.Err(); err != nil {
 		return "", "", err
