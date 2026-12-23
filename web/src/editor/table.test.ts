@@ -217,3 +217,108 @@ describe('dragging the edge of a column', () => {
     expect([first.style.width, second.style.width]).toEqual(['50%', '50%'])
   })
 })
+
+describe('the size of a table', () => {
+  async function openSized(source: string) {
+    const opened = await openTable(source)
+    const sizes = sizesFor.get(opened.view)!
+    const size = { width: 0, height: 300, fullWidth: true, columns: [100, 300] }
+    sizes.set(0, source.indexOf('\n\n'), 'table', size)
+    sizes.refresh()
+    return { ...opened, sizes, size }
+  }
+
+  it('stays the same when a row is added', async () => {
+    const { table, text, sizes, size } = await openSized(plain)
+    click(table().rows[2].cells[1])
+    press(field()!, 'Tab')
+    await settled()
+    expect(text()).toContain('|  |  |')
+    expect(sizes.get(0, 'table')).toMatchObject(size)
+    expect(table().style.width).toBe('var(--ed-full)')
+  })
+
+  it('stays the same when its first cell changes', async () => {
+    const source = plain.replaceAll(/^\| | \|$/gm, '')
+    const { table, text, sizes, size } = await openSized(source)
+    click(table().rows[0].cells[0])
+    type('**Name**')
+    press(field()!, 'Enter')
+    await settled()
+    expect(text()).toContain('**Name** | ')
+    expect(sizes.get(0, 'table')).toMatchObject(size)
+  })
+})
+
+describe('the options of a column', () => {
+  async function choose(table: HTMLTableElement, cell: Element, action: string) {
+    click(cell)
+    press(field()!, 'Escape')
+    press(cell, ' ', { ctrlKey: true })
+    await settled()
+    expect(table.dataset.selection).toBe('column')
+    const item = [...document.querySelectorAll('[role^=menuitem]')].find((one) => one.textContent === action)
+    click(item!)
+    await settled()
+  }
+
+  it('move it together with its width', async () => {
+    const { view, table, text } = await openTable(plain)
+    const sizes = sizesFor.get(view)!
+    sizes.set(0, plain.indexOf('\n\n'), 'table', { width: 0, height: 0, columns: [100, 300] })
+    sizes.refresh()
+    await choose(table(), table().rows[1].cells[0], 'Move column right')
+    expect(text()).toBe('| N | Name |\n| --- | --- |\n| 1 | a |\n| 2 | b |\n\nafter')
+    expect(sizes.get(0, 'table')!.columns).toEqual([300, 100])
+    expect([...table().rows[0].cells].map((cell) => cell.style.width)).toEqual(['300px', '100px'])
+    expect(document.activeElement).toBe(table().rows[1].cells[1])
+  })
+
+  it('move the width of an empty column too', async () => {
+    const { view, table } = await openTable('|  |  |\n| --- | --- |\n|  |  |')
+    const sizes = sizesFor.get(view)!
+    sizes.set(0, view.state.doc.length, 'table', { width: 0, height: 0, columns: [100, 300] })
+    sizes.refresh()
+    await choose(table(), table().rows[1].cells[0], 'Move column right')
+    expect(sizes.get(0, 'table')!.columns).toEqual([300, 100])
+    expect(document.activeElement).toBe(table().rows[1].cells[1])
+  })
+})
+
+describe('the keyboard', () => {
+  it('goes from cell to cell and back to the text', async () => {
+    const { view, table } = await openTable('Intro\n\n' + plain)
+    const at = () => {
+      const cell = document.activeElement!.closest('td, th') as HTMLTableCellElement
+      return [(cell.parentElement as HTMLTableRowElement).rowIndex, cell.cellIndex]
+    }
+    click(table().rows[1].cells[0])
+    press(field()!, 'Escape')
+    const go = (key: string, init = {}) => {
+      press(document.activeElement!, key, init)
+      return at()
+    }
+    expect(go('ArrowRight')).toEqual([1, 1])
+    expect(go('Tab')).toEqual([2, 0])
+    expect(go('Tab', { shiftKey: true })).toEqual([1, 1])
+    expect(go('ArrowUp')).toEqual([0, 1])
+    expect(go('ArrowLeft')).toEqual([0, 0])
+    press(document.activeElement!, 'ArrowUp')
+    expect(view.state.selection.main.head).toBe('Intro\n'.length)
+    expect(view.hasFocus).toBe(true)
+  })
+
+  it('undoes a change of the note from a cell, which stays selected', async () => {
+    const { table, text } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    type('**typed**')
+    press(field()!, 'Enter')
+    await settled()
+    press(document.activeElement!, 'z', { ctrlKey: true })
+    await settled()
+    expect(text()).toBe(plain)
+    expect(document.activeElement).toBe(table().rows[2].cells[0])
+    press(document.activeElement!, 'y', { ctrlKey: true })
+    expect(text()).toBe(plain.replace('| a |', '| **typed** |'))
+  })
+})

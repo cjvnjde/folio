@@ -21,6 +21,7 @@ export interface Target {
 export interface Session {
   source: string
   target?: Target
+  // The widths of the columns after one was added, removed or moved.
   widths?: number[]
   height?: number
   left?: number
@@ -61,7 +62,7 @@ function sameRow(before: string[], after: string[] | undefined, col: number) {
 }
 
 // Replacing Markdown destroys a table's widget at once, and so does scrolling it
-// away. This keeps the selected cell and the column widths for the next widget.
+// away. This keeps the selected cell for the next widget.
 //
 // What is typed in a cell reaches the note when the cell closes. Anything else
 // that ends the editing has to save it here first: a change from another device,
