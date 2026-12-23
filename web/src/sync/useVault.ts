@@ -21,17 +21,17 @@ import { groupTags, withoutNotes } from '../markdown/tags'
 import type { Session } from '../session/session'
 import type { Vault } from './types'
 import { exchange, identify } from './exchange'
-import { eachLimited } from '../lib/eachLimited'
 import { LocalIndex } from './localIndex'
 import { mapThreads, overlay, project, rebaseDraft, sameContent, withThread, type View } from './model'
 import { availableName } from '../vault/paths'
 import { validatePath, validateText } from '../vault/validation'
-import { fill, pinned, saveExport } from './offline'
-import { namespace, recoverable, Repository, type Draft, type Snapshot } from './storage'
+import { saveExport } from './offline'
+import { OfflineCopy } from './offlineCopy'
+import { retryDelay } from './retryDelay'
+import { namespace, outOfSpace, recoverable, Repository, type Draft, type Snapshot } from './storage'
 import { sha256 } from '../lib/sha256'
 import { errorMessage } from '../lib/errors'
 
-const quota = (error: unknown) => error instanceof DOMException && error.name === 'QuotaExceededError'
 type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
 
 export class Client {
@@ -64,7 +64,7 @@ export class Client {
   private flight?: Promise<void>
   private again = false
   private retry = 0
-  private pinnedCursor = -1
+  private offline: OfflineCopy
   private switchId = 0
   private saveTimer?: number
   private saveDeadline?: number
@@ -74,6 +74,20 @@ export class Client {
   constructor(session: Session) {
     this.session = session
     this.ai = session.ai
+    this.offline = new OfflineCopy(this.repo, namespace(session) + ':offline', {
+      changed: () => this.emit(),
+      failed: this.failed,
+      retry: this.attempt,
+      // From now on every exchange brings the new notes itself. One that is
+      // running still thinks otherwise, so wait for its end.
+      completed: (cursor) =>
+        this.exclusively(async () => {
+          if (!(await this.repo.configure([''], cursor))) return
+          this.data.pins = ['']
+          this.index = undefined
+          this.channel?.postMessage('head')
+        }),
+    })
   }
   private setAI = (config: AIConfig) => {
     this.ai = config
@@ -89,9 +103,9 @@ export class Client {
     if (this.dirty) return 'Saving locally'
     if (this.expired) return 'Sign in to sync'
     if (!this.online) return this.pending ? `Offline · ${this.pending} pending` : 'Offline'
-    if (this.flight || this.loading) return 'Syncing'
+    if (this.flight || this.loading || this.offline.busy) return 'Syncing'
     if (this.data.blocked?.length) return 'Needs recovery'
-    if (this.error) return 'Sync failed'
+    if (this.error || this.offline.error) return 'Sync failed'
     if (this.pending) return this.session.trusted ? 'Saved on device' : `${this.pending} pending`
     return this.checked ? 'Synced' : 'Connecting'
   }
@@ -116,6 +130,7 @@ export class Client {
       error:
         this.storageError ||
         this.error ||
+        (this.online && !this.expired && this.offline.error) ||
         (this.data.blocked?.length
           ? 'Could not sync ' +
             this.data.blocked.map((b) => b.path + (b.purged ? ' (permanently deleted)' : '')).join(', ') +
@@ -152,13 +167,13 @@ export class Client {
   }
 
   private localFailure = (error: unknown) => {
-    this.storageFull = quota(error)
+    this.storageFull = outOfSpace(error)
     this.storageError = `${errorMessage(error)} Export pending work before leaving this page.`
     this.emit()
   }
   private failed = (error: unknown) => {
     if (!this.active || this.forgotten) return
-    if (quota(error)) return this.localFailure(error)
+    if (outOfSpace(error)) return this.localFailure(error)
     if (statusOf(error) === 401) {
       this.expired = true
       this.stream?.close()
@@ -313,6 +328,7 @@ export class Client {
   stop = () => {
     this.active = false
     this.controller.abort()
+    this.offline.stop()
     this.channel?.close()
     this.stream?.close()
     this.stream = undefined
@@ -448,28 +464,7 @@ export class Client {
       this.loading = false
       this.emit()
     }
-    const { cursor, entries, pins } = this.data
-    if (this.session.trusted && !pins?.includes('')) {
-      // Mark the vault complete only after a successful fill, including on
-      // upgrade from an older, partially downloaded browser profile.
-      await fill(this.repo, entries, signal)
-      await this.repo.configure([''])
-      this.data.pins = ['']
-      this.index = undefined
-      this.pinnedCursor = cursor
-      this.channel?.postMessage('head')
-    } else if (pins?.length && this.pinnedCursor !== cursor) {
-      await eachLimited(
-        entries.filter((entry) => pinned(entry, pins)),
-        async (entry) => {
-          if ((await this.repo.blob(entry.id))?.hash === entry.hash) return
-          const blob = await this.repo.download(entry, signal)
-          signal.throwIfAborted()
-          await this.repo.pin(entry, blob)
-        },
-      )
-      this.pinnedCursor = cursor
-    }
+    if (this.session.trusted) this.offline.update(this.data)
     this.listen()
   }
   private listen() {
@@ -485,15 +480,18 @@ export class Client {
       if (!this.retry) this.invalidate()
     }
   }
+  // Only one tab at a time talks to the server about the queue they share.
+  private async exclusively<T>(work: () => Promise<T>): Promise<T> {
+    if (!navigator.locks) return work()
+    return navigator.locks.request(namespace(this.session), { signal: this.controller.signal }, work)
+  }
   private async drain() {
     do {
       this.again = false
       await this.flush()
       if (!navigator.onLine) throw new Error('Offline. Your changes are pending.')
-      const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(120_000)])
-      if (navigator.locks) {
-        await navigator.locks.request(namespace(this.session), { signal }, () => this.reconcile(signal))
-      } else await this.reconcile(signal)
+      const { signal } = this.controller
+      await this.exclusively(() => this.reconcile(signal))
       this.error = ''
       this.retry = 0
     } while (this.again && this.active)
@@ -510,9 +508,8 @@ export class Client {
       .catch((error) => {
         this.failed(error)
         if (this.active && !this.expired && !this.storageError && navigator.onLine) {
-          const delay = Math.min(60_000, 1000 * 2 ** this.retry++) * (0.75 + Math.random() / 2)
           clearTimeout(this.syncTimer)
-          this.syncTimer = setTimeout(this.attempt, delay)
+          this.syncTimer = setTimeout(this.attempt, retryDelay(++this.retry))
         }
         throw error
       })
@@ -861,7 +858,7 @@ export class Client {
     )
     if (!item) return
     const save = async () => {
-      const run = () =>
+      return this.exclusively(() =>
         this.order(async () => {
           await this.persist()
           const id = crypto.randomUUID()
@@ -875,8 +872,8 @@ export class Client {
           this.channel?.postMessage('write')
           this.planSync()
           return this.entry(id)
-        })
-      return navigator.locks ? navigator.locks.request(namespace(this.session), run) : run()
+        }),
+      )
     }
     return { path: item.path, save }
   }

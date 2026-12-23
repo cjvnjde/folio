@@ -33,6 +33,15 @@ export const edit: Draft = {
   editedAt: '2026-01-01T00:00:00Z',
 }
 
+/** A promise that the test settles. */
+export function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
 type Answer = Response | undefined | Promise<Response | undefined>
 
 /** Answers fetch like the Go server does, as far as the sync client can tell. */
@@ -61,19 +70,22 @@ export class FakeServer {
     })
   }
 
-  /** A change made by another device. The ID of a note is its first path. */
-  write(path: string, text: string, id = path) {
+  /** A change made by another device. The ID of a file is its first path. */
+  write(path: string, text: string, id = path, kind: Entry['kind'] = 'note') {
     const revision = (this.files.get(id)?.revision ?? 0) + 1
     this.save({
       id,
       path,
-      kind: 'note',
+      kind,
       text,
       threads: [],
       revision,
       size: text.length,
       hash: `${id}@${revision}`,
     })
+  }
+  attach(path: string) {
+    this.write(path, 'bytes', path, 'asset')
   }
   /** Deletes a file for good, which also makes older cursors useless. */
   purge(id: string) {

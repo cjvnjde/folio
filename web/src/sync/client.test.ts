@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeEvents, FakeServer, session } from './testing'
+import { deferred, FakeEvents, FakeServer, session } from './testing'
 import { Client } from './useVault'
 
 const clients: Client[] = []
@@ -119,6 +119,22 @@ describe('while the server is away', () => {
     await vi.advanceTimersByTimeAsync(120_000)
     expect(server.requests).toEqual([])
   })
+})
+
+it('sends an edit while a large file still downloads', async () => {
+  const server = new FakeServer(session('large-file'), { 'A.md': 'one' })
+  server.attach('film.mp4')
+  const download = deferred<undefined>()
+  server.intercept = (path) => (path.startsWith('/api/assets/') ? download.promise : undefined)
+  const client = open(server.session)
+  await vi.waitFor(() => expect(server.requests).toContain('/api/assets/film.mp4'))
+  await client.snapshot().open('A.md')
+  client.snapshot().edit('one more')
+  await client.snapshot().sync()
+  expect(server.files.get('A.md')?.text).toBe('one more')
+  expect(client.snapshot().status).toBe('Syncing')
+  download.resolve(undefined)
+  await status(client, 'Synced')
 })
 
 it('shows how far an interrupted sync got', async () => {

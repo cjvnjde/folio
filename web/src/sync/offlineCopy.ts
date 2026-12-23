@@ -1,0 +1,139 @@
+import { getDocument, statusOf, type Entry } from '../api'
+import { eachLimited } from '../lib/eachLimited'
+import { errorMessage } from '../lib/errors'
+import { retryDelay } from './retryDelay'
+import { outOfSpace, type Repository, type Snapshot } from './storage'
+
+interface Events {
+  /** Downloading began or ended. */
+  changed: () => void
+  failed: (error: unknown) => void
+  /** Time to sync again after a failure, which then calls update. */
+  retry: () => void
+  /** The whole vault, as of that cursor, is on this device for the first time. */
+  completed: (cursor: number) => Promise<void>
+}
+
+const complete = (catalog: Snapshot) => !!catalog.pins?.includes('')
+// Moving a file leaves its bytes alone. A note also changes with its comments.
+const version = ({ id, kind, hash, revision }: Entry) => `${id}:${kind === 'note' ? revision : hash}`
+
+/**
+ * Keeps every note and attachment of the vault on a trusted device. It works
+ * beside the exchange with the server, so that a large file never holds up an
+ * edit.
+ */
+export class OfflineCopy {
+  /** Why some files are missing, until they are here. */
+  error = ''
+  private running?: AbortController
+  private retry?: number
+  private failures = 0
+  private wanted?: Snapshot
+  // The files that are known to be here, so that not every change to the vault
+  // has to look for all of them.
+  private readonly here = new Set<string>()
+
+  constructor(
+    private readonly repo: Repository,
+    // Only one tab downloads at a time. They share a lock with this name.
+    private readonly lock: string,
+    private readonly events: Events,
+  ) {}
+
+  get busy() {
+    return !!this.running
+  }
+
+  /** Gets what is in the catalog and not on this device. Call it after every exchange. */
+  update(catalog: Snapshot) {
+    this.wanted = catalog
+    if (this.running || this.retry !== undefined) return
+    if (complete(catalog) && !this.unknown(catalog).length) return
+    this.running = new AbortController()
+    this.events.changed()
+    void this.run(catalog, this.running.signal)
+  }
+
+  stop() {
+    this.running?.abort()
+    this.running = undefined
+    clearTimeout(this.retry)
+    this.retry = undefined
+  }
+
+  // Once the vault is complete, the exchange itself brings what is new in notes.
+  private unknown(catalog: Snapshot) {
+    const notes = !complete(catalog)
+    return catalog.entries.filter(
+      (entry) =>
+        !entry.deleted &&
+        (entry.kind === 'asset' || (notes && entry.kind === 'note')) &&
+        !this.here.has(version(entry)),
+    )
+  }
+
+  private async run(catalog: Snapshot, signal: AbortSignal) {
+    let again = false
+    try {
+      if (navigator.locks)
+        await navigator.locks.request(this.lock, { ifAvailable: true }, async (lock) => {
+          if (lock) await this.download(catalog, signal)
+        })
+      else await this.download(catalog, signal)
+      this.failures = 0
+      this.error = ''
+      again = this.wanted?.cursor !== catalog.cursor
+    } catch (error) {
+      if (signal.aborted) return
+      this.error = errorMessage(error)
+      this.events.failed(error)
+      // The next exchange tries again after these: someone has to sign in or make room first.
+      if (statusOf(error) !== 401 && !outOfSpace(error))
+        this.retry = setTimeout(() => {
+          this.retry = undefined
+          this.events.retry()
+        }, retryDelay(++this.failures))
+    }
+    if (signal.aborted) return
+    this.running = undefined
+    if (again) this.update(this.wanted!)
+    this.events.changed()
+  }
+
+  private async download(catalog: Snapshot, signal: AbortSignal) {
+    const missing: Entry[] = []
+    await eachLimited(this.unknown(catalog), async (entry) => {
+      if (await this.stored(entry)) this.here.add(version(entry))
+      else missing.push(entry)
+    })
+    const { quota, usage } = (await navigator.storage?.estimate?.()) ?? {}
+    const size = missing.reduce((sum, entry) => sum + entry.size, 0)
+    if (quota !== undefined && usage !== undefined && quota - usage < size)
+      throw new DOMException('Not enough space for the offline vault.', 'QuotaExceededError')
+
+    // A file can change or go away for good while others download.
+    const current = (entry: Entry) =>
+      this.wanted!.cursor === catalog.cursor ||
+      this.wanted!.entries.some((now) => !now.deleted && version(now) === version(entry))
+    await eachLimited(missing, async (entry) => {
+      if (!current(entry)) return
+      const file = await (entry.kind === 'note'
+        ? getDocument(entry.id, signal)
+        : this.repo.download(entry, signal))
+      signal.throwIfAborted()
+      if (!current(entry)) return
+      if (file instanceof Blob) await this.repo.pin(entry, file)
+      else await this.repo.cache(file)
+      this.here.add(version(entry))
+    })
+    if (!complete(catalog)) await this.events.completed(catalog.cursor)
+  }
+
+  private async stored(entry: Entry) {
+    if (entry.kind === 'asset') return (await this.repo.blob(entry.id))?.hash === entry.hash
+    const doc = await this.repo.document(entry.id)
+    if (!doc || doc.revision < entry.revision) return false
+    return doc.revision > entry.revision || doc.hash === entry.hash
+  }
+}

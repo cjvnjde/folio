@@ -76,6 +76,10 @@ export function recoverable(chain: Operation[]) {
   )
 }
 
+/** Whether the browser had no room for what was to be stored. */
+export const outOfSpace = (error: unknown) =>
+  error instanceof DOMException && error.name === 'QuotaExceededError'
+
 const empty = (): Catalog => ({ entries: [], cursor: -1, offset: 0 })
 
 // A shared browser uses only this instance's maps. IndexedDB is never opened.
@@ -197,10 +201,17 @@ export class Repository {
     const db = await this.database()
     return db ? db.getAll('documents') : [...this.docs.values()]
   }
+  // A slow download never replaces what an exchange has stored since.
   async cache(doc: Document) {
+    const newer = (stored?: Document) => !!stored && stored.revision > doc.revision
     const db = await this.database()
-    if (db) await db.put('documents', doc, doc.id)
-    else this.docs.set(doc.id, doc)
+    if (!db) {
+      if (!newer(this.docs.get(doc.id))) this.docs.set(doc.id, doc)
+      return
+    }
+    const tx = db.transaction('documents', 'readwrite')
+    if (!newer(await tx.store.get(doc.id))) await tx.store.put(doc, doc.id)
+    await tx.done
   }
   async blob(id: string) {
     const db = await this.database()
@@ -222,11 +233,13 @@ export class Repository {
     if (db) await db.put('blobs', data, entry.id)
     else this.blobs.set(entry.id, data)
   }
-  async configure(folders: string[]) {
+  // Keeps the attachments of these folders on the device; '' is the whole vault.
+  // With a cursor, only while that is still the last one compared.
+  async configure(folders: string[], cursor?: number) {
     const db = await this.database()
     if (!db) {
       this.pins = folders
-      return
+      return true
     }
     const tx = db.transaction(['catalog', 'pins', 'blobs', 'outbox'], 'readwrite')
     const blobs = tx.objectStore('blobs')
@@ -235,6 +248,10 @@ export class Repository {
       blobs.getAllKeys(),
       tx.objectStore('outbox').getAll(),
     ])
+    if (cursor !== undefined && head?.cursor !== cursor) {
+      await tx.done
+      return false
+    }
     const keep = new Set(pending.filter((op) => op.kind === 'asset').map((op) => op.entityId))
     for (const entry of head?.entries ?? []) if (pinned(entry, folders)) keep.add(entry.id)
     await Promise.all([
@@ -242,6 +259,7 @@ export class Repository {
       ...ids.filter((id) => !keep.has(id)).map((id) => blobs.delete(id)),
       tx.done,
     ])
+    return true
   }
 
   // Advance only from the catalog actually compared with the server. Web Locks

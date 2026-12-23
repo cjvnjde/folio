@@ -1,5 +1,4 @@
-import { getDocument, type Document, type Entry, type Operation } from '../api'
-import { eachLimited } from '../lib/eachLimited'
+import type { Document, Entry, Operation } from '../api'
 import type { Repository, Snapshot } from './storage'
 import { saveFile } from '../lib/saveFile'
 import { saveNote } from '../vault/saveNote'
@@ -10,36 +9,6 @@ export function pinned(entry: Entry, folders: string[]) {
     entry.kind === 'asset' &&
     folders.some((folder) => !folder || entry.path.startsWith(folder + '/'))
   )
-}
-
-export async function fill(repo: Repository, entries: Entry[], signal: AbortSignal) {
-  const files = entries.filter((e) => !e.deleted && e.kind !== 'folder')
-  const missing: Entry[] = []
-  await eachLimited(files, async (entry) => {
-    if (entry.kind === 'note') {
-      const doc = await repo.document(entry.id)
-      if (!doc || entry.hash !== doc.hash || entry.revision !== doc.revision) missing.push(entry)
-    } else if ((await repo.blob(entry.id))?.hash !== entry.hash) missing.push(entry)
-  })
-  const estimate = await navigator.storage?.estimate?.()
-  if (
-    estimate?.quota !== undefined &&
-    estimate.usage !== undefined &&
-    estimate.quota - estimate.usage < missing.reduce((n, e) => n + e.size, 0)
-  ) {
-    throw new DOMException('Not enough space for the offline vault.', 'QuotaExceededError')
-  }
-  await eachLimited(missing, async (entry) => {
-    if (entry.kind === 'note') {
-      const doc = await getDocument(entry.id, signal)
-      signal.throwIfAborted()
-      await repo.cache(doc)
-    } else {
-      const blob = await repo.download(entry, signal)
-      signal.throwIfAborted()
-      await repo.pin(entry, blob)
-    }
-  })
 }
 
 function dataURL(blob: Blob) {
