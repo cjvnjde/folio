@@ -12,6 +12,7 @@ import { Select } from '../ui/Select'
 import type { Session } from '../session/session'
 import './model-settings.css'
 import { errorMessage } from '../lib/errors'
+import { lists } from './models'
 
 type AI = AIConfig
 type ProviderModel = AvailableModel
@@ -242,7 +243,9 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
           <button
             className="secondary"
             disabled={!!busy}
-            onClick={() => (cache ? manage(cache.models, config) : void refresh(true))}
+            onClick={() =>
+              cache && lists(cache.models, config) ? manage(cache.models, config) : void refresh(true)
+            }
           >
             {busy ? 'Refreshing…' : 'Manage models'}
           </button>
