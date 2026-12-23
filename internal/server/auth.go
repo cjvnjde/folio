@@ -92,6 +92,7 @@ func newAuth(db *sql.DB, secure bool) (*auth, error) {
 	return a, err
 }
 
+// ResetPassword replaces the owner's password and signs every device out.
 func ResetPassword(db *sql.DB, password string) error {
 	h, err := PasswordHash(password)
 	if err != nil {
@@ -102,8 +103,14 @@ func ResetPassword(db *sql.DB, password string) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(`UPDATE folio_owner SET password=?`, h); err != nil {
+	updated, err := tx.Exec(`UPDATE folio_owner SET password=?`, h)
+	if err != nil {
 		return err
+	}
+	if n, err := updated.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return errors.New("this data folder has no owner yet: set OWNER_PASSWORD_HASH and start Folio instead")
 	}
 	if _, err = tx.Exec(`DELETE FROM folio_sessions`); err != nil {
 		return err

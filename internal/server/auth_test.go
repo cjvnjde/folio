@@ -3,6 +3,8 @@ package server
 import (
 	"net/http"
 	"testing"
+
+	"folio/internal/vault"
 )
 
 func TestSignIn(t *testing.T) {
@@ -47,4 +49,21 @@ func TestResetPassword(t *testing.T) {
 	a.call("GET", "/api/tree", "", 401)
 	a.call("POST", "/api/session", encode(t, LoginRequest{Password: testPassword}), 401)
 	a.call("POST", "/api/session", encode(t, LoginRequest{Password: "a new temporary test phrase"}), 200)
+}
+
+func TestResetPasswordNeedsAnOwner(t *testing.T) {
+	store, err := vault.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	// A first start with an unusable hash leaves the tables without an owner.
+	t.Setenv("OWNER_PASSWORD_HASH_FILE", "")
+	t.Setenv("OWNER_PASSWORD_HASH", "nonsense")
+	if _, err := newAuth(store.DB(), true); err == nil {
+		t.Fatal("accepted an unusable hash")
+	}
+	if err := ResetPassword(store.DB(), "a new temporary test phrase"); err == nil {
+		t.Fatal("claimed to have changed the password of nobody")
+	}
 }
