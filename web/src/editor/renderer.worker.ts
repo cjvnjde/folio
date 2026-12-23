@@ -1,5 +1,6 @@
 import { Marked, type Token, type Tokens } from 'marked'
 import { blankAt } from '../markdown/blank'
+import { headingSlugs } from '../markdown/slugs'
 import { tagMarkup } from '../markdown/tags'
 
 export interface Job {
@@ -26,6 +27,10 @@ const parser = new Marked({
       if (lang?.trim().toLowerCase() !== 'mermaid') return false
       return `<span data-render="mermaid">${escape(text)}</span>`
     },
+  },
+  tokenizer: {
+    // The text of a footnote. If it is one word, it looks like a link address.
+    def: (src) => (/^ {0,3}\[\^/.test(src) ? undefined : false),
   },
   extensions: [
     {
@@ -91,12 +96,27 @@ const parser = new Marked({
       start: (src) => src.indexOf('=='),
       tokenizer(src) {
         const match = /^==([^=\n]+)==/.exec(src)
-        if (match) return { type: 'highlight', raw: match[0], text: match[1] }
+        if (match) return { type: 'highlight', raw: match[0], tokens: this.lexer.inlineTokens(match[1]) }
       },
-      renderer: ({ text }) => `<mark>${escape(text)}</mark>`,
+      renderer({ tokens }) {
+        return `<mark>${this.parser.parseInline(tokens!)}</mark>`
+      },
     },
   ],
 })
+
+// The headings of the note, also those in quotes and lists, each with the blocks
+// it stands between.
+function* headingsIn(
+  blocks: Token[],
+): Generator<{ blocks: Token[]; index: number; heading: Tokens.Heading }> {
+  for (const [index, block] of blocks.entries()) {
+    if (block.type === 'heading') yield { blocks, index, heading: block as Tokens.Heading }
+    else if (block.type === 'blockquote') yield* headingsIn(block.tokens!)
+    else if (block.type === 'list')
+      for (const item of (block as Tokens.List).items) yield* headingsIn(item.tokens)
+  }
+}
 
 // Work on tokens, not heading-shaped lines inside fenced code. Lex the whole
 // document first so reference links can point to definitions outside the section.
@@ -116,25 +136,17 @@ function section(tokens: Token[], fragment: string): Token[] {
     throw new Error('Referenced block not found')
   }
   const key = fragment.trim().toLowerCase()
-  const slugs = new Set<string>()
-  const start = tokens.findIndex((token) => {
-    if (token.type !== 'heading') return false
-    const text = token.text.trim().toLowerCase()
-    const stem = text.replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '').replace(/\s+/g, '-')
-    let slug = stem
-    for (let n = 1; slugs.has(slug); n++) slug = `${stem}-${n}`
-    slugs.add(slug)
-    return text === key || slug === key
-  })
-  if (start < 0) throw new Error('Heading not found')
-  const depth = (tokens[start] as Tokens.Heading).depth
-  let end = start + 1
-  while (end < tokens.length) {
-    const token = tokens[end]
-    if (token.type === 'heading' && token.depth <= depth) break
-    end++
-  }
-  return tokens.slice(start, end)
+  const slug = headingSlugs()
+  const found = [...headingsIn(tokens)].map((place) => ({ ...place, slug: slug(place.heading.text.trim()) }))
+  const start =
+    found.find((place) => place.slug === key) ??
+    found.find((place) => place.heading.text.trim().toLowerCase() === key)
+  if (!start) throw new Error('Heading not found')
+  const { blocks, index, heading } = start
+  const end = blocks.findIndex(
+    (block, i) => i > index && block.type === 'heading' && (block as Tokens.Heading).depth <= heading.depth,
+  )
+  return blocks.slice(index, end < 0 ? undefined : end)
 }
 
 const maxOutput = 512 * 1024
