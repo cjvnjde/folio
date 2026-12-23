@@ -1,5 +1,6 @@
 import {
   ChangeSet,
+  MapMode,
   StateEffect,
   StateField,
   type ChangeDesc,
@@ -70,19 +71,20 @@ export class BufferText {
 }
 
 export const exact = StateEffect.define<BufferText>()
-// CodeMirror's inverse changes contain LF only. Keep the separators of
-// removed text and any adjacent CR that may have been extended to CRLF.
+// CodeMirror's inverse changes contain LF only. Keep the separator of every
+// removed line break and any adjacent CR that may have been extended to CRLF.
 // Map the preceding character separately from the start of a deletion.
 const adjacentBreak = StateEffect.define<{ at: number; ending: string }>({
   map({ at, ending }, changes) {
     return { at: changes.mapPos(Math.min(at, changes.length)), ending }
   },
 })
-const removedBreaks = StateEffect.define<{ at: number; endings: string[] }>({
-  map({ at, endings }, changes) {
-    // Grouped forward deletes can start at the same offset. Order the later
-    // deletion after the text restored by the preceding inverse change.
-    return { at: changes.mapPos(Math.min(at, changes.length), 1), endings }
+// One effect for each break, so that breaks typed and deleted in the same undo
+// step can't take each other's ending. It goes away with the break itself.
+const removedBreak = StateEffect.define<{ at: number; ending: string }>({
+  map({ at, ending }, changes) {
+    const pos = changes.mapPos(Math.min(at, changes.length), 1, MapMode.TrackAfter)
+    return pos === null ? undefined : { at: pos, ending }
   },
 })
 export const buffer = StateField.define<BufferText>({
@@ -90,11 +92,11 @@ export const buffer = StateField.define<BufferText>({
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(exact)) return effect.value
     if (!tr.docChanged) return value
-    const removed = tr.effects.filter((effect) => effect.is(removedBreaks))
+    const removed = tr.effects.filter((effect) => effect.is(removedBreak))
     const adjacent = tr.effects.filter((effect) => effect.is(adjacentBreak))
     if (!removed.length && !adjacent.length) return value.edit(tr.changes, tr.newDoc)
     removed.sort((a, b) => a.value.at - b.value.at)
-    const endings = removed.flatMap((effect) => effect.value.endings)
+    const endings = removed.map((effect) => effect.value.ending)
     const previousBreaks = new Map(adjacent.map(({ value }) => [value.at, value.ending]))
     return value.edit(tr.changes, tr.newDoc, endings, previousBreaks)
   },
@@ -111,8 +113,8 @@ export const buffer = StateField.define<BufferText>({
           effects.push(adjacentBreak.of({ at: from - 1, ending: '\r\n' }))
         }
         if (from === to) return
-        const endings = source.text.slice(start, source.raw(to)).match(/\r\n?|\n/g)
-        if (endings) effects.push(removedBreaks.of({ at: from, endings }))
+        for (const found of source.text.slice(start, source.raw(to)).matchAll(/\r\n?|\n/g))
+          effects.push(removedBreak.of({ at: source.cm(start + found.index), ending: found[0] }))
       })
       return effects
     }),
