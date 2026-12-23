@@ -592,14 +592,8 @@ func (w *work) publish(observed map[string]string) error {
 		}
 	}
 	slices.SortFunc(w.b.Disk, func(a, b delta) int { return strings.Compare(a.Path, b.Path) })
-	for _, d := range w.b.Disk {
-		actual, err := token(w.s.root, d.Path)
-		if err != nil {
-			return err
-		}
-		if actual != d.Before {
-			return errDiskChanged
-		}
+	if err := w.s.checkDisk(w.b.Disk); err != nil {
+		return err
 	}
 	w.b.prepared = w.heads
 	return w.s.commit(&w.b)

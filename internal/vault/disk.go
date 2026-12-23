@@ -236,6 +236,36 @@ func (s *Store) writeThreads(h *item) error {
 	return s.writeJSON(p, h.Threads)
 }
 
+// checkDisk makes sure that the files are what the change expects and that the
+// new ones can be written.
+func (s *Store) checkDisk(disk []delta) error {
+	removed := map[string]string{}
+	for _, d := range disk {
+		if d.After == "" {
+			removed[s.key(d.Path)] = d.Before
+		}
+	}
+	for _, d := range disk {
+		actual, err := token(s.root, d.Path)
+		if err != nil {
+			return err
+		}
+		before := d.Before
+		if before == "" {
+			// Where case doesn't matter, the new spelling of a name is already
+			// there: it is the file that this change renames.
+			before = removed[s.key(d.Path)]
+			if err = s.checkName(path.Base(d.Path)); err != nil {
+				return err
+			}
+		}
+		if actual != before {
+			return errDiskChanged
+		}
+	}
+	return nil
+}
+
 func (s *Store) applyDisk(b *batch) error {
 	// Remove obsolete files before their directories. Creation runs in the
 	// opposite direction. Never recursively remove an untracked child.

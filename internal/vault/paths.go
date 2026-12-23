@@ -112,14 +112,15 @@ func sortEntries(entries []Entry) {
 // Resolve the parent by identity, not the last known name of its directory.
 // Missing path components are real folders, with their own revisions.
 func (w *work) folder(p string, strict bool) (string, error) {
-	if w.s.blocked[p] {
+	if w.s.occupied(p) {
 		return "", reject("destination occupied by an unsupported file")
 	}
 	if p == "" {
 		return "", nil
 	}
+	key := w.s.key(p)
 	for _, h := range w.heads {
-		if h.Path == p && !h.Deleted {
+		if !h.Deleted && w.s.key(h.Path) == key {
 			if h.Kind != KindFolder {
 				return "", reject("destination is not a folder")
 			}
@@ -154,15 +155,16 @@ func (w *work) folder(p string, strict bool) (string, error) {
 	return h.ID, nil
 }
 func (w *work) locate(h *item, o Operation) error {
-	if w.s.blocked[o.Path] {
+	if w.s.occupied(o.Path) {
 		return reject("destination occupied by an unsupported file")
 	}
 	if !ValidPath(o.Path) || h.Kind != KindFolder && h.Kind != fileKind(o.Path) {
 		return reject("invalid destination or file extension")
 	}
 	if o.Strict {
+		key := w.s.key(o.Path)
 		for _, other := range w.heads {
-			if other.ID != h.ID && !other.Deleted && other.Path == o.Path {
+			if other.ID != h.ID && !other.Deleted && w.s.key(other.Path) == key {
 				return reject("destination exists")
 			}
 		}
@@ -197,7 +199,7 @@ func (w *work) revive(h *item) {
 	for h != nil && h.Deleted {
 		h = w.touch(h.ID)
 		for _, occupant := range w.heads {
-			if !occupant.Deleted && occupant.Path == h.Path {
+			if !occupant.Deleted && w.s.key(occupant.Path) == w.s.key(h.Path) {
 				// Restoring an old file is a new claim to an occupied name.
 				// Never displace the new occupant merely because the deleted
 				// file was originally created earlier.
@@ -306,8 +308,8 @@ func (w *work) layout() error {
 	walk = func(parent, dir string) error {
 		children := groups[parent]
 		slices.SortFunc(children, func(a, b *item) int {
-			if a.Name != b.Name {
-				return strings.Compare(a.Name, b.Name)
+			if c := strings.Compare(w.s.key(a.Name), w.s.key(b.Name)); c != 0 {
+				return c
 			}
 			x, y := a.NameAt, b.NameAt
 			if merge.Later(a.ParentAt, x) {
@@ -327,11 +329,11 @@ func (w *work) layout() error {
 		used := map[string]bool{}
 		reserved := map[string]bool{}
 		for _, h := range children {
-			reserved[h.Name] = true
+			reserved[w.s.key(h.Name)] = true
 		}
 		for _, h := range children {
 			name := h.Name
-			if used[name] || w.s.blocked[path.Join(dir, name)] {
+			if used[w.s.key(name)] || w.s.occupied(path.Join(dir, name)) {
 				ext := path.Ext(name)
 				stem := strings.TrimSuffix(name, ext)
 				for i := 0; ; i++ {
@@ -341,13 +343,13 @@ func (w *work) layout() error {
 						stem = stem[:len(stem)-n]
 					}
 					name = stem + suffix + ext
-					if !used[name] && !reserved[name] && !w.s.blocked[path.Join(dir, name)] {
+					if k := w.s.key(name); !used[k] && !reserved[k] && !w.s.occupied(path.Join(dir, name)) {
 						break
 					}
 				}
 				w.explain(h.ID, "name collision: saved as "+name)
 			}
-			used[name] = true
+			used[w.s.key(name)] = true
 			p := path.Join(dir, name)
 			if !ValidPath(p) {
 				return reject("resulting path is too long or unsafe")

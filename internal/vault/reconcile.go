@@ -88,7 +88,7 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 			return nil
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
-			blocked[p] = true
+			blocked[s.key(p)] = true
 			return nil
 		}
 		if d.IsDir() && s.watcher != nil {
@@ -106,7 +106,7 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 			return nil
 		}
 		if !st.Mode().IsRegular() {
-			blocked[p] = true
+			blocked[s.key(p)] = true
 			return nil
 		}
 		kind := fileKind(p)
@@ -121,7 +121,7 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 			// A binary file named .md or a note outside the editor's size
 			// budget must not prevent the rest of a plain vault from opening.
 			if st.Size() > noteLimit {
-				blocked[p] = true
+				blocked[s.key(p)] = true
 				return nil
 			}
 			file, err := s.root.Open(p)
@@ -134,7 +134,7 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 				return err
 			}
 			if !validNote(string(raw)) {
-				blocked[p] = true
+				blocked[s.key(p)] = true
 				return nil
 			}
 			digest = hash(raw)

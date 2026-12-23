@@ -39,7 +39,8 @@ type item struct {
 }
 
 type Store struct {
-	blocked     map[string]bool // occupied but intentionally unindexed filesystem paths
+	blocked     map[string]bool // keys of paths with something on disk that Folio doesn't track
+	ignoreCase  bool
 	mu          sync.RWMutex
 	db          *sql.DB
 	root, blobs *os.Root
@@ -125,6 +126,7 @@ func Open(dataDir string) (_ *Store, err error) {
 			return nil, err
 		}
 	}
+	s.ignoreCase = ignoresCase(s.root)
 	u := url.URL{Scheme: "file", Path: filepath.Join(abs, "state", "app.sqlite"), RawQuery: "_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL"}
 	if s.db, err = sql.Open("sqlite3", u.String()); err != nil {
 		return nil, err
