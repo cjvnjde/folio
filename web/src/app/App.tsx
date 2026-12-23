@@ -927,7 +927,7 @@ export default function App({ session: initial, signIn, signOut }: Props) {
               </span>
               <button
                 onClick={async () => {
-                  await open(review.id)
+                  if (!(await open(review.id))) return
                   setReviewed(review.cursor)
                   setModal('history')
                 }}
