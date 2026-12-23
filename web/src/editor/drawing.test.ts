@@ -1,5 +1,5 @@
 import { describe as suite, expect, it } from 'vitest'
-import { safeObjects } from './annotations'
+import { safeObjects } from './drawingFile'
 import { behind, change, describe } from './drawing'
 
 const image = { naturalWidth: 2000, naturalHeight: 500 }

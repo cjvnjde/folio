@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { embed, extract, safeObjects, type Annotations } from './annotations'
+import { embed, extract, safeObjects, type SavedDrawing } from './drawingFile'
 
 // A 2×1 RGB PNG and the smallest JPEG header with one existing comment.
 const png = new Uint8Array([
@@ -11,7 +11,7 @@ const jpeg = new Uint8Array([
   0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xfe, 0, 5, 104, 105, 33, 0xff, 0xda, 0, 2, 9, 9, 0xff, 0xd9,
 ])
 
-const drawing: Annotations = {
+const drawing: SavedDrawing = {
   version: 1,
   original: { id: 'asset-1', path: 'assets/photo.png' },
   objects: [
@@ -56,7 +56,7 @@ function crcOK(bytes: Uint8Array) {
   return true
 }
 
-describe('annotations', () => {
+describe('a drawing in a picture', () => {
   it('keeps the drawing inside a PNG and replaces it on the next save', () => {
     const once = embed(png, drawing)
     expect(crcOK(once)).toBe(true)
@@ -80,7 +80,7 @@ describe('annotations', () => {
     // Everything after the JFIF header, the other comment included, is unchanged.
     expect(Array.from(once.subarray(once.length - jpeg.length + 8))).toEqual(Array.from(jpeg.subarray(8)))
     expect(extract(once)!.objects).toHaveLength(3)
-    const big: Annotations = {
+    const big: SavedDrawing = {
       ...drawing,
       objects: [
         { type: 'Path', path: Array.from({ length: 9000 }, (_, i) => ['L', i, i % 7]), stroke: '#000000' },

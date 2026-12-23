@@ -2,13 +2,14 @@
 // copy embeds them with a reference to the original file, so the drawing
 // stays editable and the original can be shown or restored later.
 
-export interface Annotations {
+export interface SavedDrawing {
   version: 1
   original: { id: string; path: string }
   // As FabricObject.toObject() writes them.
   objects: Record<string, unknown>[]
 }
 
+// Existing files have it, so it can't change.
 const keyword = 'folio-annotations'
 
 // Only the kinds of mark the drawing tools make. A file from elsewhere must
@@ -39,8 +40,8 @@ export function safeObjects(value: unknown) {
   return objects
 }
 
-export function isAnnotations(value: unknown): value is Annotations {
-  const data = value as Annotations
+function isSavedDrawing(value: unknown): value is SavedDrawing {
+  const data = value as SavedDrawing
   return (
     !!data &&
     data.version === 1 &&
@@ -96,9 +97,9 @@ function jpegSegments(bytes: Uint8Array) {
 
 const startsWith = (data: Uint8Array, prefix: Uint8Array) => prefix.every((byte, i) => data[i] === byte)
 
-// Replace any previous annotations in an encoded PNG or JPEG.
-export function embed(bytes: Uint8Array, annotations: Annotations): Uint8Array {
-  const json = new TextEncoder().encode(JSON.stringify(annotations))
+// Puts the drawing into an encoded PNG or JPEG, instead of any earlier one.
+export function embed(bytes: Uint8Array, drawing: SavedDrawing): Uint8Array {
+  const json = new TextEncoder().encode(JSON.stringify(drawing))
   if (isPNG(bytes)) {
     const chunks = pngChunks(bytes).filter(
       (chunk) => !(chunk.type === 'iTXt' && startsWith(chunk.data, new TextEncoder().encode(keyword + '\0'))),
@@ -153,7 +154,7 @@ export function embed(bytes: Uint8Array, annotations: Annotations): Uint8Array {
   throw new Error('Only PNG and JPEG pictures can keep their drawing.')
 }
 
-export function extract(bytes: Uint8Array): Annotations | undefined {
+export function extract(bytes: Uint8Array): SavedDrawing | undefined {
   let text: string | undefined
   if (isPNG(bytes)) {
     const prefix = new TextEncoder().encode(keyword + '\0')
@@ -170,7 +171,7 @@ export function extract(bytes: Uint8Array): Annotations | undefined {
   if (text === undefined) return
   try {
     const value: unknown = JSON.parse(text)
-    return isAnnotations(value) ? { ...value, objects: safeObjects(value.objects)! } : undefined
+    return isSavedDrawing(value) ? { ...value, objects: safeObjects(value.objects)! } : undefined
   } catch {
     return
   }

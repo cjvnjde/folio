@@ -13,7 +13,7 @@ import {
   type TSimplePathData,
 } from 'fabric'
 import type { Drawing, Entry, Mark, PlacedMark } from '../api'
-import { embed, extract } from './annotations'
+import { embed, extract } from './drawingFile'
 
 export type Position = { x: number; y: number }
 export type Objects = Record<string, unknown>[]
