@@ -35,6 +35,11 @@ type app struct {
 
 func newApp(t *testing.T) *app {
 	t.Helper()
+	return appWith(t, backup.Config{})
+}
+
+func appWith(t *testing.T, checkpoints backup.Config) *app {
+	t.Helper()
 	hash, err := testHash()
 	if err != nil {
 		t.Fatal(err)
@@ -51,12 +56,13 @@ func newApp(t *testing.T) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	git, err := backup.New(dir, store, backup.Config{})
+	git, err := backup.New(dir, store, checkpoints)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := git.Close(); err != nil {
+		// Closing makes a last sync, which can't reach a made-up remote.
+		if err := git.Close(); err != nil && checkpoints.URL == "" {
 			t.Error(err)
 		}
 		assistant.Close()

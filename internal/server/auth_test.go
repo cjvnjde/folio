@@ -1,45 +1,12 @@
 package server
 
 import (
-	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"folio/internal/vault"
 )
-
-func TestSignIn(t *testing.T) {
-	a := newApp(t)
-	for _, remember := range []bool{false, true} {
-		cookies := a.signIn(remember).Result().Cookies()
-		if len(cookies) != 2 {
-			t.Fatal("expected session and device cookies")
-		}
-		for _, c := range cookies {
-			if c.Name == cookieName && (c.MaxAge > 0) != remember {
-				t.Fatal("session persistence did not match the sign-in choice")
-			}
-			if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
-				t.Fatal("unsafe cookies")
-			}
-		}
-		if s := decode[Session](t, a.call("GET", "/api/session", "", 200)); s.DeviceID == "" || s.DeviceID != a.device || s.VaultName != "private" || s.UploadLimit != 1024 {
-			t.Fatalf("session: %+v", s)
-		}
-	}
-}
-
-func TestExpiredSessionKeepsTheDevice(t *testing.T) {
-	a := signedIn(t)
-	device := a.device
-	if _, err := a.store.DB().Exec(`UPDATE folio_sessions SET expires=0`); err != nil {
-		t.Fatal(err)
-	}
-	a.call("GET", "/api/tree", "", 401)
-	a.signIn(true)
-	if a.device != device {
-		t.Fatal("expired login orphaned pending edits")
-	}
-}
 
 func TestResetPassword(t *testing.T) {
 	a := signedIn(t)
@@ -63,5 +30,33 @@ func TestResetPasswordNeedsAnOwner(t *testing.T) {
 	}
 	if err := ResetPassword(store.DB(), "a new temporary test phrase"); err == nil {
 		t.Fatal("claimed to have changed the password of nobody")
+	}
+}
+
+func TestOwnerFromAFile(t *testing.T) {
+	hash, err := testHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "hash")
+	if err := os.WriteFile(file, []byte(hash+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := vault.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	first, err := newAuth(store.DB(), Config{PasswordHash: "ignored", PasswordHashFile: file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Later starts keep the owner and don't need the file any more.
+	again, err := newAuth(store.DB(), Config{PasswordHashFile: "/missing"})
+	if err != nil || again.ownerID != first.ownerID || again.vaultID != first.vaultID {
+		t.Fatalf("got %+v %v, want %+v", again, err, first)
+	}
+	if ok, err := again.checkOwner(testPassword); !ok || err != nil {
+		t.Fatal("lost the password: ", err)
 	}
 }

@@ -47,12 +47,13 @@ type Services struct {
 }
 
 type Server struct {
-	cfg   Config
-	auth  *auth
-	store *vault.Store
-	ai    *ai.Service
-	git   *backup.Worker
-	mcp   http.Handler
+	cfg    Config
+	auth   *auth
+	logins throttle
+	store  *vault.Store
+	ai     *ai.Service
+	git    *backup.Worker
+	mcp    http.Handler
 
 	open, private *http.ServeMux // the API before and after sign-in
 	app           http.Handler   // the web app's files

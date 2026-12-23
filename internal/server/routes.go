@@ -10,7 +10,7 @@ import "net/http"
 func (s *Server) routes() (open, private *http.ServeMux) {
 	open, private = http.NewServeMux(), http.NewServeMux()
 
-	// Signing in and out: auth.go
+	// Signing in and out: session.go
 	open.HandleFunc("POST /api/session", s.login)
 	private.HandleFunc("GET /api/session", s.session)
 	private.HandleFunc("DELETE /api/session", s.logout)

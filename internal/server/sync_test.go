@@ -1,6 +1,10 @@
 package server
 
 import (
+	"bufio"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"folio/internal/vault"
@@ -87,4 +91,45 @@ func TestChangesContinueFromACursor(t *testing.T) {
 	}
 	a.call("GET", "/api/changes?after=-1", "", 400)
 	a.call("GET", "/api/changes", "", 400)
+}
+
+func TestEventsFollowTheVaultAndEndWithTheSession(t *testing.T) {
+	a := signedIn(t)
+	server := httptest.NewServer(a.handler)
+	defer server.Close()
+	r, err := http.NewRequestWithContext(t.Context(), "GET", server.URL+"/api/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range a.cookies {
+		r.AddCookie(c)
+	}
+	res, err := server.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if typ := res.Header.Get("Content-Type"); res.StatusCode != 200 || typ != "text/event-stream" {
+		t.Fatal(res.StatusCode, typ)
+	}
+	stream := bufio.NewReader(res.Body)
+	event := func() {
+		t.Helper()
+		for _, want := range []string{"data: {}\n", "\n"} {
+			if line, err := stream.ReadString('\n'); err != nil || line != want {
+				t.Fatalf("got %q %v, want %q", line, err, want)
+			}
+		}
+	}
+	event() // on connection
+	a.createNote("One.md", "text")
+	event()
+
+	a.call("DELETE", "/api/session", "", 200)
+	if _, err := a.store.Apply(a.stamp(vault.Operation{Kind: vault.OpKindCreate, EntityID: random(), Path: "Two.md"})); err != nil {
+		t.Fatal(err)
+	}
+	if rest, err := io.ReadAll(stream); err != nil || len(rest) != 0 {
+		t.Fatalf("still streaming after signing out: %q %v", rest, err)
+	}
 }
