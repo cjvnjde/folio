@@ -160,6 +160,24 @@ describe('what the app asks of the editor', () => {
     await editor.close()
   })
 
+  it('leaves a caret where the text around the selection was replaced', async () => {
+    const text = 'Some old words.\n\nSecond.'
+    const editor = await openEditor(text)
+    await editor.do((view) => view.dispatch({ selection: { anchor: 5, head: 8 }, userEvent: 'select' }))
+    const patch = { from: 0, to: 15, quote: 'Some old words.', replacement: 'New ones.' }
+    await editor.do(() => editor.handle.apply(text, [patch]))
+    await editor.do(deleteCharBackward)
+    expect(editor.saved()).toBe('New ones\n\nSecond.')
+    await editor.do(undo)
+    await editor.do(undo)
+    expect(editor.saved()).toBe(text)
+    await editor.do(redo)
+    await editor.do(type('!'))
+    expect(editor.saved()).toContain('!')
+    expect(editor.saved()).toContain('New ones.')
+    await editor.close()
+  })
+
   it('shows the styles of the selected text and changes them', async () => {
     const editor = await openEditor('some words')
     await editor.do((view) => view.dispatch({ selection: { anchor: 5, head: 10 } }))

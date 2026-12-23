@@ -31,6 +31,7 @@ import { composing, preview } from './preview'
 import { propertyDraft } from './PropertyTable'
 import { readingPosition } from './readingPosition'
 import type { RecentEditors } from './recent'
+import { selectionOrder } from './selectionOrder'
 import { selectionReport } from './selectionReport'
 import { slashCommands, type TemplateCommands } from './slash'
 import { sourcePreview } from './sourcePreview'
@@ -159,6 +160,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     cellHighlights,
     changeReport(props, snapshots),
     selectionReport(props, spacer, bottom),
+    selectionOrder,
   ]
   const view = new EditorView({
     parent: host,
