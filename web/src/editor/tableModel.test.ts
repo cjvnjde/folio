@@ -38,6 +38,31 @@ describe('visual Markdown tables', () => {
     }
   })
 
+  it.each(['', '- item', '1. item', '# title', '> quote', '```', '<div>', '+ item', '***'])(
+    'keeps a row without outer pipes in the table when its first cell becomes %j',
+    (value) => {
+      for (const row of ['foo', 'foo | bar']) {
+        const source = `| A | B |\n| --- | --- |\n${row}\n| 1 | 2 |`
+        const table = parseTable(source)!
+        setCell(table.rows[1], 0, value)
+        const { from, to, insert } = cellChange(source, 1, 0, table.rows[1])
+        const [first, ...others] = marked.lexer(source.slice(0, from) + insert + source.slice(to))
+        expect(others).toEqual([])
+        expect((first as Tokens.Table).rows.map((cells) => cells[0].text)).toEqual([value, '1'])
+      }
+    },
+  )
+
+  it('leaves a row without outer pipes as it is for plain text', () => {
+    const table = parseTable('A | B\n--- | ---\nfoo | bar')!
+    setCell(table.rows[1], 0, '2 cats')
+    expect(cellChange('A | B\n--- | ---\nfoo | bar', 1, 0, table.rows[1])).toEqual({
+      from: 16,
+      to: 19,
+      insert: '2 cats',
+    })
+  })
+
   it('moves a column with its alignment, inline markup, links and escaped pipes intact', () => {
     const table = parseTable('Left | Code\n:--- | ---:\n**one** | `a\\|b`\n[link](x) | [[Note\\|Title]]')!
     changeTable(table, 'column', 1, 'previous')

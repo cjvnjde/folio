@@ -60,6 +60,9 @@ export function cellAt(source: string, offset: number) {
   return { row, col: col < 0 ? cells.length - 1 : col }
 }
 
+// Text at the start of a line that can't begin a list, a heading or another block.
+const plainStart = /^(?!\d+[.)])[\p{L}\p{N}]/u
+
 // A cell edit should not reformat other rows or change their line endings.
 // A missing or newly empty edge cell can require additional pipe delimiters.
 export function cellChange(source: string, row: number, col: number, cells: string[]) {
@@ -67,7 +70,8 @@ export function cellChange(source: string, row: number, col: number, cells: stri
   const line = source.slice(start, end)
   const range = cellRanges(line)[col]
   const insert = cells[col]
-  if (range) {
+  const delimited = col > 0 || line.trimStart().startsWith('|')
+  if (range && (delimited || plainStart.test(insert))) {
     const next = splitRow(line.slice(0, range.from) + insert + line.slice(range.to))
     if (next.length === cells.length && next.every((cell, i) => cell === cells[i]))
       return { from: start + range.from, to: start + range.to, insert }
