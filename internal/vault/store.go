@@ -41,6 +41,7 @@ type item struct {
 type Store struct {
 	blocked     map[string]bool // keys of paths with something on disk that Folio doesn't track
 	ignoreCase  bool
+	lock        *os.File
 	mu          sync.RWMutex
 	db          *sql.DB
 	root, blobs *os.Root
@@ -114,6 +115,9 @@ func Open(dataDir string) (_ *Store, err error) {
 		if err = ensureDir(data, dir); err != nil {
 			return nil, err
 		}
+	}
+	if s.lock, err = lockVolume(data, lockWait); err != nil {
+		return nil, err
 	}
 	if s.root, err = os.OpenRoot(filepath.Join(abs, "vault")); err != nil {
 		return nil, err
@@ -274,6 +278,9 @@ func (s *Store) release() error {
 	}
 	if s.db != nil {
 		err = errors.Join(err, s.db.Close())
+	}
+	if s.lock != nil {
+		err = errors.Join(err, s.lock.Close())
 	}
 	return err
 }
