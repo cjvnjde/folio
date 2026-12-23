@@ -49,6 +49,8 @@ export interface BlockMenu {
 // CodeMirror can reuse DOM for an equivalent widget description.
 export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMenu>()
 const cleanup = new WeakMap<HTMLElement, () => void>()
+// The latest description of the block that an element shows.
+const shown = new WeakMap<HTMLElement, Rendered>()
 // The editor component owns the drawing dialog. Raw offsets, like comments.
 export const drawEvent = 'folio-draw'
 function drawOn(view: EditorView, range: SourceRange) {
@@ -184,7 +186,7 @@ export class Rendered extends WidgetType {
     return this.sameAsset(other, this.target, this.source.startsWith('![['))
   }
   // The Markdown of the picture under the pointer in a block at `pos`.
-  private pictureAt(state: EditorState, host: HTMLElement, target: Element, pos: number): Span | null {
+  pictureAt(state: EditorState, host: HTMLElement, target: Element, pos: number): Span | null {
     const end = pos + this.length
     if (this.kind === 'embed') return isPicture(this.target ?? '') ? { from: pos, to: end } : null
     const { imageOffset, imageLength } = target.closest<HTMLElement>('[data-image-offset]')?.dataset ?? {}
@@ -236,11 +238,10 @@ export class Rendered extends WidgetType {
     }
   }
   updateDOM(host: HTMLElement, _view: EditorView, previous: Rendered) {
-    if (this.samePreview(previous)) {
-      this.markSelection(host)
-      return true
-    }
-    return this.kind === 'table' && !this.editing && updatingTable(host, this.source)
+    if (this.samePreview(previous)) this.markSelection(host)
+    else if (this.kind !== 'table' || this.editing || !updatingTable(host, this.source)) return false
+    shown.set(host, this)
+    return true
   }
   sourceEdge(doc: Text, from: number, down: boolean) {
     const to = from + this.length
@@ -270,6 +271,9 @@ export class Rendered extends WidgetType {
       host.style.setProperty('--inset', this.inset + 'px')
     }
     this.markSelection(host)
+    // The text of a table can change while its element stays.
+    shown.set(host, this)
+    const length = () => shown.get(host)!.length
     // CodeMirror measures recycled widgets before the renderer's first
     // microtask. Reserve the previous height until the actual media arrives.
     const cached = this.sizes.measure(this.source)
@@ -290,7 +294,7 @@ export class Rendered extends WidgetType {
       view.requestMeasure()
     })
     resize.observe(host)
-    const start = () => view.posAtDOM(host) + this.lead - (this.editing ? this.length : 0)
+    const start = () => view.posAtDOM(host) + this.lead - (this.editing ? length() : 0)
     const toggle = () => {
       const scroll = view.scrollSnapshot()
       if (this.editing) {
@@ -321,7 +325,7 @@ export class Rendered extends WidgetType {
     const interact = (action: 'select' | 'comment' | 'draw', range?: { from: number; to: number }) => {
       const pos = start()
       const anchor = pos + (range?.from ?? 0)
-      const head = pos + (range?.to ?? this.length)
+      const head = pos + (range?.to ?? length())
       if (action === 'select') {
         view.dispatch({ selection: { anchor, head }, userEvent: 'media' })
         settle(view)
@@ -359,7 +363,7 @@ export class Rendered extends WidgetType {
       this.kind !== 'table' && this.kind !== 'view' && this.kind !== 'gallery'
         ? resizable(frame, this.sizes.get(this.from, this.kind), (size) => {
             const from = start()
-            this.sizes.set(from, from + this.length, this.kind, size)
+            this.sizes.set(from, from + length(), this.kind, size)
           })
         : undefined
     if (!this.editing)
@@ -367,24 +371,24 @@ export class Rendered extends WidgetType {
         const pos = start()
         const image = target.closest<HTMLElement>('[data-image-offset]')
         const anchor = pos + Number(image?.dataset.imageOffset ?? 0)
-        const range = passage(view.state, anchor, anchor + Number(image?.dataset.imageLength ?? this.length))
-        const picture = this.pictureAt(view.state, host, target, pos)
-        const shown = target.closest('.fr-picture') ?? image ?? host
-        const video = !!shown.querySelector('video, [data-player]')
+        const range = passage(view.state, anchor, anchor + Number(image?.dataset.imageLength ?? length()))
+        const picture = shown.get(host)!.pictureAt(view.state, host, target, pos)
+        const slot = target.closest('.fr-picture') ?? image ?? host
+        const video = !!slot.querySelector('video, [data-player]')
         return {
           range,
           comment: () => comment(range, true),
           draw: (image ?? host).querySelector('.fr-draw') ? () => drawOn(view, range) : undefined,
           edit: toggle,
-          block: passage(view.state, pos, pos + this.length),
+          block: passage(view.state, pos, pos + length()),
           resizes: this.kind !== 'gallery',
           video,
           image:
-            (picture && !video && shown.querySelector<HTMLImageElement>('.fr-picture > img')) || undefined,
+            (picture && !video && slot.querySelector<HTMLImageElement>('.fr-picture > img')) || undefined,
           remove: picture
             ? () => {
                 const inside = this.kind === 'html' || this.kind === 'table'
-                const block = inside ? { from: pos, to: pos + this.length } : undefined
+                const block = inside ? { from: pos, to: pos + length() } : undefined
                 view.dispatch(removePicture(view.state, picture, block))
                 settle(view)
               }
@@ -397,7 +401,7 @@ export class Rendered extends WidgetType {
       const element: HTMLElement = host
       const place = (event: MouseEvent, before: boolean) => {
         const pos = view.posAtDOM(host)
-        const head = before ? pos : pos + this.lead + this.length
+        const head = before ? pos : pos + this.lead + length()
         const anchor = event.shiftKey ? view.state.selection.main.anchor : head
         view.dispatch({ selection: { anchor, head }, userEvent: 'select.pointer' })
         view.focus()

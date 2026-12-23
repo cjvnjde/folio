@@ -1,20 +1,13 @@
 // @vitest-environment jsdom
 import { undo } from '@codemirror/commands'
-import type { EditorView } from '@codemirror/view'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { redraw } from './reveal'
 import { openNote, settled } from './testNote'
 
-const open: EditorView[] = []
 async function openTable(text: string, props = {}) {
   const note = await openNote(text, props)
-  open.push(note.view)
   return { ...note, table: () => note.view.contentDOM.querySelector('table')! }
 }
-afterEach(() => {
-  for (const view of open.splice(0)) view.destroy()
-  document.body.replaceChildren()
-})
 
 function press(target: Element, key: string, init: KeyboardEventInit = {}) {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }))

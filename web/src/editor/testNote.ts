@@ -3,7 +3,7 @@
 import { history } from '@codemirror/commands'
 import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { vi } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import { markdownSupport } from '../markdown/grammar'
 import { buffer, BufferText, changesBetween, exact } from './buffer'
 import { liveData } from './liveData'
@@ -99,6 +99,10 @@ export async function openNote(text: string, props: Partial<EditorProps> = {}) {
         propertyDraft,
       ],
     }),
+  })
+  onTestFinished(() => {
+    view.destroy()
+    document.body.replaceChildren()
   })
   await settled()
   return {
