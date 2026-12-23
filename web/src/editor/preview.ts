@@ -6,10 +6,9 @@ import {
   StateField,
   type EditorState,
   type Range,
-  type Text,
 } from '@codemirror/state'
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view'
-import { IterMode, type SyntaxNode, type Tree } from '@lezer/common'
+import { IterMode, type SyntaxNode } from '@lezer/common'
 import type { EditorProps, LayoutEdit } from './types'
 import { blankAt } from '../markdown/blank'
 import { inLink } from '../markdown/noteTags'
@@ -29,6 +28,7 @@ import { markdownSupport } from '../markdown/grammar'
 import { isLocalTarget, openHint } from './noteHover'
 import { CodeHeader } from './CodeHeader'
 import { fenceAt, type Fence, type Hidden } from './edges'
+import { innerItem, itemColumn, listColumn } from './lists'
 import { drawnHeader, formatting, type InlineSpan, type Link } from './presentation'
 import { foldMotion } from './foldMotion'
 import {
@@ -57,38 +57,6 @@ const COLUMN = 0.75
 const BULLETS = ['•', '◦', '▪']
 // Characters that the title of a collapsible block spells out, being HTML.
 const CHARACTERS: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', '#39': "'" }
-
-// The column where a list item's own content starts, as CommonMark counts it.
-export function itemColumn(doc: Text, item: SyntaxNode) {
-  const line = doc.lineAt(item.from)
-  const offset = item.from - line.from
-  const mark = /^[ \t]*(?:[-+*]|\d{1,9}[.)])/.exec(line.text.slice(offset))
-  if (!mark) return 0
-  const end = offset + mark[0].length
-  const space = /^[ \t]*/.exec(line.text.slice(end))![0].length
-  const markEnd = countColumn(line.text, 4, end)
-  const gap = countColumn(line.text, 4, end + space) - markEnd
-  return markEnd + (gap < 1 || gap > 4 || end + space === line.length ? 1 : gap)
-}
-
-function innerItem(node: SyntaxNode | null) {
-  for (; node; node = node.parent) {
-    if (node.name === 'ListItem') return node
-    if (
-      /^(?:Blockquote|FencedCode|CodeBlock|HTMLBlock|Table|FrameBlock|FrameCode|DisplayMath)$/.test(node.name)
-    )
-      return null
-  }
-  return null
-}
-
-// The content column of the list item that holds pos, or 0 outside lists.
-export function listColumn(tree: Tree, doc: Text, pos: number) {
-  const item = innerItem(tree.resolve(pos, 1))
-  if (!item) return 0
-  const line = doc.lineAt(item.from)
-  return /^[ \t]*$/.test(doc.sliceString(line.from, item.from)) ? itemColumn(doc, item) : 0
-}
 
 export const composing = StateEffect.define<boolean>()
 const focus = StateEffect.define<boolean>()

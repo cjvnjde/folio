@@ -7,7 +7,7 @@ import { hiddenAt } from './edges'
 import { formatting } from './presentation'
 import { galleryAt, leaves } from './gallery'
 import { mediaLine } from '../markdown/grammar'
-import { listColumn } from './preview'
+import { listColumn } from './lists'
 
 // The prefix that keeps a new line in the same block: a list item's text
 // column, or the quote marks and indentation of the line.
