@@ -48,3 +48,25 @@ it('shows and discards an unsent comment whose passage is gone', async () => {
   expect(host.querySelector('.ai-card')).toBeNull()
   expect(select).toHaveBeenCalledWith(null)
 })
+
+it('keeps an empty comment when another window is used, not when the comment is left', async () => {
+  const doc = note('hello world')
+  const options = surroundings(doc)
+  const book = new Book(options)
+  const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+  const select = vi.fn()
+  const { host } = await render(<Panel {...{ book, doc, options, select }} active={id} />)
+  const input = host.querySelector('textarea')!
+  const leave = () =>
+    act(async () => {
+      input.focus()
+      input.blur()
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    })
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  await leave()
+  expect(select).not.toHaveBeenCalled()
+  focus.mockReturnValue(true)
+  await leave()
+  expect(select).toHaveBeenCalledWith(null)
+})

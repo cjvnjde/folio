@@ -154,7 +154,13 @@ function Card({
       aria-label={unsaved ? 'New comment' : 'Passage discussion'}
       tabIndex={focused ? -1 : 0}
       onBlur={(event) => {
-        if (focused && !event.relatedTarget && event.target === input.current) select(null)
+        const card = event.currentTarget
+        if (!focused || event.relatedTarget || event.target !== input.current) return
+        // The focus can also go to another window, or into an embedded page of
+        // an answer. That shows only once the browser has moved it.
+        window.setTimeout(() => {
+          if (card.isConnected && document.hasFocus() && !card.contains(document.activeElement)) select(null)
+        })
       }}
       onClick={(event) => {
         if (!focused && !(event.target as Element).closest('button, a, [role="menuitem"]')) select(thread)
