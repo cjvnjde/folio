@@ -57,6 +57,7 @@ import { imagePath, videoPath } from '../vault/fileTypes'
 import { videoFileSize } from '../editor/video'
 import { headings } from '../markdown/headings'
 import { Versions } from '../history/Versions'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { MenuPopup } from '../ui/MenuPopup'
 import { Modal } from '../ui/Modal'
 import { PanelHeader } from '../ui/PanelHeader'
@@ -1100,61 +1101,62 @@ export default function App({ session: initial, signIn, signOut }: Props) {
             {item && !item.deleted && item.kind === 'asset' ? (
               <Asset entry={item} vault={vault} />
             ) : doc?.kind === 'note' ? (
-              <Editor
-                key={doc.id}
-                recent={recent}
-                ref={editor}
-                doc={doc}
-                source={prefs.source}
-                revealMarkup={prefs.revealMarkup}
-                invisibles={prefs.invisibles}
-                comments={prefs.ai.enabled}
-                dark={dark}
-                vimMode={session.vimMode}
-                onSave={() => void vault.sync().catch((e) => notify(e.message))}
-                entries={vault.entries}
-                title={
-                  <PageTitle
-                    entry={doc}
-                    inputRef={title}
-                    fresh={fresh === doc.id}
-                    focusEditor={(newLine) => {
-                      // A new page from a template starts with its first blank.
-                      if (fresh === doc.id && editor.current?.focusBlank()) return
-                      if (newLine) editor.current?.openFirstLine()
-                      else editor.current?.focus()
-                    }}
-                    onTitled={(title) => editor.current?.fillTitle(title)}
-                    addProperties={() => editor.current?.addProperties()}
-                    ai={
-                      prefs.ai.enabled && session.ai.configured
-                        ? { suggest: !!session.ai.model, imageModel: session.ai.imageModel || undefined }
-                        : undefined
-                    }
-                    vault={vault}
-                    uploadLimit={session.uploadLimit}
-                    onError={notify}
-                  />
-                }
-                pageTitle={() => title.current?.value ?? ''}
-                onChange={vault.edit}
-                onSelection={onSelection}
-                onLink={link}
-                onTag={showTag}
-                tags={vault.tags}
-                onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
-                saveThread={vault.thread}
-                onThread={(id) => assistant.current?.showThread(id)}
-                read={vault.read}
-                assetURL={vault.assetURL}
-                onFiles={attach}
-                onUpload={upload}
-                imageModel={prefs.ai.enabled ? session.ai.imageModel : undefined}
-                onScroll={(top) => {
-                  scroll.current.set(doc.id, top)
-                }}
-                onError={notify}
-              />
+              <ErrorBoundary key={doc.id}>
+                <Editor
+                  recent={recent}
+                  ref={editor}
+                  doc={doc}
+                  source={prefs.source}
+                  revealMarkup={prefs.revealMarkup}
+                  invisibles={prefs.invisibles}
+                  comments={prefs.ai.enabled}
+                  dark={dark}
+                  vimMode={session.vimMode}
+                  onSave={() => void vault.sync().catch((e) => notify(e.message))}
+                  entries={vault.entries}
+                  title={
+                    <PageTitle
+                      entry={doc}
+                      inputRef={title}
+                      fresh={fresh === doc.id}
+                      focusEditor={(newLine) => {
+                        // A new page from a template starts with its first blank.
+                        if (fresh === doc.id && editor.current?.focusBlank()) return
+                        if (newLine) editor.current?.openFirstLine()
+                        else editor.current?.focus()
+                      }}
+                      onTitled={(title) => editor.current?.fillTitle(title)}
+                      addProperties={() => editor.current?.addProperties()}
+                      ai={
+                        prefs.ai.enabled && session.ai.configured
+                          ? { suggest: !!session.ai.model, imageModel: session.ai.imageModel || undefined }
+                          : undefined
+                      }
+                      vault={vault}
+                      uploadLimit={session.uploadLimit}
+                      onError={notify}
+                    />
+                  }
+                  pageTitle={() => title.current?.value ?? ''}
+                  onChange={vault.edit}
+                  onSelection={onSelection}
+                  onLink={link}
+                  onTag={showTag}
+                  tags={vault.tags}
+                  onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
+                  saveThread={vault.thread}
+                  onThread={(id) => assistant.current?.showThread(id)}
+                  read={vault.read}
+                  assetURL={vault.assetURL}
+                  onFiles={attach}
+                  onUpload={upload}
+                  imageModel={prefs.ai.enabled ? session.ai.imageModel : undefined}
+                  onScroll={(top) => {
+                    scroll.current.set(doc.id, top)
+                  }}
+                  onError={notify}
+                />
+              </ErrorBoundary>
             ) : vault.loading ? (
               <div className="loading">Opening vault…</div>
             ) : active && !item?.deleted && !failed && item?.kind === 'note' ? (

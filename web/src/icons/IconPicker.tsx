@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import {
   ArrowLeft,
@@ -11,12 +11,14 @@ import {
   WandSparkles,
 } from 'lucide-react'
 import { BackCloses } from '../ui/BackCloses'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { requestImage } from '../api'
 import { cutOut, iconPrompt } from './pageIcons'
 import './pageIcons.css'
 import { errorMessage } from '../lib/errors'
+import { lazyPart } from '../lib/lazyPart'
 
-const EmojiPicker = lazy(() => import('./EmojiPicker'))
+const EmojiPicker = lazyPart(async () => (await import('./EmojiPicker')).EmojiPicker)
 
 // What AI can do for this icon: suggest emoji with the chat model and paint
 // an icon with the image model.
@@ -88,9 +90,11 @@ export function IconPicker({
               />
             ) : (
               <>
-                <Suspense fallback={<p className="muted">Loading emoji…</p>}>
-                  <EmojiPicker icon={icon} select={choose} suggest={ai?.suggest} />
-                </Suspense>
+                <ErrorBoundary>
+                  <Suspense fallback={<p className="muted">Loading emoji…</p>}>
+                    <EmojiPicker icon={icon} select={choose} suggest={ai?.suggest} />
+                  </Suspense>
+                </ErrorBoundary>
                 <div className="icon-footer" role="group" aria-label="Icon actions">
                   <button
                     title="Upload image"

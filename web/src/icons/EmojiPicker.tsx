@@ -39,7 +39,7 @@ const none: Choice[] = []
 type Suggestions =
   { query: string; list: Choice[] } | { query: string; busy: true } | { query: string; error: string }
 
-export default function EmojiPicker({
+export function EmojiPicker({
   icon,
   select,
   suggest = false,
