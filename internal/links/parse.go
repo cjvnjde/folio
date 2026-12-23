@@ -22,8 +22,8 @@ type site struct {
 }
 
 type span struct {
-	start, end  int
-	wiki, angle bool
+	start, end        int
+	wiki, angle, html bool
 }
 
 var markdown = parser.New(
@@ -45,12 +45,12 @@ type document struct {
 	text string
 	body int      // where the Markdown starts, after the properties
 	root ast.Node // its positions count from body; nil without a link or a tag
-	html bool     // whether links between the tags of inline HTML count too
+	code bool     // whether links inside <code> count too
 }
 
 func read(text string) document {
 	d := document{text: text, body: Frontmatter(text)}
-	if strings.Contains(text[d.body:], "[") || tagUse.MatchString(text[d.body:]) {
+	if source := text[d.body:]; strings.Contains(source, "[") || tagUse.MatchString(source) || pathTag.MatchString(source) {
 		d.root = markdown.Parse(d.source())
 	}
 	return d
@@ -81,7 +81,7 @@ func pathSpan(start int, raw []byte, wiki, angle bool) span {
 	if wiki {
 		raw = bytes.TrimRight(raw, " \t")
 	}
-	return span{start, start + len(raw), wiki, angle}
+	return span{start: start, end: start + len(raw), wiki: wiki, angle: angle}
 }
 
 var characterCode = regexp.MustCompile(`^&#(?:[0-9]{1,7}|[xX][0-9a-fA-F]{1,6});`)
@@ -103,8 +103,8 @@ type element struct {
 }
 
 // Inline HTML arrives as separate tags around Markdown nodes. Drop links
-// only inside matched elements, not everything after a stray opening tag.
-func inlineHTML(raw string, open []element, out []site) ([]element, []site) {
+// only inside a matched <code>, not everything after a stray opening tag.
+func inlineCode(raw string, open []element, out []site) ([]element, []site) {
 	if len(raw) < 3 || strings.HasSuffix(raw, "/>") || raw[1] == '!' || raw[1] == '?' {
 		return open, out
 	}
@@ -114,6 +114,9 @@ func inlineHTML(raw string, open []element, out []site) ([]element, []site) {
 		return open, out
 	}
 	name = strings.ToLower(name[:i])
+	if name != "code" {
+		return open, out
+	}
 	if raw[1] != '/' {
 		return append(open, element{name, len(out)}), out
 	}
@@ -141,7 +144,7 @@ func (d document) sites() []site {
 func (d document) textSites() []site {
 	src := d.source()
 	comments := commentsOf(d.root)
-	var out []site
+	var out, tags []site
 	var hidden map[int]bool
 	var open []element
 	ast.Walk(d.root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -168,9 +171,17 @@ func (d document) textSites() []site {
 		case *ast.Image:
 			s.span = destination(src, v.Destination)
 		case *ast.RawHTML:
-			if !d.html {
-				open, out = inlineHTML(v.Value.Str(src), open, out)
+			if !d.code {
+				open, out = inlineCode(v.Value.Str(src), open, out)
 			}
+			tags = append(tags, tagSites(src, v.Value.Indices())...)
+			return ast.WalkSkipChildren, nil
+		case *ast.HTMLBlock:
+			var lines []text.Index
+			for _, line := range v.Value.Segments() {
+				lines = append(lines, text.NewIndexFromSegment(line))
+			}
+			tags = append(tags, tagSites(src, lines)...)
 			return ast.WalkSkipChildren, nil
 		default:
 			return ast.WalkContinue, nil
@@ -184,6 +195,12 @@ func (d document) textSites() []site {
 	})
 	if len(hidden) != 0 {
 		out = slices.DeleteFunc(out, func(s site) bool { return hidden[s.start] })
+	}
+	for _, s := range tags {
+		s.at += d.body
+		s.start += d.body
+		s.end += d.body
+		out = append(out, s)
 	}
 	return out
 }

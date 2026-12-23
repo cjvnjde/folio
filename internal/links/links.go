@@ -4,6 +4,7 @@ package links
 import (
 	"github.com/yuin/goldmark/v2/text"
 	"github.com/yuin/goldmark/v2/util"
+	"html"
 	"net/url"
 	"path"
 	"strings"
@@ -14,6 +15,7 @@ type Reference struct {
 	ID      string
 	From    int // UTF-16 offset of the link or embed, not its definition
 	Excerpt string
+	Tag     bool // a path in an HTML tag, which follows moves but isn't listed as a link
 }
 
 // Index reuses the same path snapshot for a whole vault scan or move batch.
@@ -74,9 +76,11 @@ func (idx *Index) resolve(source, name string, wiki bool) string {
 
 var markdownDecoder = text.NewDecoder()
 
-func decode(raw string, wiki bool) (string, bool) {
+func (s span) decode(raw string) (string, bool) {
 	slashes := strings.Count(raw, "/")
-	if !wiki && strings.ContainsAny(raw, `\&`) {
+	if s.html {
+		raw = html.UnescapeString(raw)
+	} else if !s.wiki && strings.ContainsAny(raw, `\&`) {
 		raw = util.BytesToReadOnlyString(markdownDecoder.Decode(util.StringToReadOnlyBytes(raw)))
 	}
 	name, err := url.PathUnescape(raw)
@@ -99,7 +103,7 @@ func (s span) target(text string) target {
 	if s.start == s.end {
 		return target{self: s.start > 0 && s.start < len(text) && text[s.start] == '#'}
 	}
-	name, ok := decode(text[s.start:s.end], s.wiki)
+	name, ok := s.decode(text[s.start:s.end])
 	if !ok {
 		return target{}
 	}

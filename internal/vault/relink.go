@@ -63,7 +63,7 @@ func (w *work) rewriteMoves() error {
 // repairOffline changes the links of a text that was written before files moved
 // to where the files are now. Base is the text that the client started from.
 func (w *work) repairOffline(h *item, base, incoming string) (string, string, error) {
-	if !strings.ContainsAny(incoming, "[!") && !strings.ContainsAny(base, "[!") {
+	if !strings.ContainsAny(incoming, "[!<") && !strings.ContainsAny(base, "[!<") {
 		return base, incoming, nil
 	}
 	source := w.b.SubmittedPath

@@ -32,7 +32,7 @@ func TestTagsAndLinksOfTheBrowser(t *testing.T) {
 		}
 		links := []int{}
 		for _, link := range index.References(Read(tc.Text), "n.md") {
-			if link.ID == "old" {
+			if link.ID == "old" && !link.Tag {
 				links = append(links, link.From)
 			}
 		}

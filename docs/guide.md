@@ -349,9 +349,9 @@ Reference-style links such as `[Checklist][release]` with a separate `[release]:
 
 **Which `Launch` opens?** Markdown paths start beside the source file unless prefixed with `/`. Wiki paths start at the vault root unless prefixed with `./` or `../`. Folio tries the exact path, then adds `.md`. For a short `[[Launch]]`, a root match wins **even over a sibling**. Next comes a sibling, then a vault-wide filename match. Multiple remaining matches open **Choose a destination**. Use the full path to make the choice permanent.
 
-Hover over a Markdown link or wiki link to preview a uniquely resolved note. A rename updates recognized links, embeds and quoted property links. Folio expands short links when a new filename would redirect them.
+Hover over a Markdown link or wiki link to preview a uniquely resolved note. Moving or renaming a file updates recognized links, embeds and quoted property links, and the paths in HTML such as `<img src="assets/logo.png">`. Attachments stay where they are when only the note moves. Folio expands short links when a new filename would redirect them.
 
-A missing file can offer **Create linked note?** Check the proposed path before accepting. A bare missing name creates beside the source. Wiki paths beginning with `./` or `../` are relative to the source folder. Other wiki paths with a slash start at the vault root. A missing heading or block in an existing note doesn't create one. On server-accepted moves and renames, Folio adjusts recognized links that previously resolved, including relative paths inside moved notes. Don't rely on rewriting ambiguous names, code samples or plain text.
+A missing file can offer **Create linked note?** Check the proposed path before accepting. A bare missing name creates beside the source. Wiki paths beginning with `./` or `../` are relative to the source folder. Other wiki paths with a slash start at the vault root. A missing heading or block in an existing note doesn't create one. On server-accepted moves and renames, Folio adjusts recognized links that previously resolved, including relative paths inside moved notes and in the `<img>` and `<a>` tags of HTML. Don't rely on rewriting ambiguous names, code samples or plain text.
 
 ## Attachments and embeds
 

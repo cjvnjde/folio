@@ -8,7 +8,7 @@ import (
 )
 
 // referenceCheck finds out which of the attachments that no note links to are
-// still in use: by raw HTML, a comment, a private chat or another attachment.
+// still in use: by a comment, a private chat, code or another attachment.
 type referenceCheck struct {
 	*Store
 	unused, expired map[string]bool
@@ -71,7 +71,7 @@ func (c *referenceCheck) isPageIcon(p string) bool {
 	return icon && png && c.items[page] != nil && !c.expired[page]
 }
 
-// Trash and raw HTML aren't rewritten by the normal move index.
+// Moves don't rewrite the notes in the trash, code and HTML files.
 // Include old filenames so those links still protect a renamed asset.
 func (c *referenceCheck) addFormerNames() error {
 	rows, err := c.db.Query(`SELECT DISTINCT id,path FROM vault_paths WHERE path<>'' AND id IN (SELECT id FROM vault_retention)`)

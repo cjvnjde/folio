@@ -16,7 +16,6 @@ func TestFilesOfANote(t *testing.T) {
 	}{
 		{"![](a.png) [[Plan]] ![[a.png|40]] [again](Plan.md#part)", []string{"a", "note"}},
 		{"---\ncover: \"[[a.png]]\"\n---\n", []string{"a"}},
-		// Backlinks and moves leave these out.
 		{"<u>[[Plan]]</u> <mark>![](a.png)</mark>", []string{"note", "a"}},
 		{`<img alt="A" src="a.png" width="40">`, []string{"a"}},
 		{"<p><IMG\nsrc = '../media/b%20&amp;%20c.png'></p>", []string{"b"}},

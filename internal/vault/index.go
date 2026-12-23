@@ -15,7 +15,7 @@ type index struct {
 	paths   map[string]string // of the files that aren't in the trash
 	links   *links.Index
 	notes   map[string]indexed
-	inbound map[string]map[string]bool // the notes that link to a file
+	inbound map[string]map[string]bool // the notes that lead to a file, also in HTML tags
 }
 
 // indexed is what the index knows about a note. The references follow the paths
@@ -138,14 +138,16 @@ func (s *Store) Links(id string) References {
 	out := References{[]Hit{}, []Hit{}}
 	for src := range s.index.inbound[id] {
 		for _, r := range s.index.notes[src].refs {
-			if r.ID == id {
+			if r.ID == id && !r.Tag {
 				out.Inbound = append(out.Inbound, Hit{src, s.index.paths[src], r.Excerpt, r.From})
 			}
 		}
 	}
 	sortHits(out.Inbound)
 	for _, r := range s.index.notes[id].refs {
-		out.Outbound = append(out.Outbound, Hit{r.ID, s.index.paths[r.ID], r.Excerpt, r.From})
+		if !r.Tag {
+			out.Outbound = append(out.Outbound, Hit{r.ID, s.index.paths[r.ID], r.Excerpt, r.From})
+		}
 	}
 	return out
 }

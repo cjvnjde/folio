@@ -222,5 +222,10 @@
     "text": "[a](&#79;ld.md) [b](Old&#x2e;md#Part) [c](Old.md#a&#79;)",
     "tags": {},
     "links": [0, 16, 38]
+  },
+  {
+    "text": "<u>[[Old]]</u> <mark>[b](Old.md)</mark> <img src=\"Old.md\"> <a href=\"Old.md\">c</a>",
+    "tags": {},
+    "links": [3, 21]
   }
 ]

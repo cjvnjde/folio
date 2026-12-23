@@ -105,7 +105,7 @@ func TestTemplatesOfAVault(t *testing.T) {
 		"A.md":               "All A",
 		"Trips/A.md":         "---\nname: A notes\n---\n{{Where?}} 2026-12-22 {{ Where? }} {{When?}}",
 		"trips/2025/A.md":    "---\nname: A notes\n---\n{{Where?}} 2026-12-22 {{ Where? }} {{When?}}",
-		"Trips/2026/M/A.md":  "Two ![](../../../Templates/p.png) [[Trip]] [t](../../../Templates/Trip.md#x) <img width=\"3\" src=\"../../../Templates/p.png\"> [w](https://x.y) [b]({{Link}})",
+		"Trips/2026/M/A.md":  "Two ![](../../../Templates/p.png) [[Trip]] [t](../../../Templates/Trip.md#x) <img width=\"3\" src='../../../Templates/p.png'> [w](https://x.y) [b]({{Link}})",
 		"Tripsy/Untitled.md": "All {{title}}",
 	} {
 		got, ok := For(list, name)

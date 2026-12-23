@@ -19,6 +19,7 @@ type link struct {
 	target
 	from    int
 	excerpt string
+	tag     bool
 }
 
 // Read finds the links and tags of a note.
@@ -41,7 +42,7 @@ func (d document) links() []link {
 		from += offset.UTF16(d.text[at:s.at])
 		at = s.at
 		t.name = strings.Clone(t.name)
-		out = append(out, link{t, from, excerpt(d.text, at)})
+		out = append(out, link{t, from, excerpt(d.text, at), s.html})
 	}
 	return out
 }
@@ -52,7 +53,7 @@ func (idx *Index) References(n Note, source string) []Reference {
 	var out []Reference
 	for _, l := range n.links {
 		if id := idx.lookup(source, l.target); id != "" {
-			out = append(out, Reference{id, l.from, l.excerpt})
+			out = append(out, Reference{id, l.from, l.excerpt, l.tag})
 		}
 	}
 	return out
