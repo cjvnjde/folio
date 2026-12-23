@@ -1,28 +1,18 @@
 import { getConversations, reportOutcome } from '../api'
 import { iconFile } from '../icons/pageIcons'
 import { getPrivate, putPrivate } from '../sync/storage'
-import type { ChatMessage, Conversation, Document, EditOutcome, Entry, Passage, Thread } from '../api'
+import type { ChatMessage, Conversation, Document, EditOutcome, Entry, Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import type { AssistantEvent, AssistantProps, ChatAttachments } from './types'
+import { joinDrafts, readDrafts, type Drafts, type PromptDraft, type StoredDrafts } from './drafts'
 import { applyChange, validate, within, type Edit, type Change } from './changes'
 import { anchor, matches, scope } from '../markdown/passages'
 import { commentOnImage } from './images'
-import { addPassage, passageLabel, passageMentions } from './context'
+import { passageMentions } from './context'
 import { run } from './run'
 import { prepareWorkspace } from './workspace'
 import { errorMessage } from '../lib/errors'
 
-interface Prompt {
-  passages?: Passage[]
-  text: string
-  model?: string
-  reasoningEffort?: string
-}
-interface Drafts {
-  prompt: Prompt
-  inputs: Record<string, { text: string }>
-  comments: Thread[]
-}
 interface Pending {
   stream?: string
   progress?: string
@@ -38,15 +28,15 @@ export interface Page {
   conversationId?: string
   icons: Record<string, string | File>
   loading?: boolean
+  draftsLoaded?: boolean
   historyLoaded?: boolean
   historyError?: string
   pending?: Pending
   errors: Record<string, string>
   changes: Record<string, Change>
 }
-const blank: Prompt = { text: '' }
 const initial: Page = {
-  drafts: { prompt: blank, inputs: {}, comments: [] },
+  drafts: { prompt: { text: '' }, inputs: {}, comments: [] },
   conversations: [],
   icons: {},
   errors: {},
@@ -69,7 +59,7 @@ export function unavailable({ preferences, session, vault }: AssistantProps) {
 }
 
 // Saved prompt overrides can outlive the models and levels enabled in Settings.
-export function modelSettings({ session: { ai } }: AssistantProps, prompt: Prompt) {
+export function modelSettings({ session: { ai } }: AssistantProps, prompt: PromptDraft) {
   const allowed = !!prompt.model && Object.hasOwn(ai.models, prompt.model)
   const model = allowed ? prompt.model! : ai.model
   const levels = ai.models[model]
@@ -81,7 +71,7 @@ export function modelSettings({ session: { ai } }: AssistantProps, prompt: Promp
 }
 
 // Keep only explicit overrides so existing chats follow changes to workspace defaults.
-function resetPrompt({ model, reasoningEffort }: Prompt): Prompt {
+function resetPrompt({ model, reasoningEffort }: PromptDraft): PromptDraft {
   return { text: '', model, reasoningEffort }
 }
 
@@ -138,39 +128,22 @@ export class Book {
   }
   private async load(id: string): Promise<void> {
     if (!id || this.get(id).loading) return
-    const first = !this.pages.has(id)
-    const history = this.props.preferences.enabled && !this.get(id).historyLoaded
-    if (first || history) {
+    const { draftsLoaded, historyLoaded } = this.get(id)
+    const history = this.props.preferences.enabled && !historyLoaded
+    if (!draftsLoaded || history) {
       this.set(id, { loading: true })
       const { session } = this.props
       if (session.trusted) {
         try {
           const [stored, conversations, icons] = await Promise.all([
-            first &&
-              getPrivate<Drafts & { unsaved?: Thread; prompt: { selection?: SourceRange | null } }>(
-                session,
-                `drafts:${id}`,
-              ),
+            draftsLoaded ? undefined : getPrivate<StoredDrafts>(session, `drafts:${id}`),
             history && getPrivate<Conversation[]>(session, `chat:${id}`),
             history && getPrivate<Page['icons']>(session, `chat-icons:${id}`),
           ])
           const page = this.get(id)
           if (icons && page.icons === initial.icons) this.set(id, { icons })
-          if (stored && page.drafts === initial.drafts) {
-            // Older workspaces kept a single unposted comment per note.
-            const { unsaved, ...drafts } = stored
-            if (drafts.prompt.selection) {
-              const { passage, passages } = addPassage([], drafts.prompt.selection)
-              drafts.prompt = {
-                ...drafts.prompt,
-                text: passageLabel(passage.id) + ' ' + drafts.prompt.text,
-                passages,
-                selection: undefined,
-              }
-            }
-            drafts.comments ??= unsaved ? [unsaved] : []
-            this.set(id, { drafts })
-          }
+          if (stored) this.set(id, { drafts: joinDrafts(readDrafts(stored), page.drafts) })
+          if (page.drafts !== initial.drafts) this.persist(`drafts:${id}`, this.get(id).drafts)
           if (conversations && page.conversations === initial.conversations) {
             this.set(id, { conversations, conversationId: page.conversationId ?? conversations[0]?.id })
           }
@@ -178,7 +151,7 @@ export class Book {
           this.props.onError(errorMessage(error))
         }
       }
-      this.set(id, { loading: false, historyLoaded: history })
+      this.set(id, { loading: false, draftsLoaded: true, historyLoaded: history })
       // AI may have been enabled while the comment drafts were loading.
       if (!history && this.props.preferences.enabled) return this.load(id)
     }
@@ -217,9 +190,10 @@ export class Book {
   private drafts(id: string, delta: Partial<Drafts>) {
     const drafts = { ...this.get(id).drafts, ...delta }
     this.set(id, { drafts })
-    this.persist(`drafts:${id}`, drafts)
+    // Until the stored drafts are read, this would replace them.
+    if (this.get(id).draftsLoaded) this.persist(`drafts:${id}`, drafts)
   }
-  prompt(id: string, patch: Partial<Prompt>) {
+  prompt(id: string, patch: Partial<PromptDraft>) {
     this.drafts(id, { prompt: { ...this.get(id).drafts.prompt, ...patch } })
   }
   async chatIcon(id: string, value: string | File) {

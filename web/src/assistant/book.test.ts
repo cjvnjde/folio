@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Document, Entry, Thread } from '../api'
 import type { Patch } from '../markdown/passages'
@@ -30,7 +31,7 @@ const fixture = {
 const options = fixture as AssistantProps
 
 // A workspace with one open note. The vault keeps what is written to it.
-function workspace(text = 'hello world', revision = 1) {
+function workspace(text = 'hello world', revision = 1, session: object = fixture.session) {
   const doc: Document = {
     id: 'page',
     kind: 'note',
@@ -55,7 +56,7 @@ function workspace(text = 'hello world', revision = 1) {
     }),
   }
   const editor = { getText: () => vault.doc.text, apply: vi.fn(() => true) }
-  const props = { ...fixture, vault, editor: { current: editor }, onError: vi.fn() }
+  const props = { ...fixture, session, vault, editor: { current: editor }, onError: vi.fn() }
   return { doc, vault, editor, book: new Book(props as unknown as AssistantProps) }
 }
 const capitalize = {
@@ -226,4 +227,29 @@ describe('a run that is still going', () => {
     expect(editor.apply).not.toHaveBeenCalled()
     expect(book.get(doc.id).errors.page).toBe('The original page is no longer open.')
   })
+})
+
+it('adds what is typed while the stored drafts load to those drafts', async () => {
+  const session = { ...fixture.session, trusted: true, ownerId: 'owner', vaultId: 'slow drafts' }
+  const { book, doc } = workspace('one two', 1, session)
+  const stored = new Book({ ...book.props })
+  await stored.open(doc.id)
+  stored.prompt(doc.id, { text: 'Compare the two', model: 'fast' })
+  const first = stored.newThread(doc, { from: 0, to: 3, quote: 'one' })
+  stored.input(doc.id, first, 'Which one?')
+
+  const opened = book.open(doc.id)
+  book.prompt(doc.id, { text: 'and' })
+  const second = book.newThread(doc, { from: 4, to: 7, quote: 'two' })
+  book.input(doc.id, second, 'Why two?')
+  await opened
+  const { drafts } = book.get(doc.id)
+  expect(drafts.prompt).toMatchObject({ text: 'Compare the two\nand', model: 'fast' })
+  expect(drafts.inputs).toEqual({ [first]: { text: 'Which one?' }, [second]: { text: 'Why two?' } })
+  expect(drafts.comments.map((t) => t.id)).toEqual([first, second])
+
+  // A later visit finds all of it.
+  const later = new Book({ ...book.props })
+  await later.open(doc.id)
+  expect(later.get(doc.id).drafts).toEqual(drafts)
 })
