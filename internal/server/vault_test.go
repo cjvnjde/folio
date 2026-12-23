@@ -1,0 +1,65 @@
+package server
+
+import (
+	"strings"
+	"testing"
+
+	"folio/internal/vault"
+)
+
+func TestEmptyVault(t *testing.T) {
+	a := signedIn(t)
+	// The browser iterates lists as they come: an empty one is [], never null.
+	for route, want := range map[string]string{
+		"/api/tree":                         `{"entries":[],"cursor":0}`,
+		"/api/search?q=nothing":             `[]`,
+		"/api/tags":                         `[]`,
+		"/api/tags/none":                    `[]`,
+		"/api/files/" + random() + "/links": `{"inbound":[],"outbound":[]}`,
+	} {
+		if got := strings.TrimSpace(a.call("GET", route, "", 200).Body.String()); got != want {
+			t.Errorf("%s: got %s want %s", route, got, want)
+		}
+	}
+}
+
+func TestReadingANote(t *testing.T) {
+	a := signedIn(t)
+	const text = "# Test\r\n\r\nEmoji: 🌱 #été/a \r\n"
+	note := a.createNote("Draft.md", text)
+	if doc := decode[vault.Document](t, a.call("GET", "/api/files/"+note.ID, "", 200)); doc.Text != text || doc.Revision != 1 {
+		t.Errorf("note bytes or revision changed: %+v", doc)
+	}
+	if tags := decode[[]vault.Tag](t, a.call("GET", "/api/tags", "", 200)); len(tags) != 1 || tags[0].Name != "été/a" {
+		t.Errorf("tags: %+v", tags)
+	}
+	if hits := decode[[]vault.Hit](t, a.call("GET", "/api/tags/%C3%A9t%C3%A9/a", "", 200)); len(hits) != 1 || hits[0].ID != note.ID {
+		t.Errorf("tagged notes: %+v", hits)
+	}
+	if hits := decode[[]vault.Hit](t, a.call("GET", "/api/search?q=emoji", "", 200)); len(hits) != 1 || hits[0].ID != note.ID {
+		t.Errorf("search: %+v", hits)
+	}
+	if threads := decode[[]vault.Thread](t, a.call("GET", "/api/files/"+note.ID+"/threads", "", 200)); len(threads) != 0 {
+		t.Errorf("threads: %+v", threads)
+	}
+	a.call("GET", "/api/files/missing", "", 404)
+	a.call("GET", "/api/files/missing/threads", "", 404)
+}
+
+func TestHistoryPages(t *testing.T) {
+	a := signedIn(t)
+	note := a.createNote("Draft.md", "0")
+	for i := range historyPageSize {
+		w := a.change(vault.Operation{Kind: vault.OpKindEdit, EntityID: note.ID, BaseRevision: note.Revision, Text: strings.Repeat("x", i+1)}, 200)
+		note = decode[Page](t, w).Receipts[0]
+	}
+	first := decode[[]vault.Revision](t, a.call("GET", "/api/files/"+note.ID+"/history", "", 200))
+	if len(first) != historyPageSize || first[0].Revision != note.Revision {
+		t.Fatalf("first page: %d revisions from %d", len(first), first[0].Revision)
+	}
+	last := decode[[]vault.Revision](t, a.call("GET", "/api/files/"+note.ID+"/history?before=2", "", 200))
+	if len(last) != 1 || last[0].Text != "0" {
+		t.Fatalf("last page: %+v", last)
+	}
+	a.call("GET", "/api/files/"+note.ID+"/history?before=x", "", 400)
+}
