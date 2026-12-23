@@ -126,4 +126,12 @@ it('starts a new note from the template of the closest folder', async () => {
   expect(await start('Tripsy/A.md', 'A')).toBe('All A')
   expect(await start('Templates/A.md')).toBe('')
   expect(await newNote('A.md', '', entries.slice(1), read)).toBe('')
+
+  // Two templates for one folder: the first by name, not the first to load.
+  const slow = async (id: string) => {
+    await new Promise((resolve) => setTimeout(resolve, id.includes('First') ? 5 : 0))
+    return { text: '---\nfolder: Trips\n---\n' + id }
+  }
+  const pair = [entry('Templates/Second.md'), entry('Templates/First.md')]
+  expect(await newNote('Trips/A.md', '', pair, slow)).toBe('Templates/First.md')
 })

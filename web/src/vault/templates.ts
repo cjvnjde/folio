@@ -162,18 +162,14 @@ export async function readTemplate(entry: Entry, path: string, read: ReadNote) {
 export async function newNote(path: string, title: string, entries: Entry[], read: ReadNote) {
   if (isTemplate(path)) return ''
   const parent = `${dirname(path)}/`.toLowerCase()
-  let best: { depth: number; entry: Entry; text: string } | undefined
-  const found = Promise.allSettled(
-    templates(entries).map(async (entry) => {
-      const { text } = await read(entry.id)
-      for (const folder of folders(text)) {
-        const depth = folder.length
-        if ((!folder || parent.startsWith(folder + '/')) && depth > (best?.depth ?? -1))
-          best = { depth, entry, text }
-      }
-    }),
-  )
-  await Promise.race([found, new Promise((resolve) => setTimeout(resolve, 2000))])
+  const found: { depth: number; entry: Entry; text: string }[] = []
+  const reads = templates(entries).map(async (entry) => {
+    const { text } = await read(entry.id)
+    for (const folder of folders(text))
+      if (!folder || parent.startsWith(folder + '/')) found.push({ depth: folder.length, entry, text })
+  })
+  await Promise.race([Promise.allSettled(reads), new Promise((resolve) => setTimeout(resolve, 2000))])
+  const [best] = found.sort((a, b) => b.depth - a.depth || order.compare(a.entry.path, b.entry.path))
   if (!best) return ''
   const { header, body } = fillTemplate(relocate(best.text, best.entry.path, path), { title })
   return header + body
