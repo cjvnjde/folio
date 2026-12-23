@@ -62,53 +62,24 @@ func (w *work) vaultResult(call toolCall) (any, error) {
 		if json.Unmarshal(args, &q, json.RejectUnknownMembers(true)) != nil || q.Offset < 0 || len(q.Query) > 4096 {
 			return nil, errTool
 		}
-		q.Folder = strings.Trim(q.Folder, "/")
-		query := strings.ToLower(strings.TrimSpace(q.Query))
-		excerpts := map[string]string{}
-		var tagged map[string]string
-		if q.Tag = strings.TrimPrefix(strings.TrimSpace(q.Tag), "#"); q.Tag != "" {
-			tagged = map[string]string{}
-			for _, hit := range w.docs.Tagged(q.Tag) {
-				tagged[hit.ID] = hit.Excerpt
-			}
-		}
-		if query != "" {
-			for _, hit := range w.docs.SearchContext(w.ctx, query, q.Folder) {
-				excerpts[hit.ID] = hit.Excerpt
-			}
-		}
-		var matches []map[string]string
+		hits := w.docs.Find(w.ctx, q.Query, q.Folder, q.Tag)
+		hits = hits[min(q.Offset, len(hits)):]
 		result := map[string]any{}
-		skip := q.Offset
-		for _, e := range tree {
-			if e.Deleted || q.Folder != "" && !strings.HasPrefix(e.Path, q.Folder+"/") {
+		if len(hits) > 20 {
+			hits = hits[:20]
+			q.Offset += len(hits)
+			result["next"] = q
+		}
+		matches := []map[string]string{}
+		for _, hit := range hits {
+			e, ok := w.docs.Lookup(hit.ID)
+			if !ok || e.Deleted {
 				continue
-			}
-			excerpt, match := excerpts[e.ID]
-			if !match && !strings.Contains(strings.ToLower(e.Path), query) {
-				continue
-			}
-			if tagged != nil {
-				use, ok := tagged[e.ID]
-				if !ok {
-					continue
-				}
-				if !match {
-					excerpt, match = use, true
-				}
-			}
-			if skip > 0 {
-				skip--
-				continue
-			}
-			if len(matches) == 20 {
-				q.Offset += len(matches)
-				result["next"] = q
-				break
 			}
 			item := map[string]string{"kind": string(e.Kind), "path": e.Path}
-			if match {
-				item["excerpt"] = excerpt
+			// A match in the path alone has nothing to quote.
+			if hit.Excerpt != hit.Path {
+				item["excerpt"] = hit.Excerpt
 			}
 			matches = append(matches, item)
 		}

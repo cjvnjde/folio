@@ -30,11 +30,10 @@ const (
 
 type documents interface {
 	Tree() ([]vault.Entry, int64)
-	SearchContext(context.Context, string, string) []vault.Hit
+	Find(ctx context.Context, query, folder, tag string) []vault.Hit
 	Lookup(string) (vault.Entry, bool)
 	Read(string) (vault.Document, error)
 	Tags() []vault.Tag
-	Tagged(string) []vault.Hit
 	Relocate(text, from, to string) string
 	Asset(string) (*os.File, vault.Entry, error)
 }
