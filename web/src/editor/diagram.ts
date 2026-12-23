@@ -30,7 +30,8 @@ export async function diagram(
   if (box && box[2] > 0 && box[3] > 0) {
     image.style.aspectRatio = box[2] + ' / ' + box[3]
     // Text in the diagram has the size of the page's text, unless that is too wide.
-    image.style.setProperty('--natural', `min(${box[2]}px, ${box[2] / box[3]} * 60dvh)`)
+    image.style.setProperty('--width', box[2] + 'px')
+    image.style.setProperty('--ratio', String(box[2] / box[3]))
   }
   image.draggable = false
   image.src = svgImage(svg, signal)

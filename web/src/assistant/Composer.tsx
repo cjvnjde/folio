@@ -31,7 +31,7 @@ export function Composer(props: Props) {
   const [menu, setMenu] = useState(false)
   const [writing, resize] = useState(false)
   const [large, setLarge] = useState(false)
-  const reference = useReferencePreview(options.vault)
+  const reference = useReferencePreview(root, options.vault)
   const docked = !!options.chatHost
   const focused = focus || menu
   const open = docked || (focused && expanded)

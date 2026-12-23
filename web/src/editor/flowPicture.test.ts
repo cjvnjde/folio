@@ -4,7 +4,7 @@ import { prepare, registerLayoutLoaders, render } from 'mermaid'
 import { expect, it } from 'vitest'
 import { Flowchart, type Parsed } from './flowchart'
 import { layoutFlowchart } from './flowLayout'
-import { boundsOf, closest, distance, meet, takeApart } from './flowPicture'
+import { boundsOf, closest, distance, meet, onTitle, takeApart } from './flowPicture'
 
 let model: LayoutModel
 registerLayoutLoaders([
@@ -96,6 +96,12 @@ it('finds what is close to a point', async () => {
   const { x, y } = picture.arrows[0].middle
   expect(closest(picture, { x, y }, 10)).toEqual({ kind: 'arrow', id: 'L_A_B_0' })
   expect(closest(picture, { x: 50, y: 400 }, 10)).toBeNull()
+  // Beside its boxes, a group has the point.
+  const { x: left, y: top, title } = picture.groups.get('team')!
+  const corner = { x: left + 4, y: top + 4 }
+  expect(closest(picture, corner, 3)).toEqual({ kind: 'group', id: 'team' })
+  expect(onTitle(picture, 'team', corner)).toBe(true)
+  expect(onTitle(picture, 'team', { x: left + 4, y: title.y + 60 })).toBe(false)
 })
 
 it('measures the drawing without the room around it', async () => {

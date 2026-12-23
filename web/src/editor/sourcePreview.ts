@@ -1,11 +1,12 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
-import { hoverTooltip, type EditorView, type TooltipView } from '@codemirror/view'
+import { EditorView, ViewPlugin } from '@codemirror/view'
 import type { EditorProps } from './types'
 import { equationAt } from './equation'
 import { liveData, tableInput } from './liveData'
 import { renderBlock, type Block } from './render'
 import { referenceTarget } from '../markdown/references'
+import { whileResting } from '../ui/rest'
 import { OtherNotes } from './views'
 
 export interface SourcePreview {
@@ -84,62 +85,89 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
   return null
 }
 
-// In Source mode, hovering a picture, diagram, chart or formula shows what
-// Live Preview would render. Code blocks keep their text uncovered: the
-// preview sits above the block, or below it when there is no room.
+// How far the preview is from the line under the mouse, and from the edges of the page.
+const GAP = 8
+const MOST_HEIGHT = 420
+
+/**
+ * In Source mode, shows what Live Preview would render for the picture, diagram, chart or
+ * formula that the mouse rests on.
+ */
 export function sourcePreview(props: () => EditorProps) {
   const others = new OtherNotes()
-  return hoverTooltip(
-    (view, pos, side) => {
-      if (!props().source) return null
-      const found = previewAt(view.state, pos, side)
-      if (!found) return null
-      const { from, to } = found
-      return {
-        pos: from,
-        end: to,
-        above: true,
-        create: (view) => previewView(view, found, props(), others),
-      }
-    },
-    { hoverTime: 350 },
-  )
+  return ViewPlugin.define((view) => {
+    const ends = new AbortController()
+    whileResting(
+      view.contentDOM,
+      ({ x, y }, shown) => {
+        if (!props().source) return
+        const pos = view.posAtCoords({ x, y })
+        const line = pos !== null && view.coordsAtPos(pos)
+        // The empty space beside a line isn't part of what is written there.
+        if (!line || y < line.top || y > line.bottom) return
+        if (Math.abs(x - line.left) > 2 * view.defaultCharacterWidth) return
+        const found = previewAt(view.state, pos, x < line.left ? -1 : 1)
+        if (found) showPreview(view, found, props(), others, { x, line }, shown)
+      },
+      ends.signal,
+    )
+    return { destroy: () => ends.abort() }
+  })
 }
 
-function previewView(
+function showPreview(
   view: EditorView,
   found: SourcePreview,
   props: EditorProps,
   others: OtherNotes,
-): TooltipView {
-  const dom = document.createElement('div')
-  dom.className = 'folio-source-preview'
+  { x, line }: { x: number; line: { top: number; bottom: number } },
+  shown: AbortSignal,
+) {
+  const card = document.createElement('div')
+  card.className = 'folio-source-preview'
+  card.role = 'tooltip'
   const host = document.createElement('div')
   host.className = `folio-rendered fr-hover-${found.kind}`
-  dom.append(host)
+  card.append(host)
+
+  const page = view.dom.getBoundingClientRect()
+  const margins = view.state.facet(EditorView.scrollMargins).map((one) => one(view))
+  const top = page.top + Math.max(0, ...margins.map((one) => one?.top ?? 0)),
+    bottom = page.bottom - Math.max(0, ...margins.map((one) => one?.bottom ?? 0))
+  // It goes below or above the line under the mouse, and is small enough to fit there.
+  const above = line.top - top - GAP,
+    below = bottom - line.bottom - 2 * GAP
+  card.style.setProperty('--room', `${Math.min(MOST_HEIGHT, Math.max(above, below))}px`)
+  const place = () => {
+    const { offsetWidth: width, offsetHeight: height } = card
+    const under = height <= below || (height > above && below > above)
+    const left = Math.max(page.left + GAP, Math.min(x - 24, page.right - width - GAP))
+    card.style.left = `${left - page.left}px`
+    card.style.top = `${(under ? line.bottom + GAP : line.top - GAP - height) - page.top}px`
+  }
+  const observer = new ResizeObserver(place)
+  view.dom.append(card)
   const { stop } = renderBlock(host, {
     kind: found.kind,
     source: found.source,
     props,
     others,
-    interact: (action) => {
-      if (action !== 'select') return
-      view.dispatch({ selection: { anchor: found.from, head: found.to }, userEvent: 'select' })
-      view.focus()
-    },
+    interact: () => {},
     connect: (signal) =>
       view.plugin(liveData)?.connect(signal, found.kind === 'interactive' ? found.target : undefined),
-  })
-  return {
-    dom,
-    destroy: stop,
-    getCoords() {
-      const start = view.coordsAtPos(found.from, 1),
-        end = view.coordsAtPos(found.to, -1)
-      const block = found.kind === 'mermaid' || found.kind === 'interactive' || found.kind === 'view'
-      if (!start || !end || !block) return start ?? end ?? new DOMRect(-1e4, -1e4, 0, 0)
-      const left = view.contentDOM.getBoundingClientRect().left + 4
-      return { left, right: left, top: start.top, bottom: end.bottom }
+    onShown: () => {
+      place()
+      card.classList.add('is-ready')
+      observer.observe(card)
     },
-  }
+  })
+  shown.addEventListener(
+    'abort',
+    () => {
+      observer.disconnect()
+      stop()
+      card.remove()
+    },
+    { once: true },
+  )
 }

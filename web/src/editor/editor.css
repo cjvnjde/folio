@@ -1217,21 +1217,27 @@ html.folio-moving-media * {
 .folio-rule:has(~ .folio-line-end) {
   width: calc(100% - 1ch);
 }
-/* Source mode shows a rendered preview when hovering media or diagrams. */
-.cm-tooltip:has(> .folio-source-preview) {
+/* Source mode shows a rendered preview while the mouse rests on media or a diagram. */
+.folio-source-preview {
+  position: absolute;
+  z-index: 40;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(520px, 100% - 16px);
+  /* As much as there is above or below the mouse (see sourcePreview.ts). */
+  max-height: var(--room);
+  overflow: hidden;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: var(--corner-l);
   background: var(--raised);
   box-shadow: var(--shadow);
-  overflow: hidden;
-}
-.folio-source-preview {
-  width: max-content;
-  max-width: min(520px, 80vw);
-  max-height: 420px;
-  overflow: auto;
-  padding: 8px;
   font-family: var(--ed-font, inherit);
+  /* The mouse is never over it, so that it doesn't stay in the way. */
+  pointer-events: none;
+}
+.folio-source-preview:not(.is-ready) {
+  visibility: hidden;
 }
 .folio-source-preview .fr-block-tools,
 .folio-source-preview .fr-resize {
@@ -1241,13 +1247,20 @@ html.folio-moving-media * {
   margin: 0;
 }
 .folio-source-preview :is(img, video) {
-  max-width: 100%;
-  max-height: 400px;
   width: auto;
   height: auto;
+  max-width: 100%;
+  max-height: calc(var(--room) - 18px);
 }
-.folio-source-preview .fr-hover-mermaid,
-.folio-source-preview .fr-hover-interactive,
-.folio-source-preview .fr-hover-view {
+.folio-source-preview .fr-widget {
+  margin: 0;
+}
+.folio-source-preview .fr-mermaid {
+  --most: calc(var(--room) - 18px);
+}
+.folio-source-preview .fr-mermaid .fr-diagram img {
+  width: min(var(--width), 502px, 100vw - 34px, var(--ratio) * var(--most));
+}
+.folio-source-preview :is(.fr-hover-interactive, .fr-hover-view) {
   width: min(500px, 78vw);
 }

@@ -331,7 +331,8 @@ export class Rendered extends WidgetType {
     return host
   }
   private showCanvas(host: HTMLElement, view: EditorView) {
-    showDiagram(view, { host, body: bodies.get(host)!, source: this.source, props: this.props })
+    const { source, props, sizes } = this
+    showDiagram(view, { host, body: bodies.get(host)!, source, props, sizes })
   }
   // Remembers how high the block is once it is drawn.
   private watchHeight(host: HTMLElement, view: EditorView) {

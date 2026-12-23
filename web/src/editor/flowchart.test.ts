@@ -267,3 +267,140 @@ it('knows a flowchart from other diagrams', () => {
   expect(isFlowchart('sequenceDiagram\n  A->>B: Hi')).toBe(false)
   expect(isFlowchart('')).toBe(false)
 })
+
+const teams = `flowchart LR
+  subgraph team [The team]
+    direction TB
+    X[Write] --> Y[Review]
+    subgraph lead
+      L[Plan]
+    end
+  end
+  Y --> Z[(Archive)]
+  A[New] -->|now| X
+  L -.-> X & Y
+  linkStyle 0 stroke:red
+  style team fill:#eee`
+
+it.each<[string, string, (flow: Flowchart) => Edit, string]>([
+  [
+    'a group around boxes',
+    repair,
+    (f) => f.wrap(['B', 'C'], 'Group'),
+    repair.replace('\n  classDef', '\n  subgraph group1 [Group]\n    B\n    C\n  end\n  classDef'),
+  ],
+  [
+    'a group inside of a group',
+    teams,
+    (f) => f.wrap(['X'], 'Say "hi"'),
+    teams.replace(
+      'L[Plan]\n    end',
+      'L[Plan]\n    end\n    subgraph group1 ["Say #quot;hi#quot;"]\n      X\n    end',
+    ),
+  ],
+  [
+    'a group around boxes of two groups',
+    teams,
+    (f) => f.wrap(['L', 'Z'], 'Group'),
+    teams
+      .replace('    subgraph lead\n      L[Plan]\n    end', '    subgraph lead\n    end')
+      .replace('L -.-> X & Y', 'L -.-> X & Y\n  subgraph group1 [Group]\n    L[Plan]\n    Z\n  end'),
+  ],
+  [
+    'a box that comes into a group',
+    teams,
+    (f) => f.regroup(new Map([['A', 'team']])),
+    teams.replace('L[Plan]\n    end', 'L[Plan]\n    end\n    A'),
+  ],
+  [
+    'a box that leaves its group',
+    teams,
+    (f) => f.regroup(new Map([['X', '']])),
+    teams
+      .replace('X[Write] --> Y[Review]', 'Y[Review]')
+      .replace('L -.-> X & Y', 'L -.-> X & Y\n  X[Write] --> Y')
+      .replace('linkStyle 0', 'linkStyle 4'),
+  ],
+  [
+    'a box that goes into the group around its own',
+    teams,
+    (f) => f.regroup(new Map([['L', 'team']])),
+    teams.replace('L[Plan]\n    end', 'end\n    L[Plan]').replace('      end', '    end'),
+  ],
+  [
+    'the title of a group',
+    teams,
+    (f) => f.retitle('team', 'Our [team]'),
+    teams.replace('[The team]', '["Our [team]"]'),
+  ],
+  [
+    'the title of a group that has a name',
+    teams,
+    (f) => f.retitle('lead', 'The lead'),
+    teams.replace('subgraph lead', 'subgraph lead [The lead]'),
+  ],
+  [
+    'no group',
+    teams,
+    (f) => f.ungroup('team'),
+    `flowchart LR
+  X[Write] --> Y[Review]
+  subgraph lead
+    L[Plan]
+  end
+  Y --> Z[(Archive)]
+  A[New] -->|now| X
+  L -.-> X & Y
+  linkStyle 0 stroke:red`,
+  ],
+  [
+    'no group in a group',
+    teams,
+    (f) => f.ungroup('lead'),
+    teams.replace('    subgraph lead\n      L[Plan]\n    end', '    L[Plan]'),
+  ],
+  [
+    'a new group with a box',
+    teams,
+    (f) => f.growGroup('Group', 'square', 'New'),
+    teams.replace('X & Y\n', 'X & Y\n  subgraph group1 [Group]\n    B[New]\n  end\n'),
+  ],
+  [
+    'a new box in a group',
+    teams,
+    (f) => f.grow(undefined, 'diamond', 'New', 'lead'),
+    teams.replace('L[Plan]', 'L[Plan]\n      B{New}'),
+  ],
+  [
+    'a new box in another group than the one before it',
+    teams,
+    (f) => f.grow('A', 'square', 'New', 'lead'),
+    teams
+      .replace('L[Plan]', 'L[Plan]\n      B[New]')
+      .replace('A[New] -->|now| X', 'A[New] -->|now| X\n  A --> B'),
+  ],
+  [
+    'a new box outside of the group of the one before it',
+    teams,
+    (f) => f.grow('X', 'square', 'New', ''),
+    teams.replace('X & Y\n', 'X & Y\n  X --> B[New]\n'),
+  ],
+])('writes %s', async (_, before, change, expected) => {
+  expect(await after(before, change)).toBe(expected)
+  expect(await after(before.replaceAll('\n', '\r\n'), change)).toBe(expected.replaceAll('\n', '\r\n'))
+})
+
+it('takes the arrows of a group away with it', async () => {
+  const code = 'flowchart LR\n  subgraph one\n    A\n  end\n  one --> B --> C'
+  expect(await after(code, (f) => f.ungroup('one'))).toBe('flowchart LR\n  A\n  B --> C')
+})
+
+it('changes groups that have only a title', async () => {
+  const code = 'flowchart LR\n  subgraph The first\n    A\n  end\n  subgraph "The second"\n    B\n  end'
+  expect(await after(code, (f) => f.retitle('subGraph0', 'One'))).toBe(
+    code.replace('The first', 'group1 [One]'),
+  )
+  expect(await after(code, (f) => f.ungroup('subGraph0'))).toBe(
+    'flowchart LR\n  A\n  subgraph "The second"\n    B\n  end',
+  )
+})

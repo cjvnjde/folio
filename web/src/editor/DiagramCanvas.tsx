@@ -34,7 +34,9 @@ import {
   closest,
   distance,
   EDGE,
+  groupAt,
   meet,
+  onTitle,
   newBox,
   ROOM,
   type ArrowPart,
@@ -117,7 +119,7 @@ function sideAt(box: Rect, at: Point, before: Side): Side {
 
 function Stage({ editor }: { editor: DiagramEditor }) {
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
-  const { flow, picked, typing, moving, big, fits } = state
+  const { flow, picked, more, typing, moving, big, fits } = state
   const picture = state.picture!
   const rf = useReactFlow()
   const touch = useTouch()
@@ -157,25 +159,20 @@ function Stage({ editor }: { editor: DiagramEditor }) {
     const { frame } = picture
     if (!last.ready)
       return setHeight(Math.max(height, (frame.y + frame.height) * view.zoom + view.y + EDGE + FOOT))
-    // Its circles need some room beside the boxes.
-    const edge = touch ? EDGE : EDGE + 6
-    const most = room - 2 * edge
-    // Undo and Arrange can change everything, so the canvas starts over, with everything
-    // where it will be in the closed picture.
-    if (fits !== last.fits || last.big) {
-      const zoom = Math.max(0.3, Math.min(1, (room - 2 * EDGE) / frame.width))
+    // Everything has the size that it will have in the closed picture. When that changes,
+    // or with Undo and Arrange, which can change everything, it goes to its place there.
+    const zoom = editor.zoomFor(frame)
+    if (fits !== last.fits || last.big || Math.abs(zoom - view.zoom) > 0.01) {
       setHeight(frame.height * zoom + 2 * EDGE + FOOT)
       return move({ x: EDGE - frame.x * zoom, y: EDGE - frame.y * zoom, zoom })
     }
-    const zoom = width * view.zoom > most ? Math.max(0.3, most / width) : view.zoom
-    const next = { zoom, x: view.x, y: view.y }
-    if (zoom !== view.zoom) {
-      next.x = edge - x * zoom
-      next.y += y * (view.zoom - zoom)
-    }
-    next.x += Math.max(0, EDGE - (x * zoom + next.x)) - Math.max(0, (x + width) * zoom + next.x - room + edge)
-    next.y += Math.max(0, EDGE - (y * zoom + next.y))
-    setHeight(Math.max(height, (y + high) * zoom + next.y + FOOT))
+    // Its circles need some room beside the boxes.
+    const edge = touch ? EDGE : EDGE + 6
+    const next = { ...view }
+    next.x += Math.max(0, EDGE - (x * view.zoom + next.x))
+    next.x -= Math.max(0, (x + width) * view.zoom + next.x - room + edge)
+    next.y += Math.max(0, EDGE - (y * view.zoom + next.y))
+    setHeight(Math.max(height, (y + high) * view.zoom + next.y + FOOT))
     move(next)
   })
   useEffect(() => {
@@ -189,8 +186,8 @@ function Stage({ editor }: { editor: DiagramEditor }) {
       [...(kind === 'box' ? picture.boxes : picture.groups)].map(
         ([id, { x, y, width, height, src }]): PartNode => {
           const label = flow?.nameOf(id) ?? ''
-          const chosen = kind === 'box' && picked?.kind === 'box' && picked.id === id
-          const free = !!flow && !(typing?.kind === 'box' && typing.id === id)
+          const chosen = picked?.kind === kind && (picked.id === id || (kind === 'box' && more.has(id)))
+          const free = !!flow && !(typing?.kind === kind && typing.id === id)
           return {
             id: `${kind} ${id}`,
             type: kind,
@@ -202,15 +199,17 @@ function Stage({ editor }: { editor: DiagramEditor }) {
             selected: chosen,
             // A finger scrolls the page over the other boxes.
             draggable: free && (!touch || chosen),
-            focusable: kind === 'box' && !!flow,
-            zIndex: kind === 'box' ? 1 : -2,
-            ariaRole: kind === 'box' ? 'button' : 'group',
-            ariaLabel: label,
+            focusable: !!flow,
+            zIndex: kind === 'group' ? -2 : chosen ? 2 : 1,
+            ariaRole: 'button',
+            ariaLabel: kind === 'box' ? label : `Group ${label}`,
           }
         },
       )
-    return [...parts('group'), ...parts('box')]
-  }, [picture, flow, picked, typing, moving, touch])
+    const area = ({ width, height }: PartNode) => width! * height!
+    // A group inside of another one is on top of it.
+    return [...parts('group').sort((one, other) => area(other) - area(one)), ...parts('box')]
+  }, [picture, flow, picked, more, typing, moving, touch])
 
   const pointOf = ({ clientX: x, clientY: y }: Pick<MouseEvent, 'clientX' | 'clientY'>) =>
     rf.screenToFlowPosition({ x, y })
@@ -237,16 +236,20 @@ function Stage({ editor }: { editor: DiagramEditor }) {
           // The Tab key goes from box to box and from arrow to arrow.
           if (!target.matches(':focus-visible') || !flow) return
           const { id } = target.dataset
-          if (id && target.matches('.react-flow__node-box'))
-            editor.pick({ kind: 'box', id: partOf(id) }, true)
+          if (id && target.matches('.react-flow__node'))
+            editor.pick(
+              { kind: target.matches('.react-flow__node-box') ? 'box' : 'group', id: partOf(id) },
+              true,
+            )
           else if (id && target.matches('.diagram-arrow')) editor.pick({ kind: 'arrow', id }, true)
         }}
         onDoubleClick={(event) => {
-          if (!flow || !(event.target as Element).closest('.react-flow__pane')) return
+          if (!flow || !(event.target as Element).closest('.react-flow__pane, .react-flow__node-group'))
+            return
           const at = pointOf(event)
           // Nobody wants a new box right beside another one: that was a near miss.
           const one = closest(picture, at, 28 / rf.getZoom())
-          if (one) editor.type(one)
+          if (one && (one.kind !== 'group' || onTitle(picture, one.id, at))) editor.type(one)
           else if (performance.now() - opened.current > 700) void editor.addAt(at)
         }}
       >
@@ -276,14 +279,19 @@ function Stage({ editor }: { editor: DiagramEditor }) {
             moveTo(id, position)
             editor.drop()
           }}
-          onNodeClick={(_, { id, type }) => {
-            if (flow && type === 'box') editor.click({ kind: 'box', id: partOf(id) })
-            else editor.pick(null)
+          onNodeClick={(event, { id: node, type }) => {
+            const id = partOf(node)
+            if (!flow) editor.pick(null)
+            else if (type === 'box' && event.shiftKey) editor.pickMore(id)
+            else if (type === 'box') editor.click({ kind: 'box', id })
+            else if (onTitle(picture, id, pointOf(event))) editor.click({ kind: 'group', id })
+            else editor.pick({ kind: 'group', id })
           }}
           onPaneClick={() => editor.pick(null)}
           nodeDragThreshold={3}
           nodesConnectable={false}
           elementsSelectable={false}
+          elevateNodesOnSelect={false}
           selectNodesOnDrag={false}
           disableKeyboardA11y
           deleteKeyCode={null}
@@ -324,10 +332,10 @@ function Zoom({ stage }: { stage: React.RefObject<HTMLDivElement | null> }) {
 /* Boxes */
 
 function Box({ id: node, data: { src, label }, selected }: NodeProps<PartNode>) {
-  const { editor, flow, typing, pull, startPull, picture, moving } = useDiagram()
+  const { editor, flow, more, typing, pull, startPull, picture, moving } = useDiagram()
   const id = partOf(node)
   const naming = typing?.kind === 'box' && typing.id === id
-  const dots = flow && !naming && !moving && (!pull || (!pull.arrow && pull.still.box === id))
+  const dots = flow && !naming && !moving && !more.size && (!pull || (!pull.arrow && pull.still.box === id))
   const box = picture?.boxes.get(id)
   return (
     <div className={`diagram-box${selected ? ' is-picked' : ''}${pull?.over === id ? ' is-aim' : ''}`}>
@@ -356,15 +364,18 @@ function Box({ id: node, data: { src, label }, selected }: NodeProps<PartNode>) 
   )
 }
 
-function Group({ data: { src } }: NodeProps<PartNode>) {
+function Group({ id: node, data: { src }, selected }: NodeProps<PartNode>) {
+  const { moving, pull, picture } = useDiagram()
+  const id = partOf(node)
+  const aim = pull?.ghost ? groupAt(picture!.groups, centerOf(pull.ghost)) : moving?.into
   return (
-    <div className="diagram-box">
+    <div className={`diagram-box${selected ? ' is-picked' : ''}${aim === id ? ' is-aim' : ''}`}>
       <img src={src} alt="" draggable={false} />
     </div>
   )
 }
 
-/** Types the text of a box or an arrow in its place. */
+/** Types the text of a box, an arrow or a group in its place. */
 function Field({ typing, label }: { typing: Typing; label: string }) {
   const { editor } = useContext(Canvas)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -400,7 +411,7 @@ function Field({ typing, label }: { typing: Typing; label: string }) {
       defaultValue={typing.typed ?? label}
       autoCapitalize="sentences"
       autoComplete="off"
-      aria-label={typing.kind === 'box' ? 'Text of the box' : 'Label of the arrow'}
+      aria-label={fields[typing.kind]}
       onBlur={() => stop(true)}
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
@@ -420,6 +431,8 @@ function Field({ typing, label }: { typing: Typing; label: string }) {
   )
 }
 
+const fields = { box: 'Text of the box', arrow: 'Label of the arrow', group: 'Title of the group' }
+
 /* Arrows */
 
 function Arrows() {
@@ -429,6 +442,7 @@ function Arrows() {
   const chosen = picked?.kind === 'arrow' && arrows.find(({ id }) => id === picked.id)
   const naming = typing?.kind === 'arrow' && chosen
   const ends = chosen && flow?.arrow(chosen.id)
+  const group = typing?.kind === 'group' && picture!.groups.get(typing.id)
   return (
     <ViewportPortal>
       {title && (
@@ -483,6 +497,13 @@ function Arrows() {
           )
         })}
       </svg>
+      {group && (
+        <div className="diagram-over" key={typing.id}>
+          <div style={at(group.title)}>
+            <Field typing={typing} label={flow?.nameOf(typing.id) ?? ''} />
+          </div>
+        </div>
+      )}
       {chosen && ends && !pull && (
         <div className="diagram-over" key={chosen.id}>
           {naming ? (

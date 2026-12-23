@@ -78,11 +78,12 @@ async function openWith(code: string, eol = '\n') {
           new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }),
         ),
       ),
-    box: (name: string) =>
+    /** Clicks a box, or a group. */
+    box: (name: string, modifiers: MouseEventInit = {}) =>
       run(() =>
         document
-          .querySelector(`.react-flow__node-box[aria-label="${name}"]`)!
-          .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })),
+          .querySelector(`.react-flow__node[aria-label="${name}"]`)!
+          .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...modifiers })),
       ),
     press: (name: string) =>
       run(() => document.querySelector<HTMLElement>(`.folio-edit-tools [aria-label="${name}"]`)!.click()),
@@ -161,6 +162,65 @@ describe('an open flowchart', () => {
     expect(note.code().startsWith(chart)).toBe(true)
     await note.press('Arrange')
     expect(note.code()).toBe(chart)
+  })
+
+  const grouped = `flowchart LR
+  subgraph team [The team]
+    A[Ask] --> B[Do]
+    subgraph lead
+      L[Plan]
+    end
+  end
+  B --> C[Check]`
+
+  it('puts a group around boxes, and undoes it with its name at once', async () => {
+    const note = await openWith(chart)
+    const before = note.text()
+    await note.box('Ask')
+    await note.box('Call back', { shiftKey: true })
+    expect([...document.querySelectorAll('.is-picked')]).toHaveLength(2)
+    await note.press('Group')
+    note.type('Us')
+    await note.key('Enter')
+    expect(note.code()).toContain('\n  subgraph group1 [Us]\n    A\n    C\n  end')
+    await note.key('z', { metaKey: true })
+    expect(note.text()).toBe(before)
+  })
+
+  it('names a group, adds to it and takes it away', async () => {
+    const note = await openWith(grouped)
+    await note.box('Group The team')
+    await note.key('F2')
+    note.type('Us')
+    await note.key('Enter')
+    expect(note.code()).toBe(grouped.replace('The team', 'Us'))
+    await note.press('Rounded')
+    await note.key('Escape')
+    expect(note.code()).toContain('    end\n    D(New)\n  end')
+    await note.box('Group Us')
+    await note.press('Ungroup')
+    expect(note.code()).toContain('\n  A[Ask] --> B[Do]\n  subgraph lead\n    L[Plan]\n  end\n  D(New)\n')
+  })
+
+  it('takes a group away with its last box', async () => {
+    const note = await openWith(grouped)
+    await note.box('Plan')
+    await note.key('Delete')
+    expect(note.code()).toBe(grouped.replace(/\n    subgraph lead[^]*?end/, ''))
+  })
+
+  it('has a list of the ways to arrange', async () => {
+    const note = await openWith(chart)
+    await note.press('Direction')
+    const items = [...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')]
+    expect(items.map((one) => [one.textContent.trim(), one.ariaChecked])).toEqual([
+      ['Left to right', 'true'],
+      ['Top to bottom', 'false'],
+      ['Right to left', 'false'],
+      ['Bottom to top', 'false'],
+    ])
+    await note.do(() => items[1].click())
+    expect(note.code()).toBe(chart.replace('LR', 'TB'))
   })
 
   it('keeps the line endings of the note', async () => {

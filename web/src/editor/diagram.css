@@ -208,6 +208,9 @@
   top: calc(100% + 3px / var(--zoom));
 }
 @media (hover: hover) {
+  .diagram-stage:not(.is-moving) .react-flow__node-group:hover .diagram-box:not(.is-picked)::after {
+    border-color: color-mix(in srgb, var(--focus) 30%, transparent);
+  }
   .diagram-stage:not(.is-moving) .react-flow__node-box:hover {
     .diagram-box:not(.is-picked)::after {
       border-color: color-mix(in srgb, var(--focus) 45%, transparent);
@@ -355,7 +358,7 @@
   stroke-dasharray: 5 4;
 }
 
-/* The text of a box or an arrow */
+/* The text of a box, an arrow or a group */
 .diagram-text.diagram-text {
   display: block;
   min-width: 72px;
@@ -405,7 +408,7 @@
   stroke-width: 3.5;
 }
 .folio-editor .cm-editor .cm-tooltip.is-diagram {
-  width: min(456px, 100vw - 16px);
+  width: min(490px, 100vw - 16px);
 }
 .is-diagram .edit-row > button {
   flex: 0 1 34px;
@@ -457,6 +460,12 @@
   flex: 1 1 0;
   gap: 1px;
 }
+/* The circle is in the toolbar, or with the other shapes where that is too small. */
+@media (min-width: 421px) {
+  .diagram-shelf [aria-label='Add'] > [aria-label='Circle'] {
+    display: none;
+  }
+}
 .diagram-choices > button {
   flex: 1 1 36px;
   height: 38px;
@@ -500,7 +509,8 @@
   white-space: nowrap;
 }
 @media (max-width: 420px) {
-  .diagram-arrange > span {
+  .diagram-arrange > span,
+  .is-diagram .edit-row > [aria-label='Circle'] {
     display: none;
   }
 }

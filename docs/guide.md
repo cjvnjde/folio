@@ -86,7 +86,7 @@ Open the menu next to the page name in the breadcrumbs and choose **Show content
 | Mod+Enter with the caret beside a dynamic view | Open its toolbar; Escape closes it |
 | Mod+Enter with the caret beside a flowchart | [Edit the flowchart](#flowcharts); Escape closes it |
 | In an open flowchart: Tab / arrow keys; add Shift for larger steps | Go to the next box or arrow / move the picked box |
-| Enter or F2 / Mod+Enter / Delete on a picked box or arrow | Edit its text / add the next box / delete it |
+| Enter or F2 / Mod+Enter / Delete on a picked box, arrow or group | Edit its text / add the next box / delete it, or ungroup |
 | Click a tag in Live Preview, Mod+click it in Source, or Mod+Enter with the caret in it | Show the notes with this tag |
 | Mod+Shift+V | Paste text without the rich-text conversion |
 | Tab / Shift+Tab | Indent / outdent lines; in a list, move the item under the one above or back out, and renumber; while filling in a template, go to the next or previous blank; Tab or Enter accepts an active completion |
@@ -102,7 +102,7 @@ With `VIM_MODE=true` in the server settings, the note body starts in Normal mode
 
 ## Write and preview Markdown
 
-**Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type `/` for a command. A `# `, `- ` or `**` typed there stays a visible character; write Markdown as text in **Source**. A `#` right before a word starts a [tag](#tags). Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. In Source, hover over a picture, a Mermaid diagram, an HTML chart, a dynamic view or a formula to see it rendered. Diagrams and charts appear above their code block, or below it when there is no room. Switching modes doesn't convert the note. Turn on **Settings → Appearance → Show invisible characters** to mark spaces with dots, tabs with arrows and line breaks with ¬ in either mode. Non-breaking and zero-width spaces are highlighted too.
+**Live Preview** and **Source** edit the same text. By default Live Preview keeps Markdown markers hidden, even while you edit. Select text to format it, use shortcuts or type `/` for a command. A `# `, `- ` or `**` typed there stays a visible character; write Markdown as text in **Source**. A `#` right before a word starts a [tag](#tags). Turn on **Settings → Appearance → Reveal Markdown on focus** to see the syntax around your caret. **Source** shows the Markdown and line numbers throughout. In Source, rest the mouse on a picture, a Mermaid diagram, an HTML chart, a dynamic view or a formula to see it rendered. The preview appears above or below the mouse, and goes away when you move the mouse, type or scroll. Links to notes show what is in the note in the same way. Switching modes doesn't convert the note. Turn on **Settings → Appearance → Show invisible characters** to mark spaces with dots, tabs with arrows and line breaks with ¬ in either mode. Non-breaking and zero-width spaces are highlighted too.
 
 Drag across text in one or more cells to select it. Right-click the selection or use the table’s comment icon to discuss the selected passage. With no text selected, right-click and choose **Comment** or use the icon to discuss the entire table. For a selection within one cell, the toolbar also offers inline formatting. A selection spanning multiple cells includes the intervening Markdown separators.
 
@@ -224,14 +224,17 @@ Omit `folder` to include all folders. Filters must all match a property value or
 
 Click a flowchart to edit it in its place, without writing Mermaid code. Choose **Insert block → Diagram**, or type `/diagram`, for a new one.
 
-- **Move** a box by dragging it. It snaps into line with other boxes, and the box around a group moves everything in it.
+- **Move** a box by dragging it. It snaps into line with other boxes. Shift-click picks several boxes to move them together.
 - **Connect** boxes by dragging one of the four circles around a box to another box. Drop it on an empty place to add a box there. A click on a circle adds the next box on that side.
 - **Add** a box, a decision or another shape with the toolbar. With a box picked, the new one is connected to it. A double click on an empty place adds a box there.
 - **Write** in a box or on an arrow with a double click, or pick it and type.
 - **Pick** a box to change its shape, or an arrow to change its line and its ends. Drag an end of a picked arrow to another box or another side. Delete removes what is picked, and a box takes its arrows with it.
-- **Arrange** puts everything in order again. Its menu has the direction. Until you move a box, that happens by itself with every change.
+- **Group** the picked boxes with the group button. Without a picked box, it adds a group with a new box in it. Click a group beside its boxes to pick it: then drag it to move everything in it, press F2 to change its title, or choose **Ungroup** to keep only the boxes. Drag a box into a group or out of it to change where it belongs. A group goes away with its last box.
+- **Arrange** puts everything in order again. Its menu has the direction, such as **Left to right**. Until you move a box, that happens by itself with every change.
 
-Right-click a box, an arrow or an empty place for a menu with the same actions. The expand button gives the diagram the whole page, where you can zoom and move around. Press Escape or click elsewhere to close the diagram. On a touchscreen, tap a box before you drag it.
+Right-click a box, an arrow, a group or an empty place for a menu with the same actions. The menu of a box can also put it into another group. The expand button gives the diagram the whole page, where you can zoom and move around. Press Escape or click elsewhere to close the diagram. On a touchscreen, tap a box before you drag it.
+
+A diagram has the same size while you edit it and after that. It shrinks only when it is wider than the page. One that you [resized](#what-previews-can-display) keeps its scale.
 
 The note keeps ordinary Mermaid code, and Folio changes only the part that you changed. The places of boxes that you moved are saved as lines such as `A@{ x: 40, y: 80 }`. The side of a box where an arrow starts or ends is not saved: Mermaid chooses it again when the diagram closes. The `</>` button shows the code above the diagram, and you can edit both. A flowchart with a mistake opens as code, and so do other kinds of diagrams with **Show source**.
 

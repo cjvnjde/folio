@@ -6,6 +6,7 @@ import type { Point } from './flowPicture'
 import type { Span } from './gallery'
 import { editView, leaveView } from './openView'
 import { openView } from './presentation'
+import type { PreviewSizes } from './resize'
 import type { EditorProps } from './types'
 
 // A flowchart in the note opens for editing in its place, on a canvas where its boxes
@@ -56,6 +57,7 @@ export interface Slot {
   body: HTMLElement
   source: string
   props: EditorProps
+  sizes: PreviewSizes
 }
 
 /** Edits the open flowchart of a note, also while its element in the note changes. */

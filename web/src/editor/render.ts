@@ -254,6 +254,8 @@ interface BlockOptions {
   lookups?: Lookups
   /** What dynamic views know of the other notes. */
   others?: OtherNotes
+  /** Runs each time the block was drawn. */
+  onShown?: () => void
 }
 
 /** Draws a block into `host` with its tools, once it is on screen or close to it. */
@@ -272,6 +274,7 @@ export function renderBlock(
     strip,
     lookups = new Lookups(),
     others,
+    onShown,
   }: BlockOptions,
 ) {
   const comment = () => interact('comment')
@@ -353,6 +356,7 @@ export function renderBlock(
     }
     lookups.complete = true
     root.removeAttribute('aria-busy')
+    if (!signal.aborted) onShown?.()
   }
   const cached = compiled(kind, source, props.dark)
   const ready =

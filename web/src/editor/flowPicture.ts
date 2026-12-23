@@ -11,6 +11,10 @@ export interface Rect extends Point, Size {}
 export interface Part extends Rect {
   src: string
 }
+export interface GroupPart extends Part {
+  /** The middle of its title. */
+  title: Point
+}
 /** A line of an arrow, or its head. */
 export interface Stroke {
   tag: 'path' | 'circle' | 'line' | 'polyline' | 'polygon'
@@ -33,7 +37,7 @@ export interface FlowPicture {
   /** From the numbers in the arrows to the places of everything else. */
   shift: Point
   boxes: Map<string, Part>
-  groups: Map<string, Part>
+  groups: Map<string, GroupPart>
   arrows: ArrowPart[]
   title?: Part
 }
@@ -64,12 +68,27 @@ export function boundsOf({ boxes, groups, arrows, title }: FlowPicture): Rect {
 }
 
 export interface Picked {
-  kind: 'box' | 'arrow'
+  kind: 'box' | 'arrow' | 'group'
   id: string
 }
 
-/** The box or arrow at a point, or the closest one that is not farther away than this. */
-export function closest({ boxes, arrows, shift }: FlowPicture, at: Point, reach: number) {
+/** The innermost group at a point. */
+export function groupAt(groups: ReadonlyMap<string, Rect>, at: Point) {
+  const [inner] = [...groups]
+    .filter(([, group]) => distance(group, at) <= 0)
+    .sort(([, one], [, other]) => one.width * one.height - other.width * other.height)
+  return inner?.[0]
+}
+
+/** Whether a point of a group is where its title is. */
+export const onTitle = ({ groups }: Pick<FlowPicture, 'groups'>, id: string, at: Point) =>
+  at.y <= groups.get(id)!.title.y + 14
+
+/**
+ * The box or arrow at a point, or the closest one that is not farther away than this. Or
+ * else the group that the point is in.
+ */
+export function closest({ boxes, arrows, groups, shift }: FlowPicture, at: Point, reach: number) {
   let best: Picked | null = null,
     least = reach
   const see = (kind: Picked['kind'], id: string, far: number) => {
@@ -83,7 +102,8 @@ export function closest({ boxes, arrows, shift }: FlowPicture, at: Point, reach:
     if (label) see('arrow', id, distance(label, at))
     for (const { x, y } of trace(d)) see('arrow', id, Math.hypot(x + shift.x - at.x, y + shift.y - at.y))
   }
-  return best as Picked | null
+  const group = !best && groupAt(groups, at)
+  return group ? { kind: 'group' as const, id: group } : (best as Picked | null)
 }
 
 const space = 'http://www.w3.org/2000/svg'
@@ -159,7 +179,7 @@ export function takeApart(svg: string, flow: Flowchart, layout: LayoutModel): Fl
   }
 
   const boxes = new Map<string, Part>(),
-    groups = new Map<string, Part>()
+    groups = new Map<string, GroupPart>()
   for (const node of root.querySelectorAll<SVGElement>('.node[data-id]')) {
     const { id = '' } = node.dataset
     const size = layout.nodes.get(id)
@@ -173,8 +193,8 @@ export function takeApart(svg: string, flow: Flowchart, layout: LayoutModel): Fl
     const { id = '' } = node.dataset
     const size = layout.groups.get(id)
     if (!size) continue
-    const { x, y, width, height } = size
-    groups.set(id, part(node, { x: x - width / 2, y: y - height / 2, width, height }))
+    const { x, y, width, height, title } = size
+    groups.set(id, { ...part(node, { x: x - width / 2, y: y - height / 2, width, height }), title })
   }
   // Places in the code count from where the first box was put, and a drawing from its
   // own corner.
@@ -215,7 +235,8 @@ export function takeApart(svg: string, flow: Flowchart, layout: LayoutModel): Fl
   const title = top < 0 && root.querySelector(':scope > .flowchartTitleText')
   const frame = move({ x: left, y: top, width, height })
   return {
-    ...{ frame, shift, arrows, boxes: moved(boxes), groups: moved(groups) },
+    ...{ frame, shift, arrows, boxes: moved(boxes) },
+    groups: new Map([...groups].map(([id, one]) => [id, { ...move(one), title: move(one.title) }])),
     title: title ? move(part(title, { x: left, y: top, width, height: -top })) : undefined,
   }
 }

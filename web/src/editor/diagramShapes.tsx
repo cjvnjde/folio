@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Arrow, Direction, Line, Shape } from './flowchart'
 
@@ -34,7 +35,8 @@ export const shapeChoices: Choice<Shape>[] = [
   { value: 'subroutine', name: 'Subprocess', face: picture(<path d="M3 4h28v14H3ZM8 4v14M26 4v14" />) },
 ]
 export const quickShapes = shapeChoices.slice(0, 4)
-export const moreShapes = shapeChoices.slice(4)
+/** The others, with the last one of those: a small toolbar has no room for it. */
+export const moreShapes = shapeChoices.slice(3)
 
 export const lineChoices: Choice<Exclude<Line, 'invisible'>>[] = [
   { value: 'normal', name: 'Solid', face: picture(<path d="M3 11h28" />) },
@@ -74,14 +76,10 @@ export function ArrowPicture({ arrow }: { arrow: Arrow }) {
   return <span className={`diagram-line is-${line}`}>{face}</span>
 }
 
-const way = (d: string) => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d={d} />
-  </svg>
-)
+/** The ways that Arrange can go. */
 export const directionChoices: Choice<Direction>[] = [
-  { value: 'LR', name: 'Right', face: way('M5 12h14M12 5l7 7-7 7') },
-  { value: 'TB', name: 'Down', face: way('M12 5v14M19 12l-7 7-7-7') },
-  { value: 'RL', name: 'Left', face: way('m12 19-7-7 7-7M19 12H5') },
-  { value: 'BT', name: 'Up', face: way('m5 12 7-7 7 7M12 19V5') },
+  { value: 'LR', name: 'Left to right', face: <ArrowRight /> },
+  { value: 'TB', name: 'Top to bottom', face: <ArrowDown /> },
+  { value: 'RL', name: 'Right to left', face: <ArrowLeft /> },
+  { value: 'BT', name: 'Bottom to top', face: <ArrowUp /> },
 ]

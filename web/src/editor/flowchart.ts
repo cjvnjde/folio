@@ -79,6 +79,8 @@ interface Statement {
   type: string
   range: Range
   name?: string
+  /** Of a group. */
+  title?: Label
   refs?: string[]
   children?: Statement[]
 }
@@ -98,7 +100,7 @@ export interface Parsed {
       style?: string[]
       classes: string[]
     }[]
-    subgraphs: { id: string; title: string; nodes: string[] }[]
+    subgraphs: { id: string; title: string; nodes: string[]; classes: string[]; dir?: string }[]
   }
 }
 
@@ -127,8 +129,9 @@ export interface Edit {
 
 // What a change must leave alone, unless it is about it.
 interface Content {
-  boxes: Map<string, Box & { rest: string }>
+  boxes: Map<string, Box & { group: string; rest: string }>
   arrows: (Omit<Arrow, 'id'> & { rest: string })[]
+  groups: Map<string, { title: string; group: string; rest: string }>
 }
 
 const entities: Record<string, string> = {
@@ -192,6 +195,7 @@ export class Flowchart {
   private readonly others: Statement[] = []
   /** What is not in a group: chains, and the groups themselves. */
   private readonly outer: Range[] = []
+  private readonly blocks = new Map<string, Statement>()
   private readonly mentions: NodePart[]
   private readonly written: Map<string, { edge: EdgePart; chain: Chain }>
   private readonly content: Content
@@ -230,7 +234,13 @@ export class Flowchart {
       boxes: new Map(
         vertices.map(({ id, classes, styles }) => [
           id,
-          { ...this.boxes.get(id)!, rest: [this.parents.get(id), ...classes, ...styles].join() },
+          { ...this.boxes.get(id)!, group: this.groupOf(id), rest: [...classes, ...styles].join() },
+        ]),
+      ),
+      groups: new Map(
+        model.subgraphs.map(({ id, title, classes, dir = '' }) => [
+          id,
+          { title: plain(title), group: this.groupOf(id), rest: [dir, ...classes].join() },
         ]),
       ),
       arrows: this.arrows.map(({ id: _, ...arrow }, i) => ({
@@ -246,8 +256,10 @@ export class Flowchart {
       if (!group && !place && /^(?:Chain|Subgraph)$/.test(one.type)) this.outer.push(one.range)
       if (place) this.places.push(place)
       else if (one.type === 'Chain') this.chains.push(chainOf(one, group))
-      else if (one.type === 'Subgraph') this.sort(one.children ?? [], one.name ?? '')
-      else if (one.type === 'Embed')
+      else if (one.type === 'Subgraph') {
+        this.blocks.set(one.name ?? '', one)
+        this.sort(one.children ?? [], one.name ?? '')
+      } else if (one.type === 'Embed')
         throw new OnlyCode('This flowchart has another diagram in it. Change it in its code.')
       else this.others.push(one)
     }
@@ -264,9 +276,20 @@ export class Flowchart {
   arrow(id: string) {
     return this.arrows.find((one) => one.id === id)
   }
+  has({ kind, id }: { kind: 'box' | 'arrow' | 'group'; id: string }) {
+    return kind === 'arrow' ? !!this.arrow(id) : (kind === 'box' ? this.boxes : this.groups).has(id)
+  }
   /** What to call a box or a group. */
   nameOf(id: string) {
     return this.boxes.get(id)?.label ?? this.groups.get(id) ?? id
+  }
+  /** The group that a box or a group is in, or nothing. */
+  groupOf(id: string) {
+    return this.parents.get(id) ?? ''
+  }
+  /** A group and all that it is in, from the inside out. */
+  around(group: string): string[] {
+    return group ? [group, ...this.around(this.groupOf(group))] : []
   }
   /** The boxes in a group, and in the groups inside it. */
   inside(group: string): string[] {
@@ -286,6 +309,29 @@ export class Flowchart {
       : put({ start: at, end: at }, `[${written(text)}]`)
     return this.edit([change], ({ boxes }) => {
       boxes.get(id)!.label = tidy(text) || ' '
+    })
+  }
+
+  /** Writes the title of a group. */
+  retitle(id: string, text: string): Edit {
+    const { start, title } = { ...this.blocks.get(id)!.range, title: this.blocks.get(id)!.title! }
+    const { range, type } = title
+    const [, before] = /^\s*subgraph\b(.*)$/s.exec(this.text.slice(start, range.start))!
+    if (before.includes('[') || isNamed(id)) {
+      // `subgraph team` has only a name, which stays.
+      const change = before.includes('[')
+        ? put(range, written(text, type !== 'text'))
+        : put({ start: range.end, end: range.end }, ` [${written(text)}]`)
+      return this.edit([change], ({ groups }) => void (groups.get(id)!.title = tidy(text) || ' '))
+    }
+    // In `subgraph The team`, a title of one word would become the name.
+    const name = /\s/.test(text.trim()) ? id : this.freeGroup()
+    const change = put(range, name === id ? written(text, true) : `${name} [${written(text)}]`)
+    return this.edit([change], ({ boxes, groups }) => {
+      const group = { ...groups.get(id)!, title: tidy(text) || ' ' }
+      groups.delete(id)
+      for (const one of [...boxes.values(), ...groups.values()]) if (one.group === id) one.group = name
+      groups.set(name, group)
     })
   }
 
@@ -364,7 +410,8 @@ export class Flowchart {
     const { from, to } = { ...this.arrow(id)!, ...ends }
     if (!this.holds(chain.group, [from, to]))
       return this.rewrite(new Map([[chain, { gone: edge }]]), {
-        moved: { id, from, to, text: `${from} ${sign} ${to}` },
+        moved: [{ id, from, to }],
+        lines: [`${from} ${sign} ${to}`],
       })
     const plan: Plan = { replace: new Map([[edge, sign]]), ends: new Map([[edge, ends]]) }
     return this.rewrite(new Map([[chain, plan]]), {
@@ -376,14 +423,88 @@ export class Flowchart {
     return this.add(from, `${from} --> ${to}`, { from, to })
   }
 
-  /** Adds a box, with an arrow from the one before it if there is one. */
-  grow(from: string | undefined, shape: Shape, label: string): Edit & { id: string } {
+  /**
+   * Adds a box, with an arrow from the one before it if there is one. It goes into this
+   * group, or into none with ''. Otherwise it is where the box before it is.
+   */
+  grow(from: string | undefined, shape: Shape, label: string, group?: string): Edit & { id: string } {
     const id = this.freeName()
     const [open, close] = shapes[shape]
     const text = id + open + written(label) + close
-    const box = { id, label, shape }
+    const box = { id, label, shape, group }
     if (!from) return { id, ...this.add('', text, {}, box) }
     return { id, ...this.add(from, `${from} --> ${text}`, { from, to: id }, box) }
+  }
+
+  /** Puts boxes into other groups, or out of all groups with ''. */
+  regroup(homes: ReadonlyMap<string, string>): Edit {
+    return this.rehouse(homes)
+  }
+
+  /** Moves boxes, some of them into other groups. */
+  move(places: ReadonlyMap<string, Point>, homes: ReadonlyMap<string, string>): Edit {
+    const edit = this.regroup(homes)
+    return { ...edit, changes: [...edit.changes, ...this.place(places).changes].sort(inOrder) }
+  }
+
+  /** Puts a new group around boxes, inside of the groups that all of them are in. */
+  wrap(ids: string[], title: string): Edit & { id: string } {
+    const [first, ...others] = ids.map((id) => this.around(this.groupOf(id)))
+    const parent = first.find((group) => others.every((one) => one.includes(group))) ?? ''
+    const id = this.freeGroup()
+    return { id, ...this.rehouse(new Map(ids.map((box) => [box, id])), { id, title, parent }) }
+  }
+
+  /** Adds a group with a new box in it. */
+  growGroup(title: string, shape: Shape, label: string, parent = ''): Edit & { id: string; box: string } {
+    const id = this.freeGroup(),
+      box = this.freeName()
+    const [open, close] = shapes[shape]
+    const change = this.block({ id, title, parent }, [box + open + written(label) + close])
+    const expect = ({ groups }: Content) => void groups.set(id, { title, group: parent, rest: '' })
+    return { id, box, ...this.edit([change], expect, { id: box, label, shape, group: id }) }
+  }
+
+  /** Takes a group away. What is in it stays, in the group around it if there is one. */
+  ungroup(id: string): Edit {
+    const { range, children = [] } = this.blocks.get(id)!
+    const parent = this.groupOf(id)
+    const about = this.chains.filter(({ parts }) => parts.flat().some(({ name }) => name === id))
+    const arrows = this.arrows.filter(({ from, to }) => from === id || to === id)
+    const edit = this.rewrite(new Map(about.map((chain) => [chain, { boxes: new Set([id]) }])), {
+      arrows: new Set(arrows.map((one) => one.id)),
+      about: id,
+      expect: ({ boxes, groups }) => {
+        groups.delete(id)
+        for (const one of [...boxes.values(), ...groups.values()]) if (one.group === id) one.group = parent
+      },
+    })
+    // Its direction would become the one of everything around it.
+    const inner = children
+      .filter(({ type }) => type === 'Direction')
+      .map(({ range }) => put(this.whole(range), ''))
+    const outer: Change[] = []
+    for (const change of edit.changes)
+      (change.from >= range.start && change.to <= range.end ? inner : outer).push(change)
+    const start = this.lineEnd(range.start),
+      end = Math.max(start, this.lineStart(range.end) - this.newline.length)
+    const moved = inner
+      .sort(inOrder)
+      .map(({ from, to, insert }) => ({ from: from - start, to: to - start, insert }))
+    const text = applyChanges(this.text.slice(start, end), moved)
+    // The lines move out by as much as they were further in than the group.
+    const outside = this.indent(range.start)
+    const lines = text.split(this.newline).filter((line, i) => i || line.trim())
+    const [inside = ''] = lines.flatMap((line) => (line.trim() ? /^[ \t]*/.exec(line)! : []))
+    const left = lines
+      .map((line) => (line.startsWith(inside) ? outside + line.slice(inside.length) : line))
+      .join(this.newline)
+    outer.push(
+      left.trim()
+        ? put({ start: this.lineStart(range.start), end: range.end }, left)
+        : put(this.whole(range), ''),
+    )
+    return { ...edit, changes: outer.sort(inOrder) }
   }
 
   removeArrow(id: string): Edit {
@@ -395,22 +516,26 @@ export class Flowchart {
   removeBox(id: string): Edit {
     const about = this.chains.filter(({ parts }) => parts.flat().some(({ name }) => name === id))
     const arrows = this.arrows.filter(({ from, to }) => from === id || to === id)
-    return this.rewrite(new Map(about.map((chain) => [chain, { box: id }])), {
+    return this.rewrite(new Map(about.map((chain) => [chain, { boxes: new Set([id]) }])), {
       arrows: new Set(arrows.map((one) => one.id)),
-      box: id,
+      about: id,
+      expect: ({ boxes }) => void boxes.delete(id),
     })
   }
 
   /* How a change is written */
 
-  private edit(changes: Change[], expect?: (content: Content) => void, added?: Box): Edit {
+  private edit(changes: Change[], expect?: (content: Content) => void, added?: NewBox): Edit {
     const wanted = copy(this.content)
     expect?.(wanted)
     return {
       changes: changes.filter(({ from, to, insert }) => this.text.slice(from, to) !== insert).sort(inOrder),
       fits: ({ content }) => {
-        // A new box takes the group and the styles that Mermaid gives it.
-        if (added) wanted.boxes.set(added.id, { ...added, rest: content.boxes.get(added.id)?.rest ?? '' })
+        // A new box takes the styles that Mermaid gives it, and the group unless it has one.
+        if (added) {
+          const { rest = '', group = '' } = content.boxes.get(added.id) ?? {}
+          wanted.boxes.set(added.id, { ...added, group: added.group ?? group, rest })
+        }
         return same(wanted, content)
       },
     }
@@ -439,6 +564,13 @@ export class Flowchart {
     }
   }
 
+  private freeGroup() {
+    for (let i = 1; ; i++) {
+      const name = `group${i}`
+      if (!this.boxes.has(name) && !this.groups.has(name) && !this.written.has(name)) return name
+    }
+  }
+
   // Mermaid puts a box into the first group that names it. So an arrow to a box outside
   // of a group has to be written outside too.
   private holds(group: string, ids: (string | undefined)[]) {
@@ -446,26 +578,67 @@ export class Flowchart {
     return !group || ids.every((id) => !id || !this.boxes.has(id) || inside.includes(id))
   }
 
-  // A new line below a statement, or below everything outside of the groups.
-  private line(statement: string, below = this.outer.at(-1)) {
+  // New lines below a statement, or below everything outside of the groups.
+  private line(statement: string | string[], below = this.outer.at(-1)) {
     const { start, end } = below ?? this.header.range
     const at = this.lineEnd(end)
-    const indent = this.indent(start) + (below ? '' : '  ')
-    return put({ start: at, end: at }, this.newline + indent + statement)
+    const indent = this.newline + this.indent(start) + (below ? '' : '  ')
+    return put(
+      { start: at, end: at },
+      [statement]
+        .flat()
+        .map((one) => indent + one)
+        .join(''),
+    )
+  }
+  // New lines at the end of a group, or outside of all groups.
+  private lineIn(group: string, statement: string | string[]) {
+    if (!group) return this.line(statement)
+    const { range, children = [] } = this.blocks.get(group)!
+    const last = children.at(-1)
+    if (last) return this.line(statement, last.range)
+    const at = this.lineEnd(range.start)
+    const indent = this.newline + this.indent(range.start) + '  '
+    return put(
+      { start: at, end: at },
+      [statement]
+        .flat()
+        .map((one) => indent + one)
+        .join(''),
+    )
+  }
+  // A new group with these lines in it.
+  private block({ id, title, parent }: NewGroup, lines: string[]) {
+    return this.lineIn(parent, [
+      `subgraph ${id} [${written(title)}]`,
+      ...lines.map((line) => '  ' + line),
+      'end',
+    ])
   }
   private isBefore(id: string, at: number) {
     return this.written.get(id)!.edge.linkRange.start < at
   }
 
   // A new statement gets a line of its own, below the last one about this box.
-  private add(id: string, statement: string, arrow: { from?: string; to?: string }, box?: Box): Edit {
+  private add(id: string, statement: string, arrow: { from?: string; to?: string }, box?: NewBox): Edit {
+    let home = box?.group
+    const changes: Change[] = []
+    // A box in another group than the one before it is named in that group first.
+    if (box && home && arrow.from && !this.holds(home, [arrow.from])) {
+      changes.push(this.lineIn(home, statement.slice(statement.indexOf(box.id + shapeStart(box)))))
+      statement = `${arrow.from} --> ${box.id}`
+      home = ''
+    }
     const about = this.chains.filter(
       ({ parts, group }) =>
-        parts.flat().some(({ name }) => name === id) && this.holds(group, [arrow.from, arrow.to]),
+        parts.flat().some(({ name }) => name === id) &&
+        (home === undefined || home === group) &&
+        this.holds(group, [arrow.from, arrow.to]),
     )
-    const change = this.line(statement, about.findLast(({ group }) => group === about[0].group)?.range)
+    const below = about.findLast(({ group }) => group === about[0].group)
+    const change = below ? this.line(statement, below.range) : this.lineIn(home ?? '', statement)
     const order = this.arrows.filter((one) => this.isBefore(one.id, change.from)).length
-    const changes = [change]
+    changes.push(change)
     if (arrow.from) changes.push(...this.renumber((i) => (i >= order ? i + 1 : i)))
     const { from, to } = arrow
     const plainArrow = { label: '', line: 'normal', head: 'point', both: false, length: 1, rest: '' } as const
@@ -479,16 +652,20 @@ export class Flowchart {
   private rewrite(
     plans: Map<Chain, Plan>,
     about: {
-      /** What goes away. */
+      /** The arrows that go away. */
       arrows?: Set<string>
-      box?: string
-      /** An arrow that gets a line of its own outside of the groups. */
-      moved?: { id: string; from: string; to: string; text: string }
+      /** A box or group that goes away, with the lines about it. */
+      about?: string
+      /** Arrows that get lines of their own outside of the groups. */
+      moved?: { id: string; from: string; to: string }[]
+      /** Those lines, and others. */
+      lines?: string[]
+      changes?: Change[]
       expect?: (content: Content) => void
     },
   ): Edit {
-    const { arrows = new Set(), box, moved } = about
-    const changes: Change[] = []
+    const { arrows = new Set(), about: box, moved = [], lines = [] } = about
+    const changes = [...(about.changes ?? [])]
     const kept = [...plans].map(([chain, plan]) => ({ chain, pieces: this.pieces(chain, plan) }))
     // A box that is still named elsewhere needs no line of its own.
     const named = new Map<string, string[]>()
@@ -519,19 +696,90 @@ export class Flowchart {
     for (const chain of this.chains)
       if (!plans.has(chain) && chain.parts.flat().every(({ name }) => arrows.has(name)))
         changes.push(put(this.whole(chain.range), ''))
-    const order = this.arrows.map(({ id }) => id).filter((id) => !arrows.has(id) && id !== moved?.id)
-    if (moved) {
-      const change = this.line(moved.text)
+    const order = this.arrows
+      .map(({ id }) => id)
+      .filter((id) => !arrows.has(id) && !moved.some((one) => one.id === id))
+    if (lines.length) {
+      const change = this.line(lines)
       changes.push(change)
-      order.splice(order.filter((id) => this.isBefore(id, change.from)).length, 0, moved.id)
+      const before = order.filter((id) => this.isBefore(id, change.from)).length
+      order.splice(before, 0, ...moved.map(({ id }) => id))
     }
     const places = new Map(order.map((id, i) => [id, i]))
     changes.push(...this.renumber((i) => (this.arrows[i] ? places.get(this.arrows[i].id) : i)))
     return this.edit(changes, (content) => {
-      if (box) content.boxes.delete(box)
-      if (moved) Object.assign(content.arrows[this.orderOf(moved.id)], { from: moved.from, to: moved.to })
+      for (const { id, from, to } of moved) Object.assign(content.arrows[this.orderOf(id)], { from, to })
       content.arrows = order.map((id) => content.arrows[this.orderOf(id)])
       about.expect?.(content)
+    })
+  }
+
+  // Puts boxes into other groups, where they are named. In the groups that they leave,
+  // nothing names them any more, so their arrows are written outside.
+  private rehouse(homes: ReadonlyMap<string, string>, fresh?: NewGroup) {
+    const around = (home: string) =>
+      home && home === fresh?.id ? [home, ...this.around(fresh.parent)] : this.around(home)
+    const plans = new Map<Chain, Plan>()
+    const moved: { id: string; from: string; to: string; sign: string }[] = []
+    // How a box is written, with its text and its shape.
+    const texts = new Map<string, string>()
+    for (const chain of this.chains) {
+      const nodes = chain.parts.flat()
+      const boxes = new Set(
+        nodes
+          .map(({ name }) => name)
+          .filter(
+            (name) => chain.group && homes.has(name) && !around(homes.get(name)!).includes(chain.group),
+          ),
+      )
+      if (!boxes.size) continue
+      plans.set(chain, { boxes })
+      for (const { name, range, nameRange } of nodes)
+        if (boxes.has(name) && range.end > nameRange.end) texts.set(name, this.cut(range))
+      for (const edge of chain.edges) {
+        const { edgeId: id, from, to } = edge
+        if (!boxes.has(from) && !boxes.has(to)) continue
+        const sign = this.cut(edge.linkRange).trim()
+        moved.push({ id, from, to, sign: isShared(chain, edge) ? sign.replace(/^[\w-]+@(?=\S)/, '') : sign })
+      }
+    }
+    moved.sort((one, other) => this.orderOf(one.id) - this.orderOf(other.id))
+    const isNamedIn = (id: string, fits: (group: string) => boolean) =>
+      this.chains.some(
+        (chain) =>
+          fits(chain.group) &&
+          !plans.get(chain)?.boxes?.has(id) &&
+          chain.parts.flat().some(({ name }) => name === id),
+      )
+    const take = (id: string) => {
+      const text = texts.get(id) ?? id
+      texts.delete(id)
+      return text
+    }
+    const inside = new Map<string, string[]>()
+    for (const [id, home] of homes)
+      if (home && (texts.has(id) || !isNamedIn(id, (group) => group === home)))
+        inside.set(home, [...(inside.get(home) ?? []), take(id)])
+    const lines = moved.map(({ from, to, sign }) => {
+      const start = take(from)
+      return `${start} ${sign} ${take(to)}`
+    })
+    for (const [id, home] of homes)
+      if (
+        !home &&
+        (texts.has(id) ||
+          (!isNamedIn(id, () => true) && !moved.some((one) => one.from === id || one.to === id)))
+      )
+        lines.push(take(id))
+    const changes = [...inside].map(([home, lines]) =>
+      fresh && home === fresh.id ? this.block(fresh, lines) : this.lineIn(home, lines),
+    )
+    return this.rewrite(plans, {
+      ...{ moved, lines, changes },
+      expect: ({ boxes, groups }) => {
+        if (fresh) groups.set(fresh.id, { title: fresh.title, group: fresh.parent, rest: '' })
+        for (const [id, home] of homes) boxes.get(id)!.group = home
+      },
     })
   }
 
@@ -573,9 +821,9 @@ export class Flowchart {
 
   // What is left of `A --> B & C --> D`, as one or more statements.
   private pieces({ parts, links, edges }: Chain, plan: Plan): Piece[] {
-    const { box, gone, replace, ends } = plan
+    const { boxes, gone, replace, ends } = plan
     const pieces: Piece[] = []
-    const left = parts.map((part) => part.filter(({ name }) => name !== box))
+    const left = parts.map((part) => part.filter(({ name }) => !boxes?.has(name)))
     let now: Piece = { text: '', nodes: [], linked: false }
     const end = () => {
       if (now.nodes.length) pieces.push(now)
@@ -592,7 +840,10 @@ export class Flowchart {
       if (!link) return end()
       const stay = edges.filter(
         (edge) =>
-          edge.linkRange.start === link.start && edge !== gone && edge.from !== box && edge.to !== box,
+          edge.linkRange.start === link.start &&
+          edge !== gone &&
+          !boxes?.has(edge.from) &&
+          !boxes?.has(edge.to),
       )
       const whole = nodes.length * left[i + 1].length
       if (whole && stay.length === whole && !stay.some((edge) => replace?.has(edge))) {
@@ -616,7 +867,8 @@ export class Flowchart {
 
 /** What happens to one statement. */
 interface Plan {
-  box?: string
+  /** The boxes that it doesn't name any more, nor their arrows. */
+  boxes?: ReadonlySet<string>
   gone?: EdgePart
   replace?: Map<EdgePart, string>
   ends?: Map<EdgePart, { from?: string; to?: string }>
@@ -627,6 +879,16 @@ interface Piece {
   /** Whether it has an arrow. */
   linked: boolean
 }
+
+interface NewGroup {
+  id: string
+  title: string
+  parent: string
+}
+type NewBox = Box & { group?: string }
+const shapeStart = ({ shape }: Box) => shapes[shape as Shape][0]
+// Mermaid makes up a name for a group that has only a title.
+const isNamed = (group: string) => !/^subGraph\d+$/.test(group)
 
 const put = ({ start, end }: Range, insert: string): Change => ({ from: start, to: end, insert })
 const tidy = (text: string) =>
@@ -639,13 +901,21 @@ const decoded = (_: string, name: string) => (/^\d/.test(name) ? `&#${name};` : 
 const isShared = (chain: Chain, { linkRange }: EdgePart) =>
   chain.edges.filter((one) => one.linkRange.start === linkRange.start).length > 1
 
-const copy = ({ boxes, arrows }: Content): Content => ({
+const copy = ({ boxes, arrows, groups }: Content): Content => ({
   boxes: new Map([...boxes].map(([id, box]) => [id, { ...box }])),
   arrows: arrows.map((arrow) => ({ ...arrow })),
+  groups: new Map([...groups].map(([id, group]) => [id, { ...group }])),
 })
-const listed = ({ boxes, arrows }: Content) => {
+const listed = ({ boxes, arrows, groups }: Content) => {
   const values = (one: object) => Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))
-  return JSON.stringify([[...boxes.keys()].sort().map((id) => values(boxes.get(id)!)), arrows.map(values)])
+  // A name that Mermaid made up can be another one after a change.
+  const called = (id: string) => (isNamed(id) ? id : 'the group ' + groups.get(id)?.title)
+  const inside = <One extends { group: string }>(one: One) => values({ ...one, group: called(one.group) })
+  return JSON.stringify([
+    [...boxes.keys()].sort().map((id) => inside(boxes.get(id)!)),
+    arrows.map(({ from, to, ...arrow }) => values({ ...arrow, from: called(from), to: called(to) })),
+    [...groups].map(([id, group]) => [called(id), inside(group)].flat().join()).sort(),
+  ])
 }
 const same = (one: Content, other: Content) => listed(one) === listed(other)
 

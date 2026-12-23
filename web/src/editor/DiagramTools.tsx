@@ -1,5 +1,7 @@
-import { ChevronDown, Code, Maximize2, Minimize2, Network, Trash2 } from 'lucide-react'
+import { Menu } from '@base-ui/react/menu'
+import { Check, ChevronDown, Code, Group, Maximize2, Minimize2, Network, Trash2, Ungroup } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { MenuPopup } from '../ui/MenuPopup'
 import type { DiagramEditor } from './diagramEditor'
 import {
   ArrowPicture,
@@ -13,15 +15,16 @@ import {
   shapeChoices,
   type Choice,
 } from './diagramShapes'
+import type { Direction } from './flowchart'
 
 /** Adds shapes, changes what is picked and arranges everything, below the open diagram. */
 export function DiagramTools({ editor }: { editor: DiagramEditor }) {
-  const { flow, picture, message, picked, big, markdown } = useSyncExternalStore(
+  const { flow, picture, message, picked, more, big, markdown } = useSyncExternalStore(
     editor.subscribe,
     editor.getState,
   )
-  const [open, setOpen] = useState<'shapes' | 'style' | 'directions'>()
-  const box = picked?.kind === 'box' ? flow?.boxes.get(picked.id) : undefined
+  const [open, setOpen] = useState<'shapes' | 'style'>()
+  const box = picked?.kind === 'box' && !more.size ? flow?.boxes.get(picked.id) : undefined
   const arrow = picked?.kind === 'arrow' ? flow?.arrow(picked.id) : undefined
   const shelf = flow && (open !== 'style' || box || arrow) ? open : undefined
 
@@ -52,7 +55,12 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
   // It opened as code. A mistake already shows in place of the picture.
   if (!flow && !picture) return why && <div className="edit-tools">{why}</div>
 
-  const remove = box ? 'Delete box' : 'Delete arrow'
+  const remove = {
+    box: more.size ? 'Delete boxes' : 'Delete box',
+    arrow: 'Delete arrow',
+    group: 'Ungroup',
+  }
+  const group = picked?.kind === 'box' ? 'Group' : 'Add group'
   const expand = big ? 'Fit diagram' : 'Expand diagram',
     source = markdown ? 'Hide source' : 'Show source'
   return (
@@ -77,14 +85,27 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
           </button>
         ))}
         {menu('shapes', 'More shapes')}
-        {(box || arrow) && (
+        <button
+          type="button"
+          title={group}
+          aria-label={group}
+          disabled={!flow}
+          onClick={() => then(() => editor.group())}
+        >
+          <Group />
+        </button>
+        {flow && picked && (
           <>
             <hr />
-            {box
-              ? menu('style', 'Shape', faceOf(shapeChoices, box.shape))
-              : menu('style', 'Style', <ArrowPicture arrow={arrow!} />)}
-            <button type="button" title={remove} aria-label={remove} onClick={() => void editor.remove()}>
-              <Trash2 />
+            {box && menu('style', 'Shape', faceOf(shapeChoices, box.shape))}
+            {arrow && menu('style', 'Style', <ArrowPicture arrow={arrow} />)}
+            <button
+              type="button"
+              title={remove[picked.kind]}
+              aria-label={remove[picked.kind]}
+              onClick={() => void editor.remove()}
+            >
+              {picked.kind === 'group' ? <Ungroup /> : <Trash2 />}
             </button>
           </>
         )}
@@ -100,7 +121,7 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
             <Network />
             <span>Arrange</span>
           </button>
-          {menu('directions', 'Direction')}
+          <Directions editor={editor} direction={flow?.direction} />
           <hr />
           <button
             type="button"
@@ -153,14 +174,6 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
               />
             </>
           )}
-          {shelf === 'directions' && (
-            <Choices
-              label="Arrange"
-              choices={directionChoices}
-              chosen={flow!.direction}
-              pick={(direction) => then(() => editor.arrange(direction))}
-            />
-          )}
         </div>
       )}
     </div>
@@ -169,6 +182,49 @@ export function DiagramTools({ editor }: { editor: DiagramEditor }) {
 
 const faceOf = (choices: Choice<string>[], value: string) =>
   (choices.find((one) => one.value === value) ?? choices[0]).face
+
+/** The ways that Arrange can go, as a list like the other menus of the app. */
+function Directions({ editor, direction }: { editor: DiagramEditor; direction?: Direction }) {
+  return (
+    <Menu.Root modal={false}>
+      <Menu.Trigger
+        className="edit-menu is-narrow"
+        title="Direction"
+        aria-label="Direction"
+        disabled={!direction}
+      >
+        <ChevronDown />
+      </Menu.Trigger>
+      <MenuPopup
+        label="Direction"
+        layer="folio-diagram-layer z-50"
+        align="end"
+        sideOffset={9}
+        finalFocus={() => {
+          editor.focus()
+          return false
+        }}
+      >
+        <Menu.RadioGroup value={direction ?? null}>
+          {directionChoices.map(({ value, name, face }) => (
+            <Menu.RadioItem
+              key={value}
+              value={value}
+              closeOnClick
+              // The current one arranges everything again.
+              onClick={() => void editor.arrange(value)}
+            >
+              {face} <span>{name}</span>
+              <Menu.RadioItemIndicator>
+                <Check size={15} />
+              </Menu.RadioItemIndicator>
+            </Menu.RadioItem>
+          ))}
+        </Menu.RadioGroup>
+      </MenuPopup>
+    </Menu.Root>
+  )
+}
 
 /** A row of pictures. Their names show on hover, and screen readers say them. */
 function Choices<Value extends string>({

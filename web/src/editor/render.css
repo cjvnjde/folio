@@ -342,8 +342,16 @@
   max-height: 70dvh;
   overflow: clip;
 }
+/* A diagram of the note is as high as it needs, the same as while it is edited. */
+.fr-widget.fr-mermaid {
+  --most: 100000px;
+}
+.fr-widget.fr-mermaid .fr-diagram {
+  max-height: none;
+}
+/* Its tools stand out at the top. */
 .fr-widget.fr-mermaid:has(> .fr-sized) {
-  overflow: clip;
+  overflow: clip visible;
 }
 .fr-widget.fr-mermaid > .fr-sized {
   max-width: 100%;
@@ -366,9 +374,9 @@
 }
 .fr-widget .fr-diagram img {
   display: block;
-  width: var(--natural, 100%);
+  width: min(var(--width, 100%), var(--ratio, 1) * var(--most, 60dvh));
   max-width: 100%;
-  max-height: 60dvh;
+  max-height: var(--most, 60dvh);
   object-fit: contain;
 }
 .fr-widget .fr-filled img {

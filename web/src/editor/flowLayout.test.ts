@@ -79,6 +79,18 @@ it('wraps a group around its boxes', async () => {
   }
 })
 
+it('has the title in the middle of its group, unless an arrow runs through it', async () => {
+  const at = async (y: number) => {
+    const { groups } = await draw(
+      `flowchart TB\n  subgraph g [Group]\n    A\n    B\n    C\n  end\n  D --> B\n  A@{ x: 0, y: 0 }\n  B@{ x: 200, y: 0 }\n  C@{ x: 400, y: 0 }\n  D@{ x: 200, y: ${y} }`,
+    )
+    const { x, title } = groups.get('g')!
+    return Math.abs(title.x - x)
+  }
+  expect(await at(300)).toBeLessThan(1)
+  expect(await at(-300)).toBeGreaterThan(40)
+})
+
 it.each<[string, string]>([
   ['that Mermaid places', repair],
   ['with places', `${repair}\n  A@{ x: 0, y: 0 }\n  B@{ x: 300, y: 200 }`],

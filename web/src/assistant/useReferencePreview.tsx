@@ -1,7 +1,8 @@
-import { useState, type DOMAttributes } from 'react'
+import { useEffect, useEffectEvent, useState, type DOMAttributes, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { excerpt } from '../markdown/plain'
 import type { Vault } from '../sync/types'
+import { whileResting } from '../ui/rest'
 
 interface Preview {
   text: string
@@ -13,10 +14,10 @@ interface Preview {
 }
 
 /**
- * Shows what a file or passage in the chat refers to while it is pointed at or
+ * Shows what a file or passage in the chat refers to while the mouse rests on it or it is
  * focused. Its element carries the text to show in `data-preview`.
  */
-export function useReferencePreview({ entries, read }: Vault) {
+export function useReferencePreview(root: RefObject<HTMLElement | null>, { entries, read }: Vault) {
   const [preview, setPreview] = useState<Preview | null>(null)
   const hide = () => setPreview(null)
 
@@ -51,12 +52,19 @@ export function useReferencePreview({ entries, read }: Vault) {
     )
   }
 
+  const rest = useEffectEvent((target: Element, shown: AbortSignal) => {
+    show(target)
+    shown.addEventListener('abort', () => setPreview((current) => (current?.pinned ? current : null)), {
+      once: true,
+    })
+  })
+  useEffect(() => {
+    const ends = new AbortController()
+    whileResting(root.current!, ({ target }, shown) => rest(target, shown), ends.signal)
+    return () => ends.abort()
+  }, [root])
   const events: DOMAttributes<HTMLElement> = {
-    onPointerOver: (event) => show(event.target),
     onFocusCapture: (event) => show(event.target),
-    onPointerOut() {
-      if (!preview?.pinned) hide()
-    },
     onBlurCapture: hide,
     onScrollCapture(event) {
       if (event.currentTarget.contains(event.target as Node)) hide()

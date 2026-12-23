@@ -101,6 +101,7 @@ class Placed {
       const edge = last.edges.get(id)!
       if (label && source !== target) edge.label = onLongest(edge.points, label)
     }
+    this.placeTitles(last)
     return fit(graph, last)
   }
 
@@ -151,7 +152,7 @@ class Placed {
       y = inside.y0 - top + height / 2
     const made = {
       ...{ x, y, width, height },
-      title: { x: x + was.title.x - was.x, y: inside.y0 - top + was.title.y - old.y0 },
+      title: { x, y: inside.y0 - top + was.title.y - old.y0 },
     }
     this.groups.set(id, made)
     return made
@@ -259,6 +260,21 @@ class Placed {
       ],
       label: label && { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
       ports: was.ports,
+    }
+  }
+
+  // A title is in the middle of its group, or at one side when an arrow runs through it.
+  private placeTitles({ groups, edges }: LayoutModel) {
+    for (const { id, title } of this.graph.groups) {
+      const group = groups.get(id)!
+      if (!title?.width) continue
+      const aside = (group.width - title.width) / 2 - 12
+      const free = [0, -aside, aside].find((by) => {
+        const room = { width: title.width + 16, height: title.height }
+        const area = rectOf({ ...room, x: group.x + by, y: group.title.y })
+        return ![...edges.values()].some(({ points }) => through(points, area))
+      })
+      group.title.x = group.x + (free ?? 0)
     }
   }
 
