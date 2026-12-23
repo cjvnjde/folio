@@ -22,6 +22,8 @@ export const session = (vaultId: string, trusted = true): Session => ({
 
 export const entry: Entry = { id: 'n', kind: 'note', revision: 1, size: 5, hash: 'a', path: 'A.md' }
 export const base: Document = { ...entry, text: 'start', threads: [] }
+/** What the server has at the first sync. */
+export const head = { cursor: 1, offset: 80, entries: [entry] }
 export const edit: Draft = {
   kind: 'edit',
   opId: 'op-1',
