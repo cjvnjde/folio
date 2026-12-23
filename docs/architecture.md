@@ -64,6 +64,24 @@ A folder of `web/src` may import only from the folders above it in this table. T
 
 Put new code in the first folder of this list that has everything it needs. A test sits beside the file that it tests.
 
+### Inside the editor
+
+[Editor.tsx](../web/src/editor/Editor.tsx) is the React component around one CodeMirror view. Its files are small and named after what they do. Start here:
+
+| To change | Go to |
+| --- | --- |
+| Which extensions and keys an open note has, and their order | [mount.ts](../web/src/editor/mount.ts) |
+| How a kind of Markdown looks in Live Preview | [previewNodes.ts](../web/src/editor/previewNodes.ts) has one function for each kind. [preview.ts](../web/src/editor/preview.ts) keeps the result up to date. |
+| What may happen to hidden Markdown when someone types, deletes or pastes | [editingRules.ts](../web/src/editor/editingRules.ts), the list of all rules in their order. A rule is a transaction filter and only sees the edit, never the page. |
+| What the rest of the app can ask of an open note | `EditorHandle` in [types.ts](../web/src/editor/types.ts), then [editorHandle.ts](../web/src/editor/editorHandle.ts) |
+| The insert menu and the "/" commands | [blocks.ts](../web/src/editor/blocks.ts) lists them, [insert.ts](../web/src/editor/insert.ts) writes their Markdown. |
+| The HTML of a drawn block | [renderer.worker.ts](../web/src/editor/renderer.worker.ts), away from the page and its data |
+| New syntax | [grammar.ts](../web/src/markdown/grammar.ts), and its group in [nodes.ts](../web/src/markdown/nodes.ts) |
+
+CodeMirror counts every line break as one character. [buffer.ts](../web/src/editor/buffer.ts) keeps the exact text of the file beside it and converts positions. Everything outside the editor uses offsets of the exact text.
+
+A test of an editing rule needs no page: `editorState('- one‸')` from [testState.ts](../web/src/editor/testState.ts) is a note with its caret. [testMount.tsx](../web/src/editor/testMount.tsx) opens the whole editor in jsdom.
+
 ## Ownership of data
 
 Paths below are relative to `DATA_DIR` (`data` in a native checkout, `/data` in the image).
