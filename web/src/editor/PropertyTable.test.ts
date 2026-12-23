@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
+import { drafting } from './PropertyTable'
 import { openNote, settled } from './testNote'
 
 beforeEach(() => localStorage.setItem('folio.properties.open', '1'))
@@ -50,5 +51,18 @@ describe('the properties of a note', () => {
     part(0, 'value').blur()
     await settled()
     expect(text()).toBe('---\ndue: "2027-01-02"\n---\nBody')
+  })
+
+  it('keep the caret in place when the first property is saved', async () => {
+    const { view, text } = await openNote('Body')
+    view.dispatch({ effects: drafting.of(true) })
+    await settled()
+    expect(document.activeElement).toBe(part(0, 'name'))
+    await type(part(0, 'name'), 'status')
+    await type(part(0, 'value'), 'open')
+    part(0, 'value').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await settled()
+    expect(text()).toBe('---\nstatus: "open"\n---\nBody')
+    expect(document.activeElement).toBe(part(0, 'value'))
   })
 })

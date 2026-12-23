@@ -1,5 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react'
 import { ChevronRight, Plus, X } from 'lucide-react'
 import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField } from '@codemirror/state'
@@ -9,6 +16,7 @@ import { Select } from '../ui/Select'
 import { buffer, exact, Snapshots } from './buffer'
 import { blankRow, fits, mergeRows, rowsFor } from './propertyRows'
 import { errorMessage } from '../lib/errors'
+import { render, unmount } from './reactWidget'
 
 type Header = ReturnType<typeof properties>
 const types: PropertyType[] = ['Text', 'List', 'Date', 'Number', 'Checkbox']
@@ -33,9 +41,16 @@ export const propertyDraft = StateField.define<boolean>({
     ),
 })
 
-// The first save replaces the draft with the header's own table. Put the
-// caret back into the same input of the new table.
-let restore: { row: string; part: string; at: number } | null = null
+// A save can replace the table, as when the draft becomes the header's own. The
+// caret goes back into the same input of the new one.
+const lastInput = new WeakMap<EditorView, { row: string; part: string; at: number }>()
+const remember = (view: EditorView, row: string, part: string) =>
+  lastInput.set(view, { row, part, at: Date.now() })
+function recall(view: EditorView) {
+  const input = lastInput.get(view)
+  lastInput.delete(view)
+  if (input && Date.now() - input.at < 1000) return `[data-row="${input.row}"][data-part="${input.part}"]`
+}
 
 function save(view: EditorView, fields: Field[]) {
   const source = view.state.field(buffer)
@@ -44,7 +59,7 @@ function save(view: EditorView, fields: Field[]) {
     if (!change) return ''
     const active = document.activeElement as HTMLElement | null
     if (active?.dataset.part && view.dom.contains(active))
-      restore = { row: active.dataset.row!, part: active.dataset.part, at: Date.now() }
+      remember(view, active.dataset.row!, active.dataset.part)
     view.dispatch({
       changes: change.edits,
       effects: [exact.of(change.source), drafting.of(false)],
@@ -124,16 +139,16 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     setShown(header)
     setRows(mergeRows(shown?.fields ?? [], stored, rows))
   }
+  const focusInput = useEffectEvent(() => {
+    const input = recall(view) ?? (draft && '[data-part="name"]')
+    if (input) box.current?.querySelector<HTMLElement>(input)?.focus()
+  })
   useEffect(() => {
-    const target =
-      restore && Date.now() - restore.at < 1000
-        ? `[data-row="${restore.row}"][data-part="${restore.part}"]`
-        : draft
-          ? '[data-part="name"]'
-          : null
-    restore = null
-    if (target) box.current?.querySelector<HTMLElement>(target)?.focus()
-  }, [])
+    focusInput()
+    const resize = new ResizeObserver(() => view.requestMeasure())
+    resize.observe(box.current!)
+    return () => resize.disconnect()
+  }, [view])
   function commit(next = rows) {
     setError(save(view, next))
   }
@@ -199,7 +214,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
                 onChange={(type) => {
                   const ready = !!row.name.trim() && fits({ ...row, type })
                   // The focus is still in the list of types.
-                  if (ready) restore = { row: String(i), part: 'type', at: Date.now() }
+                  if (ready) remember(view, String(i), 'type')
                   change(i, { type }, ready)
                 }}
               />
@@ -263,7 +278,6 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
   )
 }
 
-const roots = new WeakMap<HTMLElement, { root: Root; resize: ResizeObserver }>()
 // A note's YAML header as an editable table. CodeMirror reuses the DOM as the
 // header changes, so an input keeps focus while its edit is saved.
 export class PropertyTable extends WidgetType {
@@ -280,25 +294,16 @@ export class PropertyTable extends WidgetType {
     const host = document.createElement('div')
     host.className = 'folio-properties-host'
     host.contentEditable = 'false'
-    const root = createRoot(host)
-    const resize = new ResizeObserver(() => view.requestMeasure())
-    resize.observe(host)
-    roots.set(host, { root, resize })
-    root.render(<Table header={this.header} view={view} />)
+    render(host, <Table header={this.header} view={view} />)
     return host
   }
   updateDOM(host: HTMLElement, view: EditorView) {
-    const mounted = roots.get(host)
-    if (!mounted || !this.header) return false
-    mounted.root.render(<Table header={this.header} view={view} />)
+    if (!this.header) return false
+    render(host, <Table header={this.header} view={view} />)
     return true
   }
   destroy(host: HTMLElement) {
-    const mounted = roots.get(host)
-    if (!mounted) return
-    roots.delete(host)
-    mounted.resize.disconnect()
-    queueMicrotask(() => mounted.root.unmount())
+    unmount(host)
   }
   get estimatedHeight() {
     return 36

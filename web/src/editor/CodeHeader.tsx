@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
 import { Combobox } from '@base-ui/react/combobox'
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
@@ -10,6 +9,7 @@ import { BackCloses } from '../ui/BackCloses'
 import type { EditorProps } from './types'
 import { blockTools, copyButton } from './blockTools'
 import { passage } from './buffer'
+import { render, unmount } from './reactWidget'
 
 interface LanguageOption {
   label: string
@@ -126,7 +126,6 @@ function LanguageMenu({ view, host, language }: { view: EditorView; host: HTMLEl
 
 // CodeMirror owns and reuses the DOM. Keep the toolbar alive across edits
 // to the code and resolve its current source position only on interaction.
-const roots = new WeakMap<HTMLElement, Root>()
 export class CodeHeader extends WidgetType {
   constructor(
     readonly language: string,
@@ -156,14 +155,10 @@ export class CodeHeader extends WidgetType {
     }
     const copy = copyButton('code', () => code(view, host), this.onError)
     host.append(menu, blockTools('code', { comment: discuss, primary: copy }))
-    const root = createRoot(menu)
-    roots.set(host, root)
-    root.render(<LanguageMenu view={view} host={host} language={this.language} />)
+    render(menu, <LanguageMenu view={view} host={host} language={this.language} />)
     return host
   }
   destroy(host: HTMLElement) {
-    const root = roots.get(host)!
-    roots.delete(host)
-    queueMicrotask(() => root.unmount())
+    unmount(host.querySelector<HTMLElement>('.folio-code-menu')!)
   }
 }
