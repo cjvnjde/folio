@@ -31,7 +31,7 @@ func TestWebToolsAndOutboundBoundaries(t *testing.T) {
 		w.Write([]byte(`{"results":[{"title":"Result","url":"https://example.org/","content":"text"},{"url":"file:///tmp"}]}`))
 	}))
 	defer server.Close()
-	a := configuredWeb()
+	a := newWebAccess(Settings{})
 	a.endpoint = server.URL
 	a.key = "never send to custom server"
 	result, err := a.find(t.Context(), "test + term")
@@ -50,7 +50,7 @@ func TestWebToolsAndOutboundBoundaries(t *testing.T) {
 func TestPagesInAnyEncoding(t *testing.T) {
 	const cyrillic, japanese = "\xcf\xf0\xe8\xe2\xb3\xf2, \xf1\xe2\xb3\xf2", "\x1b$B$3$s$K$A$O\x1b(B"
 	late := strings.Repeat("plain ", 300)
-	a := configuredWeb()
+	a := newWebAccess(Settings{})
 	for _, tc := range []struct{ contentType, body, want string }{
 		{"text/html; charset=windows-1251", "<p>" + cyrillic, "Привіт, світ"},
 		{"text/html", `<meta charset="windows-1251"><p>` + cyrillic, "Привіт, світ"},
@@ -119,7 +119,7 @@ func TestProviderResearchUsesSearchAndPageText(t *testing.T) {
 }
 
 func TestRedirectsStayPublic(t *testing.T) {
-	a := configuredWeb()
+	a := newWebAccess(Settings{})
 	var visited []string
 	a.pages.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 		visited = append(visited, r.URL.String())

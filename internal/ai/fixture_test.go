@@ -65,17 +65,16 @@ func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.S
 	return s, store, mux
 }
 
+// settingsFor is the configuration of a provider at this address.
+func settingsFor(origin string) Settings {
+	return Settings{BaseURL: origin + "/v1/", Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10}
+}
+
 func modelFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Store, http.Handler) {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	t.Setenv("AI_API_KEY_FILE", "")
-	t.Setenv("AI_API_KEY", "synthetic")
-	t.Setenv("AI_BASE_URL", server.URL+"/v1/")
-	t.Setenv("AI_MAX_CALLS", "")
-	t.Setenv("AI_MAX_OUTPUT_BYTES", "")
-	root := t.TempDir()
-	store, err := vault.Open(root)
+	store, err := vault.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +91,7 @@ func modelFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Stor
 			t.Fatal(err)
 		}
 	}
-	s, err := New(root, store)
+	s, err := New(settingsFor(server.URL), store)
 	if err != nil {
 		t.Fatal(err)
 	}

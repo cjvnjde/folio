@@ -114,8 +114,7 @@ data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","type":"function",
 }
 
 func TestLongAnswerIsNotCutOff(t *testing.T) {
-	t.Setenv("AI_BASE_URL", "https://provider.example/v1")
-	p, _ := configuredProvider()
+	p := newProvider(settingsFor("https://provider.example"))
 	synctest.Test(t, func(t *testing.T) {
 		body, answer := io.Pipe()
 		p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {

@@ -187,7 +187,7 @@ export class TableSessions {
     const found = this.find(view.state, cell)
     if (!found) return
     const { from, source, model, row, col } = found
-    if (!setCell(model.rows[row], col, cell.target.edit!)) return
+    if (!setCell(model.rows[row], col, cell.target.edit)) return
     const change = cellChange(source, row, col, model.rows[row])
     this.cell = undefined
     cell.session.source = source.slice(0, change.from) + change.insert + source.slice(change.to)

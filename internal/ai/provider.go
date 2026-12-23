@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 )
 
@@ -27,22 +26,10 @@ type openAI struct {
 	maxOutput     int
 }
 
-func budget(name string, fallback, ceiling int) int {
-	raw := os.Getenv(name)
-	if raw == "" {
-		return fallback
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 1 || n > ceiling {
-		return 0
-	}
-	return n
-}
-
-func configuredProvider() (*openAI, int) {
+func newProvider(cfg Settings) *openAI {
 	p := &openAI{
-		key:       strings.TrimSpace(os.Getenv("AI_API_KEY")),
-		maxOutput: budget("AI_MAX_OUTPUT_BYTES", 65536, 262144),
+		key:       strings.TrimSpace(cfg.Key),
+		maxOutput: cfg.MaxOutput,
 		// Each request is bounded by its context. A timeout here would also cut
 		// off an answer that is still streaming.
 		client: &http.Client{
@@ -50,15 +37,15 @@ func configuredProvider() (*openAI, int) {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
-	if path := os.Getenv("AI_API_KEY_FILE"); path != "" {
-		key, _ := os.ReadFile(path)
+	if cfg.KeyFile != "" {
+		key, _ := os.ReadFile(cfg.KeyFile)
 		p.key = strings.TrimSpace(string(key))
 	}
-	base, err := url.Parse(strings.TrimSpace(os.Getenv("AI_BASE_URL")))
+	base, err := url.Parse(strings.TrimSpace(cfg.BaseURL))
 	if err == nil && (base.Scheme == "https" || base.Scheme == "http") && base.Hostname() != "" && base.User == nil && base.RawQuery == "" && !base.ForceQuery && base.Fragment == "" {
 		p.endpoint = strings.TrimRight(base.String(), "/")
 	}
-	return p, budget("AI_MAX_CALLS", 32, 128)
+	return p
 }
 
 var (

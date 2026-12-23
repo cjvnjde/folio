@@ -33,7 +33,7 @@ The arrows to AI and the browser API share the same origin and session checks. A
 
 | Concern | Start here | Responsibility |
 | --- | --- | --- |
-| Startup and CLI | [cmd/workspace](../cmd/workspace/) | `config.go` reads and checks every environment variable except `AI_*`, `serve.go` opens and closes the services in order, and `main.go` has the admin commands. |
+| Startup and CLI | [cmd/workspace](../cmd/workspace/) | `config.go` reads and checks every environment variable, `serve.go` opens and closes the services in order, and `main.go` has the admin commands. |
 | Browser API | [internal/server](../internal/server/) | `routes.go` lists every route and `wire.go` their JSON bodies. `server.go` applies the request policy, `session.go` signs in and out, `auth.go` stores the owner, devices and sessions, and the other files hold the handlers by area. |
 | Vault | [internal/vault](../internal/vault/) | The comment at the top of `store.go` follows a change through the files: `apply.go` accepts it, `mutation.go` makes it, `publish.go` adds what follows from it and `disk.go` writes a batch that survives a crash. `reconcile.go` takes over edits of the files. `types.go` defines the wire data, `errors.go` the errors a caller can tell apart. |
 | Text and links | [internal/merge](../internal/merge/), [internal/links](../internal/links/) | Three-way text reconciliation, edit provenance, anchor mapping, tags and link rewriting. `vault/index.go` maintains references and `vault/search.go` searches notes. [internal/offset](../internal/offset/) counts UTF-16 units: every position in the API is one, while Go counts bytes. |

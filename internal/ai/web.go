@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -59,10 +58,10 @@ type webAccess struct {
 
 var errWeb = errors.New("public page unavailable")
 
-func configuredWeb() webAccess {
-	access := webAccess{
-		endpoint: strings.TrimSpace(os.Getenv("AI_SEARCH_URL")),
-		key:      strings.TrimSpace(os.Getenv("AI_SEARCH_API_KEY")),
+func newWebAccess(cfg Settings) webAccess {
+	return webAccess{
+		endpoint: strings.TrimSpace(cfg.SearchURL),
+		key:      strings.TrimSpace(cfg.SearchKey),
 		pages: &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{
 			DialContext: dialPublic, DisableKeepAlives: true, MaxResponseHeaderBytes: 64 << 10,
 		}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -74,7 +73,6 @@ func configuredWeb() webAccess {
 		}},
 		search: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errWeb }},
 	}
-	return access
 }
 
 func (a webAccess) searchEnabled() bool { return a.endpoint != "" || a.key != "" }

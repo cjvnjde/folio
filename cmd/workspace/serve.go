@@ -26,7 +26,7 @@ func serve(ctx context.Context, cfg config) error {
 		return err
 	}
 	defer store.Close()
-	assistant, err := ai.New(cfg.data, store)
+	assistant, err := ai.New(cfg.ai, store)
 	if err != nil {
 		return err
 	}

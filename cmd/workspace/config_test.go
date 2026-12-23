@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"folio/internal/ai"
 	"folio/internal/backup"
 	"folio/internal/bridge"
 	"folio/internal/server"
@@ -23,6 +24,7 @@ func TestDefaultConfig(t *testing.T) {
 	want := config{
 		listen: "127.0.0.1:8080",
 		data:   "data",
+		ai:     ai.Settings{MaxCalls: 32, MaxOutput: 65536},
 		server: server.Config{Origin: "http://127.0.0.1:8080", VaultName: "Folio", Theme: "system", UploadLimit: 64 << 20},
 		mcp:    bridge.Config{Socket: filepath.Join("data", "state", "mcp.sock"), Origin: "http://127.0.0.1:8080", UploadLimit: 64 << 20},
 	}
@@ -40,6 +42,9 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		"GIT_MODE": "two-way", "GIT_URL": "https://git.example/notes.git", "GIT_BRANCH": "main", "GIT_USERNAME": "folio",
 		"GIT_TOKEN": "token", "GIT_TOKEN_FILE": "/run/secrets/git", "GIT_PIN": "sha256//pin", "GIT_CA_FILE": "/run/ca.pem",
 		"GIT_IDLE": "30s", "GIT_INTERVAL": "1h",
+		"AI_BASE_URL": "https://ai.example/v1", "AI_API_KEY": "key", "AI_API_KEY_FILE": "/run/secrets/ai",
+		"AI_MAX_CALLS": "128", "AI_MAX_OUTPUT_BYTES": "1",
+		"AI_SEARCH_URL": "https://search.example/search", "AI_SEARCH_API_KEY": "search",
 		"MCP_GRANTS": "[]", "MCP_SOCKET": "/run/mcp.sock", "MCP_ISSUER": "https://login.example",
 		"MCP_CLIENT_ID": "folio", "MCP_CLIENT_SECRET": "secret",
 	}))
@@ -53,6 +58,10 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 			Origin: "https://notes.example", VaultName: "Home", Theme: "dark", VimMode: true,
 			Assets: "Files/Media", UploadLimit: 512 << 20,
 			PasswordHash: "hash", PasswordHashFile: "/run/secrets/owner",
+		},
+		ai: ai.Settings{
+			BaseURL: "https://ai.example/v1", Key: "key", KeyFile: "/run/secrets/ai", MaxCalls: 128, MaxOutput: 1,
+			SearchURL: "https://search.example/search", SearchKey: "search",
 		},
 		git: backup.Config{
 			Mode: backup.ModeTwoWay, URL: "https://git.example/notes.git", Branch: "main", Username: "folio",
@@ -87,6 +96,12 @@ func TestInvalidConfig(t *testing.T) {
 	// Notes work without the remote, so its settings never stop the server.
 	if _, err := loadConfig(variables(map[string]string{"GIT_MODE": "sideways", "GIT_URL": "nowhere"})); err != nil {
 		t.Error("a mistake in the Git remote stopped the server: ", err)
+	}
+	for _, value := range []string{"0", "129", "many"} {
+		cfg, err := loadConfig(variables(map[string]string{"AI_MAX_CALLS": value}))
+		if err != nil || cfg.ai.MaxCalls != 0 {
+			t.Errorf("AI_MAX_CALLS=%s: %d calls, %v", value, cfg.ai.MaxCalls, err)
+		}
 	}
 }
 

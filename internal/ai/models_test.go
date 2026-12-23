@@ -68,7 +68,7 @@ func TestModelSettings(t *testing.T) {
 		t.Fatal("failed provider revalidation changed settings")
 	}
 	before := lookups.Load()
-	restarted, err := New("", store)
+	restarted, err := New(settingsFor(saved.Endpoint), store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,8 +76,7 @@ func TestModelSettings(t *testing.T) {
 	if !reflect.DeepEqual(restarted.Config(), saved) || before != lookups.Load() {
 		t.Fatal("restart lost model choices or required a live provider")
 	}
-	t.Setenv("AI_BASE_URL", "https://another.invalid/v1")
-	changed, err := New("", store)
+	changed, err := New(settingsFor("https://another.invalid"), store)
 	if err != nil {
 		t.Fatal(err)
 	}

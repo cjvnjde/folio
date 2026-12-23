@@ -44,15 +44,12 @@ func appWith(t *testing.T, checkpoints backup.Config) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"AI_API_KEY_FILE", "AI_BASE_URL"} {
-		t.Setenv(name, "")
-	}
 	dir := t.TempDir()
 	store, err := vault.Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assistant, err := ai.New(dir, store)
+	assistant, err := ai.New(ai.Settings{}, store)
 	if err != nil {
 		t.Fatal(err)
 	}

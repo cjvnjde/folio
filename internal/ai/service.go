@@ -35,16 +35,28 @@ type Service struct {
 	workers sync.WaitGroup
 }
 
-func New(_ string, store *vault.Store) (*Service, error) {
-	p, calls := configuredProvider()
+// Settings is what the owner set up AI with. An app sees only the Config of it.
+// AI stays off while a part of it is missing or out of range.
+type Settings struct {
+	BaseURL string
+	Key     string
+	KeyFile string // wins over Key
+	// The most provider calls in one run, and the most bytes in one answer.
+	MaxCalls, MaxOutput int
+	// A search endpoint, or a key for Brave without one.
+	SearchURL, SearchKey string
+}
+
+func New(cfg Settings, store *vault.Store) (*Service, error) {
+	p := newProvider(cfg)
 	s := &Service{
-		docs: store, web: configuredWeb(), db: store.DB(), provider: p, maxCalls: calls, requestTimeout: 3 * time.Minute,
+		docs: store, web: newWebAccess(cfg), db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute,
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}
-	s.config.Configured = p.endpoint != "" && p.key != "" && calls > 0 && p.maxOutput > 0
+	s.config.Configured = p.endpoint != "" && p.key != "" && cfg.MaxCalls > 0 && p.maxOutput > 0
 	if err := openHistory(s.db); err != nil {
 		return nil, err
 	}

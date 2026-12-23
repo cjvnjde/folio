@@ -15,7 +15,7 @@ import (
 
 func TestScopedChatReplay(t *testing.T) {
 	var calls atomic.Int32
-	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		calls.Add(1)
 		if in.Model != "synthetic-model" || in.ReasoningEffort != nil {
 			t.Error("missing model or overridden provider thinking default")
@@ -59,7 +59,7 @@ func TestScopedChatReplay(t *testing.T) {
 		t.Fatalf("invalid history: %s", data)
 	}
 	// A fresh service has no cached runs, but still rejects completed IDs.
-	restarted, err := New("", store)
+	restarted, err := New(settingsFor(s.Config().Endpoint), store)
 	if err != nil {
 		t.Fatal(err)
 	}

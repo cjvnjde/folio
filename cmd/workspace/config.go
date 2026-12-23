@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"folio/internal/ai"
 	"folio/internal/backup"
 	"folio/internal/bridge"
 	"folio/internal/server"
@@ -20,12 +21,12 @@ import (
 )
 
 // config is what the owner set through the environment. This file is the only
-// one that reads it, with one exception: internal/ai reads AI_* itself.
-// docs/operations.md has the table of every variable; keep the two in step.
+// one that reads it. docs/operations.md has the table of every variable; keep the two in step.
 type config struct {
 	listen string
 	data   string // the vault, its database and its private state
 	server server.Config
+	ai     ai.Settings
 	git    backup.Config
 	mcp    bridge.Config
 }
@@ -47,11 +48,17 @@ func (env environment) socket() string {
 
 // loadConfig reads and checks the settings of the server. It turns down what
 // would only fail later, except for the Git remote: notes have to work without
-// it, so its mistakes show up as the sync's own error.
+// it, so its mistakes show up as the sync's own error. For the same reason a
+// mistake in the settings for AI only keeps AI off.
 func loadConfig(env environment) (config, error) {
 	cfg := config{
 		listen: env.listen(),
 		data:   env.data(),
+		ai: ai.Settings{
+			BaseURL: env("AI_BASE_URL"), Key: env("AI_API_KEY"), KeyFile: env("AI_API_KEY_FILE"),
+			MaxCalls: env.budget("AI_MAX_CALLS", 32, 128), MaxOutput: env.budget("AI_MAX_OUTPUT_BYTES", 64<<10, 256<<10),
+			SearchURL: env("AI_SEARCH_URL"), SearchKey: env("AI_SEARCH_API_KEY"),
+		},
 		git: backup.Config{
 			Mode: backup.Mode(env("GIT_MODE")), URL: env("GIT_URL"), Branch: env("GIT_BRANCH"),
 			Username: env("GIT_USERNAME"), Token: env("GIT_TOKEN"), TokenFile: env("GIT_TOKEN_FILE"),
@@ -145,6 +152,15 @@ func (env environment) duration(name string) (time.Duration, error) {
 		return 0, fmt.Errorf("%s must be a positive duration", name)
 	}
 	return d, nil
+}
+
+// budget is zero, which allows nothing, for a number that is out of range.
+func (env environment) budget(name string, fallback, most int) int {
+	n, err := strconv.Atoi(env.or(name, strconv.Itoa(fallback)))
+	if err != nil || n < 1 || n > most {
+		return 0
+	}
+	return n
 }
 
 // clientConfig is for the stdio command, which runs beside an agent and needs
