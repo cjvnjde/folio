@@ -36,6 +36,8 @@ import { basename, dirname, join } from '../vault/paths'
 import { label } from '../vault/titles'
 import { errorMessage } from '../lib/errors'
 import type { Tree } from './files'
+import { EntryMenu } from './EntryMenu'
+import type { FileActions } from './useFileActions'
 
 export interface TreeHandle {
   reveal: (path: string, focus?: boolean) => void
@@ -44,19 +46,26 @@ export interface TreeHandle {
   newFolder: (parent: string) => void
 }
 
+// The part of the vault that the tree shows and changes. The whole of it is new
+// after every keystroke in a note.
+type TreeVault = Pick<Vault, 'loading' | 'online' | 'create' | 'move' | 'assetURL'>
+
+export function useTreeVault({ loading, online, create, move, assetURL }: Vault): TreeVault {
+  return useMemo(
+    () => ({ loading, online, create, move, assetURL }),
+    [loading, online, create, move, assetURL],
+  )
+}
+
+// It is memoized, so everything here has to stay the same while it did not change.
 interface TreeProps {
   tree: Tree
   active: string
   storageKey: string
-  vault: Vault
+  vault: TreeVault
+  actions: FileActions
   onOpen: NavigationProps['onOpen']
   onError: NavigationProps['onError']
-  // Several entries when the menu opens on a multiple selection.
-  menu: (entries: Entry[]) => ReactNode
-  trash: (entries: Entry[]) => void
-  // The keyboard alternative to dragging an entry.
-  move: (entry: Entry) => void
-  newNote: (parent: string) => void
   onDropNote: NavigationProps['onDropNote']
 }
 
@@ -259,7 +268,7 @@ function TreeRow({
   onFocus: () => void
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
   activate: (event: MouseEvent) => void
-  newNote: TreeProps['newNote']
+  newNote: (parent: string) => void
   children?: ReactNode
 }) {
   const folder = entry.kind === 'folder'
@@ -337,7 +346,7 @@ function RootDrop({ active }: { active: boolean }) {
 
 export default memo(
   forwardRef<TreeHandle, TreeProps>(function FileTree(props, ref) {
-    const { tree, active, storageKey, vault, menu, trash, move, onOpen, newNote } = props
+    const { tree, active, storageKey, vault, actions, onOpen } = props
     const root = useRef<HTMLDivElement>(null)
     const menuActions = useRef<ContextMenu.Root.Actions>(null)
     const [expanded, setExpanded] = useState(() => readExpanded(storageKey))
@@ -488,7 +497,7 @@ export default memo(
       if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyM') {
         event.preventDefault()
         event.stopPropagation()
-        move(rows[index].entry)
+        actions.move(rows[index].entry)
         return
       }
       if (event.altKey || event.ctrlKey || event.metaKey) return
@@ -525,7 +534,7 @@ export default memo(
           setEditing(entry.id)
           break
         case 'Delete':
-          trash(group(entry.id))
+          void actions.trash(group(entry.id))
           break
         case 'ContextMenu':
         case 'F10': {
@@ -661,7 +670,7 @@ export default memo(
                       onFocus={() => setFocus(entry.id)}
                       onKeyDown={(event) => keys(event, index)}
                       activate={(event) => click(event, entry, index)}
-                      newNote={newNote}
+                      newNote={(parent) => void actions.create('note', parent)}
                     >
                       {editing === entry.id && (
                         <NameInput
@@ -692,7 +701,9 @@ export default memo(
                   }
                   finalFocus={false}
                 >
-                  {menuEntries.current.length > 0 && menu(menuEntries.current)}
+                  {menuEntries.current.length > 0 && (
+                    <EntryMenu entries={menuEntries.current} actions={actions} />
+                  )}
                   <BackCloses />
                 </ContextMenu.Popup>
               </ContextMenu.Positioner>

@@ -1,4 +1,4 @@
-import { useCallback, useInsertionEffect, useRef } from 'react'
+import { useCallback, useInsertionEffect, useRef, useState } from 'react'
 
 /**
  * A callback that stays the same function and runs the latest version of `run`.
@@ -12,4 +12,23 @@ export function useStableCallback<Args extends unknown[], Result>(run: (...args:
     latest.current = run
   })
   return useCallback((...args: Args) => latest.current(...args), [])
+}
+
+/** The same for several callbacks that go around together. */
+export function useStableCallbacks<T extends { [name in keyof T]: (...args: never[]) => unknown }>(
+  callbacks: T,
+): T {
+  const latest = useRef(callbacks)
+  useInsertionEffect(() => {
+    latest.current = callbacks
+  })
+  const [stable] = useState(() => {
+    const names = Object.keys(callbacks) as (keyof T)[]
+    const call =
+      (name: keyof T) =>
+      (...args: never[]) =>
+        latest.current[name](...args)
+    return Object.fromEntries(names.map((name) => [name, call(name)])) as T
+  })
+  return stable
 }

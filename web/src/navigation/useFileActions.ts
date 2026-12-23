@@ -1,0 +1,120 @@
+import { useRef, type RefObject } from 'react'
+import type { Entry } from '../api'
+import { errorMessage } from '../lib/errors'
+import type { Vault } from '../sync/types'
+import { copyText } from '../ui/clipboard'
+import { notify } from '../ui/Toasts'
+import { useStableCallbacks } from '../ui/useStableCallback'
+import { pageAddress } from '../vault/address'
+import { join } from '../vault/paths'
+import { newNote } from '../vault/templates'
+import { download, duplicate, outermost, presentation, type Tree } from './files'
+import type { TreeHandle } from './FileTree'
+import type { NavigationProps } from './types'
+
+/** What can be done with files from the tree, its menu and the buttons above it. */
+export interface FileActions {
+  create: (kind: 'note' | 'folder', parent?: string) => Promise<void>
+  rename: (entry: Entry) => void
+  // Asks for the folder. The keyboard alternative to dragging an entry.
+  move: (entry: Entry) => void
+  trash: (entries: Entry[]) => Promise<void>
+  duplicate: (entry: Entry) => Promise<void>
+  download: (entry: Entry) => Promise<void>
+  copyPaths: (entries: Entry[]) => Promise<void>
+  copyLink: (entry: Entry) => Promise<void>
+}
+
+/** The actions stay the same object, so the tree is only drawn again when it changed. */
+export function useFileActions({
+  vault,
+  tree,
+  treeRef,
+  move,
+  onCopied,
+  onOpen,
+  onCreated,
+  onShowTree,
+  onError,
+}: {
+  vault: Vault
+  tree: Tree
+  treeRef: RefObject<TreeHandle | null>
+  move: FileActions['move']
+  onCopied: (message: string) => void
+} & Pick<NavigationProps, 'onOpen' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
+  const pendingNames = useRef(new Set<string>())
+  return useStableCallbacks<FileActions>({
+    async create(kind, parent = '') {
+      if (kind === 'folder') {
+        onShowTree()
+        treeRef.current?.newFolder(parent)
+        return
+      }
+      const base = join(parent, 'Untitled')
+      let path = `${base}.md`
+      for (let i = 2; tree.paths.has(path) || pendingNames.current.has(path); i++) {
+        path = `${base} (${i}).md`
+      }
+      pendingNames.current.add(path)
+      try {
+        const text = await newNote(path, '', vault.entries, vault.read)
+        const entry = await vault.create(path, 'note', text)
+        treeRef.current?.reveal(entry.path, false)
+        onCreated(entry)
+      } catch (error) {
+        onError(errorMessage(error))
+      } finally {
+        pendingNames.current.delete(path)
+      }
+    },
+    rename(entry) {
+      onShowTree()
+      treeRef.current?.rename(entry)
+    },
+    move,
+    async trash(entries) {
+      const moved: Entry[] = []
+      try {
+        for (const entry of outermost(entries)) {
+          await vault.trash(entry.id)
+          moved.push(entry)
+        }
+      } catch (error) {
+        return onError(errorMessage(error))
+      }
+      const what = entries.length > 1 ? `${entries.length} items` : `“${presentation(entries[0]).title}”`
+      notify(`Moved ${what} to trash`, async () => {
+        try {
+          for (const entry of moved) await vault.restore(entry.id)
+        } catch (error) {
+          onError(errorMessage(error))
+        }
+      })
+    },
+    async duplicate(entry) {
+      try {
+        const created = await duplicate(vault, tree, entry)
+        treeRef.current?.reveal(created.path, false)
+        if (created.kind === 'note') onOpen(created.id)
+      } catch (error) {
+        onError(errorMessage(error))
+      }
+    },
+    async download(entry) {
+      try {
+        await download(vault, entry)
+      } catch (error) {
+        onError(errorMessage(error))
+      }
+    },
+    async copyPaths(entries) {
+      if (await copyText(entries.map((entry) => entry.path).join('\n'), onError))
+        onCopied(entries.length > 1 ? 'Paths copied' : 'Path copied')
+    },
+    async copyLink(entry) {
+      const { href } = new URL(pageAddress(entry, vault.entries), location.origin)
+      if (await copyText(href, onError)) onCopied('Link copied')
+    },
+  })
+}

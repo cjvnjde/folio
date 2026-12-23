@@ -296,7 +296,7 @@ export function Finder({
       if (!controller.signal.aborted) setTagged({ hits: [], partial: false, error: errorMessage(reason) })
     })
     return () => controller.abort()
-  }, [tag, vault.online])
+  }, [tag, vault.online, notesWith])
   const tagging = typed != null
   useEffect(() => {
     if (!tagging) return
@@ -305,7 +305,7 @@ export function Finder({
       if (!controller.signal.aborted) setTags({ tags: [], partial: false })
     })
     return () => controller.abort()
-  }, [tagging, vault.online])
+  }, [tagging, vault.online, allTags])
   useLayoutEffect(() => {
     list.current?.children[current]?.scrollIntoView({ block: 'nearest' })
   }, [current, query, found])

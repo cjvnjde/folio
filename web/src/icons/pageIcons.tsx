@@ -111,11 +111,15 @@ export async function cutOut(blob: Blob): Promise<Blob> {
   return square.convertToBlob({ type: 'image/png' })
 }
 
-export function IconImage({ asset, vault }: { asset: Entry; vault: Vault }) {
+// What it takes to show a picture of the vault.
+type PictureSource = Pick<Vault, 'assetURL' | 'online'>
+
+export function IconImage({ asset, vault }: { asset: Entry; vault: PictureSource }) {
+  const { assetURL, online } = vault
   const [url, setURL] = useState<string | null>()
   useEffect(() => {
     let current = true
-    vault.assetURL(asset.id).then(
+    assetURL(asset.id).then(
       (src) => {
         if (current) setURL(src)
       },
@@ -126,7 +130,7 @@ export function IconImage({ asset, vault }: { asset: Entry; vault: Vault }) {
     return () => {
       current = false
     }
-  }, [asset.id, asset.hash, vault.assetURL, vault.online])
+  }, [asset.id, asset.hash, assetURL, online])
   if (url === null) return <ImageOff size="1em" aria-hidden="true" />
   return (
     <img
@@ -140,7 +144,7 @@ export function IconImage({ asset, vault }: { asset: Entry; vault: Vault }) {
   )
 }
 
-export function pageImage(paths: Map<string, Entry>, entry: Entry, vault: Vault) {
+export function pageImage(paths: Map<string, Entry>, entry: Entry, vault: PictureSource) {
   if (entry.kind !== 'note') return null
   const asset = paths.get(iconPath(entry.id))
   return asset?.kind === 'asset' && <IconImage key={asset.id} asset={asset} vault={vault} />
