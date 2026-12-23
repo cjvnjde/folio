@@ -62,7 +62,7 @@ A folder of `web/src` may import only from the folders above it in this table. T
 | [settings](../web/src/settings/) | The settings dialog and the choice of AI models. |
 | [app](../web/src/app/) | The workspace: layout, page navigation, panels, shortcuts, the service worker. |
 
-Put new code in the first folder of this list that has everything it needs. A test sits beside the file that it tests.
+Put new code in the first folder of this list that has everything it needs. A test sits beside the file that it tests. Tests of components and hooks run in jsdom and draw them with [ui/testing.tsx](../web/src/ui/testing.tsx).
 
 ## Ownership of data
 
