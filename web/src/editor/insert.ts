@@ -40,8 +40,7 @@ function insertionPoint(state: EditorState) {
   const pos = state.selection.main.to
   // A cursor in a fence or table must not split its source in two.
   const block = enclosing(treeTo(state, pos).resolveInner(pos, -1), isOwnBlock)
-  const end = block?.parent?.name === 'Document' ? block.to : pos
-  return state.doc.lineAt(end).to
+  return state.doc.lineAt(block?.to ?? pos).to
 }
 
 class Slot extends WidgetType {
