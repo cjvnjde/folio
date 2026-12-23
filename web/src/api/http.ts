@@ -43,6 +43,17 @@ export async function request(path: string, init: RequestInit = {}) {
   return response
 }
 
+// Long enough for a poor phone connection, short enough to notice a dead one.
+const patience = 120_000
+const slowest = 32 * 1024 // bytes a second
+
+// A signal that also ends the request when it takes longer than a slow
+// connection needs for that many bytes.
+export function limited(signal?: AbortSignal, bytes = 0) {
+  const limit = AbortSignal.timeout(patience + Math.ceil(bytes / slowest) * 1000)
+  return signal ? AbortSignal.any([signal, limit]) : limit
+}
+
 export async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await request(path, init)
   return response.status === 204 ? (undefined as T) : response.json()

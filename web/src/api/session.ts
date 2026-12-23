@@ -1,4 +1,4 @@
-import { json, sending } from './http'
+import { json, limited, sending } from './http'
 import type { LoginRequest, Session } from './wire/server'
 import type { Ack } from './wire/shared'
 
@@ -8,7 +8,7 @@ export function signIn(password: string, remember: boolean) {
 
 // Fails with status 401 when this browser is not signed in.
 export function getSession(signal?: AbortSignal) {
-  return json<Session>('/api/session', { signal })
+  return json<Session>('/api/session', { signal: limited(signal) })
 }
 
 // Ends the session of this browser.
