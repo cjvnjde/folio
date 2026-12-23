@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest'
-import { headings } from './headings'
+import { describe, expect, it } from 'vitest'
+import { anchorOffset, headings } from './headings'
 
 it('leaves the YAML header out and keeps file offsets', () => {
   const text = '---\r\nstatus: open\r\ntags: [a]\r\n---\r\n# One 😀\r\n\r\ntext\r\n\r\n## Two\r\n'
@@ -12,4 +12,19 @@ it('reads a note that starts with a rule', () => {
   expect(headings('---\n\nTitle\n===\n').map((h) => h.title)).toEqual(['Title'])
   expect(headings('---\n\n# One\n\n---\n\n# Two\n').map((h) => h.title)).toEqual(['One', 'Two'])
   expect(headings('# Only').map((h) => h.from)).toEqual([0])
+})
+
+describe('the part of a note that a link leads to', () => {
+  const text = '# First part\n\nSome words ^one\n\n## Second *part*\n\nx^two ^two\n'
+  it.each([
+    ['#first-part', text.indexOf('# First')],
+    ['second-part', text.indexOf('## Second')],
+    ['#First Part', text.indexOf('# First')],
+    ['#^one', text.indexOf('^one')],
+    ['^two', text.lastIndexOf('^two')],
+    ['', 0],
+    ['#', 0],
+    ['#third', null],
+    ['#^o', null],
+  ])('%s', (anchor, offset) => expect(anchorOffset(text, anchor)).toBe(offset))
 })

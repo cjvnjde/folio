@@ -1,0 +1,209 @@
+import { acceptCompletion } from '@codemirror/autocomplete'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { deleteMarkupBackward } from '@codemirror/lang-markdown'
+import { indentUnit, syntaxHighlighting } from '@codemirror/language'
+import { search, searchKeymap } from '@codemirror/search'
+import { EditorState, Prec, Transaction, type TransactionSpec } from '@codemirror/state'
+import { drawSelection, dropCursor, EditorView, keymap } from '@codemirror/view'
+import { classHighlighter } from '@lezer/highlight'
+import { getCM, vim } from '@replit/codemirror-vim'
+import { markdownSupport } from '../markdown/grammar'
+import { blankClicks, blankKeys, emptyPageSlot, filling } from './blanks'
+import { buffer, BufferText, changesBetween, exact, Snapshots } from './buffer'
+import { clearance } from './clearance'
+import { clipboard } from './clipboard'
+import { wikiPicker } from './completions'
+import { displayChanges, displayMode } from './displayMode'
+import { editingRules } from './editingRules'
+import { refreshLinks } from './embeds'
+import { continueMarkdown } from './enter'
+import { leaveEquation } from './equation'
+import { findPanel } from './FindPanel'
+import { caretAtOpen } from './firstLine'
+import { lineHints } from './hints'
+import { edgeTyping } from './input'
+import { indentItems, outdentItems } from './listIndent'
+import { liveData } from './liveData'
+import { newLines } from './newLine'
+import { noteHover } from './noteHover'
+import { imageSlot } from './pictureSlot'
+import { composing, preview } from './preview'
+import { propertyDraft } from './PropertyTable'
+import { readingPosition } from './readingPosition'
+import type { RecentEditors } from './recent'
+import { selectionReport } from './selectionReport'
+import { slashCommands, type TemplateCommands } from './slash'
+import { sourcePreview } from './sourcePreview'
+import { highlightCells } from './tableSelection'
+import { tagSuggestions } from './tagInput'
+import { passageHighlights, threads, updateThreads, widgetThreads } from './threads'
+import type { BlockKind, EditorProps } from './types'
+
+export interface MountedEditor {
+  view: EditorView
+  // Whether it is as it was when the note was last closed.
+  restored: boolean
+  snapshots: Snapshots
+  attach(files: File[], point?: { x: number; y: number }): void
+  destroy(): void
+}
+
+interface Mount {
+  host: HTMLElement
+  // As high as the chat bar that floats over the end of the note.
+  spacer: HTMLElement
+  // Shown on an empty page.
+  offer: HTMLElement
+  props: () => EditorProps
+  recent: RecentEditors
+  insert: (view: EditorView, kind: BlockKind) => void
+  templates: TemplateCommands
+}
+
+// These come before the keys of any other extension.
+const firstKeys = (props: () => EditorProps) =>
+  Prec.highest(
+    keymap.of([
+      { key: 'Enter', run: acceptCompletion },
+      { key: 'Enter', run: leaveEquation },
+      { key: 'Enter', run: continueMarkdown },
+      { key: 'Backspace', run: deleteMarkupBackward },
+      { key: 'Tab', run: acceptCompletion },
+      blankKeys(props),
+      { key: 'Tab', run: indentItems, shift: outdentItems },
+    ]),
+  )
+
+// Drawing the text anew while an input method composes a word would end it.
+const composition = EditorView.domEventObservers({
+  compositionstart(_, view) {
+    view.dispatch({ effects: composing.of(true) })
+  },
+  compositionend(_, view) {
+    queueMicrotask(() => {
+      if (view.dom.isConnected) view.dispatch({ effects: composing.of(false) })
+    })
+  },
+})
+
+// Passages of a table are marked in its cells, which are not part of the text.
+const cellHighlights = EditorView.updateListener.of(({ view, startState, state }) => {
+  if (startState.field(passageHighlights) !== state.field(passageHighlights)) highlightCells(view)
+})
+
+// Hands every edit to the app, which saves it.
+const changeReport = (props: () => EditorProps, snapshots: Snapshots) =>
+  EditorView.updateListener.of(({ docChanged, transactions, changes, state }) => {
+    if (!docChanged) return
+    const remote = transactions.some((tr) => tr.annotation(Transaction.remote))
+    snapshots.update(changes, remote)
+    if (remote) return
+    const { doc, onChange, saveThread, onError } = props()
+    const changed = transactions.filter((tr) => tr.docChanged)
+    const anchors = changed.length === 1 ? widgetThreads(changed[0], doc) : []
+    onChange(state.field(buffer).text)
+    for (const thread of anchors) void saveThread(thread).catch((error) => onError(error.message))
+  })
+
+export function mountEditor({ host, spacer, offer, props, recent, insert, templates }: Mount): MountedEditor {
+  const initial = props()
+  const { id, text } = initial.doc
+  const cached = recent.take(id, text)
+  const snapshots = new Snapshots()
+  const { extension: pasting, upload } = clipboard(props)
+  const { extension: clear, bottom } = clearance(spacer)
+  const extensions = [
+    cached ? buffer : buffer.init(() => new BufferText(text)),
+    history(),
+    // Native selection follows actual glyphs across line padding, block
+    // replacements and table cells. Vim needs the synthetic block cursor.
+    initial.vimMode ? [Prec.highest(vim({ status: true })), drawSelection()] : [],
+    dropCursor(),
+    EditorView.lineWrapping,
+    indentUnit.of('  '),
+    EditorView.contentAttributes.of({
+      'aria-label': 'Markdown editor',
+      spellcheck: 'false',
+      autocapitalize: 'sentences',
+    }),
+    displayMode(initial),
+    emptyPageSlot(offer),
+    threads(props),
+    clear,
+    firstKeys(props),
+    pasting,
+    filling,
+    blankClicks,
+    edgeTyping,
+    lineHints,
+    newLines,
+    editingRules,
+    liveData,
+    preview(props, cached?.viewport),
+    sourcePreview(props),
+    wikiPicker(props, [
+      tagSuggestions(props),
+      slashCommands(insert, (action) => action !== 'generate' || !!props().imageModel, templates),
+    ]),
+    markdownSupport,
+    syntaxHighlighting(classHighlighter),
+    imageSlot,
+    propertyDraft,
+    readingPosition,
+    search({ top: true, literal: true, createPanel: findPanel }),
+    keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
+    EditorView.domEventObservers({
+      scroll: (_, view) => props().onScroll(view.scrollDOM.scrollTop),
+    }),
+    composition,
+    cellHighlights,
+    changeReport(props, snapshots),
+    selectionReport(props, spacer, bottom),
+  ]
+  const view = new EditorView({
+    parent: host,
+    state: cached
+      ? cached.restore(extensions)
+      : EditorState.create({ doc: text, selection: { anchor: caretAtOpen(text) }, extensions }),
+    scrollTo: cached?.scroll,
+  })
+  const events = new AbortController()
+  noteHover(view.contentDOM, props, events.signal)
+  const cm = getCM(view)
+  if (cm) cm.save = () => props().onSave()
+  return {
+    view,
+    restored: !!cached,
+    snapshots,
+    attach(files, point) {
+      if (point) view.dispatch({ selection: { anchor: view.posAtCoords(point, false) } })
+      view.focus()
+      const { from, to } = view.state.selection.main
+      void upload(view, files, from, to)
+    },
+    destroy() {
+      events.abort()
+      CSS.highlights?.delete('folio-passages')
+      recent.remember(id, { state: view.state, viewport: view.viewport, scroll: view.scrollSnapshot() })
+      view.destroy()
+    },
+  }
+}
+
+// Brings an open editor in line with what the app now has: other settings, a new
+// list of files, or a change of the text that came from elsewhere.
+export function updateEditor(view: EditorView, before: EditorProps, now: EditorProps) {
+  const { text, threads } = now.doc
+  const source = view.state.field(buffer)
+  const effects = displayChanges(view, before, now)
+  const edit: TransactionSpec = {}
+  const external = text !== before.doc.text && text !== source.text
+  if (external) {
+    edit.changes = changesBetween(source.text, text)
+    edit.annotations = [Transaction.remote.of(true), Transaction.addToHistory.of(false)]
+    effects.push(exact.of(new BufferText(text)))
+  }
+  if (external || threads !== before.doc.threads) effects.push(updateThreads.of(threads ?? []))
+  if (effects.length) view.dispatch({ ...edit, effects })
+  if (now.entries !== before.entries) refreshLinks(view.contentDOM, now.entries)
+}

@@ -1,0 +1,227 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { ContextMenu } from '@base-ui/react/context-menu'
+import { selectAll } from '@codemirror/commands'
+import { openSearchPanel } from '@codemirror/search'
+import type { EditorView } from '@codemirror/view'
+import {
+  ClipboardPaste,
+  Code,
+  Copy,
+  Images,
+  MessageSquarePlus,
+  MoveHorizontal,
+  Paperclip,
+  PenLine,
+  RotateCcw,
+  Search,
+  TextSelect,
+  Trash2,
+} from 'lucide-react'
+import type { BlockLayout } from '../api'
+import { BackCloses } from '../ui/BackCloses'
+import { copyImage, copyText } from '../ui/clipboard'
+import { keys } from '../ui/shortcuts'
+import { keyboardClosed, shareTouch, touchMenu } from '../ui/typing'
+import { applyLayout } from './applyLayout'
+import { buffer, selection } from './buffer'
+import type { EditorProps } from './types'
+import { blockMenus, type BlockMenu } from './widgets'
+
+// A long press on text selects it, and the phone brings its handles and a menu.
+// Ours would cover both and close the keyboard, so there it is only for blocks
+// without text of their own.
+const pressable = '.fr-picture, .fr-diagram, .fr-math, .fr-inlineMath'
+function selectable(target: EventTarget | null) {
+  if (!(target instanceof Element)) return true
+  return !target.closest(pressable) || !!target.closest('.fr-projection')
+}
+
+// The first long press also focuses the editor. CodeMirror would then set a
+// selection of its own: the same one again if an earlier redraw asked for it,
+// which makes Android hide the handles, or the old caret if the pressed text is
+// rendered and can't be edited.
+function keepSelection(view: EditorView, target: EventTarget | null) {
+  const { docView } = view as unknown as { docView?: { forceSelection: boolean } }
+  if (docView) docView.forceSelection = false
+  if (target instanceof HTMLElement && !target.isContentEditable) view.contentDOM.blur()
+}
+
+// What the menu does to the block under the pointer, if that has actions.
+function blockUnder(target: Element | null) {
+  const host = target?.closest<HTMLElement>('.folio-rendered, .folio-inline-rendered')
+  if (!host || !target) return
+  // A picture can be a link, and its own toolbar covers most of a small one.
+  const own =
+    !target.closest('.fr-projection') &&
+    (target.closest('.fr-picture, .fr-block-tools') || !target.closest('button, a, textarea'))
+  return own ? blockMenus.get(host)?.(target) : undefined
+}
+
+interface Props {
+  props: EditorProps
+  // The element that the editor is mounted in.
+  host: RefObject<HTMLDivElement | null>
+  view: () => EditorView
+  attach: () => void
+}
+
+function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { block: BlockMenu }) {
+  const { comments, onError } = props
+  function resize(layout: BlockLayout) {
+    const base = view().state.field(buffer).text
+    if (!applyLayout(view(), props, base, [{ ...block.block, layout }]))
+      onError('Select a single block to resize.')
+  }
+  return (
+    <>
+      {comments && (
+        <ContextMenu.Item onClick={block.comment}>
+          <MessageSquarePlus /> Comment
+        </ContextMenu.Item>
+      )}
+      {block.draw && (
+        <ContextMenu.Item onClick={block.draw}>
+          <PenLine /> Draw on image
+        </ContextMenu.Item>
+      )}
+      {block.image && (
+        <ContextMenu.Item onClick={() => void copyImage(block.image!, onError)}>
+          <Images /> Copy image
+        </ContextMenu.Item>
+      )}
+      {block.resizes && (
+        <>
+          <ContextMenu.Item onClick={() => resize({ fullWidth: true })}>
+            <MoveHorizontal /> Full width
+          </ContextMenu.Item>
+          <ContextMenu.Item onClick={() => resize({ reset: true })}>
+            <RotateCcw /> Reset size
+          </ContextMenu.Item>
+        </>
+      )}
+      <ContextMenu.Item onClick={block.edit}>
+        <Code /> Show source
+      </ContextMenu.Item>
+      <ContextMenu.Item onClick={() => void copyText(block.range.quote, onError)}>
+        <Copy /> Copy Markdown
+      </ContextMenu.Item>
+      {block.remove && (
+        <>
+          <ContextMenu.Separator />
+          <ContextMenu.Item className="danger" onClick={block.remove}>
+            <Trash2 /> Delete {block.video ? 'video' : 'image'}
+          </ContextMenu.Item>
+        </>
+      )}
+    </>
+  )
+}
+
+function TextItems({ selected, props, view, attach }: Omit<Props, 'host'> & { selected: boolean }) {
+  const { comments, onError, onMediaComment } = props
+  async function paste() {
+    try {
+      const text = await navigator.clipboard.readText()
+      const { state, dom } = view()
+      if (!text || !dom.isConnected) return
+      view().dispatch({ ...state.replaceSelection(text), userEvent: 'input.paste', scrollIntoView: true })
+      view().focus()
+    } catch {
+      onError(`Could not access the clipboard. Use ${keys('Mod-v')} to paste.`)
+    }
+  }
+  function comment() {
+    const range = selection(view().state)
+    if (range) onMediaComment(range, true)
+  }
+  function copy() {
+    const range = selection(view().state)
+    if (range) void copyText(range.quote, onError)
+  }
+  return (
+    <>
+      <ContextMenu.Item onClick={attach}>
+        <Paperclip /> Attach files…
+      </ContextMenu.Item>
+      {selected && comments && (
+        <ContextMenu.Item onClick={comment}>
+          <MessageSquarePlus /> Comment
+        </ContextMenu.Item>
+      )}
+      {selected && (
+        <ContextMenu.Item onClick={copy}>
+          <Copy /> Copy
+        </ContextMenu.Item>
+      )}
+      <ContextMenu.Item onClick={paste}>
+        <ClipboardPaste /> Paste text
+      </ContextMenu.Item>
+      <ContextMenu.Item onClick={() => selectAll(view())}>
+        <TextSelect /> Select all
+      </ContextMenu.Item>
+      <ContextMenu.Item onClick={() => openSearchPanel(view())}>
+        <Search /> Find in note
+      </ContextMenu.Item>
+    </>
+  )
+}
+
+// The element that holds the editor, and the menu for what is under the pointer.
+export function EditorMenu({ props, host, view, attach }: Props) {
+  const [selected, setSelected] = useState(false)
+  const [block, setBlock] = useState<BlockMenu>()
+  // Back in the editor, a phone opens its keyboard. After a long press on a
+  // picture that is only wanted if the note was being written.
+  const reading = useRef(false)
+  useLayoutEffect(() => {
+    const element = host.current!
+    // The menu listens further up, also to keep the phone from showing its own.
+    const press = (event: MouseEvent) => {
+      const touch = touchMenu(event)
+      if (!touch || (touch === 'press' && !selectable(event.target))) return
+      event.stopPropagation()
+      keepSelection(view(), event.target)
+    }
+    element.addEventListener('contextmenu', press)
+    return () => element.removeEventListener('contextmenu', press)
+  }, [host, view])
+  function open(event: Event) {
+    const actions = blockUnder(event.target instanceof Element ? event.target : null)
+    setBlock(actions)
+    if (actions) return
+    const { state } = view()
+    if (event instanceof MouseEvent && event.button === 2) {
+      const { from, to } = state.selection.main
+      const anchor = view().posAtCoords({ x: event.clientX, y: event.clientY }, false)
+      if (anchor < from || anchor > to) view().dispatch({ selection: { anchor } })
+    }
+    setSelected(!view().state.selection.main.empty)
+  }
+  return (
+    <ContextMenu.Root onOpenChange={(shown, { event }) => shown && open(event)}>
+      <ContextMenu.Trigger
+        className="folio-editor-host"
+        ref={host}
+        onPointerDown={(event) => {
+          reading.current = event.pointerType === 'touch' && (keyboardClosed() || !view().hasFocus)
+        }}
+        onTouchStart={(event) => {
+          shareTouch(event)
+          if (selectable(event.target)) event.preventBaseUIHandler()
+        }}
+      />
+      <ContextMenu.Portal>
+        <ContextMenu.Positioner className="z-50">
+          <ContextMenu.Popup className="menu" aria-label="Editor actions" finalFocus={() => !reading.current}>
+            {block ? (
+              <BlockItems block={block} props={props} view={view} />
+            ) : (
+              <TextItems selected={selected} props={props} view={view} attach={attach} />
+            )}
+            <BackCloses />
+          </ContextMenu.Popup>
+        </ContextMenu.Positioner>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  )
+}

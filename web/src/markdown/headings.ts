@@ -29,3 +29,19 @@ export function headings(text: string): Heading[] {
   })
   return items
 }
+
+// Where a link to a part of a note leads: "#heading", by its slug or its title, or
+// "#^block". Null when the note has no such part.
+export function anchorOffset(text: string, anchor: string) {
+  const name = anchor.replace(/^#/, '').trim()
+  if (!name) return 0
+  if (/^\^[\w-]+$/.test(name)) {
+    const block = new RegExp(`(?:^|[ \\t])\\${name}[ \\t]*$`, 'm').exec(text)
+    return block && block.index + block[0].indexOf('^')
+  }
+  const items = headings(text)
+  const item =
+    items.find(({ slug }) => slug === name) ??
+    items.find(({ title }) => title.toLowerCase() === name.toLowerCase())
+  return item ? item.from : null
+}

@@ -1,0 +1,37 @@
+import { EditorView, tooltips, ViewPlugin } from '@codemirror/view'
+import { barSpace } from './pageSize'
+
+// Keeps the caret and its menus clear of the top bar and of the chat bar, which
+// both float over the note. The spacer is as high as the chat bar.
+export function clearance(spacer: HTMLElement) {
+  let bottom = spacer.clientHeight
+  const extension = [
+    EditorView.scrollMargins.of((view) => ({ bottom, top: 10 + barSpace(view) })),
+    tooltips({
+      tooltipSpace(view) {
+        const { top, left, bottom: end, right } = view.dom.getBoundingClientRect()
+        return { top: top + barSpace(view), left, bottom: end - bottom, right }
+      },
+    }),
+    ViewPlugin.define((view) => {
+      const visibleEnd = () => view.scrollDOM.getBoundingClientRect().bottom - bottom
+      // Where the visible text ends. The first call of the observer tells.
+      let floor = -Infinity
+      const observer = new ResizeObserver(() => {
+        const previous = floor
+        bottom = spacer.clientHeight
+        floor = visibleEnd()
+        // The keyboard or a growing chat bar would cover the caret.
+        if (!view.hasFocus || floor >= previous) return
+        const { head } = view.state.selection.main
+        const point = view.coordsAtPos(head)
+        if (point && point.bottom > floor && point.top < previous)
+          view.dispatch({ effects: EditorView.scrollIntoView(head) })
+      })
+      observer.observe(spacer)
+      observer.observe(view.scrollDOM)
+      return { destroy: () => observer.disconnect() }
+    }),
+  ]
+  return { extension, bottom: () => bottom }
+}

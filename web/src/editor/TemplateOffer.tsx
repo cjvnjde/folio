@@ -1,33 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { label, pageTitle } from '../vault/titles'
-import { fillTemplate, readTemplate, templates } from '../vault/templates'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { label } from '../vault/titles'
+import { templates } from '../vault/templates'
 import type { Entry } from '../api'
 import type { EditorProps } from './types'
-import { renderVersion } from './render'
+import { previewTemplate } from './templateCommands'
 
 const few = 12
-
-// Draws the text a template would add, without its properties.
-export function previewTemplate(host: HTMLElement, entry: Entry, props: EditorProps) {
-  const controller = new AbortController()
-  const { doc, read } = props
-  readTemplate(entry, doc.path, read).then(
-    (text) => {
-      if (controller.signal.aborted) return
-      const { body } = fillTemplate(text, { title: pageTitle(props.pageTitle()) })
-      const stop = renderVersion(host, { ...props, doc: { ...doc, text: body } })
-      controller.signal.addEventListener('abort', stop)
-    },
-    // Choosing it tells what is wrong.
-    () => {},
-  )
-  return () => controller.abort()
-}
 
 function Preview({ entry, props }: { entry: Entry; props: EditorProps }) {
   const host = useRef<HTMLDivElement>(null)
   const { dark } = props
-  useEffect(() => previewTemplate(host.current!, entry, props), [entry, dark])
+  const draw = useEffectEvent(() => previewTemplate(host.current!, entry, props))
+  useEffect(() => draw(), [entry, dark])
   return <div className="folio-template-preview fr-widget" ref={host} aria-hidden="true" inert />
 }
 

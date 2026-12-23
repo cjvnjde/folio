@@ -1,0 +1,135 @@
+import { isolateHistory } from '@codemirror/commands'
+import { openSearchPanel } from '@codemirror/search'
+import { EditorView } from '@codemirror/view'
+import { anchorOffset } from '../markdown/headings'
+import { dragLink } from '../vault/links'
+import { isTemplate } from '../vault/templates'
+import { applyLayout } from './applyLayout'
+import { fillTitle, focusBlank } from './blanks'
+import { buffer, exact, selection } from './buffer'
+import { newFirstLine } from './firstLine'
+import { foldMotion, FOLD_MOTION } from './foldMotion'
+import { activeFormats, currentBlock, formatSelection } from './format'
+import type { MountedEditor } from './mount'
+import { passageRect } from './passageRect'
+import { drafting } from './PropertyTable'
+import { readingOffset, watchReading } from './readingPosition'
+import { selectedCells } from './tableSelection'
+import { markPassages } from './threads'
+import type { BlockKind, EditorHandle, EditorProps } from './types'
+
+// What the rest of the app can ask of an open editor. types.ts describes it.
+export function editorHandle(
+  { view, restored, snapshots }: MountedEditor,
+  props: () => EditorProps,
+  insertBlock: (view: EditorView, kind: BlockKind) => void,
+): EditorHandle {
+  return {
+    focus: () => view.focus(),
+    openFirstLine() {
+      view.dispatch(newFirstLine(view.state))
+      view.focus()
+    },
+    fillTitle: (title) => fillTitle(view, title, props()),
+    focusBlank: () => !isTemplate(props().doc.path) && focusBlank(view, props().source),
+    addProperties() {
+      if (/^\uFEFF?---[ \t]*\r?\n/.test(view.state.doc.sliceString(0, 8))) return
+      view.dispatch({ effects: [drafting.of(true), EditorView.scrollIntoView(0)] })
+    },
+    find: () => void openSearchPanel(view),
+    blockType: () => currentBlock(view.state),
+    formats() {
+      const cells = selectedCells(view)
+      if (!cells) return activeFormats(view.state)
+      return cells.single ? activeFormats(view.state.update({ selection: cells.selection }).state) : []
+    },
+    format(kind) {
+      const cells = selectedCells(view)
+      if (cells) {
+        if (!cells.single) return
+        const state = view.state.update({ selection: cells.selection }).state
+        view.dispatch({
+          ...formatSelection(state, kind),
+          scrollIntoView: false,
+          effects: view.scrollSnapshot(),
+        })
+      } else view.dispatch(formatSelection(view.state, kind))
+      view.focus()
+    },
+    getText: () => snapshots.capture(view.state.field(buffer)),
+    getSelection: () => selectedCells(view)?.range ?? selection(view.state),
+    applyLayout: (base, edits) => applyLayout(view, props(), base, edits),
+    apply(base, patches, mapped) {
+      const change = snapshots.prepare(base, patches, view.state.field(buffer))
+      if (!change) return false
+      view.dispatch({
+        changes: change.edits,
+        effects: exact.of(change.source),
+        annotations: isolateHistory.of('full'),
+        userEvent: mapped ? 'input.ai.thread' : 'input.ai',
+      })
+      mapped?.(change.mapped)
+      return true
+    },
+    highlightPassages(ranges) {
+      if (view.dom.isConnected) view.dispatch({ effects: markPassages.of(ranges) })
+    },
+    watchLayout(update) {
+      const layout = () => {
+        if (!view.plugin(foldMotion)?.moving) update()
+      }
+      const fold = (event: Event) => update((event as CustomEvent).detail ?? undefined)
+      const observer = new ResizeObserver(layout)
+      observer.observe(view.contentDOM)
+      view.scrollDOM.addEventListener('scroll', layout, { passive: true })
+      view.scrollDOM.addEventListener(FOLD_MOTION, fold)
+      return () => {
+        observer.disconnect()
+        view.scrollDOM.removeEventListener('scroll', layout)
+        view.scrollDOM.removeEventListener(FOLD_MOTION, fold)
+      }
+    },
+    readingOffset: () => readingOffset(view),
+    watchReading: (update) => watchReading(view, update),
+    coordsAt: (offset) => passageRect(view, offset),
+    dropNote(entry, x, y) {
+      const { left, right, top, bottom } = view.scrollDOM.getBoundingClientRect()
+      if (entry.deleted || entry.kind === 'folder') return
+      if (x < left || x >= right || y < top || y >= bottom) return
+      const from = view.posAtCoords({ x, y }, false)
+      const { doc, entries } = props()
+      const insert = dragLink(entry, doc.path, entries)
+      view.dispatch({
+        changes: { from, insert },
+        selection: { anchor: from + insert.length },
+        userEvent: 'input.drop',
+        scrollIntoView: true,
+      })
+      view.focus()
+    },
+    scrollTop: () => view.scrollDOM.scrollTop,
+    restoreScroll(top) {
+      if (!restored) view.scrollDOM.scrollTop = top
+    },
+    jump(target, to) {
+      const source = view.state.field(buffer)
+      const from = typeof target === 'number' ? target : anchorOffset(source.text, target)
+      if (from === null) {
+        props().onError('Heading or block not found')
+        return
+      }
+      const position = (offset: number) => source.cm(Math.max(0, Math.min(offset, source.text.length)))
+      const anchor = position(from)
+      view.dispatch({
+        selection: { anchor, head: position(to ?? from) },
+        effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+      })
+      view.focus()
+    },
+    insert(text) {
+      view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input', scrollIntoView: true })
+      view.focus()
+    },
+    insertBlock: (kind) => insertBlock(view, kind),
+  }
+}

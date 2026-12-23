@@ -1,5 +1,5 @@
 import { isolateHistory } from '@codemirror/commands'
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import { syntaxTree } from '@codemirror/language'
 import {
   EditorState,
   StateEffect,
@@ -11,6 +11,7 @@ import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { Tree } from '@lezer/common'
 import { bodyStart } from '../markdown/properties'
 import { fillTemplate, headerChanges, isTemplate, type Values } from '../vault/templates'
+import { treeTo } from './syntax'
 import type { EditorProps } from './types'
 import { markdownSupport } from '../markdown/grammar'
 
@@ -63,7 +64,7 @@ function blanksIn(tree: Tree, tables: boolean) {
 }
 
 function blanks(state: EditorState, source: boolean) {
-  return blanksIn(ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state), source)
+  return blanksIn(treeTo(state, state.doc.length), source)
 }
 
 const fill = StateEffect.define<Span | null>()
