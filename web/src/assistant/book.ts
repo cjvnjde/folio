@@ -81,8 +81,8 @@ export function modelSettings({ session: { ai } }: AssistantProps, prompt: Promp
 }
 
 // Keep only explicit overrides so existing chats follow changes to workspace defaults.
-function resetPrompt({ model, reasoningEffort }: Prompt, text = ''): Prompt {
-  return { text, model, reasoningEffort }
+function resetPrompt({ model, reasoningEffort }: Prompt): Prompt {
+  return { text: '', model, reasoningEffort }
 }
 
 export function conversation(page: Page) {
@@ -238,12 +238,9 @@ export class Book {
       this.props.onError(errorMessage(error))
     }
   }
-  selectChat(id: string, conversationId: string = crypto.randomUUID(), text = '') {
-    const { drafts, errors } = this.get(id)
-    this.drafts(id, {
-      prompt: { ...resetPrompt(drafts.prompt, text), passages: text ? drafts.prompt.passages : undefined },
-    })
-    this.set(id, { conversationId, errors: { ...errors, page: '' } })
+  // The unsent prompt belongs to the page and stays for the chat that is opened.
+  selectChat(id: string, conversationId: string = crypto.randomUUID()) {
+    this.set(id, { conversationId, errors: { ...this.get(id).errors, page: '' } })
   }
   input(id: string, key: string, text: string) {
     this.drafts(id, { inputs: { ...this.get(id).drafts.inputs, [key]: { text } } })

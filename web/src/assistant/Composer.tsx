@@ -407,7 +407,7 @@ function Prompt({
       label: 'New chat',
       hint: 'Start fresh',
       choose: () => {
-        book.selectChat(id, undefined, prompt.text)
+        book.selectChat(id)
         expand(false)
         finish()
       },

@@ -105,6 +105,21 @@ it('honors valid overrides and drops the effort of a disabled model, even if val
   })
 })
 
+it('keeps the unsent prompt and its passages when another chat is opened', () => {
+  const book = new Book(options)
+  const prompt = {
+    text: 'Shorten @selection:1',
+    passages: [{ id: 1, from: 0, to: 3, quote: 'one' }],
+  }
+  book.prompt('page', prompt)
+  book.selectChat('page', 'earlier')
+  expect(book.get('page').conversationId).toBe('earlier')
+  expect(book.get('page').drafts.prompt).toEqual(prompt)
+  book.selectChat('page')
+  expect(book.get('page').conversationId).not.toBe('earlier')
+  expect(book.get('page').drafts.prompt).toEqual(prompt)
+})
+
 it('preserves independent comment drafts without a separate image mode', () => {
   const book = new Book(options)
   book.input('page', 'image', 'make blue')
