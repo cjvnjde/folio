@@ -159,3 +159,24 @@ describe('text typed in a cell', () => {
     expect(field()).toBeNull()
   })
 })
+
+describe('clearing a selected cell', () => {
+  it('changes only that cell', async () => {
+    const { view, table, text } = await openTable('A | B\n:--|--:\nfoo |  bar\n x | y')
+    click(table().rows[1].cells[1])
+    press(field()!, 'Escape')
+    press(table().rows[1].cells[1], 'Delete')
+    expect(text()).toBe('A | B\n:--|--:\n| foo |  |\n x | y')
+    undo(view)
+    expect(text()).toBe('A | B\n:--|--:\nfoo |  bar\n x | y')
+  })
+
+  it('does nothing in an empty cell', async () => {
+    const source = '| A | B |\n| --- | --- |\n|  | x |'
+    const { table, text } = await openTable(source)
+    click(table().rows[1].cells[0])
+    press(field()!, 'Escape')
+    press(table().rows[1].cells[0], 'Backspace')
+    expect(text()).toBe(source)
+  })
+})

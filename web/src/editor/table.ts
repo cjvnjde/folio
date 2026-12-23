@@ -175,7 +175,7 @@ function grid(
             return
           }
           const target = changeTable(model, menu, index, action, session.widths)
-          select(column ? { row, col: target, reveal: true } : { row: target, col, reveal: true }, true)
+          select(column ? { row, col: target, reveal: true } : { row: target, col, reveal: true }, null, true)
         },
       )
     } else if (edit !== undefined) {
@@ -222,15 +222,16 @@ function grid(
 
   // A gesture (including committing a pending cell and adding the next row on
   // Tab) is one document edit. Never read cell text back from the preview.
-  function select(next?: Target, changed = false, cancel = false) {
+  // `text` goes into the current cell, unless it is null.
+  function select(next?: Target, text: string | null = field?.value ?? null, changed = false) {
     closeMenu?.()
     closeMenu = undefined
     let patch: ReturnType<typeof cellChange> | undefined
+    const { row, col } = position(current)
+    if (text !== null && setCell(model.rows[row], col, text) && !changed)
+      patch = cellChange(session.source, row, col, model.rows[row])
     if (field) {
       data?.previewCell()
-      const { row, col } = position(current)
-      if (!cancel && setCell(model.rows[row], col, field.value) && !changed)
-        patch = cellChange(session.source, row, col, model.rows[row])
       sessions.close()
       current.style.height = ''
       field.remove()
@@ -490,7 +491,7 @@ function grid(
     const last = model.rows.length - 1,
       end = model.rules.length - 1
     if (key === 'Escape') {
-      if (field) select({ row, col }, false, true)
+      if (field) select({ row, col }, null)
       else leave(true)
     } else if (key === 'Tab') {
       const index = row * (end + 1) + col + (shiftKey ? -1 : 1)
@@ -509,6 +510,7 @@ function grid(
             edit: field ? cellValue(model.rows[r], c) : undefined,
             selectText: true,
           },
+          field?.value,
           r > last,
         )
       }
@@ -518,7 +520,7 @@ function grid(
       if (mod && /^[es]$/i.test(key)) select({ row, col })
       return
     } else if (history) {
-      if (field) select({ row, col }, false, true)
+      if (field) select({ row, col }, null)
       const command = shiftKey || key.toLowerCase() === 'y' ? redo : undo
       command({
         state: view.state,
@@ -552,7 +554,7 @@ function grid(
     else if (key === 'ArrowDown') select({ row: row + 1, col, reveal: true })
     else if (key === 'ArrowLeft') select({ row, col: Math.max(0, col - 1), reveal: true })
     else if (key === 'ArrowRight') select({ row, col: Math.min(end, col + 1), reveal: true })
-    else if (key === 'Backspace' || key === 'Delete') select({ row, col }, setCell(model.rows[row], col, ''))
+    else if (key === 'Backspace' || key === 'Delete') select({ row, col }, '')
     else if (!mod && !event.altKey && key.length === 1) select({ row, col, edit: key })
     else return
     event.preventDefault()
