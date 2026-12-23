@@ -33,7 +33,6 @@ export default defineConfig({
       },
       sidebar,
       editLink: { baseUrl: `${repository}/edit/main/site/` },
-      lastUpdated: true,
       markdown: { processedDirs: ['../docs'] },
       expressiveCode: {
         themes: ['github-dark-default', 'github-light-default'],
