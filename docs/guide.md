@@ -9,7 +9,7 @@ Folio is a single-owner workspace. A **vault** is a directory of Markdown notes,
 3. Type `/h1`, press Enter and type `Release checklist`. On the next line type `/todo`, press Enter and type `Test the installer`. Click the checkbox to change the Markdown. Select text for formatting or a comment.
 4. Edits save automatically. Click the sidebar cloud to sync immediately or hover to check for **Synced**. **Saved on device** is not a server acknowledgement.
 
-Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a callout, a [collapsible block](#collapse-headings-and-long-text), [flowchart](#flowcharts), [sequence diagram](#sequence-diagrams), code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and two things that stay inside a line: **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type, block or [template](#templates), such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. Type `/image` or `/video` to pick one or more pictures or videos from your device, or to [add one from a link](#images-and-videos-from-the-web). **Insert block → Image or video** opens an empty frame that accepts dropped files, **Attach** or **Link**. With image generation enabled, choose **Generate** there, or type `/generate` to start with the description. Write what you want to see, pick landscape, square or portrait and press Enter. Escape stops a picture that is being made and keeps your words; without one it goes back. Only the prompt, with the chosen shape, and the model go to the provider. The resulting image is saved as an ordinary attachment named after the first words of the prompt.
+Use the header controls for text style. Choose **Insert block** for an image or table, or use their shortcuts on wider screens. The menu also offers a divider, a [callout](#callouts), a [collapsible block](#collapse-headings-and-long-text), [flowchart](#flowcharts), [sequence diagram](#sequence-diagrams), code block, interactive HTML, [live chart](#live-tables-and-linked-widgets), equation block or file, and three things that stay inside a line: **Footnote** (see [Footnotes](#footnotes)), **Inline code** and **Equation**. In Live Preview you can also type `/` at the start of a line or after a space: type a few letters of a text type, block or [template](#templates), such as `h2`, `todo` or `table`, and press Enter. An empty line under the caret shows this hint. Type `/image` or `/video` to pick one or more pictures or videos from your device, or to [add one from a link](#images-and-videos-from-the-web). **Insert block → Image or video** opens an empty frame that accepts dropped files, **Attach** or **Link**. With image generation enabled, choose **Generate** there, or type `/generate` to start with the description. Write what you want to see, pick landscape, square or portrait and press Enter. Escape stops a picture that is being made and keeps your words; without one it goes back. Only the prompt, with the chosen shape, and the model go to the provider. The resulting image is saved as an ordinary attachment named after the first words of the prompt.
 
 On a phone or tablet, a row of the same text types and blocks replaces the chat bar while the on-screen keyboard is open. Swipe it sideways for the rest. Its first button opens the page chat over the note. Tap the note to bring the row back, or close the keyboard to return to the chat bar.
 
@@ -83,6 +83,7 @@ Open the menu next to the page name in the breadcrumbs and choose **Show content
 | Mod+E | Switch **Live Preview** / **Source** in the header |
 | Mod+click or Mod+Enter with the caret on a link | Follow the link; in Live Preview you can also place the caret in it and choose **Open** |
 | Mod+Enter with the caret beside an equation | Edit the equation; Enter or Escape closes it |
+| Mod+Enter with the caret beside the number of a footnote | Open its text; Enter saves it and Escape cancels |
 | Mod+Enter with the caret beside a dynamic view | Open its toolbar; Escape closes it |
 | Mod+Enter with the caret beside a flowchart or a sequence diagram | Edit the [flowchart](#flowcharts) or the [sequence diagram](#sequence-diagrams); Escape closes it |
 | In an open flowchart: Tab / arrow keys; add Shift for larger steps | Go to the next box or arrow / move the picked box |
@@ -149,8 +150,8 @@ flowchart LR
 %%This annotation is part of the file.%%
 ````
 
-- Use `#` through `######` for headings, `---` between paragraphs for a rule, `>` for a quote, and `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` for a callout. At the very start of a file, `---` followed by a YAML key or comment opens frontmatter; close it with `---` or `...`.
-- Use numbered or bulleted lists. Enter continues a list or a quote, and Enter on an empty item or empty quoted line ends it. Tab moves an item under the one above and Shift+Tab moves it back out; numbered items renumber. Task boxes toggle `[ ]` and `[x]`. Click a footnote marker to jump to its `[^1]:` definition.
+- Use `#` through `######` for headings, `---` between paragraphs for a rule, `>` for a quote, and `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]` or `[!ERROR]` for a [callout](#callouts). At the very start of a file, `---` followed by a YAML key or comment opens frontmatter; close it with `---` or `...`.
+- Use numbered or bulleted lists. Enter continues a list or a quote, and Enter on an empty item or empty quoted line ends it. Tab moves an item under the one above and Shift+Tab moves it back out; numbered items renumber. Task boxes toggle `[ ]` and `[x]`. `[^1]` is the marker of a [footnote](#footnotes), and a line that starts with `[^1]:` has its text.
 - Backslash-escape punctuation to keep it literal. Use backticks for inline code and a fenced block with a language name for highlighted code. `%%…%%` and HTML comments collapse to dots in preview. **They are still in the note**, unlike passage discussions.
 - Pasting prefers Markdown clipboard content, then converts cleaned rich HTML to Markdown. HTML over 500,000 UTF-16 units skips conversion. For literal text use Mod+Shift+V. Clipboard files are handled as uploads.
 
@@ -171,6 +172,37 @@ Any **Markdown** here.
 ```
 
 Blocks start collapsed, or open with `<details open>`; headings start open. What you open or collapse is remembered per note in this browser. It isn't written to the note or synced. Find in note, links to a heading and comments open the section they lead to. Source always shows the full text.
+
+### Callouts
+
+A callout puts a few lines in a coloured frame. Type `/note`, `/tip`, `/important`, `/warning` or `/error` in Live Preview, or choose **Insert block → Callout** for a note. The caret starts in the title, where the name of the type shows faintly. Type a title of your own or leave it, and press Enter to write the text. Enter on an empty line ends the callout.
+
+To change the type, click the icon or type `/` and another type in the title. Your title and text stay as they are. Backspace at the start of the title takes the frame away and keeps the text.
+
+In the file a callout is a quote:
+
+```markdown
+> [!WARNING] Hot pan
+> Use a cloth.
+```
+
+GitHub shows a callout only for `NOTE`, `TIP`, `IMPORTANT`, `WARNING` and `CAUTION` without a title of their own, and an ordinary quote for the rest. Obsidian shows all of them. Names that other apps use, such as `[!question]`, keep their name in the file and get the closest look.
+
+### Footnotes
+
+Type `/footnote` after a word in Live Preview, or choose **Insert block → Footnote**. The number goes right behind the word, and a small box opens for the text. Enter saves it, Shift+Enter starts a new line and Escape cancels. A click elsewhere saves too.
+
+Rest the mouse on a number to read the footnote, and click the number to change it. With the caret beside a number, Mod+Enter opens it. An empty box removes the footnote, and so does Backspace behind the number. The text stays if another number leads to it.
+
+The texts are at the end of the note, or below the last footnote text that is there:
+
+```markdown
+Water boils at 100 °C.[^1]
+
+[^1]: At sea level.
+```
+
+A new footnote gets the next free number, so the numbers in the note never change. In Source, click a marker to jump to its text.
 
 ### Properties and dynamic views
 

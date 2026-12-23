@@ -1,7 +1,9 @@
 import type { Extension } from '@codemirror/state'
+import { calloutTitles } from './calloutEdits'
 import { blockEdges, separateBlocks } from './edges'
 import { equations } from './equation'
 import { typesEarly } from './equationWidget'
+import { footnoteDeletes } from './footnotes'
 import { formatKeys } from './format'
 import { headerEdges } from './headerEdges'
 import { besideBlocks, galleryEdits } from './input'
@@ -14,6 +16,10 @@ export const editingRules: Extension = [
   literalTyping,
   // Adds a blank line where Markdown would merge two blocks.
   separateBlocks,
+  // Keeps the title of a callout on its line, beside a hidden marker.
+  calloutTitles,
+  // Deletes the text of a footnote with its number.
+  footnoteDeletes,
   // Puts the text on the right side of hidden marks, and keeps the marks in pairs.
   formatKeys,
   // Keeps text off the line of a picture or another drawn block.

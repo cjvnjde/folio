@@ -48,6 +48,7 @@ import { __iconData as radical } from 'lucide-react/icons/radical'
 import { __iconData as sigma } from 'lucide-react/icons/sigma'
 import { __iconData as sliders } from 'lucide-react/icons/sliders-horizontal'
 import { __iconData as sparkles } from 'lucide-react/icons/sparkles'
+import { __iconData as footnote } from 'lucide-react/icons/superscript'
 import { __iconData as table } from 'lucide-react/icons/table-2'
 import { __iconData as template } from 'lucide-react/icons/layout-template'
 import { __iconData as trash } from 'lucide-react/icons/trash'
@@ -94,6 +95,7 @@ export const icons = {
   film,
   filter,
   fit,
+  footnote,
   hash,
   heading,
   heading1,

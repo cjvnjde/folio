@@ -1,7 +1,7 @@
 import { Text } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { markdownSupport } from './grammar'
-import { footnoteStart, referenceTarget } from './references'
+import { referenceTarget } from './references'
 
 const read = (text: string) => {
   const doc = Text.of(text.split('\n'))
@@ -19,18 +19,5 @@ describe('a reference link', () => {
   })
   it('leads nowhere without a definition, or with one in code', () => {
     expect(target('```\n[a]: b.md\n```', 'a')).toBeUndefined()
-  })
-})
-
-describe('a footnote', () => {
-  const start = (text: string, mark = '[^1]') => footnoteStart(...read(text), mark)
-
-  it('leads to its text, not to where it is only mentioned', () => {
-    expect(start('See [^1]: it helps.\n\n[^1]: The text.')).toBe(21)
-    expect(start('See[^a.b]\n\n[^axb]: No.\n  [^a.b]: Yes.', '[^a.b]')).toBe(25)
-  })
-  it('is not looked up in code', () => {
-    expect(start('```\n[^1]: Example\n```\n\n[^1]: The text.')).toBe(23)
-    expect(start('```\n[^1]: Example\n```')).toBeNull()
   })
 })

@@ -849,11 +849,13 @@ kbd {
 .callout-name::first-letter {
   text-transform: uppercase;
 }
-.callout-label svg,
-.callout-icon svg {
+.callout-label > svg {
   display: inline-block;
   margin-right: 7px;
   vertical-align: -3px;
+}
+/* In lists of the types, each has its own color. */
+:is(.menu, .cm-tooltip-autocomplete) .callout > svg {
   color: var(--callout);
 }
 .settings section + section {
@@ -1471,6 +1473,7 @@ kbd {
       .ai-compact textarea,
       .model-settings input,
       .folio-editor .folio-link-tools input,
+      .folio-editor .folio-footnote-box textarea,
       .folio-language-popup input,
       .view-menu input,
       .folio-properties input
@@ -1849,6 +1852,15 @@ kbd {
   color: var(--muted);
   margin-top: 4px;
   -webkit-line-clamp: 5;
+}
+.note-hover.is-footnote {
+  width: fit-content;
+  max-width: min(328px, calc(100vw - 18px));
+  padding: 8px 12px;
+}
+.note-hover.is-footnote span {
+  margin: 0;
+  color: inherit;
 }
 .note-hover span + small {
   margin-top: 8px;

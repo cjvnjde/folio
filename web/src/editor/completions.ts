@@ -15,7 +15,7 @@ import { iconFolder, noteLink } from '../vault/paths'
 import { icon, type IconName } from './icons'
 import type { EditorProps } from './types'
 
-export type Suggestion = Completion & { icon?: IconName }
+export type Suggestion = Completion & { icon?: IconName; className?: string }
 
 // Shows the name of a file with its folder beside it. The start of the name
 // matches best, until a slash asks for a path.
@@ -122,6 +122,7 @@ export function wikiPicker(props: () => EditorProps, extra: CompletionSource[] =
     activateOnTypingDelay: 65,
     maxRenderedOptions: 30,
     icons: false,
+    optionClass: ({ className }: Suggestion) => className ?? '',
     addToOptions: [{ render: ({ icon: name }: Suggestion) => (name ? icon(name) : null), position: 20 }],
   })
 }

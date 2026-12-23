@@ -13,6 +13,7 @@ import {
 import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import type { Format } from './types'
+import { calloutTitleAt } from './callouts'
 import { titleAt } from './folds'
 import { editLink, linkEditor, linkTools } from './linkEditor'
 import { keys } from '../ui/shortcuts'
@@ -64,18 +65,21 @@ export function stylePending(state: EditorState) {
 // bullet, or the bare marker of a heading or quote ('#', '>'), '' for text.
 function linePrefix(text: string) {
   const prefix =
-    /^([ \t]*)(?:#{1,6}[ \t]+|>[ \t]*|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
+    /^([ \t]*)(?:#{1,6}[ \t]+|>[ \t]*(?:\[![\w-]+\][ \t]*)?|(?:(?:[-+*]|\d+[.)])[ \t]+)?\[[ xX]?\](?:[ \t]+|$)|(?:[-+*]|\d+[.)])[ \t]+)?/.exec(
       text,
     )!
-  const current = prefix[0].slice(prefix[1].length).trimEnd()
+  const written = prefix[0].slice(prefix[1].length)
+  const current = written.trimEnd()
   const existing = /\[[ xX]?\]$/.test(current)
     ? 'task'
     : /^\d+[.)]$/.test(current)
       ? 'number'
       : /^[-+*]$/.test(current)
         ? 'bullet'
-        : current
-  return { prefix, existing }
+        : current.startsWith('>')
+          ? '>'
+          : current
+  return { prefix, existing, written }
 }
 
 // The selected lines. Blank ones between others are no blocks of their own.
@@ -104,6 +108,9 @@ export function currentBlock(state: EditorState): TextBlock | null {
   return found
 }
 
+const isCalloutTitle = (state: EditorState, { to }: Line) =>
+  !!state.facet(formatting) && !!calloutTitleAt(state, to)
+
 function blockFormat(state: EditorState, kind: keyof typeof blocks): TransactionSpec {
   const { all, text } = selectedLines(state)
   const own = new Set(text)
@@ -112,11 +119,12 @@ function blockFormat(state: EditorState, kind: keyof typeof blocks): Transaction
   let n = 1
   // A blank line would end a quote.
   for (const line of kind === 'quote' ? all : text) {
-    // The title of a collapsible block is no text block of its own.
-    if (titleAt(state, line.from)) continue
-    const { prefix, existing } = linePrefix(line.text)
+    // The title of a collapsible block or a callout is no text block of its own.
+    if (titleAt(state, line.from) || (all.length === 1 && isCalloutTitle(state, line))) continue
+    const { prefix, existing, written } = linePrefix(line.text)
     if (own.has(line) && existing !== kind && existing !== blocks[kind].trimEnd()) toggle = false
-    const insert = kind === 'number' ? `${n++}. ` : blocks[kind]
+    const isQuote = kind === 'quote' && existing === '>'
+    const insert = isQuote ? written : kind === 'number' ? `${n++}. ` : blocks[kind]
     edits.push({ from: line.from + prefix[1].length, to: line.from + prefix[0].length, insert })
   }
   if (toggle) for (const edit of edits) edit.insert = ''
@@ -306,7 +314,7 @@ function edge(hidden: DecorationSet, pos: number, forward: boolean) {
 }
 
 // Where text goes to be outside the formats that end, or start, right at pos.
-function outside(hidden: DecorationSet, pos: number, forward: boolean) {
+export function outside(hidden: DecorationSet, pos: number, forward: boolean) {
   for (;;) {
     const next = edge(hidden, pos, forward)
     if (!next || next.guard === 'prefix' || next.guard[forward ? 'end' : 'start'] !== pos) return pos

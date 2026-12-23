@@ -1,6 +1,9 @@
 import { EditorView, tooltips, ViewPlugin } from '@codemirror/view'
 import { barSpace } from './pageSize'
 
+// Between a menu and the sides of the page.
+const SIDE = 8
+
 // Keeps the caret and its menus clear of the top bar and of the chat bar, which
 // both float over the note. The spacer is as high as the chat bar.
 export function clearance(spacer: HTMLElement) {
@@ -10,7 +13,7 @@ export function clearance(spacer: HTMLElement) {
     tooltips({
       tooltipSpace(view) {
         const { top, left, bottom: end, right } = view.dom.getBoundingClientRect()
-        return { top: top + barSpace(view), left, bottom: end - bottom, right }
+        return { top: top + barSpace(view), left: left + SIDE, bottom: end - bottom, right: right - SIDE }
       },
     }),
     ViewPlugin.define((view) => {

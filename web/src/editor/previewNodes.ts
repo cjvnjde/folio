@@ -4,11 +4,12 @@ import { blankAt } from '../markdown/blank'
 import { isOwnBlock } from '../markdown/nodes'
 import { inLink } from '../markdown/noteTags'
 import { properties } from '../markdown/properties'
+import { followsMarker, startsText } from '../markdown/footnotes'
 import { referenceTarget } from '../markdown/references'
 import { keys } from '../ui/shortcuts'
 import { isTemplate } from '../vault/templates'
 import { BlankWidget } from './blanks'
-import { calloutMark, calloutStyle } from './callouts'
+import { calloutStyle, readCallout, type Callout } from './callouts'
 import { CodeHeader } from './CodeHeader'
 import type { Fence } from './edges'
 import { equationAt } from './equation'
@@ -17,7 +18,7 @@ import { COLUMN } from './lists'
 import { namedTable, tableInput } from './liveData'
 import { touchesSelection, type PreviewRanges } from './previewRanges'
 import { PropertyTable } from './PropertyTable'
-import { CalloutIcon, Checkbox, SymbolWidget } from './inlineWidgets'
+import { CalloutIcon, CalloutName, Checkbox, FootnoteNumber, SymbolWidget } from './inlineWidgets'
 
 // How the preview draws each kind of Markdown. A function returns false when what
 // is inside its node is not to be drawn as well.
@@ -197,9 +198,26 @@ const wiki: Draw = (page, node) => {
 
 // The type of a callout, which Markdown reads as a link: "[!NOTE]" at the start
 // of a quote.
-function isCalloutMark(page: PreviewRanges, node: SyntaxNode, label: string) {
-  const quote = label.startsWith('!') ? node.parent?.parent : null
-  return quote?.name === 'Blockquote' && /^>[ \t]*$/.test(page.doc.sliceString(quote.from, node.from))
+function calloutOf(page: PreviewRanges, node: SyntaxNode) {
+  const quote = node.parent?.parent
+  const callout = quote?.name === 'Blockquote' ? readCallout(page.doc, quote) : null
+  return callout?.mark.from === node.from ? callout : null
+}
+
+// An icon stands for the marker. The name of the type is only shown when there is no
+// title, faintly while the caret is there to write one.
+function calloutTitle(page: PreviewRanges, { name, mark, title }: Callout) {
+  if (!page.live) return
+  const icon = new CalloutIcon(name)
+  if (page.active(mark.from, title.from)) {
+    page.widget(mark.from, icon, -1)
+    page.mark(mark.from, title.to, 'callout-label')
+    return
+  }
+  page.replace(mark.from, title.from, icon, false, 'prefix')
+  page.mark(title.from, title.to, 'callout-label')
+  if (title.from === title.to)
+    page.widget(title.to, new CalloutName(name, page.focused(mark.from, title.to)), 1)
 }
 
 const link: Draw = (page, node) => {
@@ -209,16 +227,9 @@ const link: Draw = (page, node) => {
   const start = marks[0].to,
     end = marks[1].from,
     label = page.doc.sliceString(start, end)
-  if (name === 'Link' && isCalloutMark(page, node, label)) {
-    const mark = calloutMark.exec(`[${label}]`)
-    if (page.live && mark) {
-      page.mark(from, to, 'callout-label')
-      page.widget(from, new CalloutIcon(calloutStyle(mark[1]).icon), -1)
-      if (!page.active(from, to)) {
-        page.mark(start + 1, end, 'callout-name')
-        page.pair(from, start + 1, end, to)
-      }
-    }
+  const callout = name === 'Link' && calloutOf(page, node)
+  if (callout) {
+    calloutTitle(page, callout)
     return false
   }
   const url = node.getChild('URL'),
@@ -238,11 +249,15 @@ const link: Draw = (page, node) => {
 const address: Draw = (page, node) => {
   const { from, to, name } = node
   if (name === 'URL' && /^(Link|Image|LinkReference)$/.test(node.parent?.name ?? '')) return false
-  const n = name === 'Autolink' ? 1 : 0,
-    raw = page.doc.sliceString(from + n, to - n)
-  const target = /^www\./i.test(raw) ? `https://${raw}` : /^[^:/]+@/.test(raw) ? `mailto:${raw}` : raw
-  page.link(from, to, from + n, to - n, target, false)
+  webLink(page, from, to, name === 'Autolink' ? 1 : 0)
   return false
+}
+
+// An address in the text, which can have a mark at each end.
+function webLink(page: PreviewRanges, from: number, to: number, mark = 0) {
+  const raw = page.doc.sliceString(from + mark, to - mark)
+  const target = /^www\./i.test(raw) ? `https://${raw}` : /^[^:/]+@/.test(raw) ? `mailto:${raw}` : raw
+  page.link(from, to, from + mark, to - mark, target, false)
 }
 
 const tag: Draw = (page, node) => {
@@ -266,16 +281,34 @@ const blank: Draw = (page, node) => {
   return false
 }
 
-const linkReference: Draw = (page, { from, to }) => {
+const linkReference: Draw = (page, node) => {
+  const { from, to } = node
+  const label = node.getChild('LinkLabel'),
+    url = node.getChild('URL')
+  // The text of a footnote that is one word.
+  if (label && page.doc.sliceString(from, from + 2) === '[^') {
+    footnoteLabel(page, label)
+    if (url && /^(?:https?:\/\/|www\.)/i.test(page.text(url))) webLink(page, url.from, url.to)
+    return false
+  }
   page.lines(from, to, 'folio-reference')
   return false
 }
 
 const footnote: Draw = (page, node) => {
+  const { doc } = page
   const { from, to } = node
-  page.mark(from, to, 'folio-footnote', { 'data-footnote': page.text(node) })
-  if (!page.active(from, to)) page.pair(from, from + 2, to - 1, to)
+  const label = doc.sliceString(from + 2, to - 1)
+  if (startsText(doc, from)) footnoteLabel(page, node)
+  else if (page.active(from, to)) page.mark(from, to, 'folio-footnote', { 'data-footnote': label })
+  else page.replace(from, to, new FootnoteNumber(label, followsMarker(doc, from)))
   return false
+}
+
+// The number in front of what a footnote says.
+function footnoteLabel(page: PreviewRanges, { from, to }: SyntaxNode) {
+  page.mark(from, to, 'folio-footnote')
+  if (!page.active(from, to)) page.pair(from, from + 2, to - 1, to)
 }
 
 const span: Draw = (page, node) => {
@@ -308,11 +341,11 @@ const comment: Draw = (page, node) => {
   return false
 }
 
-const quote: Draw = (page, { from, to }) => {
-  const start = /^>[ \t]*/.exec(page.doc.sliceString(from, Math.min(from + 80, to)))
-  const mark = start && calloutMark.exec(start.input.slice(start[0].length))
-  if (mark) {
-    page.lines(from, to, `folio-callout callout callout-${calloutStyle(mark[1]).kind}`)
+const quote: Draw = (page, node) => {
+  const { from, to } = node
+  const callout = readCallout(page.doc, node)
+  if (callout) {
+    page.lines(from, to, `folio-callout callout callout-${calloutStyle(callout.name).kind}`)
     page.lines(from, from, 'folio-callout-head')
     page.lines(to, to, 'folio-callout-tail')
   } else page.lines(from, to, 'folio-quote')

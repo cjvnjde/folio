@@ -5,8 +5,8 @@ import { insertBlock } from './insert'
 import { apply, editorState, show } from './testState'
 
 describe('a new block', () => {
-  function insert(text: string, kind: Parameters<typeof insertBlock>[1] = 'divider') {
-    let state: EditorState = editorState(text)
+  function insert(text: string, kind: Parameters<typeof insertBlock>[1] = 'divider', props = {}) {
+    let state: EditorState = editorState(text, props)
     const view = {
       get state() {
         return state
@@ -26,5 +26,10 @@ describe('a new block', () => {
     expect(insert('```\na‸\nb\n```')).toBe('```\na\nb\n```\n\n---\n\n‸')
     expect(insert('- one\n  ```\n  a‸\n  b\n  ```')).toBe('- one\n  ```\n  a\n  b\n  ```\n\n---\n\n‸')
     expect(insert('> ```\n> a‸\n> b\n> ```')).toBe('> ```\n> a\n> b\n> ```\n\n---\n\n‸')
+  })
+  it('starts in the title of a callout, or in its text where the Markdown shows', () => {
+    expect(insert('one‸', 'callout')).toBe('one\n\n> [!NOTE]‸\n> \n\n')
+    expect(insert('‸\n\ntwo', 'error')).toBe('> [!ERROR]‸\n> \n\n\ntwo')
+    expect(insert('‸', 'tip', { source: true })).toBe('> [!TIP]\n> ‸\n\n')
   })
 })

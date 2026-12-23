@@ -9,6 +9,7 @@ import {
   type EditorView,
 } from '@codemirror/view'
 import { enclosing, isOwnBlock } from '../markdown/nodes'
+import { calloutAt } from './callouts'
 import { formatting } from './presentation'
 
 // Muted text on the caret's empty block, such as "Heading 1" on an empty
@@ -50,7 +51,7 @@ export function lineHint(state: EditorState): { at: number; text: string } | nul
   if (heading) hint = `Heading ${heading[1].length}`
   else if (/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[[ xX]?\][ \t]*$/.test(text)) hint = 'To-do'
   else if (/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+$/.test(text)) hint = 'List'
-  else if (/^[ \t]*>[ \t]*$/.test(text) && text.includes(' ')) hint = 'Quote'
+  else if (/^[ \t]*>[ \t]*$/.test(text) && text.includes(' ')) hint = calloutAt(state, line.to) ? '' : 'Quote'
   else if (/^[ \t]*$/.test(text)) hint = 'Write, or type / for commands'
   return hint ? { at: line.to, text: hint } : null
 }

@@ -10,6 +10,7 @@ import { getCM, vim } from '@replit/codemirror-vim'
 import { markdownSupport } from '../markdown/grammar'
 import { blankClicks, blankKeys, emptyPageSlot, filling } from './blanks'
 import { buffer, BufferText, changesBetween, exact, Snapshots } from './buffer'
+import { spaceComposed } from './calloutEdits'
 import { clearance } from './clearance'
 import { clipboard } from './clipboard'
 import { wikiPicker } from './completions'
@@ -20,6 +21,8 @@ import { continueMarkdown } from './enter'
 import { leaveEquation } from './equation'
 import { findPanel } from './FindPanel'
 import { caretAtOpen } from './firstLine'
+import { footnoteBox } from './footnoteBox'
+import { readFootnote } from './footnotes'
 import { lineHints } from './hints'
 import { edgeTyping } from './input'
 import { indentItems, outdentItems } from './listIndent'
@@ -86,7 +89,10 @@ const composition = EditorView.domEventObservers({
   },
   compositionend(_, view) {
     queueMicrotask(() => {
-      if (view.dom.isConnected) view.dispatch({ effects: composing.of(false) })
+      if (!view.dom.isConnected) return
+      view.dispatch({ effects: composing.of(false) })
+      const title = spaceComposed(view.state)
+      if (title) view.dispatch(title)
     })
   },
 })
@@ -174,7 +180,10 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     scrollTo: cached?.scroll,
   })
   const events = new AbortController()
-  noteHover(view.contentDOM, props, events.signal)
+  noteHover(view.contentDOM, props, events.signal, (label) =>
+    // The box shows the text already.
+    view.state.field(footnoteBox) ? '' : readFootnote(view.state, label),
+  )
   const cm = getCM(view)
   if (cm) cm.save = () => props().onSave()
   return {

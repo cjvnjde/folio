@@ -419,12 +419,64 @@
   border-bottom-right-radius: var(--corner-l);
   box-shadow: none;
 }
+/* The icon stands where the text starts, and has room around it for a finger. */
+.folio-editor .callout-icon {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  margin: -3px 5px -3px -3px;
+  padding: 0;
+  vertical-align: middle;
+  color: var(--callout);
+  border-radius: var(--corner-s);
+}
+.folio-editor .callout-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.folio-editor .callout-icon[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--callout) 16%, transparent);
+}
+@media (hover: hover) {
+  .folio-editor .callout-icon:hover {
+    background: color-mix(in srgb, var(--callout) 16%, transparent);
+  }
+}
+@media (pointer: coarse) {
+  .folio-editor .callout-icon::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+}
+/* The caret is there to write a title over it. */
+.folio-editor .callout-label.is-faint {
+  opacity: 0.55;
+  pointer-events: none;
+  user-select: none;
+}
 .folio-editor .folio-footnote {
   font-size: 0.75em;
   vertical-align: super;
   line-height: 0;
   color: var(--accent);
+}
+.folio-editor .folio-footnote[data-footnote] {
   cursor: pointer;
+}
+/* Two numbers side by side are not one. */
+.folio-editor .folio-footnote.is-next {
+  margin-left: 0.35em;
+}
+@media (pointer: coarse) {
+  .folio-editor .folio-footnote[data-footnote] {
+    position: relative;
+  }
+  .folio-editor .folio-footnote[data-footnote]::after {
+    content: '';
+    position: absolute;
+    inset: -12px -8px;
+  }
 }
 /* As tall as the caret beside it. */
 .folio-rule {

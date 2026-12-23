@@ -111,6 +111,32 @@ describe('slash commands', () => {
     expect(found.slice(0, 2)).toEqual(['Equation', 'Equation block'])
   })
 
+  it('lists one callout, and each type of it in a search', () => {
+    const labels = (text: string) => commands(text)!.options.map(({ label }) => label)
+    expect(labels('/|').filter((label) => /Callout|Note|Error/.test(label))).toEqual(['Callout'])
+    expect(labels('/callout|')).toEqual(['Note', 'Tip', 'Important', 'Warning', 'Error'])
+    expect(commands('/note|')!.options[0]).toMatchObject({ label: 'Note', detail: 'Callout' })
+    expect(labels('/caution|')).toEqual(['Error'])
+    expect(labels('/footnote|')[0]).toBe('Footnote')
+  })
+  it('changes the type of a callout from its title', () => {
+    const labels = commands('> [!NOTE] Title /|')!.options.map(({ label }) => label)
+    expect(labels).toEqual([
+      'Note',
+      'Tip',
+      'Important',
+      'Warning',
+      'Error',
+      'Footnote',
+      'Inline code',
+      'Equation',
+    ])
+    expect(pick('> [!NOTE] Title /err|\n> text', 'Error')).toBe('> [!ERROR] Title|\n> text')
+    expect(pick('> [!NOTE] /err| Title', 'Error')).toBe('> [!ERROR] | Title')
+    expect(pick('> [!Tip] /tip|', 'Tip')).toBe('> [!Tip] |')
+    // In the text they add a callout.
+    expect(commands('> [!NOTE]\n> /head|')!.options[0].label).toBe('Heading 1')
+  })
   it('lists templates after the blocks, and finds them by name or as a template', () => {
     const list = () =>
       ['Trip plan', 'Meeting notes'].map(

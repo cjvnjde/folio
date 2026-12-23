@@ -195,25 +195,41 @@ const allowedTags = new Set(
   ).split(' '),
 )
 
-// Turns the "[!NOTE]" of a quote into the label of a callout, on a line of its
-// own with any title.
-function callout(quote: Element, el: HTMLElement) {
+// The name in the "[!NOTE]" of a quote, which it takes out of the text.
+function calloutName(quote: Element) {
   const text = quote.firstElementChild?.firstChild
   const mark = text?.nodeType === Node.TEXT_NODE && calloutMark.exec(text.textContent!)
   if (!mark) return
-  const style = calloutStyle(mark[1])
+  text.textContent = text.textContent!.slice(mark[0].length)
+  return mark[1]
+}
+
+// Puts an icon and the title in front of the text of a callout. Without a title, the
+// name of the type stands in for it.
+function callout(el: HTMLElement, name: string) {
+  const style = calloutStyle(name)
   el.className = `callout callout-${style.kind}`
   const label = document.createElement('span')
   label.className = 'callout-label'
-  const name = document.createElement('span')
-  name.className = 'callout-name'
-  name.textContent = mark[1]
-  label.append(icon(style.icon), name)
-  const [title, ...lines] = text.textContent!.slice(mark[0].length).split('\n')
-  text.textContent = lines.join('\n')
-  if (title) text.before(' ' + title)
-  if (lines.length) text.before(document.createElement('br'))
-  return label
+  const text = el.firstElementChild ?? el
+  // The title is what the first line has.
+  for (let node = text.firstChild; node && !(node instanceof HTMLBRElement); node = text.firstChild) {
+    const end = node instanceof Text ? node.data.indexOf('\n') : -1
+    if (end >= 0) {
+      const rest = (node as Text).splitText(end)
+      rest.data = rest.data.slice(1)
+      rest.before(document.createElement('br'))
+    }
+    label.append(node)
+  }
+  if (!label.textContent.trim() && !label.childElementCount) {
+    const type = document.createElement('span')
+    type.className = 'callout-name'
+    type.textContent = name
+    label.replaceChildren(type)
+  }
+  label.prepend(icon(style.icon))
+  text.prepend(label)
 }
 
 // Strikes the text of a finished task, but not the list or lines below it.
@@ -315,9 +331,9 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
         if (Number.isInteger(size) && size > 0 && size <= 100) el.setAttribute(attr, String(size))
       }
     }
-    const label = markdown && tag === 'blockquote' && callout(node, el)
+    const type = markdown && tag === 'blockquote' && calloutName(node)
     for (const child of node.childNodes) copy(el, child, depth + 1)
-    if (label) (el.firstElementChild ?? el).prepend(label)
+    if (type) callout(el, type)
     parent.append(el)
   }
   for (const node of template.content.childNodes) copy(result, node, 0)

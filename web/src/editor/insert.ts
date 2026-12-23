@@ -3,9 +3,11 @@ import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { isOwnBlock, isRaw } from '../markdown/nodes'
+import { isCalloutType, type CalloutType } from './callouts'
 import { hiddenAt, pastPrefix } from './edges'
 import { leaveEquation, missing } from './equation'
 import { setOpen } from './folds'
+import { insertFootnote } from './footnoteBox'
 import { formatSelection } from './format'
 import { sampleChart } from './liveChart'
 import { insertionPoint, putBlock } from './newBlock'
@@ -31,8 +33,6 @@ const templates = {
   html: ['```html-embed\n<p>Hello</p>\n```', 'Hello'],
   math: [`$$\n${missing}\n$$`, missing],
   divider: ['---', undefined],
-  // A note, with the caret in its first line of text.
-  callout: ['> [!NOTE]\n> ', 12],
 } as const
 const details = '<details><summary>'
 
@@ -41,6 +41,14 @@ function insertDetails(view: EditorView) {
   putBlock(view, insertionPoint(view.state), details + '</summary>\n\n\n\n</details>', details.length)
   const line = view.state.selection.main.head - details.length
   view.dispatch({ effects: setOpen.of({ line, open: true }) })
+}
+
+// The caret starts in the title. Where the Markdown shows, it starts in the text.
+function insertCallout(view: EditorView, type: CalloutType) {
+  const { state } = view
+  const mark = `> [!${type.toUpperCase()}]`,
+    text = mark + '\n> '
+  putBlock(view, insertionPoint(state), text, (state.facet(formatting) ? mark : text).length)
 }
 
 // The selected words as LaTeX, without the backslashes that Live Preview hides.
@@ -102,15 +110,26 @@ function insertEquation(view: EditorView) {
 
 export function insertBlock(
   view: EditorView,
-  kind: keyof typeof templates | 'chart' | 'details' | 'equation' | 'inlineCode',
+  kind:
+    | keyof typeof templates
+    | CalloutType
+    | 'callout'
+    | 'chart'
+    | 'details'
+    | 'equation'
+    | 'footnote'
+    | 'inlineCode',
 ) {
   if (kind === 'equation') return insertEquation(view)
+  if (kind === 'footnote') return insertFootnote(view)
   if (kind === 'inlineCode') {
     view.dispatch(formatSelection(view.state, 'code'))
     view.focus()
     return
   }
   if (kind === 'details') return insertDetails(view)
+  if (kind === 'callout') return insertCallout(view, 'note')
+  if (isCalloutType(kind)) return insertCallout(view, kind)
   if (kind === 'chart') return putBlock(view, insertionPoint(view.state), sampleChart(view.state))
   const [text, select] = templates[kind]
   // These open for editing in Live Preview, without their Markdown.

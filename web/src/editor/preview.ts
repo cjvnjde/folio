@@ -1,15 +1,17 @@
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type Transaction } from '@codemirror/state'
-import { Decoration, EditorView, keymap, ViewPlugin } from '@codemirror/view'
+import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet } from '@codemirror/view'
 import { enclosing } from '../markdown/nodes'
-import { footnoteStart } from '../markdown/references'
+import { footnoteText } from '../markdown/footnotes'
 import { resolve } from '../vault/links'
 import { blockMotion } from './blockMotion'
 import { decorate } from './decorate'
 import { editEquation } from './equationWidget'
 import { foldMotion } from './foldMotion'
 import { collapsed, folding, parsed, shownSections } from './folds'
+import { editFootnote, footnoteBox, markerAt } from './footnoteBox'
 import type { Span } from './gallery'
+import { Hint } from './hints'
 import { layouts } from './layout'
 import { pinnedCodeComment } from './pinnedCode'
 import { blockAt, editView, viewTools } from './openView'
@@ -42,6 +44,19 @@ function mapOpen(revealed: Span | null, tr: Transaction): Span | null {
   // Moving the caret out of the source closes it.
   const head = tr.selection?.main.head
   return head !== undefined && (head < revealed.from || head > revealed.to) ? null : revealed
+}
+
+// What stands in for a title goes as soon as there is one.
+function withoutHints(ranges: DecorationSet, tr: Transaction) {
+  tr.changes.iterChangedRanges((_from, _to, from, to) => {
+    if (from < to)
+      ranges = ranges.update({
+        filterFrom: from,
+        filterTo: to,
+        filter: (_a, _b, { spec }) => !(spec.widget instanceof Hint),
+      })
+  })
+  return ranges
 }
 
 // Replacements spanning line breaks must come directly from state, not a
@@ -112,7 +127,7 @@ function drawing(
       return {
         ...value,
         ...region,
-        ranges: value.ranges.map(tr.changes),
+        ranges: withoutHints(value.ranges.map(tr.changes), tr),
         hidden: value.hidden?.map(tr.changes) ?? null,
         escapes: value.escapes.map(tr.changes),
         header: tr.changes.mapPos(value.header, -1),
@@ -224,7 +239,8 @@ function saveSizes(sizes: PreviewSizes) {
   })
 }
 
-// Opens the tag, the equation, the link, the dynamic view or the diagram at the caret.
+// Opens the tag, the equation, the footnote, the link, the dynamic view or the diagram at
+// the caret.
 function openAtCaret(field: DrawingField, props: () => EditorProps, open: EditorProps['onLink']) {
   return (view: EditorView) => {
     const { state } = view
@@ -240,6 +256,8 @@ function openAtCaret(field: DrawingField, props: () => EditorProps, open: Editor
       editEquation(view, equation)
       return true
     }
+    const footnote = state.facet(formatting) && markerAt(state, pos)
+    if (footnote) return editFootnote(view, footnote.from)
     const block = beside
       .map((node) => enclosing(node, (name) => name === 'FencedCode'))
       .find((node) => node && blockAt(state.doc, node))
@@ -285,9 +303,10 @@ function clicks(props: () => EditorProps, open: EditorProps['onLink']) {
         onTag(tag)
         return true
       }
+      if (footnote && state.facet(formatting)) return editFootnote(view, view.posAtDOM(element))
       if (footnote && state.selection.main.empty) {
-        const anchor = footnoteStart(parsed(state), state.doc, footnote)
-        if (anchor === null) return false
+        const anchor = footnoteText(parsed(state), state.doc, footnote)?.from
+        if (anchor === undefined) return false
         view.dispatch({
           selection: { anchor },
           effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
@@ -314,6 +333,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     layouts(sizes),
     closeSource(field),
     viewTools(props, others),
+    footnoteBox,
     pinnedCodeComment(props),
     saveSizes(sizes),
     followViewport(field),

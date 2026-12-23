@@ -12,19 +12,32 @@ import { label } from '../vault/titles'
 import type { Entry } from '../api'
 import { enclosing, isOwnBlock } from '../markdown/nodes'
 import type { BlockKind } from './types'
-import { literal } from './completions'
-import { insertCommands, textBlocks } from './blocks'
+import { literal, type Suggestion } from './completions'
+import { calloutCommands, insertCommands, textBlocks, type Block } from './blocks'
+import { calloutStyle, calloutTitleAt, isCalloutType, setCalloutType, type CalloutType } from './callouts'
 import { currentBlock, formatSelection, type TextBlock } from './format'
 import { formatting } from './presentation'
-import type { IconName } from './icons'
 
 type Action = TextBlock | BlockKind
 
-const commands = [
-  ...textBlocks.map((block) => ({ ...block, section: 'Text' as const })),
-  ...insertCommands.map((block) => ({ ...block, section: 'Insert' as const })),
-]
-type Command = (typeof commands)[number]
+interface Command extends Block<Action> {
+  section: keyof typeof sections
+  // What it is, for a name that could mean more.
+  detail?: string
+}
+
+const text = new Set<Action>(textBlocks.map((block) => block.action))
+// These go into the line's own text.
+const inline = new Set<Action>(['equation', 'footnote', 'inlineCode'])
+
+const texts = textBlocks.map((block): Command => ({ ...block, section: 'Text' }))
+const inserts = insertCommands.map((block): Command => ({ ...block, section: 'Insert' }))
+const types = calloutCommands.map((block): Command => ({ ...block, section: 'Insert', detail: 'Callout' }))
+// The full list, and what a search looks through.
+const all = [...texts, ...inserts]
+const searched = all.flatMap((command) => (command.action === 'callout' ? types : [command]))
+// The title of a callout has no room for a block. It can get another type there.
+const inTitle = [...types, ...inserts.filter(({ action }) => inline.has(action))]
 
 // Sections sort by name unless ranked.
 const sections = {
@@ -38,9 +51,6 @@ export interface TemplateCommands {
   insert: (view: EditorView, entry: Entry, from: number, to: number) => void
   preview: (entry: Entry) => Exclude<Completion['info'], string | undefined>
 }
-const text = new Set<Action>(textBlocks.map((block) => block.action))
-// These go into the line's own text.
-const inline = new Set<Action>(['equation', 'inlineCode'])
 // How well a query names a command: whole-word prefixes of the name rank
 // first, then of an alias, then letters in order (such as "nl").
 export function rank(command: Pick<Command, 'label' | 'aliases'>, query: string) {
@@ -71,21 +81,42 @@ function opens(state: EditorState, from: number) {
   return true
 }
 
+// Changes the type of the callout, and takes the command and the space before it out of
+// its title.
+function changeType(type: CalloutType) {
+  return (view: EditorView, completion: Completion, from: number, to: number) => {
+    const { state } = view
+    const callout = calloutTitleAt(state, from)!
+    const { title } = callout
+    const spare = from > title.from && (to === title.to || /\s/.test(state.sliceDoc(to, to + 1)))
+    const changes = state.changes([
+      setCalloutType(callout, type)?.changes ?? [],
+      { from: spare ? from - 1 : from, to },
+    ])
+    view.dispatch({
+      changes,
+      annotations: [pickedCompletion.of(completion), isolateHistory.of('full')],
+      userEvent: 'input.complete',
+      scrollIntoView: true,
+    })
+  }
+}
+
 export function slashCommands(
   insert: (view: EditorView, kind: BlockKind) => void,
   // Some commands need a model that may not be set up.
   available: (action: Action) => boolean = () => true,
   templates?: TemplateCommands,
 ) {
-  function apply(command: Command) {
+  function apply(action: Action) {
     return (view: EditorView, completion: Completion, from: number, to: number) => {
       const { state } = view
       const line = state.doc.lineAt(from)
       const rest = state.sliceDoc(line.from, from) + state.sliceDoc(to, line.to)
-      if (text.has(command.action)) {
+      if (text.has(action)) {
         const removal = state.update({ changes: { from, to }, selection: { anchor: from } })
         const next = removal.state
-        const kind = command.action as TextBlock
+        const kind = action as TextBlock
         const format = currentBlock(next) === kind ? null : formatSelection(next, kind)
         const changes = format?.changes
           ? removal.changes.compose(next.changes(format.changes))
@@ -101,7 +132,7 @@ export function slashCommands(
       }
       // A block replaces a line that only held its list or quote marker.
       const bare =
-        !inline.has(command.action) &&
+        !inline.has(action) &&
         /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]?\][ \t]*)?|>[ \t]*|#{1,6}[ \t]*)?$/.test(rest)
       view.dispatch({
         changes: bare ? { from: line.from, to: line.to } : { from, to },
@@ -109,28 +140,35 @@ export function slashCommands(
         annotations: pickedCompletion.of(completion),
         userEvent: 'input.complete',
       })
-      insert(view, command.action as BlockKind)
+      insert(view, action as BlockKind)
     }
   }
   return (context: CompletionContext) => {
     const match = context.matchBefore(/\/[\p{L}\p{N} -]{0,30}$/u)
     if (!match || /^\/\s|\s\s/.test(match.text) || !opens(context.state, match.from)) return null
     const query = match.text.slice(1)
+    const titled = !!calloutTitleAt(context.state, match.from)
     // The full list keeps its sections; a search lists the best names first.
-    const section = (name: keyof typeof sections) => (query.trim() ? undefined : sections[name])
-    const all: { option: Completion & { icon: IconName }; aliases?: string }[] = commands
+    const section = (name: keyof typeof sections) => (query.trim() || titled ? undefined : sections[name])
+    const commands = titled ? inTitle : query.trim() ? searched : all
+    const offers: { option: Suggestion; aliases?: string }[] = commands
       .filter((command) => available(command.action))
-      .map((command) => ({
-        option: {
-          label: command.label,
-          section: section(command.section),
-          apply: apply(command),
-          icon: command.icon,
-        },
-        aliases: command.aliases,
-      }))
-    for (const entry of templates?.list() ?? [])
-      all.push({
+      .map(({ action, label, icon, detail, aliases, section: name }) => {
+        const type = isCalloutType(action) ? action : undefined
+        return {
+          option: {
+            label,
+            detail: titled ? undefined : detail,
+            section: section(name),
+            apply: titled && type ? changeType(type) : apply(action),
+            icon,
+            className: type && `callout callout-${calloutStyle(type).kind}`,
+          },
+          aliases,
+        }
+      })
+    for (const entry of titled ? [] : (templates?.list() ?? []))
+      offers.push({
         option: {
           label: label(entry),
           section: section('Templates'),
@@ -143,7 +181,7 @@ export function slashCommands(
         },
         aliases: 'templates',
       })
-    const found = all
+    const found = offers
       .map(({ option, aliases }) => ({ option, score: rank({ label: option.label, aliases }, query) }))
       .filter((entry) => entry.score > 0)
     if (query.trim()) found.sort((a, b) => b.score - a.score)

@@ -1,7 +1,10 @@
 import { isolateHistory } from '@codemirror/commands'
 import { WidgetType, type EditorView } from '@codemirror/view'
 import { keys } from '../ui/shortcuts'
-import { icon, type IconName } from './icons'
+import { iconButton, relabel } from './blockTools'
+import { closeCalloutMenu, openCalloutMenu } from './CalloutMenu'
+import { calloutStyle } from './callouts'
+import { Hint } from './hints'
 import type { EditorProps } from './types'
 
 export class Checkbox extends WidgetType {
@@ -63,18 +66,73 @@ export class SymbolWidget extends WidgetType {
   }
 }
 
+// Stands for the marker of a callout, and opens the list of its types.
 export class CalloutIcon extends WidgetType {
-  constructor(readonly name: IconName) {
+  constructor(readonly name: string) {
     super()
   }
   override eq(other: CalloutIcon) {
     return this.name === other.name
   }
+  toDOM(view: EditorView) {
+    const { icon } = calloutStyle(this.name)
+    const button = iconButton('Change type', icon, () => openCalloutMenu(view, button))
+    button.className = 'callout-icon'
+    button.setAttribute('aria-haspopup', 'menu')
+    return button
+  }
+  // The list of types stays beside the button while it closes.
+  override updateDOM(button: HTMLElement) {
+    relabel(button, 'Change type', calloutStyle(this.name).icon)
+    return true
+  }
+  override destroy(button: HTMLElement) {
+    closeCalloutMenu(button)
+  }
+}
+
+// The name of a callout's type, in place of a title.
+export class CalloutName extends Hint {
+  constructor(
+    name: string,
+    readonly faint: boolean,
+  ) {
+    super(name)
+  }
+  override eq(other: CalloutName) {
+    return super.eq(other) && other.faint === this.faint
+  }
+  override toDOM() {
+    const label = document.createElement('span')
+    label.className = 'callout-label' + (this.faint ? ' is-faint' : '')
+    const name = document.createElement('span')
+    name.className = 'callout-name'
+    name.textContent = this.text
+    label.append(name)
+    return label
+  }
+}
+
+// The number of a footnote in the text. A click on it opens what the footnote says.
+export class FootnoteNumber extends WidgetType {
+  constructor(
+    readonly label: string,
+    // Whether it comes right after another number.
+    readonly next: boolean,
+  ) {
+    super()
+  }
+  override eq(other: FootnoteNumber) {
+    return this.label === other.label && this.next === other.next
+  }
   toDOM() {
-    const span = document.createElement('span')
-    span.className = 'callout-icon'
-    span.append(icon(this.name))
-    return span
+    const number = document.createElement('span')
+    number.className = 'folio-footnote' + (this.next ? ' is-next' : '')
+    number.dataset.footnote = this.label
+    number.role = 'button'
+    number.setAttribute('aria-label', `Footnote ${this.label}`)
+    number.textContent = this.label
+    return number
   }
   override ignoreEvent() {
     return false

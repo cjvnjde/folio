@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from 'react'
 import type { BlockLayout, Document, Entry } from '../api'
 import type { Vault } from '../sync/types'
 import type { Patch, SourceRange } from '../markdown/passages'
+import type { CalloutType } from './callouts'
 
 export type Format =
   | 'bold'
@@ -18,10 +19,12 @@ export type Format =
   | 'number'
   | 'task'
   | 'quote'
-// What the insert menu and the "/" commands add. An equation and inline code
-// go into the text; the others are blocks of their own.
+// What the insert menu and the "/" commands add. An equation, a footnote and inline
+// code go into the text; the others are blocks of their own.
 export type BlockKind =
+  | CalloutType
   | 'equation'
+  | 'footnote'
   | 'inlineCode'
   | 'image'
   | 'pictures'

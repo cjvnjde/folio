@@ -1,5 +1,5 @@
 import type { EditorProps } from './types'
-import { excerpt } from '../markdown/plain'
+import { excerpt, plainText } from '../markdown/plain'
 import { resolve } from '../vault/links'
 import { whileResting } from '../ui/rest'
 import { keys } from '../ui/shortcuts'
@@ -10,14 +10,26 @@ export function isLocalTarget(target: string) {
   return !!target && !/^(?:#|[a-z]+:|\/\/)/i.test(target)
 }
 
-/** Shows what is in a linked note while the mouse rests on the link. */
-export function noteHover(host: HTMLElement, props: () => EditorProps, signal: AbortSignal) {
+/** Shows what is in a linked note, or in a footnote, while the mouse rests on it. */
+export function noteHover(
+  host: HTMLElement,
+  props: () => EditorProps,
+  signal: AbortSignal,
+  footnote: (label: string) => string,
+) {
   const card = document.createElement('aside')
   card.className = 'note-hover'
   card.role = 'tooltip'
   whileResting(host, (at, shown) => void show(at.target, shown), signal)
 
   async function show(target: Element, shown: AbortSignal) {
+    const number = target.closest<HTMLElement>('[data-footnote]')
+    const said = number && plainText(footnote(number.dataset.footnote!))
+    if (said) {
+      const text = document.createElement('span')
+      text.textContent = said
+      return open(number, text, shown)
+    }
     const link = target.closest<HTMLElement>('[data-folio-link],[data-note-target]')
     if (!link) return
     const { doc, entries, read } = props()
@@ -45,10 +57,15 @@ export function noteHover(host: HTMLElement, props: () => EditorProps, signal: A
       hint.textContent = entry ? openHint : `${openHint} ${address}`
       content.append(hint)
     }
+    open(link, content, shown)
+  }
+
+  function open(from: HTMLElement, content: Node, shown: AbortSignal) {
     card.replaceChildren(content)
+    card.classList.toggle('is-footnote', 'footnote' in from.dataset)
     document.body.append(card)
     shown.addEventListener('abort', () => card.remove(), { once: true })
-    place(link)
+    place(from)
   }
 
   function place(link: HTMLElement) {

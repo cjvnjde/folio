@@ -1,8 +1,9 @@
+import { calloutStyle, calloutTypes } from './callouts'
 import type { BlockKind } from './types'
 import type { TextBlock } from './format'
 import type { IconName } from './icons'
 
-interface Block<Action> {
+export interface Block<Action> {
   action: Action
   label: string
   icon: IconName
@@ -26,12 +27,7 @@ export const textBlocks: Block<TextBlock>[] = [
 const others: Block<BlockKind>[] = [
   { action: 'table', label: 'Table', icon: 'table', aliases: 'grid columns rows' },
   { action: 'divider', label: 'Divider', icon: 'divider', aliases: 'hr rule line separator' },
-  {
-    action: 'callout',
-    label: 'Callout',
-    icon: 'info',
-    aliases: 'note tip important warning caution alert admonition',
-  },
+  { action: 'callout', label: 'Callout', icon: 'info' },
   {
     action: 'details',
     label: 'Collapsible',
@@ -41,6 +37,7 @@ const others: Block<BlockKind>[] = [
   { action: 'view', label: 'Dynamic view', icon: 'filter', aliases: 'query database list notes' },
   { action: 'flowchart', label: 'Flowchart', icon: 'workflow', aliases: 'mermaid diagram chart' },
   { action: 'sequence', label: 'Sequence diagram', icon: 'exchange', aliases: 'mermaid uml' },
+  { action: 'footnote', label: 'Footnote', icon: 'footnote', aliases: 'source reference remark' },
   { action: 'inlineCode', label: 'Inline code', icon: 'code', aliases: 'monospace' },
   { action: 'code', label: 'Code block', icon: 'codeBlock', aliases: 'snippet pre' },
   { action: 'html', label: 'HTML preview', icon: 'fileCode', aliases: 'embed web page' },
@@ -68,3 +65,11 @@ export const insertCommands: Block<BlockKind>[] = [
   },
   ...others,
 ]
+
+// Searching for a callout finds each type of it.
+export const calloutCommands: Block<BlockKind>[] = calloutTypes.map(({ type, label, aliases = '' }) => ({
+  action: type,
+  label,
+  icon: calloutStyle(type).icon,
+  aliases: `callout alert admonition ${aliases}`,
+}))
