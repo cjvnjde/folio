@@ -4,6 +4,7 @@ import { hoverTooltip, type EditorView, type TooltipView } from '@codemirror/vie
 import type { EditorProps } from './types'
 import { liveData, tableInput } from './liveData'
 import { renderBlock } from './render'
+import { referenceTarget } from '../markdown/references'
 
 type Kind = Parameters<typeof renderBlock>[1]
 export interface SourcePreview {
@@ -13,30 +14,6 @@ export interface SourcePreview {
   source: string
   // The picture path, or the table an HTML chart reads.
   target?: string
-}
-
-function referenceTarget(state: EditorState, label: string) {
-  const wanted = label.trim().toLowerCase()
-  let target: string | undefined
-  syntaxTree(state).iterate({
-    enter(node) {
-      if (target !== undefined) return false
-      if (node.name !== 'LinkReference') return
-      const key = node.node.getChild('LinkLabel'),
-        url = node.node.getChild('URL')
-      if (
-        key &&
-        url &&
-        state
-          .sliceDoc(key.from + 1, key.to - 1)
-          .trim()
-          .toLowerCase() === wanted
-      )
-        target = state.sliceDoc(url.from, url.to)
-      return false
-    },
-  })
-  return target
 }
 
 // What Live Preview would render for the Markdown at this position: a
@@ -54,7 +31,7 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
           key = node.getChild('LinkLabel')
         const target = url
           ? text(url.from, url.to)
-          : referenceTarget(state, key ? text(key.from + 1, key.to - 1) || label : label)
+          : referenceTarget(syntaxTree(state), state.doc, (key && text(key.from + 1, key.to - 1)) || label)
         if (!target) return null
         const path = target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1')
         return {

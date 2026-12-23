@@ -25,6 +25,7 @@ import { commitLayout, dimensions, layouts, sizesFor } from './layout'
 import { namedTable, tableInput } from './liveData'
 import { parseTable } from './tableModel'
 import { markdownSupport } from '../markdown/grammar'
+import { footnoteStart, referenceTarget } from '../markdown/references'
 import { isLocalTarget, openHint } from './noteHover'
 import { CodeHeader } from './CodeHeader'
 import { fenceAt, type Fence, type Hidden } from './edges'
@@ -101,8 +102,7 @@ function decorate(
   const skip = skipper()
   let edge = false
   let header = 0
-  let covered = -1,
-    references: Map<string, string> | undefined
+  let covered = -1
   const focused = (from: number, to: number) =>
     selection.ranges.some((range) =>
       range.empty
@@ -256,28 +256,6 @@ function decorate(
       return
     }
     if (!live || render(from, to, 'embed', source, target)) link(from, to, from, to, target, wiki)
-  }
-  function reference(label: string) {
-    if (!references) {
-      references = new Map()
-      tree.iterate({
-        mode: IterMode.IgnoreMounts,
-        enter(ref) {
-          if (ref.name === 'LinkReference') {
-            const key = ref.node.getChild('LinkLabel'),
-              url = ref.node.getChild('URL')
-            if (key && url) {
-              const name = text(key).slice(1, -1).trim().replace(/\s+/g, ' ').toLowerCase()
-              if (!references!.has(name)) references!.set(name, text(url))
-            }
-          }
-          return (
-            ref.type.is('Block') || /^(Document|Blockquote|BulletList|OrderedList|ListItem)$/.test(ref.name)
-          )
-        },
-      })
-    }
-    return references.get(label.trim().replace(/\s+/g, ' ').toLowerCase())
   }
   // An equation being typed keeps its preview while it isn't valid Markdown.
   const equation = live && revealed && equationSource(doc, revealed) !== null ? revealed : null
@@ -488,7 +466,9 @@ function decorate(
           }
           const url = node.getChild('URL'),
             key = node.getChild('LinkLabel')
-          const target = url ? text(url) : reference((key && text(key).slice(1, -1)) || label)
+          const target = url
+            ? text(url)
+            : referenceTarget(tree, doc, (key && text(key).slice(1, -1)) || label)
           if (!target) return false
           const path = target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1')
           if (name === 'Image') {
@@ -1142,8 +1122,8 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
           return true
         }
         if (element.dataset.footnote && view.state.selection.main.empty) {
-          const anchor = view.state.doc.toString().indexOf(`${element.dataset.footnote}:`)
-          if (anchor < 0) return false
+          const anchor = footnoteStart(parsed(view.state), view.state.doc, element.dataset.footnote)
+          if (anchor === null) return false
           view.dispatch({
             selection: { anchor },
             effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
