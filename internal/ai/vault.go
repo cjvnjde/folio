@@ -253,8 +253,5 @@ func (w *work) plan(args string) (RunEvent, error) {
 		}
 		out.Actions = append(out.Actions, a)
 	}
-	if len(out.Edits)+len(out.Actions) == 0 {
-		return RunEvent{}, errPatch
-	}
 	return out, nil
 }

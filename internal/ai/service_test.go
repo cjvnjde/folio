@@ -386,6 +386,28 @@ func TestWholePageAtomicFailure(t *testing.T) {
 	}
 }
 
+func TestNothingToChangeIsAReply(t *testing.T) {
+	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		tool, args, _ := strings.Cut(in.Instruction, " ")
+		sendTool(w, "call", tool, args)
+	})
+	for i, prompt := range []string{
+		`apply_edits {"reply":"All good.","edits":[]}`,
+		`apply_edits {"reply":"All good.","edits":[{"regionId":"part-1","expected":"one","replacement":"one"}]}`,
+		`update_vault {"reply":"All good."}`,
+	} {
+		q := snapshot(fmt.Sprintf("same-%d", i), "one two")
+		q.Prompt = prompt
+		if _, e := runEvents(t, mux, q); e.Error != "" || e.Reply != "All good." || len(e.Edits)+len(e.Actions) != 0 {
+			t.Errorf("%s: %+v", prompt, e)
+		}
+	}
+	// Without changes there is no outcome to wait for.
+	if chats := string(call(t, mux, "GET", "/api/files/main/chat", nil, 200)); strings.Count(chats, "All good.") != 3+3 || strings.Contains(chats, "unconfirmed") {
+		t.Error(chats)
+	}
+}
+
 func TestCancelDisconnectsProvider(t *testing.T) {
 	entered, aborted := make(chan struct{}), make(chan struct{})
 	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {

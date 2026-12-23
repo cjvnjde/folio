@@ -133,9 +133,6 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 		if err != nil {
 			return RunEvent{}, err
 		}
-		if len(final.Edits)+len(final.Actions) == 0 {
-			return RunEvent{}, errPatch
-		}
 		size := len(*w.Text)
 		for _, edit := range final.Edits {
 			size += len(edit.Replacement) - len(edit.Expected)
