@@ -3,14 +3,15 @@ import { ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Button } from '@base-ui/react/button'
 import { signIn } from '../api'
 import { errorMessage } from '../lib/errors'
-import { forgetSession, remember, sameSession, type Session } from './session'
+import { sameSession, type Session } from './session'
 
 export function SignIn({
   onLogin,
   relogin,
   onClose,
 }: {
-  onLogin: (session: Session) => void
+  /** Can still refuse the session. The owner sees why and can try again. */
+  onLogin: (session: Session) => Promise<void>
   relogin?: Session
   onClose?: () => void
 }) {
@@ -27,9 +28,7 @@ export function SignIn({
       const next: Session = { ...(await signIn(password, trusted)), trusted }
       if (relogin && !sameSession(relogin, next))
         throw new Error('This is a different device or vault. Export pending work before switching.')
-      if (trusted) remember(next)
-      else forgetSession()
-      onLogin(next)
+      await onLogin(next)
     } catch (e) {
       setError(errorMessage(e))
     } finally {

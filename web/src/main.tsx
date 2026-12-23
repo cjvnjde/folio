@@ -1,13 +1,14 @@
 import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
-import { getSession, statusOf } from './api'
+import { getSession, revokeSession, statusOf } from './api'
 import { registerServiceWorker } from './app/serviceWorker'
 import { lazyPart } from './lib/lazyPart'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { chosenTheme, showTheme } from './ui/theme'
 import { forgetSession, remember, remembered, sameSession, type Session } from './session/session'
 import { SignIn } from './session/SignIn'
+import { clearDevice } from './sync/device'
 
 // A deployment can replace the workspace bundle while the sign-in page is open.
 const App = lazyPart(async () => {
@@ -20,6 +21,22 @@ const opening = (
     Opening Folio…
   </div>
 )
+
+// Settles what this device keeps before a new session opens the vault. When it
+// cannot, nobody is signed in.
+async function admit(session: Session) {
+  try {
+    if (!session.trusted) {
+      await clearDevice(session)
+      forgetSession()
+    } else if (!remember(session)) {
+      throw new Error('This browser cannot keep you signed in. Clear “Keep me signed in” and try again.')
+    }
+  } catch (error) {
+    await revokeSession()
+    throw error
+  }
+}
 
 function Root() {
   const [session, setSession] = useState<Session | null>(),
@@ -42,7 +59,12 @@ function Root() {
       .catch((error) => setSession(statusOf(error) === 401 ? null : remembered()))
   }, [])
   if (session === undefined) return opening
-  if (!session) return <SignIn onLogin={setSession} />
+  async function enter(next: Session) {
+    await admit(next)
+    setSession(next)
+    setLogin(false)
+  }
+  if (!session) return <SignIn onLogin={enter} />
   return (
     <Suspense fallback={opening}>
       <App
@@ -58,14 +80,7 @@ function Root() {
       />
       {login && (
         <div className="scrim">
-          <SignIn
-            relogin={session}
-            onLogin={(next) => {
-              setSession(next)
-              setLogin(false)
-            }}
-            onClose={() => setLogin(false)}
-          />
+          <SignIn relogin={session} onLogin={enter} onClose={() => setLogin(false)} />
         </div>
       )}
     </Suspense>

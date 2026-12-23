@@ -1,4 +1,5 @@
 import type { ServerSession } from '../api'
+import { readStoredJSON, store } from '../lib/storage'
 
 // The session as this browser knows it.
 export interface Session extends ServerSession {
@@ -11,20 +12,17 @@ const key = 'folio.trusted'
 
 // The session this browser was asked to remember. It lets the workspace
 // open while the server cannot be reached.
-export function remembered(): Session | null {
-  try {
-    return JSON.parse(localStorage.getItem(key) || 'null')
-  } catch {
-    return null
-  }
+export function remembered() {
+  return readStoredJSON(key) as Session | null
 }
 
+// Tells whether the browser kept it.
 export function remember(session: Session) {
-  localStorage.setItem(key, JSON.stringify(session))
+  return store(key, JSON.stringify(session))
 }
 
 export function forgetSession() {
-  localStorage.removeItem(key)
+  store(key, null)
 }
 
 // Whether two sessions are the same owner, vault and browser profile.
