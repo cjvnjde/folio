@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from 'vitest'
+import type { ChatMessage } from '../api'
+import { Messages } from './Messages'
+import { file, note, workspace } from './testing'
+import { render } from './testingDom'
+
+async function show(author: 'user' | 'ai', text: string) {
+  const doc = note('hello')
+  const message: ChatMessage = { id: author, author, text, at: '' }
+  const { options } = workspace(doc, [doc, file('Plan.md', { id: 'plan' })])
+  const { host } = await render(<Messages chat doc={doc} options={options} items={[message]} />)
+  return host
+}
+const addresses = (host: HTMLElement) =>
+  [...host.querySelectorAll('a')].map((link) => link.getAttribute('href'))
+
+it.each(['user', 'ai'] as const)('opens the heading a link of the %s points at', async (author) => {
+  const host = await show(
+    author,
+    '[Goals](Plan.md#goals), [plan](Plan.md), [below](#risks), [gone](Gone.md#a)',
+  )
+  expect(addresses(host)).toEqual(['/n/plan#goals', '/n/plan', '/n/page#risks', null])
+})
+
+it('never runs or loads what an answer brings along', async () => {
+  const host = await show(
+    'ai',
+    [
+      '<img src=x onerror=alert(1)> <a href="javascript:alert(1)">x</a> [y](javascript:alert(1))',
+      '![z](javascript:alert(1)) ![local](/api/files/secret)',
+      '<script>alert(1)</script>',
+    ].join('\n\n'),
+  )
+  expect(host.querySelector('iframe, script, [onerror], [src]')).toBeNull()
+  expect(addresses(host).filter(Boolean)).toEqual([])
+})
+
+it('leaves an embedded page of an answer running when the workspace renders again', async () => {
+  const { doc, options } = workspace()
+  const text = '```html-embed\n<button>1</button>\n```\n\n#plan'
+  const answer = (onTag: () => void) => (
+    <Messages
+      chat
+      doc={doc}
+      options={{ ...options, onTag }}
+      items={[{ id: 'a', author: 'ai', text, at: '' }]}
+    />
+  )
+  const latest = vi.fn()
+  const { host, update, button } = await render(answer(vi.fn()))
+  const frame = host.querySelector('iframe')
+  await update(answer(latest))
+  expect(host.querySelector('iframe')).toBe(frame)
+  button('#plan').click()
+  expect(latest).toHaveBeenCalledWith('plan')
+})
+
+it('shows the files and passages a sent prompt refers to', async () => {
+  const { doc, options, editor } = workspace(note('hello world'), [
+    file('Plan.md', { id: 'plan' }),
+    file('cat.png', { kind: 'asset' }),
+  ])
+  const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
+  const text = 'Compare @selection:1 with @Plan.md and @cat.png <img src=x>'
+  const { host, button } = await render(
+    <Messages chat {...{ doc, options }} items={[{ id: 'q', author: 'user', text, passages, at: '' }]} />,
+  )
+  expect(host.querySelector('.ai-user-text')!.textContent).toBe(text + '\n')
+  expect(host.querySelector('a.ai-mention')).toMatchObject({ target: '_blank' })
+  expect(host.querySelectorAll('img.ai-thumbnail')).toHaveLength(1)
+  button('@selection:1').click()
+  expect(editor.jump).toHaveBeenCalledWith(0, 5)
+})

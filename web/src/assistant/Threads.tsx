@@ -23,7 +23,11 @@ import { errorMessage } from '../lib/errors'
 import { imageTarget, isImageReference, isVideoReference } from '../editor/imageReference'
 import { matches } from '../markdown/passages'
 import { CompactInput } from './CompactInput'
-import { Activity, useFollowLog, useHighlight, Changes, Messages, type Surface } from './feedback'
+import { ChangeSummary } from './ChangeSummary'
+import { Activity, Messages } from './Messages'
+import type { Surface } from './types'
+import { useFollowLog } from './useFollowLog'
+import { useHighlight } from './useHighlight'
 import { Popup } from '../ui/Popup'
 
 interface Props extends Surface {
@@ -224,9 +228,9 @@ function Card({
         {unsaved && !(focused && attached) && <div className="ai-thread-message">Draft · {text}</div>}
         {aiPending && <Activity pending={aiPending} />}
         {focused && change && !pending && (
-          <Changes
+          <ChangeSummary
             change={change}
-            recalculate={() => {
+            reuse={() => {
               if (!attached || resolved) return onError('Reattach or reopen the passage first.')
               book.input(id, key, change.prompt)
               input.current?.focus()

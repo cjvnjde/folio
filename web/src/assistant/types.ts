@@ -1,8 +1,11 @@
+import type { Document } from '../api'
 import type { RecentEditors } from '../editor/recent'
 import type { EditorRef } from '../editor/types'
 import type { SourceRange } from '../markdown/passages'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
+import type { Book } from './book'
+import type { PageState } from './pageState'
 
 export interface AIPreferences {
   enabled: boolean
@@ -34,4 +37,12 @@ export interface AssistantProps {
   hideComments: () => void
   onTag: (name: string) => void
   onError: (message: string) => void
+}
+
+/** What every part of the assistant works with: the open note and its state. */
+export interface Surface {
+  book: Book
+  page: PageState
+  doc: Document
+  options: AssistantProps
 }

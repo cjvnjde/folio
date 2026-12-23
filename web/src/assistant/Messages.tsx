@@ -1,0 +1,109 @@
+import { useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
+import type { ChatMessage, Document, Passage } from '../api'
+import { matches } from '../markdown/passages'
+import { contextFiles, type ContextFiles } from './context'
+import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion } from './messageMarkdown'
+import type { Pending } from './pageState'
+import { hasThumbnail, Thumbnail } from './Thumbnail'
+import type { AssistantProps } from './types'
+
+interface Setting {
+  doc: Document
+  options: AssistantProps
+}
+
+function Answer({ text, doc, options }: Setting & { text: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const { entries, assetURL } = options.vault
+  // The handlers can be new with every render. Only new text may rebuild the
+  // answer, or its embedded pages would start again.
+  const tag = useEffectEvent((name: string) => options.onTag(name))
+  const fail = useEffectEvent((message: string) => options.onError(message))
+  useLayoutEffect(() => {
+    ref.current!.replaceChildren(renderAnswer(text, { onTag: (name) => tag(name), onError: (e) => fail(e) }))
+  }, [text])
+  useLayoutEffect(
+    () => connectFiles(ref.current!, doc.path, entries, assetURL),
+    [text, doc.path, entries, assetURL],
+  )
+  return <div className="ai-markdown" ref={ref} dir="auto" />
+}
+
+function Question({
+  text,
+  passages,
+  doc,
+  options: { vault, editor, onError },
+  index,
+}: Setting & { text: string; passages?: Passage[]; index?: ContextFiles }) {
+  const linked = useMemo(() => linkMentions(text, passages, index), [text, passages, index])
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const content = renderQuestion(linked, {
+      path: doc.path,
+      entries: vault.entries,
+      passages,
+      onPassage(passage) {
+        const current = editor.current
+        if (!current || !matches(current.getText(), passage))
+          return onError('This passage has changed since the message was sent.')
+        current.jump(passage.from, passage.to)
+      },
+    })
+    ref.current!.replaceChildren(content ?? text)
+  }, [text, linked, doc.path, vault.entries, passages, editor, onError])
+  const pictures = linked.files.filter(hasThumbnail)
+  return (
+    <>
+      {!!pictures.length && (
+        <div className="ai-sent-images">
+          {pictures.map((file) => (
+            <a
+              key={file.id}
+              href={`/n/${encodeURIComponent(file.id)}`}
+              title={file.path}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Thumbnail file={file} vault={vault} />
+            </a>
+          ))}
+        </div>
+      )}
+      <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
+    </>
+  )
+}
+
+/** Messages of a chat or a comment. Only in a chat, "@" and a path name a file. */
+export function Messages({ items, doc, options, chat }: Setting & { items: ChatMessage[]; chat?: boolean }) {
+  const { entries } = options.vault
+  const index = useMemo(() => (chat ? contextFiles(entries, doc.id) : undefined), [chat, entries, doc.id])
+  return items.map(({ id, author, text, passages }) => (
+    <div className={`ai-message ${author === 'ai' ? 'ai-answer' : 'ai-user'}`} key={id}>
+      {author === 'ai' ? (
+        <Answer {...{ text, doc, options }} />
+      ) : (
+        <Question {...{ text, passages, doc, options, index }} />
+      )}
+    </div>
+  ))
+}
+
+function StreamingAnswer({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    ref.current!.replaceChildren(renderPartial(text))
+  }, [text])
+  return <div className="ai-stream ai-message ai-markdown" ref={ref} dir="auto" />
+}
+
+/** What the assistant is doing for a message that was sent. */
+export function Activity({ pending }: { pending: Pending }) {
+  if (pending.stream) return <StreamingAnswer text={pending.stream} />
+  return (
+    <span className="ai-activity" role="status">
+      {pending.image ? 'Editing image…' : pending.progress || 'Thinking'}
+    </span>
+  )
+}

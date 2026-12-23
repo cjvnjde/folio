@@ -1,0 +1,41 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import type { Pending } from './pageState'
+
+/**
+ * Keeps the end of a conversation in view until the reader scrolls up. A newly
+ * opened conversation and a new request, also in a comment, start it again.
+ * Without an active conversation nothing scrolls.
+ */
+export function useFollowLog(
+  log: RefObject<HTMLDivElement | null>,
+  active: string | null,
+  pending: Pending | undefined,
+  messages: unknown,
+) {
+  const following = useRef(true)
+  const request = useRef<AbortController | undefined>(undefined)
+  useLayoutEffect(() => {
+    const el = log.current
+    if (active === null || !el) return
+    following.current = true
+    function track() {
+      if (el) following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+    }
+    el.addEventListener('scroll', track, { passive: true })
+    // The end stays in view when a keyboard or a swipe makes the panel shorter.
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    return () => {
+      el.removeEventListener('scroll', track)
+      observer.disconnect()
+    }
+  }, [active, log])
+  useLayoutEffect(() => {
+    if (pending && pending.controller !== request.current) following.current = true
+    request.current = pending?.controller
+    const el = log.current
+    if (active !== null && el && following.current) el.scrollTop = el.scrollHeight
+  }, [active, log, pending, messages])
+}

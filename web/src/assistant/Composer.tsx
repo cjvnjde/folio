@@ -57,16 +57,12 @@ import {
   passageLimit,
   passageMentions,
 } from './context'
-import {
-  Activity,
-  useFollowLog,
-  useHighlight,
-  Changes,
-  Messages,
-  Thumbnail,
-  hasThumbnail,
-  type Surface,
-} from './feedback'
+import { ChangeSummary } from './ChangeSummary'
+import { Activity, Messages } from './Messages'
+import { hasThumbnail, Thumbnail } from './Thumbnail'
+import type { Surface } from './types'
+import { useFollowLog } from './useFollowLog'
+import { useHighlight } from './useHighlight'
 import { Popup } from '../ui/Popup'
 import { Send } from '../ui/Send'
 import { PromptEditor } from './PromptEditor'
@@ -991,9 +987,9 @@ export function Composer(props: Props) {
             </>
           )}
           {change && !pending && (
-            <Changes
+            <ChangeSummary
               change={change}
-              recalculate={() => {
+              reuse={() => {
                 book.prompt(id, { text: change.prompt, passages: change.passages })
                 input.current?.focus({ preventScroll: true })
               }}

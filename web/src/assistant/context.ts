@@ -17,7 +17,8 @@ export function readable({ path, size, kind }: Entry) {
   return size <= 2 << 20 && (source.test(path) || named.test(path) || /\.(pdf|svg)$/i.test(path))
 }
 
-interface ContextFiles {
+/** The files a prompt can name, by path. */
+export interface ContextFiles {
   files: Map<string, Entry>
   longest: number
 }
