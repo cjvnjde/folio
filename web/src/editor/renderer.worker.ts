@@ -187,6 +187,8 @@ async function render({ kind, source, dark, fragment }: Job) {
     })
   }
   if (kind === 'embed') return parser.parseInline(source, { async: false })
+  // The rows of a table in a quote or a list still have its marks and spaces.
+  if (kind === 'table') source = source.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*/gm, '')
   const tokens = parser.lexer(source)
   // The editor's own tables keep the brackets, too.
   void parser.walkTokens(tokens, (token) => {

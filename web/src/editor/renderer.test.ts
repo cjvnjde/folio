@@ -6,8 +6,8 @@ const worker = { postMessage: vi.fn(), onmessage: async (_: { data: Job }) => {}
 vi.stubGlobal('self', worker)
 await import('./renderer.worker')
 
-async function html(source: string, fragment = '') {
-  await worker.onmessage({ data: { kind: 'note', source, dark: false, fragment } })
+async function html(source: string, fragment = '', kind: Job['kind'] = 'note') {
+  await worker.onmessage({ data: { kind, source, dark: false, fragment } })
   const { result, error } = worker.postMessage.mock.lastCall![0]
   return error ?? result.replace(/ disabled=""|=""|\n/g, '')
 }
@@ -86,4 +86,15 @@ describe('a section of a note', () => {
   it('is reported when it is missing', async () => {
     expect(await html(note, 'Other')).toBe('Heading not found')
   })
+})
+
+it.each([
+  ['in a quote', '| A | B |\n> | - | - |\n> | 1 | 2 |'],
+  ['in a nested quote', 'A | B\n> >- | -\n> >1 | 2'],
+  ['in a list that is indented by a tab', '| A | B |\n\t| - | - |\n\t| 1 | 2 |'],
+  ['deep in a list', '| A | B |\n      | - | - |\n      | 1 | 2 |'],
+])('draws a table %s', async (_, source) => {
+  expect(await html(source, '', 'table')).toBe(
+    '<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>',
+  )
 })
