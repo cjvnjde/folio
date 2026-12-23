@@ -11,6 +11,7 @@ import { BlankWidget } from './blanks'
 import { calloutMark, calloutStyle } from './callouts'
 import { CodeHeader } from './CodeHeader'
 import type { Fence } from './edges'
+import { equationAt } from './equation'
 import { sectionTags } from './folds'
 import { COLUMN } from './lists'
 import { namedTable, tableInput } from './liveData'
@@ -174,11 +175,8 @@ const htmlTag: Draw = (page, node) => {
 }
 
 const math: Draw = (page, node) => {
-  const raw = page.text(node).trim(),
-    display = raw.startsWith('$$'),
-    n = display ? 2 : 1
-  if (raw.length > 2 * n && raw.endsWith('$'.repeat(n)))
-    page.render(node.from, node.to, display ? 'math' : 'inlineMath', raw.slice(n, -n).trim())
+  const equation = equationAt(page.doc, node)
+  if (equation) page.render(node.from, node.to, equation.display ? 'math' : 'inlineMath', equation.source)
   return false
 }
 

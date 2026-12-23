@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify'
+import { hasGap } from './equation'
 
 /** Shows a formula that KaTeX turned into HTML. */
 export async function formula(host: HTMLElement, html: string, signal: AbortSignal) {
@@ -14,6 +15,11 @@ export async function formula(host: HTMLElement, html: string, signal: AbortSign
     FORBID_ATTR: ['href', 'xlink:href', 'src', 'srcset'],
   })
   if (!math) throw new Error('Cannot display this formula')
+  // An equation can be left unfinished. The boxes of what is missing are faint.
+  // KaTeX puts the LaTeX into the HTML as well.
+  if (hasGap(html))
+    for (const symbol of math.querySelectorAll('.mord'))
+      if (symbol.textContent === '□' && !symbol.childElementCount) symbol.classList.add('is-missing')
   host.replaceChildren(math)
   const formula = host.firstElementChild
   if (!(formula instanceof HTMLElement) || !host.classList.contains('fr-body')) return

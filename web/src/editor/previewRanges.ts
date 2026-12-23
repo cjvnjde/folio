@@ -7,6 +7,7 @@ import { FRAME_ROOM, shownSections } from './folds'
 import { galleryAt, type Picture } from './gallery'
 import { listColumn } from './lists'
 import { isLocalTarget, openHint } from './noteHover'
+import { OpenEquation } from './equationWidget'
 import type { InlineSpan, Link } from './presentation'
 import type { PreviewSizes } from './resize'
 import type { EditorProps } from './types'
@@ -42,6 +43,8 @@ export interface Drawn {
   escapes: DecorationSet
   links: Link[]
   revealed: Region['revealed']
+  // The equation that is open for editing.
+  equation: Region['revealed']
   // Whether the caret is drawn on a block, where the browser draws none.
   edge: boolean
   // Where the header ends that is drawn as the property table, or 0.
@@ -59,6 +62,7 @@ export class PreviewRanges {
   // How far the frames of collapsible blocks move each line in.
   readonly insets: Map<number, number>
   revealed: Region['revealed']
+  equation: Region['revealed'] = null
   // Where the last widget ends. What is inside it is not drawn again.
   covered = -1
   edge = false
@@ -90,6 +94,7 @@ export class PreviewRanges {
       escapes: Decoration.set(this.escapes, true),
       links: this.links,
       revealed: this.revealed,
+      equation: this.equation,
       edge: this.edge,
       header: this.header,
     }
@@ -221,7 +226,8 @@ export class PreviewRanges {
   }
 
   // Draws a block or an equation in place of its Markdown, or below it while the
-  // Markdown is edited. Returns whether the Markdown shows.
+  // Markdown is edited. An open equation is edited in its place, as a formula.
+  // Returns whether the Markdown shows.
   render(
     from: number,
     to: number,
@@ -245,6 +251,16 @@ export class PreviewRanges {
     const selected = this.isSelected(from, to, kind, pictures)
     const editing = explicit || (!selected && this.active(from, to))
     const block = kind !== 'inlineMath' && (line.from === from || lead > 0) && doc.lineAt(to).to === to
+    const inset = (block && this.insets.get(line.from)) || 0
+    const hides = block ? ({ part: 'block' } as const) : undefined
+    if (explicit && (kind === 'math' || kind === 'inlineMath')) {
+      this.equation = { from, to }
+      const field = new OpenEquation({ kind, source, block, inset, props: this.host.props })
+      this.replace(from, to, field, block, undefined, hides)
+      if (block) this.blocks.add(line.from)
+      this.covered = to
+      return false
+    }
     // The native caret can't sit beside a block widget. Draw it on the media.
     const caret = block && !editing ? this.caretAt(from - lead, to) : null
     const widget = new Rendered({
@@ -261,14 +277,14 @@ export class PreviewRanges {
       lead: editing ? 0 : lead,
       indent: block ? indent : 0,
       caret,
-      inset: (block && this.insets.get(line.from)) || 0,
+      inset,
       pictures: pictures.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
     })
     // Keep the same preview alongside the actual editable Markdown, after
     // any inline controls (such as the Open link button).
     if (editing) this.widget(to, widget, 2, block)
     else {
-      this.replace(from - lead, to, widget, block, undefined, block ? { part: 'block' } : undefined)
+      this.replace(from - lead, to, widget, block, undefined, hides)
       if (block) this.blocks.add(line.from)
     }
     this.covered = to

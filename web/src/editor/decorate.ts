@@ -1,6 +1,6 @@
 import { countColumn, type EditorState } from '@codemirror/state'
 import { IterMode, type Tree } from '@lezer/common'
-import { equationSource } from './equation'
+import { equationAt } from './equation'
 import { collapsed, parsed, SectionEnd, SectionToggle, shownSections } from './folds'
 import { Hint } from './hints'
 import { COLUMN, innerItem, itemColumn } from './lists'
@@ -28,13 +28,10 @@ function skipper(folds: readonly Span[]) {
 function drawNodes(page: PreviewRanges, folds: readonly Span[]) {
   const { region, revealed } = page
   const skip = skipper(folds)
-  // An equation being typed keeps its preview while it isn't valid Markdown.
-  const source = page.live && revealed ? equationSource(page.doc, revealed) : null
-  const equation = source === null ? null : revealed
+  // An open equation stays on the page while a long note is parsed again.
+  const equation = page.live && revealed && equationAt(page.doc, revealed)
   if (equation) {
-    // The color that the syntax highlighter gives a valid one.
-    page.mark(equation.from, equation.to, 'tok-string2')
-    page.render(equation.from, equation.to, 'inlineMath', source!.trim())
+    page.render(revealed.from, revealed.to, equation.display ? 'math' : 'inlineMath', equation.source)
     page.covered = -1
   }
   page.tree.iterate({
@@ -43,7 +40,7 @@ function drawNodes(page: PreviewRanges, folds: readonly Span[]) {
     mode: IterMode.IgnoreMounts,
     enter(ref) {
       const { from, to } = ref
-      if (equation && from >= equation.from && to <= equation.to) return false
+      if (equation && from >= revealed.from && to <= revealed.to) return false
       if (from < page.covered || from >= to || skip(from)) return false
       return drawNode(page, ref.node)
     },

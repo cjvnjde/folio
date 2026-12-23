@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { hoverTooltip, type EditorView, type TooltipView } from '@codemirror/view'
 import type { EditorProps } from './types'
+import { equationAt } from './equation'
 import { liveData, tableInput } from './liveData'
 import { renderBlock, type Block } from './render'
 import { referenceTarget } from '../markdown/references'
@@ -52,10 +53,9 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
       }
       case 'DisplayMath':
       case 'InlineMath': {
-        const raw = text(from, to).trim(),
-          n = raw.startsWith('$$') ? 2 : 1
-        if (raw.length <= 2 * n || !raw.endsWith('$'.repeat(n))) return null
-        return { from, to, kind: n === 2 ? 'math' : 'inlineMath', source: raw.slice(n, -n).trim() }
+        const equation = equationAt(state.doc, node)
+        if (!equation) return null
+        return { from, to, kind: equation.display ? 'math' : 'inlineMath', source: equation.source }
       }
       case 'FencedCode': {
         const info = node.getChild('CodeInfo')

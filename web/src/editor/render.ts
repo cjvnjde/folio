@@ -4,6 +4,7 @@ import { diagram } from './diagram'
 import type { Picture, Span } from './gallery'
 import { htmlPreview, iframePreview } from './htmlPreview'
 import { Lookups } from './lookups'
+import type { Point } from './equationWidget'
 import { embed, graphic, markup, type Context } from './markup'
 import { reel, showPicture } from './reel'
 import type { EditorProps } from './types'
@@ -163,7 +164,26 @@ function whenNear(host: HTMLElement, signal: AbortSignal, near: () => void) {
 /** What a block asks the editor for. */
 type Interact = (action: 'select' | 'comment' | 'draw', range?: Span) => void
 
-// A click on a picture, a diagram or a formula selects its Markdown.
+// A click on a formula opens it at the clicked place.
+function opensFormula(frame: HTMLElement, body: HTMLElement, edit: (point: Point) => void) {
+  frame.addEventListener('click', (event) => {
+    const target = event.target as Element
+    if (event.button !== 0) return
+    if (target.closest('.fr-grip')) {
+      // The grips cover most of a short formula. They were only pressed, and not
+      // dragged, if it still has its own size.
+      if (!event.detail || frame.classList.contains('fr-sized')) return
+    } else if (!body.contains(target)) return
+    // The space beside a centered formula isn't part of it.
+    else if (body.querySelector('.katex') && !target.closest('.katex-base')) return
+    event.preventDefault()
+    event.stopPropagation()
+    edit({ x: event.clientX, y: event.clientY })
+  })
+}
+
+// A click on a picture or a diagram selects its Markdown, and in Source one on a
+// formula does too.
 function selects(element: HTMLElement, kind: Block, interact: Interact, range?: Span) {
   if (range) element.dataset.imageLength = String(range.to - range.from)
   element.addEventListener('click', (event) => {
@@ -189,7 +209,7 @@ function opensSource(body: HTMLElement, kind: Block, edit: () => void, revealMar
   }
   // A gallery is as wide as the page, so most of it can be empty.
   if (kind !== 'gallery') body.ondblclick = showSource
-  if (revealMarkup && kind !== 'mermaid' && kind !== 'math')
+  if (revealMarkup && kind !== 'mermaid')
     body.onclick = (event) => {
       if (!event.defaultPrevented && event.detail === 1 && window.getSelection()?.isCollapsed)
         showSource(event)
@@ -201,8 +221,8 @@ interface BlockOptions {
   kind: Block
   source: string
   props: EditorProps
-  /** Shows the Markdown, or hides it while `editing`. */
-  edit?: () => void
+  /** Shows the Markdown, or hides it while `editing`. Opens a formula where it was clicked. */
+  edit?: (point?: Point) => void
   editing?: boolean
   interact: Interact
   /** Gives an HTML preview a table of the note, until the signal. */
@@ -249,11 +269,11 @@ export function renderBlock(
   body.className = 'fr-body'
   frame.append(body)
   root.append(frame)
-  if (kind === 'inlineMath') root.append(blockTools(subjects[kind], { edit, editing }))
-  else {
+  const isFormula = kind === 'math' || kind === 'inlineMath'
+  if (kind !== 'inlineMath') {
     // Source stays reachable even if the renderer fails. Once the content
     // resolves, specialize the actions for the actual embed or diagram.
-    const tools = blockTools(subjects[kind], { comment, edit, editing })
+    const tools = blockTools(subjects[kind], { comment, edit: isFormula ? undefined : edit, editing })
     frame.prepend(tools)
     if (kind === 'mermaid' || kind === 'embed')
       ctx.showTools = (name, primary) =>
@@ -274,11 +294,12 @@ export function renderBlock(
         draw: () => interact('draw', tag),
       }
     }
-  if (kind === 'embed' || kind === 'mermaid' || kind === 'math') selects(body, kind, interact)
+  if (isFormula && !props.source) opensFormula(frame, body, edit)
+  else if (kind === 'embed' || kind === 'mermaid' || kind === 'math') selects(body, kind, interact)
   root.onmousedown = (event) => {
     if ((event.target as Element).closest('button,.fr-diagram,.fr-picture')) event.preventDefault()
   }
-  if (!editing && kind !== 'table') opensSource(body, kind, edit, props.revealMarkup)
+  if (!editing && !isFormula && kind !== 'table') opensSource(body, kind, edit, props.revealMarkup)
   host.replaceChildren(root)
 
   async function show(cached?: string) {

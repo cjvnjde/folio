@@ -298,7 +298,7 @@
 .fr-math > .fr-frame:not(.fr-sized) :is(.fr-n, .fr-s) {
   display: none;
 }
-/* Beside its open source. */
+/* Beside its Markdown, while that shows. */
 .fr-inlineMath.fr-editing {
   margin-inline-start: 0.45em;
 }
@@ -495,20 +495,6 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--quick) var(--ease);
-}
-/* An inline formula has no room for them, so they stand above it. */
-.fr-inlineMath > .fr-block-tools {
-  position: absolute;
-  inset: auto 0 100% auto;
-  margin: 0;
-  translate: none;
-}
-.fr-inlineMath:has(> .fr-sized) > .fr-block-tools {
-  inset-block: 0 auto;
-}
-.fr-inlineMath:is(:hover, :focus-within) > .fr-block-tools {
-  pointer-events: auto;
-  opacity: 1;
 }
 /* An image owns its actions, including its exact range in a multi-image HTML block. */
 .fr-frame:has(.fr-picture .fr-comment) > .fr-block-tools {

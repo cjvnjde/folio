@@ -12,6 +12,8 @@ export interface BlockMenu {
   // Set when the picture under the pointer can be drawn on.
   draw?: () => void
   edit: () => void
+  // Whether that opens an equation, and not the Markdown.
+  equation: boolean
   block: SourceRange
   // Set when the block has a size to choose.
   resizes: boolean
@@ -72,7 +74,8 @@ export function offerMenu(
       range,
       comment: () => comment(range, true),
       draw: (image ?? host).querySelector('.fr-draw') ? () => drawOn(view, range) : undefined,
-      edit,
+      edit: () => edit(),
+      equation: kind === 'math' || kind === 'inlineMath',
       block: passage(view.state, from, to),
       resizes: kind !== 'gallery',
       video,

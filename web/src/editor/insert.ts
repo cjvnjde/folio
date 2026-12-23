@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { isOwnBlock, isRaw } from '../markdown/nodes'
 import { hiddenAt, pastPrefix } from './edges'
-import { leaveEquation } from './equation'
+import { leaveEquation, missing } from './equation'
 import { setOpen } from './folds'
 import { formatSelection } from './format'
 import { sampleChart } from './liveChart'
@@ -23,7 +23,7 @@ const templates = {
   code: ['```\n\n```', ''],
   diagram: ['```mermaid\nflowchart LR\n  A --> B\n```', 'A --> B'],
   html: ['```html-embed\n<p>Hello</p>\n```', 'Hello'],
-  math: ['$$\nx^2\n$$', 'x^2'],
+  math: [`$$\n${missing}\n$$`, missing],
   divider: ['---', undefined],
   // A note, with the caret in its first line of text.
   callout: ['> [!NOTE]\n> ', 12],
@@ -63,30 +63,29 @@ function insertEquation(view: EditorView) {
   leaveEquation(view)
   const { state } = view,
     { main } = state.selection
-  const sample = 'x^2'
   let to = pastPrefix(state, main.to)
   let formula = selectedFormula(state, main.from, main.to)
   for (let node: SyntaxNode | null = treeTo(state, to).resolveInner(to, -1); node; node = node.parent) {
     const { name } = node
     if (isOwnBlock(name) || name === 'Frontmatter' || name === 'CommentBlock')
-      return putBlock(view, state.doc.lineAt(node.to).to, `$${sample}$`, sample)
+      return putBlock(view, state.doc.lineAt(node.to).to, `$${missing}$`, missing)
     const span = isRaw(name) || name === 'Link' || name === 'Image' || name === 'Footnote'
     if (!span || node.from >= to || to >= node.to) continue
     to = node.to
     formula = ''
   }
   if (hiddenAt(state, to, 'to') || hiddenAt(state, to, 'from'))
-    return putBlock(view, insertionPoint(state), `$${sample}$`, sample)
+    return putBlock(view, insertionPoint(state), `$${missing}$`, missing)
   const from = formula ? main.from : to
   // A dollar sign or a digit right beside it would change what `$` means.
   const before = /[$\\]/.test(state.sliceDoc(Math.max(0, from - 1), from)) ? ' ' : '',
     after = /[$\d]/.test(state.sliceDoc(to, to + 1)) ? ' ' : ''
   const start = from + before.length + 1
   view.dispatch({
-    changes: { from, to, insert: `${before}$${formula || sample}$${after}` },
+    changes: { from, to, insert: `${before}$${formula || missing}$${after}` },
     selection: formula
       ? { anchor: start + formula.length + 1 }
-      : { anchor: start, head: start + sample.length },
+      : { anchor: start, head: start + missing.length },
     effects: formula ? undefined : revealBlock.of(start),
     annotations: isolateHistory.of('full'),
     userEvent: 'input.insert',

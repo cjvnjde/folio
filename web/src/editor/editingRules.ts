@@ -1,6 +1,7 @@
 import type { Extension } from '@codemirror/state'
 import { blockEdges, separateBlocks } from './edges'
 import { equations } from './equation'
+import { typesEarly } from './equationWidget'
 import { formatKeys } from './format'
 import { headerEdges } from './headerEdges'
 import { besideBlocks, galleryEdits } from './input'
@@ -25,4 +26,5 @@ export const editingRules: Extension = [
   headerEdges,
   // Keeps an open equation whole.
   equations,
+  typesEarly,
 ]

@@ -8,6 +8,7 @@ import type { Picture } from './gallery'
 import { liveData } from './liveData'
 import { Lookups } from './lookups'
 import { dragPictures } from './mediaDrag'
+import { editEquation, type Point } from './equationWidget'
 import { showPicture } from './reel'
 import { renderBlock, type Block } from './render'
 import { resizable, type PreviewSizes } from './resize'
@@ -164,7 +165,6 @@ export class Rendered extends WidgetType {
   }
   sourceEdge(doc: Text, from: number, down: boolean) {
     const to = from + this.length
-    if (this.kind === 'inlineMath') return to - 1
     if (
       this.kind === 'mermaid' ||
       this.kind === 'interactive' ||
@@ -198,7 +198,9 @@ export class Rendered extends WidgetType {
       },
     }
     const { span } = element
-    const edit = () => this.toggleSource(view, span().from)
+    const isFormula = kind === 'math' || kind === 'inlineMath'
+    const edit = (point?: Point) =>
+      isFormula ? editEquation(view, span(), point) : this.toggleSource(view, span().from)
     const comment: EditorProps['onMediaComment'] = (range, create) =>
       keepInPlace(host, view, () => props.onMediaComment(range, create))
     const { frame, stop } = renderBlock(host, {

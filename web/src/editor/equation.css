@@ -1,0 +1,239 @@
+/* An equation that is open for editing, in its place in the note. */
+.folio-equation {
+  cursor: text;
+}
+.folio-equation.folio-rendered {
+  /* As far from the text around it as when it is closed. */
+  padding-block: 8px;
+  line-height: 1.55;
+  text-align: center;
+}
+/* `$$x$$` in the middle of a line, which is drawn below the text before it. */
+.folio-equation-between {
+  display: block;
+  padding-block: 8px;
+  text-align: center;
+}
+.folio-equation .katex {
+  font-size: 1.1em;
+}
+.folio-equation .katex-display {
+  margin: 0;
+}
+.folio-equation math-field {
+  display: inline-block;
+  max-width: calc(100% + 8px);
+  min-width: 1.6em;
+  padding: 1px 4px;
+  margin: -1px -4px;
+  border: 0;
+  border-radius: var(--corner-s);
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--focus);
+  background: transparent;
+  color: inherit;
+  font-size: 1.1em;
+  --caret-color: var(--accent);
+  --selection-background-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  --selection-color: currentcolor;
+  --contains-highlight-background-color: transparent;
+  --placeholder-color: var(--accent);
+  --placeholder-opacity: 0.55;
+  --smart-fence-color: var(--muted);
+  --latex-color: var(--accent);
+}
+.folio-equation:is(.folio-rendered, .folio-equation-between) math-field {
+  max-width: 100%;
+  padding: 5px 10px;
+  margin: -5px 0;
+  border-radius: var(--corner-m);
+}
+.folio-equation math-field::part(container),
+.folio-equation math-field::part(content) {
+  padding: 0;
+}
+.folio-equation math-field::part(virtual-keyboard-toggle),
+.folio-equation math-field::part(menu-toggle) {
+  display: none;
+}
+/* A part that is still missing looks the same in an open and a closed equation. */
+.katex .is-missing {
+  color: var(--accent);
+  opacity: 0.55;
+}
+
+/* Its LaTeX, beside an equation in the text and below one on its own. */
+.folio-equation .folio-equation-latex {
+  field-sizing: content;
+  box-sizing: border-box;
+  min-width: 7em;
+  max-width: 100%;
+  margin: 0;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--corner-s);
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--focus);
+  background: transparent;
+  color: var(--fg);
+  font: 0.88em/1.5 var(--ed-mono);
+  text-align: start;
+  vertical-align: baseline;
+  resize: none;
+}
+.folio-equation .folio-equation-latex[aria-invalid] {
+  color: var(--danger);
+  box-shadow: 0 0 0 1.5px var(--danger);
+}
+.folio-equation .folio-equation-picture:not(:empty) {
+  margin-inline-end: 0.45em;
+}
+.folio-equation.folio-rendered .folio-equation-picture {
+  display: block;
+  overflow: auto;
+  margin: 0;
+}
+.folio-equation.folio-rendered .folio-equation-latex {
+  margin-top: 0.7em;
+  padding: 4px 9px;
+  min-width: min(20em, 100%);
+  border-radius: var(--corner-m);
+}
+
+.folio-editor .cm-editor .cm-tooltip.folio-equation-tools {
+  display: flex;
+  width: min(404px, 100vw - 16px);
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  user-select: none;
+}
+.equation-tools {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  padding: 4px;
+}
+/* The row with the menus stays beside the equation. */
+.cm-tooltip-above > .equation-tools {
+  flex-direction: column-reverse;
+}
+.equation-tools button {
+  padding: 0 3px;
+  overflow: hidden;
+}
+.equation-tools button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.equation-tools .ML__latex {
+  pointer-events: none;
+}
+.equation-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+}
+.equation-row button {
+  flex: 1 0 31px;
+  height: 36px;
+  gap: 2px;
+}
+.equation-row .equation-menu {
+  flex-basis: 40px;
+}
+.equation-tools .is-tall {
+  font-size: 0.78em;
+}
+.equation-tools .is-large {
+  font-size: 0.62em;
+}
+.equation-row svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+}
+.equation-row [aria-pressed='true'] svg {
+  color: inherit;
+}
+.equation-menu svg {
+  width: 13px;
+  height: 13px;
+  transition: rotate var(--smooth) var(--ease);
+}
+.equation-menu[aria-expanded='true'] {
+  background: var(--hover);
+}
+.equation-menu[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.equation-row hr {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  border: 0;
+  background: var(--line);
+}
+.equation-shelf {
+  min-height: 0;
+  max-height: 290px;
+  margin-top: 4px;
+  padding-bottom: 4px;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.cm-tooltip-above .equation-shelf {
+  margin-block: 0 4px;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.equation-shelf h3 {
+  margin: 0;
+  padding: 9px 8px 3px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.equation-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+}
+.equation-grid button {
+  height: 40px;
+}
+.equation-sizes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+}
+.equation-sizes button {
+  min-height: 34px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-equation-tools,
+  .equation-shelf {
+    animation: folio-pop var(--smooth) var(--ease);
+  }
+}
+@media (max-width: 420px) {
+  .equation-row hr {
+    margin-inline: 2px;
+  }
+  .equation-row button {
+    flex-basis: 29px;
+  }
+  .equation-row .equation-menu {
+    flex-basis: 36px;
+  }
+}

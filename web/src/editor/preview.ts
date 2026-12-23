@@ -5,11 +5,12 @@ import { footnoteStart } from '../markdown/references'
 import { resolve } from '../vault/links'
 import { blockMotion } from './blockMotion'
 import { decorate } from './decorate'
+import { editEquation } from './equationWidget'
 import { foldMotion } from './foldMotion'
 import { collapsed, folding, parsed, shownSections } from './folds'
 import { layouts } from './layout'
 import { pinnedCodeComment } from './pinnedCode'
-import { drawnHeader, formatting } from './presentation'
+import { drawnHeader, formatting, openEquation } from './presentation'
 import type { Drawn, Region } from './previewRanges'
 import { PreviewSizes } from './resize'
 import { redraw, revealBlock } from './reveal'
@@ -31,7 +32,8 @@ function mapRevealed(revealed: Region['revealed'], tr: Transaction) {
   if (tr.docChanged) {
     const from = tr.changes.mapPos(revealed.from, 1),
       to = tr.changes.mapPos(revealed.to, -1)
-    return from > to ? null : { from, to }
+    // An edit such as undo can take the whole block away.
+    return from > to || (from === to && revealed.from < revealed.to) ? null : { from, to }
   }
   // Moving the caret out of the source closes it.
   const head = tr.selection?.main.head
@@ -103,6 +105,7 @@ function drawing(
         hidden: value.hidden?.map(tr.changes) ?? null,
         escapes: value.escapes.map(tr.changes),
         header: tr.changes.mapPos(value.header, -1),
+        equation: value.equation && revealed,
       }
     },
     provide: (field) => [
@@ -113,6 +116,7 @@ function drawing(
         v.edge ? { class: 'folio-media-caret' } : {},
       ),
       drawnHeader.from(field, (v) => v.header),
+      openEquation.from(field, (v) => v.equation),
       formatting.from(field, (v) =>
         v.hidden && !v.ime
           ? { hidden: v.hidden, links: v.links, focused: v.focused, revealed: v.revealed, open, exists }
@@ -158,21 +162,36 @@ function followViewport(field: DrawingField) {
   })
 }
 
-// Closes the Markdown of a block on a click outside of it.
+// Closes the Markdown of a block, or an equation, on a click outside of it.
 function closeSource(field: DrawingField) {
   return ViewPlugin.define((view) => {
+    // Selecting a part of an equation can end outside of it.
+    let pressed = false
+    const inEquation = ({ target }: Event) =>
+      !!(target as Element).closest('.folio-equation, .folio-equation-tools')
+    const press = (event: Event) => {
+      pressed = inEquation(event)
+    }
     const click = (event: MouseEvent) => {
-      const { revealed } = view.state.field(field)
+      // A key can click a button too, without a press.
+      const own = pressed || inEquation(event)
+      pressed = false
+      const { revealed, equation } = view.state.field(field)
       if (!revealed) return
       const target = event.target as Element
-      if (view.contentDOM.contains(target)) {
+      if (equation) {
+        if (own) return
+      } else if (view.contentDOM.contains(target)) {
         const widget = target.closest('.folio-rendered, .folio-inline-rendered')
         if (!widget || view.posAtDOM(widget) === revealed.to) return
       } else if (!target.isConnected || target.closest('.folio-language-layer')) return
       view.dispatch({ effects: revealBlock.of(null) })
     }
-    document.addEventListener('click', click, true)
-    return { destroy: () => document.removeEventListener('click', click, true) }
+    const events = new AbortController()
+    const { signal } = events
+    document.addEventListener('pointerdown', press, { capture: true, signal })
+    document.addEventListener('click', click, { capture: true, signal })
+    return { destroy: () => events.abort() }
   })
 }
 
@@ -188,15 +207,20 @@ function saveSizes(sizes: PreviewSizes) {
   })
 }
 
-// Opens the tag or the link at the caret.
+// Opens the tag, the equation or the link at the caret.
 function openAtCaret(field: DrawingField, props: () => EditorProps, open: EditorProps['onLink']) {
-  return ({ state }: EditorView) => {
+  return (view: EditorView) => {
+    const { state } = view
     const pos = state.selection.main.head
-    const tag = ([-1, 1] as const)
-      .map((side) => syntaxTree(state).resolveInner(pos, side))
-      .find((node) => node.name === 'Tag')
+    const beside = ([-1, 1] as const).map((side) => syntaxTree(state).resolveInner(pos, side))
+    const tag = beside.find((node) => node.name === 'Tag')
     if (tag) {
       props().onTag(state.sliceDoc(tag.from + 1, tag.to))
+      return true
+    }
+    const equation = beside.find(({ name }) => name === 'InlineMath' || name === 'DisplayMath')
+    if (equation && state.facet(formatting)) {
+      editEquation(view, equation)
       return true
     }
     const link = state.field(field).links.find((l) => l.from <= pos && pos <= l.to)
