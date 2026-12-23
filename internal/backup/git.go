@@ -36,6 +36,8 @@ func (g git) pipe(ctx context.Context, in io.Reader, out io.Writer, args ...stri
 	}, args...)...)
 	cmd.Dir = g.dir
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=/dev/null", "LC_ALL=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_ATTR_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https", "GIT_NO_LAZY_FETCH=1",
+		// The vault can be inside another repository. Never fall back to it.
+		"GIT_CEILING_DIRECTORIES=" + filepath.Dir(g.dir),
 		"GIT_AUTHOR_NAME=Folio", "GIT_AUTHOR_EMAIL=folio@localhost", "GIT_COMMITTER_NAME=Folio", "GIT_COMMITTER_EMAIL=folio@localhost"}, g.env...)
 	cmd.Stdin = in
 	cmd.Stdout = out
@@ -64,14 +66,18 @@ var (
 	errUnsafe = errors.New("Git tree contains private, unsupported or unsafe entries; use a clean private history")
 )
 
+// initialize creates the vault's repository. It also completes one whose
+// creation was interrupted: Git makes the object folder last.
 func (g git) initialize(ctx context.Context) error {
-	st, err := os.Lstat(filepath.Join(g.dir, ".git"))
-	if errors.Is(err, os.ErrNotExist) {
-		if _, err := g.run(ctx, nil, "init", "--template=", "-b", "main", "--", "."); err != nil {
-			return errGit
-		}
-	} else if err != nil || !st.IsDir() {
+	dir := filepath.Join(g.dir, ".git")
+	if st, err := os.Lstat(dir); err != nil && !errors.Is(err, os.ErrNotExist) || err == nil && !st.IsDir() {
 		return errors.New("Git requires a standalone vault repository with a local .git directory")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "objects")); !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if _, err := g.run(ctx, nil, "init", "--template=", "-b", "main", "--", "."); err != nil {
+		return errGit
 	}
 	return nil
 }
