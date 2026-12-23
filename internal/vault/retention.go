@@ -99,7 +99,7 @@ func (s *Store) RunRetention(ctx context.Context) {
 		next, err := s.runDue(time.Now().UTC())
 		s.mu.Unlock()
 		if err != nil {
-			log.Print("vault cleanup failed; will retry in an hour")
+			log.Printf("the vault cleanup failed, will retry in an hour: %v", err)
 			next = time.Now().Add(time.Hour)
 		}
 		select {

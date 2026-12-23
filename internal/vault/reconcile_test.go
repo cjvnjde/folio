@@ -75,3 +75,44 @@ func TestUnreadableFilesDoNotStopTheVault(t *testing.T) {
 		t.Fatalf("took the name of a file that it can't read: %v", err)
 	}
 }
+
+func TestRestoredVaultKeepsThreadsOfUnchangedNotes(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"same", "other"} {
+		create(t, s, id, id+".md", "sample text")
+		comment := op(id, "thread", "A", 8, 1)
+		comment.Thread = &Thread{ID: "t", To: 6, Quote: "sample", Status: "open", Messages: []Message{{ID: "m", Author: "owner", Text: "Why?"}}}
+		apply(t, s, comment)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// A checkout of the Git repository has only the vault folder.
+	fresh := t.TempDir()
+	if err = os.Rename(filepath.Join(dir, "vault"), filepath.Join(fresh, "vault")); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(fresh, "vault/other.md"), []byte("sample text, edited"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s = testStore(t, fresh)
+	for id, want := range map[string]ThreadStatus{"same": ThreadStatusOpen, "other": ThreadStatusDetached} {
+		doc, err := s.Read(id)
+		if err != nil || len(doc.Threads) != 1 || doc.Threads[0].Status != want {
+			t.Errorf("%s: %+v %v", id, doc.Threads, err)
+		}
+	}
+	var m manifest
+	if err = s.readPortable(manifestFile, &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range m.Entries {
+		if kept := e.UpdatedAt.Year() == 2025; kept != (e.ID == "same") {
+			t.Errorf("%s: edited %v", e.ID, e.UpdatedAt)
+		}
+	}
+}
