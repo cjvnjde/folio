@@ -141,6 +141,17 @@ func (w *work) base(o Operation, h *item) error {
 			}
 			origin.Path = p
 		}
+		// Threads the device had seen: those of its last known revision.
+		origin.Threads, origin.ThreadClocks = nil, nil
+		if o.BaseRevision > 0 {
+			known, _, err := w.s.revision(h.ID, o.BaseRevision)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			if known != nil {
+				origin.Threads, origin.ThreadClocks = known.Threads, known.ThreadClocks
+			}
+		}
 		w.origin = &origin
 	} else if o.BaseRevision > 0 {
 		w.origin, w.baseCursor, err = w.s.revision(h.ID, o.BaseRevision)
