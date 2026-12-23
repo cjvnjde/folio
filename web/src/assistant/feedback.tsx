@@ -145,6 +145,12 @@ export function Activity({ pending }: { pending: NonNullable<Page['pending']> })
   )
 }
 
+// Where a link to a file of the vault leads, with the heading it points at.
+function fileAddress(entry: Entry, target: string) {
+  const heading = target.indexOf('#')
+  return '/n/' + encodeURIComponent(entry.id) + (heading < 0 ? '' : target.slice(heading))
+}
+
 const markdown = new Marked({ gfm: true, extensions: [tagMarkup] })
 
 class AnswerRenderer extends Renderer {
@@ -263,7 +269,7 @@ function Markdown({ text, doc, options }: { text: string; doc: Document; options
         const matches = resolve(link.dataset.note, false, doc.path, entries)
         if (matches.length === 1) {
           entry = matches[0]
-          link.href = '/n/' + encodeURIComponent(entry.id)
+          link.href = fileAddress(entry, link.dataset.note)
         } else link.removeAttribute('href')
       } else {
         entry = findPage(link.pathname.split('/')[2], entries)
@@ -448,7 +454,7 @@ function UserMessage({
       }
       if (!/^(https?:\/\/|mailto:|\/n\/)/i.test(href)) {
         const [entry] = resolve(href, false, doc.path, vault.entries)
-        if (entry) link.href = '/n/' + encodeURIComponent(entry.id)
+        if (entry) link.href = fileAddress(entry, href)
         else link.removeAttribute('href')
       }
       link.target = '_blank'
