@@ -130,9 +130,7 @@ func (w *Worker) Run(ctx context.Context) {
 			if first.IsZero() {
 				first = now
 			}
-			w.mu.Lock()
-			w.status.Pending = true
-			w.mu.Unlock()
+			w.changed()
 			timer.Reset(min(w.idle, time.Until(first.Add(w.interval))))
 		case <-timer.C:
 			first = time.Time{}
@@ -142,6 +140,13 @@ func (w *Worker) Run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// changed notes that the vault is ahead of the last checkpoint.
+func (w *Worker) changed() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.status.Pending = true
 }
 
 func (w *Worker) Close() error {

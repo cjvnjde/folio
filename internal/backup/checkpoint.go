@@ -280,7 +280,17 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 	return files, next, nil
 }
 
-func (w *Worker) checkpoint(ctx context.Context, expected, second string) (snapshot, error) {
+func (w *Worker) checkpoint(ctx context.Context, expected, second string) (_ snapshot, err error) {
+	// Clear this before reading the vault: what changes from here on may not be
+	// in the checkpoint.
+	w.mu.Lock()
+	w.status.Pending = false
+	w.mu.Unlock()
+	defer func() {
+		if err != nil {
+			w.changed()
+		}
+	}()
 	g := w.repo
 	branch, head, err := g.current(ctx)
 	if err != nil {
@@ -313,7 +323,6 @@ func (w *Worker) checkpoint(ctx context.Context, expected, second string) (snaps
 	}
 	w.cached = next
 	w.mu.Lock()
-	w.status.Pending = false
 	w.status.Branch = branch
 	w.status.Head = head
 	w.status.Commits = commits

@@ -12,6 +12,7 @@ import (
 	"net/http/cgi"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -494,5 +495,44 @@ func TestIdleCheckpoint(t *testing.T) {
 	waitHead(first)
 	if run(t, w.repo, "show", "HEAD:a.md") != "auto" {
 		t.Fatal("timer failed to save note")
+	}
+}
+
+func TestChangeDuringACheckpointIsStillPending(t *testing.T) {
+	// Hold the checkpoint after it has read the vault, before it is recorded.
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	reached, proceed := filepath.Join(bin, "reached"), filepath.Join(bin, "proceed")
+	write(t, bin, "git", `#!/bin/sh
+case "$*" in *commit-tree*) touch "`+reached+`"; while ! test -e "`+proceed+`"; do sleep 0.01; done;; esac
+exec "`+real+`" "$@"
+`)
+	if err := os.Chmod(filepath.Join(bin, "git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	w := worker(t, t.TempDir())
+	done := make(chan error, 1)
+	go func() { done <- w.Sync(t.Context(), false) }()
+	for {
+		if _, err := os.Stat(reached); err == nil {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	w.changed()
+	write(t, bin, "proceed", "")
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !w.Status().Pending {
+		t.Fatal("reported a change as saved that the checkpoint does not have")
+	}
+	syncNow(t, w, false)
+	if w.Status().Pending {
+		t.Fatal("still pending after a checkpoint")
 	}
 }
