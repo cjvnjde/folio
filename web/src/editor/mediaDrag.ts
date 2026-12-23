@@ -2,7 +2,8 @@ import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
-import { galleryAt, leaves, type Span } from './gallery'
+import type { BlockElement } from './blockElement'
+import { galleryAt, isPicture, leaves, type Span } from './gallery'
 
 const listItem = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/
 // All there is before the text of a quote or list item.
@@ -210,7 +211,7 @@ function dropTarget(
 // Drag a picture by pointer to another place between lines, or beside another
 // picture when it `joins` them. A plain click still selects the picture; a drag
 // of a few pixels starts the move.
-export function dragMedia(
+function dragMedia(
   view: EditorView,
   host: HTMLElement,
   down: PointerEvent,
@@ -302,4 +303,21 @@ export function dragMedia(
     },
     { signal, capture: true },
   )
+}
+
+/** Lets the picture of a block, or each picture of a gallery, be dragged elsewhere. */
+export function dragPictures({ host, view, source, target: file, pictures, span }: BlockElement) {
+  host.addEventListener('pointerdown', (event) => {
+    const target = event.target as Element
+    if (event.button !== 0 || event.pointerType === 'touch' || !target.closest('.fr-picture')) return
+    const slot = target.closest<HTMLElement>('[data-image-offset]')
+    const picture = pictures.find(({ from }) => String(from) === slot?.dataset.imageOffset)
+    const place = () => {
+      const { from, to } = span()
+      if (view.state.doc.lineAt(from).text.trim() !== source.trim()) return null
+      return picture ? { from: from + picture.from, to: from + picture.to } : { from, to }
+    }
+    if (target.closest('button') || !place()) return
+    dragMedia(view, slot ?? host, event, place, !!picture || isPicture(file ?? ''))
+  })
 }

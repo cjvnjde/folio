@@ -46,7 +46,9 @@ import { equationSource } from './equation'
 import { redraw, revealBlock } from './reveal'
 import { PreviewSizes } from './resize'
 import { stillSize, type Still } from './video'
-import { CalloutIcon, Checkbox, marginClicks, OpenLink, Rendered, SymbolWidget } from './widgets'
+import { marginClicks } from './blockCaret'
+import { CalloutIcon, Checkbox, OpenLink, SymbolWidget } from './inlineWidgets'
+import { Rendered } from './widgets'
 import { PropertyTable } from './PropertyTable'
 
 // Selection-only transactions keep the same immutable CodeMirror text.

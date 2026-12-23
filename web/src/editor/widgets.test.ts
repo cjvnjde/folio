@@ -4,7 +4,7 @@ import type { Entry } from '../api'
 import { redraw } from './reveal'
 import type { EditorProps } from './types'
 import { openNote, settled } from './testNote'
-import { blockMenus } from './widgets'
+import { blockMenus } from './blockMenu'
 
 async function openBlock(text: string) {
   const { view } = await openNote(text)

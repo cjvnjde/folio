@@ -10,7 +10,7 @@ import type { EditorProps } from './types'
 import { renderView } from './views'
 import './render.css'
 
-type Block = Exclude<keyof typeof limits, 'note'>
+export type Block = Exclude<keyof typeof limits, 'note'>
 
 interface Gallery {
   pictures: Picture[]
