@@ -56,6 +56,10 @@ function connect(session: Session) {
   return connection
 }
 
+/** What is kept about a single note, under "<name>:<note ID>". It goes when the note is deleted for good. */
+export const notePrivates = ['drafts', 'chat', 'chat-icons'] as const
+export type NotePrivate = (typeof notePrivates)[number]
+
 export async function getPrivate<T>(session: Session, key: string): Promise<T | undefined> {
   return (await connect(session)).get('private', key) as Promise<T | undefined>
 }
@@ -322,8 +326,7 @@ export class Repository {
       if (kind === 'asset') deletions.push(tx.objectStore('blobs').delete(id))
       if (kind === 'note') {
         deletions.push(tx.objectStore('documents').delete(id))
-        for (const key of ['drafts:', 'chat:', 'chat-icons:'])
-          deletions.push(tx.objectStore('private').delete(key + id))
+        for (const name of notePrivates) deletions.push(tx.objectStore('private').delete(`${name}:${id}`))
       }
     }
     // Retire local upload bytes only together with their durable receipts.

@@ -9,6 +9,7 @@ import { followText, joinDrafts, readDrafts, type Drafts, type PromptDraft } fro
 import { emptyPage, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { submit, type Extras } from './submit'
+import type { NotePrivate } from '../sync/storage'
 import type { AssistantProps } from './types'
 
 /**
@@ -127,7 +128,7 @@ export class Book {
     const { conversationId = conversations[0]?.id } = this.get(id)
     this.set(id, { conversations, conversationId })
   }
-  private persist<Name extends keyof PagePrivates>(name: Name, id: string, value: PagePrivates[Name]) {
+  private persist<Name extends NotePrivate>(name: Name, id: string, value: PagePrivates[Name]) {
     const { session, onError } = this.props
     if (this.mounted && session.trusted) {
       void writePrivate(session, name, id, value).catch((error) =>

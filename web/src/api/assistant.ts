@@ -3,7 +3,7 @@ import type * as wire from './wire/ai'
 import type { Entry } from './wire/vault'
 
 // A change to another file that a run proposes. The server sends only what
-// a kind needs (plan in internal/ai/vault.go).
+// a kind needs (plan in internal/ai/plan.go).
 export type VaultAction =
   | { kind: 'edit'; path: string; entry: Entry; edits: wire.ProposedEdit[] }
   | { kind: 'move'; path: string; entry: Entry; to: string }
