@@ -112,7 +112,7 @@ describe('while the server is away', () => {
     await client.snapshot().open('A.md')
     server.intercept = () => {
       // An edit while the attempt runs plans another one.
-      client.snapshot().edit('typed')
+      client.snapshot().edit('A.md', 'typed')
       return down()
     }
     await expect(client.snapshot().sync()).rejects.toThrow('Bad gateway')
