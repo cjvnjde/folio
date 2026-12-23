@@ -784,18 +784,29 @@ export function Composer(props: Props) {
     if (!hasDraft) resize(false)
     setLarge(false)
   }
+  // A click into an embedded page takes the focus, also from the window, without
+  // saying where to. That shows only once the browser has moved the focus.
+  const leaving = useRef<number>(undefined)
+  function leave() {
+    window.clearTimeout(leaving.current)
+    leaving.current = window.setTimeout(() => {
+      if (!document.hasFocus() || !root.current?.contains(document.activeElement)) minimize()
+    })
+  }
+  useEffect(() => () => window.clearTimeout(leaving.current), [])
+  const pointed = useEffectEvent((event: PointerEvent) => {
+    if (!internal(event.target)) minimize()
+  })
+  const blurred = useEffectEvent(leave)
   useLayoutEffect(() => {
     if (!focused) return
-    const outside = (event: PointerEvent) => {
-      if (!internal(event.target)) minimize()
-    }
-    document.addEventListener('pointerdown', outside, true)
-    window.addEventListener('blur', minimize)
+    document.addEventListener('pointerdown', pointed, true)
+    window.addEventListener('blur', blurred)
     return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      window.removeEventListener('blur', minimize)
+      document.removeEventListener('pointerdown', pointed, true)
+      window.removeEventListener('blur', blurred)
     }
-  }, [focused, hasDraft])
+  }, [focused])
   return (
     <div
       ref={root}
@@ -832,7 +843,9 @@ export function Composer(props: Props) {
       // ends, and only a second one would bring up the keyboard.
       onClickCapture={() => setFocus(true)}
       onBlur={(event) => {
-        if (!internal(event.relatedTarget) && !menu) minimize()
+        if (menu || internal(event.relatedTarget)) return
+        if (event.relatedTarget) minimize()
+        else leave()
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing && !menu) {
