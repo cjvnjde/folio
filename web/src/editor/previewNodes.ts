@@ -1,0 +1,419 @@
+import { countColumn } from '@codemirror/state'
+import type { SyntaxNode } from '@lezer/common'
+import { blankAt } from '../markdown/blank'
+import { isOwnBlock } from '../markdown/nodes'
+import { inLink } from '../markdown/noteTags'
+import { properties } from '../markdown/properties'
+import { referenceTarget } from '../markdown/references'
+import { keys } from '../ui/shortcuts'
+import { isTemplate } from '../vault/templates'
+import { BlankWidget } from './blanks'
+import { calloutMark, calloutStyle } from './callouts'
+import { CodeHeader } from './CodeHeader'
+import type { Fence } from './edges'
+import { sectionTags } from './folds'
+import { COLUMN } from './lists'
+import { namedTable, tableInput } from './liveData'
+import { touchesSelection, type PreviewRanges } from './previewRanges'
+import { PropertyTable } from './PropertyTable'
+import { CalloutIcon, Checkbox, SymbolWidget } from './widgets'
+
+// How the preview draws each kind of Markdown. A function returns false when what
+// is inside its node is not to be drawn as well.
+type Draw = (page: PreviewRanges, node: SyntaxNode) => false | void
+
+const BULLETS = ['•', '◦', '▪']
+// Selection-only transactions keep the same immutable CodeMirror text.
+const headers = new WeakMap<PreviewRanges['doc'], ReturnType<typeof properties>>()
+
+const heading: Draw = (page, node) => {
+  const { doc } = page
+  const { from, to, name } = node
+  // A bare "#" is still being typed, or is just a hash. Keep it plain
+  // text until a space makes it a heading the writer can see.
+  const marker = node.firstChild
+  if (
+    name.startsWith('ATX') &&
+    marker?.name === 'HeaderMark' &&
+    marker.from === from &&
+    !doc.sliceString(marker.to, doc.lineAt(from).to)
+  ) {
+    page.mark(from, to, 'folio-plain')
+    return
+  }
+  page.lines(from, to, `folio-heading folio-h${name.at(-1)}`)
+  if (page.active(from, to)) return
+  for (const delimiter of node.getChildren('HeaderMark')) {
+    let end = delimiter.to
+    if (delimiter.from === from && /[ \t]/.test(doc.sliceString(end, end + 1))) ++end
+    page.replace(delimiter.from, end, undefined, false, delimiter.from === from ? 'prefix' : undefined)
+  }
+}
+
+const frontmatter: Draw = (page, { from, to }) => {
+  const { doc } = page
+  const raw = doc.sliceString(from, to)
+  if (!page.active(from, to) && raw.length <= 65536) {
+    const data = headers.get(doc) ?? properties(raw)
+    headers.set(doc, data)
+    if (!data.error) {
+      page.replace(from, to, new PropertyTable(raw, data), true, undefined, { part: 'block' })
+      if (page.formatted) page.header = to
+      return false
+    }
+  }
+  page.lines(from, to, 'folio-frontmatter')
+  return false
+}
+
+const codeLines: Draw = (page, { from, to }) => {
+  page.lines(from, to, 'folio-code-line')
+  return false
+}
+
+const fencedCode: Draw = (page, node) => {
+  const { doc, host, state } = page
+  const { from, to } = node
+  const { main } = state.selection
+  const head = doc.lineAt(from),
+    close = node.getChildren('CodeMark')[1]
+  const info = node.getChild('CodeInfo')
+  const description = info ? page.text(info).trim() : ''
+  const language = description.split(/\s/, 1)[0]
+  const tail = close && doc.lineAt(close.from)
+  const html =
+    node.parent?.name === 'Document' &&
+    /^html-embed(?:[ \t]+table=(previous|[1-9]\d{0,5}))?$/i.exec(description)
+  const diagram = /^mermaid$/i.test(language) && head.from === from
+  const dynamic = description === 'folio-view' && head.from === from && node.parent?.name === 'Document'
+  if (tail && (html || diagram || dynamic)) {
+    const source = doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1))
+    const input = html ? tableInput(page.tree, from, html[1]) : undefined
+    const kind = dynamic ? 'view' : html ? 'interactive' : 'mermaid'
+    if (!page.render(head.from, to, kind, source, input)) return false
+  }
+  // Only the delimiters are widgets. Never replace the code or change
+  // its geometry as a pointer selection grows through the block.
+  page.lines(from, to, 'folio-code-line')
+  const used = touchesSelection(state, from, to) ? ' is-used' : ''
+  page.line(head.from, 'folio-code-head' + used)
+  const empty = head.to >= to || tail?.from === head.to + 1
+  const first = empty ? head : doc.line(head.number + 1)
+  const fence: Fence = {
+    from,
+    to,
+    // Code in a list item starts below its fence, not at the margin.
+    start: empty ? to : first.from + Math.min(/^[ \t]*/.exec(first.text)![0].length, from - head.from),
+    end: tail ? tail.from - 1 : to,
+    empty,
+  }
+  if (!main.empty || !page.active(from + 1, head.to)) {
+    const header = new CodeHeader(language, host.props.onError, host.props.onMediaComment)
+    page.replace(from, head.to, header, false, undefined, { part: 'head', fence })
+  }
+  if (!tail) {
+    page.line(doc.lineAt(to).from, 'folio-code-tail')
+    return false
+  }
+  if (main.empty && page.active(tail.from, tail.to)) {
+    page.line(tail.from, 'folio-code-tail')
+    return false
+  }
+  // Below code that ends the note, the caret has no line of its own.
+  const caret = page.formatted && page.caretAt(tail.to, tail.to) ? ' folio-code-caret' : ''
+  page.line(tail.from, `folio-code-tail folio-code-${empty ? 'empty' : 'end'}${caret}`)
+  page.replace(close.from, tail.to, undefined, false, undefined, { part: 'tail', fence })
+  return false
+}
+
+const frameCode: Draw = (page, node) => {
+  page.lines(node.from, node.to, 'folio-code-line')
+  if (!page.active(node.from, node.to))
+    for (const mark of node.getChildren('CodeMark')) page.replace(mark.from, mark.to)
+  return false
+}
+
+const htmlBlock: Draw = (page, node) => {
+  const { from, to } = node
+  // The tags around a collapsible block are drawn with the block.
+  if (sectionTags(page.state).has(from)) return false
+  const unfinished = /^<iframe\b/i.test(page.doc.lineAt(from).text.trimStart())
+  if (unfinished || page.render(from, to, 'html', page.text(node))) page.lines(from, to, 'folio-code-line')
+  return false
+}
+
+const block =
+  (kind: 'table' | 'srcdoc'): Draw =>
+  (page, node) => {
+    if (page.render(node.from, node.to, kind, page.text(node)))
+      page.lines(node.from, node.to, 'folio-code-line')
+    return false
+  }
+
+// An HTML element inside a line, up to its closing tag.
+const htmlTag: Draw = (page, node) => {
+  const { from, to } = node
+  const source = page.text(node)
+  const tag = /^<([a-z][\w-]*)\b/i.exec(source)?.[1]?.toLowerCase()
+  if (!tag || tag === 'iframe') return false
+  if (/^(img|br|hr|wbr)$/.test(tag) || source.endsWith('/>')) {
+    page.render(from, to, 'html', source)
+    return false
+  }
+  let depth = 1
+  for (let next = node.nextSibling; next && next.from - from < 32_768; next = next.nextSibling) {
+    if (next.name !== 'HTMLTag') continue
+    const token = /^<(\/?)([a-z][\w-]*)\b/i.exec(page.text(next))
+    if (token?.[2].toLowerCase() !== tag) continue
+    depth += token[1] ? -1 : 1
+    if (depth) continue
+    page.render(from, next.to, 'html', page.doc.sliceString(from, next.to))
+    break
+  }
+  return false
+}
+
+const math: Draw = (page, node) => {
+  const raw = page.text(node).trim(),
+    display = raw.startsWith('$$'),
+    n = display ? 2 : 1
+  if (raw.length > 2 * n && raw.endsWith('$'.repeat(n)))
+    page.render(node.from, node.to, display ? 'math' : 'inlineMath', raw.slice(n, -n).trim())
+  return false
+}
+
+const wikiEmbed: Draw = (page, node) => {
+  const source = page.text(node)
+  page.embed(node.from, node.to, source, source.slice(3, -2).split('|', 1)[0].trim(), true)
+  return false
+}
+
+const wiki: Draw = (page, node) => {
+  const { from, to } = node
+  const value = page.text(node).slice(2, -2),
+    pipe = value.indexOf('|')
+  const target = pipe === -1 ? value : value.slice(0, pipe)
+  page.link(from, to, from + 2 + pipe + 1, to - 2, target.trim(), true)
+  return false
+}
+
+// The type of a callout, which Markdown reads as a link: "[!NOTE]" at the start
+// of a quote.
+function isCalloutMark(page: PreviewRanges, node: SyntaxNode, label: string) {
+  const quote = label.startsWith('!') ? node.parent?.parent : null
+  return quote?.name === 'Blockquote' && /^>[ \t]*$/.test(page.doc.sliceString(quote.from, node.from))
+}
+
+const link: Draw = (page, node) => {
+  const { from, to, name } = node
+  const marks = node.getChildren('LinkMark')
+  if (marks.length < 2) return false
+  const start = marks[0].to,
+    end = marks[1].from,
+    label = page.doc.sliceString(start, end)
+  if (name === 'Link' && isCalloutMark(page, node, label)) {
+    const mark = calloutMark.exec(`[${label}]`)
+    if (page.live && mark) {
+      page.mark(from, to, 'callout-label')
+      page.widget(from, new CalloutIcon(calloutStyle(mark[1]).icon), -1)
+      if (!page.active(from, to)) {
+        page.mark(start + 1, end, 'callout-name')
+        page.pair(from, start + 1, end, to)
+      }
+    }
+    return false
+  }
+  const url = node.getChild('URL'),
+    key = node.getChild('LinkLabel')
+  const target = url
+    ? page.text(url)
+    : referenceTarget(page.tree, page.doc, (key && page.text(key).slice(1, -1)) || label)
+  if (!target) return false
+  const path = target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1')
+  if (name === 'Image') {
+    page.embed(from, to, url ? page.text(node) : `![${label}](${target})`, path, false)
+    return false
+  }
+  page.link(from, to, start, end, path, false)
+}
+
+const address: Draw = (page, node) => {
+  const { from, to, name } = node
+  if (name === 'URL' && /^(Link|Image|LinkReference)$/.test(node.parent?.name ?? '')) return false
+  const n = name === 'Autolink' ? 1 : 0,
+    raw = page.doc.sliceString(from + n, to - n)
+  const target = /^www\./i.test(raw) ? `https://${raw}` : /^[^:/]+@/.test(raw) ? `mailto:${raw}` : raw
+  page.link(from, to, from + n, to - n, target, false)
+  return false
+}
+
+const tag: Draw = (page, node) => {
+  const { from, to } = node
+  if (!inLink(node))
+    page.mark(from, to, 'folio-tag', {
+      'data-tag': page.doc.sliceString(from + 1, to),
+      ...(page.live ? {} : { title: `${keys('Mod-click')} to show notes with this tag` }),
+    })
+  return false
+}
+
+const blank: Draw = (page, node) => {
+  const { from, to } = node
+  const { main } = page.state.selection
+  const selected = main.from === from && main.to === to
+  // The words of a blank in a template are ordinary text.
+  if (!isTemplate(page.host.props.doc.path) && page.live && (selected || !page.active(from, to)))
+    page.replace(from, to, new BlankWidget(blankAt(page.text(node), 0)![1], selected))
+  else page.mark(from, to, 'folio-field')
+  return false
+}
+
+const linkReference: Draw = (page, { from, to }) => {
+  page.lines(from, to, 'folio-reference')
+  return false
+}
+
+const footnote: Draw = (page, node) => {
+  const { from, to } = node
+  page.mark(from, to, 'folio-footnote', { 'data-footnote': page.text(node) })
+  if (!page.active(from, to)) page.pair(from, from + 2, to - 1, to)
+  return false
+}
+
+const span: Draw = (page, node) => {
+  const { from, to, name, firstChild, lastChild } = node
+  page.mark(from, to, `folio-${name}`)
+  if (!page.active(from, to) && firstChild && lastChild) page.pair(from, firstChild.to, lastChild.from, to)
+  if (name === 'InlineCode') return false
+}
+
+const escape: Draw = (page, { from, to }) => {
+  if (!page.active(from, to)) page.escape(from, to)
+}
+
+const rule: Draw = (page, { from, to }) => {
+  if (page.active(from, to)) return
+  // The browser draws no caret on a line without any text.
+  const caret = page.formatted ? page.caretAt(from, to) : null
+  const widget = new SymbolWidget(caret ? `rule folio-rule-${caret}` : 'rule', '')
+  const top = page.doc.lineAt(from).from === from
+  page.replace(from, to, widget, false, undefined, top ? { part: 'rule' } : undefined)
+}
+
+const comment: Draw = (page, node) => {
+  const { from, to, name } = node
+  if (page.focused(from, to)) page.mark(from, to, 'folio-comment-source')
+  else {
+    const id = name === 'CommentBlock' && namedTable(page.doc, node.nextSibling)
+    page.replace(from, to, new SymbolWidget('comment', id ? 'Shared table · ' + id : '···'))
+  }
+  return false
+}
+
+const quote: Draw = (page, { from, to }) => {
+  const start = /^>[ \t]*/.exec(page.doc.sliceString(from, Math.min(from + 80, to)))
+  const mark = start && calloutMark.exec(start.input.slice(start[0].length))
+  if (mark) {
+    page.lines(from, to, `folio-callout callout callout-${calloutStyle(mark[1]).kind}`)
+    page.lines(from, from, 'folio-callout-head')
+    page.lines(to, to, 'folio-callout-tail')
+  } else page.lines(from, to, 'folio-quote')
+}
+
+const quoteMark: Draw = (page, { from, to }) => {
+  if (!page.active(from, to)) page.prefix(from, to)
+}
+
+const listMark: Draw = (page, node) => {
+  const { doc } = page
+  const { from, to } = node
+  const content = node.nextSibling
+  // A to-do shows its checkbox in place of the bullet.
+  const todo = content && (content.name === 'Task' || content.firstChild?.name === 'TaskShorthand')
+  if (todo && !page.active(from, content.from) && content.from > to) {
+    page.replace(from, content.from, undefined, false, 'prefix')
+    return
+  }
+  const line = doc.lineAt(from)
+  let start = to + /^[ \t]*/.exec(doc.sliceString(to, line.to))![0].length
+  if (start - to > 4) start = to + 1
+  // The marker fills the columns up to the item's text, so wrapped and
+  // continuation lines align with it.
+  const width = /^[ \t]*$/.test(doc.sliceString(line.from, from))
+    ? (countColumn(line.text, 4, start - line.from) - countColumn(line.text, 4, from - line.from)) * COLUMN
+    : 0
+  const end = width ? start : to
+  if (!page.active(from, to) && to === from + 1) {
+    let depth = 0
+    for (let up = node.parent; up; up = up.parent) if (up.name === 'ListItem') depth++
+    const bullet = BULLETS[(depth - 1) % BULLETS.length]
+    page.replace(from, end, new SymbolWidget('bullet', bullet, width), false, 'prefix')
+  } else if (page.formatted)
+    page.replace(from, end, new SymbolWidget('number', page.text(node), width), false, 'prefix')
+}
+
+const taskMarker: Draw = (page, node) => {
+  const { from, to, name } = node
+  const { main } = page.state.selection
+  const done = /x/i.test(page.text(node))
+  if (!page.active(from, to) || (main.empty && main.head === to)) page.prefix(from, to, new Checkbox(done))
+  if (done) page.mark(to, name === 'TaskMarker' ? node.parent!.to : page.doc.lineAt(to).to, 'folio-completed')
+}
+
+// Source mode shows the text as it is, and only marks what can be opened and the
+// blanks of a template.
+const inSource: Record<string, Draw> = {
+  WikiEmbed: wikiEmbed,
+  Wiki: wiki,
+  Link: link,
+  Image: link,
+  URL: address,
+  Autolink: address,
+  Tag: tag,
+  Blank: blank,
+}
+const inPreview: Record<string, Draw> = {
+  ...inSource,
+  ATXHeading1: heading,
+  ATXHeading2: heading,
+  ATXHeading3: heading,
+  ATXHeading4: heading,
+  ATXHeading5: heading,
+  ATXHeading6: heading,
+  SetextHeading1: heading,
+  SetextHeading2: heading,
+  Frontmatter: frontmatter,
+  CodeBlock: codeLines,
+  FencedCode: fencedCode,
+  FrameCode: frameCode,
+  Table: block('table'),
+  FrameBlock: block('srcdoc'),
+  HTMLBlock: htmlBlock,
+  HTMLTag: htmlTag,
+  InlineMath: math,
+  DisplayMath: math,
+  LinkReference: linkReference,
+  Footnote: footnote,
+  StrongEmphasis: span,
+  Emphasis: span,
+  Strikethrough: span,
+  Underline: span,
+  InlineCode: span,
+  Highlight: span,
+  Escape: escape,
+  HorizontalRule: rule,
+  NoteComment: comment,
+  Comment: comment,
+  CommentBlock: comment,
+  Blockquote: quote,
+  QuoteMark: quoteMark,
+  ListMark: listMark,
+  TaskShorthand: taskMarker,
+  TaskMarker: taskMarker,
+}
+
+export function drawNode(page: PreviewRanges, node: SyntaxNode) {
+  if (page.live) return inPreview[node.name]?.(page, node)
+  const draw = inSource[node.name]
+  return draw ? draw(page, node) : isOwnBlock(node.name) ? false : undefined
+}

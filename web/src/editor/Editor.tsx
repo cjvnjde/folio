@@ -81,7 +81,9 @@ import { continueMarkdown } from './enter'
 import { dragLink } from '../vault/links'
 import { markdownSupport } from '../markdown/grammar'
 import { wikiPicker } from './completions'
-import { applyLayout, composing, preview } from './preview'
+import { applyLayout } from './applyLayout'
+import { composing, preview } from './preview'
+import { barSpace } from './pageSize'
 import { redraw } from './reveal'
 import type { RecentEditors } from './recent'
 import { blockMenus, drawEvent, type BlockMenu } from './widgets'
@@ -146,9 +148,6 @@ function keepSelection(view: EditorView, target: EventTarget | null) {
 
 // Panels that follow the reading position, such as the outline.
 const readers = new WeakMap<EditorView, Set<() => void>>()
-
-const barSpace = (view: EditorView) =>
-  parseFloat(getComputedStyle(view.dom).getPropertyValue('--bar-space')) || 0
 
 function mount(
   host: HTMLElement,

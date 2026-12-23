@@ -2,6 +2,11 @@ import { countColumn, type Text } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { enclosing, isOwnBlock } from '../markdown/nodes'
 
+// Live Preview draws list indentation in fixed Markdown columns, this many em
+// wide, so nested items, continuation lines and media line up with their item's
+// text.
+export const COLUMN = 0.75
+
 // The column where a list item's own content starts, as CommonMark counts it.
 export function itemColumn(doc: Text, item: SyntaxNode) {
   const line = doc.lineAt(item.from)
