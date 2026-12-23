@@ -1,3 +1,4 @@
+import type { EditorState } from '@codemirror/state'
 import { getConversations, type ChatMessage, type Conversation, type Document, type Thread } from '../api'
 import { iconFile } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
@@ -16,6 +17,8 @@ import type { AssistantProps } from './types'
  * so every late change is addressed by the IDs of its note and conversation.
  */
 export class Book {
+  /** The cursor and undo history of each unsent prompt while its field is not on the page. */
+  readonly promptStates = new Map<string, EditorState>()
   private pages = new Map<string, PageState>()
   private listeners = new Set<() => void>()
   // The text each page's drafts refer to.

@@ -168,10 +168,11 @@ const files = StateField.define({
     EditorView.atomicRanges.of((view) => view.state.field(field)),
   ],
 })
-// The same unsent draft may move between floating and docked React subtrees.
-const saved = new WeakMap<object, EditorState>()
 
 type Props = {
+  id: string
+  /** Where the field of each note leaves its cursor and undo history. */
+  states: Map<string, EditorState>
   input: RefObject<HTMLElement | null>
   view: RefObject<EditorView | null>
   prompt: { text: string }
@@ -190,7 +191,7 @@ type Props = {
 }
 
 export function PromptEditor(props: Props) {
-  const { input, view, prompt, pending, locked, hint, focused, list, active } = props
+  const { id, states, input, view, prompt, pending, locked, hint, focused, list, active } = props
   const host = useRef<HTMLDivElement>(null)
   const latest = useRef(props)
   const draft = useRef<EditorState | null>(null)
@@ -203,8 +204,10 @@ export function PromptEditor(props: Props) {
   })
 
   function createDraft() {
+    const kept = states.get(id)
+    states.delete(id)
     const state =
-      saved.get(prompt) ??
+      (kept?.doc.toString() === prompt.text && kept) ||
       EditorState.create({
         doc: prompt.text,
         selection: { anchor: prompt.text.length },
@@ -257,13 +260,12 @@ export function PromptEditor(props: Props) {
     input.current = editor.contentDOM
     return () => {
       const state = draft.current ?? editor.state
-      if (state.doc.length)
-        saved.set(latest.current.prompt, state.update({ effects: bindings.reconfigure([]) }).state)
+      if (state.doc.length) states.set(id, state.update({ effects: bindings.reconfigure([]) }).state)
       editor.destroy()
       input.current = view.current = draft.current = null
       mode.current = undefined
     }
-  }, [input, view])
+  }, [input, view, states, id])
 
   // Commands have independent selection and undo history. Switching modes never
   // inserts a slash or an intermediate query into the book's Markdown draft.

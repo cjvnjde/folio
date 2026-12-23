@@ -381,6 +381,8 @@ export function Prompt({
           <Plus size={21} />
         </button>
         <PromptEditor
+          id={id}
+          states={book.promptStates}
           input={input}
           view={view}
           prompt={prompt}

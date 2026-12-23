@@ -12,6 +12,7 @@ async function prompt() {
   const doc = note('hello world')
   const { options, book } = workspace(doc, [doc, file('Plan.md'), file('Trip.md')])
   const submit = vi.spyOn(book, 'submit').mockResolvedValue()
+  book.follow(doc)
   function Chat() {
     const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
     return (
@@ -28,7 +29,15 @@ async function prompt() {
   await act(async () => input.current!.focus())
   return {
     ...shown,
+    book,
     submit,
+    /** Takes the chat off the page and brings it back, as when it moves to the side. */
+    async reopen(between: () => void) {
+      await shown.update(null)
+      between()
+      await shown.update(<Chat />)
+      await act(async () => input.current!.focus())
+    },
     draft: () => book.get(doc.id).drafts.prompt,
     offered: () => [...shown.host.querySelectorAll('[role="option"] > span')].map((o) => o.textContent),
     type: (text: string) =>
@@ -83,4 +92,17 @@ it('chooses a model with the keyboard and keeps the prompt', async () => {
   await press('Enter')
   expect(draft()).toMatchObject({ text: 'Hello', model: 'other' })
   expect(offered()).toEqual([])
+})
+
+it('can still undo after the chat was moved while a quoted passage changed its place', async () => {
+  const { type, press, draft, book, reopen } = await prompt()
+  book.prompt('page', { passages: [{ id: 1, from: 6, to: 11, quote: 'world' }] })
+  await type('first')
+  await press('Enter', { shiftKey: true })
+  await type('second')
+  await reopen(() => book.follow(note('Oh, hello world')))
+  expect(draft()).toMatchObject({ text: 'first\nsecond', passages: [{ from: 10 }] })
+  await press('z', { ctrlKey: true })
+  expect(draft().text).not.toContain('second')
+  expect(draft().text).toContain('first')
 })
