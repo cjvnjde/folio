@@ -3,8 +3,9 @@ import { htmlImages } from '../markdown/htmlImages'
 import { canvasPath, textLook, videoPath } from '../vault/fileTypes'
 import { isDictated } from '../vault/dictated'
 import { decodeFragment, missing } from '../vault/links'
+import { noteName } from '../vault/paths'
 import { asset } from './asset'
-import { action, showError } from './blockTools'
+import { action, fileButtons, showError, showTools, type ShowTools } from './blockTools'
 import { calloutMark, calloutStyle } from './callouts'
 import { compile, limits } from './compile'
 import { diagram } from './diagram'
@@ -21,7 +22,7 @@ import { whiteboard } from './whiteboard'
 /** What a drawn block may do, and how much of it. */
 export interface Context {
   connectData?: () => MessagePort | undefined
-  showTools?: (subject: string, ...primary: HTMLButtonElement[]) => void
+  showTools?: ShowTools
   /** Whether a diagram is open for editing in place of its picture. */
   isOpen?: () => boolean
   /** Opens a diagram over the page for editing. Tells whether it can. */
@@ -30,6 +31,8 @@ export interface Context {
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void
   draw?: () => void
+  /** Writes a link to the file instead. */
+  asLink?: () => void
   remove?: () => void
   props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'> &
     Partial<Pick<EditorProps, 'openAsset' | 'editAsset' | 'onError' | 'voice' | 'editNote' | 'createNote'>>
@@ -139,7 +142,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   if (entry.kind === 'asset') {
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     if (canvasPath.test(entry.path)) return whiteboard(host, entry, ctx)
-    if (textLook(entry)) return textFile(host, entry, alt, open, ctx)
+    if (textLook(entry)) return textFile(host, entry, open, ctx)
     const options = {
       alt,
       width,
@@ -149,7 +152,10 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
       connectData: ctx.connectData,
       comment: ctx.comment,
       draw: ctx.draw,
+      asLink: ctx.asLink,
       remove: ctx.remove,
+      showTools: (subject: string, ...buttons: HTMLElement[]) =>
+        showTools(host, ctx.showTools, subject, buttons),
     }
     // Only the note itself can take the words of a recording, not one that it shows.
     const voice = ctx.editEmbed && props.voice && { notes: props.voice, note: props.doc.id }
@@ -164,17 +170,13 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
     host.replaceChildren(action(`${cycle ? 'Recursive embed' : 'Embed limit'} · Open ${target}`, open))
     return
   }
-  ctx.showTools?.('embedded note')
   host.className = 'fr-note'
-  const header = document.createElement('span')
-  header.className = 'fr-actions'
-  const title = document.createElement('strong')
-  title.textContent = alt || target
-  header.append(title)
-  header.append(action('Open original', open))
+  host.role = 'group'
+  host.ariaLabel = alt || target
   const body = document.createElement('span')
   body.className = 'fr-projection'
-  host.replaceChildren(header, body)
+  host.replaceChildren(body)
+  showTools(host, ctx.showTools, 'embedded note', fileButtons(noteName(entry.path), open))
   try {
     if (entry.size > limits.note * 4) throw new Error('Note is too large to preview')
     const doc = entry.id === props.doc.id ? props.doc : await props.read(entry.id)
@@ -190,6 +192,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
         connectData: undefined,
         comment: undefined,
         draw: undefined,
+        asLink: undefined,
         remove: undefined,
         htmlImage: undefined,
         path: entry.path,

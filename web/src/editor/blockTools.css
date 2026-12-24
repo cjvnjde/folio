@@ -31,6 +31,23 @@
   color: inherit;
   border-radius: calc(var(--corner-m) - 2px);
 }
+/* Which page of a PDF shows. */
+.fr-page {
+  padding-inline: 2px;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Room for the pages of a long PDF on a phone. */
+.fr-block-tools:has(> .fr-page) {
+  max-width: calc(100% - 6px);
+}
+.fr-block-tools:has(> .fr-page) > .icon {
+  flex-shrink: 1;
+  min-width: var(--button-s);
+}
 .fr-block-tools > .icon[aria-pressed='true'] {
   color: var(--accent);
 }

@@ -6,7 +6,8 @@ import { decode } from '../lib/text'
 import type { Vault } from '../sync/types'
 import { basename } from '../vault/paths'
 import { textLook } from '../vault/fileTypes'
-import { action, showError } from './blockTools'
+import { saveAsset } from './asset'
+import { fileButtons, showError, showTools } from './blockTools'
 import { codeText } from './codeText'
 import type { Context } from './markup'
 import { render, unmount } from './reactWidget'
@@ -53,25 +54,34 @@ export async function showText(
 }
 
 /**
- * A text file in a note, where it looks like another note would. A table can be changed in
- * place, and other text on the page of the file.
+ * A text file in a note. A table can be changed in place, and other text on the page of the
+ * file.
  */
-export async function textFile(host: HTMLElement, entry: Entry, alt: string, open: () => void, ctx: Context) {
+export async function textFile(host: HTMLElement, entry: Entry, open: () => void, ctx: Context) {
   const { props, signal, lookups } = ctx
   const { assetURL, editAsset, onError } = props
   const { id, path } = entry
   const name = basename(path)
-  ctx.showTools?.(textLook(entry) === 'table' ? 'table' : 'file')
-  host.className = 'fr-note'
-  const header = document.createElement('span')
-  header.className = 'fr-actions'
-  const title = document.createElement('strong')
-  // Folio itself writes the name without its ending.
-  title.textContent = alt && !name.startsWith(alt) ? alt : name
-  header.append(title, action('Open original', open))
+  host.className = 'fr-text'
+  host.role = 'group'
+  host.ariaLabel = name
   const body = document.createElement('span')
   body.className = 'fr-projection'
-  host.replaceChildren(header, body)
+  host.replaceChildren(body)
+  async function download() {
+    try {
+      saveAsset(name, await assetURL(id))
+    } catch (error) {
+      onError?.(errorMessage(error))
+    }
+  }
+  const subject = textLook(entry) === 'table' ? 'table' : 'file'
+  showTools(
+    host,
+    ctx.showTools,
+    subject,
+    fileButtons(name, open, () => void download()),
+  )
   try {
     const file = await showText(body, entry, await readText(id, assetURL, signal), signal, {
       // What a note shows of another one stays as it is.

@@ -17,6 +17,8 @@ import { __iconData as file } from 'lucide-react/icons/file'
 import { __iconData as fileCode } from 'lucide-react/icons/file-code'
 import { __iconData as note } from 'lucide-react/icons/file-text'
 import { __iconData as fit } from 'lucide-react/icons/arrows-to-axis-dashed-vertical'
+import { __iconData as download } from 'lucide-react/icons/download'
+import { __iconData as open } from 'lucide-react/icons/external-link'
 import { __iconData as film } from 'lucide-react/icons/film'
 import { __iconData as fitAll } from 'lucide-react/icons/fullscreen'
 import { __iconData as hash } from 'lucide-react/icons/hash'
@@ -92,6 +94,7 @@ export const icons = {
   comment,
   copy,
   divider,
+  download,
   draw,
   exchange,
   file,
@@ -116,6 +119,7 @@ export const icons = {
   minimize,
   note,
   numbers,
+  open,
   paperclip,
   play,
   plus,

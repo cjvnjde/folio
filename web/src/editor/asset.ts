@@ -8,7 +8,7 @@ import { audioPath, htmlPath, imagePath, picturePath, videoPath } from '../vault
 import { basename } from '../vault/paths'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import { AudioRow } from './AudioRow'
-import { action, showError } from './blockTools'
+import { action, fileButtons, showError, type ShowTools } from './blockTools'
 import { htmlPreview } from './htmlPreview'
 import { pdf } from './pdf'
 import { picture, type ImageOptions } from './picture'
@@ -33,13 +33,18 @@ export function fileTitle({ path, size }: Pick<Entry, 'path' | 'size'>) {
   return title
 }
 
+interface NoteOptions extends ImageOptions {
+  /** Shows these buttons while the mouse is over the file. */
+  showTools: ShowTools
+}
+
 /** Shows a file of the vault. With options it is part of a note, without them it has the page for itself. */
 export async function asset(
   host: HTMLElement,
   entry: Entry,
   assetURL: Vault['assetURL'],
   signal: AbortSignal,
-  options?: ImageOptions,
+  options?: NoteOptions,
   voice?: { notes: VoiceNotes; note?: string },
 ) {
   const name = basename(entry.path)
@@ -51,24 +56,35 @@ export async function asset(
   const video = videoPath.test(name)
   // A video in a note is a picture. On a page of its own it plays in place.
   const still = image || (video && !!options)
+  const paged = type === 'pdf'
+  const nameless = !image && !html && !audio && !video && !paged
   const content = document.createElement('span')
   content.className = 'fr-media'
   host.replaceChildren(content)
   let actions: HTMLElement | undefined
-  // A sound says and does all of that in its one line.
-  if (!audio && (!still || !options)) {
+  // A sound says and does all of that in its one line. In a note, a file that shows what is in
+  // it needs no name.
+  if (options ? nameless : !audio) {
     actions = document.createElement('span')
     actions.className = 'fr-actions'
     actions.append(fileTitle(entry))
-    if (options?.open) actions.append(action('Open original', options.open))
     host.append(actions)
   }
-  if (!image && !html && !audio && !video && type !== 'pdf') content.classList.add('fr-file')
+  if (nameless) content.classList.add('fr-file')
+  let download: (() => void) | undefined
+  function showTools(...pager: HTMLElement[]) {
+    // Pictures and sounds have their own.
+    if (!options || still || audio) return
+    const subject = paged ? 'PDF' : html ? 'page' : 'file'
+    options.showTools(subject, ...pager, ...fileButtons(name, options.open, download))
+  }
+  showTools()
   try {
     const url = await assetURL(entry.id)
     signal.throwIfAborted()
-    const download = () => saveAsset(name, url)
-    actions?.append(action('Download', download))
+    download = () => saveAsset(name, url)
+    if (options) showTools()
+    else actions?.append(action('Download', download))
     if (still) {
       if (image && entry.size > (type === 'svg' ? 768 * 1024 : 32 * 1024 ** 2))
         throw new Error('Image is too large to preview')
@@ -107,9 +123,9 @@ export async function asset(
       frame.title = options?.alt || name
       content.replaceChildren(frame)
     } else if (audio) {
-      const { open, comment, remove } = options ?? {}
+      const { open, comment, asLink, remove } = options ?? {}
       const words = voice?.note && { notes: voice.notes, note: voice.note, asset: entry.id }
-      const actions = { download, open, comment, remove, voice: words || undefined }
+      const actions = { download, open, comment, asLink, remove, voice: words || undefined }
       signal.addEventListener('abort', () => unmount(content), { once: true })
       render(content, createElement(AudioRow, { name, url, actions }))
       if (voice) transcription(content, entry, voice.notes, signal, voice.note)
@@ -122,9 +138,15 @@ export async function asset(
       signal.addEventListener('abort', () => unload(player), { once: true })
       player.src = url
       content.replaceChildren(player)
-    } else if (type === 'pdf') {
+    } else if (paged) {
       if (entry.size > 64 * 1024 ** 2) throw new Error('PDF is too large to preview')
-      await pdf(content, url, name, signal)
+      await pdf(content, url, name, signal, (pager) => {
+        if (options) return showTools(...pager)
+        const row = document.createElement('span')
+        row.className = 'fr-actions'
+        row.append(...pager)
+        content.before(row)
+      })
     }
   } catch (error) {
     if (!signal.aborted) showError(content, error)

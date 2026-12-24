@@ -26,25 +26,55 @@ async function open(text: string, more: Entry[] = []) {
     files[id] = await change(files[id])
   })
   const onLink = vi.fn()
-  const note = await openNote(text, { entries, assetURL: async (id: string) => id, editAsset, onLink })
+  const note = await openNote(text, {
+    entries,
+    read: async (id: string) => ({ ...entry(id, 'note'), text: '![[a.py]]', threads: [] }),
+    assetURL: async (id: string) => id,
+    editAsset,
+    onLink,
+  })
   const host = note.view.dom
   await vi.waitUntil(() => host.querySelector('.fr-code, .file-table, [role="alert"], .fr-error'))
   return { ...note, host, editAsset, onLink, entries }
 }
 
-it('shows code in a note with its name, its colors and a way to its page', async () => {
-  const { host, onLink } = await open('Before\n\n![[a.py]]\n')
-  expect(host.querySelector('.fr-note strong')!.textContent).toBe('a.py')
+const labels = (tools: Element) => [...tools.children].map((button) => button.ariaLabel)
+
+it('shows nothing but the code in a note, with its colors', async () => {
+  const { host } = await open('Before\n\n![My script](a.py)\n')
+  expect(host.querySelector('.fr-widget')!.textContent).toBe('def a(): pass\n')
   expect(host.querySelector('.fr-code .tok-keyword')!.textContent).toBe('def')
-  const button = host.querySelector<HTMLElement>('.fr-note .fr-action')!
-  expect(button.textContent).toBe('Open original')
-  button.click()
-  expect(onLink).toHaveBeenCalledOnce()
 })
 
-it('uses the words that the note has for a file as its title', async () => {
-  const { host } = await open('Before\n\n![My script](a.py)\n')
-  expect(host.querySelector('.fr-note strong')!.textContent).toBe('My script')
+it('has everything else in its tools', async () => {
+  const { host, onLink, text } = await open('Before\n\n![a](a.py)\n')
+  const tools = host.querySelector('.fr-frame > .fr-block-tools')!
+  expect(labels(tools)).toEqual([
+    'Comment on file',
+    'Show as link',
+    'Open original (a.py)',
+    'Download',
+    'Show source',
+  ])
+  const press = (label: string) => tools.querySelector<HTMLElement>(`[aria-label^="${label}"]`)!.click()
+  press('Open original')
+  expect(onLink).toHaveBeenCalledOnce()
+  press('Show as link')
+  await settled()
+  expect(text()).toBe('Before\n\n[a.py](a.py)\n')
+})
+
+it('has its own tools in another note', async () => {
+  const { host } = await open('Before\n\n![[Other]]\n', [entry('Other.md', 'note')])
+  expect(labels(host.querySelector('.fr-frame > .fr-block-tools')!)).toEqual([
+    'Comment on embedded note',
+    'Show as link',
+    'Open original (Other)',
+    'Show source',
+  ])
+  // What the other note says changes only there.
+  const inside = [...host.querySelectorAll('.fr-note .fr-block-tools')]
+  expect(inside.map(labels)).toEqual([['Open original (a.py)', 'Download']])
 })
 
 it('changes a table in the note without drawing it again', async () => {

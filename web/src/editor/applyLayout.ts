@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import type { BlockLayout } from '../api'
 import { markdownSupport } from '../markdown/grammar'
+import { linkedFile, tablePath } from '../vault/fileTypes'
 import { buffer } from './buffer'
 import { decorate } from './decorate'
 import { commitLayout, dimensions, sizesFor } from './layout'
@@ -101,7 +102,9 @@ function newSize(
       ? { ...size, height: 0 }
       : { ...size, width: 0, fullWidth: false }
   if (!size.width) size.width = Math.round(measured.width)
-  if (!size.height && measured.width)
+  // The rows of a CSV file are as high as before in any width.
+  const rows = tablePath.test(linkedFile(block.target ?? ''))
+  if (!size.height && measured.width && !rows)
     size.height = Math.min(maximum, Math.round((measured.height * size.width) / measured.width))
   return size
 }

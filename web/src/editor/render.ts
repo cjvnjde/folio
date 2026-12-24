@@ -168,7 +168,7 @@ function whenNear(host: HTMLElement, signal: AbortSignal, near: () => void) {
 }
 
 /** What a block asks the editor for. */
-type Interact = (action: 'select' | 'comment' | 'draw' | 'remove', range?: Span) => void
+type Interact = (action: 'select' | 'comment' | 'draw' | 'link' | 'remove', range?: Span) => void
 
 // A click on a formula opens it at the clicked place.
 function opensFormula(frame: HTMLElement, body: HTMLElement, edit: (point: Point) => void) {
@@ -225,7 +225,7 @@ function selects(element: HTMLElement, kind: Block, interact: Interact, range?: 
 // formatted text show.
 function opensSource(body: HTMLElement, kind: Block, edit: () => void, revealMarkup: boolean) {
   const showSource = (event: MouseEvent) => {
-    if ((event.target as Element).closest('button,a,summary,audio,video,iframe,.fr-note')) return
+    if ((event.target as Element).closest('button,a,summary,audio,video,iframe,.fr-note,.fr-text')) return
     event.preventDefault()
     edit()
   }
@@ -295,6 +295,7 @@ export function renderBlock(
       editEmbed: edit,
       comment,
       draw: () => interact('draw'),
+      asLink: () => interact('link'),
       remove: () => interact('remove'),
     }),
     connectData: () => connect(signal),
@@ -319,7 +320,7 @@ export function renderBlock(
   if (kind !== 'inlineMath') {
     // Source stays reachable even if the renderer fails. Once the content
     // resolves, specialize the actions for the actual embed or diagram.
-    const tools = blockTools(subjects[kind], {
+    let tools = blockTools(subjects[kind], {
       comment,
       primary: openTools && [iconButton('Edit view', 'sliders', openTools)],
       edit: isFormula ? undefined : edit,
@@ -327,8 +328,12 @@ export function renderBlock(
     })
     frame.prepend(tools)
     if (kind === 'mermaid' || kind === 'embed')
-      ctx.showTools = (name, ...primary) =>
-        tools.replaceWith(blockTools(name, { comment, primary, edit, editing }))
+      ctx.showTools = (name, ...primary) => {
+        const asLink = editing ? undefined : ctx.asLink
+        const next = blockTools(name, { comment, asLink, primary, edit, editing })
+        tools.replaceWith(next)
+        tools = next
+      }
   }
   // Only the image under the pointer owns the comment, even inside a figure,
   // a gallery or a multi-image HTML block. Never let a raw tag opt into

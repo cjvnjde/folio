@@ -1,9 +1,15 @@
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
-import { action, showError } from './blockTools'
+import { iconButton, showError } from './blockTools'
 
-/** Shows the pages of a PDF, one at a time. */
-export async function pdf(host: HTMLElement, url: string, name: string, signal: AbortSignal) {
+/** Shows the pages of a PDF, one at a time. If there are several, `showPager` gets what turns them. */
+export async function pdf(
+  host: HTMLElement,
+  url: string,
+  name: string,
+  signal: AbortSignal,
+  showPager: (pager: HTMLElement[]) => void,
+) {
   // Only a PDF preview should load the PDF.js runtime and its local workers.
   const { getDocument, GlobalWorkerOptions, AnnotationMode } = await import('pdfjs-dist')
   signal.throwIfAborted()
@@ -29,21 +35,20 @@ export async function pdf(host: HTMLElement, url: string, name: string, signal: 
   }, 15_000)
   const doc = await task.promise.finally(() => clearTimeout(timeout))
   signal.throwIfAborted()
-  const controls = document.createElement('span')
-  controls.className = 'fr-actions'
   const page = document.createElement('span')
+  page.className = 'fr-page'
   page.setAttribute('aria-live', 'polite')
   const canvas = document.createElement('canvas')
   canvas.role = 'img'
   let current = 1
-  const prev = action('Previous page', () => void draw(current - 1))
-  const next = action('Next page', () => void draw(current + 1))
-  controls.append(prev, page, next)
-  host.replaceChildren(controls, canvas)
+  const prev = iconButton('Previous page', 'chevronLeft', () => void draw(current - 1))
+  const next = iconButton('Next page', 'chevronRight', () => void draw(current + 1))
+  host.replaceChildren(canvas)
+  if (doc.numPages > 1) showPager([prev, page, next])
   async function draw(number: number) {
     prev.disabled = next.disabled = true
-    page.textContent = `Page ${number} of ${doc.numPages}`
-    canvas.setAttribute('aria-label', `${name}, ${page.textContent}`)
+    page.textContent = `${number} / ${doc.numPages}`
+    canvas.setAttribute('aria-label', `${name}, page ${number} of ${doc.numPages}`)
     const timer = window.setTimeout(() => {
       stop()
       showError(host, 'PDF page took too long to render')

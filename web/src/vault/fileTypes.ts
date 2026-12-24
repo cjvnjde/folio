@@ -32,6 +32,11 @@ export function textLook({ path, size }: { path: string; size: number }) {
 export const showsInNote = (path: string) =>
   [picturePath, audioPath, canvasPath, htmlPath, tablePath, textPath].some((type) => type.test(path))
 
+/** Whether a note can show what is in such a file, or only its name. */
+export const hasPreview = (file: { path: string; size: number }) =>
+  /\.pdf$/i.test(file.path) ||
+  (textPath.test(file.path) || tablePath.test(file.path) ? !!textLook(file) : showsInNote(file.path))
+
 // The same types for a file picker. A phone then converts its photos to one of them.
 export const pictureTypes =
   'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/avif,' +

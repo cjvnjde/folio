@@ -42,7 +42,7 @@
   scrollbar-width: thin;
 }
 /* Scroll just the content. The controls stick to the editor scroller. */
-.fr-sized > .fr-body > :is(.fr-embed, .fr-diagram, .fr-note) {
+.fr-sized > .fr-body > :is(.fr-embed, .fr-diagram, .fr-note, .fr-text) {
   min-width: var(--frame-width, 0px);
 }
 .fr-widget:not(.fr-editing, .fr-asset) .fr-body {
@@ -92,7 +92,7 @@
 .fr-sized .fr-actions {
   flex: none;
 }
-.fr-sized > .fr-body > .fr-note:only-child > .fr-projection {
+.fr-sized > .fr-body > :is(.fr-note, .fr-text):only-child > .fr-projection {
   max-height: none;
 }
 .fr-widget .fr-sized .fr-media > :is(video, audio, canvas),
@@ -429,10 +429,6 @@
   pointer-events: none;
   transition: opacity var(--quick) var(--ease);
 }
-/* In the line with the name of a file and what opens it. */
-.fr-widget > .fr-frame:where(:has(> .fr-body > .fr-note)) > .fr-block-tools {
-  translate: none;
-}
 /* An image owns its actions, including its exact range in a multi-image HTML block. */
 .fr-frame:has(.fr-picture .fr-comment) > .fr-block-tools {
   display: none;
@@ -441,11 +437,29 @@
   top: min(6px, 50% - 17px);
 }
 /* These stick inside a scroll box of the block, clear of the top bar. */
-:is(.fr-picture, .fr-diagram-preview) > .fr-block-tools {
+:is(.fr-picture, .fr-diagram-preview, .fr-embed) > .fr-block-tools {
   top: 2px;
 }
+/* Above the names of the columns, and above text that starts at the very top. */
+.fr-frame:has(> .fr-body > :is(.fr-note, .fr-text)) > .fr-block-tools,
+.fr-widget :is(.fr-note, .fr-text) > .fr-block-tools {
+  top: calc(var(--bar-space, 0px) + 36px);
+  margin-right: 6px;
+  translate: 0 -34px;
+}
+.fr-widget :is(.fr-note, .fr-text) > .fr-block-tools {
+  top: 36px;
+}
+.cm-content > .folio-rendered:first-child:has(> .fr-embed:not(.fr-editing) :is(.fr-note, .fr-text)) {
+  padding-top: 24px;
+}
+/* A file that shows only its name is lower than its tools. */
+.fr-frame:has(> .fr-body > .fr-embed > .fr-file) > .fr-block-tools {
+  translate: 0;
+}
 .fr-widget:not(.fr-table) > .fr-frame:is(:hover, :focus-within) > .fr-block-tools,
-:is(.fr-picture, .fr-diagram-preview):is(:hover, :focus-within) > .fr-block-tools,
+:is(.fr-picture, .fr-diagram-preview, .fr-embed, .fr-note, .fr-text):is(:hover, :focus-within)
+  > .fr-block-tools,
 .fr-selected > .fr-widget:not(.fr-html, .fr-gallery, .fr-table) .fr-block-tools,
 .fr-current-picture .fr-block-tools {
   pointer-events: auto;
@@ -683,20 +697,15 @@
 .fr-widget .fr-note {
   display: block;
   padding-inline-start: 1em;
-  margin-block: 0.45em;
   border-inline-start: 3px solid var(--line);
+}
+.fr-widget .fr-text {
+  display: block;
+}
+.fr-widget :is(.fr-note, .fr-text) {
+  margin-block: 0.45em;
   cursor: auto;
   user-select: text;
-}
-.fr-widget .fr-note > .fr-actions {
-  justify-content: space-between;
-}
-.fr-embed > .fr-frame > .fr-body > .fr-note > .fr-actions {
-  padding-inline-end: 88px;
-}
-.fr-widget .fr-actions strong {
-  color: var(--fg);
-  font-weight: 600;
 }
 .fr-widget .fr-projection {
   font-size: 0.95em;
@@ -865,11 +874,25 @@
   }
   /* A framed page keeps taps to itself and an open source needs a way back.
      Their actions stay, in a row of their own. */
-  .fr-widget:is(.fr-interactive, .fr-srcdoc, .fr-editing) > .fr-frame > .fr-block-tools {
+  .fr-widget:is(
+      .fr-interactive,
+      .fr-srcdoc,
+      .fr-editing,
+      :has(> .fr-frame > .fr-body > .fr-embed > .fr-media > .fr-html-preview)
+    )
+    > .fr-frame
+    > .fr-block-tools {
     pointer-events: auto;
     opacity: 1;
   }
-  .fr-widget:is(.fr-interactive, .fr-srcdoc, .fr-editing) > .fr-frame:not(.fr-sized) > .fr-block-tools {
+  .fr-widget:is(
+      .fr-interactive,
+      .fr-srcdoc,
+      .fr-editing,
+      :has(> .fr-frame > .fr-body > .fr-embed > .fr-media > .fr-html-preview)
+    )
+    > .fr-frame:not(.fr-sized)
+    > .fr-block-tools {
     position: relative;
     inset: auto;
     translate: none;
@@ -878,9 +901,6 @@
   .fr-widget .fr-action {
     min-height: 40px;
     padding-inline: 0.4rem;
-  }
-  .fr-embed > .fr-frame:not(.fr-sized) > .fr-body > .fr-note > .fr-actions {
-    padding-inline-end: 0;
   }
   .fr-widget .fr-note {
     padding-inline-start: 0.6em;

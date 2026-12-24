@@ -54,9 +54,19 @@ export function copyButton(subject: string, text: () => string, onError: (messag
   return button
 }
 
+/** Opens a file or a note, whose name shows nowhere else, and downloads it. */
+export function fileButtons(name: string, open?: () => void, download?: () => void) {
+  const buttons: HTMLElement[] = []
+  if (open) buttons.push(iconButton(`Open original (${name})`, 'open', open))
+  if (download) buttons.push(iconButton('Download', 'download', download))
+  return buttons
+}
+
 interface BlockActions {
   comment?: () => void
-  primary?: HTMLButtonElement[]
+  // Shows a link instead of what is in the file.
+  asLink?: () => void
+  primary?: HTMLElement[]
   draw?: () => void
   edit?: () => void
   editing?: boolean
@@ -65,7 +75,10 @@ interface BlockActions {
 // A single order and pointer/focus policy for every block, in a note and in the
 // chat. The table editor refines the comment target once the grid is ready for
 // interaction.
-export function blockTools(subject: string, { comment, primary = [], draw, edit, editing }: BlockActions) {
+export function blockTools(
+  subject: string,
+  { comment, asLink, primary = [], draw, edit, editing }: BlockActions,
+) {
   const tools = document.createElement('span')
   tools.className = 'fr-block-tools'
   tools.setAttribute('role', 'group')
@@ -75,6 +88,7 @@ export function blockTools(subject: string, { comment, primary = [], draw, edit,
     button.classList.add('fr-comment')
     tools.append(button)
   }
+  if (asLink) tools.append(iconButton('Show as link', 'link', asLink))
   tools.append(...primary)
   if (draw) {
     const button = iconButton('Draw on image', 'draw', draw)
@@ -89,4 +103,22 @@ export function blockTools(subject: string, { comment, primary = [], draw, edit,
     tools.append(button)
   }
   return tools
+}
+
+/** Shows the tools of a block, with these buttons between the ones that all blocks have. */
+export type ShowTools = (subject: string, ...buttons: HTMLElement[]) => void
+
+/**
+ * Shows the tools of a file or a note while the mouse is over it. One that another block shows
+ * has them in its own corner.
+ */
+export function showTools(
+  host: HTMLElement,
+  show: ShowTools | undefined,
+  subject: string,
+  buttons: HTMLElement[],
+) {
+  if (show) return show(subject, ...buttons)
+  host.querySelector(':scope > .fr-block-tools')?.remove()
+  host.prepend(blockTools(subject, { primary: buttons }))
 }

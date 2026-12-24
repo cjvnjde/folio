@@ -59,7 +59,7 @@ It stays a link, so it needs a connection, and the other site can see that you o
 
 ## PDF and audio
 
-A PDF shows its pages in the note, and audio gets a player. Write `![Manual](assets/manual.pdf)`, or attach the file.
+A PDF shows its pages in the note, and audio gets a player. Write `![Manual](assets/manual.pdf)`, or attach the file. An attached PDF starts as a link: put the caret in it and choose **Show preview**. The buttons to turn its pages show when you rest the mouse on it, or tap it.
 
 [CSV, text and code files](text-files.md) show in the note too.
 

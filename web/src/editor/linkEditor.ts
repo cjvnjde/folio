@@ -6,9 +6,11 @@ import { flushSync } from 'react-dom'
 import { matchFiles } from '../vault/fileSearch'
 import { resolve, wikiTarget } from '../vault/links'
 import { noteLink, relative } from '../vault/paths'
+import { settle } from './blockElement'
 import { linkable } from './completions'
 import type { Span } from './gallery'
 import { LinkField } from './LinkField'
+import { asPreview, canPreview } from './linkOrPreview'
 import { workspace, type Link, type Presentation } from './presentation'
 import { render, unmount } from './reactWidget'
 
@@ -62,6 +64,11 @@ export function linkActions(state: EditorState, links: Links, link: Link): LinkT
       }
       button('Open', () => links.open(link.target, link.wiki)).title = link.target
       button('Edit link', () => view.dispatch({ effects: editLink.of(linkTools(view.state, links, [link])) }))
+      if (canPreview(state, link))
+        button('Show preview', () => {
+          view.dispatch(asPreview(view.state, link))
+          settle(view)
+        })
       return { dom, offset }
     },
   }

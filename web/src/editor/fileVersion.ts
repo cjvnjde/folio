@@ -57,7 +57,7 @@ export function renderFile(host: HTMLElement, { row, url, text, other }: Version
   body.className = 'fr-projection'
   host.replaceChildren(header, body)
   const draw = async () => {
-    const showTools = (_: string, ...buttons: HTMLButtonElement[]) => tools.prepend(...buttons)
+    const showTools = (_: string, ...buttons: HTMLElement[]) => tools.prepend(...buttons)
     if (canvas) return whiteboard(body, entry, { props: { assetURL }, signal, showTools })
     const content = text ?? (await readText(entry.id, assetURL, signal))
     // A window is smaller while it opens, and the columns of a table would stay too narrow.

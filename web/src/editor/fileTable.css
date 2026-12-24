@@ -130,6 +130,11 @@
     font-size: 16px;
   }
 }
+/* The tools and the handles belong to the table, and not to the space beside it. */
+.fr-frame:not(.fr-sized):has(> .fr-body > .fr-text .file-table) {
+  width: fit-content;
+  max-width: 100%;
+}
 /* The table scrolls itself, below its names. */
 .fr-widget .fr-projection:has(> .file-table) {
   display: flex;
@@ -138,11 +143,11 @@
   font-size: inherit;
 }
 /* In a frame with a size of its own, it takes the room that there is. */
-.fr-sized:not(.fr-auto-height) > .fr-body > .fr-note:only-child:has(> .fr-projection > .file-table) {
+.fr-sized:not(.fr-auto-height) > .fr-body > .fr-text:only-child:has(> .fr-projection > .file-table) {
   display: flex;
   flex-direction: column;
   height: 100%;
 }
-.fr-sized > .fr-body > .fr-note:only-child > .fr-projection:has(> .file-table) {
+.fr-sized > .fr-body > .fr-text:only-child > .fr-projection:has(> .file-table) {
   min-height: 0;
 }

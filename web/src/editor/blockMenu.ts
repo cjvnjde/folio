@@ -8,6 +8,7 @@ import { settle, type BlockElement } from './blockElement'
 import { passage } from './buffer'
 import { isPicture, type Span } from './gallery'
 import { sizesFor } from './layout'
+import { asLink } from './linkOrPreview'
 import { tableStart } from './liveData'
 import { galleryAround, removeBlock } from './mediaDrag'
 import { subjects, type Block } from './render'
@@ -17,6 +18,8 @@ export interface BlockMenu {
   kind: Block
   range: SourceRange
   comment: () => void
+  // Set for a file or a note that shows what is in it.
+  asLink?: () => void
   // Set when the picture under the pointer can be drawn on.
   draw?: () => void
   // Opens the toolbar of a dynamic view, or a diagram for editing.
@@ -67,6 +70,17 @@ export function deleteBlock(view: EditorView, part: Span, block?: Span) {
   view.dispatch(removal)
   settle(view)
 }
+
+/** Writes a link in place of what a file shows. */
+export function showLink(view: EditorView, part: Span) {
+  const edit = asLink(view.state, part)
+  if (!edit) return
+  // Undo goes back to where the caret was, as above.
+  view.dispatch({ selection: { anchor: part.from } })
+  view.dispatch(edit)
+  settle(view)
+}
+
 // The Markdown of the picture under the pointer.
 function pictureAt({ host, view, kind, target: file, span }: BlockElement, target: Element) {
   const { from: start, to: end } = span()
@@ -123,6 +137,7 @@ export function offerMenu(
       kind,
       range,
       comment: () => comment(range, true),
+      asLink: kind === 'embed' ? () => showLink(view, span()) : undefined,
       draw: (image ?? host).querySelector('.fr-draw') ? () => drawOn(view, range) : undefined,
       openTools,
       edit: () => edit(),

@@ -5,6 +5,8 @@
   --mark: color-mix(in srgb, var(--fg) 62%, var(--bg));
   --rim: var(--bg);
   display: grid;
+  /* The lines at the sides can need more room than a low block has. */
+  grid-template: 100% / 100%;
   position: absolute;
   z-index: 2;
   inset: 0;
@@ -192,10 +194,12 @@
 /* Of the views only a board has a height to choose. A sound, or a file that shows only its
    name, is one line. Without handles, the menu has no sizes either. */
 .fr-view > .fr-frame:not(:has(.view-board)) > .fr-handles,
-:is(.fr-embed, .fr-asset) > .fr-frame:not(:has(.fr-note)):has(.audio-row, .fr-file, .fr-error) > .fr-handles {
+:is(.fr-embed, .fr-asset)
+  > .fr-frame:not(:has(.fr-note, .fr-text)):has(.audio-row, .fr-file, .fr-error)
+  > .fr-handles {
   display: none;
 }
-:is(.fr-embed, .fr-asset) > .fr-frame:not(:has(.fr-note)):has(.audio-row, .fr-file, .fr-error) {
+:is(.fr-embed, .fr-asset) > .fr-frame:not(:has(.fr-note, .fr-text)):has(.audio-row, .fr-file, .fr-error) {
   width: auto !important;
   height: auto !important;
 }

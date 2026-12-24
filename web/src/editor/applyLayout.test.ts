@@ -100,6 +100,15 @@ describe('a size that the assistant asks for', () => {
     expect(size('embed')).toBeUndefined()
   })
 
+  it('leaves the rows of a CSV file as high as they are', async () => {
+    const { ask, size, block } = await open('![[prices.csv]]')
+    block.querySelector('.fr-frame')!.getBoundingClientRect = () => new DOMRect(0, 0, 200, 80)
+    expect(ask({ width: 600 })).toBe(true)
+    expect(size('embed')).toEqual({ width: 600, height: 0 })
+    expect(ask({ height: 300 })).toBe(true)
+    expect(size('embed')).toEqual({ width: 600, height: 300 })
+  })
+
   it('can be both sides of what has no shape of its own', async () => {
     const { ask, size } = await open('![[Plan.excalidraw]]')
     expect(ask({ width: 500, height: 900 })).toBe(true)

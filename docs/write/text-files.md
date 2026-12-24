@@ -1,6 +1,6 @@
 ---
 title: CSV, text and code files
-description: Show CSV files as tables and JSON, YAML, text and code with colors in a Folio note, and edit them there or on a page of their own.
+description: Show CSV files as tables and JSON, YAML, text and code with colors in a Folio note, or as a link, and edit them there or on a page of their own.
 ---
 
 Drop a file into a note, or type `/attach` to choose one. The note shows what is in it, over the full width of the text:
@@ -9,7 +9,24 @@ Drop a file into a note, or type `/attach` to choose one. The note shows what is
 ![Trails](assets/trails.csv)
 ```
 
-**Open original** opens the file on a page of its own. There is room for all of it, and **Download** saves a copy.
+Rest the mouse on it, or tap it, to see its buttons. The tooltip of **Open original** has the name of the file.
+
+| Button | What it does |
+| --- | --- |
+| **Show as link** | Shows [a link](#preview-or-link) instead |
+| **Open original** | Opens the file on a page of its own, with room for all of it |
+| **Download** | Saves a copy |
+
+## Preview or link
+
+A file can show what is in it, or be a link in the text:
+
+- **To a link:** choose **Show as link** in the buttons of the preview.
+- **To a preview:** put the caret in the link and choose **Show preview**. If the link is part of a sentence, the sentence stays and the preview goes below it.
+
+The Markdown differs only in the exclamation mark: `![Trails](assets/trails.csv)` is a preview, and `[Trails](assets/trails.csv)` is a link. <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes the change.
+
+This works for all files that a note can show, and for [other notes](links-and-tags.md#show-a-note-in-another-note). For a picture or a video, right-click it to find **Show as link**. For a sound, it is in the menu <kbd>⋯</kbd>.
 
 ## Tables
 

@@ -29,6 +29,8 @@ export interface ImageOptions {
   comment?: () => void
   // Open the drawing tools. Only offered for PNG, JPEG and WebP files in the vault.
   draw?: () => void
+  // Writes a link to it instead.
+  asLink?: () => void
   // Takes it out of the note.
   remove?: () => void
 }

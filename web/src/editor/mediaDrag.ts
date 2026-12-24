@@ -118,6 +118,23 @@ function drop(state: EditorState, { media, remove }: ReturnType<typeof take>, at
 /** An edit that moves a picture or a row. It is selected at its new place. */
 type Move = ReturnType<typeof drop>
 
+/** What to write right behind line `after`, which isn't the first, to put media below it. */
+export function below(state: EditorState, after: number, media: string, next = after + 1) {
+  const { doc } = state
+  const spaced = next <= doc.lines && !blank(state, next) ? '\n' : ''
+  const previous = doc.line(after)
+  const item = listItem.exec(previous.text)
+  let inList = false,
+    header = false
+  for (let node = syntaxTree(state).resolveInner(previous.to, -1); node.parent; node = node.parent) {
+    if (node.name === 'ListItem') inList = true
+    if (node.name === 'Frontmatter') header = true
+  }
+  if (item) return '\n' + ' '.repeat(item[0].length) + media
+  if (inList && previous.text.trim()) return '\n' + /^[ \t]*/.exec(previous.text)![0] + media
+  return (!previous.text.trim() || header ? '\n' : '\n\n') + media + spaced
+}
+
 // Move media to just after line `after` (0 puts it first). It joins a list item
 // it lands in and stands as its own paragraph elsewhere.
 export function moveMedia(state: EditorState, source: Span, after: number): Move {
@@ -127,22 +144,11 @@ export function moveMedia(state: EditorState, source: Span, after: number): Move
   after = outside(state, after)
   if (line && (after === line || after === line - 1)) return null
   const next = after + 1 === line ? line + 1 : after + 1
-  const spaced = next <= doc.lines && !blank(state, next) ? '\n' : ''
-  if (after === 0) return drop(state, taken, 0, media + '\n' + spaced)
-  const previous = doc.line(after)
-  const item = listItem.exec(previous.text)
-  let inList = false,
-    header = false
-  for (let node = syntaxTree(state).resolveInner(previous.to, -1); node.parent; node = node.parent) {
-    if (node.name === 'ListItem') inList = true
-    if (node.name === 'Frontmatter') header = true
+  if (after === 0) {
+    const spaced = next <= doc.lines && !blank(state, next) ? '\n' : ''
+    return drop(state, taken, 0, media + '\n' + spaced)
   }
-  let insert: string
-  if (item) insert = '\n' + ' '.repeat(item[0].length) + media
-  else if (inList && previous.text.trim()) insert = '\n' + /^[ \t]*/.exec(previous.text)![0] + media
-  else if (!previous.text.trim() || header) insert = '\n' + media + spaced
-  else insert = '\n\n' + media + spaced
-  return drop(state, taken, previous.to, insert)
+  return drop(state, taken, doc.line(after).to, below(state, after, media, next))
 }
 
 // Move a picture right before or after another one, on the same line.

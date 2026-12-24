@@ -1,5 +1,6 @@
+import { useRef } from 'react'
 import { Menu } from '@base-ui/react/menu'
-import { Captions, Download, ExternalLink, Ellipsis, MessageSquarePlus, Trash2 } from 'lucide-react'
+import { Captions, Download, ExternalLink, Ellipsis, Link, MessageSquarePlus, Trash2 } from 'lucide-react'
 import { MenuPopup } from '../ui/MenuPopup'
 import { AudioPlayer } from '../voice/AudioPlayer'
 import { useTranscription, type VoiceNotes } from '../voice/voiceNotes'
@@ -8,6 +9,7 @@ interface Actions {
   download: () => void
   open?: () => void
   comment?: () => void
+  asLink?: () => void
   remove?: () => void
   /** Gets the words of the recording into the note. */
   voice?: { notes: VoiceNotes; note: string; asset: string }
@@ -25,7 +27,8 @@ function Transcribe({ notes, note, asset }: NonNullable<Actions['voice']>) {
 
 /** An audio file in a note: one line to play it, with everything else in a menu. */
 export function AudioRow({ name, url, actions }: { name: string; url: string; actions: Actions }) {
-  const { voice, comment, download, open, remove } = actions
+  const { voice, comment, asLink, download, open, remove } = actions
+  const more = useRef<HTMLButtonElement>(null)
   return (
     // Safari never focuses a slider, so without this the note would take the focus, and a phone
     // would show its keyboard.
@@ -36,24 +39,30 @@ export function AudioRow({ name, url, actions }: { name: string; url: string; ac
         </span>
       </AudioPlayer>
       <Menu.Root modal={false}>
-        <Menu.Trigger className="icon" aria-label="Audio actions" title="More">
+        <Menu.Trigger ref={more} className="icon" aria-label="Audio actions" title="More">
           <Ellipsis />
         </Menu.Trigger>
-        <MenuPopup label="Audio actions" align="end">
+        {/* A link in place of the player has the caret already. */}
+        <MenuPopup label="Audio actions" align="end" finalFocus={() => !!more.current?.isConnected}>
           {voice && <Transcribe {...voice} />}
           {comment && (
             <Menu.Item onClick={comment}>
               <MessageSquarePlus /> Comment
             </Menu.Item>
           )}
-          <Menu.Item onClick={download}>
-            <Download /> Download
-          </Menu.Item>
+          {asLink && (
+            <Menu.Item onClick={asLink}>
+              <Link /> Show as link
+            </Menu.Item>
+          )}
           {open && (
             <Menu.Item onClick={open}>
               <ExternalLink /> Open original
             </Menu.Item>
           )}
+          <Menu.Item onClick={download}>
+            <Download /> Download
+          </Menu.Item>
           {remove && (
             <>
               <Menu.Separator />

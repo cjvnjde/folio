@@ -8,6 +8,7 @@ import {
   CodeXml,
   Copy,
   Images,
+  Link,
   MessageSquarePlus,
   MoveHorizontal,
   Paperclip,
@@ -60,10 +61,10 @@ function keepSelection(view: EditorView, target: EventTarget | null) {
 function blockUnder(target: Element | null) {
   const host = target?.closest<HTMLElement>('.folio-rendered, .folio-inline-rendered')
   if (!host || !target) return
+  // Text that is selected in a file or another note can be copied.
+  if (target.closest('.fr-projection') && window.getSelection()?.isCollapsed === false) return
   // A picture can be a link, and its own toolbar covers most of a small one.
-  const own =
-    !target.closest('.fr-projection') &&
-    (target.closest('.fr-picture, .fr-block-tools') || !target.closest('button, a, textarea'))
+  const own = target.closest('.fr-picture, .fr-block-tools') || !target.closest('button, a, textarea')
   return own ? blockMenus.get(host)?.(target) : undefined
 }
 
@@ -114,6 +115,11 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
         <ContextMenu.Item onClick={block.openTools}>
           {block.kind === 'mermaid' ? <Workflow /> : <SlidersHorizontal />}
           {block.kind === 'mermaid' ? 'Edit diagram' : 'Edit view'}
+        </ContextMenu.Item>
+      )}
+      {block.asLink && (
+        <ContextMenu.Item onClick={block.asLink}>
+          <Link /> Show as link
         </ContextMenu.Item>
       )}
       <ContextMenu.Item onClick={block.edit}>

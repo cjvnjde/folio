@@ -2,7 +2,7 @@ import type { Text } from '@codemirror/state'
 import { EditorView, WidgetType } from '@codemirror/view'
 import { clickBeside, placeCaret } from './blockCaret'
 import { settle, type BlockElement } from './blockElement'
-import { deleteBlock, drawOn, offerMenu } from './blockMenu'
+import { deleteBlock, drawOn, offerMenu, showLink } from './blockMenu'
 import { passage } from './buffer'
 import { isPicture, type Picture } from './gallery'
 import { commitLayout } from './layout'
@@ -301,6 +301,7 @@ export class Rendered extends WidgetType {
           view.dispatch({ selection: { anchor, head }, userEvent: 'media' })
           settle(view)
         } else if (action === 'remove') deleteBlock(view, { from: anchor, to: head })
+        else if (action === 'link') showLink(view, { from: anchor, to: head })
         else if (action === 'draw') drawOn(view, passage(view.state, anchor, head))
         else comment(passage(view.state, anchor, head), false)
       },
