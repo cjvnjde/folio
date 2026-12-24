@@ -17,9 +17,11 @@ Pictures and files that the version shows come back with it, even if they are [i
 
 Edits that are less than ten minutes apart are in one group. Open **earlier saves** to see each. A label shows when you didn't make a change yourself: **Edited by AI**, **Scheduled task**, or that it came from outside of Folio, from Git or from an agent.
 
-## Pictures and canvases
+## Pictures, tables and other files
 
-Files have versions too. Open the file and choose **Version history** in the same menu.
+Files have versions too. Open the file and choose **Version history** in the same menu. Each version shows what was in the file at that time: a picture, a [canvas](../write/canvases.md), a [table or code](../write/text-files.md), a PDF, a sound or a video. **Download** saves that version, and **Restore** goes back to it.
+
+If the file is text, you can also **Compare** a version with the current one.
 
 ## When two devices changed the same words
 

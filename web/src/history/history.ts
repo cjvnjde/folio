@@ -1,11 +1,20 @@
 import { diffLines, diffWordsWithSpace } from 'diff'
 import { fragment } from '../markdown/plain'
 import type { Revision } from '../api'
+import { canvasPath, tablePath, textPath } from '../vault/fileTypes'
 import { dirname } from '../vault/paths'
 import { label } from '../vault/titles'
 
 // A pause this long starts another entry in the list.
 const pause = 10 * 60_000
+
+/** The text of a version. A file has one only if it is text. */
+export const versionText = ({ kind, size, text }: Revision) =>
+  text ?? (kind === 'note' || !size ? '' : undefined)
+
+// What is changed in Folio itself, in many small saves.
+const editable = ({ kind, path }: Revision) =>
+  kind === 'note' || [textPath, tablePath, canvasPath].some((type) => type.test(path))
 
 // What a merge did. Every save made outside Folio also carries a note about its
 // time, which is no merge.
@@ -40,7 +49,7 @@ export function historyGroups(rows: Revision[]) {
       next.actor === row.actor &&
       row.path === next.path &&
       row.deleted === next.deleted &&
-      row.kind === 'note' &&
+      editable(row) &&
       Math.abs(Date.parse(next.at) - Date.parse(row.at)) < pause
     ) {
       group.push(row)
@@ -81,9 +90,10 @@ export function describeChange(row: Revision, before?: Revision): Change[] {
   if (!before) return []
   if (row.deleted !== before.deleted)
     return [{ text: row.deleted ? 'Moved to Trash' : 'Restored from Trash' }]
-  if (row.kind !== 'note') return [{ text: row.path === before.path ? 'File replaced' : moved(row, before) }]
-  const old = before.text ?? '',
-    text = row.text ?? ''
+  const old = versionText(before),
+    text = versionText(row)
+  if (old === undefined || text === undefined)
+    return [{ text: row.path === before.path ? 'File replaced' : moved(row, before) }]
   if (old === text) {
     if (row.path !== before.path) return [{ text: moved(row, before) }]
     return [{ text: row.branchFrom ? `Restored v${row.branchFrom}` : 'No changes to the text' }]
@@ -98,7 +108,12 @@ export function describeChange(row: Revision, before?: Revision): Change[] {
     edits.at(-1)![added ? 1 : 0] += value
   })
   // Markup, link addresses and code languages only show as Markdown.
-  return firstEdit(edits, fragment) ?? firstEdit(edits, oneLine) ?? [{ text: 'Spacing' }]
+  const read = row.kind === 'note' ? [fragment, oneLine] : [oneLine]
+  for (const way of read) {
+    const found = firstEdit(edits, way)
+    if (found) return found
+  }
+  return [{ text: 'Spacing' }]
 }
 
 function oneLine(source: string) {

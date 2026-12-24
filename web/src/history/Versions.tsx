@@ -1,11 +1,12 @@
 import { createPortal } from 'react-dom'
+import { renderFile } from '../editor/fileVersion'
 import { renderVersion } from '../editor/render'
 import { PropertyList } from '../editor/PropertyTable'
-import { describeChange, historyBranches, mergeNote, type Change } from './history'
+import { describeChange, historyBranches, mergeNote, versionText, type Change } from './history'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
 import { ChevronRight, GitBranch, RotateCcw } from 'lucide-react'
-import { getHistory } from '../api'
+import { assetPath, getHistory } from '../api'
 import { Modal } from '../ui/Modal'
 import { PanelHeader } from '../ui/PanelHeader'
 import type { Entry, Revision } from '../api'
@@ -13,6 +14,7 @@ import type { Vault } from '../sync/types'
 import type { EditorProps } from '../editor/types'
 import { errorMessage } from '../lib/errors'
 import { day } from '../vault/dates'
+import { textLook } from '../vault/fileTypes'
 import { label } from '../vault/titles'
 
 const sources: Record<string, string> = {
@@ -58,6 +60,33 @@ function VersionContent({
   )
 }
 
+/** The text that a file has now, with what is not saved yet. */
+function useFileText(item: Entry, readAsset: Vault['readAsset']) {
+  const { id, hash } = item
+  const readable = item.kind === 'asset' && !item.deleted && !!textLook(item)
+  const [text, setText] = useState<string>()
+  useEffect(() => {
+    let left = false
+    // Without it, the newest version of the server is the best there is.
+    if (readable)
+      readAsset(id).then(
+        (now) => left || setText(now),
+        () => {},
+      )
+    return () => void (left = true)
+  }, [id, hash, readable, readAsset])
+  return text
+}
+
+function FileContent({ row, text, other }: { row: Revision; text?: string; other: boolean }) {
+  const host = useRef<HTMLDivElement>(null)
+  useEffect(
+    () => renderFile(host.current!, { row, url: assetPath(row.id, row.revision), text, other }),
+    [row, text, other],
+  )
+  return <div className="fr-widget" ref={host} />
+}
+
 export function Versions({
   item,
   vault,
@@ -74,7 +103,10 @@ export function Versions({
   const sidebar = previewHost !== undefined
   const [rows, setRows] = useState<Revision[]>([])
   const [selected, select] = useState<Revision>()
-  const [chosen, setMode] = useState<'preview' | 'source' | 'compare'>(sidebar ? 'preview' : 'compare')
+  const isNote = item.kind === 'note'
+  const [chosen, setMode] = useState<'preview' | 'source' | 'compare'>(
+    sidebar || !isNote ? 'preview' : 'compare',
+  )
   const [alternative, setAlternative] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -107,23 +139,25 @@ export function Versions({
   }, [item.id, revision])
   const branches = useMemo(() => historyBranches(rows), [rows])
   const row = selected ?? (sidebar ? undefined : rows[0])
-  const text = (alternative ? row?.alternative : row?.text) ?? ''
-  const current = vault.doc?.id === item.id ? vault.doc.text : ''
-  // The version that the note has now can't be compared with it.
-  const differs = row?.kind === 'note' && text !== current
+  const text = alternative ? row?.alternative : row && versionText(row)
+  const file = useFileText(item, vault.readAsset) ?? (rows.length ? versionText(rows[0]) : undefined)
+  const current = isNote ? (vault.doc?.id === item.id ? vault.doc.text : '') : file
+  // The version that the note has now can't be compared with it, nor a picture.
+  const differs = text !== undefined && current !== undefined && text !== current
   const mode = chosen === 'compare' && !differs ? 'preview' : chosen
   const earlier = rows.find((r) => (r.text ?? '') !== current)
   const changes = useMemo(
-    () => (row && mode === 'compare' ? diffLines(current, text, { timeout: 300 }) : undefined),
-    [mode, row, current, text],
+    () => (mode === 'compare' ? diffLines(current!, text!, { timeout: 300 }) : undefined),
+    [mode, current, text],
   )
   async function restore(version: Revision) {
     setBusy(true)
     setError('')
     try {
       if (alternative) {
-        if (vault.doc?.id !== item.id) throw new Error('Open this note before restoring')
-        vault.edit(item.id, text)
+        if (!isNote) await vault.editAsset(item.id, async () => text!)
+        else if (vault.doc?.id !== item.id) throw new Error('Open this note before restoring')
+        else vault.edit(item.id, text!)
         await vault.flush()
       } else await vault.restore(item.id, version)
       close()
@@ -242,32 +276,27 @@ export function Versions({
       <header>
         {sidebar && <button onClick={() => choose()}>Back</button>}
         <strong>v{row.revision}</strong>
-        {row.kind === 'note' && (
-          <>
-            <button
-              aria-pressed={mode === 'source'}
-              onClick={() => setMode(mode === 'source' ? 'preview' : 'source')}
-            >
-              Source
-            </button>
-            {differs && (
-              <button
-                aria-pressed={mode === 'compare'}
-                onClick={() => setMode(mode === 'compare' ? 'preview' : 'compare')}
-              >
-                Compare
-              </button>
-            )}
-          </>
+        {isNote && (
+          <button
+            aria-pressed={mode === 'source'}
+            onClick={() => setMode(mode === 'source' ? 'preview' : 'source')}
+          >
+            Source
+          </button>
+        )}
+        {differs && (
+          <button
+            aria-pressed={mode === 'compare'}
+            onClick={() => setMode(mode === 'compare' ? 'preview' : 'compare')}
+          >
+            Compare
+          </button>
         )}
         <button
           className="primary"
           disabled={
             busy ||
-            (!alternative &&
-              !item.deleted &&
-              item.revision === row.revision &&
-              (row.kind !== 'note' || text === current))
+            (!alternative && !item.deleted && item.revision === row.revision && (!isNote || text === current))
           }
           onClick={() => restore(row)}
         >
@@ -275,9 +304,9 @@ export function Versions({
           Restore
         </button>
       </header>
-      <article key={row.revision + '-' + mode}>
+      <article key={row.revision + '-' + mode} className={isNote ? undefined : 'is-file'}>
         {error && <p role="alert">{error}</p>}
-        <h2 title={row.path}>{label(row)}</h2>
+        {isNote && <h2 title={row.path}>{label(row)}</h2>}
         {mergeNote(row) && <p>{mergeNote(row)}</p>}
         {row.alternative !== undefined && (
           <label className="row">
@@ -285,28 +314,27 @@ export function Versions({
             Review automatic merge · alternative
           </label>
         )}
-        {row.kind === 'note' &&
-          (mode === 'preview' ? (
-            text ? (
-              <VersionContent row={row} text={text} vault={vault} dark={dark} onLink={onLink} onTag={onTag} />
-            ) : (
-              <p>Empty note</p>
-            )
-          ) : (
-            <pre>
-              {changes
-                ? changes.map((part, i) =>
-                    part.removed ? (
-                      <del key={i}>{part.value}</del>
-                    ) : part.added ? (
-                      <ins key={i}>{part.value}</ins>
-                    ) : (
-                      part.value
-                    ),
-                  )
-                : text}
-            </pre>
-          ))}
+        {mode !== 'preview' ? (
+          <pre>
+            {changes
+              ? changes.map((part, i) =>
+                  part.removed ? (
+                    <del key={i}>{part.value}</del>
+                  ) : part.added ? (
+                    <ins key={i}>{part.value}</ins>
+                  ) : (
+                    part.value
+                  ),
+                )
+              : text}
+          </pre>
+        ) : !isNote ? (
+          item.kind === 'asset' && <FileContent row={row} text={text} other={alternative} />
+        ) : text ? (
+          <VersionContent row={row} text={text} vault={vault} dark={dark} onLink={onLink} onTag={onTag} />
+        ) : (
+          <p>Empty note</p>
+        )}
       </article>
     </section>
   )

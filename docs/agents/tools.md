@@ -38,10 +38,10 @@ These need `read`. `guide` and `help` work with every grant.
 | `outline` | `id, offset?` | Headings |
 | `backlinks` | `id, offset?` | Notes that link here |
 | `outbound_links` | `id, offset?` | What the note links to |
-| `read_asset` | `id, offset?, expectedRevision?` | A file. Pictures also come as an image that the model can see |
+| `read_asset` | `id, offset?, expectedRevision?, revision?` | A file, or an older version of it. Pictures also come as an image that the model can see |
 | `read_canvas` | `id, offset?` | The shapes of a canvas, and a picture of it |
 | `list_threads` | `id, threadId?, offset?` | Comments |
-| `history` | `id, before?, limit?` | Versions |
+| `history` | `id, before?, limit?` | Versions, with the text of notes and text files |
 | `list_trash` | `folder?, offset?` | Deleted entries |
 
 With the scope `web`:

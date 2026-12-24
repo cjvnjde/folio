@@ -187,6 +187,9 @@ export interface Revision extends Entry {
   actor: string
   merge?: string
   alternative?: string // Empty text is a restorable alternative.
+  /**
+   * Text is that of a note, or of an attachment that is known to be text.
+   */
   text?: string
 }
 /**

@@ -160,7 +160,8 @@ type Revision struct {
 	Actor       string    `json:"actor"`
 	Merge       string    `json:"merge,omitempty"`
 	Alternative *string   `json:"alternative,omitzero"` // Empty text is a restorable alternative.
-	Text        string    `json:"text,omitempty"`
+	// Text is that of a note, or of an attachment that is known to be text.
+	Text string `json:"text,omitempty"`
 }
 
 // Hit is a place in a note that a search, tag or link points to.

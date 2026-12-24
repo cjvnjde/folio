@@ -20,6 +20,7 @@ type Files interface {
 	Lookup(id string) (vault.Entry, bool)
 	Read(id string) (vault.Document, error)
 	Asset(id string) (vault.Content, vault.Entry, error)
+	AssetVersion(id string, revision int64) (vault.Content, vault.Entry, error)
 	Find(ctx context.Context, query, folder, tag string) []vault.Hit
 	Tags() []vault.Tag
 	Links(id string) vault.References
@@ -67,6 +68,22 @@ func (s scoped) Read(id string) (vault.Document, error) {
 
 func (s scoped) Asset(id string) (vault.Content, vault.Entry, error) {
 	f, e, err := s.Files.Asset(id)
+	if err != nil {
+		return nil, vault.Entry{}, err
+	}
+	if !s.sees(e.Path) {
+		f.Close()
+		return nil, vault.Entry{}, vault.ErrNotFound
+	}
+	return f, e, nil
+}
+
+// AssetVersion needs both the file and the version in the folder.
+func (s scoped) AssetVersion(id string, revision int64) (vault.Content, vault.Entry, error) {
+	if _, ok := s.Lookup(id); !ok {
+		return nil, vault.Entry{}, vault.ErrNotFound
+	}
+	f, e, err := s.Files.AssetVersion(id, revision)
 	if err != nil {
 		return nil, vault.Entry{}, err
 	}

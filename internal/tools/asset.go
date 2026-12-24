@@ -15,7 +15,8 @@ import (
 type assetArgs struct {
 	refArgs
 	Offset   int64 `json:"offset,omitempty" jsonschema:"nextOffset of the part before, in bytes"`
-	Expected int64 `json:"expectedRevision,omitempty" jsonschema:"Revision of the first part, to notice a change in between"`
+	Expected int64 `json:"expectedRevision,omitempty" jsonschema:"Revision of the first part, to notice changes"`
+	Revision int64 `json:"revision,omitempty" jsonschema:"Older version from history"`
 }
 
 // The most that one part has of a text, and of the start that tells its type.
@@ -23,7 +24,7 @@ const textPart, typeBytes = 512 << 10, 512
 
 var readAsset = Define(Tool{
 	Name:        "read_asset",
-	Description: "Read an attachment. Pictures are shown to you, and PDFs where that is possible. Text files come as text, long ones in parts. Not needed to link a file or show it in a note. Use read_canvas for canvases.",
+	Description: "Read an attachment. Pictures are shown to you, and PDFs where possible. Text files come as text, long ones in parts. Not needed to link a file or show it in a note. Use read_canvas for canvases.",
 	Activity:    "Reading an attachment…", Needs: []Scope{Read},
 }, func(c *Call, in assetArgs) (Fields, error) {
 	e, err := c.file(in.ID)
@@ -33,23 +34,19 @@ var readAsset = Define(Tool{
 	if e.Kind != vault.KindAsset {
 		return nil, problem("not_found", "This is a note. Use read.")
 	}
-	changed := problem("stale_revision", "The file changed. Read it from the start.")
-	if in.Expected != 0 && in.Expected != e.Revision {
-		return nil, changed
+	f, current, err := c.asset(e.ID, in.Revision)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if in.Revision != 0 {
+		e = current
+	}
+	if current != e || in.Expected != 0 && in.Expected != e.Revision {
+		return nil, problem("stale_revision", "The file changed. Read it from the start.")
 	}
 	if in.Offset < 0 || in.Offset > e.Size {
 		return nil, problem("invalid_offset", "Pass nextOffset unchanged.")
-	}
-	f, current, err := c.Files.Asset(e.ID)
-	if _, ok := AsProblem(err); ok {
-		return nil, err
-	}
-	if err != nil {
-		return nil, errNotFound
-	}
-	defer f.Close()
-	if current != e {
-		return nil, changed
 	}
 	out := Fields{"entry": c.describe(e)}
 	part := func(size int64) ([]byte, error) {
@@ -108,6 +105,23 @@ var readAsset = Define(Tool{
 	}
 	return out, nil
 })
+
+// asset opens an attachment, or one of its versions.
+func (c *Call) asset(id string, revision int64) (vault.Content, vault.Entry, error) {
+	open, missing := c.Files.Asset, errNotFound
+	if revision != 0 {
+		open = func(id string) (vault.Content, vault.Entry, error) { return c.Files.AssetVersion(id, revision) }
+		missing = problem("not_found", "There is no such version. See history.")
+	}
+	f, e, err := open(id)
+	if _, ok := AsProblem(err); ok {
+		return nil, vault.Entry{}, err
+	}
+	if err != nil {
+		return nil, vault.Entry{}, missing
+	}
+	return f, e, nil
+}
 
 // look returns a file that the model can see.
 func (c *Call) look(f io.ReaderAt, e vault.Entry, mime string) (Media, bool) {

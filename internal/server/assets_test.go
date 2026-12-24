@@ -66,6 +66,30 @@ func TestAttachmentsRunNothing(t *testing.T) {
 	a.call("GET", "/api/assets/missing", "", 404)
 }
 
+func TestOldVersionsAreServedLikeTheNewest(t *testing.T) {
+	a := signedIn(t)
+	picture := a.upload("Photo.png", "one", 200)
+	next := a.stamp(vault.Operation{Kind: vault.OpKindAsset, EntityID: picture.EntityID, Path: picture.Path, BaseRevision: 1})
+	body, contentType := uploadForm(t, encode(t, next), "second")
+	r := a.request("POST", "/api/assets", body)
+	r.Header.Set("Content-Type", contentType)
+	a.send(r, 200)
+	address := "/api/assets/" + picture.EntityID
+	for query, want := range map[string]string{"": "second", "?revision=2": "second", "?revision=1": "one"} {
+		w := a.call("GET", address+query, "", 200)
+		if h := w.Header(); w.Body.String() != want || h.Get("Content-Type") != "image/png" || h.Get("Content-Security-Policy") == "" {
+			t.Errorf("%q: %q %v", query, w.Body, h)
+		}
+	}
+	if h := a.call("GET", address+"?revision=1&download=1", "", 200).Header(); !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") {
+		t.Errorf("%v", h)
+	}
+	a.call("GET", address+"?revision=3", "", 404)
+	for _, wrong := range []string{"0", "-1", "one"} {
+		a.call("GET", address+"?revision="+wrong, "", 400)
+	}
+}
+
 func TestRefusedUploads(t *testing.T) {
 	a := signedIn(t)
 	a.upload("Big.bin", strings.Repeat("x", 1025), http.StatusRequestEntityTooLarge)

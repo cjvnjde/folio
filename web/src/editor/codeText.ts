@@ -29,8 +29,11 @@ export async function languageOf(name: string) {
 const mostLines = 1000
 const mostText = 100_000
 
-/** The text of a file with its colors, as it is part of a note. That needs only the beginning of a long one. */
-export async function codeText(name: string, text: string) {
+/**
+ * The text of a file with its colors, as it is part of a note. That needs only the beginning
+ * of a long one, and `rest` says where to find all of it.
+ */
+export async function codeText(name: string, text: string, rest = 'Open the original to see all of it.') {
   const shown = text.split('\n', mostLines).join('\n').slice(0, mostText)
   const source = shown.replace(/\r\n?/g, '\n')
   const language = await languageOf(name)
@@ -57,6 +60,6 @@ export async function codeText(name: string, text: string) {
   if (shown.length === text.length) return [block]
   const more = document.createElement('span')
   more.className = 'fr-more'
-  more.textContent = 'This is the beginning of the file. Open the original to see all of it.'
+  more.textContent = `This is the beginning of the file. ${rest}`
   return [block, more]
 }

@@ -228,7 +228,7 @@ type readArgs struct {
 	refArgs
 	From     int   `json:"from,omitempty" jsonschema:"Offset to start at, such as nextFrom, or from of a heading or match"`
 	To       int   `json:"to,omitempty" jsonschema:"Offset to stop before, such as from of the next heading"`
-	Revision int64 `json:"revision,omitempty" jsonschema:"Read this older version from history"`
+	Revision int64 `json:"revision,omitempty" jsonschema:"Older version from history"`
 }
 
 var read = Define(Tool{
@@ -320,7 +320,7 @@ type version struct {
 
 var history = Define(Tool{
 	Name:        "history",
-	Description: "List the versions of a file, newest first, with the Markdown of notes. Read a version whose text is omitted with read and its revision. Go back to one with restore_version.",
+	Description: "List the versions of a file, newest first, with the text of notes and text files. Read others with read or read_asset, and restore one with restore_version.",
 	Activity:    "Reading the history…", Needs: []Scope{Read},
 }, func(c *Call, in historyArgs) (Fields, error) {
 	e, ok := c.entry(in.ID)

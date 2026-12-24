@@ -320,7 +320,10 @@ var restoreVersion = Define(Tool{
 		if err != nil || len(rows) == 0 || rows[0].Revision != in.Revision || rows[0].Path == "" {
 			return problem("not_found", "There is no such version. See history.")
 		}
-		ch.Kind, ch.RestoreRevision, ch.Text = vault.OpKindRestore, in.Revision, rows[0].Text
+		ch.Kind, ch.RestoreRevision = vault.OpKindRestore, in.Revision
+		if ch.Before.Kind == vault.KindNote {
+			ch.Text = rows[0].Text
+		}
 		return nil
 	})
 })

@@ -23,6 +23,35 @@ export async function readText(id: string, assetURL: Vault['assetURL'], signal: 
   return text
 }
 
+interface TextOptions extends Partial<ConstructorParameters<typeof TableFile>[1]> {
+  /** Where to find all of a long text. */
+  rest?: string
+}
+
+/** Shows the text of a file: a table as such, which it returns, and other text with its colors. */
+export async function showText(
+  host: HTMLElement,
+  entry: Pick<Entry, 'path' | 'size'>,
+  text: string,
+  signal: AbortSignal,
+  { rest, save, onError }: TextOptions = {},
+) {
+  const name = basename(entry.path)
+  if (textLook(entry) !== 'table') {
+    const content = await codeText(name, text, rest)
+    if (!signal.aborted) host.replaceChildren(...content)
+    return
+  }
+  const { FileTable } = await import('./FileTable').catch((error: unknown) => {
+    throw new LoadError(error)
+  })
+  signal.throwIfAborted()
+  const file = new TableFile(text, { tabs: /\.tsv$/i.test(name), save, onError })
+  signal.addEventListener('abort', () => unmount(host), { once: true })
+  render(host, createElement(FileTable, { file, name }))
+  return file
+}
+
 /**
  * A text file in a note, where it looks like another note would. A table can be changed in
  * place, and other text on the page of the file.
@@ -32,8 +61,7 @@ export async function textFile(host: HTMLElement, entry: Entry, alt: string, ope
   const { assetURL, editAsset, onError } = props
   const { id, path } = entry
   const name = basename(path)
-  const isTable = textLook(entry) === 'table'
-  ctx.showTools?.(isTable ? 'table' : 'file')
+  ctx.showTools?.(textLook(entry) === 'table' ? 'table' : 'file')
   host.className = 'fr-note'
   const header = document.createElement('span')
   header.className = 'fr-actions'
@@ -45,24 +73,12 @@ export async function textFile(host: HTMLElement, entry: Entry, alt: string, ope
   body.className = 'fr-projection'
   host.replaceChildren(header, body)
   try {
-    const text = await readText(id, assetURL, signal)
-    if (!isTable) {
-      const content = await codeText(name, text)
-      if (!signal.aborted) body.replaceChildren(...content)
-      return
-    }
-    const { FileTable } = await import('./FileTable').catch((error: unknown) => {
-      throw new LoadError(error)
-    })
-    signal.throwIfAborted()
-    const file = new TableFile(text, {
-      tabs: /\.tsv$/i.test(name),
+    const file = await showText(body, entry, await readText(id, assetURL, signal), signal, {
       // What a note shows of another one stays as it is.
       save: ctx.editEmbed && editAsset && ((change) => editAsset(id, async (now) => change(now))),
       onError,
     })
-    signal.addEventListener('abort', () => unmount(body), { once: true })
-    render(body, createElement(FileTable, { file, name }))
+    if (!file) return
     let newest = 0
     lookups.follow(id, () => {
       const turn = ++newest

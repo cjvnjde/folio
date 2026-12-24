@@ -5,6 +5,7 @@ import { fileSize } from '../lib/text'
 import { htmlLimit } from '../markdown/htmlLimit'
 import type { Vault } from '../sync/types'
 import { audioPath, htmlPath, imagePath, videoPath } from '../vault/fileTypes'
+import { basename } from '../vault/paths'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import { AudioRow } from './AudioRow'
 import { action, showError } from './blockTools'
@@ -20,7 +21,16 @@ import './render.css'
 
 /** Downloads a file from the address that the vault gives for it. */
 export const saveAsset = (name: string, url: string) =>
-  saveFile(name, url.startsWith('blob:') ? url : `${url}?download=1`)
+  saveFile(name, url.startsWith('blob:') ? url : `${url}${url.includes('?') ? '&' : '?'}download=1`)
+
+/** The name and size of a file, above or below what is in it. */
+export function fileTitle({ path, size }: Pick<Entry, 'path' | 'size'>) {
+  const title = document.createElement('span')
+  title.className = 'fr-filename'
+  // The size of a file that waits to be sent is not known yet.
+  title.textContent = size ? `${basename(path)} · ${fileSize(size)}` : basename(path)
+  return title
+}
 
 /** Shows a file of the vault. With options it is part of a note, without them it has the page for itself. */
 export async function asset(
@@ -31,7 +41,7 @@ export async function asset(
   options?: ImageOptions,
   voice?: { notes: VoiceNotes; note?: string },
 ) {
-  const name = entry.path.slice(entry.path.lastIndexOf('/') + 1)
+  const name = basename(entry.path)
   const type = /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''
   const image = imagePath.test(name)
   // A raw <img> in a note or projection never opts an HTML asset into scripts.
@@ -48,11 +58,7 @@ export async function asset(
   if (!audio && (!still || !options)) {
     actions = document.createElement('span')
     actions.className = 'fr-actions'
-    const title = document.createElement('span')
-    title.className = 'fr-filename'
-    // The size of a file that waits to be sent is not known yet.
-    title.textContent = entry.size ? `${name} · ${fileSize(entry.size)}` : name
-    actions.append(title)
+    actions.append(fileTitle(entry))
     if (options?.open) actions.append(action('Open original', options.open))
     host.append(actions)
   }

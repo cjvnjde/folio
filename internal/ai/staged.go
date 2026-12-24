@@ -167,6 +167,14 @@ func (s *staged) hits(found []vault.Hit) []vault.Hit {
 	return hits
 }
 
+// AssetVersion opens an older version. What the run changes has none yet.
+func (s *staged) AssetVersion(id string, revision int64) (vault.Content, vault.Entry, error) {
+	if s.linkOnly[id] {
+		return nil, vault.Entry{}, errLinkOnly
+	}
+	return s.docs.AssetVersion(id, revision)
+}
+
 func (s *staged) Tags() []vault.Tag { return s.docs.Tags() }
 
 func (s *staged) Links(id string) vault.References {

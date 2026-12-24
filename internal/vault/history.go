@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -119,14 +120,39 @@ func (s *Store) scanRevision(row scanner) (Revision, error) {
 	r.Entry = h.Entry
 	r.BranchFrom = h.BranchFrom
 	r.Text = h.Text
-	if h.Kind == KindNote && alternative != "" {
+	switch {
+	case h.Kind == KindNote && alternative != "":
 		text, err := s.blobs.ReadFile(alternative)
 		if err != nil {
 			return Revision{}, err
 		}
 		r.Alternative = new(string(text))
+	case h.Kind == KindAsset && TextPath(h.Path):
+		text, err := s.fileText(h.Hash)
+		if err != nil || text == nil {
+			return r, err
+		}
+		r.Text = *text
+		if alternative != "" {
+			r.Alternative, err = s.fileText(alternative)
+		}
+		return r, err
 	}
 	return r, nil
+}
+
+// fileText reads the text of an attachment, without a byte order mark. It returns nil
+// for what can't be the text of a note either.
+func (s *Store) fileText(digest string) (*string, error) {
+	info, err := s.blobs.Lstat(digest)
+	if err != nil || info.Size() > MaxNoteBytes {
+		return nil, err
+	}
+	data, err := s.blobs.ReadFile(digest)
+	if err != nil || !validNote(string(data)) {
+		return nil, err
+	}
+	return new(strings.TrimPrefix(string(data), "\ufeff")), nil
 }
 
 // Replay lets adapters check an authenticated idempotency key before rereading

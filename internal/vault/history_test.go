@@ -2,6 +2,8 @@ package vault
 
 import (
 	"encoding/json/v2"
+	"errors"
+	"io"
 	"testing"
 )
 
@@ -68,5 +70,55 @@ func TestHistoryDistinguishesClearedAlternativeFromAbsentAlternative(t *testing.
 	}
 	if wire[0].Alternative == nil || *wire[0].Alternative != "" || wire[1].Alternative != nil {
 		t.Fatalf("incorrect history alternatives: %s", raw)
+	}
+}
+
+func TestHistoryHoldsTheTextOfTextFiles(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	attach(t, s, "file", "trails.csv", "\ufeffTrail,Done\nPico,no\n")
+	apply(t, s, replace("B", 10, 1, "", "Trail,Done\nPico,yes\n"))
+	// The laptop was offline, and its change in the same place loses.
+	apply(t, s, replace("A", 9, 1, "", "Trail,Done\nPico,maybe\n"))
+	apply(t, s, replace("B", 12, 3, "", "\xff\x00"))
+	rows, err := s.History("file", 0, 0)
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	if rows[0].Text != "" || rows[0].Size != 2 {
+		t.Errorf("what is no text: %+v", rows[0])
+	}
+	if a := rows[1].Alternative; a == nil || *a != "Trail,Done\nPico,maybe\n" {
+		t.Errorf("the version that lost: %v", a)
+	}
+	if rows[2].Text != "Trail,Done\nPico,yes\n" || rows[3].Text != "Trail,Done\nPico,no\n" {
+		t.Errorf("%q, %q", rows[2].Text, rows[3].Text)
+	}
+}
+
+func TestOldVersionsOfAttachments(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	attach(t, s, "file", "a.png", "one")
+	apply(t, s, replace("A", 10, 1, "", "second"))
+	apply(t, s, op("file", "trash", "A", 11, 2))
+	create(t, s, "note", "A.md", "text")
+	for revision, want := range map[int64]string{1: "one", 2: "second", 3: "second"} {
+		f, e, err := s.AssetVersion("file", revision)
+		if err != nil {
+			t.Fatal(revision, err)
+		}
+		got, err := io.ReadAll(f)
+		f.Close()
+		if err != nil || string(got) != want || e.Size != int64(len(want)) || e.Hash != hash([]byte(want)) {
+			t.Errorf("version %d: %q, %+v, %v", revision, got, e, err)
+		}
+	}
+	for id, revision := range map[string]int64{"file": 4, "note": 1, "missing": 1} {
+		if _, _, err := s.AssetVersion(id, revision); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	rows, err := s.History("file", 0, 0)
+	if err != nil || rows[0].Text != "" || rows[1].Text != "" {
+		t.Errorf("a picture has no text: %+v %v", rows, err)
 	}
 }

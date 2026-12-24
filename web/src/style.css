@@ -1844,6 +1844,41 @@ input[role='switch']:focus-visible {
   font-size: 32px;
   letter-spacing: -0.035em;
 }
+/* A version of a file has the room that it would have on its page. */
+.history-preview > article.is-file {
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 12px;
+}
+.history-preview > .is-file > .fr-asset {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.history-preview > .is-file > .fr-widget:not(.fr-asset) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.history-preview > .is-file .fr-actions:has(+ .fr-projection) {
+  justify-content: space-between;
+}
+.history-preview > .is-file .fr-projection {
+  max-height: none;
+  min-height: 0;
+}
+.fr-version-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.history-preview > .is-file > .fr-widget:has(.fr-whiteboard),
+.history-preview > .is-file .fr-projection:has(> .fr-whiteboard) {
+  flex: 1;
+}
+.history-preview > .is-file .fr-whiteboard {
+  height: 100%;
+}
 .history-preview > article {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;

@@ -78,3 +78,22 @@ func (s *Store) Asset(id string) (Content, Entry, error) {
 	}
 	return f, h.Entry, nil
 }
+
+// AssetVersion opens the content that an attachment had in one of its versions, also
+// while it is in the trash.
+func (s *Store) AssetVersion(id string, revision int64) (Content, Entry, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	h, _, err := s.revision(id, revision)
+	if err != nil {
+		return nil, Entry{}, err
+	}
+	if h.Kind != KindAsset {
+		return nil, Entry{}, ErrNotFound
+	}
+	f, err := s.blobs.Open(h.Hash)
+	if err != nil {
+		return nil, Entry{}, err
+	}
+	return f, h.Entry, nil
+}

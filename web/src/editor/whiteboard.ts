@@ -136,7 +136,14 @@ export async function openCanvas(
 export async function whiteboard(
   host: HTMLElement,
   entry: Entry,
-  { props, signal, showTools, editEmbed }: Pick<Context, 'props' | 'signal' | 'showTools' | 'editEmbed'>,
+  {
+    props,
+    signal,
+    showTools,
+    editEmbed,
+  }: Pick<Context, 'signal' | 'showTools' | 'editEmbed'> & {
+    props: Pick<Context['props'], 'assetURL' | 'openAsset' | 'onError'>
+  },
 ) {
   const { id } = entry
   const { assetURL, openAsset, onError } = props

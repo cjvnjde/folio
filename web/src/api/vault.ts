@@ -81,9 +81,10 @@ export function emptyTrash() {
   return json<Ack>('/api/trash', { method: 'DELETE' })
 }
 
-// Where the browser itself can load an attachment from.
-export function assetPath(id: string) {
-  return `/api/assets/${id}`
+// Where the browser itself can load an attachment from, as it is now or in an
+// older version.
+export function assetPath(id: string, revision?: number) {
+  return `/api/assets/${id}${revision ? `?revision=${revision}` : ''}`
 }
 
 // Where the browser itself can load a note as an archive, with its files and

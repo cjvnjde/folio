@@ -39,7 +39,7 @@ To write a few lines of code in the note itself, use a [code block](formatting.m
 
 ## On several devices
 
-You can change the same file on two devices, also offline. Folio puts both changes together like in a [note](../devices/offline.md#two-devices-one-note), and the [version history](../organize/version-history.md) keeps the earlier versions.
+You can change the same file on two devices, also offline. Folio puts both changes together like in a [note](../devices/offline.md#two-devices-one-note), and the [version history](../organize/version-history.md#pictures-tables-and-other-files) shows the earlier versions.
 
 ## Let AI change a file
 

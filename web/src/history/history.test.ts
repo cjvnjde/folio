@@ -54,6 +54,19 @@ it('groups saves from outside Folio, but not with others or with real merges', (
   expect(historyGroups(rows).map((g) => g.map((r) => r.revision))).toEqual([[6, 5], [4], [3, 2], [1]])
 })
 
+it('groups the small saves of what is edited in Folio, and shows each new version of other files', () => {
+  const groups = (path: string) =>
+    historyGroups(
+      [3, 2, 1].map(
+        (revision) =>
+          ({ revision, path, kind: 'asset', source: 'browser', at: '2026-01-02T03:04:05Z' }) as Revision,
+      ),
+    ).map((g) => g.map((r) => r.revision))
+  for (const path of ['Trails.csv', 'config.yaml', 'Plan.excalidraw'])
+    expect(groups(path)).toEqual([[3, 2], [1]])
+  expect(groups('Photo.png')).toEqual([[3], [2], [1]])
+})
+
 describe('changes of a version', () => {
   const base = {
     revision: 2,
@@ -91,5 +104,17 @@ describe('changes of a version', () => {
   it('needs an older version, except for the first one', () => {
     expect(describeChange(base)).toEqual([])
     expect(describeChange({ ...base, revision: 1 })).toEqual([{ text: 'Created' }])
+  })
+
+  it.each<[string, Partial<Revision>, Partial<Revision>, string]>([
+    ['a cell of a table', { text: 'Tea;280\n' }, { text: 'Tea;320\n' }, 'Tea;-320-+280+'],
+    ['code that looks like Markdown', { text: '# two\n' }, { text: '# one\n' }, '# -one-+two+'],
+    ['a cleared file', { size: 0 }, { text: 'one' }, '-one-'],
+    ['what is no text', { hash: 'b' }, { hash: 'a' }, 'File replaced'],
+    ['text that was no text', { text: 'one' }, {}, 'File replaced'],
+    ['another name', { text: 'one', path: 'new.csv' }, { text: 'one' }, 'Renamed from old.csv'],
+  ])('describes %s in a file', (_, row, before, text) => {
+    const file = { kind: 'asset', path: 'old.csv', size: 9, text: undefined } as const
+    expect(describeEdit({ ...file, ...row }, { ...file, ...before })).toBe(text)
   })
 })

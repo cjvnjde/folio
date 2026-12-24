@@ -13,6 +13,27 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+func TestOldVersionsOfFilesStayScoped(t *testing.T) {
+	w := newWorkspace(t)
+	editor, operator := w.client(t, "editor"), w.client(t, "operator")
+	upload := uploadArgs{uploadMeta: uploadMeta{change: change{Key: "file"}, Path: "Shared2/a.csv"}, Data: base64.StdEncoding.EncodeToString([]byte("a;b\n"))}
+	file := call(t, operator, "upload_asset", upload, "")
+	id := file["id"]
+	patch := changing(file["revision"], "patch", fields{"id": id, "edits": []fields{{"expectedText": "b", "replacement": "c"}}})
+	patched := call(t, operator, "patch_note", patch, "")
+	old := fields{"id": id, "revision": file["revision"]}
+	if text := call(t, operator, "read_asset", old, "")["text"]; text != "a;b\n" {
+		t.Fatal(text)
+	}
+	call(t, editor, "read_asset", old, "not_found")
+	moved := call(t, operator, "move_entry", changing(patched["revision"], "move", fields{"id": id, "path": "Shared/a.csv"}), "")
+	// It was elsewhere at that time.
+	call(t, editor, "read_asset", old, "not_found")
+	if text := call(t, editor, "read_asset", fields{"id": id, "revision": moved["revision"]}, "")["text"]; text != "a;c\n" {
+		t.Fatal(text)
+	}
+}
+
 func TestAttachmentRoundTrip(t *testing.T) {
 	w := newWorkspace(t)
 	editor := w.client(t, "editor")
