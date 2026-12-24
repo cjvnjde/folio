@@ -85,7 +85,7 @@ Add `folder` to keep an agent inside one folder. It doesn't see the rest:
 [{"tokenSha256":"…","scopes":["read"],"folder":"Projects","remote":true}]
 ```
 
-`purge` and `git` don't work with a folder, because they are about the whole vault. An agent sees your templates only if they are in its folder.
+`purge` and `git` don't work with a folder, because they are about the whole vault. An agent sees your templates and saved prompts only if they are in its folder.
 
 ### Several agents
 

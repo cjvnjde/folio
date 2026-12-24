@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { commandChoices, fileFinder, matching } from './promptChoices'
+import { commandChoices, fileFinder, matching, promptChoices } from './promptChoices'
 import { modelInUse } from './models'
 import { file, workspace } from './testing'
 
@@ -45,4 +45,36 @@ it('finds a command by its name or by the start of its hint', () => {
   expect(labels('open', true)).toEqual(['Model'])
   expect(labels('fresh', true)).toEqual([])
   expect(labels('open')).toEqual([])
+})
+
+it('finds saved prompts by their name, and all of them with "/prompt"', () => {
+  const saved = (path: string, description = '') => ({ entry: file(path), description })
+  const prompts = [
+    saved('Prompts/Mail reply.md', 'Short and kind'),
+    saved('Prompts/Review.md'),
+    saved('Prompts/Work/Review.md'),
+    saved('Prompts/Weekly review.md'),
+  ]
+  const insert = vi.fn()
+  const find = (query: string) => promptChoices(prompts, query, { insert, create: vi.fn() })
+  const labels = (query: string) => find(query).map((c) => c.label)
+  expect(labels('')).toEqual(['Mail reply', 'Review', 'Review', 'Weekly review'])
+  expect(labels('PROMPT')).toHaveLength(4)
+  expect(labels('review')).toEqual(['Review', 'Review', 'Weekly review'])
+  expect(labels('mail reply')).toEqual(['Mail reply'])
+  expect(labels('mlrp')).toEqual([])
+  // Its subfolder tells the second review from the first.
+  expect(find('').map((c) => c.hint)).toEqual(['Short and kind', undefined, 'Work', undefined])
+  // A line sets them apart from the commands above.
+  expect(find('review').map((c) => c.apart)).toEqual([true, false, false])
+  find('review')[1].choose()
+  expect(insert).toHaveBeenCalledWith(prompts[2].entry)
+})
+
+it('offers a first prompt while there is none', () => {
+  const create = vi.fn()
+  const labels = (query: string) => promptChoices([], query, { insert: vi.fn(), create }).map((c) => c.label)
+  expect(labels('')).toEqual(['New prompt'])
+  expect(labels('prompt')).toEqual(['New prompt'])
+  expect(labels('model')).toEqual([])
 })

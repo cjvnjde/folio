@@ -342,6 +342,7 @@ export default function App({
               showComments={() => panels.showSide('Comments')}
               hideComments={closeSide}
               onTag={showTag}
+              onCreated={openCreated}
               onError={notify}
             />
           </div>

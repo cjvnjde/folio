@@ -2,7 +2,7 @@
 // the area to keep, or nothing for the whole window.
 import { sleep } from './rig.mjs'
 
-const folders = ['Journal', 'Photography', 'Plans', 'Templates', 'Trips']
+const folders = ['Journal', 'Photography', 'Plans', 'Prompts', 'Templates', 'Trips']
 
 /** Opens a note from the tree, with the folder of the note alone open there. */
 async function open(page, path, { chat = false, tree = true, source = false } = {}) {
@@ -360,6 +360,18 @@ export const shots = {
       const [x0, y, x1] = await page.textBox('@selection:2', '.ai-composer')
       await page.move((x0 + x1) / 2, y)
       await sleep(1400)
+    },
+  },
+  prompts: {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Getting there', { chat: true, tree: false })
+      await page.click(chatBox)
+      await page.type('/')
+      await sleep(400)
+      await page.type('prompt')
+      await sleep(900)
+      await park(page)
     },
   },
   comment: {

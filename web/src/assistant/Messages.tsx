@@ -1,10 +1,11 @@
-import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { ChatMessage, Document, Passage } from '../api'
 import { matches } from '../markdown/passages'
 import { contextFiles, type ContextFiles } from './context'
 import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion } from './messageMarkdown'
 import type { Pending } from './pageState'
+import { SavePrompt } from './SavePrompt'
 import { hasThumbnail, Thumbnail } from './Thumbnail'
 import type { AssistantProps } from './types'
 
@@ -36,7 +37,8 @@ function Question({
   doc,
   options: { vault, editor, onError },
   index,
-}: Setting & { text: string; passages?: Passage[]; index?: ContextFiles }) {
+  children,
+}: Setting & { text: string; passages?: Passage[]; index?: ContextFiles; children?: ReactNode }) {
   const linked = useMemo(() => linkMentions(text, passages, index), [text, passages, index])
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -71,13 +73,25 @@ function Question({
           ))}
         </div>
       )}
-      <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
+      <div className="ai-said">
+        {children}
+        <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
+      </div>
     </>
   )
 }
 
-/** Messages of a chat or a comment. Only in a chat, "@" and a path name a file. */
-export function Messages({ items, doc, options, chat }: Setting & { items: ChatMessage[]; chat?: boolean }) {
+/**
+ * Messages of a chat or a comment. Only in a chat, "@" and a path name a file. With
+ * `onMenu`, which hears of the open menu, the owner's messages can be saved as prompts.
+ */
+export function Messages({
+  items,
+  doc,
+  options,
+  chat,
+  onMenu,
+}: Setting & { items: ChatMessage[]; chat?: boolean; onMenu?: (open: boolean) => void }) {
   const { entries } = options.vault
   const index = useMemo(() => (chat ? contextFiles(entries, doc.id) : undefined), [chat, entries, doc.id])
   // A newer summary also stands for the ones before it.
@@ -90,7 +104,9 @@ export function Messages({ items, doc, options, chat }: Setting & { items: ChatM
           {author === 'ai' ? (
             <Answer {...{ text, doc, options }} />
           ) : (
-            <Question {...{ text, passages, doc, options, index }} />
+            <Question {...{ text, passages, doc, options, index }}>
+              {onMenu && <SavePrompt {...{ message, options, onMenu }} />}
+            </Question>
           )}
         </div>
         {summary && message === compacted && (

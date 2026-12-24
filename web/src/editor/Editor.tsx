@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom'
 import type { EditorView } from '@codemirror/view'
 import { fileDrop } from '../ui/fileDrop'
-import { isTemplate } from '../vault/templates'
+import { keepsBlanks } from '../vault/noteFolders'
 import { emptyPage } from './blanks'
 import { EditorMenu } from './EditorMenu'
 import { editorHandle } from './editorHandle'
@@ -121,7 +121,7 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
           </div>,
           scroller,
         )}
-      {!isTemplate(doc.path) &&
+      {!keepsBlanks(doc.path) &&
         emptyPage(doc.text) &&
         createPortal(
           <TemplateOffer

@@ -7,8 +7,8 @@ import weekOfYear from 'dayjs/plugin/weekOfYear'
 import weekYear from 'dayjs/plugin/weekYear'
 import { markdownSupport } from '../markdown/grammar'
 import { htmlImages } from '../markdown/htmlImages'
+import { byName, keepsBlanks, templateNotes } from './noteFolders'
 import { dirname, linkPath, relative } from './paths'
-import { label } from './titles'
 import { bodyStart, properties, propertyPatches, type Field } from '../markdown/properties'
 import type { Document, Entry } from '../api'
 
@@ -18,29 +18,8 @@ for (const plugin of [utc, timezone, advancedFormat, isoWeek, weekOfYear, weekYe
 
 type ReadNote = (id: string) => Promise<Pick<Document, 'text'>>
 
-// A template is an ordinary note in this folder at the root of the vault.
-const folder = 'Templates'
-const inside = /^templates\//i
-export const isTemplate = (path: string) => inside.test(path)
-
-const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-export function templates(entries: Entry[]) {
-  return entries
-    .filter((entry) => entry.kind === 'note' && !entry.deleted && isTemplate(entry.path))
-    .sort((a, b) => order.compare(label(a), label(b)))
-}
-
-export function templateFolder(entries: Entry[]) {
-  return (
-    entries.find(
-      (entry) =>
-        entry.kind === 'folder' &&
-        !entry.deleted &&
-        isTemplate(entry.path + '/') &&
-        !entry.path.includes('/'),
-    )?.path ?? folder
-  )
-}
+// A template is an ordinary note in the folder Templates at the root of the vault.
+export const { has: isTemplate, notes: templates, path: templateFolder } = templateNotes
 
 export interface Values {
   // Empty while the page has no title of its own.
@@ -160,7 +139,7 @@ export async function readTemplate(entry: Entry, path: string, read: ReadNote) {
 // What a new note at this path starts with: the template of its folder, or of
 // the closest folder around it. A slow connection doesn't hold back the page.
 export async function newNote(path: string, title: string, entries: Entry[], read: ReadNote) {
-  if (isTemplate(path)) return ''
+  if (keepsBlanks(path)) return ''
   const parent = `${dirname(path)}/`.toLowerCase()
   const found: { depth: number; entry: Entry; text: string }[] = []
   const reads = templates(entries).map(async (entry) => {
@@ -169,7 +148,7 @@ export async function newNote(path: string, title: string, entries: Entry[], rea
       if (!folder || parent.startsWith(folder + '/')) found.push({ depth: folder.length, entry, text })
   })
   await Promise.race([Promise.allSettled(reads), new Promise((resolve) => setTimeout(resolve, 2000))])
-  const [best] = found.sort((a, b) => b.depth - a.depth || order.compare(a.entry.path, b.entry.path))
+  const [best] = found.sort((a, b) => b.depth - a.depth || byName(a.entry.path, b.entry.path))
   if (!best) return ''
   const { header, body } = fillTemplate(relocate(best.text, best.entry.path, path), { title })
   return header + body

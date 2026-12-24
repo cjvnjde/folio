@@ -1,4 +1,4 @@
-import type { Document } from '../api'
+import type { Document, Entry } from '../api'
 import type { RecentEditors } from '../editor/recent'
 import type { EditorRef } from '../editor/types'
 import type { SourceRange } from '../markdown/passages'
@@ -36,6 +36,8 @@ export interface AssistantProps {
   showComments: () => void
   hideComments: () => void
   onTag: (name: string) => void
+  /** Opens a note that was just made, with its title to fill in. */
+  onCreated: (entry: Entry) => void
   onError: (message: string) => void
 }
 

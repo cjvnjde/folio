@@ -8,6 +8,8 @@
 //     the assistant in the app has too: add new ones there
 //   - access.go is the vault as one grant may see it, change.go saves changes,
 //     and answer.go is what goes back to the agent
+//   - resources.go and prompts.go offer files as mentions and saved prompts as
+//     commands, in clients that have such lists
 //   - uploads.go, import.go and whole.go are the tools that only agents have
 package bridge
 

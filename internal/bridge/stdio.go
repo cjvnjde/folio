@@ -31,7 +31,9 @@ func Stdio(ctx context.Context, cfg ClientConfig) error {
 		return err
 	}
 	defer upstream.Close()
-	proxy := mcp.NewServer(implementation, &mcp.ServerOptions{Instructions: upstream.InitializeResult().Instructions})
+	proxy := mcp.NewServer(implementation, &mcp.ServerOptions{
+		Instructions: upstream.InitializeResult().Instructions, Capabilities: capabilities,
+	})
 	for tool, err := range upstream.Tools(ctx, nil) {
 		if err != nil {
 			return err
@@ -43,6 +45,7 @@ func Stdio(ctx context.Context, cfg ClientConfig) error {
 	if upstream.InitializeResult().Capabilities.Resources != nil {
 		forwardResources(ctx, proxy, upstream)
 	}
+	forwardPrompts(proxy, upstream)
 	if cfg.UploadDir != "" {
 		root, err := os.OpenRoot(cfg.UploadDir)
 		if err != nil {

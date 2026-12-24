@@ -170,7 +170,7 @@ export function Composer(props: Props) {
               </p>
             </div>
           )}
-          {chat && <Messages chat items={chat.messages} doc={doc} options={options} />}
+          {chat && <Messages chat items={chat.messages} doc={doc} options={options} onMenu={setMenu} />}
           {pending && (
             <>
               <Messages chat items={[pending.user]} doc={doc} options={options} />

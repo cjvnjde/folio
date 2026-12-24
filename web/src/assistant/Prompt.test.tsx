@@ -8,9 +8,14 @@ import { render } from './testingDom'
 
 const input = createRef<HTMLElement>()
 
-async function prompt() {
+/** The prompt of a page. `saved` has the texts of the saved prompts by path. */
+async function prompt(saved: Record<string, string> = {}) {
   const doc = note('hello world')
-  const { options, book } = workspace(doc, [doc, file('Plan.md'), file('Trip.md')])
+  const entries = [doc, file('Plan.md'), file('Trip.md'), ...Object.keys(saved).map((path) => file(path))]
+  const { options, book, vault } = workspace(doc, entries)
+  const read = async (id: string) => ({ ...doc, ...file(id), text: saved[id] })
+  const create = vi.fn(async (path: string) => file(path))
+  Object.assign(vault, { read, create })
   const submit = vi.spyOn(book, 'submit').mockResolvedValue()
   book.follow(doc)
   function Chat() {
@@ -31,6 +36,8 @@ async function prompt() {
     ...shown,
     book,
     submit,
+    options,
+    create,
     /** Takes the chat off the page and brings it back, as when it moves to the side. */
     async reopen(between: () => void) {
       await shown.update(null)
@@ -51,6 +58,11 @@ async function prompt() {
         if (!handled) view.dispatch(insert())
       }),
     field: () => input.current!.textContent,
+    /** The blank that is selected, or null. */
+    blank: () => {
+      const { doc, selection } = EditorView.findFromDOM(input.current!)!.state
+      return /^\{\{(.*)\}\}$/.exec(doc.sliceString(selection.main.from, selection.main.to))?.[1] ?? null
+    },
     press: (key: string, modifiers: KeyboardEventInit = {}) =>
       act(async () => {
         const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers })
@@ -135,4 +147,93 @@ it('takes a "/" inside a word as text', async () => {
   await type('/')
   expect(draft().text).toBe('and/')
   expect(offered()).toEqual([])
+})
+
+const mail = '---\ndescription: Short and kind\n---\n\nReply in {{Language}} to {{Whom}}, see @Plan.md.\n'
+
+it('puts a saved prompt into the message, fills it in with the keyboard and sends its text', async () => {
+  const { type, press, offered, host, draft, blank, submit } = await prompt({ 'Prompts/Mail.md': mail })
+  await type('Please. ')
+  await type('/')
+  expect(offered().slice(-2)).toEqual(['New chat', 'Mail'])
+  await type('mail')
+  expect(offered()).toEqual(['Mail'])
+  expect(host.querySelector('[role="option"] small')!.textContent).toBe('Short and kind')
+  await press('Enter')
+  expect(draft().text).toBe('Please. Reply in {{Language}} to {{Whom}}, see @Plan.md.')
+  expect(blank()).toBe('Language')
+  await type('Dutch')
+  await press('Enter')
+  expect(submit).not.toHaveBeenCalled()
+  expect(blank()).toBe('Whom')
+  await type('Ann')
+  await press('Enter')
+  expect(draft().text).toBe('Please. Reply in Dutch to Ann, see @Plan.md.')
+  expect(submit).toHaveBeenCalledWith(expect.anything(), undefined, { autoIds: ['Plan.md'], linkIds: [] })
+})
+
+it('goes between the blanks with Tab', async () => {
+  const { type, press, draft, blank } = await prompt({ 'Prompts/Mail.md': mail })
+  await type('/')
+  await type('mail')
+  await press('Enter')
+  await press('Tab')
+  expect(blank()).toBe('Whom')
+  await press('Tab', { shiftKey: true })
+  expect(blank()).toBe('Language')
+  await press('Tab')
+  await type('Ann')
+  // The first one was skipped.
+  await press('Tab')
+  expect(blank()).toBe('Language')
+  await type('Dutch')
+  await press('Tab')
+  expect(blank()).toBeNull()
+  await type(', please')
+  expect(draft().text).toBe('Reply in Dutch, please to Ann, see @Plan.md.')
+})
+
+it('undoes a saved prompt in one step', async () => {
+  const { type, press, draft } = await prompt({ 'Prompts/Mail.md': mail })
+  await type('Please. ')
+  await type('/')
+  await type('mail')
+  await press('Enter')
+  await press('z', { ctrlKey: true })
+  expect(draft().text).toBe('Please. ')
+})
+
+it('sends a blank that is left as it is', async () => {
+  const { type, press, submit } = await prompt({ 'Prompts/Mail.md': 'Reply to {{Whom}}' })
+  await type('/')
+  await type('mail')
+  await press('Enter')
+  await press('Enter')
+  expect(submit).toHaveBeenCalled()
+})
+
+it('prefers a command to a prompt with the same name', async () => {
+  const { type, press, offered, draft } = await prompt({ 'Prompts/Model.md': 'Which model is this?' })
+  await type('/')
+  await type('model')
+  expect(offered()).toEqual(['Model', 'Model'])
+  await press('Enter')
+  expect(offered()).toEqual(['server', 'other', 'fast'])
+  await press('Escape')
+  await type('/')
+  await type('model')
+  await press('ArrowDown')
+  await press('Enter')
+  expect(draft().text).toBe('Which model is this?')
+})
+
+it('starts the first saved prompt with an example', async () => {
+  const { type, press, offered, create, options, draft } = await prompt()
+  await type('/')
+  await type('prompt')
+  expect(offered()).toEqual(['New prompt'])
+  await press('Enter')
+  expect(create).toHaveBeenCalledWith('Prompts/Untitled.md', 'note', expect.stringContaining('{{'))
+  expect(options.onCreated).toHaveBeenCalledWith(expect.objectContaining({ path: 'Prompts/Untitled.md' }))
+  expect(draft().text).toBe('')
 })

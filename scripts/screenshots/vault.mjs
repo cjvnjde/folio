@@ -245,6 +245,30 @@ ${fence}
 
 Back to [Morning light](../Journal/Morning%20light.md).
 `,
+  'Prompts/Meeting minutes.md': `---
+description: Decisions, and who does what
+---
+
+Turn this page into minutes for {{Who reads it?}}. Start with the decisions. Then list the tasks with a name and a date. Today is {{date}}.
+`,
+  'Prompts/Pack for this.md': `---
+description: What is missing for the weather and the plan
+---
+
+Read this page and @Photography/Camera bag.md. What do we still need for {{How many days?}} days?
+`,
+  'Prompts/Tell a friend.md': `---
+description: Three sentences for someone who was not there
+---
+
+Tell {{Whom?}} about this page in three sentences.
+`,
+  'Prompts/Weekly review.md': `---
+description: What is done, and what is next
+---
+
+Which notes changed this week? List what is done, and what is next.
+`,
   'Templates/Trip plan.md': `---
 folder: Plans
 status: idea

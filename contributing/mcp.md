@@ -35,6 +35,10 @@ A [canvas](../docs/write/canvases.md) can only be read and drawn by the app. `re
 
 Live notes and attachments visible to a grant with `read` are also listed as MCP resources, so clients can offer them for mentions (for example `@` in Claude Code). Each URI is `folio://vault/` followed by the percent-encoded vault path, such as `folio://vault/Notes/My%20note.md`. Reading a note returns its exact Markdown as `text/markdown`. Reading an attachment of up to 4 MiB returns its bytes as a blob with a MIME type from the file extension; use `read_asset` for larger files. Folders are not listed. Resource URIs follow the path, so a mention made before a move no longer resolves after it. Use the tools for IDs, revisions and edits. A grant without `read` sees an empty list.
 
+## Prompts
+
+The [saved prompts](../docs/ai/saved-prompts.md) that a grant with `read` can see are MCP prompts. Clients show them as commands for the person, not as something the model can call. [prompts.go](../internal/bridge/prompts.go) answers `prompts/list` and `prompts/get` from the live vault on each call, because the list differs between grants. The name is the path below `Prompts` without `.md`. Each blank is an optional argument, and an empty one stays a blank. The result is one user message with the text of the note, without its properties, and with today's date. An agent whose client has no prompts can still read the note when it is asked to use one: the [guide](tools.md#the-guide) says how.
+
 ## Try it with a script
 
 With the server running, the `workspace` binary on `PATH` and the above client environment set, install `python -m pip install 'mcp>=1.20,<2'`. Save and run this Python script. It prints the live schemas and reads the first visible note, if any:

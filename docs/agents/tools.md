@@ -103,6 +103,10 @@ Only the app can draw. `read_canvas` and `edit_canvas` therefore need **Folio op
 
 Notes and files are MCP resources too, with addresses such as `folio://vault/Notes/My%20note.md`. In Claude Code, type `@` to mention one.
 
+## Commands
+
+Your [saved prompts](../ai/saved-prompts.md) are MCP prompts, which many clients show as commands. In Claude Code, type `/` and a part of the name. Their blanks are the arguments. One that you leave out stays in the text as `{{Who reads it?}}`. This needs `read`.
+
 ## Errors
 
 | Code | What to do |

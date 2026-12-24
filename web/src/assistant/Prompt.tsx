@@ -16,11 +16,15 @@ import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { Maximize2, Minimize2, Plus } from 'lucide-react'
 import type { Entry } from '../api'
+import { confirmBlank, templateEdit } from '../editor/blanks'
 import { errorMessage } from '../lib/errors'
 import { matches, type SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
 import { Send } from '../ui/Send'
+import { useStableCallback } from '../ui/useStableCallback'
 import { attachmentFolder } from '../vault/paths'
+import { promptText } from '../vault/prompts'
+import { label, pageTitle, splitTitle } from '../vault/titles'
 import { animateHeight } from './animateHeight'
 import { AttachedFiles } from './AttachedFiles'
 import {
@@ -45,13 +49,16 @@ import {
   matching,
   modelChoices,
   passageChoice,
+  promptChoices,
   type Choice,
 } from './promptChoices'
 import { PromptEditor } from './PromptEditor'
 import { PromptPicker, searchLabels } from './PromptPicker'
+import { createFirstPrompt } from './newPrompt'
 import type { Surface } from './types'
 import { useHighlight } from './useHighlight'
-import { usePromptPicker } from './usePromptPicker'
+import { usePromptPicker, type Picker } from './usePromptPicker'
+import { usePrompts } from './usePrompts'
 
 interface Props extends Surface {
   /** The composer around the prompt. Files can be dropped anywhere on it. */
@@ -108,6 +115,7 @@ export function Prompt({
   const { entries: files, autoIds, linkIds } = attachments(ranges)
   const quotes = useMemo(() => passageMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
   const typed = shown?.source === 'mention'
+  const prompts = usePrompts(vault, shown?.kind === 'commands')
   const findFiles = useMemo(
     () => (shown?.kind === 'files' ? fileFinder([...index.files.values()], typed) : null),
     [shown?.kind, index, typed],
@@ -178,6 +186,33 @@ export function Prompt({
     view.current?.focus()
   }
   useImperativeHandle(insertPassage, () => (range) => quote(range))
+
+  const insertPrompt = useStableCallback((chosen: Picker, path: string, text: string) => {
+    // The list was closed, or something else is typed in it by now.
+    if (locked || picker.picker !== chosen) return
+    // Restore the draft before making a single undoable edit in it.
+    flushSync(finish)
+    const field = view.current!
+    const title = pageTitle(splitTitle(label(doc)).title)
+    field.dispatch(templateEdit(field.state, promptText(text, path, doc.path), { title }, chosen))
+  })
+  // The text goes into the message, so that the owner sees what is sent, can change
+  // it, and finds it in the chat after the note has changed.
+  async function addPrompt(chosen: Picker, { id: prompt, path }: Entry) {
+    try {
+      insertPrompt(chosen, path, (await vault.read(prompt)).text)
+    } catch (error) {
+      onError(errorMessage(error))
+    }
+  }
+  async function startPrompts() {
+    finish()
+    try {
+      options.onCreated(await createFirstPrompt(vault))
+    } catch (error) {
+      onError(errorMessage(error))
+    }
+  }
 
   async function uploadFiles(files: File[], dropped = false) {
     if (locked || !files.length) return
@@ -281,7 +316,13 @@ export function Prompt({
             },
           },
         )
-        return matching(passage ? [passage, ...commands] : commands, query, true)
+        return [
+          ...matching(passage ? [passage, ...commands] : commands, query, true),
+          ...promptChoices(prompts, query, {
+            insert: (prompt) => void addPrompt(shown, prompt),
+            create: () => void startPrompts(),
+          }),
+        ]
       }
     }
   }
@@ -307,7 +348,7 @@ export function Prompt({
     if (!metaKey && !ctrlKey && codeAt(ensureSyntaxTree(state, head) ?? syntaxTree(state), head) === 'fence')
       insertNewlineAndIndent(field)
     else if (shiftKey) insertNewline(field)
-    else send()
+    else if (metaKey || ctrlKey || !confirmBlank(field)) send()
   }
   function keys(event: KeyboardEvent) {
     const filter = event.target instanceof HTMLInputElement && event.target.type === 'search'

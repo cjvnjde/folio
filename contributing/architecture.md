@@ -75,6 +75,7 @@ These are the ways that Folio solves something once. Use them instead of a secon
 | Data between the server and the browser | A Go type. The browser's type is [generated](../tygo.yaml), never written by hand. |
 | A request to the server | A function in [web/src/api](../web/src/api/). |
 | Positions in a text | UTF-16 units of the exact Markdown, with [internal/offset](../internal/offset/) in Go and [buffer.ts](../web/src/editor/buffer.ts) in the editor. |
+| A folder whose notes have a purpose, such as `Templates` | [noteFolders.ts](../web/src/vault/noteFolders.ts), and [internal/templates](../internal/templates/) for what an AI needs. The notes stay ordinary ones. |
 | A dialog, a menu, a message, a shortcut | The parts in [web/src/ui](../web/src/ui/). Read what is there before you build one. |
 | Something that shows while the mouse rests | [rest.ts](../web/src/ui/rest.ts). Nothing pops up while someone moves the mouse or types. |
 | The toolbar of a block in the note | [toolbar.ts](../web/src/editor/toolbar.ts). |
@@ -92,7 +93,7 @@ A folder of `web/src` may import only from the folders above it in this table. T
 | [api](../web/src/api/) | Every request to the server and the types of its bodies. Nothing else builds an `/api` address. |
 | [ui](../web/src/ui/) | Reusable interface parts: dialogs, menus, toasts, shortcuts, theme. They import only `lib`. |
 | [markdown](../web/src/markdown/) | What Markdown text means, without an editor or a page: grammar, properties, headings, tags, passages. |
-| [vault](../web/src/vault/) | Rules about files: paths, addresses, titles, link lookup, name checks, templates. No requests and no storage. |
+| [vault](../web/src/vault/) | Rules about files: paths, addresses, titles, link lookup, name checks, templates, saved prompts. No requests and no storage. |
 | [session](../web/src/session/) | Who is signed in on this device, and the sign-in form. |
 | [sync](../web/src/sync/) | The device's copy of the vault: outbox, cache, exchange with the server, local search. `client.ts` ties the parts together. The rest of the app sees only the `Vault` of `types.ts`, and every change to a file goes through its actions. |
 | [icons](../web/src/icons/) | Page icons, the emoji picker and generated icons. |

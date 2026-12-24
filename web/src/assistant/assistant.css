@@ -262,6 +262,9 @@
 .ai-input .cm-line {
   padding: 0 4px;
 }
+.ai-input .folio-field.is-selected::selection {
+  background: none;
+}
 .ai-input .ai-link {
   text-decoration: underline;
   color: var(--accent);
@@ -588,12 +591,25 @@
   bottom: calc(100% + 6px);
   z-index: 1;
 }
+/* Another kind of choice starts here. */
+.ai-picker .is-apart {
+  margin-top: 11px;
+}
+.ai-picker .is-apart::before {
+  content: '';
+  position: absolute;
+  inset: -6px 9px auto;
+  border-top: 1px solid var(--line);
+}
+.ai-picker [role='option'] {
+  position: relative;
+}
 /* The focus stays in the prompt, which points at the option to use. */
 .ai-picker [aria-selected='true'] {
   background: var(--hover);
 }
 .ai-picker [role='listbox'] {
-  max-height: min(248px, 36dvh);
+  max-height: min(305px, 36dvh);
 }
 .ai-picker-label {
   padding: 6px 9px;
@@ -737,6 +753,38 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-user-text {
   min-width: 0;
   overflow-x: auto;
+}
+/* The message, and before it what can be done with it. */
+.ai-log .ai-said {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 100%;
+}
+.ai-save-prompt {
+  flex: none;
+  width: var(--button-m);
+  height: var(--button-m);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .ai-save-prompt {
+    opacity: 0;
+    transition: opacity var(--quick) var(--ease);
+  }
+  .ai-said:hover .ai-save-prompt,
+  .ai-save-prompt:is(:focus-visible, [data-popup-open]) {
+    opacity: 1;
+  }
+}
+.menu.ai-prompt-name {
+  width: min(380px, calc(100vw - 16px));
+}
+.ai-prompt-name input {
+  flex: 1;
 }
 .ai-log .ai-user-text {
   max-width: 78%;

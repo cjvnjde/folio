@@ -10,7 +10,8 @@ import {
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { Tree } from '@lezer/common'
 import { bodyStart } from '../markdown/properties'
-import { fillTemplate, headerChanges, isTemplate, type Values } from '../vault/templates'
+import { keepsBlanks } from '../vault/noteFolders'
+import { fillTemplate, headerChanges, type Values } from '../vault/templates'
 import { treeTo } from './syntax'
 import type { EditorProps } from './types'
 import { markdownSupport } from '../markdown/grammar'
@@ -97,11 +98,11 @@ export function focusBlank(view: EditorView, source: boolean) {
   return true
 }
 
-export function blankKeys(props: () => EditorProps) {
+export function blankKeys(source: () => boolean) {
   const go = (step: 1 | -1) => (view: EditorView) => {
     const at = view.state.field(filling)
     if (!at) return false
-    const all = blanks(view.state, props().source)
+    const all = blanks(view.state, source())
     const next =
       step > 0
         ? (all.find((one) => one.from >= at.to) ?? all.find((one) => one.to <= at.from))
@@ -112,6 +113,17 @@ export function blankKeys(props: () => EditorProps) {
     return true
   }
   return { key: 'Tab', run: go(1), shift: go(-1) }
+}
+
+/**
+ * Goes on with the next blank after one was filled in. False when that one was left
+ * as it is or none is left, so that Enter can send the text.
+ */
+export function confirmBlank(view: EditorView) {
+  const at = view.state.field(filling, false)
+  const all = at ? blanks(view.state, true) : []
+  if (!all.length || all.some((one) => one.from === at!.from)) return false
+  return blankKeys(() => true).run(view)
 }
 
 export const blankClicks = EditorView.domEventHandlers({
@@ -130,7 +142,7 @@ export const blankClicks = EditorView.domEventHandlers({
 
 // A new page gets its title after its text.
 export function fillTitle(view: EditorView, title: string, { doc }: EditorProps) {
-  if (!title || isTemplate(doc.path)) return
+  if (!title || keepsBlanks(doc.path)) return
   const { state } = view
   const changes = blanks(state, true)
     .filter(({ from, to }) => /^\{\{[ \t]*title[ \t]*\}\}$/i.test(state.sliceDoc(from, to)))
@@ -209,8 +221,9 @@ export function templateEdit(
     const left = state.sliceDoc(line.from, typed.from) + state.sliceDoc(typed.to, line.to)
     if (!written.includes('\n') && (!startsBlock.test(written) || !left)) {
       at = typed.from
-      before = ''
-      changes.push({ ...typed, insert: written })
+      // A button can add it right after a word.
+      before = /\S$/.test(state.sliceDoc(line.from, at)) ? ' ' : ''
+      changes.push({ ...typed, insert: before + written })
     } else {
       const filled = (n: number) => n > 0 && n <= doc.lines && /\S/.test(doc.line(n).text)
       const after = filled(line.number + 1) ? '\n' : ''

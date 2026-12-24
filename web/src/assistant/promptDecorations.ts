@@ -2,6 +2,8 @@ import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState, type Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from '@codemirror/view'
 import type { Passage } from '../api'
+import { BlankWidget } from '../editor/blanks'
+import { blankAt } from '../markdown/blank'
 
 // How the Markdown of an unsent prompt looks in its field.
 
@@ -40,6 +42,15 @@ function decorate(view: EditorView) {
         )
       } else if (node.name === 'Blockquote') {
         spans.push(Decoration.mark({ class: 'ai-blockquote' }).range(start, end))
+      } else if (node.name === 'Blank') {
+        const selected = from === start && to === end
+        const words = blankAt(state.sliceDoc(start, end), 0)![1]
+        // Its braces show only while the cursor is between them.
+        spans.push(
+          selected || from >= end || to <= start
+            ? Decoration.replace({ widget: new BlankWidget(words, selected) }).range(start, end)
+            : Decoration.mark({ class: 'folio-field' }).range(start, end),
+        )
       } else if (marks[node.name]) {
         spans.push(marks[node.name].range(start, end))
       } else if (/^(?:Emphasis|Strikethrough|Highlight|Underline|Code|Header|Link)Mark$/.test(node.name)) {

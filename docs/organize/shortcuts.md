@@ -26,7 +26,7 @@ description: All keyboard shortcuts of Folio for writing, searching, tables, dia
 | Mod+Alt+1, 2, 3 | Heading |
 | Mod+Alt+0 | Plain text |
 | Mod+Shift+7, 8, 9 | Numbered list, bulleted list, checklist |
-| Tab, Shift+Tab | Move an item in or out. In a template, go to the next or previous blank |
+| Tab, Shift+Tab | Move an item in or out. In a template or a saved prompt, go to the next or previous blank |
 | Mod+Z, Mod+Shift+Z | Undo, redo |
 | Mod+Shift+V | Paste as plain text |
 | Mod+Alt+M | Comment on the selected text |

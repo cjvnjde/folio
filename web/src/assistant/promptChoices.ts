@@ -1,5 +1,7 @@
 import Fuse from 'fuse.js'
 import {
+  Bookmark,
+  BookmarkPlus,
   Box,
   Brain,
   FileText,
@@ -10,15 +12,22 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { AIConfig, Entry } from '../api'
+import { rank } from '../editor/slash'
 import type { SourceRange } from '../markdown/passages'
+import { label } from '../vault/titles'
 import type { PromptDraft } from './drafts'
 import type { modelInUse } from './models'
 import type { Picker } from './usePromptPicker'
+import type { SavedPrompt } from './usePrompts'
 
 // What the lists above the prompt offer. usePromptPicker keeps which list is
 // open, and PromptPicker shows it.
 
 export interface Choice {
+  /** For choices that can have the same label as another one. */
+  id?: string
+  /** The first of another kind. A line sets it apart from what is above. */
+  apart?: boolean
   icon: LucideIcon
   label: string
   hint?: string
@@ -146,6 +155,37 @@ export function commandChoices(
     { icon: MessageSquarePlus, label: 'New chat', hint: 'Start fresh', choose: actions.newChat },
   ]
   return commands.filter((command) => command !== false)
+}
+
+/**
+ * The saved prompts with these names, the best one first. "/prompt" finds all of them.
+ * They follow the commands, which win when both have the same name.
+ */
+export function promptChoices(
+  prompts: SavedPrompt[],
+  query: string,
+  { insert, create }: { insert: (prompt: Entry) => void; create: () => void },
+): Choice[] {
+  if (!prompts.length) {
+    const first = { icon: BookmarkPlus, label: 'New prompt', hint: 'Save what you often ask', choose: create }
+    return matching([first], query)
+  }
+  return prompts
+    .map(({ entry, description }) => {
+      const name = label(entry)
+      const choice: Choice = {
+        id: entry.id,
+        icon: Bookmark,
+        label: name,
+        // Its subfolder tells two prompts with the same name apart.
+        hint: description || entry.path.split('/').slice(1, -1).join('/') || undefined,
+        choose: () => insert(entry),
+      }
+      return { choice, score: rank({ label: name, aliases: 'prompts' }, query) }
+    })
+    .filter(({ score }) => score > (query.trim() ? 1 : 0)) // One is for letters that are only in order.
+    .sort((a, b) => b.score - a.score)
+    .map(({ choice }, index) => ({ ...choice, apart: !index }))
 }
 
 /** The choices with what is typed in their name, or for commands at the start of their hint. */

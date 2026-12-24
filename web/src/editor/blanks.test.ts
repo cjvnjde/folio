@@ -2,7 +2,7 @@ import { EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import type { EditorProps } from './types'
-import { blankKeys, emptyPage, filling, fillTitle, focusBlank, templateEdit } from './blanks'
+import { blankKeys, confirmBlank, emptyPage, filling, fillTitle, focusBlank, templateEdit } from './blanks'
 import { buffer, BufferText } from './buffer'
 import { markdownSupport } from '../markdown/grammar'
 
@@ -74,6 +74,11 @@ describe('adding a template', () => {
     expect(shown(add('Hi /t', '# {{Name}}'))).toBe('Hi \n\n# ‹{{Name}}›')
   })
 
+  it('keeps it apart from the word before', () => {
+    expect(shown(add('Hi', 'dear {{Name}}'))).toBe('Hi dear ‹{{Name}}›')
+    expect(shown(add('Hi ', 'dear {{Name}}'))).toBe('Hi dear ‹{{Name}}›')
+  })
+
   it('leaves code alone when it looks for a blank', () => {
     expect(shown(add('', '`{{a}}`\n\n```\n{{b}}\n```\n\n{{c}} {{ }} {{d\n}}'))).toBe(
       '`{{a}}`\n\n```\n{{b}}\n```\n\n‹{{c}}› {{ }} {{d\n}}',
@@ -88,7 +93,7 @@ describe('adding a template', () => {
 
 describe('filling in blanks', () => {
   const props = { source: false, doc: { path: 'Trips/A.md' } } as EditorProps
-  const { run, shift } = blankKeys(() => props)
+  const { run, shift } = blankKeys(() => false)
   const type = (view: EditorView, text: string) =>
     view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input.type' })
 
@@ -114,6 +119,19 @@ describe('filling in blanks', () => {
     expect(run(view)).toBe(false)
   })
 
+  it('confirms one that was filled in while others are left', () => {
+    const view = editor(create('{{a}} and {{b}}'))
+    expect(confirmBlank(view)).toBe(false)
+    focusBlank(view, true)
+    // Nothing was written, so the blank can be sent as it is.
+    expect(confirmBlank(view)).toBe(false)
+    type(view, 'A')
+    expect(confirmBlank(view)).toBe(true)
+    expect(shown(view.state)).toBe('A and ‹{{b}}›')
+    type(view, 'B')
+    expect(confirmBlank(view)).toBe(false)
+  })
+
   it('stops when the caret goes elsewhere or starts a new line', () => {
     const view = editor(create('- {{a}}\n- {{b}}'))
     focusBlank(view, false)
@@ -125,9 +143,10 @@ describe('filling in blanks', () => {
     expect(run(view)).toBe(false)
   })
 
-  it('writes a title that comes later, but not into a template', () => {
+  it('writes a title that comes later, but not into a template or a prompt', () => {
     const view = editor(create('# {{title}}\n\n`{{title}}` {{ Title }} {{x}}'))
     fillTitle(view, 'Porto', { doc: { path: 'Templates/A.md' } } as EditorProps)
+    fillTitle(view, 'Porto', { doc: { path: 'Prompts/A.md' } } as EditorProps)
     expect(view.state.doc.toString()).toContain('# {{title}}')
     fillTitle(view, 'Porto', props)
     expect(view.state.doc.toString()).toBe('# Porto\n\n`{{title}}` Porto {{x}}')

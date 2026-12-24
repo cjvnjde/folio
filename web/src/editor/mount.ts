@@ -77,7 +77,7 @@ const firstKeys = (props: () => EditorProps) =>
       { key: 'Enter', run: continueMarkdown },
       { key: 'Backspace', run: deleteMarkup },
       { key: 'Tab', run: acceptCompletion },
-      blankKeys(props),
+      blankKeys(() => props().source),
       { key: 'Tab', run: indentItems, shift: outdentItems },
     ]),
   )

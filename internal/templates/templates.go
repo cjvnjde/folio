@@ -58,9 +58,15 @@ const (
 )
 
 // Is tells whether a note is a template.
-func Is(name string) bool {
+func Is(name string) bool { return in(folder, name) }
+
+func in(folder, name string) bool {
 	return len(name) > len(folder) && strings.EqualFold(name[:len(folder)+1], folder+"/")
 }
+
+// The blanks and dates in these notes are their own text. They are filled in
+// where the note is used.
+func keepsBlanks(name string) bool { return Is(name) || in(promptFolder, name) }
 
 // Folder is where templates are, also before there is one.
 func Folder(notes Notes) string {
@@ -73,16 +79,27 @@ func Folder(notes Notes) string {
 	return folder
 }
 
+// documents are the notes in a folder, by path.
+func documents(notes Notes, folder string) []vault.Document {
+	var out []vault.Document
+	tree, _ := notes.Tree()
+	for _, e := range tree {
+		if e.Kind != vault.KindNote || e.Deleted || !in(folder, e.Path) {
+			continue
+		}
+		if doc, err := notes.Read(e.ID); err == nil && doc.Entry == e {
+			out = append(out, doc)
+		}
+	}
+	return out
+}
+
 // List returns the templates that are visible to the caller, by path.
 func List(notes Notes, visible func(string) bool) []Template {
 	var out []Template
-	tree, _ := notes.Tree()
-	for _, e := range tree {
-		if e.Kind != vault.KindNote || e.Deleted || !Is(e.Path) || !visible(e.Path) {
-			continue
-		}
-		doc, err := notes.Read(e.ID)
-		if err != nil || doc.Entry != e {
+	for _, doc := range documents(notes, folder) {
+		e := doc.Entry
+		if !visible(e.Path) {
 			continue
 		}
 		t := Template{ID: e.ID, Path: e.Path, Folders: folders(doc.Text), text: doc.Text}
@@ -100,7 +117,7 @@ func List(notes Notes, visible func(string) bool) []Template {
 // their folder, or of the closest folder around it.
 func For(list []Template, name string) (Template, bool) {
 	best, depth := Template{}, -1
-	if Is(name) {
+	if keepsBlanks(name) {
 		return best, false
 	}
 	parent := strings.ToLower(path.Dir(name)) + "/"
@@ -116,10 +133,10 @@ func For(list []Template, name string) (Template, bool) {
 }
 
 // Text is what a note at a path gets from a template, with everything filled
-// in that is known. A template made from another one keeps all of its blanks.
+// in that is known. A template or a prompt made from one keeps all of its blanks.
 func (t Template) Text(notes Notes, name string, now time.Time) string {
 	text := notes.Relocate(t.text, t.Path, name)
-	if Is(name) {
+	if keepsBlanks(name) {
 		return text
 	}
 	return fill(text, title(name), now)

@@ -3,7 +3,9 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { Compartment, EditorState, type SelectionRange, type Transaction } from '@codemirror/state'
 import { EditorView, keymap, placeholder } from '@codemirror/view'
+import { blankClicks, blankKeys, filling } from '../editor/blanks'
 import { formatKeys } from '../editor/format'
+import { blankAt } from '../markdown/blank'
 import { markdownSupport } from '../markdown/grammar'
 import { useTouch } from '../ui/typing'
 import { codeAt } from './context'
@@ -30,6 +32,13 @@ const common = [
 ]
 const bindings = new Compartment()
 const writable = new Compartment()
+
+/** The selected text, unless it is a blank that is about to be filled in. */
+function selected({ doc, selection: { main } }: EditorState) {
+  if (main.empty || blankAt(doc.sliceString(main.from, main.to), 0)?.[0].length === main.to - main.from)
+    return null
+  return main
+}
 
 interface Props {
   id: string
@@ -105,6 +114,9 @@ export function PromptEditor({
           markdownSupport,
           richText,
           references,
+          filling,
+          blankClicks,
+          keymap.of([blankKeys(() => true)]),
           formatKeys,
           ...common,
           placeholder(emptyText),
@@ -119,7 +131,7 @@ export function PromptEditor({
     const changed = transactions.some((tr) => tr.docChanged)
     if (!changed && !transactions.some((tr) => tr.selection)) return
     if (!mode.current) {
-      select(state.selection.main.empty ? null : state.selection.main)
+      select(selected(state))
       if (changed) shown.current = state.doc.toString()
     }
     if (!pending) change(mode.current ? state.doc.toString() : shown.current, state, changed)
@@ -165,7 +177,7 @@ export function PromptEditor({
             })
           : state,
       )
-      select(next || state.selection.main.empty ? null : state.selection.main)
+      select(next ? null : selected(state))
     }
     if (!next && editor.state.readOnly !== locked) {
       editor.dispatch({ effects: writable.reconfigure(EditorState.readOnly.of(locked)) })

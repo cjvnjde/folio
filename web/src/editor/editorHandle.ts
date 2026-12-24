@@ -3,7 +3,7 @@ import { openSearchPanel } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
 import { anchorOffset } from '../markdown/headings'
 import { dragLink } from '../vault/links'
-import { isTemplate } from '../vault/templates'
+import { keepsBlanks } from '../vault/noteFolders'
 import { applyLayout } from './applyLayout'
 import { fillTitle, focusBlank } from './blanks'
 import { buffer, exact, selection } from './buffer'
@@ -31,7 +31,7 @@ export function editorHandle(
       view.focus()
     },
     fillTitle: (title) => fillTitle(view, title, props()),
-    focusBlank: () => !isTemplate(props().doc.path) && focusBlank(view, props().source),
+    focusBlank: () => !keepsBlanks(props().doc.path) && focusBlank(view, props().source),
     addProperties() {
       if (/^\uFEFF?---[ \t]*\r?\n/.test(view.state.doc.sliceString(0, 8))) return
       view.dispatch({ effects: [drafting.of(true), EditorView.scrollIntoView(0)] })

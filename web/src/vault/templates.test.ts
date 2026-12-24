@@ -125,6 +125,7 @@ it('starts a new note from the template of the closest folder', async () => {
   expect(await start('Trips/2026/May/A.md')).toBe('Two ![](../../../Templates/p.png)')
   expect(await start('Tripsy/A.md', 'A')).toBe('All A')
   expect(await start('Templates/A.md')).toBe('')
+  expect(await start('Prompts/A.md')).toBe('')
   expect(await newNote('A.md', '', entries.slice(1), read)).toBe('')
 
   // Two templates for one folder: the first by name, not the first to load.

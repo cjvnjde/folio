@@ -154,7 +154,7 @@ func guideDescription() string {
 	for _, t := range Topics {
 		b.WriteString("- " + t.Name + ": " + t.Description + "\n")
 	}
-	b.WriteString("Without a topic you get the basics of what Folio adds to Markdown: links, collapsed text, tags, templates and lists of notes. Read them before you write or change a note, unless your instructions have them already.")
+	b.WriteString("Without a topic you get the basics of what Folio adds to Markdown: links, collapsed text, tags, templates, saved prompts and lists of notes. Read them before you write or change a note, unless your instructions have them already.")
 	return b.String()
 }
 

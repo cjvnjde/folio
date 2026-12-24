@@ -47,6 +47,8 @@ Type `/` in the chat:
 | `/model` | Changes the model |
 | `/effort` | Changes how long the model thinks |
 
+Below them are your [saved prompts](saved-prompts.md): requests that you make often, with blanks to fill in.
+
 ## Long chats
 
 The assistant always gets the **whole conversation**, with what it looked up for your earlier questions. So you can say “make the second one shorter”.

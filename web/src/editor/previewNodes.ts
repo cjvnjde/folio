@@ -7,7 +7,7 @@ import { properties } from '../markdown/properties'
 import { followsMarker, startsText } from '../markdown/footnotes'
 import { referenceTarget } from '../markdown/references'
 import { keys } from '../ui/shortcuts'
-import { isTemplate } from '../vault/templates'
+import { keepsBlanks } from '../vault/noteFolders'
 import { BlankWidget } from './blanks'
 import { calloutStyle, readCallout, type Callout } from './callouts'
 import { CodeHeader } from './CodeHeader'
@@ -274,8 +274,8 @@ const blank: Draw = (page, node) => {
   const { from, to } = node
   const { main } = page.state.selection
   const selected = main.from === from && main.to === to
-  // The words of a blank in a template are ordinary text.
-  if (!isTemplate(page.host.props.doc.path) && page.live && (selected || !page.active(from, to)))
+  // The words of a blank in a template or a saved prompt are ordinary text.
+  if (!keepsBlanks(page.host.props.doc.path) && page.live && (selected || !page.active(from, to)))
     page.replace(from, to, new BlankWidget(blankAt(page.text(node), 0)![1], selected))
   else page.mark(from, to, 'folio-field')
   return false
