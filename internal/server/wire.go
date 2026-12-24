@@ -48,6 +48,17 @@ type DocumentsRequest struct {
 	IDs []string `json:"ids"`
 }
 
+// Version is a revision in a compact history. One save hardly differs from the
+// next, so its text is only what is not in the version above it in the answer,
+// which is the newer one.
+type Version struct {
+	vault.Revision `tstype:",extends"`
+	// SharedStart and SharedEnd are the UTF-16 code units at the start and the end of
+	// the text above that belong around this text. Without them the text is complete.
+	SharedStart int `json:"sharedStart,omitzero"`
+	SharedEnd   int `json:"sharedEnd,omitzero"`
+}
+
 // SyncRequest is the body of POST /api/sync: 1–100 operations, applied in order.
 type SyncRequest struct {
 	Operations []vault.Operation `json:"operations"`

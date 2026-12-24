@@ -4,13 +4,33 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
+
+	"folio/internal/merge"
 )
 
 const revCols = `cursor,op_id,head,summary`
 
 type scanner interface{ Scan(...any) error }
+
+// pastItem is what a list of revisions tells about an item. Each revision of a note
+// has all of its comments, and reading those too would take most of the time.
+type pastItem struct {
+	Entry
+	BranchFrom        int64
+	ContentAt, LifeAt merge.Stamp
+}
+
+func readPast(head []byte) (pastItem, error) {
+	var p pastItem
+	if err := json.Unmarshal(head, &p); err != nil {
+		return pastItem{}, err
+	}
+	p.fillDates(p.ContentAt, p.LifeAt)
+	return p, nil
+}
 
 // receipt reads a revision as a receipt, without the text of the note.
 func receipt(row scanner) (Receipt, error) {
@@ -19,11 +39,11 @@ func receipt(row scanner) (Receipt, error) {
 	if err := row.Scan(&r.Cursor, &r.OpID, &buf, &r.Merge); err != nil {
 		return Receipt{}, err
 	}
-	var h item
-	if err := json.Unmarshal(buf, &h); err != nil {
+	p, err := readPast(buf)
+	if err != nil {
 		return Receipt{}, err
 	}
-	r.Entry = h.Entry
+	r.Entry = p.Entry
 	return r, nil
 }
 
@@ -82,8 +102,9 @@ func (s *Store) History(id string, before int64, limit int) ([]Revision, error) 
 	defer rows.Close()
 	out := []Revision{}
 	size := 0
+	var newer Revision
 	for rows.Next() {
-		r, err := s.scanRevision(rows)
+		r, err := s.scanRevision(rows, newer)
 		if err != nil {
 			return nil, err
 		}
@@ -95,50 +116,59 @@ func (s *Store) History(id string, before int64, limit int) ([]Revision, error) 
 			break
 		}
 		out = append(out, r)
+		newer = r
 	}
 	return out, rows.Err()
 }
 
-func (s *Store) scanRevision(row scanner) (Revision, error) {
-	var h item
+// scanRevision reads a revision with its text. Comments and moves leave the text
+// of the newer one as it is, so that is not read again.
+func (s *Store) scanRevision(row scanner, newer Revision) (Revision, error) {
 	var buf []byte
 	var r Revision
 	var at, alternative string
 	if err := row.Scan(&buf, &at, &r.Actor, &r.Source, &r.Merge, &alternative); err != nil {
 		return Revision{}, err
 	}
-	if err := json.Unmarshal(buf, &h); err != nil {
+	p, err := readPast(buf)
+	if err != nil {
 		return Revision{}, err
 	}
-	var err error
 	if r.At, err = time.Parse(time.RFC3339Nano, at); err != nil {
 		return Revision{}, err
 	}
-	if err = s.hydrate(&h); err != nil {
-		return Revision{}, err
-	}
-	r.Entry = h.Entry
-	r.BranchFrom = h.BranchFrom
-	r.Text = h.Text
+	r.Entry = p.Entry
+	r.BranchFrom = p.BranchFrom
+	var read func(digest string) (*string, error)
 	switch {
-	case h.Kind == KindNote && alternative != "":
-		text, err := s.blobs.ReadFile(alternative)
-		if err != nil {
-			return Revision{}, err
-		}
-		r.Alternative = new(string(text))
-	case h.Kind == KindAsset && TextPath(h.Path):
-		text, err := s.fileText(h.Hash)
+	case p.Kind == KindNote:
+		read = s.noteText
+	case p.Kind == KindAsset && TextPath(p.Path):
+		read = s.fileText
+	default:
+		return r, nil
+	}
+	if newer.Text != "" && newer.Hash == p.Hash {
+		r.Text = newer.Text
+	} else {
+		text, err := read(p.Hash)
 		if err != nil || text == nil {
 			return r, err
 		}
 		r.Text = *text
-		if alternative != "" {
-			r.Alternative, err = s.fileText(alternative)
-		}
-		return r, err
 	}
-	return r, nil
+	if alternative != "" {
+		r.Alternative, err = read(alternative)
+	}
+	return r, err
+}
+
+func (s *Store) noteText(digest string) (*string, error) {
+	data, err := s.blobs.ReadFile(digest)
+	if err != nil {
+		return nil, fmt.Errorf("read recovery object: %w", err)
+	}
+	return new(string(data)), nil
 }
 
 // fileText reads the text of an attachment, without a byte order mark. It returns nil

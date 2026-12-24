@@ -54,6 +54,19 @@ export interface DocumentsRequest {
   ids: string[]
 }
 /**
+ * Version is a revision in a compact history. One save hardly differs from the
+ * next, so its text is only what is not in the version above it in the answer,
+ * which is the newer one.
+ */
+export interface Version extends vault.Revision {
+  /**
+   * SharedStart and SharedEnd are the UTF-16 code units at the start and the end of
+   * the text above that belong around this text. Without them the text is complete.
+   */
+  sharedStart?: number /* int */
+  sharedEnd?: number /* int */
+}
+/**
  * SyncRequest is the body of POST /api/sync: 1–100 operations, applied in order.
  */
 export interface SyncRequest {

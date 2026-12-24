@@ -7,7 +7,9 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
+	"folio/internal/offset"
 	"folio/internal/vault"
 	"folio/internal/wire"
 )
@@ -69,7 +71,8 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, http.StatusOK, doc.Threads)
 }
 
-// history lists a file's revisions, newest first, older than ?before.
+// history lists a file's revisions, newest first, older than ?before. With
+// ?compact=1 a text is only what differs from the version above.
 func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 	var before int64
 	if raw := r.URL.Query().Get("before"); raw != "" {
@@ -85,7 +88,56 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		problem(w, err)
 		return
 	}
+	// A browser with an older version of the app would take a part for the whole text,
+	// and could restore it. So only one that knows better gets parts.
+	if r.URL.Query().Get("compact") == "1" {
+		wire.Write(w, http.StatusOK, compact(revisions))
+		return
+	}
 	wire.Write(w, http.StatusOK, revisions)
+}
+
+// compact leaves out of each text what it shares with the one above it.
+func compact(revisions []vault.Revision) []Version {
+	out := make([]Version, len(revisions))
+	above := ""
+	for i, r := range revisions {
+		text := r.Text
+		start, end := shared(above, text)
+		r.Text = text[start : len(text)-end]
+		out[i] = Version{Revision: r, SharedStart: offset.UTF16(text[:start]), SharedEnd: offset.UTF16(text[len(text)-end:])}
+		above = text
+	}
+	return out
+}
+
+// shared returns how many bytes two texts have in common at the start, and at the
+// end of what is left. It doesn't split a character.
+func shared(a, b string) (start, end int) {
+	// Texts are long and alike: first in large steps, then in smaller ones.
+	for step := 4096; step > 0; step /= 16 {
+		for start+step <= min(len(a), len(b)) && a[start:start+step] == b[start:start+step] {
+			start += step
+		}
+	}
+	for start > 0 && (inside(a, start) || inside(b, start)) {
+		start--
+	}
+	a, b = a[start:], b[start:]
+	for step := 4096; step > 0; step /= 16 {
+		for end+step <= min(len(a), len(b)) && a[len(a)-end-step:len(a)-end] == b[len(b)-end-step:len(b)-end] {
+			end += step
+		}
+	}
+	for end > 0 && (inside(a, len(a)-end) || inside(b, len(b)-end)) {
+		end--
+	}
+	return start, end
+}
+
+// inside tells whether a position is between the bytes of one character.
+func inside(text string, at int) bool {
+	return at < len(text) && !utf8.RuneStart(text[at])
 }
 
 func (s *Server) links(w http.ResponseWriter, r *http.Request) {

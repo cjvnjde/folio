@@ -1,5 +1,5 @@
 import { ApiError, json, limited, request, sending } from './http'
-import type { Page, SyncFailure, Tree } from './wire/server'
+import type { Page, SyncFailure, Tree, Version } from './wire/server'
 import type { Ack } from './wire/shared'
 import type { CanvasResult } from './wire/tools'
 import type { Document, Entry, Hit, Operation, Receipt, References, Revision, Tag } from './wire/vault'
@@ -29,8 +29,17 @@ export function getDocuments(ids: string[], signal?: AbortSignal) {
 }
 
 // A page of a file's revisions, newest first, older than `before`.
-export function getHistory(id: string, before: number, signal?: AbortSignal) {
-  return get<Revision[]>(`${file(id)}/history?before=${before}`, signal)
+export async function getHistory(id: string, before: number, signal?: AbortSignal) {
+  const versions = await get<Version[]>(`${file(id)}/history?compact=1&before=${before}`, signal)
+  // A text comes without what it shares with the one above it.
+  let above = ''
+  return versions.map(({ sharedStart = 0, sharedEnd = 0, ...version }): Revision => {
+    if (sharedStart || sharedEnd)
+      version.text =
+        above.slice(0, sharedStart) + (version.text ?? '') + above.slice(above.length - sharedEnd)
+    above = version.text ?? ''
+    return version
+  })
 }
 
 export function getLinks(id: string, signal?: AbortSignal) {

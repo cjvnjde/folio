@@ -4,9 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"mime"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"folio/internal/vault"
 )
@@ -111,4 +114,42 @@ func TestHistoryPages(t *testing.T) {
 		t.Fatalf("last page: %+v", last)
 	}
 	a.call("GET", "/api/files/"+note.ID+"/history?before=x", "", 400)
+}
+
+func TestCompactHistory(t *testing.T) {
+	a := signedIn(t)
+	texts := []string{
+		"", "Tea 🍵 and cake\r\n", "Tea 🍶 and cake\r\n", "Tea 🍶 and cake\r\nCafé", "Tea 🍶 and cake\r\nCafè", "Café", "Caf©", "aaa", "aaaa", "aa", "",
+		strings.Repeat("A long line.\n", 1000), strings.Repeat("A long line.\n", 700) + "Changed.\n" + strings.Repeat("A long line.\n", 300),
+	}
+	note := a.createNote("Draft.md", texts[0])
+	change := func(op vault.Operation) {
+		op.EntityID, op.BaseRevision = note.ID, note.Revision
+		note = decode[Page](t, a.change(op, 200)).Receipts[0]
+	}
+	for _, text := range texts[1:] {
+		change(vault.Operation{Kind: vault.OpKindEdit, Text: text})
+	}
+	change(vault.Operation{Kind: vault.OpKindMove, Path: "Moved.md"})
+
+	full := decode[[]vault.Revision](t, a.call("GET", "/api/files/"+note.ID+"/history", "", 200))
+	w := a.call("GET", "/api/files/"+note.ID+"/history?compact=1", "", 200)
+	if w.Body.Len() > 25_000 {
+		t.Errorf("the long text was sent more than once: %d bytes", w.Body.Len())
+	}
+	versions := decode[[]Version](t, w)
+	if len(versions) != len(texts)+1 || len(full) != len(versions) {
+		t.Fatalf("got %d compact and %d full versions of %d", len(versions), len(full), len(texts)+1)
+	}
+	var above []uint16
+	for i, v := range versions {
+		if !utf8.ValidString(v.Text) || strings.ContainsRune(v.Text, utf8.RuneError) {
+			t.Errorf("v%d splits a character: %q", v.Revision.Revision, v.Text)
+		}
+		whole := slices.Concat(above[:v.SharedStart], utf16.Encode([]rune(v.Text)), above[len(above)-v.SharedEnd:])
+		if v.Text = string(utf16.Decode(whole)); !reflect.DeepEqual(v.Revision, full[i]) {
+			t.Errorf("got %+v, want %+v", v.Revision, full[i])
+		}
+		above = whole
+	}
 }

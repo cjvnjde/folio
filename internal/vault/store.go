@@ -60,13 +60,18 @@ func (h *item) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, (*stored)(h)); err != nil {
 		return err
 	}
-	if h.EditedAt.IsZero() {
-		h.EditedAt = h.ContentAt.At
-	}
-	if h.Deleted && h.DeletedAt.IsZero() {
-		h.DeletedAt = h.LifeAt.At
-	}
+	h.fillDates(h.ContentAt, h.LifeAt)
 	return nil
+}
+
+// fillDates takes dates that are missing from the stamps of the content and of the trash.
+func (e *Entry) fillDates(content, life merge.Stamp) {
+	if e.EditedAt.IsZero() {
+		e.EditedAt = content.At
+	}
+	if e.Deleted && e.DeletedAt.IsZero() {
+		e.DeletedAt = life.At
+	}
 }
 
 // Store is an open vault. Many can read it at the same time, and one change
@@ -304,11 +309,11 @@ func (s *Store) hydrate(h *item) error {
 	if h.Kind != KindNote {
 		return nil
 	}
-	b, err := s.blobs.ReadFile(h.Hash)
+	text, err := s.noteText(h.Hash)
 	if err != nil {
-		return fmt.Errorf("read recovery object: %w", err)
+		return err
 	}
-	h.Text = string(b)
+	h.Text = *text
 	return nil
 }
 

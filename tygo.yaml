@@ -11,6 +11,7 @@ type_mappings:
   vault.Entry: vault.Entry
   vault.Operation: vault.Operation
   vault.Receipt: vault.Receipt
+  vault.Revision: vault.Revision
   vault.Thread: vault.Thread
 
 packages:
