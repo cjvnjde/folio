@@ -285,13 +285,7 @@ func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
 		run(t, repo, "update-ref", "refs/heads/main", tip, head)
 		return tip
 	}
-	blob := func(s string) string {
-		oid, err := repo.hash(t.Context(), strings.NewReader(s))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return oid
-	}
+	blob := func(s string) string { return peer{t, repo}.blob(s).oid }
 	tip := peerCommit(tree{"doc.md": {"100644", blob("alpha\nOMEGA\n")}, "new.bin": {"100644", blob("\x00\x01")}})
 	submit(t, w, vault.Operation{OpID: "local", EntityID: "doc", Kind: "edit", BaseRevision: r.Revision, Text: "ALPHA\nomega\n"})
 	if err := w.Sync(t.Context(), false); !errors.Is(err, errDiverged) {

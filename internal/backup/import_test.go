@@ -23,7 +23,7 @@ var removed = object{"0", strings.Repeat("0", 40)}
 
 func (p peer) blob(text string) object {
 	p.t.Helper()
-	oid, err := p.repo.hash(p.t.Context(), strings.NewReader(text))
+	oid, err := p.repo.run(p.t.Context(), strings.NewReader(text), "hash-object", "-w", "--stdin")
 	if err != nil {
 		p.t.Fatal(err)
 	}

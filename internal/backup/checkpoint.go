@@ -3,10 +3,13 @@ package backup
 import (
 	"bytes"
 	"context"
+	"crypto/sha1"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"path/filepath"
@@ -150,15 +153,59 @@ func (w *Worker) inventory(root *os.Root) (manifest, map[string][]byte, error) {
 	return m, metadata, err
 }
 
-func (g git) hash(ctx context.Context, src io.Reader) (string, error) {
-	oid, err := g.run(ctx, src, "hash-object", "-w", "--no-filters", "--stdin")
+var errMoved = errors.New("vault changed during checkpoint; retry after filesystem reconciliation")
+
+// blobs stores content in the repository. Starting Git takes much longer than
+// reading a note, so it only runs for what the last checkpoint doesn't have.
+type blobs struct {
+	repo  git
+	new   func() hash.Hash
+	known map[string]bool
+}
+
+func (g git) blobs(ctx context.Context, prev tree) (blobs, error) {
+	b := blobs{repo: g, new: sha1.New, known: make(map[string]bool, len(prev))}
+	format, err := g.run(ctx, nil, "rev-parse", "--show-object-format")
+	if err != nil {
+		return b, errGit
+	}
+	if format == "sha256" {
+		b.new = sha256.New
+	}
+	for _, obj := range prev {
+		b.known[obj.oid] = true
+	}
+	return b, nil
+}
+
+// put returns the ID of the content, which must have this SHA-256 if one is given.
+func (b blobs) put(ctx context.Context, src io.ReadSeeker, size int64, want string) (string, error) {
+	sum, id := sha256.New(), b.new()
+	fmt.Fprintf(id, "blob %d\x00", size)
+	if _, err := io.Copy(io.MultiWriter(sum, id), src); err != nil {
+		return "", errGit
+	}
+	if want != "" && hex.EncodeToString(sum.Sum(nil)) != want {
+		return "", errMoved
+	}
+	oid := hex.EncodeToString(id.Sum(nil))
+	if b.known[oid] {
+		return oid, nil
+	}
+	if _, err := src.Seek(0, io.SeekStart); err != nil {
+		return "", errGit
+	}
+	stored, err := b.repo.run(ctx, src, "hash-object", "-w", "--no-filters", "--stdin")
 	if err != nil {
 		return "", errGit
+	}
+	if stored != oid {
+		return "", errMoved
 	}
 	return oid, nil
 }
 
-func (w *Worker) file(ctx context.Context, root *os.Root, e item, prev object) (object, error) {
+func (w *Worker) file(ctx context.Context, root *os.Root, b blobs, e item, prev object) (object, error) {
 	if c, ok := w.cached[e.Path]; ok && c.hash == e.Hash && c.obj == prev {
 		return c.obj, nil
 	}
@@ -167,13 +214,13 @@ func (w *Worker) file(ctx context.Context, root *os.Root, e item, prev object) (
 		return object{}, errGit
 	}
 	defer f.Close()
-	h := sha256.New()
-	oid, err := w.repo.hash(ctx, io.TeeReader(f, h))
+	st, err := f.Stat()
+	if err != nil {
+		return object{}, errGit
+	}
+	oid, err := b.put(ctx, f, st.Size(), e.Hash)
 	if err != nil {
 		return object{}, err
-	}
-	if fmt.Sprintf("%x", h.Sum(nil)) != e.Hash {
-		return object{}, errors.New("vault changed during checkpoint; retry after filesystem reconciliation")
 	}
 	mode := "100644"
 	if prev.mode == "100755" {
@@ -235,6 +282,10 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 	if err != nil {
 		return nil, nil, err
 	}
+	blobs, err := w.repo.blobs(ctx, prev)
+	if err != nil {
+		return nil, nil, err
+	}
 	next := make(map[string]cachedFile)
 	files := tree{}
 	portable := m.Entries[:0]
@@ -248,7 +299,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 		if e.Kind == vault.KindFolder {
 			continue
 		}
-		obj, err := w.file(ctx, root, e, prev[e.Path])
+		obj, err := w.file(ctx, root, blobs, e, prev[e.Path])
 		if err != nil {
 			return nil, nil, err
 		}
@@ -264,7 +315,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 		if ignored[name] {
 			continue
 		}
-		oid, err := w.repo.hash(ctx, bytes.NewReader(data))
+		oid, err := blobs.put(ctx, bytes.NewReader(data), int64(len(data)), "")
 		if err != nil {
 			return nil, nil, err
 		}
