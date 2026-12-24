@@ -99,15 +99,15 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
           <Images /> Copy image
         </ContextMenu.Item>
       )}
-      {block.resizes && (
-        <>
-          <ContextMenu.Item onClick={() => resize({ fullWidth: true })}>
-            <MoveHorizontal /> Full width
-          </ContextMenu.Item>
-          <ContextMenu.Item onClick={() => resize({ reset: true })}>
-            <RotateCcw /> Reset size
-          </ContextMenu.Item>
-        </>
+      {block.widens && (
+        <ContextMenu.Item onClick={() => resize({ fullWidth: true })}>
+          <MoveHorizontal /> Full width
+        </ContextMenu.Item>
+      )}
+      {block.resized && (
+        <ContextMenu.Item onClick={() => resize({ reset: true })}>
+          <RotateCcw /> Reset size
+        </ContextMenu.Item>
       )}
       {block.openTools && (
         <ContextMenu.Item onClick={block.openTools}>

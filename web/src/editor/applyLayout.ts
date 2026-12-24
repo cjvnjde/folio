@@ -5,16 +5,20 @@ import { markdownSupport } from '../markdown/grammar'
 import { buffer } from './buffer'
 import { decorate } from './decorate'
 import { commitLayout, dimensions, sizesFor } from './layout'
-import type { PreviewSizes, SavedSize } from './resize'
+import { boardHeights, hasShape, heightOf, resizes, rowHeights, shapeOf } from './resizable'
+import { maximum, type PreviewSizes, type SavedSize } from './resize'
 import { parseTable, type TableModel } from './tableModel'
 import type { EditorProps, LayoutEdit } from './types'
-import { stillSize, type Still } from './video'
+import { readSettings } from './viewSettings'
 import { OtherNotes } from './views'
 import { Rendered } from './widgets'
 
+const savedFor = (sizes: PreviewSizes, { from, kind, length }: Rendered) =>
+  sizes.get(from, kind, from + length)
+
 // The size of a block that is not on screen, as far as it is known.
 function expectedSize(view: EditorView, sizes: PreviewSizes, block: Rendered, table?: TableModel) {
-  const saved = sizes.get(block.from, block.kind)
+  const saved = savedFor(sizes, block)
   const guess = table
     ? table.rows.length * 40
     : block.kind === 'mermaid'
@@ -22,8 +26,46 @@ function expectedSize(view: EditorView, sizes: PreviewSizes, block: Rendered, ta
       : 0
   return {
     width: saved?.width || view.contentDOM.clientWidth,
-    height: saved?.height || sizes.measure(block.source) || guess,
+    height: heightOf(saved, hasShape(block)) || sizes.measure(block.source) || guess,
   }
+}
+
+function isBoard(source: string) {
+  try {
+    return readSettings(source).layout === 'board'
+  } catch {
+    return false
+  }
+}
+
+// Whether a block can have the size that was asked for. A row of pictures and a board have a
+// height only, and a wider row is a higher one.
+function fits(block: Rendered, host: HTMLElement | undefined, layout: BlockLayout) {
+  const { fullWidth, width, widthScale } = layout
+  switch (block.kind) {
+    case 'table':
+      return true
+    case 'gallery':
+      return !fullWidth && !width
+    case 'view':
+      return !fullWidth && !width && !widthScale && isBoard(block.source)
+    default:
+      return !host || resizes(host)
+  }
+}
+
+function newHeight(
+  view: EditorView,
+  sizes: PreviewSizes,
+  block: Rendered,
+  host: HTMLElement | undefined,
+  { widthScale, ...layout }: BlockLayout,
+) {
+  const frame = host?.querySelector<HTMLElement>('.fr-frame')
+  const heights = frame && (block.kind === 'gallery' ? rowHeights(frame) : boardHeights(frame))
+  const measured = { width: 0, height: heights?.shown ?? expectedSize(view, sizes, block).height }
+  const size = dimensions({ heightScale: widthScale, ...layout }, measured)
+  return heights ? heights.sized(size.height) : size
 }
 
 // The size to save for a block, or nothing to go back to its own size.
@@ -37,32 +79,30 @@ function newSize(
 ): SavedSize | undefined {
   if (layout.reset) return
   const { from, kind } = block
+  const place = { from, to: from + block.length, kind }
+  if (kind === 'gallery' || kind === 'view')
+    return { ...place, ...newHeight(view, sizes, block, host, layout) }
+  const shaped = hasShape(block)
   const frame = host?.querySelector<HTMLElement>(table ? '.fr-grid' : '.fr-frame')
-  const measured = frame?.getBoundingClientRect() ?? expectedSize(view, sizes, block, table)
+  const box = (shaped && frame && shapeOf(frame)) || frame
+  const measured = box?.getBoundingClientRect() ?? expectedSize(view, sizes, block, table)
   const fullWidth = Math.round(
     parseFloat(getComputedStyle(view.scrollDOM).getPropertyValue('--ed-full')) || measured.width,
   )
   const request = layout.fullWidth ? { ...layout, width: fullWidth } : layout
   const size: SavedSize = {
-    from,
-    to: from + block.length,
-    kind,
-    ...dimensions(request, measured, sizes.get(from, kind), table?.rules.length),
+    ...place,
+    ...dimensions(request, measured, savedFor(sizes, block), table?.rules.length),
   }
   if (table) return size
+  // A picture takes one side. The other follows from it, once the picture is there.
+  if (shaped)
+    return request.width || request.widthScale
+      ? { ...size, height: 0 }
+      : { ...size, width: 0, fullWidth: false }
   if (!size.width) size.width = Math.round(measured.width)
-  // An image's natural aspect ratio can differ from its previous
-  // frame. Let the browser determine the height after decoding it.
-  const image = frame?.querySelector<Still>('.fr-body > .fr-embed:only-child .fr-picture > :is(img, video)')
-  const [wide, high] = image ? stillSize(image) : [0, 0]
-  const picture = image || (!frame && (kind === 'embed' || /^<img\b/i.test(block.source)))
-  if (picture && (request.width || request.widthScale)) size.height = 0
-  else if (high && size.height) {
-    size.width = Math.min(8192, Math.round((size.height * wide) / high))
-    size.height = 0
-    size.fullWidth = false
-  } else if (!size.height && measured.width)
-    size.height = Math.min(8192, Math.round((measured.height * size.width) / measured.width))
+  if (!size.height && measured.width)
+    size.height = Math.min(maximum, Math.round((measured.height * size.width) / measured.width))
   return size
 }
 
@@ -94,7 +134,9 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
     const start = source.cm(from),
       end = source.cm(to)
     if (tree.length < end) tree = markdownSupport.language.parser.parse(state.doc.toString())
-    const region = { from: start, to: end, focused: false, ime: false, revealed: null, view: null }
+    // From the start of the line, so that a row of pictures is there with all of them.
+    const { from: line } = state.doc.lineAt(start)
+    const region = { from: line, to: end, focused: false, ime: false, revealed: null, view: null }
     const matches: Rendered[] = []
     decorate(state, region, host, tree).ranges.between(start, end, (a, b, { spec }) => {
       if (spec.widget instanceof Rendered && a <= start && b >= end) matches.push(spec.widget)
@@ -104,13 +146,14 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
     seen.add(block.from)
     const { kind } = block
     const table = kind === 'table' ? parseTable(block.source) : undefined
-    if ((kind === 'table' && !table) || kind === 'gallery') return false
+    const element = drawn.get(block.from)
+    if ((kind === 'table' && !table) || !fits(block, element, layout)) return false
     updates.push({
       from: block.from,
       to: block.from + block.length,
       kind,
-      before: sizes.get(block.from, kind),
-      after: newSize(view, sizes, block, drawn.get(block.from), layout, table),
+      before: savedFor(sizes, block),
+      after: newSize(view, sizes, block, element, layout, table),
     })
   }
   commitLayout(view, updates)

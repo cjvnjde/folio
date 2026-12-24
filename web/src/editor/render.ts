@@ -203,7 +203,7 @@ function opensTools(body: HTMLElement, open: () => void) {
   })
 }
 
-// A click on a picture or a diagram selects its Markdown, and in Source one on a
+// A click on a picture, a canvas or a diagram selects its Markdown, and in Source one on a
 // formula does too.
 function selects(element: HTMLElement, kind: Block, interact: Interact, range?: Span) {
   if (range) element.dataset.imageLength = String(range.to - range.from)
@@ -213,7 +213,8 @@ function selects(element: HTMLElement, kind: Block, interact: Interact, range?: 
     if (target.closest('button, a, summary, .fr-projection')) return
     // The space beside a centered formula isn't part of it.
     if (kind === 'math' && !target.closest('.katex-base')) return
-    if (kind !== 'mermaid' && kind !== 'math' && !target.closest('.fr-picture, canvas')) return
+    if (kind !== 'mermaid' && kind !== 'math' && !target.closest('.fr-picture, .fr-whiteboard, canvas'))
+      return
     event.preventDefault()
     event.stopPropagation()
     interact('select', range)

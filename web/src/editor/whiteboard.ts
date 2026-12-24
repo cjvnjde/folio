@@ -273,8 +273,9 @@ export async function whiteboard(
   })
   pane.addEventListener('mousedown', (event) => event.preventDefault())
   pane.addEventListener('click', (event) => {
-    event.stopPropagation()
-    if (!dragged && !drawn) void expand()
+    // One without a drag selects the canvas, as with a picture.
+    if (dragged || !drawn) event.stopPropagation()
+    if (!drawn) void expand()
   })
   pane.addEventListener('dblclick', (event) => {
     event.preventDefault()

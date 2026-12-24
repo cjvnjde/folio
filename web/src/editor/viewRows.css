@@ -138,7 +138,7 @@ section + section .view-group {
   grid-auto-flow: column;
   grid-auto-columns: minmax(184px, 1fr);
   gap: 8px;
-  max-height: min(640px, 76vh);
+  max-height: var(--chosen-height, min(640px, 76vh));
   overflow: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;

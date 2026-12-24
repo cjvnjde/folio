@@ -1,0 +1,225 @@
+/* The handles of a block that can be resized. The mark at its bottom right corner says that
+   it can be, as long as the mouse is over the block. The other corners and the sides have
+   theirs once the mouse is close to them. */
+.fr-handles {
+  --mark: color-mix(in srgb, var(--fg) 62%, var(--bg));
+  --rim: var(--bg);
+  display: grid;
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  container-type: size;
+  border-radius: var(--corner-s);
+  outline: 1.5px solid transparent;
+  outline-offset: -1.5px;
+  pointer-events: none;
+  transition: outline-color var(--quick) var(--ease);
+}
+/* White stands out best on a picture, in both themes. */
+:is(.fr-picture, .fr-frame:has(> .fr-body > .fr-embed:only-child .fr-picture)) > .fr-handles {
+  --mark: #fff;
+  --rim: #0006;
+}
+/* The pages of a PDF are white in both themes, where a dark rim would stand out. */
+.fr-frame:has(> .fr-body .fr-media > canvas) > .fr-handles {
+  --rim: transparent;
+}
+/* They share one cell and stand at its edges. Each line is 3px thick and 4px from the edge. */
+.fr-handles > .fr-grip {
+  grid-area: 1 / 1;
+  place-self: var(--at);
+  display: grid;
+  place-content: var(--at);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity var(--quick) var(--ease);
+}
+.fr-handles > .fr-grip:is(.is-near, :hover, :focus-visible),
+:is(.fr-frame, .fr-picture):hover > .fr-handles > .fr-se {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* With the focus on one, the block has its frame. */
+.fr-grip:is(:hover, :focus-visible) {
+  --mark: var(--accent);
+  outline: none;
+}
+.fr-corner {
+  width: 24px;
+  height: 24px;
+}
+.fr-corner svg {
+  width: 24px;
+  height: 24px;
+  rotate: var(--turn, 0deg);
+  pointer-events: none;
+}
+.fr-corner path {
+  fill: none;
+  stroke: var(--rim);
+  stroke-width: 5px;
+  stroke-linecap: round;
+}
+.fr-corner path + path {
+  stroke: var(--mark);
+  stroke-width: 3px;
+  transition: stroke var(--quick) var(--ease);
+}
+.fr-side::before {
+  content: '';
+  margin: 4px;
+  border-radius: var(--corner-full);
+  background: var(--mark);
+  box-shadow: 0 0 0 1px var(--rim);
+  transition: background-color var(--quick) var(--ease);
+}
+.fr-side:is(.fr-e, .fr-w) {
+  width: 18px;
+  height: 50px;
+  cursor: ew-resize;
+}
+.fr-side:is(.fr-e, .fr-w)::before {
+  width: 3px;
+  height: min(34px, 100cqh - 52px);
+}
+.fr-side:is(.fr-n, .fr-s) {
+  width: 50px;
+  height: 18px;
+  cursor: ns-resize;
+}
+.fr-side:is(.fr-n, .fr-s)::before {
+  width: min(34px, 100cqw - 52px);
+  height: 3px;
+}
+.fr-nw {
+  --at: start;
+  --turn: 180deg;
+}
+.fr-n {
+  --at: start center;
+}
+.fr-e {
+  --at: center end;
+}
+.fr-se {
+  --at: end;
+}
+.fr-s {
+  --at: end center;
+}
+.fr-sw {
+  --at: end start;
+  --turn: 90deg;
+}
+.fr-w {
+  --at: center start;
+}
+.fr-corner:is(.fr-nw, .fr-se) {
+  cursor: nwse-resize;
+}
+.fr-corner.fr-sw {
+  cursor: nesw-resize;
+}
+/* They stay in view on a block that is partly outside of the window, and the lines at its
+   sides stay clear of the corners. */
+.fr-frame > .fr-handles > .fr-grip {
+  position: sticky;
+  bottom: 12px;
+}
+.fr-frame > .fr-handles > :is(.fr-e, .fr-w) {
+  top: calc(var(--bar-space, 0px) + 44px);
+  bottom: 44px;
+  margin-block: 28px;
+}
+/* The middle of a block that is higher than the window can be far away from the mouse. */
+@container (height > 100vh) {
+  .fr-frame > .fr-handles > :is(.fr-e, .fr-w) {
+    top: calc(50% - 25px);
+    bottom: calc(50% - 25px);
+  }
+}
+/* So does the mark of a picture that is partly scrolled away. */
+.fr-strip .fr-se {
+  position: sticky;
+  right: 0;
+}
+/* The tools of a narrow block reach its middle. */
+@container (width < 300px) {
+  .fr-handles > .fr-n {
+    display: none;
+  }
+}
+/* A low or very narrow block has room for the mark only. */
+@container (height < 64px) or (width < 64px) {
+  .fr-handles > .fr-grip:not(.fr-se) {
+    display: none;
+  }
+}
+/* The frame of a block while it is selected or resized. */
+.fr-selected > .fr-widget:not(.fr-html, .fr-gallery, .fr-view) > .fr-frame > .fr-handles,
+.fr-resizing .fr-handles,
+.fr-handles:has(> :focus-visible) {
+  outline-color: var(--accent);
+}
+.fr-selected > .fr-widget > .fr-frame > .fr-handles > .fr-se {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* A formula fills its height, so the lines above and below it would cover it. */
+.fr-math > .fr-frame:not(.fr-sized) :is(.fr-n, .fr-s) {
+  display: none;
+}
+/* One in the text has words right beside it. */
+.fr-inlineMath > .fr-frame:not(.fr-sized) > .fr-handles {
+  inset: -4px -6px;
+  outline-offset: 0;
+}
+.fr-inlineMath > .fr-frame:not(.fr-sized) :is(.fr-corner, .fr-corner svg) {
+  width: 16px;
+  height: 16px;
+}
+/* A page takes the mouse for itself. The handles are in the room beside it and below it. */
+.fr-frame:has(.fr-html-preview) > .fr-handles > .fr-grip {
+  max-width: 16px;
+}
+.fr-frame:has(.fr-html-preview) > .fr-handles > :is(.fr-nw, .fr-n, .fr-sw, .fr-w) {
+  display: none;
+}
+/* Of the views only a board has a height to choose. A sound, or a file that shows only its
+   name, is one line. Without handles, the menu has no sizes either. */
+.fr-view > .fr-frame:not(:has(.view-board)) > .fr-handles,
+:is(.fr-embed, .fr-asset) > .fr-frame:not(:has(.fr-note)):has(.audio-row, .fr-file, .fr-error) > .fr-handles {
+  display: none;
+}
+:is(.fr-embed, .fr-asset) > .fr-frame:not(:has(.fr-note)):has(.audio-row, .fr-file, .fr-error) {
+  width: auto !important;
+  height: auto !important;
+}
+/* Nothing comes close to a handle before the finger is on it, so a tap shows all of them. */
+@media (hover: none) {
+  .fr-handles > .fr-corner {
+    width: 32px;
+    height: 32px;
+  }
+  .fr-widget:not(.fr-view) > .fr-frame:is(:hover, :focus-within) > .fr-handles,
+  .fr-picture:hover > .fr-handles,
+  .fr-editing > .fr-frame > .fr-handles {
+    outline-color: var(--accent);
+  }
+  :is(.fr-frame:is(:hover, :focus-within), .fr-picture:hover, .fr-editing > .fr-frame)
+    > .fr-handles
+    > .fr-grip {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* They would cover the words around a formula, where a tap opens it, and the cell of a
+     table that someone types in. */
+  .fr-inlineMath > .fr-frame:not(.fr-sized) > .fr-handles,
+  .fr-frame:has(.file-table-field) > .fr-handles {
+    visibility: hidden;
+  }
+}

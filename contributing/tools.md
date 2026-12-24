@@ -30,7 +30,7 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | MCP | `upload_asset`, `import_asset` | They bring in files from the agent's machine. The assistant has none, and the owner uploads files in the chat. `import_asset` is part of the local client. |
 | MCP | `clear_trash`, `git_status`, `git_sync` | They are about the whole vault, can't be undone or leave the server. Each needs a grant of its own, and the owner has a button for them. |
 | MCP | The arguments `expectedRevision` and `idempotencyKey` of tools that change something | They protect a change that is saved at once against edits by others and lost answers. |
-| Assistant, not in scheduled tasks | `resize_block` | The sizes of tables and pictures are kept in the browser, not in the vault. |
+| Assistant, not in scheduled tasks | `resize_block` | The sizes of blocks are kept in the browser, not in the vault. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
 The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) that the owner mentions are not on this list. They come from outside, and only the assistant gets them.

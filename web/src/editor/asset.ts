@@ -4,7 +4,7 @@ import { saveFile } from '../lib/saveFile'
 import { fileSize } from '../lib/text'
 import { htmlLimit } from '../markdown/htmlLimit'
 import type { Vault } from '../sync/types'
-import { audioPath, htmlPath, imagePath, videoPath } from '../vault/fileTypes'
+import { audioPath, htmlPath, imagePath, picturePath, videoPath } from '../vault/fileTypes'
 import { basename } from '../vault/paths'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import { AudioRow } from './AudioRow'
@@ -13,7 +13,8 @@ import { htmlPreview } from './htmlPreview'
 import { pdf } from './pdf'
 import { picture, type ImageOptions } from './picture'
 import { render, unmount } from './reactWidget'
-import { PreviewSizes, resizable } from './resize'
+import { resizable } from './resizable'
+import { PreviewSizes } from './resize'
 import { svgImage } from './svgImage'
 import { transcription } from './transcription'
 import { unload } from './video'
@@ -145,7 +146,12 @@ export function previewAsset(
   frame.append(body)
   host.replaceChildren(frame)
   const sizes = new PreviewSizes(entry.id, 1)
-  resizable(frame, sizes.get(0, 'asset'), (size) => sizes.set(0, 1, 'asset', size))
+  resizable(frame, {
+    kind: 'asset',
+    shaped: picturePath.test(entry.path) || /\.pdf$/i.test(entry.path),
+    size: sizes.get(0, 'asset'),
+    save: (size) => sizes.set(0, 1, 'asset', size),
+  })
   void asset(body, entry, assetURL, controller.signal, undefined, notes && { notes })
   return () => {
     controller.abort()

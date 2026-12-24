@@ -11,6 +11,7 @@ import { sizesFor } from './layout'
 import { tableStart } from './liveData'
 import { galleryAround, removeBlock } from './mediaDrag'
 import { subjects, type Block } from './render'
+import { resizes } from './resizable'
 
 export interface BlockMenu {
   kind: Block
@@ -23,8 +24,10 @@ export interface BlockMenu {
   // Opens the Markdown, or an equation.
   edit: () => void
   block: SourceRange
-  // Set when the block has a size to choose.
-  resizes: boolean
+  // Set when the block can be as wide as the page and is not yet.
+  widens: boolean
+  // Set when the block has another size than its own.
+  resized: boolean
   // The picture under the pointer, unless it is a video.
   image?: HTMLImageElement
   // Deletes the picture under the pointer, or else the block.
@@ -114,6 +117,8 @@ export function offerMenu(
     const picture = pictureAt(element, target)
     const slot = target.closest('.fr-picture') ?? image ?? host
     const video = !!slot.querySelector('video, [data-player]')
+    const size = sizesFor.get(view)?.get(from, kind, to)
+    const sizeable = kind === 'table' || resizes(host)
     return {
       kind,
       range,
@@ -122,7 +127,8 @@ export function offerMenu(
       openTools,
       edit: () => edit(),
       block: passage(view.state, from, to),
-      resizes: kind !== 'gallery' && kind !== 'view' && !host.querySelector('.audio-row'),
+      widens: sizeable && !size?.fullWidth && kind !== 'gallery' && kind !== 'view',
+      resized: sizeable && !!size,
       image: (picture && !video && slot.querySelector<HTMLImageElement>('.fr-picture > img')) || undefined,
       subject: picture ? (video ? 'video' : 'image') : subjectOf(element),
       remove: () => {

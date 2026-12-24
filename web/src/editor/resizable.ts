@@ -1,0 +1,334 @@
+import { linkedFile } from '../vault/fileTypes'
+import { isPicture } from './gallery'
+import { pointerDrag } from './pointerDrag'
+import { maximum, type Size } from './resize'
+import './resizable.css'
+
+/** The size of a box after a drag of one of its edges or corners. */
+export function dragSize(start: Size, edge: string, dx: number, dy: number, proportional: boolean) {
+  const x = edge.includes('w') ? -dx : edge.includes('e') ? dx : 0
+  const y = edge.includes('n') ? -dy : edge.includes('s') ? dy : 0
+  if (proportional) {
+    const delta = Math.abs(x / start.width) > Math.abs(y / start.height) ? x / start.width : y / start.height
+    const factor = Math.min(
+      maximum / start.width,
+      maximum / start.height,
+      Math.max(48 / start.width, 32 / start.height, 1 + delta),
+    )
+    return { width: Math.round(start.width * factor), height: Math.round(start.height * factor) }
+  }
+  return {
+    width: Math.min(maximum, Math.max(x ? 48 : 1, Math.round(start.width + x))),
+    height: Math.min(maximum, Math.max(y ? 32 : 1, Math.round(start.height + y))),
+  }
+}
+
+// How close the mouse gets to an edge before the handle there shows.
+const REACH = 32
+
+/** The edge or corner that a point in a box is close to. Empty in the middle. */
+export function edgeNear({ left, top, width, height }: Omit<DOMRect, 'toJSON'>, x: number, y: number) {
+  const side = (at: number, length: number, start: string, end: string) => {
+    // A low block has a middle as well.
+    const reach = Math.min(REACH, length / 4)
+    return at < reach ? start : at > length - reach ? end : ''
+  }
+  return side(y - top, height, 'n', 's') + side(x - left, width, 'w', 'e')
+}
+
+/**
+ * How high a row of pictures can get. `most` is for each picture the height at which it is as
+ * wide as the page. The row stops with the first one, or they would no longer be equally high.
+ */
+export function rowLimit(most: number[], height: number) {
+  // A very wide picture can be there from the start. The others don't wait for it.
+  return Math.min(maximum, ...most.filter((one) => one > height - 1))
+}
+
+/** Whether the width of a block says how high it is: a picture, a diagram or the pages of a PDF. */
+export const hasShape = ({ kind, source, target = '' }: { kind: string; source: string; target?: string }) =>
+  kind === 'mermaid' ||
+  (kind === 'embed' && (isPicture(target) || /\.pdf$/i.test(linkedFile(target)))) ||
+  (kind === 'html' && /^\s*<img\b[^>]*>\s*$/i.test(source))
+
+/** What gives such a block its shape, once it is drawn. */
+export const shapeOf = (frame: HTMLElement) =>
+  frame.querySelector('.fr-picture > :is(img, video), .fr-media > :is(video, canvas), .fr-diagram')
+
+/** The chosen height of a block. With a shape of its own it is as high as its width makes it. */
+export const heightOf = (size: Size | undefined, shaped: boolean) =>
+  shaped && size?.width ? 0 : (size?.height ?? 0)
+
+/** Whether a block that is drawn has a size to choose. Its styles leave out the handles if not. */
+export function resizes(host: HTMLElement) {
+  const handles = host.querySelector('.fr-handles')
+  return !!handles && getComputedStyle(handles).display !== 'none'
+}
+
+// The top right corner has the tools of the block.
+const edges = {
+  nw: 'top left',
+  n: 'top',
+  e: 'right',
+  se: 'bottom right',
+  s: 'bottom',
+  sw: 'bottom left',
+  w: 'left',
+}
+
+/** How a kind of block takes another size. */
+interface Way {
+  /** The handles that it has. */
+  edges: string[]
+  /** Shows the block in a size, or in its own. */
+  apply: (size?: Size) => void
+  /** Measures the block at the start of a drag. The result shows the size after one this far. */
+  start: () => (edge: string, dx: number, dy: number) => Size
+}
+
+function whole(frame: HTMLElement, handles: HTMLElement, shaped: boolean, centered: boolean): Way {
+  frame.append(handles)
+  function show(width: string, height: number) {
+    frame.classList.toggle('fr-sized', !!width || !!height)
+    frame.classList.toggle('fr-auto-height', !!width && !height)
+    frame.style.width = width
+    frame.style.setProperty('--frame-width', width)
+    frame.style.height = height ? `${height}px` : ''
+  }
+  function apply(size?: Size) {
+    const height = heightOf(size, shaped)
+    let width = size?.width
+    if (shaped && height) {
+      // Only a height was asked for. The width follows from that once the picture is there.
+      show('', 0)
+      const box = shapeOf(frame)?.getBoundingClientRect()
+      if (box?.height) width = Math.min(maximum, Math.round((height * box.width) / box.height))
+    }
+    show(size?.fullWidth ? 'var(--ed-full)' : width ? `${width}px` : '', shaped && width ? 0 : height)
+  }
+  return {
+    edges: Object.keys(edges),
+    apply,
+    start() {
+      const box = ((shaped && shapeOf(frame)) || frame).getBoundingClientRect()
+      return (edge, dx, dy) => {
+        // In the middle of a page it grows to both sides.
+        const size = dragSize(box, edge, centered ? 2 * dx : dx, dy, shaped)
+        if (shaped) size.height = 0
+        apply(size)
+        return size
+      }
+    },
+  }
+}
+
+// A row of pictures and a board are as wide as the page lets them be, and scroll sideways.
+const setHeight = (frame: HTMLElement, height?: number) =>
+  frame.style.setProperty('--chosen-height', height ? `${height}px` : '')
+
+/** How high a row or a board is now, and the size that makes it as high as asked, if it can be. */
+interface Heights {
+  shown: number
+  sized: (height: number) => Size
+}
+
+const heightBetween = (least: number, height: number, most: number): Size => ({
+  width: 0,
+  height: Math.round(Math.min(most, Math.max(least, height))),
+})
+
+/** The height of the pictures of a row, or nothing until one is there. */
+export function rowHeights(frame: HTMLElement): Heights | undefined {
+  const pictures = [...frame.querySelectorAll('.fr-strip .fr-picture > :is(img, video)')]
+  const heights = () => pictures.map((one) => one.getBoundingClientRect().height)
+  const shown = Math.max(0, ...heights())
+  if (!shown) return
+  const strip = frame.querySelector('.fr-strip')!
+  const allowed = parseFloat(getComputedStyle(strip).getPropertyValue('--row-height')) || shown
+  const chosen = frame.style.getPropertyValue('--chosen-height')
+  setHeight(frame, maximum)
+  const most = heights()
+  frame.style.setProperty('--chosen-height', chosen)
+  const height = Math.min(allowed, Math.max(...most))
+  const limit = rowLimit(most, height)
+  return {
+    shown,
+    // Small pictures are lower than the row lets them be.
+    sized: (next) => heightBetween(48, next > shown ? height + next - shown : next, limit),
+  }
+}
+
+/** The height of a board, or nothing until it is there. It ends below the last card. */
+export function boardHeights(frame: HTMLElement): Heights | undefined {
+  const board = frame.querySelector<HTMLElement>('.view-board')
+  if (!board?.offsetHeight) return
+  const { offsetHeight: shown, clientHeight, scrollHeight } = board
+  return { shown, sized: (next) => heightBetween(96, next, scrollHeight + shown - clientHeight) }
+}
+
+// All pictures of a row have one height.
+function row(frame: HTMLElement, handles: HTMLElement): Way {
+  const strip = () => frame.querySelector('.fr-strip')
+  const scrolled = (row = strip()) => (row?.scrollLeft ? row.scrollLeft / row.scrollWidth : 0)
+  // The row stays scrolled to the same place.
+  function apply(size?: Size, place = scrolled()) {
+    setHeight(frame, size?.height)
+    const row = place && strip()
+    if (row) row.scrollTo({ left: place * row.scrollWidth, behavior: 'instant' })
+  }
+  return {
+    edges: Object.keys(edges),
+    apply,
+    start() {
+      const row = strip()!
+      const { shown, sized } = rowHeights(frame)!
+      const picture = handles.parentElement!.querySelector(':scope > :is(img, video)') ?? handles
+      const box = picture.getBoundingClientRect()
+      // The row grows from its left end, so what is further to the right moves more.
+      const left = row.getBoundingClientRect().left + parseFloat(getComputedStyle(row).paddingLeft)
+      const start = { width: Math.max(box.width, box.right - left), height: box.height }
+      const place = scrolled()
+      return (edge, dx, dy) => {
+        const size = sized(shown + dragSize(start, edge, dx, dy, true).height - start.height)
+        apply(size, place)
+        return size
+      }
+    },
+  }
+}
+
+function board(frame: HTMLElement, handles: HTMLElement): Way {
+  frame.append(handles)
+  const apply = (size?: Size) => setHeight(frame, size?.height)
+  return {
+    edges: ['s', 'se'],
+    apply,
+    start() {
+      const { shown, sized } = boardHeights(frame)!
+      return (_edge, _dx, dy) => {
+        const size = sized(shown + dy)
+        apply(size)
+        return size
+      }
+    },
+  }
+}
+
+// A line around the corner. The wider one below it sets it off from what is behind it.
+const line = '<path d="M18.5 8v4.5a6 6 0 0 1-6 6H8"/>'
+const corner = `<svg viewBox="0 0 24 24" aria-hidden="true">${line}${line}</svg>`
+
+// A picture, the first image of a video or a page of a PDF (see pdf.ts) is there.
+function whenDrawn(frame: HTMLElement, done: (event: Event) => void) {
+  for (const type of ['load', 'loadedmetadata']) frame.addEventListener(type, done, true)
+}
+
+interface Options {
+  kind: string
+  /** See `hasShape`. */
+  shaped?: boolean
+  size?: Size
+  save: (size?: Size) => void
+}
+
+/** Lets a block be dragged to another size. Gives a way to show one that comes from elsewhere. */
+export function resizable(frame: HTMLElement, { kind, shaped = false, size: initial, save }: Options) {
+  const handles = document.createElement('span')
+  handles.className = 'fr-handles'
+  // A row has one set of them, at the picture under the mouse. The page of a file has its
+  // name in the frame as well.
+  if (kind === 'gallery' || kind === 'asset') {
+    const move = ({ target, type }: Event) => {
+      const picture = (target as Element).closest('.fr-picture')
+      if (!picture || picture === handles.parentElement) return
+      // Until the mouse is there, the first one that is loaded has them for the keyboard.
+      if (type === 'pointerover' || !handles.closest('.fr-picture')) picture.append(handles)
+    }
+    frame.addEventListener('pointerover', move)
+    whenDrawn(frame, move)
+  }
+  const way =
+    kind === 'gallery'
+      ? row(frame, handles)
+      : kind === 'view'
+        ? board(frame, handles)
+        : whole(frame, handles, shaped, kind === 'asset')
+  const { apply, start } = way
+  let saved = initial
+  if (initial) apply(initial)
+  if (shaped) whenDrawn(frame, () => saved?.height && apply(saved))
+  function commit(size?: Size) {
+    apply(size)
+    saved = size
+    save(size)
+  }
+  const grips = new Map<string, HTMLElement>()
+  for (const [edge, label] of Object.entries(edges)) {
+    if (!way.edges.includes(edge)) continue
+    const handle = document.createElement('button')
+    handle.type = 'button'
+    handle.className = `fr-grip fr-${edge.length === 2 ? 'corner' : 'side'} fr-${edge}`
+    handle.tabIndex = edge === 'se' ? 0 : -1
+    handle.title = `Resize from ${label} · Double-click to reset`
+    handle.setAttribute('aria-label', `Resize preview from ${label}. Arrow keys resize; Enter resets.`)
+    handle.value = edge
+    if (edge.length === 2) handle.innerHTML = corner
+    grips.set(edge, handle)
+    handles.append(handle)
+  }
+  // The mark at the bottom right says that the block can be resized. The other handles
+  // show once the mouse is close to them.
+  let near: HTMLElement | undefined
+  function approach(edge = '') {
+    const next = grips.get(edge) ?? grips.get(edge.charAt(0))
+    if (next === near) return
+    near?.classList.remove('is-near')
+    near = next
+    near?.classList.add('is-near')
+  }
+  const follow = ({ target, pointerType, buttons, clientX, clientY }: PointerEvent) => {
+    if (pointerType === 'touch' || buttons) return
+    const box = handles.parentElement
+    const over = target as Element
+    // A page in the block keeps the mouse to itself, so it is not known where that goes.
+    if (!box?.contains(over) || over.closest('iframe, .fr-block-tools')) approach()
+    else approach(edgeNear(box.getBoundingClientRect(), clientX, clientY))
+  }
+  frame.addEventListener('pointerover', follow)
+  frame.addEventListener('pointermove', follow)
+  frame.addEventListener('pointerleave', () => approach())
+  handles.onkeydown = (event) => {
+    if (!event.key.startsWith('Arrow')) return
+    event.preventDefault()
+    event.stopPropagation()
+    const step = event.shiftKey ? 32 : 8
+    const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0
+    const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0
+    commit(start()('se', dx, dy))
+  }
+  handles.onclick = (event) => {
+    if (event.detail === 0 || event.detail === 2) commit()
+  }
+  handles.onpointerdown = (event) => {
+    const handle = (event.target as Element).closest('button')
+    if (!handle || !event.isPrimary || event.button !== 0) return
+    event.preventDefault()
+    const drag = start()
+    let size: Size | undefined
+    frame.classList.add('fr-resizing')
+    pointerDrag(handle, event, {
+      move(dx, dy) {
+        if (size || Math.abs(dx) + Math.abs(dy) >= 3) size = drag(handle.value, dx, dy)
+      },
+      end(complete) {
+        frame.classList.remove('fr-resizing')
+        if (!complete) apply(saved)
+        else if (size) commit(size)
+      },
+    })
+  }
+  return (size?: Size) => {
+    saved = size
+    apply(size)
+  }
+}

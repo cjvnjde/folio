@@ -59,6 +59,8 @@ In **Group**, drag the columns into order, hide some, and add a column that has 
 
 A board of tasks has the columns **Open** and **Done**.
 
+A long board scrolls. Drag the mark at its bottom right corner to make it higher or lower.
+
 ### Cards
 
 ![Trips as cards, with a picture or the first words of the note](../images/cards.webp)

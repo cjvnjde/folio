@@ -14,7 +14,7 @@ A canvas is a drawing without edges. Put boxes, arrows, text, pen strokes and pi
 
 ## In the note
 
-The note shows the canvas as a window. Drag in it to look around, or choose **Fit canvas** to see all of it. Double-click it to draw. Drag a corner to make the window larger.
+The note shows the canvas as a window. Drag in it to look around, or choose **Fit canvas** to see all of it. Double-click it to draw. Drag the mark at its corner to make the window larger.
 
 ![A note with the whole canvas in a window](../images/canvas-in-note.webp)
 

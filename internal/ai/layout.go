@@ -14,7 +14,7 @@ import (
 // change one.
 var resizeBlock = tools.DefineWith(tools.Tool{
 	Name:        "resize_block",
-	Description: "Change how large a picture, table, diagram, embed, HTML preview or formula of the open page is shown. The Markdown stays the same. For the full page width use fullWidth alone. For a picture set only one side, and the other follows. Use pixels, or widthScale and heightScale relative to the size now (1.25 is 25% larger). Tables also take equalColumns or columnWidths. For the usual size use reset alone. Can't be combined with changes to the text of the page.",
+	Description: "Change how large a picture, table, diagram, board, embed, HTML preview or formula of the open page is shown. The Markdown stays the same. For the full page width use fullWidth alone. For a picture, diagram or PDF set one side, and the other follows. A board and a row of pictures take only a height. Use pixels, or widthScale and heightScale, where 1.25 is 25% larger than now. Tables also take equalColumns or columnWidths. For the usual size use reset alone. Can't be combined with changes to the text.",
 	Activity:    "Changing a size…", Needs: []tools.Scope{tools.Write}, Changes: true,
 }, resizeSchema(), func(c *tools.Call, in resizeArgs) (tools.Fields, error) {
 	r, ok := c.Changes.(recorder)
@@ -68,7 +68,7 @@ func (r recorder) resize(c *tools.Call, in resizeArgs) (tools.Fields, error) {
 	return tools.Fields{"path": d.Path}, nil
 }
 
-const layoutProperties = `"fullWidth":{"type":"boolean","description":"Fill the usable page width, preserving the natural aspect ratio for pictures."},
+const layoutProperties = `"fullWidth":{"type":"boolean","description":"As wide as the page."},
   "width":{"type":"integer","minimum":48,"maximum":8192},
   "height":{"type":"integer","minimum":32,"maximum":8192},
   "widthScale":{"type":"number","minimum":0.1,"maximum":10},

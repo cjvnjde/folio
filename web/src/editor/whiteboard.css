@@ -24,7 +24,7 @@
 }
 /* The frame around it has the same corners. */
 .fr-frame:has(.fr-whiteboard) > .fr-handles {
-  border-radius: calc(var(--corner-l) - 5px);
+  border-radius: var(--corner-l);
 }
 .fr-whiteboard.is-moving {
   cursor: grabbing;

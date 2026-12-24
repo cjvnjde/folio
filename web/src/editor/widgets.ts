@@ -23,7 +23,8 @@ import {
 } from './openDiagram'
 import { showPicture } from './reel'
 import { renderBlock, type Block } from './render'
-import { resizable, type PreviewSizes } from './resize'
+import { hasShape, heightOf, resizable } from './resizable'
+import type { PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
 import { tableEditor } from './table'
 import { updatingTable } from './tableGrid'
@@ -129,9 +130,11 @@ export class Rendered extends WidgetType {
     this.pictures = description.pictures
   }
   override get estimatedHeight() {
-    if (!this.block) return -1
-    const saved = this.sizes.get(this.from, this.kind)
-    return saved?.height || this.sizes.measure(this.source) || (this.kind === 'mermaid' ? 432 : -1)
+    const { block, kind, source, from, length, sizes } = this
+    if (!block) return -1
+    // What a row of pictures or a board has is not the height of the whole block.
+    const saved = kind === 'gallery' || kind === 'view' ? undefined : sizes.get(from, kind, from + length)
+    return heightOf(saved, hasShape(this)) || sizes.measure(source) || (kind === 'mermaid' ? 432 : -1)
   }
   override eq(other: Rendered) {
     return (
@@ -321,12 +324,18 @@ export class Rendered extends WidgetType {
       if (this.open) this.showCanvas(host, view)
       ends.push(() => releaseDiagram(view, host))
     }
-    if (kind !== 'table' && kind !== 'view' && kind !== 'gallery') {
-      const resize = resizable(frame, sizes.get(this.from, kind), (size) => {
-        const { from, to } = span()
-        sizes.set(from, to, kind, size)
+    if (kind !== 'table') {
+      const saved = ({ from, to } = span()) => sizes.get(from, kind, to)
+      const resize = resizable(frame, {
+        kind,
+        shaped: hasShape(this),
+        size: saved({ from: this.from, to: this.from + this.length }),
+        save(size) {
+          const { from, to } = span()
+          sizes.set(from, to, kind, size)
+        },
       })
-      ends.push(sizes.listen(() => resize(sizes.get(span().from, kind))))
+      ends.push(sizes.listen(() => resize(saved())))
     }
     if (!editing) {
       if (kind === 'table') ends.push(tableEditor(frame, view, () => span().from, source, comment))

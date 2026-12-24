@@ -56,94 +56,25 @@
   box-sizing: border-box;
   padding: 0 16px 16px 0;
 }
-/* The frame of a block with its grips. It shows while the block is selected or resized.
-   Until then, the small tools are enough, and a grip once the mouse is close to it. */
-.fr-handles {
-  --grips: 0;
-  display: block;
-  position: absolute;
-  z-index: 2;
-  inset: 5px;
-  outline: 1.5px solid transparent;
-  outline-offset: 4px;
-  pointer-events: none;
-  transition: outline-color var(--quick) var(--ease);
-}
 .fr-current-picture .fr-picture {
   outline: 1.5px solid var(--accent);
   outline-offset: -1.5px;
   border-radius: var(--corner-s);
 }
-.fr-selected > .fr-widget:not(.fr-html) > .fr-frame > .fr-handles,
-.fr-frame.fr-resizing > .fr-handles,
-.fr-handles:has(> :focus-visible) {
-  --grips: 1;
-  outline-color: var(--accent);
-}
-.fr-handles .fr-grip {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  background: transparent;
-  cursor: ns-resize;
-  opacity: var(--grips);
-  pointer-events: auto;
-  touch-action: none;
-  user-select: none;
-  transition: opacity var(--quick) var(--ease);
-}
-.fr-handles > .fr-grip:is(.is-near, :hover) {
-  opacity: 1;
-}
-.fr-grip::before {
-  content: '';
-  width: 9px;
-  height: 9px;
-  border: 1.5px solid var(--bg);
-  border-radius: var(--corner-full);
-  background: var(--accent);
-  box-shadow: 0 0 2px #0004;
-}
-.fr-grip:is(:hover, :focus-visible)::before {
-  transform: scale(1.25);
-}
-.fr-grip:is(.fr-nw, .fr-w, .fr-sw) {
-  left: 0;
-}
-.fr-grip:is(.fr-ne, .fr-e, .fr-se) {
-  left: 100%;
-}
-.fr-grip:is(.fr-nw, .fr-n, .fr-ne) {
-  top: 0;
-}
-.fr-grip:is(.fr-sw, .fr-s, .fr-se) {
-  top: 100%;
-}
-.fr-grip:is(.fr-e, .fr-w) {
-  cursor: ew-resize;
-}
-.fr-grip:is(.fr-nw, .fr-se) {
-  cursor: nwse-resize;
-}
-.fr-grip:is(.fr-ne, .fr-sw) {
-  cursor: nesw-resize;
-}
-/* The grips used to extend the scrollable content past the frame edges. */
-.fr-sized > .fr-handles,
-.fr-frame:has(.fr-html-preview) > .fr-handles {
-  inset: 9px;
-  outline-offset: 8px;
-}
 .fr-resizing :is(iframe, img, video) {
   pointer-events: none;
 }
+/* The content of a resized block fills it. What has a shape of its own is as high as its
+   width makes it, and there the block follows its content. */
+.fr-sized {
+  --fill: 100%;
+}
+.fr-auto-height {
+  --fill: auto;
+}
 .fr-sized > .fr-body,
 .fr-sized > .fr-body > .fr-embed:only-child {
-  height: 100%;
+  height: var(--fill);
 }
 .fr-widget:is(.fr-asset, .fr-mermaid) > .fr-sized > .fr-body,
 .fr-sized > .fr-body > .fr-embed:only-child,
@@ -152,9 +83,11 @@
   flex-direction: column;
 }
 .fr-widget .fr-sized :is(.fr-media, .fr-diagram) {
-  flex: 1 1 0;
   min-height: 0;
   max-height: none;
+}
+.fr-sized:not(.fr-auto-height) :is(.fr-media, .fr-diagram, .fr-media > canvas) {
+  flex: 1 1 0;
 }
 .fr-sized .fr-actions {
   flex: none;
@@ -169,27 +102,13 @@
 .fr-asset .fr-sized .fr-picture,
 .fr-asset .fr-sized .fr-picture > img {
   width: 100%;
-  height: 100%;
+  height: var(--fill);
   min-height: 0;
   max-height: none;
   object-fit: contain;
 }
-.fr-widget .fr-auto-height > .fr-body,
-.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child {
-  display: block;
-  height: auto;
-}
-.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child,
-.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child .fr-picture,
-.fr-widget .fr-auto-height > .fr-body > .fr-embed:only-child .fr-picture > :is(img, video) {
-  height: auto;
-  max-height: none;
-}
 .fr-widget .fr-sized .fr-picture > :is(img, video) {
   object-fit: fill;
-}
-.fr-sized .fr-media > canvas {
-  flex: 1 1 0;
 }
 .fr-sized > .fr-body > .fr-html-preview {
   min-width: calc(var(--frame-width, 0px) - 16px);
@@ -295,10 +214,6 @@
   min-width: 0.24em;
   margin: 0;
 }
-/* A formula is too low for handles above and below its center. */
-.fr-math > .fr-frame:not(.fr-sized) :is(.fr-n, .fr-s) {
-  display: none;
-}
 /* Beside its Markdown, while that shows. */
 .fr-inlineMath.fr-editing {
   margin-inline-start: 0.45em;
@@ -306,15 +221,6 @@
 .fr-inlineMath .fr-body {
   display: inline;
   overflow-wrap: normal;
-}
-/* It has words right beside it and lines above and below it. */
-.fr-inlineMath .fr-frame:not(.fr-sized) > .fr-handles {
-  inset: -2px -3px;
-  outline-offset: 0;
-  border-radius: var(--corner-s);
-}
-.fr-inlineMath .fr-frame:not(.fr-sized) > .fr-handles > .fr-grip:not(.fr-se) {
-  display: none;
 }
 .fr-widget .katex {
   font-size: 1.1em;
@@ -330,8 +236,7 @@
 .fr-widget.fr-math .fr-body {
   cursor: default;
 }
-.fr-widget button,
-.fr-handles {
+.fr-widget button {
   user-select: none;
 }
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body:empty),
@@ -418,9 +323,16 @@
 .fr-widget:has(.fr-strip) {
   container-type: inline-size;
 }
+/* As a length, resizable.ts can read it in pixels. */
+@property --row-height {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 .fr-widget .fr-strip {
   --column: 100cqw;
-  --height: clamp(min(0.5 * var(--column), 200px), 0.34 * var(--column), 260px);
+  --usual: clamp(min(0.5 * var(--column), 200px), 0.34 * var(--column), 260px);
+  --row-height: var(--chosen-height, var(--usual));
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -478,7 +390,12 @@
   width: auto;
   max-width: none;
   margin-inline: auto;
-  height: min(var(--height), var(--tall, 100vh), var(--column) / var(--ratio, 1));
+  /* A small one isn't blown up, but it grows with a row that is made higher. */
+  height: min(
+    var(--row-height),
+    var(--tall, 100vh) + max(0px, var(--row-height) - var(--usual)),
+    var(--column) / var(--ratio, 1)
+  );
 }
 /* The tools stay in view on a picture that is partly scrolled away. */
 .fr-widget .fr-strip .fr-block-tools {
@@ -910,18 +827,7 @@
   color: inherit;
   background: color-mix(in srgb, #e8b632 32%, transparent);
 }
-@media (hover: hover) {
-  /* A page in the block keeps the mouse to itself, so its grips always wait for it. */
-  .fr-frame:not(:hover, .fr-resizing, :has(.fr-html-preview)) .fr-grip {
-    pointer-events: none;
-  }
-}
 @media (hover: none) {
-  /* Nothing comes close to a grip before the finger is on it. */
-  .fr-frame:is(:hover, :focus-within) > .fr-handles {
-    --grips: 1;
-    outline-color: var(--accent);
-  }
   /* A finger scrolls the pictures itself. */
   .fr-reel > .fr-arrow {
     display: none;
@@ -934,18 +840,6 @@
   }
 }
 @media (hover: none), (max-width: 760px) {
-  .fr-editing .fr-handles {
-    --grips: 1;
-    outline-color: var(--accent);
-  }
-  .fr-handles .fr-grip {
-    width: 24px;
-    height: 24px;
-  }
-  /* It would cover the words around it, and a tap there would open the formula. */
-  .fr-inlineMath .fr-frame:not(.fr-sized) > .fr-handles > .fr-grip {
-    display: none;
-  }
   .fr-widget .fr-picture {
     min-width: min(100%, 140px);
     min-height: 3.4rem;
@@ -1021,8 +915,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fr-widget:not(.fr-editing) > .fr-frame:has(.audio-row) > .fr-block-tools,
-.fr-frame:has(.audio-row) > .fr-handles {
+.fr-widget:not(.fr-editing) > .fr-frame:has(.audio-row) > .fr-block-tools {
   display: none;
 }
 /* How far the text of a recording is, below its player. */

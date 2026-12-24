@@ -59,6 +59,8 @@ export async function pdf(host: HTMLElement, url: string, name: string, signal: 
       canvas.height = Math.ceil(viewport.height)
       await item.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE }).promise
       item.cleanup()
+      // As with a picture: its width can follow from its shape.
+      canvas.dispatchEvent(new Event('load'))
       current = number
       prev.disabled = current === 1
       next.disabled = current === doc.numPages

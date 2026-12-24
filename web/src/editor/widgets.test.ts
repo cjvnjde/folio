@@ -76,6 +76,40 @@ describe('deleting a block from its menu', () => {
   })
 })
 
+describe('the sizes in the menu of a block', () => {
+  const picture = '![[Photo.png]]',
+    row = '![a](a.png) ![b](b.png)',
+    table = '| A |\n| --- |\n| 1 |',
+    board = '```folio-view\nlayout: board\n```'
+
+  it.each([
+    [table, 'table', true],
+    [picture, 'embed', true],
+    [row, 'gallery', false],
+    [board, 'view', false],
+  ])('go back once %j has another one', async (source, kind, widens) => {
+    const entries = ['a.png', 'b.png'].map((path) => ({ kind: 'asset', id: path, path }) as Entry)
+    const { view } = await openNote(source, { entries, assetURL: async () => 'data:,' })
+    const block = view.contentDOM.querySelector<HTMLElement>('.folio-rendered')!
+    // The handles of a row come with its first picture.
+    block.querySelector('.fr-picture > img')?.dispatchEvent(new Event('load'))
+    const menu = () => blockMenus.get(block)!(block)
+    expect(menu()).toMatchObject({ widens, resized: false })
+    const sizes = sizesFor.get(view)!
+    sizes.set(0, source.length, kind, { width: 0, height: 200 })
+    expect(menu()).toMatchObject({ widens, resized: true })
+    if (!widens) return
+    sizes.set(0, source.length, kind, { width: 900, height: 0, fullWidth: true })
+    expect(menu()).toMatchObject({ widens: false, resized: true })
+  })
+
+  it('leaves them out where the styles hide the handles', async () => {
+    const { block } = await openBlock('![[Memo.m4a]]')
+    block.querySelector<HTMLElement>('.fr-handles')!.style.display = 'none'
+    expect(blockMenus.get(block)!(block)).toMatchObject({ widens: false, resized: false })
+  })
+})
+
 it('keeps the place of a row of pictures for those that stay', async () => {
   const row = '![a](a.png) ![b](b.png) ![c](c.png)'
   const { view, block } = await openBlock(`One\n\n${row}\n\nTwo`)

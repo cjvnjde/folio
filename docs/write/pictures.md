@@ -19,9 +19,11 @@ A file can have up to 64 MiB. The [server setting](../reference/settings.md#file
 ## Look closer, resize, move
 
 - **Zoom:** double-click a picture.
-- **Resize:** move the mouse to an edge or a corner and drag the grip that shows there. Click the picture to see all of them. Double-click a grip to go back. Sizes are saved in this browser, not in the file.
+- **Resize:** drag the mark at its bottom right corner, or the line that shows near a side. Double-click either to go back. On a phone, tap the picture first.
 - **Move:** drag the picture to another place in the text.
 - **More:** right-click it to copy, comment, draw or delete.
+
+Everything that has this mark can be resized, such as a diagram, a canvas or a PDF. Sizes are saved in this browser, not in the file.
 
 ## Galleries
 
@@ -30,6 +32,8 @@ Pictures and videos on one line become a gallery. Add several at once, or drag a
 ![A row of illustrated postcards that runs to the edge of the page](../images/gallery.webp)
 
 Scroll sideways to see the rest. Double-click a picture to open it, then swipe or use the arrow keys.
+
+Drag the mark of one picture to make the whole gallery higher or lower. It grows until a picture is as wide as the page.
 
 ## Draw on a picture
 
