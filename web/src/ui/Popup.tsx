@@ -5,6 +5,7 @@ import { MenuPopup } from './MenuPopup'
 /** A button that opens a menu. */
 export function Popup({
   label,
+  title = label,
   trigger,
   children,
   align = 'end',
@@ -13,6 +14,7 @@ export function Popup({
   finalFocus,
 }: {
   label: string
+  title?: string
   trigger: ReactNode
   children: ReactNode
   align?: 'start' | 'end'
@@ -27,7 +29,7 @@ export function Popup({
       onOpenChange={onOpenChange}
       onOpenChangeComplete={(open) => !open && onClosed?.()}
     >
-      <Menu.Trigger className="ai-menu-trigger" aria-label={label} title={label}>
+      <Menu.Trigger className="ai-menu-trigger" aria-label={label} title={title}>
         {trigger}
       </Menu.Trigger>
       <MenuPopup layer="ai-menu-anchor" className="ai-menu" align={align} finalFocus={finalFocus}>

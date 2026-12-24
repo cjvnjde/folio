@@ -21,8 +21,6 @@ import { errorMessage } from '../lib/errors'
 import { matches, type SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
 import { Send } from '../ui/Send'
-import { takeFocus } from '../ui/takeFocus'
-import { keyboardClosed } from '../ui/typing'
 import { useStableCallback } from '../ui/useStableCallback'
 import { attachmentFolder } from '../vault/paths'
 import { promptText } from '../vault/prompts'
@@ -45,6 +43,7 @@ import {
   serverLimit,
 } from './context'
 import type { PromptDraft } from './drafts'
+import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { dictates, modelInUse, unavailable } from './models'
 import { chatPending } from './pageState'
 import {
@@ -242,11 +241,7 @@ export function Prompt({
     if (sends) sendNow()
     else back()
   })
-  // A phone gets its keyboard back only for who wants to type. The chat closes without the focus.
-  function back() {
-    if (keyboardClosed()) takeFocus(root.current)
-    else view.current!.focus()
-  }
+  const back = () => focusWithoutKeyboard(input.current)
 
   async function uploadFiles(files: File[], dropped = false) {
     if (locked || !files.length) return
@@ -306,7 +301,7 @@ export function Prompt({
     observer.observe(parent)
     observer.observe(area)
     return () => observer.disconnect()
-  }, [input, writing, pending, searching, speaking, prompt.text, use.model, use.effort, chatHost])
+  }, [input, writing, pending, searching, speaking, prompt.text, chatHost])
 
   function choices(): Choice[] {
     if (!shown) return []
@@ -494,29 +489,6 @@ export function Prompt({
         >
           {writing ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
         </button>
-        {use.model && (
-          <div className="ai-models" onMouseDown={(event) => event.preventDefault()}>
-            <button
-              className="ai-model"
-              disabled={locked}
-              aria-label="Change model"
-              title={use.model}
-              onClick={() => picker.open('models')}
-            >
-              <span>{use.model}</span>
-            </button>
-            {use.effort && (
-              <button
-                className="ai-model"
-                disabled={locked}
-                aria-label="Change effort"
-                onClick={() => picker.open('effort')}
-              >
-                <span>{use.effort}</span>
-              </button>
-            )}
-          </div>
-        )}
         {speech ? (
           <Dictating
             {...{ dictation, speech }}

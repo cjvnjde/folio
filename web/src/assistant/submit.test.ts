@@ -206,6 +206,37 @@ describe('Stop', () => {
   })
 })
 
+it('leaves an answer unread until the chat shows it, and also a failure', async () => {
+  const { book, doc, vault } = workspace()
+  await book.open(doc.id)
+  const unread = () => book.get(doc.id).unread
+  const ask = async () => {
+    book.set(doc.id, { unread: false })
+    book.prompt(doc.id, { text: 'What is this?' })
+    await book.submit(doc)
+  }
+  vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'A greeting.' })
+  await ask()
+  expect(unread()).toBe(true)
+  vi.mocked(run).mockRejectedValueOnce(new Error('No answer.'))
+  await ask()
+  expect(unread()).toBe(true)
+  // Whoever stops the assistant knows.
+  vi.mocked(run).mockImplementationOnce(async () => {
+    book.get(doc.id).pending!.controller.abort()
+    throw new Error('Aborted.')
+  })
+  await ask()
+  expect(unread()).toBe(false)
+  // The reply to a comment is not in the chat.
+  const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+  book.input(doc.id, id, 'What is this?')
+  vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'A greeting.' })
+  await book.submit(vault.doc, book.get(doc.id).drafts.comments[0])
+  expect(vault.doc.threads[0].messages).toHaveLength(2)
+  expect(unread()).toBe(false)
+})
+
 it('sends the servers a message mentions, and keeps with the answer what they were asked', async () => {
   const { book, doc } = workspace()
   await book.open(doc.id)

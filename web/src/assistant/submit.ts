@@ -271,6 +271,7 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
     if (!signal.aborted || book.props.preferences.enabled)
       book.setError(id, lane, signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error))
   } finally {
-    book.set(id, { pending: undefined })
+    const unread = thread ? book.get(id).unread : !signal.aborted
+    book.set(id, { pending: undefined, unread })
   }
 }

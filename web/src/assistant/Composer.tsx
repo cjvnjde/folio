@@ -4,6 +4,7 @@ import { matches, type SourceRange } from '../markdown/passages'
 import { animateHeight } from './animateHeight'
 import { ChangeSummary } from './ChangeSummary'
 import { ChatHeader } from './ChatHeader'
+import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
 import { chatPending, conversation } from './pageState'
 import { Prompt } from './Prompt'
@@ -40,6 +41,10 @@ export function Composer(props: Props) {
   const chat = conversation(page)
   const change = page.conversationId && page.changes[page.conversationId]
   const hasDraft = !!page.drafts.prompt.text && !pending
+  const { unread } = page
+  useLayoutEffect(() => {
+    if (open && unread) book.set(id, { unread: false })
+  }, [book, id, open, unread])
   useLayoutEffect(() => {
     if (docked) return
     const element = root.current!
@@ -66,6 +71,11 @@ export function Composer(props: Props) {
           '.ai-passage-preview, .ai-menu-anchor, .chat-panel > .resize, .icon-picker[aria-label="Chat icon"]',
         ))
     )
+  }
+  // Whoever comes to the chat while an answer waits wants to read it.
+  function enter() {
+    setFocus(true)
+    if (unread) expand(true)
   }
   function minimize() {
     reference.hide()
@@ -105,7 +115,7 @@ export function Composer(props: Props) {
   }
   const classes = [
     'ai-composer',
-    hasDraft && 'has-draft',
+    (hasDraft || unread) && 'has-title',
     docked && 'is-docked',
     open && 'is-expanded',
     (focused || (open && !docked)) && 'is-focused',
@@ -135,10 +145,10 @@ export function Composer(props: Props) {
           else options.onError('This passage has changed. Select it again.')
         }
       }}
-      onFocus={() => setFocus(true)}
+      onFocus={enter}
       // Not on pointerdown: Safari drops a tap that changes the page before it
       // ends, and only a second one would bring up the keyboard.
-      onClickCapture={() => setFocus(true)}
+      onClickCapture={enter}
       onBlur={(event) => {
         if (menu || internal(event.relatedTarget)) return
         if (event.relatedTarget) minimize()
@@ -156,6 +166,7 @@ export function Composer(props: Props) {
       {reference.card}
       <ChatHeader
         {...{ book, page, doc, options, input, docked, expand, close }}
+        read={unread && !open ? () => focusWithoutKeyboard(input.current) : undefined}
         size={open && !docked ? { large, toggle: toggleSize } : undefined}
         onMenu={setMenu}
       />

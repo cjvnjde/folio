@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
+import { EditorView } from '@codemirror/view'
 import { act, createRef } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { SourceRange } from '../markdown/passages'
 import Assistant from './Assistant'
+import { run } from './run'
 import { note, workspace } from './testing'
 import { render } from './testingDom'
 import type { AssistantHandle, AssistantProps } from './types'
 
+vi.mock('./run', () => ({ run: vi.fn() }))
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
@@ -120,4 +123,24 @@ it('changes the panel only once a touch is a tap, and another comment only with 
   // The other one is empty, so it goes.
   await press(cards()[0], 'click')
   expect(open()).toEqual([true])
+})
+
+it('tells in the minimized chat that an answer waits, and opens it from there', async () => {
+  const { host, show } = await assistant()
+  let answer!: (result: Awaited<ReturnType<typeof run>>) => void
+  vi.mocked(run).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const button = (name: string) => host.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!
+  const status = () => host.querySelector('.ai-bubble [role=status]')?.ariaLabel
+  const field = EditorView.findFromDOM(host.querySelector<HTMLElement>('[aria-label="Page prompt"]')!)!
+  await act(async () => field.dispatch(field.state.replaceSelection('What is this?')))
+  await act(async () => button('Send to AI').click())
+  await show(null, undefined, { minimized: true })
+  expect(status()).toBe('Working')
+  await act(async () => answer({ done: true, reply: 'A greeting.' }))
+  expect(status()).toBe('New answer')
+  await act(async () => button('Restore page chat').click())
+  await show(null)
+  expect(host.textContent).toContain('A greeting.')
+  await show(null, undefined, { minimized: true })
+  expect(status()).toBeUndefined()
 })

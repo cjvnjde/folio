@@ -33,6 +33,8 @@ export interface PageState {
   historyError?: string
   /** One at a time on each note. */
   pending?: Pending
+  /** The chat got an answer, or failed to, while its conversation was closed. */
+  unread?: boolean
   /** By thread, or "page" for the chat. */
   errors: Record<string, string>
   /** What the last answer changed, by thread or conversation. */

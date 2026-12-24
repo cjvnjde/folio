@@ -18,6 +18,7 @@ import { useTouch, useTouchTyping } from '../ui/typing'
 import { Book } from './book'
 import { Composer } from './Composer'
 import { sameRange } from './context'
+import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { chatPending } from './pageState'
 import { PassageToolbar } from './PassageToolbar'
 import { Threads } from './Threads'
@@ -59,13 +60,17 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     book.props = options
   })
   useLayoutEffect(() => book.connect(), [book])
+  const restore = useEffectEvent(() => {
+    if (!focusOnRestore.current) return
+    focusOnRestore.current = false
+    if (pendingRange.current) insertPassage.current?.(pendingRange.current)
+    pendingRange.current = null
+    // An answer is there to be read first.
+    if (page.unread) focusWithoutKeyboard(input.current)
+    else input.current?.focus({ preventScroll: true })
+  })
   useLayoutEffect(() => {
-    if (!options.minimized && focusOnRestore.current) {
-      focusOnRestore.current = false
-      if (pendingRange.current) insertPassage.current?.(pendingRange.current)
-      pendingRange.current = null
-      input.current?.focus({ preventScroll: true })
-    }
+    if (!options.minimized) restore()
   }, [options.minimized])
   // The assistant asks the owner something, and waits.
   const question = chatPending(page)?.question?.id
@@ -253,7 +258,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         onClick={focusChat}
       >
         <MessageCircle size={18} />
-        {chatPending(page) && <span role="status" aria-label="Working" />}
+        {chatPending(page) ? (
+          <span role="status" aria-label="Working" />
+        ) : (
+          page.unread && <span className="ai-unread" role="status" aria-label="New answer" />
+        )}
       </button>
     ) : (
       <Composer

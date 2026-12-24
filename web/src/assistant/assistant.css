@@ -65,6 +65,19 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
+  background: var(--muted);
+}
+/* An answer that nobody has read yet. */
+.ai-unread {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--focus);
+}
+.ai-bubble .ai-unread {
+  margin: 0;
   background: var(--focus);
 }
 .ai-composer:not(.is-docked),
@@ -88,8 +101,13 @@
   box-shadow: none;
 }
 .ai-header {
-  display: flex;
+  display: grid;
+  /* The icon, the title, the model and then the buttons. The title gives way
+     to the model until little of it is left. */
+  grid-template-columns: auto minmax(64px, 1fr) minmax(0, max-content);
+  grid-auto-flow: column;
   align-items: center;
+  container: chat-header / inline-size;
   /* Its icons stand above the round buttons of the prompt. */
   padding: 5px 11px;
   color: var(--muted);
@@ -100,7 +118,7 @@
   height: 42px;
   overflow: clip;
 }
-.ai-composer:not(.is-docked, .is-focused, .has-draft) .ai-header {
+.ai-composer:not(.is-docked, .is-focused, .has-title) .ai-header {
   visibility: hidden;
   pointer-events: none;
   padding-block: 0;
@@ -111,7 +129,7 @@
 /* A mouse opens the bar by resting on it. On touch, Safari would take the first
    tap for that and only the second would bring up the keyboard. */
 @media (hover: hover) {
-  .ai-composer:not(.is-docked, .is-focused, .has-draft):hover .ai-header {
+  .ai-composer:not(.is-docked, .is-focused, .has-title):hover .ai-header {
     visibility: visible;
     pointer-events: auto;
     padding-block: 5px;
@@ -139,17 +157,38 @@
 }
 .ai-header .ai-menu-trigger {
   width: auto;
+  max-width: 100%;
   min-width: 0;
   padding: 0 9px;
-  margin-right: auto;
-  flex-shrink: 1;
+  justify-self: start;
   justify-content: flex-start;
   gap: 4px;
+}
+.ai-models {
+  display: flex;
+  min-width: 0;
+}
+.is-docked .ai-models {
+  color: var(--muted);
+  font-size: 14px;
+}
+.ai-models .ai-menu-trigger {
+  padding: 0 7px;
+  flex-shrink: 1;
+  gap: 0;
+}
+/* An open menu puts more elements beside its button. */
+.ai-models .ai-menu-trigger:nth-of-type(2) {
+  flex-shrink: 0;
+}
+@container chat-header (max-width: 460px) {
+  .ai-provider {
+    display: none;
+  }
 }
 .ai-header span,
 .ai-picker span,
 .ai-picker small,
-.ai-model span,
 .ai-menu span,
 .ai-quote {
   white-space: nowrap;
@@ -214,7 +253,7 @@
 .ai-composer:not(.is-docked, .is-writing, .is-expanded) .ai-prompt {
   position: static;
 }
-.ai-composer:is(.is-focused, .has-draft):not(.is-docked) .ai-prompt {
+.ai-composer:is(.is-focused, .has-title):not(.is-docked) .ai-prompt {
   border-top: 1px solid var(--ai-edge);
 }
 .is-docked .ai-prompt {
@@ -340,7 +379,7 @@
 }
 /* While somebody talks, the row has only what belongs to that. What is already
    written stays above it. */
-.ai-controls[data-speaking] :is(.ai-add, .ai-models, .ai-resize-prompt),
+.ai-controls[data-speaking] :is(.ai-add, .ai-resize-prompt),
 .ai-controls[data-speaking='alone'] textarea,
 .ai-composer:not(.is-docked) .ai-controls[data-speaking='alone'] .ai-prompt-field {
   display: none;
@@ -356,19 +395,6 @@
 }
 .is-writing .voice-dictating {
   grid-column: 1 / 3;
-}
-.ai-models {
-  display: flex;
-  max-width: 40%;
-  min-width: 0;
-}
-.ai-model {
-  font-size: 14px;
-  min-width: 0;
-  height: var(--button-l);
-  color: var(--muted);
-  padding: 0 8px;
-  border-radius: var(--corner-full);
 }
 .ai-prompt .ai-controls {
   position: relative;
@@ -408,10 +434,6 @@
 .ai-controls.is-multiline .ai-add {
   margin-right: auto;
 }
-.is-docked .ai-models,
-.ai-controls.is-multiline .ai-models {
-  max-width: calc(100% - 90px);
-}
 .ai-composer:not(.is-docked, .is-focused) .ai-hint {
   display: none;
 }
@@ -438,27 +460,18 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(36px, 1fr) minmax(0, auto) auto;
+  grid-template: minmax(0, 1fr) auto / minmax(36px, 1fr) auto auto;
 }
 .is-writing .ai-prompt-field {
   grid-column: 1 / -1;
   align-self: stretch;
   min-height: 0;
 }
-.is-writing .ai-controls.is-multiline .ai-models {
-  max-width: min(60vw, 480px);
-}
 .is-writing .ai-input,
 .is-writing .ai-input .cm-editor,
 .is-writing .ai-input .cm-editor.cm-focused {
   max-height: none;
   height: 100%;
-}
-.is-writing .ai-picker {
-  top: 52px;
-  bottom: auto;
-  left: 12px;
-  width: min(460px, 100% - 24px);
 }
 .ai-hint,
 .ai-picker-label,
@@ -613,6 +626,13 @@
   bottom: calc(100% + 6px);
   z-index: 1;
 }
+/* A tall field has room for the list inside. */
+.is-writing .menu.ai-picker {
+  top: 52px;
+  bottom: auto;
+  left: 12px;
+  width: min(460px, 100% - 24px);
+}
 /* Another kind of choice starts here. */
 .ai-picker .is-apart {
   margin-top: 11px;
@@ -626,9 +646,13 @@
 .ai-picker [role='option'] {
   position: relative;
 }
-/* The focus stays in the prompt, which points at the option to use. */
-.ai-picker [aria-selected='true'] {
+/* The focus stays in the prompt, which points at the option to use. A list can open
+   under a mouse at rest, which chooses nothing until it moves. */
+.ai-picker [role='option'][aria-selected='true'] {
   background: var(--hover);
+}
+.ai-picker [role='option']:not([aria-selected='true']) {
+  background: none;
 }
 .ai-picker [role='listbox'] {
   max-height: min(305px, 36dvh);
@@ -1274,12 +1298,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
   .ai-log {
     padding: 10px 14px;
-  }
-}
-@container assistant (max-width: 480px) {
-  /* The + menu has both. */
-  .ai-composer:not(.is-docked) .ai-models {
-    display: none;
   }
 }
 @container assistant (max-width: 394px) {

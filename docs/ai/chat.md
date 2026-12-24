@@ -11,6 +11,8 @@ You can also [talk](../write/voice-notes.md#dictate-into-the-chat-or-a-comment):
 
 There is no switch between asking and editing. If you ask for a change, the assistant makes it in the note right away, and you can undo it like your own edits.
 
+You can go on writing while it works. A blue dot at the title of the chat tells you that the answer is there. Click the title to read it.
+
 ## Things to try
 
 | Goal | Say |
@@ -41,6 +43,10 @@ Rest the mouse on a reference to see its text.
 Type `@` and a name to point to a note or file. Drop a file into the chat to add it to your vault. You can then say “Put this picture below the introduction.”
 
 `@` also lists the [MCP servers](mcp-servers.md) that you added, such as your issue tracker. The assistant can use the one that you mention.
+
+## Choose the model
+
+The model and its thinking level stand above the field, next to the title of the chat. Click one to change it for your next messages in this note. The list has the models that you [turned on in the settings](set-up.md#3-choose-models).
 
 ## Commands
 

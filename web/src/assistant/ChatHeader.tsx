@@ -13,6 +13,7 @@ import {
 import { IconPicker } from '../icons/IconPicker'
 import { Popup } from '../ui/Popup'
 import { noteName } from '../vault/paths'
+import { ModelMenus } from './ModelMenus'
 import { chatPending, conversation } from './pageState'
 import type { Surface } from './types'
 
@@ -29,6 +30,8 @@ function ChatImage({ file }: { file: File }) {
 interface Props extends Surface {
   input: RefObject<HTMLElement | null>
   docked: boolean
+  /** Goes to the conversation. Only while an answer waits in it. */
+  read?: () => void
   /** Only for an open floating chat, which can take more of the page. */
   size?: { large: boolean; toggle: () => void }
   expand: (value: boolean) => void
@@ -36,8 +39,9 @@ interface Props extends Surface {
   close: () => void
 }
 
-/** The chat's icon and title, the page's other chats, and where the chat shows. */
-export function ChatHeader({ book, page, doc, options, input, docked, size, expand, onMenu, close }: Props) {
+/** The chat's icon and title, the page's other chats, the model that answers, and where the chat shows. */
+export function ChatHeader(props: Props) {
+  const { book, page, doc, options, input, docked, read, size, expand, onMenu, close } = props
   const { id } = doc
   const chat = conversation(page)
   const pending = chatPending(page)
@@ -55,54 +59,70 @@ export function ChatHeader({ book, page, doc, options, input, docked, size, expa
         select={(value) => void book.chatIcon(id, value)}
         onOpenChange={onMenu}
       />
-      <Popup
-        label="Page chat history"
-        align="start"
-        trigger={
-          <>
-            <span>{title}</span>
-            <ChevronDown size={13} />
-          </>
-        }
-        finalFocus={input}
-        onOpenChange={(show) => {
-          onMenu(show)
-          if (show) void book.refresh(id)
-        }}
-      >
-        <Menu.Item
-          disabled={!!pending}
-          onClick={() => {
-            book.selectChat(id)
-            expand(false)
+      {read ? (
+        <button
+          className="ai-menu-trigger"
+          title="Show answer"
+          // Once the conversation is open, the menu is here again. It opens with the press too.
+          onMouseDown={(event) => {
+            event.preventDefault()
+            read()
           }}
         >
-          <MessageSquarePlus size={16} /> New chat
-        </Menu.Item>
-        {pending && <Menu.Item onClick={() => expand(true)}>Current chat</Menu.Item>}
-        {page.conversations.map((item) => {
-          const own = page.icons[item.id]
-          return (
-            <Menu.Item
-              key={item.id}
-              disabled={!!pending}
-              onClick={() => {
-                if (chat !== item) book.selectChat(id, item.id)
-                expand(true)
-              }}
-            >
-              {own instanceof File ? <ChatImage file={own} /> : own}
-              <span>{item.messages[0]?.text}</span>
-              {chat === item && <Check className="ml-auto" size={15} />}
-            </Menu.Item>
-          )
-        })}
-        {page.historyError && (
-          <div className="ai-warning" role="alert">
-            {page.historyError}
-          </div>
-        )}
-      </Popup>
+          <span className="ai-unread" role="img" aria-label="New answer" />
+          <span>{title}</span>
+        </button>
+      ) : (
+        <Popup
+          label="Page chat history"
+          align="start"
+          trigger={
+            <>
+              <span>{title}</span>
+              <ChevronDown size={13} />
+            </>
+          }
+          finalFocus={input}
+          onOpenChange={(show) => {
+            onMenu(show)
+            if (show) void book.refresh(id)
+          }}
+        >
+          <Menu.Item
+            disabled={!!pending}
+            onClick={() => {
+              book.selectChat(id)
+              expand(false)
+            }}
+          >
+            <MessageSquarePlus size={16} /> New chat
+          </Menu.Item>
+          {pending && <Menu.Item onClick={() => expand(true)}>Current chat</Menu.Item>}
+          {page.conversations.map((item) => {
+            const own = page.icons[item.id]
+            return (
+              <Menu.Item
+                key={item.id}
+                disabled={!!pending}
+                onClick={() => {
+                  if (chat !== item) book.selectChat(id, item.id)
+                  expand(true)
+                }}
+              >
+                {own instanceof File ? <ChatImage file={own} /> : own}
+                <span>{item.messages[0]?.text}</span>
+                {chat === item && <Check className="ml-auto" size={15} />}
+              </Menu.Item>
+            )
+          })}
+          {page.historyError && (
+            <div className="ai-warning" role="alert">
+              {page.historyError}
+            </div>
+          )}
+        </Popup>
+      )}
+      <ModelMenus {...{ book, page, doc, options, input, onMenu }} />
       {size && (
         <button
           title={resize}

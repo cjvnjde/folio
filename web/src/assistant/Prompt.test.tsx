@@ -135,13 +135,15 @@ it('starts a line with Shift+Enter, and with Enter in a code block', async () =>
 })
 
 it('chooses a model with the keyboard and keeps the prompt', async () => {
-  const { type, press, draft, offered, button } = await prompt()
-  await type('Hello')
-  await act(async () => button('Change model').click())
+  const { type, press, draft, offered } = await prompt()
+  await type('Hello ')
+  await type('/')
+  await type('model')
+  await press('Enter')
   expect(offered()).toEqual(['server', 'other', 'fast'])
   await press('ArrowDown')
   await press('Enter')
-  expect(draft()).toMatchObject({ text: 'Hello', model: 'other' })
+  expect(draft()).toMatchObject({ text: 'Hello ', model: 'other' })
   expect(offered()).toEqual([])
 })
 
