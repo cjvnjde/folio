@@ -66,7 +66,8 @@ export function TopBar({
       {(screen.small || !panels.tree) && (
         <button
           className="icon"
-          title="Toggle sidebar"
+          title={`Toggle sidebar (${keys('Mod-.')})`}
+          aria-label="Toggle sidebar"
           aria-expanded={panels.tree}
           onClick={() => panels.showTree(!panels.tree)}
         >

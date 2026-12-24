@@ -61,7 +61,10 @@ export function usePanels({
         // Android takes the focus back to a caret, which it draws over the drawer.
         getSelection()?.removeAllRanges()
       } else if (value && narrow) update({ left: true, side: null })
-      else update({ left: value })
+      else {
+        update({ left: value })
+        if (!value) refocus()
+      }
     },
     side,
     showSide,

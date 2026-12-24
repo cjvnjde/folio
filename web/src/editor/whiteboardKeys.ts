@@ -11,7 +11,7 @@ export function keyTarget({ key, altKey, ctrlKey, metaKey }: Key, tools: string)
   if (key.length > 1 || key === ' ') return 'drawing'
   const letter = key.toLowerCase()
   if (mod) {
-    if (!altKey && 'kosj'.includes(letter)) return 'workspace'
+    if (!altKey && 'kosj.'.includes(letter)) return 'workspace'
     return "efp/'".includes(letter) ? 'nobody' : 'drawing'
   }
   if (altKey || letter === '?' || letter === '9') return 'nobody'

@@ -77,6 +77,17 @@ it('closes the topmost panel, and says when there is none', () => {
   unmount()
 })
 
+it('gives the focus back to the note when the tree beside it closes', () => {
+  const { result, unmount } = open({})
+  refocus.mockClear()
+  act(() => result.current.showTree(false))
+  expect(result.current.tree).toBe(false)
+  expect(refocus).toHaveBeenCalledTimes(1)
+  act(() => result.current.showTree(true))
+  expect(refocus).toHaveBeenCalledTimes(1)
+  unmount()
+})
+
 it('keeps the contents beside the page of a large screen', () => {
   const { result, unmount } = open({ small: false, narrow: false })
   act(() => result.current.showOutline(true))

@@ -13,6 +13,7 @@ const actions = () => ({
   find: action(),
   save: action(),
   source: action(),
+  sidebar: action(),
   chat: action(),
   comment: action(),
 })
@@ -40,6 +41,8 @@ it('runs the action of a shortcut and keeps the key from the browser', () => {
   expect(press('m')).toBe(true)
   expect(press('m', { ctrlKey: true, altKey: true })).toBe(false)
   expect(run.comment).toHaveBeenCalledTimes(1)
+  expect(press('.')).toBe(false)
+  expect(run.sidebar).toHaveBeenCalledTimes(1)
   expect(press('k', {})).toBe(true)
   expect(press('F2', {})).toBe(false)
   expect(run.rename).toHaveBeenCalledTimes(1)

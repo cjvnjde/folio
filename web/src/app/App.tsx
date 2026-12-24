@@ -170,6 +170,7 @@ export default function App({
     find: !!doc && (() => editor.current?.find()),
     save,
     source: !!doc && toggleSource,
+    sidebar: () => panels.showTree(!panels.tree),
     chat: withAI && (() => assistant.current?.compose(editor.current?.getSelection() ?? null)),
     comment: prefs.ai.enabled && selection && (() => assistant.current?.comment(selection)),
   })

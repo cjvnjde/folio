@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent } from 'react'
 
-type Shortcut = 'search' | 'create' | 'rename' | 'find' | 'save' | 'source' | 'chat' | 'comment'
+type Shortcut = 'search' | 'create' | 'rename' | 'find' | 'save' | 'source' | 'sidebar' | 'chat' | 'comment'
 
 /** What a key asks for anywhere in the workspace. docs/organize/shortcuts.md lists them. */
 function shortcut(event: KeyboardEvent): Shortcut | undefined {
@@ -18,6 +18,8 @@ function shortcut(event: KeyboardEvent): Shortcut | undefined {
       return 'save'
     case 'e':
       return 'source'
+    case '.':
+      return 'sidebar'
     case 'j':
       return 'chat'
     case 'm':

@@ -15,6 +15,7 @@ describe('keys over an open drawing', () => {
   it('keeps the shortcuts of the workspace', () => {
     expect(target('k', { metaKey: true })).toBe('workspace')
     expect(target('S', { ctrlKey: true })).toBe('workspace')
+    expect(target('.', { metaKey: true })).toBe('workspace')
   })
 
   it('leaves out tools and windows that Folio has no button for', () => {

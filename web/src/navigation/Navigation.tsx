@@ -87,7 +87,12 @@ export default function Navigation({
       <header>
         <img className="fn-logo" width="26" height="26" src="/folio.svg" alt="" />
         <strong title={name}>{name}</strong>
-        <button className="icon" aria-label="Close sidebar" title="Close sidebar" onClick={onClose}>
+        <button
+          className="icon"
+          aria-label="Close sidebar"
+          title={`Close sidebar (${keys('Mod-.')})`}
+          onClick={onClose}
+        >
           <PanelLeftClose size={17} />
         </button>
       </header>
