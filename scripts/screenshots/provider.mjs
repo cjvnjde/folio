@@ -1,5 +1,6 @@
 // An AI provider with fixed answers, so that the pictures are the same each time.
 import { createServer } from 'node:http'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { tasks } from './vault.mjs'
 
 const patch = (id, expectedText, replacement, finalReply) => ({
@@ -109,14 +110,18 @@ function texts(value, found = []) {
   return found
 }
 
-export function startProvider(port) {
+/** In the video it thinks for a moment, and writes word by word. */
+export function startProvider(port, { slow = false } = {}) {
   const server = createServer(async (request, response) => {
     const json = (value) => response.end(JSON.stringify(value))
     if (request.url.endsWith('/audio/transcriptions/models')) return json({ data: voices })
     if (request.url.endsWith('/models')) return json({ data: models })
     let body = ''
     for await (const part of request) body += part
-    if (request.url.endsWith('/audio/transcriptions')) return json({ text: spoken })
+    if (request.url.endsWith('/audio/transcriptions')) {
+      if (slow) await sleep(700)
+      return json({ text: spoken })
+    }
     const { messages } = JSON.parse(body)
     const asked = texts(messages.findLast((message) => message.role === 'user').content)
     const answer = answers.find(([question]) =>
@@ -126,6 +131,7 @@ export function startProvider(port) {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' })
     const send = (delta, finish_reason = null) =>
       response.write(`data: ${JSON.stringify({ choices: [{ delta, finish_reason }] })}\n\n`)
+    if (slow) await sleep(1100)
     if (answer?.tool) {
       send({
         tool_calls: [
@@ -139,7 +145,11 @@ export function startProvider(port) {
       })
       send({}, 'tool_calls')
     } else {
-      send({ content: answer ?? 'Everything in this note looks ready for Saturday.' })
+      const text = answer ?? 'Everything in this note looks ready for Saturday.'
+      for (const content of slow ? text.split(/(?<= )/) : [text]) {
+        send({ content })
+        if (slow) await sleep(40)
+      }
       send({}, 'stop')
     }
     response.end('data: [DONE]\n\n')

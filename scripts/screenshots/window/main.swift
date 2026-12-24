@@ -31,6 +31,7 @@ final class Window: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   var mouse = CGPoint.zero
   var down = false
   var loaded: (() -> Void)?
+  var recorder: Recorder?
   // The frames of embedded previews, which only a script of their own can reach.
   var frames: [WKFrameInfo] = []
 
@@ -55,6 +56,8 @@ final class Window: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     window = KeyWindow(
       contentRect: CGRect(x: -6000, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = web
+    // Keep it in its place when you change the desktop. A window that moves can make the page tremble in the film.
+    window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
     window.acceptsMouseMovedEvents = true
     window.orderFrontRegardless()
     window.makeFirstResponder(web)
@@ -73,6 +76,7 @@ final class Window: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   }
 
   func send(_ type: NSEvent.EventType, clicks: Int = 1, flags: NSEvent.ModifierFlags = []) {
+    recorder?.point(mouse, down: down)
     let event = NSEvent.mouseEvent(
       with: type, location: NSPoint(x: mouse.x, y: size.height - mouse.y), modifierFlags: flags,
       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
@@ -183,6 +187,26 @@ func handle(_ command: [String: Any]) {
   case "shot":
     let area = (command["area"] as? [NSNumber])?.map(\.doubleValue)
     view.shoot(text("path"), area.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }, number("scale")) { reply(id, $0) }
+  case "record":
+    do {
+      view.recorder = try Recorder(
+        window: view.window.windowNumber, size: view.size, bar: number("bar"), width: number("width"), file: text("path"),
+        folder: text("folder"))
+      reply(id, true)
+    } catch { reply(id, ["error": "\(error)"]) }
+  case "caption":
+    view.recorder?.say(text("text"))
+    reply(id, true)
+  case "pointer":
+    view.recorder?.show(pointer: text("name"))
+    reply(id, true)
+  case "pause":
+    view.recorder?.pause { reply(id, true) }
+  case "go":
+    view.recorder?.go()
+    reply(id, true)
+  case "stop":
+    view.recorder?.stop { reply(id, $0) }
   default: reply(id, ["error": "unknown command"])
   }
 }

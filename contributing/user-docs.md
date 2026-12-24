@@ -9,7 +9,7 @@ The website has a landing page and the user docs. It is made of static files, an
 | The landing page, the look and the settings, made with [Astro](https://docs.astro.build) and [Starlight](https://starlight.astro.build) | [site/](../site/) |
 | The order of the pages | [sidebar.mjs](../site/src/sidebar.mjs) |
 | The [demo](#the-demo): the app with sample notes, without a server | [web/src/demo/](../web/src/demo/), [vite.demo.ts](../web/vite.demo.ts) |
-| The tool that takes the pictures | [scripts/screenshots/](../scripts/screenshots/) |
+| The tool that takes the pictures and films the video | [scripts/screenshots/](../scripts/screenshots/) |
 | Building and publishing on GitHub Pages | [site.yml](../.github/workflows/site.yml), only when `docs/`, `site/`, `web/` or `scripts/screenshots/` changes on `main` |
 
 ## When Folio changes, the docs change with it
@@ -74,9 +74,29 @@ Look at each new picture before you commit it, in light and dark.
 | [shots.mjs](../scripts/screenshots/shots.mjs) | One function for each picture: what to click and what part to show |
 | [vault.mjs](../scripts/screenshots/vault.mjs) | The sample notes, which [the demo](#the-demo) has too |
 | [provider.mjs](../scripts/screenshots/provider.mjs) | The answers of the sample AI |
-| [rig.mjs](../scripts/screenshots/rig.mjs), [window.swift](../scripts/screenshots/window.swift) | The mouse, the keyboard and the window |
+| [app.mjs](../scripts/screenshots/app.mjs) | Folio with this vault and this AI |
+| [rig.mjs](../scripts/screenshots/rig.mjs), [window/](../scripts/screenshots/window/) | The mouse, the keyboard and the window |
 
-The pictures of a phone, `phone-*.webp`, the social preview in `site/public/preview.png` and the video in `docs/demo/` are made by hand.
+The pictures of a phone, `phone-*.webp`, and the social preview in `site/public/preview.png` are made by hand. Those of the phone show the sample notes in the iPhone simulator, in dark mode and 780 pixels wide.
+
+### The video
+
+The same command films the video for the README and the landing page, in about two and a half minutes.
+
+```bash
+./scripts/screenshots/run.sh video              # all, into docs/demo/
+./scripts/screenshots/run.sh video board chat   # only these scenes, into a temporary folder
+```
+
+[video.mjs](../scripts/screenshots/video.mjs) has the scenes: the line at the top, what to prepare, and what to show. It uses the same notes and answers as the pictures. Each run makes three files:
+
+| File | Where it is shown |
+| --- | --- |
+| `demo.mp4` | On the landing page, and behind the link in the README |
+| `poster.webp` | On the landing page, until the video plays |
+| `demo.webp` | In the README, because GitHub doesn't play a video there. [animation.mjs](../scripts/screenshots/animation.mjs) makes it |
+
+Watch the whole video before you commit it. If its size or scenes change, change the text about it in the README and on the landing page too.
 
 ## The demo
 

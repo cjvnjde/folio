@@ -1,0 +1,355 @@
+// Films the demo for the README and the website: the built app with the sample vault,
+// used by a script as a person would. See contributing/user-docs.md.
+//
+//   ./scripts/screenshots/run.sh video              all scenes, into docs/demo/
+//   ./scripts/screenshots/run.sh video board chat   only these, each as a file in a temporary folder
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { writeAnimation, writePoster } from './animation.mjs'
+import { providerPort, startFolio, trackerPort } from './app.mjs'
+import { startProvider } from './provider.mjs'
+import { sleep } from './rig.mjs'
+import { answered, chatBox, open as openNote, scrollTo } from './shots.mjs'
+import { startTracker } from './tracker.mjs'
+import { notes } from './vault.mjs'
+
+const repo = join(import.meta.dirname, '../..')
+const [folio, program, ...wanted] = process.argv.slice(2)
+const alone = { tree: false }
+const size = [1200, 744]
+
+/** Opens a note while nobody looks. All files fit into a tall window, so none has to be scrolled to. */
+async function open(page, ...note) {
+  await page.size(size[0], 1800)
+  await openNote(page, ...note)
+  await page.size(...size)
+  await page.js(
+    `document.querySelector('.fn-tree [aria-selected=true]')?.scrollIntoView({ block: 'nearest' })`,
+  )
+  await sleep(400)
+}
+
+/** Gives a note the text back that it had before the other scenes. */
+const reset = (page, path) =>
+  page.js(`
+    const { entries } = await (await fetch('/api/tree')).json()
+    const { id, revision } = entries.find(({ path, deleted }) => !deleted && path === ${JSON.stringify(path)})
+    const operation = { opId: crypto.randomUUID(), deviceId: '', deviceSequence: Date.now(), entityId: id, path: ${JSON.stringify(path)}, kind: 'edit', baseRevision: revision, text: ${JSON.stringify(notes[path])}, editedAt: new Date().toISOString() }
+    const response = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body: JSON.stringify({ operations: [operation] }) })
+    if (!response.ok) throw new Error(await response.text())`)
+
+/** One scene after the other. `start` is not in the video, `play` is. The poster is the end of one scene. */
+const scenes = {
+  files: {
+    say: 'Every note is a Markdown file',
+    start: (page) => open(page, 'Trips/Alpine escape'),
+    async play(page) {
+      await sleep(1300)
+      await page.click('[aria-label="Note actions"]')
+      await sleep(500)
+      await page.click('[role^=menuitem]', 'Source')
+      await page.move(760, 600)
+      await sleep(1900)
+      await page.click('[aria-label="Switch to Live Preview"]')
+      await sleep(900)
+    },
+  },
+  write: {
+    say: 'Write on a finished page',
+    start: (page) => open(page, 'Trips/Alpine escape'),
+    async play(page) {
+      await sleep(400)
+      await page.click('.cm-content input[type=checkbox]:not(:checked)')
+      await sleep(500)
+      await page.caretAfter('and two paddles')
+      await page.type('\nCheck the forecast\n\n')
+      await sleep(200)
+      await page.type('/warn')
+      await sleep(700)
+      await page.key('Enter')
+      await sleep(400)
+      await page.type('It drops to 3 °C at night.')
+      await sleep(400)
+      await page.select('before sunrise')
+      await sleep(600)
+      await page.click('[aria-label="Bold"]')
+      await sleep(400)
+      await page.move(700, 690)
+      await sleep(900)
+    },
+  },
+  diagram: {
+    say: 'Draw diagrams with the mouse',
+    async start(page) {
+      await open(page, 'Trips/Trail notes', alone)
+      await page.wait(`document.querySelector('.fr-diagram img')`)
+      await page.move(620, 640)
+    },
+    async play(page) {
+      await sleep(700)
+      await page.click('.fr-diagram img', undefined, { place: [0.28, 0.5] })
+      await page.wait(`document.querySelector('.diagram-stage')`)
+      await sleep(900)
+      const boatHouse = '.react-flow__node-box:last-child'
+      await page.click(boatHouse)
+      await sleep(500)
+      await page.click(`${boatHouse} .diagram-dot.is-bottom`)
+      await page.wait(`document.activeElement.matches('.diagram-text')`)
+      await sleep(500)
+      await page.type('Breakfast')
+      await page.wait(`document.activeElement.value === 'Breakfast'`)
+      await sleep(300)
+      await page.key('Enter')
+      await sleep(500)
+      await page.move(1000, 640)
+      await sleep(1200)
+    },
+  },
+  canvas: {
+    say: 'Sketch on a canvas',
+    async start(page) {
+      await open(page, 'Plans/Weekend map', alone)
+      await sleep(1500)
+      await page.hover('.fr-widget')
+      await sleep(300)
+      await page.click('[aria-label="Expand canvas"]')
+      await sleep(2000)
+    },
+    async play(page) {
+      await sleep(500)
+      await page.click('[aria-label="Canvas tools"] button', 'Rectangle')
+      await page.drag(885, 592, 1075, 664)
+      await sleep(300)
+      await page.key('Enter')
+      await sleep(300)
+      await page.type('Home by six')
+      await sleep(300)
+      await page.key('Escape')
+      await sleep(1400)
+    },
+  },
+  chart: {
+    say: 'Change a table, and its chart follows',
+    async start(page) {
+      await open(page, 'Trips/Saturday trails', alone)
+      await sleep(800)
+    },
+    async play(page) {
+      await sleep(500)
+      await page.click('.cm-content td', '7', { clicks: 2 })
+      await sleep(400)
+      await page.type('10')
+      await sleep(300)
+      await page.key('Tab')
+      await sleep(1700)
+    },
+  },
+  board: {
+    say: 'See your notes as a board, cards or a calendar',
+    async start(page) {
+      await open(page, 'Plans/Trip board', alone)
+      await sleep(800)
+    },
+    async play(page) {
+      await sleep(500)
+      const [x, y] = await page.box('.view-card', 'Dolomites')
+      const [to, top] = await page.box('.view-card', 'Lisbon')
+      await page.drag(x + 60, y + 16, to + 80, top + 100)
+      await sleep(1100)
+      await page.hover('.view-card', 'Lisbon')
+      await page.click('[aria-label="Edit view"]')
+      await sleep(600)
+      await page.click('[aria-label="Dynamic view tools"] [aria-label="Cards"]')
+      await sleep(900)
+      await page.key('Escape')
+      await page.move(1090, 300)
+      await sleep(1500)
+    },
+  },
+  voice: {
+    say: 'Say it, and Folio writes it down',
+    start: (page) => open(page, 'Journal/On the water', alone),
+    async play(page) {
+      await sleep(300)
+      await page.caretAfter('until about eight.')
+      await page.key('End')
+      await page.type('\n\n/voice')
+      await sleep(500)
+      await page.key('Enter')
+      await page.wait(`document.querySelector('.voice-recorder.is-recording')`)
+      await sleep(3000)
+      await page.click('.voice-stop')
+      await page.wait(`document.querySelector('.cm-content').textContent.includes('second paddle')`)
+      await sleep(1800)
+    },
+  },
+  picture: {
+    say: 'Ask AI to draw on a picture',
+    poster: true,
+    start: (page) => open(page, 'Trips/Lake study', alone),
+    async play(page) {
+      await sleep(300)
+      const [x, y, w, h] = await page.box('.cm-content img')
+      await page.move(x + w / 2, y + h / 2)
+      await sleep(400)
+      await page.click('[aria-label="Comment on image"]')
+      await sleep(500)
+      await page.type('Mark where to look first')
+      await sleep(200)
+      await page.key('Enter')
+      await sleep(500)
+      await page.move(840, 560)
+      await sleep(3900)
+    },
+  },
+  chat: {
+    say: 'Let the chat change the note, if you want',
+    async start(page) {
+      await reset(page, 'Trips/Alpine escape.md')
+      await open(page, 'Trips/Alpine escape', { chat: true, tree: false })
+      await page.click(chatBox)
+      await sleep(500)
+      await page.click('[aria-label="Open chat in right panel"]')
+      await sleep(900)
+      await scrollTo(page, 'Saturday on the lake', 130)
+    },
+    async play(page) {
+      await sleep(400)
+      await page.click(chatBox)
+      await page.type('Add a packing list for Saturday')
+      await sleep(250)
+      await page.key('Enter')
+      await answered(page, 'Dry bag and life jackets')
+      await sleep(2600)
+    },
+  },
+  task: {
+    say: 'Or let it work every morning',
+    start: (page) => open(page, 'Trips/Getting there', { chat: true, tree: false }),
+    async play(page) {
+      await sleep(300)
+      await page.click(chatBox)
+      await page.type('Every weekday at 8, list my open tasks in Today')
+      await sleep(250)
+      await page.key('Enter')
+      await page.wait(`document.querySelector('.task-card .primary')`)
+      await sleep(1300)
+      await page.click('.task-card .primary')
+      await sleep(1500)
+    },
+  },
+  versions: {
+    say: 'Go back to any version',
+    start: (page) => open(page, 'Trips/Trip checklist'),
+    async play(page) {
+      await sleep(300)
+      await page.click('[aria-label="Note actions"]')
+      await sleep(400)
+      await page.click('[role^=menuitem]', 'Version history')
+      await sleep(900)
+      await page.click('.history-list button', 'v4')
+      await sleep(900)
+      await page.click('.history-preview header button', 'Compare')
+      await sleep(2200)
+    },
+  },
+}
+
+/** Lets the mouse and the keyboard take the time that a hand needs, while `page.filmed`. */
+function slowDown(page) {
+  let [x, y] = [600, 400]
+  const pointer = () =>
+    page.js(`
+      const over = document.elementFromPoint(${x}, ${y})
+      const { cursor } = over ? getComputedStyle(over) : {}
+      return cursor === 'auto' && over.closest('input, textarea, [contenteditable]') ? 'text' : cursor ?? 'default'`)
+  page.move = async (toX, toY) => {
+    const [fromX, fromY] = [x, y]
+    const way = Math.hypot(toX - fromX, toY - fromY)
+    const time = page.filmed ? Math.min(850, 220 + way * 0.8) : 120
+    const began = performance.now()
+    for (let part = 0, step = 0; part < 1; step++) {
+      part = Math.min(1, (performance.now() - began) / time)
+      const eased = part < 0.5 ? 4 * part ** 3 : 1 - (2 - 2 * part) ** 3 / 2
+      ;[x, y] = [fromX + (toX - fromX) * eased, fromY + (toY - fromY) * eased]
+      await page.send('move', { x, y })
+      if (step % 4 === 0 || part === 1) await page.send('pointer', { name: await pointer() })
+      await sleep(10)
+    }
+  }
+  page.type = async (text) => {
+    for (const letter of text) {
+      if (letter === '\n') {
+        await sleep(140)
+        await page.key('Enter')
+        await sleep(140)
+      } else await page.send('text', { text: letter })
+      await sleep(page.filmed ? 30 + Math.random() * 35 : 14)
+    }
+  }
+}
+
+const unknown = wanted.filter((name) => !scenes[name])
+if (unknown.length)
+  throw new Error(`No such scene: ${unknown.join(', ')}. There are: ${Object.keys(scenes).join(', ')}`)
+
+/** Films scenes one after the other, with a vault of their own. */
+async function film(names, port, target, name) {
+  const work = mkdtempSync(join(tmpdir(), 'folio-video-'))
+  const pictures = join(work, 'pictures')
+  mkdirSync(pictures)
+  const [mp4, webp] = ['mp4', 'webp'].map((type) => join(target, `${name}.${type}`))
+  const video = join(work, 'video.mp4')
+  const { page, signIn, stop } = await startFolio({
+    folio,
+    program,
+    data: join(work, 'data'),
+    theme: 'dark',
+    port,
+  })
+  let last
+  try {
+    await signIn()
+    await page.size(...size)
+    slowDown(page)
+    await page.send('record', { path: video, folder: pictures, bar: 56, width: 1920 })
+    for (const scene of names) {
+      const { say, start, play, poster } = scenes[scene]
+      await start(page)
+      await page.send('caption', { text: say })
+      await page.send('go')
+      page.filmed = true
+      await play(page)
+      page.filmed = false
+      await page.send('pause')
+      if (poster) last = join(pictures, readdirSync(pictures).sort().at(-1))
+    }
+    const frames = await page.send('stop')
+    await writeAnimation(pictures, webp, size[0])
+    if (last) await writePoster(last, join(target, 'poster.webp'))
+    copyFileSync(video, mp4)
+    const weight = (file) => `${file} ${(statSync(file).size / 1e6).toFixed(1)} MB`
+    console.log(`${name}: ${(frames / 30).toFixed(1)} s\n  ${weight(mp4)}\n  ${weight(webp)}`)
+  } catch (error) {
+    const picture = join(tmpdir(), `folio-failed-${name}.png`)
+    await page.shot(picture, undefined, 1).catch(() => {})
+    console.log(`FAILED ${name}: ${error.message}\n  ${picture}`)
+    process.exitCode = 1
+  } finally {
+    await stop()
+    rmSync(work, { recursive: true, force: true })
+  }
+}
+
+const provider = await startProvider(providerPort, { slow: true })
+const tracker = await startTracker(trackerPort)
+if (wanted.length) {
+  // To try some scenes out: all at the same time, each in a file of its own.
+  const target = join(tmpdir(), 'folio-scenes')
+  mkdirSync(target, { recursive: true })
+  await Promise.all(wanted.map((name, i) => film([name], providerPort + 1 + i, target, name)))
+} else await film(Object.keys(scenes), providerPort + 1, join(repo, 'docs/demo'), 'demo')
+provider.close()
+tracker.close()
+process.exit()

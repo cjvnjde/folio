@@ -4,17 +4,17 @@
 
 [Website](https://cjvnjde.github.io/folio/) · [Try the demo](https://cjvnjde.github.io/folio/demo/) · [Quick start](https://cjvnjde.github.io/folio/docs/start/quick-start/) · [Docs](https://cjvnjde.github.io/folio/docs/) · [Choose your setup](https://cjvnjde.github.io/folio/docs/start/choose-your-setup/)
 
-![Demo of Folio: editing a note, drawing on a picture with AI, a picture gallery, a live chart, interactive HTML, an AI comment, the chat and version history](docs/demo/demo.webp)
+![Demo of Folio: a note and its Markdown, writing, a flowchart, a canvas, a chart that follows its table, notes on a board, a voice note, AI that draws on a picture, the chat, a scheduled task and version history](docs/demo/demo.webp)
 
-[Watch the demo in full quality](docs/demo/demo.mp4?raw=true) (MP4, 8 MB). Its AI answers come from a local test provider.
+[Watch the demo in full quality](docs/demo/demo.mp4?raw=true) (MP4, 4 MB). Its AI answers come from a local test provider.
 
 ## What it does
 
 - **Write on a finished page.** Tables, [flowcharts and sequence diagrams](docs/write/diagrams.md), [canvases](docs/write/canvases.md), equations, galleries, [voice notes](docs/write/voice-notes.md) and [live charts](docs/write/tables.md), all in the note. One key shows the Markdown.
 - **Keep your files.** A folder in Folio is a folder on your disk. Notes from [Obsidian](docs/install/import.md) work too.
 - **Take it with you.** [Install it from the browser](docs/devices/install-as-an-app.md), write [without a connection](docs/devices/offline.md), and let Folio combine the changes of all your devices.
-- **Find things again.** Links, backlinks, tags, search, [views that update themselves](docs/write/properties-and-views.md), and [every earlier version](docs/organize/version-history.md).
-- **Use AI if you want to.** [Ask, edit and draw](docs/ai/chat.md) with a provider that you choose, or [connect Claude Code](docs/agents/connect.md) and other agents over MCP. Without a provider, nothing is sent to one.
+- **Find things again.** Links, backlinks, tags, search, [your notes as a table, a board or a calendar](docs/write/properties-and-views.md), and [every earlier version](docs/organize/version-history.md).
+- **Use AI if you want to.** [Ask, edit and draw](docs/ai/chat.md) with a provider that you choose, let a prompt [run every morning](docs/ai/scheduled-tasks.md), or [connect Claude Code](docs/agents/connect.md) and other agents over MCP. Without a provider, nothing is sent to one.
 
 | | |
 | --- | --- |

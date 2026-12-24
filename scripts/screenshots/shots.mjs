@@ -22,7 +22,7 @@ const listen = (page) =>
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })`)
 
 /** Opens a note from the tree, with the folder of the note alone open there. */
-async function open(page, path, { chat = false, tree = true, source = false } = {}) {
+export async function open(page, path, { chat = false, tree = true, source = false } = {}) {
   const [folder, name] = path.split('/')
   await page.js(`
     const key = Object.keys(localStorage).find((key) => key.endsWith('.preferences'))
@@ -78,7 +78,7 @@ async function around(page, selectors, space = 28) {
 }
 
 /** Scrolls the note until a text is this far below the top of the window. */
-const scrollTo = async (page, text, top = 120) => {
+export const scrollTo = async (page, text, top = 120) => {
   const [, y] = await page.textBox(text)
   await page.js(`
     let e = document.querySelector('.cm-content')
@@ -105,8 +105,9 @@ const schedule = (page, paths) =>
     for (const { id, hash } of list.tasks) await ask('/api/ai/tasks/' + id, 'PUT', { on: true, hash, allow: [] })
     return list.tasks.length`)
 
-const chatBox = '.ai-composer [contenteditable], .ai-composer textarea'
-const answered = (page, text) => page.wait(`document.body.textContent.includes(${JSON.stringify(text)})`)
+export const chatBox = '.ai-composer [contenteditable], .ai-composer textarea'
+export const answered = (page, text) =>
+  page.wait(`document.body.textContent.includes(${JSON.stringify(text)})`)
 // A picture of one feature: the note alone, in a small window.
 const small = [1040, 680]
 const alone = { tree: false }

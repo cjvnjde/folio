@@ -1,0 +1,65 @@
+// Folio with the sample vault, for the pictures and for the video.
+import { execFileSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { openWindow, sleep } from './rig.mjs'
+import { writeHistory, writeVault } from './vault.mjs'
+
+export const trackerPort = 8189
+export const providerPort = 8190
+
+/** Starts Folio on a new copy of the sample vault, and opens it. */
+export async function startFolio({ folio, program, data, theme, port, settings }) {
+  const address = `http://127.0.0.1:${port}`
+  const password = randomBytes(16).toString('hex')
+  writeVault(join(data, 'vault'))
+  mkdirSync(join(data, 'home/Library'), { recursive: true })
+  // Only these settings: the pictures must not depend on the ones of this machine.
+  const server = spawn(folio, {
+    stdio: ['ignore', 'ignore', process.env.DEBUG ? 'inherit' : 'ignore'],
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      DATA_DIR: data,
+      APP_ORIGIN: address,
+      LISTEN_ADDR: `127.0.0.1:${port}`,
+      OWNER_PASSWORD_HASH: execFileSync(folio, ['hash-password'], {
+        input: password,
+        encoding: 'utf8',
+      }).trim(),
+      AI_BASE_URL: `http://127.0.0.1:${providerPort}/v1`,
+      AI_API_KEY: 'sample',
+      MCP_SERVERS: JSON.stringify([{ name: 'Tracker', url: `http://127.0.0.1:${trackerPort}/mcp` }]),
+      ...settings,
+    },
+  })
+  const ended = new Promise((done) => server.once('exit', done))
+  const healthy = () =>
+    fetch(address + '/healthz').then(
+      (response) => response.ok,
+      () => false,
+    )
+  for (let i = 0; i < 100 && !(await healthy()); i++) await sleep(100)
+  const page = await openWindow(program, address, { width: 1280, height: 800, home: join(data, 'home') })
+  await page.theme(theme)
+  await page.load()
+  await page.wait(`document.querySelector('input[type=password]')`)
+  const signIn = async () => {
+    await page.click('input[type=password]')
+    await page.type(password)
+    await page.key('Enter')
+    await page.wait(`document.querySelector('[role=treeitem]')`)
+    await page.js(`
+      const body = { model: 'aurora-large', defaultEffort: 'medium', models: { 'aurora-large': ['low', 'medium', 'high'], 'aurora-small': [] }, imageModel: 'aurora-image', imageModels: ['aurora-image'], voiceModel: 'aurora-voice' }
+      const response = await fetch('/api/ai/models', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body: JSON.stringify(body) })
+      if (!response.ok) throw new Error(await response.text())`)
+    await page.js(writeHistory())
+  }
+  const stop = async () => {
+    await page.close()
+    server.kill()
+    await ended
+  }
+  return { page, signIn, stop }
+}

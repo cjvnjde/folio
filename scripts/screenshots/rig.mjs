@@ -1,4 +1,4 @@
-// Drives the window of window.swift as a person would: by what is on the page.
+// Drives the window of window/main.swift as a person would: by what is on the page.
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 

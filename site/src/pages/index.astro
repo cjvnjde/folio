@@ -2,7 +2,7 @@
 import { Code } from '@astrojs/starlight/components'
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import demo from '../../../docs/demo/demo.mp4?url'
-import poster from '../../../docs/images/draw-on-image.webp'
+import poster from '../../../docs/demo/poster.webp'
 import Shot from '../components/Shot.astro'
 import '../styles/landing.css'
 
@@ -120,7 +120,9 @@ const agent = `claude mcp add --transport http folio https://notes.example.org/m
 
     <section>
       <h2>More than text on a page</h2>
-      <p class="lead">Type <kbd>/</kbd> and choose. It all stays in the note.</p>
+      <p class="lead">
+        Type <kbd>/</kbd> and choose. There are also callouts, equations and voice notes. It all stays in the note.
+      </p>
       <div class="showcase">
         <div class="tabs" role="tablist" aria-label="What a note can hold">
           {
@@ -188,8 +190,8 @@ const agent = `claude mcp add --transport http folio https://notes.example.org/m
       </div>
       <ul class="facts columns">
         <li>
-          <strong>Ask and change.</strong> The assistant finds notes, edits them and draws. You undo it like your own
-          edits. <a href={docs('ai/chat/')}>Chat</a>
+          <strong>Ask and change.</strong> Type or talk. The assistant finds notes, edits them and draws. You undo it like
+          your own edits. <a href={docs('ai/chat/')}>Chat</a>
         </li>
         <li>
           <strong>Comment on a passage.</strong> Say what is wrong with one paragraph, table or picture, and get the answer
@@ -239,7 +241,9 @@ const agent = `claude mcp add --transport http folio https://notes.example.org/m
 
     <section id="demo">
       <h2>See it work</h2>
-      <p class="lead">Writing, drawing on a picture, a live chart, comments, chat and earlier versions.</p>
+      <p class="lead">
+        Writing, diagrams, a canvas, a board, a voice note, AI in the note and earlier versions, in a minute and a half.
+      </p>
       <video class="window" controls playsinline preload="none" poster={poster.src} src={demo}></video>
     </section>
 
