@@ -27,6 +27,7 @@ import { keys } from '../ui/shortcuts'
 import { keyboardClosed, shareTouch, touchMenu } from '../ui/typing'
 import { applyLayout } from './applyLayout'
 import { buffer, selection } from './buffer'
+import { takeKeys } from './openView'
 import { openEquation, openView } from './presentation'
 import type { EditorProps } from './types'
 import { blockMenus, canvasMenus, type BlockMenu } from './blockMenu'
@@ -186,14 +187,18 @@ export function EditorMenu({ props, host, view, attach }: Props) {
   // Back in the editor, a phone opens its keyboard. After a long press on a
   // picture that is only wanted if the note was being written.
   const reading = useRef(false)
-  // An equation or a view that was opened takes the focus itself.
+  // What was chosen can have moved the focus, for example into the search field or a comment.
+  // An equation takes it once it is there.
   const returns = () => {
-    if (canvas) {
-      canvas.focus()
-      return false
-    }
+    const { activeElement } = document
+    const isFree = !activeElement || activeElement === document.body || !!activeElement.closest('.menu')
     const { state } = view()
-    return !reading.current && !state.facet(openEquation) && !state.facet(openView)
+    if (canvas) canvas.focus()
+    else if (isFree && !state.facet(openEquation)) {
+      if (state.facet(openView)) takeKeys(view())
+      else if (!reading.current) view().focus()
+    }
+    return false
   }
   useLayoutEffect(() => {
     const element = host.current!
