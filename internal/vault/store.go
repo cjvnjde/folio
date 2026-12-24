@@ -14,7 +14,8 @@
 //     history. After a crash the next start finishes it.
 //
 // Reading is in read.go, history.go, index.go and search.go. The types that
-// other packages, the browser and MCP clients see are in types.go.
+// other packages, the browser and MCP clients see are in types.go. What a new
+// version does to the data of an earlier one is in upgrade.go.
 package vault
 
 import (
@@ -46,7 +47,7 @@ type item struct {
 	Name, Parent                        string
 	NameAt, ParentAt, LifeAt, ContentAt merge.Stamp
 	UpdatedAt                           time.Time
-	State                               json.RawMessage        `json:",omitempty"`
+	State                               json.RawMessage        `json:",omitempty"` // only in the last revision
 	Threads                             []Thread               `json:",omitempty"`
 	ThreadClocks                        map[string]threadClock `json:",omitempty"`
 }
@@ -94,7 +95,6 @@ type Store struct {
 // after all implicit changes; a crash cannot commit only part of a batch.
 const schema = `
 CREATE TABLE IF NOT EXISTS vault_schema(version INTEGER PRIMARY KEY);
-INSERT OR IGNORE INTO vault_schema VALUES(1);
 CREATE TABLE IF NOT EXISTS vault_journal(singleton INTEGER PRIMARY KEY CHECK(singleton=1), payload BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_revisions(
  cursor INTEGER PRIMARY KEY, id TEXT NOT NULL, revision INTEGER NOT NULL,
@@ -200,13 +200,15 @@ func (s *Store) openDatabase(file string) (err error) {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(schema); err != nil {
+	smaller, err := upgrade(tx)
+	if err != nil {
 		return err
 	}
-	if err = initRetention(tx); err != nil {
+	if err = tx.Commit(); err != nil {
 		return err
 	}
-	return tx.Commit()
+	s.shrink(smaller)
+	return nil
 }
 
 // A volume may have all operational state but be missing the portable

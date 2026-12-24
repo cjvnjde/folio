@@ -469,6 +469,11 @@ func (s *Store) recordChanges(tx *sql.Tx, b *batch) error {
 			return err
 		}
 		old := s.items[h.ID]
+		if old != nil && len(old.State) > 0 {
+			if _, err = tx.Exec(`UPDATE vault_revisions SET head=`+withoutState+` WHERE id=? AND revision=?`, h.ID, old.Revision); err != nil {
+				return err
+			}
+		}
 		if err = retain(tx, old, h, b.Received); err != nil {
 			return err
 		}

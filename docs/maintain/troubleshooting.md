@@ -20,6 +20,7 @@ docker compose logs --tail 50 workspace
 | `Origin mismatch`, or the sign-in page comes back | Open exactly the address in `APP_ORIGIN`, with the same `https://` and port. `localhost` and `127.0.0.1` are not the same |
 | The password is refused | After several tries, wait a minute. Then [change the password](security.md#change-the-password). A new hash in `.env` doesn't do that |
 | `another Folio process uses …` | Two servers use the same data. Stop one of them |
+| `a newer version of Folio has used this data` | Folio went back to an older version. [Update it](../install/update.md) again, or go back [together with a backup](../install/update.md#go-back) |
 | It stops after you set up agents | Check the `MCP_` settings. Remove them to start without agents |
 | A new setting has no effect | Use `docker compose up -d`. `restart` keeps the old settings |
 

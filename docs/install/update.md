@@ -22,7 +22,7 @@ Folio keeps running with the old version until you reload the page. **Settings**
 
 ## Go back
 
-A newer version may change the database. To go back, use the old version **together with the backup** from step 2, [restored into a new volume](../maintain/back-up.md#restore).
+A newer version may change the database so that an older one can't use it. To go back, use the old version **together with the backup** from step 2, [restored into a new volume](../maintain/back-up.md#restore).
 
 ## Before you update
 
