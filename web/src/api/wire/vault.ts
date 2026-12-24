@@ -114,7 +114,12 @@ export const SourceGit = 'git'
  * Someone changed the files themselves.
  */
 export const SourceExternal = 'external'
-export type Source = typeof SourceBrowser | typeof SourceMCP | typeof SourceGit | typeof SourceExternal
+/**
+ * The daily cleanup moved a file to the trash that nothing mentions.
+ */
+export const SourceCleanup = 'cleanup'
+export type Source =
+  typeof SourceBrowser | typeof SourceMCP | typeof SourceGit | typeof SourceExternal | typeof SourceCleanup
 /**
  * Operation is one change a client asks for. It can be retried safely: the
  * store answers a repeated OpID with the first receipt.

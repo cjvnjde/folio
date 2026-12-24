@@ -30,7 +30,7 @@ docker compose logs --tail 50 workspace
 | --- | --- |
 | Folio is empty after an update | It uses another volume. `docker volume ls` shows all. [This is why](../install/docker.md#where-are-my-notes) |
 | A file that I copied to the server doesn't show up | Wait a minute. Then check that it is UTF-8, smaller than 4 MiB, and that its name has no colon or leading dot |
-| A picture is gone | [Files without a mention](../organize/files-and-search.md#trash) are deleted once a day. A backup has it |
+| A picture is gone | Look in the trash: [files that no note mentions](../organize/files-and-search.md#files-that-no-note-mentions) go there once a day. After 30 days, look in a [backup](back-up.md) |
 | A note is gone | Look in the trash, then in a [backup](back-up.md) |
 
 ## Sync and uploads

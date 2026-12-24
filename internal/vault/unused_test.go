@@ -1,0 +1,227 @@
+package vault
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// edit replaces the text of a note.
+func edit(t *testing.T, s *Store, id, text string) Receipt {
+	t.Helper()
+	e, ok := s.Lookup(id)
+	if !ok {
+		t.Fatalf("no note %s", id)
+	}
+	o := op(id, "edit", "A", int(9+e.Revision%10), e.Revision)
+	o.DeviceSequence = 100 + e.Revision
+	o.EditedAt = time.Now().UTC()
+	o.Text = text
+	return apply(t, s, o)
+}
+
+func restoreVersion(t *testing.T, s *Store, id string, revision int64) Receipt {
+	t.Helper()
+	e, _ := s.Lookup(id)
+	o := op(id, "restore", "A", 23, e.Revision)
+	o.EditedAt, o.DeviceSequence = time.Now().UTC(), 100+e.Revision
+	o.RestoreRevision = revision
+	return apply(t, s, o)
+}
+
+func live(t *testing.T, s *Store, dir, id string) bool {
+	t.Helper()
+	e, ok := s.Lookup(id)
+	if !ok || e.Deleted {
+		return false
+	}
+	if !e.DeletedAt.IsZero() {
+		t.Errorf("%s still has the date of its deletion", id)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "vault", e.Path)); err != nil {
+		t.Errorf("%s is not on disk: %v", id, err)
+	}
+	return true
+}
+
+func TestUnusedFilesStayInTheTrashFor30Days(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	never := upload(t, s, "never", "never.png")
+	removed := upload(t, s, "removed", "assets/removed.png")
+	create(t, s, "page", "Page.md", "![](assets/removed.png)")
+	edit(t, s, "page", "No picture.")
+	start := time.Now().UTC()
+	sweepAt(t, s, start.Add(day))
+	for _, id := range []string{never.ID, removed.ID} {
+		history, err := s.History(id, 0, 0)
+		if err != nil || !history[0].Deleted || history[0].Source != SourceCleanup {
+			t.Fatalf("%s is not in the trash: %+v %v", id, history, err)
+		}
+		if e, _ := s.Lookup(id); e.DeletedAt.Before(start) {
+			t.Fatalf("%s went to the trash at %v", id, e.DeletedAt)
+		}
+	}
+	// It is a normal member of the trash: anyone can restore it, and then it
+	// stays even without a mention.
+	apply(t, s, op(never.ID, "restore", "A", 12, 2))
+	sweepAt(t, s, start.Add(20*day))
+	if !live(t, s, dir, never.ID) {
+		t.Fatal("took a restored file away again")
+	}
+	sweepAt(t, s, start.Add(29*day))
+	if !inTrash(t, s, removed.ID) {
+		t.Fatal("deleted before the 30 days were over")
+	}
+
+	// Now only the earlier version of the page mentions it.
+	sweepAt(t, s, time.Now().Add(31*day))
+	if !inTrash(t, s, removed.ID) {
+		t.Fatal("deleted a file that an earlier version shows")
+	}
+	restoreVersion(t, s, "page", 1)
+	if !live(t, s, dir, removed.ID) {
+		t.Fatal("the file did not come back with the version that shows it")
+	}
+
+	// Without the page nobody can need it.
+	edit(t, s, "page", "Again without.")
+	sweepAt(t, s, time.Now().Add(32*day))
+	if !inTrash(t, s, removed.ID) {
+		t.Fatal("the file is not in the trash again")
+	}
+	apply(t, s, op("page", "trash", "A", 23, 4))
+	if err := s.ClearTrashAt(s.cursor - 1); !errors.Is(err, ErrStale) {
+		t.Fatal(err)
+	}
+	sweepAt(t, s, time.Now().Add(64*day))
+	if _, err := s.History(removed.ID, 0, 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("kept the file of a page that is gone: %v", err)
+	}
+	if _, err := s.blobs.Lstat(removed.Hash); !os.IsNotExist(err) {
+		t.Fatalf("its content is still there: %v", err)
+	}
+}
+
+func TestUnusedFilesComeBackWithAMention(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "photo", "assets/photo.png")
+	upload(t, s, "inside", "site/inside.png")
+	upload(t, s, "drawing", "assets/Canvas 1.excalidraw")
+	html := op("html", "asset", "A", 7, 0)
+	html.Path, html.Data = "site/page.html", []byte(`<img src="inside.png">`)
+	apply(t, s, html)
+	upload(t, s, "one", "one/logo.png")
+	upload(t, s, "deleted", "deleted.png")
+	apply(t, s, op("deleted", "trash", "A", 8, 1))
+	create(t, s, "page", "Page.md", "Nothing yet.")
+	sweepAt(t, s, time.Now().Add(day))
+	for _, id := range []string{"photo", "inside", "drawing", "html", "one"} {
+		if !inTrash(t, s, id) {
+			t.Fatalf("%s is not in the trash", id)
+		}
+	}
+	upload(t, s, "two", "two/logo.png")
+
+	edit(t, s, "page", "![](assets/photo.png) ![[two/logo.png]] ![[deleted.png]]")
+	if !live(t, s, dir, "photo") {
+		t.Error("an edit did not bring back the picture that it mentions")
+	}
+	if !inTrash(t, s, "one") {
+		t.Error("brought back another file of the same name")
+	}
+	if !inTrash(t, s, "deleted") {
+		t.Error("brought back a file that someone deleted")
+	}
+	edit(t, s, "page", "![](one/logo.png) ![[Canvas 1.excalidraw]]")
+	if !live(t, s, dir, "one") || !live(t, s, dir, "drawing") {
+		t.Error("did not bring back what the links lead to")
+	}
+
+	thread := op("page", "thread", "A", 20, 3)
+	thread.Thread = &Thread{ID: "thread", Quote: "![](", To: 4, Status: "open", Messages: []Message{{ID: "m", Author: "owner", Text: "See ![[site/page.html]]"}}}
+	apply(t, s, thread)
+	if !live(t, s, dir, "html") || !live(t, s, dir, "inside") {
+		t.Error("did not bring back a page with the picture on it")
+	}
+}
+
+// The edit of an agent can't reach beyond the folder that it may change.
+func TestUnusedFilesOutsideAGrantStay(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "outside", "outside.png")
+	upload(t, s, "inside", "Work/inside.png")
+	create(t, s, "page", "Work/Page.md", "Nothing yet.")
+	sweepAt(t, s, time.Now().Add(day))
+	o := op("page", "edit", "A", 9, 1)
+	o.RestrictedFolder, o.Text = "Work", "![[outside.png]] ![[inside.png]]"
+	apply(t, s, o)
+	if !inTrash(t, s, "outside") || !live(t, s, dir, "inside") {
+		t.Fatal("restored the wrong files")
+	}
+}
+
+func TestRestoredVersionFindsFilesThatMoved(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "live", "assets/live.png")
+	upload(t, s, "unused", "assets/unused.png")
+	create(t, s, "page", "Page.md", "![[live.png]] ![](assets/unused.png)")
+	edit(t, s, "page", "Nothing.")
+	for _, id := range []string{"live", "unused"} {
+		move := op(id, "move", "A", 10, 1)
+		move.Path = "pictures/new " + id + ".png"
+		apply(t, s, move)
+	}
+	create(t, s, "other", "Other.md", "![[new live.png]]")
+	sweepAt(t, s, time.Now().Add(day))
+	if !inTrash(t, s, "unused") || !live(t, s, dir, "live") {
+		t.Fatal("the cleanup took the wrong files")
+	}
+	got := restoreVersion(t, s, "page", 1).Text
+	if want := "![[new live.png]] ![](pictures/new%20unused.png)"; got != want {
+		t.Errorf("restored %q, want %q", got, want)
+	}
+	if !live(t, s, dir, "unused") {
+		t.Error("the file did not come back")
+	}
+}
+
+func TestFileOutlivesItsFolderInTheTrash(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	folder := op("folder", "create", "A", 6, 0)
+	folder.FileKind, folder.Path = KindFolder, "Trip/photos"
+	apply(t, s, folder)
+	upload(t, s, "photo", "Trip/photos/lake.png")
+	create(t, s, "page", "Page.md", "![](Trip/photos/lake.png)")
+	edit(t, s, "page", "Nothing.")
+	sweepAt(t, s, time.Now().Add(day))
+	apply(t, s, op("folder", "trash", "A", 12, 1))
+	sweepAt(t, s, time.Now().Add(31*day))
+	if _, ok := s.Lookup("folder"); ok {
+		t.Fatal("the folder is still there")
+	}
+	restoreVersion(t, s, "page", 1)
+	if e, _ := s.Lookup("photo"); !live(t, s, dir, "photo") || e.Path != "Trip/photos/lake.png" {
+		t.Fatalf("the file did not come back into a folder: %+v", e)
+	}
+}
+
+// The device that changed the file could not know about the cleanup.
+func TestLateChangeBringsAnUnusedFileBack(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "canvas", "Canvas.excalidraw")
+	sweepAt(t, s, time.Now().Add(day))
+	late := op("canvas", "asset", "B", 8, 1)
+	late.Data = []byte("drawn offline")
+	apply(t, s, late)
+	if !live(t, s, dir, "canvas") {
+		t.Fatal("the change went to the trash")
+	}
+}

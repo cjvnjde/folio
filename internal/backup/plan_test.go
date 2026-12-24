@@ -64,8 +64,8 @@ func TestImportPlan(t *testing.T) {
 		want          []string
 	}{
 		{name: "nothing", before: commit{"a.md": "1"}, after: commit{"a.md": "1"}},
-		{name: "new files after their folder", after: commit{"f/a.md": "1", "f": "", "f/b.png": "2"},
-			want: []string{"create f", "create f/a.md =1", "asset f/b.png =2"}},
+		{name: "new files after their folder and notes after both", after: commit{"f/a.md": "1", "f": "", "f/b.png": "2"},
+			want: []string{"create f", "asset f/b.png =2", "create f/a.md =1"}},
 		{name: "an edit merges with the text it started from", before: commit{"a.md": "1"}, after: commit{"a.md": "2"},
 			want: []string{"edit a.md =2 was 1"}},
 		{name: "a moved and edited note", before: commit{"a.md": "1"}, after: commit{"b.md": "2"}, moved: map[string]string{"b.md": "a"},
@@ -75,7 +75,7 @@ func TestImportPlan(t *testing.T) {
 			want:  []string{"move g"}},
 		{name: "a file leaves the folder that moves", before: commit{"f": "", "f/a.md": "1"}, after: commit{"g": "", "a.md": "1"},
 			moved: map[string]string{"g": "f", "a.md": "f-a"},
-			want:  []string{"move a.md", "move g"}},
+			want:  []string{"move g", "move a.md"}},
 		{name: "deletions from the leaves up", before: commit{"f": "", "f/a.md": "1", "f/g": ""}, after: commit{},
 			want: []string{"trash f/g", "trash f/a.md", "trash f"}},
 		{name: "a file already gone here", before: commit{"a.md": "1"}, after: commit{}, here: commit{}},

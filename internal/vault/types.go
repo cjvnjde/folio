@@ -103,6 +103,8 @@ const (
 	SourceGit     Source = "git"
 	// Someone changed the files themselves.
 	SourceExternal Source = "external"
+	// The daily cleanup moved a file to the trash that nothing mentions.
+	SourceCleanup Source = "cleanup"
 )
 
 // Operation is one change a client asks for. It can be retried safely: the

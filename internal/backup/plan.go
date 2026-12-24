@@ -69,8 +69,18 @@ func (p proposal) plan(past history) ([]step, error) {
 			deleted = append(deleted, old)
 		}
 	}
-	// Parent folders precede children; deletes run from leaves upwards.
-	slices.SortFunc(changed, func(a, b item) int { return strings.Compare(a.Path, b.Path) })
+	// Parent folders precede children; deletes run from leaves upwards. Files
+	// precede the notes that show them: a note that comes first would take an older
+	// file of that name out of the vault's trash.
+	slices.SortFunc(changed, func(a, b item) int {
+		if note := a.Kind == vault.KindNote; note != (b.Kind == vault.KindNote) {
+			if note {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(a.Path, b.Path)
+	})
 	slices.SortFunc(deleted, func(a, b item) int { return strings.Compare(b.Path, a.Path) })
 
 	var steps []step

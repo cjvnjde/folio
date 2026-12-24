@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"log"
+	"maps"
+	"slices"
 	"time"
 )
 
@@ -62,38 +64,33 @@ func initRetention(tx *sql.Tx) error {
 
 func retain(tx *sql.Tx, old, h *item, received time.Time) error {
 	grace := uploadGrace
-	if h.Deleted {
-		if old != nil && old.Deleted {
-			return nil
-		}
+	back := old != nil && old.Deleted && !h.Deleted
+	switch {
+	case h.Deleted && old != nil && old.Deleted:
+		return nil
+	case h.Deleted:
 		grace = trashPeriod
-	} else if h.Kind != KindAsset {
-		if old != nil && old.Deleted {
+	case h.Kind != KindAsset:
+		if back {
 			_, err := tx.Exec(`DELETE FROM vault_retention WHERE id=?`, h.ID)
 			return err
 		}
 		return nil
+	case back:
+		// Someone wants this file, even if nothing mentions it yet.
+		grace = trashPeriod
 	}
 	_, err := tx.Exec(`INSERT OR REPLACE INTO vault_retention VALUES(?,?)`, h.ID, received.Add(grace).UnixNano())
 	return err
 }
 
 // RunRetention catches up after downtime without sweeping on every restart.
-// The writer lock also serializes this worker with shutdown and recovery.
 func (s *Store) RunRetention(ctx context.Context) {
 	for {
-		s.mu.Lock()
-		select {
-		case <-s.stop:
-			s.mu.Unlock()
+		next, err := s.runDue(ctx, time.Now().UTC())
+		if s.canceled(ctx) != nil {
 			return
-		case <-ctx.Done():
-			s.mu.Unlock()
-			return
-		default:
 		}
-		next, err := s.runDue(time.Now().UTC())
-		s.mu.Unlock()
 		if err != nil {
 			log.Printf("the vault cleanup failed, will retry in an hour: %v", err)
 			next = time.Now().Add(time.Hour)
@@ -108,62 +105,147 @@ func (s *Store) RunRetention(ctx context.Context) {
 	}
 }
 
-func (s *Store) runDue(now time.Time) (time.Time, error) {
+// exclusive runs a part of the cleanup under the writer lock, which also
+// serializes it with shutdown and recovery.
+func (s *Store) exclusive(ctx context.Context, fn func() error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.canceled(ctx); err != nil {
+		return err
+	}
+	return fn()
+}
+
+// canceled tells whether the vault closes. After that, any other error comes from it.
+func (s *Store) canceled(ctx context.Context) error {
+	select {
+	case <-s.stop:
+		return context.Canceled
+	default:
+		return ctx.Err()
+	}
+}
+
+func (s *Store) runDue(ctx context.Context, now time.Time) (next time.Time, err error) {
 	var due int64
-	if err := s.db.QueryRow(`SELECT next_sweep FROM vault_schedule`).Scan(&due); err != nil {
+	if err = s.exclusive(ctx, func() error {
+		return s.db.QueryRow(`SELECT next_sweep FROM vault_schedule`).Scan(&due)
+	}); err != nil {
 		return time.Time{}, err
 	}
 	if now.UnixNano() < due {
 		return time.Unix(0, due), nil
 	}
-	if err := s.sweep(now); err != nil {
+	if err = s.sweep(ctx, now); err != nil {
 		return time.Time{}, err
 	}
-	next := now.UTC().Truncate(day).Add(day)
-	_, err := s.db.Exec(`UPDATE vault_schedule SET next_sweep=?`, next.UnixNano())
-	return next, err
+	next = now.UTC().Truncate(day).Add(day)
+	return next, s.exclusive(ctx, func() error {
+		_, err := s.db.Exec(`UPDATE vault_schedule SET next_sweep=?`, next.UnixNano())
+		return err
+	})
 }
 
-func (s *Store) sweep(now time.Time) error {
-	if err := s.finish(); err != nil {
-		return err
-	}
-	if err := s.reconcile(true); err != nil {
-		return err
-	}
-	rows, err := s.db.Query(`SELECT id FROM vault_retention WHERE deadline<=?`, now.UnixNano())
+// sweep deletes what was in the trash for long enough, and moves the files there
+// that nothing mentions. A file that it moved there itself stays as long as an
+// earlier version of a note mentions it.
+func (s *Store) sweep(ctx context.Context, now time.Time) error {
+	// This can read a lot, so it doesn't hold up anyone. Only versions that are
+	// added meanwhile are left for the second time.
+	versions, err := s.versionsOf(now)
 	if err != nil {
 		return err
 	}
+	if err = versions.read(ctx); err != nil {
+		return err
+	}
+	return s.exclusive(ctx, func() error {
+		if err := s.finish(); err != nil {
+			return err
+		}
+		if err := s.reconcile(true); err != nil {
+			return err
+		}
+		if err := versions.read(ctx); err != nil {
+			return err
+		}
+		return s.cleanUp(now, versions)
+	})
+}
+
+func (s *Store) cleanUp(now time.Time, versions *versionCheck) error {
+	due, err := s.due(now)
+	if err != nil {
+		return err
+	}
+	expired, unused := map[string]bool{}, map[string]bool{}
+	for _, h := range due {
+		if h.Deleted && !h.Unused {
+			expired[h.ID] = true
+		} else if !h.Deleted || versions.files[h.ID] {
+			unused[h.ID] = true
+		}
+	}
+	candidates := slices.Sorted(maps.Keys(unused))
+	known, err := s.protectReferences(unused, expired, versions.mentioned)
+	if err != nil {
+		return err
+	}
+	if !known {
+		candidates = nil
+	}
+	remove := slices.Sorted(maps.Keys(expired))
+	var discard, keep []string
+	for _, id := range candidates {
+		h := s.items[id]
+		switch {
+		case !unused[id]:
+			if h.Deleted {
+				keep = append(keep, id)
+			}
+		case h.Deleted:
+			remove = append(remove, id)
+		default:
+			// The picture of a page means nothing without it.
+			gone, err := s.withoutPage(h.Path, expired)
+			if err != nil {
+				return err
+			}
+			if gone {
+				remove = append(remove, id)
+			} else {
+				discard = append(discard, id)
+			}
+		}
+	}
+	for _, id := range keep {
+		if _, err := s.db.Exec(`UPDATE vault_retention SET deadline=? WHERE id=?`, now.Add(trashPeriod).UnixNano(), id); err != nil {
+			return err
+		}
+	}
+	if err := s.purge(remove); err != nil {
+		return err
+	}
+	return s.discard(discard)
+}
+
+// due lists the entries whose time in the trash is over, and the attachments
+// that are old enough to be mentioned somewhere.
+func (s *Store) due(now time.Time) ([]*item, error) {
+	rows, err := s.db.Query(`SELECT id FROM vault_retention WHERE deadline<=?`, now.UnixNano())
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
-	expired := map[string]bool{}
-	assets := map[string]bool{}
+	var out []*item
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			return err
+			return nil, err
 		}
-		h := s.items[id]
-		if h.Deleted {
-			expired[id] = true
-		} else if h.Kind == KindAsset {
-			assets[id] = true
+		if h := s.items[id]; h != nil {
+			out = append(out, h)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if len(assets) > 0 {
-		if err := s.protectReferences(assets, expired); err != nil {
-			return err
-		}
-	}
-	ids := make([]string, 0, len(assets)+len(expired))
-	for id := range expired {
-		ids = append(ids, id)
-	}
-	for id := range assets {
-		ids = append(ids, id)
-	}
-	return s.purge(ids)
+	return out, rows.Err()
 }

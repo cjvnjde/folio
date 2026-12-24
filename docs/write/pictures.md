@@ -14,7 +14,7 @@ Drop it into the note, paste it, or type `/image` or `/video` to choose one. **I
 A file can have up to 64 MiB. The [server setting](../reference/settings.md#files) `UPLOAD_LIMIT_MIB` changes that.
 
 > [!IMPORTANT]
-> Folio deletes files that no note mentions, once a day. Keep a link to a file that you want to keep.
+> Files that no note mentions go [to the trash](../organize/files-and-search.md#files-that-no-note-mentions) once a day. Keep a link to a file that you want to keep.
 
 ## Look closer, resize, move
 

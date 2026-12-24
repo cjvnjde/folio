@@ -97,11 +97,15 @@ func (w *work) repairOffline(h *item, base, incoming string) (string, string, er
 // current paths too for files added since that base, particularly just-uploaded
 // attachments.
 func (w *work) offlinePaths() (map[string]string, error) {
-	paths := maps.Clone(w.s.index.paths)
-	if w.baseCursor <= 0 || w.baseCursor >= w.s.cursor {
+	return w.pathsAt(w.baseCursor, maps.Clone(w.s.index.paths))
+}
+
+// pathsAt changes some paths to what they were at an earlier cursor.
+func (w *work) pathsAt(cursor int64, paths map[string]string) (map[string]string, error) {
+	if cursor <= 0 || cursor >= w.s.cursor {
 		return paths, nil
 	}
-	rows, err := w.s.db.Query(`SELECT p.id,p.path FROM vault_paths p WHERE p.cursor=(SELECT max(x.cursor) FROM vault_paths x WHERE x.id=p.id AND x.cursor<=?) AND p.id IN (SELECT id FROM vault_paths WHERE cursor>?)`, w.baseCursor, w.baseCursor)
+	rows, err := w.s.db.Query(`SELECT p.id,p.path FROM vault_paths p WHERE p.cursor=(SELECT max(x.cursor) FROM vault_paths x WHERE x.id=p.id AND x.cursor<=?) AND p.id IN (SELECT id FROM vault_paths WHERE cursor>?)`, cursor, cursor)
 	if err != nil {
 		return nil, err
 	}

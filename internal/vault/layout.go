@@ -1,6 +1,8 @@
 package vault
 
 import (
+	"errors"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -12,10 +14,22 @@ import (
 // Materialize desired parent/name fields together, irrespective of the order
 // concurrent moves arrived.
 func (w *work) layout() error {
-	for _, h := range w.heads {
-		if !h.Deleted && h.Parent != "" {
-			w.revive(w.heads[h.Parent])
+	for id, h := range maps.Clone(w.heads) {
+		if h.Deleted || h.Parent == "" {
+			continue
 		}
+		parent := w.heads[h.Parent]
+		if parent == nil {
+			// The folder was deleted for good while the file was in the trash. If
+			// something else has its name now, the file goes to the root.
+			folder, err := w.folder(parentPath(h.Path))
+			if err != nil && !errors.Is(err, ErrRejected) {
+				return err
+			}
+			w.touch(id).Parent = folder
+			parent = w.heads[folder]
+		}
+		w.revive(parent)
 	}
 	w.cutCycles()
 	children := map[string][]*item{}

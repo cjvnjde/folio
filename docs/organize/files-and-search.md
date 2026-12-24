@@ -56,5 +56,10 @@ For all notes at once, [copy the folder from the server](../install/docker.md#wh
 
 Deleted files are in **Trash**, at the bottom of the sidebar, for **30 days**. Until then you can restore them. What you deleted last is at the top, with the day. In a long list, type a few words of the name or folder to find something. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
 
-> [!IMPORTANT]
-> Pictures and other files that no note mentions don't go to the trash. Folio deletes them once a day. A note in the trash still counts as a mention.
+### Files that no note mentions
+
+Once a day, Folio moves pictures and other files there that no note mentions. A comment, a chat and a note in the trash count as mentions too.
+
+- Such a file comes back by itself when you mention it again, undo the edit that removed it, or [go back to a version](version-history.md) that shows it.
+- As long as an earlier version of a note shows it, it stays in the trash, even for more than 30 days. Only **Clear trash** deletes it earlier.
+- A file that you restore from the trash stays for at least 30 days, even without a mention.

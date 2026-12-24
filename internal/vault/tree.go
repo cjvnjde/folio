@@ -108,7 +108,7 @@ func (w *work) revive(h *item) {
 				break
 			}
 		}
-		h.Deleted = false
+		h.Deleted, h.Unused = false, false
 		h.LifeAt = w.stamp
 		h = w.heads[h.Parent]
 	}
@@ -128,7 +128,8 @@ func (w *work) descendant(child *item, folder string) bool {
 // life moves an entry to the trash or out of it, for a folder with what was
 // trashed together with it.
 func (w *work) life(h *item, deleted bool) {
-	if w.origin != nil && !w.wins(h.LifeAt, w.origin.LifeAt) {
+	// Nobody decided to delete an unused file, so any change of it wins.
+	if w.origin != nil && !h.Unused && !w.wins(h.LifeAt, w.origin.LifeAt) {
 		if h.Deleted != deleted {
 			w.explain(h.ID, "kept later deletion or edit")
 		}
@@ -151,7 +152,7 @@ func (w *work) life(h *item, deleted bool) {
 				continue
 			}
 			n := w.touch(id)
-			n.Deleted = true
+			n.Deleted, n.Unused = true, false
 			n.LifeAt = w.stamp
 		}
 	}
@@ -166,5 +167,5 @@ func (w *work) life(h *item, deleted bool) {
 		}
 	}
 	h.LifeAt = w.stamp
-	h.Deleted = deleted
+	h.Deleted, h.Unused = deleted, false
 }

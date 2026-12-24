@@ -108,9 +108,17 @@ Moves and their related link rewrites publish together. The server uses parsed t
 
 Trash is recoverable for **30 days from the time the server accepts the deletion**, even for an offline edit. **Clear trash** permanently deletes everything currently in the server's trash, including version history, comments and private page chats. It does not remove live files, even if a deleted page was their only reference.
 
-The server runs cleanup daily at midnight UTC and catches up after downtime. It permanently deletes expired trash and removes unreferenced attachments, including generated images, without moving them to trash. It does not remove live notes or folders. A newly uploaded or replaced file has an hour's grace to let the referencing edit arrive. Keep any files you need linked from a page; an unlinked file in a folder is not safe storage. While the server can't read some file or folder of the vault, it keeps all attachments, because that one may refer to them.
+The server runs cleanup daily at midnight UTC and catches up after downtime. It permanently deletes expired trash and moves unreferenced attachments, including generated images, to the trash, as one change with the source `cleanup`. It does not touch live notes or folders. A newly uploaded or replaced file has an hour's grace to let the referencing edit arrive, and one that came back from the trash has 30 days. While the server can't read some file or folder of the vault, it keeps all attachments, because that one may refer to them.
 
-References in current notes, **including notes still in the trash**, comments and page chats count. So do custom page icons, wiki links, Markdown, HTML and plain filename mentions. A linked HTML file can protect its own images. Ambiguous or former filenames can keep more than one file. Version history and unsent edits on another device don't protect attachments. After you remove the last mention or clear the referring page from trash, expect the file to disappear at the next daily cleanup.
+References in current notes, **including notes still in the trash**, comments and page chats count. So do custom page icons, wiki links, Markdown, HTML and plain filename mentions. A linked HTML file or canvas can protect its own images. Ambiguous or former filenames can keep more than one file. Version history and unsent edits on another device don't keep an attachment out of the trash.
+
+Nobody decided to delete an unreferenced file, so its head has `Unused` set and [unused.go](../internal/vault/unused.go) treats it differently from what someone moved to the trash:
+
+- **It comes back with a mention.** Every accepted change of a note, its comments or a markup attachment takes the files out of the trash that it mentions, in the same batch. When a live file or another unused one has the same name, only the file that the link resolves to comes back. Any change of the file itself brings it back too, even one with an earlier edit time. The edit of a client that is restricted to a folder doesn't reach files outside.
+- **It waits for earlier versions.** When its 30 days are over, the server looks through all revisions of notes and markup attachments. If one still mentions the file, it stays for another 30 days. The server reads old versions without blocking edits.
+- **Restoring a version** resolves its links with the paths of that time. Links to files that moved since then change along, and unused files come back.
+
+The icon of a page that was permanently deleted is deleted without going to the trash. **Clear trash** also deletes unused files that an earlier version mentions.
 
 Permanent deletion invalidates older sync cursors. The next pull refreshes the tree; an old operation cannot recreate a purged ID. Export any pending work on a purged page and save it as a new page. This is not secure erasure: older Git commits, backups and disconnected browsers may still have copies.
 

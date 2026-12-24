@@ -11,11 +11,15 @@ import (
 
 func sweepAt(t *testing.T, s *Store, at time.Time) {
 	t.Helper()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.sweep(at); err != nil {
+	if err := s.sweep(t.Context(), at); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func inTrash(t *testing.T, s *Store, id string) bool {
+	t.Helper()
+	e, ok := s.Lookup(id)
+	return ok && e.Deleted
 }
 
 func upload(t *testing.T, s *Store, id, p string) Receipt {
@@ -63,8 +67,8 @@ func TestSweepKeepsReferencesUntilRemoved(t *testing.T) {
 			t.Errorf("lost %s: %v", id, err)
 		}
 	}
-	if _, err := s.History(orphan.ID, 0, 0); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("orphan appeared in trash or history: %v", err)
+	if !inTrash(t, s, orphan.ID) {
+		t.Fatal("orphan is not in the trash")
 	}
 	if st, err := os.Stat(filepath.Join(dir, "vault/empty")); err != nil || !st.IsDir() {
 		t.Fatal("sweep removed a folder")
@@ -81,8 +85,8 @@ func TestSweepKeepsReferencesUntilRemoved(t *testing.T) {
 			if _, err := s.Read(id); err != nil {
 				t.Fatal("lost file referenced in a comment")
 			}
-		} else if _, err := s.History(id, 0, 0); !errors.Is(err, ErrNotFound) {
-			t.Errorf("%s was retained by historical text: %v", id, err)
+		} else if !inTrash(t, s, id) {
+			t.Errorf("%s was retained by historical text", id)
 		}
 	}
 }
@@ -101,9 +105,7 @@ func TestClearTrashDefersOrphansToDailySweep(t *testing.T) {
 	move.Path = "art/renamed.jpg"
 	apply(t, s, move)
 	at := time.Now().UTC().Add(day)
-	s.mu.Lock()
-	next, err := s.runDue(at)
-	s.mu.Unlock()
+	next, err := s.runDue(t.Context(), at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,10 +116,7 @@ func TestClearTrashDefersOrphansToDailySweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = testStore(t, dir)
-	s.mu.Lock()
-	_, err = s.runDue(next.Add(-time.Nanosecond))
-	s.mu.Unlock()
-	if err != nil {
+	if _, err = s.runDue(t.Context(), next.Add(-time.Nanosecond)); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{image.ID, icon.ID} {
@@ -125,10 +124,7 @@ func TestClearTrashDefersOrphansToDailySweep(t *testing.T) {
 			t.Fatalf("%s removed before next sweep: %v", id, err)
 		}
 	}
-	s.mu.Lock()
-	_, err = s.runDue(next)
-	s.mu.Unlock()
-	if err != nil {
+	if _, err = s.runDue(t.Context(), next); err != nil {
 		t.Fatal(err)
 	}
 	var m manifest
@@ -140,13 +136,15 @@ func TestClearTrashDefersOrphansToDailySweep(t *testing.T) {
 			t.Fatalf("obsolete manifest entry: %+v", e)
 		}
 	}
-	for _, file := range []Receipt{image, icon} {
-		if _, err := s.History(file.ID, 0, 0); !errors.Is(err, ErrNotFound) {
-			t.Fatalf("orphan survived daily sweep: %s, %v", file.ID, err)
-		}
-		if _, err := s.blobs.Lstat(file.Hash); !os.IsNotExist(err) {
-			t.Fatalf("orphan recovery blob still present: %s, %v", file.ID, err)
-		}
+	if !inTrash(t, s, image.ID) {
+		t.Fatal("the picture of a deleted note is not in the trash")
+	}
+	// Without its page, an icon is of no use to anyone.
+	if _, err := s.History(icon.ID, 0, 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the icon of a deleted page survived: %v", err)
+	}
+	if _, err := s.blobs.Lstat(icon.Hash); !os.IsNotExist(err) {
+		t.Fatalf("its content is still present: %v", err)
 	}
 }
 
@@ -274,7 +272,7 @@ func TestSweepWaitsForAFolderThatCannotBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	sweepAt(t, s, now.Add(3*day))
-	if _, err := s.Read("photo"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("kept an unused file: %v", err)
+	if !inTrash(t, s, "photo") {
+		t.Fatal("kept an unused file")
 	}
 }

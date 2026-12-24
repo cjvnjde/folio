@@ -13,6 +13,8 @@ Folio keeps the earlier versions of every note. Choose **Version history** at th
 
 Going back loses nothing. The newer edits stay in the list as a branch of their own, and you can return to them in the same way.
 
+Pictures and files that the version shows come back with it, even if they are [in the trash](files-and-search.md#files-that-no-note-mentions) because no note used them any more. A file that you deleted yourself stays there until you restore it.
+
 Edits that are less than ten minutes apart are in one group. Open **earlier saves** to see each. A label shows when a change came from outside of Folio, from Git or from an agent.
 
 ## Pictures and canvases

@@ -43,6 +43,7 @@ import (
 type item struct {
 	Entry
 	BranchFrom                          int64  `json:",omitzero"`
+	Unused                              bool   `json:",omitzero"` // in the trash because nothing mentioned it (unused.go)
 	Text                                string `json:"-"`
 	Name, Parent                        string
 	NameAt, ParentAt, LifeAt, ContentAt merge.Stamp

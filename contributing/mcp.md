@@ -25,7 +25,7 @@ Without `MCP_GRANTS`, there is no socket for local clients, and the public endpo
 
 ## Large uploads
 
-A remote client can send file bytes directly via `upload_asset`. Base64-encode at most 4 MiB of raw bytes per call. For multiple chunks send the same key, destination, revision, full decoded `totalBytes` and lowercase whole-file `sha256` each time. Start at byte zero and continue at `nextOffset` until a receipt arrives. Folio verifies the checksum before publishing the file. The server allows four partial uploads, expires them after ten idle minutes and enforces `UPLOAD_LIMIT_MIB` (64 MiB by default). Restart from offset zero after a server restart or expiry. Unreferenced attachments are subject to daily cleanup.
+A remote client can send file bytes directly via `upload_asset`. Base64-encode at most 4 MiB of raw bytes per call. For multiple chunks send the same key, destination, revision, full decoded `totalBytes` and lowercase whole-file `sha256` each time. Start at byte zero and continue at `nextOffset` until a receipt arrives. Folio verifies the checksum before publishing the file. The server allows four partial uploads, expires them after ten idle minutes and enforces `UPLOAD_LIMIT_MIB` (64 MiB by default). Restart from offset zero after a server restart or expiry. Attachments that nothing mentions go to the trash with the [daily cleanup](sync.md#trash-and-daily-cleanup).
 
 ## Canvases
 

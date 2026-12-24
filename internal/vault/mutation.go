@@ -153,7 +153,7 @@ func (w *work) restore(h *item, o Operation) error {
 }
 
 func (w *work) restoreContent(h *item, revision int64) error {
-	r, _, err := w.s.revision(h.ID, revision)
+	r, cursor, err := w.s.revision(h.ID, revision)
 	if err != nil {
 		return err
 	}
@@ -164,7 +164,11 @@ func (w *work) restoreContent(h *item, revision int64) error {
 	h.BranchFrom = revision
 	switch h.Kind {
 	case KindNote:
-		return w.combine(h, h.Text, r.Text)
+		text, err := w.linksOf(r, cursor)
+		if err != nil {
+			return err
+		}
+		return w.combine(h, h.Text, text)
 	case KindAsset:
 		h.Hash = r.Hash
 		h.Size = r.Size

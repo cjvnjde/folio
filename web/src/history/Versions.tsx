@@ -19,6 +19,7 @@ const sources: Record<string, string> = {
   external: 'Edited outside Folio',
   git: 'Synced from Git',
   mcp: 'Edited over MCP',
+  cleanup: 'Not used in any note',
 }
 
 type RenderOptions = { dark: boolean; vault: Vault } & Pick<EditorProps, 'onLink' | 'onTag'>

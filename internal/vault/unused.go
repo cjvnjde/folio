@@ -1,0 +1,291 @@
+package vault
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"folio/internal/links"
+)
+
+// Attachments that nothing mentions go to the trash by themselves. Nobody decided
+// that, so they also come back by themselves with the next mention, and stay in
+// the trash while a restored version of a note could still need them. Files that
+// someone moved to the trash do neither.
+
+// discard moves attachments to the trash that nothing mentions.
+func (s *Store) discard(ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	op := Operation{Kind: OpKindTrash, OpID: newID(), EntityID: slices.Min(ids), DeviceID: "folio", DeviceSequence: s.cursor + 1, Source: SourceCleanup}
+	w := s.begin(op, op.OpID)
+	for _, id := range ids {
+		h := w.touch(id)
+		h.Deleted, h.Unused, h.LifeAt = true, true, w.stamp
+	}
+	return w.publish(nil)
+}
+
+// bringBack takes unused files out of the trash that this change mentions: after
+// an undo, a restored version or an edit from a device that was offline. It says
+// whether there are any.
+func (w *work) bringBack() (found bool, err error) {
+	unused := map[string]*item{}
+	mentions := links.Mentions{}
+	folder := w.b.Op.RestrictedFolder
+	for id, h := range w.heads {
+		if h.Deleted && h.Unused && (folder == "" || nested(h.Path, folder)) {
+			unused[id] = h
+			mentions.Add(id, h.Path)
+		}
+	}
+	if len(unused) == 0 {
+		return false, nil
+	}
+	var changed []*item
+	for id, h := range w.heads {
+		if h != w.s.items[id] && !h.Deleted {
+			changed = append(changed, h)
+		}
+	}
+	var paths map[string]string
+	for len(changed) > 0 {
+		h := changed[0]
+		changed = changed[1:]
+		text := h.Text
+		var named []string
+		add := func(id string) {
+			if unused[id] != nil && !slices.Contains(named, id) {
+				named = append(named, id)
+			}
+		}
+		if h.Kind == KindNote {
+			scanNote(mentions, h, add)
+		} else if h.Kind == KindAsset && isMarkup(h.Path) {
+			data, err := w.s.blobs.ReadFile(h.Hash)
+			if err != nil {
+				return found, err
+			}
+			text = string(data)
+			mentions.Scan(text, add)
+		}
+		if len(named) == 0 {
+			continue
+		}
+		if paths == nil {
+			paths = pathsFor(w.heads)
+			for id, h := range unused {
+				paths[id] = h.Path
+			}
+		}
+		for _, id := range named {
+			// Of several files with this name, only the link can tell which one it is.
+			if !onlyName(paths, id) && !slices.Contains(links.NewIndex(paths).Files(text, h.Path), id) {
+				continue
+			}
+			w.revive(unused[id])
+			delete(unused, id)
+			found = true
+			changed = append(changed, w.heads[id])
+		}
+	}
+	return found, nil
+}
+
+func onlyName(paths map[string]string, id string) bool {
+	name := path.Base(paths[id])
+	for other, p := range paths {
+		if other != id && strings.EqualFold(path.Base(p), name) {
+			return false
+		}
+	}
+	return true
+}
+
+// linksOf returns the text of an earlier version with links to where its files
+// are now, and takes those out of the trash that went there unused.
+func (w *work) linksOf(r *item, cursor int64) (string, error) {
+	paths := maps.Clone(w.s.index.paths)
+	for id, h := range w.heads {
+		if h.Deleted && h.Unused {
+			paths[id] = h.Path
+		}
+	}
+	before, err := w.pathsAt(cursor, paths)
+	if err != nil {
+		return "", err
+	}
+	before[r.ID] = r.Path
+	then := links.NewIndex(before)
+	for _, id := range then.Files(r.Text, r.Path) {
+		if h := w.heads[id]; h != nil && h.Deleted && h.Unused {
+			w.revive(h)
+		}
+	}
+	return then.Rewrite(r.Text, r.Path, w.heads[r.ID].Path, links.NewIndex(pathsFor(w.heads))), nil
+}
+
+// versionCheck finds the unused files in the trash that an earlier version of a
+// note, or of a page in another format, still mentions.
+type versionCheck struct {
+	*Store
+	files, expired map[string]bool // what is due: the unused files, and everything else
+	names          links.Mentions
+	mentioned      map[string]bool
+	cursor         int64           // the last revision that was read
+	seen           map[string]bool // the content that was read
+}
+
+func (s *Store) versionsOf(now time.Time) (*versionCheck, error) {
+	v := &versionCheck{Store: s, files: map[string]bool{}, expired: map[string]bool{}, names: links.Mentions{}, mentioned: map[string]bool{}, seen: map[string]bool{}}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	due, err := s.due(now)
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range due {
+		if h.Deleted && h.Unused {
+			v.files[h.ID] = true
+			v.names.Add(h.ID, h.Path)
+		} else if h.Deleted {
+			v.expired[h.ID] = true
+		}
+	}
+	if len(v.files) == 0 {
+		return v, nil
+	}
+	return v, s.formerNames(v.files, v.names)
+}
+
+// read looks through the versions that it hasn't seen yet.
+func (v *versionCheck) read(ctx context.Context) error {
+	if len(v.files) == 0 {
+		return nil
+	}
+	versions, err := v.unread()
+	if err != nil {
+		return err
+	}
+	for _, r := range versions {
+		if len(v.mentioned) == len(v.files) {
+			break
+		}
+		if err = v.canceled(ctx); err != nil {
+			return err
+		}
+		if err = v.scan(r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type version struct{ path, hash string }
+
+func (v *versionCheck) unread() (out []version, err error) {
+	rows, err := v.db.Query(`SELECT cursor,id,json_extract(CAST(head AS TEXT),'$.kind'),json_extract(CAST(head AS TEXT),'$.path'),
+		coalesce(json_extract(CAST(head AS TEXT),'$.hash'),''),alternative FROM vault_revisions WHERE cursor>? ORDER BY cursor`, v.cursor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, p, content, alternative string
+		var kind Kind
+		if err = rows.Scan(&v.cursor, &id, &kind, &p, &content, &alternative); err != nil {
+			return nil, err
+		}
+		if v.expired[id] || v.files[id] || kind == KindFolder || kind == KindAsset && !isMarkup(p) {
+			continue
+		}
+		for _, digest := range []string{content, alternative} {
+			if digest != "" && !v.seen[digest] {
+				v.seen[digest] = true
+				out = append(out, version{p, digest})
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
+func (v *versionCheck) scan(r version) error {
+	file, err := v.blobs.Open(r.hash)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // someone cleared the trash meanwhile
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return v.names.ScanReader(file, func(id string) {
+		if v.files[id] {
+			v.mentioned[id] = true
+		}
+	})
+}
+
+// formerNames adds the names that some files had before. Moves don't rewrite
+// earlier versions, the notes in the trash, code and HTML files.
+func (s *Store) formerNames(files map[string]bool, names links.Mentions) error {
+	rows, err := s.db.Query(`SELECT DISTINCT id,path FROM vault_paths WHERE path<>'' AND id IN (SELECT id FROM vault_retention)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, p string
+		if err := rows.Scan(&id, &p); err != nil {
+			return err
+		}
+		if files[id] && path.Base(s.items[id].Path) != path.Base(p) {
+			names.Add(id, p)
+		}
+	}
+	return rows.Err()
+}
+
+// scanNote finds the files that a note or its comments mention.
+func scanNote(names links.Mentions, h *item, found func(id string)) {
+	names.Scan(h.Text, found)
+	for _, thread := range h.Threads {
+		names.Scan(thread.Quote, found)
+		for _, message := range thread.Messages {
+			names.Scan(message.Text, found)
+		}
+	}
+}
+
+// isMarkup tells whether an attachment can refer to others.
+func isMarkup(p string) bool {
+	switch strings.ToLower(path.Ext(p)) {
+	case ".html", ".htm", ".xhtml", ".svg", ".css", ".xml", ".mdx", ".txt", ".excalidraw":
+		return true
+	}
+	return false
+}
+
+// iconPage returns the ID of the page that a picture is the icon of, or "".
+func iconPage(p string) string {
+	name, icon := strings.CutPrefix(p, "assets/page-icons/")
+	page, png := strings.CutSuffix(name, ".png")
+	if !icon || !png {
+		return ""
+	}
+	return page
+}
+
+// withoutPage tells whether a file is the icon of a page that is deleted for good.
+func (s *Store) withoutPage(p string, expired map[string]bool) (bool, error) {
+	page := iconPage(p)
+	if page == "" || expired[page] {
+		return page != "", nil
+	}
+	return s.Purged(page)
+}

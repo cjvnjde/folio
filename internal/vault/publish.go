@@ -47,7 +47,11 @@ func (w *work) settle(external bool) error {
 	op := w.b.Op
 	old := w.s.items[op.EntityID]
 	inPlace := old != nil && !old.Deleted && (op.Kind == OpKindEdit || op.Kind == OpKindThread)
-	if external || !inPlace {
+	back, err := w.bringBack()
+	if err != nil {
+		return err
+	}
+	if external || !inPlace || back {
 		if err := w.layout(); err != nil {
 			return err
 		}

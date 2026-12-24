@@ -1,14 +1,11 @@
 package vault
 
 import (
-	"path"
-	"strings"
-
 	"folio/internal/links"
 )
 
-// referenceCheck finds out which of the attachments that no note links to are
-// still in use: by a comment, a private chat, code or another attachment.
+// referenceCheck finds out which attachments are still in use: by a note, a
+// comment, a private chat or another attachment.
 type referenceCheck struct {
 	*Store
 	unused, expired map[string]bool
@@ -16,23 +13,29 @@ type referenceCheck struct {
 	markup          []*item // attachments in use that can refer to others
 }
 
-// protectReferences removes the attachments that are in use from unused.
-// Expired are the entries whose time in the trash is over.
-func (s *Store) protectReferences(unused, expired map[string]bool) error {
+// protectReferences removes the attachments that are in use from unused. It says
+// no when it can't find out. Expired are the entries whose time in the trash is
+// over, and mentioned are files that are in use for another reason.
+func (s *Store) protectReferences(unused, expired, mentioned map[string]bool) (known bool, err error) {
 	if !s.canCheckReferences() {
-		clear(unused)
-		return nil
+		return false, nil
 	}
 	c := referenceCheck{Store: s, unused: unused, expired: expired, mentions: links.Mentions{}}
-	for _, step := range []func() error{c.addNames, c.addFormerNames, c.scanNotes, c.scanChats, c.scanMarkup} {
+	addMentioned := func() error {
+		for id := range mentioned {
+			c.keep(id)
+		}
+		return nil
+	}
+	for _, step := range []func() error{c.addNames, addMentioned, c.addFormerNames, c.scanNotes, c.scanChats, c.scanMarkup} {
 		if len(unused) == 0 {
-			return nil
+			break
 		}
 		if err := step(); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return true, nil
 }
 
 // An unreadable or oversize note can still contain links. Defer the asset
@@ -66,29 +69,12 @@ func (c *referenceCheck) addNames() error {
 }
 
 func (c *referenceCheck) isPageIcon(p string) bool {
-	name, icon := strings.CutPrefix(p, "assets/page-icons/")
-	page, png := strings.CutSuffix(name, ".png")
-	return icon && png && c.items[page] != nil && !c.expired[page]
+	page := iconPage(p)
+	return c.items[page] != nil && !c.expired[page]
 }
 
-// Moves don't rewrite the notes in the trash, code and HTML files.
-// Include old filenames so those links still protect a renamed asset.
 func (c *referenceCheck) addFormerNames() error {
-	rows, err := c.db.Query(`SELECT DISTINCT id,path FROM vault_paths WHERE path<>'' AND id IN (SELECT id FROM vault_retention)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, p string
-		if err := rows.Scan(&id, &p); err != nil {
-			return err
-		}
-		if c.unused[id] && path.Base(c.items[id].Path) != path.Base(p) {
-			c.mentions.Add(id, p)
-		}
-	}
-	return rows.Err()
+	return c.formerNames(c.unused, c.mentions)
 }
 
 func (c *referenceCheck) keep(id string) {
@@ -101,23 +87,15 @@ func (c *referenceCheck) keep(id string) {
 // Follow markup attachments from retained roots only. An unreferenced
 // HTML page and its resources can then disappear in the same sweep.
 func (c *referenceCheck) follow(h *item) {
-	switch strings.ToLower(path.Ext(h.Path)) {
-	case ".html", ".htm", ".xhtml", ".svg", ".css", ".xml", ".mdx", ".txt":
+	if isMarkup(h.Path) {
 		c.markup = append(c.markup, h)
 	}
 }
 
 func (c *referenceCheck) scanNotes() error {
 	for id, h := range c.items {
-		if h.Kind != KindNote || c.expired[id] {
-			continue
-		}
-		c.mentions.Scan(h.Text, c.keep)
-		for _, thread := range h.Threads {
-			c.mentions.Scan(thread.Quote, c.keep)
-			for _, message := range thread.Messages {
-				c.mentions.Scan(message.Text, c.keep)
-			}
+		if h.Kind == KindNote && !c.expired[id] {
+			scanNote(c.mentions, h, c.keep)
 		}
 	}
 	return nil
