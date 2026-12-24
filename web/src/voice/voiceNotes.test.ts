@@ -63,7 +63,7 @@ vi.mock('./recorder', () => ({
   },
 }))
 
-const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 5 })
+const until = (check: () => void) => vi.waitFor(check, { interval: 5 })
 const speech = vi.mocked(transcribe)
 const running: (() => void)[] = []
 

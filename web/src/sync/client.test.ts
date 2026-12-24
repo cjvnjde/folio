@@ -14,7 +14,7 @@ function open(s = session(crypto.randomUUID())) {
   return client
 }
 const status = (client: Client, wanted: string) =>
-  vi.waitFor(() => expect(client.snapshot().status).toBe(wanted), { timeout: 2000, interval: 5 })
+  vi.waitFor(() => expect(client.snapshot().status).toBe(wanted), { interval: 5 })
 
 /** A client with a note open that has seen everything the server has. */
 async function writing(server: FakeServer, id: string, s = server.session) {

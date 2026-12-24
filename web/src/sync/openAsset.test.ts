@@ -17,7 +17,7 @@ async function start(server: FakeServer, s = server.session) {
   return client
 }
 const status = (client: Client, wanted: string) =>
-  vi.waitFor(() => expect(client.snapshot().status).toBe(wanted), { timeout: 2000, interval: 5 })
+  vi.waitFor(() => expect(client.snapshot().status).toBe(wanted), { interval: 5 })
 
 /** The canvas on the page of a client. */
 async function canvas(client: Client) {
