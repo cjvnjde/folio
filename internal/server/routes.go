@@ -18,6 +18,7 @@ func (s *Server) routes() (open, private *http.ServeMux) {
 	// Reading the vault: vault.go
 	private.HandleFunc("GET /api/tree", s.tree)
 	private.HandleFunc("GET /api/files/{id}", s.file)
+	private.HandleFunc("POST /api/documents", s.documents)
 	private.HandleFunc("GET /api/files/{id}/threads", s.threads)
 	private.HandleFunc("GET /api/files/{id}/history", s.history)
 	private.HandleFunc("GET /api/files/{id}/links", s.links)

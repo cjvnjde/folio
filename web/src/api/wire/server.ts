@@ -48,6 +48,12 @@ export interface Tree {
   cursor: number /* int64 */
 }
 /**
+ * DocumentsRequest is the body of POST /api/documents: 1–100 files to read.
+ */
+export interface DocumentsRequest {
+  ids: string[]
+}
+/**
  * SyncRequest is the body of POST /api/sync: 1–100 operations, applied in order.
  */
 export interface SyncRequest {

@@ -1,4 +1,3 @@
-import { eachLimited } from '../lib/eachLimited'
 import {
   ApiError,
   getChanges,
@@ -13,6 +12,7 @@ import {
   type Tree,
 } from '../api'
 import { sameSession, type Session } from '../session/session'
+import { fetchNotes } from './fetchNotes'
 import { push, type Review } from './push'
 import type { Catalog, Queued, Repository, Snapshot } from './storage'
 
@@ -92,9 +92,14 @@ export async function exchange(
         stale.push(entry)
     }
     const docs: Document[] = []
-    await eachLimited(stale, async (entry) => {
-      docs.push(await getDocument(entry.id, signal))
-    })
+    await fetchNotes(
+      stale.map((entry) => entry.id),
+      signal,
+      (some) => void docs.push(...some),
+    )
+    // One that is gone since the comparison fails here, and the next pass knows about it.
+    const found = new Set(docs.map((doc) => doc.id))
+    for (const { id } of stale) if (!found.has(id)) docs.push(await getDocument(id, signal))
     signal.throwIfAborted()
     const done = accepted.slice(retired)
     // A purge invalidates the cursor. Only IDs absent from the authoritative

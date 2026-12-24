@@ -8,12 +8,17 @@ import (
 	"strconv"
 	"strings"
 
+	"folio/internal/vault"
 	"folio/internal/wire"
 )
 
 // A page of a note's history. The browser asks for the next one as the
 // reader scrolls.
 const historyPageSize = 30
+
+// An answer with many documents ends after this much text, so that a slow
+// connection that breaks off has not lost much.
+const documentsBytes = 1 << 20
 
 func (s *Server) tree(w http.ResponseWriter, r *http.Request) {
 	entries, cursor := s.store.Tree()
@@ -27,6 +32,32 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wire.Write(w, http.StatusOK, doc)
+}
+
+// documents reads many notes at once: a device that keeps the whole vault would
+// wait a round trip for each of them otherwise.
+func (s *Server) documents(w http.ResponseWriter, r *http.Request) {
+	var in DocumentsRequest
+	if !wire.Read(w, r, &in, 64<<10) {
+		return
+	}
+	if len(in.IDs) == 0 || len(in.IDs) > maxBatch {
+		wire.Fail(w, http.StatusBadRequest, "Send 1–100 IDs")
+		return
+	}
+	docs := make([]vault.Document, 0, len(in.IDs))
+	size := 0
+	for _, id := range in.IDs {
+		if size >= documentsBytes {
+			break
+		}
+		// What is gone by now is left out.
+		if doc, err := s.store.Read(id); err == nil {
+			docs = append(docs, doc)
+			size += len(doc.Text)
+		}
+	}
+	wire.Write(w, http.StatusOK, docs)
 }
 
 func (s *Server) threads(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"mime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,6 +48,32 @@ func TestReadingANote(t *testing.T) {
 	}
 	a.call("GET", "/api/files/missing", "", 404)
 	a.call("GET", "/api/files/missing/threads", "", 404)
+}
+
+func TestReadingManyNotes(t *testing.T) {
+	a := signedIn(t)
+	long := strings.Repeat("a", documentsBytes/2)
+	one, two, three := a.createNote("1.md", long), a.createNote("2.md", long), a.createNote("3.md", "three")
+	read := func(ids ...string) (found []string) {
+		body := `{"ids":["` + strings.Join(ids, `","`) + `"]}`
+		for _, doc := range decode[[]vault.Document](t, a.call("POST", "/api/documents", body, 200)) {
+			found = append(found, doc.ID)
+		}
+		return found
+	}
+	// In the order of the request, without what is gone.
+	if got := read(three.ID, random(), one.ID); !slices.Equal(got, []string{three.ID, one.ID}) {
+		t.Errorf("read %v", got)
+	}
+	// It ends once there is enough text. The browser asks again for the rest.
+	if got := read(one.ID, two.ID, three.ID); !slices.Equal(got, []string{one.ID, two.ID}) {
+		t.Errorf("read %v", got)
+	}
+	if got := a.call("POST", "/api/documents", `{"ids":["missing"]}`, 200).Body.String(); strings.TrimSpace(got) != "[]" {
+		t.Errorf("nothing found: %s", got)
+	}
+	a.call("POST", "/api/documents", `{"ids":[]}`, 400)
+	a.call("POST", "/api/documents", `{"ids":["`+strings.Repeat(`a","`, maxBatch)+`a"]}`, 400)
 }
 
 func TestDownloadingANoteAsZip(t *testing.T) {

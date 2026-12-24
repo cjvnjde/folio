@@ -44,8 +44,10 @@ it('does not take a note that vanishes between two uploads for a rejected upload
   const { server, repo, pending } = await offline('vanished', ['a.png', 'b.png'])
   await repo.configure([''])
   server.write('New.md', 'text')
-  server.intercept = (path) =>
-    path === '/api/files/New.md' ? Response.json({ error: 'Not found' }, { status: 404 }) : undefined
+  server.intercept = (path) => {
+    if (path === '/api/documents') return Response.json([])
+    return path === '/api/files/New.md' ? Response.json({ error: 'Not found' }, { status: 404 }) : undefined
+  }
   await expect(exchange(repo, await repo.snapshot(), 0, signal)).rejects.toThrow('Not found')
   expect((await repo.snapshot()).blocked).toBeUndefined()
   expect(await pending()).toEqual(['a.png', 'b.png'])
@@ -89,7 +91,7 @@ it('does not publish attachment references after an interrupted upload; retries 
     }
     if (path === '/api/sync') return Response.json({ receipts: [{ opId: note.opId }] })
     if (path === '/api/tree') return Response.json(head)
-    if (path === '/api/files/n') return Response.json({ ...base, text: note.text })
+    if (path === '/api/documents') return Response.json([{ ...base, text: note.text }])
     throw Error(path)
   })
   vi.stubGlobal('fetch', request)

@@ -189,6 +189,10 @@ export class FakeServer {
       }
       return Response.json({ cursor: this.cursor, receipts })
     }
+    if (pathname === '/api/documents') {
+      const { ids } = JSON.parse(init.body as string) as { ids: string[] }
+      return Response.json(ids.flatMap((id) => this.files.get(id) ?? []))
+    }
     const asset = /^\/api\/assets\/(.+)$/.exec(pathname)
     if (asset) {
       const { hash, text } = this.files.get(asset[1])!

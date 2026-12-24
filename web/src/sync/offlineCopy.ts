@@ -1,6 +1,7 @@
-import { getDocument, statusOf, type Entry } from '../api'
+import { statusOf, type Entry } from '../api'
 import { eachLimited } from '../lib/eachLimited'
 import { errorMessage } from '../lib/errors'
+import { fetchNotes } from './fetchNotes'
 import { retryDelay } from './retryDelay'
 import { outOfSpace, type Repository, type Snapshot } from './storage'
 
@@ -113,19 +114,30 @@ export class OfflineCopy {
       throw new DOMException('Not enough space for the offline vault.', 'QuotaExceededError')
 
     // A file can change or go away for good while others download.
-    const current = (entry: Entry) =>
-      this.wanted!.cursor === catalog.cursor ||
-      this.wanted!.entries.some((now) => !now.deleted && version(now) === version(entry))
-    await eachLimited(missing, async (entry) => {
-      if (!current(entry)) return
-      const file = await (entry.kind === 'note'
-        ? getDocument(entry.id, signal)
-        : this.repo.download(entry, signal))
+    let { cursor } = catalog
+    let live: Set<string> | undefined
+    const current = (entry: Entry) => {
+      const now = this.wanted!
+      if (now.cursor !== cursor) {
+        cursor = now.cursor
+        live = new Set(now.entries.filter((one) => !one.deleted).map(version))
+      }
+      return !live || live.has(version(entry))
+    }
+    const keep = async (entry: Entry, store: () => Promise<void>) => {
       signal.throwIfAborted()
       if (!current(entry)) return
-      if (file instanceof Blob) await this.repo.pin(entry, file)
-      else await this.repo.cache(file)
+      await store()
       this.here.add(version(entry))
+    }
+    const notes = new Map(missing.filter(({ kind }) => kind === 'note').map((entry) => [entry.id, entry]))
+    await fetchNotes([...notes.keys()], signal, async (docs) => {
+      await Promise.all(docs.map((doc) => keep(notes.get(doc.id)!, () => this.repo.cache(doc))))
+    })
+    await eachLimited(missing, async (entry) => {
+      if (entry.kind === 'note' || !current(entry)) return
+      const file = await this.repo.download(entry, signal)
+      await keep(entry, () => this.repo.pin(entry, file))
     })
     if (!complete(catalog)) await this.events.completed(catalog.cursor)
   }

@@ -22,6 +22,12 @@ export function getDocument(id: string, signal?: AbortSignal) {
   return get<Document>(file(id), signal)
 }
 
+// Several notes at once, in this order. What is gone by now is left out. A long
+// answer ends early: ask again for what comes after its last note.
+export function getDocuments(ids: string[], signal?: AbortSignal) {
+  return json<Document[]>('/api/documents', sending('POST', { ids }, limited(signal)))
+}
+
 // A page of a file's revisions, newest first, older than `before`.
 export function getHistory(id: string, before: number, signal?: AbortSignal) {
   return get<Revision[]>(`${file(id)}/history?before=${before}`, signal)

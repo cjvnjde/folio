@@ -43,6 +43,11 @@ type Tree struct {
 	Cursor  int64         `json:"cursor"`
 }
 
+// DocumentsRequest is the body of POST /api/documents: 1–100 files to read.
+type DocumentsRequest struct {
+	IDs []string `json:"ids"`
+}
+
 // SyncRequest is the body of POST /api/sync: 1–100 operations, applied in order.
 type SyncRequest struct {
 	Operations []vault.Operation `json:"operations"`
