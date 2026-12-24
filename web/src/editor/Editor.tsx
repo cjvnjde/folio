@@ -12,6 +12,7 @@ import type { EditorView } from '@codemirror/view'
 import { fileDrop } from '../ui/fileDrop'
 import { keepsBlanks } from '../vault/noteFolders'
 import { emptyPage } from './blanks'
+import { knownFiles } from './displayMode'
 import { EditorMenu } from './EditorMenu'
 import { editorHandle } from './editorHandle'
 import { pictureTypes } from '../vault/fileTypes'
@@ -92,8 +93,8 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
   )
   useLayoutEffect(() => {
     const before = latest.current
-    latest.current = props
-    updateEditor(view(), before, props)
+    latest.current = { ...props, entries: knownFiles(view(), before, props) }
+    updateEditor(view(), before, latest.current)
   }, [props, view])
   useImperativeHandle(props.ref, () => editorHandle(mounted.current, current, insert), [current, insert])
   const classes = [

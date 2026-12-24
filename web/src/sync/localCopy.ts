@@ -2,7 +2,7 @@ import type { Entry } from '../api'
 import type { Session } from '../session/session'
 import { editTime } from '../vault/dates'
 import type { Health } from './health'
-import { project } from './model'
+import { keepSame, project } from './model'
 import { bytesKey, namespace, Repository, type Draft, type Queued, type Snapshot } from './storage'
 
 export type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
@@ -112,7 +112,7 @@ export class LocalCopy {
 
   show(data: Snapshot) {
     this.data = data
-    this.entries = project(data)
+    this.entries = keepSame(this.entries, project(data))
   }
 
   entry(id: string) {

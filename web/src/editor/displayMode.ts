@@ -1,8 +1,10 @@
 import { Compartment, type StateEffect } from '@codemirror/state'
 import { EditorView, lineNumbers, placeholder } from '@codemirror/view'
+import type { Entry } from '../api'
 import { invisibles } from './invisibles'
 import { redraw } from './reveal'
 import type { EditorProps } from './types'
+import { showsNotes } from './widgets'
 
 // What the user can switch while a note is open.
 const mode = new Compartment(),
@@ -36,4 +38,21 @@ export function displayChanges(view: EditorView, before: EditorProps, now: Edito
   )
     effects.push(redraw.of(null))
   return effects
+}
+
+const sameFile = (a: Entry, b: Entry) =>
+  a.id === b.id && a.path === b.path && a.kind === b.kind && !a.deleted === !b.deleted
+
+/**
+ * The files as the editor knows them from now on. Each save of the open note changes its own
+ * entry. Nothing on the page looks different then, unless a block shows a passage of notes,
+ * so the list stays the same and with it all that was drawn from it.
+ */
+export function knownFiles(view: EditorView, before: EditorProps, { entries, doc }: EditorProps) {
+  const known = before.entries
+  if (entries === known) return known
+  const unchanged =
+    entries.length === known.length &&
+    entries.every((entry, i) => entry === known[i] || (entry.id === doc.id && sameFile(entry, known[i])))
+  return unchanged && !showsNotes(view) ? known : entries
 }

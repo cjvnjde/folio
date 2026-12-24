@@ -463,3 +463,17 @@ it('shows in one tab what another one changes', async () => {
   await vi.waitFor(() => expect(second.snapshot().doc?.text).toBe('one more'))
   expect(second.snapshot().pending).toBe(1)
 })
+
+it('shows the same entries after a sync that brought nothing new', async () => {
+  const server = new FakeServer(session('same-entries'), { 'A.md': 'one', 'B.md': 'two' })
+  const client = await writing(server, 'A.md')
+  const { entries } = client.snapshot()
+  client.snapshot().edit('A.md', 'one more')
+  await client.snapshot().sync()
+  const [a, b] = client.snapshot().entries
+  expect(a.revision).toBe(2)
+  expect(b).toBe(entries[1])
+  const now = client.snapshot().entries
+  await client.snapshot().sync()
+  expect(client.snapshot().entries).toBe(now)
+})

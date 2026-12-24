@@ -1,10 +1,10 @@
 import type { Text } from '@codemirror/state'
-import { WidgetType, type EditorView } from '@codemirror/view'
+import { EditorView, WidgetType } from '@codemirror/view'
 import { clickBeside, placeCaret } from './blockCaret'
 import { settle, type BlockElement } from './blockElement'
 import { drawOn, offerMenu } from './blockMenu'
 import { passage } from './buffer'
-import type { Picture } from './gallery'
+import { isPicture, type Picture } from './gallery'
 import { liveData } from './liveData'
 import { editView } from './openView'
 import { Lookups } from './lookups'
@@ -152,6 +152,13 @@ export class Rendered extends WidgetType {
       other.indent === this.indent &&
       other.inset === this.inset
     )
+  }
+  /** Whether it shows the text of a note, or will once it is drawn. */
+  get showsNote() {
+    const { kind, source, target = '', lookups } = this
+    if (lookups?.complete) return lookups.notes
+    if (kind === 'embed') return !isPicture(target)
+    return (kind === 'table' || kind === 'html') && /!\[|<img/i.test(source)
   }
   private samePreview(other: Rendered) {
     if (
@@ -373,4 +380,16 @@ export class Rendered extends WidgetType {
     cleanup.get(host)?.()
     cleanup.delete(host)
   }
+}
+
+/** Whether any block of the open note shows the text of a note, which can be the open one. */
+export function showsNotes(view: EditorView) {
+  for (const drawn of view.state.facet(EditorView.decorations)) {
+    if (typeof drawn === 'function') continue
+    for (const at = drawn.iter(); at.value; at.next()) {
+      const { widget } = at.value.spec
+      if (widget instanceof Rendered && widget.showsNote) return true
+    }
+  }
+  return false
 }

@@ -59,6 +59,27 @@ export function project({ entries, pending }: Pick<Snapshot, 'entries' | 'pendin
   return [...tree.values()]
 }
 
+// "Not deleted" can be written as false or be left out.
+function sameEntry(a: Entry, b: Entry) {
+  for (const key in { ...a, ...b })
+    if ((a[key as keyof Entry] || undefined) !== (b[key as keyof Entry] || undefined)) return false
+  return true
+}
+
+/**
+ * The entries as they are now, with the object of before for each that did not change, and
+ * the list of before if none did. Whoever shows them can skip what is still the same object.
+ */
+export function keepSame(before: Entry[], now: Entry[]) {
+  const known = new Map(before.map((entry) => [entry.id, entry]))
+  const entries = now.map((entry) => {
+    const old = known.get(entry.id)
+    return old && sameEntry(old, entry) ? old : entry
+  })
+  const same = entries.length === before.length && entries.every((entry, i) => entry === before[i])
+  return same ? before : entries
+}
+
 // Whether two states of one file have the same content. A new upload has no
 // hash until the server stores it, unchanged, as the file's first revision.
 export function sameContent(a: Pick<Entry, 'hash' | 'revision'>, b: Pick<Entry, 'hash' | 'revision'>) {

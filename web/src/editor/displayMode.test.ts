@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest'
+import type { Entry } from '../api'
+import { settled } from './testNote'
+import { openEditor } from './testMount'
+
+const file = (path: string, revision = 1): Entry => ({
+  kind: path.endsWith('.md') ? 'note' : 'asset',
+  id: path,
+  path,
+  hash: `${path}@${revision}`,
+  revision,
+  size: 10,
+})
+
+async function openIn(entries: Entry[], text: string) {
+  const own = entries[0]
+  const read = vi.fn(async (id: string) => ({ ...file(id), text: 'from ' + id, threads: [] }))
+  const note = await openEditor(text, {
+    doc: { ...own, text, threads: [] },
+    entries,
+    read,
+    assetURL: async () => 'data:,',
+  })
+  await settled()
+  return {
+    ...note,
+    /** Whether the editor draws anything anew for this list of files. */
+    async redraws(next: Entry[]) {
+      const { state } = note.view
+      await note.update({ entries: next })
+      await settled()
+      return note.view.state !== state
+    },
+  }
+}
+
+describe('the files that the editor knows', () => {
+  const own = file('Own.md'),
+    other = file('Other.md'),
+    picture = file('cat.png')
+
+  it('stay the same when only the open note was saved', async () => {
+    const note = await openIn(
+      [own, other, picture],
+      'A [[Other]] and [[Gone]]\n\n![[cat.png]]\n\n|A|\n|-|\n|b|',
+    )
+    expect(await note.redraws([file('Own.md', 2), other, picture])).toBe(false)
+    expect(await note.redraws([file('Own.md', 3), other, picture])).toBe(false)
+    await note.close()
+  })
+
+  it.each([
+    ['another file changed', [own, file('Other.md', 2), picture]],
+    ['a file is new', [own, other, picture, file('Gone.md')]],
+    ['a file is gone', [own, other]],
+    ['the open note moved', [{ ...own, path: 'Moved.md' }, other, picture]],
+    ['the open note is in the trash', [{ ...own, deleted: true }, other, picture]],
+  ])('are new when %s', async (_, entries) => {
+    const note = await openIn([own, other, picture], 'A [[Other]] and [[Gone]]')
+    expect(await note.redraws(entries)).toBe(true)
+    await note.close()
+  })
+
+  it('are new after each save of a note that shows a part of itself', async () => {
+    const note = await openIn([own, other], '# Part\n\nold words\n\n# Copy\n\n![[#Part]]')
+    const block = () => note.host.querySelector('.folio-rendered')!.textContent
+    await vi.waitUntil(() => block().includes('old words'))
+    await note.do((view) => view.dispatch({ changes: { from: 8, to: 11, insert: 'new' } }))
+    await note.update({ entries: [file('Own.md', 2), other] })
+    await settled()
+    expect(block()).toContain('new words')
+    await note.close()
+  })
+})

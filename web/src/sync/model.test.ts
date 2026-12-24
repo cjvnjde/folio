@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry, Operation, Thread } from '../api'
-import { mapThreads, project, rebaseDraft, refresh, sameContent, type View } from './model'
+import { keepSame, mapThreads, project, rebaseDraft, refresh, sameContent, type View } from './model'
 import { base, edit, entry } from './testing'
 
 it('maps typing over disjoint accepted changes but leaves overlapping edits for server arbitration', () => {
@@ -133,4 +133,21 @@ it('dates what is not sent yet by the clock of the server', () => {
   expect(show(trash, restore)).toEqual({ n: [old, undefined], f: [old, undefined], i: [old, undefined] })
   const back: Operation = { ...change, ...at(6), kind: 'restore', restoreRevision: 1, text: 'before' }
   expect(show(back).n).toEqual(['2026-01-01T06:00:00.000Z', undefined])
+})
+
+it('keeps the object of every entry that did not change', () => {
+  const other: Entry = { ...entry, id: 'o', path: 'B.md' }
+  const before = [entry, other]
+  const again = () => before.map((one) => ({ ...one }))
+  expect(keepSame(before, again())).toBe(before)
+  // A change that waits to be sent writes "not deleted" in full.
+  expect(keepSame(before, [{ ...entry, deleted: false, trashGroup: undefined }, other])).toBe(before)
+
+  const saved = keepSame(before, [{ ...entry, revision: 2 }, { ...other }])
+  expect(saved).toEqual([{ ...entry, revision: 2 }, other])
+  expect(saved[1]).toBe(other)
+  expect(keepSame(before, [entry])).toEqual([entry])
+  expect(keepSame(before, again().reverse())).toEqual([other, entry])
+  expect(keepSame(before, [{ ...entry, deleted: true }, other])[0].deleted).toBe(true)
+  expect(keepSame([{ ...entry, deleted: true }], [entry])[0].deleted).toBeUndefined()
 })
