@@ -1,5 +1,6 @@
 import slugify from '@sindresorhus/slugify'
 import type { Entry } from '../api'
+import { noteName } from './paths'
 
 // A page lives at /n/launch-plan-k3f9x2. Only the code at the end finds the
 // file. The name is for people, so an address with an old one keeps working.
@@ -25,7 +26,7 @@ function code({ id, kind }: Entry) {
 }
 
 function readableName(path: string) {
-  const name = path.split('/').at(-1)!.replace(/\.md$/i, '')
+  const name = noteName(path)
   const slug = slugify(name, { decamelize: false })
   return slug.length > longestName ? slug.slice(0, longestName + 1).replace(/-[^-]*$/, '') : slug
 }

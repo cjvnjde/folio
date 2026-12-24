@@ -4,7 +4,8 @@ import type { EditorRef } from '../editor/types'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
-import { VoiceNotes, type Surroundings } from '../voice/voiceNotes'
+import type { Surroundings } from '../voice/voiceJobs'
+import { VoiceNotes } from '../voice/voiceNotes'
 
 interface Around {
   session: Session

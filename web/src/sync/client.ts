@@ -1,7 +1,7 @@
 import { answerAgent, revokeSession, type AIConfig, type CanvasCall } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Session } from '../session/session'
-import { availableName, basename, dirname } from '../vault/paths'
+import { availableName, dirname, noteName } from '../vault/paths'
 import { validatePath } from '../vault/validation'
 import { AssetUrls } from './assetUrls'
 import { Changes } from './changes'
@@ -361,7 +361,7 @@ export class Client {
         copy.order(async () => {
           await this.note.persist()
           const id = crypto.randomUUID()
-          const name = basename(item.path).replace(/\.md$/i, '')
+          const name = noteName(item.path)
           const path = availableName(copy.entries, dirname(item.path), name + ' (recovered).md')
           validatePath(copy.entries, path, 'note')
           await copy.repo.recover(item.id, id, path)

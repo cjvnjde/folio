@@ -159,8 +159,7 @@ func (s *Schedule) on(days string) error {
 func weekday(name string) (time.Weekday, bool) {
 	name = strings.TrimSuffix(name, "s")
 	for d := time.Sunday; d <= time.Saturday; d++ {
-		full := strings.ToLower(d.String())
-		if len(name) >= 3 && strings.HasPrefix(full, name) || name == "tue" && d == time.Tuesday {
+		if len(name) >= 3 && strings.HasPrefix(strings.ToLower(d.String()), name) {
 			return d, true
 		}
 	}

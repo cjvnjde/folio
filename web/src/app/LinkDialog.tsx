@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
-import { basename } from '../vault/paths'
+import { noteName } from '../vault/paths'
 import { newNote } from '../vault/templates'
 import { pageTitle } from '../vault/titles'
 import type { LinkTarget, OpenOptions } from './usePageNavigation'
@@ -22,7 +22,7 @@ export function LinkDialog({
   const [error, setError] = useState('')
   async function create() {
     try {
-      const title = pageTitle(basename(path).replace(/\.md$/i, ''))
+      const title = pageTitle(noteName(path))
       const text = await newNote(path, title, vault.entries, vault.read)
       const entry = await vault.create(path, 'note', text)
       await open(entry.id, { anchor })

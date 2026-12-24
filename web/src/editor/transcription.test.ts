@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
-import type { Transcription, VoiceNotes } from '../voice/voiceNotes'
+import type { Transcription } from '../voice/voiceJobs'
+import type { VoiceNotes } from '../voice/voiceNotes'
 import { transcription } from './transcription'
 
 const entry = { id: 'a', path: 'a.m4a' } as Entry

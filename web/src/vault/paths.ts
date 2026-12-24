@@ -2,6 +2,8 @@ import type { Entry } from '../api'
 
 // Paths of files in the vault: relative to its root, with "/" between names.
 export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+/** The name of a note, without the ending of its file. */
+export const noteName = (path: string) => basename(path).replace(/\.md$/i, '')
 export const dirname = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 export const join = (parent: string, name: string) => (parent ? `${parent}/${name}` : name)
 
@@ -42,7 +44,7 @@ export function relative(from: string, to: string) {
 }
 
 export function noteLink(from: string, to: string) {
-  const title = to.split('/').at(-1)!.replace(/\.md$/i, '') || to
+  const title = noteName(to) || to
   const label = title.replace(/[\\[\]*_`~<>|]/g, '\\$&')
   return `[${label}](${relative(from, to)})`
 }

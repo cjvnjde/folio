@@ -1,9 +1,8 @@
 import type { Entry } from '../api'
-import { basename } from './paths'
+import { basename, noteName } from './paths'
 
 /** The name of an entry as people see it: a note without its extension. */
-export const label = (entry: Entry) =>
-  entry.kind === 'note' ? basename(entry.path).replace(/\.md$/i, '') : basename(entry.path)
+export const label = (entry: Entry) => (entry.kind === 'note' ? noteName(entry.path) : basename(entry.path))
 
 // Keep the icon in the portable filename, not in the note's Markdown.
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })

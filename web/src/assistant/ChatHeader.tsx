@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { IconPicker } from '../icons/IconPicker'
 import { Popup } from '../ui/Popup'
+import { noteName } from '../vault/paths'
 import { chatPending, conversation } from './pageState'
 import type { Surface } from './types'
 
@@ -42,8 +43,7 @@ export function ChatHeader({ book, page, doc, options, input, docked, size, expa
   const pending = chatPending(page)
   const icon = page.conversationId && page.icons[page.conversationId]
   const subject = chat?.messages[0]?.text || pending?.user.text
-  const title =
-    docked && !chat && !pending ? 'Chat' : subject || doc.path.split('/').at(-1)?.replace(/\.md$/i, '')
+  const title = docked && !chat && !pending ? 'Chat' : subject || noteName(doc.path)
   const resize = size?.large ? 'Shrink chat' : 'Expand chat'
   return (
     <div className="ai-header">

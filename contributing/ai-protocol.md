@@ -141,7 +141,7 @@ Everything else is up to the browser, in [web/src/voice](../web/src/voice/):
 - **Save:** [sound.ts](../web/src/voice/sound.ts) moves the sound into an M4A or Ogg file that has a length and can be searched, without encoding it again. Then it goes through the outbox like any attachment.
 - **Send:** a recording longer than twelve minutes is cut at the quietest moment before each tenth minute. The words so far are stored after each piece, so nothing is paid for twice.
 - **Place:** [placing.ts](../web/src/voice/placing.ts) finds the embed again in the current text and only ever inserts below it. An open note gets an undoable transaction, another one goes through `editOther`. Words that no note has a place for stay on the device and are offered at the file.
-- **Retry:** [voiceNotes.ts](../web/src/voice/voiceNotes.ts) goes on by itself after a lost connection, a 401 or a 429. Any other error waits for the owner, because each try costs money.
+- **Retry:** [voiceJobs.ts](../web/src/voice/voiceJobs.ts) goes on by itself after a lost connection, a 401 or a 429. Any other error waits for the owner, because each try costs money.
 
 ### 1. Start
 
