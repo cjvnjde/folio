@@ -289,6 +289,9 @@ func (s *Store) checkDisk(disk []delta) error {
 				return err
 			}
 		}
+		if actual != before && s.noText[d.Path] {
+			return reject(fmt.Sprintf("the file %q on the server is %v", d.Path, errNoText))
+		}
 		if actual != before {
 			return errDiskChanged
 		}

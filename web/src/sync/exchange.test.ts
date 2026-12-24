@@ -171,13 +171,13 @@ it('isolates a rejected operation, retains its children and acknowledges an inde
     const { operations } = JSON.parse(init.body as string) as { operations: Draft[] }
     attempts.push(operations.map((o) => o.opId))
     return operations.some((o) => o.opId === first.opId)
-      ? Response.json({ error: 'rejected' }, { status: 409 })
+      ? Response.json({ error: 'Operation rejected: the file is no text' }, { status: 422 })
       : Response.json({ receipts: [ok] })
   })
   await exchange(repo, await repo.snapshot(), 0, signal)
   expect(attempts).toEqual([[first.opId, child.opId, ok.opId], [first.opId], [ok.opId]])
   const saved = await repo.snapshot()
-  expect(saved.blocked).toEqual([{ id: 'n', path: 'A.md', purged: false }])
+  expect(saved.blocked).toEqual([{ id: 'n', path: 'A.md', purged: false, reason: 'the file is no text' }])
   expect(saved.pending).toEqual([first, child])
 })
 

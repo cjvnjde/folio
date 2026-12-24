@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"path"
 )
@@ -20,9 +21,13 @@ func (f diskFile) unchanged(st fs.FileInfo) bool {
 	return f.stat != nil && os.SameFile(f.stat, st) && st.Size() == f.stat.Size() && st.ModTime() == f.stat.ModTime()
 }
 
-// errUntracked marks what stays on disk without being an entry of the vault:
-// links, special files and notes that the editor can't open.
-var errUntracked = errors.New("not a file of the vault")
+var (
+	// errUntracked marks what stays on disk without being an entry of the vault:
+	// links and special files.
+	errUntracked = errors.New("not a file of the vault")
+	// errNoText marks a note that the editor can't open.
+	errNoText = errors.New("not UTF-8 text of at most 4 MiB")
+)
 
 // inventory lists the files and folders of the vault by path. It reads the
 // content of a file only if the file looks different from the last time, or if
@@ -30,9 +35,11 @@ var errUntracked = errors.New("not a file of the vault")
 func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 	files := map[string]diskFile{}
 	blocked := map[string]bool{}
+	noText := map[string]bool{}
 	allRead := true
 	// A file that can't be read is still there. Folio keeps what it knows about
-	// it, and doesn't touch one that it doesn't know.
+	// it, and doesn't touch one that it doesn't know. The same goes for a note
+	// without a valid text: another program may be about to write the rest of it.
 	unreadable := func(p string) {
 		allRead = false
 		delete(files, p)
@@ -59,6 +66,12 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 		case errors.Is(err, errUntracked):
 			blocked[s.key(p)] = true
 			return nil
+		case errors.Is(err, errNoText):
+			unreadable(p)
+			if noText[p] = true; !s.noText[p] && !blocked[s.key(p)] {
+				log.Printf("%q is %v: Folio keeps its last version until that changes", p, err)
+			}
+			return nil
 		case errors.Is(err, fs.ErrPermission) && p != ".":
 			unreadable(p)
 			if d.IsDir() {
@@ -74,7 +87,7 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 		return nil
 	})
 	if err == nil {
-		s.blocked, s.allRead = blocked, allRead
+		s.blocked, s.noText, s.allRead = blocked, noText, allRead
 	}
 	return files, err
 }
@@ -101,14 +114,14 @@ func (s *Store) scan(p string, d fs.DirEntry, full bool) (diskFile, error) {
 		// A binary file named .md or a note outside the editor's size budget
 		// must not prevent the rest of a plain vault from opening.
 		if st.Size() > MaxNoteBytes {
-			return diskFile{}, errUntracked
+			return diskFile{}, errNoText
 		}
 		raw, err := s.readNote(p)
 		if err != nil {
 			return diskFile{}, err
 		}
 		if !validNote(string(raw)) {
-			return diskFile{}, errUntracked
+			return diskFile{}, errNoText
 		}
 		file.token = hash(raw)
 	} else if file.token, err = token(s.root, p); err != nil {

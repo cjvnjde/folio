@@ -10,7 +10,7 @@ import (
 
 // rewriteMoves changes the links of other notes along with the files that this
 // change moves.
-func (w *work) rewriteMoves() error {
+func (w *work) rewriteMoves(external bool) error {
 	affected := map[string]bool{}
 	// A newly introduced basename can shadow a previously unique short
 	// link even when neither the original destination nor the source moved.
@@ -48,6 +48,9 @@ func (w *work) rewriteMoves() error {
 		h := w.heads[id]
 		if h == nil || h.Deleted {
 			continue
+		}
+		if external && w.s.noText[h.Path] {
+			continue // the files have moved already, and this one can't be changed now
 		}
 		text := w.s.index.links.Rewrite(h.Text, w.s.items[id].Path, h.Path, after)
 		if text != h.Text {

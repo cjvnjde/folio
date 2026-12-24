@@ -37,6 +37,7 @@ docker compose logs --tail 50 workspace
 
 | Problem | What to do |
 | --- | --- |
+| **Needs recovery**, and the file on the server `is not UTF-8 text of at most 4 MiB` | Another program saved something in the note that Folio can't read. Folio keeps your changes and the last version of the note. Repair the file on the server, and both are combined |
 | **Sync failed** | Click the cloud to try again. Check that you are signed in, and that the server has free space |
 | **Storage full** | Choose **Export pending work** first. Then free some space on the device |
 | Uploads fail, or error 413 | Raise the size and time limits of [your proxy](../install/server.md#with-another-proxy) |

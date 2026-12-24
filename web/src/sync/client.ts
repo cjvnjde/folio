@@ -390,7 +390,10 @@ export class Client {
 
 function blockedMessage(blocked: NonNullable<Snapshot['blocked']>, trusted: boolean) {
   if (!blocked.length) return ''
-  const names = blocked.map(({ path, purged }) => path + (purged ? ' (permanently deleted)' : ''))
+  const names = blocked.map(({ path, purged, reason }) => {
+    const why = purged ? 'permanently deleted' : reason
+    return why ? `${path} (${why})` : path
+  })
   const where = trusted ? 'Drafts kept on this device.' : 'Keep this tab open or export pending work.'
   return `Could not sync ${names.join(', ')}. ${where}`
 }

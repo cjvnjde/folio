@@ -55,7 +55,7 @@ func (w *work) settle(external bool) error {
 		if err := w.layout(); err != nil {
 			return err
 		}
-		if err := w.rewriteMoves(); err != nil {
+		if err := w.rewriteMoves(external); err != nil {
 			return err
 		}
 	}

@@ -1,4 +1,5 @@
 import { postOperations, statusOf, syncFailure, uploadAsset, type Operation, type Receipt } from '../api'
+import { errorMessage } from '../lib/errors'
 import { bytesKey, type Catalog, type Queued, type Repository, type Snapshot } from './storage'
 
 /** Hears of every change that the server had to merge with others. */
@@ -17,6 +18,7 @@ interface Push {
 // The server turned an operation down. The item it is about may be gone for good.
 interface Rejection {
   purged?: string
+  reason?: string
 }
 
 // A rejected batch can already have a committed prefix, so the original
@@ -25,7 +27,10 @@ interface Rejection {
 function rejection(error: unknown, queue: Operation[]): Rejection {
   if (![400, 404, 409, 413, 422].includes(Number(statusOf(error)))) throw error
   const failed = syncFailure(error)
-  return { purged: failed?.purged ? queue.find((op) => op.opId === failed.failedOpId)?.entityId : undefined }
+  return {
+    purged: failed?.purged ? queue.find((op) => op.opId === failed.failedOpId)?.entityId : undefined,
+    reason: statusOf(error) === 422 ? errorMessage(error).replace('Operation rejected: ', '') : undefined,
+  }
 }
 
 async function upload(queued: Queued, { repo, signal, accepted, review }: Push) {
@@ -138,15 +143,21 @@ export async function push(snapshot: Snapshot, to: Push): Promise<Blocked> {
         )
       })
     if (!dependent) {
+      let rejected: Rejection | undefined
       if (!purged.has(op.entityId)) {
-        const rejected = await send([op], to)
+        rejected = await send([op], to)
         if (!rejected) {
           if (path) paths.set(op.entityId, path)
           continue
         }
         if (rejected.purged) purged.add(rejected.purged)
       }
-      blocked.push({ id: op.entityId, path: path ?? op.entityId, purged: purged.has(op.entityId) })
+      blocked.push({
+        id: op.entityId,
+        path: path ?? op.entityId,
+        purged: purged.has(op.entityId),
+        reason: rejected?.reason,
+      })
     }
     held.add(op.entityId)
     // Nothing else depends on the content of a file that is already there.

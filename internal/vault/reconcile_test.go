@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -78,6 +79,54 @@ func TestUnreadableFilesDoNotStopTheVault(t *testing.T) {
 	secret.Path = "secret.md"
 	if _, err := s.Apply(secret); !errors.Is(err, ErrRejected) {
 		t.Fatalf("took the name of a file that it can't read: %v", err)
+	}
+}
+
+// Another program can save a note in two parts, and stop in the middle of a letter.
+func TestNoteWithoutValidTextKeepsItsIdentity(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create(t, s, "n", "note.md", "![](a.png)\n")
+	upload(t, s, "a", "a.png")
+	for name, content := range map[string]string{
+		"half-a-letter": "Gr\xc3",
+		"a-NUL":         "Gr\x00",
+		"too-much-text": strings.Repeat("a", MaxNoteBytes+1),
+	} {
+		write(t, dir, "note.md", content)
+		create(t, s, name, name+".md", "other notes still save")
+		if e, _ := s.Lookup("n"); e.Deleted || e.Revision != 1 {
+			t.Fatalf("%s: %+v", name, e)
+		}
+		edit := op("n", "edit", "A", 9, 1)
+		edit.Text = "from the app"
+		if _, err := s.Apply(edit); !errors.Is(err, ErrRejected) || !strings.Contains(err.Error(), "UTF-8") {
+			t.Fatalf("%s: no clear answer: %v", name, err)
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, "vault/note.md")); err != nil || string(data) != content {
+			t.Fatalf("%s: changed the file: %v", name, err)
+		}
+	}
+	// A file that it links to can still move.
+	if err := os.Rename(filepath.Join(dir, "vault/a.png"), filepath.Join(dir, "vault/b.png")); err != nil {
+		t.Fatal(err)
+	}
+	create(t, s, "last", "last.md", "still saves")
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s = testStore(t, dir)
+	write(t, dir, "note.md", "Grün\n")
+	create(t, s, "next", "next.md", "")
+	if d, err := s.Read("n"); err != nil || d.Text != "Grün\n" {
+		t.Fatalf("the note is not back: %+v %v", d, err)
+	}
+	if e, _ := s.Lookup("a"); e.Path != "b.png" {
+		t.Fatalf("lost the file that moved: %+v", e)
 	}
 }
 

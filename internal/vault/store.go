@@ -85,6 +85,7 @@ type Store struct {
 	pending     *batch              // journaled, but not finished yet
 	observed    map[string]diskFile // by path, from the last scan
 	blocked     map[string]bool     // keys of paths with something on disk that Folio doesn't track
+	noText      map[string]bool     // paths of notes that aren't valid text now
 	allRead     bool                // whether the last scan could read every file
 	subscribers map[chan struct{}]struct{}
 

@@ -12,7 +12,8 @@ export interface Catalog {
   entries: Entry[]
   cursor: number
   offset: number
-  blocked?: { id: string; path: string; purged?: boolean }[]
+  /** What the server rejects, and why if it says so. */
+  blocked?: { id: string; path: string; purged?: boolean; reason?: string }[]
 }
 export interface Snapshot extends Catalog {
   pending: Queued[]
