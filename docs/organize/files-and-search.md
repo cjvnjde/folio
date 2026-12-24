@@ -5,6 +5,12 @@ description: Organize notes in folders, move and rename them without breaking li
 
 Your **vault** is the folder with all your notes. The sidebar shows it as a tree.
 
+## Go back to a recent note
+
+**Recent** at the top of the sidebar has the last few notes that you opened on this device, or that changed anywhere: on another device, or by an assistant. Choose the word **Recent** to hide or show them.
+
+For more of them, press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd>. Before you type, the search lists all notes, the most recent first. <kbd>Enter</kbd> opens the first one, so the two keys take you back and forth between two notes.
+
 ## Work with files
 
 Right-click a file or folder for its menu. On a touchscreen, press and hold it.

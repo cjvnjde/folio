@@ -13,7 +13,7 @@ vi.mock('../ui/Modal', () => ({ Modal: ({ children }: { children: ReactNode }) =
 const note = (path: string): Entry => ({ id: path, path, kind: 'note', revision: 1, size: 1, hash: '' })
 const search = vi.fn<(query: string) => Hit[]>(() => [])
 
-function open(paths: string[]) {
+function open(paths: string[], recent = paths) {
   const entries = paths.map(note)
   const vault = {
     entries,
@@ -21,7 +21,14 @@ function open(paths: string[]) {
     search: async (query: string) => ({ hits: search(query), partial: false }),
   }
   const actions = { close: vi.fn(), onOpen: vi.fn(), onFolder: vi.fn(), onCreate: vi.fn() }
-  render(<Finder tree={organize(entries, '')} vault={vault as unknown as Vault} {...actions} />)
+  render(
+    <Finder
+      tree={organize(entries, '')}
+      vault={vault as unknown as Vault}
+      recent={recent.map(note)}
+      {...actions}
+    />,
+  )
   const input = document.querySelector('input')!
   return {
     ...actions,
@@ -43,6 +50,13 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => {}
 })
 afterEach(() => vi.useRealTimers())
+
+it('starts with recent notes', async () => {
+  const finder = open(['A.md', 'B.md', 'C.md'], ['C.md', 'A.md'])
+  expect(finder.results()).toEqual(['C', 'A'])
+  finder.press('Enter')
+  expect(finder.onOpen).toHaveBeenCalledWith('C.md')
+})
 
 it('finds names with all words in any order', async () => {
   const finder = open(['Lemon cake.md', 'The risotto lemon.md', 'Lemon risotto.md', 'Risotto.md'])

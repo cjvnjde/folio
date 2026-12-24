@@ -15,10 +15,12 @@ import type { NavigationProps } from './types'
 import { FileTree, useTreeVault, type TreeHandle } from './FileTree'
 import { Finder } from './Finder'
 import { MoveDialog } from './MoveDialog'
+import { Recent } from './Recent'
 import { SyncButton } from './SyncButton'
 import { TrashDialog } from './TrashDialog'
 import { organize } from './tree'
 import { useFileActions } from './useFileActions'
+import { useRecent } from './useRecent'
 import { keys } from '../ui/shortcuts'
 import { useStableCallback } from '../ui/useStableCallback'
 import './navigation.css'
@@ -44,7 +46,8 @@ export default function Navigation({
   const treeRef = useRef<TreeHandle>(null)
   const [dialog, setDialog] = useState<Dialog>()
   const [notice, setNotice] = useState('')
-  const storageKey = `folio:${session.vaultId}:${session.ownerId}:${session.deviceId}:expanded`
+  const storageKey = `folio:${session.vaultId}:${session.ownerId}:${session.deviceId}:`
+  const recent = useRecent(storageKey + 'opened', tree, active)
   const activeEntry = tree.byId.get(active)
   // Release the native modal's focus trap before opening a result.
   const close = useCallback(() => flushSync(() => setDialog(undefined)), [])
@@ -98,6 +101,7 @@ export default function Navigation({
           New note
         </button>
       </div>
+      <Recent notes={recent} tree={tree} vault={treeVault} storageKey={storageKey + 'recent'} onOpen={open} />
       <div className="fn-tools" role="group" aria-label="File tools">
         <h2>Files</h2>
         <button className="icon" title="New folder" aria-label="New folder" onClick={() => create('folder')}>
@@ -126,7 +130,7 @@ export default function Navigation({
         key={storageKey}
         ref={treeRef}
         tree={tree}
-        storageKey={storageKey}
+        storageKey={storageKey + 'expanded'}
         vault={treeVault}
         active={active}
         actions={actions}
@@ -155,6 +159,7 @@ export default function Navigation({
       {dialog?.type === 'search' && (
         <Finder
           {...shared}
+          recent={recent}
           tag={dialog.tag}
           onOpen={onOpen}
           onFolder={(path) => {

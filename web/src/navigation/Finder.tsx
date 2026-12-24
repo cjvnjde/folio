@@ -47,6 +47,7 @@ function available(name: string, tree: Tree, entries: Entry[]) {
 export function Finder({
   tree,
   vault,
+  recent,
   tag: initial,
   close,
   onOpen,
@@ -55,6 +56,8 @@ export function Finder({
 }: {
   tree: Tree
   vault: Vault
+  // What to show before anything is typed.
+  recent: Entry[]
   // Searches in the notes with this tag.
   tag?: string
   close: () => void
@@ -96,7 +99,7 @@ export function Finder({
   const matches = useMemo((): Result[] => {
     if (listing) return listed
     if (!query && tagged) return tagged.hits.filter((hit) => tree.byId.has(hit.id))
-    const names = query ? byName(fuse, query) : files
+    const names = query ? byName(fuse, query) : recent
     if (!found?.hits.length) return names
     const live = new Map(files.map((entry) => [entry.id, entry.kind]))
     const seen = new Set(names.map((entry) => entry.id))
@@ -107,7 +110,7 @@ export function Finder({
       seen.add(hit.id)
     }
     return items
-  }, [listing, listed, query, tagged, tree, fuse, files, found])
+  }, [listing, listed, query, tagged, tree, fuse, files, recent, found])
   const searched = !!query && !!found && !found.error
   const creatable = useMemo(
     () => searched && !tag && !matches.length && available(query, tree, vault.entries),
@@ -284,7 +287,13 @@ export function Finder({
       </div>
       {!results.length && !error && (
         <p className={'fn-empty' + (loading ? ' fn-wait' : '')} role="status">
-          {loading || (query && !found) ? 'Searching…' : listing ? 'No tags yet' : 'No matches'}
+          {loading || (query && !found)
+            ? 'Searching…'
+            : listing
+              ? 'No tags yet'
+              : query || tag
+                ? 'No matches'
+                : 'No other notes yet'}
         </p>
       )}
     </Modal>

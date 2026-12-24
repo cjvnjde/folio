@@ -128,6 +128,69 @@
   width: var(--button-s);
   height: var(--button-s);
 }
+.fn-recent {
+  flex: none;
+  margin-bottom: 14px;
+}
+.fn-recent h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.fn-recent h2 button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  width: 100%;
+  min-height: var(--button-s);
+  padding-inline: 9px;
+  border-radius: var(--corner-m);
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .fn-recent h2 button:hover {
+    color: var(--fg);
+  }
+}
+.fn-recent [data-panel-open] svg {
+  rotate: 90deg;
+}
+.fn-recent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fn-recent .fn-item {
+  justify-content: flex-start;
+  gap: 0;
+  width: 100%;
+  text-align: left;
+}
+.fn-recent-panel {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+}
+.fn-recent-panel:is([data-starting-style], [data-ending-style]) {
+  height: 0;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fn-recent h2 svg {
+    transition: rotate var(--quick) var(--ease);
+  }
+  .fn-recent-panel {
+    transition:
+      height var(--quick) var(--ease),
+      opacity var(--quick);
+  }
+}
+/* The tree needs the room more. */
+@media (max-height: 760px) {
+  .fn-recent li:nth-child(n + 4) {
+    display: none;
+  }
+}
 .fn-tree-empty {
   margin: 10px;
   color: var(--muted);
@@ -179,7 +242,7 @@
   flex: 0 0 16px;
   touch-action: none;
 }
-.fn-item:not([aria-level='1'])::before {
+.fn-item[aria-level]:not([aria-level='1'])::before {
   content: '';
   position: absolute;
   inset-block: 0 -1px;
