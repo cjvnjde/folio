@@ -28,7 +28,11 @@ export function glide(box: HTMLElement, change: () => void, dropped?: { id: stri
     if (rect.bottom < 0 || rect.top > innerHeight) continue
     const old = before.get(id)
     if (!old) item.animate({ opacity: [0, 1] }, timing)
-    else if (Math.abs(old.left - left) >= 1 || Math.abs(old.top - top) >= 1)
-      item.animate({ translate: [`${old.left - left}px ${old.top - top}px`, '0 0'] }, timing)
+    else if (Math.abs(old.left - left) >= 1 || Math.abs(old.top - top) >= 1) {
+      // What goes to another column is above what only makes room for it.
+      const zIndex = Math.abs(old.left - left) >= 1 ? 1 : 0
+      const translate = [`${old.left - left}px ${old.top - top}px`, '0 0']
+      item.animate({ translate, zIndex: [zIndex, zIndex] }, timing)
+    }
   }
 }

@@ -123,6 +123,19 @@ describe('changing values in a table', () => {
     expect(view.files.get('Trips/Rome.md')).toBe('---\nstatus: Idea\n---\nNo properties yet.\n')
   })
 
+  it.each([
+    [[900, 1200, 600], []],
+    [
+      [4, 5, 4, 5],
+      ['4', '5'],
+    ],
+  ])('offers numbers only if they come back, such as those of a rating: %j', async (numbers, offered) => {
+    const texts = numbers.map((n, i): [string, string] => [`Trips/${i}.md`, `---\nstars: ${n}\n---\n`])
+    const view = await open('folder: Trips\ncolumns: [note, stars]', Object.fromEntries(texts))
+    await view.click(view.cell('0', 1))
+    expect(view.all('.view-editor [role=option]').map((one) => one.textContent)).toEqual(offered)
+  })
+
   it('has a field for each kind of value', async () => {
     const view = await open(table)
     const typeOf = async (column: number) => {
@@ -287,6 +300,16 @@ describe('cards', () => {
     'Trips/Paris.md': '# Paris\n\nA **long** weekend. ![](gone.png)',
     'Trips/Rome.md': '',
   }
+
+  it('leave out the code of what a note shows as a view or a diagram', async () => {
+    const near = screen()
+    const view = await open('layout: cards', {
+      'Overview.md':
+        'All trips.\n\n```folio-view\nsource: notes\n```\n\n~~~~mermaid\nflowchart LR\n~~~~\n\n```js\nrun()\n```\nThe end.',
+    })
+    await view.run(() => near(view.all('.view-card')[0]))
+    expect(view.host.querySelector('.view-cover')!.textContent).toBe('All trips.\nrun()\nThe end.')
+  })
 
   it('show the first picture, or how the text begins, once they are near', async () => {
     const near = screen()
@@ -470,6 +493,8 @@ describe('a board', () => {
     await mouse('mousedown', 20, view.all('.view-card')[0])
     await mouse('mousemove', 40)
     expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome', 'No status'])
+    // That makes no room by taking it from the others: they would move away from under the card.
+    expect(view.all('.view-board')[0].style.gridAutoColumns).toBe('200px')
     await mouse('mousemove', 260)
     expect(view.all('[data-over]').map((one) => one.ariaLabel)).toEqual(['Idea'])
     await mouse('mouseup', 260)

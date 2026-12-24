@@ -2,15 +2,17 @@ import { useId, useRef, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Check } from 'lucide-react'
 import type { Value } from '../markdown/noteChanges'
+import type { PropertyType } from '../markdown/properties'
 import { BackCloses } from '../ui/BackCloses'
 import { keyboardClosed } from '../ui/typing'
 import { arrowKeys } from './ViewMenu'
 import { items, typeOf, valuesOf, type Summaries, type ViewRow } from './views'
 
-// A long list of texts that are all different has nothing to choose from.
-function useful(choices: ReturnType<typeof valuesOf>) {
+// A long list of texts that are all different has nothing to choose from, and neither have
+// numbers, unless they come back, such as those of a rating.
+function useful(choices: ReturnType<typeof valuesOf>, type: PropertyType) {
   const used = choices.reduce((sum, { count }) => sum + count, 0)
-  return choices.length <= 12 || choices.length <= used / 2
+  return (type !== 'Number' && choices.length <= 12) || choices.length <= used / 2
 }
 
 /** Changes one property of a note in the place of its cell, with a field for the kind of value. */
@@ -40,7 +42,7 @@ export function ValueEditor({
   const id = useId()
 
   const choices = type === 'Date' ? [] : valuesOf(notes, name, tasks).filter(({ value }) => value !== '')
-  const offered = list || useful(choices) ? choices.map(({ value }) => String(value)) : []
+  const offered = list || useful(choices, type) ? choices.map(({ value }) => String(value)) : []
   const query = text.trim().toLowerCase()
   const all = [...new Set([...chosen, ...offered])]
   // What was there already doesn't hide the other choices.

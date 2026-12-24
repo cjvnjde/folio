@@ -27,6 +27,8 @@ export function ViewBoard({ groups, ...view }: Props) {
   const { group, tasks } = settings
   const ticks = tasks && group === 'done'
   const [dragged, setDragged] = useState<{ row: ViewRow; from: string }>()
+  // One more column is there while a card is dragged. The others keep their width, so that nothing moves.
+  const [width, setWidth] = useState(0)
   // The card that waits until its note has changed, and the one that then gets the focus.
   const [moving, setMoving] = useState('')
   const moved = useRef('')
@@ -60,7 +62,10 @@ export function ViewBoard({ groups, ...view }: Props) {
       collisionDetection={pointerWithin}
       accessibility={outsideOfTheNote()}
       autoScroll={slowly}
-      onDragStart={({ active }) => setDragged(active.data.current as typeof dragged)}
+      onDragStart={({ active }) => {
+        setWidth(box.querySelector('.view-column')!.getBoundingClientRect().width)
+        setDragged(active.data.current as typeof dragged)
+      }}
       onDragCancel={() => setDragged(undefined)}
       onDragEnd={(event) => {
         setDragged(undefined)
@@ -68,7 +73,10 @@ export function ViewBoard({ groups, ...view }: Props) {
         if (dragged && typeof to === 'string') move(dragged.row, dragged.from, to, droppedAt(event))
       }}
     >
-      <div className="view-board view-drags">
+      <div
+        className="view-board view-drags"
+        style={dragged && choices !== columns ? { gridAutoColumns: width } : undefined}
+      >
         {(dragged ? choices : columns).map(({ value, label }) => {
           const { rows = [], count = 0 } = groups.find((one) => one.value === value) ?? {}
           return (
