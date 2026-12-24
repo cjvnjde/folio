@@ -477,3 +477,32 @@ it('shows the same entries after a sync that brought nothing new', async () => {
   await client.snapshot().sync()
   expect(client.snapshot().entries).toBe(now)
 })
+
+it('asks for news at once, and sends a change only to the vault it knows', async () => {
+  const server = new FakeServer(session('together'), { 'A.md': 'one' })
+  const client = await writing(server, 'A.md')
+  const answers = [deferred<undefined>(), deferred<undefined>()]
+  let waiting = answers[0]
+  server.intercept = (path) => (path === '/api/session' ? waiting.promise : undefined)
+
+  server.write('B.md', 'two')
+  server.requests.length = 0
+  const news = client.snapshot().sync()
+  await vi.waitFor(() => expect(server.requests).toContain('/api/changes?after=1'))
+  // They count only once the server is known to have the same vault.
+  expect(client.snapshot().entries).toHaveLength(1)
+  answers[0].resolve(undefined)
+  await news
+  expect(client.snapshot().entries).toHaveLength(2)
+
+  waiting = answers[1]
+  client.snapshot().edit('A.md', 'one more')
+  server.requests.length = 0
+  const sent = client.snapshot().sync()
+  await vi.waitFor(() => expect(server.requests).toEqual(['/api/session']))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(server.requests).toEqual(['/api/session'])
+  answers[1].resolve(undefined)
+  await sent
+  expect(server.stored).toHaveLength(1)
+})

@@ -5,13 +5,14 @@ import { availableName, basename, dirname } from '../vault/paths'
 import { validatePath } from '../vault/validation'
 import { AssetUrls } from './assetUrls'
 import { Changes } from './changes'
-import { exchange, identify } from './exchange'
+import { compare, exchange, identify } from './exchange'
 import { Health, statusLabel } from './health'
 import { LocalCopy } from './localCopy'
 import { NoteReader } from './noteReader'
 import { OfflineCopy } from './offlineCopy'
 import { OpenAsset } from './openAsset'
 import { OpenNote } from './openNote'
+import type { Review } from './push'
 import { Queries } from './queries'
 import { saveExport } from './saveExport'
 import { Scheduler } from './scheduler'
@@ -259,16 +260,22 @@ export class Client {
     const { copy, health } = this
     const { signal } = copy
     const previous = this.ai
-    const { offset, ai } = await identify(copy.session, signal)
+    const before = await copy.repo.snapshot()
+    const identified = identify(copy.session, signal)
+    // Nothing goes out before it is clear that this is still the same vault. Without a
+    // change to send, the question for news doesn't have to wait for that.
+    const news = health.reachable && !before.pending.length ? compare(before, signal) : undefined
+    news?.catch(() => {})
+    const { offset, ai } = await identified
     // A settings save during identification wins over the older session response.
     if (this.ai === previous) this.ai = ai
     health.reached()
-    const before = await copy.repo.snapshot()
     let changed = false
     try {
-      changed = await exchange(copy.repo, before, offset, signal, ({ id, path, cursor, merge }) => {
+      const review: Review = ({ id, path, cursor, merge }) => {
         if (merge && cursor > (this.review?.cursor ?? 0)) this.review = { id, path, cursor, summary: merge }
-      })
+      }
+      changed = await exchange(copy.repo, before, offset, signal, review, news)
       signal.throwIfAborted()
     } finally {
       // An exchange that breaks off can have sent a part of the queue.

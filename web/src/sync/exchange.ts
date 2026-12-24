@@ -63,6 +63,8 @@ export async function exchange(
   offset: number,
   signal: AbortSignal,
   review?: Review,
+  /** What compare found already, if nothing waits to be sent. */
+  news?: Promise<Tree>,
 ) {
   const accepted: Queued[] = []
   // What this device last compared with the server, and how many of the
@@ -72,7 +74,7 @@ export async function exchange(
   let changed = false
 
   async function store(blocked: Catalog['blocked']) {
-    const head = await compare(last, signal)
+    const head = await (news ?? compare(last, signal))
     const settled = !last.pending.length && !last.blocked?.length
     if (settled && head.cursor === last.cursor && head.entries === last.entries) return
     const old = new Map(last.entries.map((entry) => [entry.id, entry]))
