@@ -1,4 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { endOf, type End, type Typed } from './typedAhead'
 
 /** The field for a text of an open diagram, in its place there. */
 export function DiagramField({
@@ -10,7 +11,12 @@ export function DiagramField({
   keep,
   then,
 }: {
-  editor: { finish: (() => void) | undefined; stopTyping: () => void; focus: () => void }
+  editor: {
+    finish: (() => void) | undefined
+    stopTyping: () => void
+    focus: () => void
+    takeTyped: () => Typed | undefined
+  }
   /** What it is, for screen readers. */
   name: string
   value: string
@@ -35,12 +41,19 @@ export function DiagramField({
     if (keeps && text !== value && (text || optional)) keep(text)
     if (focused) editor.focus()
   }
+  const end = ({ keeps, withMod }: End) => {
+    stop(keeps)
+    if (keeps) then?.(withMod)
+  }
   const start = useEffectEvent(() => {
     const node = field.current!
     editor.finish = () => stop(true)
     node.focus({ preventScroll: true })
-    if (typed) node.setSelectionRange(1, 1)
+    const ahead = editor.takeTyped()
+    if (ahead?.text) node.value = ahead.text
+    if (ahead?.text || typed) node.setSelectionRange(node.value.length, node.value.length)
     else node.select()
+    if (ahead?.end) end(ahead.end)
     return () => {
       // It can be gone from the canvas by a change somewhere else.
       if (!done.current) editor.finish = undefined
@@ -63,13 +76,9 @@ export function DiagramField({
       onContextMenu={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation()
-        const { key } = event
-        if (event.nativeEvent.isComposing) return
-        if (key === 'Escape') stop(false)
-        else if ((key === 'Enter' && !event.shiftKey) || key === 'Tab') {
-          stop(true)
-          then?.(event.metaKey || event.ctrlKey)
-        } else return
+        const how = event.nativeEvent.isComposing ? undefined : endOf(event)
+        if (!how) return
+        end(how)
         event.preventDefault()
       }}
     />

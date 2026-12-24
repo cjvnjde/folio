@@ -1475,3 +1475,18 @@ html.folio-moving-media * {
 .folio-source-preview :is(.fr-hover-interactive, .fr-hover-view) {
   width: min(500px, 78vw);
 }
+
+/* Nobody sees it, and it is always in view, so that the page never scrolls to it. */
+.typed-ahead.typed-ahead {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  /* Safari zooms into smaller ones. */
+  font-size: 16px;
+}

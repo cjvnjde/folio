@@ -141,7 +141,7 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
   private nudged = 0
 
   constructor(view: EditorView, slot: Slot, opening: Opening) {
-    const empty = { flow: null, picture: null, picked: null, typing: null, moving: null }
+    const empty = { flow: null, picture: null, picked: null, moving: null }
     super(view, slot, opening, { ...empty, more: none, fits: 0 })
   }
 
@@ -248,6 +248,11 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
       const { flow, picture } = this.state
       if (flow && picture && flow.text === this.source) await make({ flow, picture })
     })
+  }
+
+  // Makes a change that ends with a text to type.
+  private changeAndType(make: (now: Drawn) => Promise<void>) {
+    return this.expectText(this.change(make))
   }
 
   // The flowchart after a change, if that does what it should.
@@ -378,7 +383,7 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
   readonly group = (spot?: Point) => {
     const { picked } = this.state
     const boxes = spot ? [] : this.chosen()
-    return this.change(async (now) => {
+    return this.changeAndType(async (now) => {
       const { flow } = now
       if (boxes.length) {
         const { id, ...edit } = flow.wrap(boxes, 'Group')
@@ -436,7 +441,7 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
 
   /** Adds a box somewhere, or at the end of an arrow. It belongs to the group there. */
   readonly addAt = (spot: Point, shape: Shape = 'square', from?: string, held?: Sides[string]) =>
-    this.change((now) => {
+    this.changeAndType((now) => {
       const { flow, picture } = now
       const home = flow.groups.size ? (groupAt(picture.groups, spot) ?? '') : undefined
       return this.add(now, shape, { from, spot: { ...spot, ...this.align(spot) }, held, home })
@@ -447,7 +452,7 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
    * side or boxes were moved.
    */
   readonly addNext = (from: string, side?: Side, shape: Shape = 'square') =>
-    this.change(async (now) => {
+    this.changeAndType(async (now) => {
       const { flow, picture } = now
       const usual = ahead[flow.direction]
       const to = side ?? usual
@@ -468,7 +473,7 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
     const { picked } = this.state
     if (picked?.kind === 'box') return this.addNext(picked.id, undefined, shape)
     const home = picked?.kind === 'group' ? picked.id : ''
-    return this.change((now) =>
+    return this.changeAndType((now) =>
       this.add(now, shape, { home, spot: now.flow.free ? spotIn(now, home) : undefined }),
     )
   }

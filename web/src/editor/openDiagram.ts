@@ -7,6 +7,7 @@ import type { Span } from './gallery'
 import { editView, leaveView } from './openView'
 import { openView } from './presentation'
 import type { PreviewSizes } from './resize'
+import { TypedAhead } from './typedAhead'
 import type { EditorProps } from './types'
 
 // A flowchart or a sequence diagram in the note opens for editing in its place, on a canvas
@@ -63,6 +64,8 @@ export interface Opening {
   press?: Press
   /** Whether it was just put into the note. */
   isNew?: boolean
+  /** Has what is typed until it is open, for its first text. */
+  ahead?: TypedAhead
   /** Whether it covers the page. */
   big?: boolean
 }
@@ -74,6 +77,7 @@ export function editDiagram(view: EditorView, span: Span, next: Opening = {}) {
   opening = next
   editView(view, span)
   opening = {}
+  if (next.isNew) editors.get(view)?.expectText()
 }
 
 /** Opens a diagram over the page, unless it can only be changed in its code. */
@@ -135,7 +139,12 @@ class OpenDiagram {
 
   resume(next: Opening) {
     if (this.editor) this.editor.begin(next)
-    else this.next = next
+    else this.next = { ahead: this.next.ahead, ...next }
+  }
+
+  /** Takes what is typed from now on for the first text of a new diagram. */
+  expectText() {
+    this.next = { ...this.next, ahead: new TypedAhead(this.view) }
   }
 
   /** Ends when another element shows the diagram, unless that was only moved. */
@@ -159,6 +168,7 @@ class OpenDiagram {
 
   private close() {
     this.closed = true
+    this.next.ahead?.remove()
     if (editors.get(this.view) === this) editors.delete(this.view)
     this.editor?.destroy()
   }

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { openView } from './presentation'
 import { rebuilt } from './sequencePicture'
-import { openDiagram } from './testDiagram'
+import { hurry, openDiagram } from './testDiagram'
 
 // jsdom has no layout. This is close enough to what a browser measures.
 Object.assign(SVGElement.prototype, {
@@ -195,6 +195,22 @@ describe('an open sequence diagram', () => {
     await note.key('Enter')
     expect(note.code()).toBe(chart + '\n  A->>B:')
     expect(height()).toBeLessThan(open)
+  })
+
+  it('has what was typed for a new message before that was drawn', async () => {
+    const note = await openWith(chart)
+    await note.click(note.part('message', 'Again'))
+    await note.do(() => hurry('Mod-Enter', 'Yes', 'Mod-Enter', 'Why', 'Enter'))
+    expect(note.code()).toContain('    A->>B: Again\n    B-->>A: Yes\n    A->>B: Why\n  end')
+    expect(document.querySelector('textarea')).toBeNull()
+  })
+
+  it('has all that was typed for a new diagram before that was open', async () => {
+    const code = 'sequenceDiagram\n  participant A as First\n  participant B as Second'
+    const typed = () => hurry('Ann', 'Enter', 'Bob', 'Enter', 'Mod-Enter', 'Hello', 'Enter')
+    const note = await openDiagram(code, '\n', { isNew: true }, typed)
+    expect(note.code()).toBe(code.replace('First', 'Ann').replace('Second', 'Bob') + '\n  B->>A: Hello')
+    expect(document.querySelector('textarea')).toBeNull()
   })
 
   it('puts a frame around the picked messages', async () => {

@@ -105,7 +105,7 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
   private pressed: Pressed | undefined
 
   constructor(view: EditorView, slot: Slot, opening: Opening) {
-    super(view, slot, opening, { seq: null, picture: null, picked: null, more: none, typing: null })
+    super(view, slot, opening, { seq: null, picture: null, picked: null, more: none })
     this.closing.signal.addEventListener('abort', () => {
       this.pressed?.events.abort()
       this.stage.stop()
@@ -242,6 +242,9 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
 
   // Types the text of something new, as a part of the same change.
   private readonly name = (at: Picked | null) => at && this.type({ ...at, joins: true })
+  private add(make: (seq: Sequence) => Change | undefined, then = this.name) {
+    return this.expectText(this.change(make, then))
+  }
   /** The slot after what is picked, or at the end. */
   private get slotAfter() {
     const { seq, picked } = this.state
@@ -256,7 +259,7 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
 
   /** Adds a message with its text open for typing. */
   readonly addMessage = (slot: number, from: string, to = this.beside(from)) =>
-    this.change((seq) => seq.insert(slot, messageLine(from, to, '', replies(seq, slot, from, to))), this.name)
+    this.add((seq) => seq.insert(slot, messageLine(from, to, '', replies(seq, slot, from, to))))
   /** Adds the reply to the picked message, or one from the picked person. */
   readonly addNext = () => {
     const { seq, picked } = this.state
@@ -271,7 +274,7 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
     const { seq, picked } = this.state
     const own = picked?.kind === 'person' ? seq!.people.findIndex(({ id }) => id === picked.id) : -1
     let id = ''
-    return this.change(
+    return this.add(
       (seq) => {
         const change = seq.addPerson(index ?? (own < 0 ? seq.people.length : own + 1), { label: 'New', kind })
         id = change.id
@@ -290,22 +293,22 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
       picked?.kind === 'person' ? [picked.id] : last?.type === 'message' ? [last.from, last.to] : []
     const people = order.filter((id) => about.includes(id))
     const slot = this.slotAfter
-    return this.change((seq) => {
+    return this.add((seq) => {
       if (!order.length) return
       return seq.addNote(slot, { place: 'over', people: people.length ? people : order.slice(0, 1) })
-    }, this.name)
+    })
   }
   /** Puts a frame around what is picked, or adds one with a message in it. */
   readonly wrap = (kind: FrameKind = 'loop') => {
     const ids = this.chosen(),
       slot = this.slotAfter
-    return this.change((seq) => {
+    return this.add((seq) => {
       if (ids.length) return seq.wrap(ids, kind)
       const [from, to = from] = seq.people
       return from && seq.insert(slot, `${kind}\n  ${messageLine(from.id, to.id, 'New')}\nend`)
-    }, this.name)
+    })
   }
-  readonly addPart = (id: string) => this.change((seq) => seq.addPart(id), this.name)
+  readonly addPart = (id: string) => this.add((seq) => seq.addPart(id))
   readonly setKind = (id: string, kind: FrameKind) => this.change((seq) => seq.setKind(id, kind))
   readonly setMessage = (id: string, wanted: Partial<Pick<Message, 'stroke' | 'end'>>) =>
     this.change((seq) => seq.setMessage(id, wanted))
@@ -598,7 +601,8 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
     pressed.events.abort()
     if (this.pressed === pressed) this.pressed = undefined
     if (!drag) return this.click(pressed)
-    await this.enqueue(async () => {
+    const { drop, hit } = drag
+    const job = this.enqueue(async () => {
       await drag.end()
       // Escape can come first.
       if (this.drag !== drag) return
@@ -612,6 +616,9 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
         this.stage.show(base, this.state, { from })
       }
     })
+    // Something new ends with its text. The end of a message that was moved doesn't.
+    const isNew = drop && (drop.to === undefined || !hit.side)
+    await (isNew ? this.expectText(job) : job)
   }
 
   // Lets go of a message at someone, or where someone new comes in.

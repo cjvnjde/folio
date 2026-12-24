@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { openView } from './presentation'
-import { openDiagram } from './testDiagram'
+import { hurry, openDiagram } from './testDiagram'
 
 vi.stubGlobal(
   'DOMMatrixReadOnly',
@@ -89,6 +89,37 @@ describe('an open flowchart', () => {
     expect(note.code()).toContain('C --> D{Done?}')
     await note.key('z', { metaKey: true })
     expect(note.text()).toBe(before)
+  })
+
+  it('has what was typed for a new box before that was drawn', async () => {
+    const note = await openWith(chart)
+    const before = note.text()
+    await note.box('Call back')
+    await note.do(() => hurry('Mod-Enter', 'Wait'))
+    expect(document.querySelector<HTMLTextAreaElement>('.diagram-text')?.value).toBe('Wait')
+    await note.do(() => hurry(' more', 'Enter'))
+    expect(note.code()).toContain('B --> C[Call back]\n')
+    expect(note.code()).toContain('C --> D[Wait more]')
+    await note.key('z', { metaKey: true })
+    expect(note.text()).toBe(before)
+  })
+
+  it('adds one box after another as fast as they are typed', async () => {
+    const note = await openWith(chart)
+    await note.box('Call back')
+    await note.do(() => hurry('Mod-Enter', 'One', 'Mod-Enter', 'Two', 'Mod-Enter', 'No', 'Escape'))
+    expect(note.code()).toContain('C --> D[One]')
+    expect(note.code()).toContain('D --> E[Two]')
+    expect(note.code()).toContain('E --> F[New]')
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(document.activeElement).toBe(note.canvas())
+  })
+
+  it('has what was typed for a new flowchart before that was open', async () => {
+    const typed = () => hurry('Start', 'Enter')
+    const note = await openDiagram('flowchart LR\n  A --> B', '\n', { isNew: true }, typed)
+    expect(note.text()).toBe('Before\n\n```mermaid\nflowchart LR\n  A[Start] --> B\n```\n\nAfter')
+    expect(document.activeElement).toBe(note.canvas())
   })
 
   it('moves a box with the arrow keys, and arranges everything again', async () => {

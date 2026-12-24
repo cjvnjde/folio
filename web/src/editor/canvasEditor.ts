@@ -11,6 +11,7 @@ import { blockAt, leaveView, revert, showDiagramTools, toggleMarkdown } from './
 import { openView } from './presentation'
 import { render, unmount } from './reactWidget'
 import { placeBelow } from './toolbar'
+import { TypedAhead } from './typedAhead'
 import './diagram.css'
 
 export interface CanvasState {
@@ -20,6 +21,8 @@ export interface CanvasState {
   big: boolean
   /** Whether its Markdown shows above it. */
   markdown: boolean
+  /** The text that is being typed. It joins the change before when that made its part. */
+  typing: { joins?: boolean } | null
 }
 
 /** Said when a change would do more to the code than it should. */
@@ -54,6 +57,8 @@ export abstract class CanvasEditor<State extends CanvasState> {
   private scale = 1
   private readonly listeners = new Set<() => void>()
   private queue: Promise<unknown> = Promise.resolve()
+  /** Has what is typed until its field is there. */
+  private ahead: TypedAhead | undefined
 
   constructor(
     protected readonly view: EditorView,
@@ -63,7 +68,11 @@ export abstract class CanvasEditor<State extends CanvasState> {
   ) {
     this.source = slot.source
     this.dark = slot.props.dark
-    this.state = { ...state, message: '', big: false, markdown: this.hasMarkdown() } as State
+    this.ahead = opening.ahead
+    this.state = {
+      ...{ ...state, message: '', big: false, typing: null },
+      markdown: this.hasMarkdown(),
+    } as State
     const { element } = this
     element.className = 'folio-diagram is-coming'
     element.tabIndex = -1
@@ -73,7 +82,10 @@ export abstract class CanvasEditor<State extends CanvasState> {
     canvasMenus.set(element, (event) => ({
       items: this.menuAt(event),
       // A menu would give the focus to the first thing in the canvas, which picks that.
-      focus: () => (element.querySelector('textarea') ?? element).focus({ preventScroll: true }),
+      focus: () => {
+        if (this.ahead) this.ahead.focus()
+        else (element.querySelector('textarea') ?? element).focus({ preventScroll: true })
+      },
     }))
     // The keyboard of a phone takes a half of the page when it opens.
     const observer = new ResizeObserver(() =>
@@ -87,7 +99,7 @@ export abstract class CanvasEditor<State extends CanvasState> {
       // What can't be changed here opens with its Markdown.
       if (!canChange && !this.hasMarkdown()) toggleMarkdown(view)
       else if (!canChange) view.focus()
-    })
+    }).finally(() => this.element.parentElement || this.forget())
   }
 
   /** Draws the diagram for the first time. Tells whether it can be changed. */
@@ -199,6 +211,7 @@ export abstract class CanvasEditor<State extends CanvasState> {
   begin(next: Opening) {
     if (this.isDrawn) {
       this.resume(next)
+      this.rest()
       if (next.big) this.expand(true)
     } else this.opening = { ...this.opening, ...next }
   }
@@ -209,10 +222,12 @@ export abstract class CanvasEditor<State extends CanvasState> {
     this.element.classList.add('is-leaving')
     if (this.state.big) this.expand(false)
     this.closing.abort()
+    this.forget()
   }
 
   destroy() {
     this.closing.abort()
+    this.forget()
     this.element.remove()
     unmount(this.element)
   }
@@ -306,6 +321,43 @@ export abstract class CanvasEditor<State extends CanvasState> {
       .catch((error) => signal.aborted || this.slot.props.onError((error as Error).message))
       .finally(() => this.waiting--)
     return this.queue
+  }
+
+  /** Takes what is typed from now on for the text that a change opens at its end. */
+  protected expectText<Result>(change: Promise<Result>) {
+    const ahead = (this.ahead ??= new TypedAhead(this.view))
+    ahead.waits++
+    ahead.focus()
+    return change.finally(() => {
+      ahead.waits--
+      this.rest()
+    })
+  }
+  /** What was typed for the field that has just opened. */
+  readonly takeTyped = () => {
+    const { ahead, state } = this
+    if (!ahead || !state.typing?.joins) return
+    const typed = ahead.next()
+    // What comes after it can be for another field.
+    if (typed.end) queueMicrotask(() => this.rest())
+    else this.forget()
+    return typed
+  }
+  // No field takes more of it, unless it goes on with another part.
+  private rest(): void {
+    const { ahead } = this
+    if (!ahead || ahead.waits || this.state.typing) return
+    if (ahead.wantsNext()) {
+      this.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }))
+      return this.rest()
+    }
+    const { hasFocus } = ahead
+    this.forget()
+    if (hasFocus) this.focus()
+  }
+  private forget() {
+    this.ahead?.remove()
+    this.ahead = undefined
   }
 
   /** Puts other code into the note. A change that joins the one before is undone with it. */
