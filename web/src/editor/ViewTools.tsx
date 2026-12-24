@@ -23,6 +23,7 @@ import {
   EyeOff,
   Folder,
   GripVertical,
+  LayoutGrid,
   List,
   Plus,
   SquareKanban,
@@ -81,6 +82,7 @@ const layouts = [
   ['table', 'Table', Table2],
   ['list', 'List', List],
   ['board', 'Board', SquareKanban],
+  ['cards', 'Cards', LayoutGrid],
 ] as const
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)

@@ -27,7 +27,7 @@ A view lists other notes, or the tasks in them. Type `/view`. It is always up to
 
 Click a heading of the view, or the number of notes below it, for its toolbar:
 
-- **Table**, **List** or **Board** changes how it looks. The other settings stay when you change it.
+- **Table**, **List**, **Board** or **Cards** changes how it looks. The other settings stay when you change it.
 - **Notes** or **Tasks** is what it lists, from one folder or all.
 - **Columns** adds properties as columns, or **Properties** what shows on cards, and **Edited** for the day of the last edit. Drag them into order.
 - **Filter** keeps the notes with a value, such as `status` is `planned`. A note has to match all filters. For `tags`, a [tag in the text](links-and-tags.md#tags) counts too, and `trip` also finds `#trip/hiking`.
@@ -53,6 +53,12 @@ Drag a card to another column to change the property in its note. On a phone, ho
 In **Group**, drag the columns into order, hide some, and add a column that has no notes yet.
 
 A board of tasks has the columns **Open** and **Done**.
+
+### Cards
+
+Cards show the first picture of each note, its name and the chosen properties. A note without a picture shows how its text begins. Click a card to open the note.
+
+The pictures load when you scroll to them, and offline if they are on your device.
 
 ### Example: all open tasks
 
@@ -84,7 +90,7 @@ sort: when
 | Setting | Values |
 | --- | --- |
 | `source` | `notes` or `tasks` |
-| `layout` | `table`, `list` or `board` |
+| `layout` | `table`, `list`, `board` or `cards` |
 | `folder` | One folder. Leave it out for all |
 | `columns` | Properties, or `note`, `edited`, `path`, `folder`, and for tasks `task` and `done`. Up to 20 |
 | `filters` | A value for each property |

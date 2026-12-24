@@ -188,7 +188,7 @@ describe('the toolbar of a view', () => {
 
   it('opens the source of a view with a mistake, and works once that is gone', async () => {
     const note = await openWith(block('layout: tabel'))
-    expect(note.shown()).toContain('“layout” is table, list or board')
+    expect(note.shown()).toContain('“layout” is table, list, board or cards')
     await note.do(() => note.find('.fr-view .fr-body')!.click())
     expect(note.view.state.facet(openView)?.markdown).toBe(true)
     expect(note.view.contentDOM.textContent).toContain('layout: tabel')

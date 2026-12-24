@@ -7,7 +7,7 @@ import { applyChanges, inOrder, type Change } from './textChanges'
 // changes them there, and leaves everything else in the YAML as it was written.
 
 export type FilterValue = string | number | boolean
-export const layouts = ['table', 'list', 'board'] as const
+export const layouts = ['table', 'list', 'board', 'cards'] as const
 export type Layout = (typeof layouts)[number]
 
 export interface ViewSettings {

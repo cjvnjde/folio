@@ -16,9 +16,9 @@ Before you write one
 
 Settings
 - source: notes or tasks. Tasks are checkboxes, each with the note that it is in.
-- layout: table, list or board.
+- layout: table, list, board or cards.
 - folder: one folder with everything in it. Without it, the view has all notes but templates and saved prompts.
-- columns: up to 20 properties of the notes, or note, edited (the day of the last edit), folder and path, and for tasks also task and done. The default is [note], or [task, note] for tasks. A board shows them on its cards.
+- columns: up to 20 properties of the notes, or note, edited (the day of the last edit), folder and path, and for tasks also task and done. The default is [note], or [task, note] for tasks. A board and cards show them below the name of the note.
 - filters: a value for each property that a note needs, such as {done: false, status: active}. tags also finds a #tag in the text, and trip finds #trip/hiking.
 - sort: one column, or -column for the other direction.
 - limit: 1 to 500 rows, 100 without it.
@@ -27,6 +27,6 @@ Settings
 - hidden: values of group to leave out.
 
 Which layout
-- table to compare values, list for a few words or open tasks, board for what moves through steps.
+- table to compare values, list for a few words or open tasks, board for what moves through steps, cards for notes with pictures, such as places or recipes. Cards show the first picture of each note by themselves.
 
 What the owner can do in it: change a value in a cell of a table, tick a task, drag a card to another column. That changes the property or the checkbox in the other note. You do the same by editing that note, never the view.

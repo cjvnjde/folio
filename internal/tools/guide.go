@@ -83,7 +83,7 @@ var Topics = []Topic{{
 	Signs: []string{"#comment-"},
 }, {
 	Name: "views",
-	Description: "Views in a note that list other notes or tasks and stay up to date: a table, a list or a board. " +
+	Description: "Views in a note that list other notes or tasks and stay up to date: a table, a list, a board or cards with pictures. " +
 		"ALWAYS load this when the owner wants an overview, an index, a tracker or a kanban board of notes, a list of open tasks from several notes, or a folio-view block changed. " +
 		"Do not type the list or table yourself, because it would soon be out of date; load this first. " +
 		"Not for a table with facts that are in no other note, nor for a question that you answer in the chat.",

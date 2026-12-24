@@ -1,12 +1,9 @@
 import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
-import { readStoredJSON, store } from '../lib/storage'
 import { relative } from '../vault/paths'
 import type { ShownGroup, ViewParts } from './DynamicView'
-import { glide } from './glide'
 import { ValueEditor } from './ValueEditor'
-import { flushSync } from 'react-dom'
-import { columnLabel, glideId, groupLabel, isProperty, typeOf, valueLabel, type ViewRow } from './views'
+import { filled, GroupName, Sections, useClosed } from './ViewGroups'
+import { columnLabel, glideId, isProperty, typeOf, valueLabel, type ViewRow } from './views'
 
 type Props = ViewParts & { groups: ShownGroup[] }
 
@@ -75,46 +72,6 @@ function Content({ row, name, index, ...view }: Props & { row: ViewRow; name: st
     </span>
   )
 }
-
-// Which groups are closed is a matter of this device, as it is for headings.
-function useClosed({ props, settings, box }: ViewParts) {
-  const key = `folio.view-groups.${props.doc.id}`
-  const read = () => {
-    const stored = readStoredJSON(key)
-    return new Set(Array.isArray(stored) ? stored.map(String) : [])
-  }
-  const [closed, setClosed] = useState(read)
-  const idOf = (value: string) => `${settings.group}: ${value}`
-  return {
-    isClosed: (value: string) => closed.has(idOf(value)),
-    toggle: (value: string) => {
-      const next = read()
-      if (!next.delete(idOf(value))) next.add(idOf(value))
-      store(key, next.size ? JSON.stringify([...next]) : null)
-      glide(box, () => flushSync(() => setClosed(next)))
-    },
-  }
-}
-
-/** The name of a group, which opens and closes it. */
-function GroupName({
-  group,
-  open,
-  toggle,
-  settings,
-}: { group: ShownGroup; open: boolean; toggle: () => void } & Pick<ViewParts, 'settings'>) {
-  const { value, rows, count } = group
-  return (
-    <button type="button" className="view-group" aria-expanded={open} onClick={toggle}>
-      <ChevronRight />
-      <span>{groupLabel(settings.group, value, settings.tasks)}</span>
-      <span className="view-group-count">{rows.length < count ? `${rows.length} of ${count}` : count}</span>
-    </button>
-  )
-}
-
-/** The groups that have something to show. Without groups, all rows are in one. */
-const filled = (groups: ShownGroup[]) => groups.filter(({ count }) => count)
 
 export function ViewTable({ groups, ...view }: Props) {
   const { settings, notes, props, actions } = view
@@ -246,35 +203,24 @@ function moveBetweenCells(event: KeyboardEvent<HTMLTableElement>) {
 
 export function ViewList({ groups, ...view }: Props) {
   const { settings } = view
-  const { isClosed, toggle } = useClosed(view)
-  const list = ({ rows, value }: ShownGroup) => (
-    <ul className="view-rows">
-      {rows.map((row) => (
-        <li key={row.key} data-glide={glideId(row, settings.group, value)}>
-          {settings.columns.map((name, i) => (
-            <span
-              key={i}
-              className={plainDate.test(textOf(row, name, settings.tasks)) ? 'view-day' : undefined}
-            >
-              <Content {...view} groups={groups} row={row} name={name} index={i} />
-            </span>
+  return (
+    <Sections groups={groups} view={view}>
+      {({ rows, value }) => (
+        <ul className="view-rows">
+          {rows.map((row) => (
+            <li key={row.key} data-glide={glideId(row, settings.group, value)}>
+              {settings.columns.map((name, i) => (
+                <span
+                  key={i}
+                  className={plainDate.test(textOf(row, name, settings.tasks)) ? 'view-day' : undefined}
+                >
+                  <Content {...view} groups={groups} row={row} name={name} index={i} />
+                </span>
+              ))}
+            </li>
           ))}
-        </li>
-      ))}
-    </ul>
+        </ul>
+      )}
+    </Sections>
   )
-  if (!settings.group) return list(groups[0])
-  return filled(groups).map((group) => (
-    <section key={group.value}>
-      <h3 className="view-group-row" data-glide={`group ${group.value}`}>
-        <GroupName
-          group={group}
-          settings={settings}
-          open={!isClosed(group.value)}
-          toggle={() => toggle(group.value)}
-        />
-      </h3>
-      {!isClosed(group.value) && list(group)}
-    </section>
-  ))
 }

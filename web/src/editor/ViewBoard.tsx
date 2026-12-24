@@ -1,21 +1,12 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-  type SyntheticEvent,
-} from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Menu } from '@base-ui/react/menu'
 import { DndContext, DragOverlay, pointerWithin, useDraggable, useDroppable } from '@dnd-kit/core'
 import { Check, Ellipsis, Plus } from 'lucide-react'
 import { MenuPopup } from '../ui/MenuPopup'
-import { relative } from '../vault/paths'
 import type { ShownGroup, ViewParts } from './DynamicView'
 import { rowName } from './viewActions'
-import { CardTitle, CardValues } from './ViewCard'
+import { CardTitle, CardValues, opensNote } from './ViewCard'
 import { droppedAt, outsideOfTheNote, slowly, useCardSensors } from './viewDrag'
 import { glideId, groupLabel, isProperty, type ViewRow } from './views'
 
@@ -45,7 +36,9 @@ export function ViewBoard({ groups, ...view }: Props) {
   }, [box, rows])
 
   const label = (value: string) => groupLabel(group, value, tasks)
-  const columns = groups.map(({ value }): Choice => ({ value, label: label(value) }))
+  const named = groups.map(({ value }): Choice => ({ value, label: label(value) }))
+  // An empty board has a place for the first card.
+  const columns = named.length ? named : [{ value: '', label: label('') }]
   // A value can also be taken away, even if every note has one.
   const canEmpty = !ticks && !settings.hidden.includes('')
   const choices =
@@ -147,16 +140,6 @@ function Column({
 }
 
 const stop = (event: SyntheticEvent) => event.stopPropagation()
-
-/** A click on a card opens its note, unless it was for something on the card. */
-export const opensNote =
-  (row: ViewRow, { doc, onLink }: ViewParts['props']) =>
-  (event: MouseEvent) => {
-    event.stopPropagation()
-    if ((event.target as Element).closest('button, input')) return
-    if (window.getSelection()?.isCollapsed !== false)
-      onLink(relative(doc.path, row.entry.path), false, doc.path)
-  }
 
 function Card({
   row,

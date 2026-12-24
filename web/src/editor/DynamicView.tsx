@@ -4,6 +4,7 @@ import type { Group, Summaries, ViewRow } from './views'
 import { groupRows } from './views'
 import { groupOf, type ViewSettings } from './viewSettings'
 import { ViewBoard } from './ViewBoard'
+import { ViewCards } from './ViewCards'
 import { ViewList, ViewTable } from './ViewTable'
 
 export interface ViewParts {
@@ -25,17 +26,25 @@ export interface ShownGroup extends Group {
   count: number
 }
 
-// The first groups are the ones that matter most, so they get the room.
-function limited(groups: Group[], limit: number): ShownGroup[] {
+// One group follows the other, so the first ones get the room. The columns of a board are
+// side by side: they share it, and small ones leave some to the others.
+function limited(groups: Group[], limit: number, share: boolean): ShownGroup[] {
   let left = limit
-  return groups.map(({ value, rows }) => {
-    const shown = rows.slice(0, left)
-    left -= shown.length
-    return { value, rows: shown, count: rows.length }
+  const sizes = new Map<Group, number>()
+  const turns = share ? groups.toSorted((a, b) => a.rows.length - b.rows.length) : groups
+  turns.forEach((group, i) => {
+    const room = share ? Math.ceil(left / (turns.length - i)) : left
+    const size = Math.min(group.rows.length, room)
+    sizes.set(group, size)
+    left -= size
+  })
+  return groups.map((group) => {
+    const { value, rows } = group
+    return { value, rows: rows.slice(0, sizes.get(group)), count: rows.length }
   })
 }
 
-const layouts = { table: ViewTable, list: ViewList, board: ViewBoard }
+const layouts = { table: ViewTable, list: ViewList, board: ViewBoard, cards: ViewCards }
 
 /** A dynamic view with its rows, in any layout. */
 export function DynamicView({ missing, ...parts }: ViewParts & { missing: number }) {
@@ -46,7 +55,7 @@ export function DynamicView({ missing, ...parts }: ViewParts & { missing: number
   const Layout = layouts[layout]
   const all = group ? groupRows(rows, settings) : [{ value: '', rows }]
   const total = group ? new Set(all.flatMap((one) => one.rows)).size : rows.length
-  const groups = limited(all, limit)
+  const groups = limited(all, limit, layout === 'board')
   const shown = new Set(groups.flatMap((one) => one.rows)).size
   const cut = groups.some((one) => one.rows.length < one.count)
   const noun = tasks ? 'task' : 'note'

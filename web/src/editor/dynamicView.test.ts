@@ -257,6 +257,74 @@ describe('groups', () => {
   })
 })
 
+describe('cards', () => {
+  const picture = (path: string): Entry => ({
+    kind: 'asset',
+    path,
+    id: path,
+    revision: 1,
+    hash: path,
+    size: 9,
+  })
+  // The cards are only near the screen when a test says so.
+  function screen() {
+    const watched = new Map<Element, (records: { isIntersecting: boolean }[]) => void>()
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly run: (records: { isIntersecting: boolean }[]) => void) {}
+        observe = (element: Element) => void watched.set(element, this.run)
+        disconnect() {}
+      },
+    )
+    return (card: HTMLElement) => watched.get(card.querySelector('.view-cover')!)!([{ isIntersecting: true }])
+  }
+  const covered = {
+    'Trips/Oslo.md': '---\nstatus: Booked\nbudget: 900\n---\n![[a.png]]',
+    'Trips/Paris.md': '# Paris\n\nA **long** weekend. ![](gone.png)',
+    'Trips/Rome.md': '',
+  }
+
+  it('show the first picture, or how the text begins, once they are near', async () => {
+    const near = screen()
+    const view = await open('layout: cards\ncolumns: [note, status, budget]', covered)
+    const assetURL = vi.fn(async (id: string) => 'blob:' + id)
+    view.props.assetURL = assetURL
+    view.props.entries = [...view.props.entries, picture('Trips/a.png')]
+    const read = vi.spyOn(view.props, 'read')
+    await view.draw()
+    read.mockClear()
+    const cards = view.all('.view-card')
+    expect(cards.map((card) => card.textContent)).toEqual(['OsloBookedbudget 900', 'Paris', 'Rome'])
+    expect(read).not.toHaveBeenCalled()
+    await view.run(() => near(cards[0]))
+    expect(read.mock.calls).toEqual([['Trips/Oslo.md']])
+    expect(cards[0].querySelector('img')!.src).toBe('blob:Trips/a.png')
+    expect(cards[0].querySelector('img')!.alt).toBe('')
+    // A heading with the name of the note would be there twice.
+    await view.run(() => near(cards[1]))
+    expect(cards[1].querySelector('.view-cover')!.textContent).toBe('A long weekend.')
+    await view.run(() => near(cards[2]))
+    expect(cards[2].querySelector('.view-cover')!.innerHTML).toContain('<svg')
+    expect(assetURL).toHaveBeenCalledTimes(1)
+    await view.run(() => cards[0].querySelector('img')!.dispatchEvent(new Event('error')))
+    expect(cards[0].querySelector('img')).toBeNull()
+    await view.click(cards[1])
+    expect(view.onLink).toHaveBeenCalledWith('Trips/Paris.md', false, 'Home.md')
+  })
+
+  it('can be in groups, and have tasks', async () => {
+    screen()
+    const view = await open('layout: cards\ngroup: status')
+    expect(view.all('.view-group').map((one) => one.textContent)).toEqual(['Booked1', 'Idea1', 'No status1'])
+    await view.draw('layout: cards\nsource: tasks')
+    expect(view.all('.view-card').map((one) => one.textContent.trim())).toEqual(
+      ['Pack Oslo', 'Read Paris'].map((one) => one.replace(' ', '')),
+    )
+    expect(view.all('.view-cover')).toEqual([])
+  })
+})
+
 describe('a board', () => {
   const board = 'layout: board\ncolumns: [note, status, budget, paid, tags]'
   type View = Awaited<ReturnType<typeof open>>
@@ -316,6 +384,20 @@ describe('a board', () => {
     await moveTo(view, 'Oslo', 'No tags', 'winter')
     expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'])
     expect(view.onError).toHaveBeenCalledWith('The tag “winter” is in the text of “Oslo”. Change it there.')
+  })
+
+  it('shares its room between the columns', async () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => [
+        `N${i}.md`,
+        `---\nstatus: ${i < 9 ? 'A' : i < 11 ? 'B' : 'C'}\n---`,
+      ]),
+    )
+    const view = await open('layout: board\nlimit: 8', many)
+    expect(view.all('.view-column h3').map((one) => one.textContent)).toEqual(['A5 of 9', 'B2', 'C1'])
+    await view.draw('layout: board\nfilters: {status: D}')
+    expect(columns(view)).toEqual(['No status'])
+    expect(view.all('.view-new')).toHaveLength(1)
   })
 
   it('has tasks, open and done', async () => {
