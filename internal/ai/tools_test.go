@@ -29,7 +29,7 @@ func TestModelCanCorrectItsMistakes(t *testing.T) {
 	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		if len(in.Messages) == 2 {
 			var calls []toolCall
-			for i, c := range wrong[:8] {
+			for i, c := range wrong {
 				call := toolCall{Index: new(i), ID: fmt.Sprint(i), Type: "function"}
 				call.Function.Name, call.Function.Arguments = c.tool, c.args
 				calls = append(calls, call)
@@ -57,6 +57,38 @@ func TestModelCanCorrectItsMistakes(t *testing.T) {
 	}
 	if edits, actions := w.proposal(); len(edits)+len(actions) > 0 {
 		t.Error("a mistake left a change")
+	}
+}
+
+func TestManyCallsInOneAnswer(t *testing.T) {
+	notes, calls := map[string]string{}, []toolCall{}
+	for i := range 12 {
+		path := fmt.Sprintf("Trips/%d.md", i)
+		notes[path] = fmt.Sprintf("Budget: %d euros", 100+i)
+		call := toolCall{Index: new(i), ID: fmt.Sprint(i), Type: "function"}
+		call.Function.Name, call.Function.Arguments = "read", `{"id":"`+path+`"}`
+		calls = append(calls, call)
+	}
+	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if len(in.Messages) == 2 {
+			sendCalls(w, calls)
+			return
+		}
+		results := in.Messages[3:]
+		if len(results) != len(calls) {
+			t.Errorf("%d results for %d calls", len(results), len(calls))
+			return
+		}
+		for i, m := range results {
+			if m.ToolCallID != calls[i].ID || !strings.Contains(m.Content, fmt.Sprintf("Budget: %d euros", 100+i)) {
+				t.Errorf("call %d: %+v", i, m)
+			}
+		}
+		sendChunks(w, "The last one.")
+	})
+	addNotes(t, store, notes)
+	if _, e := runEvents(t, mux, snapshot("trips", "one two")); e.Error != "" || e.Reply != "The last one." {
+		t.Errorf("%+v", e)
 	}
 }
 

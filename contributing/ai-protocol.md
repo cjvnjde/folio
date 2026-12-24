@@ -45,7 +45,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 
 Folio sends the entire page or selection when it fits in 24 KiB. For larger scopes, the model receives line and byte counts and can search and read the submitted snapshot. Name a heading, quote distinctive text or select a smaller passage to help it find the right section.
 
-The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. All results of a run share a budget of 64 KiB, and a run allows at most 64 tool calls. What the model writes has a budget of its own, 256 KiB. Each provider follow-up also counts against the call and media budgets.
+The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. All results of a run share a budget of 64 KiB, and a run allows at most 64 tool calls, in one answer of the model or in several. What the model writes has a budget of its own, 256 KiB. Each provider follow-up also counts against the call and media budgets.
 
 ### What a chat remembers
 
