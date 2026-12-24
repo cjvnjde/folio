@@ -1,12 +1,16 @@
 package vault
 
 import (
+	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path"
+	"syscall"
+	"time"
 )
 
 type diskFile struct {
@@ -15,10 +19,35 @@ type diskFile struct {
 	stat  fs.FileInfo // nil when it can't be read
 	// An empty folder of a restored vault: Git doesn't keep those on disk.
 	absent bool
+	// Whether another change would have given the file another time.
+	settled bool
 }
 
+// unchanged tells whether a file still has the content that was read. Programs can
+// set back the time of a change, but not the time of the last change of anything
+// about the file, which the system keeps.
 func (f diskFile) unchanged(st fs.FileInfo) bool {
-	return f.stat != nil && os.SameFile(f.stat, st) && st.Size() == f.stat.Size() && st.ModTime() == f.stat.ModTime()
+	return f.stat != nil && f.settled && os.SameFile(f.stat, st) && st.Size() == f.stat.Size() &&
+		st.ModTime() == f.stat.ModTime() && changeTime(st).Equal(changeTime(f.stat))
+}
+
+// changeTime is when anything about a file changed, or zero if the system doesn't tell.
+func changeTime(st fs.FileInfo) time.Time {
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		return time.Unix(ctime(sys))
+	}
+	return time.Time{}
+}
+
+// isSettled tells whether a change from now on gives a file a later time. The clock
+// of files advances with the ticks of the system, and on some disks only every two
+// seconds.
+func isSettled(changed, now time.Time) bool {
+	step := 2 * time.Second
+	if changed.Nanosecond() != 0 {
+		step = 50 * time.Millisecond
+	}
+	return now.Sub(changed) > step
 }
 
 var (
@@ -109,7 +138,7 @@ func (s *Store) scan(p string, d fs.DirEntry, full bool) (diskFile, error) {
 	if prev := s.observed[p]; !full && prev.unchanged(st) {
 		return prev, nil
 	}
-	file := diskFile{kind: fileKind(p), stat: st}
+	file := diskFile{kind: fileKind(p), stat: st, settled: isSettled(changeTime(st), time.Now())}
 	if file.kind == KindNote {
 		// A binary file named .md or a note outside the editor's size budget
 		// must not prevent the rest of a plain vault from opening.
@@ -131,6 +160,32 @@ func (s *Store) scan(p string, d fs.DirEntry, full bool) (diskFile, error) {
 		return diskFile{}, errors.New("file changed during scan")
 	}
 	return file, nil
+}
+
+// verify hashes all files again without holding up anyone. What differs from the last
+// scan is read anew by the next one. A scan sees almost every change by itself, but
+// some network file systems don't report all of them.
+func (s *Store) verify(ctx context.Context) error {
+	s.mu.RLock()
+	files := maps.Clone(s.observed)
+	s.mu.RUnlock()
+	for p, f := range files {
+		if f.stat == nil || f.kind == KindFolder {
+			continue
+		}
+		if err := s.canceled(ctx); err != nil {
+			return err
+		}
+		if actual, err := token(s.root, p); err == nil && actual == f.token {
+			continue
+		}
+		s.mu.Lock()
+		if now := s.observed[p]; now.token == f.token {
+			delete(s.observed, p)
+		}
+		s.mu.Unlock()
+	}
+	return nil
 }
 
 // readNote stops reading one byte after the limit, so that a note which grows

@@ -150,8 +150,11 @@ func (s *Store) runDue(ctx context.Context, now time.Time) (next time.Time, err 
 // that nothing mentions. A file that it moved there itself stays as long as an
 // earlier version of a note mentions it.
 func (s *Store) sweep(ctx context.Context, now time.Time) error {
-	// This can read a lot, so it doesn't hold up anyone. Only versions that are
-	// added meanwhile are left for the second time.
+	// The first part can read a lot, so it doesn't hold up anyone. Only versions that
+	// are added meanwhile are left for the second one.
+	if err := s.verify(ctx); err != nil {
+		return err
+	}
 	versions, err := s.versionsOf(now)
 	if err != nil {
 		return err
@@ -163,7 +166,7 @@ func (s *Store) sweep(ctx context.Context, now time.Time) error {
 		if err := s.finish(); err != nil {
 			return err
 		}
-		if err := s.reconcile(true); err != nil {
+		if err := s.reconcile(false); err != nil {
 			return err
 		}
 		if err := versions.read(ctx); err != nil {

@@ -215,3 +215,97 @@ func TestPortableRestoreAndSymlinkBoundary(t *testing.T) {
 		t.Fatal("unexpected write to metadata")
 	}
 }
+
+// Programs such as rsync and unzip set the time of a file after they write it.
+func TestScanFindsAChangeWithTheSameSizeAndTime(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	create(t, s, "n", "note.md", "one")
+	upload(t, s, "a", "a.png")
+	time.Sleep(60 * time.Millisecond) // until another change has another time
+	scan := func() {
+		t.Helper()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if err := s.reconcile(false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scan()
+	for name, content := range map[string]string{"note.md": "two", "a.png": "b"} {
+		file := filepath.Join(dir, "vault", name)
+		before, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(file, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Chtimes(file, before.ModTime(), before.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		if after, err := os.Stat(file); err != nil || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) || !os.SameFile(before, after) {
+			t.Fatalf("not the case to test: %v", err)
+		}
+	}
+	scan()
+	if d, _ := s.Read("n"); d.Text != "two" {
+		t.Errorf("the note still says %q", d.Text)
+	}
+	if e, _ := s.Lookup("a"); e.Hash != hash([]byte("b")) {
+		t.Error("the attachment is still the old one")
+	}
+}
+
+// Some network file systems don't report every change. The daily cleanup reads
+// all files, and an edit always reads its own.
+func TestUnreportedChangesAreFound(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	create(t, s, "n", "note.md", "one")
+	create(t, s, "m", "more.md", "one")
+	hide := func(name, content string) {
+		t.Helper()
+		write(t, dir, name, content)
+		st, err := os.Stat(filepath.Join(dir, "vault", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.observed[name] = diskFile{kind: KindNote, token: hash([]byte("one")), stat: st, settled: true}
+	}
+	s.mu.Lock()
+	hide("note.md", "two")
+	hide("more.md", "one\ntwo")
+	if err := s.reconcile(false); err != nil {
+		t.Fatal(err)
+	}
+	if text := s.items["n"].Text; text != "one" {
+		t.Fatalf("not the case to test: %q", text)
+	}
+	s.mu.Unlock()
+	edit := op("m", "edit", "A", 9, 1)
+	edit.Text, edit.EditedAt = "zero\none", time.Now()
+	if got := apply(t, s, edit).Text; got != "zero\none\ntwo" {
+		t.Fatalf("an edit in the app wrote %q over the change", got)
+	}
+	if d, _ := s.Read("n"); d.Text != "one" {
+		t.Fatalf("the edit read all files again")
+	}
+	sweepAt(t, s, time.Now())
+	if d, _ := s.Read("n"); d.Text != "two" {
+		t.Fatalf("the daily cleanup did not find the change: %q", d.Text)
+	}
+}
+
+func TestIsSettled(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 10, 0, time.UTC)
+	for age, want := range map[time.Duration]bool{
+		time.Second: false, 2 * time.Second: false, 3 * time.Second: true, // a disk that only knows seconds
+		10*time.Millisecond + 1: false, time.Second + 1: true,
+		-time.Hour: false, // the clock of a server elsewhere
+	} {
+		if got := isSettled(now.Add(-age), now); got != want {
+			t.Errorf("changed %v ago: %v", age, got)
+		}
+	}
+}

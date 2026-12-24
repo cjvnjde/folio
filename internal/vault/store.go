@@ -148,7 +148,7 @@ func Open(dataDir string) (_ *Store, err error) {
 	if err = s.collectBlobs(); err != nil {
 		return nil, err
 	}
-	// An unavailable OS watcher degrades to periodic hash reconciliation.
+	// Without a watcher of the system, only the periodic scan finds changes.
 	s.watcher, _ = fsnotify.NewWatcher()
 	if err = s.reconcile(true); err != nil {
 		return nil, err

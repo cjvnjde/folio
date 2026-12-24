@@ -109,8 +109,7 @@ func (s *Store) uploadedAs(o Operation) (string, error) {
 // watcher delivery is still pending. An edit only needs its own file to be up
 // to date, and every other operation the whole tree.
 func (s *Store) catchUp(o Operation) error {
-	inPlace := o.Kind == OpKindEdit || o.Kind == OpKindThread
-	if inPlace {
+	if o.Kind == OpKindEdit || o.Kind == OpKindThread {
 		h := s.items[o.EntityID]
 		if h == nil || h.Deleted {
 			return nil
@@ -118,6 +117,7 @@ func (s *Store) catchUp(o Operation) error {
 		if actual, err := token(s.root, h.Path); err == nil && actual == h.Hash {
 			return nil
 		}
+		delete(s.observed, h.Path) // read it again in any case
 	}
-	return s.reconcile(inPlace)
+	return s.reconcile(false)
 }

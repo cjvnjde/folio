@@ -8,8 +8,8 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-// watch takes over changes of the files soon after they happen. The scan of
-// everything now and then finds what the operating system didn't report.
+// watch takes over changes of the files soon after they happen. Looking at every file
+// now and then finds what the operating system didn't report.
 func (s *Store) watch() {
 	defer close(s.done)
 	ticker := time.NewTicker(45 * time.Second)
@@ -24,7 +24,6 @@ func (s *Store) watch() {
 		failures = s.watcher.Errors
 	}
 	for {
-		full := false
 		select {
 		case <-s.stop:
 			return
@@ -43,15 +42,13 @@ func (s *Store) watch() {
 				failures = nil
 				continue
 			}
-			full = true
 		case <-ticker.C:
-			full = true
 		case <-timer.C:
 		}
 		s.mu.Lock()
 		err := s.finish()
 		if err == nil {
-			err = s.reconcile(full)
+			err = s.reconcile(false)
 		}
 		s.mu.Unlock()
 		if err != nil {
