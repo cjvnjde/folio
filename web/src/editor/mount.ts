@@ -39,6 +39,7 @@ import { selectionOrder } from './selectionOrder'
 import { selectionReport } from './selectionReport'
 import { slashCommands, type TemplateCommands } from './slash'
 import { sourcePreview } from './sourcePreview'
+import { spelling } from './spelling'
 import { parsedTo } from './syntax'
 import { highlightCells } from './tableSelection'
 import { tagSuggestions } from './tagInput'
@@ -139,9 +140,9 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     indentUnit.of('  '),
     EditorView.contentAttributes.of({
       'aria-label': 'Markdown editor',
-      spellcheck: 'false',
       autocapitalize: 'sentences',
     }),
+    spelling,
     displayMode(initial),
     emptyPageSlot(offer),
     threads(props),

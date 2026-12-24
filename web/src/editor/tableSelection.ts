@@ -224,7 +224,7 @@ export function tableSelection(
     'contextmenu',
     (event) => {
       // On a phone the text is still being selected.
-      if (touchMenu(event) || !selectedText(table)) return
+      if (touchMenu(event) || event.shiftKey || !selectedText(table)) return
       if ((event.target as Element).closest('button, a, .fr-column-resize')) return
       event.preventDefault()
       event.stopPropagation()

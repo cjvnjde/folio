@@ -32,6 +32,7 @@ description: All keyboard shortcuts of Folio for writing, searching, tables, dia
 | Mod+Z, Mod+Shift+Z | Undo, redo |
 | Mod+Shift+V | Paste as plain text |
 | Mod+Alt+M | Comment on the selected text |
+| Shift+right-click | Open the menu of the browser, with [suggestions for a misspelled word](../write/formatting.md#spelling) |
 
 ## Find and jump
 

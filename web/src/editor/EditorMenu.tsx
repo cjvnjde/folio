@@ -40,6 +40,11 @@ function selectable(target: EventTarget | null) {
   return !target.closest(pressable) || !!target.closest('.fr-projection')
 }
 
+// What is typed in a field of its own, such as a cell of a table, is not the text that
+// our menu copies, pastes and selects.
+const isField = (target: EventTarget | null) =>
+  target instanceof Element && !!target.closest('textarea, input:not([type=checkbox])')
+
 // The first long press also focuses the editor. CodeMirror would then set a
 // selection of its own: the same one again if an earlier redraw asked for it,
 // which makes Android hide the handles, or the old caret if the pressed text is
@@ -195,9 +200,13 @@ export function EditorMenu({ props, host, view, attach }: Props) {
     // The menu listens further up, also to keep the phone from showing its own.
     const press = (event: MouseEvent) => {
       const touch = touchMenu(event)
-      if (!touch || (touch === 'press' && !selectable(event.target))) return
+      // The browser has its own menu, which can also correct the spelling.
+      const native = touch
+        ? touch === 'handle' || selectable(event.target)
+        : event.shiftKey || isField(event.target)
+      if (!native) return
       event.stopPropagation()
-      keepSelection(view(), event.target)
+      if (touch) keepSelection(view(), event.target)
     }
     element.addEventListener('contextmenu', press)
     return () => element.removeEventListener('contextmenu', press)

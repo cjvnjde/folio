@@ -59,6 +59,10 @@ Type `/code` for a block. Choose the language at its top, and copy the code with
 
 Text from a website or a document keeps its headings, lists and links, as Markdown. Press <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd> to paste the plain text only.
 
+## Spelling
+
+Your browser underlines words that it doesn't know. Hold <kbd>Shift</kbd> and right-click one for suggestions, or tap it on a phone. Code, addresses, tags and properties are not checked.
+
 ## Markdown that Folio knows
 
 | Write in Source | You get |
