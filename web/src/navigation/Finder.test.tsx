@@ -65,6 +65,29 @@ it('finds names with all words in any order', async () => {
   expect(finder.marked()).toEqual(['risotto', 'lemon', 'Lemon', 'risotto'])
 })
 
+it('puts names with typos behind the texts that have the words, but not behind texts with typos', async () => {
+  const finder = open(['Rides.md', 'The ridge.md', 'Alps.md', 'Ridge.md'])
+  const alps = { id: 'Alps.md', path: 'Alps.md', from: 0 }
+  search.mockReturnValue([{ ...alps, excerpt: 'Up to the ridge' }])
+  await finder.type('ridge')
+  expect(finder.results()).toEqual(['Ridge', 'The ridge', 'Alps', 'Rides'])
+  search.mockReturnValue([{ ...alps, excerpt: 'Up to the bridges' }])
+  await finder.type('ridges')
+  expect(finder.results()).toEqual(['Alps', 'Rides', 'Ridge', 'The ridge'])
+  search.mockReturnValue([{ ...alps, excerpt: 'Up to the ridge' }])
+  await finder.type('ridgee')
+  expect(finder.results()).toEqual(['Ridge', 'The ridge', 'Rides', 'Alps'])
+})
+
+it('opens the first result once it is there', async () => {
+  const finder = open(['Risotto.md', 'Dinner.md'])
+  await finder.type('rissoto', 50)
+  expect(finder.results()).toEqual([])
+  finder.press('Enter')
+  await act(() => vi.advanceTimersByTimeAsync(200))
+  expect(finder.onOpen).toHaveBeenCalledWith('Risotto.md')
+})
+
 it('marks every word in a text', async () => {
   const finder = open(['Dinner.md'])
   search.mockReturnValue([

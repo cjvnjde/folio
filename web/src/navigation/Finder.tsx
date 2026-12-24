@@ -1,12 +1,13 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import Fuse from 'fuse.js'
 import { Search, X } from 'lucide-react'
 import type { Entry, Hit, Tag } from '../api'
 import { errorMessage } from '../lib/errors'
 import { matchTags } from '../markdown/tags'
 import type { Vault } from '../sync/types'
+import { WordSearch } from '../sync/wordSearch'
 import { Modal } from '../ui/Modal'
+import { basename } from '../vault/paths'
 import { validatePath } from '../vault/validation'
 import { FinderRow } from './FinderRow'
 import { wordPattern } from './Marked'
@@ -23,13 +24,31 @@ interface Matches {
 export type Result = Entry | Hit | Tag | { create: string }
 const key = (item: Result) => ('create' in item ? '+' : 'notes' in item ? '#' + item.name : item.id)
 
-// All words have to be in a name, in any order. Those with the words as they
-// were typed come first.
-function byName(fuse: Fuse<Entry>, query: string) {
-  const phrase = query.replace(/\s+/g, ' ').toLowerCase()
-  const names = fuse.search({ $and: phrase.split(' ').map((name) => ({ name })) }).map((hit) => hit.item)
-  const typed = (entry: Entry) => Number(presentation(entry).title.toLowerCase().includes(phrase))
-  return names.sort((a, b) => typed(b) - typed(a))
+// Notes and folders with all words in their name, as in a text: those as they were
+// typed come first, and those with typos are apart. Then the shortest is the closest.
+function byName(files: Entry[], query: string) {
+  const words = new WordSearch(query)
+  const named = files.flatMap((entry) => {
+    const { title } = presentation(entry)
+    const match = words.match(title, '')
+    return match ? [{ entry, rank: match.rank, length: title.length }] : []
+  })
+  named.sort((a, b) => a.rank - b.rank || a.length - b.length)
+  const typos = named.findIndex(({ rank }) => rank > 1)
+  const entries = named.map(({ entry }) => entry)
+  return typos < 0 ? [entries, []] : [entries.slice(0, typos), entries.slice(typos)]
+}
+
+// What was found in the notes among these files goes with the names. A name with
+// typos is a better guess than a text with typos, but not than one without.
+function arrange([exact, loose]: Entry[][], found: Hit[], files: Entry[], query: string) {
+  const notes = new Set(files.flatMap(({ kind, id }) => (kind === 'note' ? [id] : [])))
+  const hits = found.filter(({ id }) => notes.has(id))
+  const [first] = hits
+  const match = first && new WordSearch(query).match(basename(first.path), first.excerpt)
+  const all = match && match.rank < 2 ? [...exact, ...hits, ...loose] : [...exact, ...loose, ...hits]
+  const seen = new Set<string>()
+  return all.filter(({ id }) => !seen.has(id) && seen.add(id))
 }
 
 function available(name: string, tree: Tree, entries: Entry[]) {
@@ -87,30 +106,14 @@ export function Finder({
     const ids = new Set(tagged?.hits.map((hit) => hit.id))
     return all.filter((entry) => ids.has(entry.id))
   }, [tree, tag, tagged])
-  const fuse = useMemo(
-    () =>
-      new Fuse(files, {
-        keys: [{ name: 'name', getFn: (entry) => presentation(entry).title }],
-        threshold: 0.4,
-        ignoreLocation: true,
-      }),
-    [files],
-  )
+  const named = useMemo(() => byName(files, query), [files, query])
   const matches = useMemo((): Result[] => {
     if (listing) return listed
     if (!query && tagged) return tagged.hits.filter((hit) => tree.byId.has(hit.id))
-    const names = query ? byName(fuse, query) : recent
-    if (!found?.hits.length) return names
-    const live = new Map(files.map((entry) => [entry.id, entry.kind]))
-    const seen = new Set(names.map((entry) => entry.id))
-    const items: Result[] = [...names]
-    for (const hit of found.hits) {
-      if (seen.has(hit.id) || live.get(hit.id) !== 'note') continue
-      items.push(hit)
-      seen.add(hit.id)
-    }
-    return items
-  }, [listing, listed, query, tagged, tree, fuse, files, recent, found])
+    if (!query) return recent
+    if (!found) return named[0]
+    return arrange(named, found.hits, files, query)
+  }, [listing, listed, query, tagged, tree, named, files, recent, found])
   const searched = !!query && !!found && !found.error
   const creatable = useMemo(
     () => searched && !tag && !matches.length && available(query, tree, vault.entries),
@@ -127,9 +130,9 @@ export function Finder({
   const pattern = useMemo(() => (query ? wordPattern(query) : undefined), [query])
   const search = useEffectEvent((q: string, signal: AbortSignal) => vault.search(q, '', signal))
   const openPending = useRef(false)
-  const openFirstHit = useEffectEvent((hits: Hit[]) => {
-    const hit = hits.find((item) => files.some((entry) => entry.id === item.id && entry.kind === 'note'))
-    if (hit) open(hit)
+  const openFirst = useEffectEvent((hits: Hit[]) => {
+    const [first] = arrange(named, hits, files, query)
+    if (first) open(first)
   })
   useEffect(() => {
     if (!query) return
@@ -142,7 +145,7 @@ export function Finder({
         setFound(result)
         if (openPending.current) {
           openPending.current = false
-          openFirstHit(result.hits)
+          openFirst(result.hits)
         }
       } catch (reason) {
         if (cancelled) return
