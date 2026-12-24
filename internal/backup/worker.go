@@ -3,6 +3,7 @@
 //
 //   - worker.go decides when to checkpoint and sync, and keeps the status
 //   - checkpoint.go makes a commit of the vault
+//   - pack.go keeps the repository small
 //   - remote.go exchanges commits with the remote
 //   - proposal.go reads what the remote changed, plan.go decides what that
 //     means for the vault, and import.go applies it
@@ -89,6 +90,7 @@ type Worker struct {
 	approval    string
 	checkedHead string
 	previewKey  string
+	nextPack    time.Time // after a failure
 }
 
 // A first upload with many attachments can take most of this on a slow line.
@@ -150,6 +152,7 @@ func (w *Worker) Run(ctx context.Context) {
 		case <-timer.C:
 			first = time.Time{}
 			err := w.Sync(ctx, false)
+			w.tidy()
 			if err != nil || w.remote.Mode != ModeLocal {
 				timer.Reset(w.remote.Interval)
 			}
