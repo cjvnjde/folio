@@ -45,6 +45,8 @@ The change goes into the other note at once, also offline, and is in its [versio
 
 ### Board
 
+![A board of trips with the columns idea, planned and booked, and a card on its way to another column](../images/board.webp)
+
 A board has a column for each value of a property, which is `status` until you choose another one in **Group**. Notes without the property are in a column of their own at the end.
 
 Drag a card to another column to change the property in its note. On a phone, hold the card first. Without dragging, press the `···` button of a card and choose where it moves.
@@ -57,11 +59,15 @@ A board of tasks has the columns **Open** and **Done**.
 
 ### Cards
 
+![Trips as cards, with a picture or the first words of the note](../images/cards.webp)
+
 Cards show the first picture of each note, its name and the chosen properties. A note without a picture shows how its text begins. Click a card to open the note.
 
 The pictures load when you scroll to them, and offline if they are on your device.
 
 ### Calendar
+
+![A calendar with the trips of July](../images/calendar.webp)
 
 A calendar shows a month with each note on the day of a property. That is `date` until you choose another one in **Date**. **Edited** shows what you worked on each day. The arrows go to the months before and after, and **Today** comes back.
 

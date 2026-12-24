@@ -209,9 +209,44 @@ export const shots = {
     async take(page) {
       await open(page, 'Plans/All trips', alone)
       await sleep(600)
-      const [x, y, w, h] = await page.box('.cm-content table', 'Lisbon')
-      await page.clickAt(x + w - 20, y + h - 12)
+      await page.click('.cm-content table th', 'note')
       await sleep(900)
+      await park(page)
+    },
+  },
+  board: {
+    size: small,
+    async take(page) {
+      await open(page, 'Plans/Trip board', alone)
+      await sleep(600)
+      const [x, y] = await page.box('.view-card', 'Dolomites')
+      const [to, top] = await page.box('.view-card', 'Lisbon')
+      await page.drag(x + 60, y + 16, to + 80, top + 100, { hold: true })
+      await sleep(400)
+    },
+  },
+  cards: {
+    size: small,
+    async take(page) {
+      await open(page, 'Plans/Trip cards', alone)
+      await page.blur()
+      await sleep(1200)
+      await park(page)
+    },
+  },
+  calendar: {
+    size: [1040, 860],
+    async take(page) {
+      await open(page, 'Plans/Trip calendar', alone)
+      await sleep(600)
+      // The month of the sample trips, however far it is from now.
+      const now = new Date()
+      const months = (2027 - now.getFullYear()) * 12 + 6 - now.getMonth()
+      for (let i = 0; i < Math.abs(months); i++) {
+        await page.click(`[aria-label="${months < 0 ? 'Previous' : 'Next'} month"]`)
+        await sleep(80)
+      }
+      await page.blur()
       await park(page)
     },
   },

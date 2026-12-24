@@ -125,7 +125,7 @@ ${readFileSync(join(repo, 'web/src/editor/live-chart.md'), 'utf8')}`,
 ![](assets/Weekend.excalidraw)
 `,
   'Plans/All trips.md': `---
-tags: [trip]
+tags: [overview]
 ---
 
 Every plan with a date, the next one first.
@@ -173,6 +173,8 @@ Hut to hut, five nights.
 
 - [ ] Ask the huts for bunk beds
 - [ ] Break in the new boots
+
+![The ridge at first light](../Trips/assets/ridge.png)
 `,
   'Plans/Winter cabin.md': `---
 status: idea
@@ -184,6 +186,68 @@ tags: [trip]
 Snow, a stove and a stack of books.
 
 - [ ] Compare three cabins
+
+![A cabin in the woods](../Trips/assets/cabin.png)
+`,
+  'Plans/Canoe weekend.md': `---
+status: booked
+when: 2027-07-16
+budget: 320
+tags: [trip, water]
+---
+
+![The boat house](../Trips/assets/boathouse.png)
+
+Two canoes, two nights on the island.
+`,
+  'Plans/Alpine meadows.md': `---
+status: idea
+when: 2027-07-10
+budget: 150
+tags: [trip, hiking]
+---
+
+![A meadow in bloom](../Trips/assets/meadow.png)
+`,
+  'Plans/Night train to Vienna.md': `---
+status: planned
+when: 2027-07-28T21:40
+budget: 480
+tags: [trip, city]
+---
+
+Sleep on the way there, coffee house in the morning. Three days of museums, and one evening at the opera.
+`,
+  'Plans/Trip board.md': `Drag a trip along when it moves on.
+
+${fence}folio-view
+layout: board
+folder: Plans
+columns: [note, when, budget]
+filters: {tags: trip}
+order: [idea, planned, booked]
+sort: when
+${fence}
+`,
+  'Plans/Trip cards.md': `Where we want to go.
+
+${fence}folio-view
+layout: cards
+folder: Plans
+columns: [note, when, status]
+filters: {tags: trip}
+sort: when
+${fence}
+`,
+  'Plans/Trip calendar.md': `When we are away.
+
+${fence}folio-view
+layout: calendar
+date: when
+folder: Plans
+columns: [note, status]
+filters: {tags: trip}
+${fence}
 `,
   'Journal/Morning light.md': `## First light
 
