@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { renderHook } from '../ui/testing'
 import { useShortcuts } from './useShortcuts'
+
+const computer = vi.hoisted(() => ({ onMac: false }))
+vi.mock('../ui/shortcuts', () => computer)
 
 const action = () => vi.fn<() => void>()
 const actions = () => ({
@@ -61,20 +64,31 @@ it('leaves a key to the browser while its action is not available', () => {
   unmount()
 })
 
-it('stays out of fields and dialogs, but not of the note', () => {
+it('works in the note and in every field, but not in a dialog', () => {
   const run = actions()
   const { unmount } = renderHook(useShortcuts, run)
   document.body.innerHTML = `<input>
-    <div class="ai-composer"><button></button></div>
+    <div class="ai-composer"><div contenteditable="true"></div></div>
     <div class="folio-editor"><div class="cm-content" contenteditable="true"></div></div>`
-  const find = (selector: string) => document.querySelector(selector)!
-  expect(press('k', undefined, find('input'))).toBe(true)
-  expect(press('k', undefined, find('.ai-composer button'))).toBe(true)
-  expect(press('k', undefined, find('.cm-content'))).toBe(false)
+  const [title, chat, note] = document.querySelectorAll('input, [contenteditable]')
+  for (const field of [title, chat, note]) expect(press('k', undefined, field)).toBe(false)
+  expect(run.search).toHaveBeenCalledTimes(3)
   document.body.insertAdjacentHTML('beforeend', '<dialog open></dialog>')
   expect(press('k')).toBe(true)
   press('Escape', {})
   expect(run.escape).not.toHaveBeenCalled()
+  unmount()
+})
+
+it('leaves Ctrl to the fields of a Mac, where it moves the caret', () => {
+  computer.onMac = true
+  onTestFinished(() => void (computer.onMac = false))
+  const { unmount } = renderHook(useShortcuts, actions())
+  document.body.innerHTML = '<input>'
+  const field = document.querySelector('input')!
+  expect(press('e', { ctrlKey: true }, field)).toBe(true)
+  expect(press('e', { metaKey: true }, field)).toBe(false)
+  expect(press('e', { ctrlKey: true })).toBe(false)
   unmount()
 })
 

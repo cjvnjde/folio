@@ -13,7 +13,7 @@
   background: transparent;
   color: #fff;
 }
-.annotator[open] {
+.annotator:is([open], :popover-open) {
   display: flex;
   flex-direction: column;
 }

@@ -1,5 +1,6 @@
 import { Toast } from '@base-ui/react/toast'
 import { X } from 'lucide-react'
+import { useTopDialog } from './dialogs'
 
 const manager = Toast.createToastManager()
 // One message at a time: a new one takes the place of the last.
@@ -33,11 +34,17 @@ function List() {
   ))
 }
 
+const show = (viewport: HTMLElement | null) => viewport?.showPopover()
+
+/**
+ * The messages, above everything else. As a popover they cover an open dialog too, and
+ * inside of it their buttons work.
+ */
 export function Toasts() {
   return (
     <Toast.Provider toastManager={manager}>
-      <Toast.Portal>
-        <Toast.Viewport className="toasts">
+      <Toast.Portal container={useTopDialog()}>
+        <Toast.Viewport ref={show} className="toasts" popover="manual">
           <List />
         </Toast.Viewport>
       </Toast.Portal>

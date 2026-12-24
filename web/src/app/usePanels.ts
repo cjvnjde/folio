@@ -63,7 +63,9 @@ export function usePanels({
       } else if (value && narrow) update({ left: true, side: null })
       else {
         update({ left: value })
-        if (!value) refocus()
+        // The title or the chat keeps the focus, but nothing in the tree can.
+        const field = document.activeElement?.closest('input, textarea, [contenteditable]')
+        if (!value && (!field || field.closest('.navigation'))) refocus()
       }
     },
     side,

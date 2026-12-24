@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { closeOnBackdrop } from './backdrop'
+import { closeRemoved, openDialog } from './dialogs'
 
 // A dialog that gets more or less content grows to its new height instead of
 // jumping there. This runs after layout and before the browser paints.
@@ -47,7 +48,7 @@ export function Modal({
   latest.current = close
   useLayoutEffect(() => {
     const dialog = ref.current!
-    dialog.showModal()
+    const closeDialog = openDialog(dialog)
     const target = dialog.querySelector<HTMLElement>('[data-focus]')
     target?.focus({ preventScroll: true })
     if (target instanceof HTMLInputElement) target.select()
@@ -56,7 +57,7 @@ export function Modal({
     return () => {
       release()
       settle()
-      dialog.close()
+      closeRemoved(dialog, closeDialog)
     }
   }, [])
   return createPortal(
@@ -70,7 +71,7 @@ export function Modal({
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <div>
+      <div className="dialog-body">
         <header>
           <h2>{title}</h2>
           <button type="button" className="icon" title="Close" aria-label="Close" onClick={close}>

@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NumberField } from '@base-ui/react/number-field'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, EyeOff, Folder, Plus, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Eye, EyeOff, Folder, Plus, X } from 'lucide-react'
 import { keyboardClosed } from '../ui/typing'
 import { datesOf } from './calendar'
 import { moved, OrderedList } from './OrderedList'
@@ -301,7 +301,7 @@ export function FilterMenu({ settings, notes, change }: MenuProps) {
       <Items
         label="Add a filter"
         items={more.map((name) => ({ value: name, label: label(name) }))}
-        mark={<ArrowRight />}
+        mark={<ChevronRight />}
         onPick={setPage}
       />
     </>

@@ -8,7 +8,7 @@ import { lazyPart } from './lib/lazyPart'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { chosenTheme, showTheme } from './ui/theme'
 import { forgetSession, remember, remembered, sameSession, type Session } from './session/session'
-import { SignIn } from './session/SignIn'
+import { SignIn, SignInAgain } from './session/SignIn'
 import { clearDevice } from './sync/device'
 
 // A deployment can replace the workspace bundle while the sign-in page is open.
@@ -106,11 +106,7 @@ function Root() {
           setSession(null)
         }}
       />
-      {login && (
-        <div className="scrim">
-          <SignIn relogin={session} onLogin={enter} onClose={() => setLogin(false)} />
-        </div>
-      )}
+      {login && <SignInAgain session={session} onLogin={enter} close={() => setLogin(false)} />}
     </Suspense>
   )
 }

@@ -90,6 +90,17 @@ it('gives the focus back to the note when the tree beside it closes', () => {
   unmount()
 })
 
+it('leaves the focus in a field of the page when the tree closes', () => {
+  const { result, unmount } = open({})
+  const title = document.body.appendChild(document.createElement('input'))
+  title.focus()
+  refocus.mockClear()
+  act(() => result.current.showTree(false))
+  expect(refocus).not.toHaveBeenCalled()
+  title.remove()
+  unmount()
+})
+
 it('keeps the contents beside the page of a large screen', () => {
   const { result, unmount } = open({ small: false, narrow: false })
   act(() => result.current.showOutline(true))

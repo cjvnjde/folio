@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
+import { onMac } from '../ui/shortcuts'
 
 type Shortcut = 'search' | 'create' | 'rename' | 'find' | 'save' | 'source' | 'sidebar' | 'chat' | 'comment'
 
@@ -28,8 +29,8 @@ function shortcut(event: KeyboardEvent): Shortcut | undefined {
 }
 
 /**
- * Runs the shortcuts of the workspace. One without a function is left to the
- * browser, and so is every key while a dialog is open or a field needs it.
+ * Runs the shortcuts of the workspace, also from the title, the chat and other fields.
+ * One without a function is left to the browser, and so is every key while a dialog is open.
  */
 export function useShortcuts({
   escape,
@@ -42,15 +43,16 @@ export function useShortcuts({
 }) {
   const press = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return
-    if (document.querySelector('dialog[open],.signin')) return
+    if (document.querySelector('dialog[open]')) return
     const target = event.target as HTMLElement
     if (event.key === 'Escape') {
       if (!target.closest('.ai-menu-anchor, .icon-picker, [role="menu"]')) escape()
       return
     }
-    if (covered() || target.closest('.ai-composer')) return
+    if (covered()) return
+    // On a Mac, Ctrl with a letter moves the caret in a field. The note does that itself.
     const field = target.closest('input,textarea,[contenteditable]')
-    if (field && !target.closest('.folio-editor .cm-content')) return
+    if (onMac && event.ctrlKey && field && !target.closest('.folio-editor .cm-content')) return
     const name = shortcut(event)
     const action = name && run[name]
     if (!action) return

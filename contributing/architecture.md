@@ -77,7 +77,7 @@ These are the ways that Folio solves something once. Use them instead of a secon
 | A request to the server | A function in [web/src/api](../web/src/api/). |
 | Positions in a text | UTF-16 units of the exact Markdown, with [internal/offset](../internal/offset/) in Go and [buffer.ts](../web/src/editor/buffer.ts) in the editor. |
 | A folder whose notes have a purpose, such as `Templates` | [noteFolders.ts](../web/src/vault/noteFolders.ts), and [internal/templates](../internal/templates/) for what an AI needs. The notes stay ordinary ones. |
-| A dialog, a menu, a field with suggestions, a message, a shortcut | The parts in [web/src/ui](../web/src/ui/). Read what is there before you build one. |
+| A dialog, a menu, a field with suggestions, a message, a shortcut | The parts in [web/src/ui](../web/src/ui/). Read what is there before you build one. A dialog that is no `Modal` opens with `openDialog` from [dialogs.ts](../web/src/ui/dialogs.ts), so that messages show above it. |
 | Something that shows while the mouse rests | [rest.ts](../web/src/ui/rest.ts). Nothing pops up while someone moves the mouse or types. |
 | Something that happens when a finger holds a button | [useHold.ts](../web/src/ui/useHold.ts). It leaves swipes and taps alone. |
 | The toolbar of a block in the note | [toolbar.ts](../web/src/editor/toolbar.ts). |

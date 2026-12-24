@@ -38,6 +38,9 @@ HTMLDialogElement.prototype.showModal = function () {
   this.open = true
 }
 HTMLDialogElement.prototype.close = () => {}
+// It fades out as a popover, which jsdom doesn't have either.
+HTMLElement.prototype.showPopover = () => {}
+Element.prototype.getAnimations = () => []
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 30))
 

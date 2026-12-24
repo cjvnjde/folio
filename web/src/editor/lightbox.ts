@@ -1,4 +1,5 @@
 import { closeOnBackdrop } from '../ui/backdrop'
+import { fadeOut, openDialog } from '../ui/dialogs'
 import { keyboardClosed } from '../ui/typing'
 import { iconButton } from './blockTools'
 import { arrows, showPicture } from './reel'
@@ -51,7 +52,17 @@ export function zoom(still: Still) {
   const track = document.createElement('div')
   track.className = 'fr-slides'
   track.append(...slides)
-  const close = () => dialog.close()
+  let closeDialog = () => {}
+  const close = () => {
+    dialog.onclose = null
+    window.removeEventListener('popstate', close)
+    closeDialog()
+    const videos = [...dialog.querySelectorAll('video')]
+    videos.forEach((video) => video.pause())
+    void fadeOut(dialog).then(() => videos.forEach(unload))
+    // Leave the gallery at the picture last looked at.
+    if (strip?.isConnected) showPicture(stills[index])
+  }
   const exit = iconButton('Close preview', 'close', close)
   exit.classList.add('fr-close')
   dialog.append(track)
@@ -181,18 +192,17 @@ export function zoom(still: Still) {
   }
   dialog.append(exit)
   closeOnBackdrop(dialog, close, (target) => slides.includes(target as HTMLDivElement))
-  dialog.onclose = () => {
-    window.removeEventListener('popstate', close)
-    dialog.querySelectorAll('video').forEach(unload)
-    dialog.remove()
-    // Leave the gallery at the picture last looked at.
-    if (strip?.isConnected) showPicture(stills[index])
+  dialog.oncancel = (event) => {
+    event.preventDefault()
+    close()
   }
+  // The browser may still close it on a repeated Escape.
+  dialog.onclose = close
   window.addEventListener('popstate', close)
   document.body.append(dialog)
   // Closing gives the focus back, which would open the keyboard of a phone.
   if (keyboardClosed() && document.activeElement instanceof HTMLElement) document.activeElement.blur()
-  dialog.showModal()
+  closeDialog = openDialog(dialog)
   // The dialog itself takes the focus, so no control starts out highlighted.
   dialog.focus()
   show(index, 'instant')

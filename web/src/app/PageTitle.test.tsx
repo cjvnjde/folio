@@ -56,6 +56,36 @@ it('saves what was just typed when another page takes its place', async () => {
   unmount()
 })
 
+it('takes over a new name from somewhere else', async () => {
+  const { host, rerender, unmount } = render(page(note('a', 'Old.md')))
+  type(field(host), 'New')
+  await act(() => vi.advanceTimersByTimeAsync(750))
+  rerender(page(note('a', 'New.md')))
+  rerender(page(note('a', 'Renamed elsewhere.md')))
+  expect(field(host).value).toBe('Renamed elsewhere')
+  await act(() => vi.runAllTimersAsync())
+  unmount()
+  expect(move.mock.calls).toEqual([['a', 'New.md']])
+})
+
+it('keeps what is typed while a rename arrives', async () => {
+  const { host, rerender, unmount } = render(page(note('a', 'Old.md')))
+  type(field(host), 'Newer')
+  rerender(page(note('a', 'Renamed elsewhere.md')))
+  expect(field(host).value).toBe('Newer')
+  // Back to the old name, while the one before is still on its way.
+  await act(() => vi.advanceTimersByTimeAsync(750))
+  type(field(host), 'Renamed elsewhere')
+  rerender(page(note('a', 'Newer.md')))
+  expect(field(host).value).toBe('Renamed elsewhere')
+  await act(() => vi.advanceTimersByTimeAsync(750))
+  expect(move.mock.calls).toEqual([
+    ['a', 'Newer.md'],
+    ['a', 'Renamed elsewhere.md'],
+  ])
+  unmount()
+})
+
 it('says so when the title of a page that is gone could not be saved', async () => {
   const { host, unmount } = render(page(note('a', 'Old.md')))
   type(field(host), 'a/b')

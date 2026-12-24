@@ -756,7 +756,8 @@
 .fr-widget li > p {
   margin-block: 0.2em;
 }
-/* The box takes the place of the bullet, and can't be ticked here. */
+/* The box takes the place of the bullet, and can't be ticked here. It starts at the edge of
+   the list, which may be the edge of a frame, and its text where that of a bullet does. */
 .fr-widget li:has(> .folio-task:first-child, > p:first-child > .folio-task:first-child) {
   list-style: none;
 }
@@ -765,7 +766,7 @@
 }
 .fr-widget li > .folio-task:first-child,
 .fr-widget li > p:first-child > .folio-task:first-child {
-  margin-inline-start: calc(-1 * var(--box) - 0.55em);
+  margin-inline: -1.6em calc(1.33em - var(--box));
 }
 .fr-widget blockquote {
   color: color-mix(in srgb, var(--fg) 82%, var(--muted));
@@ -803,6 +804,36 @@
 .fr-widget th {
   font-weight: 580;
   background: var(--panel);
+}
+/* Round corners like every other block. Collapsed borders can't be round, so each cell
+   draws only the lines after it. A cell over several rows would break these lines. */
+.fr-widget table:not(:has([rowspan])) {
+  --round: calc(var(--corner-m) - 1px);
+  border: 1px solid var(--grid-line, var(--line));
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--corner-m);
+}
+.fr-widget table:not(:has([rowspan])) > * > tr > * {
+  border-width: 0 1px 1px 0;
+}
+.fr-widget table:not(:has([rowspan])) > * > tr > :last-child {
+  border-right-width: 0;
+}
+.fr-widget table:not(:has([rowspan])) > :last-child > :last-child > * {
+  border-bottom-width: 0;
+}
+.fr-widget table:not(:has([rowspan])) > :first-child > :first-child > :first-child {
+  border-top-left-radius: var(--round);
+}
+.fr-widget table:not(:has([rowspan])) > :first-child > :first-child > :last-child {
+  border-top-right-radius: var(--round);
+}
+.fr-widget table:not(:has([rowspan])) > :last-child > :last-child > :first-child {
+  border-bottom-left-radius: var(--round);
+}
+.fr-widget table:not(:has([rowspan])) > :last-child > :last-child > :last-child {
+  border-bottom-right-radius: var(--round);
 }
 .fr-widget :is(code, pre, kbd) {
   background: var(--hover);

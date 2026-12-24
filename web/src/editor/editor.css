@@ -367,6 +367,16 @@
     opacity: 0.55;
   }
 }
+@media (pointer: coarse) {
+  .folio-editor .folio-fold-title {
+    position: relative;
+  }
+  .folio-editor .folio-fold::after {
+    content: '';
+    position: absolute;
+    inset: -9px -10px;
+  }
+}
 .folio-StrongEmphasis {
   font-weight: 620;
 }
@@ -1018,17 +1028,23 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 6px 9px 6px 16px;
+  padding: 6px;
 }
-.find-row + .find-row {
-  padding-left: 35px;
+/* The icon is inside the field, so its ring goes around both. */
+.find-row > svg {
+  margin: 0 -32px 0 13px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.find-row > :last-child {
+  margin-right: 3px;
 }
 .folio-editor .cm-editor .folio-find input[aria-label] {
   color: var(--fg);
   flex: 1;
   border: none;
-  outline: none;
-  padding: 5px 8px;
+  border-radius: calc(var(--corner-xl) - 6px);
+  padding: 5px 8px 5px 36px;
   background: transparent;
 }
 .folio-find .icon {
@@ -1052,6 +1068,15 @@
   height: var(--button-m);
   color: var(--fg);
   padding: 0 6px;
+}
+@media (pointer: coarse) {
+  .folio-find .icon {
+    width: var(--button-touch);
+    height: var(--button-touch);
+  }
+  .find-actions button:not(.icon) {
+    height: var(--button-touch);
+  }
 }
 @container page (max-width: 760px) {
   .folio-editor .cm-editor .cm-panels-top:has(.folio-find) {
@@ -1079,7 +1104,6 @@
 }
 /* An empty frame in the shape of the picture that will take its place. */
 .image-slot {
-  --ai-blue: #2a68c8;
   position: relative;
   display: flex;
   flex-direction: column;

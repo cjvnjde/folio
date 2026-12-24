@@ -2,7 +2,6 @@
 .ai-composer,
 .ai-compact,
 .ai-threads {
-  --ai-blue: #2a68c8;
   --ai-bubble: #dbeaff;
   --ai-edge: color-mix(in srgb, var(--line) 79%, var(--muted));
   --ai-surface: var(--surface);
@@ -366,15 +365,15 @@
   height: var(--button-l);
   width: var(--button-l);
   color: white;
-  background: var(--ai-blue);
+  background: var(--focus);
   border-radius: 50%;
   flex-shrink: 0;
 }
 .ai-send:hover:not(:disabled) {
-  background: #215bb5;
+  background: color-mix(in srgb, var(--focus) 88%, black);
 }
 .ai-send:disabled {
-  background: var(--ai-blue);
+  background: var(--focus);
   opacity: 0.52;
 }
 /* While somebody talks, the row has only what belongs to that. What is already

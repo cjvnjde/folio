@@ -173,7 +173,7 @@ export default function App({
     sidebar() {
       panels.showTree(!panels.tree)
       // The drawer of a small screen had the focus.
-      if (panels.tree) refocus()
+      if (small && panels.tree) refocus()
     },
     chat: withAI && (() => assistant.current?.compose(editor.current?.getSelection() ?? null)),
     comment: prefs.ai.enabled && selection && (() => assistant.current?.comment(selection)),
@@ -370,8 +370,8 @@ export default function App({
             <VoicePill voice={voice} open={open} />
           </TopBar>
           <SyncAlert vault={vault} signIn={signIn} open={open} />
-          <SyncNews vault={vault} />
           <MergeNotice merge={vault.review} open={open} onReview={() => setDialog({ type: 'history' })} />
+          <SyncNews vault={vault} />
           <div
             style={prefs.fontSize ? ({ '--ed-size': `${prefs.fontSize}px` } as CSSProperties) : undefined}
             className={`document-area ${prefs.contentWidth}${noChatBelow ? ' no-ai' : ''}`}

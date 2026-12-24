@@ -29,7 +29,11 @@ const version = (revision: number, text: string): Revision => ({
 })
 
 const previewHost = document.createElement('div')
+// jsdom has nothing to scroll.
+const scrollIntoView = vi.fn()
+Element.prototype.scrollIntoView = scrollIntoView
 beforeEach(() => {
+  scrollIntoView.mockClear()
   document.body.replaceChildren(previewHost)
 })
 
@@ -61,6 +65,7 @@ it('compares the note with a version that differs from it', async () => {
   await history.press('Compare')
   expect(previewHost.querySelector('strong')!.textContent).toBe('v1')
   expect(previewHost.querySelector('del')!.textContent).toBe('two\n')
+  expect(scrollIntoView.mock.contexts).toEqual([previewHost.querySelector('del')])
   await history.press('Restore')
   expect(history.restore).toHaveBeenCalledWith('n', expect.objectContaining({ revision: 1 }))
 })

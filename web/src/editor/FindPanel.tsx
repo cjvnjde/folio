@@ -83,7 +83,10 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
           title="Toggle replace"
           aria-label="Toggle replace"
           aria-expanded={expanded}
-          onClick={() => expand(!expanded)}
+          onClick={() => {
+            expand(!expanded)
+            if (expanded) input.current!.focus()
+          }}
         >
           {expanded ? <ChevronUp /> : <ChevronDown />}
         </button>
@@ -100,6 +103,7 @@ function Find({ view, state }: { view: EditorView; state: EditorState }) {
       {expanded && (
         <div className="find-row">
           <input
+            autoFocus
             aria-label="Replace with"
             placeholder="Replace with…"
             value={query.replace}

@@ -14,6 +14,7 @@ import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
 import { BackCloses } from '../ui/BackCloses'
 import { closeOnBackdrop } from '../ui/backdrop'
+import { closeRemoved, openDialog } from '../ui/dialogs'
 import { keys as shortcut } from '../ui/shortcuts'
 import { colors, openPicture, renderPicture, sizes, unitOf, type Picture } from './drawing'
 import { pens, select, shapes, text, tools, type Mode, type Tool } from './drawingTools'
@@ -187,12 +188,12 @@ export function Annotator({
   })
   useLayoutEffect(() => {
     const element = dialog.current!
-    element.showModal()
+    const closeDialog = openDialog(element)
     element.focus({ preventScroll: true })
     const release = closeOnBackdrop(element, () => dismiss())
     return () => {
       release()
-      element.close()
+      closeRemoved(element, closeDialog)
     }
   }, [])
 

@@ -167,10 +167,15 @@ textarea,
   min-width: 0;
   background: var(--bg);
 }
-input:focus,
+input:not(:where([type='checkbox'], [type='radio'])):focus,
 textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
+}
+/* What is ticked or switched has a ring only for the keyboard, like a button. */
+input:is([type='checkbox'], [type='radio']):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 /* A hint never wraps in an input that grows, so it can't change its size. Its line can
    be lower than its letters. */
@@ -249,13 +254,6 @@ input[type='checkbox']:not([role='switch']):checked::before {
 input[type='checkbox']:disabled {
   cursor: default;
 }
-input[type='checkbox']:not([role='switch']):focus {
-  outline: none;
-}
-input[type='checkbox']:not([role='switch']):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .icon {
   width: var(--button-m);
   height: var(--button-m);
@@ -311,7 +309,6 @@ small {
   align-items: center;
   gap: 6px;
 }
-.popover,
 .dialog {
   border-radius: var(--corner-l);
   border: 1px solid var(--line);
@@ -319,11 +316,6 @@ small {
   box-shadow: var(--shadow);
   color: var(--fg);
 }
-.popover {
-  position: absolute;
-  z-index: 20;
-}
-.scrim,
 .veil {
   position: fixed;
   inset: 0;
@@ -350,6 +342,13 @@ dialog::backdrop {
   dialog[open]::backdrop {
     animation: folio-fade var(--smooth) var(--ease);
   }
+  /* A closed one fades as a popover, see ui/dialogs.ts. */
+  dialog:popover-open {
+    animation: folio-dialog-out var(--quick) var(--ease) forwards;
+  }
+  dialog:popover-open::backdrop {
+    animation: folio-fade-out var(--quick) var(--ease) forwards;
+  }
 }
 @keyframes folio-dialog {
   from {
@@ -357,8 +356,19 @@ dialog::backdrop {
     scale: 0.97;
   }
 }
+@keyframes folio-dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
 @keyframes folio-fade {
   from {
+    opacity: 0;
+  }
+}
+@keyframes folio-fade-out {
+  to {
     opacity: 0;
   }
 }
@@ -393,12 +403,14 @@ dialog::backdrop {
 #root > .loading {
   height: 100dvh;
 }
-.signin form {
+.signin-form {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  width: min(366px, 88vw);
   gap: 13px;
+}
+.signin > form {
+  width: min(366px, 88vw);
   margin-bottom: 6vh;
 }
 .brand {
@@ -419,10 +431,13 @@ dialog::backdrop {
 .signin h1 {
   margin-bottom: 10px;
 }
-.signin label {
+.signin > form > label {
   font-weight: 500;
 }
-.signin label.row {
+.signin > form > label > input {
+  margin: 0;
+}
+.signin > form > label.row {
   font-weight: 400;
   color: var(--muted);
   font-size: 13px;
@@ -443,10 +458,11 @@ dialog::backdrop {
   color: var(--muted);
 }
 .signin .primary {
+  width: 100%;
   padding: 12px;
   margin-top: 7px;
 }
-.signin [role='alert'] {
+.signin-form > [role='alert'] {
   margin: 0;
 }
 .workspace {
@@ -944,7 +960,7 @@ input[role='switch'] {
   margin: 0;
   padding: 3px;
   border-radius: var(--corner-full);
-  background: color-mix(in srgb, var(--fg) 28%, var(--surface));
+  background: color-mix(in srgb, var(--fg) 50%, var(--surface));
   cursor: pointer;
 }
 input[role='switch']::before {
@@ -961,9 +977,6 @@ input[role='switch']:checked {
 }
 input[role='switch']:checked::before {
   transform: translateX(15px);
-}
-input[role='switch']:focus-visible {
-  outline-offset: 2px;
 }
 @media (prefers-reduced-motion: no-preference) {
   input[role='switch'] {
@@ -1367,12 +1380,15 @@ input[role='switch']:focus-visible {
 }
 /* Every dialog has the same box, title and close button, in one of three widths. */
 .folio-dialog {
+  --space: 20px;
   padding: 0;
   border-radius: var(--corner-xl);
   width: 500px;
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
   overscroll-behavior: contain;
+  /* What gets the focus is not left under the title. */
+  scroll-padding-top: 60px;
 }
 .folio-dialog.large {
   width: 900px;
@@ -1382,22 +1398,28 @@ input[role='switch']:focus-visible {
   margin-top: min(14dvh, 140px);
   max-height: 82dvh;
 }
-.folio-dialog > div {
-  padding: 20px;
+.dialog-body {
+  padding: var(--space);
   overflow-wrap: anywhere;
 }
-.folio-dialog.list > div {
+.folio-dialog.list > .dialog-body {
   display: flex;
   flex-direction: column;
   max-height: calc(82dvh - 2px);
   padding-bottom: 10px;
 }
-.folio-dialog header {
+/* It stays while the rest scrolls, which fades out below it like under the top bar. */
+.dialog-body > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 14px;
+  margin: calc(-1 * var(--space)) calc(-1 * var(--space)) 0;
+  padding: var(--space) var(--space) 14px;
+  background: linear-gradient(var(--raised) calc(100% - 12px), transparent);
 }
 .folio-dialog h2 {
   font-size: 18px;
@@ -1459,6 +1481,8 @@ input[role='switch']:focus-visible {
 }
 .history-preview :is(ins, del) {
   display: block;
+  /* The lines before a change stay in view when it is scrolled to. */
+  scroll-margin-top: 25dvh;
 }
 :is(.history-preview, .history-change) :is(ins, del) {
   text-decoration: none;
@@ -1475,7 +1499,12 @@ input[role='switch']:focus-visible {
 .toasts {
   position: fixed;
   inset: auto 16px max(24px, env(safe-area-inset-bottom));
-  z-index: 90;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -1713,14 +1742,14 @@ input[role='switch']:focus-visible {
   .empty kbd {
     display: none;
   }
-  .folio-dialog > div {
-    padding: 14px;
+  .folio-dialog {
+    --space: 14px;
   }
   .folio-dialog.list {
     margin-top: max(12px, env(safe-area-inset-top));
     max-height: calc(100dvh - 24px);
   }
-  .folio-dialog.list > div {
+  .folio-dialog.list > .dialog-body {
     max-height: calc(100dvh - 26px);
   }
   .document-area {
@@ -1728,7 +1757,7 @@ input[role='switch']:focus-visible {
   }
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .folio-dialog header .icon {
+  .dialog-body > header .icon {
     width: var(--button-touch);
     height: var(--button-touch);
   }
@@ -1737,13 +1766,13 @@ input[role='switch']:focus-visible {
   }
 }
 @media (max-height: 500px) {
-  .signin form,
+  .signin > form,
   .signin .brand,
   .signin h1,
   .empty > div {
     margin-bottom: 0;
   }
-  .signin form {
+  .signin > form {
     gap: 9px;
   }
 }
@@ -1905,6 +1934,7 @@ input[role='switch']:focus-visible {
 }
 .history-preview .fr-widget > table {
   display: block;
+  width: fit-content;
   overflow-x: auto;
   max-width: 100%;
   scrollbar-width: thin;
@@ -2070,11 +2100,11 @@ input[role='switch']:focus-visible {
 .add-field {
   justify-self: start;
 }
-.property-row .icon {
-  opacity: 0;
-}
-.property-row:is(:hover, :focus-within) .icon {
-  opacity: 1;
+/* A finger can't rest on a row, so there it always shows. */
+@media (hover: hover) {
+  .property-row:not(:hover, :focus-within) .icon {
+    opacity: 0;
+  }
 }
 .add-field {
   display: flex;

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type Ref } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Clock, ListPlus } from 'lucide-react'
 import { IconPicker, type IconAI } from '../icons/IconPicker'
 import { IconImage, iconFile } from '../icons/pageIcons'
@@ -7,6 +7,8 @@ import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
 import { label, pageTitle, splitTitle } from '../vault/titles'
 import { errorMessage } from '../lib/errors'
+
+const cleaned = (value: string) => value.trim().replace(/\.md$/i, '').trim()
 
 export default function PageTitle({
   entry,
@@ -48,12 +50,15 @@ export default function PageTitle({
     [vault.entries, path],
   )
   const saving = useRef('')
+  // The name that was asked for last, and the title before the current one.
+  const asked = useRef('')
+  const before = useRef(title)
   const cancel = useRef(false)
   const left = useRef(false)
   const untitled = useRef(!pageTitle(title))
 
   async function save(value: string, nextIcon: string, finish: boolean) {
-    const name = value.trim().replace(/\.md$/i, '').trim() || title
+    const name = cleaned(value) || title
     const path = join(folder, (nextIcon ? `${nextIcon} ` : '') + name + entry.path.slice(-3))
     function reject(message: string) {
       if (!left.current && value === draft && nextIcon === icon) setFailure({ value, message })
@@ -66,6 +71,7 @@ export default function PageTitle({
     }
     if (name.includes('/')) return reject('A title cannot contain a slash.')
     saving.current = path
+    asked.current = name
     try {
       await vault.move(entry.id, path)
       if (saving.current === path && finish) setDraft((v) => (v === value ? null : v))
@@ -76,6 +82,14 @@ export default function PageTitle({
       if (saving.current === path) saving.current = ''
     }
   }
+  // The field keeps what was typed while it has the focus. After a rename somewhere else
+  // that is the old name, and saving it would undo the rename.
+  useLayoutEffect(() => {
+    const old = before.current
+    before.current = title
+    if (title !== old && title !== asked.current)
+      setDraft((draft) => (draft !== null && cleaned(draft) === old ? null : draft))
+  }, [title])
   const saveDraft = useEffectEvent((finish: boolean) => {
     if (draft !== null) void save(draft, icon, finish)
   })

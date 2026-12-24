@@ -7,6 +7,8 @@ description: All keyboard shortcuts of Folio for writing, searching, tables, dia
 
 ## Everywhere
 
+These also work while you write a title or a chat message.
+
 | Keys | Action |
 | --- | --- |
 | Mod+K without a selection, Mod+O or Mod+Shift+F | Search the vault |

@@ -205,7 +205,7 @@ export const shots = {
     size: small,
     async take(page) {
       await open(page, 'Journal/On the water', alone)
-      await page.click('[aria-label="Toggle sidebar"]')
+      await page.click('[aria-label="Open sidebar"]')
       await sleep(400)
       await page.click('.fn-access button', 'New note')
       await sleep(900)

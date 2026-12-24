@@ -3,7 +3,7 @@ import { renderFile } from '../editor/fileVersion'
 import { renderVersion } from '../editor/render'
 import { PropertyList } from '../editor/PropertyTable'
 import { describeChange, historyBranches, mergeNote, versionText, type Change } from './history'
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
 import { ChevronRight, GitBranch, RotateCcw } from 'lucide-react'
 import { assetPath, getHistory } from '../api'
@@ -150,6 +150,11 @@ export function Versions({
     () => (mode === 'compare' ? diffLines(current!, text!, { timeout: 300 }) : undefined),
     [mode, current, text],
   )
+  // A long note is compared from its first change on.
+  const article = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (changes) article.current?.querySelector('ins, del')?.scrollIntoView()
+  }, [changes])
   async function restore(version: Revision) {
     setBusy(true)
     setError('')
@@ -304,7 +309,7 @@ export function Versions({
           Restore
         </button>
       </header>
-      <article key={row.revision + '-' + mode} className={isNote ? undefined : 'is-file'}>
+      <article ref={article} key={row.revision + '-' + mode} className={isNote ? undefined : 'is-file'}>
         {error && <p role="alert">{error}</p>}
         {isNote && <h2 title={row.path}>{label(row)}</h2>}
         {mergeNote(row) && <p>{mergeNote(row)}</p>}
