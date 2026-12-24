@@ -11,12 +11,14 @@ const uuid = /^(?:[\da-f]{32}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i
 const codes = new Map<string, string>()
 
 function code({ id, kind }: Entry) {
-  if (kind === 'folder' || !uuid.test(id)) return ''
+  if (kind === 'folder') return ''
   let code = codes.get(id)
-  if (!code) {
-    code = BigInt('0x' + id.replaceAll('-', ''))
-      .toString(36)
-      .padStart(25, '0')
+  if (code === undefined) {
+    code = uuid.test(id)
+      ? BigInt('0x' + id.replaceAll('-', ''))
+          .toString(36)
+          .padStart(25, '0')
+      : ''
     codes.set(id, code)
   }
   return code
