@@ -1748,7 +1748,9 @@ input[role='switch']:focus-visible {
 .history-host:empty {
   display: none;
 }
-.page:has(.history-preview) :is(.document-area, .insert-tools) {
+/* There is nothing to insert into while something else covers the note. */
+.page:has(.history-preview) .document-area,
+.page:has(.history-preview, .whiteboard-page) .insert-tools {
   visibility: hidden;
   pointer-events: none;
 }

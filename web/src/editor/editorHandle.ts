@@ -18,6 +18,7 @@ import { readingOffset, watchReading } from './readingPosition'
 import { selectedCells } from './tableSelection'
 import { markPassages } from './threads'
 import type { BlockKind, EditorHandle, EditorProps } from './types'
+import { canvasOver } from './whiteboard'
 
 // What the rest of the app can ask of an open editor. types.ts describes it.
 export function editorHandle(
@@ -37,7 +38,7 @@ export function editorHandle(
     return change
   }
   return {
-    focus: () => view.focus(),
+    focus: () => (canvasOver(view) ?? view).focus(),
     openFirstLine() {
       view.dispatch(newFirstLine(view.state))
       view.focus()
@@ -48,7 +49,9 @@ export function editorHandle(
       if (/^\uFEFF?---[ \t]*\r?\n/.test(view.state.doc.sliceString(0, 8))) return
       view.dispatch({ effects: [drafting.of(true), EditorView.scrollIntoView(0)] })
     },
-    find: () => void openSearchPanel(view),
+    find() {
+      if (!canvasOver(view)) openSearchPanel(view)
+    },
     blockType: () => currentBlock(view.state),
     formats() {
       const cells = selectedCells(view)

@@ -36,6 +36,10 @@ const boards = new Map<string, { scene: Scene; draw: (scene: Scene) => void }>()
 /** A canvas that is open over the page. A change that is drawn there can be undone. */
 export const openBoard = (id: string) => boards.get(id)
 
+/** The canvas that covers a note. It has the keyboard meanwhile, and the note is out of reach. */
+export const canvasOver = (note: EditorView) =>
+  note.dom.parentElement?.querySelector<HTMLElement>('.whiteboard-page .excalidraw')
+
 declare global {
   interface Window {
     EXCALIDRAW_ASSET_PATH?: string

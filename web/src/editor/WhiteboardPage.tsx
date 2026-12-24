@@ -116,6 +116,8 @@ export function openWhiteboard(view: EditorView, board: Board) {
   // Excalidraw takes anything within a CodeMirror editor for a text field, and has no
   // shortcuts there.
   view.dom.after(element)
+  // Nothing can be written into the note while nobody sees it.
+  view.dom.inert = true
   // The menu of the note isn't for the canvas.
   element.addEventListener('contextmenu', (event) => {
     event.preventDefault()
@@ -149,6 +151,7 @@ export function openWhiteboard(view: EditorView, board: Board) {
       open = true
       return
     }
+    view.dom.inert = false
     element.classList.add('is-leaving')
     await Promise.allSettled(element.getAnimations().map(({ finished }) => finished))
     end()
