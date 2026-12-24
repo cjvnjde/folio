@@ -10,6 +10,7 @@ Every route is listed in [routes.go](../internal/server/routes.go), and the assi
 - For every method other than `GET` and `HEAD`, including login and logout, send **both** `Origin: <exact APP_ORIGIN>` and `X-Folio: 1`. On reads, `Origin` may be absent but must match if supplied. No cross-origin browser API is offered. Use HTTPS except on loopback.
 - Send UTF-8 `application/json` for JSON bodies. Use `multipart/form-data` for uploads. Do not put credentials in URLs. Use canonical paths with a single ID per `{id}` segment, not filenames. Encoded slashes, backslashes, NULs and unclean paths are rejected.
 - In a browser, use same-origin `fetch` and let it send cookies and set `Origin`. The client's `request` adds `X-Folio`, sets the JSON content type except for `FormData`, disables caching and throws an `ApiError` with the numeric `status` for HTTP failures. Use `EventSource` for streams.
+- JSON answers of 1,400 bytes or more come with `Content-Encoding: gzip` when the request accepts it **and** has `X-Folio: 1`, also for `GET`. Streams and attachments never do. [Why the header](security.md#access-and-sessions).
 - Login sets `folio_session` (session cookie unless `remember: true`, then 30 days) and `folio_device` (365 days). Both have `Path=/`, `HttpOnly`, `SameSite=Strict` and `Secure` on HTTPS. Server sessions expire after 30 days without sliding renewal. The device cookie alone cannot authorize a request.
 
 | Method and path | Body → result |

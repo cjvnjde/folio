@@ -7,6 +7,7 @@
 !web/package*.json
 !web/tsconfig.json
 !web/vite.config.ts
+!web/pack.ts
 !web/index.html
 !web/src/**
 !web/public/**

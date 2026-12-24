@@ -72,7 +72,7 @@ func New(cfg Config, services Services) (http.Handler, error) {
 	}
 	s := &Server{
 		cfg: cfg, auth: auth, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP, screens: cmp.Or(services.Screens, tools.NewScreens()),
-		app: http.FileServerFS(services.App), appPolicy: appPolicy(cfg.Origin),
+		app: appFiles{services.App}, appPolicy: appPolicy(cfg.Origin),
 	}
 	s.open, s.private = s.routes()
 	return s, nil
@@ -125,6 +125,12 @@ func (s *Server) serveAPI(w http.ResponseWriter, r *http.Request) {
 	if device == "" {
 		wire.Fail(w, http.StatusUnauthorized, "Sign in to sync")
 		return
+	}
+	// Only the app's own requests get a packed answer. The length of one tells how much
+	// its parts have in common, so nobody else may have it made: another page can send a
+	// request with words to look for, but not with this header.
+	if r.Header.Get("X-Folio") == "1" && accepts(r, "gzip") {
+		w = wire.Packing(w)
 	}
 	s.private.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deviceKey{}, device)))
 }

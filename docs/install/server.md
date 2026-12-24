@@ -68,6 +68,7 @@ Then add the site to nginx, with your own certificate:
 ```nginx
 server {
   listen 443 ssl;
+  http2 on; # before nginx 1.25.1: remove this line and write "listen 443 ssl http2;"
   server_name notes.example.org;
   ssl_certificate     /etc/letsencrypt/live/notes.example.org/fullchain.pem;
   ssl_certificate_key /etc/letsencrypt/live/notes.example.org/privkey.pem;
@@ -94,6 +95,8 @@ Any proxy works if it does this:
 - It doesn't collect answers before it passes them on (no buffering), and keeps long connections open. Sync and AI answers arrive piece by piece under `/api/`.
 - It allows uploads of `UPLOAD_LIMIT_MIB` plus 1 MiB, which is 65 MiB by default, and gives them up to an hour.
 - It passes on the `Origin` header and cookies, and caches nothing under `/api/`.
+
+HTTP/2 or HTTP/3 makes the first visit faster, because the browser fetches many small files. Caddy has both turned on. You don't need compression in the proxy: Folio's files and larger answers are compressed already.
 
 ## Check that it works
 

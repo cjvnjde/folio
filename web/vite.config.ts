@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa'
 import type { Plugin } from 'vite'
 import pkg from './package.json' with { type: 'json' }
+import { pack } from './pack.ts'
 
 // Where scripts/dev.sh runs the API. A Git worktree has a port of its own.
 const apiPort = process.env.LISTEN_ADDR?.split(':').pop() || '8080'
@@ -119,6 +120,7 @@ export default defineConfig({
         clientsClaim: true,
       },
     }),
+    pack(),
   ],
   worker: { format: 'es' },
   // Long enough for a busy machine: the limit is for tests that hang, not for slow ones.
