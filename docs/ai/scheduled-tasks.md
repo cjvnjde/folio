@@ -132,4 +132,6 @@ Each run costs about as much as a question in the chat that reads the same notes
 | One run | 10 minutes, and [as much as one question](set-up.md#limit-what-a-question-can-cost) |
 | MCP servers in one task | 4 |
 
+If the last result says that a run had to read too much, name the notes or the folder that it needs in the prompt.
+
 What goes to your provider is the same as [in the chat](privacy.md).

@@ -29,7 +29,7 @@ type refPageArgs struct {
 
 var list = Define(Tool{
 	Name:        "list",
-	Description: "List notes, folders and attachments with everything in them. Every other tool takes the paths and IDs.",
+	Description: "List files and folders with everything in them, and when each was last edited. Every other tool takes the paths and IDs.",
 	Activity:    "Looking at the files…", Needs: []Scope{Read},
 }, func(c *Call, in listArgs) (Fields, error) {
 	folder, err := c.folder(in.Folder)
@@ -38,7 +38,14 @@ var list = Define(Tool{
 	}
 	entries, _ := c.Files.Tree()
 	entries = slices.DeleteFunc(entries, func(e vault.Entry) bool { return e.Deleted || !Inside(folder, e.Path) })
-	return page("entries", c.describeAll(entries), in.Offset, pageSize)
+	list := c.describeAll(entries)
+	for i, e := range entries {
+		// Without the date, the assistant would read every history to find out what changed.
+		if about, ok := list[i].(Fields); ok && e.Kind != vault.KindFolder && !e.EditedAt.IsZero() {
+			about["edited"] = e.EditedAt.In(c.Now.Location()).Format("2006-01-02 15:04")
+		}
+	}
+	return page("entries", list, in.Offset, pageSize)
 })
 
 func (c *Call) describeAll(entries []vault.Entry) []any {

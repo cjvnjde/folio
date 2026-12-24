@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"folio/internal/vault"
 )
@@ -95,6 +96,26 @@ func TestChangesAreForTheBrowser(t *testing.T) {
 	q.ID, q.Prompt = "follow", "follow up"
 	if _, done = runEvents(t, mux, q); done.Reply != "ok" {
 		t.Fatal(done)
+	}
+}
+
+// "What changed today" needs no history when the list says it, in the time of the owner.
+func TestListSaysWhenEachNoteWasEdited(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	edited := time.Date(2026, 3, 1, 23, 30, 0, 0, time.UTC)
+	for i, op := range []vault.Operation{
+		{Kind: "create", EntityID: "folder", Path: "Trips", FileKind: "folder"},
+		{Kind: "create", EntityID: "note", Path: "Trips/Porto.md", Text: "Porto"},
+	} {
+		op.OpID, op.DeviceID, op.DeviceSequence, op.EditedAt = op.EntityID, "test", int64(i+1), edited
+		if _, err := store.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := prepared(t, s, snapshot("list", "one two"))
+	w.now = edited.In(time.FixedZone("", 2*60*60))
+	if got := use(t, w, "list", `{"folder":"Trips"}`); !strings.Contains(got, `"edited":"2026-03-02 01:30"`) || strings.Count(got, "edited") != 1 {
+		t.Error(got)
 	}
 }
 

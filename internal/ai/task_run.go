@@ -254,6 +254,9 @@ func (s *Service) runTask(ctx context.Context, p plan, allow []ServerTool, now t
 	if err == nil {
 		err = s.keep(w, p.ID, now)
 	}
+	if err == errCalls {
+		err = errTaskCalls
+	}
 	if err != nil {
 		result.Failed, result.Text = true, err.Error()+w.outcomeOfCalls()
 		return result, false

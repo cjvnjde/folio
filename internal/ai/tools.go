@@ -40,7 +40,9 @@ const (
 
 var (
 	errCalls = errors.New("This request exceeds the AI call or context budget. Select a smaller passage or use fewer attachments or comments.")
-	errVault = errors.New("The assistant could not read the workspace. Nothing was applied.")
+	// The same for a task, whose owner reads it later and can change only the prompt.
+	errTaskCalls = errors.New("This run had to read too much. Name the notes or the folder that it needs in the prompt, or make two tasks of it.")
+	errVault     = errors.New("The assistant could not read the workspace. Nothing was applied.")
 )
 
 // tools are those that this run has now. A tool that belongs to a topic of the

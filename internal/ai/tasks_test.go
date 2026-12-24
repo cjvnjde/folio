@@ -440,6 +440,27 @@ func TestATaskThatFailsPauses(t *testing.T) {
 	}
 }
 
+func TestARunThatReadsTooMuch(t *testing.T) {
+	asked := 0
+	s, store, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		if asked++; asked == 1 {
+			sendTool(w, "1", "create_note", `{"path":"Today.md","text":"A list"}`)
+			return
+		}
+		sendTool(w, fmt.Sprint(asked), "read", `{"id":"Long.md"}`)
+	})
+	addNotes(t, store, map[string]string{"Long.md": strings.Repeat("Many words. ", 3000)})
+	turnOn(t, mux)
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	if last := seen(t, mux).Last; asked < 3 || last == nil || !last.Failed || last.Text != errTaskCalls.Error() {
+		t.Errorf("asked %d times: %+v", asked, last)
+	}
+	if textOf(t, store, "Today.md") != "missing" {
+		t.Error("a run that failed changed something")
+	}
+}
+
 func TestOneRunAtATime(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	asked := 0
