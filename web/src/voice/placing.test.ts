@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
 import type { Patch } from '../markdown/passages'
-import { addSound, addWords, asMarkdown, findPlace, join, paragraphs, placeIn } from './placing'
+import {
+  addMark,
+  addSound,
+  addWords,
+  asMarkdown,
+  findPlace,
+  join,
+  paragraphs,
+  placeIn,
+  spaced,
+} from './placing'
 
 const file = (id: string, path: string): Entry => ({
   id,
@@ -41,6 +51,53 @@ describe('the place of a recording', () => {
     expect(findPlace('', place)).toBe(0)
     const twice = `x ${text} ${text}`
     expect(findPlace(twice, place)).toBe(twice.length)
+  })
+})
+
+describe('adding the mark of dictated text', () => {
+  const link = '[Dictated 0:28](assets/a.m4a)'
+  const mark = (marked: string) => {
+    const at = marked.indexOf('|')
+    const text = marked.replace('|', '')
+    return put(text, addMark(text, placeIn(text, at), link))!.replaceAll(link, '*')
+  }
+  const said = (text: string, spoken: string) => words(text.replace('*', link), spoken)?.replaceAll(link, '*')
+
+  it('goes on in the line of the caret', () => {
+    expect(mark('One|')).toBe('One *')
+    expect(mark('One |')).toBe('One *')
+    expect(mark('One |two.')).toBe('One * two.')
+    expect(mark('One|, two.')).toBe('One *, two.')
+    expect(mark('- |')).toBe('- *')
+    expect(mark('- One|\n- Two')).toBe('- One *\n- Two')
+    expect(mark('> One|')).toBe('> One *')
+    expect(mark('# One|')).toBe('# One *')
+    expect(mark('|')).toBe('*')
+    expect(mark('One.\n|\nTwo.')).toBe('One.\n\n*\n\nTwo.')
+    expect(mark(`Said ${link}| more`)).toBe('Said * * more')
+  })
+  it('stays out of code, links, pictures and tables', () => {
+    expect(mark('```\na|b\n```')).toBe('```\nab\n```\n\n*')
+    expect(mark('A `co|de` b')).toBe('A `code` b\n\n*')
+    expect(mark('A [li|nk](x.md) b')).toBe('A [link](x.md) b\n\n*')
+    expect(mark('![a](a.png)|')).toBe('![a](a.png)\n\n*')
+    expect(mark('a | b'.replace('|', '¦') + '|')).toBe('a ¦ b *')
+  })
+  it('stays behind the last word', () => {
+    expect(said('One *', 'two.')).toBe('One two. *')
+    expect(said('*', 'Hello.')).toBe('Hello. *')
+    expect(said('One * three.', 'two')).toBe('One two * three.')
+    expect(said('- *\n- End', 'First.\nSecond.')).toBe('- First.\n\n  Second. *\n- End')
+    expect(said('> *', 'First.\nSecond.')).toBe('> First.\n>\n> Second. *')
+    expect(said('# *', 'First.\nSecond.')).toBe('# First. Second. *')
+    // Another link to the same file is not a place for them.
+    expect(said('See [my talk](assets/a.m4a).', 'Hello.')).toBeUndefined()
+  })
+  it('puts spaces only where they are missing', () => {
+    expect(spaced('One', 'two', 'three')).toBe(' two ')
+    expect(spaced('One ', 'two', ' three')).toBe('two')
+    expect(spaced('(', 'two', ')')).toBe('two')
+    expect(spaced('', 'two', '. Three')).toBe('two')
   })
 })
 

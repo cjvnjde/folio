@@ -25,6 +25,12 @@ interface Events {
   ended: (reason?: string) => void
 }
 
+// The one that has the microphone.
+let current: Recorder | undefined
+/** Whether something records already. Two at once would get the same words. */
+export const microphoneBusy = () => !!current && current.phase !== 'ended'
+export const otherRecording = 'Another recording is going on. Stop it first.'
+
 /** Records the microphone into the storage of the device. */
 export class Recorder {
   phase: Phase = 'starting'
@@ -64,6 +70,8 @@ export class Recorder {
       throw new Error(
         isSecureContext ? 'This browser can’t record sound.' : 'A browser only records on a site with HTTPS.',
       )
+    // oxlint-disable-next-line typescript/no-this-alias
+    current = this
     this.meter()
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
@@ -227,6 +235,7 @@ export class Recorder {
     }
     void this.context?.close().catch(() => undefined)
     this.context = undefined
+    if (current === this) current = undefined
   }
 }
 

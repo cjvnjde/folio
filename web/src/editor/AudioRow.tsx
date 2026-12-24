@@ -1,0 +1,67 @@
+import { Menu } from '@base-ui/react/menu'
+import { Captions, Download, ExternalLink, Ellipsis, MessageSquarePlus, Trash2 } from 'lucide-react'
+import { MenuPopup } from '../ui/MenuPopup'
+import { AudioPlayer } from '../voice/AudioPlayer'
+import { useTranscription, type VoiceNotes } from '../voice/voiceNotes'
+
+interface Actions {
+  download: () => void
+  open?: () => void
+  comment?: () => void
+  remove?: () => void
+  /** Gets the words of the recording into the note. */
+  voice?: { notes: VoiceNotes; note: string; asset: string }
+}
+
+function Transcribe({ notes, note, asset }: NonNullable<Actions['voice']>) {
+  const now = useTranscription(notes, asset)
+  if (now || !notes.transcribes) return null
+  return (
+    <Menu.Item onClick={() => notes.transcribe(asset, note)}>
+      <Captions /> Transcribe
+    </Menu.Item>
+  )
+}
+
+/** An audio file in a note: one line to play it, with everything else in a menu. */
+export function AudioRow({ name, url, actions }: { name: string; url: string; actions: Actions }) {
+  const { voice, comment, download, open, remove } = actions
+  return (
+    <span className="audio-row" role="group" aria-label={name}>
+      <AudioPlayer url={url}>
+        <span className="audio-name" title={name}>
+          {name.replace(/\.[^.]+$/, '')}
+        </span>
+      </AudioPlayer>
+      <Menu.Root modal={false}>
+        <Menu.Trigger className="icon" aria-label="Audio actions" title="More">
+          <Ellipsis />
+        </Menu.Trigger>
+        <MenuPopup label="Audio actions" align="end">
+          {voice && <Transcribe {...voice} />}
+          {comment && (
+            <Menu.Item onClick={comment}>
+              <MessageSquarePlus /> Comment
+            </Menu.Item>
+          )}
+          <Menu.Item onClick={download}>
+            <Download /> Download
+          </Menu.Item>
+          {open && (
+            <Menu.Item onClick={open}>
+              <ExternalLink /> Open the file
+            </Menu.Item>
+          )}
+          {remove && (
+            <>
+              <Menu.Separator />
+              <Menu.Item className="danger" onClick={remove}>
+                <Trash2 /> Remove
+              </Menu.Item>
+            </>
+          )}
+        </MenuPopup>
+      </Menu.Root>
+    </span>
+  )
+}

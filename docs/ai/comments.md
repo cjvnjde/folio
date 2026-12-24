@@ -9,6 +9,8 @@ A comment is a small conversation about one place in a note. Select text and cho
 
 With AI on, the assistant answers each comment. Ask something, or tell it what to do: “Make this friendlier”, “Add a column with prices”, “Swap these two steps in the diagram”. In a comment, it can change only the passage that you selected.
 
+You can [dictate](../write/voice-notes.md#dictate-into-the-chat-or-a-comment) a comment with the microphone next to the button that sends it.
+
 Without a connection, or if no provider is set up, your comment is saved without an answer.
 
 ## Work with comments

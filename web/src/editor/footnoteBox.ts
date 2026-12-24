@@ -8,6 +8,7 @@ import { hiddenAt, pastPrefix } from './edges'
 import { leaveEquation } from './equation'
 import { addFootnote, changeFootnote, newLabel, readFootnote, type Place } from './footnotes'
 import { FootnoteNumber } from './inlineWidgets'
+import { lineMarkers } from './lists'
 import { formatting } from './presentation'
 import { treeTo } from './syntax'
 
@@ -148,9 +149,7 @@ function place(state: EditorState): Place | null {
   if (hiddenAt(state, to, 'to') || hiddenAt(state, to, 'from')) return null
   const line = state.doc.lineAt(to)
   const before = line.text.slice(0, to - line.from)
-  // The space after the marker of a list, a quote or a heading belongs to that.
-  let first =
-    line.from + /^[ \t>]*(?:(?:[-+*]|\d+[.)]|#{1,6})[ \t]+(?:\[[ xX]?\][ \t]+)?)?/.exec(before)![0].length
+  let first = line.from + lineMarkers.exec(before)![0].length
   state.facet(formatting)?.hidden.between(line.from, to, (_, end, { spec }) => {
     if (spec.guard === 'prefix' && end <= to) first = Math.max(first, end)
   })

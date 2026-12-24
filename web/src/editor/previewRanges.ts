@@ -140,6 +140,12 @@ export class PreviewRanges {
     if (from < to) this.ranges.push(Decoration.mark({ class: className, attributes }).range(from, to))
   }
 
+  // Keeps text on one line with the widget at its end.
+  together(from: number, to: number) {
+    // Without the end, the widget would come after it.
+    this.ranges.push(Decoration.mark({ class: 'folio-together', inclusiveEnd: true }).range(from, to))
+  }
+
   // Styles the line that starts here.
   line(from: number, className: string, style?: string) {
     const attributes = style ? { style } : undefined
@@ -166,8 +172,8 @@ export class PreviewRanges {
     widget?: WidgetType,
     block = false,
     guard?: InlineSpan | 'prefix',
-    // Set on what edges.ts keeps the caret and ordinary keys out of.
-    hides?: { part: Hidden['part']; fence?: Fence },
+    // Set on what edges.ts or dictatedMark.ts keeps the caret and ordinary keys out of.
+    hides?: { part: Hidden['part']; fence?: Fence } | { mark: { alone: boolean; ends: boolean } },
   ) {
     if (from >= to) return
     const range = Decoration.replace({ widget, block, guard, ...hides }).range(from, to)

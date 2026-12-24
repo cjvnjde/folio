@@ -1,15 +1,97 @@
-/* The recorder in the note: one quiet row. */
-.voice-recorder {
-  display: flex;
-  align-items: center;
-  gap: 6px 12px;
-  min-height: 48px;
-  margin: 6px 0;
-  padding: 6px 8px 6px 16px;
+/* Talking instead of typing, in a field of the assistant. */
+.voice-mic,
+.voice-round {
+  flex: none;
+  width: var(--button-l);
+  height: var(--button-l);
+  padding: 0;
+  border-radius: 50%;
+}
+.voice-mic {
+  color: var(--muted);
+}
+.voice-mic svg,
+.voice-round svg {
+  stroke-width: 1.8;
+}
+.voice-round {
   border: 1px solid var(--line);
-  border-radius: var(--corner-l);
-  background: var(--panel);
+  background-color: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.voice-dictating {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.voice-dictating .voice-levels {
+  height: 30px;
+  margin: 0 8px;
+}
+.voice-dictating .voice-time {
+  margin-right: 6px;
+  color: var(--muted);
+  text-align: right;
+}
+.voice-dictating p {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+}
+.voice-dictating [role='status'] {
+  color: var(--muted);
+}
+.voice-again {
+  flex: none;
+  color: var(--accent);
+  font-weight: 500;
+}
+.is-working .voice-levels {
+  opacity: 0.5;
+  transition: opacity var(--smooth);
+}
+.voice-round:disabled {
+  opacity: 1;
+}
+.voice-working {
+  animation: voice-turn 0.9s linear infinite;
+}
+@keyframes voice-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-working {
+    animation: none;
+  }
+}
+/* The field for a comment is smaller. */
+.ai-compact :is(.voice-mic, .voice-round) {
+  width: var(--button-m);
+  height: var(--button-m);
+}
+.ai-compact .voice-levels {
+  height: 24px;
+  margin: 0 6px;
+}
+
+/* The recorder at the caret, as high as its line allows. */
+.voice-recorder {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-height: 40px;
+  margin: 4px 0;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
   color: var(--fg);
+  vertical-align: middle;
+  white-space: normal;
   font:
     14px/1.45 system-ui,
     sans-serif;
@@ -17,13 +99,33 @@
   user-select: none;
   -webkit-user-select: none;
 }
-.voice-recorder p {
-  flex: 1;
+.voice-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+  padding: 0 10px;
+}
+.voice-message[role='status'] {
   color: var(--muted);
 }
-.voice-recorder [role='alert'] {
-  color: var(--fg);
+.voice-pause {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--corner-full);
+}
+.voice-pause [role='status'] {
+  color: var(--muted);
+}
+.voice-recorder .voice-levels {
+  flex: none;
+  width: 110px;
+}
+.voice-recorder .icon {
+  border-radius: 50%;
 }
 /* The only red thing on the page while it records. */
 .voice-dot {
@@ -52,19 +154,12 @@
 .is-paused .voice-levels {
   opacity: 0.5;
 }
-.voice-tools {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  color: var(--muted);
-}
 .voice-stop {
-  width: var(--button-l);
-  height: var(--button-l);
-  margin-left: 4px;
+  flex: none;
+  width: var(--button-m);
+  height: var(--button-m);
   padding: 0;
-  border-radius: var(--corner-full);
+  border-radius: 50%;
   background: var(--accent);
   color: var(--bg);
 }
@@ -76,9 +171,11 @@
 .voice-ways {
   display: flex;
   flex: none;
-  gap: 2px;
 }
 .voice-ways button {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--corner-full);
   color: var(--accent);
   font-weight: 500;
 }
@@ -86,30 +183,35 @@
 @media (max-width: 760px) {
   .voice-recorder.is-failed {
     flex-wrap: wrap;
+    padding-block: 4px;
   }
-  .is-failed p {
-    flex-basis: calc(100% - 60px);
+  .is-failed .voice-message {
+    flex: 1 0 calc(100% - 60px);
   }
   .is-failed .voice-ways {
     order: 1;
     width: 100%;
-    margin-left: -9px;
   }
 }
 @media (pointer: coarse) {
   .voice-recorder {
-    min-height: 56px;
+    min-height: 48px;
+    border-radius: 24px;
   }
   .voice-recorder .icon,
   .voice-stop {
     width: var(--button-touch);
     height: var(--button-touch);
   }
+  .voice-pause,
   .voice-ways button {
-    min-height: var(--button-touch);
+    height: var(--button-touch);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .voice-dictating {
+    animation: voice-in var(--smooth) var(--ease);
+  }
   .voice-recorder {
     animation: folio-pop var(--smooth) var(--ease);
   }
@@ -118,11 +220,99 @@
     animation: voice-breath 2.4s ease-in-out infinite;
   }
 }
+@keyframes voice-in {
+  from {
+    opacity: 0.25;
+  }
+}
 @keyframes voice-breath {
   50% {
     opacity: 0.45;
   }
 }
+
+/* Plays a sound on one line. */
+.audio-player {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.audio-play {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--fg);
+  background-color: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+@media (hover: hover) {
+  .audio-play:hover:where(:enabled) {
+    background-color: color-mix(in srgb, var(--fg) 16%, transparent);
+  }
+}
+.audio-player input[type='range'] {
+  flex: 1 1 60px;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.audio-player input[type='range']:disabled {
+  cursor: default;
+}
+.audio-player input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--fg) var(--played), var(--line) var(--played));
+}
+.audio-player input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--fg) var(--played), var(--line) var(--played));
+}
+.audio-player input::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg);
+  appearance: none;
+  -webkit-appearance: none;
+}
+.audio-player input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg);
+}
+.audio-player input:disabled::-webkit-slider-thumb {
+  opacity: 0;
+}
+.audio-player input:disabled::-moz-range-thumb {
+  opacity: 0;
+}
+.audio-time {
+  flex: none;
+  min-width: 2.4em;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.audio-broken {
+  flex: 1;
+  color: var(--muted);
+}
+
 /* The way back to a recorder that is out of sight. */
 .topbar > .voice-pill {
   display: flex;

@@ -4,25 +4,21 @@ import { action, copyButton, iconButton } from './blockTools'
 
 /**
  * What happens with the words of a recording, in a line below its player: nothing in
- * the note's text says so. In a note, a button asks for the words.
+ * the note's text says so.
  */
 export function transcription(
   content: HTMLElement,
-  actions: HTMLElement,
   entry: Entry,
   voice: VoiceNotes,
   signal: AbortSignal,
   note?: string,
 ) {
-  const ask = action('Transcribe', () => voice.transcribe(entry.id, note!))
   const line = document.createElement('span')
   line.className = 'fr-transcription'
   line.setAttribute('role', 'status')
   let shown = ''
   const draw = () => {
     const now = voice.transcription(entry.id)
-    if (note && voice.transcribes && !now) actions.append(ask)
-    else ask.remove()
     // The same state keeps its buttons, and what a screen reader has said.
     const state = JSON.stringify(now)
     if (state === shown) return

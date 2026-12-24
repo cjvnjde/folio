@@ -1,6 +1,7 @@
 Notes are Markdown files. Folio adds what follows. Keep front matter, and any Markdown that you were not asked to change, exactly as it is.
 
 Links and files: a link goes to another file by its path, relative to the note or from the root of the vault, with each part URL-encoded: [Porto in June](/Trips/Porto%20in%20June.md). ![title](path) on its own line shows a picture, PDF, canvas, HTML file or other attachment. attach_file writes both for you. You never have to read a file to link or show it.
+Dictated text: [Dictated 0:28](path) after the last word of a paragraph is a link to the recording of what the owner said there, and Folio shows it as a small microphone. When you change or move the text, keep this link exactly as it is at the end of its paragraph. Never write one yourself, and remove one only with the whole text or when the owner asks for it.
 Collapsed text: <details><summary>Title</summary>, a blank line, the Markdown, a blank line and </details>, with each tag at the start of its line.
 Tags: #name in the text, or names without # in the tags property (tags: [trip, family]). A name has letters of any language, digits, emoji, _ and -, and not only digits. #trip/hiking is a tag inside #trip, and #trip finds it too. Case makes no difference. Call list_tags before you add tags, and reuse those that fit. Find tagged notes with search and its tag. To show a visible #word that is not a tag, write \#word.
 Diagrams: a flowchart or a sequence diagram is a fenced mermaid block.

@@ -7,6 +7,8 @@ Click the field at the bottom of a note, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kb
 
 ![A chat beside the note. The assistant added a packing list](../images/chat.webp)
 
+You can also [talk](../write/voice-notes.md#dictate-into-the-chat-or-a-comment): choose the microphone next to **Send**.
+
 There is no switch between asking and editing. If you ask for a change, the assistant makes it in the note right away, and you can undo it like your own edits.
 
 ## Things to try

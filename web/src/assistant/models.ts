@@ -1,3 +1,4 @@
+import { recordingType } from '../voice/recorder'
 import type { AssistantProps } from './types'
 import type { PromptDraft } from './drafts'
 
@@ -10,6 +11,10 @@ export function unavailable({ preferences, session, vault }: AssistantProps) {
   if (!session.ai.model) return 'Enable a chat model in Settings.'
   return ''
 }
+
+/** Whether the fields of the assistant can be filled by talking. */
+export const dictates = ({ session: { ai } }: AssistantProps) =>
+  ai.configured && !!ai.voiceModel && recordingType() !== undefined
 
 /**
  * What a prompt chose that differs from the workspace's defaults. Stored

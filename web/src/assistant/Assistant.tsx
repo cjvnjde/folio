@@ -133,6 +133,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       active &&
       pending?.threadId !== active &&
       !drafts.inputs[active]?.text.trim() &&
+      !book.dictation.at(active) &&
       drafts.comments.some((t) => t.id === active)
     )
       book.discard(id, active)

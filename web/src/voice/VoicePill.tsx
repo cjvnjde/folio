@@ -1,4 +1,4 @@
-import { RecordedTime } from './VoiceRecorder'
+import { RecordedTime } from './Levels'
 import { useVoice, type VoiceNotes } from './voiceNotes'
 import './voice.css'
 
@@ -16,7 +16,7 @@ export function VoicePill({ voice, open }: { voice: VoiceNotes; open: (id: strin
       onClick={() => void open(note).then((opened) => opened && voice.reveal())}
     >
       <span className="voice-dot" aria-hidden="true" />
-      {phase === 'failed' ? '!' : <RecordedTime voice={voice} />}
+      {phase === 'failed' ? '!' : <RecordedTime meter={voice} />}
     </button>
   )
 }

@@ -2,10 +2,11 @@ import { useSyncExternalStore } from 'react'
 import { errorMessage } from '../lib/errors'
 import { outOfSpace } from '../sync/storage'
 import type { Place } from './placing'
+import type { Meter } from './Levels'
 import { Recorder } from './recorder'
-import { finished, soundFormat } from './sound'
+import { finished, soundFormat, soundLength } from './sound'
 import { Takes, type Take } from './takes'
-import { VoiceJobs, type Surroundings } from './voiceJobs'
+import { VoiceJobs, type Surroundings, type Transcription } from './voiceJobs'
 
 /** The recording that is being made. */
 export interface Recording {
@@ -31,7 +32,7 @@ export interface VoiceState {
  * has to happen with earlier ones. It knows nothing about the page and goes on while the
  * owner looks at other notes.
  */
-export class VoiceNotes {
+export class VoiceNotes implements Meter {
   private listeners = new Set<() => void>()
   private state: VoiceState = { visible: false }
   private readonly jobs = new VoiceJobs(() => this.emit())
@@ -126,6 +127,7 @@ export class VoiceNotes {
   resume = () => this.recorder?.resume()
   level = () => this.recorder?.level() ?? 0
   seconds = () => this.recorder?.seconds() ?? 0
+  live = () => this.recorder?.phase === 'recording'
   stop = () => {
     this.show({ phase: 'saving' })
     this.recorder?.stop()
@@ -151,9 +153,9 @@ export class VoiceNotes {
           this.show({ phase: 'failed', error: reason ?? 'No sound came from the microphone.' })
         return false
       }
-      const { blob, ext } = await finished(sound)
+      const { blob, ext, seconds } = await finished(sound)
       const file = new File([blob], `${take.name}.${ext}`, { type: blob.type })
-      await this.jobs.attach(file, take.note, this.placed(take))
+      await this.jobs.attach(file, take.note, this.placed(take), seconds)
       await this.takes.forget(take.id)
       if (this.take === take) this.close()
       return true
@@ -220,7 +222,8 @@ export class VoiceNotes {
     this.show({ phase: 'saving', error: undefined })
     try {
       if (!soundFormat(file.name)) throw new Error('Choose an MP3, M4A, AAC, WAV, OGG or FLAC file.')
-      await this.jobs.attach(file, recording.note, this.follow?.() ?? recording.place)
+      const seconds = await soundLength(file)
+      await this.jobs.attach(file, recording.note, this.follow?.() ?? recording.place, seconds)
       this.close()
     } catch (error) {
       this.show({ phase: 'failed', error: errorMessage(error) })
@@ -279,9 +282,23 @@ export class VoiceNotes {
 /** The recording that is being made. The component renders again with every change. */
 export const useVoice = (voice: VoiceNotes) => useSyncExternalStore(voice.subscribe, voice.snapshot)
 
+/** What to show at a recording. The component renders again when that changes. */
+export function useTranscription(voice: VoiceNotes, asset: string): Transcription | undefined {
+  const now = useSyncExternalStore(voice.subscribe, () => JSON.stringify(voice.transcription(asset)))
+  return now && JSON.parse(now)
+}
+
 /** For example "Recording 2026-12-24 09.30". A colon can't be in the name of a file. */
 export function recordingName(date: Date) {
   const two = (value: number) => String(value).padStart(2, '0')
   const day = [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-')
   return `Recording ${day} ${two(date.getHours())}.${two(date.getMinutes())}`
+}
+
+/** When a recording was made, from the name of its file, or else that name. */
+export function recordedAt(name: string) {
+  const [, day, hours, minutes] = /^Recording (\d{4}-\d\d-\d\d) (\d\d)\.(\d\d)/.exec(name) ?? []
+  const at = new Date(`${day}T${hours}:${minutes}`)
+  if (Number.isNaN(at.getTime())) return name.replace(/\.[^.]+$/, '')
+  return at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }

@@ -5,6 +5,22 @@ import { tasks } from './vault.mjs'
 
 const folders = ['Journal', 'Photography', 'Plans', 'Prompts', 'Templates', 'Trips']
 
+/** A microphone, which this window has not got. It hears something like speech: a tone that
+    gets louder and softer. */
+const listen = (page) =>
+  page.js(`
+    const getUserMedia = async () => {
+      const context = new AudioContext()
+      await context.resume()
+      const [tone, volume, out] = [context.createOscillator(), context.createGain(), context.createMediaStreamDestination()]
+      const steps = Array.from({ length: 1200 }, (_, i) => Math.max(0.001, 0.3 * Math.abs(Math.sin(i * 0.9) * Math.sin(i * 0.23)) ** 1.5))
+      volume.gain.setValueCurveAtTime(steps, context.currentTime, 120)
+      tone.connect(volume).connect(out)
+      tone.start()
+      return out.stream
+    }
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })`)
+
 /** Opens a note from the tree, with the folder of the note alone open there. */
 async function open(page, path, { chat = false, tree = true, source = false } = {}) {
   const [folder, name] = path.split('/')
@@ -14,6 +30,7 @@ async function open(page, path, { chat = false, tree = true, source = false } = 
     Object.keys(localStorage).filter((key) => /expanded|tree/i.test(key)).forEach((key) => localStorage.removeItem(key))`)
   await page.load()
   await page.wait(`document.querySelector('[role=treeitem]')`)
+  await listen(page)
   await sleep(500)
   for (const other of folders) {
     const expanded = await page.js(
@@ -69,21 +86,6 @@ const scrollTo = async (page, text, top = 120) => {
     if (e) e.scrollTop += ${y - top}`)
   await sleep(500)
 }
-
-/** A microphone that hears something like speech: a tone that gets louder and softer. */
-const speak = (page) =>
-  page.js(`
-    const getUserMedia = async () => {
-      const context = new AudioContext()
-      await context.resume()
-      const [tone, volume, out] = [context.createOscillator(), context.createGain(), context.createMediaStreamDestination()]
-      const steps = Array.from({ length: 1200 }, (_, i) => Math.max(0.001, 0.3 * Math.abs(Math.sin(i * 0.9) * Math.sin(i * 0.23)) ** 1.5))
-      volume.gain.setValueCurveAtTime(steps, context.currentTime, 120)
-      tone.connect(volume).connect(out)
-      tone.start()
-      return out.stream
-    }
-    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })`)
 
 /** Adds notes as the browser does, and turns the scheduled tasks among them on. */
 const schedule = (page, paths) =>
@@ -543,7 +545,6 @@ export const shots = {
     size: small,
     async take(page) {
       await open(page, 'Journal/On the water', alone)
-      await speak(page)
       await page.caretAfter('until about eight.')
       await page.key('End')
       for (const [i, seconds] of [6, 9].entries()) {
@@ -556,7 +557,9 @@ export const shots = {
         await page.click('.voice-stop')
         await page.wait(`document.querySelector('.cm-content').textContent.includes('second paddle')`)
         await sleep(500)
-        await page.caretAfter('bring the big thermos.')
+        // The last word is on its own, with the microphone.
+        await page.caretAfter('bring the big')
+        await page.key('End')
       }
       await page.blur()
       await park(page)

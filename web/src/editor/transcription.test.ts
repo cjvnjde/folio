@@ -7,11 +7,10 @@ import { transcription } from './transcription'
 
 const entry = { id: 'a', path: 'a.m4a' } as Entry
 
-/** The line below a player, and a voice note whose state the test sets. */
+/** The line below a player, and a recording whose state the test sets. */
 function open(note?: string) {
   let draw = () => {}
   const fake = {
-    transcribes: true,
     now: undefined as Transcription | undefined,
     transcription: () => fake.now,
     transcribe: vi.fn(),
@@ -22,10 +21,10 @@ function open(note?: string) {
     },
   }
   const host = document.createElement('div')
-  host.innerHTML = '<div></div><div></div>'
-  const [content, actions] = host.children as unknown as HTMLElement[]
+  host.innerHTML = '<div></div>'
+  const content = host.firstElementChild as HTMLElement
   const life = new AbortController()
-  transcription(content, actions, entry, fake as unknown as VoiceNotes, life.signal, note)
+  transcription(content, entry, fake as unknown as VoiceNotes, life.signal, note)
   const names = () => [...host.querySelectorAll('button')].map((b) => b.ariaLabel ?? b.textContent)
   return {
     fake,
@@ -39,18 +38,6 @@ function open(note?: string) {
     },
   }
 }
-
-it('asks for the words of a recording in a note', () => {
-  const view = open('n')
-  expect(view.names()).toEqual(['Transcribe'])
-  view.click('Transcribe')
-  expect(view.fake.transcribe).toHaveBeenCalledWith('a', 'n')
-  // Somewhere else there is no place for them, and without AI nobody who writes them.
-  expect(open().names()).toEqual([])
-  view.fake.transcribes = false
-  view.show()
-  expect(view.names()).toEqual([])
-})
 
 it('tells quietly how far they are', () => {
   const view = open('n')

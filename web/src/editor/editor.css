@@ -184,6 +184,10 @@
 .folio-editor .folio-hint {
   color: var(--muted);
 }
+/* The recorder is there instead. */
+.folio-editor .cm-line:has(.voice-recorder) > :is(.cm-placeholder, .folio-hint) {
+  display: none;
+}
 /* Templates to start an empty page from, below its first line. */
 .folio-templates {
   padding-top: 14px;
@@ -478,6 +482,112 @@
     position: absolute;
     inset: -12px -8px;
   }
+}
+/* The microphone after dictated text. It is no taller than its line. */
+.folio-editor .folio-together,
+.folio-dictated {
+  white-space: nowrap;
+}
+.folio-mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 24px;
+  height: 24px;
+  margin: -4px 0 -4px 3px;
+  padding: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  vertical-align: middle;
+  position: relative;
+  font:
+    13px/1 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.folio-mic svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.folio-mic.has-text {
+  width: auto;
+  margin-inline: 0;
+  height: 28px;
+  padding: 0 10px 0 7px;
+  border-radius: var(--corner-full);
+  background-color: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.folio-mic.is-failed {
+  color: var(--danger);
+}
+.folio-mic[aria-expanded='true'] {
+  color: var(--accent);
+  background-color: var(--tint);
+}
+/* In a note inside this one or in a table it is a plain link. */
+.fr-widget .fr-link.folio-mic:not(:hover) {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .folio-mic:hover {
+    color: var(--accent);
+    background-color: var(--tint);
+  }
+}
+@media (pointer: coarse) {
+  .folio-mic::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-dictated {
+    animation: folio-pop var(--smooth) var(--ease);
+  }
+  .folio-mic.is-running svg {
+    animation: fr-working 2.4s ease-in-out infinite;
+  }
+}
+/* What opens from it. */
+.folio-recording {
+  display: grid;
+  gap: 4px;
+  width: min(320px, 100vw - 20px);
+  padding: 8px;
+}
+.folio-recording > p {
+  padding: 4px 6px;
+}
+.folio-recording-words {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.folio-recording-words p {
+  flex: 1;
+  padding-left: 6px;
+}
+.folio-recording-words button {
+  flex: none;
+  color: var(--accent);
+  font-weight: 500;
+}
+.folio-recording-file {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+}
+.folio-recording-file span {
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* As tall as the caret beside it. */
 .folio-rule {

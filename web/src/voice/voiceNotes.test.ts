@@ -9,7 +9,7 @@ import type { Vault } from '../sync/types'
 import { placeIn } from './placing'
 import { pieces, type Piece } from './sound'
 import type { Takes } from './takes'
-import { recordingName, VoiceNotes } from './voiceNotes'
+import { recordedAt, recordingName, VoiceNotes } from './voiceNotes'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
@@ -17,7 +17,7 @@ vi.mock('../api', async (original) => ({
 }))
 vi.mock('./sound', async (original) => ({
   ...(await original<typeof import('./sound')>()),
-  finished: async (blob: Blob) => ({ blob, ext: 'm4a' }),
+  finished: async (blob: Blob) => ({ blob, ext: 'm4a', seconds: 28.4 }),
   pieces: vi.fn(),
 }))
 
@@ -148,7 +148,8 @@ async function record(voice: VoiceNotes, sound = 'sound') {
   await voice.record('Note', start)
   await recorders.at(-1)!.give(sound)
 }
-const link = /!\[Recording [\d-]+ [\d.]+\]\(assets\/Recording%20[\d-]+%20[\d.]+\.m4a\)/
+const link = /\[Dictated 0:28\]\(assets\/Recording%20[\d-]+%20[\d.]+\.m4a\)/
+const player = /!\[Recording [\d-]+ [\d.]+\]\(assets\/Recording%20[\d-]+%20[\d.]+\.m4a\)/
 
 const { locks } = navigator
 beforeEach(() => {
@@ -168,7 +169,7 @@ afterEach(() => {
   for (const stop of running.splice(0)) stop()
 })
 
-it('puts a recording into the note, and its words below it', async () => {
+it('puts the words of a recording into the note, with a mark after them', async () => {
   const here = world()
   const voice = here.open()
   await record(voice)
@@ -176,7 +177,7 @@ it('puts a recording into the note, and its words below it', async () => {
   expect(voice.snapshot().recording).toMatchObject({ note: 'Note', phase: 'recording' })
   voice.stop()
   await until(() => expect(here.text).toMatch(/Hello\./))
-  expect(here.text).toMatch(new RegExp(`^One\\.\\n\\n${link.source}\\n\\nHello\\.\\n\\nTwo\\.$`))
+  expect(here.text).toMatch(new RegExp(`^One\\. Hello\\. ${link.source}\\n\\nTwo\\.$`))
   expect(await here.vault.upload.mock.calls[0][0].text()).toBe('sound')
   expect(voice.snapshot().recording).toBeUndefined()
   await until(() => expect(voice.transcription(here.asset)).toBeUndefined())
@@ -184,13 +185,13 @@ it('puts a recording into the note, and its words below it', async () => {
   expect(here.told).toEqual([])
 })
 
-it('leaves out the words without AI', async () => {
+it('adds a player without AI', async () => {
   const here = world()
   here.transcribes = false
   const voice = here.open()
   await record(voice)
   voice.stop()
-  await until(() => expect(here.text).toMatch(link))
+  await until(() => expect(here.text).toMatch(player))
   await until(() => expect(voice.snapshot().recording).toBeUndefined())
   expect(voice.transcription(here.asset)).toBeUndefined()
   expect(speech).not.toHaveBeenCalled()
@@ -289,7 +290,9 @@ it('keeps the words until the note can take them', async () => {
   here.closed.clear()
   await new Promise((resolve) => setTimeout(resolve, 20))
   window.dispatchEvent(new Event('focus'))
-  await until(() => expect(here.text).toMatch(new RegExp(`^New\\.[^]*${link.source}\\n\\nHello\\.\\n\\nTwo`)))
+  await until(() =>
+    expect(here.text).toMatch(new RegExp(`^New\\.\\n\\nOne\\. Hello\\. ${link.source}\\n\\nTwo`)),
+  )
   expect(speech).toHaveBeenCalledOnce()
 })
 
@@ -424,7 +427,7 @@ it('takes a file instead when it can’t record', async () => {
   await voice.use(new File(['x'], 'Notes.txt'))
   expect(voice.snapshot().recording?.error).toMatch(/^Choose an MP3/)
   await voice.use(new File(['x'], 'New Recording 7.m4a'))
-  await until(() => expect(here.text).toContain('![New Recording 7](assets/New%20Recording%207.m4a)'))
+  await until(() => expect(here.text).toContain('[Dictated](assets/New%20Recording%207.m4a)'))
   await until(() => expect(here.text).toContain('Hello.'))
 })
 
@@ -451,5 +454,11 @@ it('works on a device that is not trusted, without a trace', async () => {
 })
 
 it('has names that a file can have', () => {
-  expect(recordingName(new Date(2026, 0, 2, 9, 5))).toBe('Recording 2026-01-02 09.05')
+  const at = new Date(2026, 0, 2, 9, 5)
+  const name = recordingName(at)
+  expect(name).toBe('Recording 2026-01-02 09.05')
+  expect(recordedAt(`${name}.m4a`)).toBe(
+    at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+  )
+  expect(recordedAt('My talk.m4a')).toBe('My talk')
 })

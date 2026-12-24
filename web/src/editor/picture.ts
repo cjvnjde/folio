@@ -29,6 +29,8 @@ export interface ImageOptions {
   comment?: () => void
   // Open the drawing tools. Only offered for PNG, JPEG and WebP files in the vault.
   draw?: () => void
+  // Takes it out of the note.
+  remove?: () => void
 }
 
 // Holds the place of a video's picture until its address is known. Without a

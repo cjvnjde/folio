@@ -5,8 +5,10 @@ import type { Session } from '../session/session'
 import { retryDelay } from '../sync/retryDelay'
 import { getPrivate, namespace, putPrivate } from '../sync/storage'
 import type { Vault } from '../sync/types'
+import { dictatedLabel } from '../vault/dictated'
 import { attachmentFolder, basename, relative } from '../vault/paths'
-import { addSound, addWords, join, type Place } from './placing'
+import { clock } from './clock'
+import { addMark, addSound, addWords, join, type Place } from './placing'
 import { pieces, soundFormat } from './sound'
 
 /** What the parts of the app around it do for voice notes. */
@@ -29,6 +31,8 @@ interface Job {
   note: string
   /** It is not in the note yet, and belongs here. */
   place?: Place
+  /** The label of its mark, if the words take its place instead of a player. */
+  mark?: string
   /** The owner wants to have its words. */
   wanted: boolean
   /** The words up to `until`, in seconds. Infinity is the end. */
@@ -117,13 +121,17 @@ export class VoiceJobs {
     return namespace(this.around.session) + ':voice'
   }
 
-  /** Puts a file into the vault and its player into a note, then its words if they are wanted. */
-  async attach(file: File, note: string, place: Place) {
+  /**
+   * Puts a recording into the vault and into a note: as its words with a mark after them, or
+   * as a player when nobody can write them down.
+   */
+  async attach(file: File, note: string, place: Place, seconds?: number) {
     const { vault, session, transcribes } = this.around
     const path = vault.entries.find((entry) => entry.id === note)?.path ?? ''
     const entry = await vault.upload(file, attachmentFolder(session.assets, path))
     this.made.set(entry.id, entry)
-    const job: Job = { asset: entry.id, note, place, wanted: transcribes, words: '', until: 0 }
+    const mark = transcribes ? dictatedLabel(seconds ? clock(Math.max(1, seconds)) : undefined) : undefined
+    const job: Job = { asset: entry.id, note, place, mark, wanted: transcribes, words: '', until: 0 }
     await this.change((jobs) => [...jobs.filter(({ asset }) => asset !== entry.id), job])
     // Right away if the note is open. Another note may have to wait for the server.
     await this.addLink(job).catch(() => undefined)
@@ -285,9 +293,10 @@ export class VoiceJobs {
   }
 
   // Tells whether the link needs a place no longer.
-  private async link({ asset, note }: Job, place: Place) {
+  private async link({ asset, note, mark, wanted }: Job, place: Place) {
     const added = await this.around.add(note, ({ text, path }) => {
       const file = this.entry(asset)!.path
+      if (mark && wanted) return addMark(text, place, `[${mark}](${relative(path, file)})`)
       const label = basename(file)
         .replace(/\.[^.]+$/, '')
         .replace(/[[\]\\]/g, '\\$&')

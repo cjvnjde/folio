@@ -8,7 +8,7 @@ import { isPicture, type Picture } from './gallery'
 import { liveData } from './liveData'
 import { editView, keepSettings } from './openView'
 import { Lookups } from './lookups'
-import { dragPictures } from './mediaDrag'
+import { dragPictures, removePicture } from './mediaDrag'
 import { hasEditor } from './diagramKind'
 import { editEquation, type Point } from './equationWidget'
 import {
@@ -281,6 +281,9 @@ export class Rendered extends WidgetType {
           head = part ? from + part.to : to
         if (action === 'select') {
           view.dispatch({ selection: { anchor, head }, userEvent: 'media' })
+          settle(view)
+        } else if (action === 'remove') {
+          view.dispatch(removePicture(view.state, { from: anchor, to: head }))
           settle(view)
         } else if (action === 'draw') drawOn(view, passage(view.state, anchor, head))
         else comment(passage(view.state, anchor, head), false)

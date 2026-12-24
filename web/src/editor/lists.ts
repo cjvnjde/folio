@@ -7,6 +7,9 @@ import { enclosing, isOwnBlock } from '../markdown/nodes'
 // text.
 export const COLUMN = 0.75
 
+/** What starts a line of a list, a quote or a heading, with the space that belongs to it. */
+export const lineMarkers = /^[ \t>]*(?:(?:[-+*]|\d{1,9}[.)]|#{1,6})[ \t]+(?:\[[ xX]?\][ \t]+)?)?/
+
 // The column where a list item's own content starts, as CommonMark counts it.
 export function itemColumn(doc: Text, item: SyntaxNode) {
   const line = doc.lineAt(item.from)

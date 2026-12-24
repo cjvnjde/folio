@@ -12,7 +12,7 @@ import { ChangeSummary } from './ChangeSummary'
 import { CompactInput } from './CompactInput'
 import { commentImage } from './images'
 import { Activity, Messages } from './Messages'
-import { unavailable } from './models'
+import { dictates, unavailable } from './models'
 import { threadCaption } from './threadCaption'
 import type { Surface } from './types'
 import { useFollowLog } from './useFollowLog'
@@ -235,6 +235,10 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
           sendLabel={unsaved ? 'Post comment' : 'Send reply'}
           onSend={() => void book.submit(doc, thread, { image: image?.file, commentOnly: !!commentOnly })}
           onChange={(value) => book.input(id, key, value)}
+          dictation={book.dictation}
+          field={key}
+          dictates={dictates(options)}
+          onSaid={(words) => book.said(id, words, key)}
         />
       )}
       {writable && commentOnly && text && <div className="ai-hint">Comment only · {commentOnly}</div>}

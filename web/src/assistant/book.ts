@@ -17,6 +17,8 @@ import { emptyPage, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { submit, type Extras } from './submit'
 import type { NotePrivate } from '../sync/storage'
+import { Dictation } from '../voice/dictation'
+import { spaced } from '../voice/placing'
 import type { AssistantProps } from './types'
 
 /**
@@ -27,6 +29,8 @@ import type { AssistantProps } from './types'
 export class Book {
   /** The cursor and undo history of each unsent prompt while its field is not on the page. */
   readonly promptStates = new Map<string, EditorState>()
+  /** What is said into the fields. */
+  readonly dictation = new Dictation()
   private pages = new Map<string, PageState>()
   private listeners = new Set<() => void>()
   // The text each page's drafts refer to.
@@ -56,6 +60,7 @@ export class Book {
     return () => {
       this.mounted = false
       this.stop()
+      this.dictation.close()
     }
   }
   /** Ends everything that involves the assistant. A comment is still saved. */
@@ -165,6 +170,14 @@ export class Book {
   /** Keeps an unsent comment or reply. */
   input(id: string, threadId: string, text: string) {
     this.drafts(id, { inputs: { ...this.get(id).drafts.inputs, [threadId]: { text } } })
+  }
+  /** Adds what was said into a field that is no longer on the page. */
+  said(id: string, words: string, threadId?: string) {
+    const { prompt, inputs } = this.get(id).drafts
+    const before = threadId ? (inputs[threadId]?.text ?? '') : prompt.text
+    const text = before + spaced(before, words, '')
+    if (threadId) this.input(id, threadId, text)
+    else this.prompt(id, { text })
   }
   /** Starts a comment on a passage, or moves the unsent one there. Gives its ID. */
   newThread(doc: Document, range: SourceRange, moving?: string) {

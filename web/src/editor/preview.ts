@@ -6,6 +6,7 @@ import { footnoteText } from '../markdown/footnotes'
 import { resolve } from '../vault/links'
 import { blockMotion } from './blockMotion'
 import { decorate } from './decorate'
+import { openMark } from './dictatedMark'
 import { editEquation } from './equationWidget'
 import { foldMotion } from './foldMotion'
 import { collapsed, folding, parsed, shownSections } from './folds'
@@ -239,8 +240,8 @@ function saveSizes(sizes: PreviewSizes) {
   })
 }
 
-// Opens the tag, the equation, the footnote, the link, the dynamic view or the diagram at
-// the caret.
+// Opens the tag, the equation, the footnote, the recording, the link, the dynamic view or
+// the diagram at the caret.
 function openAtCaret(field: DrawingField, props: () => EditorProps, open: EditorProps['onLink']) {
   return (view: EditorView) => {
     const { state } = view
@@ -258,6 +259,7 @@ function openAtCaret(field: DrawingField, props: () => EditorProps, open: Editor
     }
     const footnote = state.facet(formatting) && markerAt(state, pos)
     if (footnote) return editFootnote(view, footnote.from)
+    if (openMark(view, pos)) return true
     const block = beside
       .map((node) => enclosing(node, (name) => name === 'FencedCode'))
       .find((node) => node && blockAt(state.doc, node))

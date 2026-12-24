@@ -105,6 +105,16 @@ export async function finished(recorded: Blob): Promise<{ blob: Blob; ext: strin
   return { blob: recorded, ext }
 }
 
+/** How long a sound is, in seconds, if that can be told. */
+export async function soundLength(blob: Blob) {
+  const sound = await read(blob)
+  try {
+    return await sound?.track.computeDuration().catch(() => undefined)
+  } finally {
+    sound?.input.dispose()
+  }
+}
+
 /** One piece of a long sound. It ends at `until`, in seconds of all that there is. */
 export interface Piece {
   file: File

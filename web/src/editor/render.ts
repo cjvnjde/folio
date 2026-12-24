@@ -167,7 +167,7 @@ function whenNear(host: HTMLElement, signal: AbortSignal, near: () => void) {
 }
 
 /** What a block asks the editor for. */
-type Interact = (action: 'select' | 'comment' | 'draw', range?: Span) => void
+type Interact = (action: 'select' | 'comment' | 'draw' | 'remove', range?: Span) => void
 
 // A click on a formula opens it at the clicked place.
 function opensFormula(frame: HTMLElement, body: HTMLElement, edit: (point: Point) => void) {
@@ -289,7 +289,12 @@ export function renderBlock(
   const controller = new AbortController()
   const { signal } = controller
   const ctx: Context = {
-    ...(kind === 'embed' && { editEmbed: edit, comment, draw: () => interact('draw') }),
+    ...(kind === 'embed' && {
+      editEmbed: edit,
+      comment,
+      draw: () => interact('draw'),
+      remove: () => interact('remove'),
+    }),
     connectData: () => connect(signal),
     props,
     isOpen,

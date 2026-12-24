@@ -21,10 +21,14 @@ import { errorMessage } from '../lib/errors'
 import { matches, type SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
 import { Send } from '../ui/Send'
+import { keyboardClosed } from '../ui/typing'
 import { useStableCallback } from '../ui/useStableCallback'
 import { attachmentFolder } from '../vault/paths'
 import { promptText } from '../vault/prompts'
 import { label, pageTitle, splitTitle } from '../vault/titles'
+import { Dictating, MicButton } from '../voice/Dictating'
+import { useDictation } from '../voice/dictation'
+import { spaced } from '../voice/placing'
 import { animateHeight } from './animateHeight'
 import { AttachedFiles } from './AttachedFiles'
 import {
@@ -40,7 +44,7 @@ import {
   serverLimit,
 } from './context'
 import type { PromptDraft } from './drafts'
-import { modelInUse, unavailable } from './models'
+import { dictates, modelInUse, unavailable } from './models'
 import { chatPending } from './pageState'
 import {
   commandChoices,
@@ -218,6 +222,30 @@ export function Prompt({
     }
   }
 
+  const { dictation } = book
+  const speech = useDictation(dictation, id, (words, sends) => {
+    if (pending) return book.said(id, words)
+    if (picker.picker) flushSync(finish)
+    const field = view.current!
+    const { from, to } = field.state.selection.main
+    const { text } = book.get(id).drafts.prompt
+    const insert = spaced(text.slice(0, from), words, text.slice(to))
+    flushSync(() =>
+      field.dispatch({
+        changes: { from, to, insert },
+        selection: { anchor: from + insert.trimEnd().length },
+        annotations: isolateHistory.of('full'),
+        scrollIntoView: true,
+      }),
+    )
+    if (sends) sendNow()
+    else back()
+  })
+  // A phone gets its keyboard back only for who wants to type.
+  function back() {
+    if (!keyboardClosed()) view.current!.focus()
+  }
+
   async function uploadFiles(files: File[], dropped = false) {
     if (locked || !files.length) return
     if (files.length + ids.size > contextLimit) return onError(`Include at most ${contextLimit} files.`)
@@ -257,11 +285,12 @@ export function Prompt({
     field.focus()
   }
 
+  const speaking = !!speech
   useLayoutEffect(() => {
     const parent = controls.current!
     const area = input.current!
     const size = () => {
-      if (writing || pending || searching) {
+      if (writing || pending || searching || speaking) {
         parent.classList.toggle('is-multiline', writing)
         return
       }
@@ -275,7 +304,7 @@ export function Prompt({
     observer.observe(parent)
     observer.observe(area)
     return () => observer.disconnect()
-  }, [input, writing, pending, searching, prompt.text, use.model, use.effort, chatHost])
+  }, [input, writing, pending, searching, speaking, prompt.text, use.model, use.effort, chatHost])
 
   function choices(): Choice[] {
     if (!shown) return []
@@ -339,6 +368,7 @@ export function Prompt({
 
   function send() {
     if (visible) return marked?.choose()
+    if (speech) return dictation.stop(id, true)
     if (locked || page.pending || disabled || !prompt.text.trim()) return
     picker.close()
     resize(false)
@@ -346,6 +376,7 @@ export function Prompt({
     expand(true)
     void book.submit(doc, undefined, { autoIds, linkIds, servers: serverNames })
   }
+  const sendNow = useStableCallback(send)
   function enter({ shiftKey, metaKey, ctrlKey }: KeyboardEvent) {
     if (locked || searching) return
     const field = view.current!
@@ -416,7 +447,7 @@ export function Prompt({
           {disabled}
         </div>
       )}
-      <div className="ai-controls" ref={controls}>
+      <div className="ai-controls" ref={controls} data-speaking={speech && (prompt.text ? 'below' : 'alone')}>
         <button
           className="ai-add"
           aria-label="Prompt options"
@@ -484,10 +515,39 @@ export function Prompt({
             )}
           </div>
         )}
+        {speech ? (
+          <Dictating
+            {...{ dictation, speech }}
+            field={id}
+            cancel={() => {
+              animateHeight(controls.current, () => dictation.cancel(id))
+              back()
+            }}
+          />
+        ) : (
+          dictates(options) && (
+            <MicButton
+              disabled={locked}
+              start={() =>
+                animateHeight(
+                  controls.current,
+                  () => void dictation.start(id, (words) => book.said(id, words)),
+                )
+              }
+            />
+          )
+        )}
         <Send
           label="Send to AI"
           stop={pending && (() => pending.controller.abort())}
-          disabled={visible ? !marked : locked || !!page.pending || !!disabled || !prompt.text.trim()}
+          disabled={
+            visible
+              ? !marked
+              : locked ||
+                !!page.pending ||
+                !!disabled ||
+                (speech ? speech.phase !== 'recording' : !prompt.text.trim())
+          }
           send={send}
         />
       </div>

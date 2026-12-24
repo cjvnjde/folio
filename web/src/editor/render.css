@@ -977,6 +977,35 @@
     padding: 0.5rem;
   }
 }
+/* A sound of the vault is one line, with everything it can do in its menu. */
+.fr-widget .audio-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-l);
+  background: var(--panel);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+.audio-name {
+  flex: 0 1 auto;
+  min-width: 3em;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fr-widget:not(.fr-editing) > .fr-frame:has(.audio-row) > .fr-block-tools,
+.fr-frame:has(.audio-row) > .fr-handles {
+  display: none;
+}
 /* How far the text of a recording is, below its player. */
 .fr-widget .fr-transcription {
   display: flex;

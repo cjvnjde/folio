@@ -7,6 +7,19 @@ import type { Book } from './book'
 import { workspace } from './testing'
 import { render } from './testingDom'
 import { Threads } from './Threads'
+import { microphone } from '../voice/testing'
+
+vi.mock('../api', async (original) => ({
+  ...(await original<object>()),
+  transcribe: vi.fn(async () => 'two words'),
+}))
+vi.mock('../voice/recorder', () => import('../voice/testing'))
+vi.mock('../voice/sound', () => ({
+  finished: async (blob: Blob) => ({ blob, ext: 'm4a', seconds: 3 }),
+  async *pieces(blob: Blob) {
+    yield { file: blob, until: Infinity, last: true, progress: 1 }
+  },
+}))
 
 function Panel({
   book,
@@ -66,4 +79,24 @@ it('keeps an empty comment when another window is used, not when the comment is 
   focus.mockReturnValue(true)
   await leave()
   expect(select).toHaveBeenCalledWith(null)
+})
+
+it('takes a comment by voice, and keeps it open for that', async () => {
+  const { doc, options, book } = workspace()
+  options.session.ai.voiceModel = 'speech'
+  const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+  const select = vi.fn()
+  const { host, button } = await render(<Panel {...{ book, doc, options, select }} active={id} />)
+  const input = host.querySelector('textarea')!
+  // The browser asks the owner first.
+  let allow!: () => void
+  microphone.permission = new Promise((resolve) => (allow = resolve))
+  await act(async () => button('Dictate').click())
+  expect(document.activeElement).toBe(button('Stop dictation'))
+  await act(async () => allow())
+  await act(() => microphone.recorder.give('sound'))
+  await act(async () => button('Stop dictation').click())
+  await vi.waitFor(() => expect(input.value).toBe('two words'))
+  expect(document.activeElement).toBe(input)
+  expect(select).not.toHaveBeenCalled()
 })

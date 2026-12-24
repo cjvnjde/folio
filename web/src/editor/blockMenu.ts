@@ -91,7 +91,7 @@ export function offerMenu(
       openTools,
       edit: () => edit(),
       block: passage(view.state, from, to),
-      resizes: kind !== 'gallery',
+      resizes: kind !== 'gallery' && !host.querySelector('.audio-row'),
       video,
       image: (picture && !video && slot.querySelector<HTMLImageElement>('.fr-picture > img')) || undefined,
       remove:

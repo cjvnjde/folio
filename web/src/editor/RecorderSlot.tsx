@@ -2,17 +2,20 @@ import { useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { EditorView } from '@codemirror/view'
 import { VoiceRecorder } from '../voice/VoiceRecorder'
-import { findPlace, placeIn } from '../voice/placing'
+import { findPlace, goesOn, placeIn } from '../voice/placing'
+import { microphoneBusy, otherRecording } from '../voice/recorder'
 import { useVoice, type VoiceNotes } from '../voice/voiceNotes'
 import { buffer } from './buffer'
+import { markAround } from './dictatedMark'
 import { insertionPoint } from './newBlock'
 import { blockSlot } from './slot'
+import { treeTo } from './syntax'
 import type { EditorProps } from './types'
 
 // The recorder in the note. The recording itself goes on without it, for example while
 // another note is open.
 
-const { field, place, make } = blockSlot(62)
+const { field, place, make } = blockSlot(48)
 export const recorderSlot = field
 
 const placeAt = (view: EditorView, pos: number) => {
@@ -20,16 +23,35 @@ const placeAt = (view: EditorView, pos: number) => {
   return placeIn(source.text, source.raw(pos))
 }
 
-/** Starts a recording below the line with the caret. */
+// Whether the recorder can stand in the line at a position, where its words will be.
+function inLine({ state }: EditorView, pos: number) {
+  const line = state.doc.lineAt(pos)
+  if (!line.text.trim()) return true
+  return goesOn(treeTo(state, line.to), state.doc.toString(), pos)
+}
+
+/** Starts a recording at the caret, or below the code or table that holds it. */
 export function startRecorder(view: EditorView, { voice, doc, onError }: EditorProps) {
   if (!voice) return
   const { recording } = voice.snapshot()
   if (recording && (recording.phase !== 'failed' || recording.kept)) {
-    if (recording.note !== doc.id) onError('Another recording is going on. Stop it first.')
+    if (recording.note !== doc.id) onError(otherRecording)
     else voice.reveal()
     return
   }
-  void voice.record(doc.id, placeAt(view, insertionPoint(view.state)))
+  if (microphoneBusy()) return onError(otherRecording)
+  const { to } = view.state.selection.main
+  // What is said next goes behind the mark of what was said before.
+  const mark = markAround(view.state, to)
+  let pos = mark?.to ?? to
+  if (mark && !mark.alone) {
+    // The space that was typed for the command stays in front of the mark.
+    const before = view.state.sliceDoc(view.state.doc.lineAt(mark.from).from, mark.from)
+    const spare = before.length - before.trimEnd().length
+    if (spare) view.dispatch({ changes: { from: mark.from - spare, to: mark.from } })
+    pos -= spare
+  }
+  void voice.record(doc.id, placeAt(view, inLine(view, pos) ? pos : insertionPoint(view.state)))
 }
 
 export function RecorderSlot({
@@ -50,7 +72,8 @@ export function RecorderSlot({
     const editor = view()
     const source = editor.state.field(buffer)
     const pos = source.cm(findPlace(source.text, started.place))
-    const slot = make(editor.state.doc.lineAt(pos).to)
+    const line = editor.state.doc.lineAt(pos)
+    const slot = inLine(editor, pos) ? make(pos, false) : make(line.to)
     const now = () => editor.state.field(recorderSlot)?.pos ?? slot.pos
     const show = () => editor.dispatch({ effects: EditorView.scrollIntoView(now(), { y: 'center' }) })
     editor.dispatch({ effects: place.of(slot) })

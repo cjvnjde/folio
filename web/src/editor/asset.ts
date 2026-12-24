@@ -1,13 +1,16 @@
+import { createElement } from 'react'
 import type { Entry } from '../api'
 import { saveFile } from '../lib/saveFile'
 import { htmlLimit } from '../markdown/htmlLimit'
 import type { Vault } from '../sync/types'
 import { audioPath, imagePath, videoPath } from '../vault/fileTypes'
 import type { VoiceNotes } from '../voice/voiceNotes'
+import { AudioRow } from './AudioRow'
 import { action, showError } from './blockTools'
 import { htmlPreview } from './htmlPreview'
 import { pdf } from './pdf'
 import { picture, type ImageOptions } from './picture'
+import { render, unmount } from './reactWidget'
 import { PreviewSizes, resizable } from './resize'
 import { svgImage } from './svgImage'
 import { transcription } from './transcription'
@@ -36,7 +39,8 @@ export async function asset(
   content.className = 'fr-media'
   host.replaceChildren(content)
   let actions: HTMLElement | undefined
-  if (!still || !options) {
+  // A sound says and does all of that in its one line.
+  if (!audio && (!still || !options)) {
     actions = document.createElement('span')
     actions.className = 'fr-actions'
     const title = document.createElement('span')
@@ -57,9 +61,8 @@ export async function asset(
   try {
     const url = await assetURL(entry.id)
     signal.throwIfAborted()
-    actions?.append(
-      action('Download', () => saveFile(name, url.startsWith('blob:') ? url : `${url}?download=1`)),
-    )
+    const download = () => saveFile(name, url.startsWith('blob:') ? url : `${url}?download=1`)
+    actions?.append(action('Download', download))
     if (still) {
       if (image && entry.size > (type === 'svg' ? 768 * 1024 : 32 * 1024 ** 2))
         throw new Error('Image is too large to preview')
@@ -97,8 +100,15 @@ export async function asset(
       const frame = htmlPreview(source, options?.connectData)
       frame.title = options?.alt || name
       content.replaceChildren(frame)
-    } else if (audio || video) {
-      const player = document.createElement(video ? 'video' : 'audio')
+    } else if (audio) {
+      const { open, comment, remove } = options ?? {}
+      const words = voice?.note && { notes: voice.notes, note: voice.note, asset: entry.id }
+      const actions = { download, open, comment, remove, voice: words || undefined }
+      signal.addEventListener('abort', () => unmount(content), { once: true })
+      render(content, createElement(AudioRow, { name, url, actions }))
+      if (voice) transcription(content, entry, voice.notes, signal, voice.note)
+    } else if (video) {
+      const player = document.createElement('video')
       player.controls = true
       player.preload = 'metadata'
       player.setAttribute('aria-label', name)
@@ -106,7 +116,6 @@ export async function asset(
       signal.addEventListener('abort', () => unload(player), { once: true })
       player.src = url
       content.replaceChildren(player)
-      if (audio && voice) transcription(content, actions!, entry, voice.notes, signal, voice.note)
     } else if (type === 'pdf') {
       if (entry.size > 64 * 1024 ** 2) throw new Error('PDF is too large to preview')
       await pdf(content, url, name, signal)

@@ -57,4 +57,4 @@ It stays a link, so it needs a connection, and the other site can see that you o
 
 A PDF shows its pages in the note, and audio gets a player. Write `![Manual](assets/manual.pdf)`, or attach the file.
 
-You can also [record a voice note](voice-notes.md) and turn audio into text.
+You can also [turn an audio file into text](voice-notes.md#use-your-own-audio-files), or [dictate](voice-notes.md).

@@ -33,6 +33,6 @@ Comments, chat, contents and versions come up from the bottom:
 ## Tips
 
 - On Android, the back button closes a menu or panel before it leaves the note.
-- Record a [voice note](../write/voice-notes.md#on-a-phone) with `/voice`, and keep the phone unlocked until you stop.
+- [Dictate](../write/voice-notes.md#on-a-phone) into a note with `/voice`, or into the chat with the microphone next to **Send**. Keep the phone unlocked until you stop.
 - Photos from your phone work with `/image`. Choose several at once for a [gallery](../write/pictures.md#galleries).
 - [Install Folio as an app](install-as-an-app.md) for more room and to work offline.

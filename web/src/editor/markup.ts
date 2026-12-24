@@ -1,6 +1,7 @@
 import type { Entry } from '../api'
 import { htmlImages } from '../markdown/htmlImages'
 import { canvasPath, videoPath } from '../vault/fileTypes'
+import { isDictated } from '../vault/dictated'
 import { decodeFragment, missing } from '../vault/links'
 import { asset } from './asset'
 import { action, showError } from './blockTools'
@@ -28,6 +29,7 @@ export interface Context {
   htmlImage?: (slot: HTMLElement, tag: { from: number; to: number }) => Context
   comment?: () => void
   draw?: () => void
+  remove?: () => void
   props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'> &
     Partial<Pick<EditorProps, 'openAsset' | 'onError' | 'voice' | 'editNote' | 'createNote'>>
   path: string
@@ -145,6 +147,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
       connectData: ctx.connectData,
       comment: ctx.comment,
       draw: ctx.draw,
+      remove: ctx.remove,
     }
     // Only the note itself can take the words of a recording, not one that it shows.
     const voice = ctx.editEmbed && props.voice && { notes: props.voice, note: props.doc.id }
@@ -185,6 +188,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
         connectData: undefined,
         comment: undefined,
         draw: undefined,
+        remove: undefined,
         htmlImage: undefined,
         path: entry.path,
         trail: [...ctx.trail, key],
@@ -342,6 +346,12 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
     const type = markdown && tag === 'blockquote' && calloutName(node)
     for (const child of node.childNodes) copy(el, child, depth + 1)
     if (type) callout(el, type)
+    if (el.className.startsWith('fr-link') && isDictated(el.textContent, el.dataset.noteTarget!)) {
+      el.title = el.textContent
+      el.setAttribute('aria-label', el.title)
+      el.classList.add('folio-mic')
+      el.replaceChildren(icon('microphone'))
+    }
     parent.append(el)
   }
   for (const node of template.content.childNodes) copy(result, node, 0)

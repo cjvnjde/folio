@@ -6,6 +6,19 @@ import type { ServerInfo } from '../api'
 import { Composer } from './Composer'
 import { file, note, workspace } from './testing'
 import { render } from './testingDom'
+import { microphone } from '../voice/testing'
+
+vi.mock('../api', async (original) => ({
+  ...(await original<object>()),
+  transcribe: vi.fn(async () => 'two words'),
+}))
+vi.mock('../voice/recorder', () => import('../voice/testing'))
+vi.mock('../voice/sound', () => ({
+  finished: async (blob: Blob) => ({ blob, ext: 'm4a', seconds: 3 }),
+  async *pieces(blob: Blob) {
+    yield { file: blob, until: Infinity, last: true, progress: 1 }
+  },
+}))
 
 const input = createRef<HTMLElement>()
 
@@ -260,4 +273,26 @@ it('starts the first saved prompt with an example', async () => {
   expect(create).toHaveBeenCalledWith('Prompts/Untitled.md', 'note', expect.stringContaining('{{'))
   expect(options.onCreated).toHaveBeenCalledWith(expect.objectContaining({ path: 'Prompts/Untitled.md' }))
   expect(draft().text).toBe('')
+})
+
+it('puts what is said at the cursor, or sends it at once', async () => {
+  const { type, draft, submit, options, button, ...chat } = await prompt()
+  expect(button('Dictate')).toBeUndefined()
+  options.session.ai.voiceModel = 'speech'
+  await chat.reopen(() => {})
+  await type('Write')
+  const talk = async (end: string) => {
+    await act(async () => button('Dictate').click())
+    await act(() => microphone.recorder.give('sound'))
+    await act(async () => button(end).click())
+  }
+  await talk('Stop dictation')
+  await vi.waitFor(() => expect(draft().text).toBe('Write two words'))
+  await type(', and')
+  await talk('Discard dictation')
+  expect(draft().text).toBe('Write two words, and')
+  expect(submit).not.toHaveBeenCalled()
+  await talk('Send to AI')
+  await vi.waitFor(() => expect(submit).toHaveBeenCalled())
+  expect(draft().text).toBe('Write two words, and two words')
 })

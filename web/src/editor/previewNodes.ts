@@ -7,10 +7,12 @@ import { properties } from '../markdown/properties'
 import { followsMarker, startsText } from '../markdown/footnotes'
 import { referenceTarget } from '../markdown/references'
 import { keys } from '../ui/shortcuts'
+import { isDictated } from '../vault/dictated'
 import { keepsBlanks } from '../vault/noteFolders'
 import { BlankWidget } from './blanks'
 import { calloutStyle, readCallout, type Callout } from './callouts'
 import { CodeHeader } from './CodeHeader'
+import { drawMark } from './dictatedMark'
 import type { Fence } from './edges'
 import { equationAt } from './equation'
 import { sectionTags } from './folds'
@@ -241,6 +243,10 @@ const link: Draw = (page, node) => {
   const path = target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1')
   if (name === 'Image') {
     page.embed(from, to, url ? page.text(node) : `![${label}](${target})`, path, false)
+    return false
+  }
+  if (url && isDictated(label, path) && !page.active(from, to)) {
+    drawMark(page, node, path)
     return false
   }
   page.link(from, to, start, end, path, false)

@@ -140,8 +140,11 @@ Everything else is up to the browser, in [web/src/voice](../web/src/voice/):
 - **Record:** [recorder.ts](../web/src/voice/recorder.ts) stores a chunk each second through [takes.ts](../web/src/voice/takes.ts). A take holds a Web Lock, so another tab or the next start takes over only what broke off.
 - **Save:** [sound.ts](../web/src/voice/sound.ts) moves the sound into an M4A or Ogg file that has a length and can be searched, without encoding it again. Then it goes through the outbox like any attachment.
 - **Send:** a recording longer than twelve minutes is cut at the quietest moment before each tenth minute. The words so far are stored after each piece, so nothing is paid for twice.
-- **Place:** [placing.ts](../web/src/voice/placing.ts) finds the embed again in the current text and only ever inserts below it. An open note gets an undoable transaction, another one goes through `editOther`. Words that no note has a place for stay on the device and are offered at the file.
+- **Place:** the recording first gets its mark in the note, a link that [dictated.ts](../web/src/vault/dictated.ts) describes, or a player when there is no voice model. [placing.ts](../web/src/voice/placing.ts) finds it again in the current text and only ever inserts: the words go in front of a mark and below a player. An open note gets an undoable transaction, another one goes through `editOther`. Words that no note has a place for stay on the device and are offered at the file.
 - **Retry:** [voiceJobs.ts](../web/src/voice/voiceJobs.ts) goes on by itself after a lost connection, a 401 or a 429. Any other error waits for the owner, because each try costs money.
+- **Chat and comments:** [dictation.ts](../web/src/voice/dictation.ts) uses the same recorder and cuts, but keeps the sound in memory and gives only the words to the field.
+
+The mark keeps the recording alive: a file that no note mentions goes to the trash with the daily cleanup, and comes back when an undo mentions it again.
 
 ### 1. Start
 

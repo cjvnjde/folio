@@ -1,5 +1,6 @@
 import type { Extension } from '@codemirror/state'
 import { calloutTitles } from './calloutEdits'
+import { dictatedMarks } from './dictatedMark'
 import { blockEdges, separateBlocks } from './edges'
 import { equations } from './equation'
 import { typesEarly } from './equationWidget'
@@ -33,4 +34,6 @@ export const editingRules: Extension = [
   // Keeps an open equation whole.
   equations,
   typesEarly,
+  // Keeps the microphone after dictated text at its end.
+  dictatedMarks,
 ]

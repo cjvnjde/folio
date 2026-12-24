@@ -13,6 +13,7 @@ import { spaceComposed } from './calloutEdits'
 import { clearance } from './clearance'
 import { clipboard } from './clipboard'
 import { wikiPicker } from './completions'
+import { enterPastMark } from './dictatedMark'
 import { displayChanges, displayMode } from './displayMode'
 import { editingRules } from './editingRules'
 import { refreshLinks } from './markup'
@@ -75,6 +76,7 @@ const firstKeys = (props: () => EditorProps) =>
     keymap.of([
       { key: 'Enter', run: acceptCompletion },
       { key: 'Enter', run: leaveEquation },
+      { key: 'Enter', run: enterPastMark, shift: enterPastMark },
       { key: 'Enter', run: continueMarkdown },
       { key: 'Backspace', run: deleteMarkup },
       { key: 'Tab', run: acceptCompletion },
