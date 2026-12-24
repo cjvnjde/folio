@@ -21,11 +21,12 @@ Each tool that changes something also needs:
 
 ## Find and read
 
-These need `read`. `guide` works with every grant.
+These need `read`. `guide` and `help` work with every grant.
 
 | Tool | Fields | Returns |
 | --- | --- | --- |
 | `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, `widgets` about interactive HTML, `comments` about working with comments, and `views` about lists, boards and calendars of other notes |
+| `help` | `page?` | These docs, for questions about how to use Folio or set it up. Without a page: the list of pages |
 | `list` | `folder?, offset?` | Folders, notes and files |
 | `lookup` | `path` | One entry with its ID and revision |
 | `search` | `query?, tag?, folder?, offset?` | Notes, files and folders with all the words in their text or path, in any order, or the notes with the tag |

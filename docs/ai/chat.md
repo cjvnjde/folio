@@ -22,8 +22,9 @@ There is no switch between asking and editing. If you ask for a change, the assi
 | Draw | “Draw our weekend in Porto on a [canvas](../write/canvases.md).” |
 | Calculate | “Add a slider that shows my walking time for 6 km.” |
 | Research | “Open this link and add the opening hours here.” |
+| Learn Folio | “How do I record a voice note?” |
 
-The assistant knows the open note. It finds others by itself, and moves or deletes files only when you ask.
+The assistant knows the open note. It finds others by itself, and moves or deletes files only when you ask. It can also read these docs, for the version of Folio that you run.
 
 ## Point to a passage
 

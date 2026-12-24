@@ -13,6 +13,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
+COPY docs/ docs/
 COPY web/*.go web/
 COPY --from=frontend /src/web/dist web/dist
 RUN CGO_ENABLED=1 go build -tags embed -trimpath -ldflags='-s -w' -o /workspace ./cmd/workspace

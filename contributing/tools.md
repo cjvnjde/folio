@@ -69,6 +69,12 @@ The description decides whether a model loads the topic, so it is the most impor
 
 Then try it with the real model: about ten requests that should load it, direct ones, indirect ones and some in another language, and as many that should not. When it fails, change the description, not the text. [A test](../internal/ai/earlier_test.go) fails when the text that every message starts with gets too long.
 
+## The user docs
+
+**The guide is for the model, and `help` is for the owner.** The guide says how a model changes notes. How a person records a voice note, works offline or turns on Git is in the [user docs](user-docs.md), and `help` in [help.go](../internal/tools/help.go) reads them. Without a page it returns the names and descriptions of all pages, so a new page needs nothing else than a good description.
+
+The pages are [built into the server](../docs/pages.go). So they fit the version that runs, also without internet. Links in them lead to the website, because an answer can repeat them. Pictures are left out. A changed page is there after the server is built again.
+
 ## Add or change a tool
 
 1. Write it in the file of its topic in [internal/tools](../internal/tools/) with `Define`. The struct of its arguments is the schema: a `jsonschema` tag describes a field, and `omitempty` makes it optional.

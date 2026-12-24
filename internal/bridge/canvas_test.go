@@ -116,6 +116,9 @@ func TestTheGuideAndPathsWorkForEveryAgent(t *testing.T) {
 		if out := call(t, w.client(t, token), "guide", fields{"topic": "canvas"}, ""); len(out) == 0 {
 			t.Fatalf("%s got no guide", token)
 		}
+		if out := call(t, w.client(t, token), "help", fields{"page": "agents/connect"}, ""); out["title"] != "Connect an agent" {
+			t.Fatalf("%s got no docs: %v", token, out)
+		}
 	}
 	reader := w.client(t, "reader")
 	note := w.entries["Shared/note.md"]

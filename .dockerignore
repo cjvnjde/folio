@@ -3,6 +3,8 @@
 !go.sum
 !cmd/**
 !internal/**
+!docs/*.go
+!docs/*/*.md
 !web/*.go
 !web/package*.json
 !web/tsconfig.json

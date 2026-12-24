@@ -26,7 +26,7 @@ generate() {
 
 if [[ "${1:-}" == --fix ]]; then
 	generate
-	gofmt -w cmd internal web/*.go
+	gofmt -w cmd internal docs/*.go web/*.go
 	web oxlint --fix --quiet || true
 	web prettier --log-level warn --write .
 	web prettier --log-level warn --write "${other_code[@]}"
@@ -44,7 +44,7 @@ api_types() {
 }
 go_format() {
 	local files
-	files=$(gofmt -l cmd internal web/*.go)
+	files=$(gofmt -l cmd internal docs/*.go web/*.go)
 	[[ -z "$files" ]] || { echo "$files"; return 1; }
 }
 

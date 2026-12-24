@@ -1,6 +1,6 @@
 # User docs and website
 
-The website has a landing page and the user docs. It is made of static files, and there is no server behind it.
+The website has a landing page and the user docs. It is made of static files, and there is no server behind it. The pages of the docs are also built into Folio, where [an AI reads them](tools.md#the-user-docs) to answer questions of the owner.
 
 | Part | Where |
 | --- | --- |
@@ -35,7 +35,7 @@ For something new, add a section to the page where people would look for it. Add
 ```markdown
 ---
 title: Tables
-description: One sentence for search engines, with the words that people search for.
+description: One sentence with the words that people search for. Search engines show it, and an AI chooses the page by it.
 ---
 ```
 

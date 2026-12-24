@@ -47,7 +47,7 @@ The arrows to AI and the browser API share the same origin and session checks. A
 | Web app | [web/src](../web/src/) | See [web app folders](#web-app-folders). |
 | Packaging | [web/vite.config.ts](../web/vite.config.ts), [web/pack.ts](../web/pack.ts), [web/embed.go](../web/embed.go), [Dockerfile](../Dockerfile) | Versioned static shell and offline dependencies, production embedding, non-root image. The build keeps text files only as Brotli and gzip, and [files.go](../internal/server/files.go) sends the one that the browser reads. |
 
-The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `tools`, then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `Files` interface of `tools`, which has no way to change anything. Only `task_changes.go` there can, for scheduled tasks. `mcpclient` and `schedule` depend on none of them, and only `ai` uses them.
+The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `tools`, which also has the pages of [docs](../docs/pages.go), then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `Files` interface of `tools`, which has no way to change anything. Only `task_changes.go` there can, for scheduled tasks. `mcpclient` and `schedule` depend on none of them, and only `ai` uses them.
 
 ### Adding something
 

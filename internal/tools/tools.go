@@ -7,6 +7,7 @@
 //   - change.go is where the callers differ: MCP saves a change at once, and the
 //     assistant keeps it for the owner's browser
 //   - guide.go explains how to work with Folio, in topics that a model loads
+//   - help.go has the user docs, for questions of the owner about Folio
 //   - the other files hold the tools, grouped by what they work on
 //
 // A tool that only one side can have is defined there. contributing/tools.md lists these
@@ -29,8 +30,8 @@ import (
 
 // Shared are the tools of both sides, in the order that a model sees them.
 var Shared = []Tool{
-	// How to work with Folio: guide.go
-	guide,
+	// How to work with Folio: guide.go for the model, and help.go for the owner
+	guide, help,
 	// Looking around: find.go
 	list, search, searchNote, listTags, lookup, read, outline, backlinks, outboundLinks, history, listTrash,
 	// Templates: templates.go
