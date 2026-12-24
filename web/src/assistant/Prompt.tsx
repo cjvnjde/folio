@@ -21,6 +21,7 @@ import { errorMessage } from '../lib/errors'
 import { matches, type SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
 import { Send } from '../ui/Send'
+import { takeFocus } from '../ui/takeFocus'
 import { keyboardClosed } from '../ui/typing'
 import { useStableCallback } from '../ui/useStableCallback'
 import { attachmentFolder } from '../vault/paths'
@@ -241,9 +242,10 @@ export function Prompt({
     if (sends) sendNow()
     else back()
   })
-  // A phone gets its keyboard back only for who wants to type.
+  // A phone gets its keyboard back only for who wants to type. The chat closes without the focus.
   function back() {
-    if (!keyboardClosed()) view.current!.focus()
+    if (keyboardClosed()) takeFocus(root.current)
+    else view.current!.focus()
   }
 
   async function uploadFiles(files: File[], dropped = false) {
@@ -372,7 +374,7 @@ export function Prompt({
     if (locked || page.pending || disabled || !prompt.text.trim()) return
     picker.close()
     resize(false)
-    view.current!.focus()
+    back()
     expand(true)
     void book.submit(doc, undefined, { autoIds, linkIds, servers: serverNames })
   }

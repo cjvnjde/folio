@@ -6,6 +6,7 @@ import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
 import { saveFile } from '../lib/saveFile'
 import { BackCloses } from '../ui/BackCloses'
+import { takeFocus } from '../ui/takeFocus'
 import { keyboardClosed } from '../ui/typing'
 import { basename } from '../vault/paths'
 import { AudioPlayer } from '../voice/AudioPlayer'
@@ -94,7 +95,10 @@ function RecordingPopover(
             ref={popup}
             className="menu folio-recording"
             aria-label="Recording"
-            initialFocus={() => popup.current!.querySelector('button')}
+            initialFocus={() => {
+              takeFocus(popup.current!.querySelector('button'))
+              return false
+            }}
             finalFocus={() => {
               back()
               return false

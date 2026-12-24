@@ -27,7 +27,9 @@ function Transcribe({ notes, note, asset }: NonNullable<Actions['voice']>) {
 export function AudioRow({ name, url, actions }: { name: string; url: string; actions: Actions }) {
   const { voice, comment, download, open, remove } = actions
   return (
-    <span className="audio-row" role="group" aria-label={name}>
+    // Safari never focuses a slider, so without this the note would take the focus, and a phone
+    // would show its keyboard.
+    <span className="audio-row" role="group" aria-label={name} tabIndex={-1}>
       <AudioPlayer url={url}>
         <span className="audio-name" title={name}>
           {name.replace(/\.[^.]+$/, '')}

@@ -979,6 +979,7 @@
 }
 /* A sound of the vault is one line, with everything it can do in its menu. */
 .fr-widget .audio-row {
+  outline: none;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -995,7 +996,8 @@
     sans-serif;
 }
 .audio-name {
-  flex: 0 1 auto;
+  /* It makes room for the slider. */
+  flex: 0 99 auto;
   min-width: 3em;
   max-width: 280px;
   overflow: hidden;

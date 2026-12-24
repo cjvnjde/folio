@@ -254,7 +254,18 @@
   }
 }
 .audio-player input[type='range'] {
-  flex: 1 1 60px;
+  --knob: 12px;
+  /* The line begins where the knob can be seen. */
+  --end: calc(var(--knob) / 2 - 6px);
+  --at: calc(var(--knob) / 2 + (100% - var(--knob)) * var(--played));
+  --line-played: linear-gradient(
+    to right,
+    transparent var(--end),
+    var(--fg) 0 var(--at),
+    var(--line) 0 calc(100% - var(--end)),
+    transparent 0
+  );
+  flex: 1 1 110px;
   min-width: 0;
   height: 24px;
   margin: 0;
@@ -265,35 +276,44 @@
   appearance: none;
   -webkit-appearance: none;
 }
+/* A finger needs more to hold on to than it sees. */
+@media (pointer: coarse) {
+  .audio-player input[type='range'] {
+    --knob: 32px;
+    height: 40px;
+    margin-inline: calc(var(--end) * -1);
+  }
+}
 .audio-player input[type='range']:disabled {
   cursor: default;
 }
 .audio-player input::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--fg) var(--played), var(--line) var(--played));
+  background: var(--line-played);
 }
 .audio-player input::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--fg) var(--played), var(--line) var(--played));
+  background: var(--line-played);
 }
 .audio-player input::-webkit-slider-thumb {
-  width: 12px;
-  height: 12px;
-  margin-top: -4px;
+  width: var(--knob);
+  height: var(--knob);
+  margin-top: calc(2px - var(--knob) / 2);
   border: 0;
   border-radius: 50%;
-  background: var(--fg);
+  background: radial-gradient(var(--fg) 5.5px, transparent 6.5px);
+  box-shadow: none;
   appearance: none;
   -webkit-appearance: none;
 }
 .audio-player input::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: var(--knob);
+  height: var(--knob);
   border: 0;
   border-radius: 50%;
-  background: var(--fg);
+  background: radial-gradient(var(--fg) 5.5px, transparent 6.5px);
 }
 .audio-player input:disabled::-webkit-slider-thumb {
   opacity: 0;

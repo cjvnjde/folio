@@ -38,7 +38,7 @@ export function VoiceRecorder({ voice }: { voice: VoiceNotes }) {
           onClick={paused ? voice.resume : voice.pause}
         >
           <span className="voice-dot" aria-hidden="true" />
-          {silent ? <span role="status">No sound from the microphone</span> : <Levels meter={voice} />}
+          {silent ? <span role="status">No sound</span> : <Levels meter={voice} />}
           <RecordedTime meter={voice} />
         </button>
       ) : (

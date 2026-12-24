@@ -296,3 +296,23 @@ it('puts what is said at the cursor, or sends it at once', async () => {
   await vi.waitFor(() => expect(submit).toHaveBeenCalled())
   expect(draft().text).toBe('Write two words, and two words')
 })
+
+it('leaves the keyboard of a phone closed after what is said', async () => {
+  const { draft, submit, options, button, ...chat } = await prompt()
+  options.session.ai.voiceModel = 'speech'
+  await chat.reopen(() => {})
+  const media = vi.spyOn(window, 'matchMedia')
+  media.mockReturnValue({ matches: true, addEventListener() {}, removeEventListener() {} } as never)
+  const writes = () => input.current!.contains(document.activeElement)
+  await act(async () => button('Dictate').click())
+  await act(() => microphone.recorder.give('sound'))
+  await act(async () => button('Stop dictation').click())
+  await vi.waitFor(() => expect(draft().text).toBe('two words'))
+  expect(writes()).toBe(false)
+  await act(async () => button('Send to AI').click())
+  expect(submit).toHaveBeenCalled()
+  expect(writes()).toBe(false)
+  // The chat closes once the focus leaves it.
+  expect(chat.host.contains(document.activeElement)).toBe(true)
+  media.mockRestore()
+})

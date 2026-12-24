@@ -519,6 +519,9 @@
   border-radius: var(--corner-full);
   background-color: color-mix(in srgb, var(--fg) 7%, transparent);
 }
+.folio-together .folio-mic.has-text {
+  margin-inline-start: 6px;
+}
 .folio-mic.is-failed {
   color: var(--danger);
 }

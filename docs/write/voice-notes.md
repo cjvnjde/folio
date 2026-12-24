@@ -86,6 +86,6 @@ In the chat and in comments, it is always only in the memory of the tab. The bro
 | **Folio may not use the microphone** | Allow it for this site in the settings of the browser, or of the phone. Then choose **Try again** |
 | **No sound came from the microphone** | Close Folio completely and open it again. On an iPhone this can happen after the installed app was in the background |
 | **A browser only records on a site with HTTPS** | Open Folio [over HTTPS](../install/server.md) |
-| **No sound from the microphone** while you talk | The microphone is muted, or the browser uses another one |
+| **No sound** while you talk | The microphone is muted, or the browser uses another one |
 | A player instead of text, or no microphone next to **Send** | Turn on AI, and check **Voice** for a model in **Settings → AI → Manage models** |
 | Wrong words, or a language is translated | Try another [voice model](../ai/set-up.md#3-choose-models) |

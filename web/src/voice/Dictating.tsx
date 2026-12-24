@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { LoaderCircle, Mic, Square, X } from 'lucide-react'
+import { takeFocus } from '../ui/takeFocus'
 import type { Dictation, Speech } from './dictation'
 import { Levels, RecordedTime } from './Levels'
 import './voice.css'
@@ -36,7 +37,7 @@ export function Dictating({
   // The field is hidden or read-only, so the focus must not stay there: a comment closes once
   // it is lost. Enter stops, and Escape throws it away.
   useLayoutEffect(() => {
-    if (phase !== 'working') main.current?.focus({ preventScroll: true })
+    if (phase !== 'working') takeFocus(main.current)
   }, [phase])
   const working = phase === 'working'
   return (
@@ -65,7 +66,7 @@ export function Dictating({
       ) : (
         <>
           {again || silent ? (
-            <p role="status">{again ? 'Transcribing…' : 'No sound from the microphone'}</p>
+            <p role="status">{again ? 'Transcribing…' : 'No sound'}</p>
           ) : (
             <Levels meter={dictation} />
           )}

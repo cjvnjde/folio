@@ -13,7 +13,10 @@ export function AudioPlayer({ url, children }: { url?: string; children?: ReactN
   useEffect(() => {
     const player = audio.current!
     if (!url) return
+    // Play can be pressed before the address of the sound is known, and a new one stops it.
+    const wanted = !player.paused
     player.src = url
+    if (wanted) player.play().catch(() => undefined)
     // Stops the sound and the download.
     return () => {
       player.pause()
@@ -29,13 +32,7 @@ export function AudioPlayer({ url, children }: { url?: string; children?: ReactN
   const label = playing ? 'Pause' : 'Play'
   return (
     <span className="audio-player">
-      <button
-        className="audio-play"
-        title={label}
-        aria-label={label}
-        disabled={!url || broken}
-        onClick={toggle}
-      >
+      <button className="audio-play" title={label} aria-label={label} disabled={broken} onClick={toggle}>
         {playing ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
       </button>
       {children}
@@ -54,7 +51,7 @@ export function AudioPlayer({ url, children }: { url?: string; children?: ReactN
             step="any"
             value={time}
             disabled={!length}
-            style={{ '--played': `${length ? (time / length) * 100 : 0}%` } as CSSProperties}
+            style={{ '--played': length ? time / length : 0 } as CSSProperties}
             onChange={({ target }) => {
               audio.current!.currentTime = Number(target.value)
               setTime(Number(target.value))
