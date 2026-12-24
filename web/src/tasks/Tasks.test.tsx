@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { getTaskTools, type Task } from '../api'
+import { getTaskTools, type Entry, type Task } from '../api'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
 import { notify } from '../ui/Toasts'
@@ -156,13 +156,37 @@ it('sends the owner to a task in the list that they have not agreed to yet', asy
     task({ id: 'new' }),
     task({ id: 'changed', on: true, paused: 'changed' }),
   )
-  const { host } = await show(<TaskList {...{ tasks, open }} close={vi.fn()} />)
+  const { host } = await show(<TaskList {...{ tasks, vault, open }} close={vi.fn()} />)
   const rows = [...host.querySelectorAll('.task-row')]
   expect(rows.map((row) => !!row.querySelector('[role=switch]'))).toEqual([true, false, false])
   for (const row of rows.slice(1))
     await act(async () => row.querySelector<HTMLButtonElement>('.task-actions button')!.click())
   expect(open.mock.calls).toEqual([['new'], ['changed']])
   expect(tasks.turnOn).not.toHaveBeenCalled()
+})
+
+it('links the pages that the last run wrote, but not the page of the task again', async () => {
+  const page = (path: string, deleted = false) => ({ id: path, path, kind: 'note', deleted }) as Entry
+  const paths = ['Today.md', 'Daily/Mon.md', 'Daily/Tue.md', 'Daily/Wed.md', 'Daily/Thu.md']
+  const entries = [...paths.map((path) => page(path)), page('Daily/Gone.md', true)]
+  const all = { entries, at: (path: string) => entries.find((one) => one.path === path) } as Vault
+  const last = (...pages: string[]) => ({ at: new Date().toISOString(), text: 'Done.', pages })
+  const links = async (fields: Partial<Task>) => {
+    const tasks = tasksOf(task({ on: true, ...fields }))
+    const { host } = await show(<TaskList {...{ tasks, vault: all, open: vi.fn() }} close={vi.fn()} />)
+    return {
+      text: host.querySelector('[role=status]')!.textContent.split(' · ').at(-1),
+      links: [...host.querySelectorAll('a')].map((link) => link.getAttribute('href')),
+    }
+  }
+  const [, mon, tue, wed, thu] = paths
+  expect(await links({ writes: 'Daily', last: last(mon, 'Daily/Gone.md') })).toEqual({
+    text: 'wrote Mon',
+    links: ['/n/Daily%2FMon.md'],
+  })
+  const many = await links({ writes: 'Daily', last: last(mon, tue, wed, thu) })
+  expect([many.text, many.links.length]).toEqual(['wrote Mon, Tue, Wed and 1 more', 3])
+  expect((await links({ last: last('Today.md') })).links).toEqual([])
 })
 
 it('shows below an answer the tasks that it wrote', async () => {

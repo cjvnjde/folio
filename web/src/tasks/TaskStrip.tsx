@@ -1,24 +1,50 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Clock, LoaderCircle, Pencil, Play } from 'lucide-react'
-import type { Task } from '../api'
+import type { Entry, Task } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
+import { label } from '../vault/titles'
 import { ScheduleDialog, type ScheduleOptions } from './ScheduleDialog'
 import { useTurnOn } from './TurnOn'
 import type { Tasks } from './useTasks'
 import { active, concern, status, targetName } from './words'
 import './tasks.css'
 
+const PageLink = ({ page }: { page: Entry }) => (
+  <a href={`/n/${encodeURIComponent(page.id)}`} title={page.path}>
+    {label(page)}
+  </a>
+)
+
 /** The page or folder that a task writes to, as a link once it is there. */
 function Target({ task, vault }: { task: Task; vault: Vault }) {
   const page = vault.at(task.writes)
-  const name = targetName(task.writes)
-  if (page?.kind !== 'note') return <span title={task.writes}>{name}</span>
+  if (page?.kind === 'note') return <PageLink page={page} />
+  return <span title={task.writes}>{targetName(task.writes)}</span>
+}
+
+/** How many pages of a run have a link. */
+const MOST_LINKS = 3
+
+/** The pages that the last run wrote. A task with a page of its own has the link to that already. */
+function Written({ task: { last, writes, running }, vault }: { task: Task; vault: Vault }) {
+  const pages = vault.entries.filter(
+    ({ id, deleted, path }) => last?.pages?.includes(id) && !deleted && path !== writes,
+  )
+  if (running || !pages.length) return null
+  const more = pages.length - MOST_LINKS
   return (
-    <a href={`/n/${encodeURIComponent(page.id)}`} title={task.writes}>
-      {name}
-    </a>
+    <>
+      {' · wrote '}
+      {pages.slice(0, MOST_LINKS).map((page, i) => (
+        <Fragment key={page.id}>
+          {i > 0 && ', '}
+          <PageLink page={page} />
+        </Fragment>
+      ))}
+      {more > 0 && ` and ${more} more`}
+    </>
   )
 }
 
@@ -48,7 +74,7 @@ export function Reach({ task, vault }: { task: Task; vault: Vault }) {
 }
 
 /** What the owner has to know about a task, when it runs next, and how the last run went. */
-export function Progress({ task }: { task: Task }) {
+export function Progress({ task, vault }: { task: Task; vault: Vault }) {
   const warning = concern(task)
   const { last, running } = task
   const used = [...new Set((last?.calls ?? []).map((call) => call.server))]
@@ -57,6 +83,7 @@ export function Progress({ task }: { task: Task }) {
       {warning && <p className="task-warning">{warning}</p>}
       <p className="task-status" role="status">
         {status(task)}
+        <Written task={task} vault={vault} />
       </p>
       {last && !warning && !running && (
         <p className={last.failed ? 'task-warning' : 'task-result'} title={last.text}>
@@ -157,7 +184,7 @@ function TaskStrip({
           </strong>
           <Reach task={task} vault={vault} />
         </p>
-        <Progress task={task} />
+        <Progress task={task} vault={vault} />
       </div>
       <div className="task-actions">
         <button className="icon" title="Edit schedule" aria-label="Edit schedule" onClick={edit}>

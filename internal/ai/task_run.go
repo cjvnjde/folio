@@ -252,7 +252,7 @@ func (s *Service) runTask(ctx context.Context, p plan, allow []ServerTool, now t
 		return result, s.closed && !w.changedElsewhere()
 	}
 	if err == nil {
-		err = s.keep(w, p.ID, now)
+		result.Pages, err = s.keep(w, p.ID, now)
 	}
 	if err == errCalls {
 		err = errTaskCalls

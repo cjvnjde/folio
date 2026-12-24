@@ -588,6 +588,10 @@ export interface TaskResult {
    * Text is what the assistant says about the run, or what went wrong.
    */
   text: string
+  /**
+   * Pages are the IDs of the notes that the run made or changed.
+   */
+  pages?: string[]
   calls?: ServerCall[]
 }
 /**

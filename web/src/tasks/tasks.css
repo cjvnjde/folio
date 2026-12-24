@@ -37,6 +37,10 @@
   text-decoration-color: var(--line);
   text-underline-offset: 3px;
 }
+/* A name such as 2026-03-01 doesn't break at its hyphens. */
+.task-about a {
+  display: inline-block;
+}
 .task-about a:hover,
 .task-name:hover {
   text-decoration-color: currentColor;

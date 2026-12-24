@@ -75,7 +75,8 @@ func (l limited) Draw(*tools.Change, tools.CanvasEdit) (tools.CanvasResult, tool
 // keep saves the changes of a scheduled run in the vault, each note with one
 // operation. An operation goes on from the text that the run saw, so it merges
 // with what was written since, also with edits that a browser still has to send.
-func (s *Service) keep(w *work, task string, now time.Time) error {
+// It returns the IDs of the notes that it saved, also if another one fails.
+func (s *Service) keep(w *work, task string, now time.Time) (pages []string, err error) {
 	made := 0
 	apply := func(op vault.Operation) error {
 		made++
@@ -101,7 +102,7 @@ func (s *Service) keep(w *work, task string, now time.Time) error {
 	} else if len(w.steps) > 0 && w.target.entry.ID == "" {
 		if _, there := s.at(folder); !there {
 			if err := apply(vault.Operation{Kind: vault.OpKindCreate, FileKind: vault.KindFolder, EntityID: w.ID, Path: folder}); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
@@ -115,27 +116,31 @@ func (s *Service) keep(w *work, task string, now time.Time) error {
 		case ChangeKindCreateNote:
 			op.FileKind, op.Text = vault.KindNote, w.drafts[step.id].Text
 		default:
-			return errVault
+			return pages, errVault
 		}
 		if !w.target.holds(op.Path) {
-			return errVault
+			return pages, errVault
 		}
 		if err := apply(op); err != nil {
-			return err
+			return pages, err
+		}
+		if op.FileKind == vault.KindNote {
+			pages = append(pages, step.id)
 		}
 	}
 	for _, d := range w.edited() {
 		e, ok := s.docs.Lookup(d.ID)
 		if !ok || e.Deleted || !w.target.holds(e.Path) {
-			return fmt.Errorf("%s was moved or deleted during the run.", d.Path)
+			return pages, fmt.Errorf("%s was moved or deleted during the run.", d.Path)
 		}
 		op := vault.Operation{Kind: vault.OpKindEdit, EntityID: d.ID, Path: e.Path, Text: d.Text, BaseRevision: d.Revision, BaseText: &d.saved}
 		op.RestrictedFolder = folder
 		if err := apply(op); err != nil {
-			return err
+			return pages, err
 		}
+		pages = append(pages, d.ID)
 	}
-	return nil
+	return pages, nil
 }
 
 // at is what is saved at a path.

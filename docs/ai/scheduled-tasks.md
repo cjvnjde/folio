@@ -37,7 +37,7 @@ Nobody answers questions during a run, so the prompt has to say everything. Say 
 
 ## See how it goes
 
-At the top of the prompt you see when it runs, what it writes to, and how the last run went.
+At the top of the prompt you see when it runs, what it writes to, and how the last run went. If it writes to a folder, there are links to the pages that the last run made or changed.
 
 ![The task Open tasks with its next run, its last result, a pencil, Run now and a switch](../images/scheduled-task.webp)
 

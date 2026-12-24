@@ -281,11 +281,15 @@ func TestATaskChangesOnlyItsTarget(t *testing.T) {
 			turnOn(t, mux)
 			*now = now.Add(24 * time.Hour)
 			due(t, s)
-			if last := seen(t, mux).Last; last == nil || last.Failed {
+			last := seen(t, mux).Last
+			if last == nil || last.Failed {
 				t.Fatalf("%+v", last)
 			}
 			for path, text := range tc.want {
 				before[path] = text
+				if e, _ := s.at(path); len(last.Pages) != 1 || last.Pages[0] != e.ID {
+					t.Errorf("does not say that it wrote %s: %v", path, last.Pages)
+				}
 			}
 			tree, _ = store.Tree()
 			for _, e := range tree {
@@ -324,12 +328,12 @@ func TestTheVaultRefusesWhatIsOutsideOfTheTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.apply([]tools.Edit{{Text: "x"}})
-	if err := s.keep(w, taskID, *now); err == nil || textOf(t, store, "Main.md") != "one two" {
+	if _, err := s.keep(w, taskID, *now); err == nil || textOf(t, store, "Main.md") != "one two" {
 		t.Error("changed another note", err)
 	}
 	delete(w.drafts, "main")
 	w.steps = []*step{{VaultAction{Kind: ChangeKindTrash, Path: "Journal/One.md"}, "Journal-One-md"}}
-	if err := s.keep(w, taskID, *now); err == nil || textOf(t, store, "Journal/One.md") != "one" {
+	if _, err := s.keep(w, taskID, *now); err == nil || textOf(t, store, "Journal/One.md") != "one" {
 		t.Error("deleted a note", err)
 	}
 }
@@ -350,6 +354,30 @@ func TestATaskMergesWithWhatWasWrittenMeanwhile(t *testing.T) {
 	due(t, s)
 	if got := textOf(t, store, "Today.md"); got != "# Mine\n\nFirst and second.\n\n# Tasks\n\n- [ ] Call Ana\n" {
 		t.Errorf("%q, %+v", got, seen(t, mux).Last)
+	}
+}
+
+func TestATaskSaysWhatItWroteBeforeItFailed(t *testing.T) {
+	var store *vault.Store
+	round := 0
+	s, opened, mux, now := taskFixture(t, strings.Replace(taskText, "Today.md", "Journal", 1), func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		switch round++; round {
+		case 1:
+			sendTool(w, "1", "create_note", `{"path":"Journal/One.md","text":"one"}`)
+		case 2:
+			sendTool(w, "2", "create_note", `{"path":"Journal/Two.md","text":"two"}`)
+		default:
+			addNotes(t, store, map[string]string{"Journal/Two.md": "mine"})
+			sendChunks(w, "Done.")
+		}
+	})
+	store = opened
+	turnOn(t, mux)
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	last := seen(t, mux).Last
+	if e, _ := s.at("Journal/One.md"); !last.Failed || e.ID == "" || !slices.Equal(last.Pages, []string{e.ID}) || textOf(t, store, "Journal/Two.md") != "mine" {
+		t.Errorf("%+v", last)
 	}
 }
 

@@ -429,6 +429,7 @@ export default function App({
       {dialog?.type === 'tasks' && (
         <TaskList
           tasks={tasks}
+          vault={vault}
           open={(id) => {
             closeDialog()
             void open(id)

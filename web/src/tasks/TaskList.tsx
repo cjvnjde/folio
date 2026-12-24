@@ -1,5 +1,6 @@
 import { Clock, LoaderCircle } from 'lucide-react'
 import type { Task } from '../api'
+import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
 import { noteName } from '../vault/paths'
 import { Progress, TaskSwitch, When } from './TaskStrip'
@@ -9,10 +10,12 @@ import { targetName } from './words'
 /** Every scheduled task: when it runs, how the last run went, and a switch. */
 export function TaskList({
   tasks,
+  vault,
   open,
   close,
 }: {
   tasks: Tasks
+  vault: Vault
   open: (id: string) => void
   close: () => void
 }) {
@@ -21,14 +24,24 @@ export function TaskList({
       <div className="task-list">
         {!tasks.list.length && <p role="status">Nothing is scheduled any more.</p>}
         {tasks.list.map((task) => (
-          <Row key={task.id} {...{ task, tasks, open }} />
+          <Row key={task.id} {...{ task, tasks, vault, open }} />
         ))}
       </div>
     </Modal>
   )
 }
 
-function Row({ task, tasks, open }: { task: Task; tasks: Tasks; open: (id: string) => void }) {
+function Row({
+  task,
+  tasks,
+  vault,
+  open,
+}: {
+  task: Task
+  tasks: Tasks
+  vault: Vault
+  open: (id: string) => void
+}) {
   // Turning on means to agree to what the prompt says, so the owner has to see it when
   // it is new, or no longer what they agreed to.
   const look = task.on ? !!task.paused : !task.known || !!task.problem
@@ -45,7 +58,7 @@ function Row({ task, tasks, open }: { task: Task; tasks: Tasks; open: (id: strin
           <When task={task} zone={tasks.zone} />
           {task.writes && ` · writes to ${targetName(task.writes)}`}
         </p>
-        <Progress task={task} />
+        <Progress task={task} vault={vault} />
       </div>
       <div className="task-actions">
         {look ? (

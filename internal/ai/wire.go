@@ -462,7 +462,9 @@ type TaskResult struct {
 	At     time.Time `json:"at"`
 	Failed bool      `json:"failed,omitzero"`
 	// Text is what the assistant says about the run, or what went wrong.
-	Text  string       `json:"text"`
+	Text string `json:"text"`
+	// Pages are the IDs of the notes that the run made or changed.
+	Pages []string     `json:"pages,omitempty"`
 	Calls []ServerCall `json:"calls,omitempty"`
 }
 
