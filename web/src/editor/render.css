@@ -694,13 +694,22 @@
 .fr-widget .fr-file:empty {
   display: none;
 }
-.fr-widget .fr-note {
+/* What comes from another file has a line beside it, so that it doesn't read as a part of the
+   page: a note, a table, text, a PDF, a web page or a canvas. */
+.fr-widget {
+  --beside: calc(1em + 3px);
+}
+.fr-widget .fr-preview {
   display: block;
-  padding-inline-start: 1em;
+  padding-inline-start: calc(var(--beside) - 3px);
   border-inline-start: 3px solid var(--line);
 }
-.fr-widget .fr-text {
-  display: block;
+/* The size of a PDF is that of its page, without the line. */
+.fr-sized:has(> .fr-body > .fr-preview > .fr-media > canvas) {
+  width: calc(var(--frame-width) + var(--beside)) !important;
+}
+.fr-sized > .fr-body > .fr-preview:has(> .fr-media > canvas) {
+  box-sizing: content-box;
 }
 .fr-widget :is(.fr-note, .fr-text) {
   margin-block: 0.45em;
@@ -933,8 +942,8 @@
     min-height: 40px;
     padding-inline: 0.4rem;
   }
-  .fr-widget .fr-note {
-    padding-inline-start: 0.6em;
+  .fr-widget {
+    --beside: calc(0.6em + 3px);
   }
   .fr-widget :is(th, td) {
     padding: 0.36em 0.55em;

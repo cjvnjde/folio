@@ -141,7 +141,10 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const [entry] = matches
   if (entry.kind === 'asset') {
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
-    if (canvasPath.test(entry.path)) return whiteboard(host, entry, ctx)
+    if (canvasPath.test(entry.path)) {
+      host.classList.add('fr-preview')
+      return whiteboard(host, entry, ctx)
+    }
     if (textLook(entry)) return textFile(host, entry, open, ctx)
     const options = {
       alt,
@@ -170,7 +173,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
     host.replaceChildren(action(`${cycle ? 'Recursive embed' : 'Embed limit'} · Open ${target}`, open))
     return
   }
-  host.className = 'fr-note'
+  host.className = 'fr-note fr-preview'
   host.role = 'group'
   host.ariaLabel = alt || target
   const body = document.createElement('span')

@@ -77,6 +77,18 @@ it('has its own tools in another note', async () => {
   expect(inside.map(labels)).toEqual([['Open original (a.py)', 'Download']])
 })
 
+it('has a line beside what comes from another file, but not beside pictures and sounds', async () => {
+  const lines = ['![[prices.csv]]', '![a](a.py)', '![[Other]]', '![p](page.html)']
+  const others = ['![p](one.png)', '![s](tone.mp3)', '![z](thing.zip)']
+  const { host } = await open(`Before\n\n${[...lines, ...others].join('\n\n')}\n`, [
+    entry('Other.md', 'note'),
+    ...['page.html', 'one.png', 'tone.mp3', 'thing.zip'].map((path) => entry(path)),
+  ])
+  await vi.waitUntil(() => host.querySelector('.fr-note .fr-code'))
+  const marked = [...host.querySelectorAll('.fr-widget')].map((one) => !!one.querySelector('.fr-preview'))
+  expect(marked).toEqual([...lines.map(() => true), ...others.map(() => false)])
+})
+
 it('changes a table in the note without drawing it again', async () => {
   const { host, editAsset, entries, update, view, text } = await open('Before\n\n![[prices.csv]]\n')
   const table = host.querySelector('.file-table')!

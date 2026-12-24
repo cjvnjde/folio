@@ -71,6 +71,8 @@ export async function asset(
     host.append(actions)
   }
   if (nameless) content.classList.add('fr-file')
+  // A picture or a sound reads as a part of the note, and a name is no preview.
+  if (options && (html || paged)) host.classList.add('fr-preview')
   let download: (() => void) | undefined
   function showTools(...pager: HTMLElement[]) {
     // Pictures and sounds have their own.

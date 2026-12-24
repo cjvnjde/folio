@@ -3,7 +3,7 @@ title: CSV, text and code files
 description: Show CSV files as tables and JSON, YAML, text and code with colors in a Folio note, or as a link, and edit them there or on a page of their own.
 ---
 
-Drop a file into a note, or type `/attach` to choose one. The note shows what is in it, over the full width of the text:
+Drop a file into a note, or type `/attach` to choose one. The note shows what is in it, over the full width of the text. A line at its left side tells it apart from the words of the note:
 
 ```markdown
 ![Trails](assets/trails.csv)
