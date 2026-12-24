@@ -31,7 +31,11 @@ const yaml = 'source: notes # what to list\nlayout: table\ncolumns: [note, statu
 const block = (source = yaml) => '```folio-view\n' + source + '\n```'
 
 async function openWith(text: string, props: Partial<EditorProps> = {}) {
-  const note = await openNote(text, { entries, read: read as unknown as EditorProps['read'], ...props })
+  // These tests tell React when to draw, until the note goes away.
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const note = await act(() =>
+    openNote(text, { entries, read: read as unknown as EditorProps['read'], ...props }),
+  )
   const { view } = note
   const find = (selector: string) => document.querySelector<HTMLElement>(selector)
   const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
@@ -41,7 +45,10 @@ async function openWith(text: string, props: Partial<EditorProps> = {}) {
       await settled()
     })
   // React takes the menus away itself.
-  onTestFinished(() => run(() => view.dispatch({ effects: setView.of(null) })))
+  onTestFinished(async () => {
+    await run(() => view.dispatch({ effects: setView.of(null) }))
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+  })
   return {
     ...note,
     find,
@@ -240,7 +247,7 @@ describe('the menus', () => {
     await note.press('Status')
     expect(note.yaml()).toBe(yaml + '\ngroup: status')
     expect(names(note.all('.view-pair'))).toEqual(['Active', 'Done'])
-    note.find('[aria-label="Move Done"]')!.focus()
+    await note.do(() => note.find('[aria-label="Move Done"]')!.focus())
     await note.key('ArrowUp')
     expect(note.yaml()).toBe(yaml + '\ngroup: status\norder: [Done, Active]')
     expect(document.activeElement!.ariaLabel).toBe('Move Done')
@@ -263,7 +270,7 @@ describe('the menus', () => {
     expect(names(note.all('.view-item'))).not.toContain('None')
     const field = note.find('[aria-label="Add a column"]') as HTMLInputElement
     field.value = 'On hold'
-    field.focus()
+    await note.do(() => field.focus())
     await note.key('Enter')
     expect(note.yaml()).toContain('\norder: [Active, Done, On hold]')
     expect(note.all('.view-column').map((one) => one.ariaLabel)).toEqual(['Active', 'Done', 'On hold'])
@@ -319,7 +326,7 @@ describe('the menus', () => {
     expect(names(note.all('.view-item'))).toEqual(['Priority', 'Tags', 'Edited', 'Folder', 'Path'])
     await note.press('Priority')
     expect(note.yaml()).toContain('columns: [note, status, priority]')
-    note.find('[aria-label="Move Priority"]')!.focus()
+    await note.do(() => note.find('[aria-label="Move Priority"]')!.focus())
     await note.key('ArrowUp')
     expect(note.yaml()).toContain('columns: [note, priority, status]')
     expect(document.activeElement).toBe(note.find('[aria-label="Move Priority"]'))

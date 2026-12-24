@@ -19,7 +19,8 @@ vi.stubGlobal(
 )
 vi.stubGlobal('CSS', { escape: (text: string) => text })
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+// React draws by itself, as it does in the app. A test that uses act turns this on.
+vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
 Object.assign(Element.prototype, {
   scrollIntoView() {},
   getAnimations: () => [],

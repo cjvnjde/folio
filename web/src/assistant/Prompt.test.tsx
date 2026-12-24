@@ -134,7 +134,7 @@ it('chooses a model with the keyboard and keeps the prompt', async () => {
 
 it('can still undo after the chat was moved while a quoted passage changed its place', async () => {
   const { type, press, draft, book, ...chat } = await prompt()
-  book.prompt('page', { passages: [{ id: 1, from: 6, to: 11, quote: 'world' }] })
+  act(() => book.prompt('page', { passages: [{ id: 1, from: 6, to: 11, quote: 'world' }] }))
   await type('first')
   await press('Enter', { shiftKey: true })
   await type('second')

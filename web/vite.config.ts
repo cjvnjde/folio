@@ -150,6 +150,8 @@ export default defineConfig({
   test: {
     testTimeout: 30_000,
     setupFiles: ['src/testWaiting.ts', 'src/editor/testParser.ts'],
+    // Node has a localStorage too, which only warns that it is not set up.
+    execArgv: ['--no-experimental-webstorage'],
   },
   server: {
     host: '127.0.0.1',

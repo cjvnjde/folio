@@ -71,11 +71,14 @@ function navigation() {
   }
   const back = async () => {
     const moved = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
-    history.back()
-    await moved
+    await act(async () => {
+      history.back()
+      await moved
+    })
     await settle()
   }
-  return { result, settle, back, unmount }
+  const open = (id: string) => act(() => result.current.open(id))
+  return { result, settle, back, open, unmount }
 }
 
 let stop: () => void
@@ -99,9 +102,9 @@ async function start() {
 }
 
 it('opens the page of the address and gives each page its own', async () => {
-  const { result, settle, back } = await start()
+  const { result, settle, back, open } = await start()
   expect(result.current.doc?.path).toBe('Alpha.md')
-  await result.current.open(id(2))
+  await open(id(2))
   await settle()
   expect(location.pathname).toBe(address.beta)
   expect(result.current.doc?.path).toBe('Beta.md')
@@ -113,22 +116,22 @@ it('opens the page of the address and gives each page its own', async () => {
 it.each(['Back', 'a shortcut'])(
   'saves a field that has the focus before %s opens another note',
   async (way) => {
-    const { result, settle, back } = await start()
-    await result.current.open(id(2))
+    const { settle, back, open } = await start()
+    await open(id(2))
     await settle()
     const events: string[] = []
     const field = document.body.appendChild(document.createElement('input'))
     field.addEventListener('blur', () => events.push('saved'))
     field.focus()
     vault.open.mockImplementationOnce(async () => void events.push('opened'))
-    await (way === 'Back' ? back() : result.current.open(id(1)))
+    await (way === 'Back' ? back() : open(id(1)))
     expect(events).toEqual(['saved', 'opened'])
   },
 )
 
 it('does not leave the old note under the address of one that cannot be opened', async () => {
-  const { result, settle, back } = await start()
-  await result.current.open(id(2))
+  const { result, settle, back, open } = await start()
+  await open(id(2))
   await settle()
   vault.state.offline.add(id(1))
   onOpened.mockReset()
@@ -150,8 +153,8 @@ it('does not leave the old note under the address of one that cannot be opened',
 })
 
 it('keeps a note whose text cannot be saved, and its address', async () => {
-  const { result, settle, back } = await start()
-  await result.current.open(id(2))
+  const { result, settle, back, open } = await start()
+  await open(id(2))
   await settle()
   vault.state.full = true
   await back()
@@ -162,8 +165,8 @@ it('keeps a note whose text cannot be saved, and its address', async () => {
 })
 
 it('asks which file an old address means instead of keeping the last note', async () => {
-  const { result, settle, back } = await start()
-  await result.current.open(id(2))
+  const { result, settle, back, open } = await start()
+  await open(id(2))
   await settle()
   // Its ID ends like the one of Alpha.
   const twin = { ...note(1, 'Twin.md'), id: '00000000-0000-4000-8000-000081bf1001' }
@@ -177,9 +180,9 @@ it('asks which file an old address means instead of keeping the last note', asyn
 })
 
 it('keeps the open note when a link leads to one that cannot be opened', async () => {
-  const { result, settle } = await start()
+  const { result, settle, open } = await start()
   vault.state.offline.add(id(2))
-  await result.current.open(id(2))
+  await open(id(2))
   await settle()
   expect(location.pathname).toBe(address.alpha)
   expect(result.current.doc?.path).toBe('Alpha.md')

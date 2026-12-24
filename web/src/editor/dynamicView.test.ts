@@ -10,6 +10,8 @@ import { OtherNotes } from './views'
 import { changeSettings, type KeepSettings } from './viewSettings'
 
 vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
+// These tests tell React when to draw.
+vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
 const notes = {
   'Trips/Oslo.md':

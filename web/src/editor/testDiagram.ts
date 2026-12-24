@@ -13,8 +13,12 @@ vi.stubGlobal(
     override decode = () => Promise.resolve()
   },
 )
-// React draws by itself here, as it does in the app.
-vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+// Nothing glides to its place: a zoom can't be animated on a page without a size.
+vi.stubGlobal('matchMedia', (query: string) => ({
+  matches: query.includes('reduced-motion'),
+  addEventListener() {},
+  removeEventListener() {},
+}))
 const nowhere = new DOMRect()
 Element.prototype.getBoundingClientRect = function () {
   return this.matches('.fr-widget') ? new DOMRect(0, 0, 700, 300) : nowhere

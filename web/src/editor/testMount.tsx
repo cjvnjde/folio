@@ -2,9 +2,13 @@ import './testDom'
 import { act, createRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { EditorView } from '@codemirror/view'
+import { vi } from 'vitest'
 import Editor from './Editor'
 import { RecentEditors } from './recent'
 import type { EditorHandle, EditorProps } from './types'
+
+// These tests tell React when to draw.
+vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
 // For tests: opens a note the way the app does, and saves what is typed.
 export async function openEditor(
