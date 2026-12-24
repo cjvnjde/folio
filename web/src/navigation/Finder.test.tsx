@@ -58,6 +58,19 @@ it('starts with recent notes', async () => {
   expect(finder.onOpen).toHaveBeenCalledWith('C.md')
 })
 
+it('has one row for Enter, which the mouse moves as well', async () => {
+  const finder = open(['A.md', 'B.md', 'C.md'])
+  const rows = () => [...document.querySelectorAll('[role=option]')]
+  const marked = () => rows().flatMap((row, i) => (row.ariaSelected === 'true' ? [i] : []))
+  finder.press('ArrowDown')
+  act(() => void rows()[2].dispatchEvent(new PointerEvent('pointermove', { bubbles: true })))
+  expect(marked()).toEqual([2])
+  finder.press('ArrowUp')
+  expect(marked()).toEqual([1])
+  finder.press('Enter')
+  expect(finder.onOpen).toHaveBeenCalledWith('B.md')
+})
+
 it('finds names with all words in any order', async () => {
   const finder = open(['Lemon cake.md', 'The risotto lemon.md', 'Lemon risotto.md', 'Risotto.md'])
   await finder.type('risotto lemon')

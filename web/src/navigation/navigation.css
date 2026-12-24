@@ -490,7 +490,7 @@
 .fn-result[role='option'] {
   cursor: pointer;
 }
-.fn-result:is([role='option']:hover, [aria-selected='true']) {
+.fn-result[aria-selected='true'] {
   background: var(--hover);
 }
 .fn-result > svg {

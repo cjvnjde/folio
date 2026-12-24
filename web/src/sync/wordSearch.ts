@@ -147,9 +147,23 @@ export class WordSearch {
   }
 }
 
-/** Cuts a line of text out of a note, with 55 characters before and 105 after a place. */
+/**
+ * The line with what was found, or the lines if it goes over some. A long one is cut
+ * between words, at most 55 characters before and 105 after.
+ */
 export function around(text: string, from: number, to: number) {
-  const before = Array.from(text.slice(Math.max(0, from - 110), from)).slice(-55)
-  const after = Array.from(text.slice(to, to + 210)).slice(0, 105)
-  return (before.join('') + text.slice(from, to) + after.join('')).trim()
+  const before = Array.from(
+    text
+      .slice(Math.max(0, from - 112), from)
+      .split(/[\r\n]/)
+      .at(-1)!,
+  )
+  const after = Array.from(text.slice(to, to + 212).split(/[\r\n]/, 1)[0])
+  const start = before.slice(-55).join(''),
+    end = after.slice(0, 105).join('')
+  return (
+    (before.length > 55 ? '…' + start.replace(/^[^ ]* /, '') : start) +
+    text.slice(from, to) +
+    (after.length > 105 ? end.replace(/ [^ ]*$/, '') + '…' : end)
+  ).trim()
 }

@@ -78,6 +78,7 @@ export function fragment(source: string) {
       .replace(/^([^[\]\n]*)\](?:\]|\([^)\s]*\)?)/, '$1')
       .replace(/!?\[([^[\]\n]*)\]\([^)\n]*$/, '$1')
       .replace(/!?\[\[(?:[^[\]\n|]*[/|])?([^[\]\n]*)\]?$/, '$1')
+      .replace(/!?\[([^[\]\n]*…)$/, '$1')
       // Rows of a table that lost its header.
       .replace(/^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t:|-]*)?$/gm, '')
       .replace(/^[ \t]*\|.*/gm, (row) => row.replace(/(?<!\\)\|/g, ' · ')),

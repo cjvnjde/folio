@@ -38,6 +38,7 @@ describe('snippets', () => {
     ['ake.md) is near [the map](../Ma', 'is near the map'],
     ['lake]] and [[Trips/Lak', 'lake and Lak'],
     ['the lake](Lake.md) or `code', 'the lake or code'],
+    ['…of the lake](Lake.md) and [the old…', '…of the lake and the old…'],
     ['--- | --- |\n| North | 220 |\n| So', 'North · 220 So'],
   ])('tidies the cut edges of %j', (source, text) => {
     expect(snippet(source)).toBe(text)

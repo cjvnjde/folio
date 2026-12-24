@@ -42,9 +42,9 @@ func TestWordSearchOfTheBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases []struct {
-		Query, Name, Text string
-		Rank              *int
-		From              int
+		Query, Name, Text, Excerpt string
+		Rank                       *int
+		From                       int
 	}
 	if err := json.Unmarshal(data, &cases, json.MatchCaseInsensitiveNames(true)); err != nil || len(cases) == 0 {
 		t.Fatal(err)
@@ -57,7 +57,12 @@ func TestWordSearchOfTheBrowser(t *testing.T) {
 			}
 			continue
 		}
-		rank, from, _, ok := q.match(tc.Name, tc.Text, indexPairs(tc.Text))
+		rank, from, to, ok := q.match(tc.Name, tc.Text, indexPairs(tc.Text))
+		if tc.Excerpt != "" {
+			if got := around(tc.Text, from, to); got != tc.Excerpt {
+				t.Errorf("%q in %q shows %q", tc.Query, tc.Text, got)
+			}
+		}
 		if from >= 0 {
 			from = offset.UTF16(tc.Text[:from])
 		}

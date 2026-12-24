@@ -31,6 +31,38 @@
   { "query": "日本 東京", "name": "東京", "text": "🗾 日本", "rank": 1, "from": 3 },
   { "query": "c++ (draft)", "name": "", "text": "A (draft) on C++", "rank": 1, "from": 2 },
   { "query": "tall kelvin", "name": "", "text": "\u212Aelvin is TALL", "rank": 1, "from": 0 },
+  {
+    "query": "2027",
+    "name": "",
+    "text": "---\nstatus: planned\nwhen: 2027-07-02\nbudget: 400\n---\n# Alps",
+    "rank": 0,
+    "from": 26,
+    "excerpt": "when: 2027-07-02"
+  },
+  {
+    "query": "alps",
+    "name": "",
+    "text": "---\r\nstatus: planned\r\n---\r\n# Alps\r\nThree days",
+    "rank": 0,
+    "from": 29,
+    "excerpt": "# Alps"
+  },
+  {
+    "query": "lemon risotto",
+    "name": "",
+    "text": "Dinner\nwith lemon\nrisotto for all\nLater",
+    "rank": 0,
+    "from": 12,
+    "excerpt": "with lemon\nrisotto for all"
+  },
+  {
+    "query": "lemon",
+    "name": "",
+    "text": "First chop some onions and garlic and fry them slowly in a pan, then add the lemon and stir it for a while until the rice has taken all of the water, and add some more of it when the pan is dry",
+    "rank": 0,
+    "from": 77,
+    "excerpt": "…and garlic and fry them slowly in a pan, then add the lemon and stir it for a while until the rice has taken all of the water, and add some more of it when the pan…"
+  },
   { "query": "", "name": "a", "text": "a", "rank": null },
   { "query": " \n", "name": "a", "text": " \n", "rank": null }
 ]

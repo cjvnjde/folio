@@ -226,18 +226,35 @@ func (q *wordSearch) densest(text string) (from, to int) {
 	return from, to
 }
 
-// around cuts a line of text out of a note, with 55 characters before and 105
-// after a place.
+// around gives the line with what was found, or the lines if it goes over some. A
+// long one is cut between words, at most 55 characters before and 105 after.
 func around(text string, from, to int) string {
+	before, after := text[:from], text[to:]
+	before = before[strings.LastIndexAny(before, "\r\n")+1:]
+	if end := strings.IndexAny(after, "\r\n"); end >= 0 {
+		after = after[:end]
+	}
+	start, end := len(before), 0
 	for range 55 {
-		_, n := utf8.DecodeLastRuneInString(text[:from])
-		from -= n
+		_, n := utf8.DecodeLastRuneInString(before[:start])
+		start -= n
 	}
 	for range 105 {
-		_, n := utf8.DecodeRuneInString(text[to:])
-		to += n
+		_, n := utf8.DecodeRuneInString(after[end:])
+		end += n
 	}
-	return strings.TrimSpace(text[from:to])
+	if start > 0 {
+		before = before[start:]
+		before = "…" + before[strings.IndexByte(before, ' ')+1:]
+	}
+	if end < len(after) {
+		after = after[:end]
+		if space := strings.LastIndexByte(after, ' '); space >= 0 {
+			after = after[:space]
+		}
+		after += "…"
+	}
+	return strings.TrimSpace(before + text[from:to] + after)
 }
 
 func noteTitle(p string) string {

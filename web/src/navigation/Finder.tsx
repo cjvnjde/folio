@@ -85,7 +85,8 @@ export function Finder({
   onCreate: (name: string) => void
 }) {
   const [text, setText] = useState('')
-  const [cursor, setCursor] = useState(0)
+  // The mouse is over a row already, which must not move away from under it.
+  const [cursor, setCursor] = useState({ at: 0, scroll: true })
   const [limit, setLimit] = useState(50)
   const [found, setFound] = useState<Matches>()
   // The tag to search in, and the notes that have it.
@@ -124,7 +125,7 @@ export function Finder({
   const last = useRef(matches)
   const results = loading ? last.current : creatable ? [{ create: query }] : matches
   useLayoutEffect(() => void (last.current = results))
-  const current = Math.min(cursor, results.length - 1)
+  const current = Math.min(cursor.at, results.length - 1)
   const shown = Math.max(limit, current + 1)
   const visible = shown >= results.length ? results : results.slice(0, shown)
   const pattern = useMemo(() => (query ? wordPattern(query) : undefined), [query])
@@ -178,14 +179,14 @@ export function Finder({
     return () => controller.abort()
   }, [tagging, vault.online, allTags])
   useLayoutEffect(() => {
-    list.current?.children[current]?.scrollIntoView({ block: 'nearest' })
-  }, [current, query, found])
+    if (cursor.scroll) list.current?.children[current]?.scrollIntoView({ block: 'nearest' })
+  }, [cursor, current, query, found])
 
   function type(value: string) {
     openPending.current = false
     if (text.trim() !== value.trim()) setFound(undefined)
     setText(value)
-    setCursor(0)
+    setCursor({ at: 0, scroll: true })
     setLimit(50)
   }
   function choose(name?: string) {
@@ -220,7 +221,7 @@ export function Finder({
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const step = event.key === 'ArrowDown' ? 1 : -1
-      setCursor((current + step + results.length) % results.length)
+      setCursor({ at: (current + step + results.length) % results.length, scroll: true })
     } else if (event.key === 'Enter') {
       event.preventDefault()
       open(results[current])
@@ -284,6 +285,7 @@ export function Finder({
             pattern={pattern}
             tree={tree}
             vault={vault}
+            onPoint={() => index !== current && setCursor({ at: index, scroll: false })}
             onClick={() => open(item)}
           />
         ))}

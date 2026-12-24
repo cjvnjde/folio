@@ -18,6 +18,7 @@ export function FinderRow({
   pattern,
   tree,
   vault,
+  onPoint,
   onClick,
 }: {
   id: string
@@ -30,6 +31,8 @@ export function FinderRow({
   pattern?: RegExp
   tree: Tree
   vault: Vault
+  // The mouse moves over it. Results that scroll under a mouse at rest don't count.
+  onPoint: () => void
   onClick: () => void
 }) {
   const option = {
@@ -39,6 +42,7 @@ export function FinderRow({
     id,
     'aria-posinset': index + 1,
     'aria-setsize': count,
+    onPointerMove: onPoint,
     onClick,
   }
   if ('create' in item)
