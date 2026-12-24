@@ -67,12 +67,32 @@ const drawingFonts: Plugin = {
   },
 }
 
+// What libraries bring along and no browser ever loads: the older formats of the fonts for
+// equations, and the translations of Excalidraw's own interface, which stays in English.
+const unused: Plugin = {
+  name: 'folio-unused',
+  enforce: 'pre',
+  transform: {
+    filter: { id: /katex\.min\.css/ },
+    handler: (css) => css.replace(/,url\([^)]+\) format\("(?:woff|truetype)"\)/g, ''),
+  },
+  generateBundle(_, bundle) {
+    for (const [name, file] of Object.entries(bundle))
+      if (
+        file.type === 'chunk' &&
+        /\/excalidraw\/dist\/prod\/locales\/(?!en-)/.test(file.facadeModuleId ?? '')
+      )
+        delete bundle[name]
+  },
+}
+
 export default defineConfig({
   define: { 'import.meta.env.FOLIO_RELEASE': JSON.stringify(release) },
   plugins: [
     react(),
     tailwindcss(),
     drawingFonts,
+    unused,
     {
       name: 'folio-release',
       generateBundle() {
@@ -89,7 +109,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       manifest: manifest('#ffffff'),
       workbox: {
-        globPatterns: ['**/*.{html,js,mjs,css,svg,woff2,woff,ttf,wasm,webmanifest}'],
+        globPatterns: ['**/*.{html,js,mjs,css,svg,woff2,wasm,webmanifest}'],
+        // Excalidraw cuts fonts for the SVG files that it exports. Folio's pictures of a
+        // canvas use the fonts of the page.
+        globIgnores: ['**/chunk-TLUEWKHD-*.js', '**/subset-{shared,worker}.chunk-*.js'],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         // Do not alias / to the precached index. Open the deployed HTML on
         // navigation and use the installed shell only if the network fails.
