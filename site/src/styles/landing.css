@@ -67,6 +67,7 @@
 .button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   height: 44px;
   padding: 0 20px;
   border: 1px solid var(--line);
@@ -109,8 +110,22 @@
 .opening .lead {
   margin-inline: auto;
 }
+/* Both as wide as the longer one, so that the space between them is in the middle */
 .opening .actions {
-  justify-content: center;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  width: fit-content;
+  margin-inline: auto;
+}
+/* What the demo is not */
+.opening .aside {
+  max-width: 30rem;
+  margin: 1.125rem auto 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: balance;
 }
 .opening .window {
   position: relative;

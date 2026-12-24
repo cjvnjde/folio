@@ -1,6 +1,9 @@
 ![Sunrise over the lake](Trips/assets/lake.png)
 
-This is Folio with a few sample notes. Change whatever you like: everything stays in this tab, and a reload brings the samples back.
+> [!NOTE] This is a demo
+> It has a few sample notes, and is not the full app. AI, comments and your other devices need a Folio of your own. [Get started](https://cjvnjde.github.io/folio/docs/start/quick-start/)
+
+Change whatever you like. Everything stays in this tab, and a reload brings the samples back.
 
 ## Write
 
@@ -39,6 +42,3 @@ Hold **⌘** or **Ctrl** while you click a link. On a phone, tap it and then **O
 - [Gear](Photography/Gear.md): a CSV file as a table that you can edit
 - [Route planner](Trips/Route%20planner.md): interactive HTML in the text
 - [Trip checklist](Trips/Trip%20checklist.md): open **Version history** in the menu beside its name
-
-> [!NOTE] What is not here
-> AI, comments and your other devices need a Folio of your own. [Get started](https://cjvnjde.github.io/folio/docs/start/quick-start/)
