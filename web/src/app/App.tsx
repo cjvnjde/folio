@@ -105,7 +105,7 @@ export default function App({
     },
     onChoose: (target) => setDialog({ type: 'link', target }),
   })
-  const recentNotes = useRecent(sidebarKey(session) + 'opened', vault.entries, active)
+  const { recent: recentNotes, latest } = useRecent(sidebarKey(session) + 'opened', vault.entries, active)
   const panels = usePanels({ doc, prefs, update, screen, refocus })
   const { side, outline } = panels
   const shown = useShownPanels(panels, { small, hasNote: !!doc })
@@ -304,6 +304,7 @@ export default function App({
             session={session}
             vault={vault}
             recent={recentNotes}
+            latest={latest}
             active={active}
             // A touch keyboard would cover the note.
             onOpen={(id, anchor, to) => void open(id, { anchor, to, focus: !touch })}
@@ -383,7 +384,7 @@ export default function App({
               dark={dark}
               preferences={prefs.ai}
               vault={vault}
-              recentNotes={recentNotes}
+              recentNotes={latest}
               tasks={tasks}
               editor={editor}
               selection={selection}

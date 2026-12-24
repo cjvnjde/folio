@@ -28,6 +28,7 @@ export default function Navigation({
   session,
   vault,
   recent,
+  latest,
   active,
   onOpen,
   onCreated,
@@ -108,7 +109,14 @@ export default function Navigation({
           New note<kbd>{keys('Mod-Shift-o')}</kbd>
         </button>
       </div>
-      <Recent notes={recent} tree={tree} vault={treeVault} storageKey={storageKey + 'recent'} onOpen={open} />
+      <Recent
+        notes={recent}
+        active={active}
+        tree={tree}
+        vault={treeVault}
+        storageKey={storageKey + 'recent'}
+        onOpen={open}
+      />
       <div className="fn-tools" role="group" aria-label="File tools">
         <h2>Files</h2>
         <button className="icon" title="New folder" aria-label="New folder" onClick={() => create('folder')}>
@@ -169,7 +177,7 @@ export default function Navigation({
       {dialog?.type === 'search' && (
         <Finder
           {...shared}
-          recent={recent}
+          recent={latest}
           tag={dialog.tag}
           onOpen={onOpen}
           onFolder={(path) => {

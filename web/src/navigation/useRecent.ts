@@ -20,27 +20,66 @@ function visit(key: string, id: string) {
   return kept
 }
 
+/** How many notes the sidebar has room for. */
+const rows = 4
+
 /**
- * All notes but the open one. Those that were opened in this browser or edited
- * anywhere last come first. The browser keeps when notes were open under the key.
+ * The order after one note closed, by the IDs. The note that opens keeps the row
+ * that it has, so opening a recent note never moves it or pushes it out.
  */
-export function useRecent(storageKey: string, entries: Entry[], active: string): Entry[] {
+function reorder(latest: string[], shown: string[], closed: string, opened: string) {
+  const order = latest.filter((id) => id !== closed)
+  if (closed) order.unshift(closed)
+  const row = shown.indexOf(opened)
+  if (row < 0) return order
+  const others = order.filter((id) => id !== opened)
+  others.splice(row, 0, opened)
+  return others
+}
+
+/**
+ * The notes that were opened in this browser or edited anywhere last. The
+ * browser keeps when notes were open under the key.
+ *
+ * - `recent` has a few for the sidebar, the open one too. Their order changes only
+ *   when a note closes, so the list stays still while somebody reads or writes.
+ * - `latest` has all notes but the open one, always in the current order.
+ */
+export function useRecent(storageKey: string, entries: Entry[], active: string) {
   const [opened, setOpened] = useState(() => visits(storageKey))
-  const all = useMemo(() => entries.filter(({ kind, deleted }) => kind === 'note' && !deleted), [entries])
-  const open = all.some(({ id }) => id === active) ? active : ''
+  const notes = useMemo(
+    () => new Map(entries.filter((e) => e.kind === 'note' && !e.deleted).map((e) => [e.id, e])),
+    [entries],
+  )
+  const open = notes.has(active) ? active : ''
   useEffect(() => {
     if (!open) return
     setOpened(visit(storageKey, open))
     // It was last seen when another one takes its place.
     return () => setOpened(visit(storageKey, open))
   }, [storageKey, open])
-  return useMemo(
+  const sorted = useMemo(
     () =>
-      all
-        .filter(({ id }) => id !== open)
+      [...notes.values()]
         .map((entry) => ({ entry, time: Math.max(editTime(entry), opened[entry.id] ?? 0) }))
         .sort((a, b) => b.time - a.time || byName(a.entry.path, b.entry.path))
         .map(({ entry }) => entry),
-    [all, open, opened],
+    [notes, opened],
   )
+  const latest = useMemo(() => sorted.filter(({ id }) => id !== open), [sorted, open])
+
+  const [settled, setSettled] = useState({ open: '', order: [] as string[] })
+  const recent = useMemo(
+    () => settled.order.flatMap((id) => notes.get(id) ?? []).slice(0, rows),
+    [settled.order, notes],
+  )
+  // The notes load after the app starts.
+  const starts = !settled.order.length && sorted.length > 0
+  if (starts || settled.open !== open) {
+    const ids = (list: Entry[]) => list.map(({ id }) => id)
+    const order =
+      starts || settled.open ? reorder(ids(sorted), ids(recent), settled.open, open) : settled.order
+    setSettled({ open, order })
+  }
+  return { recent, latest }
 }

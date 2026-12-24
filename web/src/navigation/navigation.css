@@ -258,12 +258,12 @@
 .fn-item[aria-expanded] {
   font-weight: 500;
 }
-.fn-item[aria-selected='true'] {
+.fn-item:is([aria-selected='true'], [aria-current]) {
   background: color-mix(in srgb, var(--fg) 9%, transparent);
   font-weight: 500;
   color: var(--fg);
 }
-.fn-item[aria-selected='true'] svg {
+.fn-item:is([aria-selected='true'], [aria-current]) svg {
   color: inherit;
 }
 .fn-item[data-picked] {

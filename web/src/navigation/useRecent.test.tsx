@@ -18,9 +18,15 @@ const note = (id: string, edited: number, more?: Partial<Entry>): Entry => ({
 const entries = [note('a', 1), note('b', 2), note('c', 3), note('f', 9, { kind: 'folder', path: 'F' })]
 
 function recent(active: string, start = entries) {
-  const use = (props: { entries: Entry[]; active: string }) =>
-    useRecent('opened', props.entries, props.active).map((entry) => entry.path)
-  return renderHook(use, { entries: start, active })
+  const paths = (list: Entry[]) => list.map((entry) => entry.path)
+  const { rerender, ...hook } = renderHook(
+    (props: { entries: Entry[]; active: string }) => {
+      const { recent, latest } = useRecent('opened', props.entries, props.active)
+      return { recent: paths(recent), latest: paths(latest) }
+    },
+    { entries: start, active },
+  )
+  return { ...hook, show: (active: string, now = start) => rerender({ entries: now, active }) }
 }
 
 beforeEach(() => {
@@ -28,41 +34,83 @@ beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse(day(5)) })
 })
 
-it('puts notes opened here among those edited anywhere', () => {
-  const { result, rerender } = recent('a')
-  expect(result.current).toEqual(['c.md', 'b.md'])
+it('keeps the open note where it is, and puts a note first when it closes', () => {
+  const { result, show } = recent('a')
+  expect(result.current.recent).toEqual(['c.md', 'b.md', 'a.md'])
+  show('b')
+  expect(result.current.recent).toEqual(['a.md', 'b.md', 'c.md'])
+  // Back and forth between two notes moves nothing.
+  show('a')
+  expect(result.current.recent).toEqual(['a.md', 'b.md', 'c.md'])
+  // No other note takes its place, for example on the way to a canvas.
+  show('')
+  expect(result.current.recent).toEqual(['a.md', 'b.md', 'c.md'])
+  show('c')
+  expect(result.current.recent).toEqual(['a.md', 'b.md', 'c.md'])
+  show('')
+  expect(result.current.recent).toEqual(['c.md', 'a.md', 'b.md'])
+})
+
+it('stays still until a note closes, whatever is edited', () => {
+  const { result, show } = recent('a')
+  const edited = [note('a', 6), note('b', 7), entries[2], note('new', 8)]
+  show('a', edited)
+  expect(result.current.recent).toEqual(['c.md', 'b.md', 'a.md'])
+  show('c', edited)
+  expect(result.current.recent).toEqual(['c.md', 'a.md', 'new.md', 'b.md'])
+})
+
+it('never pushes out the note that opens', () => {
+  const many = [1, 2, 3, 4, 5, 6].map((n) => note(`n${n}`, 1))
+  const { result, show } = recent('n6', many)
+  expect(result.current.recent).toEqual(['n1.md', 'n2.md', 'n3.md', 'n4.md'])
+  show('n4')
+  expect(result.current.recent).toEqual(['n6.md', 'n1.md', 'n2.md', 'n4.md'])
+  // One that is not in the list waits until it closes.
+  show('n5')
+  expect(result.current.recent).toEqual(['n4.md', 'n6.md', 'n1.md', 'n2.md'])
+  show('')
+  expect(result.current.recent).toEqual(['n5.md', 'n4.md', 'n6.md', 'n1.md'])
+})
+
+it('waits for the notes to load', () => {
+  const { result, show } = recent('a', [])
+  expect(result.current.recent).toEqual([])
+  show('a', entries)
+  expect(result.current.recent).toEqual(['c.md', 'b.md', 'a.md'])
+})
+
+it('has the latest order without the open note for the search', () => {
+  const { result, show } = recent('a')
+  expect(result.current.latest).toEqual(['c.md', 'b.md'])
   vi.setSystemTime(Date.parse(day(6)))
-  rerender({ entries, active: 'b' })
-  expect(result.current).toEqual(['a.md', 'c.md'])
+  show('b')
+  expect(result.current.latest).toEqual(['a.md', 'c.md'])
   // Another device goes on with a note.
-  const edited = [entries[0], entries[1], note('c', 7)]
-  rerender({ entries: edited, active: 'b' })
-  expect(result.current).toEqual(['c.md', 'a.md'])
+  show('b', [entries[0], entries[1], note('c', 7)])
+  expect(result.current.latest).toEqual(['c.md', 'a.md'])
 })
 
 it('goes by when a note was left, not by when it was opened', () => {
-  const { result, rerender } = recent('a')
+  const { result, show } = recent('a')
   vi.setSystemTime(Date.parse(day(8)))
-  rerender({ entries: [entries[0], entries[1], note('c', 7)], active: 'b' })
-  expect(result.current).toEqual(['a.md', 'c.md'])
+  show('b', [entries[0], entries[1], note('c', 7)])
+  expect(result.current.latest).toEqual(['a.md', 'c.md'])
 })
 
 it('follows a rename and leaves out what is in the trash', () => {
-  const { result, rerender } = recent('a')
-  rerender({ entries, active: 'b' })
-  rerender({
-    entries: [note('a', 1, { path: 'Plans/New.md' }), entries[1], note('c', 3, { deleted: true })],
-    active: 'b',
-  })
-  expect(result.current).toEqual(['Plans/New.md'])
+  const { result, show } = recent('a')
+  show('b')
+  show('b', [note('a', 1, { path: 'Plans/New.md' }), entries[1], note('c', 3, { deleted: true })])
+  expect(result.current).toEqual({ recent: ['Plans/New.md', 'b.md'], latest: ['Plans/New.md'] })
 })
 
 it('remembers between visits, whatever is stored', () => {
   const first = recent('a')
-  first.rerender({ entries, active: 'b' })
+  first.show('b')
   vi.setSystemTime(Date.parse(day(6)))
   first.unmount()
-  expect(recent('c').result.current).toEqual(['b.md', 'a.md'])
+  expect(recent('c').result.current.recent).toEqual(['b.md', 'a.md', 'c.md'])
   localStorage.setItem('opened', '{"a":')
-  expect(recent('').result.current).toEqual(['c.md', 'b.md', 'a.md'])
+  expect(recent('').result.current.recent).toEqual(['c.md', 'b.md', 'a.md'])
 })

@@ -8,15 +8,17 @@ import type { Vault } from '../sync/types'
 import { presentation, type Tree } from './tree'
 import { indent } from './TreeRow'
 
-/** The first few of these notes, above the tree. The browser keeps under the key whether they are hidden. */
+/** A few notes above the tree. The browser keeps under the key whether they are hidden. */
 export const Recent = memo(function Recent({
   notes,
+  active,
   tree,
   vault,
   storageKey,
   onOpen,
 }: {
   notes: Entry[]
+  active: string
   tree: Tree
   vault: Pick<Vault, 'online' | 'assetURL'>
   storageKey: string
@@ -44,7 +46,7 @@ export const Recent = memo(function Recent({
       </h2>
       <Collapsible.Panel className="fn-recent-panel">
         <ul ref={list}>
-          {notes.slice(0, 4).map((entry) => {
+          {notes.map((entry) => {
             const { title, icon, Glyph } = presentation(entry)
             return (
               <li key={entry.id} data-id={entry.id}>
@@ -52,6 +54,7 @@ export const Recent = memo(function Recent({
                   className="fn-item"
                   style={indent(1)}
                   title={entry.path}
+                  aria-current={entry.id === active ? 'page' : undefined}
                   onClick={() => onOpen(entry.id)}
                 >
                   <span className="fn-glyph" aria-hidden="true">
