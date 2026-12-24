@@ -58,7 +58,7 @@ export const sidebar = [
     label: 'AI assistant',
     items: [
       page('Set up a provider', 'ai/set-up'),
-      page('Page chat', 'ai/chat'),
+      page('Chat', 'ai/chat'),
       page('Saved prompts', 'ai/saved-prompts'),
       page('Scheduled tasks', 'ai/scheduled-tasks'),
       page('Comments', 'ai/comments'),

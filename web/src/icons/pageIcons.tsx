@@ -23,7 +23,7 @@ export async function iconFile(file: File, id: string, uploadLimit: number) {
       Math.max(1, Math.round(image.naturalHeight * scale)),
     )
     const context = canvas.getContext('2d')
-    if (!context) throw new Error('Could not prepare the page icon.')
+    if (!context) throw new Error('Could not prepare the icon.')
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
     const png = await canvas.convertToBlob({ type: 'image/png' })
     return new File([png], `${id}.png`, { type: 'image/png' })

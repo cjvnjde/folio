@@ -128,7 +128,7 @@ export function Composer(props: Props) {
       tabIndex={-1}
       className={classes.filter(Boolean).join(' ')}
       role="region"
-      aria-label="Page assistant"
+      aria-label="Chat"
       {...reference.events}
       onClick={(event) => {
         const file = (event.target as Element).closest<HTMLElement>('button.ai-mention')
@@ -175,7 +175,7 @@ export function Composer(props: Props) {
           {docked && !chat && !pending && !page.loading && !page.errors.page && (
             <div className="ai-chat-empty">
               <MessageCircle size={24} />
-              <strong>Chat about this page</strong>
+              <strong>Chat about this note</strong>
               <p>
                 {options.session.ai.configured
                   ? 'Ask a question or select a passage in the note.'

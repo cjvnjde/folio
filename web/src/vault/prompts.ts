@@ -58,5 +58,5 @@ export const firstPrompt = `---
 description: The main points for someone who was not there
 ---
 
-Summarize this page for {{Who is it for?}} in five points at most. Then list the questions that are still open.
+Summarize this note for {{Who is it for?}} in five points at most. Then list the questions that are still open.
 `

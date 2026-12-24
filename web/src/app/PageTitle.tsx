@@ -64,7 +64,7 @@ export default function PageTitle({
       if (finish && !saving.current) setDraft(null)
       return path === entry.path
     }
-    if (name.includes('/')) return reject('A page title cannot contain a slash.')
+    if (name.includes('/')) return reject('A title cannot contain a slash.')
     saving.current = path
     try {
       await vault.move(entry.id, path)
@@ -148,11 +148,11 @@ export default function PageTitle({
       <input
         ref={inputRef}
         readOnly={busy}
-        aria-label="Page title"
+        aria-label="Note title"
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? 'title-error' : undefined}
         autoFocus={fresh}
-        placeholder="New page"
+        placeholder="New note"
         value={draft ?? title}
         onChange={(e) => {
           setFailure(undefined)

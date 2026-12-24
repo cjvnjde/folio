@@ -1,5 +1,5 @@
 ---
-title: Page chat
+title: Chat
 description: Ask questions about your notes in Folio, let the assistant edit and organize them, and undo anything it did.
 ---
 
@@ -20,9 +20,9 @@ You can go on writing while it works. A blue dot at the title of the chat tells 
 | Understand | “Which open questions are left in this note?” |
 | Rewrite | “Make this shorter and keep the links.” |
 | Search all notes | “What did I write about the cabin last winter?” |
-| Create | “Make a note with a summary of this page in Projects.” |
+| Create | “Make a note with a summary of this one in Projects.” |
 | Organize | “Move the meeting notes to Archive.” |
-| Tag | “Tag this page. Use the tags that I already have.” |
+| Tag | “Tag this note. Use the tags that I already have.” |
 | Draw | “Draw our weekend in Porto on a [canvas](../write/canvases.md).” |
 | Calculate | “Add a slider that shows my walking time for 6 km.” |
 | Research | “Open this link and add the opening hours here.” |

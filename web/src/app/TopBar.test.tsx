@@ -44,7 +44,7 @@ function bar(doc: Document, props: Partial<ComponentProps<typeof TopBar>> = {}, 
   return { buttons, names: buttons.map((button) => button.ariaLabel ?? button.textContent) }
 }
 
-const place = ['Work', 'Plan', 'Page actions']
+const place = ['Work', 'Plan', 'Note actions']
 
 it('only says where the page is while the note needs nothing else', () => {
   expect(bar(note()).names).toEqual(place)

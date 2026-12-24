@@ -1,6 +1,6 @@
 ---
 title: Scheduled tasks
-description: Let the assistant in Folio do something again and again by itself, such as a list of open tasks every weekday at 8. You turn each task on, and it writes to one page or folder only.
+description: Let the assistant in Folio do something again and again by itself, such as a list of open tasks every weekday at 8. You turn each task on, and it writes to one note or folder only.
 ---
 
 A scheduled task is a [saved prompt](saved-prompts.md) with a schedule. Folio runs it by itself on your server, also when no browser is open. It can collect your open tasks each morning, sum up the week on Friday, or [look something up on the web](set-up.md#add-web-search) once a month.
@@ -13,7 +13,7 @@ Say in the [chat](chat.md) what you want, how often, and where it goes:
 
 > Every weekday at 8, list my open tasks in Today.
 
-![The assistant prepared the task Open tasks. Below its answer are the schedule, the page that it writes to, and the button Turn on](../images/task-in-chat.webp)
+![The assistant prepared the task Open tasks. Below its answer are the schedule, the note that it writes to, and the button Turn on](../images/task-in-chat.webp)
 
 The assistant writes the prompt and shows it below its answer. Open it by its name if you want to read or change it first. Nothing runs before you choose **Turn on**.
 
@@ -21,14 +21,14 @@ The assistant writes the prompt and shows it below its answer. Open it by its na
 
 1. Open a note in the folder `Prompts`, or [make a new one](saved-prompts.md#save-one). Write what the assistant should do.
 2. Choose **Schedule** above the title. If you don't see it, point at the title.
-3. Choose when it runs, and the page or folder that it **Writes to**. That can be a new one.
+3. Choose when it runs, and the note or folder that it **Writes to**. That can be a new one.
 4. Choose **Save and turn on**, or **Save** to turn it on later.
 
 Nobody answers questions during a run, so the prompt has to say everything. Say also what happens to the text of the last run:
 
 - “Replace the list from the last run.”
 - “Add a heading with the date, and the news below it.”
-- “Make a new page for each week”, with a folder in **Writes to**
+- “Make a new note for each week”, with a folder in **Writes to**
 
 `{{date}}` and `{{time}}` work in the text. Other [blanks](saved-prompts.md#write-one) don't.
 
@@ -37,11 +37,11 @@ Nobody answers questions during a run, so the prompt has to say everything. Say 
 
 ## See how it goes
 
-At the top of the prompt you see when it runs, what it writes to, and how the last run went. If it writes to a folder, there are links to the pages that the last run made or changed.
+At the top of the prompt you see when it runs, what it writes to, and how the last run went. If it writes to a folder, there are links to the notes that the last run made or changed.
 
 ![The task Open tasks with its next run, its last result, a pencil, Run now and a switch](../images/scheduled-task.webp)
 
-- The pencil, **Edit schedule**, changes the times and the page.
+- The pencil, **Edit schedule**, changes the times and the note.
 - **Run now** starts it at once. The next run on the schedule stays.
 - The switch turns the task off, also while it runs. Then this run changes nothing in your notes.
 
@@ -53,21 +53,21 @@ To delete a task, move its note to the trash. If you restore it, turn it on agai
 
 ## What a run can change
 
-A run can read all your notes, but it changes **only the page or folder that you named**. There it adds pages and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or write to your saved prompts. The limit is in Folio itself, not only in what the assistant is told.
+A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or write to your saved prompts. The limit is in Folio itself, not only in what the assistant is told.
 
 A run saves its changes at its end. If it fails before that, your notes stay as they are. What you write at the same time stays too: Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).
 
-If you rename the page or folder, change it in the task too. Otherwise the next run makes a new one with the old name.
+If you rename the note or folder, change it in the task too. Otherwise the next run makes a new one with the old name.
 
 ### Undo a run
 
-Open the page, choose **Version history** and go back to the version before the one with the label **Scheduled task**. See [Version history](../organize/version-history.md).
+Open the note, choose **Version history** and go back to the version before the one with the label **Scheduled task**. See [Version history](../organize/version-history.md).
 
 ## When it pauses
 
 **You decide what runs.** The switch is not in the note but on your server, so a file that you import, a Git sync or an agent can't turn a task on.
 
-If something other than you changes the prompt, its schedule, its page or its servers, the task pauses. That can be the assistant, an agent, Git or another program. Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.
+If something other than you changes the prompt, its schedule, what it writes to or its servers, the task pauses. That can be the assistant, an agent, Git or another program. Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.
 
 A task also pauses after it failed three times in a row. You see **paused** beside **Scheduled**, and the reason at the task.
 
@@ -94,14 +94,14 @@ writes: Today.md
 servers: [Tracker]
 ---
 
-Collect the open tasks from all notes and @Tracker. Replace the list on the page,
+Collect the open tasks from all notes and @Tracker. Replace the list in the note,
 most urgent first, and link each to its note.
 ```
 
 | Property | Meaning |
 | --- | --- |
 | `schedule` | When it runs, in English. See below |
-| `writes` | A page, which ends in `.md`, or a folder. Paths start at the top of your vault |
+| `writes` | A note, which ends in `.md`, or a folder. Paths start at the top of your vault |
 | `servers` | The MCP servers that it may use. Leave it out for none |
 
 These are the forms of a schedule:

@@ -186,7 +186,7 @@ export function Prompt({
 
   function quote(range: SourceRange, replace?: { from: number; to: number }) {
     if (locked) return
-    if (!matches(doc.text, range)) return onError('Select this passage again. The page has changed.')
+    if (!matches(doc.text, range)) return onError('Select this passage again. The note has changed.')
     const { passages, passage } = addPassage(prompt.passages, range)
     const { from, to } = replace ?? searching ?? view.current!.state.selection.main
     // Restore the draft before making a single undoable edit in it.

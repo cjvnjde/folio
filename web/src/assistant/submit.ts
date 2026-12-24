@@ -149,7 +149,7 @@ async function applyAnswer(
   try {
     const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
     const props = request.current()
-    if (!props) throw new Error('The original page is no longer open.')
+    if (!props) throw new Error('The original note is no longer open.')
     if (edits.some((edit) => edit.layout)) {
       resizeBlocks(props, text, edits, limits, thread)
       applied = true

@@ -84,7 +84,7 @@ export function TopBar({
           <>
             <button
               className="file-title"
-              title={doc ? 'Edit page title' : 'Reveal in tree'}
+              title={doc ? 'Edit title' : 'Reveal in tree'}
               onClick={() => (doc ? editTitle() : reveal(file.path))}
             >
               {label(file)}
@@ -109,7 +109,7 @@ export function TopBar({
       {/* "/" is an ordinary character in the Markdown. */}
       {doc && source && <InsertTools editor={editor} />}
       {doc && (source || commentsHere) && (
-        <div className="page-tools" role="group" aria-label="Page tools">
+        <div className="page-tools" role="group" aria-label="Note tools">
           {source && (
             <button
               className="icon"

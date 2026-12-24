@@ -20,13 +20,13 @@ import {
 } from './promptDecorations'
 import { PromptToolbar } from './PromptToolbar'
 
-const emptyText = 'Work with this page'
+const emptyText = 'Work with this note'
 const common = [
   history(),
   EditorView.lineWrapping,
   keymap.of([...historyKeymap, ...defaultKeymap]),
   EditorView.contentAttributes.of({
-    'aria-label': 'Page prompt',
+    'aria-label': 'Message',
     'aria-autocomplete': 'list',
     spellcheck: 'true',
   }),

@@ -570,7 +570,7 @@ export const shots = {
   history: {
     async take(page) {
       await open(page, 'Trips/Trip checklist')
-      await page.click('[aria-label="Page actions"]')
+      await page.click('[aria-label="Note actions"]')
       await sleep(400)
       await page.click('[role^=menuitem]', 'Version history')
       await sleep(900)

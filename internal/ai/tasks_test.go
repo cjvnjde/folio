@@ -617,12 +617,12 @@ func TestATaskWithoutAScheduleIsTurnedOff(t *testing.T) {
 
 func TestTasksThatCannotRun(t *testing.T) {
 	for text, want := range map[string]string{
-		"---\nschedule: every day at 8:00\n---\nGo.":                                      "which page or folder",
+		"---\nschedule: every day at 8:00\n---\nGo.":                                      "which note or folder",
 		"---\nschedule: sometimes\nwrites: Today.md\n---\nGo.":                            "can't read this schedule",
 		"---\nschedule: every day at 8:00\nwrites: Prompts/Other.md\n---\nGo.":            "can't write to saved prompts",
 		"---\nschedule: every day at 8:00\nwrites: prompts\n---\nGo.":                     "can't write to saved prompts",
 		"---\nschedule: every day at 8:00\nwrites: ../Today.md\n---\nGo.":                 "not a path",
-		"---\nschedule: every day at 8:00\nwrites: /\n---\nGo.":                           "which page or folder",
+		"---\nschedule: every day at 8:00\nwrites: /\n---\nGo.":                           "which note or folder",
 		"---\nschedule: every day at 8:00\nwrites: main.md\n---\nGo.":                     "Write Main.md",
 		"---\nschedule: every day at 8:00\nwrites: Days/{{date}}.md\n---\nGo.":            "say in the prompt",
 		"---\nschedule: every day at 8:00\nwrites: Main\n---\nGo.":                        "Write Main.md",

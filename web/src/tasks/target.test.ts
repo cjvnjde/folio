@@ -22,7 +22,7 @@ const entries = [
   entry('photo.png', { kind: 'asset' }),
 ]
 
-describe('the page or folder of a task', () => {
+describe('the note or folder of a task', () => {
   it.each([
     ['Today', 'Today.md'],
     [' /Today.md ', 'Today.md'],
@@ -30,7 +30,7 @@ describe('the page or folder of a task', () => {
     ['Journal/', 'Journal'],
     ['Trips', 'Trips.md'],
     ['Trips/', 'Trips'],
-    ['New page', 'New page.md'],
+    ['New note', 'New note.md'],
     ['New folder/', 'New folder'],
     ['Old', 'Old.md'],
     ['', ''],
@@ -47,7 +47,7 @@ describe('the page or folder of a task', () => {
   it('tells what can change', () => {
     expect(explainTarget('Today.md', entries)).toContain('nothing else')
     expect(explainTarget('New.md', entries)).toContain('first run makes')
-    expect(explainTarget('Journal', entries)).toContain('add pages')
+    expect(explainTarget('Journal', entries)).toContain('add notes')
     expect(explainTarget('Prompts/Open.md', entries)).toContain('can’t write')
     expect(explainTarget('Prompts', entries)).toContain('can’t write')
   })

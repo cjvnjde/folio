@@ -63,7 +63,7 @@ export function TypingTools({
             <button
               className="icon"
               aria-label="Chat"
-              title={passage ? 'Add to chat' : 'Chat about this page'}
+              title={passage ? 'Add to chat' : 'Chat about this note'}
               onClick={chat}
             >
               <MessageCircle />

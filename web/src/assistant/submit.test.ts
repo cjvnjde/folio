@@ -151,7 +151,7 @@ describe('a run that is still going', () => {
     })
     await book.submit(doc)
     expect(editor.apply).not.toHaveBeenCalled()
-    expect(book.get(doc.id).errors.page).toBe('The original page is no longer open.')
+    expect(book.get(doc.id).errors.page).toBe('The original note is no longer open.')
   })
 })
 

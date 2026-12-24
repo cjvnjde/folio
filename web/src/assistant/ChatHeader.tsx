@@ -74,7 +74,7 @@ export function ChatHeader(props: Props) {
         </button>
       ) : (
         <Popup
-          label="Page chat history"
+          label="Chats of this note"
           align="start"
           trigger={
             <>

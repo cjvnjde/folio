@@ -81,6 +81,7 @@ export function PageMenu({
   showHistory: () => void
   open: (id: string) => Promise<boolean>
 }) {
+  const name = doc ? 'Note actions' : 'File actions'
   const text = (doc: Document) => editor.current?.getText() ?? doc.text
   const side = (kind: RightPanel, Icon: LucideIcon) => (
     <Toggle
@@ -114,10 +115,10 @@ export function PageMenu({
 
   return (
     <Menu.Root>
-      <Menu.Trigger className="icon" aria-label="Page actions" title="Page actions">
+      <Menu.Trigger className="icon" aria-label={name} title={name}>
         <ChevronDown />
       </Menu.Trigger>
-      <MenuPopup label="Page actions" align="start">
+      <MenuPopup label={name} align="start">
         {doc ? (
           <>
             <Toggle Icon={ListTree} label="Contents" on={panels.outline} set={panels.showOutline} />

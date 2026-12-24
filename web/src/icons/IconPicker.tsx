@@ -78,7 +78,7 @@ export function IconPicker({
         <Popover.Positioner className="z-50" align="start" sideOffset={5}>
           <Popover.Popup
             className="icon-picker"
-            aria-label={chat ? 'Chat icon' : 'Page icon'}
+            aria-label={chat ? 'Chat icon' : 'Note icon'}
             initialFocus={false}
           >
             {painting && ai?.imageModel ? (

@@ -271,8 +271,8 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
               <button
                 type="button"
                 className="icon"
-                title="Remove property"
-                aria-label="Remove property"
+                title="Delete property"
+                aria-label="Delete property"
                 onClick={() => {
                   const next = rows.filter((_, j) => j !== i)
                   setRows(next)

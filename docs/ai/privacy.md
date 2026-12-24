@@ -14,7 +14,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Comment on text | The passage, the text around it and this conversation. The assistant can look up more |
 | Comment on a picture | The picture and this conversation, not the note |
 | Dictate into a note, the chat or a comment, or choose **Transcribe** | Only the sound. Not the note, and not the name of the file |
-| Turn on a scheduled task | At each run: the prompt, the page that it writes to, and what the assistant looks up in other notes |
+| Turn on a scheduled task | At each run: the prompt, the note that it writes to, and what the assistant looks up in other notes |
 | Generate a picture or icon | Only your description |
 | Ask for an emoji | Only the words that you typed |
 
@@ -30,7 +30,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 ## What it can't do
 
 - In the chat and in comments, it can't write files on the server. Changes go through your browser, which checks them first, and you can undo them.
-- A [scheduled task](scheduled-tasks.md#what-a-run-can-change) writes without your browser, but only to the page or folder that you named, and only after you turned it on. You can undo that too.
+- A [scheduled task](scheduled-tasks.md#what-a-run-can-change) writes without your browser, but only to the note or folder that you named, and only after you turned it on. You can undo that too.
 - It can't run programs on your server.
 - It can't use an MCP server that you don't mention in the message, and asks you before a tool there may change something. A scheduled task can use only what you allowed when you turned it on.
 - It can't see your password, your settings or your keys.

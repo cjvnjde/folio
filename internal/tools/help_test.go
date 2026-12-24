@@ -42,7 +42,7 @@ func TestHelpHasEveryPage(t *testing.T) {
 func TestHelpOnAPage(t *testing.T) {
 	for _, name := range []string{"ai/chat", "ai/chat.md", website + "ai/chat/", website + "ai/chat/#undo"} {
 		got, err := help.Run(&Call{}, []byte(`{"page":"`+name+`"}`))
-		if err != nil || got["page"] != "ai/chat" || got["title"] != "Page chat" || got["url"] != website+"ai/chat/" {
+		if err != nil || got["page"] != "ai/chat" || got["title"] != "Chat" || got["url"] != website+"ai/chat/" {
 			t.Errorf("%s: %v %v", name, got, err)
 		}
 	}

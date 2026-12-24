@@ -313,19 +313,19 @@ Back to [Morning light](../Journal/Morning%20light.md).
 description: Decisions, and who does what
 ---
 
-Turn this page into minutes for {{Who reads it?}}. Start with the decisions. Then list the tasks with a name and a date. Today is {{date}}.
+Turn this note into minutes for {{Who reads it?}}. Start with the decisions. Then list the tasks with a name and a date. Today is {{date}}.
 `,
   'Prompts/Pack for this.md': `---
 description: What is missing for the weather and the plan
 ---
 
-Read this page and @Photography/Camera bag.md. What do we still need for {{How many days?}} days?
+Read this note and @Photography/Camera bag.md. What do we still need for {{How many days?}} days?
 `,
   'Prompts/Tell a friend.md': `---
 description: Three sentences for someone who was not there
 ---
 
-Tell {{Whom?}} about this page in three sentences.
+Tell {{Whom?}} about this note in three sentences.
 `,
   'Prompts/Weekly review.md': `---
 description: What is done, and what is next
@@ -488,7 +488,7 @@ schedule: every weekday at 8:00
 writes: Today.md
 ---
 
-Collect the open tasks from all notes. Replace the list on the page, most urgent first, and link each to its note.
+Collect the open tasks from all notes. Replace the list in the note, most urgent first, and link each to its note.
 `,
   'Prompts/Trail conditions.md': `---
 description: Weather and closed paths, before each weekend
@@ -496,7 +496,7 @@ schedule: every Friday at 17:00
 writes: Trips
 ---
 
-Look up the weather and closed paths around the lake for the weekend. Write a page for each week.
+Look up the weather and closed paths around the lake for the weekend. Write a note for each week.
 `,
   'Prompts/Issues of the week.md': `---
 description: What the tracker says

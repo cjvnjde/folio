@@ -4,7 +4,7 @@
 
 [Website](https://cjvnjde.github.io/folio/) · [Quick start](https://cjvnjde.github.io/folio/docs/start/quick-start/) · [Docs](https://cjvnjde.github.io/folio/docs/) · [Choose your setup](https://cjvnjde.github.io/folio/docs/start/choose-your-setup/)
 
-![Demo of Folio: editing a note, drawing on a picture with AI, a picture gallery, a live chart, interactive HTML, an AI comment, page chat and version history](docs/demo/demo.webp)
+![Demo of Folio: editing a note, drawing on a picture with AI, a picture gallery, a live chart, interactive HTML, an AI comment, the chat and version history](docs/demo/demo.webp)
 
 [Watch the demo in full quality](docs/demo/demo.mp4?raw=true) (MP4, 8 MB). Its AI answers come from a local test provider.
 

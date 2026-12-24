@@ -203,12 +203,12 @@ func (s *Service) planFor(t templates.Task) (plan, error) {
 	return p, nil
 }
 
-// targetOf finds the page or folder that a run may change.
+// targetOf finds the note or folder that a run may change.
 func (s *Service) targetOf(t templates.Task) (target, error) {
 	on := target{path: t.Writes, page: t.IsPage()}
 	switch {
 	case t.Writes == "":
-		return on, errors.New("Say which page or folder the task writes to.")
+		return on, errors.New("Say which note or folder the task writes to.")
 	case !vault.ValidPath(t.Writes):
 		return on, fmt.Errorf("%s is not a path in this workspace.", t.Writes)
 	case templates.HoldsPrompts(t.Writes):
@@ -216,7 +216,7 @@ func (s *Service) targetOf(t templates.Task) (target, error) {
 		return on, errors.New("A task can't write to saved prompts.")
 	}
 	if strings.Contains(t.Writes, "{{") {
-		return on, errors.New("The page or folder can't have a {{blank}} in its name. Name a folder, and say in the prompt what its pages are called.")
+		return on, errors.New("The note or folder can't have a {{blank}} in its name. Name a folder, and say in the prompt what its notes are called.")
 	}
 	tree, _ := s.docs.Tree()
 	like := ""
@@ -226,9 +226,9 @@ func (s *Service) targetOf(t templates.Task) (target, error) {
 		case e.Path == t.Writes && (e.Kind == vault.KindNote) == on.page && e.Kind != vault.KindAsset:
 			on.entry = e
 		case e.Path == t.Writes:
-			return on, fmt.Errorf("%s is neither a page nor a folder.", t.Writes)
+			return on, fmt.Errorf("%s is neither a note nor a folder.", t.Writes)
 		case !on.page && e.Kind == vault.KindNote && e.Path == t.Writes+".md":
-			return on, fmt.Errorf("%s is a page. Write %s for it.", t.Writes, e.Path)
+			return on, fmt.Errorf("%s is a note. Write %s for it.", t.Writes, e.Path)
 		case strings.EqualFold(e.Path, t.Writes):
 			like = e.Path
 		}

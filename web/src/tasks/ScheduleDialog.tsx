@@ -32,7 +32,7 @@ const rhythms: { value: Rhythm; label: string }[] = [
 /** The open prompt, and what a schedule can choose from. */
 export interface ScheduleOptions {
   id: string
-  /** Its name, which a new page for its results starts with. */
+  /** Its name, which a new note for its results starts with. */
   name: string
   vault: Vault
   editor: EditorRef
@@ -99,7 +99,7 @@ export function ScheduleDialog({
       const text = editor.current!.getText()
       const patches = writeProperties(text, { schedule: sentence, writes, servers: chosen })
       if (patches.length && !editor.current!.revise(text, patches))
-        throw new Error('The page changed. Try again.')
+        throw new Error('The note changed. Try again.')
       await vault.flush()
       await vault.sync()
       const saved = (await tasks.refresh())?.tasks.find((item) => item.id === id)
@@ -232,7 +232,7 @@ export function ScheduleDialog({
   )
 }
 
-/** Asks for a page or folder, which doesn't have to be there yet. */
+/** Asks for a note or folder, which doesn't have to be there yet. */
 function TargetField({
   value,
   vault: { entries },
@@ -250,7 +250,7 @@ function TargetField({
         Writes to
         <SuggestField
           aria-describedby={hint}
-          placeholder="A page, or a folder with a / at its end"
+          placeholder="A note, or a folder with a / at its end"
           value={value}
           onChange={onChange}
           find={(typed) => containing(items, typed)}

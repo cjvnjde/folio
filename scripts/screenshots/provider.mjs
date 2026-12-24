@@ -16,7 +16,7 @@ const answers = [
         path: 'Prompts/Open tasks.md',
         text: tasks['Prompts/Open tasks.md'],
         finalReply:
-          'I prepared a task that lists what is open on the page **Today**, every weekday at 8:00. It runs once you turn it on.',
+          'I prepared a task that lists what is open in the note **Today**, every weekday at 8:00. It runs once you turn it on.',
       },
     },
   ],
@@ -139,7 +139,7 @@ export function startProvider(port) {
       })
       send({}, 'tool_calls')
     } else {
-      send({ content: answer ?? 'Everything on this page looks ready for Saturday.' })
+      send({ content: answer ?? 'Everything in this note looks ready for Saturday.' })
       send({}, 'stop')
     }
     response.end('data: [DONE]\n\n')

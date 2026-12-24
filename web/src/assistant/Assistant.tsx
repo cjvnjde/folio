@@ -251,12 +251,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const composer =
     enabled &&
     (options.minimized ? (
-      <button
-        className="ai-bubble"
-        aria-label="Restore page chat"
-        title="Restore page chat"
-        onClick={focusChat}
-      >
+      <button className="ai-bubble" aria-label="Show chat" title="Show chat" onClick={focusChat}>
         <MessageCircle size={18} />
         {chatPending(page) ? (
           <span role="status" aria-label="Working" />

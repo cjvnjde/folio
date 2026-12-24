@@ -51,7 +51,7 @@ A voice model turns what you [dictate](../write/voice-notes.md) into text, in no
 
 ## 4. Try it
 
-Open a note, press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd> and ask: “What is this note about?” Then go on with [Page chat](chat.md).
+Open a note, press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd> and ask: “What is this note about?” Then go on with [Chat](chat.md).
 
 ## Add web search
 
