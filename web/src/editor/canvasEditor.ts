@@ -92,7 +92,14 @@ export abstract class CanvasEditor<State extends CanvasState> {
       element.querySelector('textarea')?.scrollIntoView({ block: 'nearest' }),
     )
     observer.observe(view.scrollDOM)
-    this.closing.signal.addEventListener('abort', () => observer.disconnect())
+    // A short note fills the page, so it keeps its height when the canvas in it grows. Then
+    // CodeMirror leaves the toolbar in its place.
+    const resized = new ResizeObserver(() => repositionTooltips(view))
+    resized.observe(element)
+    this.closing.signal.addEventListener('abort', () => {
+      observer.disconnect()
+      resized.disconnect()
+    })
     void this.enqueue(async () => {
       const canChange = await this.open()
       this.showTools()
@@ -254,7 +261,6 @@ export abstract class CanvasEditor<State extends CanvasState> {
     } else this.put()
     element.classList.toggle('is-big', big)
     this.set({ big } as Partial<State>)
-    // The note can be as high as before, and then CodeMirror leaves the toolbar in its place.
     repositionTooltips(view)
     this.focus()
   }

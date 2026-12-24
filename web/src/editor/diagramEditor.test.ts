@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { openView } from './presentation'
 import { hurry, openDiagram } from './testDiagram'
 
@@ -120,6 +120,48 @@ describe('an open flowchart', () => {
     const note = await openDiagram('flowchart LR\n  A --> B', '\n', { isNew: true }, typed)
     expect(note.text()).toBe('Before\n\n```mermaid\nflowchart LR\n  A[Start] --> B\n```\n\nAfter')
     expect(document.activeElement).toBe(note.canvas())
+  })
+
+  it('keeps the toolbar below when the diagram grows in a short note', async () => {
+    const sizes = new Map<Element, () => void>()
+    const { ResizeObserver } = globalThis
+    onTestFinished(() => {
+      vi.stubGlobal('ResizeObserver', ResizeObserver)
+      vi.restoreAllMocks()
+    })
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly changed: () => void) {}
+        observe(element: Element) {
+          sizes.set(element, this.changed)
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    const note = await openWith(chart)
+    // Nothing has a size in jsdom, and CodeMirror places nothing while the note is out of view.
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(900)
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(700)
+    const canvas = note.canvas()!
+    let height = 100
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === canvas) return new DOMRect(0, 100, 600, height)
+      // The gutters are at the sides and have no width.
+      const after = this.matches('.cm-gutters-after')
+      return this.matches('.cm-gutters')
+        ? new DOMRect(after ? 900 : 0, 0, 0, 700)
+        : new DOMRect(0, 0, 900, 700)
+    })
+    await note.do(() => note.view.requestMeasure())
+    const top = async (now: number) => {
+      height = now
+      await note.do(() => sizes.get(canvas)?.())
+      return document.querySelector<HTMLElement>('.folio-edit-tools')!.style.top
+    }
+    expect(await top(100)).toBe('206px')
+    expect(await top(300)).toBe('406px')
   })
 
   it('moves a box with the arrow keys, and arranges everything again', async () => {
