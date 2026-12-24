@@ -1,0 +1,205 @@
+import { diff } from '@codemirror/merge'
+import Papa from 'papaparse'
+
+// A table in a text file, such as CSV. A change replaces only what it is about, so that all
+// else in the file stays as another program wrote it: quotes, line ends and spaces.
+
+/** Text that takes the place of a part of the file. */
+export interface Change {
+  from: number
+  to: number
+  text: string
+}
+
+export interface Row {
+  cells: string[]
+  /** Where it begins, where it ends and where the line break after it does. */
+  from: number
+  to: number
+  end: number
+}
+
+export interface Table {
+  text: string
+  delimiter: string
+  /** The first one has the names of the columns. There is always one. */
+  rows: Row[]
+  /** How many cells the longest row has. */
+  width: number
+}
+
+export function readTable(text: string, tabs = false): Table {
+  // Without the empty line at the end, which would hide it in a short file.
+  const delimiter = tabs ? '\t' : Papa.parse(text, { preview: 20, skipEmptyLines: true }).meta.delimiter
+  const rows: Row[] = []
+  let from = 0
+  let width = 1
+  Papa.parse<string[]>(text, {
+    delimiter,
+    newline: text.includes('\n') ? '\n' : '\r',
+    // Only the slower way tells where each row ends.
+    fastMode: false,
+    step({ data: cells, meta: { cursor: end } }) {
+      if (end === from) return
+      const raw = text.slice(from, end)
+      const to = end - /(?:\r?\n|\r)?$/.exec(raw)![0].length
+      const last = cells.length - 1
+      if (raw.endsWith('\r\n') && cells[last].endsWith('\r')) cells[last] = cells[last].slice(0, -1)
+      rows.push({ cells, from, to, end })
+      width = Math.max(width, cells.length)
+      from = end
+    },
+  })
+  if (!rows.length) rows.push({ cells: [''], from: 0, to: 0, end: 0 })
+  return { text, delimiter, rows, width }
+}
+
+export function applyChanges(text: string, changes: Change[]) {
+  let result = ''
+  let at = 0
+  for (const change of changes) {
+    result += text.slice(at, change.from) + change.text
+    at = change.to
+  }
+  return result + text.slice(at)
+}
+
+/** What takes the changes back, in the text that they give. */
+export function inverse(text: string, changes: Change[]) {
+  let moved = 0
+  return changes.map(({ from, to, text: added }) => {
+    const start = from + moved
+    moved += added.length - (to - from)
+    return { from: start, to: start + added.length, text: text.slice(from, to) }
+  })
+}
+
+/** The same changes in a newer text, unless something there changed the same place. */
+export function moveChanges(changes: Change[], before: string, now: string) {
+  if (before === now) return changes
+  const others = diff(before, now, { scanLimit: 500, timeout: 100 })
+  const moved: Change[] = []
+  for (const { from, to, text } of changes) {
+    let by = 0
+    for (const { fromA, toA, fromB, toB } of others) {
+      if (toA <= from) by += toB - fromB - (toA - fromA)
+      else if (fromA < to || (from === to && fromA < from)) return
+    }
+    moved.push({ from: from + by, to: to + by, text })
+  }
+  return moved
+}
+
+const lineBreak = ({ text }: Table) => /\r?\n|\r/.exec(text)?.[0] ?? '\n'
+const written = ({ delimiter }: Table, cells: string[], quotes = false) =>
+  Papa.unparse([cells], { delimiter, quotes })
+
+// Where the cells of a row are. Nothing if it isn't clear, as with a stray quote.
+function cellRanges({ text, delimiter }: Table, row: Row) {
+  const raw = text.slice(row.from, row.to)
+  const ranges: { from: number; to: number }[] = []
+  let from = 0
+  for (;;) {
+    let at = from
+    if (raw[at] === '"')
+      for (at++; at < raw.length && (raw[at] !== '"' || raw[at + 1] === '"');) at += raw[at] === '"' ? 2 : 1
+    const next = raw.indexOf(delimiter, at)
+    const to = next < 0 ? raw.length : next
+    const cell = raw.slice(from, to)
+    const value = /^"[^]*"\s*$/.test(cell) ? cell.trimEnd().slice(1, -1).replaceAll('""', '"') : cell
+    if (value !== row.cells[ranges.length]) return
+    ranges.push({ from: row.from + from, to: row.from + to })
+    if (next < 0) return ranges.length === row.cells.length ? ranges : undefined
+    from = next + delimiter.length
+  }
+}
+
+const rewritten = (table: Table, { from, to }: Row, cells: string[]): Change => ({
+  from,
+  to,
+  text: written(table, cells),
+})
+
+export function setCell(table: Table, index: number, column: number, value: string): Change[] {
+  const { text, delimiter, rows } = table
+  const row = rows[index]
+  const { cells } = row
+  const old = cells[column] ?? ''
+  // A field on the page has only the plain line break.
+  if (value === old.replace(/\r\n?/g, '\n')) return []
+  if (old.includes('\r\n')) value = value.replaceAll('\n', '\r\n')
+  if (column >= cells.length) {
+    const added = delimiter.repeat(column - cells.length + 1) + written(table, [value])
+    return [{ from: row.to, to: row.to, text: added }]
+  }
+  const range = cellRanges(table, row)?.[column]
+  if (!range) return [rewritten(table, row, cells.with(column, value))]
+  return [{ ...range, text: written(table, [value], text[range.from] === '"') }]
+}
+
+/** Adds an empty row before the one with this index, or at the end. */
+export function addRow(table: Table, index: number): Change[] {
+  const { delimiter, rows, width } = table
+  // Many programs skip a line that has nothing in it.
+  const line = width > 1 ? delimiter.repeat(width - 1) : '""'
+  if (index < rows.length) {
+    const { from } = rows[index]
+    return [{ from, to: from, text: line + lineBreak(table) }]
+  }
+  const { to, end } = rows.at(-1)!
+  return [{ from: end, to: end, text: end > to ? line + lineBreak(table) : lineBreak(table) + line }]
+}
+
+export function removeRow({ rows }: Table, index: number): Change[] {
+  return [{ from: rows[index].from, to: rows[index].end, text: '' }]
+}
+
+/** Moves a row one place down. The line breaks stay where they are. */
+export function moveRowDown({ text, rows }: Table, index: number): Change[] {
+  const [a, b] = [rows[index], rows[index + 1]]
+  const swapped = text.slice(b.from, b.to) + text.slice(a.to, a.end) + text.slice(a.from, a.to)
+  return [{ from: a.from, to: b.to, text: swapped }]
+}
+
+// An empty line has no columns.
+const lines = ({ rows, width }: Table) => rows.filter(({ from, to }) => width === 1 || to > from)
+
+/** Adds an empty column before the one with this index, or at the end. */
+export function addColumn(table: Table, index: number): Change[] {
+  return lines(table).flatMap((row) => {
+    if (index > row.cells.length) return []
+    const ranges = cellRanges(table, row)
+    if (!ranges) return rewritten(table, row, row.cells.toSpliced(index, 0, ''))
+    const at = ranges[index]?.from ?? row.to
+    return { from: at, to: at, text: table.delimiter }
+  })
+}
+
+export function removeColumn(table: Table, index: number): Change[] {
+  return lines(table).flatMap((row) => {
+    if (index >= row.cells.length) return []
+    const ranges = cellRanges(table, row)
+    if (!ranges) return rewritten(table, row, row.cells.toSpliced(index, 1))
+    const { from, to } = ranges[index]
+    if (index) return { from: ranges[index - 1].to, to, text: '' }
+    return { from, to: ranges[1]?.from ?? to, text: '' }
+  })
+}
+
+/** Moves a column one place to the right. */
+export function moveColumnRight(table: Table, index: number): Change[] {
+  return lines(table).flatMap((row) => {
+    const { cells } = row
+    if (index >= cells.length) return []
+    const ranges = cellRanges(table, row)
+    if (!ranges?.[index + 1])
+      return rewritten(
+        table,
+        row,
+        cells.with(index, cells[index + 1] ?? '').toSpliced(index + 1, 1, cells[index]),
+      )
+    const [a, b] = [ranges[index], ranges[index + 1]]
+    const { text, delimiter } = table
+    return { from: a.from, to: b.to, text: text.slice(b.from, b.to) + delimiter + text.slice(a.from, a.to) }
+  })
+}

@@ -1,0 +1,148 @@
+/* A table of a file, with the look of the tables in a note. The styles of the grid are in
+   layers, so these come first. */
+.file-table {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 0;
+  max-height: inherit;
+  max-width: 100%;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+.file-table > [role='grid'] {
+  --rdg-font-size: 1em;
+  --rdg-color: var(--fg);
+  --rdg-background-color: var(--bg);
+  --rdg-header-background-color: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  --rdg-row-hover-background-color: var(--bg);
+  --rdg-border-color: color-mix(in srgb, var(--fg) 20%, var(--bg));
+  --rdg-selection-color: var(--focus);
+  --rdg-frozen-column-shadow-color: transparent;
+  max-width: 100%;
+  height: auto;
+  max-height: inherit;
+  min-height: 0;
+  border-right: 0;
+  border-bottom: 0;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  /* The grid would lose its height while it is off screen, and move the text below it. */
+  content-visibility: visible;
+}
+.file-table [role='columnheader'] {
+  font-weight: 600;
+  cursor: default;
+}
+.file-table.is-editable :is(.file-table-cell, .file-table-name) {
+  cursor: text;
+}
+.file-table :is(.file-table-cell, [role='columnheader']) {
+  padding-inline: 11px;
+}
+.file-table [role='columnheader']:has(.file-table-options) {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+.file-table-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 35px;
+}
+.file-table .file-table-number {
+  padding: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: var(--rdg-header-background-color);
+}
+.file-table-options {
+  padding: 0;
+  color: var(--muted);
+}
+.file-table-number .file-table-options {
+  width: 100%;
+  height: 100%;
+  padding-inline: 10px;
+  border-radius: 0;
+}
+.file-table [role='columnheader'] .file-table-options {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: 2px;
+  border-radius: var(--corner-s);
+  opacity: 0;
+  transition: opacity var(--quick) var(--ease);
+}
+.file-table [role='columnheader']:is(:hover, :focus-within) .file-table-options,
+.file-table .file-table-options[aria-expanded='true'] {
+  opacity: 1;
+}
+/* What is typed can need more room than the cell has. */
+.file-table [role='gridcell']:has(> .file-table-field),
+.file-table [role='columnheader'].is-named {
+  z-index: 4;
+  padding: 0;
+  overflow: visible;
+}
+.file-table-field {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  width: 100%;
+  min-width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 6.5px 11px;
+  border: 0;
+  border-radius: 0;
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  scrollbar-width: thin;
+}
+.file-table-add {
+  grid-column: 1 / -1;
+  justify-self: start;
+  height: 36px;
+  color: var(--muted);
+}
+@media (hover: none) {
+  .file-table [role='columnheader'] .file-table-options {
+    opacity: 1;
+  }
+  /* Safari zooms in on a field with smaller text. */
+  .file-table-field {
+    font-size: 16px;
+  }
+}
+/* The table scrolls itself, below its names. */
+.fr-widget .fr-projection:has(> .file-table) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: inherit;
+}
+/* In a frame with a size of its own, it takes the room that there is. */
+.fr-sized:not(.fr-auto-height) > .fr-body > .fr-note:only-child:has(> .fr-projection > .file-table) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.fr-sized > .fr-body > .fr-note:only-child > .fr-projection:has(> .file-table) {
+  min-height: 0;
+}

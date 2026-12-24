@@ -11,7 +11,6 @@ import (
 	"image/png"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 
@@ -129,7 +128,7 @@ func (s linkOnlyStore) Read(id string) (vault.Document, error) {
 	return s.Store.Read(id)
 }
 
-func (s linkOnlyStore) Asset(id string) (*os.File, vault.Entry, error) {
+func (s linkOnlyStore) Asset(id string) (vault.Content, vault.Entry, error) {
 	s.t.Errorf("opened link-only asset %s", id)
 	return s.Store.Asset(id)
 }

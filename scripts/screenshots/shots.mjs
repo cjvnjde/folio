@@ -279,6 +279,15 @@ export const shots = {
       await sleep(600)
     },
   },
+  'file-table': {
+    size: small,
+    async take(page) {
+      await open(page, 'Photography/Gear', alone)
+      await page.wait(`document.querySelector('.file-table [role=gridcell]')`)
+      await page.click('.file-table [role=gridcell]', '1150')
+      await sleep(600)
+    },
+  },
   'live-chart': {
     size: small,
     async take(page) {

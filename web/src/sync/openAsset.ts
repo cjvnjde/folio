@@ -1,5 +1,6 @@
 import type { Entry } from '../api'
 import { sha256 } from '../lib/sha256'
+import { decode, encode } from '../lib/text'
 import type { Health } from './health'
 import type { LocalCopy } from './localCopy'
 import type { AssetPage, OpenedAsset } from './types'
@@ -16,6 +17,8 @@ interface Base {
   hash: string
   revision: number
   parentOpId?: string
+  /** Whether the file starts with a byte order mark, without which Excel misreads it. */
+  marked: boolean
 }
 
 interface Open extends Base {
@@ -89,11 +92,12 @@ export class OpenAsset {
     const entry: Entry = copy.entry(id)
     if (entry.deleted) throw new Error('Attachment is in the trash.')
     const last = copy.lastChange(id)
-    const base: Base = { hash: entry.hash, revision: entry.revision, parentOpId: last?.opId }
     const stored = await copy.bytes(entry)
     if (!stored && !health.reachable) throw new Error('Attachment not downloaded on this device.')
     const blob = stored ?? (await copy.repo.download(entry, copy.signal))
-    return { text: await blob.text(), path: entry.path, base }
+    const { text, marked } = decode(await blob.arrayBuffer())
+    const base: Base = { hash: entry.hash, revision: entry.revision, parentOpId: last?.opId, marked }
+    return { text, path: entry.path, base }
   }
 
   /** The newest version of a file, also what is not saved yet. */
@@ -103,7 +107,7 @@ export class OpenAsset {
   edit = async (id: string, change: (text: string) => Promise<string>): Promise<void> => {
     await this.flush()
     const { text, base } = await this.read(id)
-    const blob = new Blob([await change(text)])
+    const blob = encode(await change(text), base.marked)
     const stored = await this.copy.order(async () => {
       await this.persist()
       // Something else changed it in the meantime.
@@ -138,7 +142,7 @@ export class OpenAsset {
     const { file } = this
     if (!file?.draft) return
     const { draft } = file
-    await this.append(this.relocated(file), new Blob([file.page.read()]), draft.at)
+    await this.append(this.relocated(file), encode(file.page.read(), file.marked), draft.at)
     // More can have changed in the meantime.
     if (file.draft === draft) file.draft = undefined
     this.health.saved()

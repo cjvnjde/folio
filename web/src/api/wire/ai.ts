@@ -262,6 +262,7 @@ export const ChangeKindCreateFolder = 'create_folder'
 export const ChangeKindCopy = 'copy'
 export const ChangeKindTrash = 'trash'
 export const ChangeKindRestore = 'restore'
+export const ChangeKindEditFile = 'edit_file'
 export const ChangeKindEditCanvas = 'edit_canvas'
 export const ChangeKindCreateCanvas = 'create_canvas'
 export const ChangeKindThread = 'thread'
@@ -274,6 +275,7 @@ export type ChangeKind =
   | typeof ChangeKindCopy
   | typeof ChangeKindTrash
   | typeof ChangeKindRestore
+  | typeof ChangeKindEditFile
   | typeof ChangeKindEditCanvas
   | typeof ChangeKindCreateCanvas
   | typeof ChangeKindThread

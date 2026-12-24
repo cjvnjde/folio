@@ -1,9 +1,10 @@
 import { createElement } from 'react'
 import type { Entry } from '../api'
 import { saveFile } from '../lib/saveFile'
+import { fileSize } from '../lib/text'
 import { htmlLimit } from '../markdown/htmlLimit'
 import type { Vault } from '../sync/types'
-import { audioPath, imagePath, videoPath } from '../vault/fileTypes'
+import { audioPath, htmlPath, imagePath, videoPath } from '../vault/fileTypes'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import { AudioRow } from './AudioRow'
 import { action, showError } from './blockTools'
@@ -16,6 +17,10 @@ import { svgImage } from './svgImage'
 import { transcription } from './transcription'
 import { unload } from './video'
 import './render.css'
+
+/** Downloads a file from the address that the vault gives for it. */
+export const saveAsset = (name: string, url: string) =>
+  saveFile(name, url.startsWith('blob:') ? url : `${url}?download=1`)
 
 /** Shows a file of the vault. With options it is part of a note, without them it has the page for itself. */
 export async function asset(
@@ -30,7 +35,7 @@ export async function asset(
   const type = /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''
   const image = imagePath.test(name)
   // A raw <img> in a note or projection never opts an HTML asset into scripts.
-  const html = /^(?:html|htm)$/.test(type) && (!options || options.allowHtml)
+  const html = htmlPath.test(name) && (!options || options.allowHtml)
   const audio = audioPath.test(name)
   const video = videoPath.test(name)
   // A video in a note is a picture. On a page of its own it plays in place.
@@ -45,14 +50,8 @@ export async function asset(
     actions.className = 'fr-actions'
     const title = document.createElement('span')
     title.className = 'fr-filename'
-    const size =
-      entry.size < 1024
-        ? `${entry.size} B`
-        : entry.size < 1024 ** 2
-          ? `${(entry.size / 1024).toFixed(1)} KB`
-          : `${(entry.size / 1024 ** 2).toFixed(1)} MB`
     // The size of a file that waits to be sent is not known yet.
-    title.textContent = entry.size ? `${name} · ${size}` : name
+    title.textContent = entry.size ? `${name} · ${fileSize(entry.size)}` : name
     actions.append(title)
     if (options?.open) actions.append(action('Open original', options.open))
     host.append(actions)
@@ -61,7 +60,7 @@ export async function asset(
   try {
     const url = await assetURL(entry.id)
     signal.throwIfAborted()
-    const download = () => saveFile(name, url.startsWith('blob:') ? url : `${url}?download=1`)
+    const download = () => saveAsset(name, url)
     actions?.append(action('Download', download))
     if (still) {
       if (image && entry.size > (type === 'svg' ? 768 * 1024 : 32 * 1024 ** 2))

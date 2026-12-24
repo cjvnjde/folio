@@ -138,7 +138,7 @@ An operation error stops the batch. Its JSON response contains `error`, `failedO
 
 `POST /api/assets` takes a multipart form and returns one `Receipt`:
 
-- `operation`: JSON string for an `Operation`; the route forces `kind: "asset"`. For a new file send a fresh ID, `path`, `baseRevision: 0` and no `parentOpId`. To replace an asset, use its canonical ID and known revision or a parent operation. The server [merges](sync.md#how-the-server-combines-canvases) concurrent replacements of an `.excalidraw` file, so `hash` in the receipt can differ from what was sent. Use `move` for renaming.
+- `operation`: JSON string for an `Operation`; the route forces `kind: "asset"`. For a new file send a fresh ID, `path`, `baseRevision: 0` and no `parentOpId`. To replace an asset, use its canonical ID and known revision or a parent operation. The server [merges](sync.md#how-the-server-combines-canvases) concurrent replacements of an `.excalidraw` file or a [text file](sync.md#how-the-server-combines-text-files), so `hash` in the receipt can differ from what was sent. Use `move` for renaming.
 - `file`: binary file part with a filename. The operation path, not the multipart filename or MIME type, names a new asset. Let `FormData` set the boundary. File bytes cannot exceed `Session.uploadLimit` (`UPLOAD_LIMIT_MIB`, default 64, range 1–512); the whole form is capped at that limit plus 1 MiB.
 
 An upload may take up to an hour. `413` means that the file is too large and `400` that the form is not usable. After a `500`, the bytes did not arrive or could not be stored: send the same operation and file again.
@@ -191,12 +191,12 @@ The event stream sends provisional `delta` text and `progress` labels. A progres
 type ProposedEdit = {from: number, to: number, expected: string, replacement: string, layout?: BlockLayout}
 type VaultAction = {
   kind: 'edit' | 'move' | 'create_note' | 'create_folder' | 'copy' | 'trash' | 'restore'
-    | 'edit_canvas' | 'create_canvas' | 'thread' | 'delete_thread'
+    | 'edit_file' | 'edit_canvas' | 'create_canvas' | 'thread' | 'delete_thread'
   path: string        // where the file is at this point, after the actions before
   entry?: Entry       // the file, as the run saw it. Absent for one that an earlier action makes
   to?: string         // move
   text?: string       // create_note
-  edits?: ProposedEdit[]  // edit
+  edits?: ProposedEdit[]  // edit, edit_file
   canvas?: CanvasEdit[]   // edit_canvas, create_canvas
   revision?: number   // restore this version instead of a file from Trash
   thread?: Thread     // the discussion as it should be, or the one to delete
@@ -207,7 +207,7 @@ type CanvasCall = {id: string, entry?: Entry, edits?: CanvasEdit[], all?: boolea
 type CanvasResult = {error?: string, shapes?: Shape[], problems?: string[], picture?: string, file?: string}
 ```
 
-For `copy`, `entry` is the attachment to copy. For `create_canvas`, it is a canvas to start from, if there is one. Apply the actions in their order.
+For `edit_file`, the offsets count the text of the attachment without a byte order mark. For `copy`, `entry` is the attachment to copy. For `create_canvas`, it is a canvas to start from, if there is one. Apply the actions in their order.
 
 A `canvas` event is a `CanvasCall`: how does this canvas look after these edits? Without an `entry`, it is a new one. `all` asks for every shape and not only for those of the last edit. `picture` is a PNG in base64. An `error` goes to the model, which can correct the edit. `Shape` is in [wire.go](../internal/tools/wire.go). Nothing may be saved before the terminal event.
 

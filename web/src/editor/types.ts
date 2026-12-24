@@ -121,6 +121,8 @@ export interface EditorProps {
   createNote: Vault['create']
   assetURL: Vault['assetURL']
   openAsset: Vault['openAsset']
+  // Changes a table file that a note shows.
+  editAsset: Vault['editAsset']
   onFiles: (files: File[]) => Promise<string>
   // Store one file beside the note's other attachments.
   onUpload: (file: File) => Promise<Entry>

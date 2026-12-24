@@ -219,6 +219,7 @@ const (
 	ChangeKindCopy         ChangeKind = "copy"
 	ChangeKindTrash        ChangeKind = "trash"
 	ChangeKindRestore      ChangeKind = "restore"
+	ChangeKindEditFile     ChangeKind = "edit_file"
 	ChangeKindEditCanvas   ChangeKind = "edit_canvas"
 	ChangeKindCreateCanvas ChangeKind = "create_canvas"
 	ChangeKindThread       ChangeKind = "thread"

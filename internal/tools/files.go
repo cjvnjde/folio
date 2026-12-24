@@ -1,12 +1,14 @@
 package tools
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/url"
-	"os"
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"folio/internal/vault"
 )
@@ -17,7 +19,7 @@ type Files interface {
 	Tree() ([]vault.Entry, int64)
 	Lookup(id string) (vault.Entry, bool)
 	Read(id string) (vault.Document, error)
-	Asset(id string) (*os.File, vault.Entry, error)
+	Asset(id string) (vault.Content, vault.Entry, error)
 	Find(ctx context.Context, query, folder, tag string) []vault.Hit
 	Tags() []vault.Tag
 	Links(id string) vault.References
@@ -63,7 +65,7 @@ func (s scoped) Read(id string) (vault.Document, error) {
 	return doc, nil
 }
 
-func (s scoped) Asset(id string) (*os.File, vault.Entry, error) {
+func (s scoped) Asset(id string) (vault.Content, vault.Entry, error) {
 	f, e, err := s.Files.Asset(id)
 	if err != nil {
 		return nil, vault.Entry{}, err
@@ -207,6 +209,39 @@ func (c *Call) note(ref string) (vault.Document, error) {
 		return vault.Document{}, errNotFound
 	}
 	return doc, nil
+}
+
+// text reads a live note or text attachment.
+func (c *Call) text(ref string) (vault.Document, error) {
+	e, err := c.file(ref)
+	if err != nil {
+		return vault.Document{}, err
+	}
+	if e.Kind == vault.KindNote {
+		return c.note(ref)
+	}
+	if !vault.TextPath(e.Path) {
+		return vault.Document{}, problem("not_found", "This file has no text that you can change. Change canvases with edit_canvas.")
+	}
+	if e.Size > vault.MaxNoteBytes {
+		return vault.Document{}, problem("too_large", "This file is too large to change.")
+	}
+	f, e, err := c.Files.Asset(e.ID)
+	if _, ok := AsProblem(err); ok {
+		return vault.Document{}, err
+	}
+	if err != nil {
+		return vault.Document{}, errNotFound
+	}
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return vault.Document{}, err
+	}
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return vault.Document{}, problem("unsupported", "This file can't be changed, because its text is not in UTF-8.")
+	}
+	return vault.Document{Entry: e, Text: string(data)}, nil
 }
 
 // folder is the one that a call wants to look in, by default all that the

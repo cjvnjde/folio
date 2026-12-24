@@ -14,6 +14,7 @@ export type VaultAction = { path: string } & (
   | { kind: 'copy'; entry: Entry }
   | { kind: 'trash'; entry?: Entry }
   | { kind: 'restore'; entry: Entry; revision?: number }
+  | { kind: 'edit_file'; entry?: Entry; edits: wire.ProposedEdit[] }
   | { kind: 'edit_canvas'; entry: Entry; canvas: CanvasEdit[] }
   | { kind: 'create_canvas'; entry?: Entry; canvas?: CanvasEdit[] }
   | { kind: 'thread' | 'delete_thread'; entry?: Entry; thread: Thread; anchored?: boolean }

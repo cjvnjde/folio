@@ -7,10 +7,6 @@
   --ed-code: color-mix(in srgb, var(--fg) 5%, var(--bg));
   --ed-note: color-mix(in srgb, #f8b42e 26%, transparent);
   --ed-select: color-mix(in srgb, var(--accent) 21%, transparent);
-  --ed-purple: var(--purple);
-  --ed-blue: #245f9a;
-  --ed-green: var(--green);
-  --ed-umber: #a15228;
   position: relative;
   height: 100%;
   min-height: 0;
@@ -21,6 +17,16 @@
 }
 [data-theme='dark'] .folio-editor {
   --ed-code: #1c1c1c;
+}
+/* The colors of code. A file in an older version of a note shows them outside the editor. */
+.folio-editor,
+.fr-code {
+  --ed-purple: var(--purple);
+  --ed-blue: #245f9a;
+  --ed-green: var(--green);
+  --ed-umber: #a15228;
+}
+[data-theme='dark'] :is(.folio-editor, .fr-code) {
   --ed-blue: #8ac4ff;
   --ed-umber: #f4ae83;
 }
@@ -939,20 +945,30 @@
 .folio-editor.is-source .folio-link {
   text-decoration: none;
 }
-.folio-editor :is(.tok-keyword, .tok-modifier, .tok-operator, .tok-bool, .tok-typeName) {
+/* The text of a file is below the name of the file, and as wide as the page. */
+.folio-editor.is-file {
+  --bar-space: 0px;
+  --bottom-space: 0px;
+  --ed-top: 0px;
+  --measure: 100%;
+}
+.folio-editor.is-file.is-source .cm-lineNumbers .cm-gutterElement {
+  padding-right: 12px;
+}
+:is(.folio-editor, .fr-code) :is(.tok-keyword, .tok-modifier, .tok-operator, .tok-bool, .tok-typeName) {
   color: var(--ed-purple);
 }
-.folio-editor
+:is(.folio-editor, .fr-code)
   :is(.tok-labelName, .tok-tagName, .tok-propertyName, .tok-meta, .tok-attributeName, .tok-macroName) {
   color: var(--ed-blue);
 }
-.folio-editor :is(.tok-string, .tok-regexp, .tok-string2) {
+:is(.folio-editor, .fr-code) :is(.tok-string, .tok-regexp, .tok-string2) {
   color: var(--ed-green);
 }
-.folio-editor :is(.tok-number, .tok-atom, .tok-literal, .tok-escape) {
+:is(.folio-editor, .fr-code) :is(.tok-number, .tok-atom, .tok-literal, .tok-escape) {
   color: var(--ed-umber);
 }
-.folio-editor .tok-comment {
+:is(.folio-editor, .fr-code) .tok-comment {
   color: var(--muted);
   font-style: italic;
 }

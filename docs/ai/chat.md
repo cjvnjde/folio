@@ -23,6 +23,7 @@ You can go on writing while it works. A blue dot at the title of the chat tells 
 | Create | “Make a note with a summary of this one in Projects.” |
 | Organize | “Move the meeting notes to Archive.” |
 | Tag | “Tag this note. Use the tags that I already have.” |
+| Edit a file | “Add a column with the walking time to [trails.csv](../write/text-files.md).” |
 | Draw | “Draw our weekend in Porto on a [canvas](../write/canvases.md).” |
 | Calculate | “Add a slider that shows my walking time for 6 km.” |
 | Research | “Open this link and add the opening hours here.” |

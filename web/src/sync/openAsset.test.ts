@@ -317,3 +317,31 @@ it('keeps a canvas open that this device has no room for', async () => {
   await client.snapshot().sync()
   expect(server.files.get(name)?.text).toBe('v2')
 })
+
+it('keeps the byte order mark of a text file', async () => {
+  const server = serve('mark')
+  server.files.get(name)!.text = '\uFEFFv1'
+  const client = await start(server)
+  const { page, draw, close } = await canvas(client)
+  expect(page.text).toBe('v1')
+  draw('v2')
+  await close()
+  const bytes = async () => {
+    const response = await fetch(await client.snapshot().assetURL(name))
+    return new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer())
+  }
+  expect(await bytes()).toBe('\uFEFFv2')
+  await client.snapshot().editAsset(name, async (text) => text + '!')
+  expect(await bytes()).toBe('\uFEFFv2!')
+})
+
+it('does not open text that is not in UTF-8', async () => {
+  const server = serve('latin', false)
+  const { intercept } = server
+  server.intercept = (path, ...rest) =>
+    path.startsWith('/api/assets/')
+      ? new Response(new Uint8Array([0x63, 0xe9]), { headers: { ETag: `"${server.files.get(name)!.hash}"` } })
+      : intercept(path, ...rest)
+  const client = await start(server)
+  await expect(canvas(client)).rejects.toThrow('its text is not in UTF-8')
+})

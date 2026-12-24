@@ -59,7 +59,7 @@ These need `write`. Missing folders are created.
 | --- | --- | --- |
 | `create_folder` | `path` | Creates a folder |
 | `create_note` | `path, text` | Creates a note. The path ends in `.md` |
-| `patch_note` | `id, edits` | Replaces exact pieces of text. Each edit has `expectedText`, `replacement`, and `from?` for text that is there more than once |
+| `patch_note` | `id, edits` | Replaces exact pieces of text in a note, or in a [CSV, text or code file](../write/text-files.md). Each edit has `expectedText`, `replacement`, and `from?` for text that is there more than once |
 | `write_note` | `id, text` | Replaces the whole text |
 | `move_entry` | `id, path` | Moves or renames, and corrects links |
 | `duplicate_file` | `sourceId, path, sourceRevision?` | Copies a note or file. Needs `read` too |

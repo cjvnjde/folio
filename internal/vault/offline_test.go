@@ -208,6 +208,28 @@ func TestReplacedAttachmentKeepsBothVersions(t *testing.T) {
 	}
 }
 
+func TestTextFilesOfTwoDevicesMerge(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	attach(t, s, "file", "trails.csv", "Trail,Done\nPeneda,no\nPico,no\n")
+	apply(t, s, replace("B", 10, 1, "", "Trail,Done\nPeneda,yes\nPico,no\n"))
+	// The laptop was offline. It never saw what the desktop wrote.
+	r := apply(t, s, replace("A", 9, 1, "", "Trail,Done\nPeneda,no\nPico,no\nSintra,no\n"))
+	if got := content(t, s, "file"); got != "Trail,Done\nPeneda,yes\nPico,no\nSintra,no\n" || r.Merge == "" || r.Hash != hash([]byte(got)) {
+		t.Fatalf("%q: %+v", got, r)
+	}
+	// In the same place, the later change stays.
+	apply(t, s, replace("B", 12, 3, "", "Trail,Done\nPeneda,yes\nPico,maybe\nSintra,no\n"))
+	apply(t, s, replace("A", 11, 3, "", "Trail,Done\nPeneda,yes\nPico,never\nSintra,soon\n"))
+	if got := content(t, s, "file"); got != "Trail,Done\nPeneda,yes\nPico,maybe\nSintra,soon\n" {
+		t.Fatalf("%q", got)
+	}
+	// What is not text can't be merged.
+	apply(t, s, replace("B", 14, 5, "", "\xff\x00"))
+	if r := apply(t, s, replace("A", 15, 5, "", "Trail\n")); content(t, s, "file") != "Trail\n" || r.Merge == "" {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestCanvasesOfTwoDevicesMerge(t *testing.T) {
 	canvas := func(shapes ...string) string {
 		var elements []string

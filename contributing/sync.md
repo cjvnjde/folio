@@ -26,6 +26,7 @@ To remove local vault data, finish work in every tab and sign out from the sideb
 | --- | --- |
 | Typing | Shows **Saving locally**. Targets a local save after 140 ms idle or 850 ms of continuous editing. Each save contains the full note snapshot, not a keystroke log, and takes the place of the one before it until that is sent. |
 | Canvas | Targets a local save of the whole [canvas](../docs/write/canvases.md) after 300 ms idle or 5 seconds of continuous work. Sends it once a minute, or together with other changes, because every version that is sent stays in the history. Closing the canvas, Ctrl/⌘ S and the sidebar status send it at once. |
+| Text or code file | The [page of the file](../docs/write/text-files.md) is saved and sent like a canvas. A change in a table is saved at once and sent with the next exchange. |
 | Switching notes, hiding or leaving the page | Saves before switching; attempts a local flush on hide or `pagehide`. A browser unload warning is not a save guarantee. |
 | Queued changes | Targets sync after 1 second idle or 5 seconds during ongoing work. Timers are scheduling targets, not network deadlines; sleeping or throttled tabs can be late. |
 | Launch, focus, becoming visible, reconnect, sidebar status or Ctrl/⌘ S | Flushes local text and attempts an exchange. |
@@ -93,6 +94,12 @@ An `.excalidraw` file is a list of shapes, and each shape has an ID and a versio
 
 If the starting version is unknown, or a file is not a valid canvas, the versions compete as a whole like those of other attachments. A canvas that is open shows what another device sent as soon as nothing in it is unsaved.
 
+## How the server combines text files
+
+A [file with text](../internal/vault/text.go), such as CSV, YAML or code, is merged like [the text of a note](#how-the-server-combines-notes). All three versions have to be UTF-8 without null characters and at most 4 MiB. Otherwise they compete as a whole.
+
+The merge knows nothing about the format. Two devices that change different cells of a CSV file keep both changes. If one adds a column and the other a row, that row is shorter than the others. The table shows its missing cells as empty.
+
 ## Names, deletion, attachments and comments
 
 | Concurrent work | Server behavior |
@@ -101,7 +108,7 @@ If the starting version is unknown, or a file is not a valid canvas, the version
 | Folder moves create a cycle | The server cuts the oldest parent assignment in the cycle, breaking an exact tie by item ID, and moves that item to the root. Missing destination folders can be created; historical paths help resolve moved destinations. |
 | Two IDs claim one path | The earlier name/parent claim keeps the spelling, with ID as a final tie-breaker. Other items get a deterministic ID-derived suffix before the extension, such as `Plan-a1b2c3d.md`. This differs from the browser's `Plan (2).md` for a known upload collision. Restoring a deleted file to an occupied path makes a new claim. |
 | Edit versus trash | A later deletion leaves a recoverable tombstone; a later edit can revive the item and required parents. A later child edit can survive a folder deletion while older siblings remain trashed. Restoring a folder revives descendants sharing that deletion stamp, not independently deleted items. |
-| Attachments | Identical browser uploads at the same path can share one ID by size and SHA-256, with a device-specific alias for queued dependent operations. Different bytes under competing IDs get distinct names. Replacements of one asset ID compete as whole blobs, not a text diff. Only [canvases](#how-the-server-combines-canvases) are merged. |
+| Attachments | Identical browser uploads at the same path can share one ID by size and SHA-256, with a device-specific alias for queued dependent operations. Different bytes under competing IDs get distinct names. Replacements of one asset ID compete as whole blobs, not a text diff. Only [canvases](#how-the-server-combines-canvases) and [text files](#how-the-server-combines-text-files) are merged. |
 | Passage comments | Replies are combined by message ID and ordered by time then ID. A newer reply can reopen an older resolution. Quotes use UTF-16 offsets in the exact source, including CRLF. The server remaps exact quotes using changes and surrounding context; open discussions with uncertain or missing matches become detached. Resolving a detached discussion preserves its last quote. If the quote is still missing when reopened, the discussion returns to the detached list. |
 
 Moves and their related link rewrites publish together. The server uses parsed targets and prior resolution to update inbound links, embeds, quoted YAML link values, the paths in `<img src>` and `<a href>`, and relative links inside moved notes. Paths in HTML tags are not listed as backlinks. It qualifies short links if a new basename would change their destination. For offline text it reconstructs earlier paths and accounts for the uploading device's renamed attachments before merging. Ambiguous or unresolved links are not guessed. Check references after path collisions or external reorganizations.

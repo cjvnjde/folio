@@ -2,7 +2,6 @@ package ai
 
 import (
 	"context"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -18,7 +17,7 @@ import (
 type staged struct {
 	docs    tools.Files
 	entries map[string]vault.Entry // by ID. One without a revision is new.
-	drafts  map[string]*draft      // notes that differ from what is saved
+	drafts  map[string]*draft      // notes and text files that differ from what is saved
 	sources map[string]string      // from a new copy to the attachment it is made of
 	// Files that the owner shared by name only, and those whose content comes
 	// back with the run.
@@ -101,13 +100,16 @@ func (s *staged) Read(id string) (vault.Document, error) {
 	return doc, nil
 }
 
-func (s *staged) Asset(id string) (*os.File, vault.Entry, error) {
+func (s *staged) Asset(id string) (vault.Content, vault.Entry, error) {
 	e, ok := s.entries[id]
 	if !ok || e.Deleted {
 		return nil, vault.Entry{}, vault.ErrNotFound
 	}
 	if err := s.readable(id); err != nil {
 		return nil, vault.Entry{}, err
+	}
+	if d := s.drafts[id]; d != nil {
+		return written{strings.NewReader(d.Text)}, e, nil
 	}
 	source := id
 	if from, ok := s.sources[id]; ok {
@@ -126,6 +128,11 @@ func (s *staged) Asset(id string) (*os.File, vault.Entry, error) {
 	}
 	return f, e, nil
 }
+
+// written is the content of a text file that the run changed.
+type written struct{ *strings.Reader }
+
+func (written) Close() error { return nil }
 
 // Find searches what is saved. The text of a draft can be different by now.
 func (s *staged) Find(ctx context.Context, query, folder, tag string) []vault.Hit {

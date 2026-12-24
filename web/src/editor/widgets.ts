@@ -160,14 +160,16 @@ export class Rendered extends WidgetType {
     if (kind === 'embed') return !isPicture(target)
     return (kind === 'table' || kind === 'html') && /!\[|<img/i.test(source)
   }
-  private samePreview(other: Rendered) {
-    if (
-      !this.sameFrame(other) ||
-      other.source !== this.source ||
-      other.target !== this.target ||
-      other.length !== this.length
+  private sameSource(other: Rendered) {
+    return (
+      this.sameFrame(other) &&
+      other.source === this.source &&
+      other.target === this.target &&
+      other.length === this.length
     )
-      return false
+  }
+  private samePreview(other: Rendered) {
+    if (!this.sameSource(other)) return false
     if (this.kind === 'view')
       return this.props.entries === other.props.entries && this.props.doc.path === other.props.doc.path
     if (this.kind === 'mermaid') return this.props.dark === other.props.dark
@@ -183,6 +185,18 @@ export class Rendered extends WidgetType {
       !!lookups?.current(this.props.entries) &&
       lookups.current(other.props.entries) &&
       !(recolored && lookups.notes)
+    )
+  }
+  // Whether only files changed that the block keeps up with itself, such as a table that is
+  // being edited in it.
+  private keepsUp(previous: Rendered) {
+    const { props, lookups } = this
+    return (
+      this.sameSource(previous) &&
+      props.doc.path === previous.props.doc.path &&
+      !!lookups &&
+      !(lookups.notes && props.dark !== previous.props.dark) &&
+      lookups.followedTo(props.entries)
     )
   }
   private markSelection(host: HTMLElement) {
@@ -205,7 +219,7 @@ export class Rendered extends WidgetType {
       this.markSelection(host)
       if (this.open) this.showCanvas(host, view)
       else void leaveDiagram(view, () => redraws.get(host)!(this.source, this.props))
-    } else if (this.samePreview(previous)) this.markSelection(host)
+    } else if (this.samePreview(previous) || this.keepsUp(previous)) this.markSelection(host)
     else if (this.kind === 'view' && this.sameFrame(previous)) {
       this.markSelection(host)
       void redraws.get(host)!(this.source, this.props)

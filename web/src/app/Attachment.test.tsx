@@ -18,7 +18,14 @@ const file: Entry = {
 
 async function open(assetURL: Vault['assetURL']) {
   const { host } = render(
-    <Attachment entry={file} vault={{ assetURL } as unknown as Vault} voice={{} as VoiceNotes} />,
+    <Attachment
+      entry={file}
+      vault={{ assetURL } as unknown as Vault}
+      voice={{} as VoiceNotes}
+      dark={false}
+      vimMode={false}
+      onSave={() => {}}
+    />,
   )
   await act(async () => {})
   return host

@@ -102,6 +102,10 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		return out, nil
 	case vault.OpKindAsset:
 		out["path"] = ch.Path
+		if ch.Copy == nil {
+			r.write(ch)
+			return out, nil
+		}
 		return out, r.copy(ch)
 	case vault.OpKindEdit:
 		if len(ch.Edits) == 0 {
@@ -150,8 +154,24 @@ func (r recorder) edit(id string, edits []tools.Edit) error {
 	return nil
 }
 
-// copy makes an attachment from another one. A canvas is copied with what the
-// run drew on it.
+// write changes the text of an attachment.
+func (r recorder) write(ch *tools.Change) {
+	if len(ch.Edits) == 0 {
+		return
+	}
+	e := ch.Before.Entry
+	d := r.drafts[e.ID]
+	if d == nil {
+		d = newDraft(ch.Before)
+		r.drafts[e.ID] = d
+	}
+	d.apply(ch.Edits)
+	e.Size = d.Size
+	r.entries[e.ID] = e
+}
+
+// copy makes an attachment from another one. A canvas or text file is copied with
+// what the run changed in it.
 func (r recorder) copy(ch *tools.Change) error {
 	source := ch.Copy.ID
 	if r.returning[source] {
@@ -180,6 +200,11 @@ func (r recorder) copy(ch *tools.Change) error {
 	e := r.entries[ch.EntityID]
 	e.Hash, e.Size = ch.Copy.Hash, ch.Copy.Size
 	r.entries[e.ID], r.sources[e.ID] = e, source
+	if d := r.drafts[ch.Copy.ID]; d != nil {
+		same := newDraft(vault.Document{Entry: e, Text: d.Text})
+		same.saved, same.edits = d.saved, slices.Clone(d.edits)
+		r.drafts[e.ID] = same
+	}
 	return nil
 }
 
@@ -261,6 +286,9 @@ func (r recorder) restoreVersion(e vault.Entry, ch *tools.Change) error {
 	if e.Kind != vault.KindNote {
 		if len(r.canvas(e.ID).edits) > 0 {
 			return problem("not_saved", "You changed this canvas already. Finish, and go back to an older version in the next request.")
+		}
+		if r.drafts[e.ID] != nil {
+			return problem("not_saved", "You changed this file already. Finish, and go back to an older version in the next request.")
 		}
 		action := r.target(ChangeKindRestore, e)
 		action.Revision = ch.RestoreRevision
@@ -359,8 +387,8 @@ func (r recorder) Draw(ch *tools.Change, edit tools.CanvasEdit) (tools.CanvasRes
 }
 
 // proposal is everything for the browser to do. The text of a note has to
-// change before its file does, and a copy of a canvas is made before more is
-// drawn on the original.
+// change before its file does. A copy of a canvas or text file is made before
+// the original changes.
 func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 	edits = c.sizes
 	ids := make([]string, 0, len(c.drafts))
@@ -370,7 +398,7 @@ func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 	slices.Sort(ids)
 	for _, id := range ids {
 		d := c.drafts[id]
-		if len(d.edits) == 0 || d.Revision == 0 {
+		if len(d.edits) == 0 || d.Revision == 0 || d.Kind != vault.KindNote {
 			continue
 		}
 		if id == c.page {
@@ -405,6 +433,11 @@ func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 		d, e := c.drafts[id], c.entries[id]
 		if e.Deleted {
 			continue
+		}
+		if e.Kind == vault.KindAsset && len(d.edits) > 0 {
+			action := c.target(ChangeKindEditFile, e)
+			action.Edits = d.proposed()
+			actions = append(actions, action)
 		}
 		for _, t := range d.Threads {
 			if d.discussed[t.ID] {

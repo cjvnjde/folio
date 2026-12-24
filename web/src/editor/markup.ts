@@ -1,6 +1,6 @@
 import type { Entry } from '../api'
 import { htmlImages } from '../markdown/htmlImages'
-import { canvasPath, videoPath } from '../vault/fileTypes'
+import { canvasPath, textLook, videoPath } from '../vault/fileTypes'
 import { isDictated } from '../vault/dictated'
 import { decodeFragment, missing } from '../vault/links'
 import { asset } from './asset'
@@ -14,6 +14,7 @@ import { hostedVideo } from './hosted'
 import { icon } from './icons'
 import type { Lookups } from './lookups'
 import { picture } from './picture'
+import { textFile } from './textFile'
 import type { EditorProps } from './types'
 import { whiteboard } from './whiteboard'
 
@@ -31,7 +32,7 @@ export interface Context {
   draw?: () => void
   remove?: () => void
   props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'> &
-    Partial<Pick<EditorProps, 'openAsset' | 'onError' | 'voice' | 'editNote' | 'createNote'>>
+    Partial<Pick<EditorProps, 'openAsset' | 'editAsset' | 'onError' | 'voice' | 'editNote' | 'createNote'>>
   path: string
   lookups: Lookups
   trail: string[]
@@ -138,6 +139,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   if (entry.kind === 'asset') {
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     if (canvasPath.test(entry.path)) return whiteboard(host, entry, ctx)
+    if (textLook(entry)) return textFile(host, entry, alt, open, ctx)
     const options = {
       alt,
       width,

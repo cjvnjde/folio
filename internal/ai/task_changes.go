@@ -59,7 +59,7 @@ func (l limited) Apply(ch *tools.Change) (tools.Fields, error) {
 			return nil, l.refusal()
 		}
 	default:
-		return nil, problem("unsupported", "A scheduled task can only write text.")
+		return nil, problem("unsupported", "A scheduled task can only write notes.")
 	}
 	return l.recorder.Apply(ch)
 }

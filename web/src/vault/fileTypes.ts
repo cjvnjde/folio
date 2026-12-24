@@ -6,6 +6,32 @@ export const audioPath = /\.(mp3|m4a|aac|wav|oga|ogg|flac|opus)$/i
 export const picturePath = new RegExp(`${imagePath.source}|${videoPath.source}`, 'i')
 /** A canvas, in the format of Excalidraw. */
 export const canvasPath = /\.excalidraw$/i
+/** A web page, which shows in a frame of its own. */
+export const htmlPath = /\.html?$/i
+/** A table in a text file. */
+export const tablePath = /\.(?:csv|tsv)$/i
+/** Text and code. The server has the same list: see TextPath in internal/vault/text.go. */
+export const textPath = new RegExp(
+  '(?:\\.(?:' +
+    'txt|log|rst|tex|json|jsonc|jsonl|yaml|yml|toml|xml|ini|cfg|conf|mdx|css|scss|sass|less|js|jsx|mjs|cjs|' +
+    'ts|tsx|mts|cts|vue|svelte|py|pyi|rb|php|go|mod|sum|rs|c|h|cc|hh|cpp|hpp|cxx|hxx|cs|java|kt|kts|swift|' +
+    'm|mm|scala|sh|bash|zsh|fish|ps1|sql|lua|r|dart|ex|exs|erl|hrl|hs|clj|pl|pm|jl|groovy|zig|proto|' +
+    'graphql|gql|diff|patch' +
+    ')|(?:^|/)(?:makefile|dockerfile|containerfile|gemfile|rakefile))$',
+  'i',
+)
+const largestText = 4 * 1024 ** 2
+
+/** How a text file shows: as a table, or as text with colors. A very large one has no preview. */
+export function textLook({ path, size }: { path: string; size: number }) {
+  if (size > largestText) return
+  return tablePath.test(path) ? 'table' : textPath.test(path) ? 'text' : undefined
+}
+
+/** Whether a note shows such a file when it is added, instead of a link to it. */
+export const showsInNote = (path: string) =>
+  [picturePath, audioPath, canvasPath, htmlPath, tablePath, textPath].some((type) => type.test(path))
+
 // The same types for a file picker. A phone then converts its photos to one of them.
 export const pictureTypes =
   'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/avif,' +

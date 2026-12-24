@@ -37,6 +37,7 @@ Stop Folio and copy the contents of your folder to `data/vault`. The notes go ri
 | `#tags` and properties | Work |
 | Callouts, footnotes, `$math$`, Mermaid | Work |
 | Pictures, PDFs, audio and video | Shown in the note |
+| CSV, text and code files | [Shown in the note](../write/text-files.md), and can be changed |
 | `.excalidraw` files | Open as [canvases](../write/canvases.md) |
 | Plugins, themes and the `.obsidian` folder | Not used |
 

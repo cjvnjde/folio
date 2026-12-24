@@ -891,6 +891,13 @@
   padding: 0.9em;
   white-space: pre;
 }
+.fr-widget .fr-code.is-plain {
+  white-space: pre-wrap;
+}
+.fr-widget .fr-more {
+  display: block;
+  color: var(--muted);
+}
 .fr-widget pre code {
   font: inherit;
   background: none;

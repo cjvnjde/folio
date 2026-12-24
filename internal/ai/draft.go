@@ -2,13 +2,14 @@ package ai
 
 import (
 	"slices"
+	"strings"
 
 	"folio/internal/offset"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
-// A draft is a note as a run leaves it.
+// A draft is a note or text file as a run leaves it.
 type draft struct {
 	vault.Document
 	saved string       // the text that the browser has
@@ -85,6 +86,9 @@ func (d *draft) now(s tools.Span) tools.Span {
 func (d *draft) proposed() []ProposedEdit {
 	var out []ProposedEdit
 	at, units := 0, 0
+	if d.Kind == vault.KindAsset && strings.HasPrefix(d.saved, "\ufeff") {
+		units-- // The browser leaves the byte order mark of a file out of its text.
+	}
 	for _, e := range d.edits {
 		units += offset.UTF16(d.saved[at:e.From])
 		old := d.saved[e.From:e.To]

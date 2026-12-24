@@ -12,6 +12,8 @@ import (
 	"folio/internal/merge"
 )
 
+// validNote tells whether something can be the text of a note. Text files are merged under
+// the same limits.
 func validNote(text string) bool {
 	return len(text) <= MaxNoteBytes && utf8.ValidString(text) && !strings.ContainsRune(text, 0)
 }
@@ -117,7 +119,7 @@ func (w *work) replaceAsset(h *item, data []byte) error {
 		if !later {
 			at = h.ContentAt
 		}
-		merged, summary, err := w.combineCanvas(h, data, later)
+		merged, summary, err := w.combineFiles(h, data, later)
 		if err != nil {
 			return err
 		}
@@ -143,11 +145,12 @@ func (w *work) replaceAsset(h *item, data []byte) error {
 	return nil
 }
 
-// combineCanvas merges a new version of a canvas with the changes that the
-// client hadn't seen. It returns nil for other files, and without the version
+// combineFiles merges a new version of a canvas or text file with the changes that
+// the client hadn't seen. It returns nil for other files, and without the version
 // that the client started from.
-func (w *work) combineCanvas(h *item, data []byte, later bool) (merged []byte, summary string, err error) {
-	if !strings.EqualFold(path.Ext(h.Path), ".excalidraw") || w.b.Base == "" {
+func (w *work) combineFiles(h *item, data []byte, later bool) (merged []byte, summary string, err error) {
+	canvas := strings.EqualFold(path.Ext(h.Path), ".excalidraw")
+	if !canvas && !TextPath(h.Path) || w.b.Base == "" {
 		return nil, "", nil
 	}
 	var versions [2][]byte
@@ -159,6 +162,14 @@ func (w *work) combineCanvas(h *item, data []byte, later bool) (merged []byte, s
 			return nil, "", err
 		}
 	}
-	merged, summary = merge.Canvas(versions[0], versions[1], data, later)
-	return merged, summary, nil
+	if canvas {
+		merged, summary = merge.Canvas(versions[0], versions[1], data, later)
+		return merged, summary, nil
+	}
+	base, current, incoming := string(versions[0]), string(versions[1]), string(data)
+	if !validNote(base) || !validNote(current) || !validNote(incoming) {
+		return nil, "", nil
+	}
+	text, _, summary := merge.Combine(base, current, incoming, merge.State{}, h.ContentAt, w.stamp)
+	return []byte(text), summary, nil
 }

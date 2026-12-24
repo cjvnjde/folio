@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"path"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -145,21 +144,10 @@ func validEnd(text string) bool {
 	return r != utf8.RuneError || size > 1
 }
 
-var textExts = strings.Fields(`
-	.svg .txt .csv .tsv .json .jsonc .jsonl .yaml .yml .xml .html .htm .md .mdx .log .rst .toml .ini .cfg .conf
-	.css .scss .sass .less .js .jsx .mjs .cjs .ts .tsx .mts .cts .vue .svelte .py .pyi .rb .php .go .rs .c .h .cc
-	.hh .cpp .hpp .cxx .hxx .cs .java .kt .kts .swift .m .mm .scala .sh .bash .zsh .fish .ps1 .sql .lua .r .dart
-	.ex .exs .erl .hrl .hs .clj .pl .pm .jl .groovy .zig .proto .graphql .gql .diff .patch .tex .mod .sum
-`)
-
 // TextFile tells whether a file is text, by its name and the type of its content.
 func TextFile(name, mime string) bool {
-	ext := strings.ToLower(path.Ext(name))
-	if !strings.HasPrefix(mime, "text/") && ext != ".svg" {
-		return false
+	if strings.EqualFold(path.Ext(name), ".svg") {
+		return true
 	}
-	if ext == "" {
-		return slices.Contains([]string{"makefile", "dockerfile", "containerfile", "gemfile", "rakefile"}, strings.ToLower(path.Base(name)))
-	}
-	return slices.Contains(textExts, ext)
+	return strings.HasPrefix(mime, "text/") && vault.TextPath(name)
 }

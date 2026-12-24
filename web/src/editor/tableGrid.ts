@@ -473,7 +473,8 @@ export class TableGrid {
   }
 }
 
-function historyCommand({ key, metaKey, ctrlKey, shiftKey }: KeyboardEvent) {
+/** What a key asks the history for. */
+export function historyCommand({ key, metaKey, ctrlKey, shiftKey }: KeyboardEvent) {
   if (!metaKey && !ctrlKey) return
   if (/^y$/i.test(key)) return redo
   if (/^z$/i.test(key)) return shiftKey ? redo : undo

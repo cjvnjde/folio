@@ -13,6 +13,7 @@ description: The largest notes, files, pictures and diagrams that Folio can hand
 | A picture that shows in the note | 32 MiB as PNG, JPEG, GIF, WebP or AVIF, and 768 KiB as SVG |
 | A PDF that shows in the note | 64 MiB |
 | [Interactive HTML](../write/interactive-html.md), in a file or a block | 2 MiB |
+| A [CSV, text or code file](../write/text-files.md) that shows in the note | 4 MiB. Of text and code, the note shows the first 1,000 lines or 100,000 characters |
 | A table, or other HTML in the text | 64,000 characters |
 | A diagram | 24,000 characters, 300 boxes and 400 arrows |
 | An equation | 4,096 characters |

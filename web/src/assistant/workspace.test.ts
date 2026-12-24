@@ -15,6 +15,11 @@ vi.mock('../sync/copyAsset', () => ({ copyAsset: vi.fn(async (_vault, _from, pat
 function setup(...paths: string[]) {
   const vault = {
     entries: paths.map((path): Entry => file(path)),
+    texts: {} as Record<string, string>,
+    readAsset: async (id: string) => vault.texts[id],
+    editAsset: vi.fn(async (id: string, change: (text: string) => Promise<string>) => {
+      vault.texts[id] = await change(vault.texts[id])
+    }),
     sync: async () => {},
     flush: async () => {},
     at: (path: string) => vault.entries.find((e) => !e.deleted && e.path === path),
@@ -97,6 +102,30 @@ it('changes canvases, also one that changed since the assistant saw it', async (
 })
 
 const asset = (path: string, fields: Partial<Entry> = {}) => file(path, { kind: 'asset', ...fields })
+
+it('changes the text of files, unless something else changed them', async () => {
+  const test = setup()
+  const { vault } = test
+  const entry = asset('trails.csv')
+  vault.entries.push(entry)
+  vault.texts[entry.id] = 'Trail,Done\r\nPeneda,no\r\nPico,no\r\n'
+  const edits = [
+    { from: 19, to: 21, expected: 'no', replacement: 'yes' },
+    { from: 32, to: 32, expected: '', replacement: 'Sintra,no\r\n' },
+  ]
+  await test.run({ kind: 'edit_file', path: entry.path, entry, edits })
+  expect(vault.texts[entry.id]).toBe('Trail,Done\r\nPeneda,yes\r\nPico,no\r\nSintra,no\r\n')
+
+  // The text is another one now.
+  await expect(
+    test.run({ kind: 'create_folder', path: 'New' }, { kind: 'edit_file', path: entry.path, entry, edits }),
+  ).rejects.toThrow('do not match')
+  expect(vault.create).not.toHaveBeenCalled()
+  const older = { ...entry, revision: 0 }
+  await expect(test.run({ kind: 'edit_file', path: entry.path, entry: older, edits: [] })).rejects.toThrow(
+    'A target changed',
+  )
+})
 
 it('trashes, restores and copies files, also those that it just made', async () => {
   const test = setup('Old.md', 'Work', 'Work/B.md')

@@ -288,6 +288,12 @@ $$
 
 [^1]: N is the f-number and t the time in seconds.
 `,
+  'Photography/Gear.md': `What goes into the bag, and how heavy it gets.
+
+![Gear](assets/gear.csv)
+
+Everything has to fit under the seat of the bus.
+`,
   'Photography/Shot list.md': `## Dawn exposures
 
 Keep the tripod in place between frames.
@@ -472,6 +478,15 @@ const canvas = {
   ],
 }
 
+const gear = `Item,Weight g,Where,Packed
+"Camera, with strap",870,Top pocket,yes
+24 mm lens,190,Left side,yes
+85 mm lens,425,Left side,yes
+Tripod,1150,Outside,no
+Head torch,85,Lid,no
+"Rain cover, blue",120,Lid,yes
+`
+
 // Edited last, for the recent notes. The others follow, each an hour older.
 const recent = [
   'Trips/Trail notes.md',
@@ -523,6 +538,7 @@ export function writeVault(root) {
   for (const name of ['lake', 'meadow', 'grove', 'boathouse', 'ridge', 'cabin'])
     put(`Trips/assets/${name}.png`, (file) => cpSync(join(import.meta.dirname, 'art', name + '.png'), file))
   put('Trips/assets/elevation.html', (file) => cpSync(join(import.meta.dirname, 'art/elevation.html'), file))
+  put('Photography/assets/gear.csv', (file) => writeFileSync(file, gear))
   put('Plans/assets/Weekend.excalidraw', (file) => writeFileSync(file, JSON.stringify(canvas, null, 2)))
 }
 

@@ -1,7 +1,7 @@
 package vault
 
 import (
-	"os"
+	"io"
 	"slices"
 )
 
@@ -55,8 +55,15 @@ func (s *Store) Read(id string) (Document, error) {
 	return Document{h.Entry, h.Text, threads}, nil
 }
 
+// Content is what an attachment has in it.
+type Content interface {
+	io.ReadSeeker
+	io.ReaderAt
+	io.Closer
+}
+
 // Asset opens the content of an attachment.
-func (s *Store) Asset(id string) (*os.File, Entry, error) {
+func (s *Store) Asset(id string) (Content, Entry, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	h := s.items[id]
@@ -66,5 +73,8 @@ func (s *Store) Asset(id string) (*os.File, Entry, error) {
 	// Use the matching immutable snapshot even if a terminal editor is
 	// concurrently replacing the working file, or a journal awaits recovery.
 	f, err := s.blobs.Open(h.Hash)
-	return f, h.Entry, err
+	if err != nil {
+		return nil, h.Entry, err
+	}
+	return f, h.Entry, nil
 }

@@ -55,29 +55,33 @@ var createFolder = Define(Tool{
 })
 
 type textEdit struct {
-	Expected    string `json:"expectedText" jsonschema:"Exact old text with its spaces and line breaks. It has to be there once, or give from. Quote text next to the place to insert something. Empty only in an empty note"`
-	Replacement string `json:"replacement" jsonschema:"New Markdown for it, or empty to delete it"`
+	Expected    string `json:"expectedText" jsonschema:"Exact old text with its spaces and line breaks. It has to be there once, or give from. Quote text next to the place to insert something. Empty only if there is no text"`
+	Replacement string `json:"replacement" jsonschema:"New text for it, or empty to delete it"`
 	From        *int   `json:"from,omitempty" jsonschema:"Take the first place at or after this offset, for text that is there more than once"`
 }
 
 type patchArgs struct {
 	refArgs
-	Edits []textEdit `json:"edits" jsonschema:"All changes to this note. They refer to its text before this call and can't overlap"`
+	Edits []textEdit `json:"edits" jsonschema:"All changes. They refer to the text before this call and can't overlap"`
 }
 
 const maxEdits = 128
 
 var patchNote = Define(Tool{
 	Name:        "patch_note",
-	Description: "Change parts of a note and leave the rest exactly as it is. All edits of a call are made together, or none if one of them doesn't fit.",
+	Description: "Change parts of a note or a text attachment, such as CSV or code, and leave the rest exactly as it is. All edits of a call are made together, or none if one of them doesn't fit.",
 	Activity:    "Editing a note…", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in patchArgs) (Fields, error) {
 	if len(in.Edits) == 0 || len(in.Edits) > maxEdits {
 		return nil, problem("invalid_arguments", "Give 1 to 128 edits.")
 	}
-	return c.change("patch_note", in, Target{in.ID, NoteInPlace}, func(ch *Change) error {
+	return c.change("patch_note", in, Target{in.ID, TextInPlace}, func(ch *Change) error {
 		var edits []Edit
 		for _, e := range in.Edits {
+			if ch.Before.Kind == vault.KindAsset {
+				// The byte order mark of a file stays where it is.
+				e.Expected, e.Replacement = strings.TrimPrefix(e.Expected, "\ufeff"), strings.TrimPrefix(e.Replacement, "\ufeff")
+			}
 			at, err := c.Locate(ch.Before, Quote{e.Expected, e.From})
 			if err != nil {
 				if p, ok := AsProblem(err); ok && len(in.Edits) > 1 {
@@ -87,7 +91,14 @@ var patchNote = Define(Tool{
 			}
 			edits = append(edits, Edit{at, e.Replacement})
 		}
-		return c.edit(ch, edits...)
+		if err := c.edit(ch, edits...); err != nil {
+			return err
+		}
+		if ch.Before.Kind == vault.KindAsset {
+			ch.Kind, ch.Path = vault.OpKindAsset, ch.Before.Path
+			ch.Data, ch.Text = []byte(ch.Text), ""
+		}
+		return nil
 	})
 })
 

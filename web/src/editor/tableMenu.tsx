@@ -78,8 +78,8 @@ export function tableMenu(
   let open = true
   const ownGrip = (target: EventTarget | null) =>
     target instanceof Element &&
-    !!target.closest('.fr-table-grip') &&
-    !!anchor.closest('table')?.contains(target)
+    !!target.closest('.fr-table-grip, .file-table-options') &&
+    !!anchor.closest('table, [role="grid"]')?.contains(target)
   const render = () =>
     root.render(
       <Menu.Root

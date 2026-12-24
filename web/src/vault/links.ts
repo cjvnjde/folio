@@ -1,5 +1,5 @@
 import type { Entry } from '../api'
-import { picturePath } from './fileTypes'
+import { showsInNote } from './fileTypes'
 import { linkPath } from './paths'
 
 interface LinkIndex {
@@ -88,7 +88,7 @@ export function wikiTarget(entry: Entry, source: string, entries: Entry[]) {
 }
 
 export function dragLink(entry: Entry, source: string, entries: Entry[]) {
-  const embed = entry.kind === 'asset' && (picturePath.test(entry.path) || /\.html?$/i.test(entry.path))
+  const embed = entry.kind === 'asset' && showsInNote(entry.path)
   return `${embed ? '!' : ''}[[${wikiTarget(entry, source, entries)}]]`
 }
 

@@ -221,7 +221,16 @@ export default function App({
 
   function pageContent() {
     if (item?.kind === 'asset' && !item.deleted)
-      return <Attachment entry={item} vault={vault} voice={voice} />
+      return (
+        <Attachment
+          entry={item}
+          vault={vault}
+          voice={voice}
+          dark={dark}
+          vimMode={session.vimMode}
+          onSave={save}
+        />
+      )
     if (doc?.kind === 'note')
       return (
         <ErrorBoundary key={doc.id}>

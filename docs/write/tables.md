@@ -17,6 +17,8 @@ Type `/table` for a new table. Click a cell and write.
 - **Width:** drag the border of a column, or choose **Fit column to contents**. Wide tables use the space beside the text.
 - **Markdown:** the `</>` button shows the table as it is in the file.
 
+For a table in a CSV file, [show the file in the note](text-files.md#tables).
+
 You can drag across several cells to select their text, and then format it, [comment on it](../ai/comments.md) or use it in the chat.
 
 ## Make a live chart

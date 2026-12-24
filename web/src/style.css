@@ -1123,6 +1123,31 @@ input[role='switch']:focus-visible {
   max-width: 100%;
   max-height: 75dvh;
 }
+/* The page of a table or of text, which takes all the room there is. */
+.file-page {
+  --edge: 30px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-top: var(--bar-space, 0px);
+}
+.file-page > .fr-widget {
+  flex: none;
+  margin: 0 var(--edge) 8px;
+}
+.file-page > .fr-widget .fr-actions {
+  justify-content: space-between;
+}
+.file-page > .file-table {
+  flex: 0 1 auto;
+  max-width: none;
+  margin: 0 var(--edge) var(--edge);
+}
+@media (max-width: 760px) {
+  .file-page {
+    --edge: 12px;
+  }
+}
 .context {
   flex: 0 0 320px;
   width: 320px;

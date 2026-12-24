@@ -63,15 +63,19 @@ const (
 	Absent      State = iota // the change creates it
 	InPlace                  // a note, attachment or folder
 	NoteInPlace              // a note whose text the change needs
+	TextInPlace              // the same for a note or a text attachment
 	InTrash
 )
 
 var newFile = Target{State: Absent}
 
-// Find reads the target. The document has text only for a note.
+// Find reads the target. The document has text only if the change needs it.
 func (c *Call) Find(t Target) (vault.Document, error) {
-	if t.State == NoteInPlace {
+	switch t.State {
+	case NoteInPlace:
 		return c.note(t.Ref)
+	case TextInPlace:
+		return c.text(t.Ref)
 	}
 	e, ok := c.entry(t.Ref)
 	if !ok || e.Deleted != (t.State == InTrash) {
@@ -93,7 +97,7 @@ func (c *Call) change(tool string, args any, target Target, build func(*Change) 
 	return c.Changes.Apply(ch)
 }
 
-// edit replaces parts of the note.
+// edit replaces parts of the text.
 func (c *Call) edit(ch *Change, edits ...Edit) error {
 	text := ch.Before.Text
 	allowed := c.Changes.Editable(ch.Before.ID)
@@ -109,7 +113,7 @@ func (c *Call) edit(ch *Change, edits ...Edit) error {
 			return errOutside
 		}
 		if strings.ContainsRune(e.Text, 0) {
-			return problem("invalid_text", "The text has a character that no note can have.")
+			return problem("invalid_text", "The text has a character that no file can have.")
 		}
 		out.WriteString(text[at:e.From])
 		out.WriteString(e.Text)
@@ -117,7 +121,7 @@ func (c *Call) edit(ch *Change, edits ...Edit) error {
 	}
 	out.WriteString(text[at:])
 	if out.Len() > vault.MaxNoteBytes {
-		return problem("too_large", "The note would be too long.")
+		return problem("too_large", "The file would be too long.")
 	}
 	ch.Kind, ch.Text, ch.Edits = vault.OpKindEdit, out.String(), edits
 	return nil
@@ -146,7 +150,7 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 	}
 	if q.Text == "" {
 		if text != "" {
-			return Span{}, problem("text_mismatch", "The old text can be empty only in an empty note. Quote the text next to the place.")
+			return Span{}, problem("text_mismatch", "The old text can be empty only in an empty file. Quote the text next to the place.")
 		}
 		return Span{}, nil
 	}
@@ -157,7 +161,7 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 		}
 		at := strings.Index(text[start:], q.Text)
 		if at < 0 {
-			return Span{}, problem("text_mismatch", "This text is not there after from. Read the note again and copy it exactly.")
+			return Span{}, problem("text_mismatch", "This text is not there after from. Read it again and copy it exactly.")
 		}
 		found := Span{start + at, start + at + len(q.Text)}
 		if !within(spans, found) {
@@ -185,7 +189,7 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 	case strings.Contains(text, q.Text):
 		return Span{}, errOutside
 	}
-	return Span{}, problem("text_mismatch", "This text is not in the note. Read it again and copy it exactly, with its spaces and line breaks.")
+	return Span{}, problem("text_mismatch", "This text is not there. Read the file again and copy it exactly, with its spaces and line breaks.")
 }
 
 func whole(text string, s Span) (Span, error) {

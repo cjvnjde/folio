@@ -114,6 +114,7 @@ export function NotePage({
       createNote={vault.create}
       assetURL={vault.assetURL}
       openAsset={vault.openAsset}
+      editAsset={vault.editAsset}
       onFiles={attach}
       onUpload={upload}
       voice={voice}

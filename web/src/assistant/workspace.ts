@@ -1,4 +1,4 @@
-import type { Entry, Operation, Revision, Thread, VaultAction } from '../api'
+import type { Entry, Operation, ProposedEdit, Revision, Thread, VaultAction } from '../api'
 import { copyAsset } from '../sync/copyAsset'
 import { locate, project } from '../sync/model'
 import type { Queued } from '../sync/storage'
@@ -31,6 +31,13 @@ function check(kind: VaultAction['kind'], seen: Entry, now?: Entry) {
   const edited = now.revision !== seen.revision || now.hash !== seen.hash
   if (moved || (edited && kind !== 'move')) throw new Error('A target changed. Try again.')
 }
+
+/** The text of a file with some changes. Fails unless every one fits the text it was made for. */
+const edited = (text: string, edits: ProposedEdit[]) =>
+  validate(text, edits).reduceRight(
+    (result, { from, to, replacement }) => result.slice(0, from) + replacement + result.slice(to),
+    text,
+  )
 
 /** Brings a discussion to where the assistant left it, with what others said meanwhile. */
 async function discuss(vault: Vault, documentId: string, thread: Thread, anchored?: boolean) {
@@ -131,6 +138,13 @@ export async function prepareWorkspace(
         validatePath(staged, path, entry.kind, entry.id)
         staged = after(staged, { kind: 'restore', entityId: entry.id, path })
         steps.push(() => vault.restore(entry.id, undefined, true))
+        break
+      }
+      case 'edit_file': {
+        const { edits } = action
+        target()
+        if (seen) edited(await abortable(vault.readAsset(seen.id), signal), edits)
+        steps.push(() => vault.editAsset(id(), async (text) => edited(text, edits)))
         break
       }
       case 'edit_canvas': {
