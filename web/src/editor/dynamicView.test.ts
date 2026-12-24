@@ -4,6 +4,7 @@ import { act } from 'react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../api'
 import { notify } from '../ui/Toasts'
+import { dateLabel } from '../vault/dates'
 import { renderView } from './drawView'
 import type { ViewProps } from './viewActions'
 import { OtherNotes } from './views'
@@ -244,8 +245,8 @@ describe('a list', () => {
     const view = await open('layout: list\ncolumns: [note, when, budget, paid, tags]')
     const items = view.all('.view-rows li').map((row) => [...row.children].map((one) => one.textContent))
     expect(items).toEqual([
-      ['Oslo', '2027-01-08', 'budget 900', 'city, winter'],
-      ['Paris', '2026-12-28', 'budget 1200', 'paid'],
+      ['Oslo', dateLabel('2027-01-08'), 'budget 900', 'city, winter'],
+      ['Paris', dateLabel('2026-12-28'), 'budget 1200', 'paid'],
       ['Rome'],
     ])
   })

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
+import { isDate } from '../vault/dates'
 import { relative } from '../vault/paths'
 import type { ViewParts } from './DynamicView'
-import { columnLabel, valueLabel, type ViewRow } from './views'
+import { columnLabel, plainValue, valueLabel, type ViewRow } from './views'
 import type { ViewSettings } from './viewSettings'
 
 // What the layouts of a dynamic view show of a row.
@@ -12,8 +13,8 @@ export function textOf({ data }: ViewRow, name: string, tasks: boolean) {
   return value ? valueLabel(name, value, tasks) : '—'
 }
 
-/** Whether a text is a date, which should not break at its hyphens. */
-export const isDay = (text: string) => /^\d{4}-\d\d-\d\d$/.test(text)
+/** Whether a column has a date in this row, which should stay on one line. */
+export const hasDate = ({ data }: ViewRow, name: string) => isDate(plainValue(name, data.get(name) ?? ''))
 
 /** Whether a column has the link to the note, and whether it has the checkbox of the task. */
 export function rolesOf(name: string, index: number, { columns, tasks }: ViewSettings) {

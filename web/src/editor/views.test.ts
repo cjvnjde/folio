@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
+import { dateLabel } from '../vault/dates'
 import { readSettings } from './viewSettings'
 import {
   columnsOf,
@@ -141,11 +142,9 @@ describe('what the notes have to choose from', () => {
       ],
     ])
     const rows = selectRows({ tasks: false, filters: new Map(), sort: '-edited' }, edited)
-    expect(rows.map(({ data }) => valueLabel('edited', data.get('edited')!, false))).toEqual([
-      '2026-03-01',
-      '2026-02-01',
-      '2026-01-02',
-    ])
+    expect(rows.map(({ data }) => valueLabel('edited', data.get('edited')!, false))).toEqual(
+      ['2026-03-01', '2026-02-01', '2026-01-02'].map(dateLabel),
+    )
     expect(valuesOf(edited, 'edited', false)).toEqual([{ value: '2026-02-01', count: 1 }])
   })
 
@@ -198,6 +197,13 @@ describe('what the notes have to choose from', () => {
     ])
     expect(groupLabel('done', 'false', true)).toBe('Open')
     expect(groupLabel('status', '', false)).toBe('No status')
+  })
+
+  it('writes a date for people, but not in the name of a note or folder', () => {
+    const label = (name: string) => valueLabel(name, '2026-12-30T09:30', false)
+    expect(label('when')).toBe(dateLabel('2026-12-30T09:30'))
+    expect(['note', 'folder', 'path'].map(label)).toEqual(Array(3).fill('2026-12-30T09:30'))
+    expect(groupLabel('when', '2026-12-30', true)).toBe(dateLabel('2026-12-30'))
   })
 
   it('groups by the day of the last edit', () => {

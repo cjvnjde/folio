@@ -1,5 +1,5 @@
 import dayjs, { type Dayjs } from 'dayjs'
-import { valueLabel, type Summaries, type ViewRow } from './views'
+import { plainValue, type Summaries, type ViewRow } from './views'
 
 const written = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?=$|[T ])/
 
@@ -7,7 +7,7 @@ const written = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?=$|[T ])/
 export const dayIn = (value: string) => written.exec(value)?.[0]
 
 /** The day of a row, by the property that the calendar uses. */
-export const dayOf = ({ data }: ViewRow, name: string) => dayIn(valueLabel(name, data.get(name) ?? '', false))
+export const dayOf = ({ data }: ViewRow, name: string) => dayIn(plainValue(name, data.get(name) ?? ''))
 
 /** The time in a value such as 2027-01-08T09:30, or nothing. */
 export const timeIn = (value: string) => /^[\d-]{10}[T ](\d\d:\d\d)/.exec(value)?.[1] ?? ''

@@ -15,6 +15,7 @@ import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { bodyStart, properties, propertyPatches, type Field, type PropertyType } from '../markdown/properties'
 import { Select } from '../ui/Select'
 import { SuggestField } from '../ui/SuggestField'
+import { dateLabel } from '../vault/dates'
 import { buffer, exact, Snapshots } from './buffer'
 import { useOtherProperties, withValue } from './otherProperties'
 import { blankRow, fits, mergeRows, rowsFor } from './propertyRows'
@@ -115,10 +116,8 @@ export function PropertyList({ text }: { text: string }) {
               <dd data-part="value">
                 {type === 'Checkbox' ? (
                   <input type="checkbox" aria-label={name} checked={value === 'true'} disabled />
-                ) : type === 'Date' ? (
-                  new Date(value + 'T00:00').toLocaleDateString()
                 ) : (
-                  value
+                  dateLabel(value)
                 )}
               </dd>
             </div>

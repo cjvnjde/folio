@@ -1,5 +1,5 @@
 import type { ShownGroup, ViewParts } from './DynamicView'
-import { isDay, namedValue, rolesOf, RowContent, textOf } from './RowParts'
+import { hasDate, namedValue, rolesOf, RowContent } from './RowParts'
 import { Sections } from './ViewGroups'
 import { columnLabel, glideId, type ViewRow } from './views'
 
@@ -19,10 +19,13 @@ export function ViewList({ groups, ...view }: ViewParts & { groups: ShownGroup[]
     // The heading of its group says it already, or the checkbox of the task.
     if (name === group || (tasks && name === 'done')) return null
     const value = namedValue(row, name, tasks)
-    const day = isDay(textOf(row, name, tasks))
     return (
       value && (
-        <span key={index} className={day ? 'view-day' : undefined} title={columnLabel(name, tasks)}>
+        <span
+          key={index}
+          className={hasDate(row, name) ? 'view-day' : undefined}
+          title={columnLabel(name, tasks)}
+        >
           {value}
         </span>
       )

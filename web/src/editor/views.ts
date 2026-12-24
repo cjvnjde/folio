@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import { editTime } from '../vault/dates'
+import { dateLabel, editTime } from '../vault/dates'
 import { byName, keepsBlanks } from '../vault/noteFolders'
 import { dirname, noteName } from '../vault/paths'
 import { taskLabel, type Task } from '../markdown/noteChanges'
@@ -100,8 +100,9 @@ export function selectRows(config: Pick<ViewSettings, 'tasks' | 'filters' | 'sor
   )
 }
 
-// Whether this is the date of the last edit, and not a property with that name.
-const isEditDate = (name: string, value: string) => name === 'edited' && /T.*Z$/.test(value)
+/** A value as a property would have it: of the last edit only the day. */
+export const plainValue = (name: string, value: string) =>
+  name === 'edited' && /T.*Z$/.test(value) ? dayjs(value).format('YYYY-MM-DD') : value
 
 export interface Group {
   /** What the rows have in common, or nothing for those without a value. */
@@ -129,11 +130,7 @@ export function groupRows(
   for (const row of rows) {
     const value = row.data.get(group) ?? ''
     const listed = row.summary.types.get(group) === 'List' && row.summary.fields.get(group) === value
-    const values = listed
-      ? items(value)
-      : isEditDate(group, value)
-        ? [valueLabel(group, value, false)]
-        : [value]
+    const values = listed ? items(value) : [plainValue(group, value)]
     for (const one of values.length ? values : ['']) {
       const name = known.get(same(one)) ?? one
       known.set(same(one), name)
@@ -180,9 +177,9 @@ export const columnLabel = (name: string, tasks: boolean) => (tasks && name === 
 /** How a view shows a value. */
 export const valueLabel = (name: string, value: FilterValue, tasks: boolean) => {
   if (tasks && name === 'done') return String(value) === 'true' ? 'Done' : 'Open'
-  // The day of an edit, written like the dates in properties.
-  if (isEditDate(name, String(value))) return dayjs(String(value)).format('YYYY-MM-DD')
-  return String(value)
+  const text = plainValue(name, String(value))
+  // The name of a note or folder can be a date too, and stays as it is.
+  return ofNote(name) ? dateLabel(text) : text
 }
 
 /** How many rows there are, such as "9 notes", or "100 of 120 notes" if only some of them show. */

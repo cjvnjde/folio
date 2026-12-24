@@ -23,3 +23,25 @@ export function day(at: string) {
   const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
   return date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year })
 }
+
+// A day, maybe with a time. A calendar reads the time as it is written too, in any zone.
+const written = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d)(?::[\d.]+)?(?: ?(?:Z|[+-][\d:]+))?)?$/
+const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'UTC',
+})
+
+/** Whether the value of a property is a date, such as 2026-12-30 or 2026-12-30T09:30. */
+export const isDate = (value: string) => written.test(value)
+
+/** The value of a property as people read it: a date in the way of their language. */
+export function dateLabel(value: string) {
+  const [, day, time] = written.exec(value) ?? []
+  if (!day) return value
+  const date = new Date(`${day}T${time ?? '00:00'}Z`)
+  // There is no 30 February.
+  if (date.getUTCDate() !== Number(day.slice(8))) return value
+  return (time ? timeFormat : dayFormat).format(date)
+}

@@ -37,7 +37,7 @@ To change a view, point at it and press **Edit view** in its corner. A click on 
 
 ### Change notes in a view
 
-In a table, click a value to change it. The field fits the property: a text or a list offers what your other notes have, and a date, a number and a checkbox have fields of their own. The arrow keys go from cell to cell, and Enter opens one. The name, folder and last edit of a note can't be changed here.
+A view writes dates in the way of your language, such as *Jul 2, 2027* for `2027-07-02`. In a table, click a value to change it. The field fits the property: a text or a list offers what your other notes have, and a date, a number and a checkbox have fields of their own. The arrow keys go from cell to cell, and Enter opens one. The name, folder and last edit of a note can't be changed here.
 
 In a view of tasks, tick a task and it is ticked in its note.
 

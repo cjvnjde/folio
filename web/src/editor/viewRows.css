@@ -8,7 +8,7 @@
   text-align: left;
   overflow-wrap: normal;
 }
-/* A narrow table breaks a date at its hyphens. */
+/* A narrow table breaks a date at its spaces. */
 .fr-view .view-day {
   white-space: nowrap;
 }

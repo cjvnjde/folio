@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { ShownGroup, ViewParts } from './DynamicView'
-import { isDay, RowContent, textOf } from './RowParts'
+import { hasDate, RowContent, textOf } from './RowParts'
 import { ValueEditor } from './ValueEditor'
 import { filled, GroupName, useClosed } from './ViewGroups'
 import { columnLabel, glideId, isProperty, typeOf, type ViewRow } from './views'
@@ -16,7 +16,7 @@ export function ViewTable({ groups, ...view }: ViewParts & { groups: ShownGroup[
 
   function cell(row: ViewRow, name: string, index: number) {
     const text = textOf(row, name, tasks)
-    const day = isDay(text) ? 'view-day' : undefined
+    const day = hasDate(row, name) ? 'view-day' : undefined
     const first = !index && !columns.includes('note')
     if (first || !canEdit(name, row))
       return (
