@@ -2,11 +2,13 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import type { ReactNode } from 'react'
 import type { SourceRange } from '../markdown/passages'
+import { audioPath, canvasPath, linkedFile } from '../vault/fileTypes'
 import { settle, type BlockElement } from './blockElement'
 import { passage } from './buffer'
 import { isPicture, type Span } from './gallery'
-import { removePicture } from './mediaDrag'
-import type { Block } from './render'
+import { tableStart } from './liveData'
+import { removeBlock } from './mediaDrag'
+import { subjects, type Block } from './render'
 
 export interface BlockMenu {
   kind: Block
@@ -23,10 +25,10 @@ export interface BlockMenu {
   resizes: boolean
   // The picture under the pointer, unless it is a video.
   image?: HTMLImageElement
-  // Set when the pointer is on a picture.
-  remove?: () => void
-  // Whether that picture is a video.
-  video: boolean
+  // Deletes the picture under the pointer, or else the block.
+  remove: () => void
+  // What that is called.
+  subject: string
 }
 // CodeMirror can reuse DOM for an equivalent widget description.
 export const blockMenus = new WeakMap<HTMLElement, (target: Element) => BlockMenu>()
@@ -39,6 +41,13 @@ export const canvasMenus = new WeakMap<
 export const drawEvent = 'folio-draw'
 export function drawOn(view: EditorView, range: SourceRange) {
   view.dom.dispatchEvent(new CustomEvent<SourceRange>(drawEvent, { bubbles: true, detail: range }))
+}
+/** Deletes a block or a picture, see `removeBlock`. */
+export function deleteBlock(view: EditorView, part: Span, block?: Span) {
+  // The caret can be far away, and undo goes back to where it was.
+  view.dispatch({ selection: { anchor: part.from } })
+  view.dispatch(removeBlock(view.state, part, block))
+  settle(view)
 }
 // The Markdown of the picture under the pointer.
 function pictureAt({ host, view, kind, target: file, span }: BlockElement, target: Element) {
@@ -63,6 +72,13 @@ function pictureAt({ host, view, kind, target: file, span }: BlockElement, targe
     },
   })
   return slot && spans.length === slots.length ? spans[slots.indexOf(slot)] : undefined
+}
+
+// An embed can go while its file or note stays in the vault.
+function subjectOf({ kind, target = '' }: BlockElement) {
+  if (kind !== 'embed') return subjects[kind]
+  const file = linkedFile(target)
+  return canvasPath.test(file) ? 'canvas' : audioPath.test(file) ? 'audio' : 'embed'
 }
 
 /** Tells the editor what its menu can do with a block and with a picture in it. */
@@ -91,16 +107,15 @@ export function offerMenu(
       openTools,
       edit: () => edit(),
       block: passage(view.state, from, to),
-      resizes: kind !== 'gallery' && !host.querySelector('.audio-row'),
-      video,
+      resizes: kind !== 'gallery' && kind !== 'view' && !host.querySelector('.audio-row'),
       image: (picture && !video && slot.querySelector<HTMLImageElement>('.fr-picture > img')) || undefined,
-      remove:
-        picture &&
-        (() => {
-          const inside = kind === 'html' || kind === 'table'
-          view.dispatch(removePicture(view.state, picture, inside ? { from, to } : undefined))
-          settle(view)
-        }),
+      subject: picture ? (video ? 'video' : 'image') : subjectOf(element),
+      remove: () => {
+        const { doc } = view.state
+        const inside = picture && (kind === 'html' || kind === 'table')
+        const start = kind === 'table' ? tableStart(doc, syntaxTree(view.state), from) : from
+        deleteBlock(view, picture ?? { from: start, to }, inside ? { from, to } : undefined)
+      },
     }
   })
 }

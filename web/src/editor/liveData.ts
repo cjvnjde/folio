@@ -22,6 +22,12 @@ export function namedTable(doc: Text, node: SyntaxNode | null) {
   return declaration.exec(doc.sliceString(marker.from, marker.to))?.[1]
 }
 
+/** Where a table begins, with the line that names it. */
+export function tableStart(doc: Text, tree: Tree, from: number) {
+  const table = tablesIn(tree).find((one) => one.from === from)
+  return table && namedTable(doc, table) ? table.prevSibling!.from : from
+}
+
 // Reuse the document order while the user scrolls or changes selection.
 // Position and subscription lookups must agree about which blocks count.
 const indexes = new WeakMap<Tree, SyntaxNode[]>()

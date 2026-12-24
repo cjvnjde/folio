@@ -32,14 +32,21 @@ function outside(state: EditorState, after: number) {
 const blank = (state: EditorState, line: number) =>
   line >= 1 && line <= state.doc.lines && !state.doc.line(line).text.trim()
 
-// The media at `span` and what to remove with it: its line, or its place in a
+// The gallery that a picture is part of. Nothing for a gallery as a whole.
+function galleryAround(state: EditorState, { from, to }: Span) {
+  const pictures = galleryAt(syntaxTree(state), state.doc, from)
+  return pictures && to - from < pictures.at(-1)!.to - pictures[0].from ? pictures : null
+}
+
+// The block at `span` and what to remove with it: its lines, or its place in a
 // gallery.
-function take(state: EditorState, { from, to }: Span) {
+function take(state: EditorState, span: Span) {
+  const { from, to } = span
   const { doc } = state,
     line = doc.lineAt(from),
     end = doc.lineAt(to),
     media = doc.sliceString(from, to)
-  const pictures = galleryAt(syntaxTree(state), doc, from)
+  const pictures = galleryAround(state, span)
   if (pictures) {
     const index = pictures.findIndex((one) => one.from === from)
     return { media, line: 0, remove: leaves(pictures, Math.max(0, index)) }
@@ -59,13 +66,13 @@ function take(state: EditorState, { from, to }: Span) {
 // Tags that only hold a picture. Without it, nothing of them would be left.
 const wrappers = /<\/?(?:a|center|div|figure|p|picture|source|span)\b[^>]*>/gi
 
-// Remove a picture and what only belonged to it: its line, its place in a
-// gallery, or the space beside it in text. `block` is the table or the HTML
-// it is part of.
-export function removePicture(state: EditorState, picture: Span, block?: Span): TransactionSpec {
+// Remove a picture or another block, and what only belonged to it: its lines, its
+// place in a gallery, or the space beside it in text. `block` is the table or the
+// HTML that a picture is part of.
+export function removeBlock(state: EditorState, part: Span, block?: Span): TransactionSpec {
   const { doc } = state
   const text = (from: number, to: number) => doc.sliceString(from, to)
-  let { from, to } = picture
+  let { from, to } = part
   let within = block
   if (block && !(text(block.from, from) + text(to, block.to)).replace(wrappers, '').trim()) {
     ;({ from, to } = block)
@@ -77,7 +84,7 @@ export function removePicture(state: EditorState, picture: Span, block?: Span): 
       ({ from, to } = node)
   const before = text(doc.lineAt(from).from, from),
     after = text(to, doc.lineAt(to).to)
-  const pictures = galleryAt(syntaxTree(state), doc, from)
+  const pictures = galleryAround(state, { from, to })
   let remove = { from, to }
   if (pictures) {
     remove = take(state, remove).remove
@@ -90,7 +97,7 @@ export function removePicture(state: EditorState, picture: Span, block?: Span): 
     // Nothing can be typed inside a hidden block.
     selection: { anchor: within ? within.to - (remove.to - remove.from) : remove.from },
     annotations: isolateHistory.of('full'),
-    userEvent: 'delete.picture',
+    userEvent: 'delete.block',
   }
 }
 

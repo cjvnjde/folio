@@ -58,7 +58,7 @@ export function AudioRow({ name, url, actions }: { name: string; url: string; ac
             <>
               <Menu.Separator />
               <Menu.Item className="danger" onClick={remove}>
-                <Trash2 /> Remove
+                <Trash2 /> Delete
               </Menu.Item>
             </>
           )}

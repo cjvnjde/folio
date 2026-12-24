@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { undo } from '@codemirror/commands'
 import { describe, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
 import { redraw } from './reveal'
@@ -36,6 +37,41 @@ describe('a table that got shorter without being drawn again', () => {
     const { view, block } = await shorten()
     block.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 500 }))
     expect(view.state.selection.main.head).toBe('before\n\n'.length + shorter.length)
+  })
+})
+
+describe('deleting a block from its menu', () => {
+  it.each([
+    ['diagram', '```mermaid\npie\n```'],
+    ['equation', '$$\nx\n$$'],
+    ['view', '```folio-view\nsource: notes\n```'],
+    ['table', '| A |\n| --- |\n| 1 |'],
+    ['HTML preview', '```html-embed\n<p>\n```'],
+    ['gallery', '![a](a.png) ![b](b.png)'],
+    ['image', '![[Photo.png]]'],
+    ['canvas', '![[Plan.excalidraw]]'],
+    ['audio', '![[Memo.m4a]]'],
+    ['embed', '![[Packing list]]'],
+  ])('takes the lines of the %s', async (subject, source) => {
+    const { view, block } = await openBlock(`One\n\n${source}\n\nTwo`)
+    const menu = blockMenus.get(block)!(block)
+    expect(menu.subject).toBe(subject)
+    menu.remove()
+    expect(view.state.doc.toString()).toBe('One\n\nTwo')
+    undo(view)
+    expect(view.state.doc.toString()).toBe(`One\n\n${source}\n\nTwo`)
+    // The page then shows the block, and not where the caret was before.
+    expect(view.state.selection.main.from).toBe('One\n\n'.length)
+  })
+
+  it('takes the name of a table along, and leaves the text around an equation', async () => {
+    const table = await openBlock('One\n\n<!-- folio:table costs -->\n| A |\n| --- |\n| 1 |\n\nTwo')
+    blockMenus.get(table.block)!(table.block).remove()
+    expect(table.view.state.doc.toString()).toBe('One\n\nTwo')
+    const { view } = await openNote('So $x$ is it')
+    const equation = view.contentDOM.querySelector<HTMLElement>('.folio-inline-rendered')!
+    blockMenus.get(equation)!(equation).remove()
+    expect(view.state.doc.toString()).toBe('So is it')
   })
 })
 

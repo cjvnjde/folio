@@ -1,7 +1,7 @@
 import { EditorState, type TransactionSpec } from '@codemirror/state'
 import { expect, it } from 'vitest'
 import { markdownSupport } from '../markdown/grammar'
-import { joinPicture, moveMedia, removePicture } from './mediaDrag'
+import { joinPicture, moveMedia, removeBlock } from './mediaDrag'
 
 type Change = (
   state: EditorState,
@@ -109,7 +109,7 @@ function remove(lines: string[], media: string, block?: string) {
   const doc = lines.join('\n')
   const state = EditorState.create({ doc, extensions: markdownSupport })
   const find = (text: string) => ({ from: doc.indexOf(text), to: doc.indexOf(text) + text.length })
-  const next = state.update(removePicture(state, find(media), block ? find(block) : undefined)).state
+  const next = state.update(removeBlock(state, find(media), block ? find(block) : undefined)).state
   const { head } = next.selection.main
   return (next.sliceDoc(0, head) + '‸' + next.sliceDoc(head)).split('\n')
 }
@@ -132,6 +132,17 @@ it('deletes a picture from a gallery, a list item and text', () => {
   expect(remove([`${a} here`], a)).toEqual(['‸here'])
   expect(remove([`See ${a}`], a)).toEqual(['See‸'])
   expect(remove([`See [${a}](https://example.com) here`], a)).toEqual(['See ‸here'])
+})
+
+it('deletes every other block with its lines', () => {
+  const table = ['| A |', '| - |', '| 1 |']
+  expect(remove(['One', '', ...table, '', 'Two'], table.join('\n'))).toEqual(['One', '', '‸Two'])
+  expect(remove(['One', '', ...table], table.join('\n'))).toEqual(['One', '‸'])
+  expect(remove(['- one', '  $$', '  x', '  $$', '- two'], '$$\n  x\n  $$')).toEqual(['- one', '‸- two'])
+  expect(remove(['> One', '> $$', '> x', '> $$'], '$$\n> x\n> $$')).toEqual(['> One‸'])
+  expect(remove(['- $$', '  x', '  $$'], '$$\n  x\n  $$')).toEqual(['- ‸'])
+  expect(remove(['See $x$ here'], '$x$')).toEqual(['See ‸here'])
+  expect(remove([`${a} ${b}`, '', 'One'], `${a} ${b}`)).toEqual(['‸One'])
 })
 
 it('deletes a picture from a table and from HTML', () => {

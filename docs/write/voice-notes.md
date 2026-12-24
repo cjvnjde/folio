@@ -63,7 +63,7 @@ If you removed the recording from its note before the text arrived, open the aud
 
 Drop an audio file into a note, or attach it. It gets a player with its name. The menu <kbd>⋯</kbd> has **Transcribe**, which writes the words below the player. The player stays. That works with MP3, M4A, AAC, WAV, OGG and FLAC.
 
-**Remove** in the same menu takes the player out of the note.
+**Delete** in the same menu takes the player out of the note.
 
 ## On a phone
 

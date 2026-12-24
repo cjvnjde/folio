@@ -116,14 +116,10 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
       <ContextMenu.Item onClick={() => void copyText(block.range.quote, onError)}>
         <Copy /> Copy Markdown
       </ContextMenu.Item>
-      {block.remove && (
-        <>
-          <ContextMenu.Separator />
-          <ContextMenu.Item className="danger" onClick={block.remove}>
-            <Trash2 /> Delete {block.video ? 'video' : 'image'}
-          </ContextMenu.Item>
-        </>
-      )}
+      <ContextMenu.Separator />
+      <ContextMenu.Item className="danger" onClick={block.remove}>
+        <Trash2 /> Delete {block.subject}
+      </ContextMenu.Item>
     </>
   )
 }

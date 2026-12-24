@@ -11,6 +11,8 @@ description: Format text in Folio with the slash menu, the selection toolbar, sh
 
 ![A selected phrase with the toolbar above it](../images/selection.webp)
 
+Right-click a table, a picture, a diagram or another block to comment on it, copy its Markdown or delete it.
+
 In Live Preview, Markdown characters that you type stay as they are: `**` is just two stars there. To write Markdown yourself, switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd>. The plus at the top has the blocks of the slash menu there, because `/` is an ordinary character in Markdown. If you want to see the characters around the caret while you write, turn on **Settings → Reveal Markdown on focus**.
 
 ## Lists and tasks

@@ -103,12 +103,13 @@ export function renderVersion(host: HTMLElement, props: Context['props']) {
   return () => controller.abort()
 }
 
-const subjects: Record<Block, string> = {
+/** What tooltips and menus call each block. */
+export const subjects: Record<Block, string> = {
   mermaid: 'diagram',
-  math: 'formula',
-  inlineMath: 'formula',
+  math: 'equation',
+  inlineMath: 'equation',
   table: 'table',
-  view: 'dynamic view',
+  view: 'view',
   interactive: 'HTML preview',
   srcdoc: 'HTML preview',
   html: 'HTML block',
