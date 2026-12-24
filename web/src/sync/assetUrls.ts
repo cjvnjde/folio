@@ -1,4 +1,5 @@
 import { assetPath } from '../api'
+import { demo } from '../lib/demo'
 import { imagePath } from '../vault/fileTypes'
 import type { Health } from './health'
 import type { LocalCopy } from './localCopy'
@@ -24,7 +25,8 @@ export class AssetUrls {
     let blob = await copy.bytes(entry)
     if (!blob) {
       if (!health.reachable) throw new Error('Attachment not downloaded on this device.')
-      if (!imagePath.test(entry.path) || entry.size > largest) return assetPath(entry.id)
+      // A player or a download link can't ask the demo, which has no server.
+      if (!demo && (!imagePath.test(entry.path) || entry.size > largest)) return assetPath(entry.id)
       // Even a non-persistent session reuses decoded image URLs in memory.
       // Never put authenticated files in the shared HTTP cache.
       blob = await copy.repo.download(entry, copy.signal)

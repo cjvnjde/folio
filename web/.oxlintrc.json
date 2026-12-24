@@ -63,6 +63,7 @@
                   "**/assistant/*",
                   "**/settings/*",
                   "**/app/*",
+                  "**/demo/*",
                   "**/api"
                 ],
                 "message": "lib/ may not depend on this folder. See contributing/architecture.md."
@@ -94,7 +95,8 @@
                   "**/navigation/*",
                   "**/assistant/*",
                   "**/settings/*",
-                  "**/app/*"
+                  "**/app/*",
+                  "**/demo/*"
                 ],
                 "message": "api/ may not depend on this folder. See contributing/architecture.md."
               }
@@ -126,6 +128,7 @@
                   "**/assistant/*",
                   "**/settings/*",
                   "**/app/*",
+                  "**/demo/*",
                   "**/api"
                 ],
                 "message": "ui/ may not depend on this folder. See contributing/architecture.md."
@@ -156,7 +159,8 @@
                   "**/navigation/*",
                   "**/assistant/*",
                   "**/settings/*",
-                  "**/app/*"
+                  "**/app/*",
+                  "**/demo/*"
                 ],
                 "message": "markdown/ may not depend on this folder. See contributing/architecture.md."
               }
@@ -185,7 +189,8 @@
                   "**/navigation/*",
                   "**/assistant/*",
                   "**/settings/*",
-                  "**/app/*"
+                  "**/app/*",
+                  "**/demo/*"
                 ],
                 "message": "vault/ may not depend on this folder. See contributing/architecture.md."
               }
@@ -213,7 +218,8 @@
                   "**/navigation/*",
                   "**/assistant/*",
                   "**/settings/*",
-                  "**/app/*"
+                  "**/app/*",
+                  "**/demo/*"
                 ],
                 "message": "session/ may not depend on this folder. See contributing/architecture.md."
               }
@@ -240,7 +246,8 @@
                   "**/navigation/*",
                   "**/assistant/*",
                   "**/settings/*",
-                  "**/app/*"
+                  "**/app/*",
+                  "**/demo/*"
                 ],
                 "message": "sync/ may not depend on this folder. See contributing/architecture.md."
               }
@@ -266,7 +273,8 @@
                   "**/navigation/*",
                   "**/assistant/*",
                   "**/settings/*",
-                  "**/app/*"
+                  "**/app/*",
+                  "**/demo/*"
                 ],
                 "message": "icons/ may not depend on this folder. See contributing/architecture.md."
               }
@@ -289,7 +297,8 @@
                   "**/navigation/*",
                   "**/assistant/*",
                   "**/settings/*",
-                  "**/app/*"
+                  "**/app/*",
+                  "**/demo/*"
                 ],
                 "message": "voice/ may not depend on this folder. See contributing/architecture.md."
               }
@@ -312,7 +321,8 @@
                   "**/navigation/*",
                   "**/assistant/*",
                   "**/settings/*",
-                  "**/app/*"
+                  "**/app/*",
+                  "**/demo/*"
                 ],
                 "message": "editor/ may not depend on this folder. See contributing/architecture.md."
               }
@@ -329,7 +339,14 @@
           {
             "patterns": [
               {
-                "group": ["**/history/*", "**/navigation/*", "**/assistant/*", "**/settings/*", "**/app/*"],
+                "group": [
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*",
+                  "**/demo/*"
+                ],
                 "message": "tasks/ may not depend on this folder. See contributing/architecture.md."
               }
             ]
@@ -345,7 +362,7 @@
           {
             "patterns": [
               {
-                "group": ["**/navigation/*", "**/assistant/*", "**/settings/*", "**/app/*"],
+                "group": ["**/navigation/*", "**/assistant/*", "**/settings/*", "**/app/*", "**/demo/*"],
                 "message": "history/ may not depend on this folder. See contributing/architecture.md."
               }
             ]
@@ -361,7 +378,7 @@
           {
             "patterns": [
               {
-                "group": ["**/history/*", "**/assistant/*", "**/settings/*", "**/app/*"],
+                "group": ["**/history/*", "**/assistant/*", "**/settings/*", "**/app/*", "**/demo/*"],
                 "message": "navigation/ may not depend on this folder. See contributing/architecture.md."
               }
             ]
@@ -377,7 +394,7 @@
           {
             "patterns": [
               {
-                "group": ["**/history/*", "**/navigation/*", "**/settings/*", "**/app/*"],
+                "group": ["**/history/*", "**/navigation/*", "**/settings/*", "**/app/*", "**/demo/*"],
                 "message": "assistant/ may not depend on this folder. See contributing/architecture.md."
               }
             ]
@@ -393,7 +410,7 @@
           {
             "patterns": [
               {
-                "group": ["**/history/*", "**/navigation/*", "**/app/*"],
+                "group": ["**/history/*", "**/navigation/*", "**/app/*", "**/demo/*"],
                 "message": "settings/ may not depend on this folder. See contributing/architecture.md."
               }
             ]

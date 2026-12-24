@@ -1,5 +1,5 @@
-# Builds the website from docs/ and site/, and publishes it on GitHub Pages.
-# It runs only when one of them changes. A pull request is built, not published.
+# Builds the website from docs/ and site/, with the demo from web/, and publishes it on
+# GitHub Pages. It runs only when one of them changes. A pull request is built, not published.
 name: Website
 
 on:
@@ -8,11 +8,15 @@ on:
     paths:
       - docs/**
       - site/**
+      - web/**
+      - scripts/screenshots/**
       - .github/workflows/site.yml
   pull_request:
     paths:
       - docs/**
       - site/**
+      - web/**
+      - scripts/screenshots/**
       - .github/workflows/site.yml
   workflow_dispatch:
 
@@ -38,7 +42,12 @@ jobs:
           # The same major version as in the Dockerfile.
           node-version: 26
           cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache-dependency-path: |
+            site/package-lock.json
+            web/package-lock.json
+      # Astro takes the demo along, so it comes first.
+      - run: npm ci --prefix web
+      - run: npm run demo --prefix web
       - run: npm ci --prefix site
       # Fails for a link that leads nowhere.
       - run: npm run build --prefix site

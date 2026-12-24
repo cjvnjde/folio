@@ -1,3 +1,4 @@
+import { demo } from '../lib/demo'
 import type { SettingsValues } from '../settings/Settings'
 import type { RightPanel } from './panels'
 
@@ -44,6 +45,6 @@ export function parsePreferences(stored: unknown, aiConfigured: boolean): Prefer
     reviewWidth: number(given.reviewWidth),
     revealMarkup: given.revealMarkup === true,
     invisibles: given.invisibles === true,
-    ai: { enabled: ai?.enabled !== false },
+    ai: { enabled: !demo && ai?.enabled !== false },
   }
 }

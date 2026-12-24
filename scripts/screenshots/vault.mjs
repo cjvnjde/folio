@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path'
 const repo = join(import.meta.dirname, '../..')
 const fence = '```'
 
-const notes = {
+/** The Markdown of each note by its path. The demo on the website has them too (see web/vite.demo.ts). */
+export const notes = {
   'Trips/Alpine escape.md': `A long weekend in the mountains. Three days, two cameras and a cabin by the water.
 
 ![Sunrise over the lake](assets/lake.png)
@@ -487,13 +488,24 @@ Head torch,85,Lid,no
 "Rain cover, blue",120,Lid,yes
 `
 
-// Edited last, for the recent notes. The others follow, each an hour older.
-const recent = [
+/** Edited last, for the recent notes. The others follow, each an hour older. */
+export const recent = [
   'Trips/Trail notes.md',
   'Plans/Dolomites.md',
   'Journal/On the water.md',
   'Photography/Shot list.md',
 ]
+
+/** The files that are no notes: where each one is copied from, or its text. */
+export const files = {
+  ...Object.fromEntries(
+    ['lake.png', 'meadow.png', 'grove.png', 'boathouse.png', 'ridge.png', 'cabin.png', 'elevation.html'].map(
+      (name) => [`Trips/assets/${name}`, { from: join(import.meta.dirname, 'art', name) }],
+    ),
+  ),
+  'Photography/assets/gear.csv': { text: gear },
+  'Plans/assets/Weekend.excalidraw': { text: JSON.stringify(canvas, null, 2) },
+}
 
 /** Scheduled tasks. Only their own pictures have them, because they show in the sidebar. */
 export const tasks = {
@@ -535,45 +547,38 @@ export function writeVault(root) {
     const edited = Date.now() / 1000 - 3600 * (hours + 1)
     utimesSync(join(root, path), edited, edited)
   }
-  for (const name of ['lake', 'meadow', 'grove', 'boathouse', 'ridge', 'cabin'])
-    put(`Trips/assets/${name}.png`, (file) => cpSync(join(import.meta.dirname, 'art', name + '.png'), file))
-  put('Trips/assets/elevation.html', (file) => cpSync(join(import.meta.dirname, 'art/elevation.html'), file))
-  put('Photography/assets/gear.csv', (file) => writeFileSync(file, gear))
-  put('Plans/assets/Weekend.excalidraw', (file) => writeFileSync(file, JSON.stringify(canvas, null, 2)))
+  for (const [path, { from, text }] of Object.entries(files))
+    put(path, (file) => (from ? cpSync(from, file) : writeFileSync(file, text)))
 }
 
-/** Gives one note a history with two branches, dated over the last days. It runs in the page. */
-export function history() {
-  const first = '## Saturday morning\n\nMeet at the west shore at 06:00.\n'
-  const route =
-    first.replace('.\n', '. Follow the water to the birch grove.\n') +
-    '\n## Route\n\n- Take the upper trail to the lookout\n- Photograph the valley at sunrise\n- Return to the boat house by 09:00\n'
-  const packed =
-    route + '\n## Pack the night before\n\n- [x] Charge the camera\n- [ ] Fill two water bottles\n'
-  const later = packed
-    .replace('06:00', '06:30')
-    .replace('Take the upper trail to the lookout', 'Walk to the ridge lookout')
-    .replace('09:00', '09:15')
-  const at = (days, hours, minutes) => {
+const first = '## Saturday morning\n\nMeet at the west shore at 06:00.\n'
+const route =
+  first.replace('.\n', '. Follow the water to the birch grove.\n') +
+  '\n## Route\n\n- Take the upper trail to the lookout\n- Photograph the valley at sunrise\n- Return to the boat house by 09:00\n'
+const packed = route + '\n## Pack the night before\n\n- [x] Charge the camera\n- [ ] Fill two water bottles\n'
+const later = packed
+  .replace('06:00', '06:30')
+  .replace('Take the upper trail to the lookout', 'Walk to the ridge lookout')
+  .replace('09:00', '09:15')
+
+/** The changes of one note, for a history with two branches. Each has the days since then, and the time. */
+export const history = [
+  { kind: 'create', path: 'Trips/Trip checklist.md', fileKind: 'note', text: first, at: [3, 19, 4] },
+  { kind: 'edit', text: route, at: [3, 19, 26] },
+  { kind: 'edit', text: packed, at: [2, 8, 41] },
+  { kind: 'edit', text: later, at: [1, 18, 12] },
+  { kind: 'restore', restoreRevision: 3, text: packed, at: [1, 20, 5] },
+  { kind: 'edit', text: packed + '- [ ] Pack a rain jacket and a dry bag\n', at: [1, 20, 47] },
+]
+
+/** Makes these changes. It runs in the page. */
+export function writeHistory() {
+  const steps = history.map(({ at: [days, hours, minutes], ...step }) => {
     const day = new Date()
     day.setDate(day.getDate() - days)
     day.setHours(hours, minutes, 12, 0)
-    return day.toISOString()
-  }
-  const steps = [
-    {
-      kind: 'create',
-      path: 'Trips/Trip checklist.md',
-      fileKind: 'note',
-      text: first,
-      editedAt: at(3, 19, 4),
-    },
-    { kind: 'edit', text: route, editedAt: at(3, 19, 26) },
-    { kind: 'edit', text: packed, editedAt: at(2, 8, 41) },
-    { kind: 'edit', text: later, editedAt: at(1, 18, 12) },
-    { kind: 'restore', restoreRevision: 3, editedAt: at(1, 20, 5) },
-    { kind: 'edit', text: packed + '- [ ] Pack a rain jacket and a dry bag\n', editedAt: at(1, 20, 47) },
-  ]
+    return { ...step, editedAt: day.toISOString() }
+  })
   return `
     let revision = 0, sequence = Date.now()
     for (const step of ${JSON.stringify(steps)}) {

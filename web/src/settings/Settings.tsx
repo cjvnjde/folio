@@ -2,6 +2,7 @@ import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
 import { ModelSettings } from './ModelSettings'
 import type { useGitStatus } from './useGitStatus'
+import { demo } from '../lib/demo'
 import { release } from '../lib/release'
 import { Select } from '../ui/Select'
 import type { Session } from '../session/session'
@@ -102,25 +103,27 @@ export function Settings({
           </label>
           <small>Mark spaces, tabs, line breaks and non-breaking or zero-width spaces.</small>
         </section>
-        <section>
-          <h3>AI</h3>
-          <label>
-            Enable AI features
-            <input
-              type="checkbox"
-              role="switch"
-              checked={ai.enabled}
-              onChange={(e) => update({ ai: { enabled: e.target.checked } })}
-            />
-          </label>
-          {!ai.enabled ? (
-            <small>Comments stay in your vault. Nothing is sent to AI.</small>
-          ) : config.configured ? (
-            <ModelSettings key={config.endpoint} session={session} onSave={onModels} />
-          ) : (
-            <small>No AI provider is configured on the server.</small>
-          )}
-        </section>
+        {!demo && (
+          <section>
+            <h3>AI</h3>
+            <label>
+              Enable AI features
+              <input
+                type="checkbox"
+                role="switch"
+                checked={ai.enabled}
+                onChange={(e) => update({ ai: { enabled: e.target.checked } })}
+              />
+            </label>
+            {!ai.enabled ? (
+              <small>Comments stay in your vault. Nothing is sent to AI.</small>
+            ) : config.configured ? (
+              <ModelSettings key={config.endpoint} session={session} onSave={onModels} />
+            ) : (
+              <small>No AI provider is configured on the server.</small>
+            )}
+          </section>
+        )}
         {git.status && <GitSettings {...git} status={git.status} />}
         <section className="facts">
           <div>

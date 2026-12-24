@@ -2,7 +2,7 @@
 
 **A private notebook that you host yourself. Every note is a plain Markdown file, and it works offline on your phone and your computer.**
 
-[Website](https://cjvnjde.github.io/folio/) · [Quick start](https://cjvnjde.github.io/folio/docs/start/quick-start/) · [Docs](https://cjvnjde.github.io/folio/docs/) · [Choose your setup](https://cjvnjde.github.io/folio/docs/start/choose-your-setup/)
+[Website](https://cjvnjde.github.io/folio/) · [Try it](https://cjvnjde.github.io/folio/demo/) · [Quick start](https://cjvnjde.github.io/folio/docs/start/quick-start/) · [Docs](https://cjvnjde.github.io/folio/docs/) · [Choose your setup](https://cjvnjde.github.io/folio/docs/start/choose-your-setup/)
 
 ![Demo of Folio: editing a note, drawing on a picture with AI, a picture gallery, a live chart, interactive HTML, an AI comment, the chat and version history](docs/demo/demo.webp)
 

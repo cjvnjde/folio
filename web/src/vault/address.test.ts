@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest'
-import { findPage, findPages, pageAddress } from './address'
+import { expect, it, vi } from 'vitest'
+import { findPage, findPages, pageAddress, pageIn } from './address'
 import type { Entry } from '../api'
 
 // In base 36 this ID ends in 4ps1ltx8nk3grre4fz7ua. TestLinksTo in
@@ -106,4 +106,24 @@ it('leaves folders out', () => {
   const folder = file('Folder', later(36n ** 6n), 'folder')
   expect(pageAddress(note, [folder, note])).toBe('/n/launch-plan-4fz7ua')
   expect(findPage('launch-plan-4fz7ua', [folder, note])).toBe(note)
+})
+
+it('reads the page out of an address', () => {
+  const read = (address: string) => pageIn(new URL(address, 'https://folio.test'))
+  expect(read('/n/launch-plan-4fz7ua#part')).toBe('launch-plan-4fz7ua')
+  expect(read('/?n=launch-plan-4fz7ua')).toBeUndefined()
+})
+
+it('keeps the page in the query on the website, which has one file only', async () => {
+  vi.resetModules()
+  vi.doMock('../lib/demo', () => ({ demo: true }))
+  vi.stubEnv('BASE_URL', '/folio/demo/')
+  const address = await import('./address')
+  const note = file('Launch plan.md')
+  expect(address.pageAddress(note, [note])).toBe('/folio/demo/?n=launch-plan-4fz7ua')
+  const url = new URL(address.pageAddress(note, [note]) + '#part', 'https://folio.test')
+  expect(address.pageIn(url)).toBe('launch-plan-4fz7ua')
+  expect(address.pageIn(new URL(address.home, url))).toBeUndefined()
+  vi.doUnmock('../lib/demo')
+  vi.unstubAllEnvs()
 })

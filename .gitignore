@@ -9,4 +9,5 @@
 /CLAUDE.local.md
 /site/node_modules/
 /site/dist/
+/site/public/demo/
 /site/.astro/

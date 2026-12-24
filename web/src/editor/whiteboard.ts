@@ -2,6 +2,7 @@ import { EditorView } from '@codemirror/view'
 import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
 import { LoadError } from '../lib/lazyPart'
+import { home } from '../vault/address'
 import { iconButton } from './blockTools'
 import type { Context } from './markup'
 import { pointerDrag } from './pointerDrag'
@@ -50,7 +51,7 @@ declare global {
 // Excalidraw is large, and only notes with a canvas need it.
 async function load() {
   // Its fonts come from Folio and never from another site (see vite.config.ts).
-  window.EXCALIDRAW_ASSET_PATH = '/excalidraw/'
+  window.EXCALIDRAW_ASSET_PATH = home + 'excalidraw/'
   try {
     return await import('./whiteboardScene')
   } catch (error) {

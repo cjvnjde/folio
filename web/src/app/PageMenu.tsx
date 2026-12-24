@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { zipPath, type Document } from '../api'
 import type { EditorRef } from '../editor/types'
+import { demo } from '../lib/demo'
 import { errorMessage } from '../lib/errors'
 import { saveFile } from '../lib/saveFile'
 import type { Vault } from '../sync/types'
@@ -145,9 +146,12 @@ export function PageMenu({
             <Menu.Item onClick={() => saveNote(doc.path, text(doc))}>
               <Download /> Download Markdown
             </Menu.Item>
-            <Menu.Item disabled={!vault.online || vault.expired} onClick={() => void saveZip(doc)}>
-              <FolderArchive /> Download ZIP
-            </Menu.Item>
+            {/* The server makes it. */}
+            {!demo && (
+              <Menu.Item disabled={!vault.online || vault.expired} onClick={() => void saveZip(doc)}>
+                <FolderArchive /> Download ZIP
+              </Menu.Item>
+            )}
             {!isTemplate(doc.path) && (
               <Menu.Item onClick={() => void saveTemplate(doc)}>
                 <LayoutTemplate /> Save as template

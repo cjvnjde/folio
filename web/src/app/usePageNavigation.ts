@@ -6,7 +6,7 @@ import { readStored, store } from '../lib/storage'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
 import { useStableCallback } from '../ui/useStableCallback'
-import { findPage, findPages, pageAddress } from '../vault/address'
+import { addressOf, findPage, findPages, home, pageAddress, pageIn } from '../vault/address'
 import { decodeFragment, resolve } from '../vault/links'
 import { missingNotePath } from '../vault/paths'
 import { label, pageTitle } from '../vault/titles'
@@ -30,7 +30,8 @@ export interface OpenOptions {
   addressed?: boolean
 }
 
-const route = () => /^\/n\/([\w-]+)/.exec(location.pathname)?.[1]
+const route = () => pageIn(location)
+const here = () => location.pathname + location.search
 const fragment = () => decodeFragment(location.hash.slice(1)) || undefined
 
 // The page title and the fields inside a note save when they lose the focus,
@@ -81,7 +82,7 @@ export function usePageNavigation({
     const entry = found.length > 1 ? found.find((e) => e.id === opened) : found[0]
     if (!entry) return
     const address = pageAddress(entry, entries.current)
-    if (location.pathname !== address) history.replaceState(history.state, '', address + location.hash)
+    if (here() !== address) history.replaceState(history.state, '', address + location.hash)
   })
   useEffect(() => showAddress(doc?.id), [vault.entries, doc?.id, showAddress])
 
@@ -136,10 +137,10 @@ export function usePageNavigation({
       }
       const entry = findPage(id, entries.current)
       const url = id
-        ? (entry ? pageAddress(entry, entries.current) : `/n/${id}`) +
+        ? (entry ? pageAddress(entry, entries.current) : addressOf(id)) +
           (typeof anchor === 'string' && anchor ? '#' + encodeURIComponent(anchor) : '')
-        : '/'
-      if (!addressed && location.pathname + location.hash !== url) history.pushState({ anchor }, '', url)
+        : home
+      if (!addressed && here() + location.hash !== url) history.pushState({ anchor }, '', url)
       onOpened()
       setFresh((created) => (created === id ? created : ''))
       setFailed('')
@@ -167,7 +168,7 @@ export function usePageNavigation({
     if (!start) return
     const anchor = fragment()
     if (!route()) {
-      history.replaceState(null, '', `/n/${start}`)
+      history.replaceState(null, '', addressOf(start))
       showAddress()
     }
     void open(start, { anchor, addressed: true })

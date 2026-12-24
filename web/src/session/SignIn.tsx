@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react'
 import { Button } from '@base-ui/react/button'
 import { signIn } from '../api'
+import { home } from '../vault/address'
 import { errorMessage } from '../lib/errors'
 import { sameSession, type Session } from './session'
 
@@ -39,7 +40,7 @@ export function SignIn({
     <div className="signin">
       <form onSubmit={login}>
         <div className="brand">
-          <img width="34" height="34" src="/folio.svg" alt="" />
+          <img width="34" height="34" src={home + 'folio.svg'} alt="" />
           Folio
         </div>
         <h1>{relogin ? 'Sign in to sync' : 'Open your workspace'}</h1>

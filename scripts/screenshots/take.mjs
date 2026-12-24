@@ -13,7 +13,7 @@ import { startProvider } from './provider.mjs'
 import { openWindow, sleep } from './rig.mjs'
 import { shots } from './shots.mjs'
 import { startTracker } from './tracker.mjs'
-import { history, writeVault } from './vault.mjs'
+import { writeHistory, writeVault } from './vault.mjs'
 
 const repo = join(import.meta.dirname, '../..')
 const sharp = createRequire(join(repo, 'site/package.json'))('sharp')
@@ -68,7 +68,7 @@ async function startFolio(data, theme, port, settings) {
       const body = { model: 'aurora-large', defaultEffort: 'medium', models: { 'aurora-large': ['low', 'medium', 'high'], 'aurora-small': [] }, imageModel: 'aurora-image', imageModels: ['aurora-image'], voiceModel: 'aurora-voice' }
       const response = await fetch('/api/ai/models', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body: JSON.stringify(body) })
       if (!response.ok) throw new Error(await response.text())`)
-    await page.js(history())
+    await page.js(writeHistory())
   }
   const stop = async () => {
     await page.close()

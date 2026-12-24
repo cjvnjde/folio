@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { demo } from '../lib/demo'
 import { release } from '../lib/release'
 
 // The worker may change while an editor, table or chat draft is active.
@@ -6,7 +7,7 @@ import { release } from '../lib/release'
 export function useDeployedRelease(settingsOpen: boolean) {
   const [deployed, setDeployed] = useState<string>()
   useEffect(() => {
-    if (!import.meta.env.PROD) return
+    if (!import.meta.env.PROD || demo) return
     const check = async () => {
       try {
         const response = await fetch('/version.json', { cache: 'no-store' })

@@ -1,6 +1,7 @@
 import { ArrowLeft, FilePlus2, FolderPlus, RotateCcw, Search } from 'lucide-react'
 import type { Entry } from '../api'
 import { keys } from '../ui/shortcuts'
+import { home } from '../vault/address'
 import { dirname } from '../vault/paths'
 
 /** What is on the screen when there is no page to show, and what to do then. */
@@ -34,7 +35,7 @@ export function EmptyPage({
   return (
     <div className="empty">
       <div>
-        <img width={40} height={40} src="/folio.svg" alt="" />
+        <img width={40} height={40} src={home + 'folio.svg'} alt="" />
         <h1>{item?.deleted ? 'In the trash' : asked ? 'Note unavailable' : vaultName}</h1>
         <p>
           {asked

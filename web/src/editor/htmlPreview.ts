@@ -1,3 +1,4 @@
+import { home } from '../vault/address'
 import './htmlPreview.css'
 
 export const htmlLimit = 2 * 1024 * 1024
@@ -80,7 +81,7 @@ export function htmlPreview(source: string, connectData?: ConnectData) {
   frame.className = 'fr-html-preview'
   frame.sandbox.add('allow-scripts')
   frame.referrerPolicy = 'no-referrer'
-  frame.src = '/embed.html'
+  frame.src = home + 'embed.html'
   const folioHTML = source.length > htmlLimit ? 'HTML is too large to preview' : source
   frame.addEventListener('load', () => connect(frame, folioHTML, connectData), { once: true })
   return frame

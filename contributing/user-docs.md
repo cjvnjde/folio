@@ -8,8 +8,9 @@ The website has a landing page and the user docs. It is made of static files, an
 | Their pictures, each in light and dark | `docs/images/` |
 | The landing page, the look and the settings, made with [Astro](https://docs.astro.build) and [Starlight](https://starlight.astro.build) | [site/](../site/) |
 | The order of the pages | [sidebar.mjs](../site/src/sidebar.mjs) |
+| The [demo](#the-demo): the app with sample notes, without a server | [web/src/demo/](../web/src/demo/), [vite.demo.ts](../web/vite.demo.ts) |
 | The tool that takes the pictures | [scripts/screenshots/](../scripts/screenshots/) |
-| Building and publishing on GitHub Pages | [site.yml](../.github/workflows/site.yml), only when `docs/` or `site/` changes on `main` |
+| Building and publishing on GitHub Pages | [site.yml](../.github/workflows/site.yml), only when `docs/`, `site/`, `web/` or `scripts/screenshots/` changes on `main` |
 
 ## When Folio changes, the docs change with it
 
@@ -71,11 +72,29 @@ Look at each new picture before you commit it, in light and dark.
 | File | What it has |
 | --- | --- |
 | [shots.mjs](../scripts/screenshots/shots.mjs) | One function for each picture: what to click and what part to show |
-| [vault.mjs](../scripts/screenshots/vault.mjs) | The sample notes |
+| [vault.mjs](../scripts/screenshots/vault.mjs) | The sample notes, which [the demo](#the-demo) has too |
 | [provider.mjs](../scripts/screenshots/provider.mjs) | The answers of the sample AI |
 | [rig.mjs](../scripts/screenshots/rig.mjs), [window.swift](../scripts/screenshots/window.swift) | The mouse, the keyboard and the window |
 
-The pictures of a phone, `phone-*.webp`, the social preview in `site/public/preview.png` and the demo in `docs/demo/` are made by hand.
+The pictures of a phone, `phone-*.webp`, the social preview in `site/public/preview.png` and the video in `docs/demo/` are made by hand.
+
+## The demo
+
+[The demo](https://cjvnjde.github.io/folio/demo/) is the real app, so a change to the editor is in it without more work. Only the server is missing: [server.ts](../web/src/demo/server.ts) has the vault in the memory of the page and answers the requests to `/api`. Nothing is stored or sent, and a reload starts again.
+
+- **Its notes** are those of the pictures, and [Welcome.md](../web/src/demo/Welcome.md), which it opens with. The dates in them move to the month of the visit.
+- **What needs a real server** is hidden where `demo` of [lib/demo.ts](../web/src/lib/demo.ts) is true: AI and comments, the ZIP download, signing out. Do the same for a new feature like that.
+- **A new request of the browser API** gets a 404 in the demo. If the editor needs it, add it to `answer` in `server.ts`.
+- **A page has its address in the query**, `?n=trip-board-gqq619`, because GitHub Pages can't answer `/n/…`.
+
+To work on it, run this and open `/folio/demo/` at the address that it prints:
+
+```bash
+npm ci --prefix web
+npm run demo:dev --prefix web
+```
+
+`npm run demo --prefix web` builds it into `site/public/demo/`, which Git ignores. The next build of the website takes it along. Without it, the button on the landing page leads nowhere.
 
 ## The website
 

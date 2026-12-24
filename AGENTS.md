@@ -88,7 +88,7 @@ Automated tests are unit tests only. Do not add browser or end-to-end tests, Pla
 - **Go:** run `go test` on the changed packages and their callers. For example, `go test ./internal/merge ./internal/links ./internal/vault ./internal/server` covers the main note-editing path.
 - **Web:** run `npm run check --prefix web` for types and `npm test --prefix web` for Vitest. For editor changes, check mixed line endings, emoji, undo and mode switches in the browser.
 - **Offline:** build the production shell with `npm run build --prefix web`, then `go build -tags embed -o workspace ./cmd/workspace`. Run `./workspace` on loopback to exercise the service worker. Test reconnects in two independent browser profiles, not two tabs sharing storage.
-- **User docs:** after a change in `docs/` or `site/`, `npm run build --prefix site` builds the website. It fails for a link that leads nowhere. GitHub builds and publishes it (`.github/workflows/site.yml`) only when one of these folders changes.
+- **User docs:** after a change in `docs/` or `site/`, `npm run build --prefix site` builds the website. It fails for a link that leads nowhere. GitHub builds and publishes it (`.github/workflows/site.yml`) only when one of these folders, `web/` or `scripts/screenshots/` changes, because [the demo](contributing/user-docs.md#the-demo) comes from there.
 - **Optional integrations:** verify that the workspace still works with the changed integration disabled.
 
 ## Commit messages

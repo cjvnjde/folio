@@ -1,15 +1,32 @@
 import slugify from '@sindresorhus/slugify'
 import type { Entry } from '../api'
+import { demo } from '../lib/demo'
 import { noteName } from './paths'
 
 // A page lives at /n/launch-plan-k3f9x2. Only the code at the end finds the
 // file. The name is for people, so an address with an old one keeps working.
 // The code is the end of the file's ID in base 36, so nothing has to be stored.
 // LinksTo in internal/vault/paths.go reads the same addresses.
+//
+// The demo on the website is a single file and not a server that knows such addresses, so
+// the page is in the query there.
 const shortest = 6
 const longestName = 60
 const uuid = /^(?:[\da-f]{32}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i
 const codes = new Map<string, string>()
+
+/** The address of the app without a page. */
+export const home: string = import.meta.env.BASE_URL
+const prefix = demo ? `${home}?n=` : '/n/'
+
+/** The address of a page that is known by its ID only. */
+export const addressOf = (page: string) => prefix + encodeURIComponent(page)
+
+/** The page that an address names, if it is one of a page. */
+export function pageIn({ pathname, search }: Pick<URL, 'pathname' | 'search'>) {
+  if (demo) return new URLSearchParams(search).get('n') ?? undefined
+  return /^\/n\/([\w-]+)/.exec(pathname)?.[1]
+}
 
 function code({ id, kind }: Entry) {
   if (kind === 'folder') return ''
@@ -41,8 +58,8 @@ export function pageAddress(entry: Entry, entries: Entry[]) {
     entries.some((other) => other.id !== entry.id && code(other).endsWith(full.slice(-size)))
   )
     size++
-  if (size > full.length) return '/n/' + encodeURIComponent(entry.id)
-  return '/n/' + [readableName(entry.path), full.slice(-size)].filter(Boolean).join('-')
+  if (size > full.length) return addressOf(entry.id)
+  return prefix + [readableName(entry.path), full.slice(-size)].filter(Boolean).join('-')
 }
 
 // Finds what the part after /n/ stands for: a file ID, or a name and a code. A

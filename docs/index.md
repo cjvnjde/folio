@@ -13,6 +13,7 @@ Folio is a private notebook that you run on your own computer or server. You wri
 
 | I want to… | Read |
 | --- | --- |
+| Look at the editor first, with nothing to install | [The demo](https://cjvnjde.github.io/folio/demo/) in your browser |
 | Try Folio on my computer | [Quick start](start/quick-start.md) |
 | Know what I have to set up for AI, agents, backups or my phone | [Choose your setup](start/choose-your-setup.md) |
 | Run it on a server with my own domain | [Docker on a server](install/server.md) or [Dokploy](install/dokploy.md) |

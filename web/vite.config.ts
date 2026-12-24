@@ -12,7 +12,7 @@ import { pack } from './pack.ts'
 const apiPort = process.env.LISTEN_ADDR?.split(':').pop() || '8080'
 
 const build = process.env.FOLIO_BUILD_ID || new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
-const release = `v${pkg.version} · ${build}`
+export const release = `v${pkg.version} · ${build}`
 
 // Android takes the color of the bar below the installed app, and of its opening
 // screen, from the manifest and not from the page. A manifest has one color, so
@@ -46,7 +46,7 @@ const fontFiles = () =>
   readdirSync(fonts, { recursive: true, encoding: 'utf8' }).filter(
     (file) => file.endsWith('.woff2') && !file.startsWith('Xiaolai'),
   )
-const drawingFonts: Plugin = {
+export const drawingFonts: Plugin = {
   name: 'folio-drawing-fonts',
   configureServer(server) {
     const files = new Set(fontFiles())
@@ -69,7 +69,7 @@ const drawingFonts: Plugin = {
 
 // What libraries bring along and no browser ever loads: the older formats of the fonts for
 // equations, and the translations of Excalidraw's own interface, which stays in English.
-const unused: Plugin = {
+export const unused: Plugin = {
   name: 'folio-unused',
   enforce: 'pre',
   transform: {
@@ -87,7 +87,11 @@ const unused: Plugin = {
 }
 
 export default defineConfig({
-  define: { 'import.meta.env.FOLIO_RELEASE': JSON.stringify(release) },
+  define: {
+    'import.meta.env.FOLIO_RELEASE': JSON.stringify(release),
+    // The demo on the website has a configuration of its own, vite.demo.ts.
+    'import.meta.env.FOLIO_DEMO': 'false',
+  },
   plugins: [
     react(),
     tailwindcss(),

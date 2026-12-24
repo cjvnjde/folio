@@ -1,4 +1,5 @@
 import type { Revision } from '../api'
+import { demo } from '../lib/demo'
 import { saveFile } from '../lib/saveFile'
 import { canvasPath, textLook } from '../vault/fileTypes'
 import { basename } from '../vault/paths'
@@ -18,13 +19,25 @@ interface Version {
   other?: boolean
 }
 
+async function loaded(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error('This file is unavailable.')
+  const copy = URL.createObjectURL(await response.blob())
+  signal.addEventListener('abort', () => URL.revokeObjectURL(copy), { once: true })
+  return copy
+}
+
 /** Shows an older version of a file like its page does, but only to look at. */
 export function renderFile(host: HTMLElement, { row, url, text, other }: Version) {
   const controller = new AbortController()
   const { signal } = controller
   // What a canvas or preview remembers about the file belongs to the newest version.
   const entry = { ...row, id: `${row.id}@${row.revision}` }
-  const assetURL = async () => url
+  // A picture or a player can't ask the demo, which has no server.
+  let address = url
+  const ready = demo ? loaded(url, signal).then((copy) => (address = copy)) : Promise.resolve(url)
+  ready.catch(() => {})
+  const assetURL = () => ready
   const look = textLook(row)
   const canvas = canvasPath.test(row.path)
   host.classList.toggle('fr-asset', !look && !canvas)
@@ -35,7 +48,7 @@ export function renderFile(host: HTMLElement, { row, url, text, other }: Version
   const name = basename(row.path)
   const header = document.createElement('span')
   header.className = 'fr-actions'
-  const download = () => (other ? saveFile(name, new Blob([text ?? ''])) : saveAsset(name, url))
+  const download = () => (other ? saveFile(name, new Blob([text ?? ''])) : saveAsset(name, address))
   const tools = document.createElement('span')
   tools.className = 'fr-version-tools'
   tools.append(action('Download', download))

@@ -13,9 +13,11 @@ import { organize, type Sort } from './tree'
 import { TreeMenu } from './TreeMenu'
 import { useFileActions } from './useFileActions'
 import { sidebarKey } from './useRecent'
+import { demo } from '../lib/demo'
 import { readStored, store } from '../lib/storage'
 import { keys } from '../ui/shortcuts'
 import { useStableCallback } from '../ui/useStableCallback'
+import { home } from '../vault/address'
 import './navigation.css'
 
 type Dialog = { type: 'move'; entry: Entry } | { type: 'search'; tag?: string } | { type: 'trash' }
@@ -85,7 +87,7 @@ export default function Navigation({
   return (
     <nav className="fn-nav" aria-label="Vault">
       <header>
-        <img className="fn-logo" width="26" height="26" src="/folio.svg" alt="" />
+        <img className="fn-logo" width="26" height="26" src={home + 'folio.svg'} alt="" />
         <strong title={name}>{name}</strong>
         <button
           className="icon"
@@ -157,9 +159,11 @@ export default function Navigation({
         <div className="fn-bottom">
           {footer}
           <SyncButton vault={vault} onError={onError} />
-          <button className="icon" title="Sign out" aria-label="Sign out" onClick={onSignOut}>
-            <LogOut size={17} />
-          </button>
+          {!demo && (
+            <button className="icon" title="Sign out" aria-label="Sign out" onClick={onSignOut}>
+              <LogOut size={17} />
+            </button>
+          )}
         </div>
       </footer>
       {dialog?.type === 'search' && (
