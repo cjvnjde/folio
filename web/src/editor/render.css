@@ -987,6 +987,10 @@
   text-align: left;
   overflow-wrap: normal;
 }
+/* A narrow table breaks a date at its hyphens. */
+.fr-view .view-day {
+  white-space: nowrap;
+}
 .fr-view :is(td, th, li) {
   padding: 7px 12px;
   min-width: 7em;

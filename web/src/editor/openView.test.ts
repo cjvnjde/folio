@@ -237,7 +237,7 @@ describe('the menus', () => {
     const note = await opened()
     await note.press('Columns')
     expect(names(note.all('.view-pair'))).toEqual(['Note', 'Status'])
-    expect(names(note.all('.view-item'))).toEqual(['Priority', 'Tags', 'Folder', 'Path'])
+    expect(names(note.all('.view-item'))).toEqual(['Priority', 'Tags', 'Edited', 'Folder', 'Path'])
     await note.press('Priority')
     expect(note.yaml()).toContain('columns: [note, status, priority]')
     note.find('[aria-label="Move Priority"]')!.focus()

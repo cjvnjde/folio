@@ -21,7 +21,7 @@ tags: [trip, hiking]
 
 ## Views
 
-A view lists other notes, or the tasks in them. Type `/view`. It is always up to date, and works offline with the notes on your device.
+A view lists other notes, or the tasks in them. Type `/view`. It is always up to date, and works offline with the notes on your device. It leaves out your [templates](templates.md) and [saved prompts](../ai/saved-prompts.md), unless you choose their folder.
 
 ![A table of trips with date, status and budget, and the toolbar of the view](../images/dynamic-view.webp)
 
@@ -29,8 +29,8 @@ Click the view for its toolbar:
 
 - **Table** or **List** changes how it looks.
 - **Notes** or **Tasks** is what it lists, from one folder or all.
-- **Columns** adds properties as columns. Drag them into order.
-- **Filter** keeps the notes with a value, such as `status` is `planned`. A note has to match all filters.
+- **Columns** adds properties as columns, and **Edited** for the day of the last edit. Drag them into order.
+- **Filter** keeps the notes with a value, such as `status` is `planned`. A note has to match all filters. For `tags`, a [tag in the text](links-and-tags.md#tags) counts too, and `trip` also finds `#trip/hiking`.
 - **Sort** has the order, and the most rows to show.
 
 ### Example: all open tasks
@@ -65,7 +65,7 @@ sort: when
 | `source` | `notes` or `tasks` |
 | `layout` | `table` or `list` |
 | `folder` | One folder. Leave it out for all |
-| `columns` | Properties, or `note`, `path`, `folder`, and for tasks `task` and `done`. Up to 20 |
+| `columns` | Properties, or `note`, `edited`, `path`, `folder`, and for tasks `task` and `done`. Up to 20 |
 | `filters` | A value for each property |
 | `sort` | A column. A minus before it turns the order around |
 | `limit` | 1 to 500 rows. 100 if you leave it out |

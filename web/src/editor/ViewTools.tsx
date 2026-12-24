@@ -36,6 +36,7 @@ import type { EditorProps } from './types'
 import {
   columnLabel,
   columnsOf,
+  filtersOf,
   foldersOf,
   valueLabel,
   valuesOf,
@@ -529,10 +530,7 @@ function FilterMenu({ settings, notes, change }: MenuProps) {
       </>
     )
   }
-  // A folder is chosen with the notes, and nobody looks for one task or one path.
-  const more = columnsOf(notes, tasks).filter(
-    (name) => !filters.has(name) && !['task', 'path', 'folder'].includes(name),
-  )
+  const more = filtersOf(notes, tasks).filter((name) => !filters.has(name))
   return (
     <>
       <div ref={top}>

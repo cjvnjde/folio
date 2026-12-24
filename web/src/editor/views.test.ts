@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
 import { readSettings } from './viewSettings'
-import { columnsOf, foldersOf, OtherNotes, selectRows, summarize, valuesOf } from './views'
+import {
+  columnsOf,
+  filtersOf,
+  foldersOf,
+  OtherNotes,
+  selectRows,
+  summarize,
+  valueLabel,
+  valuesOf,
+} from './views'
 
 it('matches individual items only in list properties', () => {
   const note: Entry = { kind: 'note', path: 'Tea, coffee.md', id: 'one', revision: 1, hash: '', size: 1 }
@@ -68,8 +77,9 @@ describe('what the notes have to choose from', () => {
 
   it('offers the properties as columns', () => {
     const own = ['published', 'rating', 'status', 'tags', 'version']
-    expect(columnsOf(notes, false)).toEqual(['note', ...own, 'folder', 'path'])
-    expect(columnsOf(notes, true)).toEqual(['task', 'done', 'note', ...own, 'folder', 'path'])
+    expect(columnsOf(notes, false)).toEqual(['note', ...own, 'edited', 'folder', 'path'])
+    expect(columnsOf(notes, true)).toEqual(['task', 'done', 'note', ...own, 'edited', 'folder', 'path'])
+    expect(filtersOf(notes, true)).toEqual(['done', 'note', ...own])
   })
 
   it('offers the values that they have, with their type', () => {
@@ -93,6 +103,65 @@ describe('what the notes have to choose from', () => {
         const config = { tasks: true, filters: new Map([[name, value]]), sort: 'note' }
         expect(selectRows(config, notes)).toHaveLength(count)
       }
+  })
+
+  it('counts tags in the text and those nested in them', () => {
+    const hikes = new Map([
+      [entry('Alps.md'), summarize('Over the ridge #trip/hiking\n\n`#code`', false)],
+      [entry('Rome.md'), summarize('---\ntags: [Trip, "#city", old town]\n---\nIn May #trip #food', false)],
+      [entry('Soup.md'), summarize('Boil it #food', false)],
+    ])
+    const shown = (tag: string) =>
+      selectRows({ tasks: false, filters: new Map([['tags', tag]]), sort: 'note' }, hikes).map(({ data }) =>
+        data.get('tags'),
+      )
+    expect(shown('trip')).toEqual(['trip/hiking', 'Trip, city, old town, food'])
+    expect(shown('trip/hiking')).toEqual(['trip/hiking'])
+    expect(shown('#Food')).toHaveLength(2)
+    expect(shown('tri')).toEqual([])
+    expect(valuesOf(hikes, 'tags', false)).toEqual([
+      { value: 'city', count: 1 },
+      { value: 'food', count: 2 },
+      { value: 'old town', count: 1 },
+      { value: 'Trip', count: 2 },
+      { value: 'trip/hiking', count: 1 },
+    ])
+  })
+
+  it('sorts by the last edit, unless a note has a property with that name', () => {
+    const edited = new Map([
+      [entry('Old.md', { editedAt: '2026-01-02T12:00:00+02:00' }), summarize('', false)],
+      [entry('New.md', { editedAt: '2026-03-01T12:00:00Z' }), summarize('', false)],
+      [
+        entry('Own.md', { editedAt: '2026-05-01T12:00:00Z' }),
+        summarize('---\nedited: 2026-02-01\n---', false),
+      ],
+    ])
+    const rows = selectRows({ tasks: false, filters: new Map(), sort: '-edited' }, edited)
+    expect(rows.map(({ data }) => valueLabel('edited', data.get('edited')!, false))).toEqual([
+      '2026-03-01',
+      '2026-02-01',
+      '2026-01-02',
+    ])
+    expect(valuesOf(edited, 'edited', false)).toEqual([{ value: '2026-02-01', count: 1 }])
+  })
+
+  it('leaves out templates and prompts, unless the view is about their folder', async () => {
+    const entries = ['A.md', 'Templates/Trip.md', 'Prompts/Work/Week.md', 'Trips/Prompts/B.md'].map((path) =>
+      entry(path),
+    )
+    const props = { doc: { id: 'open' }, entries, read: async () => ({ text: '' }) }
+    const read = async (folder: string) => {
+      const found = await new OtherNotes().read(
+        props as never,
+        { folder, tasks: false },
+        new AbortController().signal,
+      )
+      return [...found.notes.keys()].map(({ path }) => path)
+    }
+    expect(await read('')).toEqual(['A.md', 'Trips/Prompts/B.md'])
+    expect(await read('Templates')).toEqual(['Templates/Trip.md'])
+    expect(await read('Prompts/Work')).toEqual(['Prompts/Work/Week.md'])
   })
 
   it('offers the folders with notes, and those around them', () => {
