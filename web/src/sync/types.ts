@@ -1,15 +1,4 @@
-import type {
-  AIConfig,
-  CanvasCall,
-  CanvasResult,
-  Document,
-  Entry,
-  Hit,
-  References,
-  Revision,
-  Tag,
-  Thread,
-} from '../api'
+import type { AIConfig, CanvasCall, CanvasResult, Document, Entry, Hit, Revision, Tag, Thread } from '../api'
 
 // The vault as the interface sees it. useVault provides it.
 
@@ -96,7 +85,8 @@ export interface VaultActions {
   tags: (signal?: AbortSignal) => Promise<{ tags: Tag[]; partial: boolean }>
   /** The first use in every note of a tag or one nested below it. */
   tagged: (name: string, signal?: AbortSignal) => Promise<Found>
-  links: (id: string, signal?: AbortSignal) => Promise<References>
+  /** The links to a note or file. */
+  links: (id: string, signal?: AbortSignal) => Promise<Found>
   exportPending: () => Promise<void>
   /**
    * Sends all changes, ends the session and removes the vault from this device.

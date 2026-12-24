@@ -2,7 +2,8 @@ import { getLinks, getTagged, getTags, searchNotes, type Entry, type Hit } from 
 import { groupTags, withoutNotes } from '../markdown/tags'
 import type { Health } from './health'
 import type { LocalCopy } from './localCopy'
-import { LocalIndex } from './localIndex'
+import { byName } from '../vault/noteFolders'
+import { LocalIndex, type LocalHits } from './localIndex'
 import type { OpenNote } from './openNote'
 
 /**
@@ -24,14 +25,16 @@ export class Queries {
   search = (query: string, folder: string, signal?: AbortSignal) =>
     this.hits(
       () => searchNotes(query, folder, signal),
-      (index, entries) => index.search(query, folder, entries),
+      (index, notes) => index.search(query, folder, notes, signal),
+      ({ hits, loose = [] }, others) => [...hits, ...others, ...loose],
       signal,
     )
 
   tagged = (name: string, signal?: AbortSignal) =>
     this.hits(
       () => getTagged(name, signal),
-      (index, entries) => index.withTag(name, entries),
+      (index, notes) => index.withTag(name, notes, signal),
+      byPath,
       signal,
     )
 
@@ -40,22 +43,21 @@ export class Queries {
     const changed = this.changed()
     if (tags && !changed.size) return { tags: groupTags(tags), partial: false }
     const { entries } = this.copy
-    const local = (await this.index()).tags(tags ? entries.filter((e) => changed.has(e.id)) : entries)
+    const notes = tags ? entries.filter((e) => changed.has(e.id)) : entries
+    const local = await (await this.index(notes)).tags(notes, signal)
     return {
       tags: groupTags([...(tags ? withoutNotes(tags, changed) : []), ...local.tags]),
       partial: local.partial,
     }
   }
 
-  links = async (id: string, signal?: AbortSignal) => {
-    if (!this.changed().size) {
-      const links = await this.ask(() => getLinks(id, signal), signal)
-      if (links) return links
-    }
-    const index = await this.index()
-    signal?.throwIfAborted()
-    return index.links(id, this.copy.entries)
-  }
+  links = (id: string, signal?: AbortSignal) =>
+    this.hits(
+      async () => (await getLinks(id, signal)).inbound,
+      (index, notes) => index.links(id, notes, this.copy.entries, signal),
+      byPath,
+      signal,
+    )
 
   // Returns nothing when the answer has to come from this device.
   private async ask<T>(route: () => Promise<T>, signal?: AbortSignal) {
@@ -81,23 +83,24 @@ export class Queries {
   // Combines the server's hits with those in notes it has yet to receive.
   private async hits(
     route: () => Promise<Hit[]>,
-    local: (index: LocalIndex, entries: Entry[]) => { hits: Hit[]; partial: boolean },
+    local: (index: LocalIndex, notes: Entry[]) => Promise<LocalHits>,
+    merge: (found: LocalHits, others: Hit[]) => Hit[],
     signal?: AbortSignal,
   ) {
     const hits = await this.ask(route, signal)
-    if (!hits) return local(await this.index(), this.copy.entries)
     const changed = this.changed()
-    if (!changed.size) return { hits, partial: false }
-    const found = local(
-      await this.index(),
-      this.copy.entries.filter((e) => changed.has(e.id)),
-    )
-    return { hits: [...found.hits, ...hits.filter((hit) => !changed.has(hit.id))], partial: found.partial }
+    if (hits && !changed.size) return { hits, partial: false }
+    const { entries } = this.copy
+    const notes = hits ? entries.filter((e) => changed.has(e.id)) : entries
+    const found = await local(await this.index(notes), notes)
+    const others = hits?.filter((hit) => !changed.has(hit.id)) ?? []
+    return { hits: merge(found, others), partial: found.partial }
   }
 
-  private async index() {
+  // Knows these notes, with what is not sent yet.
+  private async index(notes: Entry[]) {
     const { copy, note } = this
-    await this.local.refresh(copy.entries, () => {
+    await this.local.refresh(notes, () => {
       const texts = new Map<string, string>()
       for (const op of copy.data.pending) if (op.text !== undefined) texts.set(op.entityId, op.text)
       if (note.view) texts.set(note.view.id, note.view.text)
@@ -106,3 +109,6 @@ export class Queries {
     return this.local
   }
 }
+
+const byPath = ({ hits }: LocalHits, others: Hit[]) =>
+  [...hits, ...others].sort((a, b) => byName(a.path, b.path))

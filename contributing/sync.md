@@ -10,7 +10,7 @@
 
 After installation the production app falls back to its cached shell on connection failure, an HTTP 502, 503 or 504 response, or a navigation taking over four seconds. A remembered profile also limits the initial session lookup to four seconds. The two waits can add up. A 401 still requires sign-in. Sync checks the live owner, device and vault before uploading drafts.
 
-You can create, edit, rename, move, trash and restore items, comment on cached text and insert local attachments offline. Search and link navigation use locally available content; search warns **Partial results · Only cached notes were searched.** when notes are missing. Version history requires the server. Passage comments sync with notes; [private page chat and AI requests](ai-protocol.md) are separate.
+You can create, edit, rename, move, trash and restore items, comment on cached text and insert local attachments offline. Search and link navigation use locally available content; search and backlinks say **Only cached notes were searched.** when notes are missing. While the server can be reached it answers them, and the device looks only into the notes with changes that it has yet to send. Looking through all notes on the device happens in slices of about 10 ms, so the page never waits for it, and stops when nobody waits for the result. Version history requires the server. Passage comments sync with notes; [private page chat and AI requests](ai-protocol.md) are separate.
 
 ### What survives a reload
 

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link2 } from 'lucide-react'
-import type { Hit } from '../api'
 import { snippet } from '../markdown/plain'
 import type { Vault } from '../sync/types'
 import { PanelHeader } from '../ui/PanelHeader'
@@ -38,33 +37,38 @@ function IncomingLinks({
   open: (id: string, anchor: number) => void
 }) {
   const { entries, links } = vault
-  const [hits, setHits] = useState<Hit[] | string>()
+  const [found, setFound] = useState<Awaited<ReturnType<Vault['links']>> | string>()
   // Editing another note can change the incoming links without changing this note's revision.
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     void links(id, signal)
       .then((refs) => {
-        if (!signal.aborted) setHits(refs.inbound)
+        if (!signal.aborted) setFound(refs)
       })
       .catch((error) => {
-        if (!signal.aborted) setHits(error.message || 'Couldn’t load backlinks.')
+        if (!signal.aborted) setFound(error.message || 'Couldn’t load backlinks.')
       })
     return () => controller.abort()
   }, [id, entries, links])
-  if (!hits) return <p>Loading backlinks…</p>
-  if (typeof hits === 'string') return <p role="alert">{hits}</p>
-  if (!hits.length)
-    return (
-      <div className="review-empty">
-        <Link2 size={23} />
-        <strong>No incoming links</strong>
-      </div>
-    )
-  return hits.map((h) => (
-    <button key={h.id + ':' + h.from} onClick={() => open(h.id, h.from)}>
-      {h.path.replace(/\.md$/i, '')}
-      <small>{snippet(h.excerpt)}</small>
-    </button>
-  ))
+  if (!found) return <p>Loading backlinks…</p>
+  if (typeof found === 'string') return <p role="alert">{found}</p>
+  const { hits, partial } = found
+  return (
+    <>
+      {partial && <p role="status">Only cached notes were searched.</p>}
+      {!hits.length && (
+        <div className="review-empty">
+          <Link2 size={23} />
+          <strong>No incoming links</strong>
+        </div>
+      )}
+      {hits.map((h) => (
+        <button key={h.id + ':' + h.from} onClick={() => open(h.id, h.from)}>
+          {h.path.replace(/\.md$/i, '')}
+          <small>{snippet(h.excerpt)}</small>
+        </button>
+      ))}
+    </>
+  )
 }

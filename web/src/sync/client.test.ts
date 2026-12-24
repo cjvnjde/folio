@@ -59,6 +59,38 @@ it('searches and lists tags while an open note is gone for good on the server', 
   expect(client.snapshot().recovery?.path).toBe('A.md')
 })
 
+it('asks the server for links and corrects only the changed note', async () => {
+  const notes = { 'A.md': '[[C]]', 'B.md': '[[C]]', 'C.md': '' }
+  const server = new FakeServer(session('links'), notes)
+  const client = await writing(server, 'A.md')
+  const all = vi.spyOn(Repository.prototype, 'allDocuments')
+  const link = (path: string) => ({ id: path, path, excerpt: '[[C]]', from: 0 })
+  server.intercept = (path) =>
+    path === '/api/files/C.md/links'
+      ? Response.json({ inbound: [link('B.md'), link('A.md')], outbound: [] })
+      : undefined
+  client.snapshot().edit('A.md', 'See [[C]]')
+  const { hits, partial } = await client.snapshot().links('C.md')
+  expect(hits.map(({ id, from }) => [id, from])).toEqual([
+    ['A.md', 4],
+    ['B.md', 0],
+  ])
+  expect(partial).toBe(false)
+  expect(all).not.toHaveBeenCalled()
+})
+
+it('puts typos in an unsent note after what the server finds', async () => {
+  const server = new FakeServer(session('typos'), { 'A.md': '', 'B.md': 'risotto' })
+  const client = await writing(server, 'A.md')
+  const hit = { id: 'B.md', path: 'B.md', excerpt: 'risotto', from: 0 }
+  server.intercept = (path) => (path.startsWith('/api/search') ? Response.json([hit]) : undefined)
+  const search = async () => (await client.snapshot().search('risotto', '')).hits.map(({ id }) => id)
+  client.snapshot().edit('A.md', 'risoto')
+  expect(await search()).toEqual(['B.md', 'A.md'])
+  client.snapshot().edit('A.md', 'risotto')
+  expect(await search()).toEqual(['A.md', 'B.md'])
+})
+
 it('dates a note by what is typed, without new entries for every save', async () => {
   const server = new FakeServer(session('dates'), { 'A.md': 'one', 'B.md': 'two' })
   const client = await writing(server, 'A.md')
