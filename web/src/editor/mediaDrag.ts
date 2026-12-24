@@ -4,6 +4,7 @@ import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import type { BlockElement } from './blockElement'
 import { galleryAt, isPicture, leaves, type Span } from './gallery'
+import { moveSizes } from './layout'
 
 const listItem = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/
 // All there is before the text of a quote or list item.
@@ -114,9 +115,12 @@ function drop(state: EditorState, { media, remove }: ReturnType<typeof take>, at
   }
 }
 
+/** An edit that moves a picture or a row. It is selected at its new place. */
+type Move = ReturnType<typeof drop>
+
 // Move media to just after line `after` (0 puts it first). It joins a list item
 // it lands in and stands as its own paragraph elsewhere.
-export function moveMedia(state: EditorState, source: Span, after: number): TransactionSpec | null {
+export function moveMedia(state: EditorState, source: Span, after: number): Move {
   const { doc } = state
   const taken = take(state, source),
     { media, line } = taken
@@ -142,12 +146,7 @@ export function moveMedia(state: EditorState, source: Span, after: number): Tran
 }
 
 // Move a picture right before or after another one, on the same line.
-export function joinPicture(
-  state: EditorState,
-  source: Span,
-  target: Span,
-  before: boolean,
-): TransactionSpec | null {
+export function joinPicture(state: EditorState, source: Span, target: Span, before: boolean): Move {
   const [left, right] = before ? [source, target] : [target, source]
   // It is already there.
   if (
@@ -282,7 +281,7 @@ function dragMedia(
       'target' in target
         ? joinPicture(view.state, from, target.target, target.before)
         : moveMedia(view.state, from, target.after)
-    if (spec) view.dispatch(spec)
+    if (spec) view.dispatch({ ...spec, effects: moveSizes(view, from, spec.selection.from) })
     view.focus()
   }
   window.addEventListener(

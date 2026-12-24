@@ -4,6 +4,7 @@ import { EditorView, keymap, repositionTooltips, showTooltip, type TooltipView }
 import { createElement } from 'react'
 import { leaveText } from '../ui/takeFocus'
 import { keyboardClosed } from '../ui/typing'
+import { settle } from './blockElement'
 import { hasEditor } from './diagramKind'
 import type { Span } from './gallery'
 import { openView } from './presentation'
@@ -42,6 +43,12 @@ export function blockAt(doc: Text, { from, to }: Span) {
 
 // What has the focus while a view or a diagram is open.
 const focus = (view: EditorView) => leaveText(view.dom.querySelector('.folio-view-tools > *, .folio-diagram'))
+
+/** Gives the focus to the note after something in it was dragged, so that undo works at once. */
+export function takeKeys(view: EditorView) {
+  if (view.state.facet(openView)) focus(view)
+  else settle(view)
+}
 
 /**
  * Opens a view or a diagram for editing. A view that its toolbar can't change opens

@@ -4,6 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import { iconButton } from './blockTools'
 import { cellEditor, clicked, type CellEditor } from './cellEditor'
 import { primeTable } from './compile'
+import { resizeBlock } from './layout'
 import { chartTable, tableAt } from './liveChart'
 import { liveData, maxTableCells } from './liveData'
 import { revealBlock } from './reveal'
@@ -99,8 +100,6 @@ export class TableGrid {
       this.select({ ...position(cell), menu: isOpen ? undefined : axis })
     })
     this.columns = new TableColumns(table, view, this.range)
-    this.columns.use(session.widths)
-    session.widths = undefined
     this.hasText = tableSelection(
       table,
       frame,
@@ -236,7 +235,9 @@ export class TableGrid {
       isPlain(change.insert) &&
       !this.current.querySelector(':scope > :not(.fr-table-grip, .fr-column-resize, .folio-field)')
     const { source } = session
-    this.write(source.slice(0, change.from) + change.insert + source.slice(change.to), [change], next, plain)
+    this.write(source.slice(0, change.from) + change.insert + source.slice(change.to), [change], next, {
+      plain,
+    })
   }
   // Puts the table into the note after its rows or columns have changed.
   private rewrite(next: Target, widths?: number[]) {
@@ -244,12 +245,11 @@ export class TableGrid {
     this.close()
     const insert = serializeTable(model)
     if (insert === session.source) {
-      columns.use(widths)
+      if (widths) columns.use(widths)
       this.activate(next)
       return
     }
-    session.widths = widths
-    this.write(insert, tableChanges(session.source, insert), next)
+    this.write(insert, tableChanges(session.source, insert), next, { widths })
   }
   private close() {
     this.closeMenu?.()
@@ -263,8 +263,13 @@ export class TableGrid {
 
   // The change usually destroys this grid, and the next one resumes there. The
   // grid stays when only the plain text of a cell differs.
-  private write(source: string, changes: TableChange[], next?: Target, plain = false) {
-    const { current, events, frame, session, sessions, view } = this
+  private write(
+    source: string,
+    changes: TableChange[],
+    next?: Target,
+    { plain = false, widths }: { plain?: boolean; widths?: number[] } = {},
+  ) {
+    const { columns, current, events, frame, session, sessions, view } = this
     const anchor = this.start()
     session.target = next
     session.source = source
@@ -275,6 +280,14 @@ export class TableGrid {
     try {
       view.dispatch({
         changes: changes.map(({ from, to, insert }) => ({ from: anchor + from, to: anchor + to, insert })),
+        effects:
+          widths &&
+          resizeBlock.of({
+            from: anchor,
+            to: anchor + source.length,
+            kind: 'table',
+            size: columns.sized(widths),
+          }),
         annotations: isolateHistory.of('full'),
         userEvent: 'input.table',
       })

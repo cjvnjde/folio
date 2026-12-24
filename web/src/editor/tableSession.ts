@@ -31,8 +31,6 @@ export interface Target {
 export interface Session {
   source: string
   target?: Target
-  // The widths of the columns after one was added, removed or moved.
-  widths?: number[]
   height?: number
   left?: number
   // The note right after the table was inserted.

@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { undo } from '@codemirror/commands'
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { sizesFor } from './layout'
+import { redo, undo } from '@codemirror/commands'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { commitLayout, sizesFor } from './layout'
 import { redraw } from './reveal'
 import { openNote, settled } from './testNote'
+
+// Sizes are kept in the browser.
+beforeEach(() => localStorage.clear())
 
 async function openTable(text: string, props = {}) {
   const note = await openNote(text, props)
@@ -285,16 +288,29 @@ describe('dragging the edge of a column', () => {
     send('pointermove', distance)
     send(end, distance)
   }
+  // Every column is a bit less than 400px wide.
+  function setWidth() {
+    const box = vi.spyOn(HTMLTableCellElement.prototype, 'getBoundingClientRect')
+    box.mockReturnValue(new DOMRect(0, 0, 399.02, 40))
+    onTestFinished(() => box.mockRestore())
+  }
   async function openWide() {
-    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
-    onTestFinished(() => width.mockRestore())
+    setWidth()
     const { view, table } = await openTable(plain)
     const sizes = sizesFor.get(view)!
     const size = { width: 0, height: 0, fullWidth: true, columns: [100, 100] }
     sizes.set(0, plain.indexOf('\n\n'), 'table', size)
     sizes.refresh()
     const [first, second] = table().rows[0].cells
-    return { sizes, table: table(), first, second, handle: first.querySelector('.fr-column-resize')! }
+    return {
+      view,
+      sizes,
+      table: table(),
+      first,
+      second,
+      handle: first.querySelector('.fr-column-resize')!,
+      shows: () => [first.style.width, second.style.width],
+    }
   }
 
   it('keeps a table at full width', async () => {
@@ -310,6 +326,43 @@ describe('dragging the edge of a column', () => {
     drag(handle, 200, 'pointercancel')
     expect(sizes.get(0, 'table')!.columns).toEqual([100, 100])
     expect([first.style.width, second.style.width]).toEqual(['50%', '50%'])
+  })
+
+  it('is a step to undo, for which the note gets the focus', async () => {
+    const { view, handle, shows } = await openWide()
+    drag(handle, 0)
+    expect(view.hasFocus).toBe(false)
+    drag(handle, 200)
+    expect(view.hasFocus).toBe(true)
+    undo(view)
+    expect(shows()).toEqual(['50%', '50%'])
+    redo(view)
+    expect(shows()).toEqual(['60%', '40%'])
+  })
+
+  it('can be undone from a cell, which stays selected', async () => {
+    const { table, handle, shows } = await openWide()
+    const cell = table.rows[1].cells[0]
+    click(cell)
+    press(field()!, 'Escape')
+    drag(handle, 200)
+    expect(document.activeElement).toBe(cell)
+    press(cell, 'z', { ctrlKey: true })
+    expect(shows()).toEqual(['50%', '50%'])
+    expect(document.activeElement).toBe(cell)
+  })
+
+  it('can be undone when a double click made the column fit its text', async () => {
+    setWidth()
+    const { view, table } = await openTable(plain)
+    const widths = () => Array.from(table().rows[0].cells, (cell) => cell.style.width)
+    const handle = table().rows[0].cells[0].querySelector('.fr-column-resize')!
+    handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    // Text would wrap in a column that is narrower by a part of a pixel.
+    expect(widths()).toEqual(['400px', '400px'])
+    expect(view.hasFocus).toBe(true)
+    undo(view)
+    expect(widths()).toEqual(['', ''])
   })
 })
 
@@ -377,6 +430,34 @@ describe('the options of a column', () => {
     await choose(table(), table().rows[1].cells[0], 'Move column right')
     expect(sizes.get(0, 'table')!.columns).toEqual([300, 100])
     expect(document.activeElement).toBe(table().rows[1].cells[1])
+    undo(view)
+    expect(sizes.get(0, 'table')!.columns).toEqual([100, 300])
+  })
+
+  it.each([
+    ['Move column right', ['300px', '100px']],
+    ['Insert column right', ['100px', '100px', '300px']],
+    ['Delete column', ['300px']],
+  ])('%s, and undo brings the widths back with the text', async (action, after) => {
+    const { view, table, text } = await openTable(plain)
+    const size = { width: 0, height: 0, columns: [100, 300] }
+    commitLayout(view, [{ from: 0, to: plain.indexOf('\n\n'), kind: 'table', size }])
+    const widths = () => Array.from(table().rows[0].cells, (cell) => cell.style.width)
+    await choose(table(), table().rows[1].cells[0], action)
+    expect(widths()).toEqual(after)
+    const changed = text()
+    undo(view)
+    await settled()
+    expect(text()).toBe(plain)
+    expect(widths()).toEqual(['100px', '300px'])
+    redo(view)
+    await settled()
+    expect(text()).toBe(changed)
+    expect(widths()).toEqual(after)
+    undo(view)
+    undo(view)
+    await settled()
+    expect(widths()).toEqual(['', ''])
   })
 })
 

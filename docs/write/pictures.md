@@ -23,7 +23,7 @@ A file can have up to 64 MiB. The [server setting](../reference/settings.md#file
 - **Move:** drag the picture to another place in the text.
 - **More:** right-click it to copy, comment, draw or delete.
 
-Everything that has this mark can be resized, such as a diagram, a canvas or a PDF. Sizes are saved in this browser, not in the file.
+Everything that has this mark can be resized, such as a diagram, a canvas or a PDF. In a note, <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes it. Sizes are saved in this browser, not in the file.
 
 ## Galleries
 

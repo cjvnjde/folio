@@ -152,8 +152,7 @@ export function applyLayout(view: EditorView, props: EditorProps, base: string, 
       from: block.from,
       to: block.from + block.length,
       kind,
-      before: savedFor(sizes, block),
-      after: newSize(view, sizes, block, element, layout, table),
+      size: newSize(view, sizes, block, element, layout, table),
     })
   }
   commitLayout(view, updates)

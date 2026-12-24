@@ -88,7 +88,7 @@ it('stops a row of pictures when one of them is as wide as the page', () => {
 function block(kind: string, { size, shaped = true }: { size?: Size; shaped?: boolean } = {}) {
   const frame = onPage('<span class="fr-body"><span class="fr-picture"></span></span>')
   const save = vi.fn()
-  resizable(frame, { kind, shaped, size, save })
+  resizable(frame, { kind, shaped, size, save: (size) => save(size) })
   /** The picture arrives, with 2 to 1 as its shape. */
   const load = () => {
     const image = document.createElement('img')
@@ -144,7 +144,7 @@ function row(...pictures: { ratio: number; tall?: number }[]) {
   const strip = frame.firstElementChild!
   strip.getBoundingClientRect = () => rect(600, 248)
   const save = vi.fn()
-  resizable(frame, { kind: 'gallery', save })
+  resizable(frame, { kind: 'gallery', save: (size) => save(size) })
   const images = pictures.map(({ ratio, tall = 2000 }) => {
     const picture = document.createElement('span')
     picture.className = 'fr-picture'
@@ -212,7 +212,7 @@ describe('a board', () => {
   function board(shown: number, cards: number) {
     const frame = onPage('<span class="view-board"></span>')
     const save = vi.fn()
-    resizable(frame, { kind: 'view', save })
+    resizable(frame, { kind: 'view', save: (size) => save(size) })
     const height = () => parseFloat(frame.style.getPropertyValue('--chosen-height')) || shown
     Object.defineProperties(frame.firstElementChild!, {
       offsetHeight: { get: height },
@@ -233,10 +233,16 @@ describe('a board', () => {
     expect(save).toHaveBeenLastCalledWith({ width: 0, height: 96 })
   })
 
-  it('has handles only where they do something', () => {
-    const { frame } = board(640, 1000)
+  it('has handles only where they do something, and no width for the arrow keys', () => {
+    const { frame, save } = board(640, 1000)
     const values = Array.from(frame.querySelectorAll('button'), (one) => one.value)
     expect(values).toEqual(['se', 's'])
+    const press = (key: string) =>
+      frame.querySelector('button')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    press('ArrowRight')
+    expect(save).not.toHaveBeenCalled()
+    press('ArrowDown')
+    expect(save).toHaveBeenLastCalledWith({ width: 0, height: 648 })
   })
 })
 

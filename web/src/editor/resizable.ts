@@ -1,7 +1,7 @@
 import { linkedFile } from '../vault/fileTypes'
 import { isPicture } from './gallery'
 import { pointerDrag } from './pointerDrag'
-import { maximum, type Size } from './resize'
+import { maximum, sameSize, type Size } from './resize'
 import './resizable.css'
 
 /** The size of a box after a drag of one of its edges or corners. */
@@ -228,7 +228,8 @@ interface Options {
   /** See `hasShape`. */
   shaped?: boolean
   size?: Size
-  save: (size?: Size) => void
+  /** Keeps a size, or nothing for its own one. `held` tells that a key was not let go since the last one. */
+  save: (size?: Size, held?: boolean) => void
 }
 
 /** Lets a block be dragged to another size. Gives a way to show one that comes from elsewhere. */
@@ -257,10 +258,10 @@ export function resizable(frame: HTMLElement, { kind, shaped = false, size: init
   let saved = initial
   if (initial) apply(initial)
   if (shaped) whenDrawn(frame, () => saved?.height && apply(saved))
-  function commit(size?: Size) {
+  function commit(size?: Size, held = false) {
     apply(size)
     saved = size
-    save(size)
+    save(size, held)
   }
   const grips = new Map<string, HTMLElement>()
   for (const [edge, label] of Object.entries(edges)) {
@@ -304,7 +305,8 @@ export function resizable(frame: HTMLElement, { kind, shaped = false, size: init
     const step = event.shiftKey ? 32 : 8
     const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0
     const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0
-    commit(start()('se', dx, dy))
+    // A board has only a height.
+    if (dy || way.edges.includes('e')) commit(start()('se', dx, dy), event.repeat)
   }
   handles.onclick = (event) => {
     if (event.detail === 0 || event.detail === 2) commit()
@@ -328,6 +330,7 @@ export function resizable(frame: HTMLElement, { kind, shaped = false, size: init
     })
   }
   return (size?: Size) => {
+    if (sameSize(size, saved)) return
     saved = size
     apply(size)
   }

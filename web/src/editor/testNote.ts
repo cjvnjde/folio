@@ -1,9 +1,9 @@
 // Opens a note in Live Preview for tests that need the page, with the real
 // Markdown renderer in place of its worker. Use it with the jsdom environment.
 import './testDom'
-import { history } from '@codemirror/commands'
+import { history, historyKeymap } from '@codemirror/commands'
 import { EditorState, Transaction } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { EditorView, keymap } from '@codemirror/view'
 import { onTestFinished, vi } from 'vitest'
 import { markdownSupport } from '../markdown/grammar'
 import { buffer, BufferText, changesBetween, exact } from './buffer'
@@ -76,6 +76,7 @@ export async function openNote(text: string, props: Partial<EditorProps> = {}) {
       extensions: [
         buffer.init(() => new BufferText(text)),
         history(),
+        keymap.of(historyKeymap),
         threads(read),
         liveData,
         preview(read),

@@ -5,8 +5,9 @@ import { settle, type BlockElement } from './blockElement'
 import { deleteBlock, drawOn, offerMenu } from './blockMenu'
 import { passage } from './buffer'
 import { isPicture, type Picture } from './gallery'
+import { commitLayout } from './layout'
 import { liveData } from './liveData'
-import { editView, keepSettings } from './openView'
+import { editView, keepSettings, takeKeys } from './openView'
 import { Lookups } from './lookups'
 import { dragPictures } from './mediaDrag'
 import { hasEditor } from './diagramKind'
@@ -27,7 +28,7 @@ import { hasShape, heightOf, resizable } from './resizable'
 import type { PreviewSizes } from './resize'
 import { revealBlock } from './reveal'
 import { tableEditor } from './table'
-import { updatingTable } from './tableGrid'
+import { historyCommand, updatingTable } from './tableGrid'
 import type { EditorProps } from './types'
 import type { OtherNotes } from './views'
 
@@ -330,9 +331,9 @@ export class Rendered extends WidgetType {
         kind,
         shaped: hasShape(this),
         size: saved({ from: this.from, to: this.from + this.length }),
-        save(size) {
-          const { from, to } = span()
-          sizes.set(from, to, kind, size)
+        save(size, held) {
+          const changed = commitLayout(view, [{ ...span(), kind, size }], held)
+          if (changed && !frame.querySelector('.fr-grip:focus')) takeKeys(view)
         },
       })
       ends.push(sizes.listen(() => resize(saved())))
@@ -400,6 +401,11 @@ export class Rendered extends WidgetType {
       view.dispatch({ selection: { anchor }, effects: [revealBlock.of(anchor), scroll] })
       view.focus()
     }
+  }
+  // Keys in a block are its own, but undo also works while a handle has the focus.
+  override ignoreEvent(event: Event) {
+    const onHandle = event.target instanceof Element && event.target.matches('.fr-grip')
+    return !(onHandle && event instanceof KeyboardEvent && historyCommand(event))
   }
   override destroy(host: HTMLElement) {
     cleanup.get(host)?.()

@@ -1,62 +1,111 @@
 import { invertedEffects, isolateHistory } from '@codemirror/commands'
-import { StateEffect } from '@codemirror/state'
-import { ViewPlugin, type EditorView } from '@codemirror/view'
+import { EditorState, StateEffect, Transaction } from '@codemirror/state'
+import { EditorView, ViewPlugin } from '@codemirror/view'
 import type { BlockLayout } from '../api'
-import { maximum, type PreviewSizes, type SavedSize, type Size } from './resize'
+import type { Span } from './gallery'
+import {
+  follow,
+  maximum,
+  sameSize,
+  type BlockSize,
+  type PreviewSizes,
+  type SavedSize,
+  type Size,
+} from './resize'
 import { tableSessions } from './tableSession'
 
-type Update = Pick<SavedSize, 'from' | 'to' | 'kind'> & { before?: SavedSize; after?: SavedSize }
-const resizeBlock = StateEffect.define<Update>({
-  map(value, changes) {
-    const from = changes.mapPos(value.from, 1),
-      to = changes.mapPos(value.to, -1)
-    return from < to ? { ...value, from, to } : undefined
-  },
-})
+/** A block and its new size, or nothing for its own one. */
+interface Resize extends Span {
+  kind: string
+  size?: BlockSize
+}
+/** Resizes a block, alone or together with an edit of its Markdown. */
+export const resizeBlock = StateEffect.define<Resize>({ map: follow })
+const resizes = ({ effects }: Transaction) =>
+  effects.flatMap((effect) => (effect.is(resizeBlock) ? effect.value : []))
+
 export const sizesFor = new WeakMap<EditorView, PreviewSizes>()
+
+/** Whether some of a block is on the screen. */
+function inView(view: EditorView, { from }: Span) {
+  const { top, bottom } = view.lineBlockAt(from)
+  const page = view.scrollDOM.getBoundingClientRect()
+  return view.documentTop + bottom > page.top && view.documentTop + top < page.bottom
+}
 
 // Layout is local presentation. Record reversible effects in the same undo
 // stack as typing without generating a note change or a sync revision.
 export function layouts(sizes: PreviewSizes) {
+  let view: EditorView
   return [
     tableSessions,
-    invertedEffects.of((tr) =>
-      tr.effects.flatMap((effect) => {
-        if (!effect.is(resizeBlock)) return []
-        const { before, after, ...range } = effect.value
-        return [resizeBlock.of({ ...range, before: after, after: before })]
-      }),
-    ),
-    ViewPlugin.define((view) => {
+    // What undo gives back is the size that a block has until then.
+    invertedEffects.of((tr) => {
+      const { changes } = tr
+      const before = resizes(tr).flatMap(({ from, to, kind }) => {
+        const start = changes.invertedDesc.mapPos(from, -1),
+          end = changes.invertedDesc.mapPos(to, 1)
+        return start < end ? { from: start, to: end, kind, size: sizes.get(start, kind, end) } : []
+      })
+      const lost = sizes.lost(changes).map(({ from, to, kind, ...size }) => ({ from, to, kind, size }))
+      return [...before, ...lost].map((one) => resizeBlock.of(one))
+    }),
+    // It also puts the caret back, which can be far away. Only a size that comes back out of
+    // sight moves the page.
+    EditorState.transactionExtender.of((tr) => {
+      const [first] = resizes(tr)
+      if (!first || tr.docChanged || !(tr.isUserEvent('undo') || tr.isUserEvent('redo'))) return null
+      const stays = resizes(tr).some((block) => inView(view, block))
+      return {
+        effects: stays ? view.scrollSnapshot() : EditorView.scrollIntoView(first.from, { y: 'center' }),
+      }
+    }),
+    ViewPlugin.define((editor) => {
+      view = editor
       sizesFor.set(view, sizes)
       return {
+        // A block that an edit draws looks for its size after this.
         update({ transactions }) {
-          let changed = false
           for (const tr of transactions) {
             if (tr.docChanged) sizes.map(tr.changes)
-            for (const effect of tr.effects) {
-              if (!effect.is(resizeBlock)) continue
-              const { from, to, kind, after } = effect.value
-              sizes.set(from, to, kind, after)
-              changed = true
-            }
+            for (const { from, to, kind, size } of resizes(tr)) sizes.set(from, to, kind, size)
           }
-          if (changed) sizes.refresh()
         },
         destroy() {
           sizesFor.delete(view)
         },
       }
     }),
+    // The page is up to date only now. After an edit, an element can show another block with
+    // the same Markdown, which has a size of its own.
+    EditorView.updateListener.of(({ docChanged, transactions }) => {
+      if (docChanged || transactions.some((tr) => resizes(tr).length)) sizes.refresh()
+    }),
   ]
 }
 
-export function commitLayout(view: EditorView, changes: Update[]) {
+/** Lets what moves from a part of the note to `start` keep its sizes. Goes with the edit that moves it. */
+export function moveSizes(view: EditorView, part: Span, start: number) {
+  const by = start - part.from
+  return (sizesFor.get(view)?.within(part) ?? []).map(({ from, to, kind, ...size }) =>
+    resizeBlock.of({ from: from + by, to: to + by, kind, size }),
+  )
+}
+
+/**
+ * Resizes blocks as one step to undo. A key that is held goes on with the step that it began.
+ * Tells whether anything changed.
+ */
+export function commitLayout(view: EditorView, blocks: Resize[], held = false) {
+  const sizes = sizesFor.get(view)
+  const changed = blocks.filter(({ from, to, kind, size }) => !sameSize(sizes?.get(from, kind, to), size))
+  if (!changed.length) return false
   view.dispatch({
-    effects: changes.map((edit) => resizeBlock.of(edit)),
-    annotations: isolateHistory.of('full'),
+    effects: changed.map((block) => resizeBlock.of(block)),
+    annotations: held ? Transaction.addToHistory.of(false) : isolateHistory.of('full'),
     userEvent: 'input.layout',
   })
+  return true
 }
 
 export function dimensions(layout: BlockLayout, measured: Size, previous?: SavedSize, count = 0) {

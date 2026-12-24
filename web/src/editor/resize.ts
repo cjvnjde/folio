@@ -1,5 +1,6 @@
 import type { ChangeDesc } from '@codemirror/state'
 import { readStoredJSON, store } from '../lib/storage'
+import type { Span } from './gallery'
 import { Places } from './places'
 
 export interface Size {
@@ -7,12 +8,24 @@ export interface Size {
   width: number
   height: number
 }
-export interface SavedSize extends Size {
+/** The size of a block. A table has the widths of its columns as well. */
+export interface BlockSize extends Size {
   columns?: number[]
+}
+export interface SavedSize extends BlockSize {
   from: number
   to: number
   kind: string
 }
+
+/** Whether two sizes look the same. Without one, a block has its own. */
+export const sameSize = (a?: BlockSize, b?: BlockSize) =>
+  a && b
+    ? a.width === b.width &&
+      a.height === b.height &&
+      !a.fullWidth === !b.fullWidth &&
+      a.columns?.join() === b.columns?.join()
+    : a === b
 
 const between = (value: unknown, least: number, most: number) =>
   Number.isInteger(value) && Number(value) >= least && Number(value) <= most
@@ -32,21 +45,19 @@ function isSavedSize(value: unknown): value is SavedSize {
   )
 }
 
+/** Follows a block through an edit. Gives nothing when the block is gone after it. */
+export function follow<T extends Span>(block: T, changes: ChangeDesc): T | undefined {
+  const from = changes.mapPos(block.from, 1),
+    to = changes.mapPos(block.to, -1)
+  if (from === block.from && to === block.to) return block
+  return from < to ? { ...block, from, to } : undefined
+}
+
 // Track occurrences, not URLs: the same picture can be a thumbnail in one
 // paragraph and full size in another. Presentation stays out of the Markdown.
 export function mapSizes(sizes: SavedSize[], changes: ChangeDesc) {
-  let next: SavedSize[] | undefined
-  for (let i = 0; i < sizes.length; ++i) {
-    const size = sizes[i]
-    const from = changes.mapPos(size.from, 1),
-      to = changes.mapPos(size.to, -1)
-    if (from === size.from && to === size.to) next?.push(size)
-    else {
-      next ??= sizes.slice(0, i)
-      if (from < to) next.push({ ...size, from, to })
-    }
-  }
-  return next ?? sizes
+  const next = sizes.flatMap((size) => follow(size, changes) ?? [])
+  return next.length === sizes.length && next.every((size, i) => size === sizes[i]) ? sizes : next
 }
 
 export const maximum = 8192
@@ -92,7 +103,7 @@ export class PreviewSizes {
     return this.sizes.find((s) => s.kind === kind && s.from >= from && s.from < to)
   }
 
-  set(from: number, to: number, kind: string, size?: Size & { columns?: number[] }) {
+  set(from: number, to: number, kind: string, size?: BlockSize) {
     // A picture in a row keeps the size that it has on its own.
     this.sizes = this.sizes.filter((s) => s.kind !== kind || s.to <= from || s.from >= to)
     if (size)
@@ -106,6 +117,16 @@ export class PreviewSizes {
         columns: size.columns?.slice(),
       })
     this.save()
+  }
+
+  /** The sizes of blocks that an edit takes away. */
+  lost(changes: ChangeDesc) {
+    return this.sizes.filter((size) => !follow(size, changes))
+  }
+
+  /** All sizes in a part of the note, such as those of a row and of its pictures. */
+  within({ from, to }: Span) {
+    return this.sizes.filter((size) => size.from >= from && size.to <= to)
   }
 
   map(changes: ChangeDesc) {
