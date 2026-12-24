@@ -118,14 +118,17 @@
   width: fit-content;
   margin-inline: auto;
 }
-/* What the demo is not */
-.opening .aside {
-  max-width: 30rem;
-  margin: 1.125rem auto 0;
+/* Leads to the note about the demo in the footer. It takes no space, so that the label stays in the middle. */
+.starred {
+  position: relative;
+}
+.starred::after {
+  content: '*' / '';
+  position: absolute;
+  left: 100%;
+  margin-left: 1px;
   color: var(--muted);
-  font-size: 14px;
-  line-height: 1.5;
-  text-wrap: balance;
+  font-weight: 400;
 }
 .opening .window {
   position: relative;
@@ -354,6 +357,17 @@
 }
 .landing footer a:not(.button):hover {
   color: var(--fg);
+}
+/* What the demo is not */
+#demo-note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+#demo-note::before {
+  content: '* ' / '';
 }
 
 @media (max-width: 60rem) {
