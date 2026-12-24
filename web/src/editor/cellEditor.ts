@@ -78,6 +78,8 @@ export function cellEditor(cell: Cell, target: Target, original: string, typed: 
   select(target)
   return {
     input,
+    /** Measures the text again, after the column got another width. */
+    fit,
     /** Whether the text differs from the one in the note. */
     get changed() {
       return input.value !== original

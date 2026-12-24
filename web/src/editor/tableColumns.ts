@@ -28,6 +28,8 @@ export class TableColumns {
     private readonly view: EditorView,
     /** Where the table begins and ends in the note. */
     private readonly range: () => Span,
+    /** Called when the columns get other widths. */
+    private readonly resized: () => void,
   ) {
     this.header = [...table.rows[0].cells]
     this.handles = this.header.map((_, col) => this.handle(col))
@@ -79,14 +81,16 @@ export class TableColumns {
   }
   private apply() {
     const { table, header, widths } = this
-    if (!widths) return
-    const total = widths.reduce((sum, width) => sum + width, 0)
-    const full = this.saved?.fullWidth
-    table.style.tableLayout = 'fixed'
-    table.style.width = full ? 'var(--ed-full)' : `${total}px`
-    header.forEach((cell, col) => {
-      cell.style.width = full ? `${(100 * widths[col]) / total}%` : `${widths[col]}px`
-    })
+    if (widths) {
+      const total = widths.reduce((sum, width) => sum + width, 0)
+      const full = this.saved?.fullWidth
+      table.style.tableLayout = 'fixed'
+      table.style.width = full ? 'var(--ed-full)' : `${total}px`
+      header.forEach((cell, col) => {
+        cell.style.width = full ? `${(100 * widths[col]) / total}%` : `${widths[col]}px`
+      })
+    }
+    this.resized()
   }
   private measure() {
     return this.header.map(widthOf)

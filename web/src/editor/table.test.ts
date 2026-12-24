@@ -352,6 +352,19 @@ describe('dragging the edge of a column', () => {
     expect(document.activeElement).toBe(cell)
   })
 
+  it('makes an open cell lower once its text fits', async () => {
+    const { table, handle } = await openWide()
+    const cell = table.rows[1].cells[0]
+    click(cell)
+    const height = vi.spyOn(field()!, 'scrollHeight', 'get').mockReturnValue(66)
+    type('two lines')
+    expect(cell.style.height).toContain('66px')
+    height.mockReturnValue(0)
+    drag(handle, 200)
+    expect(cell.style.height).toBe('')
+    expect(field()!.value).toBe('two lines')
+  })
+
   it('can be undone when a double click made the column fit its text', async () => {
     setWidth()
     const { view, table } = await openTable(plain)

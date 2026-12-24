@@ -99,7 +99,8 @@ export class TableGrid {
       const isOpen = this.grips[axis].getAttribute('aria-expanded') === 'true'
       this.select({ ...position(cell), menu: isOpen ? undefined : axis })
     })
-    this.columns = new TableColumns(table, view, this.range)
+    // The text of an open cell can need more lines now, or fewer.
+    this.columns = new TableColumns(table, view, this.range, () => this.editor?.fit())
     this.hasText = tableSelection(
       table,
       frame,
