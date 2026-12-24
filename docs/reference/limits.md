@@ -27,6 +27,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | A picture that the chat reads as it is | 2 MiB. Larger ones are scaled down |
 | A text file or PDF that the chat reads | 2 MiB |
 | Files that you mention in one message | 6 |
+| What the chat looks up for one question | About 64,000 characters. Then it answers with what it has, and says what it didn't read |
 | Audio that becomes text | As long as a file may be. It is sent in parts of about 10 minutes, or 24 MiB |
 | One question | 10 minutes, without the time that it waits for you |
 | Questions at the same time | 4 |

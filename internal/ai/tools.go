@@ -30,9 +30,9 @@ var finalReply = map[string]*jsonschema.Schema{
 
 // What a run may use, in bytes unless it says otherwise.
 const (
-	maxLookups     = 64 // calls
-	resultBytes    = 64 << 10
-	changeBytes    = 256 << 10 // of what the model writes in calls that change something
+	maxLookups     = 64        // calls
+	resultBytes    = 64 << 10  // of what the model reads
+	writtenBytes   = 256 << 10 // of what it writes, with the results of its changes
 	reasoningBytes = 1 << 20
 	mediaBytes     = 16 << 20
 	summaryBytes   = 4096
@@ -57,6 +57,16 @@ func (w *work) tools() []tools.Tool {
 		}
 		return !w.inChat() && t.Changes && !slices.Contains(inComment, t.Name)
 	})
+}
+
+// tool finds one of them.
+func (w *work) tool(name string) (tools.Tool, bool) {
+	for _, t := range w.tools() {
+		if t.Name == name {
+			return t, true
+		}
+	}
+	return tools.Tool{}, false
 }
 
 // learn notes that the model has a topic of the guide from now on. A chat keeps
@@ -104,26 +114,16 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 	if w.lookups++; w.lookups > maxLookups {
 		return answered{}, errCalls
 	}
-	size := len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments)
+	if w.writtenBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments); w.writtenBytes > writtenBytes {
+		return answered{}, errCalls
+	}
 	if t, ok := w.session.Find(call.Function.Name); ok {
-		if w.changeBytes += size; w.changeBytes > changeBytes {
-			return answered{}, errCalls
-		}
 		fields, err := w.callServer(ctx, t, call.Function.Arguments)
 		return answered{fields: fields}, err
 	}
-	all := w.tools()
 	// Never run a tool that this run does not have.
-	at := slices.IndexFunc(all, func(t tools.Tool) bool { return t.Name == call.Function.Name })
-	if at >= 0 && all[at].Changes {
-		w.changeBytes += size
-	} else {
-		w.resultBytes += size
-	}
-	if w.resultBytes > resultBytes || w.changeBytes > changeBytes {
-		return answered{}, errCalls
-	}
-	if at < 0 {
+	t, ok := w.tool(call.Function.Name)
+	if !ok {
 		if topic, ok := tools.TopicOf(call.Function.Name); ok && !slices.Contains(w.topics, topic.Name) {
 			return answered{}, problem("guide_first", "Load the topic "+topic.Name+" with guide first. This tool comes with it.")
 		}
@@ -132,7 +132,7 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 		}
 		return answered{}, problem("unknown_tool", "There is no such tool in this request.")
 	}
-	t, args := all[at], []byte(call.Function.Arguments)
+	args := []byte(call.Function.Arguments)
 	var last struct {
 		Reply string `json:"finalReply"`
 	}
@@ -162,7 +162,7 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 // addResults runs the calls of an answer and adds both to the conversation. It
 // returns the last answer to the owner, once every call worked.
 func (w *work) addResults(ctx context.Context, answer completion) (string, error) {
-	w.resultBytes += len(answer.Content)
+	w.writtenBytes += len(answer.Content)
 	w.toolHistory = append(w.toolHistory, message{Role: "assistant", Content: answer.Content, ToolCalls: answer.ToolCalls, reasoning: answer.reasoning})
 	// Not part of the budget for results: the model did not ask for it, and the
 	// provider can refuse an answer without it.
@@ -179,9 +179,7 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 			return "", fault(ctx, call, err)
 		}
 		if len(result.media) > 0 && w.blind {
-			result.fields["picture"] = "Not shown, because you can't see pictures or files."
-		} else {
-			media = append(media, result.media...)
+			result.fields["picture"], result.media = "Not shown, because you can't see pictures or files.", nil
 		}
 		data, err := json.Marshal(result.fields)
 		if err != nil {
@@ -193,10 +191,24 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 			m.later = `{"loaded":"It is in your instructions."}`
 		} else if _, ok := w.session.Find(call.Function.Name); ok {
 			// It has a budget of its own.
-		} else if w.resultBytes += len(data); w.resultBytes > resultBytes {
+		} else if t, _ := w.tool(call.Function.Name); t.Changes {
+			// The model has to know what became of a change, however much it read.
+			if w.writtenBytes += len(data); w.writtenBytes > writtenBytes {
+				return "", errCalls
+			}
+		} else if left := resultBytes - w.resultBytes; len(data) <= left {
+			w.resultBytes += len(data)
+		} else if w.target != nil {
+			// Nobody would notice that a page was written from half of the notes.
 			return "", errCalls
+		} else {
+			if data, err = json.Marshal(tooMuch(left)); err != nil {
+				return "", fault(ctx, call, err)
+			}
+			m.Content, result.media, failed = string(data), nil, true
 		}
 		w.toolHistory = append(w.toolHistory, m)
+		media = append(media, result.media...)
 		if result.reply != "" {
 			reply = result.reply
 		}
@@ -206,6 +218,14 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		return "", nil
 	}
 	return summary(reply), nil
+}
+
+// tooMuch stands for a result that is longer than what the model may still read.
+func tooMuch(left int) tools.Fields {
+	return tools.Fields{
+		"code": "budget", "bytesLeft": left,
+		"message": "Not shown: this is more than you can still read for this message. If a small part is enough, find it with search_note or read only that. Otherwise answer with what you have, and say what you did not read. After the owner's next message you can read more.",
+	}
 }
 
 // fault is an error of a tool as the owner sees it.

@@ -163,10 +163,11 @@ func TestARunIsBounded(t *testing.T) {
 	if _, e := runEvents(t, mux, q); e.Error != errCalls.Error() || calls != 2 {
 		t.Errorf("did not stop at the provider budget: %d calls, %+v", calls, e)
 	}
+	// After eight of them there is nothing left to read, and the model goes on.
 	calls = 0
 	s.maxCalls, q.ID = 20, "history"
-	if _, e := runEvents(t, mux, q); e.Error != errCalls.Error() || calls != 8 {
-		t.Errorf("did not stop at the budget for results: %d calls, %+v", calls, e)
+	if _, e := runEvents(t, mux, q); e.Error != errCalls.Error() || calls != 20 {
+		t.Errorf("did not stop a model that only reads: %d calls, %+v", calls, e)
 	}
 	// Cheap searches that find nothing fit many times into one answer.
 	w := prepared(t, s, q)
@@ -177,6 +178,75 @@ func TestARunIsBounded(t *testing.T) {
 	}
 	if _, err := w.use(t.Context(), toolCall{}); err != errCalls {
 		t.Error("allowed any number of lookups")
+	}
+	w = prepared(t, s, q)
+	long := completion{Content: strings.Repeat("a", writtenBytes), ToolCalls: []toolCall{{ID: "1"}}}
+	if _, err := w.addResults(t.Context(), long); err != errCalls {
+		t.Error("allowed the model to write any amount")
+	}
+}
+
+func TestAnAnswerFromAPartOfTheNotes(t *testing.T) {
+	notes, calls := map[string]string{}, []toolCall{}
+	for i := range 12 {
+		path := fmt.Sprintf("Trips/%02d.md", i)
+		notes[path] = strings.Repeat("a", 7000) + fmt.Sprintf(" %d euros", 100+i)
+		calls = append(calls, toolCall{Index: new(i), ID: fmt.Sprint(i), Type: "function"})
+		calls[i].Function.Name, calls[i].Function.Arguments = "read", `{"id":"`+path+`"}`
+	}
+	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch len(in.Messages) {
+		case 2:
+			sendCalls(w, calls)
+		case 3 + 12:
+			read, size := 0, 0
+			for _, m := range in.Messages[3:] {
+				if size += len(m.Content); strings.Contains(m.Content, " euros") {
+					read++
+				} else if !strings.Contains(m.Content, `"code":"budget"`) || !strings.Contains(m.Content, `"bytesLeft":`) {
+					t.Errorf("unexpected result: %s", m.Content)
+				}
+			}
+			if read != 9 || size > resultBytes+3<<10 {
+				t.Errorf("%d notes in %d bytes", read, size)
+			}
+			// Something short still fits.
+			sendTool(w, "find", "search_note", `{"id":"Trips/11.md","query":"euros"}`)
+		default:
+			if last := in.Messages[len(in.Messages)-1].Content; !strings.Contains(last, "111 euros") {
+				t.Errorf("did not find it: %s", last)
+			}
+			sendChunks(w, "The last one.")
+		}
+	})
+	addNotes(t, store, notes)
+	if _, e := runEvents(t, mux, snapshot("long-trips", "one two")); e.Error != "" || e.Reply != "The last one." {
+		t.Errorf("%+v", e)
+	}
+}
+
+func TestNothingLeftToRead(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	addAsset(t, store, "gif", "chart.gif", []byte("GIF89a"))
+	w := prepared(t, s, snapshot("full", "one two"))
+	w.resultBytes = resultBytes
+	if got := use(t, w, "read_asset", `{"id":"chart.gif"}`); !strings.Contains(got, `"code":"budget"`) {
+		t.Error(got)
+	}
+	for _, m := range w.toolHistory {
+		if m.view != nil {
+			t.Error("showed a picture whose result did not fit")
+		}
+	}
+	// A change says what became of it.
+	if got := use(t, w, "patch_note", `{"id":"Main.md","edits":[{"expectedText":"three","replacement":"3"}]}`); !strings.Contains(got, "code") || strings.Contains(got, "budget") {
+		t.Error(got)
+	}
+	if got := use(t, w, "patch_note", `{"id":"Main.md","edits":[{"expectedText":"one","replacement":"1"}]}`); strings.Contains(got, "code") {
+		t.Error(got)
+	}
+	if edits, _ := w.proposal(); len(edits) != 1 {
+		t.Errorf("%+v", edits)
 	}
 }
 

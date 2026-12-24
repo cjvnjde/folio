@@ -70,7 +70,7 @@ type work struct {
 	lookups        int
 	mediaBytes     int
 	resultBytes    int
-	changeBytes    int
+	writtenBytes   int
 	reasoningBytes int
 }
 

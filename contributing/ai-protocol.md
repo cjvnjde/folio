@@ -45,7 +45,11 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 
 Folio sends the entire page or selection when it fits in 24 KiB. For larger scopes, the model receives line and byte counts and can search and read the submitted snapshot. Name a heading, quote distinctive text or select a smaller passage to help it find the right section.
 
-The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. All results of a run share a budget of 64 KiB, and a run allows at most 64 tool calls, in one answer of the model or in several. What the model writes has a budget of its own, 256 KiB. Each provider follow-up also counts against the call and media budgets.
+The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. A run allows at most 64 tool calls, in one answer of the model or in several. Each provider follow-up also counts against the call and media budgets.
+
+What the model reads in a run has a budget of 64 KiB. A result that doesn't fit is not sent. The model gets `{"code":"budget","bytesLeft":…}` in its place, so it can look for something shorter, or answer with what it has and say what is missing. In a [scheduled task](#scheduled-tasks) the run fails instead: nobody would notice that a page was written from half of the notes.
+
+What the model writes has a budget of its own, 256 KiB, together with the results of its changes. These always reach the model, so that it knows what was done.
 
 ### What a chat remembers
 
@@ -238,7 +242,7 @@ The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `e
 
 Nothing is written while the run works. The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
-A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself within the same budgets. The run ends when a budget is used up or the server has a fault, and then nothing is changed.
+A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself within the same budgets. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
 
 ### Other MCP servers
 
