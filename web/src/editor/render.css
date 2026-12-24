@@ -429,6 +429,10 @@
   pointer-events: none;
   transition: opacity var(--quick) var(--ease);
 }
+/* In the line with the name of a file and what opens it. */
+.fr-widget > .fr-frame:where(:has(> .fr-body > .fr-note)) > .fr-block-tools {
+  translate: none;
+}
 /* An image owns its actions, including its exact range in a multi-image HTML block. */
 .fr-frame:has(.fr-picture .fr-comment) > .fr-block-tools {
   display: none;
