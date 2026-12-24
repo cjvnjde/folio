@@ -56,24 +56,18 @@
   box-sizing: border-box;
   padding: 0 16px 16px 0;
 }
-.fr-frame:has(.fr-html-preview) > .fr-handles {
-  transition: opacity var(--quick) var(--ease) 220ms;
-}
-.fr-frame:has(.fr-html-preview):is(:hover, :focus-within, .fr-resizing) > .fr-handles {
-  transition-delay: 0ms;
-}
-.fr-frame:has(.fr-html-preview) > .fr-handles .fr-grip {
-  pointer-events: auto;
-}
+/* The frame of a block with its grips. It shows while the block is selected or resized.
+   Until then, the small tools are enough, and a grip once the mouse is close to it. */
 .fr-handles {
+  --grips: 0;
   display: block;
   position: absolute;
   z-index: 2;
   inset: 5px;
-  outline: 1.5px solid var(--accent);
+  outline: 1.5px solid transparent;
   outline-offset: 4px;
   pointer-events: none;
-  opacity: 0;
+  transition: outline-color var(--quick) var(--ease);
 }
 .fr-current-picture .fr-picture {
   outline: 1.5px solid var(--accent);
@@ -81,8 +75,10 @@
   border-radius: var(--corner-s);
 }
 .fr-selected > .fr-widget:not(.fr-html) > .fr-frame > .fr-handles,
-.fr-frame:is(:hover, :focus-within, .fr-resizing) > .fr-handles {
-  opacity: 1;
+.fr-frame.fr-resizing > .fr-handles,
+.fr-handles:has(> :focus-visible) {
+  --grips: 1;
+  outline-color: var(--accent);
 }
 .fr-handles .fr-grip {
   position: absolute;
@@ -94,9 +90,14 @@
   padding: 0;
   background: transparent;
   cursor: ns-resize;
+  opacity: var(--grips);
   pointer-events: auto;
   touch-action: none;
   user-select: none;
+  transition: opacity var(--quick) var(--ease);
+}
+.fr-handles > .fr-grip:is(.is-near, :hover) {
+  opacity: 1;
 }
 .fr-grip::before {
   content: '';
@@ -901,11 +902,17 @@
   background: color-mix(in srgb, #e8b632 32%, transparent);
 }
 @media (hover: hover) {
-  .fr-frame:not(:hover, :focus-within, .fr-resizing) .fr-grip {
+  /* A page in the block keeps the mouse to itself, so its grips always wait for it. */
+  .fr-frame:not(:hover, .fr-resizing, :has(.fr-html-preview)) .fr-grip {
     pointer-events: none;
   }
 }
 @media (hover: none) {
+  /* Nothing comes close to a grip before the finger is on it. */
+  .fr-frame:is(:hover, :focus-within) > .fr-handles {
+    --grips: 1;
+    outline-color: var(--accent);
+  }
   /* A finger scrolls the pictures itself. */
   .fr-reel > .fr-arrow {
     display: none;
@@ -919,7 +926,8 @@
 }
 @media (hover: none), (max-width: 760px) {
   .fr-editing .fr-handles {
-    opacity: 1;
+    --grips: 1;
+    outline-color: var(--accent);
   }
   .fr-handles .fr-grip {
     width: 24px;

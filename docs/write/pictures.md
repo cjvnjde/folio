@@ -19,7 +19,7 @@ A file can have up to 64 MiB. The [server setting](../reference/settings.md#file
 ## Look closer, resize, move
 
 - **Zoom:** double-click a picture.
-- **Resize:** drag an edge or a corner. Double-click it to go back. Sizes are saved in this browser, not in the file.
+- **Resize:** move the mouse to an edge or a corner and drag the grip that shows there. Click the picture to see all of them. Double-click a grip to go back. Sizes are saved in this browser, not in the file.
 - **Move:** drag the picture to another place in the text.
 - **More:** right-click it to copy, comment, draw or delete.
 

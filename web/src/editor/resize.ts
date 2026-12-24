@@ -144,6 +144,18 @@ export function dragSize(start: Size, edge: string, dx: number, dy: number, prop
   }
 }
 
+// How close the mouse gets to an edge before the grip there shows.
+const REACH = 32
+
+/** The edge or corner that a point in a box is close to. Empty in the middle. */
+export function edgeNear({ left, top, width, height }: Omit<DOMRect, 'toJSON'>, x: number, y: number) {
+  const side = (at: number, length: number, start: string, end: string) => {
+    const reach = Math.min(REACH, length / 2)
+    return at < reach ? start : at > length - reach ? end : ''
+  }
+  return side(y - top, height, 'n', 's') + side(x - left, width, 'w', 'e')
+}
+
 const edges = {
   nw: 'top left',
   n: 'top',
@@ -173,6 +185,7 @@ export function resizable(frame: HTMLElement, initial: Size | undefined, save: (
   if (initial) apply(initial)
   const handles = document.createElement('span')
   handles.className = 'fr-handles'
+  const grips = new Map<string, HTMLElement>()
   for (const [edge, label] of Object.entries(edges)) {
     const handle = document.createElement('button')
     handle.type = 'button'
@@ -181,8 +194,27 @@ export function resizable(frame: HTMLElement, initial: Size | undefined, save: (
     handle.title = `Resize from ${label} · Double-click to reset`
     handle.setAttribute('aria-label', `Resize preview from ${label}. Arrow keys resize; Enter resets.`)
     handle.value = edge
+    grips.set(edge, handle)
     handles.append(handle)
   }
+  // A selected block has its whole frame. Others get the one grip that the mouse is close to.
+  let near: HTMLElement | undefined
+  function approach(edge = '') {
+    const next = grips.get(edge)
+    if (next === near) return
+    near?.classList.remove('is-near')
+    near = next
+    near?.classList.add('is-near')
+  }
+  const follow = ({ target, pointerType, buttons, clientX, clientY }: PointerEvent) => {
+    if (pointerType === 'touch' || buttons) return
+    // A page in the block keeps the mouse to itself, so it is not known where that goes.
+    if (target instanceof HTMLIFrameElement) approach()
+    else approach(edgeNear(frame.getBoundingClientRect(), clientX, clientY))
+  }
+  frame.addEventListener('pointerover', follow)
+  frame.addEventListener('pointermove', follow)
+  frame.addEventListener('pointerleave', () => approach())
   handles.onkeydown = (event) => {
     if (!event.key.startsWith('Arrow')) return
     event.preventDefault()

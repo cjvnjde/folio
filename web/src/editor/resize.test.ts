@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 import { ChangeSet } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { dragSize, mapSizes, PreviewSizes } from './resize'
+import { dragSize, edgeNear, mapSizes, PreviewSizes, resizable } from './resize'
 
 describe('rendered previews', () => {
   it('keeps the surviving duplicate image’s dimensions when deleting the first occurrence', () => {
@@ -40,6 +41,42 @@ describe('rendered previews', () => {
     expect(small.height).toBeGreaterThan(0)
     expect(small.width).toBe(2 * small.height)
   })
+})
+
+it('shows the grip of the edge or corner that the mouse is close to', () => {
+  const box = (width: number, height: number) => ({ left: 100, top: 50, width, height }) as DOMRect
+  const near = (x: number, y: number) => edgeNear(box(400, 300), 100 + x, 50 + y)
+  expect(near(200, 150)).toBe('')
+  expect(near(390, 150)).toBe('e')
+  expect(near(200, 5)).toBe('n')
+  expect(near(3, 290)).toBe('sw')
+  // Its outer half lies outside.
+  expect(near(405, 304)).toBe('se')
+  // A low formula has no middle.
+  expect(edgeNear(box(400, 40), 300, 65)).toBe('n')
+  expect(edgeNear(box(400, 40), 300, 75)).toBe('s')
+})
+
+it('offers one grip while the mouse is close to it, and none to a finger or over a page', () => {
+  const frame = document.createElement('span'),
+    page = document.createElement('iframe')
+  frame.append(page)
+  frame.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 }) as DOMRect
+  resizable(frame, undefined, () => {})
+  const move = (clientX: number, clientY: number, pointerType = 'mouse', target: Element = frame) => {
+    target.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY, pointerType, bubbles: true }))
+    return [...frame.querySelectorAll<HTMLButtonElement>('.is-near')].map((grip) => grip.value)
+  }
+  expect(move(200, 150)).toEqual([])
+  expect(move(395, 150)).toEqual(['e'])
+  expect(move(395, 295)).toEqual(['se'])
+  expect(move(200, 150)).toEqual([])
+  expect(move(395, 295, 'touch')).toEqual([])
+  expect(move(5, 150)).toEqual(['w'])
+  expect(move(30, 150, 'mouse', page)).toEqual([])
+  expect(move(5, 150)).toEqual(['w'])
+  frame.dispatchEvent(new PointerEvent('pointerleave'))
+  expect(frame.querySelector('.is-near')).toBeNull()
 })
 
 it('bounds very tall previews without reducing normal diagram sizes', () => {
