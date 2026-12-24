@@ -48,7 +48,7 @@ export function ValueEditor({
   // What was there already doesn't hide the other choices.
   const shown = typed || list ? all.filter((value) => value.toLowerCase().includes(query)) : all
 
-  const add = (value: string) =>
+  const toggle = (value: string) =>
     setChosen((before) =>
       before.includes(value) ? before.filter((one) => one !== value) : [...before, value],
     )
@@ -127,7 +127,7 @@ export function ValueEditor({
                       data-choice
                       role="option"
                       aria-selected={selected}
-                      onClick={() => (list ? add(value) : save(value))}
+                      onClick={() => (list ? toggle(value) : save(value))}
                     >
                       <span>{value}</span>
                       {selected && <Check className="is-chosen" />}

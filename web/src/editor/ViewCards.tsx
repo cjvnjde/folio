@@ -24,7 +24,7 @@ export function ViewCards({ groups, ...view }: ViewParts & { groups: ShownGroup[
             >
               {!settings.tasks && <Cover row={row} props={props} />}
               <CardTitle row={row} {...view} />
-              <CardValues row={row} {...view} seen={[]} />
+              <CardValues row={row} {...view} seen={[settings.group]} />
             </li>
           ))}
         </ul>

@@ -29,7 +29,7 @@ Click a heading of the view, or the number of notes below it, for its toolbar:
 
 - **Table**, **List**, **Board**, **Cards** or **Calendar** changes how it looks. The other settings stay when you change it.
 - **Notes** or **Tasks** is what it lists, from one folder or all.
-- **Columns** adds properties as columns, or **Properties** what shows on cards, and **Edited** for the day of the last edit. Drag them into order.
+- **Columns** adds properties as columns, or **Properties** what shows in a list and on cards, and **Edited** for the day of the last edit. Drag them into order.
 - **Filter** keeps the notes with a value, such as `status` is `planned`. A note has to match all filters. For `tags`, a [tag in the text](links-and-tags.md#tags) counts too, and `trip` also finds `#trip/hiking`.
 - **Group** puts rows with the same value together, such as all trips with the same `status`. Drag the groups into order, and hide some with the eye. A click on the name of a group closes it on this device.
 - **Date** is there for a calendar, in place of **Group**. It has the property with the day of each note.

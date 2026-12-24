@@ -1,79 +1,12 @@
-import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { relative } from '../vault/paths'
+import { useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { ShownGroup, ViewParts } from './DynamicView'
+import { isDay, RowContent, textOf } from './RowParts'
 import { ValueEditor } from './ValueEditor'
-import { filled, GroupName, Sections, useClosed } from './ViewGroups'
-import { columnLabel, glideId, isProperty, typeOf, valueLabel, type ViewRow } from './views'
+import { filled, GroupName, useClosed } from './ViewGroups'
+import { columnLabel, glideId, isProperty, typeOf, type ViewRow } from './views'
 
-type Props = ViewParts & { groups: ShownGroup[] }
-
-const plainDate = /^\d{4}-\d\d-\d\d$/
-
-/** How a row shows the value of a column. */
-export function textOf({ data }: ViewRow, name: string, tasks: boolean) {
-  const value = data.get(name)
-  return value ? valueLabel(name, value, tasks) : '—'
-}
-
-/** Opens the note of a row. */
-export function NoteLink({
-  row,
-  props,
-  children,
-}: { row: ViewRow; children: ReactNode } & Pick<ViewParts, 'props'>) {
-  const { path } = props.doc
-  const target = relative(path, row.entry.path)
-  return (
-    <button
-      type="button"
-      className="fr-link"
-      data-note-target={target}
-      onClick={() => props.onLink(target, false, path)}
-    >
-      {children}
-    </button>
-  )
-}
-
-/** The checkbox of a task. */
-export function TaskBox({ row, props, actions }: { row: ViewRow } & Pick<ViewParts, 'props' | 'actions'>) {
-  const { label, done } = row.task!
-  return (
-    <input
-      type="checkbox"
-      className="view-check"
-      aria-label={label || 'Task'}
-      checked={done}
-      disabled={!props.editNote}
-      onClick={(event) => event.stopPropagation()}
-      onChange={() => void actions.tick(row, !done)}
-    />
-  )
-}
-
-// What a cell shows if nobody edits it here.
-function Content({ row, name, index, ...view }: Props & { row: ViewRow; name: string; index: number }) {
-  const { columns, tasks } = view.settings
-  const text = textOf(row, name, tasks)
-  const isTask = tasks && name === 'task'
-  const link =
-    name === 'note' || isTask || name === 'path' || (!index && !columns.includes('note')) ? (
-      <NoteLink row={row} props={view.props}>
-        {text}
-      </NoteLink>
-    ) : (
-      text
-    )
-  // The checkbox is beside the task, or beside its state if only that is shown.
-  if (!isTask && !(tasks && name === 'done' && !columns.includes('task'))) return link
-  return (
-    <span className="view-task">
-      <TaskBox row={row} {...view} /> <span>{link}</span>
-    </span>
-  )
-}
-
-export function ViewTable({ groups, ...view }: Props) {
+/** The rows with a column for each property, whose values can be changed in place. */
+export function ViewTable({ groups, ...view }: ViewParts & { groups: ShownGroup[] }) {
   const { settings, notes, props, actions } = view
   const { columns, tasks, group } = settings
   const { isClosed, toggle } = useClosed(view)
@@ -83,12 +16,12 @@ export function ViewTable({ groups, ...view }: Props) {
 
   function cell(row: ViewRow, name: string, index: number) {
     const text = textOf(row, name, tasks)
-    const day = plainDate.test(text) ? 'view-day' : undefined
+    const day = isDay(text) ? 'view-day' : undefined
     const first = !index && !columns.includes('note')
     if (first || !canEdit(name, row))
       return (
         <td key={index} className={day}>
-          <Content {...view} groups={groups} row={row} name={name} index={index} />
+          <RowContent {...view} row={row} name={name} index={index} />
         </td>
       )
     const type = typeOf(notes, name, row)
@@ -199,28 +132,4 @@ function moveBetweenCells(event: KeyboardEvent<HTMLTableElement>) {
   if (!next) return
   event.preventDefault()
   ;(next.querySelector<HTMLElement>('button, input') ?? next).focus()
-}
-
-export function ViewList({ groups, ...view }: Props) {
-  const { settings } = view
-  return (
-    <Sections groups={groups} view={view}>
-      {({ rows, value }) => (
-        <ul className="view-rows">
-          {rows.map((row) => (
-            <li key={row.key} data-glide={glideId(row, settings.group, value)}>
-              {settings.columns.map((name, i) => (
-                <span
-                  key={i}
-                  className={plainDate.test(textOf(row, name, settings.tasks)) ? 'view-day' : undefined}
-                >
-                  <Content {...view} groups={groups} row={row} name={name} index={i} />
-                </span>
-              ))}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Sections>
-  )
 }

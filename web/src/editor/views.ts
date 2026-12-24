@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import { editTime } from '../vault/dates'
 import { byName, keepsBlanks } from '../vault/noteFolders'
-import { dirname } from '../vault/paths'
+import { dirname, noteName } from '../vault/paths'
 import { taskLabel, type Task } from '../markdown/noteChanges'
 import { noteTags } from '../markdown/noteTags'
 import { properties, type PropertyType } from '../markdown/properties'
@@ -71,7 +71,7 @@ export function selectRows(config: Pick<ViewSettings, 'tasks' | 'filters' | 'sor
     for (const task of config.tasks ? tasks : [undefined]) {
       const data: Row = new Map(fields)
       if (task) data.set('task', task.label).set('done', String(task.done))
-      data.set('note', entry.path.split('/').at(-1)!.replace(/\.md$/i, ''))
+      data.set('note', noteName(entry.path))
       data.set('path', entry.path)
       data.set('folder', dirname(entry.path))
       const edited = editTime(entry)
@@ -142,10 +142,10 @@ export function groupRows(
       else groups.set(name, { value: name, rows: [row] })
     }
   }
-  const [first, others] = [order, [...groups.keys()].filter((value) => !order.includes(value))]
+  const others = [...groups.keys()].filter((value) => !order.includes(value))
   others.sort((a, b) => Number(!a) - Number(!b) || (sort === '-' + group ? byName(b, a) : byName(a, b)))
   const left = new Set(hidden.map(same))
-  return [...new Set([...first, ...others])]
+  return [...new Set([...order, ...others])]
     .filter((value) => !left.has(same(value)))
     .map((value) => groups.get(value)!)
 }
@@ -184,6 +184,10 @@ export const valueLabel = (name: string, value: FilterValue, tasks: boolean) => 
   if (isEditDate(name, String(value))) return dayjs(String(value)).format('YYYY-MM-DD')
   return String(value)
 }
+
+/** How many rows there are, such as "9 notes", or "100 of 120 notes" if only some of them show. */
+export const countLabel = (total: number, tasks: boolean, shown = total) =>
+  `${shown < total ? `${shown} of ` : ''}${total} ${tasks ? 'task' : 'note'}${total === 1 ? '' : 's'}`
 
 /** The columns that a view of these notes can have. */
 export function columnsOf(notes: Summaries, tasks: boolean) {

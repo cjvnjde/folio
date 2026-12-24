@@ -239,6 +239,38 @@ describe('changing values in a table', () => {
   })
 })
 
+describe('a list', () => {
+  it('names a number and a tick, and leaves out what is empty', async () => {
+    const view = await open('layout: list\ncolumns: [note, when, budget, paid, tags]')
+    const items = view.all('.view-rows li').map((row) => [...row.children].map((one) => one.textContent))
+    expect(items).toEqual([
+      ['Oslo', '2027-01-08', 'budget 900', 'city, winter'],
+      ['Paris', '2026-12-28', 'budget 1200', 'paid'],
+      ['Rome'],
+    ])
+  })
+
+  it('does not repeat what the name of the group says', async () => {
+    const list = 'layout: list\ncolumns: [note, status, budget]\ngroup: status'
+    const view = await open(list)
+    expect(view.rows()).toEqual(['Oslobudget 900', 'Parisbudget 1200', 'Rome'])
+    await view.draw(list.replace('list', 'cards'))
+    expect(view.all('.view-card-values').map((one) => one.textContent)).toEqual(['budget 900', 'budget 1200'])
+  })
+
+  it('can begin with a property, which then has the link', async () => {
+    const view = await open('layout: list\ncolumns: [status, budget]')
+    expect(view.rows()).toEqual(['Bookedbudget 900', 'Ideabudget 1200', '—'])
+    await view.click(view.all('.fr-link')[2])
+    expect(view.onLink).toHaveBeenCalledWith('Trips/Rome.md', false, 'Home.md')
+  })
+
+  it('says only once whether a task is done', async () => {
+    const view = await open('source: tasks\nlayout: list\ncolumns: [task, done, note]')
+    expect(view.rows()).toEqual(['PackOslo', 'ReadParis'])
+  })
+})
+
 describe('a view of tasks', () => {
   it('ticks a task in its note', async () => {
     const view = await open('source: tasks\nlayout: list\ncolumns: [task, note]')
@@ -579,6 +611,15 @@ describe('a calendar', () => {
     )
   })
 
+  it('says when only some of the notes show', async () => {
+    const view = await open(calendar + '\nlimit: 1', dated)
+    expect(days(view)).toEqual(['10 09:30Oslo'])
+    const count = () => view.host.querySelector('small')!.textContent
+    expect(count()).toBe('1 of 2 notes · 2 in other months · 1 without a date')
+    await view.draw(calendar + '\nfilters: {status: Gone}')
+    expect(count()).toBe('No matching notes')
+  })
+
   it('goes to other months and back', async () => {
     const view = await open(calendar, dated)
     await press(view, 'Next month')
@@ -600,7 +641,7 @@ describe('a calendar', () => {
     await view.key('ArrowRight')
     expect(document.activeElement).toBe(day(view, '2027-01-01'))
     expect(title(view)).toBe('January 2027')
-    await view.click(view.all('header button')[1])
+    await press(view, 'Today')
   })
 
   it('has a list for each day, where the date can be changed without dragging', async () => {

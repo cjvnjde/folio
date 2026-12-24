@@ -12,7 +12,7 @@ import { ValueEditor } from './ValueEditor'
 import { rowName } from './viewActions'
 import { CardTitle, CardValues, opensNote, stop } from './ViewCard'
 import { abovePointer, droppedAt, outsideOfTheNote, useCardSensors } from './viewDrag'
-import { isProperty, typeOf, type ViewRow } from './views'
+import { countLabel, isProperty, typeOf, type ViewRow } from './views'
 
 const key = (day: Dayjs) => day.format('YYYY-MM-DD')
 
@@ -44,10 +44,9 @@ export function ViewCalendar({
   const days = daysAround(month)
   const [first, last] = [key(days[0]), key(days.at(-1)!)]
   const dated = rows.map((row) => ({ row, day: dayOf(row, date) })).filter((one) => one.day)
-  const inMonth = dated.filter((one) => one.day!.startsWith(day.slice(0, 7))).length
+  const visible = dated.filter((one) => one.day! >= first && one.day! <= last).slice(0, limit)
   const shown = new Map<string, ViewRow[]>()
-  for (const { row, day } of dated.filter((one) => one.day! >= first && one.day! <= last).slice(0, limit))
-    shown.set(day!, [...(shown.get(day!) ?? []), row])
+  for (const { row, day } of visible) shown.set(day!, [...(shown.get(day!) ?? []), row])
   /** The rows of a day, by their time. */
   const rowsOf = (day: string) =>
     (shown.get(day) ?? []).toSorted((a, b) =>
@@ -101,10 +100,11 @@ export function ViewCalendar({
       where={`on ${dayName(day)}`}
     />
   )
-  const noun = (count: number) => `${count} ${tasks ? 'task' : 'note'}${count === 1 ? '' : 's'}`
+  const inMonth = (all: typeof dated) => all.filter((one) => one.day!.startsWith(day.slice(0, 7))).length
+  const total = inMonth(dated)
   const summary = [
-    noun(inMonth),
-    dated.length > inMonth && `${dated.length - inMonth} in other months`,
+    countLabel(total, tasks, inMonth(visible)),
+    dated.length > total && `${dated.length - total} in other months`,
     rows.length > dated.length && `${rows.length - dated.length} without a date`,
   ]
   return (
@@ -122,7 +122,9 @@ export function ViewCalendar({
     >
       <div className="view-calendar view-drags" data-compact={compact || undefined}>
         <header>
-          <h3 aria-live="polite">{format(month, { month: 'long', year: 'numeric' })}</h3>
+          <button type="button" onClick={() => look(today)}>
+            Today
+          </button>
           <button
             type="button"
             className="icon"
@@ -131,9 +133,6 @@ export function ViewCalendar({
             onClick={() => look(key(month.startOf('month').subtract(1, 'month')))}
           >
             <ChevronLeft />
-          </button>
-          <button type="button" onClick={() => look(today)}>
-            Today
           </button>
           <button
             type="button"
@@ -144,6 +143,7 @@ export function ViewCalendar({
           >
             <ChevronRight />
           </button>
+          <h3 aria-live="polite">{format(month, { month: 'long', year: 'numeric' })}</h3>
         </header>
         <div className="view-weekdays" aria-hidden="true">
           {days.slice(0, 7).map((one) => (

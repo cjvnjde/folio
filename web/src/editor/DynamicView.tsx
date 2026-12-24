@@ -1,12 +1,13 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { ViewActions, ViewProps } from './viewActions'
 import type { Group, Summaries, ViewRow } from './views'
-import { groupRows } from './views'
+import { countLabel, groupRows } from './views'
 import { dateOf, groupOf, type KeepSettings, type ViewSettings } from './viewSettings'
 import { ViewBoard } from './ViewBoard'
 import { ViewCalendar } from './ViewCalendar'
 import { ViewCards } from './ViewCards'
-import { ViewList, ViewTable } from './ViewTable'
+import { ViewList } from './ViewList'
+import { ViewTable } from './ViewTable'
 
 export interface ViewParts {
   settings: ViewSettings
@@ -58,23 +59,17 @@ function Grouped({ children, ...view }: ViewParts & { children: (summary: string
   const total = group ? new Set(all.flatMap((one) => one.rows)).size : rows.length
   const groups = limited(all, limit, layout === 'board')
   const shown = new Set(groups.flatMap((one) => one.rows)).size
-  const cut = groups.some((one) => one.rows.length < one.count)
-  const noun = tasks ? 'task' : 'note'
   return (
     <>
       <Layout {...view} groups={groups} />
-      {children(
-        total
-          ? `${cut ? `${shown} of ` : ''}${total} ${noun}${total === 1 ? '' : 's'}`
-          : `No matching ${noun}s`,
-      )}
+      {children(countLabel(total, tasks, shown))}
     </>
   )
 }
 
 /** A dynamic view with its rows, in any layout. */
 export function DynamicView({ missing, ...parts }: ViewParts & { missing: number }) {
-  const { settings, actions } = parts
+  const { settings, rows, actions } = parts
   const view = { ...parts, settings: { ...settings, group: groupOf(settings), date: dateOf(settings) } }
   const Content = settings.layout === 'calendar' ? ViewCalendar : Grouped
 
@@ -91,7 +86,7 @@ export function DynamicView({ missing, ...parts }: ViewParts & { missing: number
       <Content {...view}>
         {(summary) => (
           <small>
-            {summary}
+            {rows.length ? summary : `No matching ${settings.tasks ? 'tasks' : 'notes'}`}
             {missing > 0 && ` · ${missing} unavailable on this device`}
           </small>
         )}
