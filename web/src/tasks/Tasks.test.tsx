@@ -69,7 +69,7 @@ beforeEach(() => vi.clearAllMocks())
 
 it('tells above the prompt when it runs, and runs only one that is on', async () => {
   const off = await strip(tasksOf(task()))
-  expect(off.host.querySelector('.task-about')!.textContent).toBe('Every day at 8:00 · writes to TodayOff')
+  expect(off.host.querySelector('.task-about')!.textContent).toBe('Every day at 8:00 · writes to Today')
   expect(off.button('Run now')).toBeUndefined()
 
   const calls = [

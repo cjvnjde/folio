@@ -1,6 +1,6 @@
 import { Clock } from 'lucide-react'
 import type { Vault } from '../sync/types'
-import { basename } from '../vault/paths'
+import { noteName } from '../vault/paths'
 import { Reach, When } from './TaskStrip'
 import { useTurnOn } from './TurnOn'
 import type { Tasks } from './useTasks'
@@ -21,9 +21,7 @@ export function TaskCards({ paths, tasks, vault }: { paths: string[]; tasks: Tas
               <Clock size={16} />
               <div className="task-about">
                 <p>
-                  <a href={`/n/${encodeURIComponent(task.id)}`}>
-                    {basename(task.path).replace(/\.md$/i, '')}
-                  </a>
+                  <a href={`/n/${encodeURIComponent(task.id)}`}>{noteName(task.path)}</a>
                 </p>
                 <p className="task-status">
                   <When task={task} zone={tasks.zone} />

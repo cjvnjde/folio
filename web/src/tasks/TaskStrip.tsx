@@ -47,6 +47,27 @@ export function Reach({ task, vault }: { task: Task; vault: Vault }) {
   )
 }
 
+/** What the owner has to know about a task, when it runs next, and how the last run went. */
+export function Progress({ task }: { task: Task }) {
+  const warning = concern(task)
+  const { last, running } = task
+  const used = [...new Set((last?.calls ?? []).map((call) => call.server))]
+  return (
+    <>
+      {warning && <p className="task-warning">{warning}</p>}
+      <p className="task-status" role="status">
+        {status(task)}
+      </p>
+      {last && !warning && !running && (
+        <p className={last.failed ? 'task-warning' : 'task-result'} title={last.text}>
+          {last.text}
+          {!!used.length && <small> Used {used.join(', ')}.</small>}
+        </p>
+      )}
+    </>
+  )
+}
+
 /** The switch of a task, or the way out of a pause. */
 export function TaskSwitch({ task, tasks }: { task: Task; tasks: Tasks }) {
   const { start, busy, dialog } = useTurnOn(tasks)
@@ -125,10 +146,7 @@ function TaskStrip({
   vault: Vault
   edit: () => void
 }) {
-  const warning = concern(task)
-  const { last, running } = task
-  const result = warning ? undefined : last
-  const used = [...new Set((last?.calls ?? []).map((call) => call.server))]
+  const { running } = task
   return (
     <section className="task-strip" aria-label="Schedule">
       {running ? <LoaderCircle size={17} className="task-running" /> : <Clock size={17} />}
@@ -139,16 +157,7 @@ function TaskStrip({
           </strong>
           <Reach task={task} vault={vault} />
         </p>
-        {warning && <p className="task-warning">{warning}</p>}
-        <p className="task-status" role="status">
-          {status(task)}
-        </p>
-        {result && !running && (
-          <p className={result.failed ? 'task-warning' : 'task-result'} title={result.text}>
-            {result.text}
-            {!!used.length && <small> Used {used.join(', ')}.</small>}
-          </p>
-        )}
+        <Progress task={task} />
       </div>
       <div className="task-actions">
         <button className="icon" title="Edit schedule" aria-label="Edit schedule" onClick={edit}>

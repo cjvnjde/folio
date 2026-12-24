@@ -1,10 +1,10 @@
 import { Clock, LoaderCircle } from 'lucide-react'
 import type { Task } from '../api'
 import { Modal } from '../ui/Modal'
-import { basename } from '../vault/paths'
-import { When, TaskSwitch } from './TaskStrip'
+import { noteName } from '../vault/paths'
+import { Progress, TaskSwitch, When } from './TaskStrip'
 import type { Tasks } from './useTasks'
-import { concern, status, targetName } from './words'
+import { targetName } from './words'
 
 /** Every scheduled task: when it runs, how the last run went, and a switch. */
 export function TaskList({
@@ -29,8 +29,6 @@ export function TaskList({
 }
 
 function Row({ task, tasks, open }: { task: Task; tasks: Tasks; open: (id: string) => void }) {
-  const warning = concern(task)
-  const { last } = task
   // Turning on means to agree to what the prompt says, so the owner has to see it when
   // it is new, or no longer what they agreed to.
   const look = task.on ? !!task.paused : !task.known || !!task.problem
@@ -40,20 +38,14 @@ function Row({ task, tasks, open }: { task: Task; tasks: Tasks; open: (id: strin
       <div className="task-about">
         <p>
           <button className="task-name" onClick={() => open(task.id)}>
-            {basename(task.path).replace(/\.md$/i, '')}
+            {noteName(task.path)}
           </button>
         </p>
         <p className="task-status">
           <When task={task} zone={tasks.zone} />
           {task.writes && ` · writes to ${targetName(task.writes)}`}
         </p>
-        {warning && <p className="task-warning">{warning}</p>}
-        <p className="task-status">{status(task)}</p>
-        {last && !warning && !task.running && (
-          <p className={last.failed ? 'task-warning' : 'task-result'} title={last.text}>
-            {last.text}
-          </p>
-        )}
+        <Progress task={task} />
       </div>
       <div className="task-actions">
         {look ? (

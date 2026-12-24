@@ -1,5 +1,5 @@
 import type { Task } from '../api'
-import { basename } from '../vault/paths'
+import { noteName } from '../vault/paths'
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
@@ -19,8 +19,7 @@ export function moment(at: string, now = new Date()) {
 }
 
 /** A page without its ending, and a folder with a slash, which tells the two apart. */
-export const targetName = (writes: string) =>
-  /\.md$/i.test(writes) ? basename(writes).replace(/\.md$/i, '') : `${writes}/`
+export const targetName = (writes: string) => (/\.md$/i.test(writes) ? noteName(writes) : `${writes}/`)
 
 /** Whether the task runs at its next time. */
 export const active = (task: Task) => task.on && !task.paused && !task.problem
@@ -34,13 +33,12 @@ export function concern({ problem, paused, last, on }: Task) {
   return `Paused after it failed several times. ${last?.text ?? ''}`.trim()
 }
 
-/** How things stand with a task, in one line. */
+/** When a task runs next and when it last did, in one line. Its switch says whether it is on. */
 export function status(task: Task) {
-  const { running, next, last, on } = task
+  const { running, next, last } = task
   if (running) return 'Running…'
   const parts = []
-  if (!on) parts.push('Off')
-  else if (next && active(task)) parts.push(`Next run ${moment(next)}`)
+  if (next && active(task)) parts.push(`Next run ${moment(next)}`)
   if (last) parts.push(`${last.failed ? 'Failed' : 'Last run'} ${moment(last.at)}`)
   return parts.join(' · ')
 }

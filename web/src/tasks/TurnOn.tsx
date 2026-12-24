@@ -115,7 +115,6 @@ function AllowTools({
         </>
       )}
       <footer>
-        <button onClick={close}>Cancel</button>
         <button
           className="primary"
           data-focus
