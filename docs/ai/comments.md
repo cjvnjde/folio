@@ -16,6 +16,7 @@ Without a connection, or if no provider is set up, your comment is saved without
 ## Work with comments
 
 - **Answer:** click the comment or the highlighted text, and write.
+- **Compare:** rest the mouse on an answer that changed the text, and click **Show changes**.
 - **Done:** the check mark resolves a comment and removes the highlight.
 - **All comments:** the button at the top right counts them and opens the list. Search there to find resolved ones and open them again. Once all are resolved, **Comments** is in the menu next to the name of the note.
 - **Share with the chat:** copy the link of a comment and paste it into the [chat](chat.md).

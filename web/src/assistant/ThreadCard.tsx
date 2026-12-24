@@ -8,8 +8,8 @@ import { copyText } from '../ui/clipboard'
 import { Popup } from '../ui/Popup'
 import { keyboardClosed } from '../ui/typing'
 import { pageAddress } from '../vault/address'
-import { ChangeSummary } from './ChangeSummary'
 import { CompactInput } from './CompactInput'
+import { NotEdited } from './Edits'
 import { commentImage } from './images'
 import { Activity, Messages } from './Messages'
 import { dictates, unavailable } from './models'
@@ -57,7 +57,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
   const pending = page.pending?.threadId === key ? page.pending : undefined
   const aiPending = enabled && pending?.ai ? pending : undefined
   const error = page.errors[key]
-  const change = enabled && page.changes[key]
+  const missed = enabled ? page.missed[key] : undefined
   const attached = thread.status !== 'detached' && matches(doc.text, thread)
   const last = thread.messages.at(-1)
   const caption = threadCaption(thread)
@@ -104,7 +104,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
   async function remove() {
     await vault.deleteThread(thread)
     book.discard(id, key)
-    book.setChange(id, key)
+    book.setMissed(id, key)
     select(null)
   }
   async function copyLink() {
@@ -182,17 +182,21 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
             <div className="ai-author">
               <Author message={message} />
             </div>
-            <Messages items={[message]} doc={doc} options={options} />
+            <Messages
+              items={[message]}
+              edits={focused && enabled ? page.edits : undefined}
+              doc={doc}
+              options={options}
+            />
           </div>
         ))}
         {unsaved && !(focused && attached) && <div className="ai-thread-message">Draft · {text}</div>}
         {aiPending && <Activity pending={aiPending} />}
-        {focused && change && !pending && (
-          <ChangeSummary
-            change={change}
+        {focused && missed && !pending && (
+          <NotEdited
             reuse={() => {
               if (!attached || resolved) return onError('Reattach or reopen the passage first.')
-              book.input(id, key, change.prompt)
+              book.input(id, key, missed.text)
               input.current?.focus()
             }}
           />

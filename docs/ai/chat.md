@@ -77,7 +77,7 @@ A long conversation makes answers slower and costs more. Start a new one with `/
 ## Undo
 
 - In the open note, press <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>.
-- **Edited** below an answer shows what changed.
+- To compare the old text with the new one, rest the mouse on an answer that changed the note and click the icon below it, **Show changes**. On a phone, the icon is always there.
 - For other notes, use their [version history](../organize/version-history.md). Deleted files are in the trash.
 
 If you changed the same text while the assistant was working, it leaves your version alone and says so.

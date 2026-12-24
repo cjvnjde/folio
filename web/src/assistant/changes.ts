@@ -1,18 +1,8 @@
-import type { Passage, ProposedEdit, Thread } from '../api'
+import type { ProposedEdit, Thread } from '../api'
 import type { Patch, SourceRange } from '../markdown/passages'
 import type { AssistantProps } from './types'
 import { anchor, matches } from '../markdown/passages'
 import { sameRange } from './context'
-
-/** What an answer did to the note, to show below it. */
-export interface Change {
-  applied: boolean
-  /** None when only the size of a block changed. */
-  edits?: Pick<Patch, 'quote' | 'replacement'>[]
-  /** The request, to send it again if nothing was applied. */
-  prompt: string
-  passages?: Passage[]
-}
 
 /** The passages an answer may change. Without any it is the whole note. */
 type Limits = SourceRange[] | undefined

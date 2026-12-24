@@ -1,16 +1,17 @@
 import type { EditorState } from '@codemirror/state'
 import {
   getConversations,
+  getEdits,
   type ChatMessage,
   type Compacted,
   type Conversation,
   type Document,
+  type ProposedEdit,
   type Thread,
 } from '../api'
 import { iconFile } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import { anchor, type SourceRange } from '../markdown/passages'
-import type { Change } from './changes'
 import { sameRange } from './context'
 import { followText, joinDrafts, readDrafts, type Drafts, type PromptDraft } from './drafts'
 import { emptyPage, type PageState } from './pageState'
@@ -116,7 +117,7 @@ export class Book {
     }
     if (this.props.preferences.enabled) await this.refresh(id)
   }
-  /** Gets the page's chats from the server. */
+  /** Gets the page's chats from the server, and what answers changed. */
   async refresh(id: string) {
     if (!this.mounted || !this.props.preferences.enabled) return
     const { vault } = this.props
@@ -126,10 +127,11 @@ export class Book {
     this.history ??= new AbortController()
     const { signal } = this.history
     try {
-      const conversations = (await getConversations(id, signal)) ?? []
+      const [chats, edits] = await Promise.all([getConversations(id, signal), getEdits(id, signal)])
+      const conversations = chats ?? []
       const page = this.get(id)
       if (signal.aborted || page.pending || page.conversations !== start.conversations) return
-      this.set(id, { historyError: '' })
+      this.set(id, { historyError: '', edits: { ...edits, ...page.edits } })
       this.show(id, conversations)
       this.persist('chat', id, conversations)
     } catch (error) {
@@ -252,11 +254,13 @@ export class Book {
   setError(id: string, key: string, text: string) {
     this.set(id, { errors: { ...this.get(id).errors, [key]: text } })
   }
-  /** What the last answer of a thread or a conversation did to the note. */
-  setChange(id: string, key: string, value?: Change) {
-    const { [key]: removed, ...changes } = this.get(id).changes
-    if (value) changes[key] = value
-    this.set(id, { changes })
+  /** Keeps what an answer changed in the note. */
+  addEdits(id: string, answerId: string, edits: ProposedEdit[]) {
+    this.set(id, { edits: { ...this.get(id).edits, [answerId]: edits } })
+  }
+  /** The request of a thread or a conversation whose edits no longer fit the note, to send it again. */
+  setMissed(id: string, key: string, request?: PromptDraft) {
+    this.set(id, { missed: { ...this.get(id).missed, [key]: request } })
   }
   submit(doc: Document, thread?: Thread, extras?: Extras) {
     return submit(this, doc, thread, extras)

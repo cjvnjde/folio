@@ -363,6 +363,12 @@ export interface Conversation {
   messages: ChatMessage[]
 }
 /**
+ * AnswerEdits are what answers changed in the text of a note, by the ID of the
+ * answer. It can be in a chat or in a comment. GET /api/files/{id}/chat/edits
+ * lists them.
+ */
+export type AnswerEdits = { [key: string]: ProposedEdit[] }
+/**
  * ImageSource names a saved picture by the content the browser saw.
  */
 export interface ImageSource {

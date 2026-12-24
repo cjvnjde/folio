@@ -30,6 +30,7 @@ export type {
 } from './wire/vault'
 export type { Page, Session as ServerSession, SyncFailure, Tree } from './wire/server'
 export type {
+  AnswerEdits,
   AvailableModel,
   BlockLayout,
   ChatMessage,

@@ -12,7 +12,7 @@ The browser checks returned ranges against the submitted Markdown and requested 
 
 For changes across notes, the browser checks identities, revisions and excerpts first. It applies the current edit, other note edits, file operations in their order, then changes of canvases and comments. File operations use normal sync and can finish separately. Check each affected note if a run stops partway through. Undo for another note is available while its editor state remains in the recent-note cache (six notes up to 512,000 editor characters each). History is available after sync. Use a move or rename to reverse a file operation.
 
-Chat records the browser outcome. A pending proposal appears as unconfirmed, a stale edit as skipped, and a partially applied plan as partial. Applied means the browser made the change. Check **Synced** separately for server persistence.
+Chat records the browser outcome. A pending proposal appears as unconfirmed, a stale edit as skipped, and a partially applied plan as partial. Applied means the browser made the change. Check **Synced** separately for server persistence. The [edits of the open note](#page-chat) that it made stay with the answer, also in a comment, so that the owner can compare the text later.
 
 ## The provider
 
@@ -79,7 +79,7 @@ When a chat gets too long, a summary takes the place of older messages, for the 
 
 Folio estimates four bytes for each token. It asks the provider's `/models` for `context_length`, only when a chat gets over 16,000 tokens, and assumes 128,000 when it isn't there. The chat's model writes the summary, with little thinking. It starts from the summary before, so nothing gets lost on the way, and a chat that is longer than the model reads is summarized part by part. The summary is stored with the last turn that it stands for, and that turn's message and answer also go along, up to 8 KiB each. When it fails, the message fails too, and nothing is changed.
 
-Page prompts, transcripts, summaries and final replies (including edit summaries, not the patch set) are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
+Page prompts, transcripts, summaries, final replies and the edits of the open note are stored in Folio's SQLite history on success. Inline messages instead belong to the note's threads and are saved by the client. Only the edits of an inline answer are in the history. Starting a new conversation retains earlier chats. Check your provider's retention policy before sending private material. See [security](security.md).
 
 ## Folio HTTP protocol
 
@@ -189,7 +189,7 @@ data: {"done":true,"reply":"Capitalized the greeting.","edits":[{"from":0,"to":5
 
 Answers can emit `{"delta":"Hello"}` fragments. Progress is status text, not answer text. **Replace** accumulated deltas with the terminal `reply`. Empty `edits` may be omitted. A terminal failure looks like `{"done":true,"error":"AI run canceled."}`. Close the stream on `done`. Never apply provisional text. A client must validate scope, expected text and non-overlap, then apply against a matching snapshot or safely remap and recheck; use normal note writes.
 
-A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). Apply each action once and in their order. For page proposals, report the outcome with `PUT /api/ai/runs/{id}/outcome` and a JSON body such as `{"outcome":"skipped"}`. Repeating the same outcome is safe. Only the browser knows whether the editor accepted the result. History and subsequent model messages use neutral text until confirmation. Inline replies are saved through the thread path after validation.
+A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). Apply each action once and in their order. For page proposals, and for an inline answer that edits the text, report the outcome with `PUT /api/ai/runs/{id}/outcome` and a JSON body such as `{"outcome":"skipped"}`. Repeating the same outcome is safe. Only the browser knows whether the editor accepted the result. History and subsequent model messages use neutral text until confirmation. Inline replies are saved through the thread path after validation.
 
 ### 3. Reconnect, stop or retry
 
@@ -211,7 +211,15 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 
 An answer has `calls` when it used [MCP servers](#other-mcp-servers), and a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
 
-History requires a live note (404 otherwise). There is no deletion or durable patch retrieval through chat.
+`GET /api/files/{id}/chat/edits` returns what answers changed in the text of the note, by the ID of the answer. It can be in a chat or in a comment:
+
+```json
+{"run-demo-1-ai":[{"from":0,"to":5,"expected":"hello","replacement":"Hello"}]}
+```
+
+Only edits with the outcome `applied` or `partial` are there. The offsets are those of the text that the run got. The new size of a block is no edit of the text, and what an answer changed in other notes is in their own history.
+
+Both require a live note (404 otherwise). There is no deletion through chat.
 
 ### Failure handling
 

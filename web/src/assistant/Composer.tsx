@@ -2,8 +2,8 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefO
 import { MessageCircle } from 'lucide-react'
 import { matches, type SourceRange } from '../markdown/passages'
 import { animateHeight } from './animateHeight'
-import { ChangeSummary } from './ChangeSummary'
 import { ChatHeader } from './ChatHeader'
+import { NotEdited } from './Edits'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
 import { chatPending, conversation } from './pageState'
@@ -39,7 +39,7 @@ export function Composer(props: Props) {
   // A question to the owner shows without a click, or nobody would know that the assistant waits.
   const open = docked || ((focused || !!pending?.question) && expanded)
   const chat = conversation(page)
-  const change = page.conversationId && page.changes[page.conversationId]
+  const missed = page.conversationId ? page.missed[page.conversationId] : undefined
   const hasDraft = !!page.drafts.prompt.text && !pending
   const { unread } = page
   useLayoutEffect(() => {
@@ -183,18 +183,26 @@ export function Composer(props: Props) {
               </p>
             </div>
           )}
-          {chat && <Messages chat items={chat.messages} doc={doc} options={options} onMenu={setMenu} />}
+          {chat && (
+            <Messages
+              chat
+              items={chat.messages}
+              edits={page.edits}
+              doc={doc}
+              options={options}
+              onMenu={setMenu}
+            />
+          )}
           {pending && (
             <>
               <Messages chat items={[pending.user]} doc={doc} options={options} />
               <Activity pending={pending} />
             </>
           )}
-          {change && !pending && (
-            <ChangeSummary
-              change={change}
+          {missed && !pending && (
+            <NotEdited
               reuse={() => {
-                book.prompt(id, { text: change.prompt, passages: change.passages })
+                book.prompt(id, missed)
                 input.current?.focus({ preventScroll: true })
               }}
             />

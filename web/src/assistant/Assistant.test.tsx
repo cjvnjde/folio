@@ -13,6 +13,7 @@ vi.mock('./run', () => ({ run: vi.fn() }))
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
+  getEdits: vi.fn(async () => ({})),
 }))
 beforeEach(() => {
   vi.useFakeTimers()

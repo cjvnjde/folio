@@ -183,6 +183,7 @@ See [AI runs and chat](ai-protocol.md) for exact request fields, event frames, r
 | `GET /api/ai/tasks/{id}/tools` | Asks the MCP servers of a task for their tools that may change something → `{tools: {server: string, tool: string, description?: string}[], problems?: Record<string, string>}`. |
 | `POST /api/ai/tasks/{id}/run` | Run a task now that is on → `Task`. Returns 409 when it is off, paused or running already, and 429 when too much else runs. |
 | `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. User messages can include `passages` with the original IDs, offsets and quoted text for that turn. An answer has a `summary` when the chat was compacted up to there, and `tasks` with the paths of the scheduled tasks that it wrote. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
+| `GET /api/files/{id}/chat/edits` | `{[messageId: string]: {from, to, expected, replacement}[]}`: what answers changed in the text of a live note, in chats and comments. See [page chat](ai-protocol.md#page-chat). |
 
 The event stream sends provisional `delta` text and `progress` labels. A progress label replaces provisional text. Use the terminal `reply` when `done` is true. With a successful page proposal, optional `edits` target the current editor and optional `actions` target the workspace. The browser must validate and save them through the usual file operations before reporting the outcome. A confirmed browser edit can still be waiting for sync.
 

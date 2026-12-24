@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../api'
 import { Messages } from './Messages'
@@ -100,4 +101,33 @@ it('shows a scheduled task once, below the last answer that changed it', async (
   const { host } = await render(<Messages chat {...{ doc, options, items }} />)
   expect(host.querySelectorAll('.task-card')).toHaveLength(1)
   expect(host.querySelector('.task-card')!.previousElementSibling!.textContent).toContain('Two.')
+})
+
+it('shows what an answer changed only when asked, at each answer that did', async () => {
+  const { doc, options } = workspace()
+  const said = (id: string): ChatMessage => ({ id, author: 'ai', text: id, at: '' })
+  const edits = {
+    one: [
+      { from: 0, to: 5, expected: 'hello', replacement: 'Hello' },
+      { from: 11, to: 11, expected: '', replacement: '!' },
+    ],
+    three: [{ from: 0, to: 5, expected: 'Hello', replacement: '' }],
+  }
+  const onMenu = vi.fn()
+  const items = [said('one'), said('two'), said('three')]
+  const { host } = await render(<Messages chat {...{ doc, options, items, edits, onMenu }} />)
+  const answers = [...host.querySelectorAll('.ai-answer')]
+  const button = (answer: Element) => answer.querySelector<HTMLElement>('button[aria-label="Show changes"]')
+  expect(answers.map((answer) => !!button(answer))).toEqual([true, false, true])
+  const changes = () =>
+    [...document.querySelectorAll('.ai-edits :is(del, ins)')].map((el) => [el.localName, el.textContent])
+  expect(changes()).toEqual([])
+  await act(async () => button(answers[0])!.click())
+  expect(changes()).toEqual([
+    ['del', 'hello'],
+    ['ins', 'Hello'],
+    ['ins', '!'],
+  ])
+  // The chat stays open behind it.
+  expect(onMenu.mock.lastCall![0]).toBe(true)
 })

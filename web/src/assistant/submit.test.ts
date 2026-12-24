@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Entry, Thread } from '../api'
+import { reportOutcome, type Entry, type Thread } from '../api'
 import { commentOnImage } from './images'
 import { run } from './run'
 import { note, workspace } from './testing'
@@ -9,9 +9,13 @@ vi.mock('./images', () => ({ commentOnImage: vi.fn() }))
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
+  getEdits: vi.fn(async () => ({})),
   reportOutcome: vi.fn(async () => ({})),
 }))
-beforeEach(() => vi.mocked(run).mockReset())
+beforeEach(() => {
+  vi.mocked(run).mockReset()
+  vi.mocked(reportOutcome).mockClear()
+})
 
 const capitalize = {
   done: true,
@@ -56,6 +60,59 @@ it('names the messages of a chat like the server, so that a refresh does not reb
   const { requestId } = vi.mocked(run).mock.lastCall![0]
   const [{ messages }] = book.get(doc.id).conversations
   expect(messages.map((m) => m.id)).toEqual([`${requestId}-user`, `${requestId}-ai`])
+})
+
+describe('the changes of an answer', () => {
+  it('stay with it, in a chat and in a comment', async () => {
+    const { book, doc, vault } = workspace()
+    await book.open(doc.id)
+    vi.mocked(run).mockResolvedValue(capitalize)
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    await book.submit(doc)
+    const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+    book.input(doc.id, id, 'Capitalize it')
+    await book.submit(doc, book.get(doc.id).drafts.comments[0])
+
+    const [asked, replied] = vi.mocked(run).mock.calls.map(([{ requestId }]) => requestId)
+    const [{ messages }] = book.get(doc.id).conversations
+    expect(messages[1].id).toBe(`${asked}-ai`)
+    expect(vault.doc.threads[0].messages[1].id).toBe(`${replied}-ai`)
+    const { edits } = capitalize
+    expect(book.get(doc.id).edits).toEqual({ [`${asked}-ai`]: edits, [`${replied}-ai`]: edits })
+    expect(vi.mocked(reportOutcome).mock.calls.map(([request, outcome]) => [request, outcome])).toEqual([
+      [asked, 'applied'],
+      [replied, 'applied'],
+    ])
+  })
+
+  it('are not there when the note had changed, and the request can be sent again', async () => {
+    const { book, doc, editor } = workspace()
+    await book.open(doc.id)
+    vi.mocked(run).mockResolvedValue(capitalize)
+    editor.apply.mockReturnValueOnce(false)
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    await book.submit(doc)
+    const { edits, missed, conversationId } = book.get(doc.id)
+    expect(edits).toEqual({})
+    expect(missed[conversationId!]).toMatchObject({ text: 'Capitalize it' })
+    expect(vi.mocked(reportOutcome).mock.lastCall![1]).toBe('skipped')
+
+    book.prompt(doc.id, { text: 'Capitalize it' })
+    await book.submit(doc)
+    expect(Object.keys(book.get(doc.id).edits)).toHaveLength(1)
+    expect(book.get(doc.id).missed[conversationId!]).toBeUndefined()
+  })
+
+  it('cannot be compared when only a size changed', async () => {
+    const { book, doc, editor } = workspace()
+    await book.open(doc.id)
+    const edit = { from: 0, to: 5, expected: 'hello', replacement: 'hello', layout: { width: 300 } }
+    vi.mocked(run).mockResolvedValue({ done: true, reply: 'Smaller.', edits: [edit] })
+    book.prompt(doc.id, { text: 'Make it smaller' })
+    await book.submit(doc)
+    expect(editor.applyLayout).toHaveBeenCalledOnce()
+    expect(book.get(doc.id).edits).toEqual({})
+  })
 })
 
 it('keeps the summary of a chat that got too long while it was answered', async () => {

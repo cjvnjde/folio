@@ -1,9 +1,10 @@
 import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
-import type { ChatMessage, Document, Passage } from '../api'
+import type { AnswerEdits, ChatMessage, Document, Passage } from '../api'
 import { matches } from '../markdown/passages'
 import { TaskCards } from '../tasks/TaskCards'
 import { contextFiles, type ContextFiles } from './context'
+import { ShowEdits } from './Edits'
 import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion } from './messageMarkdown'
 import type { Pending } from './pageState'
 import { Permission } from './Permission'
@@ -90,11 +91,18 @@ function Question({
  */
 export function Messages({
   items,
+  edits,
   doc,
   options,
   chat,
   onMenu,
-}: Setting & { items: ChatMessage[]; chat?: boolean; onMenu?: (open: boolean) => void }) {
+}: Setting & {
+  items: ChatMessage[]
+  /** What the answers changed in the note. */
+  edits?: AnswerEdits
+  chat?: boolean
+  onMenu?: (open: boolean) => void
+}) {
   const { entries } = options.vault
   const { servers } = options.session.ai
   const index = useMemo(
@@ -109,19 +117,23 @@ export function Messages({
     const tasks = message.tasks?.filter(
       (path) => !items.slice(at + 1).some((later) => later.tasks?.includes(path)),
     )
+    const changed = edits?.[id]
     return (
       <Fragment key={id}>
-        <div className={`ai-message ${author === 'ai' ? 'ai-answer' : 'ai-user'}`}>
-          {author === 'ai' ? (
+        {author === 'ai' ? (
+          <div className="ai-message ai-answer">
             <Answer {...{ text, doc, options }} />
-          ) : (
+            {!!calls?.length && <ServerCalls calls={calls} />}
+            {!!tasks?.length && <TaskCards paths={tasks} tasks={options.tasks} vault={options.vault} />}
+            {changed && <ShowEdits edits={changed} align={chat ? 'start' : 'end'} onMenu={onMenu} />}
+          </div>
+        ) : (
+          <div className="ai-message ai-user">
             <Question {...{ text, passages, doc, options, index }}>
               {onMenu && <SavePrompt {...{ message, options, onMenu }} />}
             </Question>
-          )}
-        </div>
-        {!!calls?.length && <ServerCalls calls={calls} />}
-        {!!tasks?.length && <TaskCards paths={tasks} tasks={options.tasks} vault={options.vault} />}
+          </div>
+        )}
         {summary && message === compacted && (
           <details className="ai-changes ai-compacted">
             <summary>

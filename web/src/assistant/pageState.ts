@@ -1,6 +1,5 @@
-import type { ChatMessage, Conversation } from '../api'
-import type { Change } from './changes'
-import type { Drafts } from './drafts'
+import type { AnswerEdits, ChatMessage, Conversation } from '../api'
+import type { Drafts, PromptDraft } from './drafts'
 import type { Question } from './Permission'
 
 /** A message on its way: a comment that is being saved, or a run of the assistant. */
@@ -37,8 +36,10 @@ export interface PageState {
   unread?: boolean
   /** By thread, or "page" for the chat. */
   errors: Record<string, string>
-  /** What the last answer changed, by thread or conversation. */
-  changes: Record<string, Change>
+  /** What answers changed in the note, in chats and comments. */
+  edits: AnswerEdits
+  /** By thread or conversation, the last request if the note had changed too much for its edits. */
+  missed: Record<string, PromptDraft | undefined>
 }
 
 export const emptyPage: PageState = {
@@ -46,7 +47,8 @@ export const emptyPage: PageState = {
   conversations: [],
   icons: {},
   errors: {},
-  changes: {},
+  edits: {},
+  missed: {},
 }
 
 /** The open chat, once it has messages. */

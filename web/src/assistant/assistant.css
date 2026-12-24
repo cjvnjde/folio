@@ -808,7 +808,8 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   gap: 4px;
   width: 100%;
 }
-.ai-save-prompt {
+.ai-save-prompt,
+.ai-show-edits {
   flex: none;
   width: var(--button-m);
   height: var(--button-m);
@@ -817,14 +818,68 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   color: var(--muted);
 }
 @media (hover: hover) {
-  .ai-save-prompt {
+  .ai-save-prompt,
+  .ai-show-edits {
     opacity: 0;
     transition: opacity var(--quick) var(--ease);
   }
   .ai-said:hover .ai-save-prompt,
-  .ai-save-prompt:is(:focus-visible, [data-popup-open]) {
+  :is(.ai-answer, .ai-thread-message):hover .ai-show-edits,
+  :is(.ai-save-prompt, .ai-show-edits):is(:focus-visible, [data-popup-open]) {
     opacity: 1;
   }
+}
+/* In the space below an answer, or beside the name in a comment, so that nothing
+   makes room for it. */
+.ai-show-edits {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: -6px;
+  width: var(--button-s);
+  height: var(--button-s);
+}
+.ai-log .ai-answer,
+.ai-thread-message {
+  position: relative;
+}
+.ai-log:has(> .ai-answer:last-child > .ai-show-edits) {
+  padding-bottom: 26px;
+}
+.ai-thread-message .ai-show-edits {
+  top: -1px;
+  right: 0;
+  left: auto;
+}
+.menu.ai-edits {
+  width: auto;
+  max-width: min(400px, calc(100vw - 16px));
+  max-height: min(50dvh, var(--available-height));
+  user-select: text;
+}
+.ai-edits > div + div {
+  margin-top: 5px;
+}
+.ai-edits :is(del, ins) {
+  display: block;
+  padding: 5px 9px;
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #d9494920;
+}
+.ai-edits ins {
+  background: #39a36225;
+  text-decoration: none;
+}
+.ai-edits > div > :first-child {
+  border-start-start-radius: var(--corner-m);
+  border-start-end-radius: var(--corner-m);
+}
+.ai-edits > div > :last-child {
+  border-end-start-radius: var(--corner-m);
+  border-end-end-radius: var(--corner-m);
 }
 .menu.ai-prompt-name {
   width: min(380px, calc(100vw - 16px));
@@ -987,27 +1042,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   overflow: auto;
   scrollbar-width: thin;
   padding: 6px 2px;
-}
-.ai-diff {
-  max-height: 14rem;
-  overflow: auto;
-  scrollbar-width: thin;
-  font:
-    12px/1.5 ui-monospace,
-    monospace;
-  border-radius: var(--corner-m);
-  margin-top: 5px;
-  color: var(--fg);
-}
-.ai-diff :is(del, ins) {
-  display: block;
-  white-space: pre-wrap;
-  padding: 5px 9px;
-  background: #d9494920;
-}
-.ai-diff ins {
-  background: #39a36225;
-  text-decoration: none;
 }
 .ai-markdown :is(h1, h2, h3, h4, h5, h6) {
   line-height: 1.35;
@@ -1333,6 +1367,16 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .ai-thread-header button:last-child {
     margin-right: -7px;
   }
+  /* Not far into the answer, which can end with a link, nor out of a comment,
+     which would scroll sideways. */
+  .ai-show-edits::after {
+    content: '';
+    position: absolute;
+    inset: -4px -10px -10px;
+  }
+  .ai-thread-message .ai-show-edits::after {
+    inset: -10px 0 -4px -18px;
+  }
 }
 @media (max-width: 760px) {
   .ai-controls textarea,
@@ -1388,7 +1432,6 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .ai-toolbar,
   .note-hover,
   .ai-bubble,
-  .ai-diff,
   .ai-card.is-draft,
   .ai-composer:not(.is-docked) .ai-log,
   .comments-search {

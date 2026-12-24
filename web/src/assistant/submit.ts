@@ -14,7 +14,7 @@ import type { Vault } from '../sync/types'
 import { abortable } from './abortable'
 import type { Book } from './book'
 import { lookAtCanvas } from './canvas'
-import { applyChange, resizeBlocks, validate, type Change } from './changes'
+import { applyChange, resizeBlocks, validate } from './changes'
 import { passageMentions } from './context'
 import type { PromptDraft } from './drafts'
 import { commentOnImage } from './images'
@@ -58,7 +58,8 @@ interface Request extends Extras {
 /** What became of the changes an answer proposed. */
 interface Applied {
   outcome: EditOutcome
-  change?: Change
+  /** The note had changed meanwhile, and the edits no longer fit it. */
+  missed?: boolean
   error?: string
 }
 
@@ -142,9 +143,8 @@ async function applyAnswer(
   request: Request,
   { edits = [], actions = [] }: RunEvent,
 ): Promise<Applied> {
-  const { doc, text, question: prompt, passages, thread, image, signal } = request
+  const { doc, text, passages, thread, image, signal } = request
   const limits = thread ? [thread] : passages
-  let change: Change | undefined
   let applied = false
   try {
     const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
@@ -153,24 +153,21 @@ async function applyAnswer(
     if (edits.some((edit) => edit.layout)) {
       resizeBlocks(props, text, edits, limits, thread)
       applied = true
-      change = { applied, prompt, passages }
     } else if (edits.length) {
       const patches = validate(text, edits, limits)
       if (!patches.length) throw new Error('Empty edit.')
       applied = (!image || shows(props, doc, image)) && applyChange(props, doc.id, text, patches, thread)
-      change = { applied, prompt, passages, edits: applied ? patches : undefined }
+      if (!applied) return { outcome: 'skipped', missed: true }
     }
-    if (edits.length && !applied) return { outcome: 'skipped', change }
     for (const step of steps) {
       signal.throwIfAborted()
       await step()
       applied = true
     }
-    return { outcome: applied ? 'applied' : 'skipped', change }
+    return { outcome: applied ? 'applied' : 'skipped' }
   } catch (error) {
     return {
       outcome: applied ? 'partial' : 'skipped',
-      change,
       error: signal.aborted ? 'Stopped.' : errorMessage(error),
     }
   }
@@ -230,10 +227,10 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
   const user = { ...message(request.id, 'user', question), passages }
   const pending: Pending = { ai, threadId: thread?.id, user, controller }
   const progress = (update: Partial<Pending>) => book.set(id, { pending: { ...pending, ...update } })
-  const changed = thread?.id ?? conversationId
+  const discussion = thread?.id ?? conversationId
   book.set(id, { pending, conversationId: thread ? page.conversationId : conversationId })
   book.setError(id, lane, '')
-  book.setChange(id, changed)
+  book.setMissed(id, discussion)
   try {
     if (thread) {
       await vault.thread({ ...thread, messages: [...thread.messages, user], updatedAt: user.at })
@@ -243,17 +240,20 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
     const result = await ask(book, request, progress)
     signal.throwIfAborted()
 
+    // What can be compared later. A picture or a size shows its change by itself.
+    const edits = extras.image ? [] : (result.edits ?? []).filter((edit) => !edit.layout)
     let applied: Applied | undefined
     if (result.edits?.length || result.actions?.length) {
       progress({ progress: 'Applying changes…' })
       applied = await applyAnswer(book, request, result)
-      if (applied.change) book.setChange(id, changed, applied.change)
+      if (applied.missed) book.setMissed(id, discussion, { text: question, passages })
       if (applied.error) book.setError(id, lane, applied.error)
-      if (!thread) {
+      // From a comment, the server only knows what can be compared.
+      if (!thread || edits.length) {
         try {
           await reportOutcome(request.id, applied.outcome, AbortSignal.timeout(5000))
         } catch {
-          book.setError(id, lane, 'Could not confirm the change status in chat history.')
+          if (!thread) book.setError(id, lane, 'Could not confirm the change status in chat history.')
         }
       }
     }
@@ -262,10 +262,11 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
       calls: result.calls,
       tasks: result.tasks,
     }
+    const changed = applied && applied.outcome !== 'skipped'
+    if (changed && edits.length) book.addEdits(id, answer.id, edits)
     if (thread) {
       // The thread has to tell about an edit that is already in the note, also after a stop.
-      const kept = applied && applied.outcome !== 'skipped'
-      await reply(book.props.vault, thread, answer, kept ? undefined : signal)
+      await reply(book.props.vault, thread, answer, changed ? undefined : signal)
     } else book.addTurn(id, conversationId, user, answer)
   } catch (error) {
     if (!signal.aborted || book.props.preferences.enabled)

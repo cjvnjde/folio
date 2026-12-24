@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto'
 import { expect, it, vi } from 'vitest'
+import { getEdits } from '../api'
 import { Book } from './book'
 import { note, workspace } from './testing'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getConversations: vi.fn(async () => []),
+  getEdits: vi.fn(async () => ({})),
 }))
 
 it('keeps unposted comments separate for repeated passages and resumes the right draft', () => {
@@ -60,4 +62,17 @@ it('adds what is typed while the stored drafts load to those drafts', async () =
   const later = new Book({ ...book.props })
   await later.open(doc.id)
   expect(later.get(doc.id).drafts).toEqual(drafts)
+})
+
+it('finds what answers changed again, and keeps what it knows already', async () => {
+  const { book, doc } = workspace()
+  const edit = { from: 0, to: 5, expected: 'hello', replacement: 'Hello' }
+  vi.mocked(getEdits).mockImplementationOnce(async () => {
+    book.addEdits(doc.id, 'new', [edit])
+    return { old: [edit] }
+  })
+  await book.open(doc.id)
+  expect(book.get(doc.id).edits).toEqual({ old: [edit], new: [edit] })
+  await book.open(doc.id)
+  expect(book.get(doc.id).edits).toEqual({ old: [edit], new: [edit] })
 })

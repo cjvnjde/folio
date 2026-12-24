@@ -80,6 +80,11 @@ export function getConversations(documentId: string, signal?: AbortSignal) {
   return json<wire.Conversation[]>(`/api/files/${encodeURIComponent(documentId)}/chat`, { signal })
 }
 
+// What the answers in a note's chats and comments changed in its text.
+export function getEdits(documentId: string, signal?: AbortSignal) {
+  return json<wire.AnswerEdits>(`/api/files/${encodeURIComponent(documentId)}/chat/edits`, { signal })
+}
+
 // A new picture, or with a source a changed copy of that one.
 export async function requestImage(body: wire.ImageRequest, signal?: AbortSignal) {
   const response = await request('/api/ai/images', sending('POST', body, signal))

@@ -13,8 +13,8 @@ import (
 	"folio/internal/wire"
 )
 
-// The idempotency ledger survives restarts, including for inline requests
-// that have no associated chat turn.
+// The idempotency ledger survives restarts, also for answers to comments. Those
+// have no conversation, and a turn only for what they changed in the note.
 const historySchema = `
 CREATE TABLE IF NOT EXISTS ai_completed (
  request_id TEXT PRIMARY KEY
@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS ai_turns (
  topics TEXT NOT NULL DEFAULT '[]',
  summary TEXT NOT NULL DEFAULT '',
  calls TEXT NOT NULL DEFAULT '[]',
- tasks TEXT NOT NULL DEFAULT '[]'
+ tasks TEXT NOT NULL DEFAULT '[]',
+ edits TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
 `
@@ -60,6 +61,8 @@ func openHistory(db *sql.DB) error {
 		{"calls", `TEXT NOT NULL DEFAULT '[]'`},
 		// The scheduled tasks that the answer wrote, for the owner to turn on.
 		{"tasks", `TEXT NOT NULL DEFAULT '[]'`},
+		// The changes of the note's text, for the owner to compare.
+		{"edits", `TEXT NOT NULL DEFAULT '[]'`},
 	} {
 		if err := ensureColumn(db, column.name, column.definition); err != nil {
 			return err
@@ -115,6 +118,19 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 	if _, err = tx.Exec(`INSERT INTO ai_completed(request_id) VALUES (?)`, q.ID); err != nil {
 		return errHistory
 	}
+	// A new size leaves nothing to compare.
+	changed := slices.DeleteFunc(slices.Clone(final.Edits), func(e ProposedEdit) bool { return e.Layout != nil })
+	edits, err := json.Marshal(changed)
+	if err != nil {
+		return errHistory
+	}
+	if q.ThreadID != "" && len(changed) > 0 {
+		// The messages themselves are in the threads of the note.
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,outcome,edits) VALUES (?,?,'','','',?,?,?,?)`,
+			q.ID, q.DocumentID, started.UnixMilli(), time.Now().UnixMilli(), outcomePending, string(edits)); err != nil {
+			return errHistory
+		}
+	}
 	if q.ThreadID == "" {
 		var outcome Outcome
 		if len(final.Edits)+len(final.Actions) > 0 {
@@ -144,8 +160,8 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,calls,tasks) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(calls), string(tasks)); err != nil {
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,calls,tasks,edits) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(calls), string(tasks), string(edits)); err != nil {
 			return errHistory
 		}
 	}
@@ -190,15 +206,25 @@ func (s *Service) prior(ctx context.Context, document, conversation string) ([]t
 	return turns, topics, nil
 }
 
-func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+// noteOf is the live note in the address of a request. Without one it answers itself.
+func (s *Service) noteOf(w http.ResponseWriter, r *http.Request) (id string, ok bool) {
+	id = r.PathValue("id")
 	doc, err := s.docs.Read(id)
 	if err != nil || doc.Kind != vault.KindNote || doc.Deleted {
 		wire.Fail(w, 404, "Note not found.")
+		return "", false
+	}
+	return id, true
+}
+
+func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.noteOf(w, r)
+	if !ok {
 		return
 	}
 	// Page by whole conversations so no prompt is separated from its answer.
 	limit, offset := -1, 0
+	var err error
 	query := r.URL.Query()
 	if query.Has("limit") {
 		limit, err = strconv.Atoi(query.Get("limit"))
@@ -224,7 +250,7 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]Conversation, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
- SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
+ SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? AND conversation_id<>'' GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
 ) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
 	if err != nil {
 		return nil, err
@@ -259,6 +285,41 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary, Calls: calls, Tasks: tasks})
 	}
 	return chats, rows.Err()
+}
+
+func (s *Service) chatEdits(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.noteOf(w, r)
+	if !ok {
+		return
+	}
+	edits, err := s.edits(r.Context(), id)
+	if err != nil {
+		refuse(w, errHistory)
+		return
+	}
+	wire.Write(w, 200, edits)
+}
+
+// edits are the changes that the browser has made, by the ID of the answer.
+func (s *Service) edits(ctx context.Context, document string) (AnswerEdits, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT request_id,edits FROM ai_turns WHERE document_id=? AND edits<>'[]' AND outcome IN (?,?)`, document, OutcomeApplied, OutcomePartial)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	made := AnswerEdits{}
+	for rows.Next() {
+		var id, raw string
+		var edits []ProposedEdit
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(raw), &edits); err != nil {
+			return nil, err
+		}
+		made[id+"-ai"] = edits
+	}
+	return made, rows.Err()
 }
 
 func (s *Service) completed(id string) (bool, error) {
