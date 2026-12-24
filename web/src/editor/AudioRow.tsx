@@ -51,7 +51,7 @@ export function AudioRow({ name, url, actions }: { name: string; url: string; ac
           </Menu.Item>
           {open && (
             <Menu.Item onClick={open}>
-              <ExternalLink /> Open the file
+              <ExternalLink /> Open original
             </Menu.Item>
           )}
           {remove && (
