@@ -2,6 +2,7 @@ package vault
 
 import (
 	"context"
+	"path"
 	"regexp"
 	"strings"
 	"unicode"
@@ -9,6 +10,10 @@ import (
 
 	"folio/internal/offset"
 )
+
+// The browser searches its own copy with the same rules while the server is
+// away, see web/src/sync/wordSearch.ts. Both have to pass the cases in
+// web/src/sync/wordSearch.cases.json.
 
 // Myers' bit-vector distance for substrings. Read backwards so a match gives
 // the start of the passage directly, even with inserted or missing letters.
@@ -20,7 +25,7 @@ type fuzzyPattern struct {
 
 func compileFuzzy(query string) fuzzyPattern {
 	n := utf8.RuneCountInString(query)
-	if n < 4 || n > 64 {
+	if n < 4 || n > 32 {
 		return fuzzyPattern{}
 	}
 	p := fuzzyPattern{make(map[rune]uint64, n), n, min(3, n/3)}
@@ -97,22 +102,175 @@ func (f *pairFilter) possible(q string, limit int) bool {
 	return missing <= limit*2
 }
 
-// SearchContext finds the notes with the query in their text, exact matches
-// first, then those with a few letters missing, added or different. It stops
-// without a result when the context ends.
+// The words of a query can be anywhere in a note, in any order.
+type wordSearch struct {
+	words []searchWord
+	// The words as they were written, and any of them, each in a group of its own.
+	phrase, any *regexp.Regexp
+}
+
+type searchWord struct {
+	exact *regexp.Regexp
+	fuzzy fuzzyPattern
+	text  string
+	ascii bool
+}
+
+// Together, the words can have this many letters missing, added or different.
+const maxTypos = 3
+
+func compileWords(query string) *wordSearch {
+	fields := strings.Fields(query)
+	if len(fields) == 0 || len(query) > 4096 || !utf8.ValidString(query) {
+		return nil
+	}
+	quoted := make([]string, len(fields))
+	seen := map[string]bool{}
+	var each []string
+	q := &wordSearch{}
+	for i, text := range fields {
+		quoted[i] = regexp.QuoteMeta(text)
+		if key := strings.ToLower(text); !seen[key] {
+			seen[key] = true
+			each = append(each, "("+quoted[i]+")")
+			q.words = append(q.words, compileWord(text, quoted[i]))
+		}
+	}
+	q.phrase = regexp.MustCompile("(?i)" + strings.Join(quoted, `[ \t\r\n]+`))
+	q.any = regexp.MustCompile("(?i)" + strings.Join(each, "|"))
+	return q
+}
+
+func compileWord(text, quoted string) searchWord {
+	ascii := strings.IndexFunc(text, func(r rune) bool { return r >= utf8.RuneSelf }) < 0
+	return searchWord{regexp.MustCompile("(?i)" + quoted), compileFuzzy(text), text, ascii}
+}
+
+// match looks for every word in the text of a note or in its name. Rank is 0 if
+// the words are there as they were written, 1 if they are there at all, and
+// grows with the typos. From is negative if none of them is in the text, and to
+// is the end of what is there. The filter can be nil.
+func (q *wordSearch) match(name, text string, filter *pairFilter) (rank, from, to int, ok bool) {
+	from = -1
+	typos, exact := 0, 0
+	for _, w := range q.words {
+		// Without a pair of its letters, a word can't be there as it is written.
+		if !w.ascii || filter.possible(w.text, 0) {
+			if at := w.exact.FindStringIndex(text); at != nil {
+				if exact == 0 {
+					from, to = at[0], at[1]
+				}
+				exact++
+				continue
+			}
+		}
+		if w.exact.MatchString(name) {
+			continue
+		}
+		at, distance := -1, 0
+		if !w.ascii || filter.possible(w.text, w.fuzzy.limit) {
+			at, distance = w.fuzzy.find(text)
+		}
+		if inName, d := w.fuzzy.find(name); inName >= 0 && (at < 0 || d < distance) {
+			at, distance = -1, d
+		} else if at < 0 {
+			return 0, 0, 0, false
+		}
+		if typos += distance; typos > maxTypos {
+			return 0, 0, 0, false
+		}
+		if from < 0 {
+			from, to = at, at
+		}
+	}
+	if typos > 0 {
+		rank = 1 + typos
+	} else if len(q.words) > 1 {
+		if at := q.phrase.FindStringIndex(text); at != nil {
+			return 0, at[0], at[1], true
+		}
+		if !q.phrase.MatchString(name) {
+			rank = 1
+		}
+	}
+	if exact > 1 {
+		from, to = q.densest(text)
+	}
+	return rank, from, to, true
+}
+
+// densest finds the first place with the most of the words close to each other.
+func (q *wordSearch) densest(text string) (from, to int) {
+	type place struct{ at, from, to, word int }
+	var near []place
+	most, at, counted := 0, 0, 0
+	for _, m := range q.any.FindAllStringSubmatchIndex(text, 1000) {
+		word := 1
+		for m[2*word] < 0 {
+			word++
+		}
+		at += offset.UTF16(text[counted:m[0]])
+		counted = m[0]
+		near = append(near, place{at, m[0], m[1], word})
+		for at-near[0].at > 100 {
+			near = near[1:]
+		}
+		words := map[int]bool{}
+		for _, p := range near {
+			words[p.word] = true
+		}
+		if len(words) > most {
+			most, from, to = len(words), near[0].from, near[0].to
+		}
+	}
+	return from, to
+}
+
+// around cuts a line of text out of a note, with 55 characters before and 105
+// after a place.
+func around(text string, from, to int) string {
+	for range 55 {
+		_, n := utf8.DecodeLastRuneInString(text[:from])
+		from -= n
+	}
+	for range 105 {
+		_, n := utf8.DecodeRuneInString(text[to:])
+		to += n
+	}
+	return strings.TrimSpace(text[from:to])
+}
+
+func noteTitle(p string) string {
+	name := path.Base(p)
+	if strings.EqualFold(path.Ext(name), ".md") {
+		name = name[:len(name)-3]
+	}
+	return name
+}
+
+// SearchContext finds the notes with all words of the query. At least one is in
+// the text, and others can be in the title. Notes with the words as they were
+// written come first, then those with all of them, then those with a few letters
+// missing, added or different. It stops without a result when the context ends.
 func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 	out := []Hit{}
-	query = strings.TrimSpace(query)
+	q := compileWords(query)
+	if q == nil {
+		return out
+	}
+	ranked := s.search(ctx, q, folder, noteTitle)
+	if ctx.Err() != nil {
+		return nil
+	}
+	for _, hits := range ranked {
+		out = append(out, hits...)
+	}
+	return out
+}
+
+// search returns the notes with a word in their text, by rank.
+func (s *Store) search(ctx context.Context, q *wordSearch, folder string, name func(path string) string) (ranked [2 + maxTypos][]Hit) {
 	folder = strings.TrimSuffix(folder, "/")
-	if query == "" || len(query) > 4096 {
-		return out
-	}
-	pattern, err := regexp.Compile("(?i)" + regexp.QuoteMeta(query))
-	if err != nil {
-		return out
-	}
-	fuzzy := compileFuzzy(query)
-	ascii := strings.IndexFunc(query, func(r rune) bool { return r >= 128 }) < 0
 	// Store heads are immutable after publication. Writers don't wait for the scan.
 	type candidate struct {
 		head   *item
@@ -120,7 +278,6 @@ func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 	}
 	s.mu.RLock()
 	candidates := make([]candidate, 0, len(s.items))
-	var ranked [4][]Hit
 	if h := s.items[folder]; h != nil && h.Kind == KindFolder {
 		folder = h.Path
 	}
@@ -133,43 +290,16 @@ func (s *Store) SearchContext(ctx context.Context, query, folder string) []Hit {
 	s.mu.RUnlock()
 	for _, c := range candidates {
 		if ctx.Err() != nil {
-			return nil
+			return ranked
 		}
 		h := c.head
-		if ascii && !c.filter.possible(query, fuzzy.limit) {
-			continue
+		rank, from, to, ok := q.match(name(h.Path), h.Text, c.filter)
+		if ok && from >= 0 {
+			ranked[rank] = append(ranked[rank], Hit{h.ID, h.Path, around(h.Text, from, to), offset.UTF16(h.Text[:from])})
 		}
-		loc := pattern.FindStringIndex(h.Text)
-		var lo, hi, distance int
-		if loc != nil {
-			lo, hi = loc[0], loc[1]
-		} else {
-			lo, distance = fuzzy.find(h.Text)
-			if lo < 0 {
-				continue
-			}
-			hi = lo
-		}
-		from := offset.UTF16(h.Text[:lo])
-		for range 55 {
-			if lo == 0 {
-				break
-			}
-			_, n := utf8.DecodeLastRuneInString(h.Text[:lo])
-			lo -= n
-		}
-		for range 105 {
-			if hi == len(h.Text) {
-				break
-			}
-			_, n := utf8.DecodeRuneInString(h.Text[hi:])
-			hi += n
-		}
-		ranked[distance] = append(ranked[distance], Hit{h.ID, h.Path, strings.TrimSpace(h.Text[lo:hi]), from})
 	}
 	for _, hits := range ranked {
 		sortHits(hits)
-		out = append(out, hits...)
 	}
-	return out
+	return ranked
 }

@@ -1,16 +1,12 @@
-import { CornerDownLeft, Hash } from 'lucide-react'
+import { CornerDownLeft, FilePlus2, Hash } from 'lucide-react'
 import { pageImage } from '../icons/pageIcons'
 import { snippet } from '../markdown/plain'
 import { noteCount } from '../markdown/tags'
 import type { Vault } from '../sync/types'
 import { dirname } from '../vault/paths'
 import type { Result } from './Finder'
+import { Marked } from './Marked'
 import { presentation, type Tree } from './tree'
-
-function highlight(excerpt: string, pattern: RegExp) {
-  const parts = excerpt.split(pattern)
-  return parts.map((part, index) => (index % 2 ? <mark key={index}>{part}</mark> : part))
-}
 
 /** One result of the search, with the text around what was looked for. */
 export function FinderRow({
@@ -30,7 +26,7 @@ export function FinderRow({
   count: number
   // Enter opens this one.
   current: boolean
-  // Matches the text to mark in an excerpt.
+  // Matches the words to mark.
   pattern?: RegExp
   tree: Tree
   vault: Vault
@@ -45,6 +41,17 @@ export function FinderRow({
     'aria-setsize': count,
     onClick,
   }
+  if ('create' in item)
+    return (
+      <div {...option}>
+        <FilePlus2 size={17} />
+        <div>
+          <strong>Create “{item.create}”</strong>
+          <small>No matches</small>
+        </div>
+        <CornerDownLeft size={15} />
+      </div>
+    )
   if ('notes' in item)
     return (
       <div {...option}>
@@ -60,10 +67,14 @@ export function FinderRow({
     <div {...option}>
       {pageImage(tree.paths, entry, vault) || icon || <Glyph size={17} />}
       <div>
-        <strong>{title}</strong>
+        <strong>
+          <Marked text={title} pattern={pattern} />
+        </strong>
         <small>{dirname(entry.path)}</small>
         {'excerpt' in item && item.excerpt && (
-          <span>{pattern ? highlight(snippet(item.excerpt, pattern), pattern) : snippet(item.excerpt)}</span>
+          <span>
+            <Marked text={snippet(item.excerpt, pattern)} pattern={pattern} />
+          </span>
         )}
       </div>
       {current && <CornerDownLeft size={15} />}

@@ -2,10 +2,12 @@ import type { Entry, Hit, Tag } from '../api'
 import { noteTags, type TagUse } from '../markdown/noteTags'
 import { properties } from '../markdown/properties'
 import { hasTag } from '../markdown/tags'
-import Fuse from 'fuse.js'
 import { linkTarget, resolve } from '../vault/links'
+import { byName } from '../vault/noteFolders'
+import { label } from '../vault/titles'
 import { markdownSupport } from '../markdown/grammar'
 import type { Repository } from './storage'
+import { around, WordSearch } from './wordSearch'
 
 interface Target {
   target: string
@@ -82,34 +84,23 @@ export class LocalIndex {
     else this.contents.set(id, { text, hash })
   }
   search(query: string, folder: string, entries: Entry[]) {
-    const hits: Hit[] = []
-    const fuzzy: { hit: Hit; score: number }[] = []
+    const words = new WordSearch(query)
+    const found: { hit: Hit; rank: number }[] = []
     let partial = false
-    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu')
     for (const entry of entries) {
       if (entry.deleted || entry.kind !== 'note' || (folder && !entry.path.startsWith(folder + '/'))) continue
-      const doc = this.contents.get(entry.id)
-      if (!doc) {
+      const text = this.contents.get(entry.id)?.text
+      if (text === undefined) {
         partial = true
         continue
       }
-      const match = pattern.exec(doc.text)
-      if (match) hits.push(hit(entry, doc.text, match.index))
-      else if (query.length >= 4 && query.length <= 64) {
-        const result = Fuse.match(query, doc.text, {
-          ignoreLocation: true,
-          includeMatches: true,
-          minMatchCharLength: 2,
-          threshold: Math.min(3, Math.floor(query.length / 3)) / query.length,
-        })
-        if (!result.isMatch || !result.indices?.length) continue
-        const [from] = result.indices.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a))
-        fuzzy.push({ hit: hit(entry, doc.text, from), score: result.score })
-      }
+      const match = words.match(label(entry), text)
+      if (!match || match.from < 0) continue
+      const { rank, from, to } = match
+      found.push({ rank, hit: { id: entry.id, path: entry.path, from, excerpt: around(text, from, to) } })
     }
-    fuzzy.sort((a, b) => a.score - b.score)
-    for (const result of fuzzy) hits.push(result.hit)
-    return { hits, partial }
+    found.sort((a, b) => a.rank - b.rank || byName(a.hit.path, b.hit.path))
+    return { hits: found.map(({ hit }) => hit), partial }
   }
   private tagged(entries: Entry[]) {
     const notes: { entry: Entry; text: string; tags: TagUse[] }[] = []

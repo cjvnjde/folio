@@ -10,12 +10,12 @@ import { join } from '../vault/paths'
 import { newNote } from '../vault/templates'
 import { download, duplicate } from './files'
 import type { TreeHandle } from './FileTree'
-import { outermost, presentation, type Tree } from './tree'
+import { filename, outermost, presentation, type Tree } from './tree'
 import type { NavigationProps } from './types'
 
 /** What can be done with files from the tree, its menu and the buttons above it. */
 export interface FileActions {
-  create: (kind: 'note' | 'folder', parent?: string) => Promise<void>
+  create: (kind: 'note' | 'folder', parent?: string, name?: string) => Promise<void>
   rename: (entry: Entry) => void
   // Asks for the folder. The keyboard alternative to dragging an entry.
   move: (entry: Entry) => void
@@ -46,13 +46,13 @@ export function useFileActions({
 } & Pick<NavigationProps, 'onOpen' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
   const pendingNames = useRef(new Set<string>())
   return useStableCallbacks<FileActions>({
-    async create(kind, parent = '') {
+    async create(kind, parent = '', name = 'Untitled') {
       if (kind === 'folder') {
         onShowTree()
         treeRef.current?.newFolder(parent)
         return
       }
-      const base = join(parent, 'Untitled')
+      const base = join(parent, filename(name, 'note')).slice(0, -3)
       let path = `${base}.md`
       for (let i = 2; tree.paths.has(path) || pendingNames.current.has(path); i++) {
         path = `${base} (${i}).md`

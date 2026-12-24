@@ -9,6 +9,7 @@ import { useStableCallback } from '../ui/useStableCallback'
 import { findPage, findPages, pageAddress } from '../vault/address'
 import { decodeFragment, resolve } from '../vault/links'
 import { missingNotePath } from '../vault/paths'
+import { label, pageTitle } from '../vault/titles'
 import { useReadingPosition, type Jump } from './useReadingPosition'
 
 /** A link that leads to no file, or to more than one. */
@@ -227,9 +228,11 @@ export function usePageNavigation({
     // Whether the open note was just created here.
     fresh: !!doc && fresh === doc.id,
     open,
+    // A note without a name starts with its title, and one that has a name with its text.
     openCreated: (entry: Entry) => {
-      setFresh(entry.id)
-      void open(entry.id)
+      const named = !!pageTitle(label(entry))
+      if (!named) setFresh(entry.id)
+      void open(entry.id, { focus: named })
     },
     // Follows a link of a note, or of the open one.
     follow,

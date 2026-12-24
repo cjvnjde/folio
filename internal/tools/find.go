@@ -51,13 +51,13 @@ func (c *Call) describeAll(entries []vault.Entry) []any {
 
 type searchArgs struct {
 	listArgs
-	Query string `json:"query,omitempty" jsonschema:"Text to find, at most 4096 bytes. Required without a tag"`
+	Query string `json:"query,omitempty" jsonschema:"Words to find, at most 4096 bytes. Required without a tag"`
 	Tag   string `json:"tag,omitempty" jsonschema:"Tag without #, such as trip or trip/hiking"`
 }
 
 var search = Define(Tool{
 	Name:        "search",
-	Description: "Search the text of notes and the paths of files and folders, best match first. Set tag to keep only notes with that tag or one nested in it, also without a query. Search inside one note with search_note.",
+	Description: "Find the notes, files and folders with all words of the query in their text or path, in any order. Those with the exact phrase come first, those with small typos last. Fewer words find more. Set tag to keep only notes with that tag or one nested in it, also without a query. Search inside one note with search_note.",
 	Activity:    "Searching notes…", Needs: []Scope{Read},
 }, func(c *Call, in searchArgs) (Fields, error) {
 	folder, err := c.folder(in.Folder)

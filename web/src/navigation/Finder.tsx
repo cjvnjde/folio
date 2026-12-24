@@ -7,8 +7,10 @@ import { errorMessage } from '../lib/errors'
 import { matchTags } from '../markdown/tags'
 import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
+import { validatePath } from '../vault/validation'
 import { FinderRow } from './FinderRow'
-import { presentation, type Tree } from './tree'
+import { wordPattern } from './Marked'
+import { filename, pathError, presentation, type Tree } from './tree'
 import type { NavigationProps } from './types'
 
 interface Matches {
@@ -16,8 +18,30 @@ interface Matches {
   partial: boolean
   error?: string
 }
-// A note or folder found by name, a place in a note, or a tag to search in.
-export type Result = Entry | Hit | Tag
+// A note or folder found by name, a place in a note, a tag to search in, or the
+// name for a new note.
+export type Result = Entry | Hit | Tag | { create: string }
+const key = (item: Result) => ('create' in item ? '+' : 'notes' in item ? '#' + item.name : item.id)
+
+// All words have to be in a name, in any order. Those with the words as they
+// were typed come first.
+function byName(fuse: Fuse<Entry>, query: string) {
+  const phrase = query.replace(/\s+/g, ' ').toLowerCase()
+  const names = fuse.search({ $and: phrase.split(' ').map((name) => ({ name })) }).map((hit) => hit.item)
+  const typed = (entry: Entry) => Number(presentation(entry).title.toLowerCase().includes(phrase))
+  return names.sort((a, b) => typed(b) - typed(a))
+}
+
+function available(name: string, tree: Tree, entries: Entry[]) {
+  const path = filename(name, 'note')
+  if (pathError(tree, '', path)) return false
+  try {
+    validatePath(entries, path, 'note')
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** Finds notes and folders by name and text, and notes by tag. */
 export function Finder({
@@ -27,6 +51,7 @@ export function Finder({
   close,
   onOpen,
   onFolder,
+  onCreate,
 }: {
   tree: Tree
   vault: Vault
@@ -35,6 +60,7 @@ export function Finder({
   close: () => void
   onOpen: NavigationProps['onOpen']
   onFolder: (path: string) => void
+  onCreate: (name: string) => void
 }) {
   const [text, setText] = useState('')
   const [cursor, setCursor] = useState(0)
@@ -70,7 +96,7 @@ export function Finder({
   const matches = useMemo((): Result[] => {
     if (listing) return listed
     if (!query && tagged) return tagged.hits.filter((hit) => tree.byId.has(hit.id))
-    const names = query ? fuse.search(query).map((hit) => hit.item) : files
+    const names = query ? byName(fuse, query) : files
     if (!found?.hits.length) return names
     const live = new Map(files.map((entry) => [entry.id, entry.kind]))
     const seen = new Set(names.map((entry) => entry.id))
@@ -82,18 +108,20 @@ export function Finder({
     }
     return items
   }, [listing, listed, query, tagged, tree, fuse, files, found])
+  const searched = !!query && !!found && !found.error
+  const creatable = useMemo(
+    () => searched && !tag && !matches.length && available(query, tree, vault.entries),
+    [searched, tag, matches, query, tree, vault.entries],
+  )
   // The list stays as it is until there is something else to show.
   const loading = listing ? !tags : !!tag && !tagged
   const last = useRef(matches)
-  const results = loading ? last.current : matches
+  const results = loading ? last.current : creatable ? [{ create: query }] : matches
   useLayoutEffect(() => void (last.current = results))
   const current = Math.min(cursor, results.length - 1)
   const shown = Math.max(limit, current + 1)
   const visible = shown >= results.length ? results : results.slice(0, shown)
-  const pattern = useMemo(
-    () => new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'iu'),
-    [query],
-  )
+  const pattern = useMemo(() => (query ? wordPattern(query) : undefined), [query])
   const search = useEffectEvent((q: string, signal: AbortSignal) => vault.search(q, '', signal))
   const openPending = useRef(false)
   const openFirstHit = useEffectEvent((hits: Hit[]) => {
@@ -163,8 +191,9 @@ export function Finder({
   function open(item: Result) {
     if ('notes' in item) return choose(item.name)
     close()
+    if ('create' in item) onCreate(item.create)
     // Approximate hits provide a useful jump position, not an exact selection.
-    if ('from' in item) onOpen(item.id, item.from)
+    else if ('from' in item) onOpen(item.id, item.from)
     else if (item.kind === 'folder') onFolder(item.path)
     else onOpen(item.id)
   }
@@ -240,13 +269,13 @@ export function Finder({
       >
         {visible.map((item, index) => (
           <FinderRow
-            key={'notes' in item ? '#' + item.name : item.id}
+            key={key(item)}
             id={`${listId}-${index}`}
             item={item}
             index={index}
             count={results.length}
             current={index === current}
-            pattern={query ? pattern : undefined}
+            pattern={pattern}
             tree={tree}
             vault={vault}
             onClick={() => open(item)}

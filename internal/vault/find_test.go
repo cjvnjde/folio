@@ -5,14 +5,16 @@ import (
 	"testing"
 )
 
-func TestFindRanksTextBeforeNamesAndKeepsTags(t *testing.T) {
+func TestFindLooksInTextsAndPathsAndKeepsTags(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	create(t, s, "typo", "a.md", "a lakc #trip")
 	create(t, s, "exact", "Trips/z.md", "The lake #trip")
 	create(t, s, "name", "Trips/Lake.md", "Empty")
 	create(t, s, "other", "Soup.md", "Boil it #food")
 	for _, c := range []struct{ query, folder, tag, want string }{
-		{"lake", "", "", "exact typo name"},
+		{"lake", "", "", "exact name typo"},
+		{"trips lake", "", "", "exact name typo"},
+		{"the trips lake", "", "", "exact"},
 		{" LAKE ", "/Trips/", "", "exact name"},
 		{"lake", "", "#Trip", "exact typo"},
 		{"", "", "food", "other"},

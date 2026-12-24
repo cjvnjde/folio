@@ -25,7 +25,10 @@ Press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd> or choose **Search vault**.
 
 ![The search with notes that contain the word ridge](../images/search.webp)
 
-It looks at names first, then at the text, and forgives small typing mistakes. Type `#` to search by [tag](../write/links-and-tags.md#tags).
+It looks at names first, then at the text. Type a few words in any order: `risotto lemon` also finds **Lemon risotto**. Small typing mistakes are fine.
+
+- **New note:** when nothing matches, press <kbd>Enter</kbd> to create a note with that name.
+- **Tags:** type `#` to search by [tag](../write/links-and-tags.md#tags).
 
 To search only the open note, press <kbd>Ctrl/⌘</kbd> <kbd>F</kbd>. The arrow beside the field opens **Replace**.
 

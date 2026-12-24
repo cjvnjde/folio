@@ -161,6 +161,7 @@ export default function Navigation({
             onShowTree()
             treeRef.current?.reveal(path)
           }}
+          onCreate={(name) => void create('note', '', name)}
         />
       )}
       {dialog?.type === 'trash' && <TrashDialog {...shared} />}

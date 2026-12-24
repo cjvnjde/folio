@@ -1,0 +1,80 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Entry, Hit } from '../api'
+import type { Vault } from '../sync/types'
+import { render, type } from '../ui/testing'
+import { Finder } from './Finder'
+import { organize } from './tree'
+
+// jsdom has no modal dialogs.
+vi.mock('../ui/Modal', () => ({ Modal: ({ children }: { children: ReactNode }) => children }))
+
+const note = (path: string): Entry => ({ id: path, path, kind: 'note', revision: 1, size: 1, hash: '' })
+const search = vi.fn<(query: string) => Hit[]>(() => [])
+
+function open(paths: string[]) {
+  const entries = paths.map(note)
+  const vault = {
+    entries,
+    online: true,
+    search: async (query: string) => ({ hits: search(query), partial: false }),
+  }
+  const actions = { close: vi.fn(), onOpen: vi.fn(), onFolder: vi.fn(), onCreate: vi.fn() }
+  render(<Finder tree={organize(entries, '')} vault={vault as unknown as Vault} {...actions} />)
+  const input = document.querySelector('input')!
+  return {
+    ...actions,
+    async type(value: string, wait = 200) {
+      type(input, value)
+      await act(() => vi.advanceTimersByTimeAsync(wait))
+    },
+    press(key: string) {
+      act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+    },
+    results: () => [...document.querySelectorAll('[role=option] strong')].map((title) => title.textContent),
+    marked: () => [...document.querySelectorAll('mark')].map((mark) => mark.textContent),
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  search.mockReset().mockReturnValue([])
+  Element.prototype.scrollIntoView = () => {}
+})
+afterEach(() => vi.useRealTimers())
+
+it('finds names with all words in any order', async () => {
+  const finder = open(['Lemon cake.md', 'The risotto lemon.md', 'Lemon risotto.md', 'Risotto.md'])
+  await finder.type('risotto lemon')
+  expect(finder.results()).toEqual(['The risotto lemon', 'Lemon risotto'])
+  expect(finder.marked()).toEqual(['risotto', 'lemon', 'Lemon', 'risotto'])
+})
+
+it('marks every word in a text', async () => {
+  const finder = open(['Dinner.md'])
+  search.mockReturnValue([
+    { id: 'Dinner.md', path: 'Dinner.md', from: 0, excerpt: 'Add lemon to **risotto** and lemons' },
+  ])
+  await finder.type('risotto to lemon')
+  expect(finder.marked()).toEqual(['lemon', 'to', 'risotto', 'lemon'])
+})
+
+it('offers to create a note when nothing matches', async () => {
+  const finder = open(['Dinner.md'])
+  await finder.type('Paella ')
+  expect(finder.results()).toEqual(['Create “Paella”'])
+  finder.press('Enter')
+  expect(finder.close).toHaveBeenCalled()
+  expect(finder.onCreate).toHaveBeenCalledWith('Paella')
+})
+
+it('creates nothing before the search is done or with a name that is not allowed', async () => {
+  const finder = open(['Dinner.md'])
+  await finder.type('Paella', 100)
+  finder.press('Enter')
+  await finder.type('Paella', 200)
+  expect(finder.onCreate).not.toHaveBeenCalled()
+  await finder.type('Paella: the best/worst')
+  expect(finder.results()).toEqual([])
+})

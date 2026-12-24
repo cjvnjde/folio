@@ -1,0 +1,36 @@
+[
+  { "query": "risotto lemon", "name": "Dinner", "text": "A lemon risotto", "rank": 1, "from": 2 },
+  { "query": "Lemon  Risotto", "name": "Dinner", "text": "Fresh lemon\nrisotto", "rank": 0, "from": 6 },
+  { "query": "risotto lemon", "name": "Lemon risotto", "text": "Stir the risotto", "rank": 1, "from": 9 },
+  { "query": "lemon risotto", "name": "Lemon risotto", "text": "Stir the risotto", "rank": 0, "from": 9 },
+  { "query": "lemon risotto", "name": "Lemon risotto", "text": "Stir", "rank": 0, "from": -1 },
+  { "query": "lemon soup", "name": "Lemon risotto", "text": "Stir the risotto", "rank": null },
+  { "query": "lemon lemon", "name": "", "text": "One lemon", "rank": 0, "from": 4 },
+  { "query": "zitrone", "name": "", "text": "Zitronensaft", "rank": 0, "from": 0 },
+  { "query": "installaton", "name": "", "text": "𐐀\r\nInstallation", "rank": 2, "from": 4 },
+  { "query": "instalation gide", "name": "", "text": "Guide to the installation", "rank": 3, "from": 13 },
+  { "query": "installation gide", "name": "", "text": "Guide to the installation", "rank": 2, "from": 13 },
+  { "query": "gide installation", "name": "Guide", "text": "The installation", "rank": 2, "from": 4 },
+  { "query": "instxllxtixn guxde", "name": "", "text": "Guide to the installation", "rank": null },
+  { "query": "abc", "name": "", "text": "abd", "rank": null },
+  {
+    "query": "abcdefghijklmnopqrstuvwxyzabcdefg",
+    "name": "",
+    "text": "abcdefghijklmnopqrstuvwxyzabcdef",
+    "rank": null
+  },
+  {
+    "query": "abcdefghijklmnopqrstuvwxyzabcdef",
+    "name": "",
+    "text": "abcdefghijklmnopqrstuvwxyzabcde",
+    "rank": 2,
+    "from": 0
+  },
+  { "query": "ÜBUNG strasse", "name": "", "text": "Straße, strasse, übung", "rank": 1, "from": 8 },
+  { "query": "привет", "name": "", "text": "Скажи Превет", "rank": 2, "from": 6 },
+  { "query": "日本 東京", "name": "東京", "text": "🗾 日本", "rank": 1, "from": 3 },
+  { "query": "c++ (draft)", "name": "", "text": "A (draft) on C++", "rank": 1, "from": 2 },
+  { "query": "tall kelvin", "name": "", "text": "\u212Aelvin is TALL", "rank": 1, "from": 0 },
+  { "query": "", "name": "a", "text": "a", "rank": null },
+  { "query": " \n", "name": "a", "text": " \n", "rank": null }
+]

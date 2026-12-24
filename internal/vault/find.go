@@ -6,9 +6,10 @@ import (
 	"strings"
 )
 
-// Find is the search for programs: the assistant and MCP clients. It returns
-// the notes with the query in their text, best match first, then the files and
-// folders with it in their path. A tag keeps only the notes that have it.
+// Find is the search for programs: the assistant and MCP clients. It finds the
+// notes, files and folders with all words of the query in their text or path,
+// best match first. Among equal ones those with a word in their text come first.
+// A tag keeps only the notes that have it.
 //
 // Without a query it lists the notes with the tag, or everything in the folder.
 func (s *Store) Find(ctx context.Context, query, folder, tag string) []Hit {
@@ -25,20 +26,46 @@ func (s *Store) Find(ctx context.Context, query, folder, tag string) []Hit {
 			tagged[h.ID] = true
 		}
 	}
-	hits := s.SearchContext(ctx, query, folder)
-	found := make(map[string]bool, len(hits))
-	for _, h := range hits {
-		found[h.ID] = true
-	}
+	hits := []Hit{}
 	entries, _ := s.Tree()
-	lower := strings.ToLower(query)
-	for _, e := range entries {
-		if !e.Deleted && !found[e.ID] && nested(e.Path, folder) && strings.Contains(strings.ToLower(e.Path), lower) {
-			hits = append(hits, Hit{ID: e.ID, Path: e.Path, Excerpt: e.Path})
+	entries = slices.DeleteFunc(entries, func(e Entry) bool { return e.Deleted || !nested(e.Path, folder) })
+	if query == "" {
+		for _, e := range entries {
+			hits = append(hits, pathHit(e))
 		}
+		return hits
+	}
+	q := compileWords(query)
+	if q == nil {
+		return hits
+	}
+	ranked := s.search(ctx, q, folder, func(p string) string { return p })
+	if ctx.Err() != nil {
+		return nil
+	}
+	found := map[string]bool{}
+	for _, hits := range ranked {
+		for _, h := range hits {
+			found[h.ID] = true
+		}
+	}
+	for _, e := range entries {
+		if found[e.ID] {
+			continue
+		}
+		if rank, _, _, ok := q.match(e.Path, "", nil); ok {
+			ranked[rank] = append(ranked[rank], pathHit(e))
+		}
+	}
+	for _, part := range ranked {
+		hits = append(hits, part...)
 	}
 	if tag != "" {
 		hits = slices.DeleteFunc(hits, func(h Hit) bool { return !tagged[h.ID] })
 	}
 	return hits
+}
+
+func pathHit(e Entry) Hit {
+	return Hit{ID: e.ID, Path: e.Path, Excerpt: e.Path}
 }

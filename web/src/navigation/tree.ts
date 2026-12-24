@@ -1,9 +1,8 @@
 import { FileText, Folder, FolderOpen } from 'lucide-react'
 import { splitTitle, label } from '../vault/titles'
+import { byName } from '../vault/noteFolders'
 import { iconFolder, basename, dirname, join } from '../vault/paths'
 import type { Entry } from '../api'
-
-const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 export function presentation(entry: Entry, expanded = false) {
   const name = label(entry)
@@ -76,7 +75,7 @@ export function organize(entries: Entry[], assets: string): Tree {
     if (siblings) siblings.push(entry)
     else children.set(parent, [entry])
   }
-  const compare = (a: Entry, b: Entry) => order.compare(a.path, b.path)
+  const compare = (a: Entry, b: Entry) => byName(a.path, b.path)
   for (const siblings of children.values()) {
     siblings.sort((a, b) => Number(b.kind === 'folder') - Number(a.kind === 'folder') || compare(a, b))
   }
