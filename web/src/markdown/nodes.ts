@@ -11,6 +11,12 @@ const code = 'FencedCode CodeBlock FrameCode FrameBlock'
 const comments = 'Comment CommentBlock NoteComment'
 const spans = 'InlineCode InlineMath HTMLTag URL Autolink Wiki WikiEmbed'
 
+// Blocks that hold lines of text. A style or a link ends with its block.
+export const isTextBlock = group(
+  'Paragraph Task ATXHeading1 ATXHeading2 ATXHeading3 ATXHeading4 ATXHeading5 ATXHeading6',
+  'SetextHeading1 SetextHeading2',
+)
+
 // Blocks with a syntax of their own. No list, heading or quote starts in them.
 export const isOwnBlock = group(code, 'HTMLBlock DisplayMath Table')
 

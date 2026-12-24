@@ -3,7 +3,7 @@ import type { EditorState, Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import type { Format } from './types'
 import { continueMarkdown } from './enter'
-import { currentBlock, formatSelection } from './format'
+import { activeFormats, currentBlock, formatSelection } from './format'
 import { formatting } from './presentation'
 import { revealBlock } from './reveal'
 import { editorState, show, type as typeAt } from './testState'
@@ -102,6 +102,60 @@ describe('block formats over several lines', () => {
   it('start a list on an empty line', () => {
     expect(format('', 'bullet')).toBe('- ')
     expect(format('\n', 'number')).toBe('1. \n')
+  })
+})
+
+describe('a style over several blocks', () => {
+  const format = (marked: string, kind: Format = 'bold', source = false) => {
+    const state = editorState(marked, { source })
+    return state.update(formatSelection(state, kind)).state
+  }
+
+  it.each([
+    ['- ‸one\n‸- two', '- **‸one‸**\n- two'],
+    ['- ‸one\n- two\n‸- three', '- **‸one**\n- **two‸**\n- three'],
+    ['a ‸b\n\nc‸ d', 'a **‸b**\n\n**c‸** d'],
+    ['‸# One #\n\nTwo\n===\n\nthree‸', '# **‸One** #\n\n**Two**\n===\n\n**three‸**'],
+    ['‸one\n\n- [ ] two\n  1. three‸', '**‸one**\n\n- [ ] **two**\n  1. **three‸**'],
+    ['‸one\n\n> [!NOTE] two\n\n[^1]: three four‸', '**‸one**\n\n> [!NOTE] **two**\n\n[^1]: **three four‸**'],
+    ['‸one\n\n![[a.png]]\n\n```\ncode\n```\ntwo‸', '**‸one**\n\n![[a.png]]\n\n```\ncode\n```\n**two‸**'],
+    ['‸one\ntwo‸', '**‸one\ntwo‸**'],
+  ])('marks the text of each in %j', (before, after) => {
+    expect(show(format(before))).toBe(after)
+  })
+
+  it.each([
+    ['**a ‸b** c‸ d', '*‸**a b** c‸* d'],
+    ['a ‸b *c `d‸e` f* g', 'a *‸b *c `de` f*‸* g'],
+    ['a [[b‸c]] d‸ e', 'a *‸[[bc]] d‸* e'],
+    ['a ‸b #c‸d', 'a *‸b #cd‸*'],
+    ['a [b ‸c‸ d](e)', 'a [b *‸c‸* d](e)'],
+    ['| a **b‸c** d‸ |\n| --- |', '| a *‸**bc** d‸* |\n| --- |'],
+  ])('takes in all of what other marks are for in %j', (before, after) => {
+    expect(show(format(before, 'italic', true))).toBe(after)
+  })
+
+  it('can take code off a part of it', () => {
+    expect(show(format('`a ‸b‸ c`', 'code'))).toBe('`a` ‸b‸ `c`')
+  })
+
+  it('leaves the markers of the blocks alone in Source too', () => {
+    expect(show(format('‸- one\n- two‸', 'italic', true))).toBe('- *‸one*\n- *two‸*')
+    expect(show(format('‸- one\n- two‸', 'link', true))).toBe('- [‸one](https://)\n- [two‸](https://)')
+  })
+
+  it('goes away only when all of the text has it', () => {
+    const some = editorState('- **‸one**\n- two‸')
+    expect(activeFormats(some)).toEqual([])
+    const all = some.update(formatSelection(some, 'bold')).state
+    expect(show(all)).toBe('- ‸**one**\n- **two‸**')
+    expect(activeFormats(all)).toEqual(['bold'])
+    expect(show(all.update(formatSelection(all, 'bold')).state)).toBe('- ‸one\n- two‸')
+  })
+
+  it('has nothing to mark in a selected line break', () => {
+    expect(show(format('- one‸\n‸- two'))).toBe('- one‸\n‸- two')
+    expect(show(format('- one‸\n‸- two', 'link'))).toBe('- one‸\n‸- two')
   })
 })
 

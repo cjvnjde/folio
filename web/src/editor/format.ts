@@ -13,9 +13,12 @@ import {
 import { Direction, keymap, showTooltip, type DecorationSet, type EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import type { Format } from './types'
+import { mediaLine } from '../markdown/grammar'
+import { enclosing, isRaw, isTextBlock } from '../markdown/nodes'
 import { calloutTitleAt } from './callouts'
 import { titleAt } from './folds'
-import { editLink, linkEditor, linkTools } from './linkEditor'
+import type { Span } from './gallery'
+import { editLink, linkActions, linkEditor, linkTools } from './linkEditor'
 import { keys } from '../ui/shortcuts'
 import './formatting.css'
 import { formatting, type InlineSpan } from './presentation'
@@ -163,14 +166,66 @@ function selectedText(state: EditorState) {
   return { from, to }
 }
 
-// The styles a button would take off the selected text again.
-export function activeFormats(state: EditorState): Format[] {
+// What comes before the text of a block: the marker of a heading or a to-do, the type of a
+// callout or the number of a footnote.
+const marker = /^(?:#{1,6}[ \t]+|\[(?:[ xX]?|![\w-]+)\](?:[ \t]+|$)|\[\^[^\s[\]]+\]:[ \t]*)/
+
+// Marks can't cross each other, as in "**a [b** c](d)", or start inside a wiki link or
+// code. A text that reaches into something like that takes in all of it.
+function whole(block: SyntaxNode, own: string, { from, to }: Span): Span {
+  for (let node = block.childAfter(from); node && node.from < to; node = node.nextSibling) {
+    if (from <= node.from && node.to <= to) continue
+    const { name, firstChild, lastChild } = node
+    const marked = firstChild && lastChild && (name === own || !isRaw(name))
+    if (marked && firstChild.to <= from && to <= lastChild.from) return whole(node, own, { from, to })
+    from = Math.min(from, node.from)
+    to = Math.max(to, node.to)
+  }
+  return { from, to }
+}
+
+// The selected text of each block, without the space around it. Styles and links end
+// with their block, so each block gets its own.
+function selectedTexts(state: EditorState, kind: keyof typeof spans = 'code'): Span[] {
+  const { from, to } = selectedText(state)
+  const texts: Span[] = []
+  const add = (block: SyntaxNode | null, from: number, to: number) => {
+    const text = state.sliceDoc(from, to)
+    if (!text.trim()) return
+    const trimmed = {
+      from: from + text.length - text.trimStart().length,
+      to: to - text.length + text.trimEnd().length,
+    }
+    texts.push(block ? whole(block, spans[kind][0], trimmed) : trimmed)
+  }
+  let blocks = 0
+  treeTo(state, to).iterate({
+    from,
+    to,
+    enter({ node }) {
+      if (!isTextBlock(node.name)) return
+      const text = state.sliceDoc(node.from, node.to)
+      const { lastChild } = node
+      // The line below a heading, or the "#" after it.
+      const end = lastChild?.name === 'HeaderMark' && lastChild.from > node.from ? lastChild.from : node.to
+      blocks++
+      if (!mediaLine.test(text))
+        add(node, Math.max(from, node.from + (marker.exec(text)?.[0].length ?? 0)), Math.min(to, end))
+      return false
+    },
+  })
+  // A cell of a table, or code.
+  if (!blocks)
+    add(
+      enclosing(treeTo(state, to).resolveInner(from, 1), (name) => name === 'TableCell'),
+      from,
+      to,
+    )
+  return texts
+}
+
+function stylesOf(state: EditorState, { from, to }: Span) {
   const live = state.facet(formatting)
-  let { from, to } = selectedText(state)
-  const text = state.sliceDoc(from, to)
-  if (!text.trim()) return []
-  from += text.length - text.trimStart().length
-  to -= text.length - text.trimEnd().length
   const found = new Set<string>()
   if (live?.links.some((l) => l.from <= from && to <= l.to)) found.add('Link')
   for (let node: SyntaxNode | null = treeTo(state, to).resolve(from, 1); node; node = node.parent) {
@@ -184,27 +239,41 @@ export function activeFormats(state: EditorState): Format[] {
     )
       found.add(name)
   }
-  return (Object.keys(spans) as (keyof typeof spans)[]).filter((kind) => found.has(spans[kind][0]))
+  return found
+}
+
+// The styles a button would take off the selected text again.
+export function activeFormats(state: EditorState): Format[] {
+  const found = selectedTexts(state).map((text) => stylesOf(state, text))
+  if (!found.length) return []
+  return (Object.keys(spans) as (keyof typeof spans)[]).filter((kind) =>
+    found.every((names) => names.has(spans[kind][0])),
+  )
 }
 
 function inlineFormat(state: EditorState, kind: keyof typeof spans): TransactionSpec {
+  const live = state.facet(formatting)
+  const { main } = state.selection
+  // The title of a collapsible block is HTML, which has no Markdown styles.
+  if (titleAt(state, main.from) || titleAt(state, main.to)) return {}
+  const texts = selectedTexts(state, kind)
+  if (live && !texts.length && !main.empty) return {}
+  if (kind === 'link' && live) return { effects: editLink.of(linkTools(state, live, texts)) }
+  if (texts.length < 2) return textFormat(state, kind, texts[0] ?? selectedText(state))
+  const without = texts.filter((text) => !stylesOf(state, text).has(spans[kind][0]))
+  const changes = state.changes(
+    (without.length ? without : texts).map((text) => textFormat(state, kind, text).changes ?? []),
+  )
+  const [{ from }] = texts,
+    { to } = texts.at(-1)!
+  return { changes, selection: EditorSelection.single(changes.mapPos(from, 1), changes.mapPos(to, -1)) }
+}
+
+function textFormat(state: EditorState, kind: keyof typeof spans, { from, to }: Span): TransactionSpec {
   const { doc } = state,
     live = state.facet(formatting)
-  let { from, to } = state.selection.main
-  // The title of a collapsible block is HTML, which has no Markdown styles.
-  if (titleAt(state, from) || titleAt(state, to)) return {}
   let [name, left, right = left] = spans[kind]
-  ;({ from, to } = selectedText(state))
-  if (kind === 'link' && live) {
-    const link = live.links.find((l) => l.from <= from && to <= l.to)
-    return { effects: editLink.of(linkTools(state, link, true, live, { from, to })) }
-  }
   const text = doc.sliceString(from, to)
-  if (live && text && !text.trim()) return {}
-  if (text.trim()) {
-    from += text.length - text.trimStart().length
-    to -= text.length - text.trimEnd().length
-  }
   // Look at syntax, not adjacent asterisks: italic inside bold is not already italic.
   for (let node = treeTo(state, to).resolve(from, 1); ;) {
     if (node.name === name && node.firstChild && node.lastChild) {
@@ -612,7 +681,7 @@ export const formatKeys = [
     const { head, empty } = state.selection.main
     if (!empty || !live.focused) return null
     const link = live.links.find((l) => l.from <= head && head <= l.to)
-    return link ? linkTools(state, link, false, live) : null
+    return link ? linkActions(state, live, link) : null
   }),
   EditorState.transactionFilter.of(input),
   keymap.of([
