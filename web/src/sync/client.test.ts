@@ -331,6 +331,22 @@ it('shows what is on the device before the server answers', async () => {
   expect(client.snapshot().loading).toBe(false)
 })
 
+it('saves again after the browser could not open its storage once', async () => {
+  const server = new FakeServer(session('unopened'), { 'A.md': 'one' })
+  vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
+    throw new DOMException('Connection to the database was lost.', 'UnknownError')
+  })
+  const client = open(server.session)
+  await status(client, 'Not saved')
+  await client.snapshot().sync()
+  await status(client, 'Synced')
+  await client.snapshot().open('A.md')
+  client.snapshot().edit('A.md', 'one more')
+  await client.snapshot().flush()
+  const { pending } = await new Repository().start(server.session)
+  expect(pending.map((op) => op.text)).toEqual(['one more'])
+})
+
 it('saves the open note before another one opens', async () => {
   const server = new FakeServer(session('leaving'), { 'A.md': 'one', 'B.md': 'two' })
   const client = await writing(server, 'A.md')

@@ -74,10 +74,13 @@ export class LocalCopy {
     return (this.loaded ??= this.repo.start(this.session).then(
       (data) => {
         this.show(data)
+        this.health.saved()
         this.health.loading = data.cursor < 0 && navigator.onLine
         this.events.loaded()
       },
       (error) => {
+        // The next attempt opens it again.
+        this.loaded = undefined
         this.health.loading = false
         this.health.notSaved(error)
         throw error
