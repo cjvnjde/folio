@@ -357,6 +357,7 @@
   border-top: 1px solid var(--line);
 }
 .fn-bottom .fn-bin {
+  flex: 1 1 100px;
   min-width: 0;
 }
 .fn-bottom .icon {
@@ -398,13 +399,18 @@
 }
 @media (hover: none) {
   .fn-bottom .fn-sync {
+    flex-shrink: 1;
     width: auto;
+    min-width: 0;
     gap: 7px;
     padding-inline: 8px;
     font-size: 13px;
   }
   .fn-state {
-    display: inline;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 .folio-dialog .fn-trash-tools {
@@ -572,6 +578,10 @@
   }
 }
 @media (max-height: 540px) {
+  /* The files need the room, and the search lists recent notes too. */
+  .fn-recent {
+    display: none;
+  }
   .fn-nav > header {
     min-height: 42px;
   }
@@ -581,6 +591,12 @@
   .fn-bin {
     float: left;
     width: auto;
+  }
+  footer > .fn-bin small {
+    display: none;
+  }
+  .fn-bottom .fn-bin {
+    flex-shrink: 0;
   }
   .fn-bottom {
     padding: 0;
