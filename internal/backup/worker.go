@@ -7,54 +7,19 @@
 //   - remote.go exchanges commits with the remote
 //   - proposal.go reads what the remote changed, plan.go decides what that
 //     means for the vault, and import.go applies it
-//   - git.go runs the git command
+//   - git.go runs the git command, and wire.go is what the owner sees
 package backup
 
 import (
 	"cmp"
 	"context"
 	"errors"
+	"log"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"folio/internal/vault"
-)
-
-// Commit is one checkpoint in the vault's Git history.
-type Commit struct {
-	Hash    string `json:"hash"`
-	At      string `json:"at"`
-	Subject string `json:"subject"`
-}
-
-// Status is what the owner needs to know about Git checkpoints and the
-// remote: what is saved, what is waiting, and what went wrong.
-type Status struct {
-	Mode           Mode     `json:"mode"`
-	Branch         string   `json:"branch"`
-	RemoteBranch   string   `json:"remoteBranch"`
-	Busy           bool     `json:"busy"`
-	Pending        bool     `json:"pending"`
-	LastCheckpoint string   `json:"lastCheckpoint"`
-	Head           string   `json:"head"`
-	LastSuccess    string   `json:"lastSuccess"`
-	Error          string   `json:"error"`
-	NeedsConfirm   bool     `json:"needsConfirm"`
-	Preview        []string `json:"preview"`
-	Commits        []Commit `json:"commits"`
-}
-
-// Mode says what a sync does with the remote.
-type Mode string
-
-const (
-	// ModeLocal keeps checkpoints in the vault's own repository.
-	ModeLocal Mode = "local"
-	// ModeBackup pushes them, and stops when the remote has other changes.
-	ModeBackup Mode = "backup"
-	// ModeTwoWay brings changes of the remote into the vault before it pushes.
-	ModeTwoWay Mode = "two-way"
 )
 
 // Config is how the owner set up checkpoints and the remote: docs/maintain/git.md
@@ -207,17 +172,9 @@ func (w *Worker) Sync(ctx context.Context, confirm bool) error {
 func (w *Worker) sync(ctx context.Context, confirm bool) (err error) {
 	w.mu.Lock()
 	w.status.Busy = true
-	w.status.Error = ""
 	previous := w.status
 	w.mu.Unlock()
-	defer func() {
-		w.mu.Lock()
-		w.status.Busy = false
-		if err != nil {
-			w.status.Error = err.Error()
-		}
-		w.mu.Unlock()
-	}()
+	defer func() { w.finish(err) }()
 	if err = w.repo.initialize(ctx); err != nil {
 		return err
 	}
@@ -238,6 +195,9 @@ func (w *Worker) sync(ctx context.Context, confirm bool) (err error) {
 	if err = r.validate(ctx, w.repo); err != nil {
 		return err
 	}
+	w.mu.Lock()
+	w.status.Remote = r.URL // without secrets, or it would not be valid
+	w.mu.Unlock()
 	if err = w.review(ctx, local, r, confirm, previous); err != nil {
 		return err
 	}
@@ -255,6 +215,31 @@ func (w *Worker) sync(ctx context.Context, confirm bool) (err error) {
 	w.status.LastSuccess = success
 	w.mu.Unlock()
 	return nil
+}
+
+// finish keeps an error until a sync works again. The log gets each one once,
+// and not every fifteen minutes.
+func (w *Worker) finish(err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.status.Busy = false
+	before := w.status.Error
+	if err == nil {
+		w.status.Error, w.status.ErrorSince = "", ""
+		if before != "" {
+			log.Print("git: works again")
+		}
+		return
+	}
+	// Shutdown cuts a sync off, which says nothing about Git.
+	if w.stop.Err() != nil || err.Error() == before {
+		return
+	}
+	w.status.Error = err.Error()
+	if before == "" {
+		w.status.ErrorSince = time.Now().UTC().Format(time.RFC3339)
+	}
+	log.Print("git: ", err)
 }
 
 var errState = errors.New("cannot record Git settings; check state volume space and permissions")

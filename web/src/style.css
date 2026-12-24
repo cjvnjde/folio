@@ -947,20 +947,20 @@ kbd {
 .settings label + small {
   margin: 0 0 6px;
 }
-.release {
+.facts {
   font-size: 13px;
 }
-.release div {
+.facts div {
   display: flex;
   gap: 8px;
   justify-content: space-between;
 }
-.release span {
+.facts :is(div > span, time) {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.release button {
+.facts button {
   margin-top: 12px;
 }
 .page-heading {

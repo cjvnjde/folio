@@ -12,6 +12,7 @@ import Navigation from '../navigation/Navigation'
 import type { NavigationHandle } from '../navigation/types'
 import type { Session } from '../session/session'
 import { Settings, type SettingsValues } from '../settings/Settings'
+import { gitStuck, useGitStatus } from '../settings/useGitStatus'
 import { useVault } from '../sync/useVault'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { leavesEscape } from '../ui/leavesEscape'
@@ -63,6 +64,7 @@ export default function App({
   const [recent] = useState(() => new RecentEditors())
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const deployed = useDeployedRelease(dialog?.type === 'settings')
+  const git = useGitStatus(dialog?.type === 'settings')
 
   const workspace = useRef<HTMLDivElement>(null)
   const nav = useRef<NavigationHandle>(null)
@@ -277,6 +279,9 @@ export default function App({
             footer={
               <button className="fn-bin" onClick={() => setDialog({ type: 'settings' })}>
                 <SettingsIcon size={16} /> Settings
+                {git.stuck && (
+                  <span className="git-stuck" role="img" aria-label={gitStuck} title={gitStuck} />
+                )}
                 {deployed && <small>Update ready</small>}
               </button>
             }
@@ -388,6 +393,7 @@ export default function App({
       )}
       {dialog?.type === 'settings' && (
         <Settings
+          git={git}
           deployed={deployed}
           pending={vault.pending}
           session={session}

@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -393,6 +394,60 @@ func TestRemoteErrorsDoNotBlockLocalCheckpoints(t *testing.T) {
 	}
 }
 
+func TestFailureIsLoggedOnceAndStaysUntilASyncWorks(t *testing.T) {
+	var out strings.Builder
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	w := worker(t, t.TempDir())
+	syncNow(t, w, false)
+	logged := func(want ...string) {
+		t.Helper()
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		out.Reset()
+		if len(lines) != len(want) {
+			t.Fatalf("logged %q", lines)
+		}
+		for i := range want {
+			if !strings.HasSuffix(lines[i], want[i]) {
+				t.Fatalf("logged %q instead of %q", lines[i], want[i])
+			}
+		}
+	}
+	logged("")
+
+	merging := filepath.Join(w.repo.dir, ".git", "MERGE_HEAD")
+	write(t, w.repo.dir, ".git/MERGE_HEAD", "")
+	for range 2 {
+		if w.Sync(t.Context(), false) == nil {
+			t.Fatal("ignored a merge")
+		}
+	}
+	logged("git: finish the active Git operation, then retry")
+	first := w.Status()
+	if first.ErrorSince == "" || first.Error == "" || first.Busy {
+		t.Fatalf("%+v", first)
+	}
+
+	if err := os.Remove(merging); err != nil {
+		t.Fatal(err)
+	}
+	write(t, w.repo.dir, ".git/HEAD", run(t, w.repo, "rev-parse", "HEAD"))
+	if w.Sync(t.Context(), false) == nil {
+		t.Fatal("ignored a detached HEAD")
+	}
+	logged("git: Git HEAD must be on a local branch before checkpointing")
+	if s := w.Status(); s.ErrorSince != first.ErrorSince || s.Error == first.Error {
+		t.Fatalf("%+v", s)
+	}
+
+	write(t, w.repo.dir, ".git/HEAD", "ref: refs/heads/main\n")
+	syncNow(t, w, false)
+	logged("git: works again")
+	if s := w.Status(); s.Error != "" || s.ErrorSince != "" {
+		t.Fatalf("%+v", s)
+	}
+}
+
 func TestTransportPolicy(t *testing.T) {
 	w := worker(t, t.TempDir())
 	r := remote{Config: Config{Branch: "main", Mode: ModeBackup, Pin: "sha256//" + base64.StdEncoding.EncodeToString(make([]byte, 32))}}
@@ -428,7 +483,7 @@ func TestRemoteWithoutMountedSecrets(t *testing.T) {
 	t.Cleanup(func() { w.cancel(); w.unsubscribe() })
 	submit(t, w, vault.Operation{OpID: "seed", EntityID: "doc", Kind: "create", Path: "doc.md", Text: "alpha\n"})
 	syncNow(t, w, false)
-	if !w.Status().NeedsConfirm || run(t, repo, "for-each-ref") != "" {
+	if s := w.Status(); !s.NeedsConfirm || s.Remote != w.remote.URL || run(t, repo, "for-each-ref") != "" {
 		t.Fatal("first push bypassed preview")
 	}
 	syncNow(t, w, true)

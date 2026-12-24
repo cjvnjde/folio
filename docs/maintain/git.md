@@ -31,23 +31,15 @@ GIT_TOKEN=github_pat_...
 
 ### Allow the first push
 
-Open Folio, sign in, and open the console of your browser (<kbd>F12</kbd>, or **Develop → Show JavaScript Console** in Safari). First look at what would be sent, and where:
+A dot next to **Settings**, at the bottom of the sidebar, shows that Git needs you. Open **Settings** and look at **Git**: it shows the repository and every file that would be sent, also those that you deleted since. If all of that is right, click **Allow the first push**.
 
-```js
-await (await fetch('/api/git/status')).json()
-```
+![The Git settings with the repository, the files of the first push and a button to allow it](../images/git-first-push.webp)
 
-If `needsConfirm` is `true` and the files under `preview` are right, allow it:
+After that, it goes by itself. An [agent](../agents/connect.md#permissions) with the scope `git` can also allow it for you.
 
-```js
-await (await fetch('/api/git/sync', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'X-Folio': '1' },
-  body: '{"confirm":true}',
-})).json()
-```
+## See how it goes
 
-After that, it goes by itself. An [agent](../agents/connect.md#permissions) with the scope `git` can do the same for you.
+**Settings → Git** shows when the last sync was. Click **Sync now** if you don't want to wait for the next one. Without a repository of your own it shows the last record on the server, and the button is **Record now**.
 
 ## What is in the repository
 
@@ -76,7 +68,7 @@ Don't run Git commands in the data folder of the server.
 
 ## If it stops
 
-Your notes save as usual, whatever Git does. `/api/git/status`, as above, says what is wrong.
+Your notes save as usual, whatever Git does. **Settings → Git** says what is wrong and since when, and the log of the server has it too. Folio tries again by itself, at least every 15 minutes. When it still doesn't work after an hour, the dot next to **Settings** appears again.
 
 | Problem | What to do |
 | --- | --- |

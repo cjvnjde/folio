@@ -2,7 +2,7 @@
 
 This is the same-origin, single-owner API used by the editor. A session can read and change the whole vault. For scoped automation or strict revision checks, use [MCP](mcp.md), not an owner cookie. For a working client, see [Create, edit and replay a note](#create-edit-and-replay-a-note).
 
-Every route is listed in [routes.go](../internal/server/routes.go), and the assistant's in [internal/ai/routes.go](../internal/ai/routes.go). Their JSON bodies are Go types: [vault items](../internal/vault/types.go), [sessions and sync](../internal/server/wire.go) and [the assistant](../internal/ai/wire.go). The [browser client](../web/src/api/) has a function for each route, with types generated from the Go ones, and the [sync client](../web/src/sync/exchange.ts) shows how to use them. Paths below are relative to the configured `APP_ORIGIN`, without a trailing slash.
+Every route is listed in [routes.go](../internal/server/routes.go), and the assistant's in [internal/ai/routes.go](../internal/ai/routes.go). Their JSON bodies are Go types: [vault items](../internal/vault/types.go), [sessions and sync](../internal/server/wire.go), [the Git status](../internal/backup/wire.go) and [the assistant](../internal/ai/wire.go). The [browser client](../web/src/api/) has a function for each route, with types generated from the Go ones, and the [sync client](../web/src/sync/exchange.ts) shows how to use them. Paths below are relative to the configured `APP_ORIGIN`, without a trailing slash.
 
 ## Headers and identity
 
@@ -145,12 +145,13 @@ An upload to the same live path with identical bytes under a fresh ID can return
 
 ## Git, AI and tools
 
-`GET /api/git/status` and `POST /api/git/sync` return the same status shape. The POST accepts `{"confirm":false}` (1 KiB maximum) and requests a checkpoint and configured remote sync. `200` with `needsConfirm: true` is **not** proof of a push. Review `preview`, including historical names, and the target before explicitly sending `{"confirm":true}`. If the head changes, review again. A sync that has started continues if the client disconnects, so after a dropped connection check `busy`, `lastSuccess` and `error` in the status instead of sending it again. On `409`, fetch status for the error. See [Git](git.md) for approval and recovery.
+`GET /api/git/status` and `POST /api/git/sync` return the same status shape. The POST accepts `{"confirm":false}` (1 KiB maximum) and requests a checkpoint and configured remote sync. `200` with `needsConfirm: true` is **not** proof of a push. Review `preview`, including historical names, and the target before explicitly sending `{"confirm":true}`. If the head changes, review again. `remote` is the address that a push goes to, or empty without a valid one. `error` stays until a sync works again, and `errorSince` is when the first one failed. A sync that has started continues if the client disconnects, so after a dropped connection check `busy`, `lastSuccess` and `error` in the status instead of sending it again. On `409`, fetch status for the error. See [Git](git.md) for approval and recovery.
 
 ```ts
 type GitStatus = {
-  mode: string; branch: string; remoteBranch: string; busy: boolean; pending: boolean
-  lastCheckpoint: string; head: string; lastSuccess: string; error: string
+  mode: 'local' | 'backup' | 'two-way'; branch: string; remote: string; remoteBranch: string
+  busy: boolean; pending: boolean; lastCheckpoint: string; head: string; lastSuccess: string
+  error: string; errorSince: string
   needsConfirm: boolean; preview: string[]
   commits: { hash: string; at: string; subject: string }[]
 }

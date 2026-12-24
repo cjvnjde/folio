@@ -47,6 +47,13 @@ packages:
       import type * as tools from './tools'
       import type * as vault from './vault'
 
+  - path: folio/internal/backup
+    output_path: web/src/api/wire/backup.ts
+    include_files: [wire.go]
+    enum_style: union
+    fallback_type: unknown
+    preserve_comments: types
+
   - path: folio/internal/server
     output_path: web/src/api/wire/server.ts
     include_files: [wire.go]

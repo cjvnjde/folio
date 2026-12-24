@@ -433,12 +433,26 @@ export const shots = {
     },
   },
   settings: {
+    size: [1280, 1000],
     async take(page) {
       await open(page, 'Trips/Alpine escape')
       await page.click('.fn-bottom button', 'Settings')
       await sleep(900)
       await page.blur()
       return around(page, 'dialog[open]', 40)
+    },
+  },
+  'git-first-push': {
+    // Nothing is sent, and nobody is asked, before the push is allowed.
+    settings: { GIT_MODE: 'backup', GIT_URL: 'https://github.com/you/notes.git', GIT_USERNAME: 'you' },
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      await page.click('.fn-bottom button', 'Settings')
+      await page.wait(`document.querySelector('.git-settings pre')`)
+      await sleep(1500)
+      await page.js(`document.querySelector('.git-settings').scrollIntoView({ block: 'start' })`)
+      await page.blur()
+      return around(page, '.git-settings', 16)
     },
   },
   'ai-models': {

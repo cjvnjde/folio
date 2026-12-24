@@ -1,5 +1,7 @@
 import { Modal } from '../ui/Modal'
+import { GitSettings } from './GitSettings'
 import { ModelSettings } from './ModelSettings'
+import type { useGitStatus } from './useGitStatus'
 import { release } from '../lib/release'
 import { Select } from '../ui/Select'
 import type { Session } from '../session/session'
@@ -33,6 +35,7 @@ export function Settings({
   session,
   values,
   onModels,
+  git,
   deployed,
   pending,
   update,
@@ -41,6 +44,7 @@ export function Settings({
   session: Session
   values: SettingsValues
   onModels: (config: Session['ai']) => void
+  git: ReturnType<typeof useGitStatus>
   deployed?: string
   pending: number
   update: (change: Partial<SettingsValues>) => void
@@ -117,7 +121,8 @@ export function Settings({
             <small>No AI provider is configured on the server.</small>
           )}
         </section>
-        <section className="release">
+        {git.status && <GitSettings {...git} status={git.status} />}
+        <section className="facts">
           <div>
             Folio <span>{release}</span>
           </div>

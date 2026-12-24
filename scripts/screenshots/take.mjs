@@ -24,7 +24,7 @@ if (unknown.length)
   throw new Error(`No such picture: ${unknown.join(', ')}. There are: ${Object.keys(shots).join(', ')}`)
 
 /** Starts Folio on a new copy of the sample vault, and opens it. */
-async function startFolio(data, theme, port) {
+async function startFolio(data, theme, port, settings) {
   const address = `http://127.0.0.1:${port}`
   const password = randomBytes(16).toString('hex')
   writeVault(join(data, 'vault'))
@@ -45,6 +45,7 @@ async function startFolio(data, theme, port) {
       AI_BASE_URL: `http://127.0.0.1:${providerPort}/v1`,
       AI_API_KEY: 'sample',
       MCP_SERVERS: JSON.stringify([{ name: 'Tracker', url: `http://127.0.0.1:${trackerPort}/mcp` }]),
+      ...settings,
     },
   })
   const ended = new Promise((done) => server.once('exit', done))
@@ -79,9 +80,9 @@ async function startFolio(data, theme, port) {
 
 /** Takes one picture. Each has a vault of its own, so none can change another. */
 async function take(name, theme, port) {
-  const { size = [1280, 800], signedOut, take } = shots[name]
+  const { size = [1280, 800], signedOut, settings, take } = shots[name]
   const data = join(work, `${name}-${theme}`)
-  const { page, signIn, stop } = await startFolio(data, theme, port)
+  const { page, signIn, stop } = await startFolio(data, theme, port, settings)
   try {
     if (!signedOut) await signIn()
     await page.size(...size)

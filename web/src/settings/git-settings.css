@@ -1,0 +1,35 @@
+/* The dot at the settings when Git needs the owner. */
+.git-stuck {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .git-stuck {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+}
+.git-settings > small {
+  margin: 0 0 6px;
+}
+.git-settings > div {
+  padding: 3px 0;
+}
+.git-settings p {
+  margin: 8px 0;
+}
+.git-settings p > small {
+  margin-top: 2px;
+}
+.git-settings pre {
+  max-height: min(28dvh, 220px);
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  font-size: 12px;
+}
