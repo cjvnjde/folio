@@ -11,17 +11,27 @@ export class LoadError extends Error {
   }
 }
 
+// A promise answers a moment later, and React shows what stands in for the component until
+// then. This one answers at once.
+const settled = <Value>(value: Value) =>
+  // oxlint-disable-next-line unicorn/no-thenable -- React.lazy takes anything with `then`.
+  ({ then: (answer: (value: Value) => void) => answer(value) }) as unknown as Promise<Value>
+
 /**
  * A component whose code downloads when it is first shown. A page can stay open
  * longer than its release, and the next release no longer has the file it asks
- * for. So show the component in a Suspense that is inside an ErrorBoundary.
+ * for. So show the component in a Suspense that is inside an ErrorBoundary. If the
+ * code is here already, `load` can give the component itself.
  */
-export function lazyPart<Part extends AnyComponent>(load: () => Promise<Part>) {
-  return lazy(async () => {
-    try {
-      return { default: await load() }
-    } catch (error) {
-      throw new LoadError(error)
-    }
+export function lazyPart<Part extends AnyComponent>(load: () => Part | Promise<Part>) {
+  return lazy(() => {
+    const part = load()
+    if (!(part instanceof Promise)) return settled({ default: part })
+    return part.then(
+      (part) => ({ default: part }),
+      (error) => {
+        throw new LoadError(error)
+      },
+    )
   })
 }

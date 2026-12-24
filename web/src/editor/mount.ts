@@ -6,7 +6,6 @@ import { search, searchKeymap } from '@codemirror/search'
 import { EditorState, Prec, Transaction, type StateCommand, type TransactionSpec } from '@codemirror/state'
 import { drawSelection, dropCursor, EditorView, keymap } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
-import { getCM, vim } from '@replit/codemirror-vim'
 import { markdownSupport } from '../markdown/grammar'
 import { blankClicks, blankKeys, emptyPageSlot, filling } from './blanks'
 import { buffer, BufferText, changesBetween, exact, Snapshots } from './buffer'
@@ -44,6 +43,7 @@ import { highlightCells } from './tableSelection'
 import { tagSuggestions } from './tagInput'
 import { passageHighlights, threads, updateThreads, widgetThreads } from './threads'
 import type { BlockKind, EditorProps } from './types'
+import { loadedVim } from './vim'
 
 export interface MountedEditor {
   view: EditorView
@@ -124,12 +124,13 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
   const snapshots = new Snapshots()
   const { extension: pasting, upload } = clipboard(props)
   const { extension: clear, bottom } = clearance(spacer)
+  const vim = initial.vimMode ? loadedVim() : undefined
   const extensions = [
     cached ? buffer : buffer.init(() => new BufferText(text)),
     history(),
     // Native selection follows actual glyphs across line padding, block
     // replacements and table cells. Vim needs the synthetic block cursor.
-    initial.vimMode ? [Prec.highest(vim({ status: true })), drawSelection()] : [],
+    vim ? [Prec.highest(vim.vim({ status: true })), drawSelection()] : [],
     dropCursor(),
     EditorView.lineWrapping,
     indentUnit.of('  '),
@@ -186,7 +187,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     // The box shows the text already.
     view.state.field(footnoteBox) ? '' : readFootnote(view.state, label),
   )
-  const cm = getCM(view)
+  const cm = vim?.getCM(view)
   if (cm) cm.save = () => props().onSave()
   return {
     view,

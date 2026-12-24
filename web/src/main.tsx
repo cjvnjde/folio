@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './style.css'
 import { getSession, revokeSession, statusOf } from './api'
 import { registerServiceWorker } from './app/serviceWorker'
+import { loadVim } from './editor/vim'
 import { lazyPart } from './lib/lazyPart'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { chosenTheme, showTheme } from './ui/theme'
@@ -11,11 +12,30 @@ import { SignIn } from './session/SignIn'
 import { clearDevice } from './sync/device'
 
 // A deployment can replace the workspace bundle while the sign-in page is open.
-const App = lazyPart(async () => {
-  const { default: App } = await import('./app/App')
+let loaded: typeof import('./app/App').default | undefined
+const load = async () => (loaded ??= (await import('./app/App')).default)
+const opened = (App: Awaited<ReturnType<typeof load>>) => {
   registerServiceWorker()
   return App
-})
+}
+const App = lazyPart(() => (loaded ? opened(loaded) : load().then(opened)))
+
+// It is large, so it downloads ahead: while the server says who is signed in, or while the
+// owner types the password. A download that fails is tried again when it is shown.
+const prepare = () => load().catch(() => {})
+const known = remembered()
+if (known) {
+  void prepare()
+  void withVim(known)
+}
+const asked = getSession(known ? AbortSignal.timeout(4000) : undefined)
+
+// An editor without them says that they did not load.
+async function withVim(session: Session | null) {
+  if (session?.vimMode) await loadVim().catch(() => {})
+  return session
+}
+
 const opening = (
   <div className="loading" role="status">
     Opening Folio…
@@ -50,18 +70,26 @@ function Root() {
     return () => system.removeEventListener('change', apply)
   }, [session])
   useEffect(() => {
-    getSession(remembered() ? AbortSignal.timeout(4000) : undefined)
+    void asked
       .then((active) => {
         const next: Session = { ...active, trusted: sameSession(remembered(), active) }
         if (next.trusted) remember(next)
+        return next
+      })
+      .catch((error) => (statusOf(error) === 401 ? null : remembered()))
+      .then(async (next) => {
+        // React would hold a page back that comes shortly after the message of its Suspense.
+        if (next) await Promise.all([prepare(), withVim(next)])
         setSession(next)
       })
-      .catch((error) => setSession(statusOf(error) === 401 ? null : remembered()))
   }, [])
+  useEffect(() => {
+    if (session === null) void prepare()
+  }, [session])
   if (session === undefined) return opening
   async function enter(next: Session) {
     await admit(next)
-    setSession(next)
+    setSession(await withVim(next))
     setLogin(false)
   }
   if (!session) return <SignIn onLogin={enter} />
