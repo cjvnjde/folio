@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import {
-  ChevronsDownUp,
-  Crosshair,
-  FilePlus2,
-  FolderPlus,
-  LogOut,
-  PanelLeftClose,
-  Search,
-  Trash2,
-} from 'lucide-react'
+import { Crosshair, FilePlus2, FolderPlus, LogOut, PanelLeftClose, Search, Trash2 } from 'lucide-react'
 import type { Entry } from '../api'
 import type { NavigationProps } from './types'
 import { FileTree, useTreeVault, type TreeHandle } from './FileTree'
@@ -18,9 +9,11 @@ import { MoveDialog } from './MoveDialog'
 import { Recent } from './Recent'
 import { SyncButton } from './SyncButton'
 import { TrashDialog } from './TrashDialog'
-import { organize } from './tree'
+import { organize, type Sort } from './tree'
+import { TreeMenu } from './TreeMenu'
 import { useFileActions } from './useFileActions'
 import { useRecent } from './useRecent'
+import { readStored, store } from '../lib/storage'
 import { keys } from '../ui/shortcuts'
 import { useStableCallback } from '../ui/useStableCallback'
 import './navigation.css'
@@ -42,11 +35,17 @@ export default function Navigation({
   onError,
   footer,
 }: NavigationProps) {
-  const tree = useMemo(() => organize(vault.entries, session.assets), [vault.entries, session.assets])
+  const storageKey = `folio:${session.vaultId}:${session.ownerId}:${session.deviceId}:`
+  const [sort, setSort] = useState<Sort>(() =>
+    readStored(storageKey + 'sort') === 'edited' ? 'edited' : 'name',
+  )
+  const tree = useMemo(
+    () => organize(vault.entries, session.assets, sort),
+    [vault.entries, session.assets, sort],
+  )
   const treeRef = useRef<TreeHandle>(null)
   const [dialog, setDialog] = useState<Dialog>()
   const [notice, setNotice] = useState('')
-  const storageKey = `folio:${session.vaultId}:${session.ownerId}:${session.deviceId}:`
   const recent = useRecent(storageKey + 'opened', tree, active)
   const activeEntry = tree.byId.get(active)
   // Release the native modal's focus trap before opening a result.
@@ -117,14 +116,14 @@ export default function Navigation({
             <Crosshair size={15} />
           </button>
         )}
-        <button
-          className="icon"
-          title="Collapse all"
-          aria-label="Collapse all"
-          onClick={() => treeRef.current?.collapse()}
-        >
-          <ChevronsDownUp size={16} />
-        </button>
+        <TreeMenu
+          sort={sort}
+          onSort={(next) => {
+            setSort(next)
+            store(storageKey + 'sort', next)
+          }}
+          collapse={() => treeRef.current?.collapse()}
+        />
       </div>
       <FileTree
         key={storageKey}

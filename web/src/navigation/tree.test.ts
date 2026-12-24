@@ -51,6 +51,27 @@ it('keeps icon storage hidden after removal without hiding notes in its parents'
   expect(tree.paths.has('assets/page-icons/page-id.png')).toBe(false)
 })
 
+it('sorts notes by their last edit and keeps folders by name', () => {
+  const note = (path: string, day: number) => ({
+    ...entry(path, 'note'),
+    editedAt: `2026-01-0${day}T00:00:00Z`,
+  })
+  const entries = [note('A.md', 1), note('C.md', 3), entry('Z'), entry('B.md', 'note'), entry('Y')]
+  const paths = (sort?: 'edited') =>
+    organize(entries, '', sort)
+      .children.get('')!
+      .map(({ path }) => path)
+  expect(paths()).toEqual(['Y', 'Z', 'A.md', 'B.md', 'C.md'])
+  expect(paths('edited')).toEqual(['Y', 'Z', 'C.md', 'A.md', 'B.md'])
+})
+
+it('puts what was deleted last at the top of the trash', () => {
+  const gone = (path: string, deletedAt?: string) => ({ ...entry(path, 'note'), deleted: true, deletedAt })
+  const entries = [gone('Old.md'), gone('B.md', '2026-01-02T00:00:00Z'), gone('A.md', '2026-01-02T00:00:00Z')]
+  const { trash } = organize([...entries, gone('New.md', '2026-01-03T00:00:00Z')], '')
+  expect(trash.map(({ path }) => path)).toEqual(['New.md', 'A.md', 'B.md', 'Old.md'])
+})
+
 it('keeps a trashed attachment restorable without showing it in the live file tree', () => {
   const image = { ...entry('assets/photo.png', 'asset'), deleted: true }
   const tree = organize([image], '')

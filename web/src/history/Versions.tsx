@@ -12,24 +12,13 @@ import type { Entry, Revision } from '../api'
 import type { Vault } from '../sync/types'
 import type { EditorProps } from '../editor/types'
 import { errorMessage } from '../lib/errors'
+import { day } from '../vault/dates'
 import { label } from '../vault/titles'
 
 const sources: Record<string, string> = {
   external: 'Edited outside Folio',
   git: 'Synced from Git',
   mcp: 'Edited over MCP',
-}
-
-function day(at: string) {
-  const date = new Date(at),
-    now = new Date()
-  const days = Math.round(
-    (new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000,
-  )
-  if (days === 0) return 'Today'
-  if (days === 1) return 'Yesterday'
-  const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
-  return date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year })
 }
 
 type RenderOptions = { dark: boolean; vault: Vault } & Pick<EditorProps, 'onLink' | 'onTag'>

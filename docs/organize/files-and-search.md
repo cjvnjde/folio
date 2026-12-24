@@ -19,6 +19,7 @@ Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 
 - **Move:** drag it to another folder. With the keyboard, press <kbd>Alt</kbd> <kbd>M</kbd>.
 - **Rename:** press <kbd>F2</kbd>, or change the title of the note.
+- **Sort:** open the menu next to **Files** and choose **Sort by last edit**. Folders stay on top, by name. This device remembers your choice.
 - **Select several:** <kbd>Ctrl/⌘</kbd>-click adds one, <kbd>Shift</kbd>-click a range. Then drag them, or delete them together.
 
 Links in your other notes follow when you move or rename a file.
@@ -53,7 +54,7 @@ For all notes at once, [copy the folder from the server](../install/docker.md#wh
 
 ## Trash
 
-Deleted files are in **Trash**, at the bottom of the sidebar, for **30 days**. Until then you can restore them. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
+Deleted files are in **Trash**, at the bottom of the sidebar, for **30 days**. Until then you can restore them. What you deleted last is at the top, with the day. In a long list, type a few words of the name or folder to find something. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
 
 > [!IMPORTANT]
 > Pictures and other files that no note mentions don't go to the trash. Folio deletes them once a day. A note in the trash still counts as a mention.

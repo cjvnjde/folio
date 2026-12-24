@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, Search } from 'lucide-react'
 import { emptyTrash, type Entry } from '../api'
 import { pageImage } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
+import { day } from '../vault/dates'
 import { dirname } from '../vault/paths'
+import { Marked, wordPattern } from './Marked'
 import { presentation, type Tree } from './tree'
 
 /** What is in the trash, to restore or to delete for good. */
@@ -13,6 +15,10 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
+  const [query, setQuery] = useState('')
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const pattern = words.length ? wordPattern(query) : undefined
+  const found = tree.trash.filter(({ path }) => words.every((word) => path.toLowerCase().includes(word)))
   async function apply(entry?: Entry) {
     setBusy(entry?.id ?? 'clear')
     setError('')
@@ -32,21 +38,45 @@ export function TrashDialog({ tree, vault, close }: { tree: Tree; vault: Vault; 
   }
   return (
     <Modal title="Trash" close={close} size="list">
+      {/* All of a short list is in sight. */}
+      {(tree.trash.length > 10 || query) && (
+        <div className="fn-query">
+          <Search size={17} />
+          <input
+            aria-label="Find in the trash"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Find in the trash…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="fn-results">
-        {tree.trash.length === 0 && (
+        {found.length === 0 && (
           <p className="fn-empty" role="status">
-            Trash is empty
+            {tree.trash.length ? 'No matches' : 'Trash is empty'}
           </p>
         )}
-        {tree.trash.map((item) => {
+        {found.map((item) => {
           const { icon, title, Glyph } = presentation(item)
           return (
             <div key={item.id} className="fn-result">
               {pageImage(tree.paths, item, vault) || icon || <Glyph size={17} />}
               <div>
-                <strong>{title}</strong>
-                <small>{dirname(item.path)}</small>
+                <strong>
+                  <Marked text={title} pattern={pattern} />
+                </strong>
+                <small>
+                  {dirname(item.path)}
+                  {dirname(item.path) && item.deletedAt && ' · '}
+                  {item.deletedAt && (
+                    <time dateTime={item.deletedAt} title={new Date(item.deletedAt).toLocaleString()}>
+                      {day(item.deletedAt)}
+                    </time>
+                  )}
+                </small>
               </div>
               <button
                 type="button"

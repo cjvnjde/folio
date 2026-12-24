@@ -3,6 +3,7 @@ import { splitTitle, label } from '../vault/titles'
 import { byName } from '../vault/noteFolders'
 import { iconFolder, basename, dirname, join } from '../vault/paths'
 import type { Entry } from '../api'
+import { deletionTime, newestFirst } from '../vault/dates'
 
 export function presentation(entry: Entry, expanded = false) {
   const name = label(entry)
@@ -16,6 +17,7 @@ export interface Tree {
   byId: Map<string, Entry>
   folders: Entry[]
   children: Map<string, Entry[]>
+  /** What was deleted last comes first. */
   trash: Entry[]
 }
 
@@ -52,7 +54,10 @@ function storageFolders(entries: Entry[], assets: string) {
   return { live, deleted }
 }
 
-export function organize(entries: Entry[], assets: string): Tree {
+/** How the notes in a folder are sorted. Folders always go by name. */
+export type Sort = 'name' | 'edited'
+
+export function organize(entries: Entry[], assets: string, sort: Sort = 'name'): Tree {
   const storage = storageFolders(entries, assets)
   const children = new Map<string, Entry[]>()
   const paths = new Map<string, Entry>()
@@ -77,9 +82,16 @@ export function organize(entries: Entry[], assets: string): Tree {
   }
   const compare = (a: Entry, b: Entry) => byName(a.path, b.path)
   for (const siblings of children.values()) {
-    siblings.sort((a, b) => Number(b.kind === 'folder') - Number(a.kind === 'folder') || compare(a, b))
+    siblings.sort(
+      (a, b) =>
+        Number(b.kind === 'folder') - Number(a.kind === 'folder') ||
+        (sort === 'edited' && a.kind === 'note' && newestFirst(a, b)) ||
+        compare(a, b),
+    )
   }
-  return { paths, byId, folders: folders.sort(compare), children, trash: trash.sort(compare) }
+  folders.sort(compare)
+  trash.sort((a, b) => deletionTime(b) - deletionTime(a) || compare(a, b))
+  return { paths, byId, folders, children, trash }
 }
 
 export function filename(name: string, kind: Entry['kind'], original = '') {
