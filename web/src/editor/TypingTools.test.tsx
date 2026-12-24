@@ -89,8 +89,8 @@ it('follows the long press of the phone, once', () => {
 
 it('keeps the last three pins', () => {
   const { hold, pinned, listed } = show()
-  for (const name of ['Table', 'Canvas', 'Voice note', 'Live chart']) hold(name)
-  expect(pinned()).toEqual(['Canvas', 'Voice note', 'Live chart'])
+  for (const name of ['Table', 'Canvas', 'Voice note', 'Chart']) hold(name)
+  expect(pinned()).toEqual(['Canvas', 'Voice note', 'Chart'])
   expect(listed()).toContain('Table')
 })
 

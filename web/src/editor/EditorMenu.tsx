@@ -114,7 +114,7 @@ function BlockItems({ block, props, view }: Pick<Props, 'props' | 'view'> & { bl
       {block.openTools && (
         <ContextMenu.Item onClick={block.openTools}>
           {block.kind === 'mermaid' ? <Workflow /> : <SlidersHorizontal />}
-          {block.kind === 'mermaid' ? 'Edit diagram' : 'Edit view'}
+          {`Edit ${block.subject}`}
         </ContextMenu.Item>
       )}
       {block.asLink && (

@@ -1,9 +1,9 @@
 ---
 title: Interactive HTML
-description: Put calculators, charts and small tools into a Folio note with HTML and JavaScript, and connect them to a table.
+description: Put calculators, sliders and small tools into a Folio note with HTML and JavaScript, and connect them to a table.
 ---
 
-A note can hold small programs: a calculator, a chart, a filter. They are HTML in the note or in a file beside it.
+A note can hold small programs: a calculator, a filter, a drawing that moves. They are HTML in the note or in a file beside it. For a chart of a table, [Folio has a block](charts.md).
 
 ![A note with an elevation chart and a slider that calculates the walking time](../images/widgets.webp)
 

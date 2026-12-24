@@ -54,9 +54,9 @@ func TestHelpOnAPage(t *testing.T) {
 }
 
 func TestHelpWithoutPicturesAndWithLinksToTheWebsite(t *testing.T) {
-	page := helpPage{Name: "ai/chat", text: "\n\nAsk.\n\n![A chat](../images/chat.webp)\n\nSee [prompts](saved-prompts.md), [tables](../write/tables.md#make-a-live-chart), " +
+	page := helpPage{Name: "ai/chat", text: "\n\nAsk.\n\n![A chat](../images/chat.webp)\n\nSee [prompts](saved-prompts.md), [tables](../write/tables.md#make-a-chart), " +
 		"[a site](https://example.com/a.md), [an example](note.md) and `![Lake](assets/lake.png)`.\n"}
-	want := "Ask.\n\nSee [prompts](" + website + "ai/saved-prompts/), [tables](" + website + "write/tables/#make-a-live-chart), " +
+	want := "Ask.\n\nSee [prompts](" + website + "ai/saved-prompts/), [tables](" + website + "write/tables/#make-a-chart), " +
 		"[a site](https://example.com/a.md), [an example](note.md) and `![Lake](assets/lake.png)`."
 	if got := page.markdown(); got != want {
 		t.Errorf("got %s", got)

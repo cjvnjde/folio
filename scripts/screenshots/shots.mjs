@@ -289,16 +289,24 @@ export const shots = {
       await sleep(600)
     },
   },
-  'live-chart': {
-    size: small,
+  chart: {
+    size: [1200, 785],
     async take(page) {
       await open(page, 'Trips/Saturday trails', alone)
-      await page.send('frames', {
-        js: `const select = document.querySelector('#metric'); if (select) { select.value = '2'; select.dispatchEvent(new Event('change')) }`,
-      })
-      await sleep(600)
+      await page.wait(`document.querySelector('.chart-stage svg')`)
       await page.click('.cm-content td', '220')
       await sleep(700)
+    },
+  },
+  'chart-tools': {
+    size: [1040, 980],
+    async take(page) {
+      await open(page, 'Trips/What it cost', alone)
+      await page.wait(`document.querySelector('.chart-stage svg')`)
+      await page.click('.chart-stage')
+      await sleep(400)
+      await page.click('.view-tools .edit-menu', 'Values')
+      await sleep(600)
     },
   },
   widgets: {

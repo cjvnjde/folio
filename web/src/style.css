@@ -18,6 +18,17 @@
   --green: #3e7654;
   --purple: #8452a1;
   --amber: #8f5f00;
+  /* The columns of a chart. Neighbors in this order can be told apart also by someone who
+     doesn't see all colors. */
+  --chart-1: #2876dc;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-8: #ec4647;
+  --chart-rest: #a3a3a0;
   --shadow: 0 8px 36px #24234119, 0 1px 5px #2423410b;
   /* Over the page while a drawer or a sheet is open. */
   --dim: rgb(0 0 0 / 0.28);
@@ -57,6 +68,15 @@
   --green: #92caa5;
   --purple: #d9a5f1;
   --amber: #e9bf63;
+  --chart-1: #438bf2;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
+  --chart-rest: #757573;
   --bg: #050505;
   --panel: #101010;
   --raised: #242424;

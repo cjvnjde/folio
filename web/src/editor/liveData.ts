@@ -2,6 +2,7 @@ import { ensureSyntaxTree } from '@codemirror/language'
 import type { Text } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
+import type { TableCells } from './chartData'
 import { cellValue, parseTable } from './tableModel'
 
 const declaration = /^<!--[ \t]*folio:table[ \t]+([a-zA-Z][\w-]{0,63})[ \t]*-->$/
@@ -46,6 +47,11 @@ export function tableInput(tree: Tree, from: number, reference?: string) {
   return String(tablesIn(tree).findLastIndex((table) => table.from < from) + 1)
 }
 
+/** The table of a chart: the chosen one, or the last one above it, or else the first one below. */
+function chartTable(tree: Tree, from: number, chosen: string) {
+  return chosen || String(Math.max(1, tablesIn(tree).findLastIndex((table) => table.from < from) + 1))
+}
+
 interface Draft {
   from: number
   row: number
@@ -84,6 +90,13 @@ interface Client {
   watching: Map<string, string | undefined>
 }
 
+/** A chart in the note, and what it knows of its table. */
+interface Follower {
+  where: () => { from: number; table: string }
+  changed: (table: TableCells | null) => void
+  known?: string
+}
+
 function tableReference(client: Client, key: string) {
   return key === 'table:' ? (client.input ?? '') : key.slice('table:'.length)
 }
@@ -92,6 +105,7 @@ function tableReference(client: Client, key: string) {
 // and bounded, transient channel values. No window message or document writes.
 export class LiveData {
   private clients = new Set<Client>()
+  private followers = new Set<Follower>()
   private channels = new Map<string, string>()
   private timer?: ReturnType<typeof setTimeout>
   private draft?: Draft
@@ -143,6 +157,15 @@ export class LiveData {
     return port2
   }
 
+  /** Tells a chart what its table has, soon and then after each change, until the signal. */
+  follow(where: Follower['where'], changed: Follower['changed'], signal: AbortSignal) {
+    if (signal.aborted || this.stopped) return
+    const follower: Follower = { where, changed }
+    this.followers.add(follower)
+    signal.addEventListener('abort', () => this.followers.delete(follower), { once: true })
+    this.schedule()
+  }
+
   update(update: Pick<ViewUpdate, 'docChanged'>) {
     if (update.docChanged) {
       this.draft = undefined
@@ -158,17 +181,24 @@ export class LiveData {
   }
 
   private schedule() {
-    if (this.stopped || this.timer !== undefined || !this.clients.size) return
+    if (this.stopped || this.timer !== undefined || !(this.clients.size || this.followers.size)) return
     this.timer = setTimeout(() => {
       this.timer = undefined
       const wanted = new Set<string>()
+      const { state } = this.view
+      const { followers } = this
       for (const c of this.clients)
         for (const key of c.watching.keys()) if (key.startsWith('table:')) wanted.add(tableReference(c, key))
-      if (!wanted.size) return
-      const { state } = this.view
+      if (!wanted.size && !followers.size) return
       // Finish parsing offscreen tables in short slices, outside the edit.
       const tree = ensureSyntaxTree(state, state.doc.length, 6)
       if (!tree) return this.schedule()
+      const charts = [...followers].map((follower) => {
+        const { from, table } = follower.where()
+        const name = chartTable(tree, from, table)
+        wanted.add(name)
+        return { follower, name }
+      })
       const tables = tableValues(state.doc, tree, wanted, this.draft)
       for (const client of this.clients) {
         for (const [key, previous] of client.watching) {
@@ -179,6 +209,12 @@ export class LiveData {
           client.port.postMessage([key, value])
         }
       }
+      for (const { follower, name } of charts) {
+        const value = tables.get(name) ?? 'null'
+        if (follower.known === value || !followers.has(follower)) continue
+        follower.known = value
+        follower.changed(JSON.parse(value) as TableCells | null)
+      }
     }, 32)
   }
 
@@ -187,6 +223,7 @@ export class LiveData {
     clearTimeout(this.timer)
     for (const client of this.clients) client.port.close()
     this.clients.clear()
+    this.followers.clear()
     this.channels.clear()
   }
 }

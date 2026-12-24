@@ -18,6 +18,7 @@ import { equationAt } from './equation'
 import { sectionTags } from './folds'
 import { COLUMN } from './lists'
 import { namedTable, tableInput } from './liveData'
+import { blockNames } from './presentation'
 import { touchesSelection, type PreviewRanges } from './previewRanges'
 import { PropertyTable } from './PropertyTable'
 import { CalloutIcon, CalloutName, Checkbox, FootnoteNumber, SymbolWidget } from './inlineWidgets'
@@ -89,11 +90,11 @@ const fencedCode: Draw = (page, node) => {
     node.parent?.name === 'Document' &&
     /^html-embed(?:[ \t]+table=(previous|[1-9]\d{0,5}))?$/i.exec(description)
   const diagram = /^mermaid$/i.test(language) && head.from === from
-  const dynamic = description === 'folio-view' && head.from === from && node.parent?.name === 'Document'
-  if (tail && (html || diagram || dynamic)) {
+  const drawn = head.from === from && node.parent?.name === 'Document' && blockNames.get(description)
+  if (tail && (html || diagram || drawn)) {
     const source = doc.sliceString(head.to + 1, Math.max(head.to + 1, tail.from - 1))
     const input = html ? tableInput(page.tree, from, html[1]) : undefined
-    const kind = dynamic ? 'view' : html ? 'interactive' : 'mermaid'
+    const kind = drawn ? drawn : html ? 'interactive' : 'mermaid'
     if (!page.render(head.from, to, kind, source, input)) return false
   }
   // Only the delimiters are widgets. Never replace the code or change

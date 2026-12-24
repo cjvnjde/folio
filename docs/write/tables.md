@@ -1,6 +1,6 @@
 ---
 title: Tables
-description: Create and edit Markdown tables in Folio by clicking in the cells, change rows and columns, and turn a table into a live chart.
+description: Create and edit Markdown tables in Folio by clicking in the cells, change rows and columns, and turn a table into a chart.
 ---
 
 Type `/table` for a new table. Click a cell and write.
@@ -21,12 +21,10 @@ For a table in a CSV file, [show the file in the note](text-files.md#tables).
 
 You can drag across several cells to select their text, and then format it, [comment on it](../ai/comments.md) or use it in the chat.
 
-## Make a live chart
+## Make a chart
 
-Hover over a table and choose **Create live chart**. Two blocks appear below it: one to choose the column, and the chart. It counts words and compares numbers.
+Hover over a table and choose **Add chart**. It follows the table while you type:
 
-![A table of trails with a bar chart of their ascent below it](../images/live-chart.webp)
+![A table of trails with a chart of their ascent below it, while one number is changed](../images/chart.webp)
 
-Change a number in the table, and the chart follows while you type. The table stays plain Markdown.
-
-**Live chart** in the slash menu adds a table with a chart, to try it. You can also ask the assistant for another kind of chart, or write one yourself: a chart is a piece of [interactive HTML](interactive-html.md).
+Click the chart to choose another type or other columns. [Charts](charts.md) has the details.

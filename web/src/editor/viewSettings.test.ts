@@ -202,7 +202,7 @@ describe('changing the settings of a view', () => {
   })
 
   it('leaves YAML alone that it can’t follow', () => {
-    const message = 'This view can only be changed in its source.'
+    const message = 'This can only be changed in its source.'
     for (const text of [
       '{source: notes, layout: list}',
       'folder: &here Work',

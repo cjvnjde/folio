@@ -49,6 +49,8 @@ var (
 	commentGuide string
 	//go:embed guide/views.md
 	viewGuide string
+	//go:embed guide/charts.md
+	chartGuide string
 	//go:embed guide/schedule.md
 	scheduleGuide string
 )
@@ -66,10 +68,10 @@ var Topics = []Topic{{
 	Signs: []string{CanvasExt},
 }, {
 	Name: "widgets",
-	Description: "Interactive HTML in a note: calculators, sliders, timers, filters, charts of a table, small tools and games. " +
+	Description: "Interactive HTML in a note: calculators, sliders, timers, filters, small tools and games. " +
 		"ALWAYS load this before you write or change an html-embed block or an HTML file, and when the owner wants something in a note that calculates, reacts, moves or can be clicked. " +
 		"Do not write the HTML directly, not even a short piece; load this first. " +
-		"Not for code samples, plain tables, collapsed text or mermaid blocks.",
+		"Not for code samples, plain tables, charts of a table, collapsed text or mermaid blocks.",
 	Text:  widgetGuide,
 	Words: []string{"widget*", "interactive", "html", "slider*", "calculator*"},
 	Signs: []string{"html-embed", ".html)", ".html]]"},
@@ -92,6 +94,15 @@ var Topics = []Topic{{
 	Text:  viewGuide,
 	Words: []string{"kanban*", "dynamic view*"},
 	Signs: []string{"folio-view"},
+}, {
+	Name: "charts",
+	Description: "Charts of numbers in a note. " +
+		"ALWAYS load this when the owner wants a chart, a graph or a pie, or wants to see numbers compared or changing. " +
+		"Do not draw it with HTML, SVG or mermaid; load this first. " +
+		"Not for a flowchart.",
+	Text:  chartGuide,
+	Words: []string{"chart*", "graph", "graphs", "histogram*"},
+	Signs: []string{"folio-chart"},
 }, {
 	Name: "schedule",
 	Description: "Scheduled tasks: what Folio does by itself at certain times, such as a summary every Friday. " +

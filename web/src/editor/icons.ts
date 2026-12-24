@@ -7,7 +7,7 @@ import { __iconData as rowAbove } from 'lucide-react/icons/between-horizontal-st
 import { __iconData as rowBelow } from 'lucide-react/icons/between-horizontal-end'
 import { __iconData as columnLeft } from 'lucide-react/icons/between-vertical-start'
 import { __iconData as columnRight } from 'lucide-react/icons/between-vertical-end'
-import { __iconData as chart } from 'lucide-react/icons/chart-bar'
+import { __iconData as chart } from 'lucide-react/icons/chart-column'
 import { __iconData as check } from 'lucide-react/icons/check'
 import { __iconData as chevronLeft } from 'lucide-react/icons/chevron-left'
 import { __iconData as chevronRight } from 'lucide-react/icons/chevron-right'

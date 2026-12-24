@@ -28,6 +28,7 @@ export const sidebar = [
       page('Text and formatting', 'write/formatting'),
       page('Links and tags', 'write/links-and-tags'),
       page('Tables', 'write/tables'),
+      page('Charts', 'write/charts'),
       page('CSV, text and code files', 'write/text-files'),
       page('Pictures and videos', 'write/pictures'),
       page('Voice notes', 'write/voice-notes'),

@@ -7,7 +7,11 @@ import { keyboardClosed } from '../ui/typing'
 import { settle } from './blockElement'
 import { hasEditor } from './diagramKind'
 import type { Span } from './gallery'
-import { openView } from './presentation'
+import { changeChart, openChart, type ChartSettings } from './chartSettings'
+import { ChartTools } from './ChartTools'
+import type { FollowTable } from './drawChart'
+import { liveData } from './liveData'
+import { blockNames, openView } from './presentation'
 import { render, unmount } from './reactWidget'
 import { revealBlock, setView } from './reveal'
 import { placeBelow, toolbarFor } from './toolbar'
@@ -15,17 +19,19 @@ import type { EditorProps } from './types'
 import type { OtherNotes } from './views'
 import { changeSettings, openSettings, type ViewSettings } from './viewSettings'
 import { ViewTools } from './ViewTools'
+import type { Change } from './textChanges'
 import './view.css'
 
-// A dynamic view is YAML in a code block. In Live Preview a toolbar below the view
-// changes its settings (see ViewTools.tsx), and the YAML follows (see viewSettings.ts).
+// A dynamic view is YAML in a code block, and so is a chart. In Live Preview a toolbar below
+// it changes its settings (see ViewTools.tsx and ChartTools.tsx), and the YAML follows (see
+// viewSettings.ts and chartSettings.ts).
 
 const opening = /^(?:`{3,}|~{3,})[ \t]*(\S+)(.*)$/
 const closing = /^ {0,3}(?:`{3,}|~{3,})[ \t]*$/
 
 /**
  * Reads the Markdown between two positions as a block that opens for editing: a dynamic
- * view or a Mermaid diagram. Tells where its YAML or its code is.
+ * view, a chart or a Mermaid diagram. Tells where its YAML or its code is.
  */
 export function blockAt(doc: Text, { from, to }: Span) {
   if (from >= to) return null
@@ -34,12 +40,16 @@ export function blockAt(doc: Text, { from, to }: Span) {
   if (first.from !== from || first.number === last.number) return null
   const [, name, rest] = opening.exec(first.text) ?? []
   const kind =
-    name === 'folio-view' && !rest.trim() ? 'view' : name?.toLowerCase() === 'mermaid' ? 'mermaid' : null
+    (!rest?.trim() && blockNames.get(name)) || (name?.toLowerCase() === 'mermaid' ? 'mermaid' : null)
   if (!kind || !closing.test(last.text)) return null
   const start = first.to + 1,
     end = Math.max(start, last.from - 1)
   return { kind, from: start, to: end, source: doc.sliceString(start, end) } as const
 }
+
+// Whether the toolbar can change the settings. Otherwise only the YAML can.
+const canChange = (kind: 'view' | 'chart', source: string) =>
+  !!(kind === 'view' ? openSettings(source) : openChart(source)).settings
 
 // What has the focus while a view or a diagram is open.
 const focus = (view: EditorView) => leaveText(view.dom.querySelector('.folio-view-tools > *, .folio-diagram'))
@@ -51,7 +61,7 @@ export function takeKeys(view: EditorView) {
 }
 
 /**
- * Opens a view or a diagram for editing. A view that its toolbar can't change opens
+ * Opens a view, a chart or a diagram for editing. One that its toolbar can't change opens
  * with its Markdown, and only that opens for diagrams without an editor.
  */
 export function editView(view: EditorView, { from, to }: Span) {
@@ -59,8 +69,9 @@ export function editView(view: EditorView, { from, to }: Span) {
   const block = blockAt(doc, { from, to })
   if (!block) return
   if (view.state.facet(openView)?.from === from) return focus(view)
-  const opens = block.kind === 'view' || hasEditor(block.source)
-  const fixed = !opens || (block.kind === 'view' && !openSettings(block.source).settings)
+  const { kind, source } = block
+  const opens = kind !== 'mermaid' || hasEditor(source)
+  const fixed = !opens || (kind !== 'mermaid' && !canChange(kind, source))
   const anchor = fixed ? block.from : to
   const effects: StateEffect<unknown>[] = opens ? [setView.of({ from, to })] : []
   if (fixed) effects.push(revealBlock.of(anchor), view.scrollSnapshot())
@@ -96,11 +107,11 @@ export function toggleMarkdown(view: EditorView) {
   else view.focus()
 }
 
-/** Writes other settings into the YAML of a view, as one step to undo unless nobody chose them. */
-function changeView(view: EditorView, span: Span | null, wanted: Partial<ViewSettings>, chosen = true) {
+/** Changes the YAML of a block, as one step to undo unless nobody chose that. */
+function changeYaml(view: EditorView, span: Span | null, change: (yaml: string) => Change[], chosen = true) {
   const yaml = span && blockAt(view.state.doc, span)
   if (!yaml) return
-  const changes = changeSettings(yaml.source, wanted).map(({ from, to, insert }) => ({
+  const changes = change(yaml.source).map(({ from, to, insert }) => ({
     from: yaml.from + from,
     to: yaml.from + to,
     insert,
@@ -118,7 +129,7 @@ function changeView(view: EditorView, span: Span | null, wanted: Partial<ViewSet
 /** Writes down what a view shows, so that it stays that way. */
 export function keepSettings(view: EditorView, span: Span, wanted: Partial<ViewSettings>) {
   try {
-    changeView(view, span, wanted, false)
+    changeYaml(view, span, (yaml) => changeSettings(yaml, wanted), false)
   } catch {
     // This YAML can only be changed by hand. The view works without it.
   }
@@ -161,15 +172,22 @@ export function viewTools(props: () => EditorProps, others: OtherNotes): Extensi
     // The view and what is above it get their height after CodeMirror has placed the toolbar.
     const observer = new ResizeObserver(() => repositionTooltips(view))
     observer.observe(view.contentDOM)
+    function change(changes: (yaml: string) => Change[]) {
+      stays = true
+      try {
+        changeYaml(view, view.state.facet(openView), changes)
+      } catch (error) {
+        props().onError((error as Error).message)
+      }
+    }
+    const changeView = (wanted: Partial<ViewSettings>) => change((yaml) => changeSettings(yaml, wanted))
+    const changeOpenChart = (wanted: Partial<ChartSettings>) => change((yaml) => changeChart(yaml, wanted))
+    // The columns that a chart has to choose from.
+    const follow: FollowTable = (table, changed, signal) =>
+      view
+        .plugin(liveData)
+        ?.follow(() => ({ from: view.state.facet(openView)?.from ?? 0, table: table() }), changed, signal)
     const actions = {
-      change: (wanted: Partial<ViewSettings>) => {
-        stays = true
-        try {
-          changeView(view, view.state.facet(openView), wanted)
-        } catch (error) {
-          props().onError((error as Error).message)
-        }
-      },
       toggleMarkdown: () => {
         stays = false
         toggleMarkdown(view)
@@ -180,10 +198,26 @@ export function viewTools(props: () => EditorProps, others: OtherNotes): Extensi
     function draw() {
       const open = view.state.facet(openView)
       const yaml = open && blockAt(view.state.doc, open)
-      if (!open || yaml?.kind !== 'view') return
+      if (!open || !yaml || yaml.kind === 'mermaid') return
       const { source } = yaml
       const { markdown } = open
-      render(dom, createElement(ViewTools, { source, markdown, props: props(), others, actions }))
+      render(
+        dom,
+        yaml.kind === 'chart'
+          ? createElement(ChartTools, {
+              source,
+              markdown,
+              follow,
+              actions: { ...actions, change: changeOpenChart },
+            })
+          : createElement(ViewTools, {
+              source,
+              markdown,
+              props: props(),
+              others,
+              actions: { ...actions, change: changeView },
+            }),
+      )
     }
     draw()
     return {
@@ -214,7 +248,9 @@ export function viewTools(props: () => EditorProps, others: OtherNotes): Extensi
     diagramTools,
     showTooltip.compute([openView], (state) => {
       const open = state.facet(openView)
-      return open?.kind === 'view' ? { pos: open.from, above: false, strictSide: true, create } : null
+      return open && open.kind !== 'mermaid'
+        ? { pos: open.from, above: false, strictSide: true, create }
+        : null
     }),
     keymap.of([{ key: 'Escape', run: leaveView }]),
   ]

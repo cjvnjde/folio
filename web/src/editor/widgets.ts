@@ -33,7 +33,7 @@ import type { EditorProps } from './types'
 import type { OtherNotes } from './views'
 
 const cleanup = new WeakMap<HTMLElement, () => void>()
-// Draws other settings of a view, or another diagram, in the element that it has.
+// Draws other settings of a view or a chart, or another diagram, in the element that it has.
 const redraws = new WeakMap<HTMLElement, (source: string, props: EditorProps) => Promise<void>>()
 // Where the blocks that open on a canvas are drawn.
 const bodies = new WeakMap<HTMLElement, HTMLElement>()
@@ -70,7 +70,7 @@ interface Description {
   length: number
   /** Whether it is shown below its Markdown, which is being edited. */
   editing: boolean
-  /** Whether it is a dynamic view with its toolbar open, or a diagram being edited. */
+  /** Whether it is a dynamic view or a chart with its toolbar open, or a diagram being edited. */
   open: boolean
   /** Where the selection begins in it, if it is selected. */
   selected: number | null
@@ -144,6 +144,10 @@ export class Rendered extends WidgetType {
       this.open === other.open &&
       this.samePreview(other)
     )
+  }
+  // A dynamic view and a chart have settings in YAML, and a toolbar for them.
+  private get hasSettings() {
+    return this.kind === 'view' || this.kind === 'chart'
   }
   // Whether both have their place in the note in common.
   private sameFrame(other: Rendered) {
@@ -224,7 +228,7 @@ export class Rendered extends WidgetType {
       if (this.open) this.showCanvas(host, view)
       else void leaveDiagram(view, () => redraws.get(host)!(this.source, this.props))
     } else if (this.samePreview(previous) || this.keepsUp(previous)) this.markSelection(host)
-    else if (this.kind === 'view' && this.sameFrame(previous)) {
+    else if (this.hasSettings && this.sameFrame(previous)) {
       this.markSelection(host)
       void redraws.get(host)!(this.source, this.props)
     } else if (this.kind !== 'table' || this.editing || !updatingTable(host, this.source)) return false
@@ -233,12 +237,7 @@ export class Rendered extends WidgetType {
   }
   sourceEdge(doc: Text, from: number, down: boolean) {
     const to = from + this.length
-    if (
-      this.kind === 'mermaid' ||
-      this.kind === 'interactive' ||
-      this.kind === 'view' ||
-      this.kind === 'math'
-    ) {
+    if (this.kind === 'mermaid' || this.kind === 'interactive' || this.hasSettings || this.kind === 'math') {
       const first = doc.lineAt(from).to + 1,
         last = doc.lineAt(to).from - 1
       if (first <= last) return down ? first : last
@@ -272,7 +271,7 @@ export class Rendered extends WidgetType {
     const isCanvas = kind === 'mermaid' && this.block && !props.source && hasEditor(source)
     const openTools = isCanvas
       ? (next?: Opening) => editDiagram(view, span(), next)
-      : kind === 'view'
+      : this.hasSettings
         ? () => editView(view, span())
         : undefined
     const comment: EditorProps['onMediaComment'] = (range, create) =>
@@ -283,7 +282,7 @@ export class Rendered extends WidgetType {
       props,
       edit,
       editing,
-      openTools: kind === 'view' ? openTools : undefined,
+      openTools: this.hasSettings ? openTools : undefined,
       isOpen: isCanvas ? () => shown.get(host)!.open && isDrawn(view) : undefined,
       expand: isCanvas
         ? () => {
@@ -307,6 +306,8 @@ export class Rendered extends WidgetType {
       },
       connect: (signal) =>
         view.plugin(liveData)?.connect(signal, kind === 'interactive' ? this.target : undefined),
+      follow: (table, changed, signal) =>
+        view.plugin(liveData)?.follow(() => ({ from: view.posAtDOM(host), table: table() }), changed, signal),
       strip: {
         pictures: this.pictures,
         // An edit draws the gallery again, where it was scrolled to.

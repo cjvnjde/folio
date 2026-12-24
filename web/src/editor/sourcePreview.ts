@@ -4,6 +4,7 @@ import { EditorView, ViewPlugin } from '@codemirror/view'
 import type { EditorProps } from './types'
 import { equationAt } from './equation'
 import { liveData, tableInput } from './liveData'
+import { blockNames } from './presentation'
 import { renderBlock, type Block } from './render'
 import { referenceTarget } from '../markdown/references'
 import { whileResting } from '../ui/rest'
@@ -68,9 +69,7 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
           ? 'interactive'
           : /^mermaid$/i.test(description.split(/\s/, 1)[0])
             ? 'mermaid'
-            : description === 'folio-view' && top
-              ? 'view'
-              : null
+            : (top && blockNames.get(description)) || null
         const close = node.getChildren('CodeMark')[1]
         if (!kind || !close) return null
         const head = state.doc.lineAt(from),
@@ -155,6 +154,8 @@ function showPreview(
     interact: () => {},
     connect: (signal) =>
       view.plugin(liveData)?.connect(signal, found.kind === 'interactive' ? found.target : undefined),
+    follow: (table, changed, signal) =>
+      view.plugin(liveData)?.follow(() => ({ from: found.from, table: table() }), changed, signal),
     onShown: () => {
       place()
       card.classList.add('is-ready')

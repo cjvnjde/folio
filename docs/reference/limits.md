@@ -15,6 +15,7 @@ description: The largest notes, files, pictures and diagrams that Folio can hand
 | [Interactive HTML](../write/interactive-html.md), in a file or a block | 2 MiB |
 | A [CSV, text or code file](../write/text-files.md) that shows in the note | 4 MiB. Of text and code, the note shows the first 1,000 lines or 100,000 characters |
 | A table, or other HTML in the text | 64,000 characters |
+| A [chart](../write/charts.md) | A table of 64,000 characters or 16,000 cells, and the first 500 labels |
 | A diagram | 24,000 characters, 300 boxes and 400 arrows |
 | An equation | 4,096 characters |
 | A note inside a note | 128,000 characters, up to four levels deep |

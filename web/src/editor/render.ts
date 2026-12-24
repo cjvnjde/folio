@@ -2,6 +2,7 @@ import { keyboardClosed } from '../ui/typing'
 import { blockTools, iconButton, showError } from './blockTools'
 import { compile, compiled, limits } from './compile'
 import { diagram } from './diagram'
+import { renderChart, type FollowTable } from './drawChart'
 import { renderView } from './drawView'
 import type { Picture, Span } from './gallery'
 import { htmlPreview, iframePreview } from './htmlPreview'
@@ -110,6 +111,7 @@ export const subjects: Record<Block, string> = {
   inlineMath: 'equation',
   table: 'table',
   view: 'view',
+  chart: 'chart',
   interactive: 'HTML preview',
   srcdoc: 'HTML preview',
   html: 'HTML block',
@@ -125,11 +127,14 @@ async function draw(
   ctx: Context,
   others?: OtherNotes,
   keep?: KeepSettings,
+  follow?: FollowTable,
 ) {
   const { props, signal, connectData } = ctx
   switch (kind) {
     case 'view':
       return renderView(body, source, props, signal, others, keep)
+    case 'chart':
+      return renderChart(body, source, signal, follow)
     case 'interactive':
       return body.replaceChildren(htmlPreview(source, connectData))
     case 'srcdoc':
@@ -188,7 +193,7 @@ function opensFormula(frame: HTMLElement, body: HTMLElement, edit: (point: Point
   })
 }
 
-// A click on a dynamic view opens its toolbar, unless it selects some of the text.
+// A click on a dynamic view or a chart opens its toolbar, unless it selects some of the text.
 function opensTools(body: HTMLElement, open: () => void) {
   body.addEventListener('mousedown', (event) => {
     // The note would take the focus, and a phone would show its keyboard.
@@ -246,7 +251,7 @@ interface BlockOptions {
   /** Shows the Markdown, or hides it while `editing`. Opens a formula where it was clicked. */
   edit?: (point?: Point) => void
   editing?: boolean
-  /** Opens the toolbar of a dynamic view. */
+  /** Opens the toolbar of a dynamic view or a chart. */
   openTools?: () => void
   /** For a diagram that opens for editing with a click. Tells whether it is open now. */
   isOpen?: () => boolean
@@ -255,6 +260,8 @@ interface BlockOptions {
   interact: Interact
   /** Gives an HTML preview a table of the note, until the signal. */
   connect: (signal: AbortSignal) => MessagePort | undefined
+  /** Tells a chart what its table has. */
+  follow?: FollowTable
   /** What a gallery shows. */
   strip?: Gallery
   /** Takes down which files of the vault the block uses. */
@@ -280,6 +287,7 @@ export function renderBlock(
     expand,
     interact,
     connect,
+    follow,
     strip,
     lookups = new Lookups(),
     others,
@@ -322,7 +330,7 @@ export function renderBlock(
     // resolves, specialize the actions for the actual embed or diagram.
     let tools = blockTools(subjects[kind], {
       comment,
-      primary: openTools && [iconButton('Edit view', 'sliders', openTools)],
+      primary: openTools && [iconButton('Edit ' + subjects[kind], 'sliders', openTools)],
       edit: isFormula ? undefined : edit,
       editing,
     })
@@ -370,7 +378,7 @@ export function renderBlock(
     try {
       if (source.length > limits[kind]) throw new Error('Source is too large to preview')
       if (kind === 'gallery') gallery(body, strip!, ctx)
-      else await draw(body, kind, source, cached, ctx, others, keep)
+      else await draw(body, kind, source, cached, ctx, others, keep, follow)
     } catch (err) {
       if (!signal.aborted) showError(body, err)
     }
@@ -389,7 +397,7 @@ export function renderBlock(
   return {
     frame,
     body,
-    /** Shows a dynamic view with other settings or notes, or an edited diagram. */
+    /** Shows a dynamic view or a chart with other settings, or an edited diagram. */
     redraw: async (next: string, props: EditorProps) => {
       source = next
       ctx.props = props

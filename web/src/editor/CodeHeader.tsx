@@ -45,6 +45,7 @@ const options: LanguageOption[] = [
     })
     .concat(
       { label: 'Mermaid', value: 'mermaid', alias: ['mermaid'] },
+      { label: 'Chart', value: 'folio-chart', alias: ['folio-chart'] },
       { label: 'Dynamic view', value: 'folio-view', alias: ['folio-view'] },
     )
     .sort((a, b) => place(a) - place(b) || a.label.localeCompare(b.label)),

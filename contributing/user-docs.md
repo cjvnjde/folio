@@ -44,7 +44,7 @@ description: One sentence with the words that people search for. Search engines 
 - **Short sentences and plain words.** No internal names, no promises, no marketing.
 - **One idea in each paragraph.** Use a table for “if you want this, do that”, and steps for an order.
 - **Copy labels exactly** from the app, in bold.
-- **Link to other pages** by their file, such as `../write/tables.md#make-a-live-chart`. That works on GitHub too. The build fails if a link leads nowhere.
+- **Link to other pages** by their file, such as `../write/tables.md#make-a-chart`. That works on GitHub too. The build fails if a link leads nowhere.
 - **Notes** are quotes with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`, without a title of their own.
 - **Pictures** are `![What it shows](../images/table.webp)`. If there is a `table.dark.webp` too, the page takes the right one by itself.
 - **Technical details** belong in `contributing/`, not here.

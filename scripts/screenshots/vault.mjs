@@ -120,7 +120,21 @@ ${fence}
 `,
   'Trips/Saturday trails.md': `Keep Saturday under 10 km.
 
-${readFileSync(join(repo, 'web/src/editor/live-chart.md'), 'utf8')}`,
+${readFileSync(join(repo, 'web/src/editor/chart.md'), 'utf8')}`,
+  'Trips/What it cost.md': `Three trips, without the flights.
+
+| Trip | Travel | Stay | Food |
+| --- | ---: | ---: | ---: |
+| Porto | €120 | €340 | €210 |
+| Dolomites | €260 | €480 | €190 |
+| Lisbon | €140 | €390 | €250 |
+
+${fence}folio-chart
+type: column
+values: [Travel, Stay, Food]
+stacked: true
+${fence}
+`,
   'Plans/Weekend map.md': `The whole weekend on one canvas.
 
 ![](assets/Weekend.excalidraw)

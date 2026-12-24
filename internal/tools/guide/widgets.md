@@ -15,7 +15,7 @@ A widget is one self-contained HTML document with inline <style> and <script> in
 ```
 
 What a widget can't do
-- It runs in a sandbox: no network, no external scripts, fonts or pictures except data: URLs, no access to the note or to files, and no alert, confirm, prompt, localStorage, cookies, downloads or form submission. Draw charts by yourself with SVG or canvas.
+- It runs in a sandbox: no network, no external scripts, fonts or pictures except data: URLs, no access to the note or to files, and no alert, confirm, prompt, localStorage, cookies, downloads or form submission. For a chart of a table, load the topic charts. Draw any other kind by yourself with SVG or canvas.
 - It can't edit the note, and starts over whenever the note is opened. Values that have to stay belong in a table of the note, which the widget reads.
 - The functions of folio exist only in a note: not in the chat, and not in an HTML file that is opened on its own.
 

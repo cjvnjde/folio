@@ -31,9 +31,14 @@ export const formatting = Facet.define<Presentation | null, Presentation | null>
 export const openEquation = Facet.define<Span | null, Span | null>({
   combine: (values) => values[0] ?? null,
 })
-// A dynamic view whose toolbar is open, or a diagram that is being edited.
+/** The blocks with settings in YAML, by what is behind their fence. */
+export const blockNames = new Map<string | undefined, 'view' | 'chart'>([
+  ['folio-view', 'view'],
+  ['folio-chart', 'chart'],
+])
+// A dynamic view or a chart whose toolbar is open, or a diagram that is being edited.
 export interface OpenView extends Span {
-  kind: 'view' | 'mermaid'
+  kind: 'view' | 'chart' | 'mermaid'
   // Whether its Markdown shows as well, above it.
   markdown: boolean
 }

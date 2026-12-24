@@ -1,8 +1,5 @@
-import { history, undo } from '@codemirror/commands'
 import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { buffer, BufferText } from './buffer'
-import { chartChanges, sampleChart } from './liveChart'
 import { LiveData, tableInput, tableValues } from './liveData'
 import { markdownSupport } from '../markdown/grammar'
 
@@ -13,7 +10,7 @@ const shared = marker + '\n' + table
 function note(text: string) {
   return EditorState.create({
     doc: text,
-    extensions: [markdownSupport, history(), buffer.init(() => new BufferText(text))],
+    extensions: [markdownSupport],
   })
 }
 
@@ -72,37 +69,6 @@ describe('live Markdown tables', () => {
       marker + '\n' + '| x '.repeat(200) + '|\n' + '|---'.repeat(200) + '|\n' + '| y |\n'.repeat(100),
     ])
       expect(snapshot(text)).toBeNull()
-  })
-
-  it('inserts two linked embeds in one undo step without reformatting the table', () => {
-    const original = '🌲\r\n\n' + table + '\n\r\nAfter'
-    let state = note(original)
-    const change = chartChanges(state, state.doc.toString().indexOf('|'))
-    expect(change).toBeDefined()
-    state = state.update(change!).state
-    const result = state.field(buffer).text
-    expect(result.startsWith('🌲\r\n\n' + table)).toBe(true)
-    expect(result.match(/```html-embed/g)).toHaveLength(2)
-    expect(result).toContain("folio.publish('metrics'")
-    expect(result).toContain('html-embed table=previous')
-    expect(sampleChart(state)).toContain("folio.subscribe('metrics-2'")
-    expect(
-      undo({
-        state,
-        dispatch: (tr) => {
-          state = tr.state
-        },
-      }),
-    ).toBe(true)
-    expect(state.field(buffer).text).toBe(original)
-  })
-
-  it('leaves existing table names alone and never inserts a chart for a code example', () => {
-    const state = note(shared)
-    const result = state.update(chartChanges(state, marker.length + 1)!).state.doc.toString()
-    expect(result.match(/folio:table/g)).toHaveLength(1)
-    expect(result.startsWith(shared)).toBe(true)
-    expect(chartChanges(note('```\n' + table + '\n```'), 4)).toBeUndefined()
   })
 })
 

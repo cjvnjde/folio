@@ -46,7 +46,7 @@ A few limits differ too. The assistant gets shorter results, because all of them
 | Part | Where | Who has it |
 | --- | --- | --- |
 | Basics: links, tags, templates, saved prompts | [guide/basics.md](../internal/tools/guide/basics.md) | The assistant always. An agent calls `guide` without a topic. |
-| Topics: `canvas`, `widgets`, `comments`, `views`, `schedule` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
+| Topics: `canvas`, `widgets`, `comments`, `views`, `charts`, `schedule` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
 
 The assistant gets a topic in one of three ways:
 

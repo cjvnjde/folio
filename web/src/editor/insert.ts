@@ -9,8 +9,8 @@ import { leaveEquation, missing } from './equation'
 import { setOpen } from './folds'
 import { insertFootnote } from './footnoteBox'
 import { formatSelection } from './format'
-import { sampleChart } from './liveChart'
 import { insertionPoint, putBlock } from './newBlock'
+import { insertChart } from './newChart'
 import { editDiagram } from './openDiagram'
 import { editView } from './openView'
 import { formatting } from './presentation'
@@ -130,7 +130,7 @@ export function insertBlock(
   if (kind === 'details') return insertDetails(view)
   if (kind === 'callout') return insertCallout(view, 'note')
   if (isCalloutType(kind)) return insertCallout(view, kind)
-  if (kind === 'chart') return putBlock(view, insertionPoint(view.state), sampleChart(view.state))
+  if (kind === 'chart') return insertChart(view)
   const [text, select] = templates[kind]
   // These open for editing in Live Preview, without their Markdown.
   const isDiagram = kind === 'flowchart' || kind === 'sequence'

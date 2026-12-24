@@ -1,0 +1,120 @@
+.chart-box {
+  display: flex;
+  flex-direction: column;
+  height: var(--fill);
+  min-height: 0;
+  padding-block: 2px;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  user-select: none;
+}
+.fr-widget.fr-chart .fr-body {
+  overflow: hidden;
+}
+/* What the colors are, or the only column. */
+.chart-names {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  /* The tools of the block are in the corner. */
+  min-height: 30px;
+  padding: 4px 90px 6px 2px;
+  color: var(--fg);
+}
+.chart-names:empty {
+  display: none;
+}
+.chart-names > span:only-child:not(:has(i)) {
+  font-weight: 500;
+}
+.chart-names > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.chart-names i,
+.chart-tip i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.chart-middle {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.chart-stage {
+  height: var(--chart-height);
+  border-radius: var(--corner-s);
+}
+.fr-sized:not(.fr-auto-height) .chart-stage {
+  height: 100%;
+}
+.chart-stage:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* The sum, in the hole of a donut. */
+.chart-total {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  pointer-events: none;
+}
+.chart-total[hidden] {
+  display: none;
+}
+.chart-total strong {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.chart-total span {
+  max-width: 110px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chart-more {
+  padding: 4px 2px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.chart-tip {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 280px;
+  padding: 8px 11px 9px;
+  color: var(--fg);
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+  white-space: normal;
+}
+.chart-tip strong {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.chart-tip span {
+  color: var(--muted);
+}
+.chart-tip b {
+  padding-inline-start: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  .is-live .folio-rendered:not(.folio-view-open) .fr-chart .fr-body {
+    cursor: pointer;
+  }
+}

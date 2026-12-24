@@ -263,7 +263,7 @@ export class PreviewRanges {
         : 0
     const indent = media && (lead || line.from === from) ? listColumn(this.tree, doc, from) : 0
     const selected = this.isSelected(from, to, kind, pictures)
-    const opens = kind === 'view' || kind === 'mermaid'
+    const opens = kind === 'view' || kind === 'chart' || kind === 'mermaid'
     const open = opens && this.view?.kind === kind && this.view.from >= from && this.view.from <= to
     // The toolbar of an open block shows its Markdown, and the caret beside it does not.
     const editing = explicit || (!selected && !open && this.active(from, to))

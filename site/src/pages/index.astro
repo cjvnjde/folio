@@ -13,7 +13,7 @@ const address = new URL(`${base}/`, Astro.site).href
 
 const title = 'Folio: self-hosted Markdown notes that work offline'
 const description =
-  'A private notebook for your own server. Every note is a plain Markdown file, with diagrams, canvases, live charts and optional AI. Works offline on phone and computer.'
+  'A private notebook for your own server. Every note is a plain Markdown file, with diagrams, canvases, charts and optional AI. Works offline on phone and computer.'
 
 const showcase = [
   {
@@ -32,10 +32,10 @@ const showcase = [
   },
   {
     name: 'Tables and charts',
-    text: 'Type in the cells of a table, and watch its chart follow.',
-    alt: 'A table of trails with a bar chart of their ascent below it',
-    shot: 'live-chart',
-    guide: 'write/tables/',
+    text: 'Type in the cells of a table, and watch its chart follow. Columns, bars, lines, areas or a donut.',
+    alt: 'A table of trails with a chart of their ascent below it',
+    shot: 'chart',
+    guide: 'write/charts/',
   },
   {
     name: 'Views',
@@ -53,7 +53,7 @@ const showcase = [
   },
   {
     name: 'Interactive HTML',
-    text: 'Put a calculator or a chart of your own into the text.',
+    text: 'Put a calculator or a small tool of your own into the text.',
     alt: 'A note with an elevation chart and a slider that calculates the walking time',
     shot: 'widgets',
     guide: 'write/interactive-html/',

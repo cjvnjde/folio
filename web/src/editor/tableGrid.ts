@@ -5,7 +5,7 @@ import { iconButton } from './blockTools'
 import { cellEditor, clicked, type CellEditor } from './cellEditor'
 import { primeTable } from './compile'
 import { resizeBlock } from './layout'
-import { chartTable, tableAt } from './liveChart'
+import { chartTable, tableAt } from './newChart'
 import { liveData, maxTableCells } from './liveData'
 import { revealBlock } from './reveal'
 import { TableColumns } from './tableColumns'
@@ -139,7 +139,7 @@ export class TableGrid {
   private value({ row, col } = position(this.current)) {
     return cellValue(this.model.rows[row], col)
   }
-  // Live charts follow what is typed in a cell.
+  // Charts follow what is typed in a cell.
   private previewCell(value?: string) {
     const cell = value === undefined ? undefined : { from: this.start(), ...position(this.current), value }
     this.view.plugin(liveData)?.previewCell(cell)
@@ -150,7 +150,7 @@ export class TableGrid {
     const tools = frame.querySelector(':scope > .fr-block-tools')
     if (!tools || table.rows.length * table.rows[0].cells.length > maxTableCells) return
     if (!tableAt(view.state, start())) return
-    const button = iconButton('Create live chart', 'chart', () => {
+    const button = iconButton('Add chart', 'chart', () => {
       const from = start()
       this.select()
       chartTable(view, from)

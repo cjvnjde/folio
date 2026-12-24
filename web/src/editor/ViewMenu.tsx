@@ -6,7 +6,7 @@ import { Check } from 'lucide-react'
 import { BackCloses } from '../ui/BackCloses'
 import type { FilterValue } from './viewSettings'
 
-// The parts that the menus of a dynamic view and of its toolbar are made of.
+// The parts that the menus of a dynamic view, of its toolbar and of that of a chart are made of.
 
 // What is chosen can leave the menu with the button that was pressed.
 export const keepFocus = (element: Element) =>
@@ -78,6 +78,8 @@ interface ItemsProps<T> {
   onPick: (value: T) => void
   /** The current choice. Without it, each item is something to do. */
   chosen?: (value: T) => boolean
+  /** Whether there can be several choices. */
+  multiple?: boolean
   icon?: ReactNode
   /** Shown at the end of an item that is something to do. */
   mark?: ReactNode
@@ -91,6 +93,7 @@ export function Items<T extends FilterValue>({
   items,
   onPick,
   chosen,
+  multiple,
   icon,
   mark,
   typed,
@@ -123,7 +126,7 @@ export function Items<T extends FilterValue>({
           }}
         />
       )}
-      <div role={chosen ? 'listbox' : 'group'} aria-label={label}>
+      <div role={chosen ? 'listbox' : 'group'} aria-label={label} aria-multiselectable={multiple}>
         {shown.map(({ value, label, detail }) => {
           const selected = chosen?.(value)
           return (

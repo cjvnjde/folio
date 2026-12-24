@@ -1,27 +1,9 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react'
-import { Popover } from '@base-ui/react/popover'
-import { CalendarDays, ChevronDown, CodeXml, LayoutGrid, List, SquareKanban, Table2 } from 'lucide-react'
-import { leaveText } from '../ui/takeFocus'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { CalendarDays, LayoutGrid, List, SquareKanban, Table2 } from 'lucide-react'
 import { datesOf } from './calendar'
+import { Kinds, SettingsTools, ToolMenu, type ToolActions } from './SettingsTools'
 import type { EditorProps } from './types'
-import { Menu } from './ViewMenu'
-import {
-  ColumnsMenu,
-  DateMenu,
-  FilterMenu,
-  GroupMenu,
-  SortMenu,
-  SourceMenu,
-  type MenuProps,
-} from './ViewToolMenus'
+import { ColumnsMenu, DateMenu, FilterMenu, GroupMenu, SortMenu, SourceMenu } from './ViewToolMenus'
 import { foldersOf, type OtherNotes, type Summaries } from './views'
 import { dateOf, openSettings, type ViewSettings } from './viewSettings'
 
@@ -32,12 +14,7 @@ interface Props {
   markdown: boolean
   props: Pick<EditorProps, 'doc' | 'entries' | 'read'>
   others: OtherNotes
-  actions: {
-    change: MenuProps['change']
-    toggleMarkdown: () => void
-    leave: () => void
-    revert: (forward: boolean) => void
-  }
+  actions: ToolActions<ViewSettings>
 }
 
 const layouts = [
@@ -54,105 +31,41 @@ export function ViewTools({ source, markdown, props, others, actions }: Props) {
   // The buttons stay as they were while there is a mistake in the Markdown.
   const [last, setLast] = useState(settings)
   if (settings && settings !== last) setLast(settings)
-  const [menu, setMenu] = useState<string>()
-  const group = useRef<HTMLDivElement>(null)
   const notes = useNotes(last, props, others)
-  // The Markdown has the focus when there is nothing to change here.
-  const start = useEffectEvent(() => settings && leaveText(group.current))
-  useEffect(() => void start(), [])
-
-  function press(event: KeyboardEvent) {
-    const { key, target } = event
-    if (key === 'Escape' && !menu) actions.leave()
-    else if (
-      (event.metaKey || event.ctrlKey) &&
-      /^[zy]$/i.test(key) &&
-      !(target instanceof HTMLInputElement && target.value)
-    )
-      actions.revert(event.shiftKey || key.toLowerCase() === 'y')
-    else return
-    event.preventDefault()
-    event.stopPropagation()
-  }
-  const used = last?.filters.size
   const { change } = actions
-  const open = (name: string, content: (all: MenuProps) => ReactNode, label: ReactNode = name) => (
-    <Popover.Root
-      key={name}
-      open={menu === name && !!settings}
-      onOpenChange={(shown) => setMenu(shown ? name : undefined)}
-    >
-      <Popover.Trigger className="edit-menu has-name" disabled={!settings}>
-        {label}
-        <ChevronDown />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner className="folio-view-layer" align="start" sideOffset={9} collisionPadding={8}>
-          {settings && <Menu name={name}>{content({ settings, notes, change })}</Menu>}
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
-  )
+  const all = last && { settings: last, notes, change }
+  const used = last?.filters.size
   return (
-    <div
-      ref={group}
-      role="group"
-      aria-label="Dynamic view tools"
-      className="edit-tools view-tools"
-      tabIndex={-1}
-      onKeyDown={press}
+    <SettingsTools
+      label="Dynamic view tools"
+      markdown={markdown}
+      fixed={!settings}
+      message={message}
+      actions={actions}
     >
-      <div className="edit-row">
-        {layouts.map(([layout, name, Icon]) => (
-          <button
-            key={layout}
-            type="button"
-            title={name}
-            aria-label={name}
-            aria-pressed={last?.layout === layout}
-            disabled={!settings}
-            onClick={() => change({ layout, ...(layout === 'calendar' && usualDate(settings!, notes)) })}
-          >
-            <Icon />
-          </button>
-        ))}
-        <hr />
-        {open(
-          'Source',
-          (all) => (
-            <SourceMenu {...all} folders={foldersOf(props.entries)} />
-          ),
-          last?.tasks ? 'Tasks' : 'Notes',
-        )}
-        {open(!last || last.layout === 'table' ? 'Columns' : 'Properties', (all) => (
-          <ColumnsMenu {...all} />
-        ))}
-        {open(
-          'Filter',
-          (all) => (
-            <FilterMenu {...all} />
-          ),
-          <>Filter {!!used && <span className="view-count">{used}</span>}</>,
-        )}
-        {last?.layout === 'calendar'
-          ? open('Date', (all) => <DateMenu {...all} />)
-          : open('Group', (all) => <GroupMenu {...all} />)}
-        {open('Sort', (all) => (
-          <SortMenu {...all} />
-        ))}
-        <hr />
-        <button
-          type="button"
-          title={markdown ? 'Hide source' : 'Show source'}
-          aria-label={markdown ? 'Hide source' : 'Show source'}
-          aria-pressed={markdown}
-          onClick={actions.toggleMarkdown}
-        >
-          <CodeXml />
-        </button>
-      </div>
-      {message && <p role="status">{message}</p>}
-    </div>
+      <Kinds
+        options={layouts}
+        value={last?.layout}
+        onChoose={(layout) =>
+          change({ layout, ...(layout === 'calendar' && last && usualDate(last, notes)) })
+        }
+      />
+      <ToolMenu name="Source" label={last?.tasks ? 'Tasks' : 'Notes'}>
+        {all && <SourceMenu {...all} folders={foldersOf(props.entries)} />}
+      </ToolMenu>
+      <ToolMenu name={!last || last.layout === 'table' ? 'Columns' : 'Properties'}>
+        {all && <ColumnsMenu {...all} />}
+      </ToolMenu>
+      <ToolMenu name="Filter" label={<>Filter {!!used && <span className="view-count">{used}</span>}</>}>
+        {all && <FilterMenu {...all} />}
+      </ToolMenu>
+      {last?.layout === 'calendar' ? (
+        <ToolMenu name="Date">{all && <DateMenu {...all} />}</ToolMenu>
+      ) : (
+        <ToolMenu name="Group">{all && <GroupMenu {...all} />}</ToolMenu>
+      )}
+      <ToolMenu name="Sort">{all && <SortMenu {...all} />}</ToolMenu>
+    </SettingsTools>
   )
 }
 

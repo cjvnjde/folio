@@ -137,12 +137,18 @@ const scenes = {
     },
     async play(page) {
       await sleep(500)
-      await page.click('.cm-content td', '7', { clicks: 2 })
+      await page.click('.cm-content td', '220', { clicks: 2 })
       await sleep(400)
-      await page.type('10')
-      await sleep(300)
-      await page.key('Tab')
-      await sleep(1700)
+      await page.type('450')
+      await sleep(700)
+      await page.key('Enter')
+      await sleep(500)
+      await page.click('.chart-stage')
+      await sleep(600)
+      await page.click('[aria-label="Chart tools"] [aria-label="Area"]')
+      await sleep(1000)
+      await page.key('Escape')
+      await sleep(900)
     },
   },
   board: {

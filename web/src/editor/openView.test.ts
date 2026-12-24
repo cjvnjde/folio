@@ -222,7 +222,7 @@ describe('the toolbar of a view', () => {
     await note.do(() => note.find('.fr-view td:last-child')!.click())
     expect(note.view.state.facet(openView)?.markdown).toBe(true)
     expect(note.find('.view-tools [role="status"]')!.textContent).toBe(
-      'This view can only be changed in its source.',
+      'This can only be changed in its source.',
     )
   })
 })
