@@ -25,7 +25,7 @@ A view lists other notes, or the tasks in them. Type `/view`. It is always up to
 
 ![A table of trips with date, status and budget, and the toolbar of the view](../images/dynamic-view.webp)
 
-Click a heading of the view, or the number of notes below it, for its toolbar:
+To change a view, point at it and press **Edit view** in its corner. A click on a heading, or on the number of notes below it, opens the same toolbar:
 
 - **Table**, **List**, **Board**, **Cards** or **Calendar** changes how it looks. The other settings stay when you change it.
 - **Notes** or **Tasks** is what it lists, from one folder or all.

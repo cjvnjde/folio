@@ -1,5 +1,5 @@
 import { keyboardClosed } from '../ui/typing'
-import { blockTools, showError } from './blockTools'
+import { blockTools, iconButton, showError } from './blockTools'
 import { compile, compiled, limits } from './compile'
 import { diagram } from './diagram'
 import { renderView } from './drawView'
@@ -319,6 +319,7 @@ export function renderBlock(
     // resolves, specialize the actions for the actual embed or diagram.
     const tools = blockTools(subjects[kind], {
       comment,
+      primary: openTools && [iconButton('Edit view', 'sliders', openTools)],
       edit: isFormula ? undefined : edit,
       editing,
     })

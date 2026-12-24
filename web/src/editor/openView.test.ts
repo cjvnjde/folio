@@ -138,6 +138,13 @@ describe('the toolbar of a view', () => {
     expect(view.state.selection.main.head).toBe(block().length + 1)
   })
 
+  it('opens with the button in the corner', async () => {
+    const note = await openWith('Text\n\n' + block() + '\n\nMore')
+    await note.do(() => note.find('.fr-block-tools [aria-label="Edit view"]')!.click())
+    expect(note.isOpen()).toBe(true)
+    expect(document.activeElement).toBe(note.find('.view-tools'))
+  })
+
   it('opens with a new view, but not in Source', async () => {
     const note = await openWith('')
     await note.do(() => insertBlock(note.view, 'view'))
