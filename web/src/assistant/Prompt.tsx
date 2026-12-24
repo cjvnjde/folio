@@ -99,7 +99,7 @@ export function Prompt({
   close,
 }: Props) {
   const { id } = doc
-  const { vault, session, editor, chatHost, onError } = options
+  const { vault, recentNotes, session, editor, chatHost, onError } = options
   const { ai } = session
   const { prompt } = page.drafts
   const pending = chatPending(page)
@@ -114,9 +114,11 @@ export function Prompt({
 
   // The files of the vault matter only where the prompt can name one.
   const listed = picker.picker?.kind
-  const entries =
-    prompt.text.includes('@') || listed === 'files' || listed === 'commands' ? vault.entries : null
-  const index = useMemo(() => contextFiles(entries ?? [], id, ai.servers), [entries, id, ai.servers])
+  const naming = prompt.text.includes('@') || listed === 'files' || listed === 'commands'
+  const index = useMemo(
+    () => contextFiles(naming ? [...recentNotes, ...vault.entries] : [], id, ai.servers),
+    [naming, recentNotes, vault.entries, id, ai.servers],
+  )
   const { ranges, ids, servers } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
   const { entries: files, autoIds, linkIds } = attachments(ranges)
   const quotes = useMemo(() => passageMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])

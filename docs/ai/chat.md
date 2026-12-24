@@ -40,7 +40,7 @@ Rest the mouse on a reference to see its text.
 
 ## Point to a file
 
-Type `@` and a name to point to a note or file. Drop a file into the chat to add it to your vault. You can then say “Put this picture below the introduction.”
+Type `@` and a name to point to a note or file. The list starts with the notes that you opened last. Drop a file into the chat to add it to your vault. You can then say “Put this picture below the introduction.”
 
 `@` also lists the [MCP servers](mcp-servers.md) that you added, such as your issue tracker. The assistant can use the one that you mention.
 

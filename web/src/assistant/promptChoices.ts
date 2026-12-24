@@ -15,6 +15,8 @@ import {
 import type { AIConfig, Entry, ServerInfo } from '../api'
 import { rank } from '../editor/slash'
 import type { SourceRange } from '../markdown/passages'
+import { matchFiles } from '../vault/fileSearch'
+import { dirname } from '../vault/paths'
 import { label } from '../vault/titles'
 import type { PromptDraft } from './drafts'
 import type { modelInUse } from './models'
@@ -42,15 +44,16 @@ type ModelInUse = ReturnType<typeof modelInUse>
 const shownFiles = 50
 
 /**
- * Finds files by path. An "@" in the prompt can start ordinary words too, so
- * what is `typed` there has to be in the path. The search field forgives mistakes.
+ * Finds files by path, or all in their order. An "@" in the prompt can start ordinary words
+ * too, so what is `typed` there has to be in the path. The search field forgives mistakes.
  */
 export function fileFinder(files: Entry[], typed: boolean) {
   const fuse = new Fuse(typed ? [] : files, { keys: ['path'], threshold: 0.4, ignoreLocation: true })
   function find(query: string) {
     if (!query) return files
     if (!typed) return fuse.search(query).map((hit) => hit.item)
-    return files.filter((file) => file.path.toLowerCase().includes(query.toLowerCase()))
+    const named = files.filter((file) => file.path.toLowerCase().includes(query.toLowerCase()))
+    return matchFiles(named, query)
   }
   return (query: string, except: Set<string>) =>
     find(query)
@@ -60,8 +63,10 @@ export function fileFinder(files: Entry[], typed: boolean) {
 
 export function fileChoices(files: Entry[], choose: (file: Entry) => void): Choice[] {
   return files.map((file) => ({
+    id: file.id,
     icon: file.kind === 'note' ? FileText : Paperclip,
-    label: file.path,
+    label: label(file),
+    hint: dirname(file.path),
     choose: () => choose(file),
   }))
 }

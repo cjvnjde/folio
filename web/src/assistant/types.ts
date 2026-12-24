@@ -25,6 +25,8 @@ export interface AssistantProps {
   session: Session
   preferences: AIPreferences
   vault: Vault
+  /** The notes that were open or changed last, without the one that is open. */
+  recentNotes: Entry[]
   tasks: Tasks
   editor: EditorRef
   selection: SourceRange | null

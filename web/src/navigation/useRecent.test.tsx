@@ -2,7 +2,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
 import { renderHook } from '../ui/testing'
-import { organize } from './tree'
 import { useRecent } from './useRecent'
 
 const day = (n: number) => `2026-01-0${n}T00:00:00Z`
@@ -20,7 +19,7 @@ const entries = [note('a', 1), note('b', 2), note('c', 3), note('f', 9, { kind: 
 
 function recent(active: string, start = entries) {
   const use = (props: { entries: Entry[]; active: string }) =>
-    useRecent('opened', organize(props.entries, ''), props.active).map((entry) => entry.path)
+    useRecent('opened', props.entries, props.active).map((entry) => entry.path)
   return renderHook(use, { entries: start, active })
 }
 

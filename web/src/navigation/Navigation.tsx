@@ -12,7 +12,7 @@ import { TrashDialog } from './TrashDialog'
 import { organize, type Sort } from './tree'
 import { TreeMenu } from './TreeMenu'
 import { useFileActions } from './useFileActions'
-import { useRecent } from './useRecent'
+import { sidebarKey } from './useRecent'
 import { readStored, store } from '../lib/storage'
 import { keys } from '../ui/shortcuts'
 import { useStableCallback } from '../ui/useStableCallback'
@@ -25,6 +25,7 @@ export default function Navigation({
   ref,
   session,
   vault,
+  recent,
   active,
   onOpen,
   onCreated,
@@ -36,7 +37,7 @@ export default function Navigation({
   scheduled,
   footer,
 }: NavigationProps) {
-  const storageKey = `folio:${session.vaultId}:${session.ownerId}:${session.deviceId}:`
+  const storageKey = sidebarKey(session)
   const [sort, setSort] = useState<Sort>(() =>
     readStored(storageKey + 'sort') === 'edited' ? 'edited' : 'name',
   )
@@ -47,7 +48,6 @@ export default function Navigation({
   const treeRef = useRef<TreeHandle>(null)
   const [dialog, setDialog] = useState<Dialog>()
   const [notice, setNotice] = useState('')
-  const recent = useRecent(storageKey + 'opened', tree, active)
   const activeEntry = tree.byId.get(active)
   // Release the native modal's focus trap before opening a result.
   const close = useCallback(() => flushSync(() => setDialog(undefined)), [])

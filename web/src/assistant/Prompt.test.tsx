@@ -89,7 +89,7 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
 it('names a file that is chosen after an "@" and sends it along', async () => {
   const { type, press, offered, draft, submit } = await prompt()
   await type('Compare @pl')
-  expect(offered()).toEqual(['Plan.md'])
+  expect(offered()).toEqual(['Plan'])
   await press('Enter')
   expect(draft().text).toBe('Compare @Plan.md ')
   expect(submit).not.toHaveBeenCalled()
@@ -101,11 +101,23 @@ it('names a file that is chosen after an "@" and sends it along', async () => {
   })
 })
 
+it('offers the notes that were open last behind an "@", with their folder', async () => {
+  const { host, type, offered, options } = await prompt({ 'Trips/Oslo.md': '' })
+  options.vault.entries.unshift(file('Trips/a map.png', { kind: 'asset' }))
+  options.recentNotes.unshift(options.recentNotes.pop()!)
+  await type('@')
+  expect(offered()).toEqual(['Oslo', 'Plan', 'Trip', 'a map.png'])
+  expect([...host.querySelectorAll('[role="option"] > small')].map((o) => o.textContent)).toEqual([
+    'Trips',
+    'Trips',
+  ])
+})
+
 it('names an MCP server for one message only', async () => {
   const servers = ['Tracker', 'Plants'].map((name) => ({ name, host: name + '.example' }))
   const { host, type, press, offered, draft, submit } = await prompt({}, servers)
   await type('Ask @pl')
-  expect(offered()).toEqual(['Plants', 'Plan.md'])
+  expect(offered()).toEqual(['Plants', 'Plan'])
   await press('Enter')
   await type('and @tracker, not `@Tracker` or @Tracker.md')
   expect(draft().text).toBe('Ask @Plants and @tracker, not `@Tracker` or @Tracker.md')

@@ -14,6 +14,8 @@ export interface NavigationProps {
   ref?: Ref<NavigationHandle>
   session: Session
   vault: Vault
+  /** The notes that were open or changed last, without the one that is open. */
+  recent: Entry[]
   active: string
   onOpen: (id: string, anchor?: string | number, to?: number) => void
   onCreated: (entry: Entry) => void

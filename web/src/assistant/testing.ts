@@ -68,6 +68,7 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     },
     preferences: { enabled: true },
     vault,
+    recentNotes: entries.filter((entry) => entry.id !== doc.id && entry.kind === 'note'),
     tasks: { list: [], zone: '' },
     editor: { current: editor },
     selection: null,

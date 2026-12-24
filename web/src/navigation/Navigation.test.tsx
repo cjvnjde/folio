@@ -40,6 +40,7 @@ const navigation = (vault: Vault, props: { onOpen?: (id: string) => void } = {})
   <Navigation
     session={session}
     vault={vault}
+    recent={[]}
     active="A.md"
     onOpen={(id) => props.onOpen?.(id)}
     onCreated={() => {}}

@@ -12,6 +12,15 @@ it('finds a file in spite of a typing mistake, but only what an "@" names exactl
   expect(paths(fileFinder(files, true)('LISBON', new Set()))).toEqual(['Travel/Lisbon.md'])
 })
 
+it('puts the names that start with what follows an "@" first', () => {
+  const files = [file('Plans/Trip.md'), file('Garden plan.md'), file('Plan.md')]
+  expect(paths(fileFinder(files, true)('plan', new Set()))).toEqual([
+    'Plan.md',
+    'Garden plan.md',
+    'Plans/Trip.md',
+  ])
+})
+
 it('does not offer a file for a long sentence that only starts with its path', () => {
   const path = 'Projects/Garden/Vegetables and herbs.md'
   expect(fileFinder([file(path)], true)(path + ' has the plan', new Set())).toEqual([])

@@ -10,6 +10,7 @@ import { Versions } from '../history/Versions'
 import { errorMessage } from '../lib/errors'
 import Navigation from '../navigation/Navigation'
 import type { NavigationHandle } from '../navigation/types'
+import { sidebarKey, useRecent } from '../navigation/useRecent'
 import type { Session } from '../session/session'
 import { Settings, type SettingsValues } from '../settings/Settings'
 import { gitStuck, useGitStatus } from '../settings/useGitStatus'
@@ -104,6 +105,7 @@ export default function App({
     },
     onChoose: (target) => setDialog({ type: 'link', target }),
   })
+  const recentNotes = useRecent(sidebarKey(session) + 'opened', vault.entries, active)
   const panels = usePanels({ doc, prefs, update, screen, refocus })
   const { side, outline } = panels
   const shown = useShownPanels(panels, { small, hasNote: !!doc })
@@ -287,6 +289,7 @@ export default function App({
             ref={nav}
             session={session}
             vault={vault}
+            recent={recentNotes}
             active={active}
             // A touch keyboard would cover the note.
             onOpen={(id, anchor, to) => void open(id, { anchor, to, focus: !touch })}
@@ -366,6 +369,7 @@ export default function App({
               dark={dark}
               preferences={prefs.ai}
               vault={vault}
+              recentNotes={recentNotes}
               tasks={tasks}
               editor={editor}
               selection={selection}
