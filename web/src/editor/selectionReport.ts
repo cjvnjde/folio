@@ -32,8 +32,8 @@ function selectedRect(view: EditorView, covered: number) {
 export function selectionReport(props: () => EditorProps, spacer: HTMLElement, covered: () => number) {
   const start = (view: EditorView) => {
     let reported = false
-    // A jump or a mapped range after an AI edit still describes a passage,
-    // but only an explicit pointer or keyboard selection opens its toolbar.
+    // A jump, a match of the search or a mapped range after an AI edit still describes
+    // a passage, but only an explicit pointer or keyboard selection opens its toolbar.
     let byUser = false
     const report = {
       read(): { range: SourceRange | null; rect: DOMRect | null } {
@@ -69,7 +69,9 @@ export function selectionReport(props: () => EditorProps, spacer: HTMLElement, c
         for (const tr of transactions) {
           // Formatting it keeps the toolbar for the next style.
           if (tr.docChanged || tr.selection)
-            byUser = tr.isUserEvent('select') || (byUser && tr.isUserEvent('input.format'))
+            byUser =
+              (tr.isUserEvent('select') && !tr.isUserEvent('select.search')) ||
+              (byUser && tr.isUserEvent('input.format'))
         }
         if (selectionSet || docChanged) measure()
         else if (geometryChanged) measureText()

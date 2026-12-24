@@ -8,7 +8,14 @@ import {
   selectAll,
   undo,
 } from '@codemirror/commands'
-import { findNext, getSearchQuery, openSearchPanel, replaceAll, setSearchQuery } from '@codemirror/search'
+import {
+  closeSearchPanel,
+  findNext,
+  getSearchQuery,
+  openSearchPanel,
+  replaceAll,
+  setSearchQuery,
+} from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, it, vi } from 'vitest'
 import { findQuery } from './FindPanel'
@@ -73,6 +80,24 @@ describe('an open note', () => {
     expect(status()).toBe('2 / 2')
     await editor.do(replaceAll)
     expect(editor.saved()).toBe('a\\t b\\t')
+    await editor.close()
+  })
+
+  it('has the toolbar for selected text, but not for a match of the search', async () => {
+    const onSelection = vi.fn()
+    const editor = await openEditor('one two', { onSelection })
+    const one = expect.objectContaining({ quote: 'one' })
+    await editor.do((view) => view.dispatch({ selection: { anchor: 0, head: 3 }, userEvent: 'select' }))
+    await vi.waitFor(() => expect(onSelection).toHaveBeenLastCalledWith(one, expect.any(DOMRect)))
+    await editor.do(caret(7))
+    await vi.waitFor(() => expect(onSelection).toHaveBeenLastCalledWith(null, null))
+    await editor.do((view) => {
+      openSearchPanel(view)
+      view.dispatch({ effects: setSearchQuery.of(findQuery('one')) })
+      findNext(view)
+      closeSearchPanel(view)
+    })
+    await vi.waitFor(() => expect(onSelection).toHaveBeenLastCalledWith(one, null))
     await editor.close()
   })
 
