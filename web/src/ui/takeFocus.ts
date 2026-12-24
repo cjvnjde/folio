@@ -12,3 +12,10 @@ page?.addEventListener('pointerdown', () => (keys = false), true)
 export function takeFocus(element: HTMLElement | null | undefined) {
   element?.focus({ preventScroll: true, focusVisible: keys })
 }
+
+/** Moves the focus out of a text. Safari can go on showing the caret there. */
+export function leaveText(element: HTMLElement | null) {
+  if (!element) return
+  element.focus({ preventScroll: true })
+  getSelection()?.removeAllRanges()
+}

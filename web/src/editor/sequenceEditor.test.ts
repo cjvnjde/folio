@@ -96,7 +96,12 @@ describe('an open sequence diagram', () => {
     const before = note.text()
     expect(note.people()).toEqual(['Ann', 'Bob'])
     expect(note.messages()).toEqual(['Ask', 'Answer', 'Again'])
+    // The caret of the note would show on top of the canvas.
+    note.view.focus()
+    expect(getSelection()!.rangeCount).toBe(1)
     await note.click(note.part('message', 'Answer'))
+    expect(document.activeElement).toBe(note.canvas())
+    expect(getSelection()!.rangeCount).toBe(0)
     await note.key('Escape')
     await note.key('Escape')
     expect(note.isOpen()).toBe(false)

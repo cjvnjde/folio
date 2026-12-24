@@ -105,10 +105,13 @@ describe('the toolbar of a view', () => {
   it('opens on a click, and closes on one outside', async () => {
     const note = await openWith('Text\n\n' + block() + '\n\nMore')
     expect(note.find('.folio-view-tools')).toBeNull()
+    await note.do(() => note.view.focus())
+    expect(getSelection()!.rangeCount).toBe(1)
     await note.do(() => note.find('.fr-view td:last-child')!.click())
     expect(note.isOpen()).toBe(true)
     expect(note.find('.folio-view-open')).not.toBeNull()
     expect(document.activeElement).toBe(note.find('.view-tools'))
+    expect(getSelection()!.rangeCount).toBe(0)
     await note.do(() => document.body.click())
     expect(note.isOpen()).toBe(false)
     expect(note.find('.folio-view-tools')).toBeNull()

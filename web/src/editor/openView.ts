@@ -2,6 +2,7 @@ import { isolateHistory, redo, undo } from '@codemirror/commands'
 import { Transaction, type Extension, type StateEffect, type Text } from '@codemirror/state'
 import { EditorView, keymap, repositionTooltips, showTooltip, type TooltipView } from '@codemirror/view'
 import { createElement } from 'react'
+import { leaveText } from '../ui/takeFocus'
 import { keyboardClosed } from '../ui/typing'
 import { hasEditor } from './diagramKind'
 import type { Span } from './gallery'
@@ -40,8 +41,7 @@ export function blockAt(doc: Text, { from, to }: Span) {
 }
 
 // What has the focus while a view or a diagram is open.
-const focus = (view: EditorView) =>
-  view.dom.querySelector<HTMLElement>('.folio-view-tools > *, .folio-diagram')?.focus({ preventScroll: true })
+const focus = (view: EditorView) => leaveText(view.dom.querySelector('.folio-view-tools > *, .folio-diagram'))
 
 /**
  * Opens a view or a diagram for editing. A view that its toolbar can't change opens

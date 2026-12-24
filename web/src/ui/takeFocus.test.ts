@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
-import { takeFocus } from './takeFocus'
+import { leaveText, takeFocus } from './takeFocus'
 
 it('shows the focus only to who uses the keyboard', () => {
   const button = document.createElement('button')
@@ -13,4 +13,19 @@ it('shows the focus only to who uses the keyboard', () => {
   expect(visible('pointerdown')).toBe(false)
   expect(visible('keydown')).toBe(true)
   expect(visible('pointerdown')).toBe(false)
+})
+
+it('takes the caret out of the text that had the focus', () => {
+  const text = document.createElement('div'),
+    tools = document.createElement('div')
+  text.textContent = 'Text'
+  text.tabIndex = tools.tabIndex = -1
+  document.body.replaceChildren(text, tools)
+  text.focus()
+  getSelection()!.collapse(text.firstChild, 2)
+  leaveText(null)
+  expect(getSelection()!.focusOffset).toBe(2)
+  leaveText(tools)
+  expect(document.activeElement).toBe(tools)
+  expect(getSelection()!.rangeCount).toBe(0)
 })

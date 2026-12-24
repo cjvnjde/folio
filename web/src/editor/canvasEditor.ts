@@ -1,6 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import { EditorView, repositionTooltips } from '@codemirror/view'
 import type { ReactNode } from 'react'
+import { leaveText } from '../ui/takeFocus'
 import { canvasMenus } from './blockMenu'
 import { changesBetween } from './buffer'
 import { drawingIn } from './diagram'
@@ -216,7 +217,7 @@ export abstract class CanvasEditor<State extends CanvasState> {
     unmount(this.element)
   }
 
-  readonly focus = () => this.element.focus({ preventScroll: true })
+  readonly focus = () => leaveText(this.element)
   readonly leave = () => {
     this.finish?.()
     leaveView(this.view)

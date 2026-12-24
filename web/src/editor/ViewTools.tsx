@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { CalendarDays, ChevronDown, CodeXml, LayoutGrid, List, SquareKanban, Table2 } from 'lucide-react'
+import { leaveText } from '../ui/takeFocus'
 import { datesOf } from './calendar'
 import type { EditorProps } from './types'
 import { Menu } from './ViewMenu'
@@ -57,7 +58,7 @@ export function ViewTools({ source, markdown, props, others, actions }: Props) {
   const group = useRef<HTMLDivElement>(null)
   const notes = useNotes(last, props, others)
   // The Markdown has the focus when there is nothing to change here.
-  const start = useEffectEvent(() => settings && group.current!.focus({ preventScroll: true }))
+  const start = useEffectEvent(() => settings && leaveText(group.current))
   useEffect(() => void start(), [])
 
   function press(event: KeyboardEvent) {
