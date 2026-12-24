@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,4 +80,55 @@ func TestCheckpointAfterARestartOnlyStoresWhatChanged(t *testing.T) {
 		}
 	}
 	run(t, w.repo, "fsck", "--strict")
+}
+
+// Folders of notes can have the names that programs use for their own files.
+func TestOnlySecretsAndLeftoversStayOutOfTheRecord(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "vault")
+	recorded := []string{
+		"#Projects/#1.md", "Cache/a.md", "Chats/Anna.md", "Logs/Monday.md", "Logs/assets/photo.png", "Recovery/Knee.md",
+		"Server.log/Setup.md", "Session.md", "Sessions/2026/Notes.MD", "Sessions/Secrets at home.md", "Sessions/Therapy.md", "State/Bavaria.md", "Temp/Ideas.md",
+	}
+	left := []string{
+		"Logs/id_rsa", "Logs/server.key", "Logs/server.log", "Password.md", "Private/Diary.md", "Recovery/blobs/5e884898",
+		"Secrets/Bank.md", "Secrets/Work/Door.md", "Sessions/sess_4f2a", "State/app.sqlite", "Temp/aws-credentials.csv", "Temp/draft.md~",
+		"Temp/id_rsa.txt", "Temp/prod.env", "credentials.json", "node_modules/lib/README.md", "session.json", "token.txt",
+	}
+	for _, name := range slices.Concat(recorded, left) {
+		write(t, dir, name, "text of "+name)
+	}
+	write(t, dir, ".gitignore", "Private/\n")
+	w := worker(t, root)
+	syncNow(t, w, false)
+
+	var got []string
+	for _, name := range strings.Split(run(t, w.repo, "ls-tree", "-r", "-z", "--name-only", "HEAD"), "\x00") {
+		if name != "" && name != manifestName {
+			got = append(got, name)
+		}
+	}
+	if !slices.Equal(got, recorded) {
+		t.Errorf("recorded %q, want %q", got, recorded)
+	}
+	// The owner sees the rest. A folder stands for all that is in it.
+	want := []string{
+		"Logs/id_rsa", "Logs/server.key", "Logs/server.log", "Password.md", "Private/", "Recovery/blobs/5e884898",
+		"Secrets/", "Sessions/sess_4f2a", "State/app.sqlite", "Temp/aws-credentials.csv", "Temp/draft.md~",
+		"Temp/id_rsa.txt", "Temp/prod.env", "credentials.json", "node_modules/", "session.json", "token.txt",
+	}
+	if got := w.Status().LeftOut; !slices.Equal(got, want) {
+		t.Errorf("left out %q, want %q", got, want)
+	}
+
+	entries, _ := w.store.Tree()
+	for _, e := range entries {
+		if e.Path == "Password.md" {
+			submit(t, w, vault.Operation{Kind: vault.OpKindMove, EntityID: e.ID, Path: "Wi-Fi.md"})
+		}
+	}
+	syncNow(t, w, false)
+	if slices.Contains(w.Status().LeftOut, "Password.md") || run(t, w.repo, "show", "HEAD:Wi-Fi.md") != "text of Password.md" {
+		t.Error("a new name does not bring the note into the record")
+	}
 }

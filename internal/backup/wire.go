@@ -25,7 +25,10 @@ type Status struct {
 	ErrorSince   string   `json:"errorSince"`
 	NeedsConfirm bool     `json:"needsConfirm"`
 	Preview      []string `json:"preview"`
-	Commits      []Commit `json:"commits"`
+	// LeftOut is what the last checkpoint doesn't have because of its name or a Git
+	// ignore rule. A folder ends in a slash and stands for all that is in it.
+	LeftOut []string `json:"leftOut"`
+	Commits []Commit `json:"commits"`
 }
 
 // Mode says what a sync does with the remote.

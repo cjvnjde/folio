@@ -179,6 +179,26 @@ func TestLostManifestKeepsTheNotesInFolders(t *testing.T) {
 	}
 }
 
+func TestNotesInFoldersWithNamesOfProgramsSync(t *testing.T) {
+	first, remote := twoWay(t)
+	createFolder(t, first, "folder", "Logs")
+	create(t, first, "log", "Logs/Monday.md", "rain")
+	connect(t, first)
+	second := secondFolio(t, first)
+
+	submit(t, second, vault.Operation{Kind: vault.OpKindEdit, EntityID: "log", Text: "sun"})
+	create(t, second, "session", "Sessions/One.md", "hello")
+	settle(t, second, first)
+	remote.commit(tree{"Temp/From GitHub.md": remote.blob("new")})
+	settle(t, first, second)
+
+	want := map[string]string{
+		"Logs": "/", "Logs/Monday.md": "sun", "Sessions": "/", "Sessions/One.md": "hello", "Temp": "/", "Temp/From GitHub.md": "new",
+	}
+	expect(t, first, want)
+	expect(t, second, want)
+}
+
 func TestNoteAddedToARemovedFolderSurvives(t *testing.T) {
 	first, _ := twoWay(t)
 	createFolder(t, first, "folder", "Trips")

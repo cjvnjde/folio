@@ -167,7 +167,7 @@ func (c candidates) catalog(files tree, previous catalog, local map[string]strin
 	declared := map[string]item{}
 	ids := map[string]bool{}
 	for _, e := range m.Entries {
-		if !vault.ValidID(e.ID) || !vault.ValidPath(e.Path) || !allowed(e.Path) || e.Deleted || declared[e.Path].ID != "" || ids[e.ID] {
+		if !vault.ValidID(e.ID) || !recordable(e.Entry) || e.Deleted || declared[e.Path].ID != "" || ids[e.ID] {
 			return cat, errUnsafe
 		}
 		declared[e.Path] = e

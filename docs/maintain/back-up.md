@@ -8,12 +8,13 @@ A full backup is a copy of the **whole data volume**: your notes, files, comment
 | | Full backup | [Git copy](git.md) |
 | --- | :---: | :---: |
 | Notes, files and comments | ✓ | ✓ |
+| Files that look like [keys, databases or logs](git.md#what-is-left-out) | ✓ | – |
 | Versions between two syncs | ✓ | – |
 | Chats, sign-ins and AI models | ✓ | – |
 | Runs by itself | – | ✓ |
 | Restores all of Folio | ✓ | – |
 
-Git is a good addition, but it doesn't replace a backup.
+Git is a good addition, but it doesn't replace a backup. It leaves out some files and notes because of their names, such as everything in a folder named `Secrets`. **Settings → Git** lists them.
 
 ## Back up
 

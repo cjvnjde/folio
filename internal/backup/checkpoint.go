@@ -12,7 +12,10 @@ import (
 	"hash"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,34 +43,92 @@ func threadID(name string) string {
 	return ""
 }
 
-// The manifest is the allowlist. Apply this second filter even if an external
-// tool accidentally puts operational data inside the vault.
+// allowed tells whether a commit may have a file with this path, here and at the
+// remote. The manifest lists what the vault has. This second filter keeps out keys,
+// databases and leftovers of programs that got into the vault by accident. The owner
+// sees what it leaves out, and docs/maintain/git.md describes the names.
 func allowed(name string) bool {
 	if name == manifestName || threadID(name) != "" {
 		return true
 	}
+	if !harmless(name) {
+		return false
+	}
+	name = strings.ToLower(name)
+	base, ext := path.Base(name), path.Ext(name)
+	switch ext {
+	case ".md":
+		return true
+	case ".sqlite", ".sqlite3", ".db", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal", ".db-wal", ".db-shm", ".db-journal", ".tmp", ".temp", ".log", ".swp", ".swo", ".bak", ".cache", ".env", ".pem", ".key", ".p12", ".pfx", ".jks", ".kdbx":
+		return false
+	}
+	if strings.HasSuffix(base, "~") || strings.HasPrefix(base, "#") || strings.HasPrefix(base, "session.") {
+		return false
+	}
+	// Programs use these folders, but people have notes with pictures in them as well.
+	// Only what looks like a file of a program stays out: one without an extension, as
+	// in recovery/blobs, or one that seems to hold a secret.
+	shared := slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool {
+		switch part {
+		case "state", "recovery", "cache", "caches", "tmp", "temp", "sessions", "logs", "chats":
+			return true
+		}
+		return false
+	})
+	return !shared || ext != "" && !secretFile.MatchString(base)
+}
+
+var secretFile = regexp.MustCompile(`passw|secret|credential|token|(private|api)[ _-]?key|id_(rsa|ed25519|ecdsa)`)
+
+// harmless tells whether no part of a path names keys, passwords or packages of
+// code. That counts for notes and folders as well.
+func harmless(name string) bool {
 	if !vault.ValidPath(name) || strings.ContainsAny(name, "\x00\n\r\\") {
 		return false
 	}
 	for part := range strings.SplitSeq(strings.ToLower(name), "/") {
-		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, "~") || strings.HasPrefix(part, "#") {
-			return false
-		}
 		switch part {
-		case "state", "recovery", "cache", "caches", "node_modules", "tmp", "temp", "sessions", "logs", "chats", "credentials", "secrets", "id_rsa", "id_ed25519", "id_ecdsa", "authorized_keys", "known_hosts":
+		case "node_modules", "credentials", "secrets", "id_rsa", "id_ed25519", "id_ecdsa", "authorized_keys", "known_hosts":
 			return false
 		}
-		for _, prefix := range []string{"credentials.", "secret.", "secrets.", "password.", "token.", "session.", "private_key.", "service-account."} {
+		for _, prefix := range []string{"credentials.", "secret.", "secrets.", "password.", "token.", "private_key.", "service-account."} {
 			if strings.HasPrefix(part, prefix) {
 				return false
 			}
 		}
-		switch filepath.Ext(part) {
-		case ".sqlite", ".sqlite3", ".db", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal", ".db-wal", ".db-shm", ".db-journal", ".tmp", ".temp", ".log", ".swp", ".swo", ".bak", ".cache", ".env", ".pem", ".key", ".p12", ".pfx", ".jks", ".kdbx":
-			return false
-		}
 	}
 	return true
+}
+
+// recordable tells whether an entry of the vault may be in the manifest.
+func recordable(e vault.Entry) bool {
+	if e.Kind == vault.KindFolder {
+		return harmless(e.Path)
+	}
+	return allowed(e.Path)
+}
+
+// outermost lists entries by path. A folder ends in a slash and stands for all
+// that is in it.
+func outermost(entries []item) []string {
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Path
+		if e.Kind == vault.KindFolder {
+			names[i] += "/"
+		}
+	}
+	slices.Sort(names)
+	folder := ""
+	return slices.DeleteFunc(names, func(name string) bool {
+		if folder != "" && strings.HasPrefix(name, folder) {
+			return true
+		}
+		if strings.HasSuffix(name, "/") {
+			folder = name
+		}
+		return false
+	})
 }
 
 type cachedFile struct {
@@ -232,22 +293,24 @@ func (w *Worker) file(ctx context.Context, root *os.Root, b blobs, e item, prev 
 // Hold the writer lock just long enough to copy portable metadata. All large
 // reads and every Git process run outside it. A changed file must match the
 // captured hash, or no ref is advanced.
-func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedFile, error) {
+//
+// It also lists what it leaves out.
+func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedFile, []string, error) {
 	root, err := os.OpenRoot(w.repo.dir)
 	if err != nil {
-		return nil, nil, errGit
+		return nil, nil, nil, errGit
 	}
 	defer root.Close()
 	m, metadata, err := w.inventory(root)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	names := []string{manifestName}
 	for name := range metadata {
 		names = append(names, name)
 	}
 	for _, e := range m.Entries {
-		if !e.Deleted && allowed(e.Path) {
+		if !e.Deleted && recordable(e.Entry) {
 			names = append(names, e.Path)
 		}
 	}
@@ -256,7 +319,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 		var old manifest
 		raw, err := w.repo.run(ctx, nil, "cat-file", "blob", obj.oid)
 		if err != nil || json.Unmarshal([]byte(raw), &old) != nil || old.Version != 1 {
-			return nil, nil, errUnsafe
+			return nil, nil, nil, errUnsafe
 		}
 		for _, e := range old.Entries {
 			if allowed(e.Path) && e.Kind != vault.KindFolder {
@@ -280,18 +343,22 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 	}
 	ignored, err := w.repo.ignored(ctx, names)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	blobs, err := w.repo.blobs(ctx, prev)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	next := make(map[string]cachedFile)
 	files := tree{}
 	portable := m.Entries[:0]
+	var left []item
 	token := filepath.Clean(w.remote.TokenFile)
 	for _, e := range m.Entries {
-		if e.Deleted || !vault.ValidPath(e.Path) || !allowed(e.Path) || ignored[e.Path] || w.remote.TokenFile != "" && filepath.Join(w.repo.dir, e.Path) == token {
+		if e.Deleted || !recordable(e.Entry) || ignored[e.Path] || w.remote.TokenFile != "" && filepath.Join(w.repo.dir, e.Path) == token {
+			if !e.Deleted {
+				left = append(left, e)
+			}
 			delete(metadata, threadName(e.ID))
 			continue
 		}
@@ -301,7 +368,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 		}
 		obj, err := w.file(ctx, root, blobs, e, prev[e.Path])
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		next[e.Path] = cachedFile{e.Hash, obj}
 		files[e.Path] = obj
@@ -309,7 +376,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 	m.Entries = portable
 	metadata[manifestName], err = json.MarshalIndent(m, "", "  ")
 	if err != nil {
-		return nil, nil, errGit
+		return nil, nil, nil, errGit
 	}
 	for name, data := range metadata {
 		if ignored[name] {
@@ -317,7 +384,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 		}
 		oid, err := blobs.put(ctx, bytes.NewReader(data), int64(len(data)), "")
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		files[name] = object{"100644", oid}
 	}
@@ -328,7 +395,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 			}
 		}
 	}
-	return files, next, nil
+	return files, next, outermost(left), nil
 }
 
 func (w *Worker) checkpoint(ctx context.Context, expected, second string) (_ snapshot, err error) {
@@ -354,7 +421,7 @@ func (w *Worker) checkpoint(ctx context.Context, expected, second string) (_ sna
 	if err != nil {
 		return snapshot{}, err
 	}
-	files, next, err := w.stage(ctx, prev)
+	files, next, left, err := w.stage(ctx, prev)
 	if err != nil {
 		return snapshot{}, err
 	}
@@ -377,6 +444,7 @@ func (w *Worker) checkpoint(ctx context.Context, expected, second string) (_ sna
 	w.status.Branch = branch
 	w.status.Head = head
 	w.status.Commits = commits
+	w.status.LeftOut = left
 	if len(commits) > 0 {
 		w.status.LastCheckpoint = commits[0].At
 	}

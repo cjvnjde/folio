@@ -26,6 +26,7 @@ const local: GitStatus = {
   errorSince: '',
   needsConfirm: false,
   preview: [],
+  leftOut: [],
   commits: [],
 }
 const backup: GitStatus = {
@@ -86,6 +87,14 @@ it('shows where the first push goes and what it sends, and asks again when that 
   expect(vi.mocked(syncGit).mock.calls).toEqual([[true], [true]])
   expect(host.querySelector('pre')).toBeNull()
   expect(button('Sync now')).toBeTruthy()
+})
+
+it('lists what is left out, only if there is something', async () => {
+  const { host, button } = await open(local)
+  expect(host.textContent).not.toContain('Left out')
+  vi.mocked(syncGit).mockResolvedValue({ ...local, leftOut: ['Logs/server.key', 'Secrets/'] })
+  await act(async () => button('Record now').click())
+  expect(host.querySelector('[aria-label="Left out"]')?.textContent).toBe('Logs/server.key\nSecrets/')
 })
 
 it('completes the list for the first push before it shows it', async () => {

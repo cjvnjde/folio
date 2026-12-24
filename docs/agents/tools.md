@@ -89,7 +89,7 @@ These need a grant without a folder.
 | Tool | Scope | What it does |
 | --- | --- | --- |
 | `clear_trash` | `read` and `purge` | Deletes the trash for good. Needs `confirm: true` and the `cursor` of `list_trash` as `expectedCursor` |
-| `git_status` | `git` | Says how the Git copy is doing |
+| `git_status` | `git` | Says how the Git copy is doing, and what it leaves out |
 | `git_sync` | `git` | Syncs now. The first push needs `confirm: true` |
 
 ## Canvases

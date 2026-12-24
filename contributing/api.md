@@ -149,14 +149,14 @@ An upload to the same live path with identical bytes under a fresh ID can return
 
 ## Git, AI and tools
 
-`GET /api/git/status` and `POST /api/git/sync` return the same status shape. The POST accepts `{"confirm":false}` (1 KiB maximum) and requests a checkpoint and configured remote sync. `200` with `needsConfirm: true` is **not** proof of a push. Review `preview`, including historical names, and the target before explicitly sending `{"confirm":true}`. If the head changes, review again. `remote` is the address that a push goes to, or empty without a valid one. `error` stays until a sync works again, and `errorSince` is when the first one failed. A sync that has started continues if the client disconnects, so after a dropped connection check `busy`, `lastSuccess` and `error` in the status instead of sending it again. On `409`, fetch status for the error. See [Git](git.md) for approval and recovery.
+`GET /api/git/status` and `POST /api/git/sync` return the same status shape. The POST accepts `{"confirm":false}` (1 KiB maximum) and requests a checkpoint and configured remote sync. `200` with `needsConfirm: true` is **not** proof of a push. Review `preview`, including historical names, and the target before explicitly sending `{"confirm":true}`. If the head changes, review again. `remote` is the address that a push goes to, or empty without a valid one. `leftOut` lists what the last checkpoint doesn't have because of its name or an ignore rule, with a slash after a folder that is left out as a whole. `error` stays until a sync works again, and `errorSince` is when the first one failed. A sync that has started continues if the client disconnects, so after a dropped connection check `busy`, `lastSuccess` and `error` in the status instead of sending it again. On `409`, fetch status for the error. See [Git](git.md) for approval and recovery.
 
 ```ts
 type GitStatus = {
   mode: 'local' | 'backup' | 'two-way'; branch: string; remote: string; remoteBranch: string
   busy: boolean; pending: boolean; lastCheckpoint: string; head: string; lastSuccess: string
   error: string; errorSince: string
-  needsConfirm: boolean; preview: string[]
+  needsConfirm: boolean; preview: string[]; leftOut: string[]
   commits: { hash: string; at: string; subject: string }[]
 }
 ```

@@ -34,7 +34,7 @@ export function GitSettings({
 }) {
   const [asking, setAsking] = useState(false)
   const [notice, setNotice] = useState('')
-  const { mode, remote, remoteBranch, needsConfirm, preview, error } = status
+  const { mode, remote, remoteBranch, needsConfirm, preview, leftOut, error } = status
   const local = mode === 'local'
   const busy = asking || status.busy
   const repository = remote.replace(/^https:\/\//, '').replace(/\.git$/, '')
@@ -92,7 +92,7 @@ export function GitSettings({
           </small>
         </p>
       )}
-      {needsConfirm ? (
+      {needsConfirm && (
         <>
           <p>
             Nothing has left the server yet. The first push sends these {preview.length} files with their
@@ -101,10 +101,20 @@ export function GitSettings({
           <pre tabIndex={0} aria-label="Files of the first push">
             {sorted(preview).join('\n')}
           </pre>
-          <button className="primary" disabled={busy} onClick={() => void sync(true)}>
-            {busy ? 'Syncing…' : 'Allow the first push'}
-          </button>
         </>
+      )}
+      {leftOut.length > 0 && (
+        <>
+          <p>Left out, because of the name or a Git ignore rule:</p>
+          <pre tabIndex={0} aria-label="Left out">
+            {leftOut.join('\n')}
+          </pre>
+        </>
+      )}
+      {needsConfirm ? (
+        <button className="primary" disabled={busy} onClick={() => void sync(true)}>
+          {busy ? 'Syncing…' : 'Allow the first push'}
+        </button>
       ) : (
         <button className="secondary" disabled={busy} onClick={() => void sync(false)}>
           {local ? (busy ? 'Recording…' : 'Record now') : busy ? 'Syncing…' : 'Sync now'}

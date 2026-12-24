@@ -35,6 +35,11 @@ export interface Status {
   errorSince: string
   needsConfirm: boolean
   preview: string[]
+  /**
+   * LeftOut is what the last checkpoint doesn't have because of its name or a Git
+   * ignore rule. A folder ends in a slash and stands for all that is in it.
+   */
+  leftOut: string[]
   commits: Commit[]
 }
 /**

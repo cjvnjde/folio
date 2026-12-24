@@ -50,6 +50,28 @@ Chats, older versions between two records, and your password are not in it.
 > [!CAUTION]
 > Git keeps everything that was ever pushed, also after you delete it in Folio. Don't write passwords into notes, and keep the repository private.
 
+### What is left out
+
+Folio leaves out files whose names look like keys, passwords, databases or remains of other programs. **Settings → Git** lists them, if there are any. Give a file another name to include it, or keep it only in your [full backup](back-up.md).
+
+| Left out | Names |
+| --- | --- |
+| Keys and passwords, **also notes** | Everything in a folder named `secrets` or `credentials`. Names that start with `password.`, `secret.`, `secrets.`, `credentials.`, `token.`, `private_key.` or `service-account.`, such as `Password.md`. `id_rsa`, `id_ed25519`, `id_ecdsa`, `authorized_keys` and `known_hosts` |
+| Packages of code, **also notes** | Everything in a folder named `node_modules` |
+| Files with keys or settings | `.key`, `.pem`, `.p12`, `.pfx`, `.jks`, `.kdbx`, `.env`, and names that start with `session.` |
+| Databases | `.db`, `.sqlite` and `.sqlite3`, with the files that belong to them |
+| Logs and temporary files | `.log`, `.tmp`, `.temp`, `.bak`, `.cache`, `.swp`, `.swo`, and names that end in `~` or start with `#` |
+| Files that programs may have left in a folder named `cache`, `caches`, `chats`, `logs`, `recovery`, `sessions`, `state`, `temp` or `tmp` | Files without any ending, and files with `password`, `secret`, `credential`, `token`, `api key`, `private key` or `id_rsa` in the name. Notes and other files in these folders are included |
+
+Capital letters make no difference. Any other note is in the repository, whatever its folder is called.
+
+Presentations of Keynote end in `.key` too. Attach them as a PDF or in a `.zip` file.
+
+If your notes came with a [`.gitignore`](https://git-scm.com/docs/gitignore), Folio follows it, and lists what it leaves out as well.
+
+> [!IMPORTANT]
+> Folio only looks at names. A password in a note with an ordinary name is sent like the rest.
+
 ## Work both ways
 
 With `GIT_MODE=two-way`, you can edit notes on GitHub or in a clone. Folio combines changes in the same way as between [two devices](../devices/offline.md#two-devices-one-note). Look at the [version history](../organize/version-history.md) if a change is not what you expected.
@@ -75,4 +97,5 @@ Your notes save as usual, whatever Git does. **Settings → Git** says what is w
 | The token has expired | Set a new one and start Folio again |
 | Someone changed the repository, and the mode is `backup` | Folio never overwrites it. Make a [full backup](back-up.md), then use `two-way`, or connect an empty repository |
 | The repository already had other files | Connect an empty one |
+| Someone added a file there that Folio [leaves out](#what-is-left-out) | Remove the commit that added it from the branch, or connect an empty repository |
 | A file is too large | GitHub takes up to 100 MB for each file. Keep `UPLOAD_LIMIT_MIB` below that. A file that is already in the record has to stay out of a new repository |

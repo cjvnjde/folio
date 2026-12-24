@@ -77,7 +77,7 @@ func New(dataDir string, s *vault.Store, cfg Config) (*Worker, error) {
 	w := &Worker{
 		store: s, repo: git{dir: filepath.Join(dir, "vault")}, state: filepath.Join(dir, "state"),
 		remote: remote{cfg, stallLimit},
-		serial: make(chan struct{}, 1), status: Status{Mode: cfg.Mode, Pending: true, Commits: []Commit{}, Preview: []string{}},
+		serial: make(chan struct{}, 1), status: Status{Mode: cfg.Mode, Pending: true, Commits: []Commit{}, Preview: []string{}, LeftOut: []string{}},
 	}
 	w.stop, w.cancel = context.WithCancel(context.Background())
 	w.changes, w.unsubscribe = s.Subscribe()
