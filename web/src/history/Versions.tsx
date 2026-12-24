@@ -4,7 +4,7 @@ import { PropertyList } from '../editor/PropertyTable'
 import { describeChange, historyBranches, mergeNote, type Change } from './history'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { diffLines } from 'diff'
-import { Check, ChevronRight, GitBranch } from 'lucide-react'
+import { ChevronRight, GitBranch, RotateCcw } from 'lucide-react'
 import { getHistory } from '../api'
 import { Modal } from '../ui/Modal'
 import { PanelHeader } from '../ui/PanelHeader'
@@ -74,7 +74,7 @@ export function Versions({
   const sidebar = previewHost !== undefined
   const [rows, setRows] = useState<Revision[]>([])
   const [selected, select] = useState<Revision>()
-  const [mode, setMode] = useState<'preview' | 'source' | 'compare'>(sidebar ? 'preview' : 'compare')
+  const [chosen, setMode] = useState<'preview' | 'source' | 'compare'>(sidebar ? 'preview' : 'compare')
   const [alternative, setAlternative] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -109,6 +109,10 @@ export function Versions({
   const row = selected ?? (sidebar ? undefined : rows[0])
   const text = (alternative ? row?.alternative : row?.text) ?? ''
   const current = vault.doc?.id === item.id ? vault.doc.text : ''
+  // The version that the note has now can't be compared with it.
+  const differs = row?.kind === 'note' && text !== current
+  const mode = chosen === 'compare' && !differs ? 'preview' : chosen
+  const earlier = rows.find((r) => (r.text ?? '') !== current)
   const changes = useMemo(
     () => (row && mode === 'compare' ? diffLines(current, text, { timeout: 300 }) : undefined),
     [mode, row, current, text],
@@ -246,12 +250,14 @@ export function Versions({
             >
               Source
             </button>
-            <button
-              aria-pressed={mode === 'compare'}
-              onClick={() => setMode(mode === 'compare' ? 'preview' : 'compare')}
-            >
-              Compare
-            </button>
+            {differs && (
+              <button
+                aria-pressed={mode === 'compare'}
+                onClick={() => setMode(mode === 'compare' ? 'preview' : 'compare')}
+              >
+                Compare
+              </button>
+            )}
           </>
         )}
         <button
@@ -265,8 +271,8 @@ export function Versions({
           }
           onClick={() => restore(row)}
         >
-          <Check size={15} />
-          Apply version
+          <RotateCcw size={15} />
+          Restore
         </button>
       </header>
       <article key={row.revision + '-' + mode}>
@@ -308,11 +314,11 @@ export function Versions({
     return (
       <>
         <PanelHeader title="Version history" close={close}>
-          {!row && (
+          {!row && earlier && (
             <button
-              disabled={!rows.length || busy}
+              disabled={busy}
               onClick={() => {
-                choose(rows.find((r) => (r.text ?? '') !== current) ?? rows[0])
+                choose(earlier)
                 setMode('compare')
               }}
             >
