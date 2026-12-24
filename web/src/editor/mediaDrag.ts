@@ -33,7 +33,7 @@ const blank = (state: EditorState, line: number) =>
   line >= 1 && line <= state.doc.lines && !state.doc.line(line).text.trim()
 
 // The gallery that a picture is part of. Nothing for a gallery as a whole.
-function galleryAround(state: EditorState, { from, to }: Span) {
+export function galleryAround(state: EditorState, { from, to }: Span) {
   const pictures = galleryAt(syntaxTree(state), state.doc, from)
   return pictures && to - from < pictures.at(-1)!.to - pictures[0].from ? pictures : null
 }

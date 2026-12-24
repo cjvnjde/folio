@@ -6,6 +6,7 @@ import { redraw } from './reveal'
 import type { EditorProps } from './types'
 import { openNote, settled } from './testNote'
 import { blockMenus } from './blockMenu'
+import { sizesFor } from './layout'
 
 async function openBlock(text: string) {
   const { view } = await openNote(text)
@@ -73,6 +74,17 @@ describe('deleting a block from its menu', () => {
     blockMenus.get(equation)!(equation).remove()
     expect(view.state.doc.toString()).toBe('So is it')
   })
+})
+
+it('keeps the place of a row of pictures for those that stay', async () => {
+  const row = '![a](a.png) ![b](b.png) ![c](c.png)'
+  const { view, block } = await openBlock(`One\n\n${row}\n\nTwo`)
+  sizesFor.get(view)!.measure(row, 250)
+  const last = [...block.querySelectorAll('[data-image-offset]')].at(-1)!
+  blockMenus.get(block)!(last).remove()
+  expect(view.state.doc.toString()).toBe('One\n\n![a](a.png) ![b](b.png)\n\nTwo')
+  const rest = view.contentDOM.querySelector<HTMLElement>('.folio-rendered')!
+  expect(rest.style.getPropertyValue('--preview-height')).toBe('250px')
 })
 
 describe('a block that shows files of the vault', () => {

@@ -1,4 +1,5 @@
 import { syntaxTree } from '@codemirror/language'
+import type { Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { ReactNode } from 'react'
 import type { SourceRange } from '../markdown/passages'
@@ -6,8 +7,9 @@ import { audioPath, canvasPath, linkedFile } from '../vault/fileTypes'
 import { settle, type BlockElement } from './blockElement'
 import { passage } from './buffer'
 import { isPicture, type Span } from './gallery'
+import { sizesFor } from './layout'
 import { tableStart } from './liveData'
-import { removeBlock } from './mediaDrag'
+import { galleryAround, removeBlock } from './mediaDrag'
 import { subjects, type Block } from './render'
 
 export interface BlockMenu {
@@ -42,11 +44,24 @@ export const drawEvent = 'folio-draw'
 export function drawOn(view: EditorView, range: SourceRange) {
   view.dom.dispatchEvent(new CustomEvent<SourceRange>(drawEvent, { bubbles: true, detail: range }))
 }
+// What stays of a row of pictures has the height of the row until it is loaded.
+// Without any height, the page would jump.
+function keepHeight(view: EditorView, part: Span, removal: Transaction) {
+  const pictures = galleryAround(view.state, part)
+  const sizes = sizesFor.get(view)
+  if (!pictures || !sizes) return
+  const { from } = pictures[0]
+  const { to } = pictures.at(-1)!
+  const rest = removal.newDoc.sliceString(from, removal.changes.mapPos(to))
+  if (!sizes.measure(rest)) sizes.measure(rest, sizes.measure(view.state.sliceDoc(from, to)))
+}
 /** Deletes a block or a picture, see `removeBlock`. */
 export function deleteBlock(view: EditorView, part: Span, block?: Span) {
   // The caret can be far away, and undo goes back to where it was.
   view.dispatch({ selection: { anchor: part.from } })
-  view.dispatch(removeBlock(view.state, part, block))
+  const removal = view.state.update(removeBlock(view.state, part, block))
+  keepHeight(view, part, removal)
+  view.dispatch(removal)
   settle(view)
 }
 // The Markdown of the picture under the pointer.
