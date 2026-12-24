@@ -46,6 +46,10 @@ export interface ModelSettings {
   models: { [key: string]: string[] }
   imageModel: string
   imageModels: string[]
+  /**
+   * VoiceModel writes down what is said in a recording. Empty turns that off.
+   */
+  voiceModel: string
 }
 /**
  * AvailableModel is a model the provider offers.
@@ -54,6 +58,7 @@ export interface AvailableModel {
   id: string
   chat: boolean
   image: boolean
+  voice: boolean
   /**
    * Levels are its thinking levels. Absent when the provider does not say,
    * empty when the model cannot reason.
@@ -481,6 +486,13 @@ export interface PlacedMark {
   from: Point
   to: Point
   text?: string
+}
+/**
+ * Transcript is the answer of POST /api/ai/transcripts, which takes the sound as
+ * the file of a form.
+ */
+export interface Transcript {
+  text: string
 }
 /**
  * EmojiRequest is the body of POST /api/ai/emoji.

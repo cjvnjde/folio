@@ -69,6 +69,21 @@ const scrollTo = async (page, text, top = 120) => {
   await sleep(500)
 }
 
+/** A microphone that hears something like speech: a tone that gets louder and softer. */
+const speak = (page) =>
+  page.js(`
+    const getUserMedia = async () => {
+      const context = new AudioContext()
+      await context.resume()
+      const [tone, volume, out] = [context.createOscillator(), context.createGain(), context.createMediaStreamDestination()]
+      const steps = Array.from({ length: 1200 }, (_, i) => Math.max(0.001, 0.3 * Math.abs(Math.sin(i * 0.9) * Math.sin(i * 0.23)) ** 1.5))
+      volume.gain.setValueCurveAtTime(steps, context.currentTime, 120)
+      tone.connect(volume).connect(out)
+      tone.start()
+      return out.stream
+    }
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })`)
+
 const chatBox = '.ai-composer [contenteditable], .ai-composer textarea'
 const answered = (page, text) => page.wait(`document.body.textContent.includes(${JSON.stringify(text)})`)
 // A picture of one feature: the note alone, in a small window.
@@ -418,6 +433,31 @@ export const shots = {
       await sleep(5000)
       await page.blur()
       await park(page)
+    },
+  },
+  'voice-note': {
+    size: small,
+    async take(page) {
+      await open(page, 'Journal/On the water', alone)
+      await speak(page)
+      await page.caretAfter('until about eight.')
+      await page.key('End')
+      for (const [i, seconds] of [6, 9].entries()) {
+        await page.type('\n\n/voice')
+        await sleep(500)
+        await page.key('Enter')
+        await page.wait(`document.querySelector('.voice-recorder.is-recording')`)
+        await sleep(seconds * 1000)
+        if (i) break
+        await page.click('.voice-stop')
+        await page.wait(`document.querySelector('.cm-content').textContent.includes('second paddle')`)
+        await sleep(500)
+        await page.caretAfter('bring the big thermos.')
+      }
+      await page.blur()
+      await park(page)
+      // The recorder runs through a stop of the clock, so both themes show the same time.
+      await page.wait(`document.querySelector('.voice-time').textContent === '0:12'`)
     },
   },
   history: {

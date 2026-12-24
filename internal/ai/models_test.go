@@ -44,10 +44,10 @@ func TestModelSettings(t *testing.T) {
 		Models []AvailableModel `json:"models"`
 	}
 	want := []AvailableModel{
-		{ID: "draft", Chat: true, Levels: []string{"low", "high"}},
-		{ID: "studio/v2", Chat: true, Image: true},
-		{ID: "palette", Image: true},
-		{ID: "fast", Chat: true, Image: true, Levels: []string{}},
+		{ID: "draft", Chat: true, Voice: true, Levels: []string{"low", "high"}},
+		{ID: "studio/v2", Chat: true, Image: true, Voice: true},
+		{ID: "palette", Image: true, Voice: true},
+		{ID: "fast", Chat: true, Image: true, Voice: true, Levels: []string{}},
 	}
 	if json.Unmarshal(raw, &result) != nil || !result.Config.Configured || !reflect.DeepEqual(result.Models, want) || bytes.Contains(raw, []byte("synthetic")) || lookups.Load() != 1 {
 		t.Fatalf("incorrect or unsafe catalog: %s", raw)
@@ -56,6 +56,7 @@ func TestModelSettings(t *testing.T) {
 		Model: "draft", DefaultEffort: "high",
 		Models:     map[string][]string{"draft": {"high"}, "studio/v2": {"custom"}},
 		ImageModel: "studio/v2", ImageModels: []string{"palette", "studio/v2"},
+		VoiceModel: "studio/v2",
 	}
 	raw = call(t, mux, "PUT", "/api/ai/models", choices, 200)
 	var saved Config
@@ -81,7 +82,7 @@ func TestModelSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer changed.Close()
-	if cfg := changed.Config(); !cfg.Configured || cfg.Model != "" || cfg.ImageModel != "" {
+	if cfg := changed.Config(); !cfg.Configured || cfg.Model != "" || cfg.ImageModel != "" || cfg.VoiceModel != "" {
 		t.Fatalf("transferred model access to another provider: %+v", cfg)
 	}
 	call(t, mux, "PUT", "/api/ai/models", ModelSettings{}, 200)

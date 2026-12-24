@@ -40,6 +40,8 @@ type ModelSettings struct {
 	Models      map[string][]string `json:"models"`
 	ImageModel  string              `json:"imageModel"`
 	ImageModels []string            `json:"imageModels"`
+	// VoiceModel writes down what is said in a recording. Empty turns that off.
+	VoiceModel string `json:"voiceModel"`
 }
 
 // AvailableModel is a model the provider offers.
@@ -47,6 +49,7 @@ type AvailableModel struct {
 	ID    string `json:"id"`
 	Chat  bool   `json:"chat"`
 	Image bool   `json:"image"`
+	Voice bool   `json:"voice"`
 	// Levels are its thinking levels. Absent when the provider does not say,
 	// empty when the model cannot reason.
 	Levels []string `json:"levels,omitzero"`
@@ -387,6 +390,12 @@ type PlacedMark struct {
 	From  Point     `json:"from"`
 	To    Point     `json:"to"`
 	Text  string    `json:"text,omitzero"`
+}
+
+// Transcript is the answer of POST /api/ai/transcripts, which takes the sound as
+// the file of a form.
+type Transcript struct {
+	Text string `json:"text"`
 }
 
 // EmojiRequest is the body of POST /api/ai/emoji.

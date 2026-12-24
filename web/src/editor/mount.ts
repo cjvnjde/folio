@@ -34,6 +34,7 @@ import { composing, preview } from './preview'
 import { propertyDraft } from './PropertyTable'
 import { readingPosition } from './readingPosition'
 import type { RecentEditors } from './recent'
+import { recorderSlot } from './RecorderSlot'
 import { selectionOrder } from './selectionOrder'
 import { selectionReport } from './selectionReport'
 import { slashCommands, type TemplateCommands } from './slash'
@@ -159,6 +160,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     markdownSupport,
     syntaxHighlighting(classHighlighter),
     imageSlot,
+    recorderSlot,
     propertyDraft,
     readingPosition,
     search({ top: true, literal: true, createPanel: findPanel }),

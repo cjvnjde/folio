@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from 'react'
 import type { BlockLayout, Document, Entry } from '../api'
 import type { Vault } from '../sync/types'
 import type { Patch, SourceRange } from '../markdown/passages'
+import type { VoiceNotes } from '../voice/voiceNotes'
 import type { CalloutType } from './callouts'
 
 export type Format =
@@ -38,6 +39,7 @@ export type BlockKind =
   | 'flowchart'
   | 'sequence'
   | 'canvas'
+  | 'voice'
   | 'html'
   | 'view'
   | 'chart'
@@ -117,6 +119,8 @@ export interface EditorProps {
   // Store one file beside the note's other attachments.
   onUpload: (file: File) => Promise<Entry>
   imageModel?: string
+  // Recordings and their words. A note that is only shown has none.
+  voice?: VoiceNotes
   onScroll: (top: number) => void
   onError: (message: string) => void
 }

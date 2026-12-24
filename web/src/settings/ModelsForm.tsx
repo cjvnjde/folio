@@ -95,7 +95,7 @@ export function ModelsForm({
       {messages.error && <small role="alert">{messages.error}</small>}
       <div className="model-actions">
         <span className="muted">
-          {chat.length} chat · {images.length} image
+          {chat.length} chat · {images.length} image · {choices.voiceModel ? 1 : 0} voice
         </span>
         <button onClick={cancel}>Cancel</button>
         <button className="primary" disabled={incomplete} onClick={save}>

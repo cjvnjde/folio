@@ -18,6 +18,7 @@ Folio works without a connection, in the browser and as an app. Your changes go 
 | Read, write, create, move and delete notes | Version history |
 | Search, links, tags and views | AI chat and answers to comments |
 | Pictures and files, also new ones | Pictures and videos from the web |
+| Recording [voice notes](../write/voice-notes.md) | Turning them into text. It follows by itself later |
 | Diagrams, canvases, equations | Clearing the trash, ZIP downloads |
 | Writing comments | Signing in |
 

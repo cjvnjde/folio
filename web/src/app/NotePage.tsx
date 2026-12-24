@@ -6,6 +6,7 @@ import type { RecentEditors } from '../editor/recent'
 import type { EditorProps, EditorRef } from '../editor/types'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
+import type { VoiceNotes } from '../voice/voiceNotes'
 import { notify } from '../ui/Toasts'
 import PageTitle from './PageTitle'
 import type { Preferences } from './preferences'
@@ -23,6 +24,7 @@ export function NotePage({
   editor,
   title,
   assistant,
+  voice,
   ...events
 }: {
   doc: Document
@@ -36,6 +38,7 @@ export function NotePage({
   editor: EditorRef
   title: RefObject<HTMLInputElement | null>
   assistant: RefObject<AssistantHandle | null>
+  voice: VoiceNotes
 } & Pick<EditorProps, 'onSave' | 'onSelection' | 'onLink' | 'onTag' | 'onScroll'>) {
   const { upload, attach } = useAttachments(doc, vault, session.assets)
   const { ai } = session
@@ -86,6 +89,7 @@ export function NotePage({
       openAsset={vault.openAsset}
       onFiles={attach}
       onUpload={upload}
+      voice={voice}
       imageModel={prefs.ai.enabled ? ai.imageModel : undefined}
       onError={notify}
     />

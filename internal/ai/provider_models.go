@@ -14,10 +14,39 @@ import (
 
 var errCatalog = errors.New("The AI provider returned an invalid or oversized model list.")
 
+// listModels gives everything that the provider offers. OpenRouter leaves the
+// models that write down speech out of its list and has another one for them.
+// Without that one, nothing tells which models can do it, so any of them may.
 func (p *openAI) listModels(ctx context.Context) ([]AvailableModel, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.endpoint+"/models", nil)
+	models, err := p.modelsAt(ctx, "/models")
+	if err != nil {
+		return nil, err
+	}
+	voices, err := p.modelsAt(ctx, "/audio/transcriptions/models")
+	if err != nil {
+		for i := range models {
+			models[i].Voice = true
+		}
+		return models, nil
+	}
+	at := make(map[string]int, len(models))
+	for i, m := range models {
+		at[m.ID] = i
+	}
+	for _, voice := range voices {
+		if i, ok := at[voice.ID]; ok {
+			models[i].Voice = true
+		} else {
+			models = append(models, AvailableModel{ID: voice.ID, Voice: true, Levels: []string{}})
+		}
+	}
+	return models, nil
+}
+
+func (p *openAI) modelsAt(ctx context.Context, path string) ([]AvailableModel, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.endpoint+path, nil)
 	if err != nil {
 		return nil, errProvider
 	}

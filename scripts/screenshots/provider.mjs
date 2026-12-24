@@ -69,6 +69,10 @@ const models = [
   { id: 'aurora-image', capabilities: { chat: false, image_generation: true, reasoning: false } },
 ]
 
+const voices = [{ id: 'aurora-voice' }]
+const spoken =
+  'We should leave the cabin at half past five, not at six. The gate at the car park opens early on Saturday. Ask Mira whether she still has the second paddle, and bring the big thermos.'
+
 /** Every text in a request, whether it is plain or inside of JSON. */
 function texts(value, found = []) {
   if (typeof value === 'string') {
@@ -83,9 +87,12 @@ function texts(value, found = []) {
 
 export function startProvider(port) {
   const server = createServer(async (request, response) => {
-    if (request.url.endsWith('/models')) return response.end(JSON.stringify({ data: models }))
+    const json = (value) => response.end(JSON.stringify(value))
+    if (request.url.endsWith('/audio/transcriptions/models')) return json({ data: voices })
+    if (request.url.endsWith('/models')) return json({ data: models })
     let body = ''
     for await (const part of request) body += part
+    if (request.url.endsWith('/audio/transcriptions')) return json({ text: spoken })
     const { messages } = JSON.parse(body)
     const asked = texts(messages.findLast((message) => message.role === 'user').content)
     const answer = answers.find(([question]) =>

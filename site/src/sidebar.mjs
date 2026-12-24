@@ -29,6 +29,7 @@ export const sidebar = [
       page('Links and tags', 'write/links-and-tags'),
       page('Tables', 'write/tables'),
       page('Pictures and videos', 'write/pictures'),
+      page('Voice notes', 'write/voice-notes'),
       page('Diagrams', 'write/diagrams'),
       page('Canvases', 'write/canvases'),
       page('Equations', 'write/equations'),

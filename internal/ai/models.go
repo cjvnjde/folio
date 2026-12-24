@@ -62,7 +62,8 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 		refuse(w, errDisabled)
 		return
 	}
-	var choices ModelSettings
+	// A page from before an update leaves out what it does not know.
+	choices := ModelSettings{VoiceModel: s.Config().VoiceModel}
 	if !wire.Read(w, r, &choices, 256<<10) {
 		return
 	}
@@ -135,6 +136,9 @@ func (c ModelSettings) validate(catalog []AvailableModel) error {
 	}
 	if len(images) == 0 && c.ImageModel != "" || len(images) > 0 && !images[c.ImageModel] {
 		return errors.New("Choose an enabled default image model.")
+	}
+	if c.VoiceModel != "" && !byID[c.VoiceModel].Voice {
+		return errors.New("Choose an available voice model. Reload models if the provider list changed.")
 	}
 	return nil
 }

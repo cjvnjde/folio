@@ -76,6 +76,16 @@ export async function putPrivate(session: Session, key: string, value: unknown) 
   else await db.put('private', value, key)
 }
 
+const startingWith = (prefix: string) => IDBKeyRange.bound(prefix, prefix + '\uffff')
+
+/** Everything whose key starts like this, in the order of the keys. */
+export async function listPrivate<T>(session: Session, prefix: string) {
+  return (await connect(session)).getAll('private', startingWith(prefix)) as Promise<T[]>
+}
+export async function dropPrivate(session: Session, prefix: string) {
+  await (await connect(session)).delete('private', startingWith(prefix))
+}
+
 export function recoverable(chain: Operation[]) {
   return (
     (chain[0]?.kind === 'edit' || (chain[0]?.kind === 'create' && chain[0]?.fileKind === 'note')) &&

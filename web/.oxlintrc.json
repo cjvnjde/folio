@@ -55,6 +55,7 @@
                   "**/session/*",
                   "**/sync/*",
                   "**/icons/*",
+                  "**/voice/*",
                   "**/editor/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -85,6 +86,7 @@
                   "**/session/*",
                   "**/sync/*",
                   "**/icons/*",
+                  "**/voice/*",
                   "**/editor/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -114,6 +116,7 @@
                   "**/session/*",
                   "**/sync/*",
                   "**/icons/*",
+                  "**/voice/*",
                   "**/editor/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -143,6 +146,7 @@
                   "**/session/*",
                   "**/sync/*",
                   "**/icons/*",
+                  "**/voice/*",
                   "**/editor/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -170,6 +174,7 @@
                   "**/session/*",
                   "**/sync/*",
                   "**/icons/*",
+                  "**/voice/*",
                   "**/editor/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -196,6 +201,7 @@
                   "**/markdown/*",
                   "**/sync/*",
                   "**/icons/*",
+                  "**/voice/*",
                   "**/editor/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -221,6 +227,7 @@
                 "group": [
                   "**/ui/*",
                   "**/icons/*",
+                  "**/voice/*",
                   "**/editor/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -245,6 +252,7 @@
               {
                 "group": [
                   "**/markdown/*",
+                  "**/voice/*",
                   "**/editor/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -253,6 +261,29 @@
                   "**/app/*"
                 ],
                 "message": "icons/ may not depend on this folder. See contributing/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/voice/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/editor/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*"
+                ],
+                "message": "voice/ may not depend on this folder. See contributing/architecture.md."
               }
             ]
           }

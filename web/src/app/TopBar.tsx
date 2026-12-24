@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ChevronRight, CodeXml, History, Link2, MessageSquare, PanelLeft, WrapText } from 'lucide-react'
 import type { Document, Entry } from '../api'
 import { InsertTools } from '../editor/InsertTools'
@@ -32,6 +33,7 @@ export function TopBar({
   editTitle,
   showHistory,
   open,
+  children,
 }: {
   // The file of the page, and its note when it is open.
   item?: Entry
@@ -50,6 +52,8 @@ export function TopBar({
   editTitle: () => void
   showHistory: () => void
   open: (id: string) => Promise<boolean>
+  // What goes on elsewhere, before the tools.
+  children?: ReactNode
 }) {
   const file = item?.deleted ? undefined : item
   const folders = file ? file.path.split('/').slice(0, -1) : []
@@ -98,6 +102,7 @@ export function TopBar({
           </>
         )}
       </div>
+      {children}
       {doc && (
         <>
           <InsertTools editor={editor} />

@@ -100,9 +100,18 @@ func settingsFor(origin string) Settings {
 	return Settings{BaseURL: origin + "/v1/", Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10}
 }
 
+const voiceList = "/v1/audio/transcriptions/models"
+
 func modelFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Store, http.Handler) {
 	t.Helper()
-	server := httptest.NewServer(handler)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Only some providers have a list of their voice models: voice_test.go
+		if r.URL.Path == voiceList {
+			http.NotFound(w, r)
+			return
+		}
+		handler(w, r)
+	}))
 	t.Cleanup(server.Close)
 	store, err := vault.Open(t.TempDir())
 	if err != nil {

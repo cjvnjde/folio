@@ -29,7 +29,7 @@ export interface Context {
   comment?: () => void
   draw?: () => void
   props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'> &
-    Partial<Pick<EditorProps, 'openAsset' | 'onError'>>
+    Partial<Pick<EditorProps, 'openAsset' | 'onError' | 'voice'>>
   path: string
   lookups: Lookups
   trail: string[]
@@ -136,7 +136,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   if (entry.kind === 'asset') {
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     if (canvasPath.test(entry.path)) return whiteboard(host, entry, ctx)
-    await asset(host, entry, props.assetURL, signal, {
+    const options = {
       alt,
       width,
       open,
@@ -145,7 +145,10 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
       connectData: ctx.connectData,
       comment: ctx.comment,
       draw: ctx.draw,
-    })
+    }
+    // Only the note itself can take the words of a recording, not one that it shows.
+    const voice = ctx.editEmbed && props.voice && { notes: props.voice, note: props.doc.id }
+    await asset(host, entry, props.assetURL, signal, options, voice)
     return
   }
   const hash = target.indexOf('#')

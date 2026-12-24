@@ -14,6 +14,7 @@ import type { Session } from '../session/session'
 import { Settings, type SettingsValues } from '../settings/Settings'
 import { gitStuck, useGitStatus } from '../settings/useGitStatus'
 import { useVault } from '../sync/useVault'
+import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { leavesEscape } from '../ui/leavesEscape'
 import { Sheet, useSheetTouches } from '../ui/Sheet'
@@ -40,6 +41,7 @@ import { useScreen } from './useScreen'
 import { useSelection } from './useSelection'
 import { useShortcuts } from './useShortcuts'
 import { useShownPanels } from './useShownPanels'
+import { useVoiceNotes } from './useVoiceNotes'
 
 type Dialog = { type: 'history' } | { type: 'settings' } | { type: 'link'; target: LinkTarget }
 
@@ -71,6 +73,7 @@ export default function App({
   const editor = useRef<EditorHandle>(null)
   const title = useRef<HTMLInputElement>(null)
   const assistant = useRef<AssistantHandle>(null)
+  const voice = useVoiceNotes({ session, vault, editor, recent, enabled: prefs.ai.enabled })
   // A version is compared here, on top of the page.
   const [historyHost, setHistoryHost] = useState<HTMLElement | null>(null)
 
@@ -136,6 +139,7 @@ export default function App({
     update(ends ? { ...change, side: null } : change)
   }
   async function logout() {
+    if (voice.busy) return notify('Stop the recording before you sign out.')
     try {
       await vault.signOut()
       signOut()
@@ -202,7 +206,8 @@ export default function App({
   }
 
   function pageContent() {
-    if (item?.kind === 'asset' && !item.deleted) return <Attachment entry={item} vault={vault} />
+    if (item?.kind === 'asset' && !item.deleted)
+      return <Attachment entry={item} vault={vault} voice={voice} />
     if (doc?.kind === 'note')
       return (
         <ErrorBoundary key={doc.id}>
@@ -217,6 +222,7 @@ export default function App({
             editor={editor}
             title={title}
             assistant={assistant}
+            voice={voice}
             onSave={save}
             onSelection={onSelection}
             onLink={follow}
@@ -321,7 +327,9 @@ export default function App({
             editTitle={editTitle}
             showHistory={() => setDialog({ type: 'history' })}
             open={open}
-          />
+          >
+            <VoicePill voice={voice} open={open} />
+          </TopBar>
           <SyncAlert vault={vault} signIn={signIn} open={open} />
           <SyncNews vault={vault} />
           <MergeNotice merge={vault.review} open={open} onReview={() => setDialog({ type: 'history' })} />

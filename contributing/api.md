@@ -25,7 +25,7 @@ type Session = {
   theme: 'system' | 'light' | 'dark'; vimMode: boolean; assets: string
   ai: {
     configured: boolean; endpoint: string; model: string; defaultEffort?: string
-    models: Record<string, string[]>; imageModel: string; imageModels: string[]
+    models: Record<string, string[]>; imageModel: string; imageModels: string[]; voiceModel: string
   }
 }
 ```
@@ -161,11 +161,12 @@ See [AI runs and chat](ai-protocol.md) for exact request fields, event frames, r
 
 | Route | Result |
 |---|---|
-| `GET /api/ai/models` | Load the configured provider's catalog → `{config: Session['ai'], models: {id: string, chat: boolean, image: boolean, levels?: string[]}[]}`. |
-| `PUT /api/ai/models` | `{model, models, defaultEffort?, imageModel, imageModels}` as in `Session.ai`. Validate against the current catalog and save the workspace choices → `Session.ai`. |
+| `GET /api/ai/models` | Load the configured provider's catalog → `{config: Session['ai'], models: {id: string, chat: boolean, image: boolean, voice: boolean, levels?: string[]}[]}`. |
+| `PUT /api/ai/models` | `{model, models, defaultEffort?, imageModel, imageModels, voiceModel?}` as in `Session.ai`. Without `voiceModel` it stays as it is; an empty one turns voice off. Validate against the current catalog and save the workspace choices → `Session.ai`. |
 | `POST /api/ai/image-comment` | `{prompt: string, source: {id: string, hash: string}, marks?: PlacedMark[], history?: {author: string, text: string}[]}`, up to 12 MiB and 200 prior messages → `{reply: string}`, `{reply: string, layout: BlockLayout}`, `{draw: Drawing}` or `{edit: string}`. `marks` lists what is already drawn on the picture. The [vision model](ai-protocol.md#image-comments) can propose a drawing, which the browser renders, or an edit. The browser rechecks the target before submitting a separate image edit. A stale hash returns 409. |
 | `POST /api/ai/emoji` | `{query: string}`, up to 200 characters → `{emoji: string[]}`. The chat model [suggests emoji](ai-protocol.md#suggest-emoji) for a page icon from the query alone. |
 | `POST /api/ai/images` | `{prompt: string, model?: string, source?: {id: string, hash: string}}`, up to 12 MiB → raw PNG or JPEG bytes. Supply a live asset ID and matching content hash to [edit an image](ai-protocol.md#generate-one-image). A stale hash returns 409. Upload separately to save. |
+| `POST /api/ai/transcripts` | Multipart form with one `file` up to 25 MiB, whose extension tells the format → `{text: string}`. The voice model [writes down](ai-protocol.md#transcribe-a-recording) what is said. |
 | `POST /api/ai/runs` | [Scoped request](ai-protocol.md#folio-http-protocol) up to 12 MiB, including optional `passages: {id: number, from: number, to: number, quote: string}[]` for numbered page references (up to 16, mutually exclusive with `selection` and `threadId`), `autoIds: string[]` for on-demand reads, `contextIds: string[]` for immediate content and `linkIds: string[]` for metadata only (six distinct files combined) → `{id: string}`. |
 | `GET /api/ai/runs/{id}/events` | SSE; `Last-Event-ID` resumes this run only, not the vault feed. |
 | `PUT /api/ai/runs/{id}/canvas/{call}` | Answer a `canvas` event of a run with a `CanvasResult`, up to 12 MiB → `{ok: true}`. The run [waits up to 45 seconds](ai-protocol.md#canvases) for it. Returns 404 when it doesn't wait for this call. |

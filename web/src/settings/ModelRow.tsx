@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AvailableModel, ModelSettings } from '../api'
-import { setLevels, toggleChat, toggleImage } from './models'
+import { setLevels, toggleChat, toggleImage, toggleVoice } from './models'
 
 function ThinkingLevels({
   model,
@@ -89,6 +89,16 @@ export function ModelRow({
             onChange={() => change(toggleImage(choices, id))}
           />
           Image
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            aria-label={`Voice: ${id}`}
+            checked={choices.voiceModel === id}
+            disabled={!model.voice}
+            onChange={() => change(toggleVoice(choices, id))}
+          />
+          Voice
         </label>
       </div>
       {chat && (

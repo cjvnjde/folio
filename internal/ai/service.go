@@ -83,6 +83,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	}
 	if s.config.Configured {
 		s.modelKey = sha256.Sum256([]byte(p.endpoint))
+		s.config.VoiceModel = voiceModels[s.config.Endpoint]
 		if err := s.loadModels(); err != nil {
 			return nil, err
 		}

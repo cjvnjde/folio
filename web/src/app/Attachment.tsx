@@ -5,12 +5,13 @@ import { errorMessage } from '../lib/errors'
 import { saveFile } from '../lib/saveFile'
 import type { Vault } from '../sync/types'
 import { basename } from '../vault/paths'
+import type { VoiceNotes } from '../voice/voiceNotes'
 
 /** An open file that is not a note. */
-export function Attachment({ entry, vault }: { entry: Entry; vault: Vault }) {
+export function Attachment({ entry, vault, voice }: { entry: Entry; vault: Vault; voice: VoiceNotes }) {
   const host = useRef<HTMLDivElement>(null)
   // Other changes to the entry are not visible in the preview.
-  const preview = useEffectEvent(() => previewAsset(host.current!, entry, vault.assetURL))
+  const preview = useEffectEvent(() => previewAsset(host.current!, entry, vault.assetURL, voice))
   useEffect(() => preview(), [entry.id, entry.path, entry.hash])
   const [error, setError] = useState('')
   async function original() {

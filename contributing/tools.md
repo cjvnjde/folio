@@ -35,6 +35,8 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 
 The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) that the owner mentions are not on this list. They come from outside, and only the assistant gets them.
 
+**Transcribing a recording is not a tool**, for either side. The words are in the note as Markdown, so every AI reads them like other text. The browser cuts long recordings and knows where the text goes, and each minute costs money, so the owner starts it.
+
 A few limits differ too. The assistant gets shorter results, because all of them share the budget of a run. In a reply to a comment it has only the tools that can change the passage or a canvas in it. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured.
 
 ## The guide

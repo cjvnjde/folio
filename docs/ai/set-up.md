@@ -37,15 +37,17 @@ The address ends before `/chat/completions`. The key stays on your server, and b
 
 Open **Settings → AI → Manage models**.
 
-![The list of models of the provider, with Chat and Image to turn each one on](../images/ai-models.webp)
+![The list of models of the provider, with Chat, Image and Voice to turn each one on](../images/ai-models.webp)
 
-1. Search for a model, and check **Chat** or **Image**. You can enable several, and switch in the chat.
+1. Search for a model, and check **Chat**, **Image** or **Voice**. You can enable several for chat and pictures, and switch in the chat.
 2. For a chat model, choose its thinking levels, if it has any.
 3. Choose the defaults and **Save models**.
 
 The choice counts for all your devices. No restart is needed.
 
 **Which model?** Take one that can use tools, for the chat. If it also sees pictures, you can ask about images. An image model is only for making and changing pictures.
+
+A voice model turns [voice notes](../write/voice-notes.md) into text. With OpenRouter, Folio starts with `elevenlabs/scribe-v3`, because it keeps every language as it was spoken when a recording mixes several. Check **Voice** for another model to change it, or uncheck it to keep recordings without text. With other providers, choose one yourself. It has to work with `/audio/transcriptions`, as `gpt-transcribe` of OpenAI does.
 
 ## 4. Try it
 
@@ -87,4 +89,5 @@ These are no limits for money. Set a budget with your provider for that. A numbe
 | No models in the list | The address and the key. The server has to reach `AI_BASE_URL/models` |
 | An error after each question | Whether the model can use tools, and whether you have credit |
 | The whole answer at once, at the end | [Buffering in your proxy](../install/server.md#with-another-proxy) |
+| Recordings get no text | Whether the model with **Voice** can write down speech. Many providers don't say which ones can |
 | No chat at all | **Settings → Enable AI features**, and that a chat model is enabled |

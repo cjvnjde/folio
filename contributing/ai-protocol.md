@@ -123,6 +123,22 @@ Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, n
 
 The provider must support `POST /images/generations` with `model` and `prompt`, returning one base64 image in `data[0].b64_json`. Folio never fetches returned URLs. The provider's JSON response is limited to 24 MiB, the decoded file to 16 MiB, and the image to 4,096 pixels per side and 8,388,608 pixels total. These limits are independent of the chat text budget and the vault upload limit.
 
+### Transcribe a recording
+
+`POST /api/ai/transcripts` takes a multipart form with one `file` of at most 25 MiB, the most that OpenAI and OpenRouter accept, and returns `{"text":"…"}`. The extension says what the file is: `mp3`, `m4a`, `aac`, `wav`, `ogg`, `flac` or `webm`. The text is empty when nobody speaks.
+
+The provider must support multipart `POST /audio/transcriptions` with `model`, `response_format=json` and `file`, and answer with `text`. It gets a generic filename and no language, so it detects that by itself. Nothing is stored on the server. A file that is too large returns 413, another format or an incomplete upload 400, no voice model 503, a full queue 429 and a provider failure 502. A transcription uses one of the four active slots and may take three minutes. The body has 15 minutes to arrive, for weak connections.
+
+`GET /models` of OpenRouter leaves out the models for speech. Folio also reads `/audio/transcriptions/models`, and offers only these as voice models. A provider without that list gives no hint, so the owner may choose any of its models. The default for OpenRouter is `voiceModels` in [voice.go](../internal/ai/voice.go).
+
+Everything else is up to the browser, in [web/src/voice](../web/src/voice/):
+
+- **Record:** [recorder.ts](../web/src/voice/recorder.ts) stores a chunk each second through [takes.ts](../web/src/voice/takes.ts). A take holds a Web Lock, so another tab or the next start takes over only what broke off.
+- **Save:** [sound.ts](../web/src/voice/sound.ts) moves the sound into an M4A or Ogg file that has a length and can be searched, without encoding it again. Then it goes through the outbox like any attachment.
+- **Send:** a recording longer than twelve minutes is cut at the quietest moment before each tenth minute. The words so far are stored after each piece, so nothing is paid for twice.
+- **Place:** [placing.ts](../web/src/voice/placing.ts) finds the embed again in the current text and only ever inserts below it. An open note gets an undoable transaction, another one goes through `editOther`. Words that no note has a place for stay on the device and are offered at the file.
+- **Retry:** [voiceNotes.ts](../web/src/voice/voiceNotes.ts) goes on by itself after a lost connection, a 401 or a 429. Any other error waits for the owner, because each try costs money.
+
 ### 1. Start
 
 `POST /api/ai/runs` — example for a live note `note-demo` at revision 3 with the exact text `hello` (no trailing newline):

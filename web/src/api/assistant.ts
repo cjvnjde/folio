@@ -1,4 +1,4 @@
-import { json, request, sending } from './http'
+import { json, limited, request, sending } from './http'
 import type * as wire from './wire/ai'
 import type { CanvasEdit, CanvasResult } from './wire/tools'
 import type { Entry, Thread } from './wire/vault'
@@ -88,6 +88,14 @@ export async function requestImage(body: wire.ImageRequest, signal?: AbortSignal
 
 export function sendImageComment(comment: wire.ImageComment, signal?: AbortSignal) {
   return json<wire.ImageDecision>('/api/ai/image-comment', sending('POST', comment, signal))
+}
+
+// The words in a recording, or in a piece of one. The ending of its name tells the format.
+export async function transcribe(sound: File, signal?: AbortSignal) {
+  const body = new FormData()
+  body.append('file', sound)
+  const init = { method: 'POST', body, signal: limited(signal, sound.size) }
+  return (await json<wire.Transcript>('/api/ai/transcripts', init)).text
 }
 
 // Emoji that fit a description, best first.

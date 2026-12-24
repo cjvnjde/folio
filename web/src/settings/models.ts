@@ -4,9 +4,10 @@ import type { AvailableModel, ModelSettings } from '../api'
 // belongs to an enabled model, and is empty until one is chosen.
 
 /** Whether a list of the provider's models has every model the owner enabled. */
-export function lists(models: AvailableModel[], { models: chat, imageModels }: ModelSettings) {
+export function lists(models: AvailableModel[], { models: chat, imageModels, voiceModel }: ModelSettings) {
   const ids = new Set(models.map((model) => model.id))
-  return [...Object.keys(chat), ...imageModels].every((id) => ids.has(id))
+  const voice = voiceModel ? [voiceModel] : []
+  return [...Object.keys(chat), ...imageModels, ...voice].every((id) => ids.has(id))
 }
 
 /**
@@ -25,6 +26,8 @@ export function reconcile(models: AvailableModel[], saved: ModelSettings) {
   }
   const imageModels = saved.imageModels.filter((id) => offered.get(id)?.image)
   if (imageModels.length !== saved.imageModels.length) stale = true
+  const voiceModel = offered.get(saved.voiceModel)?.voice ? saved.voiceModel : ''
+  if (voiceModel !== saved.voiceModel) stale = true
   const { model, defaultEffort = '', imageModel } = saved
   const choices: ModelSettings = {
     models: Object.fromEntries(chat),
@@ -32,8 +35,9 @@ export function reconcile(models: AvailableModel[], saved: ModelSettings) {
     defaultEffort: chat.get(model)?.includes(defaultEffort) ? defaultEffort : '',
     imageModels,
     imageModel: imageModels.includes(imageModel) ? imageModel : '',
+    voiceModel,
   }
-  const enabled = (id: string) => Number(chat.has(id) || imageModels.includes(id))
+  const enabled = (id: string) => Number(chat.has(id) || imageModels.includes(id) || id === voiceModel)
   const catalog = models.toSorted((a, b) => enabled(b.id) - enabled(a.id) || a.id.localeCompare(b.id))
   return { choices, catalog, stale }
 }
@@ -64,6 +68,11 @@ export function toggleImage(choices: ModelSettings, id: string): ModelSettings {
     imageModels: imageModels.filter((i) => i !== id),
     imageModel: imageModel === id ? '' : imageModel,
   }
+}
+
+/** Chooses the model for recordings, or none. There is nowhere to pick another, so one is enough. */
+export function toggleVoice(choices: ModelSettings, id: string): ModelSettings {
+  return { ...choices, voiceModel: choices.voiceModel === id ? '' : id }
 }
 
 /** Sets the thinking levels that a prompt can choose for a model. */

@@ -98,6 +98,7 @@ A folder of `web/src` may import only from the folders above it in this table. T
 | [session](../web/src/session/) | Who is signed in on this device, and the sign-in form. |
 | [sync](../web/src/sync/) | The device's copy of the vault: outbox, cache, exchange with the server, local search. `client.ts` ties the parts together. The rest of the app sees only the `Vault` of `types.ts`, and every change to a file goes through its actions. |
 | [icons](../web/src/icons/) | Page icons, the emoji picker and generated icons. |
+| [voice](../web/src/voice/) | Voice notes: recording, keeping what broke off, the queue of transcripts and where they go in a note. See [how it works](ai-protocol.md#transcribe-a-recording). |
 | [editor](../web/src/editor/) | CodeMirror: transactions, live preview, tables, media, drawing. |
 | [history](../web/src/history/), [navigation](../web/src/navigation/), [assistant](../web/src/assistant/) | Versions of a page; file tree, switcher and file dialogs; chat, comments and proposed edits. |
 | [settings](../web/src/settings/) | The settings dialog and the choice of AI models. |
@@ -129,6 +130,7 @@ Put new code in the first folder of this list that has everything it needs. A te
 | Callouts | [callouts.ts](../web/src/editor/callouts.ts) reads them and lists the types, [calloutEdits.ts](../web/src/editor/calloutEdits.ts) has the rules for typing in a title, and [CalloutMenu.tsx](../web/src/editor/CalloutMenu.tsx) is the list behind the icon. |
 | Footnotes | [markdown/footnotes.ts](../web/src/markdown/footnotes.ts) finds markers and texts, [footnotes.ts](../web/src/editor/footnotes.ts) changes them together, and [footnoteBox.ts](../web/src/editor/footnoteBox.ts) is the box at a number. |
 | The insert menu and the "/" commands | [blocks.ts](../web/src/editor/blocks.ts) lists them, [insert.ts](../web/src/editor/insert.ts) writes their Markdown. |
+| A place for something that is not written yet | [slot.ts](../web/src/editor/slot.ts) keeps it out of the text and moves it along. [pictureSlot.ts](../web/src/editor/pictureSlot.ts) and [RecorderSlot.tsx](../web/src/editor/RecorderSlot.tsx) use it. [transcription.ts](../web/src/editor/transcription.ts) is the line below an audio player. |
 | The HTML of a drawn block | [renderer.worker.ts](../web/src/editor/renderer.worker.ts), away from the page and its data |
 | New syntax | [grammar.ts](../web/src/markdown/grammar.ts), and its group in [nodes.ts](../web/src/markdown/nodes.ts) |
 

@@ -3,7 +3,7 @@ title: What the AI can see
 description: Which parts of your notes Folio sends to an AI provider, when it does, and how to keep notes away from it.
 ---
 
-**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, or a request for a picture or icon.
+**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a voice note, or a request for a picture or icon.
 
 ## What goes to the provider
 
@@ -13,6 +13,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Select a passage first | The passage and a little text around it. The assistant can still look up more |
 | Comment on text | The passage, the text around it and this conversation. The assistant can look up more |
 | Comment on a picture | The picture and this conversation, not the note |
+| Record a voice note, or choose **Transcribe** | Only the sound. Not the note, and not the name of the file |
 | Generate a picture or icon | Only your description |
 | Ask for an emoji | Only the words that you typed |
 
@@ -39,6 +40,7 @@ There is no setting for single notes. You can:
 - Turn AI off on a device in **Settings**.
 - Not set up a provider, and use only [comments and notes](../write/first-note.md) without answers.
 - Run a [model of your own](set-up.md#1-get-a-key), so that nothing leaves your machines.
+- Keep your voice on your server: uncheck **Voice** for the model in **Settings → AI → Manage models**. You can still record, without the text.
 - Give an outside [agent](../agents/connect.md#permissions) only one folder.
 
 How long a provider keeps your data is up to its terms. Read them before you send something private.

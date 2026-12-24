@@ -1,52 +1,18 @@
 import { isolateHistory } from '@codemirror/commands'
-import { StateEffect, StateField } from '@codemirror/state'
-import { Decoration, EditorView, WidgetType } from '@codemirror/view'
+import { EditorView } from '@codemirror/view'
 import { mediaPad, placeMedia } from './input'
 import { insertionPoint, putBlock } from './newBlock'
+import { blockSlot } from './slot'
 
 // The place in the note where a new picture is chosen, linked or generated.
 
-class Slot extends WidgetType {
-  readonly host = document.createElement('div')
-  // Waiting for a file or the provider: stays where it is.
-  busy = false
-  private resize?: ResizeObserver
-  toDOM(view: EditorView) {
-    this.resize = new ResizeObserver(() => view.requestMeasure())
-    this.resize.observe(this.host)
-    return this.host
-  }
-  override destroy() {
-    this.resize?.disconnect()
-  }
-  override get estimatedHeight() {
-    return 400
-  }
-}
-
-const place = StateEffect.define<{ pos: number; widget: Slot } | null>()
-// Keep a pending upload out of Markdown, autosave and undo history. Its position
-// follows edits while the user writes elsewhere or waits for the provider.
-export const imageSlot = StateField.define<{ pos: number; widget: Slot } | null>({
-  create: () => null,
-  update(slot, tr) {
-    for (const effect of tr.effects) if (effect.is(place)) return effect.value
-    if (!slot || !tr.docChanged) return slot
-    const pos = tr.newDoc.lineAt(tr.changes.mapPos(slot.pos, 1)).to
-    return { ...slot, pos }
-  },
-  provide: (field) =>
-    EditorView.decorations.from(field, (slot) =>
-      slot
-        ? Decoration.set(Decoration.widget({ widget: slot.widget, block: true, side: 1 }).range(slot.pos))
-        : Decoration.none,
-    ),
-})
+const { field, place, make } = blockSlot(400)
+export const imageSlot = field
 
 // Returns the element to fill, or nothing while an earlier picture is on its way.
 export function showImage(view: EditorView) {
   const pending = view.state.field(imageSlot)
-  const slot = pending?.widget.busy ? pending : { pos: insertionPoint(view.state), widget: new Slot() }
+  const slot = pending?.widget.busy ? pending : make(insertionPoint(view.state))
   view.dispatch({ effects: [place.of(slot), EditorView.scrollIntoView(slot.pos, { y: 'center' })] })
   return slot === pending ? undefined : slot.widget.host
 }

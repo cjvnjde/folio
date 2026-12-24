@@ -20,23 +20,28 @@ const config: AIConfig = {
   models: { a: [] },
   imageModel: '',
   imageModels: [],
+  voiceModel: '',
 }
 
 it('enables a model, keeps it over a refresh and saves the choice', async () => {
-  const models = ['a', 'b'].map((id) => ({ id, chat: true, image: false, levels: ['low'] }))
+  const models = ['a', 'b'].map((id) => ({ id, chat: true, image: false, voice: true, levels: ['low'] }))
   vi.mocked(getModels).mockResolvedValue({ models, config })
   const onSave = vi.fn()
   const session = { trusted: false, ai: config } as Session
   const { host, button } = await render(<ModelSettings session={session} onSave={onSave} />)
   const click = (name: string) => act(async () => button(name).click())
-  const chat = (id: string) => host.querySelector<HTMLInputElement>(`[aria-label="Chat: ${id}"]`)!
+  const box = (name: string) => host.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!
+  const chat = (id: string) => box(`Chat: ${id}`)
   await click('Manage models')
   expect(chat('a').checked).toBe(true)
   await act(async () => chat('b').click())
+  await act(async () => box('Voice: b').click())
   await click('Refresh models')
   expect(chat('b').checked).toBe(true)
   await click('Save models')
-  expect(saveModels).toHaveBeenCalledWith(expect.objectContaining({ model: 'a', models: { a: [], b: [] } }))
+  expect(saveModels).toHaveBeenCalledWith(
+    expect.objectContaining({ model: 'a', models: { a: [], b: [] }, voiceModel: 'b' }),
+  )
   expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ models: { a: [], b: [] } }))
   expect(host.textContent).toContain('Models saved for this workspace.')
 })

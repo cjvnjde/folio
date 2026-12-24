@@ -9,6 +9,7 @@ description: The largest notes, files, pictures and diagrams that Folio can hand
 | --- | --- |
 | A note | 4 MiB of text |
 | A file | 64 MiB. [`UPLOAD_LIMIT_MIB`](settings.md#files) allows up to 512 MiB |
+| A [voice note](../write/voice-notes.md) | About 2 hours, or as much as fits in a file. Then it stops and is saved |
 | A picture that shows in the note | 32 MiB as PNG, JPEG, GIF, WebP or AVIF, and 768 KiB as SVG |
 | A PDF that shows in the note | 64 MiB |
 | [Interactive HTML](../write/interactive-html.md), in a file or a block | 2 MiB |
@@ -26,6 +27,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | A picture that the chat reads as it is | 2 MiB. Larger ones are scaled down |
 | A text file or PDF that the chat reads | 2 MiB |
 | Files that you mention in one message | 6 |
+| Audio that becomes text | As long as a file may be. It is sent in parts of about 10 minutes, or 24 MiB |
 | One question | 10 minutes, without the time that it waits for you |
 | Questions at the same time | 4 |
 

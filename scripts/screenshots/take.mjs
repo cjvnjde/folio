@@ -65,7 +65,7 @@ async function startFolio(data, theme, port, settings) {
     await page.key('Enter')
     await page.wait(`document.querySelector('[role=treeitem]')`)
     await page.js(`
-      const body = { model: 'aurora-large', defaultEffort: 'medium', models: { 'aurora-large': ['low', 'medium', 'high'], 'aurora-small': [] }, imageModel: 'aurora-image', imageModels: ['aurora-image'] }
+      const body = { model: 'aurora-large', defaultEffort: 'medium', models: { 'aurora-large': ['low', 'medium', 'high'], 'aurora-small': [] }, imageModel: 'aurora-image', imageModels: ['aurora-image'], voiceModel: 'aurora-voice' }
       const response = await fetch('/api/ai/models', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body: JSON.stringify(body) })
       if (!response.ok) throw new Error(await response.text())`)
     await page.js(history())

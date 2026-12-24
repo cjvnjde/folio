@@ -1023,3 +1023,35 @@
   color: var(--muted);
   padding: 6px 12px;
 }
+/* How far the text of a recording is, below its player. */
+.fr-widget .fr-transcription {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.35rem;
+  color: var(--muted);
+  font:
+    13px/1.45 system-ui,
+    sans-serif;
+}
+.fr-transcription .icon {
+  width: var(--button-s);
+  height: var(--button-s);
+}
+.fr-transcription .icon svg {
+  width: 14px;
+  height: 14px;
+}
+.fr-asset .fr-transcription {
+  justify-content: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fr-transcription.is-running > :first-child {
+    animation: fr-working 2.4s ease-in-out infinite;
+  }
+}
+@keyframes fr-working {
+  50% {
+    opacity: 0.5;
+  }
+}

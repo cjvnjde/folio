@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { AvailableModel, ModelSettings } from '../api'
-import { lists, missingDefault, reconcile, setLevels, toggleChat, toggleImage } from './models'
+import { lists, missingDefault, reconcile, setLevels, toggleChat, toggleImage, toggleVoice } from './models'
 
 const model = (id: string, fields: Partial<AvailableModel> = {}) => ({
   id,
   chat: true,
   image: true,
+  voice: true,
   ...fields,
 })
 const saved: ModelSettings = {
@@ -14,13 +15,22 @@ const saved: ModelSettings = {
   models: { a: ['low', 'high'], b: [] },
   imageModel: 'c',
   imageModels: ['c'],
+  voiceModel: 'b',
 }
-const none: ModelSettings = { model: '', defaultEffort: '', models: {}, imageModel: '', imageModels: [] }
+const none: ModelSettings = {
+  model: '',
+  defaultEffort: '',
+  models: {},
+  imageModel: '',
+  imageModels: [],
+  voiceModel: '',
+}
 
 it('notices a list of models that is older than the saved choices', () => {
   expect(lists([model('a'), model('b'), model('c'), model('d')], saved)).toBe(true)
   expect(lists([model('a'), model('c')], saved)).toBe(false)
   expect(lists([model('a'), model('b')], saved)).toBe(false)
+  expect(lists([model('a')], { ...none, voiceModel: 'b' })).toBe(false)
 })
 
 describe('Editing the saved choices', () => {
@@ -40,7 +50,11 @@ describe('Editing the saved choices', () => {
 
   it('leaves out models, kinds and levels that are gone, with their defaults', () => {
     const { choices, stale } = reconcile(
-      [model('a', { levels: ['high'] }), model('b', { chat: false }), model('c', { image: false })],
+      [
+        model('a', { levels: ['high'] }),
+        model('b', { chat: false, voice: false }),
+        model('c', { image: false }),
+      ],
       saved,
     )
     expect(stale).toBe(true)
@@ -68,6 +82,14 @@ describe('Choosing models', () => {
     expect(two).toMatchObject({ imageModels: ['a', 'b'], imageModel: 'a' })
     expect(missingDefault(two)).toBe(false)
     expect(missingDefault(toggleImage(two, 'a'))).toBe(true)
+  })
+
+  it('has one voice model or none', () => {
+    const one = toggleVoice(none, 'a')
+    expect(one.voiceModel).toBe('a')
+    expect(toggleVoice(one, 'b')).toEqual({ ...none, voiceModel: 'b' })
+    expect(toggleVoice(one, 'a')).toEqual(none)
+    expect(missingDefault(one)).toBe(false)
   })
 
   it('drops the default thinking level with the level or the model it belongs to', () => {

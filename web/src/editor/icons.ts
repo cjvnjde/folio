@@ -39,6 +39,7 @@ import { __iconData as comment } from 'lucide-react/icons/message-square-text'
 import { __iconData as minimize } from 'lucide-react/icons/minimize-2'
 import { __iconData as divider } from 'lucide-react/icons/minus'
 import { __iconData as caution } from 'lucide-react/icons/octagon-exclamation-point'
+import { __iconData as microphone } from 'lucide-react/icons/mic'
 import { __iconData as paperclip } from 'lucide-react/icons/paperclip'
 import { __iconData as draw } from 'lucide-react/icons/pen-line'
 import { __iconData as play } from 'lucide-react/icons/play'
@@ -110,6 +111,7 @@ export const icons = {
   lightbulb,
   link,
   maximize,
+  microphone,
   minimize,
   note,
   numbers,

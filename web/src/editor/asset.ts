@@ -2,13 +2,15 @@ import type { Entry } from '../api'
 import { saveFile } from '../lib/saveFile'
 import { htmlLimit } from '../markdown/htmlLimit'
 import type { Vault } from '../sync/types'
-import { imagePath, videoPath } from '../vault/fileTypes'
+import { audioPath, imagePath, videoPath } from '../vault/fileTypes'
+import type { VoiceNotes } from '../voice/voiceNotes'
 import { action, showError } from './blockTools'
 import { htmlPreview } from './htmlPreview'
 import { pdf } from './pdf'
 import { picture, type ImageOptions } from './picture'
 import { PreviewSizes, resizable } from './resize'
 import { svgImage } from './svgImage'
+import { transcription } from './transcription'
 import { unload } from './video'
 import './render.css'
 
@@ -19,13 +21,14 @@ export async function asset(
   assetURL: Vault['assetURL'],
   signal: AbortSignal,
   options?: ImageOptions,
+  voice?: { notes: VoiceNotes; note?: string },
 ) {
   const name = entry.path.slice(entry.path.lastIndexOf('/') + 1)
   const type = /\.([^.]+)$/.exec(name)?.[1].toLowerCase() ?? ''
   const image = imagePath.test(name)
   // A raw <img> in a note or projection never opts an HTML asset into scripts.
   const html = /^(?:html|htm)$/.test(type) && (!options || options.allowHtml)
-  const audio = /^(?:mp3|m4a|aac|wav|oga|ogg|flac|opus)$/.test(type)
+  const audio = audioPath.test(name)
   const video = videoPath.test(name)
   // A video in a note is a picture. On a page of its own it plays in place.
   const still = image || (video && !!options)
@@ -44,7 +47,8 @@ export async function asset(
         : entry.size < 1024 ** 2
           ? `${(entry.size / 1024).toFixed(1)} KB`
           : `${(entry.size / 1024 ** 2).toFixed(1)} MB`
-    title.textContent = `${name} · ${size}`
+    // The size of a file that waits to be sent is not known yet.
+    title.textContent = entry.size ? `${name} · ${size}` : name
     actions.append(title)
     if (options?.open) actions.append(action('Open original', options.open))
     host.append(actions)
@@ -102,6 +106,7 @@ export async function asset(
       signal.addEventListener('abort', () => unload(player), { once: true })
       player.src = url
       content.replaceChildren(player)
+      if (audio && voice) transcription(content, actions!, entry, voice.notes, signal, voice.note)
     } else if (type === 'pdf') {
       if (entry.size > 64 * 1024 ** 2) throw new Error('PDF is too large to preview')
       await pdf(content, url, name, signal)
@@ -111,7 +116,12 @@ export async function asset(
   }
 }
 
-export function previewAsset(host: HTMLElement, entry: Entry, assetURL: Vault['assetURL']) {
+export function previewAsset(
+  host: HTMLElement,
+  entry: Entry,
+  assetURL: Vault['assetURL'],
+  notes?: VoiceNotes,
+) {
   const controller = new AbortController()
   host.classList.add('fr-widget', 'fr-asset')
   const frame = document.createElement('span')
@@ -122,7 +132,7 @@ export function previewAsset(host: HTMLElement, entry: Entry, assetURL: Vault['a
   host.replaceChildren(frame)
   const sizes = new PreviewSizes(entry.id, 1)
   resizable(frame, sizes.get(0, 'asset'), (size) => sizes.set(0, 1, 'asset', size))
-  void asset(body, entry, assetURL, controller.signal)
+  void asset(body, entry, assetURL, controller.signal, undefined, notes && { notes })
   return () => {
     controller.abort()
     host.classList.remove('fr-widget', 'fr-asset')

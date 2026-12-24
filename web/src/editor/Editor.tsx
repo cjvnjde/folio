@@ -22,6 +22,7 @@ import { mountEditor, updateEditor, type MountedEditor } from './mount'
 import { followPageSize } from './pageSize'
 import { PictureDrawing } from './PictureDrawing'
 import { showImage } from './pictureSlot'
+import { RecorderSlot, startRecorder } from './RecorderSlot'
 import type { RecentEditors } from './recent'
 import { openTable } from './table'
 import { templateCommands } from './templateCommands'
@@ -56,7 +57,8 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
       else if (kind === 'image' || kind === 'generate' || kind === 'linked') {
         const host = showImage(view)
         if (host) setPicture({ host, ask: kind === 'image' ? undefined : kind })
-      } else if (kind === 'canvas') void insertCanvas(view, current())
+      } else if (kind === 'voice') startRecorder(view, current())
+      else if (kind === 'canvas') void insertCanvas(view, current())
       else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, current().source)
       else insertBlock(view, kind)
     },
@@ -144,6 +146,7 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
           />,
           picture.host,
         )}
+      {scroller && props.voice && <RecorderSlot voice={props.voice} note={doc.id} view={view} />}
       <PictureDrawing props={props} host={host} view={view} />
       <div className="folio-editor-clearance" ref={spacer} aria-hidden="true" />
     </div>

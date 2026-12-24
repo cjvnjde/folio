@@ -18,6 +18,7 @@ type provider interface {
 	listModels(context.Context) ([]AvailableModel, error)
 	complete(context.Context, completionRequest, func(string)) (completion, error)
 	generateImage(ctx context.Context, model, prompt string, source *picture) (picture, error)
+	transcribe(ctx context.Context, model string, audio sound) (string, error)
 }
 
 type openAI struct {
