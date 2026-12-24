@@ -1,6 +1,7 @@
 import type { ChatMessage, Conversation } from '../api'
 import type { Change } from './changes'
 import type { Drafts } from './drafts'
+import type { Question } from './Permission'
 
 /** A message on its way: a comment that is being saved, or a run of the assistant. */
 export interface Pending {
@@ -13,6 +14,8 @@ export interface Pending {
   /** The answer so far. */
   stream?: string
   progress?: string
+  /** A call to an MCP server that waits for the owner. */
+  question?: Question
   /** The answer changes a picture. */
   image?: boolean
 }

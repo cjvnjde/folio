@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { startProvider } from './provider.mjs'
 import { openWindow, sleep } from './rig.mjs'
 import { shots } from './shots.mjs'
+import { startTracker } from './tracker.mjs'
 import { history, writeVault } from './vault.mjs'
 
 const repo = join(import.meta.dirname, '../..')
@@ -43,6 +44,7 @@ async function startFolio(data, theme, port) {
       }).trim(),
       AI_BASE_URL: `http://127.0.0.1:${providerPort}/v1`,
       AI_API_KEY: 'sample',
+      MCP_SERVERS: JSON.stringify([{ name: 'Tracker', url: `http://127.0.0.1:${trackerPort}/mcp` }]),
     },
   })
   const ended = new Promise((done) => server.once('exit', done))
@@ -105,6 +107,8 @@ async function take(name, theme, port) {
 
 const providerPort = 8190
 const provider = await startProvider(providerPort)
+const trackerPort = 8189
+const tracker = await startTracker(trackerPort)
 mkdirSync(images, { recursive: true })
 const work = mkdtempSync(join(tmpdir(), 'folio-screenshots-'))
 let failed = 0
@@ -119,5 +123,6 @@ await Promise.all(
   }),
 )
 provider.close()
+tracker.close()
 rmSync(work, { recursive: true, force: true })
 process.exit(failed ? 1 : 0)

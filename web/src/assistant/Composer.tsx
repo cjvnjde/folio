@@ -34,10 +34,11 @@ export function Composer(props: Props) {
   const reference = useReferencePreview(root, options.vault)
   const docked = !!options.chatHost
   const focused = focus || menu
-  const open = docked || (focused && expanded)
+  const pending = chatPending(page)
+  // A question to the owner shows without a click, or nobody would know that the assistant waits.
+  const open = docked || ((focused || !!pending?.question) && expanded)
   const chat = conversation(page)
   const change = page.conversationId && page.changes[page.conversationId]
-  const pending = chatPending(page)
   const hasDraft = !!page.drafts.prompt.text && !pending
   useLayoutEffect(() => {
     if (docked) return
@@ -106,7 +107,7 @@ export function Composer(props: Props) {
     hasDraft && 'has-draft',
     docked && 'is-docked',
     open && 'is-expanded',
-    focused && 'is-focused',
+    (focused || (open && !docked)) && 'is-focused',
     writing && 'is-writing',
     large && open && !docked && 'is-large',
   ]

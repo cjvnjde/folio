@@ -7,6 +7,8 @@ Folio has a server for the [Model Context Protocol](https://modelcontextprotocol
 
 You don't need an AI provider in Folio for this. The agent brings its own model.
 
+This page is about agents that work in Folio. For the other direction, see how the assistant can [use other MCP servers](../ai/mcp-servers.md).
+
 ## Which way fits?
 
 | The agent runs… | Use |

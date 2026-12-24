@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField, type EditorState, type Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from '@codemirror/view'
-import type { Passage } from '../api'
+import type { Passage, ServerInfo } from '../api'
 import { BlankWidget } from '../editor/blanks'
 import { blankAt } from '../markdown/blank'
 
@@ -114,6 +114,7 @@ interface Place {
 }
 export type FileMention = Place & { entry: { path: string } }
 export type PassageMention = Place & { passage: Passage }
+export type ServerMention = Place & { server: ServerInfo }
 
 // Marks for what the prompt refers to. Prompt finds these places in the text
 // and sets them after each edit, which removes the old ones.
@@ -148,11 +149,18 @@ const passages = referenceMarks<PassageMention>(({ passage }) =>
     },
   }),
 )
+const servers = referenceMarks<ServerMention>(({ server }) =>
+  Decoration.mark({
+    class: 'ai-server',
+    attributes: { 'data-preview': `MCP server ${server.host}`, spellcheck: 'false' },
+  }),
+)
 
-/** Shows files and passages as units that are moved over and deleted whole. */
-export const references = [files.field, passages.field]
+/** Shows files, passages and servers as units that are moved over and deleted whole. */
+export const references = [files.field, passages.field, servers.field]
 export const hasReferences = (state: EditorState) => references.some((field) => state.field(field).size > 0)
-export const setReferences = (mentions: FileMention[], quotes: PassageMention[]) => [
+export const setReferences = (mentions: FileMention[], quotes: PassageMention[], named: ServerMention[]) => [
   files.set.of(mentions),
   passages.set.of(quotes),
+  servers.set.of(named),
 ]

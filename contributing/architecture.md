@@ -25,6 +25,7 @@ flowchart LR
   Assistant <-->|snapshot and streamed proposal| AI
   Assistant -->|validated changes| Editor
   AI <-->|public pages and search| Web[Web sources]
+  AI <-->|mentioned in a message| Servers[Other MCP servers]
   AI <-->|explicit requests| Provider[Optional model endpoint]
   Git <--> Remote[Optional private remote]
 ```
@@ -40,13 +41,13 @@ The arrows to AI and the browser API share the same origin and session checks. A
 | Vault | [internal/vault](../internal/vault/) | The comment at the top of `store.go` follows a change through the files: `apply.go` accepts it, `mutation.go` makes it, `publish.go` adds what follows from it and `disk.go` writes a batch that survives a crash. `reconcile.go` takes over edits of the files. `types.go` defines the wire data, `errors.go` the errors a caller can tell apart. |
 | Text and links | [internal/merge](../internal/merge/), [internal/links](../internal/links/) | Three-way text reconciliation, edit provenance, anchor mapping, tags and link rewriting. `vault/index.go` maintains references and `vault/search.go` searches notes. [internal/offset](../internal/offset/) counts UTF-16 units: every position in the API is one, while Go counts bytes. |
 | Tools of every AI | [internal/tools](../internal/tools/) | What the assistant and MCP agents can do, defined once. [Tools for AI](tools.md) has the rule and its exceptions. |
-| Optional integrations | [internal/ai](../internal/ai/), [internal/bridge](../internal/bridge/), [internal/backup](../internal/backup/) | Model requests and private chat, MCP authorization and direct changes, Git checkpoints and replication. The comments in `ai/routes.go`, `bridge/bridge.go` and `backup/worker.go` say what each file does. |
+| Optional integrations | [internal/ai](../internal/ai/), [internal/bridge](../internal/bridge/), [internal/mcpclient](../internal/mcpclient/), [internal/backup](../internal/backup/) | Model requests and private chat, MCP authorization and direct changes of agents, the MCP servers that [the assistant uses](ai-protocol.md#other-mcp-servers), Git checkpoints and replication. The comments in `ai/routes.go`, `bridge/bridge.go` and `backup/worker.go` say what each file does. |
 | Page addresses | [vault/address.ts](../web/src/vault/address.ts), `LinksTo` in [vault/paths.go](../internal/vault/paths.go) | Builds and reads readable addresses. The code is the end of the file ID in base 36: six characters, or more when files clash. An address that fits several files asks which one to open. Links stored in notes and chats keep the ID. |
 | Client contracts | [web/src/api](../web/src/api/), [tygo.yaml](../tygo.yaml) | One function per route and the same-origin requests behind them. `wire/` holds the body types, generated from the Go types by [scripts/check.sh](../scripts/check.sh). |
 | Web app | [web/src](../web/src/) | See [web app folders](#web-app-folders). |
 | Packaging | [web/vite.config.ts](../web/vite.config.ts), [web/embed.go](../web/embed.go), [Dockerfile](../Dockerfile) | Versioned static shell and offline dependencies, production embedding, non-root image. |
 
-The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `tools`, then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `Files` interface of `tools`, which has no way to change anything.
+The Go packages depend on each other in one direction: `offset`, then `links` and `merge`, `vault`, `templates` and `backup`, then `tools`, then `ai`, `bridge` and `server`, which only `cmd/workspace` puts together. `ai` sees the vault through the `Files` interface of `tools`, which has no way to change anything. `mcpclient` depends on none of them, and only `ai` uses it.
 
 ### Adding something
 

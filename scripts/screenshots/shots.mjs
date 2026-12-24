@@ -374,6 +374,22 @@ export const shots = {
       await park(page)
     },
   },
+  'mcp-servers': {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Getting there', { chat: true, tree: false })
+      await page.click(chatBox)
+      await page.type('@tra')
+      await sleep(500)
+      await page.key('Enter')
+      await page.type('remind me to call the cabin about the keys, a day before we leave')
+      await sleep(300)
+      await page.key('Enter')
+      await answered(page, 'create_issue')
+      await sleep(900)
+      await park(page)
+    },
+  },
   comment: {
     async take(page) {
       await open(page, 'Trips/Trail notes')

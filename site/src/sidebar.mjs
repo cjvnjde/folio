@@ -61,6 +61,7 @@ export const sidebar = [
       page('Saved prompts', 'ai/saved-prompts'),
       page('Comments', 'ai/comments'),
       page('AI and pictures', 'ai/pictures'),
+      page('Use other MCP servers', 'ai/mcp-servers'),
       page('What the AI can see', 'ai/privacy'),
     ],
   },

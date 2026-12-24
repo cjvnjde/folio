@@ -1,0 +1,227 @@
+package mcpclient
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestParse(t *testing.T) {
+	good := `[{"name":"linear","url":"https://mcp.linear.app/mcp","token":"t","allow":["create_issue"]},{"name":"Home-2","url":"http://127.0.0.1:9000/mcp"}]`
+	list, err := Parse(good)
+	if err != nil || len(list) != 2 || list[0].Allow[0] != "create_issue" || list[0].Host() != "mcp.linear.app" {
+		t.Fatal(list, err)
+	}
+	if list, err := Parse("  "); err != nil || list != nil {
+		t.Fatal("no setting is no server", list, err)
+	}
+	for name, raw := range map[string]string{
+		"not JSON":        `name=secret-value`,
+		"unknown field":   `[{"name":"a","url":"https://a.example","command":"secret-value"}]`,
+		"no name":         `[{"url":"https://a.example","token":"secret-value"}]`,
+		"with a space":    `[{"name":"a b","url":"https://a.example","token":"secret-value"}]`,
+		"like a passage":  `[{"name":"Selection","url":"https://a.example","token":"secret-value"}]`,
+		"twice":           `[{"name":"a","url":"https://a.example"},{"name":"A","url":"https://b.example","token":"secret-value"}]`,
+		"plain HTTP":      `[{"name":"a","url":"http://a.example","token":"secret-value"}]`,
+		"in the address":  `[{"name":"a","url":"https://me:secret-value@a.example"}]`,
+		"no address":      `[{"name":"a","token":"secret-value"}]`,
+		"no header at al": `[{"name":"a","url":"https://a.example","header":"X: y","token":"secret-value"}]`,
+	} {
+		if _, err := Parse(raw); err == nil || strings.Contains(err.Error(), "secret-value") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func tool(name string, annotations *mcp.ToolAnnotations) *mcp.Tool {
+	return &mcp.Tool{Name: name, Description: "About " + name, Annotations: annotations, InputSchema: map[string]any{"type": "object"}}
+}
+
+func TestWhatAsks(t *testing.T) {
+	yes, no := true, false
+	reads := &mcp.ToolAnnotations{ReadOnlyHint: true}
+	server := Server{Name: "s", Allow: []string{"create_issue"}}
+	for _, c := range []struct {
+		tool *mcp.Tool
+		asks bool
+	}{
+		{tool("list_issues", reads), false},
+		{tool("getIssue", &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &no}), false},
+		{tool("list_updates", reads), false},
+		// Without a hint, or with one that something else speaks against.
+		{tool("list_issues", nil), true},
+		{tool("list_issues", &mcp.ToolAnnotations{}), true},
+		{tool("list_issues", &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &yes}), true},
+		{tool("delete_issue", reads), true},
+		{tool("deleteIssue", reads), true},
+		{tool("issue.SEND", reads), true},
+		{tool("run-query", reads), true},
+		// The owner allowed this one, and no other.
+		{tool("create_issue", nil), false},
+		{tool("create_issues", nil), true},
+	} {
+		got, ok := server.tool(c.tool)
+		if !ok || got.Asks != c.asks {
+			t.Errorf("%s %+v: asks %v", c.tool.Name, c.tool.Annotations, got.Asks)
+		}
+	}
+}
+
+func TestToolsForTheModel(t *testing.T) {
+	server := Server{Name: "files"}
+	got, ok := server.tool(tool("read.file/now", nil))
+	if !ok || got.Name != "files__read_file_now" || got.Own != "read.file/now" || !strings.Contains(string(got.Schema), `"properties":{}`) {
+		t.Fatalf("%+v", got)
+	}
+	long, _ := server.tool(tool(strings.Repeat("x", 100), nil))
+	other, _ := server.tool(tool(strings.Repeat("x", 101), nil))
+	if len(long.Name) != longestName || long.Name == other.Name {
+		t.Fatal("long names have to stay apart:", long.Name, other.Name)
+	}
+	if _, ok := server.tool(&mcp.Tool{Name: "odd", InputSchema: map[string]any{"type": "string"}}); ok {
+		t.Fatal("a model can only call with an object")
+	}
+	wordy := tool("wordy", nil)
+	wordy.Description = strings.Repeat("ä", noteBytes)
+	if got, _ := server.tool(wordy); len(got.Description) > noteBytes+100 {
+		t.Fatal("description is", len(got.Description))
+	}
+}
+
+// serve runs an MCP server that wants a token, and counts requests without it.
+func serve(t *testing.T, add func(*mcp.Server)) Server {
+	t.Helper()
+	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	add(server)
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer synthetic" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(web.Close)
+	return Server{Name: "test", URL: web.URL, Token: "synthetic"}
+}
+
+func answering(text string) mcp.ToolHandler {
+	return func(_ context.Context, r *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text + string(r.Params.Arguments)}}}, nil
+	}
+}
+
+func TestSession(t *testing.T) {
+	server := serve(t, func(s *mcp.Server) {
+		s.AddTool(tool("echo", &mcp.ToolAnnotations{ReadOnlyHint: true}), answering("heard "))
+		s.AddTool(tool("long", nil), answering(strings.Repeat("é", resultBytes)))
+		s.AddTool(tool("fail", nil), func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "No such issue."}}}, nil
+		})
+		s.AddTool(tool("picture", nil), func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: []byte("x"), MIMEType: "image/png"}}}, nil
+		})
+	})
+	server.Token, server.TokenFile = "old", filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(server.TokenFile, []byte("synthetic\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unsigned, lost := server, server
+	unsigned.Name, unsigned.TokenFile, unsigned.Token = "unsigned", "", "wrong"
+	lost.Name, lost.URL = "lost", "http://127.0.0.1:1/mcp"
+	missing := Server{Name: "missing", URL: server.URL, TokenFile: "/nowhere"}
+
+	s := Open(t.Context(), []Server{lost, server, unsigned, missing})
+	defer s.Close()
+	if s.Problems["lost"] != "it could not be reached" || s.Problems["unsigned"] != "it did not accept the sign-in" || s.Problems["missing"] == "" {
+		t.Fatal(s.Problems)
+	}
+	if s.Problems["test"] != "" || len(s.Tools) != 4 {
+		t.Fatal("the others must not keep this one from working", s.Problems, s.Tools)
+	}
+	call := func(name, args string) Result {
+		t.Helper()
+		tool, ok := s.Find("test__" + name)
+		if !ok {
+			t.Fatal("no tool", name)
+		}
+		result, err := tool.Call(t.Context(), jsontext.Value(args))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		return result
+	}
+	if got := call("echo", `{"a":1}`); got.Text != `heard {"a":1}` || got.Failed || got.Cut {
+		t.Fatal(got)
+	}
+	if got := call("long", `{}`); !got.Cut || len(got.Text) > resultBytes || !strings.HasSuffix(got.Text, "é") {
+		t.Fatal("cut to", len(got.Text))
+	}
+	if got := call("fail", `{}`); !got.Failed || got.Text != "No such issue." {
+		t.Fatal(got)
+	}
+	if got := call("picture", `{}`); !strings.Contains(got.Text, "doesn't show") {
+		t.Fatal(got)
+	}
+}
+
+func TestTooManyTools(t *testing.T) {
+	server := serve(t, func(s *mcp.Server) {
+		for i := range maxTools + 5 {
+			s.AddTool(tool("tool"+strings.Repeat("x", i), nil), answering(""))
+		}
+	})
+	s := Open(t.Context(), []Server{server})
+	defer s.Close()
+	if len(s.Tools) != maxTools || !strings.Contains(s.Problems["test"], "more tools") {
+		t.Fatal(len(s.Tools), s.Problems)
+	}
+	names := map[string]bool{}
+	for _, tool := range s.Tools {
+		names[tool.Name] = true
+	}
+	if len(names) != maxTools {
+		t.Fatal("two tools have the same name")
+	}
+}
+
+// A redirect could take the token to someone else.
+func TestRedirect(t *testing.T) {
+	var reached []string
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached = append(reached, r.Header.Get("Authorization"))
+	}))
+	defer elsewhere.Close()
+	server := httptest.NewServer(http.RedirectHandler(elsewhere.URL, http.StatusTemporaryRedirect))
+	defer server.Close()
+	s := Open(t.Context(), []Server{{Name: "moved", URL: server.URL, Token: "synthetic"}})
+	defer s.Close()
+	if s.Problems["moved"] == "" || slices.Contains(reached, "Bearer synthetic") || len(reached) > 0 {
+		t.Fatal(s.Problems, reached)
+	}
+}
+
+func TestSignIn(t *testing.T) {
+	for _, c := range []struct {
+		server      Server
+		name, value string
+	}{
+		{Server{}, "", ""},
+		{Server{Token: " abc "}, "Authorization", "Bearer abc"},
+		{Server{Token: "Bearer abc"}, "Authorization", "Bearer abc"},
+		{Server{Token: "abc", Header: "x-api-key"}, "X-Api-Key", "abc"},
+		{Server{Token: "Basic abc", Header: "Authorization"}, "Authorization", "Basic abc"},
+	} {
+		if name, value, err := c.server.signIn(); err != nil || name != c.name || value != c.value {
+			t.Errorf("%+v: %s: %s, %v", c.server, name, value, err)
+		}
+	}
+}

@@ -15,6 +15,20 @@ export interface Config extends ModelSettings {
    * Endpoint is the provider's origin, to show where prompts go.
    */
   endpoint: string
+  /**
+   * Servers are the MCP servers that a message can mention.
+   */
+  servers?: ServerInfo[]
+}
+/**
+ * ServerInfo is an MCP server that the owner set up for the assistant.
+ */
+export interface ServerInfo {
+  /**
+   * Name is what comes after "@" in a message.
+   */
+  name: string
+  host: string
 }
 /**
  * ModelSettings are the owner's choices in Settings → AI, and the body of
@@ -87,6 +101,11 @@ export interface RunRequest {
   linkIds?: string[]
   contextIds?: string[]
   /**
+   * Servers are the names of the MCP servers that the message mentions. The
+   * assistant has their tools for this message only.
+   */
+  servers?: string[]
+  /**
    * ThreadID makes the run a reply in a comment thread. Otherwise it is a
    * turn of the chat ConversationID, or of a new chat.
    */
@@ -143,6 +162,59 @@ export interface RunEvent {
    * Canvas asks the browser to look at a canvas. The run waits for its answer.
    */
   canvas?: tools.CanvasCall
+  /**
+   * Ask wants the owner to allow a call to an MCP server. The run waits.
+   */
+  ask?: ServerQuestion
+  /**
+   * Calls are all calls to MCP servers, with the last event.
+   */
+  calls?: ServerCall[]
+}
+/**
+ * ServerQuestion asks the owner whether a tool of an MCP server may run.
+ */
+export interface ServerQuestion {
+  /**
+   * ID is for the answer, PUT /api/ai/runs/{id}/calls/{call}.
+   */
+  id: string
+  server: string
+  tool: string
+  /**
+   * Arguments are all that is sent, as indented JSON.
+   */
+  arguments: string
+}
+/**
+ * ServerPermission is the owner's answer to a ServerQuestion.
+ */
+export interface ServerPermission {
+  allow: boolean
+}
+/**
+ * CallStatus is what became of a call to an MCP server.
+ */
+export const CallStatusDone = 'done'
+export const CallStatusFailed = 'failed'
+export const CallStatusDeclined = 'declined'
+/**
+ * CallStatusUnknown is for a call without an answer. It can have been done.
+ */
+export const CallStatusUnknown = 'unknown'
+export type CallStatus =
+  typeof CallStatusDone | typeof CallStatusFailed | typeof CallStatusDeclined | typeof CallStatusUnknown
+/**
+ * ServerCall is a call to an MCP server that an answer is based on.
+ */
+export interface ServerCall {
+  server: string
+  tool: string
+  /**
+   * Arguments are what was sent, shortened when they are long.
+   */
+  arguments: string
+  status: CallStatus
 }
 /**
  * ProposedEdit replaces a range of the note the run was started with. The
@@ -257,6 +329,10 @@ export interface ChatMessage extends vault.Message {
    * that was compacted. It gets the messages after it as they are.
    */
   summary?: string
+  /**
+   * Calls are those to MCP servers, for an answer.
+   */
+  calls?: ServerCall[]
 }
 /**
  * Compacted tells that a summary took the place of the messages up to an answer.

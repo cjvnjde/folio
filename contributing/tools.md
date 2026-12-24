@@ -33,6 +33,8 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | Assistant | `resize_block` | The sizes of tables and pictures are kept in the browser, not in the vault. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
+The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) that the owner mentions are not on this list. They come from outside, and only the assistant gets them.
+
 A few limits differ too. The assistant gets shorter results, because all of them share the budget of a run. In a reply to a comment it has only the tools that can change the passage or a canvas in it. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured.
 
 ## The guide

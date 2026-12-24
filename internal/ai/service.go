@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"folio/internal/mcpclient"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -31,6 +32,9 @@ type Service struct {
 	// How long the browser may take to look at a canvas. The first time, it also
 	// loads the code for it.
 	answerTimeout time.Duration
+	// How long the owner may take to allow a call to an MCP server.
+	ownerTimeout time.Duration
+	servers      []mcpclient.Server
 
 	saving  sync.Mutex // serializes changes of the model settings
 	mu      sync.Mutex // guards what follows, never held during I/O
@@ -54,18 +58,23 @@ type Settings struct {
 	SearchURL, SearchKey string
 	// The folder for new attachments, or empty for one beside each note.
 	Attachments string
+	// Servers are the MCP servers that the owner can mention.
+	Servers []mcpclient.Server
 }
 
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
-		docs: store, web: tools.NewWebAccess(cfg.SearchURL, cfg.SearchKey), attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second,
+		docs: store, web: tools.NewWebAccess(cfg.SearchURL, cfg.SearchKey), attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}
 	s.config.Configured = p.endpoint != "" && p.key != "" && cfg.MaxCalls > 0 && p.maxOutput > 0
+	for _, server := range cfg.Servers {
+		s.config.Servers = append(s.config.Servers, ServerInfo{server.Name, server.Host()})
+	}
 	if err := openHistory(s.db); err != nil {
 		return nil, err
 	}

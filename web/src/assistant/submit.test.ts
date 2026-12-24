@@ -205,3 +205,18 @@ describe('Stop', () => {
     expect(book.get(doc.id).errors[id]).toBe('')
   })
 })
+
+it('sends the servers a message mentions, and keeps with the answer what they were asked', async () => {
+  const { book, doc } = workspace()
+  await book.open(doc.id)
+  const calls = [{ server: 'Tracker', tool: 'list_issues', arguments: '{}', status: 'done' as const }]
+  vi.mocked(run).mockResolvedValue({ done: true, reply: 'Three.', calls })
+  book.prompt(doc.id, { text: 'Ask @Tracker' })
+  await book.submit(doc, undefined, { servers: ['Tracker'] })
+  expect(vi.mocked(run).mock.lastCall![0].servers).toEqual(['Tracker'])
+  expect(book.get(doc.id).conversations[0].messages[1].calls).toEqual(calls)
+
+  book.prompt(doc.id, { text: 'And then?' })
+  await book.submit(doc, undefined, { servers: [] })
+  expect(vi.mocked(run).mock.lastCall![0].servers).toBeUndefined()
+})

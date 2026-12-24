@@ -67,6 +67,15 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       input.current?.focus({ preventScroll: true })
     }
   }, [options.minimized])
+  // The assistant asks the owner something, and waits.
+  const question = chatPending(page)?.question?.id
+  const answerQuestion = useEffectEvent(() => {
+    if (options.minimized) options.setMinimized(false)
+    expand(true)
+  })
+  useLayoutEffect(() => {
+    if (question) answerQuestion()
+  }, [question])
   useLayoutEffect(() => {
     if (!enabled) book.stop()
     expand(false)

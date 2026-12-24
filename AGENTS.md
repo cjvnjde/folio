@@ -11,7 +11,7 @@ Folio is a private Markdown workspace for one owner across multiple devices. The
 | Storage, revisions, filesystem changes and recovery | `internal/vault/` — start with the comment at the top of `store.go`, then `apply.go` and `mutation.go` for writes, `disk.go` for crash recovery and `reconcile.go` for external edits |
 | Text merges and link rewriting | `internal/merge/`, `internal/links/` |
 | Tools of the assistant and of MCP agents | `internal/tools/`, for both: see [tools for AI](contributing/tools.md) |
-| AI, MCP and Git on the server | `internal/ai/`, `internal/bridge/`, `internal/backup/` |
+| AI, MCP and Git on the server | `internal/ai/`, `internal/bridge/` for agents that connect to Folio, `internal/mcpclient/` for MCP servers that the assistant uses, `internal/backup/` |
 | Requests from the browser to the server | `web/src/api/` |
 | Offline cache, pending edits and sync | `web/src/sync/` |
 | Markdown editor and live preview | `web/src/editor/` |

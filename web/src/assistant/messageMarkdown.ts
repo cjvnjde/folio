@@ -195,15 +195,18 @@ const questionMarkdown = new Marked({
 })
 
 const passageLink = (id: number) => `#passage-${id}`
+const serverLink = (name: string) => `#server-${name}`
 
-/** Makes links of the files and passages a sent prompt refers to, and lists the files. */
+/** Makes links of the files, passages and servers a sent prompt refers to, and lists the files. */
 export function linkMentions(text: string, passages?: Passage[], index?: ContextFiles) {
-  const files = index ? mentions(text, index).ranges : []
+  const { ranges: files, servers } = index ? mentions(text, index) : { ranges: [], servers: [] }
   let markdown = text
-  for (const mention of [...files, ...passageMentions(text, passages)].sort((a, b) => b.from - a.from)) {
+  const all = [...files, ...servers, ...passageMentions(text, passages)]
+  for (const mention of all.sort((a, b) => b.from - a.from)) {
     const { from, to } = mention
     let link: string
     if ('passage' in mention) link = `[${text.slice(from, to)}](${passageLink(mention.passage.id)})`
+    else if ('server' in mention) link = `[${text.slice(from, to)}](${serverLink(text.slice(from + 1, to))})`
     else {
       const name = mention.entry.path.split('/').at(-1)!
       link = `[@${name.replace(/[\\[\]*_`~<>&|]/g, '\\$&')}](${pageAddress(mention.entry)})`
@@ -239,6 +242,13 @@ export function renderQuestion(
       button.textContent = link.textContent
       button.onclick = () => onPassage(passage)
       link.replaceWith(button)
+      continue
+    }
+    if (href.startsWith(serverLink('')) && link.textContent === '@' + href.slice(serverLink('').length)) {
+      const server = document.createElement('span')
+      server.className = 'ai-server'
+      server.textContent = link.textContent
+      link.replaceWith(server)
       continue
     }
     const file = files.find(

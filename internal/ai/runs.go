@@ -33,9 +33,15 @@ type run struct {
 	wake    chan struct{}
 	done    bool
 	expires time.Time
-	// What the run waits for from the browser.
-	call   string
-	answer chan tools.CanvasResult
+	// What the run waits for from the browser, and from the owner.
+	call     string
+	answer   chan tools.CanvasResult
+	question string
+	allow    chan bool
+	// The deadline of the run stands still while the owner thinks.
+	deadline *time.Timer
+	left     time.Duration
+	since    time.Time
 }
 
 func (s *Service) start(w http.ResponseWriter, r *http.Request) {
@@ -106,8 +112,9 @@ func (s *Service) launch(job *work, digest [32]byte) error {
 	}
 	// A run outlives its POST and transient SSE disconnects. DELETE, shutdown
 	// and this deadline cancel the actual upstream HTTP request.
-	ctx, cancel := context.WithTimeout(context.Background(), runLimit)
-	r := &run{digest: digest, cancel: cancel}
+	ctx, stop := context.WithCancelCause(context.Background())
+	r := &run{digest: digest, cancel: func() { stop(nil) }, left: runLimit, since: time.Now()}
+	r.deadline = time.AfterFunc(runLimit, func() { stop(context.DeadlineExceeded) })
 	if len(s.runs) >= maxRuns {
 		var oldest string
 		for id, cached := range s.runs {
@@ -127,6 +134,7 @@ func (s *Service) launch(job *work, digest [32]byte) error {
 func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	defer s.workers.Done()
 	defer r.cancel()
+	defer r.deadline.Stop()
 	start := time.Now()
 	var final RunEvent
 	var err error
@@ -137,6 +145,9 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	job.ask = func(ctx context.Context, call tools.CanvasCall) (tools.CanvasResult, error) {
 		return s.ask(ctx, r, call)
 	}
+	job.permit = func(ctx context.Context, q ServerQuestion) (bool, error) {
+		return s.permit(ctx, r, q)
+	}
 	if err == nil {
 		final, err = s.generate(ctx, job, func(e RunEvent) {
 			s.mu.Lock()
@@ -145,7 +156,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 		})
 	}
 	switch {
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+	case errors.Is(context.Cause(ctx), context.DeadlineExceeded):
 		final = RunEvent{Error: "AI run timed out."}
 	case ctx.Err() != nil:
 		final = RunEvent{Error: "AI run canceled."}
@@ -153,6 +164,9 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 		final = RunEvent{Error: err.Error()}
 	case s.record(job, start, final) != nil:
 		final = RunEvent{Error: errHistory.Error()}
+	}
+	if final.Error != "" {
+		final.Error += job.outcomeOfCalls()
 	}
 	final.Done = true
 	s.mu.Lock()
@@ -197,6 +211,54 @@ func (s *Service) canvas(w http.ResponseWriter, req *http.Request) {
 	}
 	r.answer <- result
 	r.answer = nil
+	wire.Write(w, 200, wire.Ack{OK: true})
+}
+
+// permit asks the owner whether a call may be made. No answer is a no.
+func (s *Service) permit(ctx context.Context, r *run, q ServerQuestion) (bool, error) {
+	q.ID = rand.Text()
+	allow := make(chan bool, 1)
+	s.mu.Lock()
+	r.question, r.allow = q.ID, allow
+	r.append(RunEvent{Ask: &q})
+	s.mu.Unlock()
+	if r.deadline.Stop() {
+		r.left -= time.Since(r.since)
+		defer func() {
+			r.since = time.Now()
+			r.deadline.Reset(r.left)
+		}()
+	}
+	defer func() {
+		s.mu.Lock()
+		r.allow = nil
+		s.mu.Unlock()
+	}()
+	select {
+	case allowed := <-allow:
+		return allowed, nil
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-time.After(s.ownerTimeout):
+		return false, errNoOwner
+	}
+}
+
+// allow takes the owner's answer to a question of a run.
+func (s *Service) allow(w http.ResponseWriter, req *http.Request) {
+	var answer ServerPermission
+	if !wire.Read(w, req, &answer, 256) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.runs[req.PathValue("id")]
+	if r == nil || r.allow == nil || r.question != req.PathValue("call") {
+		wire.Fail(w, 404, "The assistant no longer waits for this.")
+		return
+	}
+	r.allow <- answer.Allow
+	r.allow = nil
 	wire.Write(w, 200, wire.Ack{OK: true})
 }
 

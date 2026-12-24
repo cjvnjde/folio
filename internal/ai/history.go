@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS ai_turns (
  passages TEXT NOT NULL DEFAULT '[]',
  transcript TEXT NOT NULL DEFAULT '',
  topics TEXT NOT NULL DEFAULT '[]',
- summary TEXT NOT NULL DEFAULT ''
+ summary TEXT NOT NULL DEFAULT '',
+ calls TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
 `
@@ -54,6 +55,8 @@ func openHistory(db *sql.DB) error {
 		{"topics", `TEXT NOT NULL DEFAULT '[]'`},
 		// What stands for the chat up to this turn since it was compacted.
 		{"summary", `TEXT NOT NULL DEFAULT ''`},
+		// The calls to MCP servers, for the owner to see.
+		{"calls", `TEXT NOT NULL DEFAULT '[]'`},
 	} {
 		if err := ensureColumn(db, column.name, column.definition); err != nil {
 			return err
@@ -130,8 +133,12 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics)); err != nil {
+		calls, err := json.Marshal(w.calls)
+		if err != nil {
+			return errHistory
+		}
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,calls) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(calls)); err != nil {
 			return errHistory
 		}
 	}
@@ -211,7 +218,7 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]Conversation, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
-) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages,summary FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
+) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
 	if err != nil {
 		return nil, err
 	}
@@ -220,9 +227,13 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 	for rows.Next() {
 		var cid, rid, prompt, reply string
 		var start, end int64
-		var refs, summary string
+		var refs, summary, made string
 		var passages []Passage
-		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs, &summary); err != nil {
+		var calls []ServerCall
+		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(made), &calls); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(refs), &passages); err != nil {
@@ -234,7 +245,7 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 		chat := &chats[len(chats)-1]
 		chat.Messages = append(chat.Messages,
 			ChatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages},
-			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary})
+			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary, Calls: calls})
 	}
 	return chats, rows.Err()
 }

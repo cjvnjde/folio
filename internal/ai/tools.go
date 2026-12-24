@@ -83,7 +83,7 @@ func (w *work) toolSpecs() ([]toolSpec, error) {
 		}
 		list = append(list, toolSpec{Name: t.Name, Description: t.Description, Parameters: parameters})
 	}
-	return list, nil
+	return append(list, w.serverSpecs()...), nil
 }
 
 // answered is what came of one call.
@@ -100,6 +100,13 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 		return answered{}, errCalls
 	}
 	size := len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments)
+	if t, ok := w.session.Find(call.Function.Name); ok {
+		if w.changeBytes += size; w.changeBytes > changeBytes {
+			return answered{}, errCalls
+		}
+		fields, err := w.callServer(ctx, t, call.Function.Arguments)
+		return answered{fields: fields}, err
+	}
 	all := w.tools()
 	// Never run a tool that this run does not have.
 	at := slices.IndexFunc(all, func(t tools.Tool) bool { return t.Name == call.Function.Name })
@@ -114,6 +121,9 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 	if at < 0 {
 		if topic, ok := tools.TopicOf(call.Function.Name); ok && !slices.Contains(w.topics, topic.Name) {
 			return answered{}, problem("guide_first", "Load the topic "+topic.Name+" with guide first. This tool comes with it.")
+		}
+		if server, _, ok := strings.Cut(call.Function.Name, "__"); ok {
+			return answered{}, problem("not_mentioned", "This message has no such tool. A server can be used only in a message that mentions it. Ask the owner to write @"+server+".")
 		}
 		return answered{}, problem("unknown_tool", "There is no such tool in this request.")
 	}
@@ -174,6 +184,8 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		if call.Function.Name == "guide" {
 			// From the next message on, the topic is in the instructions.
 			m.later = `{"loaded":"It is in your instructions."}`
+		} else if _, ok := w.session.Find(call.Function.Name); ok {
+			// It has a budget of its own.
 		} else if w.resultBytes += len(data); w.resultBytes > resultBytes {
 			return "", errCalls
 		}

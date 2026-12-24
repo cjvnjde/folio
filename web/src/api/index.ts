@@ -47,5 +47,8 @@ export type {
   Point,
   ProposedEdit,
   RunRequest,
+  ServerCall,
+  ServerInfo,
+  ServerQuestion,
 } from './wire/ai'
 export type { CanvasCall, CanvasEdit, CanvasResult, Shape, ShapeColor, ShapeKind } from './wire/tools'

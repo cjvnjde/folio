@@ -1,6 +1,6 @@
 # The MCP server
 
-How [internal/bridge](../internal/bridge/) lets agents in. The setup is in the user docs under [Connect an agent](../docs/agents/connect.md), and every tool with its fields under [Tools for agents](../docs/agents/tools.md). [Tools for AI](tools.md) says how to add one.
+How [internal/bridge](../internal/bridge/) lets agents in. The setup is in the user docs under [Connect an agent](../docs/agents/connect.md), and every tool with its fields under [Tools for agents](../docs/agents/tools.md). For the other direction, where the assistant uses the servers of somebody else, see [Other MCP servers](ai-protocol.md#other-mcp-servers). [Tools for AI](tools.md) says how to add one.
 
 Without `MCP_GRANTS`, there is no socket for local clients, and the public endpoints return 404. An agent that writes files directly would race the server. Over MCP, its changes go through the same checks as those of the editor.
 

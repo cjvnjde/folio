@@ -521,7 +521,7 @@
   border-radius: inherit;
   background: var(--hover);
 }
-.ai-composer :is(.ai-passage, .ai-mention) {
+.ai-composer :is(.ai-passage, .ai-mention, .ai-server) {
   display: inline;
   font: inherit;
   font-weight: 500;
@@ -531,6 +531,9 @@
   border-radius: var(--corner-s);
   cursor: pointer;
   white-space: nowrap;
+}
+.ai-composer .ai-server {
+  cursor: inherit;
 }
 .ai-composer .ai-mention {
   display: inline-block;
@@ -544,7 +547,7 @@
 .ai-composer :is(.ai-passage, .ai-mention):hover {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
-.ai-log .ai-user :is(.ai-passage, .ai-mention) {
+.ai-log .ai-user :is(.ai-passage, .ai-mention, .ai-server) {
   color: inherit;
   background: color-mix(in srgb, currentColor 15%, transparent);
 }
@@ -841,6 +844,84 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 }
 .ai-changes[open] summary svg {
   rotate: 90deg;
+}
+.ai-calls ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-calls li {
+  padding-block: 3px;
+}
+.ai-calls strong {
+  color: var(--fg);
+  font-weight: 500;
+}
+.ai-calls :is(em, span) {
+  margin-left: 6px;
+  font-style: normal;
+}
+.ai-calls code {
+  display: block;
+  max-height: 6rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+}
+/* The assistant waits for the owner. */
+.ai-permission {
+  padding: 13px 14px 12px;
+  border: 1px solid var(--ai-edge);
+  border-radius: var(--corner-l);
+}
+.ai-permission-title {
+  display: flex;
+  gap: 8px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ai-permission-title svg {
+  flex-shrink: 0;
+  margin-top: 0.2em;
+  color: var(--muted);
+}
+.ai-permission-title strong {
+  font-weight: 600;
+}
+.ai-permission :is(code, pre) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.88em;
+}
+.ai-permission pre {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  max-height: min(220px, 30dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: var(--corner-m);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.ai-permission-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-permission {
+    transition:
+      opacity 160ms ease-out,
+      translate 160ms ease-out;
+  }
+  @starting-style {
+    .ai-permission {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
 }
 /* A line across the chat. The assistant remembers what is above it as a summary. */
 .ai-log > .ai-compacted {

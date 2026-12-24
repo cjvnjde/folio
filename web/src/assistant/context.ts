@@ -2,11 +2,12 @@ import type { Tree } from '@lezer/common'
 import { parser } from '@lezer/markdown'
 import { canvasPath } from '../vault/fileTypes'
 import { iconFolder } from '../vault/paths'
-import type { Entry, Passage } from '../api'
+import type { Entry, Passage, ServerInfo } from '../api'
 import type { SourceRange } from '../markdown/passages'
 
 export const contextLimit = 6
 export const passageLimit = 16
+export const serverLimit = 4
 const source =
   /\.(?:txt|csv|tsv|jsonc?|jsonl|ya?ml|xml|html?|mdx?|log|rst|toml|ini|cfg|conf|css|scss|sass|less|jsx?|[cm]js|tsx?|[cm]ts|vue|svelte|pyi?|rb|php|go|rs|c|h|cc|hh|cpp|hpp|cxx|hxx|cs|java|kts?|swift|mm?|scala|sh|bash|zsh|fish|ps1|sql|lua|r|dart|exs?|erl|hrl|hs|clj|pl|pm|jl|groovy|zig|proto|graphql|gql|diff|patch|tex|mod|sum)$/i
 const named = /(?:^|\/)(?:Makefile|Dockerfile|Containerfile|Gemfile|Rakefile)$/i
@@ -18,22 +19,25 @@ export function readable({ path, size, kind }: Entry) {
   return size <= 2 << 20 && (source.test(path) || named.test(path) || /\.(pdf|svg)$/i.test(path))
 }
 
-/** The files a prompt can name, by path. */
+/** What a prompt can name after "@": files by their path, and MCP servers. */
 export interface ContextFiles {
   files: Map<string, Entry>
+  /** By their name in small letters. */
+  servers: Map<string, ServerInfo>
   longest: number
 }
 
-export function contextFiles(entries: Entry[], id: string): ContextFiles {
+export function contextFiles(entries: Entry[], id: string, named: ServerInfo[] = []): ContextFiles {
   const files = new Map<string, Entry>()
-  let longest = 0
+  const servers = new Map(named.map((server) => [server.name.toLowerCase(), server]))
+  let longest = Math.max(0, ...named.map(({ name }) => name.length))
   for (const entry of entries) {
     if (entry.deleted || entry.id === id || entry.kind === 'folder') continue
     if (entry.kind === 'asset' && entry.path.startsWith(`${iconFolder}/`)) continue
     files.set(entry.path, entry)
     longest = Math.max(longest, entry.path.length)
   }
-  return { files, longest }
+  return { files, servers, longest }
 }
 
 export function attachments(ranges: { entry: Entry }[]) {
@@ -60,8 +64,9 @@ export function codeAt(tree: Tree, pos: number) {
   }
 }
 
-export function mentions(text: string, { files, longest }: ContextFiles) {
+export function mentions(text: string, { files, servers: named, longest }: ContextFiles) {
   const ranges: { from: number; to: number; entry: Entry }[] = []
+  const servers: { from: number; to: number; server: ServerInfo }[] = []
   const ids = new Set<string>()
   // Examples in Markdown code are not requests to share matching vault files.
   const tree = longest && text.includes('@') ? parser.parse(text) : null
@@ -74,6 +79,7 @@ export function mentions(text: string, { files, longest }: ContextFiles) {
     if (/^@selection:[1-9]\d*(?![\p{L}\p{N}_/])/u.test(text.slice(from))) continue
     const limit = Math.min(text.length, from + 1 + longest)
     let match: Entry | undefined
+    let server: ServerInfo | undefined
     for (let end = from + 2; end <= limit; end++) {
       const next = text[end]
       if (
@@ -83,8 +89,9 @@ export function mentions(text: string, { files, longest }: ContextFiles) {
         !text.startsWith('</u>', end)
       )
         continue
-      const file = files.get(text.slice(from + 1, end))
-      if (file) match = file
+      const name = text.slice(from + 1, end)
+      match = files.get(name) ?? match
+      server = named.get(name.toLowerCase()) ?? server
       if (next === '\n') break
     }
     if (match) {
@@ -92,9 +99,13 @@ export function mentions(text: string, { files, longest }: ContextFiles) {
       ranges.push({ from, to, entry: match })
       ids.add(match.id)
       start.lastIndex = to
+    } else if (server) {
+      const to = from + 1 + server.name.length
+      servers.push({ from, to, server })
+      start.lastIndex = to
     }
   }
-  return { ranges, ids }
+  return { ranges, ids, servers }
 }
 
 export function passageLabel(id: number) {

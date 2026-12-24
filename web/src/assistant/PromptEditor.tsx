@@ -16,6 +16,7 @@ import {
   setReferences,
   type FileMention,
   type PassageMention,
+  type ServerMention,
 } from './promptDecorations'
 import { PromptToolbar } from './PromptToolbar'
 
@@ -49,6 +50,7 @@ interface Props {
   text: string
   mentions: FileMention[]
   passages: PassageMention[]
+  servers: ServerMention[]
   /** What to find in a list, typed here in place of the prompt. `hint` says which list. */
   query?: string
   hint?: string
@@ -74,6 +76,7 @@ export function PromptEditor({
   text,
   mentions,
   passages,
+  servers,
   query = '',
   hint,
   pending,
@@ -191,9 +194,9 @@ export function PromptEditor({
   useLayoutEffect(() => {
     if (hint || pending) return
     const editor = view.current!
-    if (mentions.length || passages.length || hasReferences(editor.state))
-      editor.dispatch({ effects: setReferences(mentions, passages) })
-  }, [view, mentions, passages, hint, pending])
+    if (mentions.length || passages.length || servers.length || hasReferences(editor.state))
+      editor.dispatch({ effects: setReferences(mentions, passages, servers) })
+  }, [view, mentions, passages, servers, hint, pending])
 
   return (
     <div className="ai-prompt-field">

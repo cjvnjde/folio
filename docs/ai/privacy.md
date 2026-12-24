@@ -23,11 +23,13 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 - **Web search:** the search words go to Brave or to your SearXNG server.
 - **Web pages:** your server opens them, not your browser. The page sees the address of your server, and none of your sign-ins.
+- **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added and mention with `@`: they get what the model writes into a call, and that can be text from your notes. The provider gets their answers. Without a mention, they get nothing.
 
 ## What it can't do
 
 - It can't write files on the server. Changes go through your browser, which checks them first, and you can undo them.
-- It can't run programs.
+- It can't run programs on your server.
+- It can't use an MCP server that you don't mention in the message, and asks you before a tool there may change something.
 - It can't see your password, your settings or your keys.
 
 ## Keep notes away from AI

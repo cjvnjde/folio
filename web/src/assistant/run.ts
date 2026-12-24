@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import {
+  allowCall,
   answerCanvas,
   runEvents,
   startRun,
@@ -10,12 +11,14 @@ import {
   type Compacted,
   type RunEvent,
   type RunRequest,
+  type ServerQuestion,
 } from '../api'
 import { errorMessage } from '../lib/errors'
 import { sha256 } from '../lib/sha256'
+import type { Question } from './Permission'
 
 interface Watch {
-  update?: (value: { stream: string; progress: string }) => void
+  update?: (value: { stream: string; progress: string; question?: Question }) => void
   /** Looks at a canvas for the assistant. */
   look?: (call: CanvasCall) => Promise<CanvasResult>
   /** The chat got too long, and its older messages have a summary now. */
@@ -37,6 +40,24 @@ export async function run(
     const result = await look?.(call).catch((error: unknown) => ({ error: errorMessage(error) }))
     // Without an answer, the run goes on after a while.
     if (result) await answerCanvas(id, call.id, result, signal).catch(() => {})
+  }
+  function permission(question: ServerQuestion, error?: string) {
+    async function answer(allow: boolean) {
+      // Before the answer is sent, because the run goes on with it at once.
+      update?.({ stream: '', progress: '' })
+      try {
+        await allowCall(id, question.id, allow, signal)
+      } catch (reason) {
+        // It waits no longer, or the message was stopped.
+        if (signal.aborted || statusOf(reason) === 404) return
+        permission(question, errorMessage(reason))
+      }
+    }
+    update?.({
+      stream: '',
+      progress: '',
+      question: { ...question, error, answer: (allow) => void answer(allow) },
+    })
   }
   try {
     // The date and time zone of this device, for "today" and for templates.
@@ -77,6 +98,11 @@ export async function run(
           }
           if (event.compacted) compacted?.(event.compacted)
           if (event.canvas) void answer(event.canvas)
+          if (event.ask) {
+            cancelPreview()
+            reply = ''
+            permission(event.ask)
+          }
           if (event.delta) {
             reply += event.delta
             // Coalesce fast provider chunks and reconnect bursts before

@@ -25,6 +25,10 @@ const answers = [
     'Take the **ridge trail**. The lookout faces east, and the birch grove is a sheltered place to wait if the wind picks up.',
   ],
   [
+    /remind me to call/i,
+    { tool: 'Tracker__create_issue', args: { title: 'Call the cabin about the keys', due: '2026-06-12' } },
+  ],
+  [
     /^mark/i,
     {
       tool: 'draw_on_image',

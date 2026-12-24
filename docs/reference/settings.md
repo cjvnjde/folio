@@ -46,6 +46,7 @@ Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
 | `AI_SEARCH_URL` | – | The address of a SearXNG server, for web search. Wins over Brave |
 | `AI_MAX_CALLS` | `32` | Calls to the provider for one question, from 1 to 128 |
 | `AI_MAX_OUTPUT_BYTES` | `65536` | Text that one call can write, up to 262144 |
+| `MCP_SERVERS` | – | A JSON list of [other MCP servers](../ai/mcp-servers.md#add-a-server) that the assistant can use. Not for agents that connect to Folio |
 
 The search settings also count for agents with the scope `web`.
 
@@ -55,7 +56,7 @@ The search settings also count for agents with the scope `web`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MCP_GRANTS` | – | A JSON list of agents and what each may do. Turns MCP on |
+| `MCP_GRANTS` | – | A JSON list of agents and what each may do. Lets them connect |
 | `MCP_ISSUER` | – | The address of your identity provider. Only for OAuth |
 | `MCP_CLIENT_ID` | – | The client ID of Folio at that provider. Only for OAuth |
 | `MCP_CLIENT_SECRET` | – | The secret for it. Only for OAuth |

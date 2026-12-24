@@ -37,6 +37,7 @@ import {
   passageLabel,
   passageLimit,
   passageMentions,
+  serverLimit,
 } from './context'
 import type { PromptDraft } from './drafts'
 import { modelInUse, unavailable } from './models'
@@ -50,6 +51,7 @@ import {
   modelChoices,
   passageChoice,
   promptChoices,
+  serverChoices,
   type Choice,
 } from './promptChoices'
 import { PromptEditor } from './PromptEditor'
@@ -110,10 +112,11 @@ export function Prompt({
   const listed = picker.picker?.kind
   const entries =
     prompt.text.includes('@') || listed === 'files' || listed === 'commands' ? vault.entries : null
-  const index = useMemo(() => contextFiles(entries ?? [], id), [entries, id])
-  const { ranges, ids } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
+  const index = useMemo(() => contextFiles(entries ?? [], id, ai.servers), [entries, id, ai.servers])
+  const { ranges, ids, servers } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
   const { entries: files, autoIds, linkIds } = attachments(ranges)
   const quotes = useMemo(() => passageMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
+  const serverNames = [...new Set(servers.map(({ server }) => server.name))]
   const typed = shown?.source === 'mention'
   const prompts = usePrompts(vault, shown?.kind === 'commands')
   const findFiles = useMemo(
@@ -135,7 +138,8 @@ export function Prompt({
     unavailable(options) ||
     (new Set(quotes.map((quote) => quote.passage)).size > passageLimit &&
       `Include at most ${passageLimit} different selections.`) ||
-    (ids.size > contextLimit && `Include at most ${contextLimit} files.`)
+    (ids.size > contextLimit && `Include at most ${contextLimit} files.`) ||
+    (serverNames.length > serverLimit && `Include at most ${serverLimit} MCP servers.`)
   const patch = (values: Partial<PromptDraft>) => book.prompt(id, values)
 
   function change(value: string, state: EditorState, changed: boolean) {
@@ -289,16 +293,19 @@ export function Prompt({
         return matching(effortChoices(use, set), query)
       case 'files': {
         // The "@" already names something.
-        if (typed && [...ranges, ...quotes].some(({ from }) => from === shown.from)) return []
+        if (typed && [...ranges, ...quotes, ...servers].some(({ from }) => from === shown.from)) return []
         const found = (room && findFiles?.(query, ids)) || []
         const offered = fileChoices(found, (file) => {
           // Restore the draft before making a single undoable edit in it.
           flushSync(finish)
           insert([file.path], shown.from, shown.to)
         })
-        return typed && passage && 'selection'.startsWith(query.toLowerCase())
-          ? [passage, ...offered]
-          : offered
+        if (!typed) return offered
+        const named = serverChoices(index.servers.values(), query, ({ name }) => {
+          insert([name], shown.from, shown.to)
+        })
+        const quoted = passage && 'selection'.startsWith(query.toLowerCase()) ? [passage] : []
+        return [...quoted, ...named, ...offered]
       }
       case 'commands': {
         const commands = commandChoices(
@@ -337,7 +344,7 @@ export function Prompt({
     resize(false)
     view.current!.focus()
     expand(true)
-    void book.submit(doc, undefined, { autoIds, linkIds })
+    void book.submit(doc, undefined, { autoIds, linkIds, servers: serverNames })
   }
   function enter({ shiftKey, metaKey, ctrlKey }: KeyboardEvent) {
     if (locked || searching) return
@@ -429,6 +436,7 @@ export function Prompt({
           text={prompt.text}
           mentions={ranges}
           passages={quotes}
+          servers={servers}
           query={searching?.query}
           hint={searching ? `${searchLabels[searching.kind]}…` : undefined}
           pending={!!pending}

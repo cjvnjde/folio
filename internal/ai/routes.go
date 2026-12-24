@@ -10,6 +10,7 @@
 //   - generate.go asks the model until it answers, and policy.go instructs it
 //   - tools.go runs the tools that it calls. They are those of internal/tools,
 //     which MCP clients get too
+//   - servers.go does the same for the MCP servers that the message mentions
 //   - staged.go is the vault as these tools see it, with the changes so far
 //   - changes.go keeps the changes for the browser, draft.go those of a text
 //   - history.go saves the turn
@@ -34,6 +35,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/runs", s.start)
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/canvas/{call}", s.canvas)
+	mux.HandleFunc("PUT /api/ai/runs/{id}/calls/{call}", s.allow)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
 
 	// A note's chats, and what became of the changes a turn proposed: history.go

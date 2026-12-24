@@ -1,0 +1,371 @@
+package mcpclient
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"folio/internal/offset"
+)
+
+// What a server may cost. Everything that it sends ends up in the request to the
+// model, or could keep Folio waiting.
+const (
+	connectTimeout = 15 * time.Second // with the list of its tools
+	callTimeout    = time.Minute
+	bodyBytes      = 4 << 20 // of one HTTP response
+	resultBytes    = 16 << 10
+	maxTools       = 80 // of all servers together
+	toolBytes      = 16 << 10
+	allToolBytes   = 96 << 10
+	noteBytes      = 1 << 10 // of the description of a tool
+	maxPages       = 10
+)
+
+// Session is a connection to the servers of one message.
+type Session struct {
+	Tools []Tool
+	// Problems says what is wrong with a server, by its name.
+	Problems map[string]string
+	open     []*mcp.ClientSession
+}
+
+// Tool is one that a server offers.
+type Tool struct {
+	// Name is the one that the model sees. It starts with the server.
+	Name string
+	// Server and Own are the names that the owner sees. A title is not among
+	// them: the server can write anything there.
+	Server, Own string
+	Description string
+	Schema      jsontext.Value
+	// Asks tells whether the owner has to agree to each call.
+	Asks bool
+
+	session *mcp.ClientSession
+}
+
+// Open connects to servers and asks for their tools, all at the same time. One
+// that can't be used has a problem and no tools.
+func Open(ctx context.Context, servers []Server) *Session {
+	type answer struct {
+		session *mcp.ClientSession
+		tools   []*mcp.Tool
+		err     error
+	}
+	answers := make([]answer, len(servers))
+	var wait sync.WaitGroup
+	for i, server := range servers {
+		wait.Go(func() {
+			a := &answers[i]
+			a.session, a.tools, a.err = connect(ctx, server)
+		})
+	}
+	wait.Wait()
+	s := &Session{Problems: map[string]string{}}
+	size := 0
+	for i, a := range answers {
+		server := servers[i]
+		if a.session != nil {
+			s.open = append(s.open, a.session)
+		}
+		if a.err != nil {
+			s.Problems[server.Name] = a.err.Error()
+			continue
+		}
+		left := 0
+		for _, offered := range a.tools {
+			tool, ok := server.tool(offered)
+			tool.session = a.session
+			cost := len(tool.Name) + len(tool.Description) + len(tool.Schema)
+			if !ok || cost > toolBytes || size+cost > allToolBytes || len(s.Tools) == maxTools {
+				left++
+				continue
+			}
+			if _, taken := s.Find(tool.Name); taken {
+				tool.Name = shortName(tool.Name, tool.Own)
+			}
+			size += cost
+			s.Tools = append(s.Tools, tool)
+		}
+		if left > 0 {
+			s.Problems[server.Name] = "it offers more tools than fit, so some are missing"
+		}
+	}
+	return s
+}
+
+// Find is the tool with a name that the model used.
+func (s *Session) Find(name string) (Tool, bool) {
+	if s == nil {
+		return Tool{}, false
+	}
+	at := slices.IndexFunc(s.Tools, func(t Tool) bool { return t.Name == name })
+	if at < 0 {
+		return Tool{}, false
+	}
+	return s.Tools[at], true
+}
+
+// Close ends the connections. It does not wait for a server that is slow to say goodbye.
+func (s *Session) Close() {
+	if s == nil {
+		return
+	}
+	for _, session := range s.open {
+		go session.Close()
+	}
+}
+
+func connect(ctx context.Context, server Server) (*mcp.ClientSession, []*mcp.Tool, error) {
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	name, value, err := server.signIn()
+	if err != nil {
+		return nil, nil, err
+	}
+	wire := &transport{name: name, value: value, base: wires}
+	client := mcp.NewClient(&mcp.Implementation{Name: "folio", Title: "Folio", Version: "1"}, &mcp.ClientOptions{
+		// None of the ways in which a server could ask something of the owner's
+		// model or of the owner.
+		Capabilities:   &mcp.ClientCapabilities{},
+		MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true},
+	})
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint: server.URL, MaxRetries: 1, DisableStandaloneSSE: true, MaxEventSize: bodyBytes,
+		HTTPClient: &http.Client{
+			Transport: wire,
+			// A redirect could take the token and the notes somewhere else.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}, nil)
+	if err != nil {
+		return nil, nil, wire.problem()
+	}
+	var tools []*mcp.Tool
+	params := &mcp.ListToolsParams{}
+	for range maxPages {
+		list, err := session.ListTools(ctx, params)
+		if err != nil {
+			return session, nil, wire.problem()
+		}
+		tools = append(tools, list.Tools...)
+		if params.Cursor = list.NextCursor; params.Cursor == "" {
+			break
+		}
+	}
+	return session, tools, nil
+}
+
+// wires are the connections of all sessions. A server that answers with JSON
+// sends nothing before a call is done, not even headers.
+var wires = func() http.RoundTripper {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = callTimeout
+	return t
+}()
+
+// transport signs requests in and bounds the answers.
+type transport struct {
+	name, value string
+	base        http.RoundTripper
+	refused     atomic.Bool
+}
+
+func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.name != "" {
+		req = req.Clone(req.Context())
+		req.Header.Set(t.name, t.value)
+	}
+	res, err := t.base.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
+		t.refused.Store(true)
+	}
+	res.Body = &bounded{ReadCloser: res.Body, left: bodyBytes}
+	return res, nil
+}
+
+// problem is why a server can't be used. The error itself can have parts of the
+// address or of the answer, which are no use to the owner.
+func (t *transport) problem() error {
+	if t.refused.Load() {
+		return errors.New("it did not accept the sign-in")
+	}
+	return errors.New("it could not be reached")
+}
+
+type bounded struct {
+	io.ReadCloser
+	left int
+}
+
+func (b *bounded) Read(p []byte) (int, error) {
+	if b.left <= 0 {
+		return 0, errors.New("the answer is too long")
+	}
+	n, err := b.ReadCloser.Read(p[:min(len(p), b.left)])
+	b.left -= n
+	return n, err
+}
+
+// tool describes a tool for the model. It is false for one that no model could call.
+func (s Server) tool(t *mcp.Tool) (Tool, bool) {
+	schema, err := json.Marshal(t.InputSchema, json.Deterministic(true))
+	if err != nil {
+		return Tool{}, false
+	}
+	var object struct {
+		Type       string         `json:"type"`
+		Properties jsontext.Value `json:"properties"`
+	}
+	if json.Unmarshal(schema, &object) != nil || object.Type != "object" {
+		return Tool{}, false
+	}
+	if object.Properties == nil {
+		schema = []byte(`{"type":"object","properties":{}}`)
+	}
+	about := strings.TrimSpace(cmp.Or(t.Description, t.Title))
+	if len(about) > noteBytes {
+		about = offset.Left(about, noteBytes) + "…"
+	}
+	return Tool{
+		Name: modelName(s.Name, t.Name), Server: s.Name, Own: t.Name, Schema: schema,
+		Description: "Tool of the MCP server " + s.Name + ". " + about,
+		Asks:        !slices.Contains(s.Allow, t.Name) && !onlyReads(t),
+	}, true
+}
+
+var otherSigns = regexp.MustCompile(`[^A-Za-z0-9_-]`)
+
+// longestName is what providers take for the name of a function.
+const longestName = 64
+
+func modelName(server, own string) string {
+	name := server + "__" + otherSigns.ReplaceAllString(own, "_")
+	if len(name) > longestName {
+		return shortName(name, own)
+	}
+	return name
+}
+
+// shortName makes a name of its own out of one that is too long or taken.
+func shortName(name, own string) string {
+	sum := sha256.Sum256([]byte(own))
+	end := "_" + hex.EncodeToString(sum[:4])
+	return name[:min(len(name), longestName-len(end))] + end
+}
+
+// onlyReads tells whether a tool can run without asking the owner. The only one
+// who knows is the server, and what it says is a hint that nobody checks. So the
+// hint counts only as long as nothing else speaks against it: neither the
+// server's own other hint nor the name of the tool.
+func onlyReads(t *mcp.Tool) bool {
+	hints := t.Annotations
+	if hints == nil || !hints.ReadOnlyHint || hints.DestructiveHint != nil && *hints.DestructiveHint {
+		return false
+	}
+	return !slices.ContainsFunc(words(t.Name), func(word string) bool { return slices.Contains(changing, word) })
+}
+
+// changing are words in the name of a tool that does more than read. A wrong
+// guess costs the owner one click.
+var changing = strings.Fields(`
+	add append apply approve archive assign book buy call cancel change clear close
+	commit complete copy create delete deploy disable do edit empty enable exec execute
+	fork grant import insert invite invoke kill make mark merge modify move mutate mutation order
+	patch pay post publish purge push put rebase reject release remove rename replace reply
+	reset resolve restart restore revert revoke run save schedule script send set share
+	shell sql start stop submit subscribe sync terminate transfer transition trigger
+	turn unassign undo unsubscribe update upload upsert write`)
+
+// words splits a name such as "createIssue" or "issue-create".
+func words(name string) []string {
+	var b strings.Builder
+	before := ' '
+	for _, r := range name {
+		if !unicode.IsLetter(r) {
+			r = ' '
+		} else if unicode.IsUpper(r) && unicode.IsLower(before) {
+			b.WriteRune(' ')
+		}
+		b.WriteRune(unicode.ToLower(r))
+		before = r
+	}
+	return strings.Fields(b.String())
+}
+
+// Result is what a server returned. All of it is data.
+type Result struct {
+	Text string
+	// Failed tells that the tool reports a mistake.
+	Failed bool
+	// Cut tells that there was more.
+	Cut bool
+}
+
+// ErrNoAnswer is for a call that can have been done all the same.
+var ErrNoAnswer = errors.New("the server did not answer")
+
+// Call runs the tool. Its arguments are a JSON object.
+func (t Tool) Call(ctx context.Context, args jsontext.Value) (Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	answer, err := t.session.CallTool(ctx, &mcp.CallToolParams{Name: t.Own, Arguments: args})
+	if err != nil {
+		return Result{}, ErrNoAnswer
+	}
+	if answer.NeedsInput() {
+		return Result{Text: "The tool asks for more input, which Folio can't give.", Failed: true}, nil
+	}
+	text := resultText(answer)
+	result := Result{Text: text, Failed: answer.IsError}
+	if len(text) > resultBytes {
+		result.Text, result.Cut = offset.Left(text, resultBytes), true
+	}
+	return result, nil
+}
+
+func resultText(answer *mcp.CallToolResult) string {
+	var parts []string
+	for _, content := range answer.Content {
+		switch c := content.(type) {
+		case *mcp.TextContent:
+			parts = append(parts, c.Text)
+		case *mcp.ResourceLink:
+			parts = append(parts, strings.TrimSpace(cmp.Or(c.Title, c.Name)+" "+c.URI))
+		case *mcp.EmbeddedResource:
+			if c.Resource != nil && c.Resource.Text != "" {
+				parts = append(parts, c.Resource.Text)
+				continue
+			}
+			parts = append(parts, "(A file, which Folio doesn't show.)")
+		default:
+			parts = append(parts, "(A picture or sound, which Folio doesn't show.)")
+		}
+	}
+	text := strings.TrimSpace(strings.Join(parts, "\n\n"))
+	if text == "" && answer.StructuredContent != nil {
+		if data, err := json.Marshal(answer.StructuredContent); err == nil {
+			text = string(data)
+		}
+	}
+	return strings.ToValidUTF8(text, "�")
+}

@@ -10,6 +10,8 @@ import (
 // generate runs a prepared request to its last event.
 func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (RunEvent, error) {
 	w.send = send
+	w.connect(ctx)
+	defer w.session.Close()
 	notice := strings.Join(w.in.Omissions, " ")
 	if notice != "" {
 		w.report(notice)
@@ -18,7 +20,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	if err != nil {
 		return RunEvent{}, err
 	}
-	final := RunEvent{Reply: reply}
+	final := RunEvent{Reply: reply, Calls: w.calls}
 	final.Edits, final.Actions = w.proposal()
 	if notice != "" {
 		final.Reply += "\n\nContext: " + notice

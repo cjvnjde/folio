@@ -2,12 +2,14 @@ package main
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
 	"folio/internal/ai"
 	"folio/internal/backup"
 	"folio/internal/bridge"
+	"folio/internal/mcpclient"
 	"folio/internal/server"
 )
 
@@ -28,7 +30,7 @@ func TestDefaultConfig(t *testing.T) {
 		server: server.Config{Origin: "http://127.0.0.1:8080", VaultName: "Folio", Theme: "system", UploadLimit: 64 << 20},
 		mcp:    bridge.Config{Socket: filepath.Join("data", "state", "mcp.sock"), Origin: "http://127.0.0.1:8080", UploadLimit: 64 << 20},
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)
 	}
 }
@@ -47,6 +49,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		"AI_SEARCH_URL": "https://search.example/search", "AI_SEARCH_API_KEY": "search",
 		"MCP_GRANTS": "[]", "MCP_SOCKET": "/run/mcp.sock", "MCP_ISSUER": "https://login.example",
 		"MCP_CLIENT_ID": "folio", "MCP_CLIENT_SECRET": "secret",
+		"MCP_SERVERS": `[{"name":"tracker","url":"https://tracker.example/mcp","tokenFile":"/run/secrets/tracker"}]`,
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +65,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		ai: ai.Settings{
 			BaseURL: "https://ai.example/v1", Key: "key", KeyFile: "/run/secrets/ai", MaxCalls: 128, MaxOutput: 1,
 			SearchURL: "https://search.example/search", SearchKey: "search", Attachments: "Files/Media",
+			Servers: []mcpclient.Server{{Name: "tracker", URL: "https://tracker.example/mcp", TokenFile: "/run/secrets/tracker"}},
 		},
 		git: backup.Config{
 			Mode: backup.ModeTwoWay, URL: "https://git.example/notes.git", Branch: "main", Username: "folio",
@@ -74,7 +78,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 			SearchURL: "https://search.example/search", SearchKey: "search",
 		},
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)
 	}
 }
@@ -87,6 +91,7 @@ func TestInvalidConfig(t *testing.T) {
 		"ATTACHMENT_FOLDER": {"/Files", "../Files", "Files//Media"},
 		"GIT_IDLE":          {"30", "-1s", "0s"},
 		"GIT_INTERVAL":      {"soon"},
+		"MCP_SERVERS":       {"tracker", `[{"name":"tracker"}]`},
 	} {
 		for _, value := range values {
 			if _, err := loadConfig(variables(map[string]string{name: value})); err == nil {

@@ -7,11 +7,12 @@ import {
   FileText,
   MessageSquarePlus,
   Paperclip,
+  Plug,
   ScanText,
   Upload,
   type LucideIcon,
 } from 'lucide-react'
-import type { AIConfig, Entry } from '../api'
+import type { AIConfig, Entry, ServerInfo } from '../api'
 import { rank } from '../editor/slash'
 import type { SourceRange } from '../markdown/passages'
 import { label } from '../vault/titles'
@@ -63,6 +64,23 @@ export function fileChoices(files: Entry[], choose: (file: Entry) => void): Choi
     label: file.path,
     choose: () => choose(file),
   }))
+}
+
+/** The MCP servers behind an "@", which finds them by a part of their name. */
+export function serverChoices(
+  servers: Iterable<ServerInfo>,
+  query: string,
+  choose: (server: ServerInfo) => void,
+): Choice[] {
+  return [...servers]
+    .filter(({ name }) => name.toLowerCase().includes(query.toLowerCase()))
+    .map((server) => ({
+      id: `server:${server.name}`,
+      icon: Plug,
+      label: server.name,
+      hint: server.host,
+      choose: () => choose(server),
+    }))
 }
 
 export function passageChoice(passage: SourceRange, choose: () => void): Choice {

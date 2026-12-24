@@ -42,7 +42,7 @@ Words in double braces are **blanks**, as in [templates](../write/templates.md#w
 
 `{{date}}`, `{{time}}` and `{{title}}` fill in themselves. `{{title}}` is the page that is open.
 
-A file that the prompt always needs can be in its text: `Compare this page with @Plans/Budget.md`. Write the new path there if you move the file.
+A file that the prompt always needs can be in its text: `Compare this page with @Plans/Budget.md`. Write the new path there if you move the file. An [MCP server](mcp-servers.md) works the same way: `List my issues in @Tracker`.
 
 ## In other AI apps
 

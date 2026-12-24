@@ -26,10 +26,10 @@ What is larger still works as a file. It shows as source or as a link instead of
 | A picture that the chat reads as it is | 2 MiB. Larger ones are scaled down |
 | A text file or PDF that the chat reads | 2 MiB |
 | Files that you mention in one message | 6 |
-| One question | 10 minutes |
+| One question | 10 minutes, without the time that it waits for you |
 | Questions at the same time | 4 |
 
-In a long note, the assistant searches for the part that it needs. Name a heading or select a passage to help it.
+In a long note, the assistant searches for the part that it needs. Name a heading or select a passage to help it. [MCP servers](../ai/mcp-servers.md#limits) have limits of their own.
 
 ## What Folio doesn't do
 

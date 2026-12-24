@@ -62,6 +62,10 @@ The assistant can open a web page that you give it without any setup. To let it 
 
 If you set both, SearXNG is used.
 
+## Add other services
+
+With [MCP servers](mcp-servers.md), the assistant can also use your issue tracker, your calendar and more.
+
 ## Limit what a question can cost
 
 | Setting | Default | Meaning |

@@ -16,6 +16,7 @@ import (
 	"folio/internal/ai"
 	"folio/internal/backup"
 	"folio/internal/bridge"
+	"folio/internal/mcpclient"
 	"folio/internal/server"
 	"folio/internal/vault"
 )
@@ -71,6 +72,9 @@ func loadConfig(env environment) (config, error) {
 	}
 	var err error
 	if cfg.server, err = serverConfig(env); err != nil {
+		return config{}, err
+	}
+	if cfg.ai.Servers, err = mcpclient.Parse(env("MCP_SERVERS")); err != nil {
 		return config{}, err
 	}
 	if cfg.git.Idle, err = env.duration("GIT_IDLE"); err != nil {

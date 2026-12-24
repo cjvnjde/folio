@@ -30,6 +30,8 @@ export interface Extras {
   autoIds?: string[]
   /** Files that it only gets to know the names of. */
   linkIds?: string[]
+  /** MCP servers that the message mentions. Only this message can use them. */
+  servers?: string[]
   /** The picture a comment is about. */
   image?: Entry
   /** Save the comment without asking the assistant. */
@@ -85,7 +87,7 @@ async function ask(
   request: Request,
   progress: (update: Partial<Pending>) => void,
 ): Promise<RunEvent> {
-  const { doc, thread, question, image, signal, autoIds = [], linkIds = [] } = request
+  const { doc, thread, question, image, signal, autoIds = [], linkIds = [], servers } = request
   const { vault } = book.props
   signal.throwIfAborted()
   if (thread || autoIds.length || linkIds.length || !doc.revision) {
@@ -109,6 +111,7 @@ async function ask(
       selection: thread && scope(thread),
       autoIds,
       linkIds,
+      servers: servers?.length ? servers : undefined,
       conversationId: request.conversationId,
       threadId: thread?.id,
     },
@@ -254,7 +257,10 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
         }
       }
     }
-    const answer = message(request.id, 'ai', (applied && outcomes[applied.outcome]) ?? result.reply ?? '')
+    const answer: ChatMessage = {
+      ...message(request.id, 'ai', (applied && outcomes[applied.outcome]) ?? result.reply ?? ''),
+      calls: result.calls,
+    }
     if (thread) {
       // The thread has to tell about an edit that is already in the note, also after a stop.
       const kept = applied && applied.outcome !== 'skipped'

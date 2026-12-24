@@ -2,6 +2,7 @@
 import { EditorView } from '@codemirror/view'
 import { act, createRef, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
+import type { ServerInfo } from '../api'
 import { Composer } from './Composer'
 import { file, note, workspace } from './testing'
 import { render } from './testingDom'
@@ -9,10 +10,11 @@ import { render } from './testingDom'
 const input = createRef<HTMLElement>()
 
 /** The prompt of a page. `saved` has the texts of the saved prompts by path. */
-async function prompt(saved: Record<string, string> = {}) {
+async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] = []) {
   const doc = note('hello world')
   const entries = [doc, file('Plan.md'), file('Trip.md'), ...Object.keys(saved).map((path) => file(path))]
   const { options, book, vault } = workspace(doc, entries)
+  options.session.ai.servers = servers
   const read = async (id: string) => ({ ...doc, ...file(id), text: saved[id] })
   const create = vi.fn(async (path: string) => file(path))
   Object.assign(vault, { read, create })
@@ -79,7 +81,25 @@ it('names a file that is chosen after an "@" and sends it along', async () => {
   expect(draft().text).toBe('Compare @Plan.md ')
   expect(submit).not.toHaveBeenCalled()
   await press('Enter')
-  expect(submit).toHaveBeenCalledWith(expect.anything(), undefined, { autoIds: ['Plan.md'], linkIds: [] })
+  expect(submit).toHaveBeenCalledWith(expect.anything(), undefined, {
+    autoIds: ['Plan.md'],
+    linkIds: [],
+    servers: [],
+  })
+})
+
+it('names an MCP server for one message only', async () => {
+  const servers = ['Tracker', 'Plants'].map((name) => ({ name, host: name + '.example' }))
+  const { host, type, press, offered, draft, submit } = await prompt({}, servers)
+  await type('Ask @pl')
+  expect(offered()).toEqual(['Plants', 'Plan.md'])
+  await press('Enter')
+  await type('and @tracker, not `@Tracker` or @Tracker.md')
+  expect(draft().text).toBe('Ask @Plants and @tracker, not `@Tracker` or @Tracker.md')
+  expect([...host.querySelectorAll('.ai-server')].map((s) => s.textContent)).toEqual(['@Plants', '@tracker'])
+  await press('Enter')
+  const sent = { autoIds: [], linkIds: [], servers: ['Plants', 'Tracker'] }
+  expect(submit).toHaveBeenCalledWith(expect.anything(), undefined, sent)
 })
 
 it('sends a prompt with an "@" that names nothing', async () => {
@@ -169,7 +189,11 @@ it('puts a saved prompt into the message, fills it in with the keyboard and send
   await type('Ann')
   await press('Enter')
   expect(draft().text).toBe('Please. Reply in Dutch to Ann, see @Plan.md.')
-  expect(submit).toHaveBeenCalledWith(expect.anything(), undefined, { autoIds: ['Plan.md'], linkIds: [] })
+  expect(submit).toHaveBeenCalledWith(expect.anything(), undefined, {
+    autoIds: ['Plan.md'],
+    linkIds: [],
+    servers: [],
+  })
 })
 
 it('goes between the blanks with Tab', async () => {

@@ -5,7 +5,9 @@ import { matches } from '../markdown/passages'
 import { contextFiles, type ContextFiles } from './context'
 import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion } from './messageMarkdown'
 import type { Pending } from './pageState'
+import { Permission } from './Permission'
 import { SavePrompt } from './SavePrompt'
+import { ServerCalls } from './ServerCalls'
 import { hasThumbnail, Thumbnail } from './Thumbnail'
 import type { AssistantProps } from './types'
 
@@ -93,11 +95,15 @@ export function Messages({
   onMenu,
 }: Setting & { items: ChatMessage[]; chat?: boolean; onMenu?: (open: boolean) => void }) {
   const { entries } = options.vault
-  const index = useMemo(() => (chat ? contextFiles(entries, doc.id) : undefined), [chat, entries, doc.id])
+  const { servers } = options.session.ai
+  const index = useMemo(
+    () => (chat ? contextFiles(entries, doc.id, servers) : undefined),
+    [chat, entries, doc.id, servers],
+  )
   // A newer summary also stands for the ones before it.
   const compacted = items.findLast((message) => message.summary)
   return items.map((message) => {
-    const { id, author, text, passages, summary } = message
+    const { id, author, text, passages, summary, calls } = message
     return (
       <Fragment key={id}>
         <div className={`ai-message ${author === 'ai' ? 'ai-answer' : 'ai-user'}`}>
@@ -109,6 +115,7 @@ export function Messages({
             </Question>
           )}
         </div>
+        {!!calls?.length && <ServerCalls calls={calls} />}
         {summary && message === compacted && (
           <details className="ai-changes ai-compacted">
             <summary>
@@ -132,6 +139,7 @@ function StreamingAnswer({ text }: { text: string }) {
 
 /** What the assistant is doing for a message that was sent. */
 export function Activity({ pending }: { pending: Pending }) {
+  if (pending.question) return <Permission key={pending.question.id} question={pending.question} />
   if (pending.stream) return <StreamingAnswer text={pending.stream} />
   return (
     <span className="ai-activity" role="status">

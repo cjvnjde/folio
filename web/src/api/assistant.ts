@@ -55,6 +55,13 @@ export function answerCanvas(id: string, call: string, result: CanvasResult, sig
   return json<void>(`${run(id)}/canvas/${encodeURIComponent(call)}`, sending('PUT', result, signal))
 }
 
+// Answers whether a call to an MCP server may be made. Fails with status 404 when
+// the run does not wait for it any more.
+export function allowCall(id: string, call: string, allow: boolean, signal?: AbortSignal) {
+  const body: wire.ServerPermission = { allow }
+  return json<void>(`${run(id)}/calls/${encodeURIComponent(call)}`, sending('PUT', body, signal))
+}
+
 // Fails with status 404 when the run is unknown or already forgotten.
 export function stopRun(id: string, signal?: AbortSignal) {
   return json<void>(run(id), { method: 'DELETE', signal })

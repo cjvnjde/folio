@@ -35,6 +35,7 @@ type input struct {
 	Passages    []part     `json:"passages,omitempty"`
 	Editable    *part      `json:"editable,omitempty"`
 	Canvases    []string   `json:"canvases,omitempty"`
+	Servers     []string   `json:"servers,omitempty"`
 	Omissions   []string   `json:"omissions,omitempty"`
 }
 
@@ -56,6 +57,7 @@ type work struct {
 	topics  []string // of the guide that the model has
 	known   []string // those of them that are in the instructions
 
+	outside
 	toolHistory []message // calls and results so far
 	blind       bool      // the model takes no pictures
 
@@ -97,6 +99,10 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 			staged: stage(s.docs), run: q.ID, page: q.DocumentID, comment: q.ThreadID != "",
 			shown: map[string]bool{}, canvases: map[string]*canvas{},
 		},
+	}
+	w.hasServers = len(s.servers) > 0
+	if w.mentioned, err = s.mentioned(q); err != nil {
+		return nil, err
 	}
 	w.open(doc, q.Text)
 	if err := w.selectTarget(doc); err != nil {

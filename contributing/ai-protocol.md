@@ -4,7 +4,7 @@ How the browser, the server and the model provider work together. What the assis
 
 **One chat, one send action.** This is intentional: there is no mode switch and no approval queue. A comment is an instruction for the assistant too.
 
-**The AI service only reads.** It has read-only access to the vault, and can't run commands or call MCP. The browser checks each change and makes it through the ordinary editor and sync paths. The [tools](tools.md) are the same as those of agents over MCP.
+**The AI service only reads.** It has read-only access to the vault, and can't run commands. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) that a message mentions. The browser checks each change and makes it through the ordinary editor and sync paths. The [tools](tools.md) are the same as those of agents over MCP.
 
 ## How a change is made
 
@@ -150,6 +150,7 @@ Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. U
 - Omit both `selection` and `passages` for the whole page. Otherwise supply a nonempty exact quote and zero-based half-open `[from,to)` offsets in **UTF-16 code units** of raw Markdown. Preserve CRLF and do not split a surrogate pair or CRLF. The same coordinate system applies to returned edits.
 - For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and matches a prompt token such as `@selection:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage.
 - `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures and `onDemand: true` for on-demand reads.
+- `servers` has the names of up to four [MCP servers](#other-mcp-servers) of `MCP_SERVERS` that the message mentions. Page chat only. An unknown name gives 400.
 - The provider can read files that are offered on demand, and any other file of the vault, with its tools. The contents of a file in `linkIds` stay hidden from it.
 - For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. The run endpoint does not append thread messages for you.
 
@@ -172,7 +173,7 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 - Reconnect the GET with `Last-Event-ID` set to the last processed numeric ID. Omit it or use `0` to replay from the start. Negative, malformed or ahead-of-stream cursors give 400. Ignore `: keepalive` comments sent at 15-second intervals. Disable proxy buffering. A disconnect alone does not cancel a run.
 - The browser uses EventSource reconnects, allows 15 seconds for a transient disconnect and fails immediately on a closed stream. It does not automatically repeat the POST. **Stop** aborts locally and attempts `DELETE /api/ai/runs/{id}` with a four-second client timeout. The server returns 204 for a known run, including an already finished one, or 404 if absent. Cancellation cannot retract already sent data or reverse completed edits. If cancellation is unconfirmed, check history before sending again.
 - For an uncertain POST, retry with the same ID and **byte-identical body** while cached. Even whitespace or field order changes the body digest. A matching retry returns the same ID; different bytes give 409. The process holds at most 32 runs, evicts oldest completed entries as needed and expires results five minutes after completion. Restart loses streams. Successful IDs, including inline IDs, remain in SQLite after cache expiry, restart and chat deletion; reuse after eviction yields 409, not a regenerated result. Failed runs have no durable success record. For a deliberate retry, use a new ID after checking the prior outcome.
-- At most four runs or image requests execute concurrently per service; the browser allows one pending chat submission per note. A run has a ten-minute deadline for all its upstream calls together, an image request three minutes. There is no automatic retry of a failed provider call.
+- At most four runs or image requests execute concurrently per service; the browser allows one pending chat submission per note. A run has a ten-minute deadline for all its upstream calls together, an image request three minutes. The deadline of a run stands still while it waits for the owner. There is no automatic retry of a failed provider call.
 
 ### Page chat
 
@@ -185,7 +186,7 @@ A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). 
 ]}]
 ```
 
-An answer has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
+An answer has `calls` when it used [MCP servers](#other-mcp-servers), and a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
 
 History requires a live note (404 otherwise). There is no deletion or durable patch retrieval through chat.
 
@@ -222,5 +223,17 @@ The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `e
 Nothing is written while the run works. The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
 A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself within the same budgets. The run ends when a budget is used up or the server has a fault, and then nothing is changed.
+
+### Other MCP servers
+
+The owner sets up servers with [`MCP_SERVERS`](../docs/ai/mcp-servers.md) and mentions them in a message. This is the other direction of the [MCP server](mcp.md) that agents connect to, and shares no code with it. [internal/mcpclient](../internal/mcpclient/) talks to the servers, and [servers.go](../internal/ai/servers.go) decides what the model may do with them.
+
+- **One message, one session.** The names in `servers` are connected side by side when the run starts and closed when it ends. Without names there is no request, no tool and no name of a server in the input of the model. A server that can't be reached becomes a remark in the input and at the end of the answer.
+- **Tools** are called `server__tool`. They are not part of [the tools of every AI](tools.md), because they come from outside. The schema of a server is passed on as it is. A call of a tool without the mention returns `not_mentioned`, for example because an earlier answer had it.
+- **Asking.** `Tool.Asks` in [session.go](../internal/mcpclient/session.go) has the rule, and its reasons are in the [security model](security.md#untrusted-documents-and-integrations). The run sends `{"ask":{"id":"…","server":"…","tool":"…","arguments":"…"}}` and waits up to five minutes for `PUT /api/ai/runs/{id}/calls/{call}` with `{"allow":true}` or `{"allow":false}`. The answer returns 404 when nothing waits for it. After a question without an answer, the rest of the run asks nothing more and declines.
+- **Results** are cut to 16 KiB each and 96 KiB for a run, apart from the budget of the vault's tools. A run allows 24 calls. They go into the transcript of the chat like other results.
+- **What was used** is in `calls` of the last event and of the answer in the history: `{server, tool, arguments, status}`, where `status` is `done`, `failed`, `declined`, or `unknown` when the server may have done something but didn't answer. A run that fails after a call names it in its error.
+
+To try it without a real service, start the server of the pictures with `node scripts/screenshots/tracker.mjs 9123` and set `MCP_SERVERS='[{"name":"Tracker","url":"http://127.0.0.1:9123/mcp"}]'`.
 
 See [run tests](../internal/ai/work_test.go), [tool examples](../internal/ai/tools_test.go), [tests of kept changes](../internal/ai/staged_test.go) and [service tests](../internal/ai/service_test.go) for integration and rejection cases.

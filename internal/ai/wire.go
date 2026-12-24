@@ -19,6 +19,15 @@ type Config struct {
 	// Endpoint is the provider's origin, to show where prompts go.
 	Endpoint      string `json:"endpoint"`
 	ModelSettings `tstype:",extends"`
+	// Servers are the MCP servers that a message can mention.
+	Servers []ServerInfo `json:"servers,omitempty"`
+}
+
+// ServerInfo is an MCP server that the owner set up for the assistant.
+type ServerInfo struct {
+	// Name is what comes after "@" in a message.
+	Name string `json:"name"`
+	Host string `json:"host"`
 }
 
 // ModelSettings are the owner's choices in Settings → AI, and the body of
@@ -74,6 +83,9 @@ type RunRequest struct {
 	AutoIDs    []string `json:"autoIds,omitempty"`
 	LinkIDs    []string `json:"linkIds,omitempty"`
 	ContextIDs []string `json:"contextIds,omitempty"`
+	// Servers are the names of the MCP servers that the message mentions. The
+	// assistant has their tools for this message only.
+	Servers []string `json:"servers,omitempty"`
 	// ThreadID makes the run a reply in a comment thread. Otherwise it is a
 	// turn of the chat ConversationID, or of a new chat.
 	ThreadID       string `json:"threadId,omitempty"`
@@ -123,6 +135,45 @@ type RunEvent struct {
 	Compacted *Compacted `json:"compacted,omitempty"`
 	// Canvas asks the browser to look at a canvas. The run waits for its answer.
 	Canvas *tools.CanvasCall `json:"canvas,omitempty"`
+	// Ask wants the owner to allow a call to an MCP server. The run waits.
+	Ask *ServerQuestion `json:"ask,omitempty"`
+	// Calls are all calls to MCP servers, with the last event.
+	Calls []ServerCall `json:"calls,omitempty"`
+}
+
+// ServerQuestion asks the owner whether a tool of an MCP server may run.
+type ServerQuestion struct {
+	// ID is for the answer, PUT /api/ai/runs/{id}/calls/{call}.
+	ID     string `json:"id"`
+	Server string `json:"server"`
+	Tool   string `json:"tool"`
+	// Arguments are all that is sent, as indented JSON.
+	Arguments string `json:"arguments"`
+}
+
+// ServerPermission is the owner's answer to a ServerQuestion.
+type ServerPermission struct {
+	Allow bool `json:"allow"`
+}
+
+// CallStatus is what became of a call to an MCP server.
+type CallStatus string
+
+const (
+	CallStatusDone     CallStatus = "done"
+	CallStatusFailed   CallStatus = "failed"
+	CallStatusDeclined CallStatus = "declined"
+	// CallStatusUnknown is for a call without an answer. It can have been done.
+	CallStatusUnknown CallStatus = "unknown"
+)
+
+// ServerCall is a call to an MCP server that an answer is based on.
+type ServerCall struct {
+	Server string `json:"server"`
+	Tool   string `json:"tool"`
+	// Arguments are what was sent, shortened when they are long.
+	Arguments string     `json:"arguments"`
+	Status    CallStatus `json:"status"`
 }
 
 // ProposedEdit replaces a range of the note the run was started with. The
@@ -212,6 +263,8 @@ type ChatMessage struct {
 	// Summary is what the assistant remembers of the chat up to this answer, once
 	// that was compacted. It gets the messages after it as they are.
 	Summary string `json:"summary,omitempty"`
+	// Calls are those to MCP servers, for an answer.
+	Calls []ServerCall `json:"calls,omitempty"`
 }
 
 // Compacted tells that a summary took the place of the messages up to an answer.
