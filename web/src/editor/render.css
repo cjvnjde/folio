@@ -751,7 +751,9 @@
   justify-content: center;
   padding-block: 0.6rem;
 }
-.fr-asset .fr-media > :is(.fr-picture, video, audio) {
+/* A small picture is less wide than the room that its tools take. */
+.fr-asset .fr-media > :is(.fr-picture, video, audio),
+.fr-asset .fr-picture > img {
   margin-inline: auto;
 }
 .fr-widget .fr-file:empty {

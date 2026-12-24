@@ -1123,10 +1123,6 @@ input[role='switch']:focus-visible {
   max-width: 100%;
   max-height: 75dvh;
 }
-.asset-view p {
-  margin: 10px auto;
-  overflow-wrap: anywhere;
-}
 .context {
   flex: 0 0 320px;
   width: 320px;
