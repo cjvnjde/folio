@@ -113,6 +113,8 @@ export interface EditorProps {
   saveThread: Vault['thread']
   onThread: (id: string) => void
   read: Vault['read']
+  // Changes a note that a dynamic view shows.
+  editNote: Vault['editNote']
   assetURL: Vault['assetURL']
   openAsset: Vault['openAsset']
   onFiles: (files: File[]) => Promise<string>

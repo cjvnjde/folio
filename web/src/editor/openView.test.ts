@@ -233,6 +233,25 @@ describe('the menus', () => {
     expect(note.shown()).toContain('2 tasks')
   })
 
+  it('group, order and hide', async () => {
+    const note = await opened()
+    await note.press('Group')
+    expect(names(note.all('.view-item'))).toEqual(['None', 'Priority', 'Status', 'Tags', 'Edited', 'Folder'])
+    await note.press('Status')
+    expect(note.yaml()).toBe(yaml + '\ngroup: status')
+    expect(names(note.all('.view-pair'))).toEqual(['Active', 'Done'])
+    note.find('[aria-label="Move Done"]')!.focus()
+    await note.key('ArrowUp')
+    expect(note.yaml()).toBe(yaml + '\ngroup: status\norder: [Done, Active]')
+    expect(document.activeElement!.ariaLabel).toBe('Move Done')
+    await note.press('Hide Done')
+    expect(note.yaml()).toBe(yaml + '\ngroup: status\norder: [Done, Active]\nhidden: [Done]')
+    await note.press('Show Done')
+    expect(note.yaml()).toBe(yaml + '\ngroup: status\norder: [Done, Active]')
+    await note.press('None')
+    expect(note.yaml()).toBe(yaml)
+  })
+
   it('add, move and remove columns', async () => {
     const note = await opened()
     await note.press('Columns')

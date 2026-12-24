@@ -127,6 +127,16 @@
 .view-pair > span {
   padding-inline: 4px;
 }
+.view-pair > small {
+  padding-inline: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* It has no place in the order, so it has no grip. */
+.view-pair.is-hidden > span {
+  padding-inline-start: 30px;
+  color: var(--muted);
+}
 .view-grip {
   flex: none;
   width: 26px;
@@ -152,6 +162,17 @@
 .view-find {
   width: 100%;
   margin-block: 5px;
+}
+/* The field for a value lies over its cell. */
+.menu.view-menu.view-editor {
+  width: max(var(--anchor-width), 210px);
+  max-width: min(340px, var(--available-width));
+}
+.view-editor > .view-find:first-child {
+  margin-top: 0;
+}
+.view-editor > .view-find:has(+ span) {
+  margin-bottom: 0;
 }
 /* This stays in sight, below the names to sort by. */
 .view-limit {

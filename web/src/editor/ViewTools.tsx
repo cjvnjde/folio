@@ -12,16 +12,15 @@ import {
 } from 'react'
 import { NumberField } from '@base-ui/react/number-field'
 import { Popover } from '@base-ui/react/popover'
-import { Toggle } from '@base-ui/react/toggle'
-import { ToggleGroup } from '@base-ui/react/toggle-group'
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Check,
   ChevronDown,
   CodeXml,
+  Eye,
+  EyeOff,
   Folder,
   GripVertical,
   List,
@@ -29,15 +28,18 @@ import {
   Table2,
   X,
 } from 'lucide-react'
-import { BackCloses } from '../ui/BackCloses'
 import { keyboardClosed } from '../ui/typing'
 import { pointerDrag } from './pointerDrag'
 import type { EditorProps } from './types'
+import { Items, keepFocus, Menu, Segments } from './ViewMenu'
 import {
   columnLabel,
   columnsOf,
   filtersOf,
   foldersOf,
+  groupLabel,
+  groupRows,
+  selectRows,
   valueLabel,
   valuesOf,
   type Choice,
@@ -165,6 +167,9 @@ export function ViewTools({ source, markdown, props, others, actions }: Props) {
           ),
           <>Filter {!!used && <span className="view-count">{used}</span>}</>,
         )}
+        {open('Group', (all) => (
+          <GroupMenu {...all} />
+        ))}
         {open('Sort', (all) => (
           <SortMenu {...all} />
         ))}
@@ -211,140 +216,6 @@ interface MenuProps {
   change: Change
 }
 
-// What is chosen can leave the menu with the button that was pressed.
-const keepFocus = (element: Element) =>
-  element.closest<HTMLElement>('.view-menu')?.focus({ preventScroll: true })
-
-function Menu({ name, children }: { name: string; children: ReactNode }) {
-  const popup = useRef<HTMLDivElement>(null)
-  // The arrow keys go from one choice to the next, as in other menus.
-  function press(event: KeyboardEvent) {
-    const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-    if (!by || event.defaultPrevented) return
-    const all = [...popup.current!.querySelectorAll<HTMLElement>('[data-choice]')]
-    const at = all.indexOf(document.activeElement as HTMLElement)
-    event.preventDefault()
-    all.at(at < 0 && by < 0 ? -1 : (at + by) % all.length)?.focus()
-  }
-  return (
-    <Popover.Popup
-      ref={popup}
-      className="menu view-menu"
-      aria-label={name}
-      // The first column would be the one to move.
-      initialFocus={name === 'Columns' ? popup : undefined}
-      onKeyDown={press}
-    >
-      {children}
-      <BackCloses />
-    </Popover.Popup>
-  )
-}
-
-function Segments<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: T
-  options: readonly (readonly [T, ReactNode])[]
-  onChange: (value: T) => void
-}) {
-  return (
-    <ToggleGroup
-      className="view-segments"
-      aria-label={label}
-      value={[value]}
-      onValueChange={([next]) => next && onChange(next)}
-    >
-      {options.map(([one, name]) => (
-        <Toggle key={one} value={one}>
-          {name}
-        </Toggle>
-      ))}
-    </ToggleGroup>
-  )
-}
-
-interface Item<T> {
-  value: T
-  label: string
-  detail?: ReactNode
-}
-
-interface ItemsProps<T> {
-  label: string
-  items: Item<T>[]
-  onPick: (value: T) => void
-  /** The current choice. Without it, each item is something to do. */
-  chosen?: (value: T) => boolean
-  icon?: ReactNode
-  /** Shown at the end of an item that is something to do. */
-  mark?: ReactNode
-  /** Makes a value of any text, for a list that doesn't have all of them. */
-  typed?: (text: string) => T
-}
-
-/** A list to choose from. A long one has a box to find something in it. */
-function Items<T extends FilterValue>({ label, items, onPick, chosen, icon, mark, typed }: ItemsProps<T>) {
-  const [text, setText] = useState('')
-  const query = text.trim()
-  const found = items.filter((item) => item.label.toLowerCase().includes(query.toLowerCase()))
-  const exact = found.find((item) => item.label.toLowerCase() === query.toLowerCase())
-  const other = typed && query && !exact ? { value: typed(query), label: `“${query}”` } : undefined
-  const shown: Item<T>[] = other ? [...found, other] : found
-  const first = exact ?? other ?? found[0]
-  return (
-    <>
-      {(typed || items.length > 10) && (
-        <input
-          className="view-find"
-          data-choice
-          aria-label={label}
-          placeholder={typed ? 'Find or type a value' : 'Find'}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing || !query || !first) return
-            // The next page would get the key as well.
-            event.preventDefault()
-            onPick(first.value)
-          }}
-        />
-      )}
-      <div role={chosen ? 'listbox' : 'group'} aria-label={label}>
-        {shown.map(({ value, label, detail }) => {
-          const selected = chosen?.(value)
-          return (
-            <button
-              key={typeof value + String(value)}
-              type="button"
-              className="view-item"
-              data-choice
-              role={chosen && 'option'}
-              aria-selected={selected}
-              onClick={(event) => {
-                onPick(value)
-                if (!chosen) keepFocus(event.currentTarget)
-              }}
-            >
-              {icon}
-              <span>{label}</span>
-              {detail !== undefined && <small>{detail}</small>}
-              {selected ? <Check className="is-chosen" /> : mark}
-            </button>
-          )
-        })}
-      </div>
-    </>
-  )
-}
-
 function SourceMenu({ settings, change, folders }: MenuProps & { folders: string[] }) {
   const { tasks, folder } = settings
   const all = !folder || folders.includes(folder) ? folders : [folder, ...folders]
@@ -377,26 +248,42 @@ function moved<T>(items: T[], from: number, to: number) {
   return result
 }
 
-function ColumnsMenu({ settings, notes, change }: MenuProps) {
-  const { columns, tasks } = settings
-  const list = useRef<HTMLDivElement>(null)
-  // Where the column that is being dragged comes from, and where it would go.
-  const [drag, setDrag] = useState<{ from: number; to: number }>()
-  const dropped = useRef<number>(undefined)
-  const label = (name: string) => capital(columnLabel(name, tasks))
-  const order = drag ? moved([...columns.keys()], drag.from, drag.to) : [...columns.keys()]
+interface Ordered {
+  key: string
+  name: string
+  /** Shown behind the name. */
+  detail?: ReactNode
+  button: ReactNode
+}
 
-  function move(from: number, to: number) {
-    if (from === to || to < 0 || to >= columns.length) return
-    dropped.current = to
-    change({ columns: moved(columns, from, to) })
+/** Names in an order that the pointer and the arrow keys change. */
+function OrderedList({
+  label,
+  items,
+  move,
+}: {
+  label: string
+  items: Ordered[]
+  move: (from: number, to: number) => void
+}) {
+  const list = useRef<HTMLDivElement>(null)
+  // Where the item that is being dragged comes from, and where it would go.
+  const [drag, setDrag] = useState<{ from: number; to: number }>()
+  const dropped = useRef<{ key: string; to: number }>(undefined)
+  const order = drag ? moved([...items.keys()], drag.from, drag.to) : [...items.keys()]
+
+  function drop(from: number, to: number) {
+    if (from === to || to < 0 || to >= items.length) return
+    dropped.current = { key: items[from].key, to }
+    move(from, to)
   }
-  // The column that was moved keeps the focus.
+  // The item that was moved keeps the focus.
   useLayoutEffect(() => {
-    if (dropped.current === undefined) return
-    list.current!.querySelectorAll<HTMLElement>('.view-grip')[dropped.current]?.focus()
+    const { key, to } = dropped.current ?? {}
+    if (to === undefined || items[to]?.key !== key) return
     dropped.current = undefined
-  }, [columns])
+    list.current!.querySelectorAll<HTMLElement>('.view-grip')[to]?.focus()
+  }, [items])
 
   function grab(event: PointerEvent<HTMLElement>, from: number) {
     if (event.button) return
@@ -406,45 +293,63 @@ function ColumnsMenu({ settings, notes, change }: MenuProps) {
     pointerDrag(event.currentTarget, event.nativeEvent, {
       move(_dx, _dy, { clientY }) {
         const { top, height } = list.current!.getBoundingClientRect()
-        const place = Math.floor(((clientY - top) / height) * columns.length)
-        const next = Math.max(0, Math.min(place, columns.length - 1))
+        const place = Math.floor(((clientY - top) / height) * items.length)
+        const next = Math.max(0, Math.min(place, items.length - 1))
         if (next === to) return
         to = next
         setDrag({ from, to })
       },
       end(complete) {
         setDrag(undefined)
-        if (complete) move(from, to)
+        if (complete) drop(from, to)
       },
     })
   }
+  return (
+    <div ref={list} role="group" aria-label={label} className="view-columns">
+      {items.map(({ key, name, detail, button }, i) => (
+        <div
+          key={key}
+          className={drag?.from === i ? 'view-pair is-dragged' : 'view-pair'}
+          style={{ order: order.indexOf(i) }}
+        >
+          <button
+            type="button"
+            className="view-grip"
+            title="Drag, or use the arrow keys"
+            aria-label={`Move ${name}`}
+            onPointerDown={(event) => grab(event, i)}
+            onKeyDown={(event) => {
+              const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+              if (!by) return
+              event.preventDefault()
+              drop(i, i + by)
+            }}
+          >
+            <GripVertical />
+          </button>
+          <span>{name}</span>
+          {detail !== undefined && <small>{detail}</small>}
+          {button}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ColumnsMenu({ settings, notes, change }: MenuProps) {
+  const { columns, tasks } = settings
+  const label = (name: string) => capital(columnLabel(name, tasks))
   const more = columnsOf(notes, tasks).filter((name) => !columns.includes(name))
   return (
     <>
-      <div ref={list} role="group" aria-label="Columns" className="view-columns">
-        {columns.map((name, i) => (
-          <div
-            // The same column can be there twice.
-            key={name + columns.slice(0, i).filter((other) => other === name).length}
-            className={drag?.from === i ? 'view-pair is-dragged' : 'view-pair'}
-            style={{ order: order.indexOf(i) }}
-          >
-            <button
-              type="button"
-              className="view-grip"
-              title="Drag, or use the arrow keys"
-              aria-label={`Move ${label(name)}`}
-              onPointerDown={(event) => grab(event, i)}
-              onKeyDown={(event) => {
-                const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
-                if (!by) return
-                event.preventDefault()
-                move(i, i + by)
-              }}
-            >
-              <GripVertical />
-            </button>
-            <span>{label(name)}</span>
+      <OrderedList
+        label="Columns"
+        items={columns.map((name, i) => ({
+          // The same column can be there twice.
+          key: name + columns.slice(0, i).filter((other) => other === name).length,
+          name: label(name),
+          button: (
             <button
               type="button"
               className="icon"
@@ -458,9 +363,10 @@ function ColumnsMenu({ settings, notes, change }: MenuProps) {
             >
               <X />
             </button>
-          </div>
-        ))}
-      </div>
+          ),
+        }))}
+        move={(from, to) => change({ columns: moved(columns, from, to) })}
+      />
       {columns.length < MOST_COLUMNS && more.length > 0 && (
         <>
           <h3>Add</h3>
@@ -472,6 +378,75 @@ function ColumnsMenu({ settings, notes, change }: MenuProps) {
           />
         </>
       )}
+    </>
+  )
+}
+
+function GroupMenu({ settings, notes, change }: MenuProps) {
+  const { group, order, hidden, tasks } = settings
+  const groups = useMemo(
+    () => (group ? groupRows(selectRows(settings, notes), settings) : []),
+    [group, settings, notes],
+  )
+  const values = groups.map(({ value }) => value)
+  // Nobody looks for one task or one path. The note of a task is another matter.
+  const names = columnsOf(notes, tasks).filter(
+    (name) => !['task', 'path', ...(tasks ? [] : ['note'])].includes(name),
+  )
+  const label = (value: string) => groupLabel(group, value, tasks)
+
+  function move(from: number, to: number) {
+    const all = moved(values, from, to)
+    // Those behind the last one that was moved follow by name, unless all of them are few.
+    const needed = all.length <= 20 ? all.length : Math.max(to + 1, order.length)
+    change({ order: [...all.slice(0, needed), ...order.filter((value) => hidden.includes(value))] })
+  }
+  const eye = (value: string, shows: boolean) => (
+    <button
+      type="button"
+      className="icon"
+      title={shows ? 'Hide' : 'Show'}
+      aria-label={`${shows ? 'Hide' : 'Show'} ${label(value)}`}
+      onClick={(event) => {
+        keepFocus(event.currentTarget)
+        change({ hidden: shows ? [...hidden, value] : hidden.filter((one) => one !== value) })
+      }}
+    >
+      {shows ? <Eye /> : <EyeOff />}
+    </button>
+  )
+  return (
+    <>
+      {group && (
+        <>
+          <OrderedList
+            label="Groups"
+            items={groups.map(({ value, rows }) => ({
+              key: value,
+              name: label(value),
+              detail: rows.length,
+              button: eye(value, true),
+            }))}
+            move={move}
+          />
+          {hidden.map((value) => (
+            <div key={value} className="view-pair is-hidden">
+              <span>{label(value)}</span>
+              {eye(value, false)}
+            </div>
+          ))}
+          <h3>Group by</h3>
+        </>
+      )}
+      <Items
+        label="Group by"
+        items={['', ...new Set([...names, ...(group ? [group] : [])])].map((name) => ({
+          value: name,
+          label: name ? capital(columnLabel(name, tasks)) : 'None',
+        }))}
+        chosen={(name) => name === group}
+        onPick={(name) => name !== group && change({ group: name, order: [], hidden: [] })}
+      />
     </>
   )
 }

@@ -107,6 +107,54 @@ it('dates a note by what is typed, without new entries for every save', async ()
   expect(client.snapshot().entries).toBe(entries)
 })
 
+describe('changing a note that is not open', () => {
+  const notes = { 'A.md': 'a', 'B.md': 'one\ntwo\nthree' }
+  const swap = (from: string, to: string) => (text: string) => text.replace(from, to)
+
+  it('builds on changes that are not sent yet', async () => {
+    const server = new FakeServer(session('edit-note'), notes)
+    const client = await writing(server, 'A.md')
+    server.intercept = () => Promise.reject(new TypeError('Connection lost'))
+    const { editNote, read } = client.snapshot()
+    expect(await editNote('B.md', swap('one', '1'))).toEqual({
+      before: notes['B.md'],
+      after: '1\ntwo\nthree',
+    })
+    await Promise.all([editNote('B.md', swap('two', '2')), editNote('B.md', swap('three', '3'))])
+    expect((await read('B.md')).text).toBe('1\n2\n3')
+    server.intercept = () => undefined
+    await client.snapshot().sync()
+    expect(server.files.get('B.md')!.text).toBe('1\n2\n3')
+    const [first, ...others] = server.stored
+    // The server merges the first one with what others made of the note, and the rest follow.
+    expect(first).toMatchObject({ baseRevision: 1, baseText: notes['B.md'] })
+    expect(others.map((op) => op.parentOpId)).toEqual(server.stored.slice(0, 2).map((op) => op.opId))
+  })
+
+  it('takes the place of typing if the note is open by now', async () => {
+    const server = new FakeServer(session('edit-open'), notes)
+    const client = await writing(server, 'B.md')
+    client.snapshot().edit('B.md', 'one\ntwo\nthree\nfour')
+    await client.snapshot().editNote('B.md', swap('one', '1'))
+    expect(client.snapshot().doc!.text).toBe('1\ntwo\nthree\nfour')
+    await client.snapshot().sync()
+    expect(server.files.get('B.md')!.text).toBe('1\ntwo\nthree\nfour')
+  })
+
+  it('leaves the note as it is when nothing changes', async () => {
+    const server = new FakeServer(session('edit-nothing'), notes)
+    const client = await writing(server, 'A.md')
+    const refuse = () => {
+      throw new Error('No')
+    }
+    await expect(client.snapshot().editNote('B.md', refuse)).rejects.toThrow('No')
+    await client.snapshot().editNote('B.md', (text) => text)
+    expect(client.snapshot().pending).toBe(0)
+    await client.snapshot().trash('B.md')
+    await expect(client.snapshot().editNote('B.md', swap('one', '1'))).rejects.toThrow('in the trash')
+  })
+})
+
 describe('while the server is away', () => {
   let server: FakeServer, client: Client
   const down = () => Response.json({ error: 'Bad gateway' }, { status: 502 })

@@ -25,13 +25,22 @@ A view lists other notes, or the tasks in them. Type `/view`. It is always up to
 
 ![A table of trips with date, status and budget, and the toolbar of the view](../images/dynamic-view.webp)
 
-Click the view for its toolbar:
+Click a heading of the view, or the number of notes below it, for its toolbar:
 
 - **Table** or **List** changes how it looks.
 - **Notes** or **Tasks** is what it lists, from one folder or all.
 - **Columns** adds properties as columns, and **Edited** for the day of the last edit. Drag them into order.
 - **Filter** keeps the notes with a value, such as `status` is `planned`. A note has to match all filters. For `tags`, a [tag in the text](links-and-tags.md#tags) counts too, and `trip` also finds `#trip/hiking`.
+- **Group** puts rows with the same value together, such as all trips with the same `status`. Drag the groups into order, and hide some with the eye. A click on the name of a group closes it on this device.
 - **Sort** has the order, and the most rows to show.
+
+### Change notes in a view
+
+In a table, click a value to change it. The field fits the property: a text or a list offers what your other notes have, and a date, a number and a checkbox have fields of their own. The arrow keys go from cell to cell, and Enter opens one. The name, folder and last edit of a note can't be changed here.
+
+In a view of tasks, tick a task and it is ticked in its note.
+
+The change goes into the other note at once, also offline, and is in its [version history](../organize/version-history.md). Only that value changes in the file. **Undo** in the message at the bottom takes it back, and so does ⌘Z or Ctrl+Z while the view has the focus.
 
 ### Example: all open tasks
 
@@ -69,3 +78,6 @@ sort: when
 | `filters` | A value for each property |
 | `sort` | A column. A minus before it turns the order around |
 | `limit` | 1 to 500 rows. 100 if you leave it out |
+| `group` | A property. The rows are in groups by its values |
+| `order` | The groups that come first, such as `[planned, booked]`. `""` stands for the notes without a value |
+| `hidden` | The groups that don't show |

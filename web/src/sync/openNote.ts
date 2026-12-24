@@ -68,8 +68,8 @@ export class OpenNote {
     })
   }
 
-  // A sync can store a newer version while a note is on its way here.
-  private async latest(view: View) {
+  /** A note with what was stored since it was read. A sync can bring a newer version meanwhile. */
+  async latest(view: View) {
     const stored = await this.copy.repo.document(view.id)
     const entry = this.copy.entries.find((e) => e.id === view.id)
     return entry ? refresh(view, entry, stored, this.copy.data.pending) : null

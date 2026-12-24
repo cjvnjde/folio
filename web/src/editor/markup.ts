@@ -29,7 +29,7 @@ export interface Context {
   comment?: () => void
   draw?: () => void
   props: Pick<EditorProps, 'onLink' | 'onTag' | 'doc' | 'dark' | 'entries' | 'read' | 'assetURL'> &
-    Partial<Pick<EditorProps, 'openAsset' | 'onError' | 'voice'>>
+    Partial<Pick<EditorProps, 'openAsset' | 'onError' | 'voice' | 'editNote'>>
   path: string
   lookups: Lookups
   trail: string[]

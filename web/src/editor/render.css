@@ -977,52 +977,6 @@
     padding: 0.5rem;
   }
 }
-
-.fr-view .view-rows {
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  font-size: 0.92em;
-  border-spacing: 0;
-  text-align: left;
-  overflow-wrap: normal;
-}
-/* A narrow table breaks a date at its hyphens. */
-.fr-view .view-day {
-  white-space: nowrap;
-}
-.fr-view :is(td, th, li) {
-  padding: 7px 12px;
-  min-width: 7em;
-  border-bottom: 1px solid var(--line);
-}
-.fr-view th::first-letter {
-  text-transform: uppercase;
-}
-.fr-view :is(td, li) {
-  overflow-wrap: anywhere;
-}
-.fr-view th {
-  color: var(--muted);
-  font-weight: 500;
-  background: var(--panel);
-}
-.fr-view li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 16px;
-  color: var(--muted);
-}
-@media (hover: hover) {
-  .fr-view :is(tr, li):hover {
-    background: var(--panel);
-  }
-}
-.fr-view small {
-  display: block;
-  color: var(--muted);
-  padding: 6px 12px;
-}
 /* How far the text of a recording is, below its player. */
 .fr-widget .fr-transcription {
   display: flex;

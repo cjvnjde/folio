@@ -1,7 +1,8 @@
 import dayjs from 'dayjs'
 import { editTime } from '../vault/dates'
 import { byName, keepsBlanks } from '../vault/noteFolders'
-import { relative, dirname } from '../vault/paths'
+import { dirname } from '../vault/paths'
+import { taskLabel, type Task } from '../markdown/noteChanges'
 import { noteTags } from '../markdown/noteTags'
 import { properties, type PropertyType } from '../markdown/properties'
 import { groupTags, hasTag } from '../markdown/tags'
@@ -9,17 +10,30 @@ import { eachLimited } from '../lib/eachLimited'
 import type { Entry } from '../api'
 import type { EditorProps } from './types'
 import { markdownSupport } from '../markdown/grammar'
-import { readSettings, type FilterValue, type ViewSettings } from './viewSettings'
+import type { FilterValue, ViewSettings } from './viewSettings'
 
 type Row = Map<string, string>
 interface Summary {
   fields: Row
   types: Map<string, PropertyType>
-  tasks: Row[]
+  tasks: Task[]
+  /** The tags in the property, without those in the text. */
+  tags: string
 }
 export type Summaries = Map<Entry, Summary>
 
-const items = (value: string) => value.split(', ')
+/** One row of a view: a note, or one of its tasks. */
+export interface ViewRow {
+  /** Tells the rows apart, also after a change. */
+  key: string
+  entry: Entry
+  data: Row
+  summary: Summary
+  task?: Task
+}
+
+/** The values in a list. */
+export const items = (value: string) => value.split(', ').filter(Boolean)
 
 export function summarize(text: string, includeTasks: boolean, includeTags = true): Summary {
   const header = properties(text).fields
@@ -27,38 +41,36 @@ export function summarize(text: string, includeTasks: boolean, includeTags = tru
   const types = new Map(header.map((f) => [f.name, f.type]))
   // Those in the text count as much as those in the property.
   const tags = includeTags ? noteTags(text).map(({ name }) => name) : []
-  const listed = types.get('tags') === 'List' ? items(fields.get('tags')!) : []
+  const own = fields.get('tags') ?? ''
+  const listed = types.get('tags') === 'List' ? items(own) : []
   const all = [...listed.map((tag) => tag.replace(/^#/, '')), ...tags].filter(Boolean)
   if (all.length) {
     fields.set('tags', [...new Map(all.map((tag) => [tag.toLowerCase(), tag])).values()].join(', '))
     types.set('tags', 'List')
   }
-  const tasks: Row[] = []
+  const tasks: Task[] = []
   if (includeTasks && text.includes('[')) {
     markdownSupport.language.parser.parse(text).iterate({
       enter(node) {
         if (node.name !== 'TaskMarker' && node.name !== 'TaskShorthand') return
-        const label = text
-          .slice(node.to, node.to + 512)
-          .split(/[\r\n]/, 1)[0]
-          .trim()
-        tasks.push(
-          new Map([
-            ['task', label],
-            ['done', String(/x/i.test(text.slice(node.from, node.to)))],
-          ]),
-        )
+        tasks.push({
+          at: node.from,
+          label: taskLabel(text, node.to),
+          done: /x/i.test(text.slice(node.from, node.to)),
+        })
       },
     })
   }
-  return { fields, types, tasks }
+  return { fields, types, tasks, tags: own }
 }
 
 export function selectRows(config: Pick<ViewSettings, 'tasks' | 'filters' | 'sort'>, notes: Summaries) {
-  const rows: { entry: Entry; data: Row }[] = []
-  for (const [entry, { fields, types, tasks }] of notes) {
-    for (const task of config.tasks ? tasks : [new Map()]) {
-      const data: Row = new Map([...fields, ...task])
+  const rows: ViewRow[] = []
+  for (const [entry, summary] of notes) {
+    const { fields, types, tasks } = summary
+    for (const task of config.tasks ? tasks : [undefined]) {
+      const data: Row = new Map(fields)
+      if (task) data.set('task', task.label).set('done', String(task.done))
       data.set('note', entry.path.split('/').at(-1)!.replace(/\.md$/i, ''))
       data.set('path', entry.path)
       data.set('folder', dirname(entry.path))
@@ -76,7 +88,7 @@ export function selectRows(config: Pick<ViewSettings, 'tasks' | 'filters' | 'sor
           )
         })
       )
-        rows.push({ entry, data })
+        rows.push({ key: task ? `${entry.id} ${task.at}` : entry.id, entry, data, summary, task })
     }
   }
   const desc = config.sort.startsWith('-')
@@ -88,13 +100,80 @@ export function selectRows(config: Pick<ViewSettings, 'tasks' | 'filters' | 'sor
   )
 }
 
+// Whether this is the date of the last edit, and not a property with that name.
+const isEditDate = (name: string, value: string) => name === 'edited' && /T.*Z$/.test(value)
+
+export interface Group {
+  /** What the rows have in common, or nothing for those without a value. */
+  value: string
+  rows: ViewRow[]
+}
+
+/**
+ * Puts rows into groups by the values of a property. One with a list is in several of them.
+ * The groups in `order` come first and are there without any rows too, then all others by name,
+ * then the one without a value.
+ */
+export function groupRows(
+  rows: ViewRow[],
+  { group, order, hidden, sort }: Pick<ViewSettings, 'group' | 'order' | 'hidden' | 'sort'>,
+): Group[] {
+  const groups = new Map(order.map((value): [string, Group] => [value, { value, rows: [] }]))
+  // The same tag can be written in capitals elsewhere.
+  const same = (value: string) => (group === 'tags' ? value.toLowerCase() : value)
+  const known = new Map(order.map((value) => [same(value), value]))
+  for (const row of rows) {
+    const value = row.data.get(group) ?? ''
+    const listed = row.summary.types.get(group) === 'List' && row.summary.fields.get(group) === value
+    const values = listed
+      ? items(value)
+      : isEditDate(group, value)
+        ? [valueLabel(group, value, false)]
+        : [value]
+    for (const one of values.length ? values : ['']) {
+      const name = known.get(same(one)) ?? one
+      known.set(same(one), name)
+      const found = groups.get(name)
+      if (found) found.rows.push(row)
+      else groups.set(name, { value: name, rows: [row] })
+    }
+  }
+  const [first, others] = [order, [...groups.keys()].filter((value) => !order.includes(value))]
+  others.sort((a, b) => Number(!a) - Number(!b) || (sort === '-' + group ? byName(b, a) : byName(a, b)))
+  const left = new Set(hidden.map(same))
+  return [...new Set([...first, ...others])]
+    .filter((value) => !left.has(same(value)))
+    .map((value) => groups.get(value)!)
+}
+
+/** What a group is called. */
+export const groupLabel = (group: string, value: string, tasks: boolean) =>
+  value ? valueLabel(group, value, tasks) : 'No ' + columnLabel(group, tasks)
+
+/** Which kind of value a property has: in this row, or in most of the others. */
+export function typeOf(notes: Summaries, name: string, row?: ViewRow): PropertyType {
+  if (name === 'tags') return 'List'
+  const own = row?.summary
+  if (own?.fields.get(name)) return own.types.get(name)!
+  const counts = new Map<PropertyType, number>()
+  for (const { fields, types } of notes.values())
+    if (fields.get(name)) counts.set(types.get(name)!, (counts.get(types.get(name)!) ?? 0) + 1)
+  return [...counts].sort(([, a], [, b]) => b - a)[0]?.[0] ?? own?.types.get(name) ?? 'Text'
+}
+
+/** Whether this is a value of the note that a view can change. */
+export const isProperty = (name: string, { summary, data }: ViewRow, tasks: boolean) =>
+  !['note', 'path', 'folder'].includes(name) &&
+  !(tasks && (name === 'task' || name === 'done')) &&
+  !(name === 'edited' && data.has(name) && !summary.fields.has(name))
+
 /** What a column is called. */
 export const columnLabel = (name: string, tasks: boolean) => (tasks && name === 'done' ? 'State' : name)
 /** How a view shows a value. */
 export const valueLabel = (name: string, value: FilterValue, tasks: boolean) => {
   if (tasks && name === 'done') return String(value) === 'true' ? 'Done' : 'Open'
   // The day of an edit, written like the dates in properties.
-  if (name === 'edited' && /T.*Z$/.test(String(value))) return dayjs(String(value)).format('YYYY-MM-DD')
+  if (isEditDate(name, String(value))) return dayjs(String(value)).format('YYYY-MM-DD')
   return String(value)
 }
 
@@ -163,13 +242,22 @@ export function foldersOf(entries: Entry[]) {
   return [...folders].sort(byName)
 }
 
+interface Known {
+  version: string
+  tasks: boolean
+  tags: boolean
+  summary: Promise<Summary>
+}
+const versionOf = ({ revision, hash }: Entry) => `${revision} ${hash}`
+
 /**
  * What the views in an open note know of the other notes. A view that changes only
  * reads the notes that changed as well. Opening the note again reads all of them, to
  * pick up edits made to them while offline.
  */
 export class OtherNotes {
-  private readonly known = new Map<string, { version: string; summary: Promise<Summary> }>()
+  private readonly known = new Map<string, Known[]>()
+  private readonly watchers = new Set<() => void>()
 
   async read(
     { doc, entries, read }: Pick<EditorProps, 'doc' | 'entries' | 'read'>,
@@ -189,90 +277,41 @@ export class OtherNotes {
     )
     await eachLimited(wanted, async (entry) => {
       signal.throwIfAborted()
-      const key = entry.id + (tasks ? ':tasks' : '') + (tags ? ':tags' : '')
-      const version = `${entry.revision} ${entry.hash}`
-      let known = this.known.get(key)
-      if (known?.version !== version) {
-        known = { version, summary: read(entry.id).then(({ text }) => summarize(text, tasks, tags)) }
-        this.known.set(key, known)
+      const version = versionOf(entry)
+      const others = (this.known.get(entry.id) ?? []).filter((one) => one.version === version)
+      let known = others.find((one) => one.tasks === tasks && one.tags === tags)
+      if (!known) {
+        const summary = read(entry.id).then(({ text }) => summarize(text, tasks, tags))
+        known = { version, tasks, tags, summary }
+        this.known.set(entry.id, [...others, known])
       }
       try {
         notes.set(entry, await known.summary)
       } catch {
-        this.known.delete(key)
+        this.forget(entry.id)
         missing++
       }
     })
     signal.throwIfAborted()
     return { notes, missing }
   }
-}
 
-// The last drawing that was started in an element. It takes over from the others.
-const latest = new WeakMap<HTMLElement, symbol>()
+  /** Runs after a view changed one of the notes, until the signal. */
+  watch(run: () => void, signal: AbortSignal) {
+    this.watchers.add(run)
+    signal.addEventListener('abort', () => this.watchers.delete(run), { once: true })
+  }
 
-/** Draws a view, in place of the one that the element shows. */
-export async function renderView(
-  host: HTMLElement,
-  source: string,
-  props: Pick<EditorProps, 'doc' | 'entries' | 'read' | 'onLink'>,
-  signal: AbortSignal,
-  others = new OtherNotes(),
-) {
-  const drawing = Symbol('drawing')
-  latest.set(host, drawing)
-  const cfg = readSettings(source)
-  if (!host.querySelector('.view-rows')) host.textContent = 'Reading notes…'
-  const tags = [...cfg.columns, ...cfg.filters.keys(), cfg.sort.replace(/^-/, '')].includes('tags')
-  const { notes, missing } = await others.read(props, { ...cfg, tags }, signal)
-  if (latest.get(host) !== drawing) return
-  const rows = selectRows(cfg, notes)
-  const list = cfg.layout === 'list'
-  const container = document.createElement(list ? 'ul' : 'table')
-  container.className = 'view-rows'
-  if (!list) {
-    const head = document.createElement('thead')
-    const tr = document.createElement('tr')
-    for (const name of cfg.columns) {
-      const th = document.createElement('th')
-      th.scope = 'col'
-      th.textContent = columnLabel(name, cfg.tasks)
-      tr.append(th)
-    }
-    head.append(tr)
-    container.append(head)
+  /** Reads a note again when it is needed. */
+  forget(id: string) {
+    this.known.delete(id)
   }
-  const body = list ? container : document.createElement('tbody')
-  if (!list) container.append(body)
-  for (const { data, entry } of rows.slice(0, cfg.limit)) {
-    const row = document.createElement(list ? 'li' : 'tr')
-    for (const [index, key] of cfg.columns.entries()) {
-      const cell = document.createElement(list ? 'span' : 'td')
-      const value = data.get(key)
-      const text = value ? valueLabel(key, value, cfg.tasks) : '—'
-      if (key === 'note' || key === 'task' || key === 'path' || (!index && !cfg.columns.includes('note'))) {
-        const a = document.createElement('button')
-        a.type = 'button'
-        a.className = 'fr-link'
-        a.dataset.noteTarget = relative(props.doc.path, entry.path)
-        a.onclick = () => props.onLink(a.dataset.noteTarget!, false, props.doc.path)
-        a.textContent = text
-        cell.append(a)
-      } else cell.textContent = text
-      if (/^\d{4}-\d\d-\d\d$/.test(text)) cell.className = 'view-day'
-      row.append(cell)
-    }
-    body.append(row)
+
+  /** Shows all views a note as it is now. Its entry can stay the same until it was sent. */
+  changed(id: string, text?: string) {
+    if (text === undefined) this.forget(id)
+    for (const known of this.known.get(id) ?? [])
+      known.summary = Promise.resolve(summarize(text!, known.tasks, known.tags))
+    for (const run of this.watchers) run()
   }
-  const summary = document.createElement('small')
-  const noun = cfg.tasks ? 'task' : 'note'
-  summary.textContent = rows.length
-    ? (rows.length > cfg.limit ? cfg.limit + ' of ' : '') +
-      rows.length +
-      ' ' +
-      noun +
-      (rows.length === 1 ? '' : 's')
-    : 'No matching ' + noun + 's'
-  if (missing) summary.textContent += ' · ' + missing + ' unavailable on this device'
-  host.replaceChildren(container, summary)
 }

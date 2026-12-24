@@ -5,9 +5,12 @@ import {
   columnsOf,
   filtersOf,
   foldersOf,
+  groupLabel,
+  groupRows,
   OtherNotes,
   selectRows,
   summarize,
+  typeOf,
   valueLabel,
   valuesOf,
 } from './views'
@@ -164,6 +167,64 @@ describe('what the notes have to choose from', () => {
     expect(await read('Prompts/Work')).toEqual(['Prompts/Work/Week.md'])
   })
 
+  it('puts the rows into groups', () => {
+    const groups = (yaml: string) => {
+      const settings = readSettings(yaml)
+      return groupRows(selectRows(settings, notes), settings).map(({ value, rows }) => [value, rows.length])
+    }
+    expect(groups('group: status')).toEqual([['Active', 2]])
+    expect(groups('group: rating')).toEqual([
+      ['4', 1],
+      ['', 1],
+    ])
+    // Two notes with a tag in common are both in its group.
+    expect(groups('group: tags')).toEqual([
+      ['green', 1],
+      ['tea', 2],
+    ])
+    expect(groups('group: tags\nsort: -tags\norder: [Oolong]')).toEqual([
+      ['Oolong', 0],
+      ['tea', 2],
+      ['green', 1],
+    ])
+    expect(groups('group: tags\norder: [Tea]\nhidden: [GREEN]')).toEqual([['Tea', 2]])
+    expect(groups('group: rating\norder: [~, 4]')).toEqual([
+      ['', 1],
+      ['4', 1],
+    ])
+    expect(groups('source: tasks\ngroup: done')).toEqual([
+      ['false', 1],
+      ['true', 1],
+    ])
+    expect(groupLabel('done', 'false', true)).toBe('Open')
+    expect(groupLabel('status', '', false)).toBe('No status')
+  })
+
+  it('groups by the day of the last edit', () => {
+    const at = (time: string) => entry(time + '.md', { editedAt: new Date(time).toISOString() })
+    const days = new Map(
+      ['2026-12-24T09:00', '2026-12-24T18:00', '2026-12-23T12:00'].map((time) => [
+        at(time),
+        summarize('', false),
+      ]),
+    )
+    const settings = readSettings('group: edited\nsort: -edited')
+    expect(groupRows(selectRows(settings, days), settings).map(({ value }) => value)).toEqual([
+      '2026-12-24',
+      '2026-12-23',
+    ])
+  })
+
+  it('knows the kind of a property from the notes that have it', () => {
+    expect(['rating', 'published', 'tags', 'status', 'due'].map((name) => typeOf(notes, name))).toEqual([
+      'Number',
+      'Checkbox',
+      'List',
+      'Text',
+      'Text',
+    ])
+  })
+
   it('offers the folders with notes, and those around them', () => {
     const entries = [
       entry('A/B/One.md'),
@@ -189,5 +250,20 @@ describe('what the notes have to choose from', () => {
     expect(read).toHaveBeenCalledTimes(3)
     await all([entry('A.md'), entry('B.md', { revision: 2 }), entry('Gone.md')])
     expect(read.mock.calls.slice(3)).toEqual([['B.md'], ['Gone.md']])
+
+    // What a view writes shows before it is sent, and in every view of the note.
+    const drawn = vi.fn()
+    const controller = new AbortController()
+    others.watch(drawn, controller.signal)
+    others.changed('A.md', '---\nstatus: Done\n---')
+    const after = await all([entry('A.md')])
+    expect([...after.notes.values()][0].fields.get('status')).toBe('Done')
+    expect(drawn).toHaveBeenCalledTimes(1)
+    expect(read).toHaveBeenCalledTimes(5)
+    controller.abort()
+    others.changed('A.md')
+    await all([entry('A.md')])
+    expect(drawn).toHaveBeenCalledTimes(1)
+    expect(read).toHaveBeenCalledTimes(6)
   })
 })

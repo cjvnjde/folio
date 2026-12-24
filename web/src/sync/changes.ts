@@ -98,6 +98,33 @@ export class Changes {
       this.changed()
     })
 
+  /**
+   * Changes the newest text of a note, and gives the text before and after. The note can be
+   * open, and can have changes that are not sent yet. An error in `change` leaves it as it is.
+   */
+  editNote = async (id: string, change: (text: string) => string) => {
+    const { copy, note } = this
+    const read = await note.read(id)
+    return copy.order(async () => {
+      await note.persist()
+      const open = note.view?.id === id ? note.view : undefined
+      const base = open ?? (await note.latest(read))
+      if (!base || copy.entry(id).deleted) throw new Error('This note is in the trash.')
+      const text = change(base.text)
+      const result = { before: base.text, after: text }
+      if (text === base.text) return result
+      validateText(text)
+      if (open) note.edit(id, text)
+      else {
+        const { path, revision: baseRevision, parentOpId } = base
+        const baseText = parentOpId ? undefined : base.text
+        await copy.append({ kind: 'edit', entityId: id, path, text, baseRevision, parentOpId, baseText })
+        this.changed()
+      }
+      return result
+    })
+  }
+
   // What was changed before has to come before.
   private async persist() {
     await this.note.persist()

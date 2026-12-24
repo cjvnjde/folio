@@ -16,6 +16,14 @@ describe('reading the settings of a view', () => {
       filters: new Map(),
       sort: 'note',
       limit: 100,
+      group: '',
+      order: [],
+      hidden: [],
+    })
+    expect(readSettings('group: rating\norder: [5, "", ~, high]\nhidden: [false]')).toMatchObject({
+      group: 'rating',
+      order: ['5', '', '', 'high'],
+      hidden: ['false'],
     })
     expect(readSettings('source: tasks\nfolder: /Work/Plans/\nfilters:')).toMatchObject({
       tasks: true,
@@ -32,7 +40,7 @@ describe('reading the settings of a view', () => {
     ['sort: note\r\nlimit: 5\r\nsort: due', 'Line 3 is not valid YAML. This setting is there twice.'],
     [
       'colums: [note]',
-      '“colums” is not a setting. Use source, layout, folder, columns, filters, sort or limit.',
+      '“colums” is not a setting. Use source, layout, folder, columns, filters, sort, limit, group, order or hidden.',
     ],
     ['source: files', '“source” is notes or tasks.'],
     ['layout: board', '“layout” is table or list.'],
@@ -47,6 +55,9 @@ describe('reading the settings of a view', () => {
     ['sort: 5', '“sort” is one name, with a minus sign in front to start with the last one.'],
     ['limit: 501', '“limit” is a number from 1 to 500.'],
     ['limit: 2.5', '“limit” is a number from 1 to 500.'],
+    ['group: [status]', '“group” is the name of one property, such as status.'],
+    ['order: Done', '“order” is a list of values that the groups have, such as [Active, Done].'],
+    ['hidden: [[a]]', '“hidden” is a list of values that the groups have, such as [Active, Done].'],
     ['folder: &a Work\nsort: *a', 'Write out what “*a” stands for.'],
   ])('says what to correct in %j', (text, message) => {
     expect(() => readSettings(text)).toThrow(message)
@@ -123,6 +134,20 @@ describe('changing the settings of a view', () => {
     )
     expect(change(list, { columns: ['note', 'status'] })).toBe(list.replace('  - "due date"\n', ''))
     expect(change('columns:\n- note\n- due', { columns: ['note'] })).toBe('columns:\n- note')
+  })
+
+  it('writes and takes away the groups', () => {
+    expect(change('sort: due', { group: 'status', order: ['Active', ''] })).toBe(
+      'sort: due\ngroup: status\norder: [Active, ""]',
+    )
+    const numbers = 'group: rating\norder:\n  - 5 # best\n  - 1\nhidden: [3]\nsort: due'
+    expect(change(numbers, { order: ['1', '5'] })).toBe(
+      'group: rating\norder:\n  - 1\n  - 5 # best\nhidden: [3]\nsort: due',
+    )
+    expect(change(numbers, { order: [], hidden: [] })).toBe('group: rating\nsort: due')
+    expect(change(numbers, { group: '' })).toBe(numbers.replace('group: rating\n', ''))
+    expect(change('order: [a]', { order: [] })).toBe('order: []')
+    expect(change('order: []', { order: ['b'] })).toBe('order: [b]')
   })
 
   it('writes columns that were not written before', () => {

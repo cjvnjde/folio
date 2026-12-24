@@ -1,16 +1,18 @@
-import { isMap, isScalar, isSeq, parseDocument, stringify, visit } from 'yaml'
+import { isMap, isScalar, isSeq, parseDocument, visit } from 'yaml'
 import type { Pair } from 'yaml'
+import { inlineYAML } from '../markdown/yaml'
 import { applyChanges, inOrder, type Change } from './textChanges'
 
 // The settings of a dynamic view are YAML in the note. The toolbar of a view
 // changes them there, and leaves everything else in the YAML as it was written.
 
 export type FilterValue = string | number | boolean
+export type Layout = 'table' | 'list'
 
 export interface ViewSettings {
   /** Whether it shows tasks, and not notes. */
   tasks: boolean
-  layout: 'table' | 'list'
+  layout: Layout
   /** The folder it is limited to, or nothing. */
   folder: string
   columns: string[]
@@ -19,12 +21,29 @@ export interface ViewSettings {
   /** A column, with a minus sign in front to start with the last one. */
   sort: string
   limit: number
+  /** The property that puts the rows into groups, or nothing. */
+  group: string
+  /** The values of the groups that come first, in this order. The rows without one have ''. */
+  order: string[]
+  /** The values of the groups that don't show. */
+  hidden: string[]
 }
 
 export const MOST_COLUMNS = 20
 export const MOST_ROWS = 500
 
-const names = ['source', 'layout', 'folder', 'columns', 'filters', 'sort', 'limit']
+const names = [
+  'source',
+  'layout',
+  'folder',
+  'columns',
+  'filters',
+  'sort',
+  'limit',
+  'group',
+  'order',
+  'hidden',
+]
 const usual = (tasks: boolean) => (tasks ? ['task', 'note', 'done'] : ['note', 'status', 'tags'])
 
 const isPlain = (value: unknown): value is FilterValue =>
@@ -56,7 +75,7 @@ export function readSettings(text: string): ViewSettings {
   if (!(found instanceof Map)) throw new Error('Write one setting on each line, such as “source: notes”.')
   const unknown = [...found.keys()].map((key) => String(key)).find((key) => !names.includes(key))
   if (unknown !== undefined)
-    throw new Error(`“${unknown}” is not a setting. Use ${names.slice(0, -1).join(', ')} or limit.`)
+    throw new Error(`“${unknown}” is not a setting. Use ${names.slice(0, -1).join(', ')} or ${names.at(-1)}.`)
 
   const source: unknown = found.get('source') ?? 'notes'
   if (source !== 'notes' && source !== 'tasks') throw new Error('“source” is notes or tasks.')
@@ -84,6 +103,14 @@ export function readSettings(text: string): ViewSettings {
   const limit: unknown = found.get('limit') ?? 100
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MOST_ROWS)
     throw new Error(`“limit” is a number from 1 to ${MOST_ROWS}.`)
+  const group: unknown = found.get('group') ?? ''
+  if (typeof group !== 'string') throw new Error('“group” is the name of one property, such as status.')
+  const values = (name: string) => {
+    const list: unknown = found.get(name) ?? []
+    if (!Array.isArray(list) || !list.every((value) => value === null || isPlain(value)))
+      throw new Error(`“${name}” is a list of values that the groups have, such as [Active, Done].`)
+    return list.map((value) => String(value ?? ''))
+  }
   return {
     tasks: source === 'tasks',
     layout,
@@ -92,13 +119,16 @@ export function readSettings(text: string): ViewSettings {
     filters,
     sort,
     limit,
+    group,
+    order: values('order'),
+    hidden: values('hidden'),
   }
 }
 
 const ofNotes = (name: string) => name !== 'task' && name !== 'done'
 
 /** What else changes when a view shows tasks in place of notes, or the other way round. */
-export function otherSource({ tasks, columns, filters, sort }: ViewSettings): Partial<ViewSettings> {
+export function otherSource({ tasks, columns, filters, sort, group }: ViewSettings): Partial<ViewSettings> {
   const change: Partial<ViewSettings> = { tasks: !tasks }
   if (same(columns, usual(tasks))) change.columns = usual(!tasks)
   else if (!tasks) change.columns = [...new Set(['task', ...columns])].slice(0, MOST_COLUMNS)
@@ -110,6 +140,7 @@ export function otherSource({ tasks, columns, filters, sort }: ViewSettings): Pa
   if (tasks) {
     change.filters = new Map([...filters].filter(([name]) => ofNotes(name)))
     if (!ofNotes(sort.replace(/^-/, ''))) change.sort = 'note'
+    if (!ofNotes(group)) Object.assign(change, { group: '', order: [], hidden: [] })
   }
   return change
 }
@@ -123,14 +154,6 @@ interface Span {
 type Written = FilterValue | string[] | Record<string, FilterValue>
 
 const unusual = () => new Error('This view can only be changed in its source.')
-
-// A value the way YAML writes it on one line, with quotes only where it needs them.
-function write(value: Written) {
-  const text = stringify([value], { collectionStyle: 'flow', flowCollectionPadding: false, lineWidth: 0 })
-    .trimEnd()
-    .slice(1, -1)
-  return text.includes('\n') ? JSON.stringify(value) : text
-}
 
 function spanOf(node: unknown): Span {
   if (!isScalar(node) || !node.range) throw unusual()
@@ -189,7 +212,7 @@ class Editing {
   /** Writes a setting in place of the value it has, or on a new line at the end. */
   set(name: string, value: Written) {
     const pair = this.find(name)
-    const text = write(value)
+    const text = inlineYAML(value)
     if (!pair) {
       const end = this.text.trimEnd().length
       const indent = this.lead(spanOf(this.pairs[0].key).from)
@@ -206,14 +229,14 @@ class Editing {
   }
 
   /** Takes a setting away. The YAML needs at least one, so the only one is emptied. */
-  remove(name: string, empty: '' | Record<string, never>) {
+  remove(name: string, empty: '' | [] | Record<string, never>) {
     const pair = this.find(name)
     if (!pair) return
     if (this.pairs.length === 1) return this.set(name, empty)
     const { key, value } = pair
-    const flow = isMap(value) && value.flow
-    const to = flow ? value.range![1] : spanOf(isMap(value) ? value.items.at(-1)!.value : value).to
-    this.removeLines({ from: spanOf(key).from, to })
+    const last = isMap(value) ? value.items.at(-1)?.value : isSeq(value) ? value.items.at(-1) : value
+    const flow = (isMap(value) || isSeq(value)) && value.flow
+    this.removeLines({ from: spanOf(key).from, to: flow ? value.range![1] : spanOf(last).to })
   }
 
   // Takes some items out of a list or a map, and gives the ones that stay.
@@ -236,8 +259,9 @@ class Editing {
 
   /** Writes a list. What was in it already keeps its quotes, and its comment. */
   list(name: string, wanted: string[]) {
+    if (!wanted.length) return this.remove(name, [])
     const node = this.find(name)?.value
-    if (!isSeq(node)) return this.set(name, wanted)
+    if (!isSeq(node) || !node.items.length) return this.set(name, wanted)
     const flow = !!node.flow
     const items = node.items.map((item) => {
       const { from, to } = spanOf(item)
@@ -247,8 +271,10 @@ class Editing {
     })
     const left = [...items]
     const texts = wanted.map((one) => {
-      const at = left.findIndex(({ item }) => isScalar(item) && item.value === one)
-      if (at < 0) return write(one)
+      const at = left.findIndex(
+        ({ item }) => isScalar<FilterValue | null>(item) && String(item.value ?? '') === one,
+      )
+      if (at < 0) return inlineYAML(one)
       const [{ from, to }] = left.splice(at, 1)
       return this.text.slice(from, to)
     })
@@ -277,17 +303,15 @@ class Editing {
       added.delete(nameOf(item))
       if (value === undefined || (isScalar(item.value) && item.value.value === value)) continue
       const { from, to } = spanOf(item.value)
-      this.put(from, to, write(value))
+      this.put(from, to, inlineYAML(value))
     }
-    const texts = [...added].map(([one, value]) => write({ [one]: value }).slice(1, -1))
+    const texts = [...added].map(([one, value]) => inlineYAML({ [one]: value }).slice(1, -1))
     this.append(places.at(-1)!, texts, flow)
   }
 }
 
-const comparable = ({ tasks, layout, folder, columns, filters, sort, limit }: ViewSettings) => {
-  const sorted = [...filters].sort(([a], [b]) => a.localeCompare(b))
-  return JSON.stringify([tasks, layout, folder, columns, sorted, sort, limit])
-}
+const comparable = ({ filters, ...others }: ViewSettings) =>
+  JSON.stringify([[...filters].sort(([a], [b]) => a.localeCompare(b)), others])
 
 /**
  * The changes that give the YAML of a view these settings and touch nothing else in
@@ -296,7 +320,7 @@ const comparable = ({ tasks, layout, folder, columns, filters, sort, limit }: Vi
 export function changeSettings(text: string, wanted: Partial<ViewSettings>): Change[] {
   const before = readSettings(text)
   const after = { ...before, ...wanted }
-  const { tasks, layout, folder, columns, filters, sort, limit } = after
+  const { tasks, layout, folder, columns, filters, sort, limit, group } = after
   const editing = new Editing(text)
   if (tasks !== before.tasks) editing.set('source', tasks ? 'tasks' : 'notes')
   if (layout !== before.layout) editing.set('layout', layout)
@@ -309,6 +333,12 @@ export function changeSettings(text: string, wanted: Partial<ViewSettings>): Cha
   if (wanted.filters) editing.map('filters', filters)
   if (sort !== before.sort) editing.set('sort', sort)
   if (limit !== before.limit) editing.set('limit', limit)
+  if (group !== before.group) {
+    if (group) editing.set('group', group)
+    else editing.remove('group', '')
+  }
+  for (const name of ['order', 'hidden'] as const)
+    if (!same(after[name], before[name])) editing.list(name, after[name])
   const changes = editing.changes.sort(inOrder)
   if (comparable(readSettings(applyChanges(text, changes))) !== comparable(after)) throw unusual()
   return changes

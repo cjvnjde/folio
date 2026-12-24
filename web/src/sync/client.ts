@@ -92,6 +92,7 @@ export class Client {
       flush: this.flush,
       sync: this.sync,
       editOther: changes.editOther,
+      editNote: changes.editNote,
       create: changes.create,
       upload: changes.upload,
       move: changes.move,

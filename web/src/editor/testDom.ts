@@ -23,6 +23,7 @@ vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 Object.assign(Element.prototype, {
   scrollIntoView() {},
   getAnimations: () => [],
+  animate() {},
   setPointerCapture() {},
 })
 Object.assign(Range.prototype, {
