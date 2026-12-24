@@ -6,7 +6,7 @@ import { drawOn, offerMenu } from './blockMenu'
 import { passage } from './buffer'
 import { isPicture, type Picture } from './gallery'
 import { liveData } from './liveData'
-import { editView } from './openView'
+import { editView, keepSettings } from './openView'
 import { Lookups } from './lookups'
 import { dragPictures } from './mediaDrag'
 import { hasEditor } from './diagramKind'
@@ -274,6 +274,7 @@ export class Rendered extends WidgetType {
           }
         : undefined,
       others: this.others,
+      keep: (settings) => keepSettings(view, span(), settings),
       interact: (action, part) => {
         const { from, to } = span()
         const anchor = part ? from + part.from : from,

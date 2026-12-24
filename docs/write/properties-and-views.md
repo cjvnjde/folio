@@ -53,6 +53,8 @@ Drag a card to another column to change the property in its note. On a phone, ho
 
 **New note** below a column creates one with that value, in the folder of the view. It also gets what the filters ask for, so that it stays in the view.
 
+A column stays when you move its last card away, so that you can move one back.
+
 In **Group**, drag the columns into order, hide some, and add a column that has no notes yet.
 
 A board of tasks has the columns **Open** and **Done**.

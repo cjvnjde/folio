@@ -56,6 +56,7 @@ import {
   dateOf,
   groupOf,
   openSettings,
+  orderOf,
   otherSource,
   type FilterValue,
   type ViewSettings,
@@ -433,13 +434,8 @@ function GroupMenu({ settings, notes, change }: MenuProps) {
   )
   const label = (value: string) => groupLabel(group, value, tasks)
 
-  // A column of a board that is in the order also stays when it is empty.
-  const arrange = (values: string[]) =>
-    change({ order: [...values, ...order.filter((value) => hidden.includes(value))] })
   function move(from: number, to: number) {
-    const all = moved(values, from, to)
-    // Those behind the last one that was moved follow by name, unless all of them are few.
-    arrange(all.length <= 20 ? all : all.slice(0, Math.max(to + 1, order.length)))
+    change({ order: orderOf(moved(values, from, to), to, settings) })
   }
   const eye = (value: string, shows: boolean) => (
     <button
@@ -487,8 +483,10 @@ function GroupMenu({ settings, notes, change }: MenuProps) {
                 if (key !== 'Enter' || event.nativeEvent.isComposing || !value) return
                 event.preventDefault()
                 field.value = ''
-                if (!values.includes(value))
-                  arrange([...values.filter(Boolean), value, ...values.filter((one) => !one)])
+                if (values.includes(value)) return
+                // A column that is in the order also stays when it is empty.
+                const all = [...values.filter(Boolean), value, ...values.filter((one) => !one)]
+                change({ order: [...all, ...order.filter((value) => hidden.includes(value))] })
               }}
             />
           )}

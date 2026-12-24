@@ -1,5 +1,5 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands'
-import type { Extension, StateEffect, Text } from '@codemirror/state'
+import { Transaction, type Extension, type StateEffect, type Text } from '@codemirror/state'
 import { EditorView, keymap, repositionTooltips, showTooltip, type TooltipView } from '@codemirror/view'
 import { createElement } from 'react'
 import { keyboardClosed } from '../ui/typing'
@@ -89,10 +89,9 @@ export function toggleMarkdown(view: EditorView) {
   else view.focus()
 }
 
-/** Writes other settings into the YAML of the open view, as one step to undo. */
-function changeView(view: EditorView, wanted: Partial<ViewSettings>) {
-  const open = view.state.facet(openView)
-  const yaml = open && blockAt(view.state.doc, open)
+/** Writes other settings into the YAML of a view, as one step to undo unless nobody chose them. */
+function changeView(view: EditorView, span: Span | null, wanted: Partial<ViewSettings>, chosen = true) {
+  const yaml = span && blockAt(view.state.doc, span)
   if (!yaml) return
   const changes = changeSettings(yaml.source, wanted).map(({ from, to, insert }) => ({
     from: yaml.from + from,
@@ -105,8 +104,17 @@ function changeView(view: EditorView, wanted: Partial<ViewSettings>) {
     // The rules for typing in the note are not for YAML.
     filter: false,
     userEvent: 'input',
-    annotations: isolateHistory.of('full'),
+    annotations: chosen ? isolateHistory.of('full') : Transaction.addToHistory.of(false),
   })
+}
+
+/** Writes down what a view shows, so that it stays that way. */
+export function keepSettings(view: EditorView, span: Span, wanted: Partial<ViewSettings>) {
+  try {
+    changeView(view, span, wanted, false)
+  } catch {
+    // This YAML can only be changed by hand. The view works without it.
+  }
 }
 
 /**
@@ -150,7 +158,7 @@ export function viewTools(props: () => EditorProps, others: OtherNotes): Extensi
       change: (wanted: Partial<ViewSettings>) => {
         stays = true
         try {
-          changeView(view, wanted)
+          changeView(view, view.state.facet(openView), wanted)
         } catch (error) {
           props().onError((error as Error).message)
         }

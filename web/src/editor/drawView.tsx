@@ -4,7 +4,7 @@ import { glide } from './glide'
 import { render, unmount } from './reactWidget'
 import { viewActions, type ViewActions, type ViewProps } from './viewActions'
 import { OtherNotes, selectRows } from './views'
-import { readSettings, type Layout } from './viewSettings'
+import { readSettings, type KeepSettings, type Layout } from './viewSettings'
 import './viewRows.css'
 
 interface Drawing {
@@ -13,6 +13,7 @@ interface Drawing {
   source: string
   props: ViewProps
   actions: ViewActions
+  keep?: KeepSettings
   /** What is shown now. */
   layout?: Layout
   /** Where an item was dropped, to slide from there. */
@@ -23,13 +24,20 @@ interface Drawing {
 }
 const drawings = new WeakMap<HTMLElement, Drawing>()
 
-function start(host: HTMLElement, props: ViewProps, others: OtherNotes, signal: AbortSignal) {
+function start(
+  host: HTMLElement,
+  props: ViewProps,
+  others: OtherNotes,
+  signal: AbortSignal,
+  keep?: KeepSettings,
+) {
   const box = document.createElement('div')
   const drawing: Drawing = {
     box,
     source: '',
     props,
     actions: viewActions(() => drawing.props, others),
+    keep,
     slideFrom: (id, rect) => {
       drawing.dropped = rect && { id, rect }
     },
@@ -45,7 +53,7 @@ function start(host: HTMLElement, props: ViewProps, others: OtherNotes, signal: 
 
 async function draw(host: HTMLElement, drawing: Drawing, others: OtherNotes, signal: AbortSignal) {
   const turn = (drawing.turn = Symbol('turn'))
-  const { box, source, props, actions, slideFrom } = drawing
+  const { box, source, props, actions, keep, slideFrom } = drawing
   const settings = readSettings(source)
   if (box.parentNode !== host) host.textContent = 'Reading notes…'
   const { columns, filters, sort, group, layout } = settings
@@ -55,7 +63,10 @@ async function draw(host: HTMLElement, drawing: Drawing, others: OtherNotes, sig
   const rows = selectRows(settings, notes)
   const show = () =>
     flushSync(() =>
-      render(box, <DynamicView {...{ settings, notes, rows, missing, props, actions, box, slideFrom }} />),
+      render(
+        box,
+        <DynamicView {...{ settings, notes, rows, missing, props, actions, keep, box, slideFrom }} />,
+      ),
     )
   if (drawing.layout === layout && box.parentNode === host) glide(box, show, drawing.dropped)
   else show()
@@ -71,8 +82,9 @@ export async function renderView(
   props: ViewProps,
   signal: AbortSignal,
   others = new OtherNotes(),
+  keep?: KeepSettings,
 ) {
-  const drawing = drawings.get(host) ?? start(host, props, others, signal)
+  const drawing = drawings.get(host) ?? start(host, props, others, signal, keep)
   Object.assign(drawing, { source, props })
   await draw(host, drawing, others, signal)
 }

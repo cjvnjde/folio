@@ -269,6 +269,36 @@ describe('the menus', () => {
     expect(note.all('.view-column').map((one) => one.ariaLabel)).toEqual(['Active', 'Done', 'On hold'])
   })
 
+  it('keep the column of a board that becomes empty, as no step to undo', async () => {
+    const texts = { ...files }
+    const editNote = async (id: string, change: (text: string) => string) => {
+      const before = texts[id]
+      texts[id] = change(before)
+      return { before, after: texts[id] }
+    }
+    const source = 'layout: board # by status'
+    const text = ('Text\n\n' + block(source) + '\n\nMore').replaceAll('\n', '\r\n')
+    const note = await openWith(text, {
+      read: (async (id: string) => ({ id, path: id, text: texts[id] })) as unknown as EditorProps['read'],
+      editNote,
+    })
+    const columns = () => note.all('.view-column').map((one) => one.ariaLabel)
+    expect(columns()).toEqual(['Active', 'Done'])
+    await note.do(() => note.find('[aria-label="Move “Beta”"]')!.click())
+    await note.do(() =>
+      note
+        .all('[role=menuitemradio]')
+        .find((one) => one.textContent === 'Active')!
+        .click(),
+    )
+    expect(texts['Projects/Beta.md']).toContain('status: Active\n')
+    expect(columns()).toEqual(['Active', 'Done'])
+    const kept = text.replace(source, source + '\r\norder: [Active, Done]')
+    expect(note.text()).toBe(kept)
+    undo(note.view)
+    expect(note.text()).toBe(kept)
+  })
+
   it('make a calendar, with a date that the notes have', async () => {
     const note = await opened('source: notes\nlayout: table')
     await note.press('Calendar')

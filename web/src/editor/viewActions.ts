@@ -23,11 +23,13 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
     title: string,
     run: (text: string) => string,
     back: (after: string) => (text: string) => string,
+    changed?: () => void,
   ) {
     const { editNote, onError } = props()
     if (!editNote) return
     try {
       const { before, after } = await editNote(id, run)
+      if (before !== after) changed?.()
       others.changed(id, after)
       if (before === after) return
       const undo = async () => {
@@ -50,7 +52,14 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
   }
 
   const actions = {
-    setValue(row: ViewRow, name: string, value: Value, title = `Changed ${name} of ${rowName(row)}`) {
+    /** `changed` runs before the view is drawn with the new value. */
+    setValue(
+      row: ViewRow,
+      name: string,
+      value: Value,
+      title = `Changed ${name} of ${rowName(row)}`,
+      changed?: () => void,
+    ) {
       const { fields, types, tags } = row.summary
       const seen: Value =
         name === 'tags'
@@ -61,6 +70,7 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
         title,
         (text) => withProperty(text, name, seen.value, value),
         (after) => (text) => withProperty(text, name, storedValue(after, name)?.value ?? '', seen),
+        changed,
       )
     },
     tick(row: ViewRow, done: boolean) {
@@ -73,17 +83,25 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
       )
     },
     /** Gives a row another value in place of one that it has, such as in another column of a board. */
-    async move(row: ViewRow, name: string, from: string, to: string, notes: Summaries, title: string) {
+    async move(
+      row: ViewRow,
+      name: string,
+      from: string,
+      to: string,
+      notes: Summaries,
+      title: string,
+      changed?: () => void,
+    ) {
       if (row.task && name === 'done') return actions.tick(row, to === 'true')
       const type = typeOf(notes, name, row)
-      if (type !== 'List') return actions.setValue(row, name, { type, value: to }, title)
+      if (type !== 'List') return actions.setValue(row, name, { type, value: to }, title, changed)
       const { fields, tags } = row.summary
       const own = items((name === 'tags' ? tags : fields.get(name)) ?? '')
       if (from && !own.includes(from))
         return props().onError?.(`The tag “${from}” is in the text of ${rowName(row)}. Change it there.`)
       const next = own.length ? own.map((one) => (one === from ? to : one)) : []
       const value = [...new Set(from ? next : [...own, to])].filter(Boolean).join(', ')
-      return actions.setValue(row, name, { type, value }, title)
+      return actions.setValue(row, name, { type, value }, title, changed)
     },
     /**
      * Creates a note that the view shows: in its folder, with what its filters ask for, and

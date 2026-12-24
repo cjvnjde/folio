@@ -7,6 +7,7 @@ import { notify } from '../ui/Toasts'
 import { renderView } from './drawView'
 import type { ViewProps } from './viewActions'
 import { OtherNotes } from './views'
+import { changeSettings, type KeepSettings } from './viewSettings'
 
 vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 
@@ -44,7 +45,17 @@ async function open(source: string, texts: Record<string, string> = notes) {
     onLink,
     onError,
   } as unknown as ViewProps
-  const draw = (next = source) => act(async () => renderView(host, next, props, controller.signal, others))
+  let yaml = source
+  const keep = vi.fn<KeepSettings>((settings) => {
+    for (const { from, to, insert } of changeSettings(yaml, settings).toReversed())
+      yaml = yaml.slice(0, from) + insert + yaml.slice(to)
+    void renderView(host, yaml, props, controller.signal, others)
+  })
+  const draw = (next = source) =>
+    act(async () => {
+      yaml = next
+      await renderView(host, next, props, controller.signal, others, keep)
+    })
   await draw()
   onTestFinished(async () => {
     await act(async () => controller.abort())
@@ -61,6 +72,7 @@ async function open(source: string, texts: Record<string, string> = notes) {
     host,
     files,
     props,
+    keep,
     onError,
     onLink,
     draw,
@@ -388,12 +400,35 @@ describe('a board', () => {
     const view = await open(board)
     await moveTo(view, 'Oslo', 'Idea')
     expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'].replace('Booked', 'Idea'))
-    expect(columns(view)).toEqual(['Idea: Oslo: Paris', 'No status: Rome'])
+    expect(columns(view)).toEqual(['Booked', 'Idea: Oslo: Paris', 'No status: Rome'])
     expect(document.activeElement!.ariaLabel).toBe('Move “Oslo”')
     expect(notify).toHaveBeenLastCalledWith('Moved “Oslo” to Idea', expect.any(Function))
     expect(view.onLink).not.toHaveBeenCalled()
     await view.undo()
     expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris', 'No status: Rome'])
+  })
+
+  it('keeps a column when its last card leaves', async () => {
+    const view = await open(board + '\nhidden: [Later]\norder: [Later]')
+    // Another card is left, or there is none for the column in any case.
+    await moveTo(view, 'Rome', 'Idea')
+    expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome'])
+    await moveTo(view, 'Rome', 'Booked')
+    expect(view.keep).not.toHaveBeenCalled()
+    await moveTo(view, 'Paris', 'Booked')
+    expect(view.keep).toHaveBeenLastCalledWith({ order: ['Booked', 'Idea', 'Later'] })
+    expect(columns(view)).toEqual(['Booked: Oslo: Paris: Rome', 'Idea'])
+    await moveTo(view, 'Paris', 'Idea')
+    await moveTo(view, 'Paris', 'Booked')
+    expect(columns(view)).toEqual(['Booked: Oslo: Paris: Rome', 'Idea'])
+    expect(view.keep).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes nothing about a column if its card can not leave', async () => {
+    const view = await open(board + '\ngroup: tags')
+    await moveTo(view, 'Oslo', 'No tags', 'winter')
+    expect(view.onError).toHaveBeenCalled()
+    expect(view.keep).not.toHaveBeenCalled()
   })
 
   it('takes a value away, and replaces only one in a list', async () => {
@@ -498,7 +533,7 @@ describe('a board', () => {
     await mouse('mousemove', 260)
     expect(view.all('[data-over]').map((one) => one.ariaLabel)).toEqual(['Idea'])
     await mouse('mouseup', 260)
-    expect(columns(view)).toEqual(['Idea: Oslo: Paris: Rome'])
+    expect(columns(view)).toEqual(['Booked', 'Idea: Oslo: Paris: Rome'])
     expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'].replace('Booked', 'Idea'))
     expect(view.onLink).not.toHaveBeenCalled()
     await afterDrop()

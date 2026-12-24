@@ -2,7 +2,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import type { ViewActions, ViewProps } from './viewActions'
 import type { Group, Summaries, ViewRow } from './views'
 import { groupRows } from './views'
-import { dateOf, groupOf, type ViewSettings } from './viewSettings'
+import { dateOf, groupOf, type KeepSettings, type ViewSettings } from './viewSettings'
 import { ViewBoard } from './ViewBoard'
 import { ViewCalendar } from './ViewCalendar'
 import { ViewCards } from './ViewCards'
@@ -16,6 +16,8 @@ export interface ViewParts {
   rows: ViewRow[]
   props: ViewProps
   actions: ViewActions
+  /** Missing where the note with the view can't be changed, such as in an old version. */
+  keep?: KeepSettings
   /** The element around the view. */
   box: HTMLElement
   /** Lets an item come from this place when the view is drawn the next time. */

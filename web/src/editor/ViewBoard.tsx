@@ -10,6 +10,7 @@ import { NewNote } from './NewNote'
 import { CardTitle, CardValues, opensNote, stop } from './ViewCard'
 import { droppedAt, outsideOfTheNote, slowly, useCardSensors } from './viewDrag'
 import { glideId, groupLabel, isProperty, typeOf, type ViewRow } from './views'
+import { orderOf } from './viewSettings'
 
 type Props = ViewParts & { groups: ShownGroup[] }
 
@@ -23,7 +24,7 @@ const cardIn = (box: HTMLElement, id: string) =>
 
 /** The rows on cards in columns, one for each value of a property. */
 export function ViewBoard({ groups, ...view }: Props) {
-  const { settings, rows, notes, actions, props, box, slideFrom } = view
+  const { settings, rows, notes, actions, keep, props, box, slideFrom } = view
   const { group, tasks } = settings
   const ticks = tasks && group === 'done'
   const [dragged, setDragged] = useState<{ row: ViewRow; from: string }>()
@@ -48,13 +49,26 @@ export function ViewBoard({ groups, ...view }: Props) {
     canEmpty && !columns.some(({ value }) => !value) ? [...columns, { value: '', label: label('') }] : columns
   const canMove = (row: ViewRow) => !!props.editNote && (ticks || isProperty(group, row, tasks))
 
+  // A column stays when its last card leaves, so that one can come back.
+  function keepColumn(value: string) {
+    const { order } = settings
+    const shown = groups.map((one) => one.value).filter((one) => one || order.includes(''))
+    keep?.({ order: orderOf(shown, shown.indexOf(value), settings) })
+  }
   function move(row: ViewRow, from: string, to: string, rect?: DOMRect) {
     if (from === to) return
+    // Those of checkboxes stay anyway, and the one without a value is there for each card that moves.
+    const empties =
+      from &&
+      groups.find(({ value }) => value === from)?.count === 1 &&
+      !settings.order.includes(from) &&
+      typeOf(notes, group, row) !== 'Checkbox'
     const [old, next] = [glideId(row, group, from), glideId(row, group, to)]
     if (!rect) moved.current = next
     slideFrom(next, rect ?? cardIn(box, old)?.getBoundingClientRect())
     setMoving(rect ? old : '')
-    void actions.move(row, group, from, to, notes, `Moved ${rowName(row)} to ${label(to)}`)
+    const title = `Moved ${rowName(row)} to ${label(to)}`
+    void actions.move(row, group, from, to, notes, title, () => empties && keepColumn(from))
   }
   return (
     <DndContext

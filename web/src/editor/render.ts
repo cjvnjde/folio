@@ -10,6 +10,7 @@ import type { Point } from './equationWidget'
 import { embed, graphic, markup, type Context } from './markup'
 import { reel, showPicture } from './reel'
 import type { EditorProps } from './types'
+import type { KeepSettings } from './viewSettings'
 import type { OtherNotes } from './views'
 import './render.css'
 
@@ -122,11 +123,12 @@ async function draw(
   cached: string | undefined,
   ctx: Context,
   others?: OtherNotes,
+  keep?: KeepSettings,
 ) {
   const { props, signal, connectData } = ctx
   switch (kind) {
     case 'view':
-      return renderView(body, source, props, signal, others)
+      return renderView(body, source, props, signal, others, keep)
     case 'interactive':
       return body.replaceChildren(htmlPreview(source, connectData))
     case 'srcdoc':
@@ -257,6 +259,7 @@ interface BlockOptions {
   lookups?: Lookups
   /** What dynamic views know of the other notes. */
   others?: OtherNotes
+  keep?: KeepSettings
   /** Runs each time the block was drawn. */
   onShown?: () => void
 }
@@ -278,6 +281,7 @@ export function renderBlock(
     strip,
     lookups = new Lookups(),
     others,
+    keep,
     onShown,
   }: BlockOptions,
 ) {
@@ -353,7 +357,7 @@ export function renderBlock(
     try {
       if (source.length > limits[kind]) throw new Error('Source is too large to preview')
       if (kind === 'gallery') gallery(body, strip!, ctx)
-      else await draw(body, kind, source, cached, ctx, others)
+      else await draw(body, kind, source, cached, ctx, others, keep)
     } catch (err) {
       if (!signal.aborted) showError(body, err)
     }

@@ -32,6 +32,9 @@ export interface ViewSettings {
   hidden: string[]
 }
 
+/** Writes settings into the note of a view, so that it stays as it is shown. */
+export type KeepSettings = (settings: Partial<ViewSettings>) => void
+
 export const MOST_COLUMNS = 20
 export const MOST_ROWS = 500
 
@@ -132,6 +135,15 @@ export function readSettings(text: string): ViewSettings {
     hidden: values('hidden'),
   }
 }
+
+/**
+ * The order to write down so that the groups stay as they are shown. Those behind `last` follow
+ * by name anyway, unless all of them are few.
+ */
+export const orderOf = (values: string[], last: number, { order, hidden }: ViewSettings) => [
+  ...(values.length <= 20 ? values : values.slice(0, Math.max(last + 1, order.length))),
+  ...order.filter((value) => hidden.includes(value)),
+]
 
 /** The property that has the days of a calendar. */
 export const dateOf = ({ date }: Pick<ViewSettings, 'date'>) => date || 'date'
