@@ -1,5 +1,5 @@
 // The notes in the pictures: a trip to the mountains, and one note for each feature.
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const repo = join(import.meta.dirname, '../..')
@@ -408,6 +408,14 @@ const canvas = {
   ],
 }
 
+// Edited last, for the recent notes. The others follow, each an hour older.
+const recent = [
+  'Trips/Trail notes.md',
+  'Plans/Dolomites.md',
+  'Journal/On the water.md',
+  'Photography/Shot list.md',
+]
+
 /** Writes the sample vault to a folder, ready for a first start. */
 export function writeVault(root) {
   const put = (path, write) => {
@@ -415,6 +423,10 @@ export function writeVault(root) {
     write(join(root, path))
   }
   for (const [path, text] of Object.entries(notes)) put(path, (file) => writeFileSync(file, text))
+  for (const [hours, path] of [...new Set([...recent, ...Object.keys(notes)])].entries()) {
+    const edited = Date.now() / 1000 - 3600 * (hours + 1)
+    utimesSync(join(root, path), edited, edited)
+  }
   for (const name of ['lake', 'meadow', 'grove', 'boathouse', 'ridge', 'cabin'])
     put(`Trips/assets/${name}.png`, (file) => cpSync(join(import.meta.dirname, 'art', name + '.png'), file))
   put('Trips/assets/elevation.html', (file) => cpSync(join(import.meta.dirname, 'art/elevation.html'), file))
