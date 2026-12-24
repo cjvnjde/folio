@@ -10,7 +10,7 @@ sort: when
 ```
 
 Before you write one
-- The values have to be in the notes. list and read a few of them to see which properties they have, with their exact names and values. When a property is missing that the view needs, add it to the notes if the owner agrees, or say so.
+- The values have to be in the notes. list them and read two or three, never all, to see which properties they have, with their exact names and values. When a property is missing that the view needs, add it to the notes if the owner agrees, or say so.
 - Write the block and nothing in its place: never a table or a list that you filled in yourself, because it would soon be out of date.
 - The owner changes it with a toolbar, so leave out settings that only repeat what happens without them.
 
