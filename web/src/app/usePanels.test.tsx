@@ -60,8 +60,10 @@ it('closes the topmost panel, and says when there is none', () => {
   let closed = false
   const close = () => act(() => void (closed = result.current.closeTop()))
   act(() => result.current.showTree(true))
+  refocus.mockClear()
   close()
   expect(result.current.tree).toBe(false)
+  expect(refocus).toHaveBeenCalledTimes(1)
   act(() => result.current.showSide('Chat'))
   refocus.mockClear()
   close()

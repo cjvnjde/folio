@@ -76,8 +76,10 @@ export function usePanels({
     },
     closeSheet: () => update({ side: null, outline: false }),
     closeTop() {
-      if (drawer) setDrawer(false)
-      else if (side) showSide(null)
+      if (drawer) {
+        setDrawer(false)
+        refocus()
+      } else if (side) showSide(null)
       // Only on a small screen does it cover the note.
       else if (small && outline) showOutline(false)
       else return false
