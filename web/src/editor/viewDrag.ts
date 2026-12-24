@@ -1,4 +1,12 @@
-import { MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import {
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type Modifier,
+} from '@dnd-kit/core'
+import { getEventCoordinates } from '@dnd-kit/utilities'
 
 // What the layouts with cards to drag have in common.
 
@@ -13,6 +21,14 @@ export const useCardSensors = () =>
 export function droppedAt({ active }: DragEndEvent) {
   const { left, top, width, height } = active.rect.current.translated ?? {}
   return left === undefined ? undefined : new DOMRect(left, top, width, height)
+}
+
+/** Puts what is dragged above the pointer, where it hides nothing that it could be dropped on. */
+export const abovePointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+  const at = activatorEvent && getEventCoordinates(activatorEvent)
+  if (!at || !draggingNodeRect) return transform
+  const { left, top } = draggingNodeRect
+  return { ...transform, x: transform.x + at.x - left - 20, y: transform.y + at.y - top - 44 }
 }
 
 // The texts for screen readers would be a part of the note otherwise.

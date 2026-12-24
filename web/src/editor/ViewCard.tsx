@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react'
+import type { MouseEvent, ReactNode, SyntheticEvent } from 'react'
 import { relative } from '../vault/paths'
 import type { ViewParts } from './DynamicView'
 import { NoteLink, TaskBox, textOf } from './ViewTable'
@@ -54,6 +54,9 @@ export function CardValues({ row, settings, seen }: Props & { seen: string[] }) 
     </span>
   )
 }
+
+/** Keeps an event away from the card around an element. */
+export const stop = (event: SyntheticEvent) => event.stopPropagation()
 
 /** A click on a card opens its note, unless it was for something on the card. */
 export const opensNote =

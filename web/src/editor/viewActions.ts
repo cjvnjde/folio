@@ -93,25 +93,19 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
       name: string,
       { folder, filters, tasks }: ViewSettings,
       notes: Summaries,
-      more: [string, string][],
+      more: [string, Value][],
     ) {
       const { doc, entries, read, createNote, onError } = props()
       try {
         const path = availableName(entries, folder || dirname(doc.path), name.trim() + '.md')
         let text = await newNote(path, name.trim(), entries, read)
-        const values = [...filters].filter(([name]) => ofNote(name) && !tasks)
-        for (const [name, value] of [...values, ...more]) {
-          const type =
-            typeof value === 'number'
-              ? 'Number'
-              : typeof value === 'boolean'
-                ? 'Checkbox'
-                : typeOf(notes, name)
-          text = withProperty(text, name, storedValue(text, name)?.value ?? '', {
-            type,
-            value: String(value),
-          })
-        }
+        const wanted = [...filters].filter(([name]) => ofNote(name) && !tasks)
+        const values = wanted.map(([name, value]): [string, Value] => {
+          const type = { number: 'Number', boolean: 'Checkbox', string: typeOf(notes, name) } as const
+          return [name, { type: type[typeof value as keyof typeof type], value: String(value) }]
+        })
+        for (const [name, value] of [...values, ...more])
+          text = withProperty(text, name, storedValue(text, name)?.value ?? '', value)
         await createNote!(path, 'note', text)
         return true
       } catch (error) {

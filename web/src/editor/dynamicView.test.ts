@@ -89,6 +89,9 @@ async function open(source: string, texts: Record<string, string> = notes) {
   }
 }
 
+/** A click right after a drop is a part of the drag, so it does nothing. */
+const afterDrop = () => new Promise((resolve) => setTimeout(resolve, 60))
+
 beforeEach(() => {
   localStorage.clear()
   vi.mocked(notify).mockClear()
@@ -473,5 +476,145 @@ describe('a board', () => {
     expect(columns(view)).toEqual(['Idea: Oslo: Paris: Rome'])
     expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'].replace('Booked', 'Idea'))
     expect(view.onLink).not.toHaveBeenCalled()
+    await afterDrop()
+  })
+})
+
+describe('a calendar', () => {
+  const calendar = 'layout: calendar\ndate: when\ncolumns: [note, status]'
+  const dated = {
+    'Trips/Oslo.md': '---\nwhen: 2026-12-10T09:30 # early\nstatus: Booked\n---',
+    'Trips/Paris.md': '---\nwhen: 2026-12-10\n---',
+    'Trips/Rome.md': '---\nwhen: 2027-01-02\n---',
+    'Trips/Crete.md': '---\nwhen: 2027-03-05\n---',
+    'Trips/Alps.md': 'No date\n',
+  }
+  type View = Awaited<ReturnType<typeof open>>
+  /** What is written on the days that have something. */
+  const days = (view: View) =>
+    view
+      .all('.view-day-cell')
+      .filter((cell) => cell.childElementCount > 1)
+      .map((cell) => cell.innerText || [...cell.children].map((one) => one.textContent).join(' '))
+  const day = (view: View, date: string) => view.host.querySelector<HTMLElement>(`[data-day="${date}"]`)!
+  const title = (view: View) => view.host.querySelector('header h3')!.textContent
+  const press = (view: View, name: string) =>
+    view.click(view.all('button').find((one) => (one.ariaLabel ?? one.textContent.trim()) === name)!)
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-24T12:00'), toFake: ['Date'] })
+    vi.stubGlobal('innerWidth', 1200)
+    onTestFinished(() => void vi.useRealTimers())
+  })
+
+  it('has the notes on their days, also those of the next month that it shows', async () => {
+    const view = await open(calendar, dated)
+    expect(title(view)).toBe('December 2026')
+    expect(days(view)).toEqual(['10 Paris 09:30Oslo', '2 Rome'])
+    expect(view.host.querySelector('[aria-current=date]')!.textContent).toBe('24')
+    expect(view.host.querySelector('small')!.textContent).toBe(
+      '2 notes · 2 in other months · 1 without a date',
+    )
+  })
+
+  it('goes to other months and back', async () => {
+    const view = await open(calendar, dated)
+    await press(view, 'Next month')
+    expect([title(view), ...days(view)]).toEqual(['January 2027', '2 Rome'])
+    // Another view of the note does not lose the place, and neither does this one when it is drawn anew.
+    await view.draw()
+    expect(title(view)).toBe('January 2027')
+    await press(view, 'Today')
+    await press(view, 'Previous month')
+    expect(title(view)).toBe('November 2026')
+    await press(view, 'Today')
+    expect(title(view)).toBe('December 2026')
+  })
+
+  it('goes from day to day with the arrow keys', async () => {
+    const view = await open(calendar, dated)
+    day(view, '2026-12-24').focus()
+    await view.key('ArrowDown')
+    await view.key('ArrowRight')
+    expect(document.activeElement).toBe(day(view, '2027-01-01'))
+    expect(title(view)).toBe('January 2027')
+    await view.click(view.all('header button')[1])
+  })
+
+  it('has a list for each day, where the date can be changed without dragging', async () => {
+    const view = await open(calendar, dated)
+    await view.click(day(view, '2026-12-10'))
+    const list = () => view.all('[role=dialog] .view-card').map((one) => one.textContent)
+    expect(list()).toEqual(['Paris', 'OsloBooked'])
+    await press(view, 'Change the date of “Paris”')
+    expect(view.field().type).toBe('date')
+    await view.write('2026-12-11')
+    await view.key('Enter', {}, view.field())
+    expect(view.files.get('Trips/Paris.md')).toBe('---\nwhen: 2026-12-11\n---')
+    expect(list()).toEqual(['OsloBooked'])
+    expect(days(view)).toEqual(['10 09:30Oslo', '11 Paris', '2 Rome'])
+  })
+
+  it('creates a note on a day', async () => {
+    const view = await open(calendar + '\nfolder: Trips', dated)
+    await view.click(day(view, '2026-12-31'))
+    await press(
+      view,
+      `New note on ${new Date(2026, 11, 31).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`,
+    )
+    const name = document.activeElement as HTMLInputElement
+    name.value = 'Party'
+    await view.key('Enter')
+    expect(view.files.get('Trips/Party.md')).toBe('---\nwhen: 2026-12-31\n---\n')
+    expect(days(view)).toContain('31 Party')
+  })
+
+  it('moves a note that is dragged, and keeps its time', async () => {
+    const view = await open(calendar, dated)
+    const places = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const at = view.all('.view-day-cell').indexOf(this.closest<HTMLElement>('.view-day-cell')!)
+      return new DOMRect((Math.max(at, 0) % 7) * 100, Math.floor(Math.max(at, 0) / 7) * 100, 100, 100)
+    })
+    onTestFinished(() => places.mockRestore())
+    const to = view.all('.view-day-cell').indexOf(day(view, '2026-12-16').parentElement!)
+    const mouse = (type: string, clientX: number, clientY: number, target: EventTarget = document) =>
+      view.run(() =>
+        target.dispatchEvent(
+          new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button: 0, buttons: 1 }),
+        ),
+      )
+    const chip = view.all('.view-chip').find((one) => one.textContent.includes('Oslo'))!
+    await mouse('mousedown', 10, 10, chip)
+    await mouse('mousemove', 30, 30)
+    await mouse('mousemove', (to % 7) * 100 + 50, Math.floor(to / 7) * 100 + 50)
+    await mouse('mouseup', (to % 7) * 100 + 50, Math.floor(to / 7) * 100 + 50)
+    expect(view.files.get('Trips/Oslo.md')).toBe(dated['Trips/Oslo.md'].replace('12-10', '12-16'))
+    expect(days(view)).toEqual(['10 Paris', '16 09:30Oslo', '2 Rome'])
+    await view.undo()
+    expect(view.files.get('Trips/Oslo.md')).toBe(dated['Trips/Oslo.md'])
+    await afterDrop()
+  })
+
+  it('shows marks and the list of one day where there is little room', async () => {
+    vi.stubGlobal('innerWidth', 375)
+    const view = await open(calendar, dated)
+    expect(view.all('.view-chip')).toEqual([])
+    expect(day(view, '2026-12-10').parentElement!.querySelectorAll('.view-marks > i')).toHaveLength(2)
+    await view.click(day(view, '2026-12-10'))
+    expect(view.all('.view-day-list .view-card').map((one) => one.textContent)).toEqual([
+      'Paris',
+      'OsloBooked',
+    ])
+  })
+
+  it('only shows the last edits', async () => {
+    const view = await open('layout: calendar\ndate: edited', dated)
+    view.props.entries = view.props.entries.map((entry) => ({ ...entry, editedAt: '2026-12-22T10:00:00Z' }))
+    await view.draw()
+    expect(days(view)).toEqual(['22 Alps Crete Oslo 2 more'])
+    await view.click(day(view, '2026-12-22'))
+    expect(view.all('[role=dialog] :is(.view-card-menu, .view-new)')).toEqual([])
   })
 })

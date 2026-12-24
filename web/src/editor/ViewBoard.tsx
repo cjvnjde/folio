@@ -1,14 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Menu } from '@base-ui/react/menu'
 import { DndContext, DragOverlay, pointerWithin, useDraggable, useDroppable } from '@dnd-kit/core'
-import { Check, Ellipsis, Plus } from 'lucide-react'
+import { Check, Ellipsis } from 'lucide-react'
 import { MenuPopup } from '../ui/MenuPopup'
 import type { ShownGroup, ViewParts } from './DynamicView'
 import { rowName } from './viewActions'
-import { CardTitle, CardValues, opensNote } from './ViewCard'
+import { NewNote } from './NewNote'
+import { CardTitle, CardValues, opensNote, stop } from './ViewCard'
 import { droppedAt, outsideOfTheNote, slowly, useCardSensors } from './viewDrag'
-import { glideId, groupLabel, isProperty, type ViewRow } from './views'
+import { glideId, groupLabel, isProperty, typeOf, type ViewRow } from './views'
 
 type Props = ViewParts & { groups: ShownGroup[] }
 
@@ -78,7 +79,13 @@ export function ViewBoard({ groups, ...view }: Props) {
               count={rows.length < count ? `${rows.length} of ${count}` : String(count)}
               add={
                 props.createNote && !tasks && group !== 'folder' && group !== 'edited'
-                  ? (name) => actions.create(name, settings, notes, value ? [[group, value]] : [])
+                  ? (name) =>
+                      actions.create(
+                        name,
+                        settings,
+                        notes,
+                        value ? [[group, { type: typeOf(notes, group), value }]] : [],
+                      )
                   : undefined
               }
             >
@@ -134,12 +141,10 @@ function Column({
         <span className="view-group-count">{count}</span>
       </h3>
       <ul>{children}</ul>
-      {add && <NewNote label={label} add={add} />}
+      {add && <NewNote where={`in ${label}`} add={add} />}
     </section>
   )
 }
-
-const stop = (event: SyntheticEvent) => event.stopPropagation()
 
 function Card({
   row,
@@ -195,40 +200,5 @@ function Card({
       )}
       <CardValues row={row} {...view} seen={[view.settings.group]} />
     </li>
-  )
-}
-
-/** A button that becomes a field for the name of a new note. */
-export function NewNote({ label, add }: { label: string; add: (name: string) => Promise<boolean> }) {
-  const [open, setOpen] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  if (!open)
-    return (
-      <button
-        ref={button}
-        type="button"
-        className="view-new"
-        aria-label={`New note in ${label}`}
-        onClick={() => setOpen(true)}
-      >
-        <Plus /> New note
-      </button>
-    )
-  return (
-    <input
-      autoFocus
-      className="view-new-name"
-      aria-label={`Name of the new note in ${label}`}
-      placeholder="Name"
-      autoComplete="off"
-      onBlur={(event) => !event.currentTarget.value.trim() && setOpen(false)}
-      onKeyDown={async (event) => {
-        const { currentTarget: field, key } = event
-        if (key === 'Escape') setOpen(false)
-        else if (key !== 'Enter' || event.nativeEvent.isComposing || !field.value.trim()) return
-        else if (await add(field.value)) field.value = ''
-        event.preventDefault()
-      }}
-    />
   )
 }

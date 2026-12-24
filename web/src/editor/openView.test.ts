@@ -188,7 +188,7 @@ describe('the toolbar of a view', () => {
 
   it('opens the source of a view with a mistake, and works once that is gone', async () => {
     const note = await openWith(block('layout: tabel'))
-    expect(note.shown()).toContain('“layout” is table, list, board or cards')
+    expect(note.shown()).toContain('“layout” is table, list, board, cards or calendar')
     await note.do(() => note.find('.fr-view .fr-body')!.click())
     expect(note.view.state.facet(openView)?.markdown).toBe(true)
     expect(note.view.contentDOM.textContent).toContain('layout: tabel')
@@ -267,6 +267,19 @@ describe('the menus', () => {
     await note.key('Enter')
     expect(note.yaml()).toContain('\norder: [Active, Done, On hold]')
     expect(note.all('.view-column').map((one) => one.ariaLabel)).toEqual(['Active', 'Done', 'On hold'])
+  })
+
+  it('make a calendar, with a date that the notes have', async () => {
+    const note = await opened('source: notes\nlayout: table')
+    await note.press('Calendar')
+    // No note has the property date, and none has another one with a day.
+    expect(note.yaml()).toBe('source: notes\nlayout: calendar')
+    await note.press('Date')
+    expect(names(note.all('.view-item'))).toEqual(['Date', 'Edited'])
+    await note.press('Edited')
+    expect(note.yaml()).toBe('source: notes\nlayout: calendar\ndate: edited')
+    await note.press('Table')
+    expect(note.yaml()).toBe('source: notes\nlayout: table\ndate: edited')
   })
 
   it('add, move and remove columns', async () => {

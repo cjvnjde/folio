@@ -1,9 +1,10 @@
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import type { ViewActions, ViewProps } from './viewActions'
 import type { Group, Summaries, ViewRow } from './views'
 import { groupRows } from './views'
-import { groupOf, type ViewSettings } from './viewSettings'
+import { dateOf, groupOf, type ViewSettings } from './viewSettings'
 import { ViewBoard } from './ViewBoard'
+import { ViewCalendar } from './ViewCalendar'
 import { ViewCards } from './ViewCards'
 import { ViewList, ViewTable } from './ViewTable'
 
@@ -46,19 +47,34 @@ function limited(groups: Group[], limit: number, share: boolean): ShownGroup[] {
 
 const layouts = { table: ViewTable, list: ViewList, board: ViewBoard, cards: ViewCards }
 
-/** A dynamic view with its rows, in any layout. */
-export function DynamicView({ missing, ...parts }: ViewParts & { missing: number }) {
-  const settings = { ...parts.settings, group: groupOf(parts.settings) }
-  const view = { ...parts, settings }
-  const { rows, actions } = view
+/** The rows in groups, for every layout but the calendar. */
+function Grouped({ children, ...view }: ViewParts & { children: (summary: string) => ReactNode }) {
+  const { settings, rows } = view
   const { limit, group, tasks, layout } = settings
-  const Layout = layouts[layout]
+  const Layout = layouts[layout as keyof typeof layouts]
   const all = group ? groupRows(rows, settings) : [{ value: '', rows }]
   const total = group ? new Set(all.flatMap((one) => one.rows)).size : rows.length
   const groups = limited(all, limit, layout === 'board')
   const shown = new Set(groups.flatMap((one) => one.rows)).size
   const cut = groups.some((one) => one.rows.length < one.count)
   const noun = tasks ? 'task' : 'note'
+  return (
+    <>
+      <Layout {...view} groups={groups} />
+      {children(
+        total
+          ? `${cut ? `${shown} of ` : ''}${total} ${noun}${total === 1 ? '' : 's'}`
+          : `No matching ${noun}s`,
+      )}
+    </>
+  )
+}
+
+/** A dynamic view with its rows, in any layout. */
+export function DynamicView({ missing, ...parts }: ViewParts & { missing: number }) {
+  const { settings, actions } = parts
+  const view = { ...parts, settings: { ...settings, group: groupOf(settings), date: dateOf(settings) } }
+  const Content = settings.layout === 'calendar' ? ViewCalendar : Grouped
 
   function press(event: KeyboardEvent) {
     const { key, target } = event
@@ -70,13 +86,14 @@ export function DynamicView({ missing, ...parts }: ViewParts & { missing: number
   }
   return (
     <div className="view-box" onKeyDown={press}>
-      <Layout {...view} groups={groups} />
-      <small>
-        {total
-          ? `${cut ? `${shown} of ` : ''}${total} ${noun}${total === 1 ? '' : 's'}`
-          : `No matching ${noun}s`}
-        {missing > 0 && ` · ${missing} unavailable on this device`}
-      </small>
+      <Content {...view}>
+        {(summary) => (
+          <small>
+            {summary}
+            {missing > 0 && ` · ${missing} unavailable on this device`}
+          </small>
+        )}
+      </Content>
     </div>
   )
 }

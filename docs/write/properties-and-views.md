@@ -27,11 +27,12 @@ A view lists other notes, or the tasks in them. Type `/view`. It is always up to
 
 Click a heading of the view, or the number of notes below it, for its toolbar:
 
-- **Table**, **List**, **Board** or **Cards** changes how it looks. The other settings stay when you change it.
+- **Table**, **List**, **Board**, **Cards** or **Calendar** changes how it looks. The other settings stay when you change it.
 - **Notes** or **Tasks** is what it lists, from one folder or all.
 - **Columns** adds properties as columns, or **Properties** what shows on cards, and **Edited** for the day of the last edit. Drag them into order.
 - **Filter** keeps the notes with a value, such as `status` is `planned`. A note has to match all filters. For `tags`, a [tag in the text](links-and-tags.md#tags) counts too, and `trip` also finds `#trip/hiking`.
 - **Group** puts rows with the same value together, such as all trips with the same `status`. Drag the groups into order, and hide some with the eye. A click on the name of a group closes it on this device.
+- **Date** is there for a calendar, in place of **Group**. It has the property with the day of each note.
 - **Sort** has the order, and the most rows to show.
 
 ### Change notes in a view
@@ -59,6 +60,16 @@ A board of tasks has the columns **Open** and **Done**.
 Cards show the first picture of each note, its name and the chosen properties. A note without a picture shows how its text begins. Click a card to open the note.
 
 The pictures load when you scroll to them, and offline if they are on your device.
+
+### Calendar
+
+A calendar shows a month with each note on the day of a property. That is `date` until you choose another one in **Date**. **Edited** shows what you worked on each day. The arrows go to the months before and after, and **Today** comes back.
+
+Drag a note to another day to change the date in the note. A time after the date, such as in `2027-07-02T09:30`, stays as it is.
+
+Click a day for the list of its notes. There you can also change a date without dragging, and create a note for that day.
+
+On a phone, or where there is little room, the days have marks, and the notes of the chosen day are below the month. Hold a note to drag it to another day.
 
 ### Example: all open tasks
 
@@ -90,12 +101,13 @@ sort: when
 | Setting | Values |
 | --- | --- |
 | `source` | `notes` or `tasks` |
-| `layout` | `table`, `list`, `board` or `cards` |
+| `layout` | `table`, `list`, `board`, `cards` or `calendar` |
 | `folder` | One folder. Leave it out for all |
 | `columns` | Properties, or `note`, `edited`, `path`, `folder`, and for tasks `task` and `done`. Up to 20 |
 | `filters` | A value for each property |
 | `sort` | A column. A minus before it turns the order around |
 | `limit` | 1 to 500 rows. 100 if you leave it out |
+| `date` | The property with the day of a note in a calendar. `date` if you leave it out |
 | `group` | A property. The rows are in groups by its values, and a board has a column for each. A board without it uses `status`, or `done` for tasks |
 | `order` | The groups that come first, such as `[planned, booked]`. `""` stands for the notes without a value. A column in this list also shows when it is empty |
 | `hidden` | The groups that don't show |

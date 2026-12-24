@@ -7,7 +7,7 @@ import { applyChanges, inOrder, type Change } from './textChanges'
 // changes them there, and leaves everything else in the YAML as it was written.
 
 export type FilterValue = string | number | boolean
-export const layouts = ['table', 'list', 'board', 'cards'] as const
+export const layouts = ['table', 'list', 'board', 'cards', 'calendar'] as const
 export type Layout = (typeof layouts)[number]
 
 export interface ViewSettings {
@@ -22,6 +22,8 @@ export interface ViewSettings {
   /** A column, with a minus sign in front to start with the last one. */
   sort: string
   limit: number
+  /** The property with the days for a calendar, or nothing for `date`. */
+  date: string
   /** The property that puts the rows into groups, or nothing. */
   group: string
   /** The values of the groups that come first, in this order. The rows without one have ''. */
@@ -41,6 +43,7 @@ const names = [
   'filters',
   'sort',
   'limit',
+  'date',
   'group',
   'order',
   'hidden',
@@ -105,6 +108,8 @@ export function readSettings(text: string): ViewSettings {
   const limit: unknown = found.get('limit') ?? 100
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MOST_ROWS)
     throw new Error(`“limit” is a number from 1 to ${MOST_ROWS}.`)
+  const date: unknown = found.get('date') ?? ''
+  if (typeof date !== 'string') throw new Error('“date” is the name of one property, such as due.')
   const group: unknown = found.get('group') ?? ''
   if (typeof group !== 'string') throw new Error('“group” is the name of one property, such as status.')
   const values = (name: string) => {
@@ -121,11 +126,15 @@ export function readSettings(text: string): ViewSettings {
     filters,
     sort,
     limit,
+    date,
     group,
     order: values('order'),
     hidden: values('hidden'),
   }
 }
+
+/** The property that has the days of a calendar. */
+export const dateOf = ({ date }: Pick<ViewSettings, 'date'>) => date || 'date'
 
 /** The property that makes the groups. A board has columns, even if none is chosen. */
 export const groupOf = ({ group, layout, tasks }: Pick<ViewSettings, 'group' | 'layout' | 'tasks'>) =>
@@ -329,7 +338,7 @@ const comparable = ({ filters, ...others }: ViewSettings) =>
 export function changeSettings(text: string, wanted: Partial<ViewSettings>): Change[] {
   const before = readSettings(text)
   const after = { ...before, ...wanted }
-  const { tasks, layout, folder, columns, filters, sort, limit, group } = after
+  const { tasks, layout, folder, columns, filters, sort, limit, date, group } = after
   const editing = new Editing(text)
   if (tasks !== before.tasks) editing.set('source', tasks ? 'tasks' : 'notes')
   if (layout !== before.layout) editing.set('layout', layout)
@@ -342,6 +351,10 @@ export function changeSettings(text: string, wanted: Partial<ViewSettings>): Cha
   if (wanted.filters) editing.map('filters', filters)
   if (sort !== before.sort) editing.set('sort', sort)
   if (limit !== before.limit) editing.set('limit', limit)
+  if (date !== before.date) {
+    if (date) editing.set('date', date)
+    else editing.remove('date', '')
+  }
   if (group !== before.group) {
     if (group) editing.set('group', group)
     else editing.remove('group', '')

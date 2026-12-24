@@ -16,6 +16,7 @@ describe('reading the settings of a view', () => {
       filters: new Map(),
       sort: 'note',
       limit: 100,
+      date: '',
       group: '',
       order: [],
       hidden: [],
@@ -40,10 +41,11 @@ describe('reading the settings of a view', () => {
     ['sort: note\r\nlimit: 5\r\nsort: due', 'Line 3 is not valid YAML. This setting is there twice.'],
     [
       'colums: [note]',
-      '“colums” is not a setting. Use source, layout, folder, columns, filters, sort, limit, group, order or hidden.',
+      '“colums” is not a setting. Use source, layout, folder, columns, filters, sort, limit, date, group, order or hidden.',
     ],
     ['source: files', '“source” is notes or tasks.'],
-    ['layout: grid', '“layout” is table, list, board or cards.'],
+    ['layout: calendar\ndate: [when]', '“date” is the name of one property, such as due.'],
+    ['layout: grid', '“layout” is table, list, board, cards or calendar.'],
     ['folder: 2026', '“folder” is the path of a folder, such as Projects.'],
     ['columns: note', '“columns” is a list of 1 to 20 names, such as [note, status].'],
     ['columns: []', '“columns” is a list of 1 to 20 names, such as [note, status].'],
@@ -176,6 +178,16 @@ describe('changing the settings of a view', () => {
     expect(change(lines, { filters: filters({ tags: 'work', done: false, 'a: b': 'x' }) })).toBe(
       lines.replace('# open\n', '# open\n  "a: b": x\n'),
     )
+  })
+
+  it('writes the settings of the other layouts, and takes them away', () => {
+    const board = change('layout: list', { layout: 'board', group: 'step', order: ['To do', '1', ''] })
+    expect(board).toBe('layout: board\ngroup: step\norder: [To do, "1", ""]')
+    expect(readSettings(board)).toMatchObject({ group: 'step', order: ['To do', '1', ''], date: '' })
+    // What another layout needs is still there after a change of the layout.
+    const month = change(board, { layout: 'calendar', date: 'due' })
+    expect(month).toBe(board.replace('board', 'calendar') + '\ndate: due')
+    expect(change(month, { date: '', group: '', order: [] })).toBe('layout: calendar')
   })
 
   it('keeps the line endings of the note', () => {

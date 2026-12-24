@@ -17,6 +17,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  CalendarDays,
   ChevronDown,
   CodeXml,
   Eye,
@@ -31,6 +32,7 @@ import {
   X,
 } from 'lucide-react'
 import { keyboardClosed } from '../ui/typing'
+import { datesOf } from './calendar'
 import { pointerDrag } from './pointerDrag'
 import type { EditorProps } from './types'
 import { Items, keepFocus, Menu, Segments } from './ViewMenu'
@@ -51,6 +53,7 @@ import {
 import {
   MOST_COLUMNS,
   MOST_ROWS,
+  dateOf,
   groupOf,
   openSettings,
   otherSource,
@@ -83,6 +86,7 @@ const layouts = [
   ['list', 'List', List],
   ['board', 'Board', SquareKanban],
   ['cards', 'Cards', LayoutGrid],
+  ['calendar', 'Calendar', CalendarDays],
 ] as const
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -152,7 +156,7 @@ export function ViewTools({ source, markdown, props, others, actions }: Props) {
             aria-label={name}
             aria-pressed={last?.layout === layout}
             disabled={!settings}
-            onClick={() => change({ layout })}
+            onClick={() => change({ layout, ...(layout === 'calendar' && usualDate(settings!, notes)) })}
           >
             <Icon />
           </button>
@@ -175,9 +179,9 @@ export function ViewTools({ source, markdown, props, others, actions }: Props) {
           ),
           <>Filter {!!used && <span className="view-count">{used}</span>}</>,
         )}
-        {open('Group', (all) => (
-          <GroupMenu {...all} />
-        ))}
+        {last?.layout === 'calendar'
+          ? open('Date', (all) => <DateMenu {...all} />)
+          : open('Group', (all) => <GroupMenu {...all} />)}
         {open('Sort', (all) => (
           <SortMenu {...all} />
         ))}
@@ -389,6 +393,28 @@ function ColumnsMenu({ settings, notes, change }: MenuProps) {
         </>
       )}
     </>
+  )
+}
+
+// A calendar needs dates. If no note has the property that it uses, another one is better.
+function usualDate(settings: ViewSettings, notes: Summaries) {
+  const dates = datesOf(notes)
+  return dates.length && !dates.includes(dateOf(settings)) ? { date: dates[0] } : undefined
+}
+
+/** What the days of a calendar come from: properties with dates, and the last edit. */
+function DateMenu({ settings, notes, change }: MenuProps) {
+  const date = dateOf(settings)
+  return (
+    <Items
+      label="Place by"
+      items={[...new Set([...datesOf(notes), date, 'edited'])].map((name) => ({
+        value: name,
+        label: capital(columnLabel(name, false)),
+      }))}
+      chosen={(name) => name === date}
+      onPick={(name) => change({ date: name })}
+    />
   )
 }
 
