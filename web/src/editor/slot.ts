@@ -30,6 +30,9 @@ class Slot extends WidgetType {
   }
 }
 
+// Nothing else is in the line of a slot.
+const alone = Decoration.line({ class: 'folio-slot-line' })
+
 /**
  * A slot of about this height. It keeps what is pending out of Markdown, autosave and
  * undo history. Its position follows edits while the user writes elsewhere: the end of a
@@ -46,13 +49,14 @@ export function blockSlot(height: number) {
       return { ...slot, pos: slot.widget.block ? tr.newDoc.lineAt(pos).to : pos }
     },
     provide: (self) =>
-      EditorView.decorations.from(self, (slot) =>
-        slot
-          ? Decoration.set(
-              Decoration.widget({ widget: slot.widget, block: slot.widget.block, side: 1 }).range(slot.pos),
-            )
-          : Decoration.none,
-      ),
+      EditorView.decorations.compute([self, 'doc'], (state) => {
+        const slot = state.field(self)
+        if (!slot) return Decoration.none
+        const { block } = slot.widget
+        const widget = Decoration.widget({ widget: slot.widget, block, side: 1 }).range(slot.pos)
+        const line = state.doc.lineAt(slot.pos)
+        return Decoration.set(block || line.text.trim() ? widget : [alone.range(line.from), widget])
+      }),
   })
   return { field, place, make: (pos: number, block = true) => ({ pos, widget: new Slot(height, block) }) }
 }

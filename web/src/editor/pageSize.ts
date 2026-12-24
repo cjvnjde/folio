@@ -28,6 +28,8 @@ function readSize(view: EditorView, heading: HTMLElement) {
   const inset = Math.max(0, left - edge)
   return {
     left,
+    // None where it floats over the note and hides again.
+    scrollbar: scroller.offsetWidth - scroller.clientWidth,
     // What the editor's CSS lays out blocks and pictures with.
     variables: {
       '--ed-full': Math.min(8192, Math.max(width, scroller.clientWidth + panelWidth - 2 * edge)),
@@ -46,9 +48,11 @@ function readSize(view: EditorView, heading: HTMLElement) {
 // heading is a sibling of the editable content and scrolls with it, without
 // putting synthetic offsets into the document, selections or undo history.
 export function followPageSize(view: EditorView, heading: HTMLElement) {
+  const page = view.dom.closest<HTMLElement>('.page')
   const size = {
     read: () => readSize(view, heading),
-    write({ left, variables }: ReturnType<typeof readSize>) {
+    write({ left, scrollbar, variables }: ReturnType<typeof readSize>) {
+      page?.style.setProperty('--scrollbar', `${scrollbar}px`)
       for (const [name, value] of Object.entries(variables))
         view.scrollDOM.style.setProperty(name, `${value}px`)
       heading.style.left = `${left}px`
@@ -65,5 +69,6 @@ export function followPageSize(view: EditorView, heading: HTMLElement) {
   return () => {
     rail.disconnect()
     resize.disconnect()
+    page?.style.removeProperty('--scrollbar')
   }
 }

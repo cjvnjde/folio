@@ -76,7 +76,8 @@
       if (auto) {
         const root = document.documentElement
         const report = port.postMessage.bind(port)
-        let width, viewport, content
+        let width, viewport, content, settle
+        let chasing = false, vh = false
         function measure() {
           // Root scrollHeight is at least the viewport height, even after
           // content shrinks. Use the natural box unless something overflows.
@@ -88,8 +89,21 @@
           viewport = innerHeight
           if (next === content) return
           content = next
-          // Don't chase vh-based layouts when the parent applies our height.
-          if (!feedback) report(next)
+          clearTimeout(settle)
+          if (!feedback) {
+            chasing = false
+            report(next)
+          } else if (chasing) {
+            // It changes with every height that it gets. Don't chase vh-based layouts.
+            vh = true
+          } else if (!vh) {
+            // The parent applied our height while the content changed as well, for
+            // example a chart that is still being drawn. Ask again once it is still.
+            settle = setTimeout(() => {
+              chasing = true
+              report(content)
+            }, 120)
+          }
         }
         new ResizeObserver(measure).observe(root)
         window.addEventListener('resize', measure)

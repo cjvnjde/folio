@@ -13,6 +13,7 @@ description: All keyboard shortcuts of Folio for writing, searching, tables, dia
 | Mod+Shift+O | New note |
 | Mod+J | Go to the chat, with the selected text |
 | Mod+E | Switch between Live Preview and Source |
+| F2 | Rename the note |
 | Mod+S | Save and sync now |
 | Escape | Close a menu or panel, or go back to the note |
 
@@ -63,7 +64,7 @@ description: All keyboard shortcuts of Folio for writing, searching, tables, dia
 | Enter | Open the file |
 | F2 | Rename |
 | Alt+M | Move |
-| Delete | Move to the trash |
+| Delete or Backspace | Move to the trash |
 | Shift+F10 | Open the menu |
 
 ## Vim keys

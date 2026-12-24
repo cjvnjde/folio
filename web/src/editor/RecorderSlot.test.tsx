@@ -96,3 +96,16 @@ it('goes behind the mark of what was said before', async () => {
   expect(editor.saved()).toBe(`One. ${mark}\n\nTwo.`)
   await editor.close()
 })
+
+it('takes the place of the caret in an empty line, until something is written there', async () => {
+  const { voice } = fakeVoice()
+  const editor = await openEditor('One.\n\n\n\nTwo.', { voice })
+  await editor.do((view) => view.dispatch({ selection: { anchor: 6 } }))
+  const props = { voice, doc: { id: 'note' }, onError: vi.fn() } as unknown as EditorProps
+  await editor.do((view) => startRecorder(view, props))
+  const alone = () => editor.host.querySelector('.folio-slot-line [aria-label="Voice recorder"]')
+  expect(alone()).not.toBeNull()
+  await editor.do((view) => view.dispatch({ changes: { from: 6, insert: 'Hm' } }))
+  expect(alone()).toBeNull()
+  await editor.close()
+})

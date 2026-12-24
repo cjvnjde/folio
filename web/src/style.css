@@ -172,10 +172,11 @@ textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
-/* A hint never wraps in an input that grows, so it can't change its size. */
+/* A hint never wraps in an input that grows, so it can't change its size. Its line can
+   be lower than its letters. */
 .ai-controls textarea::placeholder,
 .cm-editor :is(.cm-placeholder, .folio-hint) {
-  overflow: hidden;
+  overflow: clip visible;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -587,11 +588,11 @@ dialog::backdrop {
   pointer-events: auto;
 }
 /* Text that scrolls under the bar fades out instead of showing between its
-   buttons. The scrollbar on the right stays clear. */
+   buttons. A scrollbar that takes room on the right stays clear. */
 .topbar::before {
   content: '';
   position: absolute;
-  inset: 0 14px -12px 0;
+  inset: 0 var(--scrollbar, 14px) -12px 0;
   z-index: -1;
   background: linear-gradient(var(--bg) 58%, transparent);
   pointer-events: none;
@@ -1146,7 +1147,7 @@ input[role='switch']:focus-visible {
   /* Its fade stays over the page. */
   .topbar::before {
     left: calc(var(--outline-open) * (var(--outline-width) + 12px));
-    right: calc(var(--review-open) * (var(--review-width) + 16px) + 14px);
+    right: calc(var(--review-open) * (var(--review-width) + 16px) + var(--scrollbar, 14px));
   }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 761px) {
@@ -1935,7 +1936,7 @@ input[role='switch']:focus-visible {
 }
 .property-row {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) 104px minmax(0, 1.6fr) 30px;
+  grid-template-columns: minmax(0, 0.8fr) 114px minmax(0, 1.6fr) 30px;
   gap: 6px;
   align-items: center;
 }
@@ -2006,7 +2007,7 @@ input[role='switch']:focus-visible {
 }
 @media (max-width: 480px) {
   .property-row {
-    grid-template-columns: minmax(0, 1fr) 105px 30px;
+    grid-template-columns: minmax(0, 1fr) 114px 30px;
   }
   .property-row [data-part='value'] {
     grid-row: 2;

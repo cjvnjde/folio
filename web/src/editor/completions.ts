@@ -120,7 +120,6 @@ export function wikiPicker(props: () => EditorProps, extra: CompletionSource[] =
   return autocompletion({
     override: [fileSuggestions(props), ...extra],
     activateOnTypingDelay: 65,
-    maxRenderedOptions: 30,
     icons: false,
     optionClass: ({ className }: Suggestion) => className ?? '',
     addToOptions: [{ render: ({ icon: name }: Suggestion) => (name ? icon(name) : null), position: 20 }],

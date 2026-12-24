@@ -90,7 +90,7 @@ export function Settings({
               onChange={(e) => update({ revealMarkup: e.target.checked })}
             />
           </label>
-          <small>Click a table cell to edit it. Switch to Source to see the full Markdown.</small>
+          <small>Show the Markdown around the caret, such as the stars of bold text.</small>
           <label>
             Show invisible characters
             <input

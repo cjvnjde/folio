@@ -184,9 +184,12 @@
 .folio-editor .folio-hint {
   color: var(--muted);
 }
-/* The recorder is there instead. */
+/* The recorder is there instead. The caret would be as high as it is. */
 .folio-editor .cm-line:has(.voice-recorder) > :is(.cm-placeholder, .folio-hint) {
   display: none;
+}
+.folio-editor .folio-slot-line {
+  caret-color: transparent;
 }
 /* Templates to start an empty page from, below its first line. */
 .folio-templates {

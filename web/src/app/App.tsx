@@ -162,6 +162,7 @@ export default function App({
     covered: () => !!historyHost?.firstChild,
     search,
     create: () => nav.current?.create('note'),
+    rename: !!doc && editTitle,
     find: !!doc && (() => editor.current?.find()),
     save,
     source: !!doc && toggleSource,

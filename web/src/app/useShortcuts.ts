@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent } from 'react'
 
-type Shortcut = 'search' | 'create' | 'find' | 'save' | 'source' | 'chat' | 'comment'
+type Shortcut = 'search' | 'create' | 'rename' | 'find' | 'save' | 'source' | 'chat' | 'comment'
 
 /** What a key asks for anywhere in the workspace. docs/organize/shortcuts.md lists them. */
 function shortcut(event: KeyboardEvent): Shortcut | undefined {
+  if (event.key === 'F2') return 'rename'
   if (!event.ctrlKey && !event.metaKey) return
   switch (event.key.toLowerCase()) {
     // Every browser keeps Mod+N for its own windows. This one is free or gives way.

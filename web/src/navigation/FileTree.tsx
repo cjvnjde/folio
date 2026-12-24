@@ -179,6 +179,7 @@ export const FileTree = memo(function FileTree({
         setEditing(entry.id)
         return true
       case 'Delete':
+      case 'Backspace': // The delete key of a Mac.
         void actions.trash(group(entry.id))
         return true
       case 'ContextMenu':
