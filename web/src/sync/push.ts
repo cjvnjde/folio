@@ -35,7 +35,7 @@ function rejection(error: unknown, queue: Operation[]): Rejection {
 
 async function upload(queued: Queued, { repo, signal, accepted, review }: Push) {
   const { file, ...op } = queued
-  if (file && !(await repo.claim(queued))) {
+  if (file && !(await repo.claim([queued])).size) {
     // A later version took its place, and the next exchange sends that.
     accepted.push(queued)
     return
@@ -53,25 +53,35 @@ async function upload(queued: Queued, { repo, signal, accepted, review }: Push) 
   if (receipt.merge) review?.(receipt)
 }
 
-async function post(batch: Operation[], encoded: string[], { signal, accepted, review }: Push) {
+async function post(batch: Queued[], encoded: string[], { repo, signal, accepted, review }: Push) {
+  // A later edit can have taken the place of one. The next exchange sends that.
+  const edits = batch.filter((op) => op.kind === 'edit')
+  const left = edits.length ? await repo.claim(edits) : undefined
+  const waits = (op: Queued) => op.kind !== 'edit' || !!left?.has(op.opId)
+  const sent = batch.filter(waits)
+  if (!sent.length) {
+    accepted.push(...batch)
+    return
+  }
   let receipts: Receipt[]
   try {
-    receipts = (await postOperations(encoded, signal)).receipts
+    const body = encoded.filter((_, n) => waits(batch[n]))
+    receipts = (await postOperations(body, signal)).receipts
   } catch (error) {
     const failed = syncFailure(error)
     const prefix = failed?.receipts
     if (
       failed &&
       Array.isArray(prefix) &&
-      batch[prefix.length]?.opId === failed.failedOpId &&
-      prefix.every((r, n) => r?.opId === batch[n].opId)
+      sent[prefix.length]?.opId === failed.failedOpId &&
+      prefix.every((r, n) => r?.opId === sent[n].opId)
     ) {
-      accepted.push(...batch.slice(0, prefix.length))
+      accepted.push(...batch.slice(0, batch.indexOf(sent[prefix.length])))
       for (const receipt of prefix) if (receipt.merge) review?.(receipt)
     }
-    return rejection(error, batch)
+    return rejection(error, sent)
   }
-  if (receipts.length !== batch.length || receipts.some((r, n) => r.opId !== batch[n].opId)) {
+  if (receipts.length !== sent.length || receipts.some((r, n) => r.opId !== sent[n].opId)) {
     throw new Error('Incomplete sync receipt. Retrying safely.')
   }
   accepted.push(...batch)

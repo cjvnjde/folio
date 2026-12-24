@@ -264,3 +264,31 @@ it('fetches the dates that an older version did not store here', async () => {
   await exchange(repo, await repo.snapshot(), 0, signal)
   expect(server.requests).toEqual(['/api/changes?after=2'])
 })
+
+it('leaves out an edit that a later one replaced during the exchange, and keeps the order of the rest', async () => {
+  const { server, repo, pending } = await offline('late', ['a.png'])
+  for (const name of ['A.md', 'B.md', 'C.md']) server.write(name, 'start')
+  const change = (opId: string, entityId: string) =>
+    repo.append({ ...edit, opId, entityId, baseText: undefined })
+  const first = await change('first', 'A.md')
+  await change('second', 'B.md')
+  await change('third', 'C.md')
+  let sent: string[] = []
+  server.intercept = async (path, init) => {
+    // Typing goes on while the picture uploads.
+    if (path === '/api/assets')
+      await repo.append({ ...edit, opId: 'later', entityId: 'A.md', parentOpId: 'first' }, undefined, first)
+    if (path !== '/api/sync') return undefined
+    const { operations } = JSON.parse(init.body as string) as { operations: Draft[] }
+    sent = operations.map((op) => op.opId)
+    if (!sent.includes('third')) return undefined
+    server.purge('C.md')
+    return undefined
+  }
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(server.stored.map((op) => op.opId)).toEqual(['a.png', 'second'])
+  expect(await pending()).toEqual(['third', 'later'])
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(await pending()).toEqual(['third'])
+  expect(server.files.get('A.md')?.text).toBe('one')
+})

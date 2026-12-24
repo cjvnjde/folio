@@ -114,6 +114,11 @@ export class FakeServer {
     this.receipts.push({ ...file, cursor: ++this.cursor, opId })
   }
 
+  /** Stores operations whose answer gets lost on the way. */
+  receive(operations: Operation[]) {
+    for (const op of operations) this.apply(op)
+  }
+
   // The content of an attachment comes beside its operation.
   private apply(op: Operation, content?: Pick<Document, 'text' | 'hash'>): Receipt | SyncFailure {
     const known = this.receipts.find((receipt) => receipt.opId === op.opId)

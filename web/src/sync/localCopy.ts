@@ -150,7 +150,7 @@ export class LocalCopy {
 
   /**
    * Stores a change, so that it reaches the server even if the page closes now. The next
-   * version of a file can take the place of the one `before` it.
+   * edit of a note or version of a file can take the place of the one `before` it.
    */
   async append(intent: Intent, blob?: Blob, editedAt = new Date().toISOString(), before?: Queued) {
     const draft: Draft = {

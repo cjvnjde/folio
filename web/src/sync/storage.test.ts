@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { forceCloseDatabase } from 'fake-indexeddb'
 import { expect, it, vi } from 'vitest'
-import type { Entry } from '../api'
+import type { Entry, Thread } from '../api'
 import { overlay } from './model'
 import { getPrivate, putPrivate, Repository, type Queued } from './storage'
 import { base, edit, entry, head, session } from './testing'
@@ -142,4 +142,73 @@ it('keeps each version of a file until its own receipt, and one that something b
   await repo.accept(2, { ...head, cursor: 3, entries: [{ ...asset, hash: 'merged' }] }, [], [third])
   expect(await Promise.all(['img', 'three'].map(text))).toEqual(['one', undefined])
   expect((await repo.blob('img'))?.hash).toBe('#one')
+})
+
+it.each([true, false])(
+  'keeps one unsent edit of a note, on what the first built on (trusted: %s)',
+  async (trusted) => {
+    const s = session(`edits-${trusted}`, trusted)
+    const repo = new Repository()
+    await repo.start(s)
+    const next = (opId: string, before: Queued) => {
+      const { baseRevision } = before
+      const draft = { ...edit, opId, text: opId, baseRevision, baseText: undefined, parentOpId: before.opId }
+      return repo.append(draft, undefined, before)
+    }
+    const first = await repo.append(edit)
+    const second = await next('op-2', first)
+    const third = await next('op-3', second)
+    expect((await repo.snapshot()).pending).toEqual([third])
+    expect(third).toMatchObject({ text: 'op-3', baseRevision: 1, baseText: 'start' })
+    expect(third.parentOpId).toBeUndefined()
+
+    // The server may have it from now on.
+    expect(await repo.claim([first, third])).toEqual(new Set(['op-3']))
+    const fourth = await next('op-4', third)
+    const fifth = await next('op-5', fourth)
+    expect((await repo.snapshot()).pending).toEqual([third, fifth])
+    expect(fifth.parentOpId).toBe('op-3')
+
+    // A comment builds on the text that it is about.
+    const comment = await repo.append({ ...edit, kind: 'thread', opId: 'comment', parentOpId: 'op-5' })
+    const sixth = await next('op-6', fifth)
+    expect((await repo.snapshot()).pending).toEqual([third, fifth, comment, sixth])
+  },
+)
+
+it('does not touch an edit that an older version of the app has queued', async () => {
+  const s = session('older')
+  const repo = new Repository()
+  await repo.start(s)
+  const first = await repo.append(edit)
+  await putPrivate(s, 'edits', undefined)
+  const next = { ...edit, opId: 'op-2', parentOpId: first.opId, baseText: undefined }
+  const second = await repo.append(next, undefined, first)
+  expect((await repo.snapshot()).pending).toEqual([first, second])
+  expect(second.parentOpId).toBe(first.opId)
+})
+
+it('never builds on an edit that another tab has replaced', async () => {
+  const s = session('replaced')
+  const a = new Repository(),
+    b = new Repository()
+  await Promise.all([a.start(s), b.start(s)])
+  const first = await a.append(edit)
+  const next = { ...edit, parentOpId: first.opId, baseText: undefined }
+  const second = await b.append({ ...next, opId: 'second' }, undefined, first)
+  const third = await b.append({ ...next, opId: 'third', text: 'now one' }, undefined, second)
+  const passage = { quote: 'one', prefix: '', suffix: '', from: 0, to: 3 }
+  const thread = { ...passage, id: 't', documentId: 'n', status: 'open', messages: [] } as unknown as Thread
+  const about = { ...next, kind: 'thread' as const, text: undefined, baseText: 'one', thread }
+
+  const comment = await a.append({ ...about, opId: 'comment' })
+  expect(comment).toMatchObject({ parentOpId: 'third', baseRevision: 1, baseText: 'now one' })
+  expect(comment.thread).toMatchObject({ from: 4, to: 7, status: 'open' })
+  const mine = await a.append({ ...next, opId: 'mine' }, undefined, first)
+  expect(mine).toMatchObject({ parentOpId: undefined, baseRevision: 1 })
+
+  // The server has the text already, but this tab doesn't know.
+  await b.accept(-1, head, [base], [third])
+  const late = await a.append({ ...about, opId: 'late' })
+  expect(late).toMatchObject({ parentOpId: 'third', baseText: undefined })
 })

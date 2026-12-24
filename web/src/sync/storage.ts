@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { fetchAsset, type Document, type Entry, type Operation } from '../api'
 import type { Session } from '../session/session'
+import { mapThreads } from './model'
 
 /** An operation in the queue, with what only this device knows about it. */
 export interface Queued extends Operation {
@@ -101,19 +102,66 @@ function pinned(entry: Entry, folders: string[]) {
  */
 export const bytesKey = (op: Draft) => (op.file ? op.opId : op.entityId)
 
-// Whether a later version of a file can take the place of a queued one. The server may
-// know that one from the moment it was sent, and then the ID has to stay what it was.
-function replaceable({ opId }: Draft, queue: Draft[]) {
+// What a change builds on.
+type Start = Pick<Draft, 'baseRevision' | 'parentOpId' | 'baseText'>
+const start = ({ baseRevision, parentOpId, baseText }: Draft): Start => ({
+  baseRevision,
+  parentOpId,
+  baseText,
+})
+
+/** What only this device knows about the edits of notes. It is no part of the operations. */
+interface Edits {
+  /** The queued ones that were never sent. An older version of the app doesn't list its own. */
+  unsent: string[]
+  /** The last ones whose place a later edit took, with what they built on. */
+  replaced: { opId: string; by: string; on: Start }[]
+}
+const noEdits = (): Edits => ({ unsent: [], replaced: [] })
+
+// Whether a later change can take the place of a queued edit or version of a file. The
+// server may know that one from the moment it was sent, and then its ID and content
+// have to stay what they were.
+function replaceable({ opId }: Draft, queue: Draft[], { unsent }: Edits) {
   const stored = queue.find((op) => op.opId === opId)
-  return !!stored?.file && !stored.file.sent && !queue.some((op) => op.parentOpId === opId)
+  const unseen = stored?.kind === 'edit' ? unsent.includes(opId) : stored?.file && !stored.file.sent
+  return !!unseen && !queue.some((op) => op.parentOpId === opId)
+}
+
+// Another tab can have replaced the edit that a change builds on. The server will never
+// hear of that one. Another edit then builds on what came before both, so that they
+// merge. A comment goes to the text that is there now.
+function onto(draft: Draft, queue: Draft[], { replaced }: Edits): Draft {
+  let lost = replaced.find(({ opId }) => opId === draft.parentOpId)
+  if (!lost) return draft
+  if (draft.kind !== 'thread') return { ...draft, ...lost.on }
+  let parentOpId = lost.by
+  while ((lost = replaced.find(({ opId }) => opId === parentOpId))) parentOpId = lost.by
+  const edit = queue.find(({ opId }) => opId === parentOpId)
+  const thread = { ...draft, parentOpId, baseText: edit?.text }
+  if (edit?.text === undefined || !draft.thread || draft.baseText === undefined) return thread
+  const [moved] = mapThreads([draft.thread], draft.baseText, edit.text)
+  return { ...thread, baseRevision: edit.baseRevision, thread: moved }
+}
+
+// Finds the place of a change in the queue: that of the one `before` it, or the end.
+function place(draft: Draft, before: Queued | undefined, queue: Draft[], edits: Edits) {
+  const old = before && replaceable(before, queue, edits) ? before : undefined
+  const op = old ? { ...draft, ...start(old) } : onto(draft, queue, edits)
+  if (op.kind !== 'edit') return { op, old, edits }
+  const { baseRevision, parentOpId } = op
+  const next: Edits = {
+    unsent: [...edits.unsent.filter((opId) => opId !== old?.opId), op.opId],
+    replaced: old
+      ? [...edits.replaced.slice(-49), { opId: old.opId, by: op.opId, on: { baseRevision, parentOpId } }]
+      : edits.replaced,
+  }
+  return { op, old, edits: next }
 }
 
 /** Whether the browser had no room for what was to be stored. */
 export const outOfSpace = (error: unknown) =>
   error instanceof DOMException && error.name === 'QuotaExceededError'
-
-// What a change builds on.
-const start = ({ baseRevision, parentOpId }: Draft) => ({ baseRevision, parentOpId })
 
 const empty = (): Catalog => ({ entries: [], cursor: -1, offset: 0 })
 
@@ -126,6 +174,7 @@ export class Repository {
   private queue = new Map<number, Queued>()
   private docs = new Map<string, Document>()
   private blobs = new Map<string, Attachment>()
+  private edits = noEdits()
   private downloads = new Map<string, Promise<Blob>>()
 
   async start(session: Session) {
@@ -152,58 +201,74 @@ export class Repository {
   }
 
   /**
-   * Puts a change into the queue. The next version of a file takes the place of the one
-   * `before` it as long as nobody else has seen that, so that hours of drawing without
-   * a connection don't leave hundreds of copies.
+   * Puts a change into the queue. The next edit of a note or version of a file takes the
+   * place of the one `before` it as long as nobody else has seen that. Every one that is
+   * sent stays in the history, and hours of work without a connection would otherwise
+   * leave hundreds of copies.
    */
   async append(draft: Draft, blob?: Blob, before?: Queued): Promise<Queued> {
     const attachment = blob && { hash: draft.file?.hash ?? '', blob }
     const db = await this.database()
     if (!db) {
-      const old = before && replaceable(before, [...this.queue.values()]) ? before : undefined
-      const op = { ...draft, ...(old && start(old)), deviceSequence: ++this.sequence }
+      const { op, old, edits } = place(draft, before, [...this.queue.values()], this.edits)
+      const queued = { ...op, deviceSequence: ++this.sequence }
+      this.edits = edits
       if (old) {
         this.queue.delete(old.deviceSequence)
-        this.blobs.delete(bytesKey(old))
+        if (old.file) this.blobs.delete(bytesKey(old))
       }
-      if (attachment) this.blobs.set(bytesKey(op), attachment)
-      this.queue.set(op.deviceSequence, op)
-      return op
+      if (attachment) this.blobs.set(bytesKey(queued), attachment)
+      this.queue.set(queued.deviceSequence, queued)
+      return queued
     }
     // Allocate the sequence, save bytes, and publish the draft in one transaction
     // even if two windows save at the same instant or the final write hits quota.
-    const tx = db.transaction(['outbox', 'blobs'], 'readwrite', { durability: 'strict' })
+    const tx = db.transaction(['outbox', 'blobs', 'private'], 'readwrite', { durability: 'strict' })
     const outbox = tx.objectStore('outbox'),
-      blobs = tx.objectStore('blobs')
-    const old = before && replaceable(before, await outbox.getAll()) ? before : undefined
-    const next = { ...draft, ...(old && start(old)) }
+      blobs = tx.objectStore('blobs'),
+      known = tx.objectStore('private')
+    const [queue, stored] = await Promise.all([
+      before || draft.kind === 'thread' ? outbox.getAll() : [],
+      known.get('edits') as Promise<Edits | undefined>,
+    ])
+    const { op, old, edits } = place(draft, before, queue, stored ?? noEdits())
     const [deviceSequence] = await Promise.all([
-      outbox.add(next),
-      attachment && blobs.put(attachment, bytesKey(next)),
+      outbox.add(op),
+      attachment && blobs.put(attachment, bytesKey(op)),
+      op.kind === 'edit' && known.put(edits, 'edits'),
       old && outbox.delete(old.deviceSequence),
-      old && blobs.delete(bytesKey(old)),
+      old?.file && blobs.delete(bytesKey(old)),
       tx.done,
     ])
-    return { ...next, deviceSequence }
+    return { ...op, deviceSequence }
   }
 
   /**
-   * Call it before a new version of a file goes to the server. From then on nothing
-   * takes its place in the queue. Tells whether something already has.
+   * Call it before edits of notes or new versions of files go to the server. From then on
+   * nothing takes their place in the queue. Returns the IDs of those that are still there.
    */
-  async claim(op: Queued) {
-    const sent = (file: Queued['file']) => ({ ...file!, sent: true })
+  async claim(ops: Queued[]) {
     const db = await this.database()
-    if (!db) {
-      const stored = this.queue.get(op.deviceSequence)
-      if (stored) this.queue.set(op.deviceSequence, { ...stored, file: sent(stored.file) })
-      return !!stored
+    const tx = db?.transaction(['outbox', 'private'], 'readwrite', { durability: 'strict' })
+    const outbox = tx?.objectStore('outbox')
+    const left = new Set<string>()
+    for (const { opId, deviceSequence } of ops) {
+      const stored = outbox ? await outbox.get(deviceSequence) : this.queue.get(deviceSequence)
+      if (stored?.opId !== opId) continue
+      left.add(opId)
+      if (!stored.file) continue
+      const sent = { ...stored, deviceSequence, file: { ...stored.file, sent: true } }
+      if (outbox) await outbox.put(sent)
+      else this.queue.set(deviceSequence, sent)
     }
-    const tx = db.transaction('outbox', 'readwrite', { durability: 'strict' })
-    const stored = await tx.store.get(op.deviceSequence)
-    if (stored) await tx.store.put({ ...stored, file: sent(stored.file) })
-    await tx.done
-    return !!stored
+    const claimed = (edits: Edits) => ({ ...edits, unsent: edits.unsent.filter((opId) => !left.has(opId)) })
+    if (tx) {
+      const known = tx.objectStore('private')
+      const edits = (await known.get('edits')) as Edits | undefined
+      if (edits) await known.put(claimed(edits), 'edits')
+      await tx.done
+    } else this.edits = claimed(this.edits)
+    return left
   }
 
   // A retired ID can never be accepted again. Re-key the queued snapshots
@@ -441,6 +506,7 @@ export class Repository {
       this.catalog = empty()
       this.docs.clear()
       this.blobs.clear()
+      this.edits = noEdits()
       this.pins = undefined
     }
   }

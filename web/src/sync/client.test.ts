@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Operation } from '../api'
 import { Repository } from './storage'
 import { deferred, FakeEvents, FakeServer, session } from './testing'
 import { Client } from './client'
@@ -370,8 +371,39 @@ it('goes on from the saved text when typing continues during a save', async () =
   expect(client.snapshot().doc?.text).toBe('one two')
   await client.snapshot().sync()
   expect(server.files.get('A.md')?.text).toBe('one two')
-  const [first, second] = server.stored
-  expect(second.parentOpId).toBe(first.opId)
+  expect(server.stored.map((op) => op.text)).toEqual(['one two'])
+})
+
+it('sends what was written offline as one edit, and never changes one that the server may have', async () => {
+  const server = new FakeServer(session('writing'), { 'A.md': 'one' })
+  const client = await writing(server, 'A.md')
+  const type = async (text: string) => {
+    client.snapshot().edit('A.md', text)
+    await client.snapshot().flush()
+  }
+  await type('one t')
+  await type('one tw')
+  await type('one two')
+  expect(client.snapshot().pending).toBe(1)
+
+  // The server takes it, but the answer never arrives.
+  let lost = true
+  server.intercept = (path, init) => {
+    if (path !== '/api/sync' || !lost) return undefined
+    lost = false
+    const { operations } = JSON.parse(init.body as string) as { operations: Operation[] }
+    server.receive(operations)
+    throw new TypeError('Connection lost')
+  }
+  await expect(client.snapshot().sync()).rejects.toThrow('cannot be reached')
+  await type('one two t')
+  await type('one two three')
+  expect(client.snapshot().pending).toBe(2)
+  await client.snapshot().sync()
+  expect(server.stored.map((op) => op.text)).toEqual(['one two', 'one two three'])
+  expect(server.stored[0]).toMatchObject({ baseRevision: 1, baseText: 'one' })
+  expect(server.stored[1].parentOpId).toBe(server.stored[0].opId)
+  expect(client.snapshot().pending).toBe(0)
 })
 
 it('shows in one tab what another one changes', async () => {
