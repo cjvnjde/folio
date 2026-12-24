@@ -10,6 +10,7 @@ description: All keyboard shortcuts of Folio for writing, searching, tables, dia
 | Keys | Action |
 | --- | --- |
 | Mod+K without a selection, Mod+O or Mod+Shift+F | Search the vault |
+| Mod+Shift+O | New note |
 | Mod+J | Go to the chat, with the selected text |
 | Mod+E | Switch between Live Preview and Source |
 | Mod+S | Save and sync now |

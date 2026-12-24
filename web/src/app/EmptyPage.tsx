@@ -55,7 +55,7 @@ export function EmptyPage({
         )}
         <button onClick={() => create('note')}>
           <FilePlus2 />
-          New note
+          New note <kbd>{keys('Mod-Shift-o')}</kbd>
         </button>
         <button onClick={() => create('folder')}>
           <FolderPlus />

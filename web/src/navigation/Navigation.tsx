@@ -95,9 +95,9 @@ export default function Navigation({
           <Search size={16} />
           Search vault<kbd>{keys('Mod-k')}</kbd>
         </button>
-        <button onClick={() => create('note')}>
+        <button onClick={() => create('note')} title={`New note (${keys('Mod-Shift-o')})`}>
           <FilePlus2 size={16} />
-          New note
+          New note<kbd>{keys('Mod-Shift-o')}</kbd>
         </button>
       </div>
       <Recent notes={recent} tree={tree} vault={treeVault} storageKey={storageKey + 'recent'} onOpen={open} />

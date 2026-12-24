@@ -151,6 +151,7 @@ export default function App({
     },
     covered: () => !!historyHost?.firstChild,
     search,
+    create: () => nav.current?.create('note'),
     find: !!doc && (() => editor.current?.find()),
     save,
     source: !!doc && toggleSource,

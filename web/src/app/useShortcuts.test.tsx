@@ -8,6 +8,7 @@ const actions = () => ({
   escape: action(),
   covered: () => false,
   search: action(),
+  create: action(),
   find: action(),
   save: action(),
   source: action(),
@@ -29,6 +30,9 @@ it('runs the action of a shortcut and keeps the key from the browser', () => {
   const { unmount } = renderHook(useShortcuts, run)
   for (const key of ['k', 'O']) expect(press(key)).toBe(false)
   expect(press('F', { metaKey: true, shiftKey: true })).toBe(false)
+  expect(run.search).toHaveBeenCalledTimes(3)
+  expect(press('O', { metaKey: true, shiftKey: true })).toBe(false)
+  expect(run.create).toHaveBeenCalledTimes(1)
   expect(run.search).toHaveBeenCalledTimes(3)
   expect(press('f')).toBe(false)
   expect(run.find).toHaveBeenCalledTimes(1)
