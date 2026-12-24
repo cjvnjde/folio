@@ -14,6 +14,7 @@ import {
   typeOf,
   valueLabel,
   valuesOf,
+  withRow,
 } from './views'
 
 it('matches individual items only in list properties', () => {
@@ -197,6 +198,39 @@ describe('what the notes have to choose from', () => {
     ])
     expect(groupLabel('done', 'false', true)).toBe('Open')
     expect(groupLabel('status', '', false)).toBe('No status')
+  })
+
+  it('has the place of a row that comes into a group', () => {
+    const file = (path: string, text: string) =>
+      [
+        { kind: 'note', path, id: path, revision: 1, hash: path, size: 1 } as Entry,
+        summarize(text, true),
+      ] as const
+    const notes = new Map([
+      file('A.md', '---\nstatus: idea\nwhen: 2027-03-01\n---\n- [ ] One\n- [ ] Two\n- [x] Three'),
+      file('B.md', '---\nstatus: booked\nwhen: 2027-02-01\n---\n'),
+      file('C.md', '---\nstatus: booked\nwhen: 2027-04-01\n---\n'),
+    ])
+    const order = (source: string, moved: string, to: string) => {
+      const settings = readSettings(source)
+      const all = selectRows(settings, notes)
+      const name = ({ data }: (typeof all)[0]) => data.get(settings.tasks ? 'task' : 'note')
+      const group = groupRows(all, settings).find(({ value }) => value === to)!
+      return withRow(
+        group,
+        all.find((row) => name(row) === moved)!,
+        all,
+        settings,
+      ).map(name)
+    }
+    expect(order('group: status\nsort: when', 'A', 'booked')).toEqual(['B', 'A', 'C'])
+    expect(order('group: status\nsort: -when', 'A', 'booked')).toEqual(['C', 'A', 'B'])
+    // It has the value of its new group, and not the old one.
+    expect(order('group: status\nsort: -status', 'A', 'booked')).toEqual(['A', 'B', 'C'])
+    expect(order('group: status\nsort: when', 'B', 'booked')).toEqual(['B', 'C'])
+    // Tasks of one note stay in its order.
+    expect(order('source: tasks\ngroup: done\nsort: note', 'One', 'true')).toEqual(['One', 'Three'])
+    expect(order('source: tasks\ngroup: done\nsort: note', 'Three', 'false')).toEqual(['One', 'Two', 'Three'])
   })
 
   it('writes a date for people, but not in the name of a note or folder', () => {

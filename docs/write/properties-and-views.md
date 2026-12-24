@@ -49,7 +49,7 @@ The change goes into the other note at once, also offline, and is in its [versio
 
 A board has a column for each value of a property, which is `status` until you choose another one in **Group**. Notes without the property are in a column of their own at the end.
 
-Drag a card to another column to change the property in its note. On a phone, hold the card first. Without dragging, press the `···` button of a card and choose where it moves.
+Drag a card to another column to change the property in its note. A pale copy shows where it will be, which follows **Sort**. On a phone, hold the card first. Without dragging, press the `···` button of a card and choose where it moves.
 
 **New note** below a column creates one with that value, in the folder of the view. It also gets what the filters ask for, so that it stays in the view.
 

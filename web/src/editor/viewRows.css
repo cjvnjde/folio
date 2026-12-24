@@ -157,6 +157,10 @@ section + section .view-group {
 .view-column[data-over] {
   background: var(--tint);
 }
+/* Cards that come in are cut off until the board has grown for them. */
+.view-board[data-dragging] > .view-column {
+  overflow: clip;
+}
 .fr-view .view-column > h3 {
   position: sticky;
   top: 0;
@@ -216,8 +220,13 @@ section + section .view-group {
   font-weight: 500;
   text-align: start;
 }
+/* What is dragged is already seen in the place where it would go. */
+:is(.view-card, .view-chip)[data-dragging] {
+  opacity: 0.4;
+}
 .view-card[data-dragging] {
-  opacity: 0.35;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--fg) 60%, transparent);
 }
 .view-card-values {
   display: flex;
@@ -277,9 +286,32 @@ section + section .view-group {
     14px/1.45 system-ui,
     sans-serif;
 }
-.view-dragged > .view-card {
+.view-dragged :is(.view-card, .view-chip) {
   box-shadow: var(--shadow);
   cursor: grabbing;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* It is lifted, and laid down again where it goes. */
+  .view-dragged :is(.view-card, .view-chip) {
+    rotate: 2deg;
+    scale: 1.03;
+    transition:
+      rotate var(--smooth) var(--ease),
+      scale var(--smooth) var(--ease),
+      box-shadow var(--smooth) var(--ease);
+  }
+  .view-dragged.is-landing :is(.view-card, .view-chip) {
+    rotate: 0deg;
+    scale: 1;
+    box-shadow: none;
+  }
+  @starting-style {
+    .view-dragged :is(.view-card, .view-chip) {
+      rotate: 0deg;
+      scale: 1;
+      box-shadow: none;
+    }
+  }
 }
 .view-new {
   justify-content: flex-start;
@@ -496,9 +528,6 @@ section + section .view-group {
   user-select: none;
   -webkit-touch-callout: none;
 }
-.view-chip[data-dragging] {
-  opacity: 0.35;
-}
 .view-chip[data-done] {
   opacity: 0.6;
 }
@@ -528,11 +557,10 @@ section + section .view-group {
   width: 13px;
   height: 13px;
 }
-.view-dragged > .view-chip {
+/* From the list of a day, it is not as wide as the card there. */
+.view-dragged .view-chip[data-listed] {
   width: max-content;
   max-width: 180px;
-  box-shadow: var(--shadow);
-  cursor: grabbing;
 }
 .view-more {
   padding-inline-start: 6px;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Popover } from '@base-ui/react/popover'
-import { DndContext, DragOverlay, pointerWithin, useDraggable, useDroppable } from '@dnd-kit/core'
+import { DndContext, DragOverlay, useDraggable, useDroppable } from '@dnd-kit/core'
 import dayjs, { type Dayjs } from 'dayjs'
 import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react'
 import { BackCloses } from '../ui/BackCloses'
@@ -11,7 +11,7 @@ import { NewNote } from './NewNote'
 import { ValueEditor } from './ValueEditor'
 import { rowName } from './viewActions'
 import { CardTitle, CardValues, opensNote, stop } from './ViewCard'
-import { abovePointer, droppedAt, outsideOfTheNote, useCardSensors } from './viewDrag'
+import { abovePointer, landing, useCarried, type Carried } from './viewDrag'
 import { countLabel, isProperty, typeOf, type ViewRow } from './views'
 
 const key = (day: Dayjs) => day.format('YYYY-MM-DD')
@@ -27,42 +27,36 @@ export function ViewCalendar({
   children,
   ...view
 }: ViewParts & { children: (summary: string) => ReactNode }) {
-  const { settings, rows, notes, props, actions, box, slideFrom } = view
+  const { settings, rows, notes, props, actions, box } = view
   const { date, tasks, folder, limit } = settings
   const place = `${props.doc.id} ${folder} ${date} ${tasks}`
   const today = key(dayjs())
   const [day, setDay] = useState(() => places.get(place) ?? today)
   const [open, setOpen] = useState<string>()
+  const { grid, carried, dragging, carry, context } = useCarried(rows)
   // From the list of a day, a small chip is dragged in place of the card.
-  const [dragged, setDragged] = useState<{ row: ViewRow; listed?: boolean }>()
-  const [moving, setMoving] = useState('')
-  useEffect(() => setMoving(''), [rows])
+  const [listed, setListed] = useState(false)
   const compact = useCompact(box)
-  const grid = useRef<HTMLDivElement>(null)
 
   const month = dayjs(day)
   const days = daysAround(month)
   const [first, last] = [key(days[0]), key(days.at(-1)!)]
   const dated = rows.map((row) => ({ row, day: dayOf(row, date) })).filter((one) => one.day)
   const visible = dated.filter((one) => one.day! >= first && one.day! <= last).slice(0, limit)
-  const shown = new Map<string, ViewRow[]>()
-  for (const { row, day } of visible) shown.set(day!, [...(shown.get(day!) ?? []), row])
-  /** The rows of a day, by their time. */
-  const rowsOf = (day: string) =>
-    (shown.get(day) ?? []).toSorted((a, b) =>
-      timeIn(a.data.get(date)!).localeCompare(timeIn(b.data.get(date)!)),
-    )
+  /** The rows of a day, by their time. What is dragged is where it would go, unless it is `still`. */
+  const rowsOf = (id: string, still = false) =>
+    visible
+      .filter(({ row, day }) => (!still && row.key === carried?.row.key ? carried.to : day) === id)
+      .map(({ row }) => row)
+      .toSorted((a, b) => timeIn(a.data.get(date)!).localeCompare(timeIn(b.data.get(date)!)))
   const canMove = (row: ViewRow) => !!props.editNote && isProperty(date, row, tasks)
 
   function look(next: string) {
     places.set(place, next)
     setDay(next)
   }
-  function move(row: ViewRow, to: string, rect?: DOMRect) {
+  function move(row: ViewRow, to: string) {
     const value = row.data.get(date)!
-    if (dayOf(row, date) === to) return
-    slideFrom(row.key, rect)
-    setMoving(row.key)
     const type = typeOf(notes, date, row)
     void actions.setValue(
       row,
@@ -84,14 +78,14 @@ export function ViewCalendar({
   useEffect(() => {
     if (focused.current) grid.current?.querySelector<HTMLElement>(`[data-day="${day}"]`)?.focus()
     focused.current = false
-  }, [day])
+  }, [day, grid])
 
   const list = (day: string) => (
     <DayList
-      rows={rowsOf(day)}
+      // The list of a day keeps what is dragged out of it until that is on another day.
+      rows={rowsOf(day, dragging)}
       view={view}
       canMove={canMove}
-      moving={moving}
       add={
         props.createNote && !tasks && date !== 'edited'
           ? (name) => actions.create(name, settings, notes, [[date, { type: 'Date', value: day }]])
@@ -109,15 +103,24 @@ export function ViewCalendar({
   ]
   return (
     <DndContext
-      sensors={useCardSensors()}
-      collisionDetection={pointerWithin}
-      accessibility={outsideOfTheNote()}
-      onDragStart={({ active }) => setDragged(active.data.current as typeof dragged)}
-      onDragCancel={() => setDragged(undefined)}
-      onDragEnd={(event) => {
-        setDragged(undefined)
+      {...context}
+      onDragStart={({ active }) => {
+        const { row, listed } = active.data.current as { row: ViewRow; listed?: boolean }
+        const from = dayOf(row, date)!
+        setListed(!!listed)
+        carry({ id: String(active.id), row, from, to: from })
+      }}
+      onDragOver={({ over }) => {
+        const to = over ? String(over.id) : carried?.from
+        if (carried && to && carried.to !== to) carry({ ...carried, to })
+      }}
+      onDragCancel={() => carry()}
+      onDragEnd={({ over }) => {
+        const to = over && String(over.id)
+        if (!carried || !to || to === carried.from) return carry()
         setOpen(undefined)
-        if (dragged && event.over) move(dragged.row, String(event.over.id), droppedAt(event))
+        carry({ ...carried, to, rows })
+        move(carried.row, to)
       }}
     >
       <div className="view-calendar view-drags" data-compact={compact || undefined}>
@@ -168,7 +171,7 @@ export function ViewCalendar({
                 compact={compact}
                 date={date}
                 canMove={canMove}
-                moving={moving}
+                carried={carried?.to === id ? carried : undefined}
                 view={view}
                 onOpen={() => (compact ? look(id) : setOpen(id))}
               />
@@ -210,13 +213,15 @@ export function ViewCalendar({
       )}
       {createPortal(
         <DragOverlay
-          dropAnimation={null}
+          dropAnimation={landing()}
           className="view-dragged"
-          modifiers={dragged?.listed ? [abovePointer] : undefined}
+          modifiers={listed ? [abovePointer] : undefined}
         >
-          {dragged && (
-            <div className="view-chip">
-              <CardTitle row={dragged.row} {...view} />
+          {carried && (
+            <div>
+              <div className="view-chip" data-listed={listed || undefined}>
+                <ChipText row={carried.row} date={date} view={view} />
+              </div>
             </div>
           )}
         </DragOverlay>,
@@ -246,7 +251,7 @@ function Day({
   compact,
   date,
   canMove,
-  moving,
+  carried,
   view,
   onOpen,
 }: {
@@ -257,7 +262,8 @@ function Day({
   compact: boolean
   date: string
   canMove: (row: ViewRow) => boolean
-  moving: string
+  /** What is dragged, if this is the day where it would go. */
+  carried?: Carried
   view: ViewParts
   onOpen: () => void
 }) {
@@ -265,6 +271,9 @@ function Day({
   const count = rows.length
   // One more name takes no more room than a line that says so.
   const visible = compact ? [] : rows.slice(0, count > ROOM + 1 ? ROOM : ROOM + 1)
+  // Without room for its name, what was let go flies to the marks or to the number of the others.
+  const hidden = carried && !visible.some(({ key }) => key === carried.row.key)
+  const { setNodeRef: setRest } = useDraggable({ id: hidden && carried.rows ? carried.id : `rest ${id}` })
   return (
     <div
       ref={setNodeRef}
@@ -295,13 +304,17 @@ function Day({
           row={row}
           date={date}
           movable={canMove(row)}
-          waits={moving === row.key}
+          dragged={carried?.row.key === row.key ? carried : undefined}
           view={view}
         />
       ))}
-      {!compact && count > visible.length && <span className="view-more">{count - visible.length} more</span>}
+      {!compact && count > visible.length && (
+        <span ref={setRest} className="view-more">
+          {count - visible.length} more
+        </span>
+      )}
       {compact && count > 0 && (
-        <span className="view-marks">
+        <span ref={setRest} className="view-marks">
           {rows.slice(0, 3).map((row) => (
             <i key={row.key} />
           ))}
@@ -315,36 +328,44 @@ function Chip({
   row,
   date,
   movable,
-  waits,
+  dragged,
   view,
 }: {
   row: ViewRow
   date: string
   movable: boolean
-  waits: boolean
+  dragged?: Carried
   view: ViewParts
 }) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({
-    id: row.key,
+  const { setNodeRef, listeners } = useDraggable({
+    // A card from the list of a day flies here when that has closed.
+    id: dragged?.rows ? dragged.id : row.key,
     data: { row },
     disabled: !movable,
   })
-  const time = timeIn(row.data.get(date)!)
   return (
     <div
       ref={setNodeRef}
       {...listeners}
       className="view-chip"
       data-glide={row.key}
-      data-dragging={isDragging || undefined}
+      data-dragging={(dragged && !dragged.rows) || undefined}
       data-done={row.task?.done || undefined}
-      style={waits ? { visibility: 'hidden' } : undefined}
       title={rowName(row).slice(1, -1)}
       onClick={opensNote(row, view.props)}
     >
+      <ChipText row={row} date={date} view={view} />
+    </div>
+  )
+}
+
+function ChipText({ row, date, view }: { row: ViewRow; date: string; view: ViewParts }) {
+  const time = timeIn(row.data.get(date)!)
+  return (
+    <>
       {time && date !== 'edited' && <time>{time}</time>}
       <CardTitle row={row} {...view} />
-    </div>
+    </>
   )
 }
 
@@ -353,14 +374,12 @@ function DayList({
   rows,
   view,
   canMove,
-  moving,
   add,
   where,
 }: {
   rows: ViewRow[]
   view: ViewParts
   canMove: (row: ViewRow) => boolean
-  moving: string
   add?: (name: string) => Promise<boolean>
   where: string
 }) {
@@ -374,7 +393,6 @@ function DayList({
             key={row.key}
             row={row}
             movable={canMove(row)}
-            waits={moving === row.key}
             view={view}
             onEdit={(cell) => setEdited({ row, cell })}
           />
@@ -401,13 +419,11 @@ function DayList({
 function DayCard({
   row,
   movable,
-  waits,
   view,
   onEdit,
 }: {
   row: ViewRow
   movable: boolean
-  waits: boolean
   view: ViewParts
   onEdit: (button: HTMLElement) => void
 }) {
@@ -423,7 +439,6 @@ function DayCard({
       className="view-card"
       data-glide={row.key}
       data-dragging={isDragging || undefined}
-      style={waits ? { visibility: 'hidden' } : undefined}
       onClick={opensNote(row, view.props)}
     >
       <CardTitle row={row} {...view} />

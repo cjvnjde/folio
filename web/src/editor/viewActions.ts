@@ -97,8 +97,10 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
       if (type !== 'List') return actions.setValue(row, name, { type, value: to }, title, changed)
       const { fields, tags } = row.summary
       const own = items((name === 'tags' ? tags : fields.get(name)) ?? '')
-      if (from && !own.includes(from))
+      if (from && !own.includes(from)) {
+        others.changed(row.entry.id)
         return props().onError?.(`The tag “${from}” is in the text of ${rowName(row)}. Change it there.`)
+      }
       const next = own.length ? own.map((one) => (one === from ? to : one)) : []
       const value = [...new Set(from ? next : [...own, to])].filter(Boolean).join(', ')
       return actions.setValue(row, name, { type, value }, title, changed)

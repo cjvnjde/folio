@@ -91,13 +91,34 @@ export function selectRows(config: Pick<ViewSettings, 'tasks' | 'filters' | 'sor
         rows.push({ key: task ? `${entry.id} ${task.at}` : entry.id, entry, data, summary, task })
     }
   }
-  const desc = config.sort.startsWith('-')
-  const key = desc ? config.sort.slice(1) : config.sort
-  return rows.sort(
-    (a, b) =>
-      (desc ? -1 : 1) * byName(a.data.get(key) ?? '', b.data.get(key) ?? '') ||
-      byName(a.entry.path, b.entry.path),
+  return rows.sort(inOrder(config.sort))
+}
+
+function inOrder(sort: string) {
+  const desc = sort.startsWith('-')
+  const key = desc ? sort.slice(1) : sort
+  return (a: ViewRow, b: ViewRow) =>
+    (desc ? -1 : 1) * byName(a.data.get(key) ?? '', b.data.get(key) ?? '') ||
+    byName(a.entry.path, b.entry.path)
+}
+
+/** The rows of a group with one more of the view, in the place that it has once it is in the group. */
+export function withRow(
+  group: Group,
+  row: ViewRow,
+  all: ViewRow[],
+  { group: name, sort }: Pick<ViewSettings, 'group' | 'sort'>,
+) {
+  const { value, rows } = group
+  if (rows.some(({ key }) => key === row.key)) return rows
+  const next = { ...row, data: new Map(row.data).set(name, value) }
+  const compare = inOrder(sort)
+  // Tasks of the same note stay in its order.
+  const places = new Map(all.map(({ key }, i) => [key, i]))
+  const at = rows.findIndex(
+    (other) => (compare(next, other) || places.get(row.key)! - places.get(other.key)!) < 0,
   )
+  return rows.toSpliced(at < 0 ? rows.length : at, 0, row)
 }
 
 /** A value as a property would have it: of the last edit only the day. */

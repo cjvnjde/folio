@@ -1,4 +1,6 @@
-const timing = { duration: 160, easing: 'cubic-bezier(.2,.75,.25,1)' }
+// The same as --smooth and --ease in style.css.
+export const timing = { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' }
+export const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // Where things are in the box, so that only what moves in it slides.
 function places(box: HTMLElement) {
@@ -16,7 +18,7 @@ function places(box: HTMLElement) {
  * New items fade in. One that was dragged comes from where it was dropped.
  */
 export function glide(box: HTMLElement, change: () => void, dropped?: { id: string; rect: DOMRect }) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
+  if (isStill()) return change()
   const before = new Map<string, { left: number; top: number }>(places(box))
   if (dropped) {
     const { left, top } = box.getBoundingClientRect()
@@ -33,6 +35,47 @@ export function glide(box: HTMLElement, change: () => void, dropped?: { id: stri
       const zIndex = Math.abs(old.left - left) >= 1 ? 1 : 0
       const translate = [`${old.left - left}px ${old.top - top}px`, '0 0']
       item.animate({ translate, zIndex: [zIndex, zIndex] }, timing)
+    }
+  }
+}
+
+const SLIDE = 'make-room'
+const stop = (element: Element) => {
+  for (const animation of element.getAnimations()) if (animation.id === SLIDE) animation.cancel()
+}
+// The cards of a column or a day, and what is below them, by how far they are from its top.
+const inAreas = (grid: HTMLElement) =>
+  [...grid.children].flatMap((area) => {
+    const { top } = area.getBoundingClientRect()
+    return [...area.querySelectorAll<HTMLElement>('[data-glide], .view-new, .view-new-name, .view-more')].map(
+      (item) => ({ item, top: item.getBoundingClientRect().top - top }),
+    )
+  })
+
+/**
+ * Lets a grid of columns or days make room for what is dragged over it. Call this before the
+ * place of that changes, and what it returns once the grid is drawn anew.
+ */
+export function makeRoom(grid: HTMLElement) {
+  const before = new Map(inAreas(grid).map(({ item, top }) => [item, top]))
+  const { gridTemplateRows: rows } = getComputedStyle(grid)
+  return (dragging: boolean) => {
+    const items = [...before.keys()].filter((item) => item.isConnected)
+    for (const element of [grid, ...items]) stop(element)
+    // While something is dragged, the grid only grows. What is under the pointer could leave it
+    // otherwise, and come back at once, without an end.
+    if (!dragging) grid.style.gridTemplateRows = ''
+    const now = getComputedStyle(grid).gridTemplateRows
+    if (dragging) grid.style.gridTemplateRows = now.replace(/[\d.]+px/g, 'minmax($&, auto)')
+    if (isStill()) return
+    if (now !== rows) grid.animate({ gridTemplateRows: [rows, now] }, { ...timing, id: SLIDE })
+    for (const { item, top } of inAreas(grid)) {
+      const old = before.get(item)
+      if (old === undefined) {
+        // What was let go is on its way there, and is not to be seen twice.
+        if (dragging) item.animate({ opacity: 0, offset: 0 }, { ...timing, id: SLIDE })
+      } else if (Math.abs(old - top) >= 1)
+        item.animate({ translate: [`0 ${old - top}px`, '0 0'] }, { ...timing, id: SLIDE })
     }
   }
 }

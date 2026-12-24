@@ -535,28 +535,25 @@ describe('a board', () => {
     const places = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
+      if (this.matches('.view-board')) return new DOMRect(0, 0, 800, 400)
       const column = view.all('.view-column').indexOf(this.closest<HTMLElement>('.view-column')!)
       return new DOMRect(
         Math.max(column, 0) * 200,
         0,
-        200,
+        // There is some space between two columns.
+        192,
         this.matches('.view-card, .view-card *') ? 50 : 400,
       )
     })
     onTestFinished(() => places.mockRestore())
-    const mouse = (type: string, clientX: number, target: EventTarget = document) =>
+    const mouse = (type: string, clientX: number, target: EventTarget = document, clientY = 20) =>
       view.run(() =>
         target.dispatchEvent(
-          new MouseEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            clientX,
-            clientY: 20,
-            button: 0,
-            buttons: 1,
-          }),
+          new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button: 0, buttons: 1 }),
         ),
       )
+    const ghost = () =>
+      view.all('.view-card[data-dragging]').map((card) => card.closest('.view-column')!.ariaLabel)
     // Without a note that has none, there is no column for it before a card is dragged.
     await moveTo(view, 'Rome', 'Idea')
     expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome'])
@@ -564,10 +561,29 @@ describe('a board', () => {
     await mouse('mousemove', 40)
     expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome', 'No status'])
     // That makes no room by taking it from the others: they would move away from under the card.
-    expect(view.all('.view-board')[0].style.gridAutoColumns).toBe('200px')
+    expect(view.all('.view-board')[0].style.gridAutoColumns).toBe('192px')
+    expect(ghost()).toEqual(['Booked'])
     await mouse('mousemove', 260)
     expect(view.all('[data-over]').map((one) => one.ariaLabel)).toEqual(['Idea'])
+    // It is already where it would go, in the order of the view, and the numbers wait.
+    expect(columns(view)).toEqual(['Booked', 'Idea: Oslo: Paris: Rome', 'No status'])
+    expect(view.all('.view-column h3').map((one) => one.textContent)).toEqual([
+      'Booked1',
+      'Idea2',
+      'No status0',
+    ])
+    expect(ghost()).toEqual(['Idea'])
+    // Between two columns it belongs to the nearest one, and outside of the board it goes back.
+    await mouse('mousemove', 394)
+    expect(ghost()).toEqual(['Idea'])
+    await mouse('mousemove', 398)
+    expect(ghost()).toEqual(['No status'])
+    await mouse('mousemove', 260, document, 900)
+    expect([ghost(), view.all('[data-over]')]).toEqual([['Booked'], []])
+    await mouse('mousemove', 260)
     await mouse('mouseup', 260)
+    expect(ghost()).toEqual([])
+    expect(view.all('.view-column h3').map((one) => one.textContent)).toEqual(['Booked0', 'Idea3'])
     expect(columns(view)).toEqual(['Booked', 'Idea: Oslo: Paris: Rome'])
     expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'].replace('Booked', 'Idea'))
     expect(view.onLink).not.toHaveBeenCalled()
@@ -678,6 +694,7 @@ describe('a calendar', () => {
     const places = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
+      if (this.matches('.view-days')) return new DOMRect(0, 0, 700, 600)
       const at = view.all('.view-day-cell').indexOf(this.closest<HTMLElement>('.view-day-cell')!)
       return new DOMRect((Math.max(at, 0) % 7) * 100, Math.floor(Math.max(at, 0) / 7) * 100, 100, 100)
     })
@@ -693,6 +710,9 @@ describe('a calendar', () => {
     await mouse('mousedown', 10, 10, chip)
     await mouse('mousemove', 30, 30)
     await mouse('mousemove', (to % 7) * 100 + 50, Math.floor(to / 7) * 100 + 50)
+    // It is already on its new day. The note only changes when it is let go.
+    expect(days(view)).toEqual(['10 Paris', '16 09:30Oslo', '2 Rome'])
+    expect(view.files.get('Trips/Oslo.md')).toBe(dated['Trips/Oslo.md'])
     await mouse('mouseup', (to % 7) * 100 + 50, Math.floor(to / 7) * 100 + 50)
     expect(view.files.get('Trips/Oslo.md')).toBe(dated['Trips/Oslo.md'].replace('12-10', '12-16'))
     expect(days(view)).toEqual(['10 Paris', '16 09:30Oslo', '2 Rome'])
