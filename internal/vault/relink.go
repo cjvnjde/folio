@@ -51,6 +51,9 @@ func (w *work) rewriteMoves() error {
 		}
 		text := w.s.index.links.Rewrite(h.Text, w.s.items[id].Path, h.Path, after)
 		if text != h.Text {
+			if old := w.s.items[id]; h.Text == old.Text {
+				w.corrected[id] = true
+			}
 			h = w.touch(id)
 			if err := w.combine(h, h.Text, text); err != nil {
 				return err

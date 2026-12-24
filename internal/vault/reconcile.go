@@ -194,6 +194,10 @@ func (w *work) importEntry(id, p, parent string, f diskFile) error {
 	var h *item
 	if old == nil {
 		h = w.add(id, p, f.kind)
+		// The file knows better when somebody last wrote it, unless its clock is wrong.
+		if f.stat != nil && f.stat.ModTime().Before(h.EditedAt) {
+			h.EditedAt = f.stat.ModTime().UTC()
+		}
 	} else {
 		h = w.touch(id)
 	}
@@ -278,6 +282,10 @@ func (w *work) importSaved(h *item, entry portable, same bool) error {
 	if !entry.UpdatedAt.IsZero() && same {
 		h.ContentAt.At = entry.UpdatedAt
 		h.UpdatedAt = entry.UpdatedAt
+		h.EditedAt = entry.UpdatedAt
+	}
+	if !entry.EditedAt.IsZero() && same {
+		h.EditedAt = entry.EditedAt
 	}
 	if h.Kind != KindNote {
 		return nil

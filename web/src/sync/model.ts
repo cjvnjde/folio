@@ -1,7 +1,12 @@
 import { diff, type Change } from '@codemirror/merge'
 import type { Document, Entry, Operation, Thread } from '../api'
 import type { Snapshot } from './storage'
+import { editTime } from '../vault/dates'
 import { bytes } from '../vault/validation'
+
+/** When a change was made, by the clock of the server. */
+const madeAt = ({ editedAt, clockOffsetMs = 0 }: Operation) =>
+  clockOffsetMs ? new Date(Date.parse(editedAt) + clockOffsetMs).toISOString() : editedAt
 
 // Overlay local intent on the last compared manifest. Acknowledging one
 // operation never reverts the path, deletion state, or draft of a later one.
@@ -19,16 +24,20 @@ export function project({ entries, pending }: Pick<Snapshot, 'entries' | 'pendin
         revision: 0,
         size: op.file?.size ?? (op.text ? bytes(op.text) : 0),
         hash: op.file?.hash ?? '',
+        editedAt: madeAt(op),
       })
     } else if (entry && op.kind !== 'thread') {
       const path = op.kind === 'move' ? op.path! : entry.path
       const deleted = op.kind === 'trash'
       const trashGroup = deleted ? op.opId : undefined
+      const deletedAt = deleted ? madeAt(op) : undefined
+      const rewritten = op.text !== undefined || op.file || op.restoreRevision
+      const editedAt = rewritten && editTime(entry) < Date.parse(madeAt(op)) ? madeAt(op) : entry.editedAt
       const { hash, size } = op.file ?? {
         hash: entry.hash,
         size: op.text === undefined ? entry.size : bytes(op.text),
       }
-      tree.set(id, { ...entry, path, deleted, trashGroup, hash, size })
+      tree.set(id, { ...entry, path, deleted, trashGroup, deletedAt, hash, size, editedAt })
       if (entry.kind !== 'folder') continue
       for (const child of tree.values()) {
         if (!child.path.startsWith(entry.path + '/')) continue
@@ -42,6 +51,7 @@ export function project({ entries, pending }: Pick<Snapshot, 'entries' | 'pendin
           path: path + child.path.slice(entry.path.length),
           deleted,
           trashGroup,
+          deletedAt,
         })
       }
     }

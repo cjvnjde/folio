@@ -24,6 +24,12 @@ export interface Entry {
   hash: string
   size: number /* int64 */
   /**
+   * EditedAt is when somebody last changed the content. Moves, comments and
+   * links that Folio corrected don't count. A folder has the time it was made.
+   * It is missing in what a browser stored before Folio kept it.
+   */
+  editedAt?: string /* RFC 3339 */
+  /**
    * Deleted entries are in the trash. They keep their path.
    */
   deleted?: boolean
@@ -31,6 +37,10 @@ export interface Entry {
    * TrashGroup is shared by entries that were trashed together.
    */
   trashGroup?: string
+  /**
+   * DeletedAt is when the entry went to the trash.
+   */
+  deletedAt?: string /* RFC 3339 */
 }
 /**
  * Document is a note with its Markdown and comment threads.

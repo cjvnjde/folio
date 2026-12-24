@@ -3,6 +3,7 @@ package vault
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 func diskToken(h *item) string {
@@ -113,6 +114,14 @@ func (w *work) record(id string) error {
 		if old != nil {
 			mapThreads(h, old.Text)
 		}
+	}
+	// An edit that arrives late can be older than what is here.
+	if old != nil && old.Hash != h.Hash && !w.corrected[id] && w.stamp.At.After(old.EditedAt) {
+		h.EditedAt = w.stamp.At
+	}
+	h.DeletedAt = time.Time{}
+	if h.Deleted {
+		h.DeletedAt = h.LifeAt.At
 	}
 	w.b.Changes = append(w.b.Changes, change{h, w.summary[id], w.alternative[id]})
 	return nil

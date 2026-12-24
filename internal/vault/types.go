@@ -25,10 +25,16 @@ type Entry struct {
 	Revision int64  `json:"revision"`
 	Hash     string `json:"hash"`
 	Size     int64  `json:"size"`
+	// EditedAt is when somebody last changed the content. Moves, comments and
+	// links that Folio corrected don't count. A folder has the time it was made.
+	// It is missing in what a browser stored before Folio kept it.
+	EditedAt time.Time `json:"editedAt,omitzero"`
 	// Deleted entries are in the trash. They keep their path.
 	Deleted bool `json:"deleted,omitzero"`
 	// TrashGroup is shared by entries that were trashed together.
 	TrashGroup string `json:"trashGroup,omitempty"`
+	// DeletedAt is when the entry went to the trash.
+	DeletedAt time.Time `json:"deletedAt,omitzero"`
 }
 
 // Document is a note with its Markdown and comment threads.

@@ -21,7 +21,15 @@ export const session = (vaultId: string, trusted = true): Session => ({
   serverTime: '2026-01-01T00:00:00Z',
 })
 
-export const entry: Entry = { id: 'n', kind: 'note', revision: 1, size: 5, hash: 'a', path: 'A.md' }
+export const entry: Entry = {
+  id: 'n',
+  kind: 'note',
+  revision: 1,
+  size: 5,
+  hash: 'a',
+  path: 'A.md',
+  editedAt: '2025-12-01T00:00:00Z',
+}
 export const base: Document = { ...entry, text: 'start', threads: [] }
 /** What the server has at the first sync. */
 export const head = { cursor: 1, offset: 80, entries: [entry] }
@@ -53,6 +61,8 @@ export class FakeServer {
   readonly files = new Map<string, Document>()
   /** The path of every request, in order. */
   readonly requests: string[] = []
+  /** When other devices make their changes. */
+  now = '2026-01-01T00:00:00Z'
   /** The operations it has stored, in order. */
   readonly stored: Operation[] = []
   /** Whether this browser signed out. */
@@ -87,6 +97,7 @@ export class FakeServer {
       revision,
       size: text.length,
       hash: `${id}@${revision}`,
+      editedAt: this.now,
     })
   }
   attach(path: string, bytes = 'bytes') {
@@ -124,6 +135,8 @@ export class FakeServer {
         revision,
         size: text.length,
         hash: `${op.entityId}@${revision}`,
+        editedAt: op.text === undefined && !content && file ? file.editedAt : op.editedAt,
+        deletedAt: op.kind === 'trash' ? op.editedAt : undefined,
         ...content,
       },
       op.opId,
@@ -174,8 +187,8 @@ export class FakeServer {
   }
 }
 
-function entryOf({ id, kind, path, hash, revision, size, deleted, trashGroup }: Document): Entry {
-  return { id, kind, path, hash, revision, size, deleted, trashGroup }
+function entryOf({ text, threads, ...entry }: Document): Entry {
+  return entry
 }
 
 /** The browser's EventSource, driven by a test. */

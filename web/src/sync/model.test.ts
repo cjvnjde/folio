@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Entry, Thread } from '../api'
+import type { Entry, Operation, Thread } from '../api'
 import { mapThreads, project, rebaseDraft, refresh, sameContent, type View } from './model'
 import { base, edit, entry } from './testing'
 
@@ -103,4 +103,34 @@ it('never goes back to an older version of a note that is already loaded', () =>
   expect(refresh(view, now, { ...base, text: 'one' }, [])).toEqual({ ...view, path: 'Moved.md' })
   expect(refresh(view, now, { ...base, revision: 4, text: 'four' }, []).text).toBe('four')
   expect(refresh(view, now, undefined, [{ ...edit, text: 'typed', deviceSequence: 1 }]).text).toBe('typed')
+})
+
+it('dates what is not sent yet by the clock of the server', () => {
+  const folder: Entry = { ...entry, id: 'f', kind: 'folder', path: 'Trips' }
+  const inside: Entry = { ...entry, id: 'i', path: 'Trips/Alps.md' }
+  const entries = [entry, folder, inside]
+  const at = (hour: number) => ({ editedAt: `2026-01-01T0${hour}:00:00.000Z`, deviceSequence: hour })
+  const show = (...pending: Operation[]) =>
+    Object.fromEntries(project({ entries, pending }).map((e) => [e.id, [e.editedAt, e.deletedAt]]))
+  const old = entry.editedAt
+
+  const typed: Operation = { ...edit, ...at(2), clockOffsetMs: 60_000 }
+  expect(show(typed).n).toEqual(['2026-01-01T02:01:00.000Z', undefined])
+  // Another device can have changed the note since.
+  expect(project({ entries: [{ ...entry, editedAt: '2026-02-01T00:00:00Z' }], pending: [typed] })).toEqual([
+    expect.objectContaining({ editedAt: '2026-02-01T00:00:00Z' }),
+  ])
+
+  const change = { ...edit, text: undefined, baseText: undefined }
+  expect(show({ ...change, ...at(3), kind: 'move', path: 'B.md' }).n).toEqual([old, undefined])
+  const trash: Operation = { ...change, ...at(4), kind: 'trash', entityId: 'f' }
+  expect(show(trash)).toEqual({
+    n: [old, undefined],
+    f: [old, '2026-01-01T04:00:00.000Z'],
+    i: [old, '2026-01-01T04:00:00.000Z'],
+  })
+  const restore: Operation = { ...change, ...at(5), kind: 'restore', entityId: 'f' }
+  expect(show(trash, restore)).toEqual({ n: [old, undefined], f: [old, undefined], i: [old, undefined] })
+  const back: Operation = { ...change, ...at(6), kind: 'restore', restoreRevision: 1, text: 'before' }
+  expect(show(back).n).toEqual(['2026-01-01T06:00:00.000Z', undefined])
 })

@@ -51,6 +51,22 @@ type item struct {
 	ThreadClocks                        map[string]threadClock `json:",omitempty"`
 }
 
+// UnmarshalJSON fills in the dates that Folio didn't store at first. The stamps
+// had them all along, only that a corrected link counted as an edit.
+func (h *item) UnmarshalJSON(data []byte) error {
+	type stored item
+	if err := json.Unmarshal(data, (*stored)(h)); err != nil {
+		return err
+	}
+	if h.EditedAt.IsZero() {
+		h.EditedAt = h.ContentAt.At
+	}
+	if h.Deleted && h.DeletedAt.IsZero() {
+		h.DeletedAt = h.LifeAt.At
+	}
+	return nil
+}
+
 // Store is an open vault. Many can read it at the same time, and one change
 // happens after another.
 type Store struct {

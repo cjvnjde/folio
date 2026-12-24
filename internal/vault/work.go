@@ -23,6 +23,7 @@ type work struct {
 
 	summary     map[string]string // by entry: what a merge decided, for people
 	alternative map[string]string // by entry: the hash of the version that lost
+	corrected   map[string]bool   // by entry: only links to moved files changed
 }
 
 func (s *Store) begin(o Operation, digest string) *work {
@@ -40,6 +41,7 @@ func (s *Store) begin(o Operation, digest string) *work {
 		stamp:       merge.Stamp{At: at, Device: o.DeviceID, Seq: o.DeviceSequence},
 		summary:     map[string]string{},
 		alternative: map[string]string{},
+		corrected:   map[string]bool{},
 	}
 }
 
@@ -64,7 +66,7 @@ func editedAt(o Operation, now time.Time) (at time.Time, estimated bool) {
 }
 
 func (w *work) add(id, p string, kind Kind) *item {
-	h := &item{Entry: Entry{ID: id, Path: p, Kind: kind, Revision: 1}, Name: path.Base(p), NameAt: w.stamp, ParentAt: w.stamp, LifeAt: w.stamp, ContentAt: w.stamp, UpdatedAt: w.stamp.At}
+	h := &item{Entry: Entry{ID: id, Path: p, Kind: kind, Revision: 1, EditedAt: w.stamp.At}, Name: path.Base(p), NameAt: w.stamp, ParentAt: w.stamp, LifeAt: w.stamp, ContentAt: w.stamp, UpdatedAt: w.stamp.At}
 	w.heads[id] = h
 	return h
 }

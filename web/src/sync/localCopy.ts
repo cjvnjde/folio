@@ -1,5 +1,6 @@
 import type { Entry } from '../api'
 import type { Session } from '../session/session'
+import { editTime } from '../vault/dates'
 import type { Health } from './health'
 import { project } from './model'
 import { bytesKey, namespace, Repository, type Draft, type Queued, type Snapshot } from './storage'
@@ -122,6 +123,13 @@ export class LocalCopy {
     return this.data.pending.findLast((op) => op.entityId === id && op.kind !== 'thread')
   }
 
+  // Typing saves every second, and whatever lists the entries is drawn again when one of
+  // them changes. So their date follows the edits of a note once a minute.
+  private outdated({ entityId, editedAt }: Queued) {
+    const entry = this.entries.find((e) => e.id === entityId)
+    return !!entry && Date.parse(editedAt) - editTime(entry) > 60_000
+  }
+
   /** The content of an attachment, if this version of it is on this device. */
   async bytes(entry: Entry) {
     const change = this.data.pending.findLast((op) => op.entityId === entry.id && op.file)
@@ -159,7 +167,7 @@ export class LocalCopy {
     if (before && op.parentOpId !== before.opId)
       this.data.pending = this.data.pending.filter(({ opId }) => opId !== before.opId)
     this.data.pending.push(op)
-    if (op.kind !== 'thread' && op.kind !== 'edit')
+    if (op.kind !== 'thread' && (op.kind !== 'edit' || this.outdated(op)))
       this.entries = project({ entries: this.entries, pending: [op] })
     this.announce('write')
     this.events.appended(op)

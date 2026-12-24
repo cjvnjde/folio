@@ -59,6 +59,21 @@ it('searches and lists tags while an open note is gone for good on the server', 
   expect(client.snapshot().recovery?.path).toBe('A.md')
 })
 
+it('dates a note by what is typed, without new entries for every save', async () => {
+  const server = new FakeServer(session('dates'), { 'A.md': 'one', 'B.md': 'two' })
+  const client = await writing(server, 'A.md')
+  const date = () => client.snapshot().entries.find((e) => e.id === 'A.md')!.editedAt!
+  expect(date()).toBe(server.now)
+  server.intercept = () => Promise.reject(new TypeError('Connection lost'))
+  client.snapshot().edit('A.md', 'one more')
+  await client.snapshot().flush()
+  expect(Date.now() - Date.parse(date())).toBeLessThan(10_000)
+  const { entries } = client.snapshot()
+  client.snapshot().edit('A.md', 'one more word')
+  await client.snapshot().flush()
+  expect(client.snapshot().entries).toBe(entries)
+})
+
 describe('while the server is away', () => {
   let server: FakeServer, client: Client
   const down = () => Response.json({ error: 'Bad gateway' }, { status: 502 })

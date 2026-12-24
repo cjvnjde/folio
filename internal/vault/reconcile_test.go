@@ -117,7 +117,10 @@ func TestRestoredVaultKeepsThreadsOfUnchangedNotes(t *testing.T) {
 	}
 	for _, e := range m.Entries {
 		if kept := e.UpdatedAt.Year() == 2025; kept != (e.ID == "same") {
-			t.Errorf("%s: edited %v", e.ID, e.UpdatedAt)
+			t.Errorf("%s: updated %v", e.ID, e.UpdatedAt)
+		}
+		if kept := e.EditedAt.Year() == 2025; kept != (e.ID == "same") {
+			t.Errorf("%s: edited %v", e.ID, e.EditedAt)
 		}
 	}
 }

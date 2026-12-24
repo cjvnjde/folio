@@ -24,14 +24,16 @@ export async function identify(session: Session, signal: AbortSignal) {
   return { ai: active.ai, offset: Math.round(Date.parse(active.serverTime) - (start + Date.now()) / 2) }
 }
 
-function metadata({ id, kind, path, hash, revision, size, deleted, trashGroup }: Receipt): Entry {
-  return { id, kind, path, hash, revision, size, deleted, trashGroup }
+function metadata(receipt: Receipt): Entry {
+  const { id, kind, path, hash, revision, size, editedAt, deleted, trashGroup, deletedAt } = receipt
+  return { id, kind, path, hash, revision, size, editedAt, deleted, trashGroup, deletedAt }
 }
 
 // The POST cursor can skip unrelated operations. Only a complete change feed
 // or an authoritative tree snapshot is allowed to advance the local cursor.
 export async function compare(snapshot: Snapshot, signal: AbortSignal): Promise<Tree> {
-  if (snapshot.cursor < 0) return getTree(signal)
+  // An older version of Folio stored no dates here. The feed only has those of later changes.
+  if (snapshot.cursor < 0 || snapshot.entries.some((entry) => !entry.editedAt)) return getTree(signal)
   let cursor = snapshot.cursor
   let entries: Map<string, Entry> | undefined
   for (;;) {

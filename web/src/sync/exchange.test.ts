@@ -251,3 +251,16 @@ it('holds dependent references to rejected assets and lets unrelated text sync',
   await exchange(repo, await repo.snapshot(), 0, signal)
   expect((await repo.snapshot()).pending).toEqual([asset, linked])
 })
+
+it('fetches the dates that an older version did not store here', async () => {
+  const server = new FakeServer(session('undated'), { 'A.md': 'one', 'B.md': 'two' })
+  const repo = new Repository()
+  await repo.start(server.session)
+  const { editedAt: _, ...undated } = entry
+  await repo.accept(-1, { ...head, cursor: 2, entries: [{ ...undated, id: 'A.md' }] }, [], [])
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect((await repo.snapshot()).entries.map((e) => e.editedAt)).toEqual([server.now, server.now])
+  server.requests.length = 0
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(server.requests).toEqual(['/api/changes?after=2'])
+})
