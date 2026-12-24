@@ -13,7 +13,8 @@ async function menus(session: object = {}) {
     return <ModelMenus {...{ book, page, doc, options, input }} onMenu={vi.fn()} />
   }
   const { host, button } = await render(<Row />)
-  const items = () => [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+  // A menu that was closed stays on the page until the next frame.
+  const items = () => [...document.querySelectorAll<HTMLElement>('[data-open] > [role=menuitem]')]
   return {
     shown: () => [...host.querySelectorAll('button')].map((b) => b.textContent),
     draft: () => book.get(doc.id).drafts.prompt,
