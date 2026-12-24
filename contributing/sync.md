@@ -1,6 +1,6 @@
 # Offline work, sync and recovery
 
-**Saved on device** means the browser has queued the change. **Synced** means this client completed an exchange with the server and has no pending work. Hover over the sidebar cloud to check the status. It highlights pending changes and shows their count while they cannot sync, such as offline. Neither state means a Git checkpoint exists, a remote push succeeded or another device has connected. The server decides the shared version. A browser never runs Git.
+**Saved on device** means the browser has queued the change. **Synced** means this client completed an exchange with the server and has no pending work. Hover over the sidebar cloud to check the status. Touch screens show it in words beside the cloud, and screen readers hear when the device goes offline and is synced again. It highlights pending changes and shows their count while they cannot sync, such as offline. Neither state means a Git checkpoint exists, a remote push succeeded or another device has connected. The server decides the shared version. A browser never runs Git.
 
 ## Before going offline
 

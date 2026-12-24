@@ -368,14 +368,17 @@
   color: var(--muted);
   font-size: 12px;
 }
-.fn-bottom .fn-pending {
+.fn-cloud {
+  display: grid;
   position: relative;
+}
+.fn-bottom .fn-pending {
   color: var(--accent);
 }
-.fn-badge {
+.fn-cloud small {
   position: absolute;
-  top: 1px;
-  inset-inline-start: 16px;
+  top: -9px;
+  inset-inline-start: 7px;
   min-width: 14px;
   height: 14px;
   padding-inline: 3px;
@@ -389,6 +392,20 @@
   line-height: 14px;
   text-align: center;
   pointer-events: none;
+}
+.fn-state {
+  display: none;
+}
+@media (hover: none) {
+  .fn-bottom .fn-sync {
+    width: auto;
+    gap: 7px;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .fn-state {
+    display: inline;
+  }
 }
 .folio-dialog .fn-trash-tools {
   justify-content: space-between;

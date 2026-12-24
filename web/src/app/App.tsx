@@ -22,7 +22,7 @@ import { Backlinks } from './Backlinks'
 import { EmptyPage } from './EmptyPage'
 import { LinkDialog } from './LinkDialog'
 import { NotePage } from './NotePage'
-import { MergeNotice, SyncAlert } from './Notices'
+import { MergeNotice, SyncAlert, SyncNews } from './Notices'
 import { Outline } from './Outline'
 import { clickedPage } from './pageLink'
 import { panelClass, panelTitle, type PagePanel } from './panels'
@@ -318,6 +318,7 @@ export default function App({
             open={open}
           />
           <SyncAlert vault={vault} signIn={signIn} open={open} />
+          <SyncNews vault={vault} />
           <MergeNotice merge={vault.review} open={open} onReview={() => setDialog({ type: 'history' })} />
           <div
             style={prefs.fontSize ? ({ '--ed-size': `${prefs.fontSize}px` } as CSSProperties) : undefined}

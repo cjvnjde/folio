@@ -23,7 +23,7 @@ Folio works without a connection, in the browser and as an app. Your changes go 
 
 ## Is my change safe?
 
-| You see | It means |
+| Beside the cloud, or with the mouse on it | It means |
 | --- | --- |
 | **Saved on device** | Only this browser has the change |
 | **Synced** | The server has it too |

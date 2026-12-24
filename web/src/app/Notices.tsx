@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { errorMessage } from '../lib/errors'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
+import { useSettled } from '../ui/useSettled'
 
 const report = (error: unknown) => notify(errorMessage(error))
 
@@ -36,6 +37,30 @@ export function SyncAlert({
       )}
       <button onClick={() => void exportPending().catch(report)}>Export pending work</button>
     </div>
+  )
+}
+
+/**
+ * Tells a screen reader when the device lost the server, and when all is well again.
+ * What the owner has to do something about is in the alert.
+ */
+export function SyncNews({ vault }: { vault: Pick<Vault, 'online' | 'expired' | 'error' | 'status'> }) {
+  const now =
+    vault.expired || vault.error
+      ? 'Alert'
+      : !vault.online
+        ? 'Offline'
+        : vault.status === 'Synced'
+          ? 'Synced'
+          : undefined
+  const lasting = useSettled(now, 2000)
+  const [last, setLast] = useState<typeof now>()
+  // That everything is as usual is no news at the start.
+  if (lasting && lasting !== last && (last || lasting !== 'Synced')) setLast(lasting)
+  return (
+    <span className="sr-only" role="status">
+      {last !== 'Alert' && last}
+    </span>
   )
 }
 

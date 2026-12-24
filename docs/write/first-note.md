@@ -15,7 +15,7 @@ On the left are your files, with **Search vault** and **New note** above them. T
 
 ![The menu that opens when you type a slash, with text types and headings](../images/slash-menu.webp)
 
-There is no save button. Folio saves while you type. Rest the mouse on the cloud at the bottom of the sidebar to see how far it is:
+There is no save button. Folio saves while you type. Rest the mouse on the cloud at the bottom of the sidebar to see how far it is. On a phone or tablet, the words are beside the cloud:
 
 | Status | Meaning |
 | --- | --- |
