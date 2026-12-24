@@ -112,7 +112,7 @@ export async function cutOut(blob: Blob): Promise<Blob> {
 }
 
 // What it takes to show a picture of the vault.
-type PictureSource = Pick<Vault, 'assetURL' | 'online'>
+export type PictureSource = Pick<Vault, 'assetURL' | 'online'>
 
 export function IconImage({ asset, vault }: { asset: Entry; vault: PictureSource }) {
   const { assetURL, online } = vault
@@ -144,8 +144,13 @@ export function IconImage({ asset, vault }: { asset: Entry; vault: PictureSource
   )
 }
 
+/** The picture that a note has as its icon. */
+export function pageIcon(paths: Map<string, Entry>, entry: Entry) {
+  const asset = entry.kind === 'note' ? paths.get(iconPath(entry.id)) : undefined
+  return asset?.kind === 'asset' ? asset : undefined
+}
+
 export function pageImage(paths: Map<string, Entry>, entry: Entry, vault: PictureSource) {
-  if (entry.kind !== 'note') return null
-  const asset = paths.get(iconPath(entry.id))
-  return asset?.kind === 'asset' && <IconImage key={asset.id} asset={asset} vault={vault} />
+  const asset = pageIcon(paths, entry)
+  return asset && <IconImage key={asset.id} asset={asset} vault={vault} />
 }

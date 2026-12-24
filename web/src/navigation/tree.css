@@ -1,0 +1,9 @@
+/* The browser leaves out rows that are not on screen until they are scrolled to. That also
+   cuts off what sticks out of a row, so it needs a browser that can keep the last pixel of
+   the line beside it. */
+@supports (overflow-clip-margin: 1px) {
+  .fn-tree > .fn-item {
+    content-visibility: auto;
+    overflow-clip-margin: 1px;
+  }
+}

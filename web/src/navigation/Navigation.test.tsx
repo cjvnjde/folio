@@ -8,12 +8,23 @@ import { render } from '../ui/testing'
 import Navigation from './Navigation'
 
 const drawn = vi.hoisted(() => vi.fn())
-vi.mock('../icons/pageIcons', () => ({ pageImage: (_: unknown, entry: Entry) => drawn(entry.path) }))
+vi.mock('./tree', async (actual) => {
+  const tree = await actual<typeof import('./tree')>()
+  return {
+    ...tree,
+    presentation(...row: Parameters<typeof tree.presentation>) {
+      // Only a row of the tree says whether it is open.
+      if (row.length > 1) drawn(row[0].path)
+      return tree.presentation(...row)
+    },
+  }
+})
 
 const note = (path: string): Entry => ({ id: path, path, kind: 'note', revision: 1, size: 1, hash: '' })
 const session = { vaultId: 'v', ownerId: 'o', deviceId: 'd', vaultName: 'Notes', assets: '' } as Session
 const calls = {
   create: vi.fn<Vault['create']>(async (path) => note(path)),
+  move: vi.fn<Vault['move']>(async () => {}),
   read: vi.fn(),
   assetURL: vi.fn(),
 }
@@ -44,6 +55,7 @@ const button = (host: HTMLElement, name: string) =>
 
 beforeEach(() => {
   vi.stubGlobal('CSS', { escape: (text: string) => text })
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
   Element.prototype.scrollIntoView = () => {}
   localStorage.clear()
   drawn.mockReset()
@@ -59,6 +71,64 @@ it('leaves the tree alone while a note is being written', () => {
   rerender(navigation({ ...vault, entries: [note('A.md'), note('B.md')] }))
   expect(drawn).toHaveBeenCalledWith('B.md')
   unmount()
+})
+
+it('draws only the rows that change', () => {
+  const entries = ['A.md', 'B.md', 'C.md', 'D.md'].map(note)
+  const { host, rerender, unmount } = render(navigation({ ...vault, entries }))
+  const row = (id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
+  const rows = () => {
+    const paths = drawn.mock.calls.map(([path]) => path)
+    drawn.mockClear()
+    return [...new Set(paths)].join()
+  }
+  act(() => row('B.md').focus())
+  rows()
+  // The next row takes the place of this one in the tab order.
+  act(() => {
+    row('B.md').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+  })
+  expect(document.activeElement).toBe(row('C.md'))
+  expect(rows()).toBe('B.md,C.md')
+  // The open note was saved.
+  rerender(navigation({ ...vault, entries: [{ ...entries[0], revision: 2 }, ...entries.slice(1)] }))
+  expect(rows()).toBe('A.md')
+  act(() => {
+    row('D.md').dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))
+  })
+  expect(rows()).toBe('A.md,D.md')
+  unmount()
+})
+
+it('moves a note that is dragged onto a folder', async () => {
+  const folder: Entry = { ...note('Plans'), kind: 'folder' }
+  const entries = [folder, note('A.md'), note('B.md')]
+  const { host, unmount } = render(navigation({ ...vault, entries }))
+  const row = (id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
+  const said = () => document.querySelector('[aria-live]')!.textContent
+  let under = row('B.md')
+  document.elementFromPoint = () => under
+  const point = (target: EventTarget, type: string, clientX: number) =>
+    act(async () => {
+      target.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, clientX, clientY: 5 }),
+      )
+    })
+  await point(under, 'pointerdown', 5)
+  await point(document, 'pointermove', 40)
+  expect(row('B.md').dataset.dragging).toBe('true')
+  expect(row('A.md').dataset.dragging).toBeUndefined()
+  under = row('Plans')
+  await point(document, 'pointermove', 60)
+  expect(under.dataset.target).toBe('true')
+  expect(said()).toBe('Draggable item B.md was moved over droppable area Plans.')
+  await point(document, 'pointerup', 60)
+  expect(calls.move.mock.calls).toEqual([['B.md', 'Plans/B.md']])
+  expect(said()).toBe('Draggable item B.md was dropped over droppable area Plans')
+  expect(row('B.md').dataset.dragging).toBeUndefined()
+  unmount()
+  // The end of a drag still holds back the click that follows it for a moment.
+  await new Promise((resolve) => setTimeout(resolve, 60))
 })
 
 it('uses the latest callbacks and files from a tree that was not drawn again', async () => {

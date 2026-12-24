@@ -4,22 +4,25 @@ import { ContextMenu } from '@base-ui/react/context-menu'
 import { DndContext } from '@dnd-kit/core'
 import { ChevronRight, Folder } from 'lucide-react'
 import type { Entry } from '../api'
-import { pageImage } from '../icons/pageIcons'
+import { pageIcon } from '../icons/pageIcons'
 import type { Vault } from '../sync/types'
 import { BackCloses } from '../ui/BackCloses'
 import { shareTouch } from '../ui/typing'
+import { useStableCallbacks } from '../ui/useStableCallback'
 import { dirname } from '../vault/paths'
 import { label } from '../vault/titles'
 import { EntryMenu } from './EntryMenu'
 import { NameInput } from './NameInput'
+import { PressedRow, useRowTargets, type PressRow } from './rowDrag'
 import { visibleRows, type Tree } from './tree'
 import { DragPreview, RootDrop, useTreeDrag } from './treeDrag'
 import { arrowTarget, findTitle } from './treeKeys'
-import { indent, TreeRow } from './TreeRow'
+import { indent, TreeRow, type RowEvents } from './TreeRow'
 import type { NavigationProps } from './types'
 import { useExpanded } from './useExpanded'
 import type { FileActions } from './useFileActions'
 import { usePicks } from './usePicks'
+import './tree.css'
 
 export interface TreeHandle {
   reveal: (path: string, focus?: boolean) => void
@@ -78,6 +81,8 @@ export const FileTree = memo(function FileTree({
     onDropNote,
     onError,
   })
+  const dragContext = useRowTargets(drag.context, (id) => tree.byId.has(id))
+  const pressRow = useRef<PressRow>(null)
   const [focus, setFocus] = useState('')
   const [editing, setEditing] = useState('')
   const draftId = useRef(0)
@@ -96,6 +101,7 @@ export const FileTree = memo(function FileTree({
       : rows[0]?.entry.id
   const typeAhead = useRef({ text: '', time: 0 })
 
+  const rowIndex = (id: string) => rows.findIndex((row) => row.entry.id === id)
   function rowElement(id: string) {
     return root.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`)
   }
@@ -140,9 +146,9 @@ export const FileTree = memo(function FileTree({
   }
   // Cmd/Ctrl-click toggles an entry, Shift-click selects a range and a plain
   // click opens the entry as before and clears the selection.
-  function click(event: MouseEvent, entry: Entry, index: number) {
+  function click(event: MouseEvent, entry: Entry) {
     if (event.metaKey || event.ctrlKey) return picks.toggle(entry.id)
-    if (event.shiftKey) return picks.pickTo(index)
+    if (event.shiftKey) return picks.pickTo(rowIndex(entry.id))
     picks.start(entry.id)
     activate(entry)
   }
@@ -208,6 +214,18 @@ export const FileTree = memo(function FileTree({
     return true
   }
 
+  const events = useStableCallbacks<RowEvents>({
+    focus: setFocus,
+    press(event, id) {
+      if (!press(event, rowIndex(id))) return
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    click,
+    newNote: ({ path }) => void actions.create('note', path),
+    drag: (id, event) => pressRow.current?.(id, event),
+  })
+
   // The row of a new folder that has no name yet.
   function placeholder(level: number) {
     if (!draft) return null
@@ -237,7 +255,8 @@ export const FileTree = memo(function FileTree({
   }
 
   return (
-    <DndContext {...drag.context}>
+    <DndContext {...dragContext}>
+      <PressedRow ref={pressRow} />
       <div className="fn-tree-wrap">
         <ContextMenu.Root
           actionsRef={menuActions}
@@ -268,28 +287,25 @@ export const FileTree = memo(function FileTree({
           >
             {empty && <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>}
             {draft?.parent === '' && placeholder(1)}
-            {rows.map((row, index) => {
-              const { entry, level } = row
+            {rows.map(({ entry, level, position, count }) => {
               const open = expanded.has(entry.id)
               return (
                 <Fragment key={entry.id}>
                   <TreeRow
-                    row={row}
-                    image={pageImage(tree.paths, entry, vault)}
+                    entry={entry}
+                    level={level}
+                    position={position}
+                    count={count}
+                    image={pageIcon(tree.paths, entry)}
+                    vault={vault}
                     open={open}
                     selected={picked.size ? picked.has(entry.id) : active === entry.id}
                     picked={picked.has(entry.id)}
                     tabStop={tabStop === entry.id}
                     context={context === entry.id}
                     target={drag.target === entry.path}
-                    onFocus={() => setFocus(entry.id)}
-                    onKeyDown={(event) => {
-                      if (!press(event, index)) return
-                      event.preventDefault()
-                      event.stopPropagation()
-                    }}
-                    onClick={(event) => click(event, entry, index)}
-                    newNote={() => void actions.create('note', entry.path)}
+                    dragging={drag.entry?.id === entry.id}
+                    events={events}
                   >
                     {editing === entry.id && (
                       <NameInput

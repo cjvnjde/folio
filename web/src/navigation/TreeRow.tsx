@@ -1,51 +1,64 @@
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
-import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { useCombinedRefs } from '@dnd-kit/utilities'
+import { memo } from 'react'
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
-import { presentation, type Row } from './tree'
+import type { Entry } from '../api'
+import { IconImage, type PictureSource } from '../icons/pageIcons'
+import { presentation } from './tree'
 
 /** How far a level of the tree is set in. */
 export function indent(level: number) {
   return { paddingInlineStart: `min(${7 + 20 * (level - 1)}px, 48%)` }
 }
 
-export function TreeRow({
-  row: { entry, level, position, count },
+/** What can be done with a row. All rows share these functions, which always stay the same. */
+export interface RowEvents {
+  focus: (id: string) => void
+  press: (event: KeyboardEvent<HTMLDivElement>, id: string) => void
+  click: (event: MouseEvent, entry: Entry) => void
+  newNote: (folder: Entry) => void
+  drag: (id: string, event: PointerEvent<HTMLElement>) => void
+}
+
+// A large vault has thousands of rows, and most of them stay as they are when anything
+// happens. So everything here has to be the same as before if it did not change.
+export const TreeRow = memo(function TreeRow({
+  entry,
+  level,
+  position,
+  count,
   image,
+  vault,
   open,
   selected,
   picked,
   tabStop,
   context,
   target,
-  onFocus,
-  onKeyDown,
-  onClick,
-  newNote,
+  dragging,
+  events,
   children,
 }: {
-  row: Row
-  image: ReactNode
+  entry: Entry
+  level: number
+  position: number
+  count: number
+  // The picture that a note has as its icon.
+  image: Entry | undefined
+  vault: PictureSource
   open: boolean
   selected: boolean
   picked: boolean
   tabStop: boolean
   context: boolean
   target: boolean
-  onFocus: () => void
-  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
-  onClick: (event: MouseEvent) => void
-  newNote: () => void
+  dragging: boolean
+  events: RowEvents
   children?: ReactNode
 }) {
   const folder = entry.kind === 'folder'
   const { title, icon, Glyph } = presentation(entry, open)
-  const drag = useDraggable({ id: entry.id, disabled: !!children })
-  const drop = useDroppable({ id: entry.id })
-  const ref = useCombinedRefs(drag.setNodeRef, drop.setNodeRef)
   return (
     <div
-      ref={ref}
       role="treeitem"
       data-entry={entry.id}
       title={entry.path}
@@ -54,7 +67,7 @@ export function TreeRow({
       data-context={context || undefined}
       data-picked={picked || undefined}
       data-target={target || undefined}
-      data-dragging={drag.isDragging || undefined}
+      data-dragging={dragging || undefined}
       tabIndex={!children && tabStop ? 0 : -1}
       aria-selected={selected}
       aria-expanded={folder ? open : undefined}
@@ -63,19 +76,25 @@ export function TreeRow({
       aria-posinset={position}
       aria-haspopup="menu"
       style={indent(level)}
-      onFocus={onFocus}
-      onKeyDown={onKeyDown}
-      onClick={onClick}
+      onFocus={() => events.focus(entry.id)}
+      onKeyDown={(event) => events.press(event, entry.id)}
+      onClick={(event) => events.click(event, entry)}
       onPointerDown={(event) => {
         // Keep ordinary touch swipes available for scrolling the tree.
         if (event.pointerType === 'touch' && !(event.target as Element).closest('.fn-glyph')) return
-        drag.listeners?.onPointerDown(event)
+        if (!children) events.drag(entry.id, event)
       }}
     >
       {folder && <ChevronRight className="fn-arrow" size={14} />}
       {/* Dragged to move the file, even in a drawer that follows swipes. */}
       <span className="fn-glyph" aria-hidden="true" data-base-ui-swipe-ignore="">
-        {image || (icon && !children ? icon : <Glyph size={16} />)}
+        {image ? (
+          <IconImage key={image.id} asset={image} vault={vault} />
+        ) : icon && !children ? (
+          icon
+        ) : (
+          <Glyph size={16} />
+        )}
       </span>
       {children || (
         <>
@@ -90,7 +109,7 @@ export function TreeRow({
               onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation()
-                newNote()
+                events.newNote(entry)
               }}
             >
               <Plus size={16} />
@@ -100,4 +119,4 @@ export function TreeRow({
       )}
     </div>
   )
-}
+})
