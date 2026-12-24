@@ -1,13 +1,12 @@
 import { useId, useMemo, useState } from 'react'
-import { Autocomplete } from '@base-ui/react/autocomplete'
 import type { Task } from '../api'
 import type { EditorRef } from '../editor/types'
 import { errorMessage } from '../lib/errors'
 import { properties, propertyPatches, type Field } from '../markdown/properties'
 import type { Vault } from '../sync/types'
-import { BackCloses } from '../ui/BackCloses'
 import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
+import { containing, SuggestField } from '../ui/SuggestField'
 import { promptNotes } from '../vault/noteFolders'
 import {
   dates,
@@ -243,54 +242,21 @@ function TargetField({
   vault: Vault
   onChange: (value: string) => void
 }) {
-  const [host, setHost] = useState<HTMLElement | null>(null)
-  const [open, setOpen] = useState(false)
   const items = useMemo(() => targets(entries), [entries])
   const hint = useId()
   return (
-    // The list opens inside of the dialog, which covers everything else.
-    <div className="task-target" ref={(field) => setHost(field?.closest('dialog') ?? null)}>
-      <Autocomplete.Root
-        items={items}
-        value={value}
-        onValueChange={onChange}
-        open={open}
-        onOpenChange={setOpen}
-        limit={30}
-      >
-        <label>
-          Writes to
-          <Autocomplete.Input
-            aria-describedby={hint}
-            placeholder="A page, or a folder with a / at its end"
-            spellCheck={false}
-            onKeyDown={(event) => {
-              // Escape closes the list, not the dialog around it.
-              if (event.key === 'Escape' && open) event.stopPropagation()
-            }}
-          />
-        </label>
-        <Autocomplete.Portal container={host ?? undefined} className="contents">
-          <Autocomplete.Positioner
-            className="z-50"
-            positionMethod="fixed"
-            align="start"
-            sideOffset={5}
-            collisionPadding={8}
-          >
-            <Autocomplete.Popup className="menu task-targets">
-              <Autocomplete.List>
-                {(path: string) => (
-                  <Autocomplete.Item key={path} value={path}>
-                    {path}
-                  </Autocomplete.Item>
-                )}
-              </Autocomplete.List>
-              {open && <BackCloses />}
-            </Autocomplete.Popup>
-          </Autocomplete.Positioner>
-        </Autocomplete.Portal>
-      </Autocomplete.Root>
+    <div className="task-target">
+      <label>
+        Writes to
+        <SuggestField
+          aria-describedby={hint}
+          placeholder="A page, or a folder with a / at its end"
+          value={value}
+          onChange={onChange}
+          find={(typed) => containing(items, typed)}
+          onChoose={onChange}
+        />
+      </label>
       <small id={hint}>{explainTarget(readTarget(value, entries), entries)}</small>
     </div>
   )

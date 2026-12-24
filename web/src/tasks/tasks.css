@@ -201,17 +201,6 @@
   display: block;
   margin-top: 6px;
 }
-.menu.task-targets {
-  width: var(--anchor-width);
-  max-height: min(260px, var(--available-height));
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-/* What is typed can be the name of something new. */
-.menu.task-targets:has([role='listbox']:empty) {
-  display: none;
-}
 .task-servers legend {
   margin-bottom: 7px;
   padding: 0;

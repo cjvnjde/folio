@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent } from 'react'
+import { useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent } from 'react'
 import { Select as Base } from '@base-ui/react/select'
 import { Check, ChevronDown } from 'lucide-react'
 import { BackCloses } from './BackCloses'
+import { useMenuHost } from './useMenuHost'
 
 type Option<T> = T | { value: T; label: string }
 
@@ -24,10 +25,7 @@ export function Select<T extends string | number>({
 }: Props<T>) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  // A modal dialog covers the rest of the page, and the properties table saves
-  // when focus leaves it, so their lists open inside them.
-  const [host, setHost] = useState<HTMLElement | null>(null)
-  useLayoutEffect(() => setHost(trigger.current!.closest<HTMLElement>('dialog, .folio-properties')), [])
+  const host = useMenuHost(trigger)
   const items = options.map((option) =>
     typeof option === 'object' ? option : { value: option, label: String(option) },
   )
@@ -58,7 +56,7 @@ export function Select<T extends string | number>({
           <ChevronDown size={15} />
         </Base.Icon>
       </Base.Trigger>
-      <Base.Portal container={host ?? undefined} className="contents">
+      <Base.Portal container={host} className="contents">
         <Base.Positioner
           className="z-50"
           positionMethod="fixed"

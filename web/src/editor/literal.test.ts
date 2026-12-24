@@ -11,7 +11,6 @@ const live = formatting.of({
   links: [],
   focused: true,
   open: () => {},
-  exists: () => false,
 })
 
 function create(doc: string, at = doc.length, preview = true) {

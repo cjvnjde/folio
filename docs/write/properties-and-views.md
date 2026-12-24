@@ -9,7 +9,7 @@ Properties are facts about a note: a status, a date, a budget. Hover over the ti
 
 ![The properties of a note about a hike: status, date, budget and tags](../images/properties.webp)
 
-Each has a name, a type and a value. Separate the items of a list with commas. In the file, they are YAML at the top, as in Obsidian and many other tools:
+Each has a name, a type and a value. The names and values of your other notes are offered while you type. Separate the items of a list with commas. In the file, they are YAML at the top, as in Obsidian and many other tools:
 
 ```markdown
 ---

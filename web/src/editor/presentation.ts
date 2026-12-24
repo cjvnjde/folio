@@ -2,6 +2,7 @@ import { Facet } from '@codemirror/state'
 import type { DecorationSet } from '@codemirror/view'
 import type { Span } from './gallery'
 import type { EditorProps } from './types'
+import type { OtherNotes } from './views'
 
 export interface InlineSpan {
   from: number
@@ -20,8 +21,6 @@ export interface Presentation {
   // The block or equation whose Markdown is open for editing.
   revealed?: Span | null
   open: EditorProps['onLink']
-  // Whether a link target is a file in the vault.
-  exists: (target: string) => boolean
 }
 // Only Live Preview with concealed markup contributes this facet. Input
 // handling uses the same delimiters that the user actually sees collapsed.
@@ -43,3 +42,11 @@ export const openView = Facet.define<OpenView | null, OpenView | null>({
 })
 // Where the YAML header ends that is drawn as the property table, or 0.
 export const drawnHeader = Facet.define<number, number>({ combine: (values) => values[0] ?? 0 })
+// The app around the note. Fields that offer files or properties find them here.
+export interface Workspace {
+  props: () => EditorProps
+  others: OtherNotes
+}
+export const workspace = Facet.define<Workspace, Workspace | null>({
+  combine: (values) => values[0] ?? null,
+})

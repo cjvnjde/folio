@@ -32,6 +32,7 @@ export async function openEditor(
     entries: [],
     title: 'Note',
     pageTitle: () => 'Note',
+    tags: async () => ({ tags: [], partial: false }),
     onChange(text) {
       props = { ...props, doc: { ...props.doc, text } }
     },

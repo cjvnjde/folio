@@ -11,31 +11,41 @@ import { headings } from '../markdown/headings'
 import { enclosing, isInert, isRaw } from '../markdown/nodes'
 import { imagePath, videoPath } from '../vault/fileTypes'
 import { resolve, wikiTarget } from '../vault/links'
-import { iconFolder, noteLink } from '../vault/paths'
+import { dirname, iconFolder, join, noteLink } from '../vault/paths'
+import { label } from '../vault/titles'
 import { icon, type IconName } from './icons'
 import type { EditorProps } from './types'
 
 export type Suggestion = Completion & { icon?: IconName; className?: string }
 
-// Shows the name of a file with its folder beside it. The start of the name
-// matches best, until a slash asks for a path.
+/** How a list of files shows one: its name, with the folder beside it. */
+export function describeFile(entry: Entry) {
+  const icon: IconName =
+    entry.kind === 'note'
+      ? 'note'
+      : imagePath.test(entry.path)
+        ? 'image'
+        : videoPath.test(entry.path)
+          ? 'film'
+          : 'file'
+  return { name: label(entry), folder: dirname(entry.path), icon }
+}
+
+/** What a note can link to. Page icons are the app's own files. */
+export const linkable = (entries: Entry[], doc: Pick<Entry, 'id'>) =>
+  entries.filter(
+    ({ id, kind, path, deleted }) =>
+      !deleted && kind !== 'folder' && id !== doc.id && !path.startsWith(`${iconFolder}/`),
+  )
+
+// The start of the name matches best, until a slash asks for a path.
 function suggestFile(entry: Entry, query: string, prefix = ''): Suggestion {
-  const path = entry.kind === 'note' ? entry.path.replace(/\.md$/i, '') : entry.path
-  const at = path.lastIndexOf('/')
-  const name = path.slice(at + 1),
-    folder = at > 0 ? path.slice(0, at) : undefined
+  const { name, folder, icon } = describeFile(entry)
   return {
-    label: prefix + (folder && !query.includes('/') ? `${name} ${folder}` : path),
+    label: prefix + (query.includes('/') ? join(folder, name) : folder ? `${name} ${folder}` : name),
     displayLabel: name,
-    detail: folder,
-    icon:
-      entry.kind === 'note'
-        ? 'note'
-        : imagePath.test(entry.path)
-          ? 'image'
-          : videoPath.test(entry.path)
-            ? 'film'
-            : 'file',
+    detail: folder || undefined,
+    icon,
   }
 }
 
@@ -78,16 +88,12 @@ export function fileSuggestions(props: () => EditorProps) {
     if (hash === -1) {
       // Links mostly go to notes, and embeds to files.
       const first = context.state.sliceDoc(Math.max(0, match.from - 1), match.from) === '!' ? 'asset' : 'note'
-      for (const entry of entries) {
-        // As with "@", not the note itself. Page icons are the app's own files.
-        if (entry.deleted || entry.kind === 'folder' || entry.id === doc.id) continue
-        if (entry.path.startsWith(`${iconFolder}/`)) continue
+      for (const entry of linkable(entries, doc))
         options.push({
           ...suggestFile(entry, query),
           boost: entry.kind === first ? 1 : 0,
           apply: wikiTarget(entry, doc.path, entries) + close,
         })
-      }
       return { from, options, validFor: sameSearch(query, /^[^\[\]\n#|]*$/) }
     } else {
       const name = query.slice(0, hash)

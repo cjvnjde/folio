@@ -746,6 +746,22 @@ dialog::backdrop {
   max-width: min(420px, var(--available-width));
   max-height: min(340px, var(--available-height));
 }
+/* What a field offers for the text that is typed in it. */
+.menu.suggestions {
+  width: var(--anchor-width);
+  max-height: min(260px, var(--available-height));
+}
+.suggestions :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suggestions small {
+  flex: none;
+  max-width: 45%;
+  margin-inline-start: auto;
+  color: var(--muted);
+}
 .menu :is([role^='menuitem'], [role='option']) {
   display: flex;
   align-items: center;

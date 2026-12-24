@@ -3,7 +3,6 @@ import { StateEffect, StateField, type Transaction } from '@codemirror/state'
 import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet } from '@codemirror/view'
 import { enclosing } from '../markdown/nodes'
 import { footnoteText } from '../markdown/footnotes'
-import { resolve } from '../vault/links'
 import { blockMotion } from './blockMotion'
 import { decorate } from './decorate'
 import { openMark } from './dictatedMark'
@@ -16,7 +15,7 @@ import { Hint } from './hints'
 import { layouts } from './layout'
 import { pinnedCodeComment } from './pinnedCode'
 import { blockAt, editView, viewTools } from './openView'
-import { drawnHeader, formatting, openEquation, openView } from './presentation'
+import { drawnHeader, formatting, openEquation, openView, workspace } from './presentation'
 import type { Drawn, Region } from './previewRanges'
 import { PreviewSizes } from './resize'
 import { redraw, revealBlock, setView } from './reveal'
@@ -69,7 +68,6 @@ function drawing(
   others: OtherNotes,
   previous?: EditorView['viewport'],
 ) {
-  const exists = (target: string) => resolve(target, false, props().doc.path, props().entries).length > 0
   // A block can stay on the page after the app has passed other callbacks.
   const callbacks: Pick<EditorProps, 'onLink' | 'onTag' | 'onMediaComment'> = {
     onLink: (...link) => props().onLink(...link),
@@ -147,7 +145,7 @@ function drawing(
       openView.from(field, (v) => v.view),
       formatting.from(field, (v) =>
         v.hidden && !v.ime
-          ? { hidden: v.hidden, links: v.links, focused: v.focused, revealed: v.revealed, open, exists }
+          ? { hidden: v.hidden, links: v.links, focused: v.focused, revealed: v.revealed, open }
           : null,
       ),
     ],
@@ -329,6 +327,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
   const others = new OtherNotes()
   const field = drawing(props, open, sizes, others, previous)
   return [
+    workspace.of({ props, others }),
     folding(props),
     foldMotion,
     field,

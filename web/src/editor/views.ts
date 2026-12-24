@@ -189,6 +189,14 @@ export const valueLabel = (name: string, value: FilterValue, tasks: boolean) => 
 export const countLabel = (total: number, tasks: boolean, shown = total) =>
   `${shown < total ? `${shown} of ` : ''}${total} ${tasks ? 'task' : 'note'}${total === 1 ? '' : 's'}`
 
+/** The names of the properties in these notes, the most common ones first. */
+export function namesOf(notes: Summaries) {
+  const counts = new Map<string, number>()
+  for (const { fields } of notes.values())
+    for (const name of fields.keys()) counts.set(name, (counts.get(name) ?? 0) + 1)
+  return [...counts].sort(([a, m], [b, n]) => n - m || byName(a, b)).map(([name]) => name)
+}
+
 /** The columns that a view of these notes can have. */
 export function columnsOf(notes: Summaries, tasks: boolean) {
   const own = new Set([...notes.values()].flatMap(({ fields }) => [...fields.keys()]))
@@ -235,6 +243,17 @@ export function valuesOf(notes: Summaries, name: string, tasks: boolean): Choice
     }
   }
   return [...found].sort(([a], [b]) => byName(a, b)).map(([, choice]) => choice)
+}
+
+/** The values of a property that are worth choosing from when it gets another one. */
+export function offered(notes: Summaries, name: string, type: PropertyType, tasks = false) {
+  if (type === 'Date') return []
+  const choices = valuesOf(notes, name, tasks).filter(({ value }) => value !== '')
+  // A long list of texts that are all different has nothing to choose from, and neither have
+  // numbers, unless they come back, such as those of a rating.
+  const used = choices.reduce((sum, { count }) => sum + count, 0)
+  const useful = type === 'List' || (type !== 'Number' && choices.length <= 12) || choices.length <= used / 2
+  return useful ? choices.map(({ value }) => String(value)) : []
 }
 
 // 1.10 can be a version, which the number would not match alone.

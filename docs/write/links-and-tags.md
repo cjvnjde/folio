@@ -11,6 +11,8 @@ Type `@` and a part of the name, and press <kbd>Enter</kbd>.
 
 This writes an ordinary Markdown link, such as `[Trail notes](Trail%20notes.md)`. If you know wiki links from Obsidian, type `[[` instead.
 
+To make a link of words that are already there, select them and press **Link** in the toolbar. Type a part of a name there, or paste a web address, and press <kbd>Enter</kbd>.
+
 - **Preview:** rest the mouse on a link to see what is in the note.
 - **Follow:** <kbd>Ctrl/⌘</kbd>-click it, or put the caret in it and press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>.
 - **Create:** follow a link to a note that doesn't exist yet, and Folio offers to create it. Such a link is gray.

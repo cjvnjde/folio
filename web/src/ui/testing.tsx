@@ -35,6 +35,6 @@ export function renderHook<P, R>(use: (props: P) => R, initial: P) {
 export function type(field: HTMLInputElement, value: string) {
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value)
-    field.dispatchEvent(new Event('input', { bubbles: true }))
+    field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
   })
 }

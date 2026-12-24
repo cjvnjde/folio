@@ -1313,7 +1313,8 @@
   font-size: 12px;
   opacity: 1;
 }
-.folio-editor :is(button, input, pre):not(.page-heading input):focus-visible {
+.folio-editor
+  :is(button, input, pre):not(.page-heading input, .folio-properties :is(input, .select)):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

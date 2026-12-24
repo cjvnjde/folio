@@ -1,8 +1,16 @@
 import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
+import { createElement } from 'react'
+import { flushSync } from 'react-dom'
+import { matchFiles } from '../vault/fileSearch'
+import { resolve, wikiTarget } from '../vault/links'
+import { noteLink, relative } from '../vault/paths'
+import { linkable } from './completions'
 import type { Span } from './gallery'
-import type { Link, Presentation } from './presentation'
+import { LinkField } from './LinkField'
+import { workspace, type Link, type Presentation } from './presentation'
+import { render, unmount } from './reactWidget'
 
 type LinkTooltip = Tooltip & { marked?: Span[] }
 const marked = Decoration.mark({ class: 'folio-link-target' })
@@ -32,31 +40,26 @@ export function webAddress(target: string, exists: (target: string) => boolean) 
 export const linkAddress = (target: string) =>
   target.replace(/[\s<>\\()]/g, (c) => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c)))
 
-type Links = Pick<Presentation, 'links' | 'open' | 'exists'>
+type Links = Pick<Presentation, 'links' | 'open'>
 const offset = { x: 0, y: 5 }
-
-function tools(label: string) {
-  const dom = document.createElement('form')
-  dom.className = 'folio-link-tools'
-  dom.setAttribute('aria-label', label)
-  function button(text: string, click: () => void) {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = text
-    button.onmousedown = (event) => event.preventDefault()
-    button.onclick = click
-    dom.append(button)
-    return button
-  }
-  return { dom, button }
-}
 
 /** What to do with the link at the caret. */
 export function linkActions(state: EditorState, links: Links, link: Link): LinkTooltip {
   return {
     pos: state.selection.main.head,
     create(view) {
-      const { dom, button } = tools('Link actions')
+      const dom = document.createElement('form')
+      dom.className = 'folio-link-tools'
+      dom.setAttribute('aria-label', 'Link actions')
+      function button(text: string, click: () => void) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.textContent = text
+        button.onmousedown = (event) => event.preventDefault()
+        button.onclick = click
+        dom.append(button)
+        return button
+      }
       button('Open', () => links.open(link.target, link.wiki)).title = link.target
       button('Edit link', () => view.dispatch({ effects: editLink.of(linkTools(view.state, links, [link])) }))
       return { dom, offset }
@@ -91,16 +94,14 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
     pos: Math.min(head, end),
     marked: texts.filter(({ from, to }) => from < to),
     create(view) {
-      const { dom, button } = tools('Edit link')
-      const input = document.createElement('input')
-      input.type = 'text'
-      input.placeholder = link?.wiki ? 'Note or path' : 'URL or path'
-      input.setAttribute('aria-label', 'Link destination')
-      input.value = link?.target ?? ''
-      input.required = true
-      input.autocomplete = 'off'
-      input.spellcheck = false
-      dom.append(input)
+      const dom = document.createElement('div')
+      dom.className = 'folio-link-tools'
+      const vault = () => view.state.facet(workspace)!.props()
+      const address = (typed: string) =>
+        webAddress(typed, (target) => {
+          const { doc, entries } = vault()
+          return resolve(target, false, doc.path, entries).length > 0
+        })
       function finish(write?: (label: string) => string) {
         const changes =
           write &&
@@ -114,42 +115,52 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
         })
         view.focus()
       }
-      const save = button('Apply', () => dom.requestSubmit())
-      save.className = 'folio-link-save'
-      if (link && link.start !== link.from) button('Remove link', () => finish((label) => label))
-      dom.onsubmit = (event) => {
-        event.preventDefault()
-        const typed = input.value.trim()
-        if (!typed) return
-        if (typed === link?.target) return finish()
-        const target = link?.wiki ? typed : webAddress(typed, links.exists)
-        if (link?.wiki) {
-          const path = target.replace(/[\[\]|]/g, encodeURIComponent)
-          finish((label) => (link.start === link.from + 2 ? `[[${path}]]` : `[[${path}|${label}]]`))
-        } else finish((label) => `[${label || target}](${linkAddress(target)})`)
-      }
-      dom.onkeydown = (event) => {
-        if (event.key === 'Escape' && !event.isComposing) {
-          event.preventDefault()
-          event.stopPropagation()
-          finish()
-        }
-      }
-      dom.onfocusout = () =>
+      const wikiLink = (path: string) => (label: string) =>
+        link!.start === link!.from + 2 ? `[[${path}]]` : `[[${path}|${label}]]`
+      const field = createElement(LinkField, {
+        link,
+        find(typed) {
+          // An address leads out of the vault.
+          if (!link?.wiki && (/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(typed) || address(typed) !== typed))
+            return []
+          const { doc, entries } = vault()
+          return matchFiles(linkable(entries, doc), typed)
+        },
+        onSave(typed) {
+          if (typed === link?.target) return finish()
+          if (link?.wiki) return finish(wikiLink(typed.replace(/[\[\]|]/g, encodeURIComponent)))
+          const target = address(typed)
+          finish((label) => `[${label || target}](${linkAddress(target)})`)
+        },
+        onChoose(file) {
+          const { doc, entries } = vault()
+          if (link?.wiki) return finish(wikiLink(wikiTarget(file, doc.path, entries)))
+          const target = relative(doc.path, file.path)
+          finish((label) => (label ? `[${label}](${target})` : noteLink(doc.path, file.path)))
+        },
+        onRemove: link && link.start !== link.from ? () => finish((label) => label) : undefined,
+        onClose: () => finish(),
+      })
+      // Right away: a phone opens its keyboard only for a focus that follows the tap.
+      flushSync(() => render(dom, field))
+      dom.addEventListener('focusout', () =>
         queueMicrotask(() => {
           if (dom.isConnected && !dom.contains(document.activeElement))
             view.dispatch({ effects: editLink.of(null) })
-        })
+        }),
+      )
       return {
         dom,
         offset,
         mount() {
           queueMicrotask(() => {
             if (!dom.isConnected) return
+            const input = dom.querySelector('input')!
             input.focus({ preventScroll: true })
             input.select()
           })
         },
+        destroy: () => unmount(dom),
       }
     },
   }

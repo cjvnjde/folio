@@ -12,7 +12,6 @@ const live = formatting.of({
   links: [],
   focused: true,
   open: () => {},
-  exists: () => false,
 })
 
 function state(text: string, formatted = true) {

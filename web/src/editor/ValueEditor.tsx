@@ -2,18 +2,10 @@ import { useId, useRef, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Check } from 'lucide-react'
 import type { Value } from '../markdown/noteChanges'
-import type { PropertyType } from '../markdown/properties'
 import { BackCloses } from '../ui/BackCloses'
 import { keyboardClosed } from '../ui/typing'
 import { arrowKeys } from './ViewMenu'
-import { items, typeOf, valuesOf, type Summaries, type ViewRow } from './views'
-
-// A long list of texts that are all different has nothing to choose from, and neither have
-// numbers, unless they come back, such as those of a rating.
-function useful(choices: ReturnType<typeof valuesOf>, type: PropertyType) {
-  const used = choices.reduce((sum, { count }) => sum + count, 0)
-  return (type !== 'Number' && choices.length <= 12) || choices.length <= used / 2
-}
+import { items, offered, typeOf, type Summaries, type ViewRow } from './views'
 
 /** Changes one property of a note in the place of its cell, with a field for the kind of value. */
 export function ValueEditor({
@@ -41,10 +33,9 @@ export function ValueEditor({
   const field = useRef<HTMLInputElement>(null)
   const id = useId()
 
-  const choices = type === 'Date' ? [] : valuesOf(notes, name, tasks).filter(({ value }) => value !== '')
-  const offered = list || useful(choices, type) ? choices.map(({ value }) => String(value)) : []
+  const known = offered(notes, name, type, tasks)
   const query = text.trim().toLowerCase()
-  const all = [...new Set([...chosen, ...offered])]
+  const all = [...new Set([...chosen, ...known])]
   // What was there already doesn't hide the other choices.
   const shown = typed || list ? all.filter((value) => value.toLowerCase().includes(query)) : all
 
@@ -83,7 +74,7 @@ export function ValueEditor({
             className="menu view-menu view-editor"
             aria-label={`Change ${name}`}
             initialFocus={(touch) =>
-              touch === 'touch' && keyboardClosed() && offered.length ? false : field.current
+              touch === 'touch' && keyboardClosed() && known.length ? false : field.current
             }
             finalFocus={() => cell}
             onKeyDown={arrowKeys}

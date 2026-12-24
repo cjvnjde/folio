@@ -65,6 +65,7 @@ export async function openNote(text: string, props: Partial<EditorProps> = {}) {
     onLink: vi.fn(),
     onTag: vi.fn(),
     onError: vi.fn(),
+    tags: async () => ({ tags: [], partial: false }),
     ...props,
   } as unknown as EditorProps
   const read = () => current

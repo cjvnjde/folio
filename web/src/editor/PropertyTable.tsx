@@ -7,13 +7,16 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronRight, Plus, X } from 'lucide-react'
 import { isolateHistory } from '@codemirror/commands'
 import { StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { bodyStart, properties, propertyPatches, type Field, type PropertyType } from '../markdown/properties'
 import { Select } from '../ui/Select'
+import { SuggestField } from '../ui/SuggestField'
 import { buffer, exact, Snapshots } from './buffer'
+import { useOtherProperties, withValue } from './otherProperties'
 import { blankRow, fits, mergeRows, rowsFor } from './propertyRows'
 import { errorMessage } from '../lib/errors'
 import { readStored, store } from '../lib/storage'
@@ -135,6 +138,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
   const [shown, setShown] = useState(header)
   const { open, toggle } = useOpen(draft)
   const [error, setError] = useState('')
+  const others = useOtherProperties(view)
   const box = useRef<HTMLDivElement>(null)
   if (header !== shown) {
     setShown(header)
@@ -158,8 +162,14 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     setRows(next)
     if (now) commit(next)
   }
+  const focus = (row: number, part: string) =>
+    box.current?.querySelector<HTMLElement>(`[data-row="${row}"][data-part="${part}"]`)?.focus()
+  function enter(event: FocusEvent) {
+    if (!box.current?.contains(event.relatedTarget)) others.read()
+  }
   function leave(event: FocusEvent) {
     if (box.current?.contains(event.relatedTarget)) return
+    others.stop()
     commit()
     if (draft && !rows.some((row) => row.name.trim())) view.dispatch({ effects: drafting.of(false) })
   }
@@ -167,7 +177,8 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     const target = event.target as HTMLElement
     if (event.key === 'Escape') {
       event.preventDefault()
-      setRows(reset())
+      // Before the focus leaves, which saves the rows.
+      flushSync(() => setRows(reset()))
       setError('')
       if (draft) view.dispatch({ effects: drafting.of(false) })
       view.focus()
@@ -178,10 +189,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     ) {
       event.preventDefault()
       // Enter on a name moves to its value; on a value it saves the table.
-      if (target.dataset.part === 'name')
-        box.current
-          ?.querySelector<HTMLElement>(`[data-row="${target.dataset.row}"][data-part="value"]`)
-          ?.focus()
+      if (target.dataset.part === 'name') focus(Number(target.dataset.row), 'value')
       else commit()
     }
   }
@@ -190,21 +198,26 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
     <div className="folio-properties" ref={box} onBlur={leave} onKeyDown={key}>
       <Toggle open={open} toggle={toggle} names={names} />
       {open && (
-        <div className="properties-body" role="group" aria-label="Properties">
+        <div className="properties-body" role="group" aria-label="Properties" onFocus={enter}>
           {rows.map((row, i) => (
             <div className="property-row" key={i}>
-              <input
+              <SuggestField
+                type="text"
                 aria-label="Property name"
                 placeholder="Name"
                 data-row={i}
                 data-part="name"
+                eager={!row.name}
                 value={row.name}
-                onChange={(e) =>
-                  change(i, {
-                    name: e.target.value,
-                    ...(e.target.value === 'tags' && !row.value && !row.was ? { type: 'List' } : {}),
-                  })
+                onChange={(name) =>
+                  change(i, { name, ...(name === 'tags' && !row.value && !row.was ? { type: 'List' } : {}) })
                 }
+                find={(typed) => others.names(rows, typed)}
+                onChoose={(name) => {
+                  // Its value can have another kind of field.
+                  flushSync(() => change(i, { name, ...(!row.value && { type: others.typeOf(name) }) }))
+                  focus(i, 'value')
+                }}
               />
               <Select
                 aria-label="Property type"
@@ -228,16 +241,31 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
                   checked={row.value === 'true'}
                   onChange={(e) => change(i, { value: String(e.target.checked) }, !!row.name.trim())}
                 />
-              ) : (
+              ) : row.type === 'Date' || row.type === 'Number' ? (
                 <input
                   aria-label="Property value"
-                  placeholder={row.type === 'List' ? 'One, two' : 'Empty'}
-                  type={row.type === 'Date' ? 'date' : row.type === 'Number' ? 'number' : 'text'}
+                  placeholder="Empty"
+                  type={row.type === 'Date' ? 'date' : 'number'}
                   step="any"
                   data-row={i}
                   data-part="value"
                   value={row.value}
                   onChange={(e) => change(i, { value: e.target.value })}
+                />
+              ) : (
+                <SuggestField
+                  type="text"
+                  aria-label="Property value"
+                  placeholder={row.type === 'List' ? 'One, two' : 'Empty'}
+                  data-row={i}
+                  data-part="value"
+                  eager
+                  value={row.value}
+                  onChange={(value) => change(i, { value })}
+                  find={(typed) => others.values(row, typed)}
+                  onChoose={(value, typed) =>
+                    change(i, { value: withValue(row, value, typed) }, !!row.name.trim())
+                  }
                 />
               )}
               <button
@@ -260,11 +288,7 @@ function Table({ header, view }: { header: Header | null; view: EditorView }) {
             className="add-field"
             onClick={() => {
               setRows([...rows, blankRow()])
-              requestAnimationFrame(() =>
-                box.current
-                  ?.querySelector<HTMLElement>(`[data-row="${rows.length}"][data-part="name"]`)
-                  ?.focus(),
-              )
+              requestAnimationFrame(() => focus(rows.length, 'name'))
             }}
           >
             <Plus size={15} /> Add property
