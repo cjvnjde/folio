@@ -77,7 +77,10 @@ func Parse(text string) (Schedule, error) {
 func steps(count string, hours bool) (Schedule, error) {
 	n := 1
 	if count != "" {
-		n, _ = strconv.Atoi(count)
+		var err error
+		if n, err = strconv.Atoi(count); err != nil || n > hour {
+			return Schedule{}, errStep // before it is multiplied, or it could overflow
+		}
 	}
 	around := hour // what the steps have to divide, or they would not be the same
 	if hours {

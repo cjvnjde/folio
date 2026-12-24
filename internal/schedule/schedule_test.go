@@ -59,6 +59,10 @@ func TestParseRefuses(t *testing.T) {
 		"every 5 hours":                 "15, 20 or 30",
 		"every 24 hours":                "15, 20 or 30",
 		"every 99999999999999999 hours": "15, 20 or 30",
+		// Too big for a number, and one that turns negative as minutes.
+		"every 99999999999999999999 hours":   "15, 20 or 30",
+		"every 99999999999999999999 minutes": "15, 20 or 30",
+		"every 307445734561825860 hours":     "15, 20 or 30",
 	} {
 		if s, err := Parse(text); err == nil || !strings.Contains(err.Error(), reason) {
 			t.Errorf("%q: got %q, %v", text, s, err)
