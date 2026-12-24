@@ -36,6 +36,13 @@ async function assistant() {
     show: (selection: SourceRange | null, text = doc.text) =>
       update(element({ selection, rect: new DOMRect(), vault: { ...options.vault, doc: note(text) } })),
     toolbar: () => host.querySelector('[aria-label="Passage actions"]'),
+    /** Writes into the open comment. */
+    type: (text: string) =>
+      act(async () => {
+        const field = comments.querySelector('textarea')!
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text)
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      }),
     vault,
   }
 }
@@ -62,14 +69,8 @@ it('keeps the actions while they change the style of the selected text', async (
 })
 
 it('drops an empty comment when something else is clicked, but not one with text', async () => {
-  const { comments, handle, host } = await assistant()
+  const { comments, handle, host, type } = await assistant()
   const cards = () => comments.querySelectorAll('.ai-card').length
-  const type = (text: string) =>
-    act(async () => {
-      const field = comments.querySelector('textarea')!
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text)
-      field.dispatchEvent(new Event('input', { bubbles: true }))
-    })
   const clickNote = () =>
     act(async () => void host.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
   await act(async () => handle.current!.comment(hello))
@@ -80,4 +81,28 @@ it('drops an empty comment when something else is clicked, but not one with text
   await type('Why?')
   await clickNote()
   expect(cards()).toBe(1)
+})
+
+it('changes the panel only once a touch is a tap, and another comment only with its click', async () => {
+  const { comments, handle, host, type } = await assistant()
+  const cards = () => [...comments.querySelectorAll('.ai-card')]
+  const open = () => cards().map((card) => card.classList.contains('is-active'))
+  const press = (target: Element, type: string, pointerType = 'mouse') =>
+    act(async () => void target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType })))
+  await act(async () => handle.current!.comment(hello))
+  await press(host, 'pointerdown', 'touch')
+  expect(open()).toEqual([true])
+  await press(host, 'mousedown')
+  expect(open()).toEqual([])
+
+  await act(async () => handle.current!.comment(hello))
+  await type('Why?')
+  await act(async () => handle.current!.comment(world))
+  expect(open()).toEqual([false, true])
+  await press(cards()[0], 'pointerdown')
+  await press(cards()[0], 'mousedown')
+  expect(open()).toEqual([false, true])
+  // The other one is empty, so it goes.
+  await press(cards()[0], 'click')
+  expect(open()).toEqual([true])
 })

@@ -114,20 +114,25 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (wasFloating.current && !room && active && !commentsHost && !chatHost) showComments()
     wasFloating.current = floating
   }, [room, floating, active, commentsHost, chatHost])
-  const leaveThread = useEffectEvent(({ target }: Event) => {
-    if (target instanceof Element && !target.closest('.ai-card.is-active, .ai-menu-anchor')) deactivate()
+  const leaveThread = useEffectEvent((event: Event) => {
+    // Safari drops a tap when a button appears while the finger is down, such as "Add comment"
+    // once no comment is open. A tap has a mousedown after it, and a swipe has none.
+    if ((event as PointerEvent).pointerType === 'touch') return
+    const { target } = event
+    // Another comment would move while it is pressed, and the click would miss it. It takes
+    // the place of this one once it is clicked.
+    if (target instanceof Element && !target.closest('.ai-card, .ai-menu-anchor')) deactivate()
   })
   useEffect(() => {
     if (!active) return
-    document.addEventListener('pointerdown', leaveThread, true)
-    document.addEventListener('focusin', leaveThread, true)
+    const events = ['pointerdown', 'mousedown', 'focusin']
+    for (const type of events) document.addEventListener(type, leaveThread, true)
     return () => {
-      document.removeEventListener('pointerdown', leaveThread, true)
-      document.removeEventListener('focusin', leaveThread, true)
+      for (const type of events) document.removeEventListener(type, leaveThread, true)
     }
   }, [active])
 
-  function deactivate() {
+  function dropEmpty() {
     const { drafts, pending } = book.get(id)
     if (
       active &&
@@ -137,6 +142,9 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       drafts.comments.some((t) => t.id === active)
     )
       book.discard(id, active)
+  }
+  function deactivate() {
+    dropEmpty()
     activate(null)
   }
   function collapse() {
@@ -147,6 +155,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     dismiss(selection)
   }
   function reveal(key: string, side = false) {
+    if (key !== active) dropEmpty()
     activate(key)
     reattach(null)
     expand(false)
