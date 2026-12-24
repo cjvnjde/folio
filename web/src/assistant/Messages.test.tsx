@@ -89,3 +89,15 @@ it('shows only the latest summary, after the message up to which it goes', async
   expect(line.querySelector('.ai-markdown')!.textContent.trim()).toBe('New summary')
   expect(line.previousElementSibling!.textContent.trim()).toBe('two')
 })
+
+it('shows a scheduled task once, below the last answer that changed it', async () => {
+  const { doc, options } = workspace()
+  const path = 'Prompts/Open tasks.md'
+  Object.assign(options.tasks, { list: [{ id: 't', path, when: 'Every day at 8:00', writes: 'A.md' }] })
+  Object.assign(options.vault, { at: () => undefined })
+  const said = (id: string, tasks?: string[]): ChatMessage => ({ id, author: 'ai', text: id, tasks, at: '' })
+  const items = [said('One.', [path]), said('Two.', [path]), said('Three.')]
+  const { host } = await render(<Messages chat {...{ doc, options, items }} />)
+  expect(host.querySelectorAll('.task-card')).toHaveLength(1)
+  expect(host.querySelector('.task-card')!.previousElementSibling!.textContent).toContain('Two.')
+})

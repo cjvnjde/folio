@@ -2,6 +2,7 @@ import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, type ReactN
 import { ChevronRight } from 'lucide-react'
 import type { ChatMessage, Document, Passage } from '../api'
 import { matches } from '../markdown/passages'
+import { TaskCards } from '../tasks/TaskCards'
 import { contextFiles, type ContextFiles } from './context'
 import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion } from './messageMarkdown'
 import type { Pending } from './pageState'
@@ -102,8 +103,12 @@ export function Messages({
   )
   // A newer summary also stands for the ones before it.
   const compacted = items.findLast((message) => message.summary)
-  return items.map((message) => {
+  return items.map((message, at) => {
     const { id, author, text, passages, summary, calls } = message
+    // Only the last answer that wrote a task shows it.
+    const tasks = message.tasks?.filter(
+      (path) => !items.slice(at + 1).some((later) => later.tasks?.includes(path)),
+    )
     return (
       <Fragment key={id}>
         <div className={`ai-message ${author === 'ai' ? 'ai-answer' : 'ai-user'}`}>
@@ -116,6 +121,7 @@ export function Messages({
           )}
         </div>
         {!!calls?.length && <ServerCalls calls={calls} />}
+        {!!tasks?.length && <TaskCards paths={tasks} tasks={options.tasks} vault={options.vault} />}
         {summary && message === compacted && (
           <details className="ai-changes ai-compacted">
             <summary>

@@ -1,5 +1,6 @@
-// Package ai produces proposals against immutable editor snapshots. It has no
-// access to the vault's mutation API.
+// Package ai produces proposals against immutable editor snapshots. Only a
+// scheduled task changes the vault, and only the page or folder that its owner
+// agreed to: tasks.go says how.
 //
 // A request for a run goes through these files in order:
 //
@@ -24,8 +25,8 @@ import "net/http"
 // Register adds the assistant's routes to the browser API. Their JSON
 // bodies are in wire.go.
 //
-// The service only reads the vault. What a run proposes comes back to the
-// browser, which applies it as ordinary operations of its user.
+// What a run proposes comes back to the browser, which applies it as ordinary
+// operations of its user. The service itself writes only for scheduled tasks.
 func (s *Service) Register(mux *http.ServeMux) {
 	// Settings → AI: models.go
 	mux.HandleFunc("GET /api/ai/models", s.models)
@@ -37,6 +38,12 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/ai/runs/{id}/canvas/{call}", s.canvas)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/calls/{call}", s.allow)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
+
+	// Prompts that run by themselves: tasks.go and task_run.go
+	mux.HandleFunc("GET /api/ai/tasks", s.listTasks)
+	mux.HandleFunc("PUT /api/ai/tasks/{id}", s.switchTask)
+	mux.HandleFunc("GET /api/ai/tasks/{id}/tools", s.taskTools)
+	mux.HandleFunc("POST /api/ai/tasks/{id}/run", s.runNow)
 
 	// A note's chats, and what became of the changes a turn proposed: history.go
 	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)

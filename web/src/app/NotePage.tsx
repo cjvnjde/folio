@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import type { Document } from '../api'
 import type { AssistantHandle } from '../assistant/types'
 import Editor from '../editor/Editor'
@@ -6,8 +6,12 @@ import type { RecentEditors } from '../editor/recent'
 import type { EditorProps, EditorRef } from '../editor/types'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
+import { PageSchedule } from '../tasks/TaskStrip'
+import type { Tasks } from '../tasks/useTasks'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import { notify } from '../ui/Toasts'
+import { promptNotes } from '../vault/noteFolders'
+import { label, pageTitle, splitTitle } from '../vault/titles'
 import PageTitle from './PageTitle'
 import type { Preferences } from './preferences'
 import { useAttachments } from './useAttachments'
@@ -17,6 +21,7 @@ export function NotePage({
   doc,
   fresh,
   vault,
+  tasks,
   session,
   prefs,
   dark,
@@ -31,6 +36,7 @@ export function NotePage({
   // It was just created here.
   fresh: boolean
   vault: Vault
+  tasks: Tasks
   session: Session
   prefs: Preferences
   dark: boolean
@@ -42,6 +48,9 @@ export function NotePage({
 } & Pick<EditorProps, 'onSave' | 'onSelection' | 'onLink' | 'onTag' | 'onScroll'>) {
   const { upload, attach } = useAttachments(doc, vault, session.assets)
   const { ai } = session
+  const task = tasks.list.find(({ id }) => id === doc.id)
+  const [scheduling, setScheduling] = useState(false)
+  const canSchedule = prefs.ai.enabled && ai.configured && promptNotes.has(doc.path)
   return (
     <Editor
       {...events}
@@ -56,30 +65,46 @@ export function NotePage({
       vimMode={session.vimMode}
       entries={vault.entries}
       title={
-        <PageTitle
-          entry={doc}
-          inputRef={title}
-          fresh={fresh}
-          focusEditor={(newLine) => {
-            // A new page from a template starts with its first blank.
-            if (fresh && editor.current?.focusBlank()) return
-            if (newLine) editor.current?.openFirstLine()
-            else editor.current?.focus()
-          }}
-          onTitled={(title) => editor.current?.fillTitle(title)}
-          addProperties={() => editor.current?.addProperties()}
-          ai={
-            prefs.ai.enabled && ai.configured
-              ? { suggest: !!ai.model, imageModel: ai.imageModel || undefined }
-              : undefined
-          }
-          vault={vault}
-          uploadLimit={session.uploadLimit}
-          onError={notify}
-        />
+        <>
+          <PageTitle
+            entry={doc}
+            inputRef={title}
+            fresh={fresh}
+            focusEditor={(newLine) => {
+              // A new page from a template starts with its first blank.
+              if (fresh && editor.current?.focusBlank()) return
+              if (newLine) editor.current?.openFirstLine()
+              else editor.current?.focus()
+            }}
+            onTitled={(title) => editor.current?.fillTitle(title)}
+            addProperties={() => editor.current?.addProperties()}
+            schedule={canSchedule && !task ? () => setScheduling(true) : undefined}
+            ai={
+              prefs.ai.enabled && ai.configured
+                ? { suggest: !!ai.model, imageModel: ai.imageModel || undefined }
+                : undefined
+            }
+            vault={vault}
+            uploadLimit={session.uploadLimit}
+            onError={notify}
+          />
+          {(task || canSchedule) && (
+            <PageSchedule
+              id={doc.id}
+              name={pageTitle(splitTitle(label(doc)).title)}
+              task={task}
+              tasks={tasks}
+              vault={vault}
+              editor={editor}
+              servers={(ai.servers ?? []).map(({ name }) => name)}
+              editing={scheduling}
+              setEditing={setScheduling}
+            />
+          )}
+        </>
       }
       pageTitle={() => title.current?.value ?? ''}
-      onChange={(text) => vault.edit(doc.id, text)}
+      onChange={(text, assisted) => vault.edit(doc.id, text, assisted)}
       tags={vault.tags}
       onMediaComment={(range, create) => assistant.current?.commentMedia(range, create)}
       saveThread={vault.thread}

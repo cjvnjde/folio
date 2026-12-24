@@ -12,6 +12,8 @@ interface Pass {
   changed: () => void
   /** An agent wants to see or change a canvas. */
   asked: (call: CanvasCall) => void
+  /** A scheduled task started, ended or changed on the server, or it may have. */
+  ran: () => void
 }
 
 /**
@@ -101,6 +103,9 @@ export class Scheduler {
     const stream = (this.stream = changeEvents())
     stream.onmessage = () => this.attemptIn(120)
     stream.addEventListener('canvas', ({ data }) => this.pass.asked(JSON.parse(data)))
+    stream.addEventListener('tasks', this.pass.ran)
+    // Nobody told this device while the connection was lost.
+    stream.addEventListener('open', this.pass.ran)
     stream.onerror = () => {
       // The browser connects again by itself, except after an answer such as 502.
       // The next pass that works opens another stream then.

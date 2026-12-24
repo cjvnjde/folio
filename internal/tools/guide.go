@@ -49,6 +49,8 @@ var (
 	commentGuide string
 	//go:embed guide/views.md
 	viewGuide string
+	//go:embed guide/schedule.md
+	scheduleGuide string
 )
 
 // Topics are the parts of the guide beside the basics.
@@ -90,6 +92,14 @@ var Topics = []Topic{{
 	Text:  viewGuide,
 	Words: []string{"kanban*", "dynamic view*"},
 	Signs: []string{"folio-view"},
+}, {
+	Name: "schedule",
+	Description: "Scheduled tasks: what Folio does by itself at certain times, such as a summary every Friday. " +
+		"ALWAYS load this when the owner wants something done regularly or later; never say that you can't. " +
+		"Not for dates that they only write down.",
+	Text:  scheduleGuide,
+	Words: []string{"schedule*", "recurring", "every day", "every morning", "every evening", "every weekday", "every week", "every month", "every hour"},
+	Signs: []string{"\nschedule: "},
 }}
 
 // TopicNamed finds a topic.

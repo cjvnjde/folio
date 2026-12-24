@@ -33,6 +33,7 @@ export default function Navigation({
   onSignOut,
   onClose,
   onError,
+  scheduled,
   footer,
 }: NavigationProps) {
   const storageKey = `folio:${session.vaultId}:${session.ownerId}:${session.deviceId}:`
@@ -138,6 +139,7 @@ export default function Navigation({
         onDropNote={dropNote}
       />
       <footer>
+        {scheduled}
         <button className="fn-bin" onClick={() => setDialog({ type: 'trash' })}>
           <Trash2 size={16} />
           Trash{tree.trash.length > 0 && <small>{tree.trash.length}</small>}

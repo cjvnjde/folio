@@ -1,6 +1,7 @@
 // What each picture of the docs shows. A picture gets the page of the app and returns
 // the area to keep, or nothing for the whole window.
 import { sleep } from './rig.mjs'
+import { tasks } from './vault.mjs'
 
 const folders = ['Journal', 'Photography', 'Plans', 'Prompts', 'Templates', 'Trips']
 
@@ -83,6 +84,24 @@ const speak = (page) =>
       return out.stream
     }
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })`)
+
+/** Adds notes as the browser does, and turns the scheduled tasks among them on. */
+const schedule = (page, paths) =>
+  page.js(`
+    const ask = async (path, method, body) => {
+      const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body: body && JSON.stringify(body) })
+      if (!response.ok) throw new Error(await response.text())
+      return response.json()
+    }
+    const notes = ${JSON.stringify(Object.entries(tasks).filter(([path]) => paths.includes(path)))}
+    const operations = notes.map(([path, text], n) => ({
+      opId: crypto.randomUUID(), deviceId: '', deviceSequence: Date.now() + n, entityId: crypto.randomUUID(),
+      baseRevision: 0, kind: 'create', fileKind: 'note', path, text, editedAt: new Date().toISOString(),
+    }))
+    await ask('/api/sync', 'POST', { operations })
+    const list = await ask('/api/ai/tasks', 'GET')
+    for (const { id, hash } of list.tasks) await ask('/api/ai/tasks/' + id, 'PUT', { on: true, hash, allow: [] })
+    return list.tasks.length`)
 
 const chatBox = '.ai-composer [contenteditable], .ai-composer textarea'
 const answered = (page, text) => page.wait(`document.body.textContent.includes(${JSON.stringify(text)})`)
@@ -438,6 +457,56 @@ export const shots = {
       await answered(page, 'create_issue')
       await sleep(900)
       await park(page)
+    },
+  },
+  'task-in-chat': {
+    size: small,
+    async take(page) {
+      await open(page, 'Trips/Getting there', { chat: true, tree: false })
+      await page.click(chatBox)
+      await page.type('Every weekday at 8, list my open tasks in Today')
+      await page.key('Enter')
+      await page.wait(`document.querySelector('.task-card .primary')`)
+      await sleep(1500)
+      await park(page)
+    },
+  },
+  'scheduled-task': {
+    size: [1040, 760],
+    async take(page) {
+      await schedule(page, ['Prompts/Open tasks.md'])
+      await open(page, 'Prompts/Open tasks')
+      await page.click('.task-strip button', 'Run now')
+      await answered(page, 'Listed 9 open tasks')
+      await sleep(900)
+      await page.blur()
+      await park(page)
+    },
+  },
+  'scheduled-tasks': {
+    async take(page) {
+      await schedule(page, Object.keys(tasks))
+      await open(page, 'Prompts/Open tasks')
+      await page.click('.task-strip button', 'Run now')
+      await answered(page, 'Listed 9 open tasks')
+      // The assistant changes one, and the owner turned another off.
+      await page.js(`
+        const headers = { 'Content-Type': 'application/json', 'X-Folio': '1' }
+        const { tasks } = await (await fetch('/api/ai/tasks')).json()
+        const task = (name) => tasks.find(({ path }) => path.includes(name))
+        const { id } = task('Issues')
+        const doc = await (await fetch('/api/files/' + id)).json()
+        const operation = { opId: crypto.randomUUID(), deviceId: '', deviceSequence: Date.now(), entityId: id, path: doc.path, kind: 'edit', assisted: true, baseRevision: doc.revision, text: doc.text.replace('Monday at 9:00', 'Monday at 7:30'), editedAt: new Date().toISOString() }
+        const saved = await fetch('/api/sync', { method: 'POST', headers, body: JSON.stringify({ operations: [operation] }) })
+        if (!saved.ok) throw new Error(await saved.text())
+        const off = await fetch('/api/ai/tasks/' + task('Trail').id, { method: 'PUT', headers, body: JSON.stringify({ on: false, hash: '' }) })
+        if (!off.ok) throw new Error(await off.text())`)
+      await answered(page, '1 paused')
+      await page.click('.fn-bin', 'Scheduled')
+      await page.wait(`document.querySelectorAll('.task-row').length === 3`)
+      await sleep(900)
+      await page.blur()
+      return around(page, 'dialog[open]', 40)
     },
   },
   comment: {

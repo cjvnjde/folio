@@ -103,3 +103,25 @@ export async function suggestEmoji(query: string, signal?: AbortSignal) {
   const body: wire.EmojiRequest = { query }
   return (await json<wire.EmojiSuggestions>('/api/ai/emoji', sending('POST', body, signal))).emoji
 }
+
+const task = (id: string) => `/api/ai/tasks/${encodeURIComponent(id)}`
+
+// The saved prompts that have a schedule, and how their last runs went.
+export function getTasks() {
+  return json<wire.TaskList>('/api/ai/tasks')
+}
+
+// Turns a task on or off. Fails with status 409 when its note is no longer the one
+// that the owner sees.
+export function switchTask(id: string, change: wire.TaskSwitch) {
+  return json<wire.Task>(task(id), sending('PUT', change))
+}
+
+// What the MCP servers of a task offer that can change something.
+export function getTaskTools(id: string, signal?: AbortSignal) {
+  return json<wire.TaskTools>(`${task(id)}/tools`, { signal })
+}
+
+export function runTask(id: string) {
+  return json<wire.Task>(`${task(id)}/run`, { method: 'POST' })
+}

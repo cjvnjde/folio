@@ -52,5 +52,11 @@ export type {
   ServerCall,
   ServerInfo,
   ServerQuestion,
+  ServerTool,
+  Task,
+  TaskList,
+  TaskResult,
+  TaskSwitch,
+  TaskTools,
 } from './wire/ai'
 export type { CanvasCall, CanvasEdit, CanvasResult, Shape, ShapeColor, ShapeKind } from './wire/tools'

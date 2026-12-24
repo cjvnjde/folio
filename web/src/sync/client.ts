@@ -29,6 +29,7 @@ export class Client {
   private ai: AIConfig
   private review?: Vault['review']
   private look?: CanvasReader
+  private watchers = new Set<() => void>()
 
   private readonly health: Health
   private readonly copy: LocalCopy
@@ -52,6 +53,7 @@ export class Client {
       },
       changed: this.emit,
       asked: (call) => void this.answer(call),
+      ran: () => this.watchers.forEach((heard) => heard()),
     }))
     const copy = (this.copy = new LocalCopy(session, health, {
       loaded: this.emit,
@@ -86,6 +88,7 @@ export class Client {
     this.actions = {
       setAI: this.setAI,
       lookWith: this.lookWith,
+      watchTasks: this.watchTasks,
       at: (path) => copy.entries.find((entry) => !entry.deleted && entry.path === path),
       open: note.open,
       read: note.read,
@@ -208,6 +211,13 @@ export class Client {
   private setAI = (config: AIConfig) => {
     this.ai = config
     this.emit()
+  }
+
+  private watchTasks = (heard: () => void) => {
+    this.watchers.add(heard)
+    return () => {
+      this.watchers.delete(heard)
+    }
   }
 
   private lookWith = (look: CanvasReader) => {

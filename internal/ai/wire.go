@@ -1,6 +1,8 @@
 package ai
 
 import (
+	"time"
+
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -142,6 +144,9 @@ type RunEvent struct {
 	Ask *ServerQuestion `json:"ask,omitempty"`
 	// Calls are all calls to MCP servers, with the last event.
 	Calls []ServerCall `json:"calls,omitempty"`
+	// Tasks are the paths of the scheduled tasks that the answer writes or
+	// changes. They don't run before the owner turns them on.
+	Tasks []string `json:"tasks,omitempty"`
 }
 
 // ServerQuestion asks the owner whether a tool of an MCP server may run.
@@ -268,6 +273,8 @@ type ChatMessage struct {
 	Summary string `json:"summary,omitempty"`
 	// Calls are those to MCP servers, for an answer.
 	Calls []ServerCall `json:"calls,omitempty"`
+	// Tasks are the paths of the scheduled tasks that the answer wrote or changed.
+	Tasks []string `json:"tasks,omitempty"`
 }
 
 // Compacted tells that a summary took the place of the messages up to an answer.
@@ -406,4 +413,87 @@ type EmojiRequest struct {
 // EmojiSuggestions is its answer, best first.
 type EmojiSuggestions struct {
 	Emoji []string `json:"emoji"`
+}
+
+// Task is a saved prompt with a schedule, as its note and the server have it.
+type Task struct {
+	// ID is that of the note.
+	ID   string `json:"id"`
+	Path string `json:"path"`
+	// Hash is that of the note that all of this was read from.
+	Hash string `json:"hash"`
+	// Schedule is as it is written, and When in the words of the app. When is
+	// empty if Folio can't read it.
+	Schedule string `json:"schedule"`
+	When     string `json:"when,omitempty"`
+	// Writes is the page or folder that a run may change. New tells that the first
+	// run makes it.
+	Writes  string   `json:"writes"`
+	New     bool     `json:"new,omitzero"`
+	Servers []string `json:"servers,omitempty"`
+	// Problem tells the owner what keeps the task from running as it is written.
+	Problem string `json:"problem,omitempty"`
+	// On is the owner's switch. A task that is on can still be paused.
+	On     bool      `json:"on"`
+	Paused TaskPause `json:"paused,omitempty"`
+	// Known tells that the owner agreed to it as it is, now or before they turned
+	// it off.
+	Known bool `json:"known,omitzero"`
+	// Allow are the tools that a run may use although they can change something.
+	Allow   []ServerTool `json:"allow,omitempty"`
+	Running bool         `json:"running,omitzero"`
+	// Next is when it runs again.
+	Next time.Time   `json:"next,omitzero"`
+	Last *TaskResult `json:"last,omitempty"`
+}
+
+// TaskPause is why a task that is turned on doesn't run.
+type TaskPause string
+
+const (
+	// Someone other than the owner changed what they had agreed to.
+	TaskPauseChanged TaskPause = "changed"
+	// It failed several times in a row.
+	TaskPauseFailed TaskPause = "failed"
+)
+
+// TaskResult is how the last run of a task went.
+type TaskResult struct {
+	At     time.Time `json:"at"`
+	Failed bool      `json:"failed,omitzero"`
+	// Text is what the assistant says about the run, or what went wrong.
+	Text  string       `json:"text"`
+	Calls []ServerCall `json:"calls,omitempty"`
+}
+
+// ServerTool is a tool of an MCP server.
+type ServerTool struct {
+	Server      string `json:"server"`
+	Tool        string `json:"tool"`
+	Description string `json:"description,omitempty"`
+}
+
+// TaskList is the answer of GET /api/ai/tasks.
+type TaskList struct {
+	Tasks []Task `json:"tasks"`
+	// Now is the time on the clock that the schedules are for, and Zone its name.
+	Now  time.Time `json:"now"`
+	Zone string    `json:"zone"`
+}
+
+// TaskSwitch is the body of PUT /api/ai/tasks/{id}: the owner turns a task on or
+// off.
+type TaskSwitch struct {
+	On bool `json:"on"`
+	// Hash is that of the note as the owner sees it. They agree to nothing else.
+	Hash  string       `json:"hash,omitempty"`
+	Allow []ServerTool `json:"allow,omitempty"`
+}
+
+// TaskTools is the answer of GET /api/ai/tasks/{id}/tools: what the servers of a
+// task offer that can change something, for the owner to choose from.
+type TaskTools struct {
+	Tools []ServerTool `json:"tools"`
+	// Problems are why a server could not be asked, by its name.
+	Problems map[string]string `json:"problems,omitempty"`
 }

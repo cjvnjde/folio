@@ -113,7 +113,7 @@ export async function prepareWorkspace(
         const { id: entityId, kind } = target()
         validatePath(staged, action.to, kind, entityId)
         staged = after(staged, { kind: 'move', entityId, path: action.to })
-        steps.push(() => vault.move(id(), action.to))
+        steps.push(() => vault.move(id(), action.to, true))
         break
       }
       case 'trash': {
@@ -125,12 +125,12 @@ export async function prepareWorkspace(
         const { entry, revision } = action
         if (revision) {
           const version = { id: entry.id, kind: entry.kind, revision } as Revision
-          steps.push(() => vault.restore(entry.id, version))
+          steps.push(() => vault.restore(entry.id, version, true))
           break
         }
         validatePath(staged, path, entry.kind, entry.id)
         staged = after(staged, { kind: 'restore', entityId: entry.id, path })
-        steps.push(() => vault.restore(entry.id))
+        steps.push(() => vault.restore(entry.id, undefined, true))
         break
       }
       case 'edit_canvas': {
@@ -156,7 +156,7 @@ export async function prepareWorkspace(
         validateText(text)
         validatePath(staged, path, fileKind)
         staged = after(staged, { kind: 'create', entityId: crypto.randomUUID(), fileKind, path, text })
-        steps.push(() => vault.create(path, fileKind, text))
+        steps.push(() => vault.create(path, fileKind, text, true))
         break
       }
       case 'thread': {

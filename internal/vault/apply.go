@@ -89,7 +89,7 @@ func (o Operation) digest() (string, error) {
 // uploadedAs returns the ID of the entry to change. It differs from the one in
 // the operation when another device had uploaded the same file. See reuseUpload.
 func (s *Store) uploadedAs(o Operation) (string, error) {
-	if o.Source != SourceBrowser || s.items[o.EntityID] != nil {
+	if !o.Source.inBrowser() || s.items[o.EntityID] != nil {
 		return o.EntityID, nil
 	}
 	var canonical string

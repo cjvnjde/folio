@@ -1,5 +1,6 @@
 // An AI provider with fixed answers, so that the pictures are the same each time.
 import { createServer } from 'node:http'
+import { tasks } from './vault.mjs'
 
 const patch = (id, expectedText, replacement, finalReply) => ({
   tool: 'patch_note',
@@ -7,6 +8,29 @@ const patch = (id, expectedText, replacement, finalReply) => ({
 })
 
 const answers = [
+  [
+    /every weekday at 8/i,
+    {
+      tool: 'create_note',
+      args: {
+        path: 'Prompts/Open tasks.md',
+        text: tasks['Prompts/Open tasks.md'],
+        finalReply:
+          'I prepared a task that lists what is open on the page **Today**, every weekday at 8:00. It runs once you turn it on.',
+      },
+    },
+  ],
+  [
+    /collect the open tasks/i,
+    {
+      tool: 'create_note',
+      args: {
+        path: 'Today.md',
+        text: '- [ ] Pick up the canoe and two paddles · [Alpine escape](Trips/Alpine%20escape.md)\n- [ ] Reserve the tram tour · [Lisbon](Plans/Lisbon.md)\n- [ ] Ask the huts for bunk beds · [Dolomites](Plans/Dolomites.md)\n',
+        finalReply: 'Listed 9 open tasks from 6 notes. The canoe for Saturday comes first.',
+      },
+    },
+  ],
   [
     /packing list/i,
     patch(

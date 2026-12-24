@@ -15,7 +15,7 @@ Only two are required with Docker: `APP_ORIGIN` and `OWNER_PASSWORD_HASH`.
 | `OWNER_PASSWORD_HASH` | – | The hash of your password, for the first start only. [How to make one](../start/quick-start.md#2-choose-a-password) |
 | `OWNER_PASSWORD_HASH_FILE` | – | The path of a file with the hash instead |
 | `VAULT_NAME` | `Folio` | The name of your workspace in the app |
-| `TZ` | The time zone of the system, `UTC` with Docker | A time zone such as `Europe/Berlin`, for the dates in templates that agents use |
+| `TZ` | The time zone of the system, `UTC` with Docker | A time zone such as `Europe/Berlin`, for the times of [scheduled tasks](../ai/scheduled-tasks.md#times) and the dates in templates that agents use |
 | `DATA_DIR` | `data`, or `/data` with Docker | The folder with everything. Leave it as it is with Docker |
 | `LISTEN_ADDR` | `127.0.0.1:8080`, or `0.0.0.0:8080` with Docker | Where the server listens. Leave it as it is with Docker |
 

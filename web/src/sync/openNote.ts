@@ -14,8 +14,9 @@ interface Events {
 /** The note on the page, with every keystroke, and its way into the local copy. */
 export class OpenNote {
   view: View | null = null
-  // What was typed since the last save: the state it started from, and when.
-  private draft?: { base: View; at: string }
+  // What was typed since the last save: the state it started from, and when. It is
+  // assisted if the assistant wrote any of it.
+  private draft?: { base: View; at: string; assisted?: boolean }
   private turn = 0
   private timer?: number
   private deadline?: number
@@ -75,10 +76,14 @@ export class OpenNote {
     return entry ? refresh(view, entry, stored, this.copy.data.pending) : null
   }
 
-  edit = (id: string, text: string) => {
+  edit = (id: string, text: string, assisted?: boolean) => {
     const doc = this.view
     if (doc?.id !== id || doc.text === text) return
-    this.draft = { base: this.draft?.base ?? doc, at: new Date().toISOString() }
+    this.draft = {
+      base: this.draft?.base ?? doc,
+      at: new Date().toISOString(),
+      assisted: assisted || this.draft?.assisted || undefined,
+    }
     this.view = { ...doc, text, threads: mapThreads(doc.threads, doc.text, text) }
     this.events.changed()
     clearTimeout(this.timer)
@@ -115,6 +120,7 @@ export class OpenNote {
         baseRevision: base.revision,
         parentOpId: base.parentOpId,
         baseText: base.parentOpId ? undefined : base.text,
+        assisted: draft.assisted,
       },
       undefined,
       draft.at,

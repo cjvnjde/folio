@@ -36,6 +36,7 @@ type input struct {
 	Editable    *part      `json:"editable,omitempty"`
 	Canvases    []string   `json:"canvases,omitempty"`
 	Servers     []string   `json:"servers,omitempty"`
+	Target      *place     `json:"target,omitempty"`
 	Omissions   []string   `json:"omissions,omitempty"`
 }
 
@@ -52,6 +53,9 @@ type work struct {
 	in    input
 	media []contentPart // pictures and PDFs, in the order of their names in the input
 	scope string        // the text to change: the selection or the whole page
+	// The one place that a scheduled task can change. Without it, a run belongs
+	// to a message or comment of the owner.
+	target *target
 
 	earlier []turn   // the chat before this message
 	topics  []string // of the guide that the model has

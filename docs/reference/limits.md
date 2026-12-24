@@ -30,6 +30,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | Audio that becomes text | As long as a file may be. It is sent in parts of about 10 minutes, or 24 MiB |
 | One question | 10 minutes, without the time that it waits for you |
 | Questions at the same time | 4 |
+| [Scheduled tasks](../ai/scheduled-tasks.md#costs-and-limits) | At least 15 minutes between two runs, and 2 tasks at the same time |
 
 In a long note, the assistant searches for the part that it needs. Name a heading or select a passage to help it. [MCP servers](../ai/mcp-servers.md#limits) have limits of their own.
 

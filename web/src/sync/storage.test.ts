@@ -176,6 +176,24 @@ it.each([true, false])(
   },
 )
 
+it('keeps what the assistant wrote apart from what the owner did, also in another tab', async () => {
+  const s = session('authors')
+  const a = new Repository(),
+    b = new Repository()
+  await Promise.all([a.start(s), b.start(s)])
+  const write = (repo: Repository, opId: string, before: Queued, assisted?: boolean) =>
+    repo.append({ ...edit, opId, parentOpId: before.opId, baseText: undefined, assisted }, undefined, before)
+  const own = await a.append(edit)
+  const first = await write(a, 'ai-1', own, true)
+  const second = await write(b, 'ai-2', first, true)
+  const later = await write(b, 'own-2', second)
+  expect((await a.snapshot()).pending).toEqual([own, second, later])
+  expect(later.assisted).toBeUndefined()
+  // This tab doesn't know that the other one replaced the edit. Its text has the words too.
+  const late = await write(a, 'own-3', first)
+  expect(late).toMatchObject({ parentOpId: own.opId, assisted: true })
+})
+
 it('does not touch an edit that an older version of the app has queued', async () => {
   const s = session('older')
   const repo = new Repository()

@@ -19,7 +19,7 @@ Only the place where a change happens. A tool describes a change as an operation
 | What may be changed | A selection limits the changes of the open note. | The scopes and the folder of the grant. |
 | Canvases | The page that started the run draws them. | Any browser that has Folio open draws them. |
 
-The server never lets the assistant write. That is why its changes take this way.
+The server never lets the assistant write. That is why its changes take this way. The one exception is a [scheduled task](ai-protocol.md#scheduled-tasks), which has no browser: `limited` in [ai/task_changes.go](../internal/ai/task_changes.go) keeps its changes like those of the assistant, and saves them at the end of the run.
 
 ## Exceptions
 
@@ -30,14 +30,14 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | MCP | `upload_asset`, `import_asset` | They bring in files from the agent's machine. The assistant has none, and the owner uploads files in the chat. `import_asset` is part of the local client. |
 | MCP | `clear_trash`, `git_status`, `git_sync` | They are about the whole vault, can't be undone or leave the server. Each needs a grant of its own, and the owner has a button for them. |
 | MCP | The arguments `expectedRevision` and `idempotencyKey` of tools that change something | They protect a change that is saved at once against edits by others and lost answers. |
-| Assistant | `resize_block` | The sizes of tables and pictures are kept in the browser, not in the vault. |
+| Assistant, not in scheduled tasks | `resize_block` | The sizes of tables and pictures are kept in the browser, not in the vault. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
 The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) that the owner mentions are not on this list. They come from outside, and only the assistant gets them.
 
 **Transcribing a recording is not a tool**, for either side. The words are in the note as Markdown, so every AI reads them like other text. The browser cuts long recordings and knows where the text goes, and each minute costs money, so the owner starts it.
 
-A few limits differ too. The assistant gets shorter results, because all of them share the budget of a run. In a reply to a comment it has only the tools that can change the passage or a canvas in it. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured.
+A few limits differ too. The assistant gets shorter results, because all of them share the budget of a run. In a reply to a comment it has only the tools that can change the passage or a canvas in it. A scheduled task has the tools that read, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment or draw. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured.
 
 ## The guide
 
@@ -46,7 +46,7 @@ A few limits differ too. The assistant gets shorter results, because all of them
 | Part | Where | Who has it |
 | --- | --- | --- |
 | Basics: links, tags, templates, saved prompts | [guide/basics.md](../internal/tools/guide/basics.md) | The assistant always. An agent calls `guide` without a topic. |
-| Topics: `canvas`, `widgets`, `comments`, `views` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
+| Topics: `canvas`, `widgets`, `comments`, `views`, `schedule` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
 
 The assistant gets a topic in one of three ways:
 

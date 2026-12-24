@@ -4,7 +4,7 @@ How the browser, the server and the model provider work together. What the assis
 
 **One chat, one send action.** This is intentional: there is no mode switch and no approval queue. A comment is an instruction for the assistant too.
 
-**The AI service only reads.** It has read-only access to the vault, and can't run commands. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) that a message mentions. The browser checks each change and makes it through the ordinary editor and sync paths. The [tools](tools.md) are the same as those of agents over MCP.
+**The AI service only reads**, except in [scheduled tasks](#scheduled-tasks), which run without a browser. It has read-only access to the vault, and can't run commands. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) that a message mentions. The browser checks each change and makes it through the ordinary editor and sync paths. The [tools](tools.md) are the same as those of agents over MCP.
 
 ## How a change is made
 
@@ -251,5 +251,36 @@ The owner sets up servers with [`MCP_SERVERS`](../docs/ai/mcp-servers.md) and me
 - **What was used** is in `calls` of the last event and of the answer in the history: `{server, tool, arguments, status}`, where `status` is `done`, `failed`, `declined`, or `unknown` when the server may have done something but didn't answer. A run that fails after a call names it in its error.
 
 To try it without a real service, start the server of the pictures with `node scripts/screenshots/tracker.mjs 9123` and set `MCP_SERVERS='[{"name":"Tracker","url":"http://127.0.0.1:9123/mcp"}]'`.
+
+### Scheduled tasks
+
+A scheduled task is a [saved prompt](../docs/ai/scheduled-tasks.md) with the properties `schedule` and `writes`, and maybe `servers`. The server runs it, because no browser may be open. **This is the only place where an AI of Folio changes the vault without the owner's browser**, so it has two locks of its own: what the owner agreed to, and where a run can write.
+
+| File | What it does |
+| --- | --- |
+| [schedule.go](../internal/schedule/schedule.go) | Reads a schedule in words, and finds the next time. The web app has the same words in [schedule.ts](../web/src/tasks/schedule.ts), only for its dialog. |
+| [templates/tasks.go](../internal/templates/tasks.go) | Reads the task in a note, and its **terms**: a hash over the prompt, the schedule, the target and the servers. |
+| [tasks.go](../internal/ai/tasks.go) | What the owner agreed to, and the routes. |
+| [task_run.go](../internal/ai/task_run.go) | Starts runs at their time and keeps their results. |
+| [task_changes.go](../internal/ai/task_changes.go) | Lets a run change its target and nothing else. |
+| [web/src/tasks](../web/src/tasks/) | The strip above a prompt, the dialog, the list and the cards in the chat. |
+
+**The agreement.** A note can come from an import, from Git, an agent or the assistant, so it never says whether its task is on. The table `ai_tasks` in `state/app.sqlite` does, with the terms, the revision of the note, the tools that the owner allowed and the last result. `PUT /api/ai/tasks/{id}` is the only way to turn one on. It needs the `hash` of the note as the owner sees it, and returns 409 for any other.
+
+A task runs only while its note has the terms of the agreement. When they differ, `ownerChanged` walks through the history of the note. If every revision that changed the terms has the source `browser`, the owner made the change, and the agreement moves along. Otherwise the task is paused. That is why the browser marks its operations with `assisted` when they do what the assistant proposed: they get the source `assistant`. An unsent edit of the assistant is never merged with one of the owner in the outbox. What Git or an agent changed is a revision of its own, so a later edit of the owner can't hide it.
+
+**A run** is `generate` with other instructions, in `taskPolicy` of [policy.go](../internal/ai/policy.go). It has the model, the budgets and the ten minutes of a normal question, and takes one of its four places.
+
+- It has the tools that read, without `read_canvas`, and those in `inTask`: `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`. `limited` checks the target at each call, and `keep` checks it again before it saves. The vault checks the folder a third time with `RestrictedFolder`.
+- Its changes are staged like those of a chat, and saved only after a successful answer: one operation for each note, with the source `task` and the text that the run saw as its base. So they merge with what was written meanwhile, and with edits that a browser still has to send.
+- MCP servers come from `servers` in the note. A tool with `Tool.Asks` runs only if the agreement allows it, and is declined otherwise. A mention in the text counts for nothing.
+
+**Time.** All times are in the zone of the server. `Handled` is the time up to which nothing is left to do, so a task that was missed several times runs once. A time that the clock skips comes later, and one that it shows twice counts once. One task runs once at a time, and two tasks run side by side. `Close` stops a run. If it has done nothing on another server yet, it starts again with the server. Otherwise nobody knows what was done, so it counts as failed. The same is true after a crash.
+
+**Pauses.** Three failures in a row pause a task. One whose note is in the trash, or has had no schedule for ten minutes, loses its agreement.
+
+**In the chat,** `tasks` of the last event and of the answer in the history has the paths of the tasks that the answer wrote. The browser shows a card with **Turn on** for them. The model learns how to write one from the topic `schedule` of [the guide](tools.md#the-guide).
+
+See [tests of tasks](../internal/ai/tasks_test.go) and [of schedules](../internal/schedule/schedule_test.go).
 
 See [run tests](../internal/ai/work_test.go), [tool examples](../internal/ai/tools_test.go), [tests of kept changes](../internal/ai/staged_test.go) and [service tests](../internal/ai/service_test.go) for integration and rejection cases.

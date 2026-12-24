@@ -52,8 +52,10 @@ type Tool struct {
 	// Server and Own are the names that the owner sees. A title is not among
 	// them: the server can write anything there.
 	Server, Own string
-	Description string
-	Schema      jsontext.Value
+	// About is what the server says about the tool, and Description that for the
+	// model.
+	About, Description string
+	Schema             jsontext.Value
 	// Asks tells whether the owner has to agree to each call.
 	Asks bool
 
@@ -248,8 +250,8 @@ func (s Server) tool(t *mcp.Tool) (Tool, bool) {
 	}
 	return Tool{
 		Name: modelName(s.Name, t.Name), Server: s.Name, Own: t.Name, Schema: schema,
-		Description: "Tool of the MCP server " + s.Name + ". " + about,
-		Asks:        !slices.Contains(s.Allow, t.Name) && !onlyReads(t),
+		About: about, Description: "Tool of the MCP server " + s.Name + ". " + about,
+		Asks: !slices.Contains(s.Allow, t.Name) && !onlyReads(t),
 	}, true
 }
 

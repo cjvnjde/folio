@@ -70,7 +70,7 @@ printf %s "$pass" | DATA_DIR=/var/lib/folio ./workspace reset-password
 
 ## Content from others
 
-- Notes, web pages and files can have text that tries to give orders to AI. Check what it did after you worked with such content.
+- Notes, web pages and files can have text that tries to give orders to AI. Check what it did after you worked with such content. A [scheduled task](../ai/scheduled-tasks.md) can meet it too, but it writes only to its own page or folder.
 - [Interactive HTML](../write/interactive-html.md) runs in a closed frame, without access to your notes. It can still show something false.
 - Don't use a Git repository from someone else as your vault.
 

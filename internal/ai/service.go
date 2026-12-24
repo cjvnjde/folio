@@ -35,6 +35,7 @@ type Service struct {
 	// How long the owner may take to allow a call to an MCP server.
 	ownerTimeout time.Duration
 	servers      []mcpclient.Server
+	tasks        taskBook
 
 	saving  sync.Mutex // serializes changes of the model settings
 	mu      sync.Mutex // guards what follows, never held during I/O
@@ -76,6 +77,10 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 		s.config.Servers = append(s.config.Servers, ServerInfo{server.Name, server.Host()})
 	}
 	if err := openHistory(s.db); err != nil {
+		return nil, err
+	}
+	var err error
+	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
 	if _, err := s.db.Exec(modelSchema); err != nil {

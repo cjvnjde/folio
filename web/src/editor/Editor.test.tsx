@@ -10,7 +10,7 @@ import {
 } from '@codemirror/commands'
 import { findNext, getSearchQuery, openSearchPanel, replaceAll, setSearchQuery } from '@codemirror/search'
 import type { EditorView } from '@codemirror/view'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { findQuery } from './FindPanel'
 import { openEditor } from './testMount'
 
@@ -157,6 +157,20 @@ describe('what the app asks of the editor', () => {
     expect(editor.saved()).toMatch(/one\r\n\r\nthree\r\n$/)
     await editor.do(undo)
     expect(editor.saved()).toMatch(/one\r\n\r\ntwo\r\n$/)
+    await editor.close()
+  })
+
+  it('tells what the assistant wrote from what the owner changed', async () => {
+    const onChange = vi.fn()
+    const editor = await openEditor('one', { onChange })
+    const patch = { from: 0, to: 3, quote: 'one', replacement: 'two' }
+    await editor.do(() => editor.handle.apply('one', [patch]))
+    expect(onChange).toHaveBeenLastCalledWith('two', true)
+    await editor.do(type('A '))
+    expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('A '), false)
+    const text = editor.handle.getText()
+    await editor.do(() => editor.handle.revise(text, [{ from: 0, to: 0, quote: '', replacement: 'B ' }]))
+    expect(onChange).toHaveBeenLastCalledWith('B ' + text, false)
     await editor.close()
   })
 

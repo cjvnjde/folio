@@ -55,7 +55,8 @@ export function Composer(props: Props) {
       area.style.removeProperty('--bottom-space')
     }
   }, [docked])
-  useFollowLog(log, open ? (docked ? 'side:' : 'inline:') + (page.conversationId ?? id) : null, pending, chat)
+  const shown = open ? (docked ? 'side:' : 'inline:') + (page.conversationId ?? id) : null
+  useFollowLog(log, shown, pending, chat, options.tasks.list)
 
   function internal(target: EventTarget | null) {
     return (

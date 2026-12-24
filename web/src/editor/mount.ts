@@ -113,7 +113,8 @@ const changeReport = (props: () => EditorProps, snapshots: Snapshots) =>
     const { doc, onChange, saveThread, onError } = props()
     const changed = transactions.filter((tr) => tr.docChanged)
     const anchors = changed.length === 1 ? widgetThreads(changed[0], doc) : []
-    onChange(state.field(buffer).text)
+    const assisted = changed.some((tr) => tr.isUserEvent('input.ai'))
+    onChange(state.field(buffer).text, assisted)
     for (const thread of anchors) void saveThread(thread).catch((error) => onError(error.message))
   })
 

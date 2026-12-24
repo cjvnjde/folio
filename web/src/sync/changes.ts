@@ -1,4 +1,4 @@
-import type { Document, Entry, Revision, Thread } from '../api'
+import type { Document, Entry, Operation, Revision, Thread } from '../api'
 import { sha256 } from '../lib/sha256'
 import { availableName, join } from '../vault/paths'
 import { validatePath, validateText } from '../vault/validation'
@@ -16,8 +16,8 @@ export class Changes {
     private readonly changed: () => void,
   ) {}
 
-  create = (path: string, kind: 'note' | 'folder', text = '') =>
-    this.copy.order(() => this.add(path, kind, kind === 'note' ? text : undefined))
+  create = (path: string, kind: 'note' | 'folder', text = '', assisted?: boolean) =>
+    this.copy.order(() => this.add(path, kind, kind === 'note' ? text : undefined, undefined, assisted))
 
   upload = async (file: File, folder: string) => {
     const { copy } = this
@@ -44,13 +44,21 @@ export class Changes {
     if (hash && hash === (await sha256(await file.arrayBuffer()))) return existing
   }
 
-  private async add(path: string, kind: Entry['kind'], text?: string, file?: File) {
+  private async add(path: string, kind: Entry['kind'], text?: string, file?: File, assisted?: boolean) {
     validatePath(this.copy.entries, path, kind)
     if (text !== undefined) validateText(text)
     await this.parents(path)
     const id = crypto.randomUUID()
     await this.copy.append(
-      { kind: file ? 'asset' : 'create', entityId: id, fileKind: kind, path, text, baseRevision: 0 },
+      {
+        kind: file ? 'asset' : 'create',
+        entityId: id,
+        fileKind: kind,
+        path,
+        text,
+        baseRevision: 0,
+        assisted,
+      },
       file,
     )
     this.changed()
@@ -72,7 +80,7 @@ export class Changes {
     }
   }
 
-  /** Changes a note that is not open, unless it is no longer what the caller saw. */
+  /** Changes a note that is not open, unless it is no longer what the assistant saw. */
   editOther = (base: Document, text: string) =>
     this.copy.order(async () => {
       const entry = this.copy.entry(base.id)
@@ -94,6 +102,7 @@ export class Changes {
         text,
         baseRevision: base.revision,
         baseText: base.text,
+        assisted: true,
       })
       this.changed()
     })
@@ -131,14 +140,14 @@ export class Changes {
     await this.asset.persist()
   }
 
-  move = (id: string, path: string) =>
+  move = (id: string, path: string, assisted?: boolean) =>
     this.copy.order(async () => {
       await this.persist()
       const entry = this.copy.entry(id)
       if (path === entry.path) return
       validatePath(this.copy.entries, path, entry.kind, id)
       await this.parents(path)
-      await this.record(entry, { kind: 'move', path })
+      await this.record(entry, { kind: 'move', path, assisted })
     })
 
   trash = (id: string) =>
@@ -148,18 +157,21 @@ export class Changes {
     })
 
   /** Takes a file out of the trash, or goes back to an earlier version of it. */
-  restore = async (id: string, version?: Revision) => {
+  restore = async (id: string, version?: Revision, assisted?: boolean) => {
     if (version && version.id !== id) throw new Error('This version belongs to a different file.')
     const text = version?.kind === 'note' ? (version.text ?? '') : undefined
     return this.copy.order(async () => {
       await this.persist()
-      await this.record(this.copy.entry(id), { kind: 'restore', restoreRevision: version?.revision, text })
+      const change = { kind: 'restore', restoreRevision: version?.revision, text, assisted } as const
+      await this.record(this.copy.entry(id), change)
     })
   }
 
   private async record(
     entry: Entry,
-    change: { kind: 'move' | 'trash' | 'restore'; path?: string; restoreRevision?: number; text?: string },
+    change: Pick<Operation, 'path' | 'restoreRevision' | 'text' | 'assisted'> & {
+      kind: 'move' | 'trash' | 'restore'
+    },
   ) {
     const op = await this.copy.append({
       ...change,

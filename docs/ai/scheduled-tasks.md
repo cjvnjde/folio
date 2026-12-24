@@ -1,0 +1,135 @@
+---
+title: Scheduled tasks
+description: Let the assistant in Folio do something again and again by itself, such as a list of open tasks every weekday at 8. You turn each task on, and it writes to one page or folder only.
+---
+
+A scheduled task is a [saved prompt](saved-prompts.md) with a schedule. Folio runs it by itself on your server, also when no browser is open. It can collect your open tasks each morning, sum up the week on Friday, or [look something up on the web](set-up.md#add-web-search) once a month.
+
+You need a [provider](set-up.md) for it, as for the chat.
+
+## Ask for one
+
+Say in the [chat](chat.md) what you want, how often, and where it goes:
+
+> Every weekday at 8, list my open tasks in Today.
+
+![The assistant prepared the task Open tasks. Below its answer are the schedule, the page that it writes to, and the button Turn on](../images/task-in-chat.webp)
+
+The assistant writes the prompt and shows it below its answer. Open it by its name if you want to read or change it first. Nothing runs before you choose **Turn on**.
+
+## Make one yourself
+
+1. Open a note in the folder `Prompts`, or [make a new one](saved-prompts.md#save-one). Write what the assistant should do.
+2. Choose **Schedule** above the title. If you don't see it, point at the title.
+3. Choose when it runs, and the page or folder that it **Writes to**. That can be a new one.
+4. Choose **Save and turn on**, or **Save** to turn it on later.
+
+Nobody answers questions during a run, so the prompt has to say everything. Say also what happens to the text of the last run:
+
+- “Replace the list from the last run.”
+- “Add a heading with the date, and the news below it.”
+- “Make a new page for each week”, with a folder in **Writes to**
+
+`{{date}}` and `{{time}}` work in the text. Other [blanks](saved-prompts.md#write-one) don't.
+
+> [!TIP]
+> Try it with **Run now**. If you don't like the result, [undo it](#undo-a-run), change the prompt and run it again.
+
+## See how it goes
+
+At the top of the prompt you see when it runs, what it writes to, and how the last run went.
+
+![The task Open tasks with its next run, its last result, a pencil, Run now and a switch](../images/scheduled-task.webp)
+
+- The pencil, **Edit schedule**, changes the times and the page.
+- **Run now** starts it at once. The next run on the schedule stays.
+- The switch turns the task off, also while it runs. Then this run changes nothing in your notes.
+
+**Scheduled** in the sidebar, above **Trash**, lists all of them. It shows only when you have one.
+
+![The list Scheduled with three tasks: one is paused and offers Review, one is on, and one is off](../images/scheduled-tasks.webp)
+
+To delete a task, move its note to the trash. If you restore it, turn it on again.
+
+## What a run can change
+
+A run can read all your notes, but it changes **only the page or folder that you named**. There it adds pages and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or write to your saved prompts. The limit is in Folio itself, not only in what the assistant is told.
+
+A run saves its changes at its end. If it fails before that, your notes stay as they are. What you write at the same time stays too: Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).
+
+If you rename the page or folder, change it in the task too. Otherwise the next run makes a new one with the old name.
+
+### Undo a run
+
+Open the page, choose **Version history** and go back to the version before the one with the label **Scheduled task**. See [Version history](../organize/version-history.md).
+
+## When it pauses
+
+**You decide what runs.** The switch is not in the note but on your server, so a file that you import, a Git sync or an agent can't turn a task on.
+
+If something other than you changes the prompt, its schedule, its page or its servers, the task pauses. That can be the assistant, an agent, Git or another program. Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.
+
+A task also pauses after it failed three times in a row. You see **paused** beside **Scheduled**, and the reason at the task.
+
+## Use MCP servers
+
+If you [set up a server](mcp-servers.md), you can check it below **May use**, or ask for it in the chat. A mention with `@` in the text is not enough.
+
+When you turn the task on, Folio lists the tools that may change something there. Check the ones that this task may use without asking you. Tools that only read always work, and all others are declined during a run.
+
+> [!WARNING]
+> A run writes to that service without asking you, with text from your notes. Allow only what the task needs.
+
+What a tool did on another server can't be undone in Folio, and it stays when the run fails later.
+
+## Write it by hand
+
+The schedule is in the [properties](../write/properties-and-views.md) of the note:
+
+```markdown
+---
+description: What is open today
+schedule: every weekday at 8:00
+writes: Today.md
+servers: [Tracker]
+---
+
+Collect the open tasks from all notes and @Tracker. Replace the list on the page,
+most urgent first, and link each to its note.
+```
+
+| Property | Meaning |
+| --- | --- |
+| `schedule` | When it runs, in English. See below |
+| `writes` | A page, which ends in `.md`, or a folder. Paths start at the top of your vault |
+| `servers` | The MCP servers that it may use. Leave it out for none |
+
+These are the forms of a schedule:
+
+- `every day at 8:00`, `every weekday at 8:00 and 17:30`
+- `every Monday and Thursday at 9:00`
+- `every month on the 1st at 7:30`, `every month on the last day at 18:00`
+- `every hour`, `every 2 hours`, `every 30 minutes`
+
+A schedule for one date only doesn't work, and neither do lines of cron.
+
+## Times
+
+The times are those of your **server**. With Docker that is UTC, until you set your time zone in `.env`, for example `TZ=Europe/Berlin`. If it is another one than on your device, Folio shows its name beside the time.
+
+- **When the server was off,** a task that was missed runs once when it is back, no matter how often it was missed.
+- **When the clocks change,** a time that is skipped in spring comes an hour later, and one that comes twice in autumn counts once.
+- A task never runs twice at the same time.
+
+## Costs and limits
+
+Each run costs about as much as a question in the chat that reads the same notes, with your default model and thinking level. A task that runs every 15 minutes asks 96 times a day.
+
+| What | Limit |
+| --- | --- |
+| Time between two runs | 15 minutes or more |
+| Tasks at the same time | 2. The next one waits |
+| One run | 10 minutes, and [as much as one question](set-up.md#limit-what-a-question-can-cost) |
+| MCP servers in one task | 4 |
+
+What goes to your provider is the same as [in the chat](privacy.md).

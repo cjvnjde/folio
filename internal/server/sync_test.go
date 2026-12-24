@@ -78,6 +78,35 @@ func TestTrash(t *testing.T) {
 	a.call("GET", "/api/changes?after=0", "", 410)
 }
 
+func TestHistoryTellsWhatTheAssistantWrote(t *testing.T) {
+	a := signedIn(t)
+	note := a.createNote("Draft.md", "one")
+	source := func() vault.Source {
+		t.Helper()
+		versions := decode[[]vault.Revision](t, a.call("GET", "/api/files/"+note.ID+"/history", "", 200))
+		return versions[0].Source
+	}
+	edit := func(text string, assisted bool) vault.Operation {
+		op := vault.Operation{Kind: vault.OpKindEdit, EntityID: note.ID, BaseRevision: note.Revision, Text: text, Assisted: assisted}
+		note = decode[Page](t, a.change(op, 200)).Receipts[0]
+		return op
+	}
+	edit("two", true)
+	if got := source(); got != vault.SourceAssistant {
+		t.Errorf("an edit of the assistant is from %q", got)
+	}
+	// A browser can say that the assistant wrote something, but not that anything else did.
+	op := edit("three", false)
+	if got := source(); got != vault.SourceBrowser {
+		t.Errorf("an edit of the owner is from %q", got)
+	}
+	op.BaseRevision, op.Text, op.Source = note.Revision, "four", vault.SourceTask
+	a.change(op, 200)
+	if got := source(); got != vault.SourceBrowser {
+		t.Errorf("a browser chose the source %q", got)
+	}
+}
+
 func TestChangesContinueFromACursor(t *testing.T) {
 	a := signedIn(t)
 	first, second := a.createNote("One.md", "1"), a.createNote("Two.md", "2")

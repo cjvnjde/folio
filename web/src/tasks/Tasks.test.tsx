@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from 'react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { getTaskTools, type Task } from '../api'
+import type { Vault } from '../sync/types'
+import { render } from '../ui/testing'
+import { notify } from '../ui/Toasts'
+import { TaskCards } from './TaskCards'
+import { TaskList } from './TaskList'
+import { PageSchedule } from './TaskStrip'
+import type { Tasks } from './useTasks'
+
+// jsdom has no modal dialogs.
+vi.mock('../ui/Modal', () => ({ Modal: ({ children }: { children: ReactNode }) => children }))
+vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  getTaskTools: vi.fn(),
+}))
+
+const task = (fields: Partial<Task> = {}): Task => ({
+  id: 'open',
+  path: 'Prompts/Open tasks.md',
+  hash: 'h1',
+  schedule: 'every day at 8:00',
+  when: 'Every day at 8:00',
+  writes: 'Today.md',
+  on: false,
+  ...fields,
+})
+const tasksOf = (...list: Task[]) =>
+  ({
+    list,
+    zone: '',
+    refresh: vi.fn(),
+    turnOn: vi.fn(async () => {}),
+    turnOff: vi.fn(async () => {}),
+    run: vi.fn(async () => {}),
+  }) satisfies Tasks
+const vault = { entries: [], at: () => undefined } as unknown as Vault
+
+async function show(node: ReactNode) {
+  const { host } = render(node)
+  await act(async () => {})
+  const button = (name: string) =>
+    [...host.querySelectorAll('button')].find((b) => (b.ariaLabel ?? b.textContent.trim()) === name)
+  return {
+    host,
+    button,
+    press: (name: string) => act(async () => button(name)!.click()),
+    toggle: () => act(async () => host.querySelector<HTMLInputElement>('[role=switch]')!.click()),
+  }
+}
+const strip = (tasks: Tasks) =>
+  show(
+    <PageSchedule
+      {...{ tasks, vault }}
+      task={tasks.list[0]}
+      id="open"
+      name="Open tasks"
+      editor={{ current: null }}
+      servers={[]}
+      editing={false}
+      setEditing={vi.fn()}
+    />,
+  )
+
+beforeEach(() => vi.clearAllMocks())
+
+it('tells above the prompt when it runs, and runs only one that is on', async () => {
+  const off = await strip(tasksOf(task()))
+  expect(off.host.querySelector('.task-about')!.textContent).toBe('Every day at 8:00 · writes to TodayOff')
+  expect(off.button('Run now')).toBeUndefined()
+
+  const calls = [
+    { server: 'Tracker', tool: 'list_issues', arguments: '{}', status: 'done' as const },
+    { server: 'Tracker', tool: 'create_issue', arguments: '{}', status: 'declined' as const },
+  ]
+  const last = { at: new Date().toISOString(), text: 'Listed three.', calls }
+  const tasks = tasksOf(task({ on: true, last, servers: ['Tracker'] }))
+  const on = await strip(tasks)
+  expect(on.host.textContent).toContain('may use Tracker')
+  expect(on.host.querySelector('.task-result')!.textContent).toBe('Listed three. Used Tracker.')
+  await on.press('Run now')
+  expect(tasks.run).toHaveBeenCalledWith(tasks.list[0])
+  await on.toggle()
+  expect(tasks.turnOff).toHaveBeenCalledWith(tasks.list[0])
+
+  const running = await strip(tasksOf(task({ on: true, running: true, last })))
+  expect(running.button('Run now')!.disabled).toBe(true)
+  expect(running.host.textContent).toContain('Running…')
+})
+
+it('says why a task waits, and goes on when the owner agrees', async () => {
+  const tasks = tasksOf(task({ on: true, paused: 'changed' }))
+  const changed = await strip(tasks)
+  expect(changed.host.querySelector('.task-warning')!.textContent).toMatch(/something other than you/)
+  expect(changed.host.querySelector('[role=switch]')).toBeNull()
+  expect(changed.button('Run now')).toBeUndefined()
+  await changed.press('Continue')
+  expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [])
+
+  const last = { at: new Date().toISOString(), text: 'The model is gone.', failed: true }
+  const failed = await strip(tasksOf(task({ on: true, paused: 'failed', last })))
+  expect(failed.host.querySelector('.task-warning')!.textContent).toBe(
+    'Paused after it failed several times. The model is gone.',
+  )
+
+  // What can't run can't be turned on either.
+  const broken = await strip(tasksOf(task({ problem: 'Say when it runs.' })))
+  expect(broken.host.querySelector<HTMLInputElement>('[role=switch]')!.disabled).toBe(true)
+  expect(broken.host.textContent).toContain('Say when it runs.')
+})
+
+it('shows why a task could not be turned on', async () => {
+  const tasks = tasksOf(task())
+  tasks.turnOn.mockRejectedValue(new Error('This prompt just changed.'))
+  const { toggle } = await strip(tasks)
+  await toggle()
+  expect(notify).toHaveBeenCalledWith('This prompt just changed.')
+})
+
+it('asks which tools may change something before it turns a task on', async () => {
+  const tool = (name: string) => ({ server: 'Tracker', tool: name, description: `Does ${name}.` })
+  vi.mocked(getTaskTools).mockResolvedValue({
+    tools: [tool('create_issue'), tool('delete_issue')],
+    problems: { Offline: 'it could not be reached' },
+  })
+  // It was allowed before, but the server doesn't have it any more.
+  const allow = [{ server: 'Tracker', tool: 'create_issue' }, tool('gone')]
+  const tasks = tasksOf(task({ servers: ['Tracker', 'Offline'], allow }))
+  const { host, toggle, press } = await strip(tasks)
+  await toggle()
+  expect(tasks.turnOn).not.toHaveBeenCalled()
+  expect(host.querySelector('[role=alert]')!.textContent).toBe(
+    'Offline can’t be used now: it could not be reached.',
+  )
+  const boxes = [...host.querySelectorAll<HTMLInputElement>('.task-tools input')]
+  expect(boxes.map((box) => box.checked)).toEqual([true, false])
+  await press('Turn on')
+  expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [tool('create_issue')])
+})
+
+it('turns a task on without a question if its servers only read', async () => {
+  vi.mocked(getTaskTools).mockResolvedValue({ tools: [] })
+  const tasks = tasksOf(task({ servers: ['Tracker'] }))
+  const { toggle } = await strip(tasks)
+  await toggle()
+  expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [])
+})
+
+it('sends the owner to a task in the list that they have not agreed to yet', async () => {
+  const open = vi.fn()
+  const tasks = tasksOf(
+    task({ id: 'known', known: true }),
+    task({ id: 'new' }),
+    task({ id: 'changed', on: true, paused: 'changed' }),
+  )
+  const { host } = await show(<TaskList {...{ tasks, open }} close={vi.fn()} />)
+  const rows = [...host.querySelectorAll('.task-row')]
+  expect(rows.map((row) => !!row.querySelector('[role=switch]'))).toEqual([true, false, false])
+  for (const row of rows.slice(1))
+    await act(async () => row.querySelector<HTMLButtonElement>('.task-actions button')!.click())
+  expect(open.mock.calls).toEqual([['new'], ['changed']])
+  expect(tasks.turnOn).not.toHaveBeenCalled()
+})
+
+it('shows below an answer the tasks that it wrote', async () => {
+  const tasks = tasksOf(task(), task({ id: 'other', path: 'Prompts/Other.md' }))
+  const { host, press } = await show(<TaskCards {...{ tasks, vault }} paths={['Prompts/Open tasks.md']} />)
+  expect(host.querySelectorAll('.task-card')).toHaveLength(1)
+  await press('Turn on')
+  expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [])
+
+  const on = await show(
+    <TaskCards {...{ vault }} tasks={tasksOf(task({ on: true }))} paths={['Prompts/Open tasks.md']} />,
+  )
+  expect(on.button('Turn on')).toBeUndefined()
+})

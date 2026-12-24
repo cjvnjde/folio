@@ -22,5 +22,7 @@ export interface NavigationProps {
   onShowTree: () => void
   onClose: () => void
   onError: (message: string) => void
+  /** Leads to the scheduled tasks, if there are any. */
+  scheduled?: ReactNode
   footer?: ReactNode
 }

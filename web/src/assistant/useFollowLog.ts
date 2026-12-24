@@ -11,6 +11,8 @@ export function useFollowLog(
   active: string | null,
   pending: Pending | undefined,
   messages: unknown,
+  /** What else can appear below the last message. */
+  later?: unknown,
 ) {
   const following = useRef(true)
   const request = useRef<AbortController | undefined>(undefined)
@@ -37,5 +39,5 @@ export function useFollowLog(
     request.current = pending?.controller
     const el = log.current
     if (active !== null && el && following.current) el.scrollTop = el.scrollHeight
-  }, [active, log, pending, messages])
+  }, [active, log, pending, messages, later])
 }

@@ -47,7 +47,7 @@ The mention counts for **this message only**. The assistant remembers what it fo
 
 Below the answer, **Used Tracker** shows which tools ran and what was sent.
 
-A [saved prompt](saved-prompts.md) can mention a server too. Comments can't.
+A [saved prompt](saved-prompts.md) can mention a server too. Comments can't. In a [scheduled task](scheduled-tasks.md#use-mcp-servers) you choose the servers, and what they may do, when you turn it on.
 
 ## What asks you first
 

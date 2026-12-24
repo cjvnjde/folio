@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -21,6 +22,24 @@ func TestToolArgumentsBoundedAndComplete(t *testing.T) {
 	p.maxOutput = 1
 	if _, err := p.readCompletion(strings.NewReader(chunk+"data: [DONE]\n"), "text/event-stream", nil); err != errBudget {
 		t.Errorf("did not charge tool output: %v", err)
+	}
+}
+
+func TestManyNotesInOneStep(t *testing.T) {
+	calls := func(n int) (completion, error) {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, `data: {"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"call-%d","type":"function","function":{"name":"read","arguments":"{}"}}]}}]}`+"\n\n", i, i)
+		}
+		b.WriteString(`data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}` + "\n\n")
+		p := openAI{maxOutput: 64 << 10}
+		return p.readCompletion(strings.NewReader(b.String()), "text/event-stream", nil)
+	}
+	if out, err := calls(20); err != nil || len(out.ToolCalls) != 20 || out.ToolCalls[19].ID != "call-19" {
+		t.Errorf("got %d calls, %v", len(out.ToolCalls), err)
+	}
+	if _, err := calls(1000); err != errIncomplete {
+		t.Errorf("accepted an answer without an end: %v", err)
 	}
 }
 

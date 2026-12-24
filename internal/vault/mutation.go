@@ -54,7 +54,7 @@ func (w *work) create(o Operation) error {
 	if err != nil {
 		return err
 	}
-	if kind == KindAsset && o.Source == SourceBrowser && w.reuseUpload(o) {
+	if kind == KindAsset && o.Source.inBrowser() && w.reuseUpload(o) {
 		return nil
 	}
 	h := w.add(o.EntityID, o.Path, kind)

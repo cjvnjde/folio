@@ -10,6 +10,7 @@ import { buffer, exact, selection } from './buffer'
 import { newFirstLine } from './firstLine'
 import { foldMotion, FOLD_MOTION } from './foldMotion'
 import { activeFormats, currentBlock, formatSelection } from './format'
+import type { Patch } from '../markdown/passages'
 import type { MountedEditor } from './mount'
 import { passageRect } from './passageRect'
 import { drafting } from './PropertyTable'
@@ -24,6 +25,17 @@ export function editorHandle(
   props: () => EditorProps,
   insertBlock: (view: EditorView, kind: BlockKind) => void,
 ): EditorHandle {
+  function change(base: string, patches: Patch[], userEvent: string) {
+    const change = snapshots.prepare(base, patches, view.state.field(buffer))
+    if (!change) return
+    view.dispatch({
+      changes: change.edits,
+      effects: exact.of(change.source),
+      annotations: isolateHistory.of('full'),
+      userEvent,
+    })
+    return change
+  }
   return {
     focus: () => view.focus(),
     openFirstLine() {
@@ -60,17 +72,11 @@ export function editorHandle(
     getSelection: () => selectedCells(view)?.range ?? selection(view.state),
     applyLayout: (base, edits) => applyLayout(view, props(), base, edits),
     apply(base, patches, mapped) {
-      const change = snapshots.prepare(base, patches, view.state.field(buffer))
-      if (!change) return false
-      view.dispatch({
-        changes: change.edits,
-        effects: exact.of(change.source),
-        annotations: isolateHistory.of('full'),
-        userEvent: mapped ? 'input.ai.thread' : 'input.ai',
-      })
-      mapped?.(change.mapped)
-      return true
+      const changed = change(base, patches, mapped ? 'input.ai.thread' : 'input.ai')
+      if (changed) mapped?.(changed.mapped)
+      return !!changed
     },
+    revise: (base, patches) => !!change(base, patches, 'input.dialog'),
     highlightPassages(ranges) {
       if (view.dom.isConnected) view.dispatch({ effects: markPassages.of(ranges) })
     },

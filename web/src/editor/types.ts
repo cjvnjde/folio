@@ -82,6 +82,8 @@ export interface EditorHandle {
   highlightPassages(ranges: SourceRange[]): void
   // validate exact targets and remap if safe; single undo group, return false if stale
   apply(base: string, patches: Patch[], mapped?: (patches: Patch[]) => void): boolean
+  // The same for a change that the owner made elsewhere in the app, such as in a dialog.
+  revise(base: string, patches: Patch[]): boolean
   scrollTop(): number
   restoreScroll(top: number): void
 }
@@ -103,7 +105,8 @@ export interface EditorProps {
   title: ReactNode
   // The title as typed so far.
   pageTitle: () => string
-  onChange: (text: string) => void
+  /** Assisted tells that the assistant wrote the change. */
+  onChange: (text: string, assisted: boolean) => void
   onSelection: (range: SourceRange | null, rect: DOMRect | null) => void
   onLink: (target: string, wiki: boolean, sourcePath?: string) => void
   // Shows the notes with a tag.

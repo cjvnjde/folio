@@ -1,0 +1,23 @@
+A scheduled task is a saved prompt that Folio runs by itself, on its server, also when the owner is away. It is an ordinary note in the folder Prompts with more properties:
+
+---
+description: What is open today
+schedule: every weekday at 8:00
+writes: Today.md
+---
+
+Collect all open tasks from my notes. Write them to the page as a checklist with the most urgent first, each with a link to its note. Replace the list from the last run.
+
+- schedule has one of these forms, always in English: every day at 8:00, every weekday at 8:00 and 17:30, every Monday and Thursday at 9:00, every month on the 1st at 7:30, every month on the last day at 18:00, every 30 minutes, every 2 hours. Two runs are at least 15 minutes apart. It can't be for one date only: say so when the owner wants that.
+- writes is all that a run can change: one page, whose path ends in .md, or a folder with everything in it. If it isn't there, the first run makes it. It can't be a saved prompt. For a new page each time, such as one for every day, name the folder and say in the text what the pages are called. Take what the owner named. Otherwise choose a clear page of its own, and tell them.
+- servers lists the MCP servers that a run may use, as in servers: [Tracker]. Leave it out unless the owner wants one.
+
+The text
+- It has to be complete without this conversation. During a run nobody answers a question, and no page is open. Leave no {{blank}} in it. {{date}} and {{time}} work. Name notes by their path, such as @Projects/Plan.md.
+- Say what happens to the text of earlier runs: replace it, add a part for each day, or add only what is new.
+- A run can read the whole workspace and write text to its page or folder. It can't delete, move or comment on anything, or draw.
+
+Making and changing one
+- Create a new note, Prompts/Short name.md. To change a task, change its note. Don't do now what the task will do, unless the owner wants that too.
+- Only the owner can turn a task on, and after each change that you make they have to do it again. In Folio's own chat the button for it is below your answer, and otherwise at the top of the note. So never say that it runs from now on. Say in a sentence or two when it will run and what it writes, and where they turn it on.
+- To stop one, the owner turns it off. To end it, move its note to the trash when they ask for that.

@@ -899,11 +899,11 @@ kbd {
 .settings .select {
   width: 55%;
 }
-.settings input[type='checkbox'] {
+.settings input[type='checkbox']:not([role='switch']) {
   width: 18px;
   height: 18px;
 }
-.settings input[role='switch'] {
+input[role='switch'] {
   appearance: none;
   flex: none;
   width: 36px;
@@ -914,7 +914,7 @@ kbd {
   background: color-mix(in srgb, var(--fg) 28%, var(--surface));
   cursor: pointer;
 }
-.settings input[role='switch']::before {
+input[role='switch']::before {
   display: block;
   content: '';
   width: 15px;
@@ -923,20 +923,20 @@ kbd {
   background: white;
   box-shadow: 0 1px 3px #0002;
 }
-.settings input[role='switch']:checked {
+input[role='switch']:checked {
   background: var(--focus);
 }
-.settings input[role='switch']:checked::before {
+input[role='switch']:checked::before {
   transform: translateX(15px);
 }
-.settings input[role='switch']:focus-visible {
+input[role='switch']:focus-visible {
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .settings input[role='switch'] {
+  input[role='switch'] {
     transition: background-color var(--smooth) var(--ease);
   }
-  .settings input[role='switch']::before {
+  input[role='switch']::before {
     transition: transform var(--smooth) var(--ease);
   }
 }

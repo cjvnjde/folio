@@ -155,6 +155,35 @@ describe('changing a note that is not open', () => {
   })
 })
 
+it('tells the server which changes the assistant wrote', async () => {
+  const server = new FakeServer(session('assisted'), { 'A.md': 'one', 'B.md': 'two' })
+  const client = await writing(server, 'A.md')
+  const { edit, flush, sync, create } = client.snapshot()
+  const last = async () => {
+    await flush()
+    await sync()
+    return server.stored.at(-1)
+  }
+  edit('A.md', 'one!')
+  expect((await last())!.assisted).toBeUndefined()
+  // One save with words of both counts as the assistant's.
+  edit('A.md', 'one! two', true)
+  edit('A.md', 'one! two!')
+  expect(await last()).toMatchObject({ kind: 'edit', text: 'one! two!', assisted: true })
+  // Unsent edits of both stay apart.
+  edit('A.md', 'one! two! three', true)
+  await flush()
+  edit('A.md', 'one')
+  expect((await last())!.assisted).toBeUndefined()
+  expect(server.stored.at(-2)).toMatchObject({ text: 'one! two! three', assisted: true })
+  await client.snapshot().editOther(server.files.get('B.md')!, 'two!')
+  expect(await last()).toMatchObject({ entityId: 'B.md', assisted: true })
+  await create('C.md', 'note', 'three', true)
+  expect(await last()).toMatchObject({ path: 'C.md', assisted: true })
+  await create('D.md', 'note', 'four')
+  expect((await last())!.assisted).toBeUndefined()
+})
+
 describe('while the server is away', () => {
   let server: FakeServer, client: Client
   const down = () => Response.json({ error: 'Bad gateway' }, { status: 502 })
@@ -182,6 +211,18 @@ describe('while the server is away', () => {
     FakeEvents.opened[1].message()
     await vi.advanceTimersByTimeAsync(200)
     expect(client.snapshot().entries[0].revision).toBe(2)
+  })
+
+  it('hears of scheduled tasks, and may have missed some while it was away', async () => {
+    const heard = vi.fn()
+    const stop = client.snapshot().watchTasks(heard)
+    FakeEvents.opened[0].send('tasks', {})
+    expect(heard).toHaveBeenCalledTimes(1)
+    FakeEvents.opened[0].send('open', {})
+    expect(heard).toHaveBeenCalledTimes(2)
+    stop()
+    FakeEvents.opened[0].send('tasks', {})
+    expect(heard).toHaveBeenCalledTimes(2)
   })
 
   it('waits longer and longer, however often the browser tries to listen', async () => {

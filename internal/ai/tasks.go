@@ -1,0 +1,478 @@
+package ai
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"folio/internal/mcpclient"
+	"folio/internal/schedule"
+	"folio/internal/templates"
+	"folio/internal/vault"
+	"folio/internal/wire"
+)
+
+// Scheduled tasks are saved prompts that Folio runs by itself: the only place
+// where the server changes notes for an AI.
+//
+//   - tasks.go knows which tasks there are and what the owner agreed to
+//   - task_run.go starts them at their time and keeps the results
+//   - task_changes.go lets a run change its page or folder, and nothing else
+//
+// What a task does is in its note, which anybody who can write files can change.
+// Whether it runs is only here. The owner agrees to the note as they see it, and
+// what they change in the app later they agree to by doing it. After any other
+// change the task waits until they agree again.
+
+const taskSchema = `
+CREATE TABLE IF NOT EXISTS ai_tasks (
+ note TEXT PRIMARY KEY,
+ agreement TEXT NOT NULL
+);`
+
+// agreement is what the server keeps of a task.
+type agreement struct {
+	On     bool      `json:"on"`
+	Paused TaskPause `json:"paused,omitempty"` // only for failures
+	// Terms are what the owner agreed to, and Revision the version of the note up
+	// to which nobody else changed them.
+	Terms    string       `json:"terms"`
+	Revision int64        `json:"revision"`
+	Schedule string       `json:"schedule"`
+	Allow    []ServerTool `json:"allow,omitempty"`
+	// Handled is the time up to which nothing is left to run.
+	Handled  time.Time   `json:"handled"`
+	Failures int         `json:"failures,omitzero"` // in a row
+	Running  bool        `json:"running,omitzero"`
+	Last     *TaskResult `json:"last,omitempty"`
+}
+
+// taskBook is what the service needs for tasks.
+type taskBook struct {
+	// Only task_changes.go may use it. The rest of the package reads the vault.
+	apply func(vault.Operation) (vault.Receipt, error)
+	now   func() time.Time
+
+	mu       sync.Mutex // guards the table and what follows
+	running  map[string]context.CancelFunc
+	watchers map[chan struct{}]struct{}
+	wake     chan struct{}
+}
+
+func openTasks(store *vault.Store) (taskBook, error) {
+	_, err := store.DB().Exec(taskSchema)
+	return taskBook{
+		apply: store.Apply, now: time.Now,
+		running: map[string]context.CancelFunc{}, watchers: map[chan struct{}]struct{}{}, wake: make(chan struct{}, 1),
+	}, err
+}
+
+var (
+	errNoTask  = requestError{404, "There is no scheduled task in this note any more."}
+	errTasks   = requestError{500, "The scheduled tasks can't be read."}
+	errOther   = requestError{409, "The task changed. Look at it again before you turn it on."}
+	errOff     = requestError{409, "Turn the task on first."}
+	errRunning = requestError{409, "The task is running already."}
+)
+
+// WatchTasks tells when the state of a task changed, until the returned function
+// is called.
+func (s *Service) WatchTasks() (<-chan struct{}, func()) {
+	b := &s.tasks
+	changed := make(chan struct{}, 1)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.watchers[changed] = struct{}{}
+	return changed, func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		delete(b.watchers, changed)
+	}
+}
+
+// load reads an agreement. Call it, save and forget with mu held.
+func (s *Service) load(id string) (a agreement, err error) {
+	var raw string
+	err = s.db.QueryRow(`SELECT agreement FROM ai_tasks WHERE note=?`, id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, nil
+	}
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &a)
+	}
+	return a, err
+}
+
+func (s *Service) save(id string, a agreement) error {
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`INSERT INTO ai_tasks(note,agreement) VALUES (?,?) ON CONFLICT(note) DO UPDATE SET agreement=excluded.agreement`, id, string(raw)); err != nil {
+		return err
+	}
+	for changed := range s.tasks.watchers {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+
+// agreements are those of all tasks that were ever turned on, by note.
+func (s *Service) agreements() (map[string]agreement, error) {
+	rows, err := s.db.Query(`SELECT note,agreement FROM ai_tasks`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	all := map[string]agreement{}
+	for rows.Next() {
+		var id, raw string
+		var a agreement
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(raw), &a); err != nil {
+			return nil, err
+		}
+		all[id] = a
+	}
+	return all, rows.Err()
+}
+
+// task reads the note of a task as it is now.
+func (s *Service) task(id string) (templates.Task, vault.Document, error) {
+	doc, err := s.docs.Read(id)
+	if err != nil || doc.Kind != vault.KindNote || doc.Deleted {
+		return templates.Task{}, doc, errNoTask
+	}
+	t, ok := templates.TaskIn(doc.Path, doc.Text)
+	if !ok {
+		return t, doc, errNoTask
+	}
+	t.ID = id
+	return t, doc, nil
+}
+
+// plan is a task that can run as it is written.
+type plan struct {
+	templates.Task
+	schedule schedule.Schedule
+	target   target
+	servers  []mcpclient.Server
+}
+
+// planFor reads a task. Its error tells the owner what is wrong with it.
+func (s *Service) planFor(t templates.Task) (plan, error) {
+	p := plan{Task: t}
+	var err error
+	if p.schedule, err = schedule.Parse(t.Schedule); err != nil {
+		return p, err
+	}
+	if p.target, err = s.targetOf(t); err != nil {
+		return p, err
+	}
+	if len(t.Blanks) > 0 {
+		return p, fmt.Errorf("Fill in {{%s}} in the prompt. Nobody is there to ask when the task runs.", t.Blanks[0])
+	}
+	if t.Text(s.docs, nil, s.tasks.now()) == "" {
+		return p, errors.New("Write below the properties what the assistant should do.")
+	}
+	if len(t.Servers) > maxServersInChat {
+		return p, fmt.Errorf("A task can use up to %d servers.", maxServersInChat)
+	}
+	for _, name := range t.Servers {
+		at := slices.IndexFunc(s.servers, func(server mcpclient.Server) bool { return server.Name == name })
+		if at < 0 {
+			return p, fmt.Errorf("The MCP server %s is not set up.", name)
+		}
+		p.servers = append(p.servers, s.servers[at])
+	}
+	if s.Config().Model == "" {
+		return p, errors.New("Choose a model in Settings → AI first.")
+	}
+	return p, nil
+}
+
+// targetOf finds the page or folder that a run may change.
+func (s *Service) targetOf(t templates.Task) (target, error) {
+	on := target{path: t.Writes, page: t.IsPage()}
+	switch {
+	case t.Writes == "":
+		return on, errors.New("Say which page or folder the task writes to.")
+	case !vault.ValidPath(t.Writes):
+		return on, fmt.Errorf("%s is not a path in this workspace.", t.Writes)
+	case templates.HoldsPrompts(t.Writes):
+		// Or a run could write what the next one, or the owner, asks for.
+		return on, errors.New("A task can't write to saved prompts.")
+	}
+	if strings.Contains(t.Writes, "{{") {
+		return on, errors.New("The page or folder can't have a {{blank}} in its name. Name a folder, and say in the prompt what its pages are called.")
+	}
+	tree, _ := s.docs.Tree()
+	like := ""
+	for _, e := range tree {
+		switch {
+		case e.Deleted:
+		case e.Path == t.Writes && (e.Kind == vault.KindNote) == on.page && e.Kind != vault.KindAsset:
+			on.entry = e
+		case e.Path == t.Writes:
+			return on, fmt.Errorf("%s is neither a page nor a folder.", t.Writes)
+		case !on.page && e.Kind == vault.KindNote && e.Path == t.Writes+".md":
+			return on, fmt.Errorf("%s is a page. Write %s for it.", t.Writes, e.Path)
+		case strings.EqualFold(e.Path, t.Writes):
+			like = e.Path
+		}
+	}
+	if on.entry.ID == "" && like != "" {
+		return on, fmt.Errorf("Write %s, as its name is in the workspace.", like)
+	}
+	return on, nil
+}
+
+// agreed tells whether the owner agrees to a task as it is now, and brings the
+// agreement up to date with what they changed themselves.
+func (s *Service) agreed(t templates.Task, doc vault.Document, a *agreement) (bool, error) {
+	terms := t.Terms()
+	if terms != a.Terms {
+		if own, err := s.ownerChanged(doc, a.Revision); err != nil || !own {
+			return false, err
+		}
+	} else if doc.Revision == a.Revision {
+		return true, nil
+	}
+	a.Terms, a.Revision = terms, doc.Revision
+	if t.Schedule != a.Schedule {
+		// The new times count from when they were written, not those before.
+		a.Schedule, a.Handled = t.Schedule, doc.EditedAt
+	}
+	return true, s.save(t.ID, *a)
+}
+
+// ownerChanged tells whether all changes of a task since a revision of its note
+// were typed by the owner in the app.
+func (s *Service) ownerChanged(doc vault.Document, since int64) (bool, error) {
+	terms := func(r vault.Revision) string {
+		t, ok := templates.TaskIn(r.Path, r.Text)
+		if !ok || r.Deleted {
+			return ""
+		}
+		return t.Terms()
+	}
+	var after vault.Revision
+	for before := int64(0); ; before = after.Revision {
+		page, err := s.docs.History(doc.ID, before, 0)
+		if err != nil || len(page) == 0 {
+			return false, err
+		}
+		for _, r := range page {
+			if after.Revision > 0 && after.Source != vault.SourceBrowser && terms(after) != terms(r) {
+				return false, nil
+			}
+			if r.Revision <= since {
+				return r.Revision == since, nil
+			}
+			after = r
+		}
+	}
+}
+
+// describe is a task as the app shows it. Call it with mu held.
+func (s *Service) describe(t templates.Task, doc vault.Document, a agreement) (Task, error) {
+	p, problem := s.planFor(t)
+	out := Task{
+		ID: t.ID, Path: t.Path, Hash: doc.Hash, Schedule: t.Schedule, When: p.schedule.String(), Writes: t.Writes,
+		New: p.target.path != "" && p.target.entry.ID == "", Servers: t.Servers, On: a.On, Allow: a.Allow, Last: a.Last,
+	}
+	_, out.Running = s.tasks.running[t.ID]
+	if problem != nil {
+		out.Problem = problem.Error()
+	}
+	if a.Terms == "" {
+		return out, nil // The owner never turned it on.
+	}
+	ok, err := s.agreed(t, doc, &a)
+	out.Known = ok
+	switch {
+	case err != nil:
+		return out, err
+	case !a.On:
+	case !ok:
+		out.Paused = TaskPauseChanged
+	case a.Paused != "":
+		out.Paused = a.Paused
+	case problem == nil:
+		out.Next = p.next(a)
+	}
+	return out, nil
+}
+
+// next is when a task has to run. It is in the past for one that was missed.
+func (p plan) next(a agreement) time.Time { return p.schedule.Next(a.Handled.In(time.Local)) }
+
+func (s *Service) listTasks(w http.ResponseWriter, _ *http.Request) {
+	s.tasks.mu.Lock()
+	defer s.tasks.mu.Unlock()
+	now := s.tasks.now()
+	list := TaskList{Tasks: []Task{}, Now: now, Zone: time.Local.String()}
+	if list.Zone == "Local" {
+		list.Zone, _ = now.Zone()
+	}
+	for _, found := range templates.Tasks(s.docs) {
+		// Read again, for the state of the note that belongs to its text.
+		t, doc, err := s.task(found.ID)
+		if err != nil {
+			continue
+		}
+		a, err := s.load(t.ID)
+		if err == nil {
+			var task Task
+			task, err = s.describe(t, doc, a)
+			list.Tasks = append(list.Tasks, task)
+		}
+		if err != nil {
+			refuse(w, errTasks)
+			return
+		}
+	}
+	wire.Write(w, 200, list)
+}
+
+// answerTask sends a task as it is after a change.
+func (s *Service) answerTask(w http.ResponseWriter, id string) {
+	t, doc, err := s.task(id)
+	if err != nil {
+		refuse(w, err)
+		return
+	}
+	a, err := s.load(id)
+	if err != nil {
+		refuse(w, errTasks)
+		return
+	}
+	task, err := s.describe(t, doc, a)
+	if err != nil {
+		refuse(w, errTasks)
+		return
+	}
+	wire.Write(w, 200, task)
+}
+
+// switchTask turns a task on or off. This is the only way to turn one on.
+func (s *Service) switchTask(w http.ResponseWriter, r *http.Request) {
+	var q TaskSwitch
+	if !wire.Read(w, r, &q, 64<<10) {
+		return
+	}
+	id := r.PathValue("id")
+	s.tasks.mu.Lock()
+	defer s.tasks.mu.Unlock()
+	a, err := s.load(id)
+	if err != nil {
+		refuse(w, errTasks)
+		return
+	}
+	if q.On {
+		err = s.agree(id, q, &a)
+	} else {
+		a.On, a.Paused, a.Failures = false, "", 0
+		if stop := s.tasks.running[id]; stop != nil {
+			stop()
+		}
+	}
+	if err != nil {
+		refuse(w, err)
+		return
+	}
+	if err := s.save(id, a); err != nil {
+		refuse(w, errTasks)
+		return
+	}
+	s.answerTask(w, id)
+}
+
+// agree notes what the owner agrees to: the note as they see it, and the tools
+// that they chose.
+func (s *Service) agree(id string, q TaskSwitch, a *agreement) error {
+	t, doc, err := s.task(id)
+	if err != nil {
+		return err
+	}
+	if doc.Hash != q.Hash {
+		return errOther
+	}
+	if _, err := s.planFor(t); err != nil {
+		return requestError{400, err.Error()}
+	}
+	a.Allow = nil
+	for _, tool := range q.Allow {
+		if !slices.Contains(t.Servers, tool.Server) || tool.Tool == "" || len(a.Allow) >= maxAllowed {
+			return errRequest
+		}
+		a.Allow = append(a.Allow, ServerTool{Server: tool.Server, Tool: tool.Tool})
+	}
+	a.On, a.Paused, a.Failures = true, "", 0
+	a.Terms, a.Revision, a.Schedule, a.Handled = t.Terms(), doc.Revision, t.Schedule, s.tasks.now()
+	return nil
+}
+
+const (
+	maxAllowed       = 64
+	descriptionBytes = 240
+)
+
+// taskTools are the tools that a run can use only if the owner allows them.
+func (s *Service) taskTools(w http.ResponseWriter, r *http.Request) {
+	t, _, err := s.task(r.PathValue("id"))
+	if err != nil {
+		refuse(w, err)
+		return
+	}
+	p, err := s.planFor(t)
+	if err != nil {
+		refuse(w, requestError{400, err.Error()})
+		return
+	}
+	ctx, done, err := s.begin(r)
+	if err != nil {
+		refuse(w, err)
+		return
+	}
+	defer done()
+	session := mcpclient.Open(ctx, p.servers)
+	defer session.Close()
+	out := TaskTools{Tools: []ServerTool{}, Problems: session.Problems}
+	for _, tool := range session.Tools {
+		if tool.Asks {
+			about := visible(strings.Join(strings.Fields(tool.About), " "))
+			out.Tools = append(out.Tools, ServerTool{Server: tool.Server, Tool: tool.Own, Description: shorten(about, descriptionBytes)})
+		}
+	}
+	wire.Write(w, 200, out)
+}
+
+// runNow starts a task that is on before its time.
+func (s *Service) runNow(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	s.tasks.mu.Lock()
+	defer s.tasks.mu.Unlock()
+	t, doc, err := s.task(id)
+	if err != nil {
+		refuse(w, err)
+		return
+	}
+	if err := s.startTask(t, doc, false); err != nil {
+		refuse(w, err)
+		return
+	}
+	s.answerTask(w, id)
+}

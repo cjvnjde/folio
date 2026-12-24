@@ -54,6 +54,8 @@ export interface VaultActions {
   setAI: (config: AIConfig) => void
   /** Answers agents that ask for a canvas, until the returned function is called. */
   lookWith: (look: CanvasReader) => () => void
+  /** Hears when a scheduled task starts, ends or changes on the server. */
+  watchTasks: (heard: () => void) => () => void
   /** What is at a path, also right after a change. */
   at: (path: string) => Entry | undefined
   /** Whether it is open now: false when the owner went on to another note meanwhile. */
@@ -62,8 +64,12 @@ export interface VaultActions {
   /**
    * Changes the text of the open note and saves it soon after. Text for a note
    * that is no longer open is left out, so that it can never end up in another.
+   *
+   * Assisted is for what the assistant did, here and below. A scheduled task that the
+   * owner turned on doesn't go on with such a change before they agree to it.
    */
-  edit: (id: string, text: string) => void
+  edit: (id: string, text: string, assisted?: boolean) => void
+  /** For AI, on a note that is not open: the assistant, and the text of a voice note. */
   editOther: (base: Document, text: string) => Promise<void>
   /**
    * Changes the newest text of a note, whether it is open, waits to be sent or neither.
@@ -72,10 +78,10 @@ export interface VaultActions {
   editNote: (id: string, change: (text: string) => string) => Promise<{ before: string; after: string }>
   flush: () => Promise<void>
   sync: () => Promise<void>
-  create: (path: string, kind: 'folder' | 'note', text?: string) => Promise<Entry>
-  move: (id: string, path: string) => Promise<void>
+  create: (path: string, kind: 'folder' | 'note', text?: string, assisted?: boolean) => Promise<Entry>
+  move: (id: string, path: string, assisted?: boolean) => Promise<void>
   trash: (id: string) => Promise<void>
-  restore: (id: string, version?: Revision) => Promise<void>
+  restore: (id: string, version?: Revision, assisted?: boolean) => Promise<void>
   upload: (file: File, folder: string) => Promise<Entry>
   assetURL: (id: string) => Promise<string>
   /** Opens an attachment that the page can change, such as a canvas. */

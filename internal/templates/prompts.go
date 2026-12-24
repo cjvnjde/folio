@@ -28,22 +28,26 @@ type Prompt struct {
 func Prompts(notes Notes) []Prompt {
 	var out []Prompt
 	for _, doc := range documents(notes, promptFolder) {
-		text := strings.TrimPrefix(doc.Text, "\uFEFF")
-		start := links.Frontmatter(text)
-		p := Prompt{
-			Name:        strings.TrimSuffix(doc.Path[len(promptFolder)+1:], ".md"),
-			Description: description(text[:start]), path: doc.Path, text: text,
-		}
-		for _, match := range blank.FindAllStringSubmatch(text[start:], -1) {
-			// There is no open note that could have a title.
-			known := automatic.MatchString(match[0]) && !strings.EqualFold(match[1], "title")
-			if !known && !slices.Contains(p.Blanks, match[1]) {
-				p.Blanks = append(p.Blanks, match[1])
-			}
-		}
-		out = append(out, p)
+		out = append(out, prompt(doc.Path, doc.Text))
 	}
 	return out
+}
+
+func prompt(path, text string) Prompt {
+	text = strings.TrimPrefix(text, "\uFEFF")
+	start := links.Frontmatter(text)
+	p := Prompt{
+		Name:        strings.TrimSuffix(path[len(promptFolder)+1:], ".md"),
+		Description: property(fields(text[:start]), "description"), path: path, text: text,
+	}
+	for _, match := range blank.FindAllStringSubmatch(text[start:], -1) {
+		// There is no open note that could have a title.
+		known := automatic.MatchString(match[0]) && !strings.EqualFold(match[1], "title")
+		if !known && !slices.Contains(p.Blanks, match[1]) {
+			p.Blanks = append(p.Blanks, match[1])
+		}
+	}
+	return p
 }
 
 // Text is what the owner says with a prompt. A blank without a value stays, and
@@ -59,12 +63,19 @@ func (p Prompt) Text(notes Notes, values map[string]string, now time.Time) strin
 	}))
 }
 
-func description(header string) string {
-	pairs := fields(header)
-	for i := 0; i+1 < len(pairs); i += 2 {
-		if pairs[i].Value == "description" && pairs[i+1].Kind == yaml.ScalarNode && pairs[i+1].Tag != "!!null" {
-			return strings.TrimSpace(pairs[i+1].Value)
-		}
+// property is the value of a field with one value.
+func property(fields []*yaml.Node, name string) string {
+	if n := value(fields, name); n != nil && n.Kind == yaml.ScalarNode && n.Tag != "!!null" {
+		return strings.TrimSpace(n.Value)
 	}
 	return ""
+}
+
+func value(fields []*yaml.Node, name string) *yaml.Node {
+	for i := 0; i+1 < len(fields); i += 2 {
+		if fields[i].Value == name {
+			return fields[i+1]
+		}
+	}
+	return nil
 }

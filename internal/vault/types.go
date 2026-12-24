@@ -99,13 +99,20 @@ type Source string
 
 const (
 	SourceBrowser Source = "browser"
-	SourceMCP     Source = "mcp"
-	SourceGit     Source = "git"
+	// The owner's browser made what the assistant proposed.
+	SourceAssistant Source = "assistant"
+	// A scheduled task ran on the server.
+	SourceTask Source = "task"
+	SourceMCP  Source = "mcp"
+	SourceGit  Source = "git"
 	// Someone changed the files themselves.
 	SourceExternal Source = "external"
 	// The daily cleanup moved a file to the trash that nothing mentions.
 	SourceCleanup Source = "cleanup"
 )
+
+// inBrowser tells whether a device of the owner sent the change.
+func (s Source) inBrowser() bool { return s == SourceBrowser || s == SourceAssistant }
 
 // Operation is one change a client asks for. It can be retried safely: the
 // store answers a repeated OpID with the first receipt.
@@ -127,7 +134,10 @@ type Operation struct {
 	EditMessageID   string    `json:"editMessageId,omitempty"`
 	DeleteThread    bool      `json:"deleteThread,omitzero"`
 	RestoreRevision int64     `json:"restoreRevision,omitzero"`
-	Adapter         `json:"-"`
+	// Assisted tells that the assistant wrote some of the text, so that it is not
+	// taken for the owner's own words.
+	Assisted bool `json:"assisted,omitzero"`
+	Adapter  `json:"-"`
 }
 
 // Receipt is the outcome of an accepted operation: the entry as it is now.

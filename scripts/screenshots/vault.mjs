@@ -480,6 +480,35 @@ const recent = [
   'Photography/Shot list.md',
 ]
 
+/** Scheduled tasks. Only their own pictures have them, because they show in the sidebar. */
+export const tasks = {
+  'Prompts/Open tasks.md': `---
+description: What is open today
+schedule: every weekday at 8:00
+writes: Today.md
+---
+
+Collect the open tasks from all notes. Replace the list on the page, most urgent first, and link each to its note.
+`,
+  'Prompts/Trail conditions.md': `---
+description: Weather and closed paths, before each weekend
+schedule: every Friday at 17:00
+writes: Trips
+---
+
+Look up the weather and closed paths around the lake for the weekend. Write a page for each week.
+`,
+  'Prompts/Issues of the week.md': `---
+description: What the tracker says
+schedule: every Monday at 9:00
+writes: Plans/Issues.md
+servers: [Tracker]
+---
+
+List the open issues in @Tracker by date.
+`,
+}
+
 /** Writes the sample vault to a folder, ready for a first start. */
 export function writeVault(root) {
   const put = (path, write) => {

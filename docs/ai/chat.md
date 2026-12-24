@@ -51,6 +51,8 @@ Type `/` in the chat:
 
 Below them are your [saved prompts](saved-prompts.md): requests that you make often, with blanks to fill in.
 
+To have something done again and again, say how often: “Every Friday at 17:00, sum up my week in Journal.” The assistant prepares a [scheduled task](scheduled-tasks.md), and you turn it on.
+
 ## Long chats
 
 The assistant always gets the **whole conversation**, with what it looked up for your earlier questions. So you can say “make the second one shorter”.

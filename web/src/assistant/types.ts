@@ -4,6 +4,7 @@ import type { EditorRef } from '../editor/types'
 import type { SourceRange } from '../markdown/passages'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
+import type { Tasks } from '../tasks/useTasks'
 import type { Book } from './book'
 import type { PageState } from './pageState'
 
@@ -24,6 +25,7 @@ export interface AssistantProps {
   session: Session
   preferences: AIPreferences
   vault: Vault
+  tasks: Tasks
   editor: EditorRef
   selection: SourceRange | null
   rect: (DOMRect & { table?: 'cell' | 'cells' }) | null

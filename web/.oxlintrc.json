@@ -57,6 +57,7 @@
                   "**/icons/*",
                   "**/voice/*",
                   "**/editor/*",
+                  "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
                   "**/assistant/*",
@@ -88,6 +89,7 @@
                   "**/icons/*",
                   "**/voice/*",
                   "**/editor/*",
+                  "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
                   "**/assistant/*",
@@ -118,6 +120,7 @@
                   "**/icons/*",
                   "**/voice/*",
                   "**/editor/*",
+                  "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
                   "**/assistant/*",
@@ -148,6 +151,7 @@
                   "**/icons/*",
                   "**/voice/*",
                   "**/editor/*",
+                  "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
                   "**/assistant/*",
@@ -176,6 +180,7 @@
                   "**/icons/*",
                   "**/voice/*",
                   "**/editor/*",
+                  "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
                   "**/assistant/*",
@@ -203,6 +208,7 @@
                   "**/icons/*",
                   "**/voice/*",
                   "**/editor/*",
+                  "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
                   "**/assistant/*",
@@ -229,6 +235,7 @@
                   "**/icons/*",
                   "**/voice/*",
                   "**/editor/*",
+                  "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
                   "**/assistant/*",
@@ -254,6 +261,7 @@
                   "**/markdown/*",
                   "**/voice/*",
                   "**/editor/*",
+                  "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
                   "**/assistant/*",
@@ -298,8 +306,31 @@
           {
             "patterns": [
               {
-                "group": ["**/history/*", "**/navigation/*", "**/assistant/*", "**/settings/*", "**/app/*"],
+                "group": [
+                  "**/tasks/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*"
+                ],
                 "message": "editor/ may not depend on this folder. See contributing/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/tasks/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/history/*", "**/navigation/*", "**/assistant/*", "**/settings/*", "**/app/*"],
+                "message": "tasks/ may not depend on this folder. See contributing/architecture.md."
               }
             ]
           }

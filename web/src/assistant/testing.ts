@@ -68,6 +68,7 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     },
     preferences: { enabled: true },
     vault,
+    tasks: { list: [], zone: '' },
     editor: { current: editor },
     selection: null,
     rect: null,

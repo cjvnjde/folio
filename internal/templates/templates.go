@@ -213,8 +213,12 @@ func quote(header, title string, from, to int) string {
 
 // The properties of a header as pairs of keys and values.
 func fields(header string) []*yaml.Node {
+	return pairs(headerBlank.ReplaceAllString(header, ""))
+}
+
+func pairs(header string) []*yaml.Node {
 	var doc yaml.Node
-	if yaml.Load([]byte(headerBlank.ReplaceAllString(header, "")), &doc, yaml.WithSingleDocument()) != nil ||
+	if yaml.Load([]byte(header), &doc, yaml.WithSingleDocument()) != nil ||
 		len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil
 	}

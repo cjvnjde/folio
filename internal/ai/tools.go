@@ -50,6 +50,9 @@ func (w *work) tools() []tools.Tool {
 		if topic, ok := tools.TopicOf(t.Name); ok && !slices.Contains(w.topics, topic.Name) {
 			return true
 		}
+		if w.target != nil {
+			return !taskTool(t)
+		}
 		return !w.inChat() && t.Changes && !slices.Contains(inComment, t.Name)
 	})
 }
@@ -144,7 +147,9 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
 		Loaded: append([]string{""}, w.topics...),
 	}
-	c.Changes = recorder{&w.changes, c}
+	if c.Changes = (recorder{&w.changes, c}); w.target != nil {
+		c.Changes = limited{recorder{&w.changes, c}, *w.target}
+	}
 	fields, err := t.Run(c, args)
 	if topic, ok := fields["topic"].(string); ok && t.Name == "guide" {
 		w.learn(topic)

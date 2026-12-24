@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Drawer } from '@base-ui/react/drawer'
-import { Settings as SettingsIcon } from 'lucide-react'
+import { Clock, Settings as SettingsIcon } from 'lucide-react'
 import Assistant from '../assistant/Assistant'
 import { lookAtCanvas } from '../assistant/canvas'
 import type { AssistantHandle } from '../assistant/types'
@@ -14,6 +14,8 @@ import type { Session } from '../session/session'
 import { Settings, type SettingsValues } from '../settings/Settings'
 import { gitStuck, useGitStatus } from '../settings/useGitStatus'
 import { useVault } from '../sync/useVault'
+import { TaskList } from '../tasks/TaskList'
+import { useTasks } from '../tasks/useTasks'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { leavesEscape } from '../ui/leavesEscape'
@@ -43,7 +45,8 @@ import { useShortcuts } from './useShortcuts'
 import { useShownPanels } from './useShownPanels'
 import { useVoiceNotes } from './useVoiceNotes'
 
-type Dialog = { type: 'history' } | { type: 'settings' } | { type: 'link'; target: LinkTarget }
+type Dialog =
+  { type: 'history' } | { type: 'settings' } | { type: 'tasks' } | { type: 'link'; target: LinkTarget }
 
 const report = (error: unknown) => notify(errorMessage(error))
 
@@ -59,6 +62,7 @@ export default function App({
 }) {
   const vault = useVault(initial)
   const session = useMemo(() => ({ ...initial, ai: vault.ai }), [initial, vault.ai])
+  const tasks = useTasks(vault, session.ai.configured)
   const storageKey = `folio.${session.vaultId}.`
   const [prefs, update] = usePreferences(storageKey, session.ai.configured)
   const screen = useScreen(prefs.theme ?? session.theme)
@@ -215,6 +219,7 @@ export default function App({
             doc={doc}
             fresh={fresh}
             vault={vault}
+            tasks={tasks}
             session={session}
             prefs={prefs}
             dark={dark}
@@ -254,6 +259,7 @@ export default function App({
     )
   }
 
+  const paused = tasks.list.filter((task) => task.on && (task.paused || task.problem)).length
   const noChatBelow = !prefs.ai.enabled || prefs.chatMinimized || side === 'Chat'
   return (
     <div
@@ -282,6 +288,14 @@ export default function App({
             // A touch keyboard would cover the note.
             onOpen={(id, anchor, to) => void open(id, { anchor, to, focus: !touch })}
             onSignOut={logout}
+            scheduled={
+              tasks.list.length > 0 && (
+                <button className="fn-bin" onClick={() => setDialog({ type: 'tasks' })}>
+                  <Clock size={16} /> Scheduled
+                  <small>{paused ? `${paused} paused` : tasks.list.length}</small>
+                </button>
+              )
+            }
             footer={
               <button className="fn-bin" onClick={() => setDialog({ type: 'settings' })}>
                 <SettingsIcon size={16} /> Settings
@@ -345,6 +359,7 @@ export default function App({
               dark={dark}
               preferences={prefs.ai}
               vault={vault}
+              tasks={tasks}
               editor={editor}
               selection={selection}
               rect={rect}
@@ -408,6 +423,16 @@ export default function App({
           onModels={vault.setAI}
           values={prefs}
           update={changeSettings}
+          close={closeDialog}
+        />
+      )}
+      {dialog?.type === 'tasks' && (
+        <TaskList
+          tasks={tasks}
+          open={(id) => {
+            closeDialog()
+            void open(id)
+          }}
           close={closeDialog}
         />
       )}

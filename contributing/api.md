@@ -53,7 +53,7 @@ type Thread = {
   status: 'open' | 'resolved' | 'detached'; updatedAt: string; messages: Message[]
 }
 type Revision = Entry & {
-  at: string; source: 'browser' | 'mcp' | 'git' | 'external' | 'cleanup'; actor: string; merge?: string; alternative?: string; text?: string
+  at: string; source: 'browser' | 'assistant' | 'task' | 'mcp' | 'git' | 'external' | 'cleanup'; actor: string; merge?: string; alternative?: string; text?: string
 }
 type Receipt = Entry & { opId: string; cursor: number; merge?: string; text?: string }
 type Page = { receipts: Receipt[]; cursor: number }
@@ -88,7 +88,7 @@ Offsets count UTF-16 code units from zero in the exact saved source. `from` is i
 
 **Do not advance the pull cursor from a POST.** A write can cause other revisions, such as new parents, renamed children and rewritten links. Their `implicit:` receipts precede the explicit one in the feed. A POST can also skip unrelated writes or replay an older receipt.
 
-`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Named `canvas` events ask the browser to [draw for an agent](#git-ai-and-tools). Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
+`/api/events` sends `data: {}` on connection and on notifications, plus `: keepalive` comments every 20 seconds. Named `canvas` events ask the browser to [draw for an agent](#git-ai-and-tools). A named `tasks` event tells that a scheduled task started, ended or was switched: ask `GET /api/ai/tasks` again. Notifications can coalesce. Pull on connection, notification and reconnect; there is no replay via `Last-Event-ID` on this stream. The server rechecks the session while streaming. After a disconnect, check `/api/session` if reconnecting fails. See [Sync and recovery](sync.md) for client state and merge behavior.
 
 ## Writing operations
 
@@ -100,7 +100,7 @@ type Operation = {
   kind: 'create' | 'edit' | 'move' | 'trash' | 'restore' | 'thread' | 'asset'
   baseRevision: number; editedAt: string; clockOffsetMs?: number; parentOpId?: string
   fileKind?: Entry['kind']; path?: string; text?: string; baseText?: string
-  thread?: Thread; editMessageId?: string; deleteThread?: boolean; restoreRevision?: number
+  thread?: Thread; editMessageId?: string; deleteThread?: boolean; restoreRevision?: number; assisted?: boolean
 }
 ```
 
@@ -109,6 +109,7 @@ This is the shape to send, not a guarantee that the decoder requires every field
 - Allocate a globally unique `opId` per intent (nonempty, at most 512 bytes, not prefixed `implicit:`). Use IDs matching `^[A-Za-z0-9_-]{1,128}$` for `entityId` and thread IDs. A random UUID works for all three. Use a fresh entity ID for each new item, even when reusing a trashed name.
 - Send the session `deviceId` or omit it to let the server fill it. A different nonempty value is rejected. Assign increasing `deviceSequence` values in local edit order. Sequence is a merge input, not the retry key. Use the actual edit time, not the reconnect time. `clockOffsetMs` is server minus device time; the browser estimates it from `serverTime` minus the request midpoint. Offsets beyond ±24 hours are ignored; times more than a minute ahead are reset to receipt time.
 - `baseRevision` and `restoreRevision` are nonnegative. Use the revision actually edited. For unsynced successors, `parentOpId` takes precedence and refers to the same device and entity's already submitted operation, **as submitted**, not its merged result. Send parents first. Optional `baseText` must match a known base exactly. It does not establish a trusted revision if the server lacks one. Without a trusted base, edits can be decided as whole versions by edit time.
+- Set `assisted` when the assistant proposed the change. The revision then has the source `assistant` instead of `browser`, and a [scheduled task](ai-protocol.md#scheduled-tasks) that it changes waits for the owner.
 - Vault paths are UTF-8 relative paths with `/` separators, at most 4,095 bytes total and 255 bytes per component. No empty or dot-prefixed components, backslashes, colons or control characters. A URL-decoded component must not start with a dot or contain a slash or backslash. Send literal names in JSON, not URL-encoded paths. Notes require a `.md` extension (case insensitive); assets cannot have it. Note text and base text must be valid UTF-8 without NUL, each at most 4 MiB; the merged result must also fit.
 
 | `kind` | Fields and effect |
@@ -177,7 +178,11 @@ See [AI runs and chat](ai-protocol.md) for exact request fields, event frames, r
 | `PUT /api/canvas/{call}` | Answer a `canvas` event of `/api/events` with a `CanvasResult`, up to 32 MiB → `{ok: true}`. Returns 404 when nobody waits for this call anymore. |
 | `PUT /api/ai/runs/{id}/outcome` | Report `{"outcome":"applied"}`, `{"outcome":"skipped"}` or `{"outcome":"partial"}` for a page edit. Returns the same JSON. Invalid values return 400. Missing proposals or conflicting confirmations return 409. |
 | `DELETE /api/ai/runs/{id}` | Stop a run → `204`. Closing the stream alone does not cancel it. |
-| `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. User messages can include `passages` with the original IDs, offsets and quoted text for that turn. An answer has a `summary` when the chat was compacted up to there. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
+| `GET /api/ai/tasks` | Every [scheduled task](ai-protocol.md#scheduled-tasks) → `{tasks: Task[], now: string, zone: string}`, with the time and the time zone of the server. `Task` is in [wire.go](../internal/ai/wire.go). |
+| `PUT /api/ai/tasks/{id}` | `{on: boolean, hash?: string, allow?: {server: string, tool: string}[]}` turns the task in a note on or off → `Task`. To turn it on, `hash` must be the one of the note, or it returns 409. `allow` lists the tools that may change something during a run. |
+| `GET /api/ai/tasks/{id}/tools` | Asks the MCP servers of a task for their tools that may change something → `{tools: {server: string, tool: string, description?: string}[], problems?: Record<string, string>}`. |
+| `POST /api/ai/tasks/{id}/run` | Run a task now that is on → `Task`. Returns 409 when it is off, paused or running already, and 429 when too much else runs. |
+| `GET /api/files/{id}/chat` | `{id: string, messages: Message[]}[]` for a live note. User messages can include `passages` with the original IDs, offsets and quoted text for that turn. An answer has a `summary` when the chat was compacted up to there, and `tasks` with the paths of the scheduled tasks that it wrote. Optional `limit` (1–200, omitted means all) and nonnegative `offset` count conversations. |
 
 The event stream sends provisional `delta` text and `progress` labels. A progress label replaces provisional text. Use the terminal `reply` when `done` is true. With a successful page proposal, optional `edits` target the current editor and optional `actions` target the workspace. The browser must validate and save them through the usual file operations before reporting the outcome. A confirmed browser edit can still be waiting for sync.
 

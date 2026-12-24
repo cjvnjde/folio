@@ -260,6 +260,7 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
     const answer: ChatMessage = {
       ...message(request.id, 'ai', (applied && outcomes[applied.outcome]) ?? result.reply ?? ''),
       calls: result.calls,
+      tasks: result.tasks,
     }
     if (thread) {
       // The thread has to tell about an edit that is already in the note, also after a stop.

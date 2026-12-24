@@ -16,9 +16,11 @@ import { day } from '../vault/dates'
 import { label } from '../vault/titles'
 
 const sources: Record<string, string> = {
+  assistant: 'Edited by AI',
   external: 'Edited outside Folio',
   git: 'Synced from Git',
   mcp: 'Edited over MCP',
+  task: 'Scheduled task',
   cleanup: 'Not used in any note',
 }
 

@@ -44,6 +44,10 @@ Words in double braces are **blanks**, as in [templates](../write/templates.md#w
 
 A file that the prompt always needs can be in its text: `Compare this page with @Plans/Budget.md`. Write the new path there if you move the file. An [MCP server](mcp-servers.md) works the same way: `List my issues in @Tracker`.
 
+## Run one by itself
+
+A prompt without blanks can also run on a schedule, such as every weekday at 8. Choose **Schedule** above its title. See [Scheduled tasks](scheduled-tasks.md).
+
 ## In other AI apps
 
 [Agents that you connect](../agents/connect.md) can use the same prompts. In Claude Code, type `/` and a part of the name.

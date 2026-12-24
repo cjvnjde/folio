@@ -116,7 +116,12 @@ it('trashes, restores and copies files, also those that it just made', async () 
     ),
   ).toEqual(['Gone.md', 'Work', 'Work/B.md', 'Work/old photo.png'])
   expect(copyAsset).toHaveBeenCalledWith(test.vault, picture, 'Work/photo.png')
-  expect(test.vault.restore).toHaveBeenCalledWith(picture.id, { id: picture.id, kind: 'asset', revision: 3 })
+  // A scheduled task must not take a version that the assistant brings back for the owner's words.
+  expect(test.vault.restore).toHaveBeenCalledWith(
+    picture.id,
+    { id: picture.id, kind: 'asset', revision: 3 },
+    true,
+  )
 })
 
 it('leaves files alone that changed, went away or came back meanwhile', async () => {

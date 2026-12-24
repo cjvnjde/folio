@@ -1,0 +1,176 @@
+package ai
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"folio/internal/templates"
+	"folio/internal/tools"
+	"folio/internal/vault"
+)
+
+// target is the page or folder of a scheduled task, the only place that it can
+// change.
+type target struct {
+	path  string
+	page  bool
+	entry vault.Entry // empty while there is nothing at the path
+}
+
+func (t target) holds(name string) bool {
+	if t.page {
+		return name == t.path
+	}
+	return name != t.path && tools.Inside(t.path, name)
+}
+
+// limited are the changes of a scheduled run. Like those of a message they are
+// kept until the run is over, but only new text in the target is possible: no
+// deleting, moving, comments or drawing.
+type limited struct {
+	recorder
+	target target
+}
+
+func (l limited) refusal() error {
+	what := "the page " + l.target.path
+	if !l.target.page {
+		what = "what is in the folder " + l.target.path
+	}
+	return problem("out_of_scope", "This task can only change "+what+". Do the rest of the instruction, and say what is not done.")
+}
+
+func (l limited) Begin(tool string, args any, on tools.Target) (*tools.Change, tools.Fields, error) {
+	ch, out, err := l.recorder.Begin(tool, args, on)
+	if err == nil && on.State != tools.Absent && !l.target.holds(ch.Before.Path) {
+		return nil, nil, l.refusal()
+	}
+	return ch, out, err
+}
+
+func (l limited) Apply(ch *tools.Change) (tools.Fields, error) {
+	switch ch.Kind {
+	case vault.OpKindEdit:
+	case vault.OpKindCreate:
+		if !l.target.holds(ch.Path) || l.target.page && ch.FileKind != vault.KindNote {
+			return nil, l.refusal()
+		}
+	default:
+		return nil, problem("unsupported", "A scheduled task can only write text.")
+	}
+	return l.recorder.Apply(ch)
+}
+
+func (l limited) Look(tools.CanvasCall) (tools.CanvasResult, error) {
+	return tools.CanvasResult{}, tools.ErrNoAnswer
+}
+
+func (l limited) Draw(*tools.Change, tools.CanvasEdit) (tools.CanvasResult, tools.Fields, error) {
+	return tools.CanvasResult{}, nil, tools.ErrNoAnswer
+}
+
+// keep saves the changes of a scheduled run in the vault, each note with one
+// operation. An operation goes on from the text that the run saw, so it merges
+// with what was written since, also with edits that a browser still has to send.
+func (s *Service) keep(w *work, task string, now time.Time) error {
+	made := 0
+	apply := func(op vault.Operation) error {
+		made++
+		op.OpID = fmt.Sprintf("%s-%d", w.ID, made)
+		op.DeviceID, op.DeviceSequence, op.EditedAt = "task-"+task, now.UnixMicro()+int64(made), s.tasks.now().UTC()
+		op.Source = vault.SourceTask
+		_, err := s.tasks.apply(op)
+		if err == nil {
+			return nil
+		}
+		text := op.Path + " could not be saved. Something else is there, or changed at the same time."
+		if !errors.Is(err, vault.ErrRejected) && !errors.Is(err, vault.ErrStale) && !errors.Is(err, vault.ErrNotFound) {
+			text = op.Path + " could not be saved: " + err.Error()
+		}
+		if made > 1 {
+			text += " Other changes of this run were saved."
+		}
+		return errors.New(text)
+	}
+	folder := w.target.path
+	if w.target.page {
+		folder = "" // The operation names the page.
+	} else if len(w.steps) > 0 && w.target.entry.ID == "" {
+		if _, there := s.at(folder); !there {
+			if err := apply(vault.Operation{Kind: vault.OpKindCreate, FileKind: vault.KindFolder, EntityID: w.ID, Path: folder}); err != nil {
+				return err
+			}
+		}
+	}
+	for _, step := range w.steps {
+		op := vault.Operation{Kind: vault.OpKindCreate, EntityID: step.id, Path: step.Path}
+		// Not beside a file that came there meanwhile.
+		op.Strict, op.RestrictedFolder = true, folder
+		switch step.Kind {
+		case ChangeKindCreateFolder:
+			op.FileKind = vault.KindFolder
+		case ChangeKindCreateNote:
+			op.FileKind, op.Text = vault.KindNote, w.drafts[step.id].Text
+		default:
+			return errVault
+		}
+		if !w.target.holds(op.Path) {
+			return errVault
+		}
+		if err := apply(op); err != nil {
+			return err
+		}
+	}
+	for _, d := range w.edited() {
+		e, ok := s.docs.Lookup(d.ID)
+		if !ok || e.Deleted || !w.target.holds(e.Path) {
+			return fmt.Errorf("%s was moved or deleted during the run.", d.Path)
+		}
+		op := vault.Operation{Kind: vault.OpKindEdit, EntityID: d.ID, Path: e.Path, Text: d.Text, BaseRevision: d.Revision, BaseText: &d.saved}
+		op.RestrictedFolder = folder
+		if err := apply(op); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// at is what is saved at a path.
+func (s *Service) at(name string) (vault.Entry, bool) {
+	tree, _ := s.docs.Tree()
+	for _, e := range tree {
+		if !e.Deleted && e.Path == name {
+			return e, true
+		}
+	}
+	return vault.Entry{}, false
+}
+
+// prepared are the paths of the scheduled tasks that a message of the owner wrote
+// or changed. The chat offers to turn them on.
+func (s *staged) prepared() []string {
+	var list []string
+	for id, d := range s.drafts {
+		e := s.entries[id]
+		if _, ok := templates.TaskIn(e.Path, d.Text); ok && !e.Deleted && (d.Revision == 0 || len(d.edits) > 0) {
+			list = append(list, e.Path)
+		}
+	}
+	slices.Sort(list)
+	return list
+}
+
+// edited are the notes that were there before and have other text now.
+func (s *staged) edited() []*draft {
+	var list []*draft
+	for _, d := range s.drafts {
+		if d.Revision > 0 && len(d.edits) > 0 {
+			list = append(list, d)
+		}
+	}
+	slices.SortFunc(list, func(a, b *draft) int { return strings.Compare(a.Path, b.Path) })
+	return list
+}

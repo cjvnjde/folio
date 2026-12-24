@@ -282,7 +282,9 @@ func (a *assembly) add(data []byte) error {
 }
 
 func (a *assembly) addCall(index int, part toolCall) error {
-	const maxCalls = 8
+	// Models read a dozen notes in one step. The budgets of the run limit what the
+	// calls and their results cost, so this only stops an answer that is broken.
+	const maxCalls = 64
 	if part.Type != "" && part.Type != "function" || len(part.ID) > 256 || len(part.Function.Name) > 64 {
 		return errIncomplete
 	}

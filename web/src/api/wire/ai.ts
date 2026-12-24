@@ -175,6 +175,11 @@ export interface RunEvent {
    * Calls are all calls to MCP servers, with the last event.
    */
   calls?: ServerCall[]
+  /**
+   * Tasks are the paths of the scheduled tasks that the answer writes or
+   * changes. They don't run before the owner turns them on.
+   */
+  tasks?: string[]
 }
 /**
  * ServerQuestion asks the owner whether a tool of an MCP server may run.
@@ -338,6 +343,10 @@ export interface ChatMessage extends vault.Message {
    * Calls are those to MCP servers, for an answer.
    */
   calls?: ServerCall[]
+  /**
+   * Tasks are the paths of the scheduled tasks that the answer wrote or changed.
+   */
+  tasks?: string[]
 }
 /**
  * Compacted tells that a summary took the place of the messages up to an answer.
@@ -505,4 +514,121 @@ export interface EmojiRequest {
  */
 export interface EmojiSuggestions {
   emoji: string[]
+}
+/**
+ * Task is a saved prompt with a schedule, as its note and the server have it.
+ */
+export interface Task {
+  /**
+   * ID is that of the note.
+   */
+  id: string
+  path: string
+  /**
+   * Hash is that of the note that all of this was read from.
+   */
+  hash: string
+  /**
+   * Schedule is as it is written, and When in the words of the app. When is
+   * empty if Folio can't read it.
+   */
+  schedule: string
+  when?: string
+  /**
+   * Writes is the page or folder that a run may change. New tells that the first
+   * run makes it.
+   */
+  writes: string
+  new?: boolean
+  servers?: string[]
+  /**
+   * Problem tells the owner what keeps the task from running as it is written.
+   */
+  problem?: string
+  /**
+   * On is the owner's switch. A task that is on can still be paused.
+   */
+  on: boolean
+  paused?: TaskPause
+  /**
+   * Known tells that the owner agreed to it as it is, now or before they turned
+   * it off.
+   */
+  known?: boolean
+  /**
+   * Allow are the tools that a run may use although they can change something.
+   */
+  allow?: ServerTool[]
+  running?: boolean
+  /**
+   * Next is when it runs again.
+   */
+  next?: string /* RFC 3339 */
+  last?: TaskResult
+}
+/**
+ * TaskPause is why a task that is turned on doesn't run.
+ */
+/**
+ * Someone other than the owner changed what they had agreed to.
+ */
+export const TaskPauseChanged = 'changed'
+/**
+ * It failed several times in a row.
+ */
+export const TaskPauseFailed = 'failed'
+export type TaskPause = typeof TaskPauseChanged | typeof TaskPauseFailed
+/**
+ * TaskResult is how the last run of a task went.
+ */
+export interface TaskResult {
+  at: string /* RFC 3339 */
+  failed?: boolean
+  /**
+   * Text is what the assistant says about the run, or what went wrong.
+   */
+  text: string
+  calls?: ServerCall[]
+}
+/**
+ * ServerTool is a tool of an MCP server.
+ */
+export interface ServerTool {
+  server: string
+  tool: string
+  description?: string
+}
+/**
+ * TaskList is the answer of GET /api/ai/tasks.
+ */
+export interface TaskList {
+  tasks: Task[]
+  /**
+   * Now is the time on the clock that the schedules are for, and Zone its name.
+   */
+  now: string /* RFC 3339 */
+  zone: string
+}
+/**
+ * TaskSwitch is the body of PUT /api/ai/tasks/{id}: the owner turns a task on or
+ * off.
+ */
+export interface TaskSwitch {
+  on: boolean
+  /**
+   * Hash is that of the note as the owner sees it. They agree to nothing else.
+   */
+  hash?: string
+  allow?: ServerTool[]
+}
+/**
+ * TaskTools is the answer of GET /api/ai/tasks/{id}/tools: what the servers of a
+ * task offer that can change something, for the owner to choose from.
+ */
+export interface TaskTools {
+  tools: ServerTool[]
+  /**
+   * Problems are why a server could not be asked, by its name.
+   */
+  problems?: { [key: string]: string }
 }

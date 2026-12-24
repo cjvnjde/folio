@@ -108,6 +108,14 @@ export type OpKind =
  * Source is the way a change reached the vault.
  */
 export const SourceBrowser = 'browser'
+/**
+ * The owner's browser made what the assistant proposed.
+ */
+export const SourceAssistant = 'assistant'
+/**
+ * A scheduled task ran on the server.
+ */
+export const SourceTask = 'task'
 export const SourceMCP = 'mcp'
 export const SourceGit = 'git'
 /**
@@ -119,7 +127,13 @@ export const SourceExternal = 'external'
  */
 export const SourceCleanup = 'cleanup'
 export type Source =
-  typeof SourceBrowser | typeof SourceMCP | typeof SourceGit | typeof SourceExternal | typeof SourceCleanup
+  | typeof SourceBrowser
+  | typeof SourceAssistant
+  | typeof SourceTask
+  | typeof SourceMCP
+  | typeof SourceGit
+  | typeof SourceExternal
+  | typeof SourceCleanup
 /**
  * Operation is one change a client asks for. It can be retried safely: the
  * store answers a repeated OpID with the first receipt.
@@ -142,6 +156,11 @@ export interface Operation {
   editMessageId?: string
   deleteThread?: boolean
   restoreRevision?: number /* int64 */
+  /**
+   * Assisted tells that the assistant wrote some of the text, so that it is not
+   * taken for the owner's own words.
+   */
+  assisted?: boolean
 }
 /**
  * Receipt is the outcome of an accepted operation: the entry as it is now.

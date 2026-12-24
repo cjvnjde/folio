@@ -3,7 +3,7 @@ title: What the AI can see
 description: Which parts of your notes Folio sends to an AI provider, when it does, and how to keep notes away from it.
 ---
 
-**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a voice note, or a request for a picture or icon.
+**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a voice note, or a request for a picture or icon. A [scheduled task](scheduled-tasks.md) that you turned on sends something at each run.
 
 ## What goes to the provider
 
@@ -14,6 +14,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Comment on text | The passage, the text around it and this conversation. The assistant can look up more |
 | Comment on a picture | The picture and this conversation, not the note |
 | Record a voice note, or choose **Transcribe** | Only the sound. Not the note, and not the name of the file |
+| Turn on a scheduled task | At each run: the prompt, the page that it writes to, and what the assistant looks up in other notes |
 | Generate a picture or icon | Only your description |
 | Ask for an emoji | Only the words that you typed |
 
@@ -24,13 +25,14 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 - **Web search:** the search words go to Brave or to your SearXNG server.
 - **Web pages:** your server opens them, not your browser. The page sees the address of your server, and none of your sign-ins.
-- **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added and mention with `@`: they get what the model writes into a call, and that can be text from your notes. The provider gets their answers. Without a mention, they get nothing.
+- **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added and mention with `@`: they get what the model writes into a call, and that can be text from your notes. The provider gets their answers. Without a mention, they get nothing. A scheduled task uses the ones that you chose for it.
 
 ## What it can't do
 
-- It can't write files on the server. Changes go through your browser, which checks them first, and you can undo them.
+- In the chat and in comments, it can't write files on the server. Changes go through your browser, which checks them first, and you can undo them.
+- A [scheduled task](scheduled-tasks.md#what-a-run-can-change) writes without your browser, but only to the page or folder that you named, and only after you turned it on. You can undo that too.
 - It can't run programs on your server.
-- It can't use an MCP server that you don't mention in the message, and asks you before a tool there may change something.
+- It can't use an MCP server that you don't mention in the message, and asks you before a tool there may change something. A scheduled task can use only what you allowed when you turned it on.
 - It can't see your password, your settings or your keys.
 
 ## Keep notes away from AI

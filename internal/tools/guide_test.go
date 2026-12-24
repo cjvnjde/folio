@@ -50,6 +50,9 @@ func TestTopicsOfAMessage(t *testing.T) {
 		"A kanban board of my trips":          "views",
 		"Sort this\n```folio-view\nsort: x":   "views",
 		"I viewed the board":                  "",
+		"Every weekday at 8, list my tasks":   "schedule",
+		"Schedule this for the mornings":      "schedule",
+		"I walk everyday":                     "",
 		"":                                    "",
 	} {
 		var found []string

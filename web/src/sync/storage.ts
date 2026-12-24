@@ -125,15 +125,17 @@ interface Edits {
   /** The queued ones that were never sent. An older version of the app doesn't list its own. */
   unsent: string[]
   /** The last ones whose place a later edit took, with what they built on. */
-  replaced: { opId: string; by: string; on: Start }[]
+  replaced: { opId: string; by: string; on: Start; assisted?: boolean }[]
 }
 const noEdits = (): Edits => ({ unsent: [], replaced: [] })
 
 // Whether a later change can take the place of a queued edit or version of a file. The
 // server may know that one from the moment it was sent, and then its ID and content
-// have to stay what they were.
-function replaceable({ opId }: Draft, queue: Draft[], { unsent }: Edits) {
+// have to stay what they were. What the assistant wrote stays apart from what the owner
+// did, or the server would take it for theirs.
+function replaceable({ opId }: Draft, by: Draft, queue: Draft[], { unsent }: Edits) {
   const stored = queue.find((op) => op.opId === opId)
+  if (!!stored?.assisted !== !!by.assisted) return false
   const unseen = stored?.kind === 'edit' ? unsent.includes(opId) : stored?.file && !stored.file.sent
   return !!unseen && !queue.some((op) => op.parentOpId === opId)
 }
@@ -144,7 +146,8 @@ function replaceable({ opId }: Draft, queue: Draft[], { unsent }: Edits) {
 function onto(draft: Draft, queue: Draft[], { replaced }: Edits): Draft {
   let lost = replaced.find(({ opId }) => opId === draft.parentOpId)
   if (!lost) return draft
-  if (draft.kind !== 'thread') return { ...draft, ...lost.on }
+  if (draft.kind !== 'thread')
+    return { ...draft, ...lost.on, assisted: draft.assisted || lost.assisted || undefined }
   let parentOpId = lost.by
   while ((lost = replaced.find(({ opId }) => opId === parentOpId))) parentOpId = lost.by
   const edit = queue.find(({ opId }) => opId === parentOpId)
@@ -156,14 +159,17 @@ function onto(draft: Draft, queue: Draft[], { replaced }: Edits): Draft {
 
 // Finds the place of a change in the queue: that of the one `before` it, or the end.
 function place(draft: Draft, before: Queued | undefined, queue: Draft[], edits: Edits) {
-  const old = before && replaceable(before, queue, edits) ? before : undefined
+  const old = before && replaceable(before, draft, queue, edits) ? before : undefined
   const op = old ? { ...draft, ...start(old) } : onto(draft, queue, edits)
   if (op.kind !== 'edit') return { op, old, edits }
-  const { baseRevision, parentOpId } = op
+  const { baseRevision, parentOpId, assisted } = op
   const next: Edits = {
     unsent: [...edits.unsent.filter((opId) => opId !== old?.opId), op.opId],
     replaced: old
-      ? [...edits.replaced.slice(-49), { opId: old.opId, by: op.opId, on: { baseRevision, parentOpId } }]
+      ? [
+          ...edits.replaced.slice(-49),
+          { opId: old.opId, by: op.opId, on: { baseRevision, parentOpId }, assisted },
+        ]
       : edits.replaced,
   }
   return { op, old, edits: next }

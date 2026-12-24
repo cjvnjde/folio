@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type Ref } from 'react'
-import { ListPlus } from 'lucide-react'
+import { Clock, ListPlus } from 'lucide-react'
 import { IconPicker, type IconAI } from '../icons/IconPicker'
 import { IconImage, iconFile } from '../icons/pageIcons'
 import { dirname, iconFolder, iconPath, join } from '../vault/paths'
@@ -17,6 +17,7 @@ export default function PageTitle({
   focusEditor,
   onTitled,
   addProperties,
+  schedule,
   onError,
   ai,
 }: {
@@ -29,6 +30,8 @@ export default function PageTitle({
   // An untitled page got its title.
   onTitled: (title: string) => void
   addProperties: () => void
+  // Makes a scheduled task of a prompt that isn't one yet.
+  schedule?: () => void
   onError: (message: string) => void
   // AI suggestions and generated icons, when available.
   ai?: Omit<IconAI, 'subject'>
@@ -127,6 +130,11 @@ export default function PageTitle({
         <button type="button" className="add-icon add-properties" onClick={addProperties}>
           <ListPlus size={15} /> Add properties
         </button>
+        {schedule && (
+          <button type="button" className="add-icon" onClick={schedule}>
+            <Clock size={15} /> Schedule
+          </button>
+        )}
       </div>
       {(icon || image) && (
         <IconPicker

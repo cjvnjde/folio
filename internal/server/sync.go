@@ -29,6 +29,9 @@ func (s *Server) apply(r *http.Request, op vault.Operation) (vault.Receipt, erro
 	}
 	op.DeviceID = device
 	op.Source = vault.SourceBrowser
+	if op.Assisted {
+		op.Source = vault.SourceAssistant
+	}
 	return s.store.Apply(op)
 }
 
@@ -137,7 +140,8 @@ func (s *Server) changes(w http.ResponseWriter, r *http.Request) {
 
 // events tells the browser that something changed, as a server-sent event
 // stream. Such an event carries no data: the browser asks /api/changes for it. An
-// event named canvas is a tools.CanvasCall, which the browser answers.
+// event named canvas is a tools.CanvasCall, which the browser answers, and one named
+// tasks tells that a scheduled task started, ended or was turned on or off.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -145,6 +149,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	calls, leave := s.screens.Watch()
 	defer leave()
+	tasks, unwatch := s.ai.WatchTasks()
+	defer unwatch()
 	tick := time.NewTicker(20 * time.Second)
 	defer tick.Stop()
 	controller := http.NewResponseController(w)
@@ -168,6 +174,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			msg = "event: canvas\ndata: " + string(data) + "\n\n"
+		case <-tasks:
+			msg = "event: tasks\ndata: {}\n\n"
 		case <-tick.C:
 			msg = keepalive
 		}

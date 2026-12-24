@@ -53,6 +53,9 @@ func serve(ctx context.Context, cfg config) error {
 	}
 	go store.RunRetention(ctx)
 	go git.Run(ctx)
+	if err := assistant.StartTasks(ctx); err != nil {
+		return err
+	}
 	return listen(ctx, cfg.listen, handler)
 }
 
