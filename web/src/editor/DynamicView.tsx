@@ -2,7 +2,8 @@ import type { KeyboardEvent } from 'react'
 import type { ViewActions, ViewProps } from './viewActions'
 import type { Group, Summaries, ViewRow } from './views'
 import { groupRows } from './views'
-import type { ViewSettings } from './viewSettings'
+import { groupOf, type ViewSettings } from './viewSettings'
+import { ViewBoard } from './ViewBoard'
 import { ViewList, ViewTable } from './ViewTable'
 
 export interface ViewParts {
@@ -15,6 +16,8 @@ export interface ViewParts {
   actions: ViewActions
   /** The element around the view. */
   box: HTMLElement
+  /** Lets an item come from this place when the view is drawn the next time. */
+  slideFrom: (id: string, rect?: DOMRect) => void
 }
 
 /** Some of the rows of a group, as many as there is room for. */
@@ -32,14 +35,19 @@ function limited(groups: Group[], limit: number): ShownGroup[] {
   })
 }
 
+const layouts = { table: ViewTable, list: ViewList, board: ViewBoard }
+
 /** A dynamic view with its rows, in any layout. */
-export function DynamicView({ missing, ...view }: ViewParts & { missing: number }) {
-  const { settings, rows, actions } = view
-  const { limit, group, tasks } = settings
+export function DynamicView({ missing, ...parts }: ViewParts & { missing: number }) {
+  const settings = { ...parts.settings, group: groupOf(parts.settings) }
+  const view = { ...parts, settings }
+  const { rows, actions } = view
+  const { limit, group, tasks, layout } = settings
+  const Layout = layouts[layout]
   const all = group ? groupRows(rows, settings) : [{ value: '', rows }]
   const total = group ? new Set(all.flatMap((one) => one.rows)).size : rows.length
   const groups = limited(all, limit)
-  const shown = groups.reduce((sum, one) => sum + one.rows.length, 0)
+  const shown = new Set(groups.flatMap((one) => one.rows)).size
   const cut = groups.some((one) => one.rows.length < one.count)
   const noun = tasks ? 'task' : 'note'
 
@@ -53,11 +61,7 @@ export function DynamicView({ missing, ...view }: ViewParts & { missing: number 
   }
   return (
     <div className="view-box" onKeyDown={press}>
-      {settings.layout === 'list' ? (
-        <ViewList {...view} groups={groups} />
-      ) : (
-        <ViewTable {...view} groups={groups} />
-      )}
+      <Layout {...view} groups={groups} />
       <small>
         {total
           ? `${cut ? `${shown} of ` : ''}${total} ${noun}${total === 1 ? '' : 's'}`

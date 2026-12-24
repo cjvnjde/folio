@@ -10,7 +10,7 @@ import { eachLimited } from '../lib/eachLimited'
 import type { Entry } from '../api'
 import type { EditorProps } from './types'
 import { markdownSupport } from '../markdown/grammar'
-import type { FilterValue, ViewSettings } from './viewSettings'
+import { ofNote, type FilterValue, type ViewSettings } from './viewSettings'
 
 type Row = Map<string, string>
 interface Summary {
@@ -116,12 +116,16 @@ export interface Group {
  */
 export function groupRows(
   rows: ViewRow[],
-  { group, order, hidden, sort }: Pick<ViewSettings, 'group' | 'order' | 'hidden' | 'sort'>,
+  { tasks, group, order, hidden, sort }: Pick<ViewSettings, 'tasks' | 'group' | 'order' | 'hidden' | 'sort'>,
 ): Group[] {
-  const groups = new Map(order.map((value): [string, Group] => [value, { value, rows: [] }]))
+  // Something that is ticked or not has both groups.
+  const ticks =
+    (tasks && group === 'done') || rows.some(({ summary }) => summary.types.get(group) === 'Checkbox')
+  const wanted = [...new Set([...order, ...(ticks ? ['false', 'true'] : [])])]
+  const groups = new Map(wanted.map((value): [string, Group] => [value, { value, rows: [] }]))
   // The same tag can be written in capitals elsewhere.
   const same = (value: string) => (group === 'tags' ? value.toLowerCase() : value)
-  const known = new Map(order.map((value) => [same(value), value]))
+  const known = new Map(wanted.map((value) => [same(value), value]))
   for (const row of rows) {
     const value = row.data.get(group) ?? ''
     const listed = row.summary.types.get(group) === 'List' && row.summary.fields.get(group) === value
@@ -146,6 +150,10 @@ export function groupRows(
     .map((value) => groups.get(value)!)
 }
 
+/** Tells a row from the others when it moves. One with a list can be in several groups. */
+export const glideId = ({ key, summary }: ViewRow, group: string, value: string) =>
+  summary.types.get(group) === 'List' ? `${key} ${value}` : key
+
 /** What a group is called. */
 export const groupLabel = (group: string, value: string, tasks: boolean) =>
   value ? valueLabel(group, value, tasks) : 'No ' + columnLabel(group, tasks)
@@ -163,7 +171,7 @@ export function typeOf(notes: Summaries, name: string, row?: ViewRow): PropertyT
 
 /** Whether this is a value of the note that a view can change. */
 export const isProperty = (name: string, { summary, data }: ViewRow, tasks: boolean) =>
-  !['note', 'path', 'folder'].includes(name) &&
+  ofNote(name) &&
   !(tasks && (name === 'task' || name === 'done')) &&
   !(name === 'edited' && data.has(name) && !summary.fields.has(name))
 

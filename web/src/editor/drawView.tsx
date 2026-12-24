@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom'
-import { DynamicView } from './DynamicView'
+import { DynamicView, type ViewParts } from './DynamicView'
 import { glide } from './glide'
 import { render, unmount } from './reactWidget'
 import { viewActions, type ViewActions, type ViewProps } from './viewActions'
@@ -15,6 +15,9 @@ interface Drawing {
   actions: ViewActions
   /** What is shown now. */
   layout?: Layout
+  /** Where an item was dropped, to slide from there. */
+  dropped?: { id: string; rect: DOMRect }
+  slideFrom: ViewParts['slideFrom']
   /** The last drawing that was started. It takes over from the others. */
   turn?: symbol
 }
@@ -27,6 +30,9 @@ function start(host: HTMLElement, props: ViewProps, others: OtherNotes, signal: 
     source: '',
     props,
     actions: viewActions(() => drawing.props, others),
+    slideFrom: (id, rect) => {
+      drawing.dropped = rect && { id, rect }
+    },
   }
   drawings.set(host, drawing)
   others.watch(() => {
@@ -39,7 +45,7 @@ function start(host: HTMLElement, props: ViewProps, others: OtherNotes, signal: 
 
 async function draw(host: HTMLElement, drawing: Drawing, others: OtherNotes, signal: AbortSignal) {
   const turn = (drawing.turn = Symbol('turn'))
-  const { box, source, props, actions } = drawing
+  const { box, source, props, actions, slideFrom } = drawing
   const settings = readSettings(source)
   if (box.parentNode !== host) host.textContent = 'Reading notes…'
   const { columns, filters, sort, group, layout } = settings
@@ -48,9 +54,12 @@ async function draw(host: HTMLElement, drawing: Drawing, others: OtherNotes, sig
   if (drawing.turn !== turn) return
   const rows = selectRows(settings, notes)
   const show = () =>
-    flushSync(() => render(box, <DynamicView {...{ settings, notes, rows, missing, props, actions, box }} />))
-  if (drawing.layout === layout && box.parentNode === host) glide(box, show)
+    flushSync(() =>
+      render(box, <DynamicView {...{ settings, notes, rows, missing, props, actions, box, slideFrom }} />),
+    )
+  if (drawing.layout === layout && box.parentNode === host) glide(box, show, drawing.dropped)
   else show()
+  drawing.dropped = undefined
   drawing.layout = layout
   if (box.parentNode !== host) host.replaceChildren(box)
 }

@@ -12,7 +12,7 @@
 .fr-view .view-day {
   white-space: nowrap;
 }
-.fr-view :is(td, th, li) {
+.fr-view .view-rows :is(td, th, li) {
   padding: 7px 12px;
   min-width: 7em;
   border-bottom: 1px solid var(--line);
@@ -20,7 +20,7 @@
 .fr-view th::first-letter {
   text-transform: uppercase;
 }
-.fr-view :is(td, li) {
+.fr-view .view-rows :is(td, li) {
   overflow-wrap: anywhere;
 }
 .fr-view th {
@@ -28,14 +28,14 @@
   font-weight: 500;
   background: var(--panel);
 }
-.fr-view li {
+.fr-view .view-rows li {
   display: flex;
   flex-wrap: wrap;
   gap: 5px 16px;
   color: var(--muted);
 }
 @media (hover: hover) {
-  .fr-view :is(tr, li):hover {
+  .fr-view .view-rows :is(tr, li):hover {
     background: var(--panel);
   }
 }
@@ -123,7 +123,194 @@ section + section .view-group {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.view-group > .view-group-count {
+
+/* The columns of a board. It scrolls as a whole, so that a card can slide between them. */
+.view-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(184px, 1fr);
+  gap: 8px;
+  max-height: min(640px, 76vh);
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.view-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 6px 6px;
+  border-radius: var(--corner-l);
+  background: var(--panel);
+  transition: background-color var(--quick);
+}
+.view-column[data-over] {
+  background: var(--tint);
+}
+.fr-view .view-column > h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 9px 7px 7px;
+  border-radius: var(--corner-l) var(--corner-l) 0 0;
+  background: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: inherit;
+}
+.view-column > h3 > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.view-column > h3.is-empty > :first-child {
+  color: var(--muted);
+}
+.view-group-count {
+  flex: none;
   color: var(--muted);
   font-weight: 400;
+}
+.fr-view .view-column > ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.view-card {
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--raised);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  transition: border-color var(--quick);
+}
+:is(.fr-view, .view-dragged) .view-card .fr-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 500;
+  text-align: start;
+}
+.view-card[data-dragging] {
+  opacity: 0.35;
+}
+.view-card-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 10px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.view-card-name::first-letter {
+  text-transform: uppercase;
+}
+.view-card-name {
+  display: inline-block;
+}
+.view-card .view-card-menu {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: var(--raised);
+  color: var(--muted);
+}
+.view-card-menu svg {
+  width: 16px;
+  height: 16px;
+}
+@media (hover: hover) {
+  .view-card:hover {
+    border-color: color-mix(in srgb, var(--fg) 24%, transparent);
+  }
+  .view-card-menu:not([data-popup-open], :focus-visible) {
+    opacity: 0;
+  }
+  .view-card:hover .view-card-menu {
+    opacity: 1;
+  }
+}
+/* A finger always sees the button, so the title leaves room for it. */
+@media (hover: none) {
+  .view-card:has(.view-card-menu) {
+    padding-inline-end: 38px;
+  }
+  .view-card .view-card-menu {
+    top: 2px;
+    right: 2px;
+    width: 34px;
+    height: 34px;
+    background: none;
+  }
+}
+.view-menu-label {
+  padding: 7px 9px 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+/* The card under the pointer is outside of the note. */
+.view-dragged {
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+.view-dragged > .view-card {
+  box-shadow: var(--shadow);
+  cursor: grabbing;
+}
+.view-new {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 34px;
+  margin-top: 4px;
+  padding: 5px 7px;
+  color: var(--muted);
+}
+.view-new svg {
+  width: 15px;
+  height: 15px;
+}
+.view-new-name {
+  width: 100%;
+  margin-top: 6px;
+  font: inherit;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .view-board {
+    grid-auto-columns: minmax(min(74vw, 260px), 1fr);
+    scroll-snap-type: x proximity;
+  }
+  .view-column {
+    scroll-snap-align: start;
+  }
+  .view-new {
+    min-height: var(--button-touch);
+  }
+}
+@media (pointer: coarse) {
+  /* Safari zooms into smaller ones. */
+  .view-new-name {
+    font-size: 16px;
+  }
 }

@@ -43,7 +43,7 @@ describe('reading the settings of a view', () => {
       '“colums” is not a setting. Use source, layout, folder, columns, filters, sort, limit, group, order or hidden.',
     ],
     ['source: files', '“source” is notes or tasks.'],
-    ['layout: board', '“layout” is table or list.'],
+    ['layout: grid', '“layout” is table, list or board.'],
     ['folder: 2026', '“folder” is the path of a folder, such as Projects.'],
     ['columns: note', '“columns” is a list of 1 to 20 names, such as [note, status].'],
     ['columns: []', '“columns” is a list of 1 to 20 names, such as [note, status].'],

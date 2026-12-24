@@ -35,6 +35,12 @@ async function open(source: string, texts: Record<string, string> = notes) {
       files.set(id, after)
       return { before, after }
     },
+    createNote: async (path: string, _: 'note', text: string) => {
+      files.set(path, text)
+      props.entries = [...props.entries, entry(path)]
+      others.changed(path)
+      return entry(path)
+    },
     onLink,
     onError,
   } as unknown as ViewProps
@@ -248,5 +254,142 @@ describe('groups', () => {
     expect(view.rows()).toEqual(['Paris', 'Rome'])
     await view.click(view.all('.view-group')[0])
     expect(view.rows()).toEqual(['Oslo', 'Paris', 'Rome'])
+  })
+})
+
+describe('a board', () => {
+  const board = 'layout: board\ncolumns: [note, status, budget, paid, tags]'
+  type View = Awaited<ReturnType<typeof open>>
+  const columns = (view: View) =>
+    view.all('.view-column').map((column) => {
+      const cards = [...column.querySelectorAll('.view-card .fr-link')].map((one) => one.textContent)
+      return [column.ariaLabel, ...cards].join(': ')
+    })
+  async function moveTo(view: View, name: string, to: string, from = '') {
+    const column = from ? `[aria-label="${from}"] ` : ''
+    await view.click(view.host.querySelector<HTMLElement>(`${column}[aria-label="Move “${name}”"]`)!)
+    await view.click(view.all('[role=menuitemradio]').find((one) => one.textContent === to)!)
+  }
+
+  it('has a column for each status, and one for notes without it', async () => {
+    const view = await open(board)
+    expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris', 'No status: Rome'])
+    // Empty values, the status and boxes that are not ticked would only be noise.
+    expect(view.all('.view-card').map((card) => card.innerText || card.textContent)).toEqual([
+      'Oslobudget 900city, winter',
+      'Parisbudget 1200paid',
+      'Rome',
+    ])
+    await view.draw(board + '\norder: [Idea, Later]\nhidden: [""]')
+    expect(columns(view)).toEqual(['Idea: Paris', 'Later', 'Booked: Oslo'])
+  })
+
+  it('opens a note with a click on its card', async () => {
+    const view = await open(board)
+    await view.click(view.all('.view-card')[0])
+    expect(view.onLink).toHaveBeenCalledWith('Trips/Oslo.md', false, 'Home.md')
+  })
+
+  it('moves a card with the menu, which keeps the focus', async () => {
+    const view = await open(board)
+    await moveTo(view, 'Oslo', 'Idea')
+    expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'].replace('Booked', 'Idea'))
+    expect(columns(view)).toEqual(['Idea: Oslo: Paris', 'No status: Rome'])
+    expect(document.activeElement!.ariaLabel).toBe('Move “Oslo”')
+    expect(notify).toHaveBeenLastCalledWith('Moved “Oslo” to Idea', expect.any(Function))
+    expect(view.onLink).not.toHaveBeenCalled()
+    await view.undo()
+    expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris', 'No status: Rome'])
+  })
+
+  it('takes a value away, and replaces only one in a list', async () => {
+    const view = await open(board)
+    await moveTo(view, 'Paris', 'No status')
+    expect(view.files.get('Trips/Paris.md')).toContain('status: ""\n')
+    await view.draw(board + '\ngroup: tags')
+    expect(columns(view)).toEqual(['city: Oslo', 'winter: Oslo', 'No tags: Paris: Rome'])
+    await moveTo(view, 'Rome', 'city')
+    expect(view.files.get('Trips/Rome.md')).toBe('---\ntags: [city]\n---\nNo properties yet.\n')
+    await moveTo(view, 'Rome', 'winter')
+    expect(view.files.get('Trips/Rome.md')).toContain('tags: [winter]')
+    // The tag winter is a word in the text of this one.
+    await moveTo(view, 'Oslo', 'No tags', 'winter')
+    expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'])
+    expect(view.onError).toHaveBeenCalledWith('The tag “winter” is in the text of “Oslo”. Change it there.')
+  })
+
+  it('has tasks, open and done', async () => {
+    const view = await open('source: tasks\nlayout: board\ncolumns: [task, note]')
+    expect(columns(view)).toEqual(['Open: Pack', 'Done: Read'])
+    await moveTo(view, 'Pack', 'Done')
+    expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'].replace('[ ]', '[x]'))
+    expect(columns(view)).toEqual(['Open', 'Done: Pack: Read'])
+  })
+
+  it('does not move notes between folders', async () => {
+    const view = await open(board + '\ngroup: folder')
+    expect(columns(view)).toEqual(['Trips: Oslo: Paris: Rome'])
+    expect(view.all('.view-card-menu, .view-new')).toEqual([])
+  })
+
+  it('creates a note in a column, with what the filters ask for', async () => {
+    const view = await open(board + '\nfolder: Trips\nfilters: {tags: city, paid: false}')
+    expect(columns(view)).toEqual(['Booked: Oslo'])
+    await view.click(view.all('.view-new')[0])
+    const name = document.activeElement as HTMLInputElement
+    const write = (value: string) =>
+      view.run(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, value)
+      })
+    await write('Oslo')
+    await view.key('Enter')
+    expect(view.files.get('Trips/Oslo 2.md') ?? view.files.get('Trips/Oslo (2).md')).toBe(
+      '---\ntags: [city]\npaid: false\nstatus: Booked\n---\n',
+    )
+    // The next one can follow at once.
+    expect([document.activeElement, name.value]).toEqual([name, ''])
+    await view.key('Escape')
+    expect(view.all('.view-new-name')).toEqual([])
+  })
+
+  it('moves a card that is dragged, and shows where it can go', async () => {
+    const view = await open('layout: board\nhidden: [Later]')
+    const places = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const column = view.all('.view-column').indexOf(this.closest<HTMLElement>('.view-column')!)
+      return new DOMRect(
+        Math.max(column, 0) * 200,
+        0,
+        200,
+        this.matches('.view-card, .view-card *') ? 50 : 400,
+      )
+    })
+    onTestFinished(() => places.mockRestore())
+    const mouse = (type: string, clientX: number, target: EventTarget = document) =>
+      view.run(() =>
+        target.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX,
+            clientY: 20,
+            button: 0,
+            buttons: 1,
+          }),
+        ),
+      )
+    // Without a note that has none, there is no column for it before a card is dragged.
+    await moveTo(view, 'Rome', 'Idea')
+    expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome'])
+    await mouse('mousedown', 20, view.all('.view-card')[0])
+    await mouse('mousemove', 40)
+    expect(columns(view)).toEqual(['Booked: Oslo', 'Idea: Paris: Rome', 'No status'])
+    await mouse('mousemove', 260)
+    expect(view.all('[data-over]').map((one) => one.ariaLabel)).toEqual(['Idea'])
+    await mouse('mouseup', 260)
+    expect(columns(view)).toEqual(['Idea: Oslo: Paris: Rome'])
+    expect(view.files.get('Trips/Oslo.md')).toBe(notes['Trips/Oslo.md'].replace('Booked', 'Idea'))
+    expect(view.onLink).not.toHaveBeenCalled()
   })
 })

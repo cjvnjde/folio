@@ -6,7 +6,7 @@ import type { ShownGroup, ViewParts } from './DynamicView'
 import { glide } from './glide'
 import { ValueEditor } from './ValueEditor'
 import { flushSync } from 'react-dom'
-import { columnLabel, groupLabel, isProperty, typeOf, valueLabel, type ViewRow } from './views'
+import { columnLabel, glideId, groupLabel, isProperty, typeOf, valueLabel, type ViewRow } from './views'
 
 type Props = ViewParts & { groups: ShownGroup[] }
 
@@ -177,7 +177,7 @@ export function ViewTable({ groups, ...view }: Props) {
     )
   }
   const line = (row: ViewRow, group: string) => (
-    <tr key={row.key} data-glide={`${row.key} ${group}`}>
+    <tr key={row.key} data-glide={glideId(row, settings.group, group)}>
       {columns.map((name, index) => cell(row, name, index))}
     </tr>
   )
@@ -250,7 +250,7 @@ export function ViewList({ groups, ...view }: Props) {
   const list = ({ rows, value }: ShownGroup) => (
     <ul className="view-rows">
       {rows.map((row) => (
-        <li key={row.key} data-glide={`${row.key} ${value}`}>
+        <li key={row.key} data-glide={glideId(row, settings.group, value)}>
           {settings.columns.map((name, i) => (
             <span
               key={i}

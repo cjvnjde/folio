@@ -25,6 +25,7 @@ import {
   GripVertical,
   List,
   Plus,
+  SquareKanban,
   Table2,
   X,
 } from 'lucide-react'
@@ -49,6 +50,7 @@ import {
 import {
   MOST_COLUMNS,
   MOST_ROWS,
+  groupOf,
   openSettings,
   otherSource,
   type FilterValue,
@@ -72,9 +74,13 @@ interface Props {
   }
 }
 
+// Only these layouts have columns to read down. The others show the properties on cards.
+const inColumns = ({ layout }: ViewSettings) => layout === 'table' || layout === 'list'
+
 const layouts = [
   ['table', 'Table', Table2],
   ['list', 'List', List],
+  ['board', 'Board', SquareKanban],
 ] as const
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -157,7 +163,7 @@ export function ViewTools({ source, markdown, props, others, actions }: Props) {
           ),
           last?.tasks ? 'Tasks' : 'Notes',
         )}
-        {open('Columns', (all) => (
+        {open(!last || inColumns(last) ? 'Columns' : 'Properties', (all) => (
           <ColumnsMenu {...all} />
         ))}
         {open(
@@ -204,9 +210,11 @@ function useNotes(settings: ViewSettings | null, props: Props['props'], others: 
   useEffect(() => {
     if (folder === undefined || tasks === undefined) return
     const controller = new AbortController()
-    void read(folder, tasks, controller.signal)
+    const { signal } = controller
+    void read(folder, tasks, signal)
+    others.watch(() => void read(folder, tasks, signal), signal)
     return () => controller.abort()
-  }, [folder, tasks, props.entries])
+  }, [folder, tasks, props.entries, others])
   return notes
 }
 
@@ -383,9 +391,11 @@ function ColumnsMenu({ settings, notes, change }: MenuProps) {
 }
 
 function GroupMenu({ settings, notes, change }: MenuProps) {
-  const { group, order, hidden, tasks } = settings
+  const { order, hidden, tasks, layout } = settings
+  const group = groupOf(settings)
+  const board = layout === 'board'
   const groups = useMemo(
-    () => (group ? groupRows(selectRows(settings, notes), settings) : []),
+    () => (group ? groupRows(selectRows(settings, notes), { ...settings, group }) : []),
     [group, settings, notes],
   )
   const values = groups.map(({ value }) => value)
@@ -395,11 +405,13 @@ function GroupMenu({ settings, notes, change }: MenuProps) {
   )
   const label = (value: string) => groupLabel(group, value, tasks)
 
+  // A column of a board that is in the order also stays when it is empty.
+  const arrange = (values: string[]) =>
+    change({ order: [...values, ...order.filter((value) => hidden.includes(value))] })
   function move(from: number, to: number) {
     const all = moved(values, from, to)
     // Those behind the last one that was moved follow by name, unless all of them are few.
-    const needed = all.length <= 20 ? all.length : Math.max(to + 1, order.length)
-    change({ order: [...all.slice(0, needed), ...order.filter((value) => hidden.includes(value))] })
+    arrange(all.length <= 20 ? all : all.slice(0, Math.max(to + 1, order.length)))
   }
   const eye = (value: string, shows: boolean) => (
     <button
@@ -435,12 +447,29 @@ function GroupMenu({ settings, notes, change }: MenuProps) {
               {eye(value, false)}
             </div>
           ))}
+          {board && (
+            <input
+              className="view-find"
+              aria-label="Add a column"
+              placeholder="Add a column"
+              autoComplete="off"
+              onKeyDown={(event) => {
+                const { currentTarget: field, key } = event
+                const value = field.value.trim()
+                if (key !== 'Enter' || event.nativeEvent.isComposing || !value) return
+                event.preventDefault()
+                field.value = ''
+                if (!values.includes(value))
+                  arrange([...values.filter(Boolean), value, ...values.filter((one) => !one)])
+              }}
+            />
+          )}
           <h3>Group by</h3>
         </>
       )}
       <Items
         label="Group by"
-        items={['', ...new Set([...names, ...(group ? [group] : [])])].map((name) => ({
+        items={[...(board ? [] : ['']), ...new Set([...names, ...(group ? [group] : [])])].map((name) => ({
           value: name,
           label: name ? capital(columnLabel(name, tasks)) : 'None',
         }))}

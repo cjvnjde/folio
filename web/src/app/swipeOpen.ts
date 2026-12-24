@@ -14,8 +14,8 @@ export const swipeOpen = {
   onTouchStart: (event: BaseUIEvent<TouchEvent<HTMLDivElement>>) => {
     const page = event.currentTarget
     const target = event.target as Element
-    // Menus and dialogs of the page are inside it for React only.
-    let swipes = page.contains(target) && !target.closest('.ai-layer, dialog, video, audio')
+    // Menus and dialogs of the page are inside it for React only. Cards can be dragged.
+    let swipes = page.contains(target) && !target.closest('.ai-layer, dialog, video, audio, .view-drags')
     // Scrolling a wide table back to its start shouldn't go on to the drawer.
     for (let el: Element | null = target; swipes && el !== page; el = el!.parentElement)
       swipes = !el!.scrollLeft

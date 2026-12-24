@@ -83,8 +83,10 @@ export async function openNote(text: string, props: Partial<EditorProps> = {}) {
       ],
     }),
   })
-  onTestFinished(() => {
+  onTestFinished(async () => {
     view.destroy()
+    // React takes away what it drew outside of the note.
+    await settled()
     document.body.replaceChildren()
   })
   await settled()

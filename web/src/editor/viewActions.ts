@@ -1,12 +1,15 @@
 import { errorMessage } from '../lib/errors'
 import { storedValue, withProperty, withTask, type Value } from '../markdown/noteChanges'
 import { notify } from '../ui/Toasts'
+import { availableName, dirname } from '../vault/paths'
+import { newNote } from '../vault/templates'
 import type { EditorProps } from './types'
-import type { OtherNotes, ViewRow } from './views'
+import { items, typeOf, type OtherNotes, type Summaries, type ViewRow } from './views'
+import { ofNote, type ViewSettings } from './viewSettings'
 
 /** What a view needs of the editor. Without a way to change notes it only shows them. */
 export type ViewProps = Pick<EditorProps, 'doc' | 'entries' | 'read' | 'onLink'> &
-  Partial<Pick<EditorProps, 'editNote' | 'onError'>>
+  Partial<Pick<EditorProps, 'editNote' | 'createNote' | 'onError'>>
 
 /** What a row is called in a message. */
 export const rowName = ({ task, data }: ViewRow) => `“${task ? task.label : data.get('note')}”`
@@ -46,7 +49,7 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
     }
   }
 
-  return {
+  const actions = {
     setValue(row: ViewRow, name: string, value: Value, title = `Changed ${name} of ${rowName(row)}`) {
       const { fields, types, tags } = row.summary
       const seen: Value =
@@ -69,11 +72,60 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
         () => (text) => withTask(text, { ...task, done }, !done),
       )
     },
+    /** Gives a row another value in place of one that it has, such as in another column of a board. */
+    async move(row: ViewRow, name: string, from: string, to: string, notes: Summaries, title: string) {
+      if (row.task && name === 'done') return actions.tick(row, to === 'true')
+      const type = typeOf(notes, name, row)
+      if (type !== 'List') return actions.setValue(row, name, { type, value: to }, title)
+      const { fields, tags } = row.summary
+      const own = items((name === 'tags' ? tags : fields.get(name)) ?? '')
+      if (from && !own.includes(from))
+        return props().onError?.(`The tag “${from}” is in the text of ${rowName(row)}. Change it there.`)
+      const next = own.length ? own.map((one) => (one === from ? to : one)) : []
+      const value = [...new Set(from ? next : [...own, to])].filter(Boolean).join(', ')
+      return actions.setValue(row, name, { type, value }, title)
+    },
+    /**
+     * Creates a note that the view shows: in its folder, with what its filters ask for, and
+     * with more values of its own. It starts from the template of the folder. Tells whether it worked.
+     */
+    async create(
+      name: string,
+      { folder, filters, tasks }: ViewSettings,
+      notes: Summaries,
+      more: [string, string][],
+    ) {
+      const { doc, entries, read, createNote, onError } = props()
+      try {
+        const path = availableName(entries, folder || dirname(doc.path), name.trim() + '.md')
+        let text = await newNote(path, name.trim(), entries, read)
+        const values = [...filters].filter(([name]) => ofNote(name) && !tasks)
+        for (const [name, value] of [...values, ...more]) {
+          const type =
+            typeof value === 'number'
+              ? 'Number'
+              : typeof value === 'boolean'
+                ? 'Checkbox'
+                : typeOf(notes, name)
+          text = withProperty(text, name, storedValue(text, name)?.value ?? '', {
+            type,
+            value: String(value),
+          })
+        }
+        await createNote!(path, 'note', text)
+        return true
+      } catch (error) {
+        onError?.(errorMessage(error))
+        return false
+      }
+    },
     /** Undoes the last change, if that is still to be undone. */
     undo() {
+      const undone = !!last
       last?.()
-      return !!last
+      return undone
     },
   }
+  return actions
 }
 export type ViewActions = ReturnType<typeof viewActions>

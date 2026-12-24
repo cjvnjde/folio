@@ -188,7 +188,7 @@ describe('the toolbar of a view', () => {
 
   it('opens the source of a view with a mistake, and works once that is gone', async () => {
     const note = await openWith(block('layout: tabel'))
-    expect(note.shown()).toContain('“layout” is table or list')
+    expect(note.shown()).toContain('“layout” is table, list or board')
     await note.do(() => note.find('.fr-view .fr-body')!.click())
     expect(note.view.state.facet(openView)?.markdown).toBe(true)
     expect(note.view.contentDOM.textContent).toContain('layout: tabel')
@@ -250,6 +250,23 @@ describe('the menus', () => {
     expect(note.yaml()).toBe(yaml + '\ngroup: status\norder: [Done, Active]')
     await note.press('None')
     expect(note.yaml()).toBe(yaml)
+  })
+
+  it('make a board, with columns of its own', async () => {
+    const note = await opened()
+    await note.press('Board')
+    expect(note.yaml()).toBe(yaml.replace('layout: table', 'layout: board'))
+    expect(note.all('.view-column').map((one) => one.ariaLabel)).toEqual(['Active', 'Done'])
+    expect(note.find('.view-tools')!.textContent).toContain('Properties')
+    await note.press('Group')
+    // A board always has columns.
+    expect(names(note.all('.view-item'))).not.toContain('None')
+    const field = note.find('[aria-label="Add a column"]') as HTMLInputElement
+    field.value = 'On hold'
+    field.focus()
+    await note.key('Enter')
+    expect(note.yaml()).toContain('\norder: [Active, Done, On hold]')
+    expect(note.all('.view-column').map((one) => one.ariaLabel)).toEqual(['Active', 'Done', 'On hold'])
   })
 
   it('add, move and remove columns', async () => {

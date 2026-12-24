@@ -115,6 +115,7 @@ export interface EditorProps {
   read: Vault['read']
   // Changes a note that a dynamic view shows.
   editNote: Vault['editNote']
+  createNote: Vault['create']
   assetURL: Vault['assetURL']
   openAsset: Vault['openAsset']
   onFiles: (files: File[]) => Promise<string>

@@ -30,7 +30,7 @@ export function Menu({ name, children }: { name: string; children: ReactNode }) 
       className="menu view-menu"
       aria-label={name}
       // The first column would be the one to move.
-      initialFocus={name === 'Columns' ? popup : undefined}
+      initialFocus={/^(?:Columns|Properties|Group)$/.test(name) ? popup : undefined}
       onKeyDown={arrowKeys}
     >
       {children}

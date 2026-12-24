@@ -7,7 +7,8 @@ import { applyChanges, inOrder, type Change } from './textChanges'
 // changes them there, and leaves everything else in the YAML as it was written.
 
 export type FilterValue = string | number | boolean
-export type Layout = 'table' | 'list'
+export const layouts = ['table', 'list', 'board'] as const
+export type Layout = (typeof layouts)[number]
 
 export interface ViewSettings {
   /** Whether it shows tasks, and not notes. */
@@ -79,8 +80,9 @@ export function readSettings(text: string): ViewSettings {
 
   const source: unknown = found.get('source') ?? 'notes'
   if (source !== 'notes' && source !== 'tasks') throw new Error('“source” is notes or tasks.')
-  const layout: unknown = found.get('layout') ?? 'table'
-  if (layout !== 'table' && layout !== 'list') throw new Error('“layout” is table or list.')
+  const written: unknown = found.get('layout') ?? 'table'
+  const layout = layouts.find((one) => one === written)
+  if (!layout) throw new Error(`“layout” is ${layouts.slice(0, -1).join(', ')} or ${layouts.at(-1)}.`)
   const folder: unknown = found.get('folder') ?? ''
   if (typeof folder !== 'string') throw new Error('“folder” is the path of a folder, such as Projects.')
   const columns: unknown = found.get('columns') ?? usual(source === 'tasks')
@@ -124,6 +126,13 @@ export function readSettings(text: string): ViewSettings {
     hidden: values('hidden'),
   }
 }
+
+/** The property that makes the groups. A board has columns, even if none is chosen. */
+export const groupOf = ({ group, layout, tasks }: Pick<ViewSettings, 'group' | 'layout' | 'tasks'>) =>
+  group || (layout === 'board' ? (tasks ? 'done' : 'status') : '')
+
+/** Whether a column has a property, and not where the note is or what it is called. */
+export const ofNote = (name: string) => !['note', 'path', 'folder'].includes(name)
 
 const ofNotes = (name: string) => name !== 'task' && name !== 'done'
 

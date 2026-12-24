@@ -47,13 +47,15 @@ var (
 	widgetGuide string
 	//go:embed guide/comments.md
 	commentGuide string
+	//go:embed guide/views.md
+	viewGuide string
 )
 
 // Topics are the parts of the guide beside the basics.
 var Topics = []Topic{{
 	Name: "canvas",
 	Description: "Drawing on a canvas: boxes, arrows, texts, sketches and pictures that are placed freely. " +
-		"ALWAYS load this when the owner wants something drawn, sketched, mapped out or arranged visually, such as a mind map, a floor plan, a timeline or a board, or wants anything on a canvas or whiteboard added, moved, colored, connected or removed. " +
+		"ALWAYS load this when the owner wants something drawn, sketched, mapped out or arranged visually, such as a mind map, a floor plan, a timeline or a mood board, or wants anything on a canvas or whiteboard added, moved, colored, connected or removed. " +
 		"Do not draw it with characters, HTML, SVG or mermaid instead, and do not say that you can't draw; load this first. " +
 		"Not for a plain flowchart or sequence diagram in a note, which is a mermaid block, and not for a question about what a canvas shows, for which read_canvas is enough.",
 	Text:  canvasGuide,
@@ -79,6 +81,15 @@ var Topics = []Topic{{
 	Tools: []string{"list_threads", "create_thread", "reply", "resolve", "reopen", "reanchor_thread", "delete_thread"},
 	Words: []string{"comment*"},
 	Signs: []string{"#comment-"},
+}, {
+	Name: "views",
+	Description: "Views in a note that list other notes or tasks and stay up to date: a table, a list or a board. " +
+		"ALWAYS load this when the owner wants an overview, an index, a tracker or a kanban board of notes, a list of open tasks from several notes, or a folio-view block changed. " +
+		"Do not type the list or table yourself, because it would soon be out of date; load this first. " +
+		"Not for a table with facts that are in no other note, nor for a question that you answer in the chat.",
+	Text:  viewGuide,
+	Words: []string{"kanban*", "dynamic view*"},
+	Signs: []string{"folio-view"},
 }}
 
 // TopicNamed finds a topic.

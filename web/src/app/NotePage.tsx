@@ -86,6 +86,7 @@ export function NotePage({
       onThread={(id) => assistant.current?.showThread(id)}
       read={vault.read}
       editNote={vault.editNote}
+      createNote={vault.create}
       assetURL={vault.assetURL}
       openAsset={vault.openAsset}
       onFiles={attach}

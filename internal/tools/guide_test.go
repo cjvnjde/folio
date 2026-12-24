@@ -47,6 +47,9 @@ func TestTopicsOfAMessage(t *testing.T) {
 		"Do what my comments say":             "comments",
 		"Compare with /n/a#comment-b":         "comments",
 		"We are committed to the community":   "",
+		"A kanban board of my trips":          "views",
+		"Sort this\n```folio-view\nsort: x":   "views",
+		"I viewed the board":                  "",
 		"":                                    "",
 	} {
 		var found []string
