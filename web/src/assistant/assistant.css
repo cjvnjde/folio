@@ -702,6 +702,10 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
   border: 1px solid var(--ai-edge);
   box-shadow: var(--shadow);
   color: var(--fg);
+  /* Holding a tool pins it, and selects nothing. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .typing-tools .ai-divider {
   flex-shrink: 0;
@@ -737,6 +741,16 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
   height: 8px;
   border-radius: 50%;
   background: var(--focus);
+}
+.typing-row {
+  flex: 1;
+  min-width: 0;
+  gap: 0;
+}
+.typing-pins {
+  flex: none;
+  gap: 0;
+  padding-right: 6px;
 }
 .typing-list {
   flex: 1;
@@ -1418,7 +1432,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
       opacity var(--quick) var(--ease),
       visibility var(--quick);
   }
-  .typing-list {
+  .typing-row {
     animation: folio-fade var(--quick) var(--ease);
   }
   .ai-layer:is(.is-typing, .is-selecting) > :is(.ai-composer, .ai-bubble) {

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle, MessageSquarePlus } from 'lucide-react'
-import { FormatButtons } from './FormatButtons'
+import { formats, type Inline } from './FormatButtons'
 import type { Format, EditorRef } from './types'
 import { BlockIcon } from './BlockIcon'
 import { insertBlocks, textBlocks } from './blocks'
+import { formatTitle } from './format'
+import { PinnableTools, type Tool } from './PinnableTools'
 
 // Stands in for the chat bar on a touch screen. While the keyboard is open it has
 // the same text types and blocks as the "/" commands, and for selected text the
@@ -39,6 +41,33 @@ export function TypingTools({
     read()
     return field.watchReading(read)
   }, [shown, editor])
+  const row = passage ? 'passage' : 'page'
+  const texts = textBlocks.map(({ action, label, icon }): Tool => ({
+    id: action,
+    label,
+    icon: <BlockIcon name={icon} />,
+    pressed: action === current,
+    use: () => editor.current?.format(action),
+  }))
+  const inserts = insertBlocks.map(({ action, label, icon }): Tool => ({
+    id: action,
+    label,
+    icon: <BlockIcon name={icon} />,
+    use: () => editor.current?.insertBlock(action),
+  }))
+  // Several cells have none.
+  const kinds = passage?.table === 'cells' ? [] : (Object.keys(formats) as Inline[])
+  const styles = kinds.map((kind): Tool => {
+    const [label, Icon] = formats[kind]
+    return {
+      id: kind,
+      label,
+      title: formatTitle(kind, label),
+      icon: <Icon />,
+      pressed: passage?.formats.includes(kind),
+      use: () => editor.current?.format(kind),
+    }
+  })
   return (
     <div
       role="toolbar"
@@ -76,42 +105,12 @@ export function TypingTools({
             </button>
           )}
           {(chat || passage?.comment) && <span className="ai-divider" />}
-          {/* Each list starts from its first tool. */}
-          <div className="typing-list row" key={passage ? 'passage' : 'page'}>
-            {passage && passage.table !== 'cells' && (
-              <FormatButtons current={passage.formats} format={(kind) => editor.current?.format(kind)} />
-            )}
-            {passage && !passage.table && <span className="ai-divider" />}
-            {!passage?.table &&
-              textBlocks.map(({ action, label, icon }) => (
-                <button
-                  key={action}
-                  className="icon"
-                  aria-label={label}
-                  title={label}
-                  aria-pressed={action === current}
-                  onClick={() => editor.current?.format(action)}
-                >
-                  <BlockIcon name={icon} />
-                </button>
-              ))}
-            {!passage && (
-              <>
-                <span className="ai-divider" />
-                {insertBlocks.map(({ action, label, icon }) => (
-                  <button
-                    key={action}
-                    className="icon"
-                    aria-label={label}
-                    title={label}
-                    onClick={() => editor.current?.insertBlock(action)}
-                  >
-                    <BlockIcon name={icon} />
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
+          {/* Each list starts from its first tool, and has its own pins. */}
+          <PinnableTools
+            key={row}
+            storageKey={`folio.tools.${row}`}
+            groups={passage ? [styles, passage.table ? [] : texts] : [texts, inserts]}
+          />
         </>
       )}
     </div>

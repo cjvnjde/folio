@@ -79,6 +79,7 @@ These are the ways that Folio solves something once. Use them instead of a secon
 | A folder whose notes have a purpose, such as `Templates` | [noteFolders.ts](../web/src/vault/noteFolders.ts), and [internal/templates](../internal/templates/) for what an AI needs. The notes stay ordinary ones. |
 | A dialog, a menu, a field with suggestions, a message, a shortcut | The parts in [web/src/ui](../web/src/ui/). Read what is there before you build one. |
 | Something that shows while the mouse rests | [rest.ts](../web/src/ui/rest.ts). Nothing pops up while someone moves the mouse or types. |
+| Something that happens when a finger holds a button | [useHold.ts](../web/src/ui/useHold.ts). It leaves swipes and taps alone. |
 | The toolbar of a block in the note | [toolbar.ts](../web/src/editor/toolbar.ts). |
 | A part of the app that is large | [lazyPart.ts](../web/src/lib/lazyPart.ts), so that it loads when it is needed. |
 | Colors, corners, motion | The variables at the top of [style.css](../web/src/style.css), for light and dark. |

@@ -2,7 +2,7 @@ import { Bold, Code, Italic, Link, Strikethrough, Underline, type LucideIcon } f
 import { formatTitle } from './format'
 import type { Format } from './types'
 
-const formats = {
+export const formats = {
   bold: ['Bold', Bold],
   italic: ['Italic', Italic],
   underline: ['Underline', Underline],
@@ -10,7 +10,7 @@ const formats = {
   code: ['Inline code', Code],
   link: ['Link', Link],
 } satisfies Partial<Record<Format, [string, LucideIcon]>>
-type Inline = keyof typeof formats
+export type Inline = keyof typeof formats
 
 // Formats for selected text, in a note and in the prompt.
 export function FormatButtons({
