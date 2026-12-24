@@ -203,6 +203,15 @@ export class Repository {
     return this.trusted && connect(this.trusted)
   }
 
+  /**
+   * Ends once the storage has answered. Safari on a phone lets a page in the background
+   * run on, but after some seconds its requests here wait until somebody looks at it.
+   */
+  async answers() {
+    const db = await this.database()
+    await db?.getKey('pins', 'folders')
+  }
+
   async snapshot(): Promise<Snapshot> {
     const db = await this.database()
     if (!db) return { ...this.catalog, pins: this.pins, pending: [...this.queue.values()] }

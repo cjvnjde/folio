@@ -61,6 +61,13 @@ export function deferred<T>() {
   return { promise, resolve }
 }
 
+/** A tab that the browser froze: it keeps its lock and never answers. Fails once it loses the lock. */
+export function freeze(name: string) {
+  const asleep = navigator.locks.request(name, () => new Promise(() => {}))
+  asleep.catch(() => {})
+  return asleep
+}
+
 type Answer = Response | undefined | Promise<Response | undefined>
 
 /** Answers fetch like the Go server does, as far as the sync client can tell. */

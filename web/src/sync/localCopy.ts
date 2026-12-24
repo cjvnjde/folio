@@ -2,6 +2,7 @@ import type { Entry } from '../api'
 import type { Session } from '../session/session'
 import { editTime } from '../vault/dates'
 import type { Health } from './health'
+import { inTurn } from './inTurn'
 import { keepSame, project } from './model'
 import { bytesKey, namespace, Repository, type Draft, type Queued, type Snapshot } from './storage'
 
@@ -105,9 +106,9 @@ export class LocalCopy {
   }
 
   // Only one tab at a time talks to the server about the queue they share.
-  async exclusively<T>(work: () => Promise<T>): Promise<T> {
-    if (!navigator.locks) return work()
-    return navigator.locks.request(namespace(this.session), { signal: this.signal }, work)
+  exclusively<T>(work: () => Promise<T>) {
+    const alive = () => this.repo.answers()
+    return inTurn({ name: namespace(this.session), signal: this.signal, alive }, work)
   }
 
   show(data: Snapshot) {

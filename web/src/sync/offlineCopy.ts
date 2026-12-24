@@ -2,6 +2,7 @@ import { statusOf, type Entry } from '../api'
 import { eachLimited } from '../lib/eachLimited'
 import { errorMessage } from '../lib/errors'
 import { fetchNotes } from './fetchNotes'
+import { inTurn } from './inTurn'
 import { retryDelay } from './retryDelay'
 import { outOfSpace, type Repository, type Snapshot } from './storage'
 
@@ -77,11 +78,8 @@ export class OfflineCopy {
   private async run(catalog: Snapshot, signal: AbortSignal) {
     let again = false
     try {
-      if (navigator.locks)
-        await navigator.locks.request(this.lock, { ifAvailable: true }, async (lock) => {
-          if (lock) await this.download(catalog, signal)
-        })
-      else await this.download(catalog, signal)
+      const alive = () => this.repo.answers()
+      await inTurn({ name: this.lock, signal, alive, wait: false }, () => this.download(catalog, signal))
       this.failures = 0
       this.error = ''
       again = this.wanted?.cursor !== catalog.cursor

@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { compare } from './exchange'
 import { OfflineCopy } from './offlineCopy'
+import { inTurn } from './inTurn'
 import { Repository } from './storage'
-import { deferred, FakeServer, session } from './testing'
+import { deferred, FakeServer, freeze, session } from './testing'
 
 const signal = new AbortController().signal
 
@@ -54,6 +55,27 @@ it('brings the whole vault to the device, then only what is new', async () => {
 
   await update()
   expect(server.requests).toEqual([])
+})
+
+it('leaves the download to a tab that is at it, but not to one that the browser froze', async () => {
+  const locks = navigator.locks
+  const { server, repo, copy, update, settled } = await device('one-tab', { 'A.md': 'one' })
+  vi.stubGlobal('navigator', { locks })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const done = deferred<void>()
+  const working = inTurn({ name: 'one-tab', signal, alive: async () => {} }, () => done.promise)
+  await update()
+  await settled()
+  expect(server.requests).toEqual([])
+  done.resolve()
+  await working
+
+  const frozen = freeze('one-tab')
+  await update()
+  await vi.advanceTimersByTimeAsync(5000)
+  await vi.waitFor(() => expect(copy.busy).toBe(false))
+  expect((await repo.document('A.md'))?.text).toBe('one')
+  await expect(frozen).rejects.toThrow()
 })
 
 it('goes on where it stopped, a while after a failure', async () => {

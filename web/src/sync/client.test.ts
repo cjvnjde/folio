@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Operation } from '../api'
-import { Repository } from './storage'
-import { deferred, FakeEvents, FakeServer, session } from './testing'
+import { namespace, Repository } from './storage'
+import { deferred, FakeEvents, FakeServer, freeze, session } from './testing'
 import { Client } from './client'
 
 const clients: Client[] = []
@@ -36,6 +36,19 @@ afterEach(() => {
   vi.restoreAllMocks()
   for (const client of clients.splice(0)) client.stop()
   vi.unstubAllGlobals()
+})
+
+it('syncs although a tab that the browser froze still has the lock', async () => {
+  const server = new FakeServer(session('frozen'), { 'A.md': 'one' })
+  const frozen = freeze(namespace(server.session))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const client = open(server.session)
+  await vi.waitFor(async () => {
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(client.snapshot().status).toBe('Synced')
+  })
+  expect(client.snapshot().entries).toHaveLength(1)
+  await expect(frozen).rejects.toThrow()
 })
 
 it('searches and lists tags while an open note is gone for good on the server', async () => {

@@ -34,6 +34,8 @@ To remove local vault data, finish work in every tab and sign out from the sideb
 
 One exchange runs at a time per client; another request during it asks for a further pass. Local saves do not wait for network I/O. On a trusted device, missing files download beside the exchanges in one tab at a time, so a large file does not hold up an edit. The status stays **Syncing** until they are here. A failed download retries with the same growing delays. Where available, Web Locks coordinate uploaders and BroadcastChannel tells trusted tabs to reload shared state. Correctness also relies on operation IDs and transactional cursor checks, not just a tab lock.
 
+A tab in the background can keep such a lock without ever finishing: the browser freezes it, or lets its scripts run but holds back IndexedDB, as Safari on iOS does after some seconds. So a tab first reads from IndexedDB and then asks for the lock. While it waits, it asks the tab at work every 5 seconds for a sign of life, which that one gives only after another read. After 5 seconds of silence the waiting tab takes the lock ([inTurn.ts](../web/src/sync/inTurn.ts)). A long upload keeps its turn as long as its tab answers.
+
 ## Delivery and causality
 
 Three numbers answer different questions: `deviceSequence` orders local queue entries, `revision` identifies a version of **one item**, and `cursor` orders changes **across the vault**. A path is not an ID. A move can produce several revisions, including implicit edits to other notes.
