@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { ComponentProps } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { Check } from 'lucide-react'
 import { Popup } from '../ui/Popup'
@@ -8,8 +8,8 @@ import { effortChoices, modelChoices, type Choice } from './promptChoices'
 import type { Surface } from './types'
 
 interface Props extends Surface {
-  input: RefObject<HTMLElement | null>
-  onMenu: (open: boolean) => void
+  /** Where the menus open, and who gets the focus after them. */
+  menu: Pick<ComponentProps<typeof Popup>, 'side' | 'refocus' | 'onOpenChange'>
 }
 
 const items = (choices: Choice[]) =>
@@ -22,13 +22,12 @@ const items = (choices: Choice[]) =>
   ))
 
 /** The model and the thinking level of the next prompt, to see and to change. */
-export function ModelMenus({ book, page, doc, options, input, onMenu }: Props) {
+export function ModelMenus({ book, page, doc, options, menu }: Props) {
   const { ai } = options.session
   const { prompt } = page.drafts
   const use = modelInUse(options, prompt)
   if (!ai.configured || !use.model) return null
   const choose = (values: Partial<PromptDraft>) => book.prompt(doc.id, values)
-  const menu = { finalFocus: input, onOpenChange: onMenu }
   // The provider goes first where there is little room.
   const name = use.model.lastIndexOf('/') + 1
   return (

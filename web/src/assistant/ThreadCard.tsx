@@ -166,7 +166,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
           >
             {resolved ? <RotateCcw size={15} /> : <Check size={16} />}
           </button>
-          <Popup label="Comment actions" trigger={<Ellipsis size={16} />} finalFocus={false}>
+          <Popup label="Comment actions" trigger={<Ellipsis size={16} />}>
             <Menu.Item onClick={copyLink}>
               <Link size={15} /> Copy link
             </Menu.Item>

@@ -1,38 +1,73 @@
-import type { ReactNode, RefObject } from 'react'
+import { useRef, type MouseEvent, type ReactNode } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { MenuPopup } from './MenuPopup'
+import { useKeyboardOpen } from './typing'
 
-/** A button that opens a menu. */
+/**
+ * A button that opens a menu. The menu takes the focus, but not while a touch keyboard is
+ * open: that would close, and everything above it would move.
+ */
 export function Popup({
   label,
   title = label,
   trigger,
   children,
+  side,
   align = 'end',
   onOpenChange,
-  onClosed,
-  finalFocus,
+  refocus,
 }: {
   label: string
   title?: string
   trigger: ReactNode
   children: ReactNode
+  side?: 'top' | 'bottom'
   align?: 'start' | 'end'
   onOpenChange?: (open: boolean) => void
-  /** Runs once the menu has closed and left the page. */
-  onClosed?: () => void
-  finalFocus?: RefObject<HTMLElement | null> | boolean
+  /** Takes the focus back once the menu has closed, unless it is somewhere else by then. */
+  refocus?: () => void
 }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const typing = useKeyboardOpen()
+  // A press would take the focus out of the text.
+  const press = (event: MouseEvent) => {
+    if (typing) event.preventDefault()
+  }
+  function closed() {
+    const focus = document.activeElement
+    // A click can have put it into the note, or into the next menu.
+    const left = !focus || focus === document.body || focus === button.current
+    if (left || focus.closest('.ai-menu:not([data-open])')) refocus?.()
+  }
   return (
     <Menu.Root
       modal={false}
+      // The highlight comes with the focus, and a tap counts as hovering too.
+      highlightItemOnHover={!typing}
       onOpenChange={onOpenChange}
-      onOpenChangeComplete={(open) => !open && onClosed?.()}
+      onOpenChangeComplete={(open) => {
+        if (!open) closed()
+      }}
     >
-      <Menu.Trigger className="ai-menu-trigger" aria-label={label} title={title}>
+      <Menu.Trigger
+        ref={button}
+        className="ai-menu-trigger"
+        aria-label={label}
+        title={title}
+        onMouseDown={press}
+      >
         {trigger}
       </Menu.Trigger>
-      <MenuPopup layer="ai-menu-anchor" className="ai-menu" align={align} finalFocus={finalFocus}>
+      <MenuPopup
+        layer="ai-menu-anchor"
+        className="ai-menu"
+        side={side}
+        align={align}
+        // A screen reader follows the focus, so only a touch leaves it where it is.
+        initialFocus={(way) => way !== 'touch' || !typing}
+        finalFocus={false}
+        onMouseDown={press}
+      >
         {children}
       </MenuPopup>
     </Menu.Root>

@@ -1,16 +1,15 @@
 // @vitest-environment jsdom
-import { act, createRef, useSyncExternalStore } from 'react'
-import { expect, it, vi } from 'vitest'
+import { act, useSyncExternalStore } from 'react'
+import { expect, it } from 'vitest'
 import { ModelMenus } from './ModelMenus'
 import { workspace } from './testing'
 import { render } from './testingDom'
 
 async function menus(session: object = {}) {
   const { doc, options, book } = workspace(undefined, undefined, session)
-  const input = createRef<HTMLElement>()
   function Row() {
     const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
-    return <ModelMenus {...{ book, page, doc, options, input }} onMenu={vi.fn()} />
+    return <ModelMenus {...{ book, page, doc, options }} menu={{}} />
   }
   const { host, button } = await render(<Row />)
   // A menu that was closed stays on the page until the next frame.

@@ -6,6 +6,7 @@ import { BackCloses } from './BackCloses'
 export function MenuPopup({
   children,
   label,
+  initialFocus,
   finalFocus,
   className = '',
   layer = 'z-50',
@@ -13,14 +14,25 @@ export function MenuPopup({
 }: {
   children: ReactNode
   label?: string
+  /** Whether the menu takes the focus when it opens, by the way it was opened, such as `touch`. */
+  initialFocus?: (way: string) => boolean
   finalFocus?: Menu.Popup.Props['finalFocus']
   className?: string
   layer?: string
-} & Pick<Menu.Positioner.Props, 'anchor' | 'side' | 'align' | 'sideOffset' | 'alignOffset' | 'onKeyDown'>) {
+} & Pick<
+  Menu.Positioner.Props,
+  'anchor' | 'side' | 'align' | 'sideOffset' | 'alignOffset' | 'onKeyDown' | 'onMouseDown'
+>) {
   return (
     <Menu.Portal>
       <Menu.Positioner className={layer} sideOffset={5} {...place}>
-        <Menu.Popup className={`menu ${className}`.trim()} aria-label={label} finalFocus={finalFocus}>
+        <Menu.Popup
+          className={`menu ${className}`.trim()}
+          aria-label={label}
+          finalFocus={finalFocus}
+          // Base UI has this for every popup, but leaves it out of the types of a menu.
+          {...{ initialFocus }}
+        >
           {children}
           <BackCloses />
         </Menu.Popup>

@@ -13,6 +13,7 @@ import {
 import { IconPicker } from '../icons/IconPicker'
 import { Popup } from '../ui/Popup'
 import { noteName } from '../vault/paths'
+import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
 import { chatPending, conversation } from './pageState'
 import type { Surface } from './types'
@@ -48,6 +49,12 @@ export function ChatHeader(props: Props) {
   const icon = page.conversationId && page.icons[page.conversationId]
   const subject = chat?.messages[0]?.text || pending?.user.text
   const title = docked && !chat && !pending ? 'Chat' : subject || noteName(doc.path)
+  const menu = {
+    // The field is right below the floating title, and a list would cover it.
+    side: docked ? ('bottom' as const) : ('top' as const),
+    refocus: () => focusWithoutKeyboard(input.current),
+    onOpenChange: onMenu,
+  }
   const resize = size?.large ? 'Shrink chat' : 'Expand chat'
   return (
     <div className="ai-header">
@@ -74,6 +81,7 @@ export function ChatHeader(props: Props) {
         </button>
       ) : (
         <Popup
+          {...menu}
           label="Chats of this note"
           align="start"
           trigger={
@@ -82,7 +90,6 @@ export function ChatHeader(props: Props) {
               <ChevronDown size={13} />
             </>
           }
-          finalFocus={input}
           onOpenChange={(show) => {
             onMenu(show)
             if (show) void book.refresh(id)
@@ -122,7 +129,7 @@ export function ChatHeader(props: Props) {
           )}
         </Popup>
       )}
-      <ModelMenus {...{ book, page, doc, options, input, onMenu }} />
+      <ModelMenus {...{ book, page, doc, options, menu }} />
       {size && (
         <button
           title={resize}

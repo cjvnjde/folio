@@ -30,12 +30,8 @@ export function TextMenu({
         if (open) refresh((n) => n + 1)
         onOpenChange?.(open)
       }}
-      // Escape would leave the keyboard with the page. Hand it back to the text,
-      // unless a click has already put it somewhere.
-      onClosed={() => {
-        const active = document.activeElement
-        if (!active || active === document.body || active.closest('.ai-menu')) editor.current?.focus?.()
-      }}
+      // Escape would leave the keyboard with the page.
+      refocus={() => editor.current?.focus?.()}
       trigger={
         compact ? (
           <Type size={17} />
@@ -45,7 +41,6 @@ export function TextMenu({
           </>
         )
       }
-      finalFocus={false}
     >
       <Menu.RadioGroup value={current ?? null}>
         {textBlocks.map(({ action, label, icon }) => (
