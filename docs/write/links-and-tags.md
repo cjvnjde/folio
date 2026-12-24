@@ -21,7 +21,7 @@ When you move or rename a note, the links to it are corrected in all notes.
 
 ## See what links here
 
-**Backlinks** at the top right lists the notes that link to the open one.
+**Backlinks**, in the menu next to the name of the note, lists the notes that link to it.
 
 ## Link to a heading or a line
 

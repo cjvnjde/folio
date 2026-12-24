@@ -634,8 +634,13 @@ dialog::backdrop {
 .topbar :is(.insert-tools, .page-tools) {
   flex-shrink: 0;
 }
-.insert-tools {
-  margin-right: auto;
+.page-tools {
+  margin-left: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .topbar :is(.insert-tools, .page-tools, .page-tools button) {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
 }
 .topbar :is(.insert-tools, .page-tools) button,
 .topbar > button {
@@ -648,6 +653,14 @@ dialog::backdrop {
 .topbar > button {
   width: var(--group-size);
   height: var(--group-size);
+}
+.topbar .page-tools button:has(> span) {
+  width: auto;
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: var(--corner-full);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .topbar button[data-popup-open] {
   background: var(--hover);
@@ -733,7 +746,7 @@ dialog::backdrop {
   max-width: min(420px, var(--available-width));
   max-height: min(340px, var(--available-height));
 }
-.menu :is([role='menuitem'], [role='menuitemradio'], [role='option']) {
+.menu :is([role^='menuitem'], [role='option']) {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -747,7 +760,7 @@ dialog::backdrop {
 }
 /* The highlight already shows where the focus is. */
 .menu:focus-visible,
-.menu :is([role='menuitem'], [role='menuitemradio'], [role='option']) {
+.menu :is([role^='menuitem'], [role='option']) {
   outline: none;
 }
 .menu :is([data-highlighted], [role='menuitem']:focus-visible) {
@@ -771,15 +784,18 @@ dialog::backdrop {
 .menu kbd {
   margin-inline-start: auto;
 }
-/* The mark of the current choice. */
-.menu :is([role='option'], [role='menuitemradio']) > span:has(> svg) {
+/* The mark of the current choice, or of something that is on. */
+.menu :is([role='option'], [role^='menuitem'][aria-checked]) > span:has(> svg) {
   display: flex;
   margin-inline-start: auto;
 }
-.menu :is([role='option'], [role='menuitemradio']) > span > svg {
+.menu :is([role='option'], [role^='menuitem'][aria-checked]) > span > svg {
   width: 15px;
   height: 15px;
   color: var(--accent);
+}
+.menu [role^='menuitem'][aria-checked] > kbd + span {
+  margin-inline-start: 0;
 }
 kbd {
   font:
@@ -1525,21 +1541,21 @@ input[role='switch']:focus-visible {
     padding-inline: 8px 0;
   }
 }
+/* The tools for Markdown leave no room to spare. A phone still needs larger buttons. */
 @container page (max-width: 350px) {
-  .topbar {
+  .topbar:where(:has(> .insert-tools)) {
     --tool-size: min(28px, 9cqi);
     gap: 2px;
     padding-inline: 2px;
   }
 }
 @media (max-width: 480px) {
-  /* The page menu takes over two of the buttons, so the rest can be larger. */
   .topbar {
     --tool-size: min(var(--button-touch), 12cqi);
   }
 }
 @container page (max-width: 310px) {
-  .topbar .crumbs .file-title {
+  .topbar:has(> .insert-tools) .file-title {
     display: none;
   }
 }
@@ -1679,7 +1695,7 @@ input[role='switch']:focus-visible {
     width: var(--button-touch);
     height: var(--button-touch);
   }
-  .menu :is([role='menuitem'], [role='menuitemradio'], [role='option']) {
+  .menu :is([role^='menuitem'], [role='option']) {
     min-height: 42px;
   }
 }

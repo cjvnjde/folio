@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import { act, type ComponentProps } from 'react'
+import { expect, it, vi } from 'vitest'
+import type { Document, Thread } from '../api'
+import type { Vault } from '../sync/types'
+import { render } from '../ui/testing'
+import { TopBar } from './TopBar'
+import type { Panels } from './usePanels'
+import type { Screen } from './useScreen'
+
+const note = (...statuses: Thread['status'][]): Document => ({
+  id: 'plan',
+  path: 'Work/Plan.md',
+  kind: 'note',
+  revision: 1,
+  hash: '',
+  size: 1,
+  text: '',
+  threads: statuses.map((status, i) => ({ id: `${i}`, status }) as Thread),
+})
+const showSide = vi.fn()
+
+function bar(doc: Document, props: Partial<ComponentProps<typeof TopBar>> = {}, side: Panels['side'] = null) {
+  const { host } = render(
+    <TopBar
+      item={doc}
+      doc={doc}
+      vault={{ entries: [doc] } as unknown as Vault}
+      editor={{ current: null }}
+      panels={{ tree: true, outline: false, side, showSide } as unknown as Panels}
+      screen={{ small: false, touch: false } as Screen}
+      source={false}
+      comments
+      unsent={0}
+      toggleSource={() => {}}
+      reveal={() => {}}
+      editTitle={() => {}}
+      showHistory={() => {}}
+      open={async () => true}
+      {...props}
+    />,
+  )
+  const buttons = [...host.querySelectorAll('button')]
+  return { buttons, names: buttons.map((button) => button.ariaLabel ?? button.textContent) }
+}
+
+const place = ['Work', 'Plan', 'Page actions']
+
+it('only says where the page is while the note needs nothing else', () => {
+  expect(bar(note()).names).toEqual(place)
+})
+
+it('has the tools for Markdown and the way back while Source is on', () => {
+  const { names, buttons } = bar(note(), { source: true })
+  expect(names).toEqual([...place, 'Text type', 'Insert block', 'Switch to Live Preview'])
+  expect(buttons.at(-1)!.ariaPressed).toBe('true')
+})
+
+it('counts the comments that are not resolved', async () => {
+  const { names, buttons } = bar(note('open', 'resolved', 'detached'), { unsent: 1 })
+  expect(names).toEqual([...place, 'Comments (3)'])
+  await act(async () => buttons.at(-1)!.click())
+  expect(showSide).toHaveBeenLastCalledWith('Comments')
+})
+
+it('keeps the button of an open panel, although the last comment is resolved', async () => {
+  const { names, buttons } = bar(note('resolved'), {}, 'Comments')
+  expect(names).toEqual([...place, 'Comments'])
+  await act(async () => buttons.at(-1)!.click())
+  expect(showSide).toHaveBeenLastCalledWith(null)
+})
+
+it('leaves resolved comments to the page menu, and has none without the assistant', () => {
+  expect(bar(note('resolved')).names).toEqual(place)
+  expect(bar(note('open'), { comments: false, unsent: 1 }).names).toEqual(place)
+})

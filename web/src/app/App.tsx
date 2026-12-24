@@ -78,6 +78,8 @@ export default function App({
   const title = useRef<HTMLInputElement>(null)
   const assistant = useRef<AssistantHandle>(null)
   const voice = useVoiceNotes({ session, vault, editor, recent, enabled: prefs.ai.enabled })
+  // Comments that are written and not sent. Only the panel of comments shows them all.
+  const [unsent, setUnsent] = useState(0)
   // A version is compared here, on top of the page.
   const [historyHost, setHistoryHost] = useState<HTMLElement | null>(null)
 
@@ -337,7 +339,11 @@ export default function App({
             screen={screen}
             source={prefs.source}
             comments={prefs.ai.enabled}
-            toggleSource={toggleSource}
+            unsent={unsent}
+            toggleSource={() => {
+              toggleSource()
+              refocus()
+            }}
             reveal={reveal}
             editTitle={editTitle}
             showHistory={() => setDialog({ type: 'history' })}
@@ -372,6 +378,7 @@ export default function App({
               commentsHost={shown.commentsHost}
               showComments={() => panels.showSide('Comments')}
               hideComments={closeSide}
+              onUnsent={setUnsent}
               onTag={showTag}
               onCreated={openCreated}
               onError={notify}

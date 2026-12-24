@@ -109,6 +109,10 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     style?.setProperty('--keyboard', `${covered}px`)
     style?.setProperty('--pushed', `${pushed}px`)
   }, [id, covered, pushed])
+  const { comments, inputs } = page.drafts
+  const unsent = comments.filter((t) => inputs[t.id]?.text.trim() && (commentsHost || t.id !== active)).length
+  const { onUnsent } = options
+  useEffect(() => onUnsent(unsent), [unsent, onUnsent])
   const showComments = useEffectEvent(() => options.showComments())
   useLayoutEffect(() => {
     if (wasFloating.current && !room && active && !commentsHost && !chatHost) showComments()

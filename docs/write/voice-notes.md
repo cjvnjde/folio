@@ -7,7 +7,7 @@ Say it instead of typing it. With AI, your words become text at the cursor, and 
 
 ## Dictate into a note
 
-1. Type `/voice` where the words should go, or choose **Insert block → Voice note**.
+1. Type `/voice` where the words should go.
 2. Allow the microphone, the first time.
 3. Talk. You can go on writing meanwhile. Click the time to pause.
 4. Choose **Stop**. The text appears a moment later.

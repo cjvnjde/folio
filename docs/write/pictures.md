@@ -5,7 +5,7 @@ description: Add pictures, videos, PDFs and other files to a note in Folio, arra
 
 ## Add a file
 
-Drop it into the note, paste it, or type `/image` or `/video` to choose one. **Insert block → Attach files** takes any other file. Folio stores it in the folder `assets` next to the note, and writes a normal Markdown link:
+Drop it into the note, paste it, or type `/image` or `/video` to choose one. `/attach` takes any other file. Folio stores it in the folder `assets` next to the note, and writes a normal Markdown link:
 
 ```markdown
 ![Sunrise over the lake](assets/lake.png)

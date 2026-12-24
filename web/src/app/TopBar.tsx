@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronRight, CodeXml, History, Link2, MessageSquare, PanelLeft, WrapText } from 'lucide-react'
+import { ChevronRight, CodeXml, MessageSquare, PanelLeft } from 'lucide-react'
 import type { Document, Entry } from '../api'
 import { InsertTools } from '../editor/InsertTools'
 import type { EditorRef } from '../editor/types'
@@ -7,18 +7,13 @@ import type { Vault } from '../sync/types'
 import { keys } from '../ui/shortcuts'
 import { label } from '../vault/titles'
 import { PageMenu } from './PageMenu'
-import { panelTitle } from './panels'
 import type { Panels } from './usePanels'
 import type { Screen } from './useScreen'
 
-const reviewTools = [
-  { kind: 'Backlinks', Icon: Link2 },
-  { kind: 'History', Icon: History },
-  { kind: 'Comments', Icon: MessageSquare },
-] as const
-export type ReviewTool = (typeof reviewTools)[number]
-
-/** The bar above the page: where it is in the vault, and what to do with it. */
+/**
+ * The bar above the page: where it is in the vault, and what the note needs right now. All
+ * other things to do with a page are in its menu.
+ */
 export function TopBar({
   item,
   doc,
@@ -28,6 +23,7 @@ export function TopBar({
   screen,
   source,
   comments,
+  unsent,
   toggleSource,
   reveal,
   editTitle,
@@ -46,6 +42,8 @@ export function TopBar({
   source: boolean
   // Comments are on.
   comments: boolean
+  // How many comments are written and not sent.
+  unsent: number
   toggleSource: () => void
   // Shows a file or folder in the tree.
   reveal: (path: string) => void
@@ -57,9 +55,11 @@ export function TopBar({
 }) {
   const file = item?.deleted ? undefined : item
   const folders = file ? file.path.split('/').slice(0, -1) : []
-  const tools = reviewTools.filter(({ kind }) => kind !== 'Comments' || comments)
-  // A phone's top bar has no room for all of them.
-  const inMenu = screen.phone ? tools.filter(({ kind }) => kind !== 'Comments') : []
+  const threads = (comments && doc?.threads) || []
+  // As many as the panel lists.
+  const waiting = threads.filter(({ status }) => status !== 'resolved').length + (comments ? unsent : 0)
+  const showsComments = comments && panels.side === 'Comments'
+  const commentsHere = waiting > 0 || showsComments
   return (
     <header className="topbar">
       {/* The tree of a small screen covers it, so nothing there has to move. */}
@@ -94,7 +94,10 @@ export function TopBar({
               vault={vault}
               editor={editor}
               panels={panels}
-              tools={inMenu}
+              source={source}
+              toggleSource={toggleSource}
+              // The button for them is gone, but they can be read and opened again.
+              resolved={!commentsHere && threads.length > 0}
               touch={screen.touch}
               showHistory={showHistory}
               open={open}
@@ -103,35 +106,34 @@ export function TopBar({
         )}
       </div>
       {children}
-      {doc && (
-        <>
-          <InsertTools editor={editor} />
-          <div className="page-tools" role="group" aria-label="Page tools">
+      {/* "/" is an ordinary character in the Markdown. */}
+      {doc && source && <InsertTools editor={editor} />}
+      {doc && (source || commentsHere) && (
+        <div className="page-tools" role="group" aria-label="Page tools">
+          {source && (
             <button
               className="icon"
-              aria-pressed={source}
-              aria-label={source ? 'Switch to Live Preview' : 'Switch to Source'}
-              title={`Switch to ${source ? 'Live Preview' : 'Source'} (${keys('Mod-e')})`}
+              aria-pressed
+              aria-label="Switch to Live Preview"
+              title={`Switch to Live Preview (${keys('Mod-e')})`}
               onClick={toggleSource}
             >
-              {source ? <CodeXml /> : <WrapText />}
+              <CodeXml />
             </button>
-            {tools
-              .filter((tool) => !inMenu.includes(tool))
-              .map(({ kind, Icon }) => (
-                <button
-                  key={kind}
-                  className="icon"
-                  aria-pressed={panels.side === kind}
-                  aria-label={panelTitle(kind)}
-                  title={panelTitle(kind)}
-                  onClick={() => panels.showSide(panels.side === kind ? null : kind)}
-                >
-                  <Icon />
-                </button>
-              ))}
-          </div>
-        </>
+          )}
+          {commentsHere && (
+            <button
+              className="icon"
+              aria-pressed={showsComments}
+              aria-label={waiting ? `Comments (${waiting})` : 'Comments'}
+              title="Comments"
+              onClick={() => panels.showSide(showsComments ? null : 'Comments')}
+            >
+              <MessageSquare />
+              {waiting > 0 && <span>{waiting}</span>}
+            </button>
+          )}
+        </div>
       )}
     </header>
   )

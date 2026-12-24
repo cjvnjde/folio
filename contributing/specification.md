@@ -18,7 +18,7 @@ Build a site first. One owner, one private vault, multiple browsers and devices.
 | Region | Default | Behavior |
 | --- | --- | --- |
 | Left | 264 px, resizable 200–420 px | Persistent tree, vault name, search, new note, new folder, sort order, collapse all, settings and sync state |
-| Center header | 44 px | Sidebar toggle, clickable breadcrumbs, current file, unobtrusive save status, Live Preview / Source, comments and history menu |
+| Center header | 44 px | Sidebar toggle, clickable breadcrumbs, current file with the page menu. Then only what the note needs now: its number of comments, and while Source is on the tools for Markdown and the way back |
 | Document | Centered, about 760–840 px of readable content | One continuous editable surface, generous margins, no enclosing card. Offer full width for wide tables and technical documents |
 | Bottom of center | Compact floating composer, up to page width | One line at rest, grows as needed, opens page history upward and collapses without losing the draft |
 | Outline | Hidden by default, about 250 px left of the document when open | Headings of the current note. Opened from the page menu next to the breadcrumbs |

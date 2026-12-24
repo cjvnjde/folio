@@ -11,9 +11,7 @@ description: Format text in Folio with the slash menu, the selection toolbar, sh
 
 ![A selected phrase with the toolbar above it](../images/selection.webp)
 
-**Insert block**, the plus at the top of the note, has the same blocks as the slash menu.
-
-In Live Preview, Markdown characters that you type stay as they are: `**` is just two stars there. To write Markdown yourself, switch to **Source**. If you want to see the characters around the caret while you write, turn on **Settings → Reveal Markdown on focus**.
+In Live Preview, Markdown characters that you type stay as they are: `**` is just two stars there. To write Markdown yourself, switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd>. The plus at the top has the blocks of the slash menu there, because `/` is an ordinary character in Markdown. If you want to see the characters around the caret while you write, turn on **Settings → Reveal Markdown on focus**.
 
 ## Lists and tasks
 

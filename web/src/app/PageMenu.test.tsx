@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Document } from '../api'
 import type { Vault } from '../sync/types'
@@ -18,25 +18,51 @@ const doc: Document = {
   threads: [],
 }
 
-// Opens the menu and gives the item for the archive.
-async function zipItem(state: Partial<Vault>) {
+// Opens the menu and gives its items.
+async function open(state: Partial<Vault> = {}, props: Partial<ComponentProps<typeof PageMenu>> = {}) {
   const { host } = render(
     <PageMenu
       doc={doc}
       vault={{ entries: [doc], online: true, expired: false, ...state } as Vault}
       editor={{ current: null }}
       panels={{} as Panels}
-      tools={[]}
+      source={false}
+      toggleSource={() => {}}
+      resolved={false}
       touch={false}
       showHistory={() => {}}
       open={async () => true}
+      {...props}
     />,
   )
   await act(async () => host.querySelector('button')!.click())
-  return [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(
-    (item) => item.textContent?.trim() === 'Download ZIP',
-  )!
+  const items = [...document.querySelectorAll<HTMLElement>('[role^=menuitem]')]
+  return (name: string) => items.find((item) => item.textContent?.trim().startsWith(name))
 }
+
+it.each([
+  ['Contents', 'true', ['showOutline', false]],
+  ['Backlinks', 'true', ['showSide', null]],
+  ['Version history', 'false', ['showSide', 'History']],
+  ['Source', 'false', ['toggleSource', true]],
+])('shows and hides what goes with the note: %s', async (name, checked, call) => {
+  const calls: unknown[][] = []
+  const panels = {
+    outline: true,
+    side: 'Backlinks',
+    showOutline: (on: boolean) => calls.push(['showOutline', on]),
+    showSide: (kind: string | null) => calls.push(['showSide', kind]),
+  } as unknown as Panels
+  const item = (await open({}, { panels, toggleSource: () => calls.push(['toggleSource', true]) }))(name)!
+  expect(item.getAttribute('aria-checked')).toBe(checked)
+  await act(async () => item.click())
+  expect(calls).toEqual([call])
+})
+
+it.each([true, false])('has the comments only while they are all resolved: %o', async (resolved) => {
+  const item = await open({}, { resolved })
+  expect(!!item('Comments')).toBe(resolved)
+})
 
 it('sends the latest changes before it downloads the archive', async () => {
   const downloads: string[] = []
@@ -47,8 +73,8 @@ it('sends the latest changes before it downloads the archive', async () => {
   })
   onTestFinished(() => click.mockRestore())
   let sent = () => {}
-  const item = await zipItem({ sync: () => new Promise<void>((resolve) => (sent = resolve)) })
-  await act(async () => item.click())
+  const item = await open({ sync: () => new Promise<void>((resolve) => (sent = resolve)) })
+  await act(async () => item('Download ZIP')!.click())
   expect(downloads).toEqual([])
   await act(async () => sent())
   expect(downloads).toEqual(['Plan 1.2.zip from /api/files/plan/zip'])
@@ -59,5 +85,6 @@ it.each([
   { online: false, expired: false, disabled: true },
   { online: true, expired: true, disabled: true },
 ])('offers the archive only while the server can make it: %o', async ({ disabled, ...state }) => {
-  expect((await zipItem(state)).hasAttribute('data-disabled')).toBe(disabled)
+  const item = await open(state)
+  expect(item('Download ZIP')!.hasAttribute('data-disabled')).toBe(disabled)
 })

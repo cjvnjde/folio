@@ -1,13 +1,18 @@
 import { Menu } from '@base-ui/react/menu'
 import {
+  Check,
   ChevronDown,
   ClipboardCopy,
+  CodeXml,
   Download,
   FolderArchive,
   History,
   LayoutTemplate,
+  Link2,
   ListTree,
+  MessageSquare,
   Search,
+  type LucideIcon,
 } from 'lucide-react'
 import { zipPath, type Document } from '../api'
 import type { EditorRef } from '../editor/types'
@@ -16,13 +21,38 @@ import { saveFile } from '../lib/saveFile'
 import type { Vault } from '../sync/types'
 import { copyText } from '../ui/clipboard'
 import { MenuPopup } from '../ui/MenuPopup'
+import { keys } from '../ui/shortcuts'
 import { notify } from '../ui/Toasts'
 import { availableName, basename } from '../vault/paths'
 import { saveNote } from '../vault/saveNote'
 import { isTemplate, relocate, templateFolder } from '../vault/templates'
-import { panelTitle } from './panels'
-import type { ReviewTool } from './TopBar'
+import { panelTitle, type RightPanel } from './panels'
 import type { Panels } from './usePanels'
+
+/** Something around the note that is either on or off. */
+function Toggle({
+  Icon,
+  label,
+  shortcut,
+  on,
+  set,
+}: {
+  Icon: LucideIcon
+  label: string
+  shortcut?: string
+  on: boolean
+  set: (on: boolean) => void
+}) {
+  return (
+    <Menu.CheckboxItem checked={on} onCheckedChange={set} closeOnClick>
+      <Icon /> {label}
+      {shortcut && <kbd>{shortcut}</kbd>}
+      <Menu.CheckboxItemIndicator>
+        <Check />
+      </Menu.CheckboxItemIndicator>
+    </Menu.CheckboxItem>
+  )
+}
 
 /** The menu beside the name of the page. */
 export function PageMenu({
@@ -30,7 +60,9 @@ export function PageMenu({
   vault,
   editor,
   panels,
-  tools,
+  source,
+  toggleSource,
+  resolved,
   touch,
   showHistory,
   open,
@@ -40,13 +72,24 @@ export function PageMenu({
   vault: Vault
   editor: EditorRef
   panels: Panels
-  // Panels without a button in the top bar.
-  tools: ReviewTool[]
+  // The note shows its Markdown.
+  source: boolean
+  toggleSource: () => void
+  // Its comments are all resolved, so the top bar has no button for them.
+  resolved: boolean
   touch: boolean
   showHistory: () => void
   open: (id: string) => Promise<boolean>
 }) {
   const text = (doc: Document) => editor.current?.getText() ?? doc.text
+  const side = (kind: RightPanel, Icon: LucideIcon) => (
+    <Toggle
+      Icon={Icon}
+      label={panelTitle(kind)}
+      on={panels.side === kind}
+      set={(on) => panels.showSide(on ? kind : null)}
+    />
+  )
 
   async function saveZip({ id, path }: Document) {
     try {
@@ -77,14 +120,17 @@ export function PageMenu({
       <MenuPopup label="Page actions" align="start">
         {doc ? (
           <>
-            <Menu.Item onClick={() => panels.showOutline(!panels.outline)}>
-              <ListTree /> {panels.outline ? 'Hide contents' : 'Show contents'}
-            </Menu.Item>
-            {tools.map(({ kind, Icon }) => (
-              <Menu.Item key={kind} onClick={() => panels.showSide(kind)}>
-                <Icon /> {panelTitle(kind)}
-              </Menu.Item>
-            ))}
+            <Toggle Icon={ListTree} label="Contents" on={panels.outline} set={panels.showOutline} />
+            {side('Backlinks', Link2)}
+            {side('History', History)}
+            {resolved && side('Comments', MessageSquare)}
+            <Toggle
+              Icon={CodeXml}
+              label="Source"
+              shortcut={touch ? undefined : keys('Mod-e')}
+              on={source}
+              set={toggleSource}
+            />
             {/* Elsewhere it has a shortcut and is in the editor's menu. */}
             {touch && (
               <Menu.Item onClick={() => editor.current?.find()}>
@@ -108,7 +154,6 @@ export function PageMenu({
             )}
           </>
         ) : (
-          // An attachment has no history button in the page tools.
           <Menu.Item onClick={showHistory}>
             <History /> Version history
           </Menu.Item>

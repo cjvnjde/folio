@@ -33,8 +33,10 @@ async function assistant() {
     comments,
     handle,
     /** Selects a passage, or shows the note with another text. */
-    show: (selection: SourceRange | null, text = doc.text) =>
-      update(element({ selection, rect: new DOMRect(), vault: { ...options.vault, doc: note(text) } })),
+    show: (selection: SourceRange | null, text = doc.text, changes: Partial<AssistantProps> = {}) =>
+      update(
+        element({ selection, rect: new DOMRect(), vault: { ...options.vault, doc: note(text) }, ...changes }),
+      ),
     toolbar: () => host.querySelector('[aria-label="Passage actions"]'),
     /** Writes into the open comment. */
     type: (text: string) =>
@@ -44,6 +46,7 @@ async function assistant() {
         field.dispatchEvent(new Event('input', { bubbles: true }))
       }),
     vault,
+    unsent: options.onUnsent,
   }
 }
 
@@ -81,6 +84,18 @@ it('drops an empty comment when something else is clicked, but not one with text
   await type('Why?')
   await clickNote()
   expect(cards()).toBe(1)
+})
+
+it('tells about an unsent comment once it is no longer beside the note', async () => {
+  const { handle, host, show, type, unsent } = await assistant()
+  await act(async () => handle.current!.comment(hello))
+  expect(unsent).toHaveBeenLastCalledWith(0)
+  await type('Why?')
+  expect(unsent).toHaveBeenLastCalledWith(1)
+  await show(null, undefined, { commentsHost: null })
+  expect(unsent).toHaveBeenLastCalledWith(0)
+  await act(async () => void host.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
+  expect(unsent).toHaveBeenLastCalledWith(1)
 })
 
 it('changes the panel only once a touch is a tap, and another comment only with its click', async () => {

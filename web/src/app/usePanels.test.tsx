@@ -9,7 +9,7 @@ import type { Screen } from './useScreen'
 
 const doc = { id: 'note', kind: 'note' } as Document
 const refocus = vi.fn()
-const wide: Screen = { small: false, phone: false, narrow: false, touch: false, dark: false }
+const wide: Screen = { small: false, narrow: false, touch: false, dark: false }
 
 function open(screen: Partial<Screen>) {
   return renderHook(

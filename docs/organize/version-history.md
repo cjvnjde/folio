@@ -3,7 +3,7 @@ title: Version history
 description: See earlier versions of a note in Folio, compare them with the current text, and go back without losing newer edits.
 ---
 
-Folio keeps the earlier versions of every note. Choose **Version history** at the top right. On a phone, it is in the menu next to the name of the note.
+Folio keeps the earlier versions of every note. Choose **Version history** in the menu next to the name of the note.
 
 ![A comparison of an earlier version with the current text, and the list of versions](../images/history.webp)
 

@@ -3,9 +3,9 @@ title: Your first note
 description: Create, write and find your first note in Folio, and learn how the workspace is laid out.
 ---
 
-![A note next to the folder tree, with the search and New note at the top left and the page tools at the top right](../images/workspace.webp)
+![A note next to the folder tree, with the search and New note at the top left](../images/workspace.webp)
 
-On the left are your files, with **Search vault** and **New note** above them. The note is in the middle. The buttons at the top right switch to the Markdown source and open the links, the versions and the comments of the note.
+On the left are your files, with **Search vault** and **New note** above them. The note is in the middle. The menu next to its name has everything else that you can do with it.
 
 ## Write a note
 
@@ -24,7 +24,7 @@ There is no save button. Folio saves while you type. Rest the mouse on the cloud
 
 ## Two views of the same text
 
-In **Live Preview**, you write in the finished page. Press <kbd>Ctrl/⌘</kbd> <kbd>E</kbd>, or use the button at the top right, to see the **Source**: the Markdown in the file.
+In **Live Preview**, you write in the finished page. Press <kbd>Ctrl/⌘</kbd> <kbd>E</kbd>, or choose **Source** in the menu next to the name of the note, to see the Markdown in the file. The button at the top right leads back.
 
 ![The same note as Markdown source with line numbers](../images/source.webp)
 

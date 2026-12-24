@@ -28,8 +28,6 @@ Comments, chat, contents and versions come up from the bottom:
 
 ![A comment in a panel below the note](../images/phone-comments.webp) ![The chat in a panel below the note](../images/phone-chat.webp)
 
-**Backlinks** and **Version history** are in the menu next to the name of the note.
-
 ## Tips
 
 - On Android, the back button closes a menu or panel before it leaves the note.

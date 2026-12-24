@@ -41,7 +41,7 @@ To search only the open note, press <kbd>Ctrl/⌘</kbd> <kbd>F</kbd>. The arrow 
 
 ## Find your way in a long note
 
-Open the menu next to the name of the note, at the top, and choose **Show contents**. It lists the headings and marks where you are.
+Open the menu next to the name of the note, at the top, and choose **Contents**. It lists the headings and marks where you are.
 
 ## Take notes out
 

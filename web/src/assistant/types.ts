@@ -37,6 +37,8 @@ export interface AssistantProps {
   commentsHost: HTMLElement | null
   showComments: () => void
   hideComments: () => void
+  /** Tells how many comments are written and not sent, apart from the one that is open beside the note. */
+  onUnsent: (comments: number) => void
   onTag: (name: string) => void
   /** Opens a note that was just made, with its title to fill in. */
   onCreated: (entry: Entry) => void
