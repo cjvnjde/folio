@@ -431,6 +431,23 @@ export const shots = {
       await park(page)
     },
   },
+  'chat-picture': {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      await page.click('.fn-access button', 'New chat')
+      await page.wait(`document.querySelector(${JSON.stringify(chatBox)})`)
+      await page.click(chatBox)
+      await page.type('Make a picture of the ridge at first light')
+      await page.key('Enter')
+      await answered(page, 'Should it have a lake')
+      await page.wait(`document.querySelector('.ai-picture img')?.complete`)
+      await sleep(1500)
+      // The buttons show while the mouse is there.
+      const [x, y, width, height] = await page.box('.ai-picture')
+      await page.move(x + width / 2, y + height / 2)
+      await sleep(600)
+    },
+  },
   passages: {
     async take(page) {
       await open(page, 'Journal/Morning light', { chat: true })

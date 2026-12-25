@@ -54,7 +54,11 @@ It can't read pages that need a sign-in or show their text only with JavaScript.
 
 ## Make a picture
 
-Say what you want to see. The picture shows below the answer. To change it, say how: “Make it darker”, or “The same without the text”. You get a changed copy, and the first one stays.
+Say what you want to see. The picture shows below the answer.
+
+![A chat without a note. Below the answer is the picture that the assistant made, with a button to download it](../images/chat-picture.webp)
+
+To change it, say how: “Make it darker”, or “The same without the text”. You get a changed copy, and the first one stays.
 
 Click the picture to see it large. **Add to the note** puts it below the text that you are reading, and **Download** saves it. You can also say where it belongs: “Put it below the introduction.”
 

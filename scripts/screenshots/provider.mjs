@@ -1,4 +1,5 @@
 // An AI provider with fixed answers, so that the pictures are the same each time.
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { tasks } from './vault.mjs'
@@ -9,6 +10,15 @@ const patch = (id, expectedText, replacement, finalReply) => ({
 })
 
 const answers = [
+  [
+    /picture of the ridge/i,
+    {
+      tool: 'make_picture',
+      args: { prompt: 'A mountain ridge at first light', name: 'Ridge at first light' },
+      then: 'Here is the ridge at first light. Should it have a lake in front?',
+      title: 'Ridge at first light',
+    },
+  ],
   [
     /every weekday at 8/i,
     {
@@ -122,6 +132,10 @@ export function startProvider(port, { slow = false } = {}) {
       if (slow) await sleep(700)
       return json({ text: spoken })
     }
+    if (request.url.endsWith('/images/generations'))
+      return json({
+        data: [{ b64_json: readFileSync(new URL('art/ridge.png', import.meta.url), 'base64') }],
+      })
     const { messages } = JSON.parse(body)
     const asked = texts(messages.findLast((message) => message.role === 'user').content)
     const answer = answers.find(([question]) =>
@@ -132,7 +146,9 @@ export function startProvider(port, { slow = false } = {}) {
     const send = (delta, finish_reason = null) =>
       response.write(`data: ${JSON.stringify({ choices: [{ delta, finish_reason }] })}\n\n`)
     if (slow) await sleep(1100)
-    if (answer?.tool) {
+    const naming = messages[0].content.startsWith('Name a chat')
+    const made = answer?.then && messages.at(-1).role === 'tool'
+    if (answer?.tool && !naming && !made) {
       send({
         tool_calls: [
           {
@@ -145,7 +161,7 @@ export function startProvider(port, { slow = false } = {}) {
       })
       send({}, 'tool_calls')
     } else {
-      const text = answer ?? 'Everything in this note looks ready for Saturday.'
+      const text = (naming ? answer?.title : made ? answer.then : answer) ?? 'Everything in this note looks ready for Saturday.'
       for (const content of slow ? text.split(/(?<= )/) : [text]) {
         send({ content })
         if (slow) await sleep(40)
