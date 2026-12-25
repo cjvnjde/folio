@@ -18,7 +18,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, makePicture}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture}
 
 // inComment are the tools with which a reply to a comment can change something.
 var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
@@ -53,8 +53,11 @@ func (w *work) tools() []tools.Tool {
 		if topic, ok := tools.TopicOf(t.Name); ok && !slices.Contains(w.topics, topic.Name) {
 			return true
 		}
-		if t.Name == readMemory.Name {
+		switch t.Name {
+		case readMemory.Name:
 			return !w.hasDetails()
+		case openServer.Name:
+			return len(w.servers) == len(w.mentioned)
 		}
 		if w.target != nil {
 			return !taskTool(t)
@@ -142,8 +145,8 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 		if topic, ok := tools.TopicOf(call.Function.Name); ok && !slices.Contains(w.topics, topic.Name) {
 			return answered{}, problem("guide_first", "Load the topic "+topic.Name+" with guide first. This tool comes with it.")
 		}
-		if server, _, ok := strings.Cut(call.Function.Name, "__"); ok {
-			return answered{}, problem("not_mentioned", "This message has no such tool. A server can be used only in a message that mentions it. Ask the owner to write @"+server+".")
+		if server, _, ok := strings.Cut(call.Function.Name, "__"); ok && len(w.servers) > 0 {
+			return answered{}, problem("open_first", "There is no such tool now. Those of a server come with open_server. Is "+server+" one of servers, and open?")
 		}
 		return answered{}, problem("unknown_tool", "There is no such tool in this request.")
 	}
@@ -170,6 +173,9 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 	fields, err := t.Run(c, args)
 	if topic, ok := fields["topic"].(string); ok && t.Name == "guide" {
 		w.learn(topic)
+	}
+	if server, ok := fields["server"].(string); ok && t.Name == openServer.Name {
+		fields, err = w.openServer(ctx, server)
 	}
 	return answered{fields, c.Media, strings.TrimSpace(last.Reply)}, err
 }
@@ -267,6 +273,9 @@ func (w *work) resultOf(ctx context.Context, at int, call toolCall) (result, err
 		r.Later = `{"loaded":"It is in your instructions."}`
 		return r, nil
 	}
+	if call.Function.Name == openServer.Name && !r.Failed {
+		r.Later = `{"closed":"It was open for that message only."}`
+	}
 	return w.count(call, r)
 }
 
@@ -328,8 +337,19 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 		w.writtenBytes += len(r.Content)
 		return r, nil
 	}
-	if t.Name == makePicture.Name {
+	switch t.Name {
+	case makePicture.Name:
 		w.painted++
+	case openServer.Name:
+		var was struct {
+			Server string `json:"server"`
+		}
+		if json.Unmarshal([]byte(r.Content), &was) == nil && was.Server != "" {
+			// It can be gone by now. Then its tools say so.
+			if _, err := w.openServer(ctx, was.Server); ctx.Err() != nil {
+				return r, err
+			}
+		}
 	}
 	w.report(doing(t, call))
 	w.lookups++

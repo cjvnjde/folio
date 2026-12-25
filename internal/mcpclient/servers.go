@@ -1,9 +1,9 @@
 // Package mcpclient lets Folio's assistant use the tools of other MCP servers,
-// which the owner sets up with MCP_SERVERS and mentions in a message with "@".
+// which the owner sets up with MCP_SERVERS.
 //
 // It is the other direction of internal/bridge, where agents use the tools of
-// Folio. Nothing here reads or changes the vault, and nothing is asked before a
-// session is opened for the servers of one message.
+// Folio. Nothing here reads or changes the vault. A session belongs to one message,
+// or only asks what the servers offer.
 package mcpclient
 
 import (
@@ -29,7 +29,8 @@ type Server struct {
 	// Header takes the token as it is, for a server that doesn't read
 	// "Authorization: Bearer".
 	Header string `json:"header"`
-	// Allow names the tools that may run without asking the owner.
+	// Allow names the tools that may run without asking the owner, if they want to
+	// be asked at all.
 	Allow []string `json:"allow"`
 }
 

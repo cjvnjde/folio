@@ -43,9 +43,18 @@ const (
 // Session is a connection to the servers of one message.
 type Session struct {
 	Tools []Tool
+	// Abouts describes the servers that answered, by their name.
+	Abouts map[string]About
 	// Problems says what is wrong with a server, by its name.
 	Problems map[string]string
 	open     []*mcp.ClientSession
+	size     int // of the tools, in bytes
+}
+
+// About is what a server says about itself. It is data, as all that it sends.
+type About struct {
+	Text  string
+	Tools []string // the names of all that it offers
 }
 
 // Tool is one that a server offers.
@@ -68,6 +77,13 @@ type Tool struct {
 // Open connects to servers and asks for their tools, all at the same time. One
 // that can't be used has a problem and no tools.
 func Open(ctx context.Context, servers []Server) *Session {
+	s := &Session{Abouts: map[string]About{}, Problems: map[string]string{}}
+	s.Add(ctx, servers)
+	return s
+}
+
+// Add connects to more servers.
+func (s *Session) Add(ctx context.Context, servers []Server) {
 	type answer struct {
 		session *mcp.ClientSession
 		tools   []*mcp.Tool
@@ -82,8 +98,6 @@ func Open(ctx context.Context, servers []Server) *Session {
 		})
 	}
 	wait.Wait()
-	s := &Session{Problems: map[string]string{}}
-	size := 0
 	for i, a := range answers {
 		server := servers[i]
 		if a.session != nil {
@@ -93,26 +107,42 @@ func Open(ctx context.Context, servers []Server) *Session {
 			s.Problems[server.Name] = a.err.Error()
 			continue
 		}
+		s.Abouts[server.Name] = about(a.session, a.tools)
 		left := 0
 		for _, offered := range a.tools {
 			tool, ok := server.tool(offered)
 			tool.session = a.session
 			cost := len(tool.Name) + len(tool.Description) + len(tool.Schema)
-			if !ok || cost > toolBytes || size+cost > allToolBytes || len(s.Tools) == maxTools {
+			if !ok || cost > toolBytes || s.size+cost > allToolBytes || len(s.Tools) == maxTools {
 				left++
 				continue
 			}
 			if _, taken := s.Find(tool.Name); taken {
 				tool.Name = shortName(tool.Name, tool.Own)
 			}
-			size += cost
+			s.size += cost
 			s.Tools = append(s.Tools, tool)
 		}
 		if left > 0 {
 			s.Problems[server.Name] = "it offers more tools than fit, so some are missing"
 		}
 	}
-	return s
+}
+
+// about reads what a server said when it signed Folio in.
+func about(session *mcp.ClientSession, offered []*mcp.Tool) About {
+	var a About
+	if hello := session.InitializeResult(); hello != nil {
+		a.Text = hello.Instructions
+		if info := hello.ServerInfo; info != nil {
+			a.Text = cmp.Or(info.Description, a.Text, info.Title)
+		}
+	}
+	a.Text = strings.ToValidUTF8(strings.Join(strings.Fields(a.Text), " "), "�")
+	for _, t := range offered {
+		a.Tools = append(a.Tools, t.Name)
+	}
+	return a
 }
 
 // Find is the tool with a name that the model used.

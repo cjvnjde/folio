@@ -53,6 +53,7 @@ export function startTracker(port, log = () => {}) {
       protocolVersion,
       capabilities: { tools: {} },
       serverInfo: { name: 'tracker', version: '1' },
+      instructions: 'The to-do list for the trips of the hiking club, with due dates.',
     }),
     'tools/list': () => ({ tools }),
     'tools/call'({ name, arguments: args = {} }) {

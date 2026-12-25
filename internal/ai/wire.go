@@ -21,7 +21,8 @@ type Config struct {
 	// Endpoint is the provider's origin, to show where prompts go.
 	Endpoint      string `json:"endpoint"`
 	ModelSettings `tstype:",extends"`
-	// Servers are the MCP servers that a message can mention.
+	// Servers are the MCP servers that the assistant can use, and that a message can
+	// mention.
 	Servers []ServerInfo `json:"servers,omitempty"`
 }
 
@@ -90,7 +91,7 @@ type RunRequest struct {
 	LinkIDs    []string `json:"linkIds,omitempty"`
 	ContextIDs []string `json:"contextIds,omitempty"`
 	// Servers are the names of the MCP servers that the message mentions. The
-	// assistant has their tools for this message only.
+	// assistant has their tools from the start, and opens others when it needs them.
 	Servers []string `json:"servers,omitempty"`
 	// ThreadID makes the run a reply in a comment thread. Otherwise it is a
 	// turn of the chat ConversationID, or of a new chat.
@@ -202,7 +203,7 @@ type RunEvent struct {
 	// Activity is all of that, with the last event.
 	Activity []Activity `json:"activity,omitempty"`
 	// Tasks are the paths of the scheduled tasks that the answer writes or
-	// changes. They don't run before the owner turns them on.
+	// changes. If the owner wants to be asked first, they turn them on.
 	Tasks []string `json:"tasks,omitempty"`
 	// Remembered are the lines of memory that the answer saved or forgot.
 	Remembered []Remembered `json:"remembered,omitempty"`
@@ -386,6 +387,9 @@ type Personal struct {
 	Instructions string `json:"instructions"`
 	// Remember lets it save what it learns in chats.
 	Remember bool `json:"remember"`
+	// AskFirst makes it ask before an MCP server may change something, and leaves it
+	// to the owner to turn on the tasks that it schedules.
+	AskFirst bool `json:"askFirst"`
 	// Memories are what it remembers, the oldest first.
 	Memories []Memory `json:"memories"`
 }
@@ -394,6 +398,7 @@ type Personal struct {
 type PersonalChange struct {
 	Instructions *string `json:"instructions,omitempty"`
 	Remember     *bool   `json:"remember,omitempty"`
+	AskFirst     *bool   `json:"askFirst,omitempty"`
 }
 
 // Memory is one fact about the owner.
@@ -660,6 +665,9 @@ type TaskList struct {
 	// Now is the time on the clock that the schedules are for, and Zone its name.
 	Now  time.Time `json:"now"`
 	Zone string    `json:"zone"`
+	// AskFirst is what the owner wants of the assistant: see Personal. Without it, a
+	// run can use all servers and all of their tools.
+	AskFirst bool `json:"askFirst,omitzero"`
 }
 
 // TaskSwitch is the body of PUT /api/ai/tasks/{id}: the owner turns a task on or

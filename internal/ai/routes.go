@@ -15,7 +15,7 @@
 //   - memory.go has what the owner wants in every chat, and what is remembered
 //   - tools.go runs the tools that it calls. They are those of internal/tools,
 //     which MCP clients get too
-//   - servers.go does the same for the MCP servers that the message mentions
+//   - servers.go does the same for the MCP servers that the owner set up
 //   - staged.go is the vault as these tools see it, with the changes so far
 //   - changes.go keeps the changes for the browser, draft.go those of a text
 //   - history.go saves the turn, and chats.go lists the chats
@@ -54,7 +54,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
 	mux.HandleFunc("POST /api/ai/runs/{id}/changes", s.claim)
 
-	// Prompts that run by themselves: tasks.go and task_run.go
+	// Prompts that run by themselves: tasks.go, task_made.go and task_run.go
 	mux.HandleFunc("GET /api/ai/tasks", s.listTasks)
 	mux.HandleFunc("PUT /api/ai/tasks/{id}", s.switchTask)
 	mux.HandleFunc("GET /api/ai/tasks/{id}/tools", s.taskTools)

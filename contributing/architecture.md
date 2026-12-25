@@ -26,7 +26,7 @@ flowchart LR
   Assistant -->|validated changes| Editor
   AI -->|changes that no browser took| Store
   AI <-->|public pages and search| Web[Web sources]
-  AI <-->|mentioned in a message| Servers[Other MCP servers]
+  AI <-->|when the model needs one| Servers[Other MCP servers]
   AI <-->|explicit requests| Provider[Optional model endpoint]
   Git <--> Remote[Optional private remote]
 ```

@@ -8,8 +8,9 @@ import type { Tasks } from './useTasks'
 const same = (a: ServerTool, b: ServerTool) => a.server === b.server && a.tool === b.tool
 
 /**
- * The way to turn a task on. One that uses MCP servers first asks which of their tools
- * may change something, because nobody can be asked during a run.
+ * The way to turn a task on. If the owner wants to be asked, one that uses MCP servers
+ * first asks which of their tools may change something, because nobody can be asked
+ * during a run.
  */
 export function useTurnOn(tasks: Tasks) {
   const [busy, setBusy] = useState(false)
@@ -24,8 +25,14 @@ export function useTurnOn(tasks: Tasks) {
   return {
     busy: busy || !!asking,
     start: (task: Task) => {
-      if (task.servers?.length) setAsking(task)
-      else void turnOn(task)
+      if (!task.servers?.length) void turnOn(task)
+      else if (tasks.askFirst) setAsking(task)
+      // What they allowed before counts again when they want to be asked again.
+      else
+        void turnOn(
+          task,
+          task.allow?.filter(({ server }) => task.servers!.includes(server)),
+        )
     },
     dialog: asking && (
       <AllowTools

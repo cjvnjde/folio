@@ -4,7 +4,7 @@ How the browser, the server and the model provider work together. What the assis
 
 **One chat, one send action.** This is intentional: there is no mode switch and no approval queue. A comment is an instruction for the assistant too.
 
-**A run only reads.** It can't change the vault while it works, and can't run commands. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) that a message mentions. Its changes are made [when it is over](#how-a-change-is-made): by the browser, or by the server when no browser shows the note. The [tools](tools.md) are the same as those of agents over MCP.
+**A run only reads.** It can't change the vault while it works, and can't run commands. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) of the owner. Its changes are made [when it is over](#how-a-change-is-made): by the browser, or by the server when no browser shows the note. The [tools](tools.md) are the same as those of agents over MCP.
 
 ## How a change is made
 
@@ -84,7 +84,7 @@ The instructions stay the same during a chat, and what changes, such as the time
 
 ### Instructions and memory
 
-What the owner wants in every chat is in two tables of the app's database, not in the vault: `ai_personal` with the instructions and the switch, and `ai_memories` with one line per fact, up to 200 of 300 characters. A line can have details, up to 4,000 characters of Markdown. [memory.go](../internal/ai/memory.go) has all of it.
+What the owner wants in every chat is in two tables of the app's database, not in the vault: `ai_personal` with the instructions and the switches, and `ai_memories` with one line per fact, up to 200 of 300 characters. A line can have details, up to 4,000 characters of Markdown. [memory.go](../internal/ai/memory.go) has all of it.
 
 | | Where the model gets it | Why there |
 | --- | --- | --- |
@@ -213,7 +213,7 @@ Success: `200 {"id":"run-demo-1"}`. This acknowledges the run, not its result. U
 - Omit both `selection` and `passages` for the whole page. Otherwise supply a nonempty exact quote and zero-based half-open `[from,to)` offsets in **UTF-16 code units** of raw Markdown. Preserve CRLF and do not split a surrogate pair or CRLF. The same coordinate system applies to returned edits.
 - For inline references in page chat use `passages` with one to sixteen objects like `{"id":1,"from":0,"to":5,"quote":"hello"}`. Each positive ID is unique within the turn and matches a prompt token such as `@selection:1`. Offsets follow the same rules as `selection`. Use this field only without `selection` or `threadId`. One passage uses the ordinary selection window. Multiple passages share a 24 KiB quote budget and the provider receives each one with its token as the ID. Every edit must fit within one passage.
 - `autoIds` offers files for on-demand reading. `linkIds` shares metadata only. `contextIds` includes content in the first request for clients that explicitly request it. All three arrays are optional. Supply each ID only once. The provider receives `files` entries with `path`, `bytes`, `markdown`, `linkOnly`, an `image` embed for pictures and `onDemand: true` for on-demand reads.
-- `servers` has the names of up to four [MCP servers](#other-mcp-servers) of `MCP_SERVERS` that the message mentions. Page chat only. An unknown name gives 400.
+- `servers` has the names of up to four [MCP servers](#other-mcp-servers) of `MCP_SERVERS` that the message mentions. Page chat only. An unknown name gives 400. The model can open the others by itself.
 - The provider can read files that are offered on demand, and any other file of the vault, with its tools. The contents of a file in `linkIds` stay hidden from it, also from its other tools: a search finds the file by the words in its path and never by its text or its tags, its tags and its links are not listed, and a copy of it stays hidden too.
 - For page chat, omit `conversationId` to start a conversation named by `requestId`; reuse the conversation ID with a **new** request ID to continue. For inline runs, use `threadId` instead of `conversationId` and supply a selection matching the open thread's anchor after reanchoring. The run endpoint does not append thread messages for you.
 
@@ -347,11 +347,12 @@ A call with a mistake, such as an unknown path, text that is not there or a name
 
 ### Other MCP servers
 
-The owner sets up servers with [`MCP_SERVERS`](../docs/ai/mcp-servers.md) and mentions them in a message. This is the other direction of the [MCP server](mcp.md) that agents connect to, and shares no code with it. [internal/mcpclient](../internal/mcpclient/) talks to the servers, and [servers.go](../internal/ai/servers.go) decides what the model may do with them.
+The owner sets up servers with [`MCP_SERVERS`](../docs/ai/mcp-servers.md), and the model decides when it needs one. This is the other direction of the [MCP server](mcp.md) that agents connect to, and shares no code with it. [internal/mcpclient](../internal/mcpclient/) talks to the servers, and [servers.go](../internal/ai/servers.go) decides what the model may do with them.
 
-- **One message, one session.** The names in `servers` are connected side by side when the run starts and closed when it ends. Without names there is no request, no tool and no name of a server in the input of the model. A server that can't be reached becomes a remark in the input and at the end of the answer.
-- **Tools** are called `server__tool`. They are not part of [the tools of every AI](tools.md), because they come from outside. The schema of a server is passed on as it is. A call of a tool without the mention returns `not_mentioned`, for example because an earlier answer had it.
-- **Asking.** `Tool.Asks` in [session.go](../internal/mcpclient/session.go) has the rule, and its reasons are in the [security model](security.md#untrusted-documents-and-integrations). The run sends `{"ask":{"id":"…","server":"…","tool":"…","arguments":"…"}}` and waits up to five minutes for `PUT /api/ai/runs/{id}/calls/{call}` with `{"allow":true}` or `{"allow":false}`. The answer returns 404 when nothing waits for it. After a question without an answer, the rest of the run asks nothing more and declines.
+- **What the model knows.** The input of each chat message has `servers`: the name of each, what it says about itself and the names of its tools, in up to 6 KB for all together. `greet` learns that in the background when Folio starts, and again for a server that didn't answer, at most every ten minutes. It is only in memory, and nothing waits for it. What a server says goes into the input as data, never into the instructions.
+- **Opening.** `open_server` connects to one and brings its tools into the run, so a message without a need for it costs no connection and no long list of tools. A server that the owner mentions is open from the start: those in `servers` of the request are connected side by side. One of them that can't be reached becomes a remark in the input and at the end of the answer. All are closed when the run ends. After a restart, `repeat` opens those again that the run had opened. Comments have no servers, because nobody would see the calls there.
+- **Tools** are called `server__tool`. They are not part of [the tools of every AI](tools.md), because they come from outside. The schema of a server is passed on as it is. A call of a tool whose server isn't open returns `open_first`, for example because an earlier answer had it.
+- **Asking.** Without `askFirst` in [the owner's settings](#instructions-and-memory), which is the default, calls run at once. With it, `Tool.Asks` in [session.go](../internal/mcpclient/session.go) has the rule, and its reasons are in the [security model](security.md#untrusted-documents-and-integrations). The run sends `{"ask":{"id":"…","server":"…","tool":"…","arguments":"…"}}` and waits up to five minutes for `PUT /api/ai/runs/{id}/calls/{call}` with `{"allow":true}` or `{"allow":false}`. The answer returns 404 when nothing waits for it. After a question without an answer, the rest of the run asks nothing more and declines.
 - **Results** are cut to 16 KiB each and 96 KiB for a run, apart from the budget of the vault's tools. A run allows 24 calls. They go into the transcript of the chat like other results.
 - **What was used** is in the `activity` of the answer, as `server`: `{server, tool, arguments, status}`, where `status` is `done`, `failed`, `declined`, or `unknown` when the server may have done something but didn't answer. A run that fails after a call names it in its error.
 - **A call that a server turns down** with a JSON-RPC error for a request that it did not carry out (`-32700`, `-32600`, `-32601` or `-32602`, for example because an argument is missing) is `failed`, like a result with `isError`. The model gets the server's message and can correct the call. After a time-out, a lost connection or any other error it is `unknown`, and the model is told not to repeat a call that changes something.
@@ -367,11 +368,14 @@ A scheduled task is a [saved prompt](../docs/ai/scheduled-tasks.md) with the pro
 | [schedule.go](../internal/schedule/schedule.go) | Reads a schedule in words, and finds the next time. The web app has the same words in [schedule.ts](../web/src/tasks/schedule.ts), only for its dialog. |
 | [templates/tasks.go](../internal/templates/tasks.go) | Reads the task in a note, and its **terms**: a hash over the prompt, the schedule, the target and the servers. |
 | [tasks.go](../internal/ai/tasks.go) | What the owner agreed to, and the routes. |
+| [task_made.go](../internal/ai/task_made.go) | Turns on what the assistant made for the owner. |
 | [task_run.go](../internal/ai/task_run.go) | Starts runs at their time and keeps their results. |
 | [task_changes.go](../internal/ai/task_changes.go) | Lets a run change its target and nothing else. |
 | [web/src/tasks](../web/src/tasks/) | The strip above a prompt, the dialog, the list and the cards in the chat. |
 
-**The agreement.** A note can come from an import, from Git, an agent or the assistant, so it never says whether its task is on. The table `ai_tasks` in `state/app.sqlite` does, with the terms, the revision of the note, the tools that the owner allowed and the last result. `PUT /api/ai/tasks/{id}` is the only way to turn one on. It needs the `hash` of the note as the owner sees it, and returns 409 for any other.
+**The agreement.** A note can come from an import, from Git, an agent or the assistant, so it never says whether its task is on. The table `ai_tasks` in `state/app.sqlite` does, with the terms, the revision of the note, the tools that the owner allowed and the last result. `PUT /api/ai/tasks/{id}` turns one on. It needs the `hash` of the note as the owner sees it, and returns 409 for any other.
+
+The only other way is in [task_made.go](../internal/ai/task_made.go), for a task that the assistant wrote in a chat of an owner without `askFirst`. The note comes only when somebody [makes the changes](#how-a-change-is-made) of the answer. So `ai_tasks_made` keeps its path and its terms for a day, and `turnOnMade` turns the task on when a note with exactly these terms is there. One that was there before keeps its state: a change of the assistant doesn't pause it, and doesn't turn it on either.
 
 A task runs only while its note has the terms of the agreement. When they differ, `ownerChanged` walks through the history of the note. If every revision that changed the terms has the source `browser`, the owner made the change, and the agreement moves along. Otherwise the task is paused. That is why the browser marks its operations with `assisted` when they do what the assistant proposed: they get the source `assistant`. An unsent edit of the assistant is never merged with one of the owner in the outbox. What Git or an agent changed is a revision of its own, so a later edit of the owner can't hide it.
 
@@ -379,7 +383,7 @@ A task runs only while its note has the terms of the agreement. When they differ
 
 - It has the tools that read, without `read_canvas`, and those in `inTask`: `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`. `limited` checks the target at each call, and `keep` checks it again before it saves. The vault checks the folder a third time with `RestrictedFolder`.
 - Its changes are staged like those of a chat, and saved only after a successful answer: one operation for each note, with the source `task` and the text that the run saw as its base. So they merge with what was written meanwhile, and with edits that a browser still has to send. `pages` of the result has the IDs of the notes that were saved, also when a later one failed.
-- MCP servers come from `servers` in the note. A tool with `Tool.Asks` runs only if the agreement allows it, and is declined otherwise. A mention in the text counts for nothing.
+- With `askFirst`, a run has only the MCP servers in `servers` of the note. A tool with `Tool.Asks` runs only if the agreement allows it, and is declined otherwise. Without it, a run can open all servers and use all of their tools, and `servers` only says which are open from the start. A mention in the text counts for nothing.
 
 **Time.** All times are in the zone of the server. `Handled` is the time up to which nothing is left to do, so a task that was missed several times runs once. A time that the clock skips comes later, and one that it shows twice counts once. One task runs once at a time, and two tasks run side by side. `Close` stops a run. If it has done nothing on another server yet, it starts again with the server. Otherwise nobody knows what was done, so it counts as failed. The same is true after a crash. The agreement notes when a run starts and when it begins to save, so the result of a run that never ended says whether some of its changes can be in the notes. Which task is running is only in memory: a task whose result could not be saved runs again at its next time.
 
@@ -387,7 +391,7 @@ A task runs only while its note has the terms of the agreement. When they differ
 
 **Pauses.** Three failures in a row pause a task. One whose note is in the trash, or has had no schedule for ten minutes, loses its agreement.
 
-**In the chat,** `tasks` of the last event and of the answer in the history has the paths of the tasks that the answer wrote. The browser shows a card with **Turn on** for them. The model learns how to write one from the topic `schedule` of [the guide](tools.md#the-guide).
+**In the chat,** `tasks` of the last event and of the answer in the history has the paths of the tasks that the answer wrote. The browser shows a card for each, with **Turn on** if it is off. The model learns how to write one from the topic `schedule` of [the guide](tools.md#the-guide).
 
 See [tests of tasks](../internal/ai/tasks_test.go) and [of schedules](../internal/schedule/schedule_test.go).
 

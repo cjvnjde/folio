@@ -389,7 +389,7 @@ func TestServersOfATask(t *testing.T) {
 		last := in.Messages[len(in.Messages)-1].Content
 		switch round % 3 {
 		case 1:
-			if !slices.Equal(in.Servers, []string{"Tracker"}) || !strings.Contains(in.Messages[0].Content, "# MCP servers") {
+			if len(in.Servers) != 1 || in.Servers[0].Name != "Tracker" || !in.Servers[0].Open || in.offers("open_server") || !strings.Contains(in.Messages[0].Content, "the owner allowed for this task") {
 				t.Error("doesn't know its server")
 			}
 			sendTool(w, "1", "Tracker__list_issues", `{}`)
@@ -409,6 +409,7 @@ func TestServersOfATask(t *testing.T) {
 		t.Fatalf("%+v", task)
 	}
 	tr := withTracker(t, s)
+	askFirst(t, mux)
 	var offer TaskTools
 	if err := json.Unmarshal(call(t, mux, "GET", "/api/ai/tasks/"+taskID+"/tools", nil, 200), &offer); err != nil {
 		t.Fatal(err)
@@ -434,6 +435,33 @@ func TestServersOfATask(t *testing.T) {
 	due(t, s)
 	if _, calls := tr.seen(); calls != "list_issues{}\nlist_issues{}\ncreate_issue{\"title\":\"New\"}" {
 		t.Error(calls)
+	}
+}
+
+func TestATaskUsesServersWithoutAsking(t *testing.T) {
+	round := 0
+	s, _, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		switch round++; round {
+		case 1:
+			if len(in.Servers) != 2 || in.offers("Tracker__create_issue") {
+				t.Errorf("%+v", in.Servers)
+			}
+			sendTool(w, "1", "open_server", `{"name":"Tracker"}`)
+		case 2:
+			sendTool(w, "2", "Tracker__create_issue", `{}`)
+		default:
+			sendChunks(w, "Done.")
+		}
+	})
+	tr := withTracker(t, s)
+	turnOn(t, mux)
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	if _, calls := tr.seen(); calls != "create_issue{}" {
+		t.Fatal(calls)
+	}
+	if last := seen(t, mux).Last; last.Failed || len(last.Calls) != 1 || last.Calls[0].Status != CallStatusDone {
+		t.Fatalf("%+v", last)
 	}
 }
 
@@ -773,6 +801,80 @@ func TestTasksThatCannotRun(t *testing.T) {
 	}
 }
 
+// write saves the note of a task as the app does it for an answer.
+func write(t *testing.T, store *vault.Store, path, text string) {
+	t.Helper()
+	edits++
+	if _, err := store.Apply(vault.Operation{
+		Kind: vault.OpKindCreate, OpID: fmt.Sprintf("edit-%d", edits), EntityID: taskID, DeviceID: "test-made", DeviceSequence: edits,
+		Path: path, Text: text, EditedAt: time.Now(), Adapter: vault.Adapter{Source: vault.SourceAssistant},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestATaskThatTheChatMadeIsOn(t *testing.T) {
+	for _, ask := range []bool{false, true} {
+		changed := strings.Replace(taskText, "8:00", "9:00", 1)
+		round := 0
+		s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+			if in.AskFirst != ask {
+				t.Error("the model doesn't know what the owner wants")
+			}
+			round++
+			args, _ := json.Marshal(map[string]string{"path": taskNote, "text": taskText, "finalReply": "It runs every morning."})
+			if round > 1 {
+				args, _ = json.Marshal(map[string]any{"id": taskID, "edits": []map[string]string{{"expectedText": "8:00", "replacement": "9:00"}}, "finalReply": "At 9 now."})
+				sendTool(w, "1", "patch_note", string(args))
+				return
+			}
+			sendTool(w, "1", "create_note", string(args))
+		})
+		if ask {
+			askFirst(t, mux)
+		}
+		q := snapshot("make", "one two")
+		q.Prompt = "Every morning at 8, list my open tasks in Today."
+		runEvents(t, mux, q)
+		if all, err := s.agreements(); err != nil || len(all) != 0 {
+			t.Fatal("on before there is a note:", all, err)
+		}
+		write(t, store, taskNote, taskText)
+		if task := seen(t, mux); task.On == ask || task.Next.IsZero() != ask {
+			t.Fatalf("asking %v: %+v", ask, task)
+		}
+		if ask {
+			continue
+		}
+		// It stays on after a change of the assistant, but not after one of an agent.
+		q = snapshot("change", "one two")
+		q.Prompt = "Run that task at 9."
+		if _, final := runEvents(t, mux, q); len(final.Tasks) != 1 {
+			t.Fatalf("%+v", final)
+		}
+		if task := seen(t, mux); !task.On || task.Paused != "" {
+			t.Fatalf("%+v", task)
+		}
+		edit(t, store, vault.SourceAssistant, taskID, changed)
+		if task := seen(t, mux); !task.On || task.Paused != "" || task.Next.Local().Hour() != 9 {
+			t.Fatalf("%+v", task)
+		}
+		edit(t, store, vault.SourceMCP, taskID, strings.Replace(changed, "List", "Delete", 1))
+		if task := seen(t, mux); task.Paused != TaskPauseChanged {
+			t.Fatalf("%+v", task)
+		}
+		// One that the owner turned off stays off.
+		call(t, mux, "PUT", "/api/ai/tasks/"+taskID, TaskSwitch{}, 200)
+		edit(t, store, vault.SourceBrowser, taskID, taskText)
+		q = snapshot("again", "one two")
+		runEvents(t, mux, q)
+		edit(t, store, vault.SourceAssistant, taskID, changed)
+		if task := seen(t, mux); task.On {
+			t.Fatalf("%+v", task)
+		}
+	}
+}
+
 func TestTheChatPreparesATask(t *testing.T) {
 	round := 0
 	s, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
@@ -798,6 +900,6 @@ func TestTheChatPreparesATask(t *testing.T) {
 		t.Error("the chat forgot the task:", got)
 	}
 	if all, err := s.agreements(); err != nil || len(all) != 0 {
-		t.Error("turned on by the assistant:", all, err)
+		t.Error("turned on without a note:", all, err)
 	}
 }

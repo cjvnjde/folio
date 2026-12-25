@@ -48,7 +48,9 @@ type Service struct {
 	closing chan struct{}
 	mu      sync.Mutex // guards what follows, never held during I/O
 	config  Config
-	windows map[string]int // tokens that each model of the provider can read
+	windows map[string]int             // tokens that each model of the provider can read
+	abouts  map[string]mcpclient.About // what the MCP servers said about themselves
+	greeted time.Time                  // when they were last asked for that
 	runs    map[string]*run
 	active  map[*run]struct{} // includes synchronous provider requests
 	closed  bool
@@ -74,7 +76,7 @@ type Settings struct {
 	SearchURL, SearchKey string
 	// The folder for new attachments, or empty for one beside each note.
 	Attachments string
-	// Servers are the MCP servers that the owner can mention.
+	// Servers are the MCP servers that the assistant can use.
 	Servers []mcpclient.Server
 }
 

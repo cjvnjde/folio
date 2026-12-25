@@ -9,6 +9,8 @@ export interface Tasks {
   list: Task[]
   /** The name of the server's time zone, if its clock differs from the one here. */
   zone: string
+  /** Whether the owner wants to agree to what may change something elsewhere. */
+  askFirst: boolean
   /** Asks the server again, for example after a new schedule. */
   refresh: () => Promise<TaskList | undefined>
   /** The owner agrees to the task as they see it, and it runs from now on. */
@@ -66,6 +68,7 @@ export function useTasks(vault: Vault, configured: boolean): Tasks {
     return {
       list: (configured && known?.tasks) || none,
       zone: now && offset(now) !== -new Date(now).getTimezoneOffset() ? known.zone : '',
+      askFirst: !!known?.askFirst,
       refresh,
       turnOn: ({ id }, allow) =>
         change(async () => {

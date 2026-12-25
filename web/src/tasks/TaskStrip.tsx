@@ -58,7 +58,7 @@ export function When({ task, zone }: { task: Task; zone: string }) {
   )
 }
 
-/** What a task writes to and may use, after when it runs. */
+/** What a task writes to and uses, after when it runs. */
 export function Reach({ task, vault }: { task: Task; vault: Vault }) {
   return (
     <>
@@ -68,7 +68,7 @@ export function Reach({ task, vault }: { task: Task; vault: Vault }) {
           <Target task={task} vault={vault} />
         </>
       )}
-      {!!task.servers?.length && ` · may use ${task.servers.join(', ')}`}
+      {!!task.servers?.length && ` · uses ${task.servers.join(', ')}`}
     </>
   )
 }

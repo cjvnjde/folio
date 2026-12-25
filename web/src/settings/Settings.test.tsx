@@ -25,6 +25,7 @@ HTMLDialogElement.prototype.close = function () {
 const personal: Personal = {
   instructions: 'Use metric units.',
   remember: true,
+  askFirst: false,
   memories: [
     { id: 'dog', text: 'Has a dog', at: '2026-01-02T10:00:00Z' },
     { id: 'tea', text: 'Likes tea', at: '2026-01-03T10:00:00Z' },
@@ -116,6 +117,21 @@ it('opens where an update waits', async () => {
 it('opens at the area that a message leads to', async () => {
   await open({ deployed: 'v2', start: 'AI' })
   expect(page.querySelector('.dialog-body h2')!.textContent).toBe('AI')
+})
+
+it('says what works without asking, and can bring the questions back', async () => {
+  await open({
+    start: 'AI',
+    session: { ai: { ...ai, servers: [{ name: 'Tracker' }] } } as unknown as Session,
+  })
+  const part = $('.settings-part')
+  const box = part.querySelector('input')!
+  expect(box.checked).toBe(true)
+  expect(part.textContent).toContain('changes things in Tracker')
+  await act(async () => box.click())
+  expect(changePersonal).toHaveBeenCalledWith({ askFirst: true })
+  expect(box.checked).toBe(false)
+  expect(part.textContent).toContain('It asks before it changes something in Tracker.')
 })
 
 it('goes from page to page on a phone, and back with Escape', async () => {

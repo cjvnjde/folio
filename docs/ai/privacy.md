@@ -3,7 +3,7 @@ title: What the AI can see
 description: Which parts of your notes Folio sends to an AI provider, when it does, and how to keep notes away from it.
 ---
 
-**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a voice note, or a request for a picture or icon. A [scheduled task](scheduled-tasks.md) that you turned on sends something at each run.
+**Without a provider, nothing is sent.** With one, Folio sends something only when you ask: with a chat message, a comment, a voice note, or a request for a picture or icon. A [scheduled task](scheduled-tasks.md) sends something at each run while it is on.
 
 ## What goes to the provider
 
@@ -28,14 +28,14 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 - **Web search:** the search words go to Brave or to your SearXNG server.
 - **Web pages:** your server opens them, not your browser. The page sees the address of your server, and none of your sign-ins.
-- **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added and mention with `@`: they get what the model writes into a call, and that can be text from your notes. The provider gets their answers. Without a mention, they get nothing. A scheduled task uses the ones that you chose for it.
+- **[MCP servers](mcp-servers.md#what-the-server-sees)** that you added: when the assistant uses one, it gets what the model writes into a call, and that can be text from your notes. The provider gets the answers, and with each chat message the names of your servers and what they are for.
 
 ## What it can't do
 
 - It can't change anything without a message or a comment from you. You can undo what it did, in the note or with the [version history](../organize/version-history.md).
-- A [scheduled task](scheduled-tasks.md#what-a-run-can-change) works by itself, but writes only to the note or folder that you named, and only after you turned it on. You can undo that too.
+- A [scheduled task](scheduled-tasks.md#what-a-run-can-change) works by itself, but writes only to the note or folder that you named, and only for a task that you asked for or turned on. You can undo that too.
 - It can't run programs on your server.
-- It can't use an MCP server that you don't mention in the message, and asks you before a tool there may change something. A scheduled task can use only what you allowed when you turned it on.
+- It can't use other services than the web and the MCP servers that you added. It changes things in a server without asking, and Folio can't undo that. If you want to be asked, turn off [Work without asking](mcp-servers.md#be-asked-first).
 - It can't see your password, your keys or your settings, apart from your [instructions](memory.md).
 
 ## Keep notes away from AI

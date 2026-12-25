@@ -6,42 +6,70 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"folio/internal/mcpclient"
 	"folio/internal/tools"
 )
 
-// Other MCP servers. The owner sets them up, and a message that mentions one
-// with "@" gives the assistant its tools, for that message only. Without a
-// mention, no server hears of a message and no model hears of a server.
+// Other MCP servers. The owner sets them up, and the model learns with each message
+// of a chat which there are and what they say about themselves. It opens one when it
+// needs it, and gets its tools for that message only. One that the owner mentions
+// with "@" is open from the start.
 //
 // Unlike a change in the workspace, a call can't be checked, held back until the
-// answer is done or undone. So the owner agrees to each one that may change
-// something, unless they allowed the tool in the setting.
+// answer is done or undone. An owner who wants that agrees to each one that may
+// change something, unless they allowed the tool in the setting.
 
 // What a message may use of all servers together.
 const (
 	maxServerCalls   = 24
 	serverBytes      = 96 << 10 // of results
 	shownCallBytes   = 2 << 10  // of the arguments that the chat keeps to show
-	maxServersInChat = 4
+	maxServersInChat = 4        // that a message can mention
+	introductions    = 6 << 10  // of what the model learns about all of them
+	longestAbout     = 300
+	meetAgain        = 10 * time.Minute
 )
 
 // outside is the part of a run that has to do with other MCP servers.
 type outside struct {
-	hasServers bool // the owner set some up
-	mentioned  []mcpclient.Server
-	session    *mcpclient.Session
-	permit     func(context.Context, ServerQuestion) (bool, error)
-	calls      []ServerCall
-	received   int  // bytes
-	away       bool // the owner did not answer a question
+	servers   []mcpclient.Server // that the run can open
+	mentioned []mcpclient.Server // that are open from the start
+	session   *mcpclient.Session
+	// abouts is what they said about themselves so far, and met notes what they say now.
+	abouts   map[string]mcpclient.About
+	met      func(*mcpclient.Session)
+	permit   func(context.Context, ServerQuestion) (bool, error)
+	calls    []ServerCall
+	received int  // bytes
+	away     bool // the owner did not answer a question
+}
+
+// offered is a server as the model learns about it.
+type offered struct {
+	Name  string `json:"name"`
+	About string `json:"about,omitempty"`
+	Tools string `json:"tools,omitempty"`
+	Open  bool   `json:"open,omitzero"`
 }
 
 var errNoOwner = errors.New("the owner did not answer")
+
+// openServer gets the tools of a server. The work does it: use in tools.go.
+var openServer = tools.Define(tools.Tool{
+	Name:        "open_server",
+	Description: "Get the tools of one of servers, for this message.",
+	Activity:    "Connecting…", Needs: []tools.Scope{tools.Read},
+}, func(_ *tools.Call, in struct {
+	Name string `json:"name"`
+}) (tools.Fields, error) {
+	return tools.Fields{"server": in.Name}, nil
+})
 
 // mentioned are the servers that a request names.
 func (s *Service) mentioned(q RunRequest) (list []mcpclient.Server, err error) {
@@ -64,22 +92,133 @@ func (s *Service) mentioned(q RunRequest) (list []mcpclient.Server, err error) {
 	return list, nil
 }
 
-// connect opens the servers of the message. The answer comes also without one
-// that can't be reached, and says so.
-func (w *work) connect(ctx context.Context) {
-	if len(w.mentioned) == 0 {
+// introduce gives a run the servers that it can open, with what is known of them.
+func (s *Service) introduce(w *work, servers []mcpclient.Server) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w.servers, w.abouts, w.met = servers, maps.Clone(s.abouts), s.meet
+}
+
+// meet notes what servers say about themselves.
+func (s *Service) meet(session *mcpclient.Session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.abouts == nil {
+		s.abouts = map[string]mcpclient.About{}
+	}
+	maps.Copy(s.abouts, session.Abouts)
+}
+
+// greet asks the servers that Folio doesn't know yet what they offer, so that the
+// model can choose. Nothing waits for it.
+func (s *Service) greet() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	strangers := slices.DeleteFunc(slices.Clone(s.servers), func(server mcpclient.Server) bool {
+		_, ok := s.abouts[server.Name]
+		return ok
+	})
+	if len(strangers) == 0 || s.closed || time.Since(s.greeted) < meetAgain {
 		return
 	}
-	for _, server := range w.mentioned {
-		w.in.Servers = append(w.in.Servers, server.Name)
+	s.greeted = time.Now()
+	ctx, stop := context.WithCancel(context.Background())
+	s.workers.Go(func() {
+		defer survive("MCP servers", func() {})
+		defer stop()
+		session := mcpclient.Open(ctx, strangers)
+		defer session.Close()
+		s.meet(session)
+	})
+	go func() {
+		select {
+		case <-s.closing:
+			stop()
+		case <-ctx.Done():
+		}
+	}()
+}
+
+// connect opens the servers that the message mentions, and tells the model about
+// all. The answer comes also without one that can't be reached, and says so.
+func (w *work) connect(ctx context.Context) {
+	if len(w.mentioned) > 0 {
+		w.connectTo(ctx, w.mentioned)
 	}
-	w.report("Connecting to " + strings.Join(w.in.Servers, ", ") + "…")
-	w.session = mcpclient.Open(ctx, w.mentioned)
 	for _, server := range w.mentioned {
 		if reason, ok := w.session.Problems[server.Name]; ok {
 			w.in.Omissions = append(w.in.Omissions, "MCP server "+server.Name+": "+reason+".")
 		}
 	}
+	for _, server := range w.servers {
+		one, about := offered{Name: server.Name}, w.abouts[server.Name]
+		if w.session != nil && about.Text == "" {
+			about = w.session.Abouts[server.Name]
+		}
+		one.About = visible(shorten(about.Text, min(longestAbout, introductions/len(w.servers)/3)))
+		if one.Open = w.isOpen(server.Name); !one.Open {
+			one.Tools = visible(shorten(strings.Join(about.Tools, ", "), introductions/len(w.servers)/3*2))
+		}
+		w.in.Servers = append(w.in.Servers, one)
+	}
+}
+
+func (w *work) connectTo(ctx context.Context, servers []mcpclient.Server) {
+	names := make([]string, len(servers))
+	for i, server := range servers {
+		names[i] = server.Name
+	}
+	w.report("Connecting to " + strings.Join(names, ", ") + "…")
+	if w.session == nil {
+		w.session = mcpclient.Open(ctx, servers)
+	} else {
+		w.session.Add(ctx, servers)
+	}
+	if w.met != nil {
+		w.met(w.session)
+	}
+}
+
+func (w *work) isOpen(server string) bool {
+	if w.session == nil {
+		return false
+	}
+	_, ok := w.session.Abouts[server]
+	return ok
+}
+
+// openServer brings the tools of a server into the run.
+func (w *work) openServer(ctx context.Context, name string) (tools.Fields, error) {
+	at := slices.IndexFunc(w.servers, func(server mcpclient.Server) bool { return strings.EqualFold(server.Name, name) })
+	if at < 0 {
+		return nil, problem("not_found", "There is no such server. The names are in servers.")
+	}
+	name = w.servers[at].Name
+	known := w.isOpen(name)
+	if w.session != nil {
+		_, tried := w.session.Problems[name]
+		known = known || tried
+	}
+	if !known {
+		if w.connectTo(ctx, w.servers[at:at+1]); ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	reason := w.session.Problems[name]
+	if !w.isOpen(name) {
+		return nil, problem("unavailable", name+" can't be used now: "+reason+". Say so if the owner needs it.")
+	}
+	own := []string{}
+	for _, t := range w.session.Tools {
+		if t.Server == name {
+			own = append(own, t.Name)
+		}
+	}
+	fields := tools.Fields{"server": name, "tools": own}
+	if reason != "" {
+		fields["note"] = reason
+	}
+	return fields, nil
 }
 
 func (w *work) serverSpecs() []toolSpec {
@@ -93,7 +232,7 @@ func (w *work) serverSpecs() []toolSpec {
 	return list
 }
 
-// callServer makes a call, after the owner agreed if they have to.
+// callServer makes a call, after the owner agreed if they want to be asked.
 func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (tools.Fields, error) {
 	if len(w.calls) >= maxServerCalls || w.received >= serverBytes {
 		return nil, problem("budget", "There were enough calls to servers for one message. Answer with what you have.")
@@ -112,7 +251,7 @@ func (w *work) callServer(ctx context.Context, t mcpclient.Tool, raw string) (to
 		call.Status = status
 		w.calls = append(w.calls, call)
 	}
-	if t.Asks {
+	if t.Asks && w.owner.AskFirst {
 		allowed, err := w.agree(ctx, t, args)
 		if err != nil {
 			return nil, err

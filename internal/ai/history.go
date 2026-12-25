@@ -232,7 +232,7 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 			return errHistory
 		}
 	}
-	if tx.Commit() != nil {
+	if tx.Commit() != nil || s.made(w) != nil {
 		return errHistory
 	}
 	return nil

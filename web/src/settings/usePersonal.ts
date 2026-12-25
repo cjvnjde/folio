@@ -20,7 +20,7 @@ export function usePersonal(used: boolean) {
   const change = useCallback(async (part: PersonalChange) => {
     const saved = await changePersonal(part)
     // The lines can have changed while this was on its way.
-    setPersonal((now) => now && { ...now, instructions: saved.instructions, remember: saved.remember })
+    setPersonal((now) => now && { ...saved, memories: now.memories })
   }, [])
   const setMemories = useCallback(
     (next: (lines: Personal['memories']) => Personal['memories']) =>

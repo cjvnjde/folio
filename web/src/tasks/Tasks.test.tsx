@@ -32,6 +32,7 @@ const tasksOf = (...list: Task[]) =>
   ({
     list,
     zone: '',
+    askFirst: true,
     refresh: vi.fn(),
     turnOn: vi.fn(async () => {}),
     turnOff: vi.fn(async () => {}),
@@ -79,7 +80,7 @@ it('tells above the prompt when it runs, and runs only one that is on', async ()
   const last = { at: new Date().toISOString(), text: 'Listed three.', calls }
   const tasks = tasksOf(task({ on: true, last, servers: ['Tracker'] }))
   const on = await strip(tasks)
-  expect(on.host.textContent).toContain('may use Tracker')
+  expect(on.host.textContent).toContain('uses Tracker')
   expect(on.host.querySelector('.task-result')!.textContent).toBe('Listed three. Used Tracker.')
   await on.press('Run now')
   expect(tasks.run).toHaveBeenCalledWith(tasks.list[0])
@@ -147,6 +148,18 @@ it('turns a task on without a question if its servers only read', async () => {
   const { toggle } = await strip(tasks)
   await toggle()
   expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [])
+})
+
+it('asks nothing if the owner wants that', async () => {
+  const allow = [
+    { server: 'Tracker', tool: 'create_issue' },
+    { server: 'Gone', tool: 'x' },
+  ]
+  const tasks = { ...tasksOf(task({ servers: ['Tracker'], allow })), askFirst: false }
+  const { toggle } = await strip(tasks)
+  await toggle()
+  expect(getTaskTools).not.toHaveBeenCalled()
+  expect(tasks.turnOn).toHaveBeenCalledWith(tasks.list[0], [allow[0]])
 })
 
 it('sends the owner to a task in the list that they have not agreed to yet', async () => {

@@ -105,6 +105,14 @@ const schedule = (page, paths) =>
     for (const { id, hash } of list.tasks) await ask('/api/ai/tasks/' + id, 'PUT', { on: true, hash, allow: [] })
     return list.tasks.length`)
 
+/** Changes what the owner wants of the assistant. */
+const wants = (page, change) =>
+  page.js(`fetch('/api/ai/personal', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-Folio': '1' },
+    body: ${JSON.stringify(JSON.stringify(change))},
+  }).then((answer) => answer.status)`)
+
 export const chatBox = '.ai-composer [contenteditable], .ai-composer textarea'
 export const answered = (page, text) =>
   page.wait(`document.body.textContent.includes(${JSON.stringify(text)})`)
@@ -488,6 +496,7 @@ export const shots = {
     size: small,
     async take(page) {
       await open(page, 'Trips/Getting there', { chat: true, tree: false })
+      await wants(page, { askFirst: true })
       await page.click(chatBox)
       await page.type('@tra')
       await sleep(500)
@@ -507,7 +516,7 @@ export const shots = {
       await page.click(chatBox)
       await page.type('Every weekday at 8, list my open tasks in Today')
       await page.key('Enter')
-      await page.wait(`document.querySelector('.task-card .primary')`)
+      await page.wait(`document.querySelector('.task-card')?.textContent.includes('Next run')`)
       await sleep(1500)
       await park(page)
     },
@@ -623,11 +632,9 @@ export const shots = {
   settings: {
     async take(page) {
       await open(page, 'Trips/Alpine escape')
-      await page.js(`fetch('/api/ai/personal', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'X-Folio': '1' },
-        body: JSON.stringify({ instructions: 'Answer in short sentences. Use metric units. In lists of films, always add the year.' }),
-      }).then((answer) => answer.status)`)
+      await wants(page, {
+        instructions: 'Answer in short sentences. Use metric units. In lists of films, always add the year.',
+      })
       await page.click('.fn-bottom button', 'Settings')
       await page.click('dialog[open] nav button', 'AI')
       await page.wait(`document.querySelector('.instructions textarea')?.value`)
@@ -658,6 +665,9 @@ export const shots = {
         }).then((answer) => answer.status)`)
       await page.click('.fn-bottom button', 'Settings')
       await page.click('dialog[open] nav button', 'AI')
+      await page.wait(`document.querySelector('dialog[open] .settings-more')`)
+      await page.js(`document.querySelector('dialog[open] .settings-more').scrollIntoView()`)
+      await sleep(300)
       await page.click('dialog[open] .settings-more', 'Memory')
       await page.wait(`document.querySelectorAll('.memory-list li').length === ${lines.length}`)
       await sleep(900)

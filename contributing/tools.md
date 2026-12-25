@@ -33,10 +33,11 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | Assistant, not in scheduled tasks | `resize_block` | The sizes of blocks are kept in the browser, not in the vault. |
 | Assistant, in the chat | `remember` | The [memory](ai-protocol.md#instructions-and-memory) is about the owner and not in the vault. Other agents have a memory of their own, and must not read this one. |
 | Assistant | `read_memory` | The same. It is there when a line of the memory has details. |
+| Assistant, in chats and scheduled tasks | `open_server` | It brings the tools of an [MCP server](ai-protocol.md#other-mcp-servers) that the owner set up. An agent connects to servers itself. |
 | Assistant, in the chat | `make_picture` | It uses the owner's [image model](ai-protocol.md#pictures-in-a-chat), and each picture costs money. The chat shows it below the answer. An agent makes pictures itself and adds them with `upload_asset`. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
-The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) that the owner mentions are not on this list. They come from outside, and only the assistant gets them.
+The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) are not on this list. They come from outside, and only the assistant gets them.
 
 **Transcribing a recording is not a tool**, for either side. The words are in the note as Markdown, so every AI reads them like other text. The browser cuts long recordings and knows where the text goes, and each minute costs money, so the owner starts it.
 

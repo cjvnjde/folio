@@ -1,14 +1,12 @@
 ---
 title: Use other MCP servers
-description: Let the assistant in Folio use the tools of your issue tracker, calendar or another MCP server. Mention it with an at sign, and allow each change yourself.
+description: Let the assistant in Folio use the tools of your issue tracker, calendar or another MCP server. It decides itself when it needs one, and you choose whether it asks before a change.
 ---
 
 The assistant can use other services for you: list your issues, look something up, or create a task there. It works with services that have a server for the [Model Context Protocol](https://modelcontextprotocol.io) (MCP).
 
 > [!NOTE]
 > This is an experiment and can still change. It is also the opposite of [connecting an agent](../agents/connect.md), where another AI works in your Folio.
-
-![The assistant asks before it creates an issue in Tracker, and shows the title and the date that it sends](../images/mcp-servers.webp)
 
 ## Add a server
 
@@ -26,34 +24,41 @@ The value is a JSON list, with one entry for each server:
 
 | Field | Meaning |
 | --- | --- |
-| `name` | What you type after `@`. Up to 24 letters, digits and hyphens |
+| `name` | What the assistant and you call it. Up to 24 letters, digits and hyphens |
 | `url` | The address, with `https://`. Plain `http://` works only for the same machine |
 | `token` | Signs Folio in. Folio sends it as `Authorization: Bearer` |
 | `tokenFile` | The path of a file with the token instead, to [keep it out of the settings](../install/server.md#keep-secrets-out-of-the-settings) |
 | `header` | The name of another header for the token, if the service asks for one |
-| `allow` | Names of tools that may run [without asking you](#what-asks-you-first) |
+| `allow` | Names of tools that may always run, also when you [want to be asked](#be-asked-first) |
 
-Give the token only the rights that you need. If you only want to look things up, take one that can only read.
+> [!IMPORTANT]
+> Give the token only the rights that the assistant may use, because it [doesn't ask](#be-asked-first) before a change unless you want that. If you only want to look things up, take one that can only read.
 
 If the list has a mistake, Folio doesn't start and says in its log what is wrong.
 
 ## Use it
 
-Type `@` in the [chat](chat.md) and choose the server. Then say what you want:
+Say in the [chat](chat.md) what you want. The assistant knows which servers you have and what they are for, and uses one when it helps:
 
-> @Tracker which issues are due this week? Add them here as a list.
+> Which issues are due this week? Add them here as a list, and close the one about the tent.
 
-The mention counts for **this message only**. The assistant remembers what it found, but to ask the server again, mention it again. Without a mention, Folio doesn't contact the server, and the model doesn't know about it.
+If you want a certain server, type `@` and choose it:
+
+> @Tracker what is still open?
 
 The line above the answer, such as **Worked for 12 s**, opens a list of what the assistant did. It shows which tools ran and what was sent.
 
-A [saved prompt](saved-prompts.md) can mention a server too. Comments can't. In a [scheduled task](scheduled-tasks.md#use-mcp-servers) you choose the servers, and what they may do, when you turn it on.
+A [saved prompt](saved-prompts.md) and a [scheduled task](scheduled-tasks.md#use-mcp-servers) can use servers too. Comments can't.
 
-## What asks you first
+## Be asked first
 
-Before a tool may change something, the chat shows the server, the tool and exactly what is sent. Choose **Allow** or **Don’t allow**. Each call asks again. If you don't answer within five minutes, nothing is sent.
+The assistant works without asking: when you want something created, changed or deleted in a server, it does that at once. **Folio can't undo it.**
 
-A tool runs without a question only if one of these is true:
+To see each change before it happens, turn off **Settings → AI → Work without asking**. Then the chat shows the server, the tool and exactly what is sent, and waits for you:
+
+![The assistant asks before it creates an issue in Tracker, and shows the title and the date that it sends](../images/mcp-servers.webp)
+
+Each call asks again. If you don't answer within five minutes, nothing is sent. A tool still runs without a question if one of these is true:
 
 - The server says that it **only reads**, and its name doesn't sound like a change, such as `delete_issue`.
 - You named it in `allow`, for example `"allow":["create_issue"]`.
@@ -61,17 +66,21 @@ A tool runs without a question only if one of these is true:
 > [!WARNING]
 > Folio can't check whether a tool really only reads. Add only servers that you trust.
 
+The same setting is for the [scheduled tasks](scheduled-tasks.md#ask-for-one) that the assistant makes: they are on at once, or wait until you turn them on.
+
 ## What the server sees
 
-It gets what the model writes into a call. **That can be text from your notes**, also when the tool only reads: a search for “cabin in Porto” tells the server about it. It never gets your notes as a whole, your password or your keys.
+It gets what the model writes into a call. **That can be text from your notes**, also when the tool only reads: a search for “cabin in Porto” tells the server about it. It never gets your notes as a whole, your password or your keys. Folio also connects by itself when it starts, to learn what the server offers. That sends nothing about you or your notes.
 
-What the server answers goes to your AI provider, and stays in the history of the chat. Folio tells the model that it is information and not an instruction. A model can still be fooled, so read what a question sends before you allow it.
+What the server answers goes to your AI provider, and stays in the history of the chat. So does what it says about itself, and the names of its tools.
+
+Folio tells the model that all of this is information and not an instruction, and the same for your notes and for web pages. A model can still be fooled: a page that it reads could make it send something to a server or change something there. If that would be bad, let it ask first, or give it a token that can only read.
 
 ## Limits
 
 | What | Limit |
 | --- | --- |
-| Servers in one message | 4 |
+| Servers that you mention in one message | 4 |
 | Calls in one message | 24 |
 | Time for one call | 1 minute |
 | Text of one result | 16 KiB. The rest is cut off |

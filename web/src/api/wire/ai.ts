@@ -16,7 +16,8 @@ export interface Config extends ModelSettings {
    */
   endpoint: string
   /**
-   * Servers are the MCP servers that a message can mention.
+   * Servers are the MCP servers that the assistant can use, and that a message can
+   * mention.
    */
   servers?: ServerInfo[]
 }
@@ -108,7 +109,7 @@ export interface RunRequest {
   contextIds?: string[]
   /**
    * Servers are the names of the MCP servers that the message mentions. The
-   * assistant has their tools for this message only.
+   * assistant has their tools from the start, and opens others when it needs them.
    */
   servers?: string[]
   /**
@@ -255,7 +256,7 @@ export interface RunEvent {
   activity?: Activity[]
   /**
    * Tasks are the paths of the scheduled tasks that the answer writes or
-   * changes. They don't run before the owner turns them on.
+   * changes. If the owner wants to be asked first, they turn them on.
    */
   tasks?: string[]
   /**
@@ -504,6 +505,11 @@ export interface Personal {
    */
   remember: boolean
   /**
+   * AskFirst makes it ask before an MCP server may change something, and leaves it
+   * to the owner to turn on the tasks that it schedules.
+   */
+  askFirst: boolean
+  /**
    * Memories are what it remembers, the oldest first.
    */
   memories: Memory[]
@@ -514,6 +520,7 @@ export interface Personal {
 export interface PersonalChange {
   instructions?: string
   remember?: boolean
+  askFirst?: boolean
 }
 /**
  * Memory is one fact about the owner.
@@ -866,6 +873,11 @@ export interface TaskList {
    */
   now: string /* RFC 3339 */
   zone: string
+  /**
+   * AskFirst is what the owner wants of the assistant: see Personal. Without it, a
+   * run can use all servers and all of their tools.
+   */
+  askFirst?: boolean
 }
 /**
  * TaskSwitch is the body of PUT /api/ai/tasks/{id}: the owner turns a task on or

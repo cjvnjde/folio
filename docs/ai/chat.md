@@ -13,7 +13,7 @@ There is no switch between asking and editing. If you ask for a change, the assi
 
 You can go on writing while it works. A blue dot at the title of the chat tells you that the answer is there. Click the title to read it.
 
-You can also open another note, close Folio or turn off your device. Your server finishes the work and saves the result, even when it restarts in between. Only for [canvases](../write/canvases.md) and for questions about [MCP servers](mcp-servers.md) does the note have to stay open.
+You can also open another note, close Folio or turn off your device. Your server finishes the work and saves the result, even when it restarts in between. Only for [canvases](../write/canvases.md) and for [questions before a change](mcp-servers.md#be-asked-first) does the note have to stay open.
 
 ## Chat without a note
 
@@ -110,7 +110,7 @@ Rest the mouse on a reference to see its text.
 
 Type `@` and a name to point to a note or file. The list starts with the notes that you opened last. Drop a file into the chat to add it to your vault. You can then say “Put this picture below the introduction.”
 
-`@` also lists the [MCP servers](mcp-servers.md) that you added, such as your issue tracker. The assistant can use the one that you mention.
+`@` also lists the [MCP servers](mcp-servers.md) that you added, such as your issue tracker. The assistant uses them by itself when they help, so you only need to mention one to be sure that it does.
 
 ## Choose the model
 

@@ -72,7 +72,7 @@ type taskBook struct {
 }
 
 func openTasks(store *vault.Store) (taskBook, error) {
-	_, err := store.DB().Exec(taskSchema)
+	_, err := store.DB().Exec(taskSchema + madeSchema)
 	return taskBook{
 		apply: store.Apply, now: time.Now,
 		running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1),
@@ -308,13 +308,21 @@ func (s *Service) describe(t templates.Task, doc vault.Document, a agreement) (T
 // next is when a task has to run. It is in the past for one that was missed.
 func (p plan) next(a agreement) time.Time { return p.schedule.Next(a.Handled.In(time.Local)) }
 
-func (s *Service) listTasks(w http.ResponseWriter, _ *http.Request) {
+func (s *Service) listTasks(w http.ResponseWriter, r *http.Request) {
 	s.tasks.mu.Lock()
 	defer s.tasks.mu.Unlock()
 	now := s.tasks.now()
 	list := TaskList{Tasks: []Task{}, Now: now, Zone: time.Local.String()}
 	if list.Zone == "Local" {
 		list.Zone, _ = now.Zone()
+	}
+	owner, err := s.personal(r.Context())
+	if err == nil {
+		list.AskFirst, err = owner.AskFirst, s.turnOnMade()
+	}
+	if err != nil {
+		refuse(w, errTasks)
+		return
 	}
 	for _, found := range templates.Tasks(s.docs) {
 		// Read again, for the state of the note that belongs to its text.
@@ -356,7 +364,8 @@ func (s *Service) answerTask(w http.ResponseWriter, id string) {
 	wire.Write(w, 200, task)
 }
 
-// switchTask turns a task on or off. This is the only way to turn one on.
+// switchTask turns a task on or off. This is the only way to turn one on, apart
+// from one that the assistant made for the owner: task_made.go.
 func (s *Service) switchTask(w http.ResponseWriter, r *http.Request) {
 	var q TaskSwitch
 	if !wire.Read(w, r, &q, 64<<10) {

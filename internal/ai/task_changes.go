@@ -161,16 +161,24 @@ func (s *Service) at(name string) (vault.Entry, bool) {
 }
 
 // prepared are the paths of the scheduled tasks that a message of the owner wrote
-// or changed. The chat offers to turn them on.
+// or changed. The chat shows them, and offers to turn on those that are off.
 func (s *staged) prepared() []string {
 	var list []string
+	for _, d := range s.tasksWritten() {
+		list = append(list, s.entries[d.ID].Path)
+	}
+	slices.Sort(list)
+	return list
+}
+
+func (s *staged) tasksWritten() []*draft {
+	var list []*draft
 	for id, d := range s.drafts {
 		e := s.entries[id]
 		if _, ok := templates.TaskIn(e.Path, d.Text); ok && !e.Deleted && (d.Revision == 0 || len(d.edits) > 0) {
-			list = append(list, e.Path)
+			list = append(list, d)
 		}
 	}
-	slices.Sort(list)
 	return list
 }
 

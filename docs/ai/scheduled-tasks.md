@@ -1,6 +1,6 @@
 ---
 title: Scheduled tasks
-description: Let the assistant in Folio do something again and again by itself, such as a list of open tasks every weekday at 8. You turn each task on, and it writes to one note or folder only.
+description: Let the assistant in Folio do something again and again by itself, such as a list of open tasks every weekday at 8. Ask for it in the chat or write it yourself. A task writes to one note or folder only.
 ---
 
 A scheduled task is a [saved prompt](saved-prompts.md) with a schedule. Folio runs it by itself on your server, also when no browser is open. It can collect your open tasks each morning, sum up the week on Friday, or [look something up on the web](set-up.md#add-web-search) once a month.
@@ -13,9 +13,11 @@ Say in the [chat](chat.md) what you want, how often, and where it goes:
 
 > Every weekday at 8, list my open tasks in Today.
 
-![The assistant prepared the task Open tasks. Below its answer are the schedule, the note that it writes to, and the button Turn on](../images/task-in-chat.webp)
+![The assistant made the task Open tasks. Below its answer are the schedule, the note that it writes to, and when it runs next](../images/task-in-chat.webp)
 
-The assistant writes the prompt and shows it below its answer. Open it by its name if you want to read or change it first. Nothing runs before you choose **Turn on**.
+The assistant writes the prompt and turns the task on. Below its answer you see when it runs next. Click its name to read the prompt, change it or turn the task off.
+
+If you want to look at a task before it runs, turn off **Settings → AI → Work without asking**. Then there is a button **Turn on** below the answer, and nothing runs before you choose it.
 
 ## Make one yourself
 
@@ -65,20 +67,20 @@ Open the note, choose **Version history** and go back to the version before the 
 
 ## When it pauses
 
-**You decide what runs.** The switch is not in the note but on your server, so a file that you import, a Git sync or an agent can't turn a task on.
+**You decide what runs.** The switch is not in the note but on your server, so a file that you import, a Git sync or an [agent](../agents/connect.md) can't turn a task on. Only you can, and the assistant when you ask for a task in the chat.
 
-If something other than you changes the prompt, its schedule, what it writes to or its servers, the task pauses. That can be the assistant, an agent, Git or another program. Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.
+If something else changes the prompt, its schedule, what it writes to or its servers, the task pauses. That can be an agent, Git or another program, and also the assistant when it doesn't [work without asking](#ask-for-one). Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.
 
 A task also pauses after it failed three times in a row. A dot at the clock in the sidebar tells you, and the task shows the reason.
 
 ## Use MCP servers
 
-If you [set up a server](mcp-servers.md), you can check it below **May use**, or ask for it in the chat. A mention with `@` in the text is not enough.
-
-When you turn the task on, Folio lists the tools that may change something there. Check the ones that this task may use without asking you. Tools that only read always work, and all others are declined during a run.
+If you [set up a server](mcp-servers.md), a task can use it like the chat. Say in the prompt what it should do there.
 
 > [!WARNING]
-> A run writes to that service without asking you, with text from your notes. Allow only what the task needs.
+> Nobody is asked during a run. It can send text from your notes to the service, and change things there.
+
+If you turned off [Work without asking](mcp-servers.md#be-asked-first), a task can use only the servers that you check below **May use** in its schedule. When you turn it on, Folio lists the tools that may change something there. Check the ones that this task may use. Tools that only read always work, and all others are declined during a run.
 
 What a tool did on another server can't be undone in Folio, and it stays when the run fails later.
 
@@ -102,7 +104,7 @@ most urgent first, and link each to its note.
 | --- | --- |
 | `schedule` | When it runs, in English. See below |
 | `writes` | A note, which ends in `.md`, or a folder. Paths start at the top of your vault |
-| `servers` | The MCP servers that it may use. Leave it out for none |
+| `servers` | The MCP servers that it needs. If you want to be asked first, it can't use others |
 
 These are the forms of a schedule:
 

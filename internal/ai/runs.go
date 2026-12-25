@@ -209,6 +209,9 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 	if err == nil && job.inChat() {
 		job.earlier, job.topics, err = s.prior(ctx, job.parent)
 	}
+	if job.inChat() {
+		s.greet()
+	}
 	job.recall()
 	job.ask = func(ctx context.Context, call tools.CanvasCall) (tools.CanvasResult, error) {
 		if seen, ok := job.journal.canvas(); ok {

@@ -191,6 +191,38 @@ func TestACallToAServerIsMadeOnce(t *testing.T) {
 	}
 }
 
+// The tools of a server that the model opened are there again.
+func TestAnOpenServerIsOpenAfterARestart(t *testing.T) {
+	var asked atomic.Int32
+	waiting := make(chan struct{})
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch asked.Add(1) {
+		case 1:
+			sendTool(w, "a", "open_server", `{"name":"Tracker"}`)
+		case 2:
+			close(waiting)
+			<-r.Context().Done()
+		case 3:
+			if !in.offers("Tracker__create_issue") {
+				t.Error("the tools are gone")
+			}
+			sendTool(w, "b", "Tracker__create_issue", `{}`)
+		default:
+			sendChunks(w, "Done.")
+		}
+	})
+	tr := withTracker(t, s)
+	call(t, mux, "POST", "/api/ai/runs", snapshot("open", "one two"), 200)
+	<-waiting
+	_, fresh := restarted(t, s, store)
+	if final := followed(t, fresh, "open"); final.Reply != "Done." {
+		t.Fatalf("%+v", final)
+	}
+	if _, calls := tr.seen(); calls != "create_issue{}" {
+		t.Error(calls)
+	}
+}
+
 // eventually waits for something that the server does on its own.
 func eventually(t *testing.T, what string, done func() bool) {
 	t.Helper()

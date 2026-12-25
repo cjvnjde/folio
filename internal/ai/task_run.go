@@ -114,6 +114,9 @@ func (s *Service) runDue() (err error) {
 	}
 	s.tasks.mu.Lock()
 	defer s.tasks.mu.Unlock()
+	if err := s.turnOnMade(); err != nil {
+		return err
+	}
 	all, err := s.agreements()
 	if err != nil {
 		return err
@@ -343,7 +346,6 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 		},
 		changes: changes{staged: stage(s.docs), run: q.ID, shown: map[string]bool{}, canvases: map[string]*canvas{}},
 	}
-	w.mentioned = p.servers
 	w.permit = func(_ context.Context, call ServerQuestion) (bool, error) {
 		return slices.Contains(allow, ServerTool{Server: call.Server, Tool: call.Tool}), nil
 	}
@@ -362,6 +364,11 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 	}
 	if err := s.remind(w); err != nil {
 		return nil, err
+	}
+	if w.mentioned = p.servers; w.owner.AskFirst {
+		s.introduce(w, p.servers)
+	} else {
+		s.introduce(w, s.servers)
 	}
 	w.recall()
 	return w, nil

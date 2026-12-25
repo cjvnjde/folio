@@ -35,9 +35,10 @@ CREATE TABLE IF NOT EXISTS ai_memories (
 CREATE TABLE IF NOT EXISTS ai_personal (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  instructions TEXT NOT NULL,
- remember INTEGER NOT NULL
+ remember INTEGER NOT NULL,
+ ask_first INTEGER NOT NULL DEFAULT 0
 );
-INSERT OR IGNORE INTO ai_personal VALUES (1,'',1);`
+INSERT OR IGNORE INTO ai_personal(singleton,instructions,remember) VALUES (1,'',1);`
 
 // The instructions and all lines go along with each message, the details don't.
 const (
@@ -51,14 +52,17 @@ func openMemory(db *sql.DB) error {
 	if _, err := db.Exec(memorySchema); err != nil {
 		return err
 	}
-	_, err := ensureColumn(db, "ai_memories", "details", `TEXT NOT NULL DEFAULT ''`)
+	if _, err := ensureColumn(db, "ai_memories", "details", `TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	_, err := ensureColumn(db, "ai_personal", "ask_first", `INTEGER NOT NULL DEFAULT 0`)
 	return err
 }
 
 // personal is what the owner wrote and what the assistant remembers, the oldest
 // line first.
 func (s *Service) personal(ctx context.Context) (p Personal, err error) {
-	if err = s.db.QueryRowContext(ctx, `SELECT instructions,remember FROM ai_personal`).Scan(&p.Instructions, &p.Remember); err != nil {
+	if err = s.db.QueryRowContext(ctx, `SELECT instructions,remember,ask_first FROM ai_personal`).Scan(&p.Instructions, &p.Remember, &p.AskFirst); err != nil {
 		return p, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id,text,details,at FROM ai_memories ORDER BY seq`)
@@ -100,9 +104,12 @@ func (s *Service) putPersonal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := s.db.ExecContext(r.Context(), `UPDATE ai_personal SET instructions=COALESCE(?,instructions),remember=COALESCE(?,remember)`, q.Instructions, q.Remember); err != nil {
+	if _, err := s.db.ExecContext(r.Context(), `UPDATE ai_personal SET instructions=COALESCE(?,instructions),remember=COALESCE(?,remember),ask_first=COALESCE(?,ask_first)`, q.Instructions, q.Remember, q.AskFirst); err != nil {
 		refuseMemory(w, err)
 		return
+	}
+	if q.AskFirst != nil {
+		s.tasks.changed.ring()
 	}
 	s.getPersonal(w, r)
 }

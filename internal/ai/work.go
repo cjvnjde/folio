@@ -37,7 +37,8 @@ type input struct {
 	Passages    []part     `json:"passages,omitempty"`
 	Editable    *part      `json:"editable,omitempty"`
 	Canvases    []string   `json:"canvases,omitempty"`
-	Servers     []string   `json:"servers,omitempty"`
+	Servers     []offered  `json:"servers,omitempty"`
+	AskFirst    bool       `json:"askFirst,omitzero"`
 	Target      *place     `json:"target,omitempty"`
 	Omissions   []string   `json:"omissions,omitempty"`
 }
@@ -119,7 +120,9 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 			shown: map[string]bool{}, canvases: map[string]*canvas{},
 		},
 	}
-	w.hasServers = len(s.servers) > 0
+	if w.inChat() {
+		s.introduce(w, s.servers)
+	}
 	var err error
 	if w.mentioned, err = s.mentioned(q); err != nil {
 		return nil, err
@@ -164,7 +167,7 @@ func (s *Service) remind(w *work) (err error) {
 	if w.owner, err = s.personal(context.Background()); err != nil {
 		return errHistory
 	}
-	w.lines = w.owner.Memories
+	w.lines, w.in.AskFirst = w.owner.Memories, w.owner.AskFirst
 	for _, m := range w.lines {
 		w.in.Memory = append(w.in.Memory, known{m.ID, m.Text, m.Details != ""})
 	}

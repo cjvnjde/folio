@@ -12,7 +12,7 @@ import (
 func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (RunEvent, error) {
 	w.send = send
 	w.connect(ctx)
-	defer w.session.Close()
+	defer func() { w.session.Close() }() // It can open later.
 	notice := strings.Join(w.in.Omissions, " ")
 	if notice != "" {
 		w.report(notice)

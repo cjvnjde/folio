@@ -30,7 +30,7 @@ const answers = [
         path: 'Prompts/Open tasks.md',
         text: tasks['Prompts/Open tasks.md'],
         finalReply:
-          'I prepared a task that lists what is open in the note **Today**, every weekday at 8:00. It runs once you turn it on.',
+          'Every weekday at 8:00, a task now lists what is open in the note **Today**, most urgent first.',
       },
     },
   ],

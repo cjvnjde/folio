@@ -9,6 +9,7 @@ import { Instructions } from './Instructions'
 import { gitStuck, type useGitStatus } from './useGitStatus'
 import { usePersonal, type PersonalState } from './usePersonal'
 import { demo } from '../lib/demo'
+import { errorMessage } from '../lib/errors'
 import { release } from '../lib/release'
 import { Select, SelectSeveral } from '../ui/Select'
 import { useTouch } from '../ui/typing'
@@ -164,6 +165,46 @@ function Loaded({
   )
 }
 
+const names = new Intl.ListFormat('en', { type: 'conjunction' })
+
+/** Whether the assistant may go on by itself where it can't be undone. */
+function WithoutAsking({
+  servers,
+  askFirst,
+  change,
+}: {
+  servers: string[]
+  askFirst: boolean
+  change: (askFirst: boolean) => Promise<void>
+}) {
+  const [error, setError] = useState('')
+  const there = servers.length && names.format(servers)
+  return (
+    <div className="settings-part">
+      <label>
+        Work without asking
+        <input
+          type="checkbox"
+          role="switch"
+          checked={!askFirst}
+          onChange={(event) => {
+            setError('')
+            change(!event.target.checked).catch((failure) => setError(errorMessage(failure)))
+          }}
+        />
+      </label>
+      <small>
+        {askFirst
+          ? `${there ? `It asks before it changes something in ${there}. ` : ''}You turn on the tasks that it schedules.`
+          : there
+            ? `It changes things in ${there} and turns on the tasks that it schedules, without asking you first.`
+            : 'The tasks that it schedules are on at once.'}
+      </small>
+      {error && <small role="alert">{error}</small>}
+    </div>
+  )
+}
+
 function AISettings({
   session,
   values: { ai },
@@ -203,6 +244,11 @@ function AISettings({
                 <Instructions
                   text={personal.instructions}
                   save={(instructions) => state.change({ instructions })}
+                />
+                <WithoutAsking
+                  servers={(config.servers ?? []).map(({ name }) => name)}
+                  askFirst={personal.askFirst}
+                  change={(askFirst) => state.change({ askFirst })}
                 />
                 <button className="settings-more" autoFocus={back} onClick={openMemory}>
                   <span>

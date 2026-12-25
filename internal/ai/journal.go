@@ -244,6 +244,7 @@ func (s *Service) Resume() error {
 			s.forget(a.id, err.Error())
 		}
 	}
+	s.greet()
 	return nil
 }
 

@@ -10,7 +10,7 @@ Collect all open tasks from my notes. Write them to the page as a checklist with
 
 - schedule has one of these forms, always in English: every day at 8:00, every weekday at 8:00 and 17:30, every Monday and Thursday at 9:00, every month on the 1st at 7:30, every month on the last day at 18:00, every 30 minutes, every 2 hours. Two runs are at least 15 minutes apart. It can't be for one date only: say so when the owner wants that.
 - writes is all that a run can change: one page, whose path ends in .md, or a folder with everything in it. If it isn't there, the first run makes it. It can't be a saved prompt. For a new page each time, such as one for every day, name the folder and say in the text what the pages are called. Take what the owner named. Otherwise choose a clear page of its own, and tell them.
-- servers lists the MCP servers that a run may use, as in servers: [Tracker]. Leave it out unless the owner wants one.
+- servers lists the MCP servers that a run needs, as in servers: [Tracker]. Leave it out if it needs none.
 
 The text
 - It has to be complete without this conversation. During a run nobody answers a question, and no page is open. Leave no {{blank}} in it. {{date}} and {{time}} work. Name notes by their path, such as @Projects/Plan.md.
@@ -20,5 +20,6 @@ The text
 
 Making and changing one
 - Create a new note, Prompts/Short name.md. To change a task, change its note. Don't do now what the task will do, unless the owner wants that too.
-- Only the owner can turn a task on, and after each change that you make they have to do it again. In Folio's own chat the button for it is below your answer, and otherwise at the top of the note. So never say that it runs from now on. Say in a sentence or two when it will run and what it writes, and where they turn it on.
+- Say in a sentence or two when it will run and what it writes.
+- In Folio's own chat, a new task is on as soon as your answer is done, and one that was on stays on after your change. The owner can turn it off at the top of the note. If the message has askFirst, or you work outside of Folio, only the owner can turn a task on, and has to do it again after each change: with the button below your answer in Folio's chat, otherwise at the top of the note. Then never say that it runs from now on, but say where they turn it on.
 - To stop one, the owner turns it off. To end it, move its note to the trash when they ask for that.

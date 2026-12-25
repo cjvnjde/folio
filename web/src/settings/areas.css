@@ -60,6 +60,11 @@
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
+.settings .settings-part {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
 .instructions-head {
   display: flex;
   align-items: center;
