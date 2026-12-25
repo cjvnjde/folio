@@ -77,6 +77,34 @@
   resize: none;
   field-sizing: content;
 }
+/* Leads to a page of its own. */
+.settings .settings-more {
+  gap: 8px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: start;
+}
+.settings .settings-more:hover {
+  background: none;
+}
+.settings .settings-more:hover svg {
+  color: var(--fg);
+}
+.settings-more > span {
+  flex: 1;
+  min-width: 0;
+}
+.settings .settings-more small {
+  display: block;
+  margin: 0;
+}
+.settings-more svg {
+  flex: none;
+  color: var(--muted);
+}
 @media (prefers-reduced-motion: no-preference) {
   .settings-page,
   .instructions-head small {

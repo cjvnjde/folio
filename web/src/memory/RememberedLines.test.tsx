@@ -7,7 +7,7 @@ import { RememberedLines } from './RememberedLines'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
-  putMemory: vi.fn(async (id: string, text: string) => ({ id, text, at: '' })),
+  putMemory: vi.fn(async (id: string, line: object) => ({ id, ...line, at: '' })),
   deleteMemory: vi.fn(async () => {}),
 }))
 

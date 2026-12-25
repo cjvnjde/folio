@@ -11,7 +11,7 @@ vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getPersonal: vi.fn(),
   changePersonal: vi.fn(async (change: object) => ({ ...personal, ...change })),
-  putMemory: vi.fn(async (id: string, text: string) => ({ id, text, at: new Date().toISOString() })),
+  putMemory: vi.fn(async (id: string, line: object) => ({ id, ...line, at: new Date().toISOString() })),
   deleteMemory: vi.fn(async () => {}),
 }))
 HTMLDialogElement.prototype.showModal = function () {
@@ -62,6 +62,7 @@ function type(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
     field.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+const title = () => page.querySelector('.dialog-body h2')!.textContent
 const lines = () => [...page.querySelectorAll('.memory-list li .memory-text')].map((line) => line.textContent)
 
 async function open(change: Partial<Parameters<typeof Settings>[0]> = {}) {
@@ -98,7 +99,6 @@ it('shows one area beside the list of all', async () => {
     'Appearance',
     'Editor',
     'AI',
-    'Memory',
     'About',
   ])
   expect(page.textContent).toContain('Theme')
@@ -125,15 +125,20 @@ it('goes from page to page on a phone, and back with Escape', async () => {
     'System, narrow',
     'Spelling on',
     'luna',
-    '2 things',
     'Development build',
   ])
-  await click('Memory')
+  await click('AI')
   expect(page.querySelector('nav')).toBeNull()
+  expect($('.settings-more').textContent).toContain('2 things')
+  await act(async () => $('.settings-more').click())
+  expect(title()).toBe('Memory')
   expect(lines()).toEqual(['Likes tea', 'Has a dog'])
   const cancel = () => act(async () => page.dispatchEvent(new Event('cancel', { cancelable: true })))
   await cancel()
-  expect(document.activeElement?.textContent).toContain('Memory')
+  expect(title()).toBe('AI')
+  expect(document.activeElement).toBe($('.settings-more'))
+  await cancel()
+  expect(document.activeElement?.textContent).toContain('AI')
   expect(props.close).not.toHaveBeenCalled()
   await cancel()
   expect(props.close).toHaveBeenCalled()
@@ -141,17 +146,19 @@ it('goes from page to page on a phone, and back with Escape', async () => {
 
 it('adds, changes and removes what is remembered', async () => {
   await open()
-  await click('Memory')
+  await click('AI')
+  await act(async () => $('.settings-more').click())
+  expect($('nav [aria-current]').textContent).toBe('AI')
   await type($<HTMLInputElement>('[aria-label="Add something to remember"]'), ' Has a car ')
   await click('Add')
-  expect(putMemory).toHaveBeenLastCalledWith(expect.any(String), 'Has a car')
+  expect(putMemory).toHaveBeenLastCalledWith(expect.any(String), { text: 'Has a car', details: '' })
   expect(lines()).toEqual(['Has a car', 'Likes tea', 'Has a dog'])
 
   await click('Likes tea')
-  const field = $<HTMLInputElement>('.memory-field')
+  const field = $<HTMLInputElement>('.memory-list .memory-field input')
   await type(field, 'Likes green tea')
   await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  expect(putMemory).toHaveBeenLastCalledWith('tea', 'Likes green tea')
+  expect(putMemory).toHaveBeenLastCalledWith('tea', { text: 'Likes green tea', details: '' })
   expect(lines()).toEqual(['Has a car', 'Likes green tea', 'Has a dog'])
 
   await click('Forget “Has a dog”')
@@ -188,4 +195,35 @@ it('saves the instructions by itself, also when the window closes at once', asyn
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('keeps a longer text with a line of memory', async () => {
+  await open()
+  await click('AI')
+  await act(async () => $('.settings-more').click())
+  const add = '.memory-add textarea'
+  expect($(add)).toBeNull()
+  await type($<HTMLInputElement>('.memory-add input'), 'How I write minutes')
+  await type($<HTMLTextAreaElement>(add), 'Decisions first.\n\nThen tasks.')
+  await click('Add')
+  const line = { text: 'How I write minutes', details: 'Decisions first.\n\nThen tasks.' }
+  expect(putMemory).toHaveBeenLastCalledWith(expect.any(String), line)
+  expect($(add)).toBeNull()
+
+  await click('How I write minutes' + line.details)
+  const field = $<HTMLTextAreaElement>('.memory-list textarea')
+  expect(field.value).toBe(line.details)
+  const press = (key: string, more: KeyboardEventInit = {}) =>
+    act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...more })))
+  await type(field, 'Only tasks.')
+  await press('Enter')
+  expect(putMemory).toHaveBeenCalledOnce()
+  // Going to the other part of the field doesn't leave it.
+  await act(async () => $('.memory-list .memory-field input').focus())
+  expect(putMemory).toHaveBeenCalledOnce()
+  await press('Enter', { metaKey: true })
+  expect(putMemory).toHaveBeenLastCalledWith(expect.any(String), { ...line, details: 'Only tasks.' })
+
+  await click('Forget “How I write minutes”')
+  expect(lines()).toEqual(['Likes tea', 'Has a dog'])
 })

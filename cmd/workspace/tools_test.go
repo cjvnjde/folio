@@ -28,7 +28,7 @@ import (
 // how to add a tool. Don't make this list longer to get a test to pass: what
 // one AI can do, the other one should be able to do too.
 var (
-	onlyAssistant = []string{"resize_block", "remember", "make_picture"}
+	onlyAssistant = []string{"resize_block", "remember", "read_memory", "make_picture"}
 	onlyMCP       = []string{"upload_asset", "clear_trash", "git_status", "git_sync"}
 	extra         = []string{"finalReply", "expectedRevision", "idempotencyKey"}
 )
@@ -135,7 +135,8 @@ func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 	defer s.Close()
 	mux := http.NewServeMux()
 	s.Register(mux)
-	// It gets the tools of a topic together with the topic.
+	details := "More than a line"
+	// It gets the tools of a topic together with the topic, and one for the details in its memory.
 	var topics strings.Builder
 	for _, topic := range tools.Topics {
 		topics.WriteString(topic.Words[0] + " ")
@@ -145,6 +146,7 @@ func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 		body         any
 	}{
 		{"PUT", "/api/ai/models", ai.ModelSettings{Model: "model", Models: map[string][]string{"model": {}}, ImageModel: "model", ImageModels: []string{"model"}}},
+		{"PUT", "/api/ai/memories/line", ai.MemoryText{Text: "A line", Details: &details}},
 		{"POST", "/api/ai/runs", ai.RunRequest{ID: "run", DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256(nil)), Prompt: topics.String()}},
 		{"GET", "/api/ai/runs/run/events", nil}, // until the run is over
 	} {

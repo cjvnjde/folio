@@ -37,6 +37,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | One question | 30 minutes, without the time that it waits for you |
 | Questions at the same time | 4 |
 | Your [instructions](../ai/memory.md) for the assistant | 4,000 characters |
+| Its [memory](../ai/memory.md#longer-things) | 200 lines of 300 characters, each with up to 4,000 characters of details |
 | What it remembers about you | 200 lines with 300 characters each |
 | [Scheduled tasks](../ai/scheduled-tasks.md#costs-and-limits) | At least 15 minutes between two runs, and 2 tasks at the same time |
 

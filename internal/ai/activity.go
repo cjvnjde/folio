@@ -26,7 +26,7 @@ func (w *work) did(call toolCall, r result) {
 	}
 	// A long page or note comes in several parts, and a note can be edited often.
 	same := func(other Activity) bool {
-		return one.Server == nil && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path
+		return one.Server == nil && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did || other.Note == one.Note)
 	}
 	if slices.ContainsFunc(w.activity, same) {
 		return
@@ -44,6 +44,13 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 	t, ok := w.tool(call.Function.Name)
 	if !ok || t.Did == "" {
 		return Activity{}, false
+	}
+	if t.Name == readMemory.Name {
+		var line struct {
+			Text string `json:"text"`
+		}
+		_ = json.Unmarshal([]byte(r.Content), &line)
+		return Activity{Kind: ActivityKindRead, Text: t.Did, Note: line.Text}, !r.Failed
 	}
 	var args struct {
 		Query string `json:"query"`

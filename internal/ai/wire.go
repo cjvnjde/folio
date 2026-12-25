@@ -398,8 +398,11 @@ type PersonalChange struct {
 
 // Memory is one fact about the owner.
 type Memory struct {
-	ID   string `json:"id"`
+	ID string `json:"id"`
+	// Text is a short line, which goes along with each message.
 	Text string `json:"text"`
+	// Details are a longer text to that. The assistant opens it when it needs it.
+	Details string `json:"details,omitempty"`
 	// At is when it was saved or changed last.
 	At time.Time `json:"at"`
 }
@@ -407,12 +410,15 @@ type Memory struct {
 // MemoryText is the body of PUT /api/ai/memories/{id}.
 type MemoryText struct {
 	Text string `json:"text"`
+	// Details that are left out stay as they are.
+	Details *string `json:"details,omitempty"`
 }
 
 // Remembered is a line of memory that an answer saved or changed, or that it forgot.
 type Remembered struct {
 	ID        string `json:"id"`
 	Text      string `json:"text"`
+	Details   string `json:"details,omitempty"`
 	Forgotten bool   `json:"forgotten,omitzero"`
 }
 

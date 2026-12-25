@@ -99,7 +99,10 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.Exec(chatSchema + modelSchema + journalSchema + unsavedSchema + memorySchema); err != nil {
+	if _, err := s.db.Exec(chatSchema + modelSchema + journalSchema + unsavedSchema); err != nil {
+		return nil, err
+	}
+	if err := openMemory(s.db); err != nil {
 		return nil, err
 	}
 	if s.config.Configured {

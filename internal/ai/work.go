@@ -46,6 +46,8 @@ type input struct {
 type known struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+	// More tells that the line has details, for read_memory.
+	More bool `json:"more,omitzero"`
 }
 
 // work is one run: the checked request, what the model may see and change, and
@@ -164,7 +166,7 @@ func (s *Service) remind(w *work) (err error) {
 	}
 	w.lines = w.owner.Memories
 	for _, m := range w.lines {
-		w.in.Memory = append(w.in.Memory, known{m.ID, m.Text})
+		w.in.Memory = append(w.in.Memory, known{m.ID, m.Text, m.Details != ""})
 	}
 	return nil
 }

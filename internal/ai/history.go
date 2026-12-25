@@ -72,13 +72,13 @@ func openHistory(db *sql.DB) error {
 		// The lines of memory that it saved or forgot.
 		{"remembered", `TEXT NOT NULL DEFAULT '[]'`},
 	} {
-		if _, err := ensureColumn(db, column.name, column.definition); err != nil {
+		if _, err := ensureColumn(db, "ai_turns", column.name, column.definition); err != nil {
 			return err
 		}
 	}
 	// The request of the turn that this one follows, or nothing for the first. Before
 	// a message could have several versions, that was the one before it.
-	added, err := ensureColumn(db, "parent", `TEXT NOT NULL DEFAULT ''`)
+	added, err := ensureColumn(db, "ai_turns", "parent", `TEXT NOT NULL DEFAULT ''`)
 	if err != nil || !added {
 		return err
 	}
@@ -86,12 +86,12 @@ func openHistory(db *sql.DB) error {
 	return err
 }
 
-func ensureColumn(db *sql.DB, name, definition string) (added bool, err error) {
+func ensureColumn(db *sql.DB, table, name, definition string) (added bool, err error) {
 	var present bool
-	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('ai_turns') WHERE name=?)`, name).Scan(&present); err != nil || present {
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name=?)`, table, name).Scan(&present); err != nil || present {
 		return false, err
 	}
-	_, err = db.Exec(`ALTER TABLE ai_turns ADD COLUMN ` + name + ` ` + definition)
+	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + name + ` ` + definition)
 	return err == nil, err
 }
 
@@ -346,9 +346,9 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 	if err != nil {
 		return nil, err
 	}
-	memory := make(map[string]string, len(owner.Memories))
+	memory := make(map[string]Memory, len(owner.Memories))
 	for _, m := range owner.Memories {
-		memory[m.ID] = m.Text
+		memory[m.ID] = m
 	}
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=?1 AND conversation_id<>'' AND ?2 IN ('',conversation_id) GROUP BY conversation_id ORDER BY last DESC LIMIT ?3 OFFSET ?4

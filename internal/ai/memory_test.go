@@ -34,7 +34,7 @@ func TestTheAssistantRemembersTheOwner(t *testing.T) {
 		}
 		switch step++; step {
 		case 1:
-			if want := []known{{"dog", "Has a dog"}, {"car", "Has a car"}}; !reflect.DeepEqual(in.Memory, want) {
+			if want := []known{{ID: "dog", Text: "Has a dog"}, {ID: "car", Text: "Has a car"}}; !reflect.DeepEqual(in.Memory, want) {
 				t.Errorf("memory %v", in.Memory)
 			}
 			sendCalls(w, []toolCall{
@@ -70,8 +70,8 @@ func TestTheAssistantRemembersTheOwner(t *testing.T) {
 		t.Fatalf("a new workspace has %+v", p)
 	}
 	call(t, mux, "PUT", "/api/ai/personal", map[string]any{"instructions": " Use metric units. "}, 200)
-	call(t, mux, "PUT", "/api/ai/memories/dog", MemoryText{"Has a dog"}, 200)
-	call(t, mux, "PUT", "/api/ai/memories/car", MemoryText{"Has a car"}, 200)
+	call(t, mux, "PUT", "/api/ai/memories/dog", MemoryText{Text: "Has a dog"}, 200)
+	call(t, mux, "PUT", "/api/ai/memories/car", MemoryText{Text: "Has a car"}, 200)
 
 	q := snapshot("q1", "one two")
 	q.ConversationID = "chat"
@@ -85,7 +85,7 @@ func TestTheAssistantRemembersTheOwner(t *testing.T) {
 	}
 
 	// The chat shows the lines as they are now.
-	call(t, mux, "PUT", "/api/ai/memories/q1-1", MemoryText{"Likes very slow films"}, 200)
+	call(t, mux, "PUT", "/api/ai/memories/q1-1", MemoryText{Text: "Likes very slow films"}, 200)
 	call(t, mux, "DELETE", "/api/ai/memories/dog", nil, 204)
 	var chats []Conversation
 	if err := json.Unmarshal(call(t, mux, "GET", "/api/files/main/chat", nil, 200), &chats); err != nil {
@@ -97,6 +97,83 @@ func TestTheAssistantRemembersTheOwner(t *testing.T) {
 	}
 	q.ID = "q2"
 	runEvents(t, mux, q)
+}
+
+func TestAMemoryCanHaveDetails(t *testing.T) {
+	step := 0
+	_, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		if !in.offers("read_memory") {
+			t.Error("the details can't be read")
+		}
+		switch step++; step {
+		case 1:
+			if want := []known{{ID: "dog", Text: "Has a dog"}, {ID: "minutes", Text: "How I write minutes", More: true}}; !reflect.DeepEqual(in.Memory, want) {
+				t.Errorf("memory %v", in.Memory)
+			}
+			if strings.Contains(in.Messages[len(in.Messages)-1].Content, "Decisions first") {
+				t.Error("the details went along with the message")
+			}
+			sendCalls(w, []toolCall{
+				toolCallOf("1", "read_memory", `{"id":"minutes"}`),
+				toolCallOf("2", "read_memory", `{"id":"nothing"}`),
+				toolCallOf("3", "remember", `{"text":"How I write my minutes","id":"minutes"}`),
+				toolCallOf("4", "remember", `{"text":"Has a dog","details":"Bo is a beagle.\n"}`),
+				toolCallOf("5", "remember", `{"text":"Has a dog","details":"Bo is a beagle."}`),
+			})
+		default:
+			if said := in.results(); !strings.Contains(said[0], `Decisions first.\n\n- Then tasks`) || !strings.Contains(said[1], "not_found") || !strings.Contains(said[4], `"known":true`) {
+				t.Errorf("results %q", said)
+			}
+			sendChunks(w, "Fine.")
+		}
+	})
+	details := " Decisions first.\r\n\r\n- Then tasks\n"
+	call(t, mux, "PUT", "/api/ai/memories/dog", MemoryText{Text: "Has a dog"}, 200)
+	call(t, mux, "PUT", "/api/ai/memories/minutes", MemoryText{Text: "Minutes", Details: &details}, 200)
+	// Details that are left out stay.
+	var saved Memory
+	if err := json.Unmarshal(call(t, mux, "PUT", "/api/ai/memories/minutes", MemoryText{Text: "How I write minutes"}, 200), &saved); err != nil || saved.Details != "Decisions first.\n\n- Then tasks" {
+		t.Fatalf("%+v %v", saved, err)
+	}
+
+	q := snapshot("q", "one two")
+	q.ConversationID = "chat"
+	_, final := runEvents(t, mux, q)
+	want := []Remembered{{ID: "minutes", Text: "How I write my minutes", Details: saved.Details}, {ID: "dog", Text: "Has a dog", Details: "Bo is a beagle."}}
+	if !reflect.DeepEqual(final.Remembered, want) {
+		t.Errorf("%+v", final.Remembered)
+	}
+	if want := []Activity{{Kind: ActivityKindRead, Text: "Read memory", Note: "How I write minutes"}}; !reflect.DeepEqual(final.Activity, want) {
+		t.Errorf("%+v", final.Activity)
+	}
+	p := personalOf(t, mux)
+	if p.Memories[0].Details != "Bo is a beagle." || p.Memories[1].Details != saved.Details || p.Memories[1].Text != "How I write my minutes" {
+		t.Errorf("%+v", p.Memories)
+	}
+	var chats []Conversation
+	if err := json.Unmarshal(call(t, mux, "GET", "/api/files/main/chat", nil, 200), &chats); err != nil || !reflect.DeepEqual(chats[0].Messages[1].Remembered, want) {
+		t.Errorf("%+v %v", chats, err)
+	}
+}
+
+func TestMemoriesFromBeforeDetailsStay(t *testing.T) {
+	s, _, mux := fixture(t, nil)
+	if _, err := s.db.Exec(`ALTER TABLE ai_memories DROP COLUMN details; INSERT INTO ai_memories(id,text,at) VALUES ('tea','Likes tea',0)`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := openMemory(s.db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := linesOf(personalOf(t, mux)); !reflect.DeepEqual(got, []string{"Likes tea"}) {
+		t.Fatal(got)
+	}
+	if w := prepared(t, s, snapshot("q", "one two")); w.hasDetails() {
+		t.Error("there are no details")
+	} else if _, ok := w.tool("read_memory"); ok {
+		t.Error("there is nothing to read")
+	}
 }
 
 func TestWhatTheOwnerDeletedStaysDeleted(t *testing.T) {
@@ -111,7 +188,7 @@ func TestWhatTheOwnerDeletedStaysDeleted(t *testing.T) {
 		call(t, mux, "DELETE", "/api/ai/memories/dog", nil, 204)
 		sendChunks(w, "Noted.")
 	})
-	call(t, mux, "PUT", "/api/ai/memories/dog", MemoryText{"Has a dog"}, 200)
+	call(t, mux, "PUT", "/api/ai/memories/dog", MemoryText{Text: "Has a dog"}, 200)
 	runEvents(t, mux, snapshot("q", "one two"))
 	if got := linesOf(personalOf(t, mux)); len(got) > 0 {
 		t.Fatal(got)
@@ -128,7 +205,7 @@ func TestTheMemoryCanBeTurnedOff(t *testing.T) {
 		}
 		sendChunks(w, "Fine.")
 	})
-	call(t, mux, "PUT", "/api/ai/memories/tea", MemoryText{"Likes tea"}, 200)
+	call(t, mux, "PUT", "/api/ai/memories/tea", MemoryText{Text: "Likes tea"}, 200)
 	call(t, mux, "PUT", "/api/ai/personal", map[string]any{"remember": false}, 200)
 	runEvents(t, mux, snapshot("q", "one two"))
 
@@ -144,13 +221,15 @@ func TestTheMemoryHasLimits(t *testing.T) {
 	s, _, mux := fixture(t, nil)
 	call(t, mux, "PUT", "/api/ai/personal", map[string]any{"instructions": strings.Repeat("é", maxInstructions)}, 200)
 	call(t, mux, "PUT", "/api/ai/personal", map[string]any{"instructions": strings.Repeat("a", maxInstructions+1)}, 400)
-	call(t, mux, "PUT", "/api/ai/memories/a", MemoryText{" \n"}, 400)
-	call(t, mux, "PUT", "/api/ai/memories/a", MemoryText{strings.Repeat("a", maxMemory+1)}, 400)
+	call(t, mux, "PUT", "/api/ai/memories/a", MemoryText{Text: " \n"}, 400)
+	call(t, mux, "PUT", "/api/ai/memories/a", MemoryText{Text: strings.Repeat("a", maxMemory+1)}, 400)
+	long := strings.Repeat("a", maxDetails+1)
+	call(t, mux, "PUT", "/api/ai/memories/a", MemoryText{Text: "Too long", Details: &long}, 400)
 	if _, err := s.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO ai_memories(id,text,at) SELECT 'm'||i,'Line '||i,0 FROM n`, maxMemories); err != nil {
 		t.Fatal(err)
 	}
-	call(t, mux, "PUT", "/api/ai/memories/new", MemoryText{"One more"}, 409)
-	call(t, mux, "PUT", "/api/ai/memories/m1", MemoryText{"Changed"}, 200)
+	call(t, mux, "PUT", "/api/ai/memories/new", MemoryText{Text: "One more"}, 409)
+	call(t, mux, "PUT", "/api/ai/memories/m1", MemoryText{Text: "Changed"}, 200)
 	w := prepared(t, s, snapshot("q", "one two"))
 	if got := use(t, w, "remember", `{"text":"One more"}`); !strings.Contains(got, "full") {
 		t.Error(got)

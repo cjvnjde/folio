@@ -4,8 +4,8 @@ import type { Memory, Personal, PersonalChange } from '../api'
 import { errorMessage } from '../lib/errors'
 import { notify } from '../ui/Toasts'
 import { day } from '../vault/dates'
-import { LineField, lineLimit } from './LineField'
 import { removeLine, saveLine } from './lines'
+import { MemoryField, MemoryInputs, type MemoryLine } from './MemoryField'
 import './memory.css'
 
 /** What the assistant remembers, to look through and change. */
@@ -18,7 +18,7 @@ export function MemorySettings({
   change: (part: PersonalChange) => Promise<void>
   setMemories: (next: (lines: Memory[]) => Memory[]) => void
 }) {
-  const [text, setText] = useState('')
+  const [fresh, setFresh] = useState<MemoryLine>({ text: '' })
   const [editing, setEditing] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -33,7 +33,7 @@ export function MemorySettings({
     }
   }
   // A line that was changed keeps its place.
-  const save = (id: string, next: string) =>
+  const save = (id: string, next: MemoryLine) =>
     run(async () => {
       const line = await saveLine(id, next)
       setMemories((lines) =>
@@ -43,20 +43,21 @@ export function MemorySettings({
       )
     })
   const add = async () => {
+    const { text, details } = fresh
     if (!text.trim() || busy) return
     setBusy(true)
-    await save(crypto.randomUUID(), text.trim()).then(
-      () => setText(''),
+    await save(crypto.randomUUID(), { text: text.trim(), details }).then(
+      () => setFresh({ text: '' }),
       () => {},
     )
     setBusy(false)
   }
-  const remove = ({ id, text }: Memory) =>
+  const remove = ({ id, ...line }: Memory) =>
     run(async () => {
       await removeLine(id)
       setMemories((lines) => lines.filter((line) => line.id !== id))
       notify('Forgotten', () => {
-        save(id, text).catch((failure: unknown) => notify(errorMessage(failure)))
+        save(id, line).catch((failure: unknown) => notify(errorMessage(failure)))
       })
     }).catch(() => {})
 
@@ -83,14 +84,15 @@ export function MemorySettings({
           void add()
         }}
       >
-        <input
-          aria-label="Add something to remember"
-          placeholder="Add something to remember"
-          maxLength={lineLimit}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        {text.trim() && (
+        <div className="memory-field">
+          <MemoryInputs
+            value={fresh}
+            change={setFresh}
+            label="Add something to remember"
+            brief={!fresh.text.trim() && !fresh.details}
+          />
+        </div>
+        {fresh.text.trim() && (
           <button className="primary" disabled={busy}>
             Add
           </button>
@@ -102,14 +104,15 @@ export function MemorySettings({
           {memories.toReversed().map((line) => (
             <li key={line.id}>
               {editing === line.id ? (
-                <LineField
-                  text={line.text}
+                <MemoryField
+                  line={line}
                   save={(next) => save(line.id, next)}
                   close={() => setEditing(undefined)}
                 />
               ) : (
                 <button className="memory-text" dir="auto" onClick={() => setEditing(line.id)}>
                   {line.text}
+                  {line.details && <small>{line.details}</small>}
                 </button>
               )}
               <time dateTime={line.at}>{day(line.at)}</time>

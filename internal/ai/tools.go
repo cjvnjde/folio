@@ -18,7 +18,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, makePicture}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, makePicture}
 
 // inComment are the tools with which a reply to a comment can change something.
 var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
@@ -52,6 +52,9 @@ func (w *work) tools() []tools.Tool {
 	return slices.DeleteFunc(append(tools.For(w.web), Own...), func(t tools.Tool) bool {
 		if topic, ok := tools.TopicOf(t.Name); ok && !slices.Contains(w.topics, topic.Name) {
 			return true
+		}
+		if t.Name == readMemory.Name {
+			return !w.hasDetails()
 		}
 		if w.target != nil {
 			return !taskTool(t)

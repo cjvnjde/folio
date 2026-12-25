@@ -50,8 +50,7 @@ export function changePersonal(change: wire.PersonalChange) {
 
 const memory = (id: string) => `/api/ai/memories/${encodeURIComponent(id)}`
 
-export function putMemory(id: string, text: string) {
-  const body: wire.MemoryText = { text }
+export function putMemory(id: string, body: wire.MemoryText) {
   return json<wire.Memory>(memory(id), sending('PUT', body))
 }
 

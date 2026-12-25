@@ -8,7 +8,7 @@ You can tell the assistant about yourself once, and it knows that in every chat.
 | | What it is for | Who writes it |
 | --- | --- | --- |
 | **Instructions** | How it should always answer and work | You |
-| **Memory** | Short facts about you: people, places, taste, habits | The assistant, and you |
+| **Memory** | Facts about you: people, places, taste, habits, how you do things | The assistant, and you |
 
 ## Write instructions
 
@@ -28,17 +28,26 @@ You can also ask for it: “Remember that I'm vegetarian”, or “Forget that I
 - It keeps passwords, health, money and similar things only if you ask for exactly that.
 - It doesn't catch everything. If something matters, say “remember this”, or write it down yourself.
 
+## Longer things
+
+Some things need more than a line: how you want meeting minutes written, your packing list, the style of your blog. Such a memory has two parts:
+
+- **A short line** that says what it is about, such as “How I want minutes written”. The assistant knows it in every chat.
+- **Details** below it, as long as you need. The assistant opens them only when they fit what you ask for.
+
+So a long text is no burden for all your other chats. The list of what the assistant did shows **Read memory** when it opened one.
+
 ## See and change it
 
-Open **Settings → Memory**.
+Open **Settings → AI → Memory**.
 
-![The memory in the settings: a switch, a field to add something, and five short facts with a bin beside each](../images/memory.webp)
+![The memory in the settings: a switch, a field to add something, and five facts with a bin beside each. One has details below its line](../images/memory.webp)
 
 | You want to… | Do this |
 | --- | --- |
-| Change a line | Click it. <kbd>Enter</kbd> saves, <kbd>Esc</kbd> leaves it as it was |
-| Forget a line | Click the bin beside it |
-| Add one yourself | Write it into **Add something to remember** |
+| Change one | Click it. It saves when you click elsewhere or press <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd>. <kbd>Esc</kbd> leaves it as it was |
+| Forget one | Click the bin beside it |
+| Add one yourself | Write into **Add something to remember**. The field for **Details** appears below |
 | Stop it from learning | Turn off **Remember things from chats** |
 
 With the switch off, nothing new is saved. The assistant still uses the lines in the list. Delete them if it should not.
@@ -47,4 +56,4 @@ With the switch off, nothing new is saved. The assistant still uses the lines in
 
 Instructions and memory are on your server, in Folio's database. They are not in your notes, not in Git and not visible to [agents](../agents/connect.md) that you connect. A [backup](../maintain/back-up.md) has them.
 
-All lines [go to your AI provider](privacy.md#what-goes-to-the-provider) with each message. Folio keeps up to 200 of them, with 300 characters each.
+All lines [go to your AI provider](privacy.md#what-goes-to-the-provider) with each message, and details when the assistant opens them. Folio keeps up to 200 lines with 300 characters each, and up to 4,000 characters of details for each line.

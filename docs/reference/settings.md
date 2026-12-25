@@ -108,7 +108,6 @@ When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a na
 | --- | --- | --- |
 | **Appearance** | Theme, font size, width of the page | This browser |
 | **Editor** | Markdown and invisible characters, [spelling](../write/formatting.md#spelling) | This browser. [Your dictionaries](../write/formatting.md#add-a-language) are on all devices |
-| **AI** | [Models](../ai/set-up.md#3-choose-models), [instructions](../ai/memory.md#write-instructions) | All your devices. **Enable AI features** counts for this browser |
-| **Memory** | [What the assistant knows about you](../ai/memory.md) | All your devices |
+| **AI** | [Models](../ai/set-up.md#3-choose-models), [instructions](../ai/memory.md#write-instructions), [what the assistant remembers about you](../ai/memory.md) | All your devices. **Enable AI features** counts for this browser |
 | **Git** | [The last record or sync](../maintain/git.md) | Your server |
 | **About** | The version, and whether a [newer one](../install/update.md#in-the-browser) is ready | This browser |

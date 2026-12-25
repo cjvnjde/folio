@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { Brain, Pencil, X } from 'lucide-react'
 import type { Remembered } from '../api'
 import { errorMessage } from '../lib/errors'
-import { LineField } from './LineField'
+import { MemoryField } from './MemoryField'
 import { removeLine, saveLine, useLine } from './lines'
 import './memory.css'
 
 function Saved({ line, onError }: { line: Remembered; onError: (message: string) => void }) {
-  const text = useLine(line)
+  const now = useLine(line)
+  const { text, details } = now
   const [editing, setEditing] = useState(false)
   const change = (task: Promise<unknown>) =>
     task.then(
@@ -22,14 +23,17 @@ function Saved({ line, onError }: { line: Remembered; onError: (message: string)
     <li>
       <Brain size={14} />
       {editing ? (
-        <LineField
-          text={text}
+        <MemoryField
+          line={now}
           save={(next) => change(saveLine(line.id, next))}
           close={() => setEditing(false)}
         />
       ) : (
         <>
-          <span dir="auto">Remembered: {text}</span>
+          <span dir="auto">
+            Remembered: {text}
+            {details && <small>{details}</small>}
+          </span>
           <button aria-label={`Change “${text}”`} title="Change" onClick={() => setEditing(true)}>
             <Pencil size={13} />
           </button>

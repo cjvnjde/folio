@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -17,8 +18,9 @@ import (
 )
 
 // The assistant has two things for every chat: the instructions that the owner
-// wrote, and a memory of short lines, one fact each. The owner can read and change
-// all of it in the settings.
+// wrote, and a memory of short lines, one fact each. A line can have details, a longer
+// text that the assistant opens when it needs it. The owner can read and change all of
+// it in the settings.
 //
 // Both are in the state database and not in the vault. They are about the owner
 // and not about a note, and agents that connect to Folio don't get them.
@@ -27,7 +29,8 @@ CREATE TABLE IF NOT EXISTS ai_memories (
  seq INTEGER PRIMARY KEY,
  id TEXT NOT NULL UNIQUE,
  text TEXT NOT NULL,
- at INTEGER NOT NULL
+ at INTEGER NOT NULL,
+ details TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS ai_personal (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
@@ -36,12 +39,21 @@ CREATE TABLE IF NOT EXISTS ai_personal (
 );
 INSERT OR IGNORE INTO ai_personal VALUES (1,'',1);`
 
-// All of it goes along with each message.
+// The instructions and all lines go along with each message, the details don't.
 const (
 	maxInstructions = 4000 // characters
 	maxMemory       = 300  // characters of a line
+	maxDetails      = 4000 // characters
 	maxMemories     = 200
 )
+
+func openMemory(db *sql.DB) error {
+	if _, err := db.Exec(memorySchema); err != nil {
+		return err
+	}
+	_, err := ensureColumn(db, "ai_memories", "details", `TEXT NOT NULL DEFAULT ''`)
+	return err
+}
 
 // personal is what the owner wrote and what the assistant remembers, the oldest
 // line first.
@@ -49,7 +61,7 @@ func (s *Service) personal(ctx context.Context) (p Personal, err error) {
 	if err = s.db.QueryRowContext(ctx, `SELECT instructions,remember FROM ai_personal`).Scan(&p.Instructions, &p.Remember); err != nil {
 		return p, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,text,at FROM ai_memories ORDER BY seq`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,text,details,at FROM ai_memories ORDER BY seq`)
 	if err != nil {
 		return p, err
 	}
@@ -58,7 +70,7 @@ func (s *Service) personal(ctx context.Context) (p Personal, err error) {
 	for rows.Next() {
 		var m Memory
 		var at int64
-		if err := rows.Scan(&m.ID, &m.Text, &at); err != nil {
+		if err := rows.Scan(&m.ID, &m.Text, &m.Details, &at); err != nil {
 			return p, err
 		}
 		m.At = time.UnixMilli(at).UTC()
@@ -110,18 +122,25 @@ func (s *Service) putMemory(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 400, fmt.Sprintf("A line can have up to %d characters.", maxMemory))
 		return
 	}
+	if q.Details != nil {
+		*q.Details = tidy(*q.Details)
+		if utf8.RuneCountInString(*q.Details) > maxDetails {
+			wire.Fail(w, 400, fmt.Sprintf("Details can have up to %d characters.", maxDetails))
+			return
+		}
+	}
 	now := time.Now()
-	result, err := s.db.ExecContext(r.Context(), `INSERT INTO ai_memories(id,text,at) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM ai_memories WHERE id=?) OR (SELECT COUNT(*) FROM ai_memories)<? ON CONFLICT(id) DO UPDATE SET text=excluded.text,at=excluded.at`,
-		id, text, now.UnixMilli(), id, maxMemories)
-	if err != nil {
-		refuseMemory(w, err)
-		return
-	}
-	if n, err := result.RowsAffected(); err == nil && n == 0 {
+	saved := Memory{ID: id, Text: text, At: now.UTC().Truncate(time.Millisecond)}
+	err := s.db.QueryRowContext(r.Context(), `INSERT INTO ai_memories(id,text,at,details) SELECT ?1,?2,?3,COALESCE(?4,'') WHERE EXISTS(SELECT 1 FROM ai_memories WHERE id=?1) OR (SELECT COUNT(*) FROM ai_memories)<?5 ON CONFLICT(id) DO UPDATE SET text=excluded.text,at=excluded.at,details=COALESCE(?4,details) RETURNING details`,
+		id, text, now.UnixMilli(), q.Details, maxMemories).Scan(&saved.Details)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		wire.Fail(w, 409, "The memory is full. Delete a line first.")
-		return
+	case err != nil:
+		refuseMemory(w, err)
+	default:
+		wire.Write(w, 200, saved)
 	}
-	wire.Write(w, 200, Memory{ID: id, Text: text, At: now.UTC().Truncate(time.Millisecond)})
 }
 
 func (s *Service) deleteMemory(w http.ResponseWriter, r *http.Request) {
@@ -138,6 +157,10 @@ func refuseMemory(w http.ResponseWriter, err error) {
 }
 
 func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
+
+func tidy(details string) string {
+	return strings.TrimSpace(strings.ReplaceAll(details, "\r\n", "\n"))
+}
 
 // memory is what a run remembers of the owner, with what it saves and forgets.
 type memory struct {
@@ -156,8 +179,9 @@ var rememberTool = tools.Define(tools.Tool{
 	Description: "Save a line of memory, or replace the one with this id. Without text, forget it.",
 	Activity:    "Remembering…", Needs: []tools.Scope{tools.Write}, Changes: true,
 }, func(c *tools.Call, in struct {
-	Text string `json:"text,omitempty" jsonschema:"One short fact"`
-	ID   string `json:"id,omitempty"`
+	Text    string  `json:"text,omitempty" jsonschema:"One short fact"`
+	Details *string `json:"details,omitempty" jsonschema:"Stay if left out"`
+	ID      string  `json:"id,omitempty"`
 }) (tools.Fields, error) {
 	r, ok := c.Changes.(recorder)
 	switch text := oneLine(in.Text); {
@@ -166,33 +190,64 @@ var rememberTool = tools.Define(tools.Tool{
 	case text == "":
 		return r.forget(in.ID)
 	default:
-		return r.remember(in.ID, text)
+		return r.remember(in.ID, text, in.Details)
 	}
 })
 
-func (r recorder) remember(id, text string) (tools.Fields, error) {
+// readMemory opens the details of a line. A run has it only when there are some.
+var readMemory = tools.Define(tools.Tool{
+	Name:        "read_memory",
+	Description: "Open the details of a line of memory with more. Do it before you do what the line is about, and before you change them.",
+	Activity:    "Remembering…", Did: "Read memory", Needs: []tools.Scope{tools.Read},
+}, func(c *tools.Call, in struct {
+	ID string `json:"id"`
+}) (tools.Fields, error) {
+	r, ok := c.Changes.(recorder)
+	if !ok {
+		return nil, errNoLine
+	}
+	at := r.lineAt(in.ID)
+	if at < 0 {
+		return nil, errNoLine
+	}
+	return tools.Fields{"text": r.lines[at].Text, "details": r.lines[at].Details}, nil
+})
+
+func (r recorder) remember(id, text string, details *string) (tools.Fields, error) {
 	if utf8.RuneCountInString(text) > maxMemory {
-		return nil, problem("invalid_arguments", fmt.Sprintf("A line can have %d characters. Save one short fact at a time.", maxMemory))
+		return nil, problem("invalid_arguments", fmt.Sprintf("A line can have %d characters. Save one short fact at a time, and what is longer as details.", maxMemory))
 	}
-	if at := slices.IndexFunc(r.lines, func(m Memory) bool { return m.Text == text }); at >= 0 {
-		return tools.Fields{"id": r.lines[at].ID, "known": true}, nil
+	if details != nil {
+		*details = tidy(*details)
+		if utf8.RuneCountInString(*details) > maxDetails {
+			return nil, problem("invalid_arguments", fmt.Sprintf("Details can have %d characters. Shorten them.", maxDetails))
+		}
 	}
-	if id == "" {
+	same := slices.IndexFunc(r.lines, func(m Memory) bool { return m.Text == text })
+	if same >= 0 && (details == nil || *details == r.lines[same].Details) {
+		return tools.Fields{"id": r.lines[same].ID, "known": true}, nil
+	}
+	at := same
+	if id != "" {
+		if at = r.lineAt(id); at < 0 {
+			return nil, errNoLine
+		}
+	}
+	if at < 0 {
 		if len(r.lines) >= maxMemories {
 			return nil, problem("full", "The memory is full. Replace or forget a line that matters less.")
 		}
 		r.count++
-		id = fmt.Sprintf("%s-%d", r.run, r.count)
-		r.lines = append(r.lines, Memory{ID: id, Text: text})
-	} else {
-		at := r.lineAt(id)
-		if at < 0 {
-			return nil, errNoLine
-		}
-		r.lines[at].Text = text
+		at = len(r.lines)
+		r.lines = append(r.lines, Memory{ID: fmt.Sprintf("%s-%d", r.run, r.count)})
 	}
-	r.keep(Remembered{ID: id, Text: text})
-	return tools.Fields{"id": id}, nil
+	line := &r.lines[at]
+	line.Text = text
+	if details != nil {
+		line.Details = *details
+	}
+	r.keep(Remembered{ID: line.ID, Text: line.Text, Details: line.Details})
+	return tools.Fields{"id": line.ID}, nil
 }
 
 func (r recorder) forget(id string) (tools.Fields, error) {
@@ -211,6 +266,11 @@ func (r recorder) forget(id string) (tools.Fields, error) {
 }
 
 var errNoLine = problem("not_found", "There is no such line in memory.")
+
+// hasDetails is whether a line has more than what goes along with each message.
+func (c *changes) hasDetails() bool {
+	return slices.ContainsFunc(c.lines, func(m Memory) bool { return m.Details != "" })
+}
 
 func (c *changes) lineAt(id string) int {
 	return slices.IndexFunc(c.lines, func(m Memory) bool { return m.ID == id })
@@ -233,9 +293,9 @@ func (c *changes) saveMemory(tx *sql.Tx, now time.Time) error {
 		case m.Forgotten:
 			_, err = tx.Exec(`DELETE FROM ai_memories WHERE id=?`, m.ID)
 		case c.isNew(m.ID):
-			_, err = tx.Exec(`INSERT INTO ai_memories(id,text,at) VALUES (?,?,?)`, m.ID, m.Text, now.UnixMilli())
+			_, err = tx.Exec(`INSERT INTO ai_memories(id,text,at,details) VALUES (?,?,?,?)`, m.ID, m.Text, now.UnixMilli(), m.Details)
 		default:
-			_, err = tx.Exec(`UPDATE ai_memories SET text=?,at=? WHERE id=?`, m.Text, now.UnixMilli(), m.ID)
+			_, err = tx.Exec(`UPDATE ai_memories SET text=?,details=?,at=? WHERE id=?`, m.Text, m.Details, now.UnixMilli(), m.ID)
 		}
 		if err != nil {
 			return err
@@ -250,17 +310,18 @@ func (c *changes) savedMemory() []Remembered {
 	list := slices.Clone(c.kept)
 	for i := range list {
 		if !list[i].Forgotten {
-			list[i].Text = ""
+			list[i].Text, list[i].Details = "", ""
 		}
 	}
 	return list
 }
 
 // remembered are the lines that an answer saved, as they are now.
-func remembered(saved []Remembered, now map[string]string) []Remembered {
+func remembered(saved []Remembered, now map[string]Memory) []Remembered {
 	for i := range saved {
 		if !saved[i].Forgotten {
-			saved[i].Text = now[saved[i].ID]
+			line := now[saved[i].ID]
+			saved[i].Text, saved[i].Details = line.Text, line.Details
 		}
 	}
 	return slices.DeleteFunc(saved, func(m Remembered) bool { return m.Text == "" })

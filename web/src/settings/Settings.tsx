@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Brain, ChevronRight, GitBranch, Info, Palette, Sparkles, Type, type LucideIcon } from 'lucide-react'
-import type { GitStatus } from '../api'
+import { ChevronRight, GitBranch, Info, Palette, Sparkles, Type, type LucideIcon } from 'lucide-react'
+import type { GitStatus, Personal } from '../api'
 import { MemorySettings } from '../memory/MemorySettings'
 import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
@@ -170,7 +170,16 @@ function AISettings({
   update,
   onModels,
   state,
-}: Own & { session: Session; onModels: (config: Session['ai']) => void; state: PersonalState }) {
+  openMemory,
+  back,
+}: Own & {
+  session: Session
+  onModels: (config: Session['ai']) => void
+  state: PersonalState
+  openMemory: () => void
+  /** Whether the owner comes back from the memory. */
+  back: boolean
+}) {
   const config = session.ai
   return (
     <>
@@ -189,8 +198,21 @@ function AISettings({
         <>
           <ModelSettings key={config.endpoint} session={session} onSave={onModels} />
           <Loaded state={state}>
-            {({ instructions }) => (
-              <Instructions text={instructions} save={(instructions) => state.change({ instructions })} />
+            {(personal) => (
+              <>
+                <Instructions
+                  text={personal.instructions}
+                  save={(instructions) => state.change({ instructions })}
+                />
+                <button className="settings-more" autoFocus={back} onClick={openMemory}>
+                  <span>
+                    Memory
+                    <small>What the assistant remembers about you</small>
+                  </span>
+                  <small>{memoryState(personal)}</small>
+                  <ChevronRight size={15} />
+                </button>
+              </>
             )}
           </Loaded>
         </>
@@ -225,7 +247,7 @@ function About({ deployed, pending }: { deployed?: string; pending: number }) {
   )
 }
 
-type AreaName = 'Appearance' | 'Editor' | 'AI' | 'Memory' | 'Git' | 'About'
+type AreaName = 'Appearance' | 'Editor' | 'AI' | 'Git' | 'About'
 interface Area {
   name: AreaName
   Icon: LucideIcon
@@ -243,10 +265,8 @@ function gitState({ mode, lastCheckpoint, lastSuccess }: GitStatus, stuck: boole
   return `${word} ${['Today', 'Yesterday'].includes(when) ? when.toLowerCase() : when}`
 }
 
-function memoryState({ personal }: PersonalState) {
-  if (!personal) return
-  const count = personal.memories.length
-  if (!personal.remember) return 'Off'
+function memoryState({ remember, memories: { length: count } }: Personal) {
+  if (!remember) return 'Off'
   return count ? `${count} ${count === 1 ? 'thing' : 'things'}` : 'Nothing yet'
 }
 
@@ -277,7 +297,9 @@ export function Settings({
   const small = useMediaQuery('(max-width: 760px)')
   const state = usePersonal(!demo && configured)
   const [chosen, choose] = useState(start)
-  const [left, setLeft] = useState<AreaName>()
+  const [left, setLeft] = useState<AreaName | 'Memory'>()
+  // The memory is a page of its own in the area of the AI.
+  const [memory, showMemory] = useState(false)
 
   const areas: Area[] = [
     {
@@ -301,17 +323,16 @@ export function Settings({
       name: 'AI',
       Icon: Sparkles,
       state: !configured ? 'Not set up' : values.ai.enabled ? model.split('/').at(-1) : 'Off',
-      page: <AISettings {...{ session, values, update, onModels, state }} />,
+      page: memory ? (
+        <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
+      ) : (
+        <AISettings
+          {...{ session, values, update, onModels, state }}
+          openMemory={() => showMemory(true)}
+          back={left === 'Memory'}
+        />
+      ),
     })
-    if (configured)
-      areas.push({
-        name: 'Memory',
-        Icon: Brain,
-        state: memoryState(state),
-        page: (
-          <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
-        ),
-      })
   }
   if (git.status)
     areas.push({
@@ -331,6 +352,12 @@ export function Settings({
   const first = git.stuck ? 'Git' : deployed ? 'About' : 'Appearance'
   const wanted = chosen ?? (small ? undefined : first)
   const area = wanted && (areas.find(({ name }) => name === wanted) ?? areas[0])
+  const inMemory = memory && area?.name === 'AI'
+  function leave() {
+    setLeft(inMemory ? 'Memory' : area?.name)
+    if (inMemory) showMemory(false)
+    else choose(undefined)
+  }
 
   const list = (
     <nav className={'settings-areas ' + (small ? 'page' : 'side')} aria-label="Settings">
@@ -342,7 +369,11 @@ export function Settings({
           data-focus={!small && name === area?.name ? '' : undefined}
           // Back from its page.
           autoFocus={small && name === left}
-          onClick={() => choose(name)}
+          onClick={() => {
+            setLeft(undefined)
+            showMemory(false)
+            choose(name)
+          }}
         >
           <Icon size={16} />
           <span>{name}</span>
@@ -360,20 +391,13 @@ export function Settings({
     <Modal
       size="areas"
       label="Settings"
-      title={area?.name ?? 'Settings'}
+      title={inMemory ? 'Memory' : (area?.name ?? 'Settings')}
       close={close}
       side={!small && list}
-      back={
-        small && area
-          ? () => {
-              setLeft(area.name)
-              choose(undefined)
-            }
-          : undefined
-      }
+      back={inMemory || (small && area) ? leave : undefined}
     >
       {area ? (
-        <div key={area.name} className="settings settings-page">
+        <div key={inMemory ? 'Memory' : area.name} className="settings settings-page">
           {area.page}
         </div>
       ) : (

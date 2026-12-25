@@ -84,12 +84,13 @@ The instructions stay the same during a chat, and what changes, such as the time
 
 ### Instructions and memory
 
-What the owner wants in every chat is in two tables of the app's database, not in the vault: `ai_personal` with the instructions and the switch, and `ai_memories` with one line per fact, up to 200 of 300 characters. [memory.go](../internal/ai/memory.go) has all of it.
+What the owner wants in every chat is in two tables of the app's database, not in the vault: `ai_personal` with the instructions and the switch, and `ai_memories` with one line per fact, up to 200 of 300 characters. A line can have details, up to 4,000 characters of Markdown. [memory.go](../internal/ai/memory.go) has all of it.
 
 | | Where the model gets it | Why there |
 | --- | --- | --- |
 | Instructions, up to 4,000 characters | In the system message, before the basics of the guide | They are the owner's words and may direct the model |
-| Memory | As `memory: {id, text}[]` in the latest message | It is data, and it changes: the messages before stay the same for the provider's cache |
+| Lines of memory | As `memory: {id, text, more?}[]` in the latest message | They are data, and they change: the messages before stay the same for the provider's cache |
+| Details | From the tool `read_memory`, for a line with `more` | All of them together can be long, and few of them matter for a message |
 
 **Only a chat can remember**, with the tool `remember`: comments and scheduled tasks have no place to show what they saved. A run keeps its lines to itself and saves them in the transaction of its answer, so a run that fails or is stopped saves nothing. A line that the owner deleted meanwhile stays deleted. IDs come from the ID of the run, so a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't save twice.
 

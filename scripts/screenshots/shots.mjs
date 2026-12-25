@@ -640,20 +640,25 @@ export const shots = {
     async take(page) {
       await open(page, 'Trips/Alpine escape')
       const lines = [
-        'Lives in Leiden',
-        'Has a beagle called Bo',
-        'Prefers trains over flights',
-        'Hikes at most 15 km a day',
-        'Sister Kim only watches documentaries',
+        { text: 'Lives in Leiden' },
+        { text: 'Prefers trains over flights' },
+        { text: 'Hikes at most 15 km a day' },
+        {
+          text: 'How I want meeting minutes written',
+          details:
+            'Decisions first, each with a name. Then the open tasks as a checklist, with person and date. No more than ten lines, and no introduction.',
+        },
+        { text: 'Sister Kim only watches documentaries' },
       ]
-      for (const [index, text] of lines.entries())
+      for (const [index, line] of lines.entries())
         await page.js(`fetch('/api/ai/memories/line-${index}', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'X-Folio': '1' },
-          body: ${JSON.stringify(JSON.stringify({ text }))},
+          body: ${JSON.stringify(JSON.stringify(line))},
         }).then((answer) => answer.status)`)
       await page.click('.fn-bottom button', 'Settings')
-      await page.click('dialog[open] nav button', 'Memory')
+      await page.click('dialog[open] nav button', 'AI')
+      await page.click('dialog[open] .settings-more', 'Memory')
       await page.wait(`document.querySelectorAll('.memory-list li').length === ${lines.length}`)
       await sleep(900)
       await page.blur()

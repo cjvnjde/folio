@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import { deleteMemory, putMemory, type Remembered } from '../api'
+import type { MemoryLine } from './MemoryField'
 
-// What became of lines of memory since this page loaded them: their new text, or
-// nothing for one that is gone. So the settings and every chat show the same.
-const changed = new Map<string, string>()
+// What became of lines of memory since this page loaded them: what they say now, or
+// no text for one that is gone. So the settings and every chat show the same.
+const changed = new Map<string, MemoryLine>()
 const watchers = new Set<() => void>()
 
-function note(id: string, text: string) {
-  changed.set(id, text)
+function note(id: string, line: MemoryLine) {
+  changed.set(id, line)
   for (const tell of watchers) tell()
 }
 
@@ -17,23 +18,23 @@ function watch(tell: () => void) {
 }
 
 /** Adds a line, or changes it. */
-export async function saveLine(id: string, text: string) {
-  const line = await putMemory(id, text)
-  note(id, line.text)
+export async function saveLine(id: string, { text, details = '' }: MemoryLine) {
+  const line = await putMemory(id, { text, details })
+  note(id, line)
   return line
 }
 
 export async function removeLine(id: string) {
   await deleteMemory(id)
-  note(id, '')
+  note(id, { text: '' })
 }
 
 /** Notes what an answer saved and forgot. */
 export function noteRemembered(lines: Remembered[] = []) {
-  for (const { id, text, forgotten } of lines) note(id, forgotten ? '' : text)
+  for (const { id, text, details, forgotten } of lines) note(id, forgotten ? { text: '' } : { text, details })
 }
 
-/** The text of a line now, or nothing when it is gone. */
-export function useLine({ id, text }: { id: string; text: string }) {
-  return useSyncExternalStore(watch, () => changed.get(id) ?? text)
+/** What a line says now. It has no text when it is gone. */
+export function useLine(line: Remembered): MemoryLine {
+  return useSyncExternalStore(watch, () => changed.get(line.id)) ?? line
 }

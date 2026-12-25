@@ -520,7 +520,14 @@ export interface PersonalChange {
  */
 export interface Memory {
   id: string
+  /**
+   * Text is a short line, which goes along with each message.
+   */
   text: string
+  /**
+   * Details are a longer text to that. The assistant opens it when it needs it.
+   */
+  details?: string
   /**
    * At is when it was saved or changed last.
    */
@@ -531,6 +538,10 @@ export interface Memory {
  */
 export interface MemoryText {
   text: string
+  /**
+   * Details that are left out stay as they are.
+   */
+  details?: string
 }
 /**
  * Remembered is a line of memory that an answer saved or changed, or that it forgot.
@@ -538,6 +549,7 @@ export interface MemoryText {
 export interface Remembered {
   id: string
   text: string
+  details?: string
   forgotten?: boolean
 }
 /**
