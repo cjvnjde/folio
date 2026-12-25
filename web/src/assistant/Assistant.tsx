@@ -201,7 +201,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     dismiss(range)
     deactivate()
     if (commentsHost && window.matchMedia('(max-width: 760px)').matches) options.hideComments()
-    if (range && !chatPending(page)) {
+    if (range) {
       if (options.minimized) pendingRange.current = range
       else insertPassage.current?.(range)
     }
@@ -359,7 +359,6 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
           assist={
             enabled
               ? {
-                  busy: !!chatPending(page),
                   chat: () => compose(selection),
                   comment: () => comment(selection),
                 }

@@ -136,6 +136,8 @@ export function commandChoices(
     /** Another file fits, and the vault has one. */
     room: boolean
     files: boolean
+    /** Nothing is on its way in the open chat, so that another one can take its place. */
+    idle: boolean
   },
   actions: {
     open: (kind: Picker['kind']) => void
@@ -143,7 +145,7 @@ export function commandChoices(
     newChat: () => void
   },
 ): Choice[] {
-  const { ai, use, room, files } = available
+  const { ai, use, room, files, idle } = available
   const commands: (Choice | false)[] = [
     room &&
       files && {
@@ -175,7 +177,7 @@ export function commandChoices(
         submenu: true,
         choose: () => actions.open('effort'),
       },
-    { icon: MessageSquarePlus, label: 'New chat', hint: 'Start fresh', choose: actions.newChat },
+    idle && { icon: MessageSquarePlus, label: 'New chat', hint: 'Start fresh', choose: actions.newChat },
   ]
   return commands.filter((command) => command !== false)
 }

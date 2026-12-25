@@ -43,6 +43,7 @@ export type {
 } from './wire/server'
 export type {
   Activity,
+  Addition,
   ActivityKind,
   AnswerEdits,
   AvailableModel,
@@ -66,6 +67,7 @@ export type {
   Point,
   ProposedEdit,
   RunInfo,
+  RunMessage,
   RunRequest,
   ServerCall,
   ServerInfo,

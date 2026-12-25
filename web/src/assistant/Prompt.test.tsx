@@ -4,6 +4,7 @@ import { act, createRef, useSyncExternalStore } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { ServerInfo } from '../api'
 import { Composer } from './Composer'
+import { contextFiles, sharedBy } from './context'
 import { file, note, workspace } from './testing'
 import { render } from './testingDom'
 import { microphone } from '../voice/testing'
@@ -31,7 +32,7 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
   const read = async (id: string) => ({ ...doc, ...file(id), text: saved[id] })
   const create = vi.fn(async (path: string) => file(path))
   Object.assign(vault, { read, create })
-  const submit = vi.spyOn(book, 'submit').mockResolvedValue()
+  const submit = vi.spyOn(book, 'send').mockResolvedValue()
   book.follow(doc)
   function Chat() {
     const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
@@ -51,6 +52,10 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
     ...shown,
     book,
     submit,
+    shared: () => {
+      const { text } = book.get(doc.id).drafts.prompt
+      return sharedBy(text, contextFiles(options.vault.entries, doc.id, options.session.ai.servers))
+    },
     options,
     create,
     /** Takes the chat off the page and brings it back, as when it moves to the side. */
@@ -87,14 +92,15 @@ async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] 
 }
 
 it('names a file that is chosen after an "@" and sends it along', async () => {
-  const { type, press, offered, draft, submit } = await prompt()
+  const { type, press, offered, draft, submit, shared } = await prompt()
   await type('Compare @pl')
   expect(offered()).toEqual(['Plan'])
   await press('Enter')
   expect(draft().text).toBe('Compare @Plan.md ')
   expect(submit).not.toHaveBeenCalled()
   await press('Enter')
-  expect(submit).toHaveBeenCalledWith(expect.anything(), undefined, {
+  expect(submit).toHaveBeenCalled()
+  expect(shared()).toEqual({
     autoIds: ['Plan.md'],
     linkIds: [],
     servers: [],
@@ -115,7 +121,7 @@ it('offers the notes that were open last behind an "@", with their folder', asyn
 
 it('names an MCP server for one message only', async () => {
   const servers = ['Tracker', 'Plants'].map((name) => ({ name, host: name + '.example' }))
-  const { host, type, press, offered, draft, submit } = await prompt({}, servers)
+  const { host, type, press, offered, draft, submit, shared } = await prompt({}, servers)
   await type('Ask @pl')
   expect(offered()).toEqual(['Plants', 'Plan'])
   await press('Enter')
@@ -124,7 +130,8 @@ it('names an MCP server for one message only', async () => {
   expect([...host.querySelectorAll('.ai-server')].map((s) => s.textContent)).toEqual(['@Plants', '@tracker'])
   await press('Enter')
   const sent = { autoIds: [], linkIds: [], servers: ['Plants', 'Tracker'] }
-  expect(submit).toHaveBeenCalledWith(expect.anything(), undefined, sent)
+  expect(submit).toHaveBeenCalled()
+  expect(shared()).toEqual(sent)
 })
 
 it('sends a prompt with an "@" that names nothing', async () => {
@@ -199,7 +206,9 @@ it('takes a "/" inside a word as text', async () => {
 const mail = '---\ndescription: Short and kind\n---\n\nReply in {{Language}} to {{Whom}}, see @Plan.md.\n'
 
 it('puts a saved prompt into the message, fills it in with the keyboard and sends its text', async () => {
-  const { type, press, offered, host, draft, blank, submit } = await prompt({ 'Prompts/Mail.md': mail })
+  const { type, press, offered, host, draft, blank, submit, shared } = await prompt({
+    'Prompts/Mail.md': mail,
+  })
   await type('Please. ')
   await type('/')
   expect(offered().slice(-2)).toEqual(['New chat', 'Mail'])
@@ -216,7 +225,8 @@ it('puts a saved prompt into the message, fills it in with the keyboard and send
   await type('Ann')
   await press('Enter')
   expect(draft().text).toBe('Please. Reply in Dutch to Ann, see @Plan.md.')
-  expect(submit).toHaveBeenCalledWith(expect.anything(), undefined, {
+  expect(submit).toHaveBeenCalled()
+  expect(shared()).toEqual({
     autoIds: ['Plan.md'],
     linkIds: [],
     servers: [],
@@ -287,6 +297,28 @@ it('starts the first saved prompt with an example', async () => {
   expect(create).toHaveBeenCalledWith('Prompts/Untitled.md', 'note', expect.stringContaining('{{'))
   expect(options.onCreated).toHaveBeenCalledWith(expect.objectContaining({ path: 'Prompts/Untitled.md' }))
   expect(draft().text).toBe('')
+})
+
+it('takes the next message while an answer is on its way', async () => {
+  const { book, host, type, press, draft, offered, button, submit } = await prompt()
+  const hint = () => host.querySelector('.cm-placeholder')?.textContent
+  expect(hint()).toBe('Work with this note')
+  const controller = new AbortController()
+  const user = { id: 'r-user', author: 'user' as const, text: 'One', at: '' }
+  await act(async () => book.set('page', { conversationId: 'c', pending: { ai: true, user, controller } }))
+  expect(hint()).toBe('Next message')
+  expect(button('Send after this answer')).toBeUndefined()
+  await type('/')
+  expect(offered()).not.toContain('New chat')
+  await press('Escape')
+  await type('two')
+  expect(draft().text).toBe('two')
+  expect(button('Stop')).toBeUndefined()
+  await act(async () => button('Send after this answer').click())
+  expect(submit).toHaveBeenCalledWith('page')
+  await act(async () => book.prompt('page', { text: '' }))
+  await act(async () => button('Stop').click())
+  expect(controller.signal.aborted).toBe(true)
 })
 
 it('puts what is said at the cursor, or sends it at once', async () => {

@@ -130,6 +130,19 @@ type RunStarted struct {
 	ID string `json:"id"`
 }
 
+// Addition is what the owner adds to a message while the assistant works on it.
+type Addition struct {
+	ID     string `json:"id"`
+	Prompt string `json:"prompt"`
+}
+
+// RunMessage is the message of a run with everything that was added to it.
+type RunMessage struct {
+	Prompt string `json:"prompt"`
+	// Added are the IDs of the additions in it.
+	Added []string `json:"added"`
+}
+
 // RunInfo is a run that goes on, or one that failed and whose error no browser
 // has shown yet. GET /api/ai/runs lists them, and DELETE removes one.
 type RunInfo struct {
@@ -181,6 +194,8 @@ type RunEvent struct {
 	Canvas *tools.CanvasCall `json:"canvas,omitempty"`
 	// Ask wants the owner to allow a call to an MCP server. The run waits.
 	Ask *ServerQuestion `json:"ask,omitempty"`
+	// Message is the whole message, after the owner added to it.
+	Message *RunMessage `json:"message,omitempty"`
 	// Did tells what the assistant has just done.
 	Did *Activity `json:"did,omitempty"`
 	// Activity is all of that, with the last event.

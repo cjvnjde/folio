@@ -262,6 +262,47 @@
   border-radius: var(--corner-xl);
   box-shadow: 0 2px 7px #00000009;
 }
+/* Messages that wait for the answer before them, above the field. */
+.ai-queue {
+  max-height: min(148px, 24dvh);
+  margin: 0;
+  padding: 6px 8px 0 14px;
+  overflow: auto;
+  scrollbar-width: thin;
+  list-style: none;
+  font-size: 14px;
+}
+.ai-queue li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+}
+.ai-queue li > svg {
+  flex: none;
+  margin-right: 6px;
+}
+.ai-queue li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-queue button {
+  flex: none;
+  width: var(--button-s);
+  height: var(--button-s);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-queue li {
+    animation: ai-appear 140ms var(--ease);
+  }
+}
 .ai-controls {
   display: flex;
   align-items: center;
@@ -1479,6 +1520,10 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
   .is-docked .ai-header {
     padding: 6px 5px;
+  }
+  .ai-queue button {
+    width: var(--button-touch);
+    height: 34px;
   }
   /* As tall as before: the buttons reach into the space around the header. */
   .ai-thread-header button:not(.ai-quote) {

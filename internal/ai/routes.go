@@ -11,6 +11,7 @@
 //     target.go the text to change, attachments.go the other files
 //   - earlier.go adds the chat before it, and compacts one that is too long
 //   - generate.go asks the model until it answers, and policy.go instructs it
+//     talk.go has what the owner adds meanwhile
 //   - tools.go runs the tools that it calls. They are those of internal/tools,
 //     which MCP clients get too
 //   - servers.go does the same for the MCP servers that the message mentions
@@ -42,6 +43,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/canvas/{call}", s.canvas)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/calls/{call}", s.allow)
+	mux.HandleFunc("POST /api/ai/runs/{id}/messages", s.add)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
 	mux.HandleFunc("POST /api/ai/runs/{id}/changes", s.claim)
 

@@ -237,7 +237,7 @@ export function ThreadCard({ thread, focused, floating, book, page, doc, options
           pending={aiPending}
           sendDisabled={!!page.pending}
           sendLabel={unsaved ? 'Post comment' : 'Send reply'}
-          onSend={() => void book.submit(doc, thread, { image: image?.file, commentOnly: !!commentOnly })}
+          onSend={() => void book.comment(id, { thread, image: image?.file, commentOnly: !!commentOnly })}
           onChange={(value) => book.input(id, key, value)}
           dictation={book.dictation}
           field={key}

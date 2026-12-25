@@ -63,7 +63,9 @@ type work struct {
 	known   []string // those of them that are in the instructions
 
 	outside
+	hearing
 	journal     *journal   // what is saved of the run, or nil for a task
+	added       []Addition // to the message, before the server started again
 	leaves      bool       // changes that have to be saved
 	toolHistory []message  // calls and results so far
 	activity    []Activity // the same for the owner

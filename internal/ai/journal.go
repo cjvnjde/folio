@@ -33,7 +33,17 @@ CREATE TABLE IF NOT EXISTS ai_steps (
  number INTEGER NOT NULL,
  step TEXT NOT NULL,
  PRIMARY KEY(request_id,number)
-);`
+);
+CREATE TABLE IF NOT EXISTS ai_added (
+ seq INTEGER PRIMARY KEY,
+ request_id TEXT NOT NULL,
+ id TEXT NOT NULL,
+ prompt TEXT NOT NULL,
+ UNIQUE(request_id,id)
+);
+CREATE TRIGGER IF NOT EXISTS ai_added_gone AFTER DELETE ON ai_runs BEGIN
+ DELETE FROM ai_added WHERE request_id=OLD.request_id;
+END;`
 
 const (
 	// A run that ends the server each time must not do so forever.
@@ -56,6 +66,7 @@ type journal struct {
 	save   func(number int, s logged) error
 	before []logged // the steps from before the server started again
 	number int      // of the current step, from 1
+	heard  int      // additions that the model gets with the next answer
 	step   logged
 	// What the browser said about canvases during the current call, and what it
 	// said then if the call is made again.
@@ -64,6 +75,8 @@ type journal struct {
 
 // logged is one step: an answer of the model with the calls in it.
 type logged struct {
+	// Heard is how many additions of the owner the model got just before it.
+	Heard  int        `json:"heard,omitzero"`
 	Answer completion `json:"answer"`
 	Calls  []result   `json:"calls,omitempty"`
 }
@@ -88,11 +101,11 @@ func (j *journal) next() (completion, bool) {
 		return completion{}, false
 	}
 	j.number++
-	j.step = logged{}
+	j.step = logged{Heard: j.heard}
 	if len(j.before) == 0 {
 		return completion{}, false
 	}
-	j.step, j.before = j.before[0], j.before[1:]
+	j.step, j.before, j.heard = j.before[0], j.before[1:], 0
 	return j.step.Answer, true
 }
 
@@ -101,7 +114,7 @@ func (j *journal) answered(answer completion) error {
 	if j == nil || len(j.step.Answer.ToolCalls) > 0 {
 		return nil
 	}
-	j.step.Answer = answer
+	j.step.Answer, j.heard = answer, 0
 	return j.write()
 }
 
@@ -263,13 +276,16 @@ func (s *Service) again(id string, body []byte) error {
 		return errHistory
 	}
 	rows.Close()
+	if job.added, err = s.addedTo(id); err != nil {
+		return errHistory
+	}
 	job.journal = s.journalOf(id, steps)
 	return s.launch(job, sha256.Sum256(body), body)
 }
 
 // listRuns shows a browser what goes on without it, and what failed.
 func (s *Service) listRuns(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.QueryContext(r.Context(), `SELECT request,started,error FROM ai_runs ORDER BY started`)
+	rows, err := s.db.QueryContext(r.Context(), `SELECT request,started,error,COALESCE((SELECT group_concat(prompt,char(10,10)) FROM (SELECT prompt FROM ai_added WHERE request_id=r.request_id ORDER BY seq)),'') FROM ai_runs r ORDER BY started`)
 	if err != nil {
 		refuse(w, errHistory)
 		return
@@ -277,16 +293,19 @@ func (s *Service) listRuns(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	list := []RunInfo{}
 	for rows.Next() {
-		var request, failure string
+		var request, failure, added string
 		var started int64
 		var q RunRequest
-		if rows.Scan(&request, &started, &failure) != nil || json.Unmarshal([]byte(request), &q) != nil {
+		if rows.Scan(&request, &started, &failure, &added) != nil || json.Unmarshal([]byte(request), &q) != nil {
 			refuse(w, errHistory)
 			return
 		}
 		conversation := q.ConversationID
 		if q.ThreadID == "" && conversation == "" {
 			conversation = q.ID
+		}
+		if added != "" {
+			q.Prompt += between + added
 		}
 		list = append(list, RunInfo{
 			ID: q.ID, DocumentID: q.DocumentID, ThreadID: q.ThreadID, ConversationID: conversation,

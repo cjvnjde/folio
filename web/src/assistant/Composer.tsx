@@ -4,7 +4,6 @@ import type { ChatMessage } from '../api'
 import { matches, type SourceRange } from '../markdown/passages'
 import { animateHeight } from './animateHeight'
 import { ChatHeader } from './ChatHeader'
-import { contextFiles, sharedBy } from './context'
 import { NotEdited } from './Edits'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
@@ -47,7 +46,7 @@ export function Composer(props: Props) {
   const { question, after } = chatEnd(page)
   const version = useMemo(() => chat && shownChat(chat, { question, after }), [chat, question, after])
   const missed = page.conversationId ? page.missed[page.conversationId] : undefined
-  const hasDraft = !!page.drafts.prompt.text && !pending
+  const hasDraft = !!page.drafts.prompt.text
   const { unread } = page
   useLayoutEffect(() => {
     if (open && unread) book.set(id, { unread: false })
@@ -118,12 +117,7 @@ export function Composer(props: Props) {
   function resend(message: ChatMessage, text = message.text) {
     const { messages } = version!
     const after = messages[messages.indexOf(message) - 1]?.id ?? ''
-    const { id: sent, passages } = message
-    const index = contextFiles(options.vault.entries, id, options.session.ai.servers)
-    void book.submit(doc, undefined, {
-      ...sharedBy(text, index),
-      again: { id: sent, text, passages, after },
-    })
+    void book.again(id, message, text, after)
   }
   const free = !page.pending && !unavailable(options)
   const actions: ChatActions = {

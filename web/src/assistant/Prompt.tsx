@@ -61,6 +61,7 @@ import {
 import { PromptEditor } from './PromptEditor'
 import { PromptPicker, searchLabels } from './PromptPicker'
 import { createFirstPrompt } from './newPrompt'
+import { Queue } from './Queue'
 import type { Surface } from './types'
 import { useHighlight } from './useHighlight'
 import { usePromptPicker, type Picker } from './usePromptPicker'
@@ -104,7 +105,7 @@ export function Prompt({
   const { prompt } = page.drafts
   const pending = chatPending(page)
   const [uploading, setUploading] = useState(false)
-  const locked = !!pending || uploading
+  const locked = uploading
   const use = modelInUse(options, prompt)
   const upload = useRef<HTMLInputElement>(null)
   const view = useRef<EditorView>(null)
@@ -120,7 +121,7 @@ export function Prompt({
     [naming, recentNotes, vault.entries, id, ai.servers],
   )
   const { ranges, ids, servers } = useMemo(() => mentions(prompt.text, index), [prompt.text, index])
-  const { entries: files, autoIds, linkIds } = attachments(ranges)
+  const { entries: files } = attachments(ranges)
   const quotes = useMemo(() => passageMentions(prompt.text, prompt.passages), [prompt.text, prompt.passages])
   const serverNames = [...new Set(servers.map(({ server }) => server.name))]
   const typed = shown?.source === 'mention'
@@ -226,7 +227,6 @@ export function Prompt({
 
   const { dictation } = book
   const speech = useDictation(dictation, id, (words, sends) => {
-    if (pending) return book.said(id, words)
     if (picker.picker) flushSync(finish)
     const field = view.current!
     const { from, to } = field.state.selection.main
@@ -289,7 +289,7 @@ export function Prompt({
     const parent = controls.current!
     const area = input.current!
     const size = () => {
-      if (writing || pending || searching || speaking) {
+      if (writing || searching || speaking) {
         parent.classList.toggle('is-multiline', writing)
         return
       }
@@ -303,7 +303,7 @@ export function Prompt({
     observer.observe(parent)
     observer.observe(area)
     return () => observer.disconnect()
-  }, [input, writing, pending, searching, speaking, prompt.text, chatHost])
+  }, [input, writing, searching, speaking, prompt.text, chatHost])
 
   function choices(): Choice[] {
     if (!shown) return []
@@ -337,7 +337,7 @@ export function Prompt({
       }
       case 'commands': {
         const commands = commandChoices(
-          { ai, use, room, files: index.files.size > ids.size },
+          { ai, use, room, idle: !pending, files: index.files.size > ids.size },
           {
             open: picker.open,
             upload() {
@@ -368,12 +368,12 @@ export function Prompt({
   function send() {
     if (visible) return marked?.choose()
     if (speech) return dictation.stop(id, true)
-    if (locked || page.pending || disabled || !prompt.text.trim()) return
+    if (locked || disabled || !prompt.text.trim()) return
     picker.close()
     resize(false)
     back()
     expand(true)
-    void book.submit(doc, undefined, { autoIds, linkIds, servers: serverNames })
+    void book.send(id)
   }
   const sendNow = useStableCallback(send)
   function enter({ shiftKey, metaKey, ctrlKey }: KeyboardEvent) {
@@ -432,10 +432,9 @@ export function Prompt({
           event.currentTarget.value = ''
         }}
       />
+      {(focused || chatHost || page.paused) && <Queue {...{ book, page, doc, options, input }} />}
       <PromptPicker state={picker} choices={items} model={use.model} />
-      {!pending && files.length > 0 && (
-        <AttachedFiles files={files} vault={vault} locked={locked} remove={removeFile} />
-      )}
+      {files.length > 0 && <AttachedFiles files={files} vault={vault} locked={locked} remove={removeFile} />}
       {uploading && (
         <div className="ai-hint" role="status">
           Adding files…
@@ -469,7 +468,7 @@ export function Prompt({
           servers={servers}
           query={searching?.query}
           hint={searching ? `${searchLabels[searching.kind]}…` : undefined}
-          pending={!!pending}
+          empty={pending ? 'Next message' : 'Work with this note'}
           locked={locked}
           focused={focused}
           list={visible ? picker.listId : undefined}
@@ -514,15 +513,12 @@ export function Prompt({
           )
         )}
         <Send
-          label="Send to AI"
-          stop={pending && (() => pending.controller.abort())}
+          label={page.pending ? 'Send after this answer' : 'Send to AI'}
+          stop={pending && !speech && !prompt.text.trim() ? () => pending.controller.abort() : undefined}
           disabled={
             visible
               ? !marked
-              : locked ||
-                !!page.pending ||
-                !!disabled ||
-                (speech ? speech.phase !== 'recording' : !prompt.text.trim())
+              : locked || !!disabled || (speech ? speech.phase !== 'recording' : !prompt.text.trim())
           }
           send={send}
         />

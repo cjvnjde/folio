@@ -1,7 +1,7 @@
 import { diff } from '@codemirror/merge'
 import type { Passage, Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
-import { addPassage, passageLabel } from './context'
+import { addPassage, passageLabel, passageMentions } from './context'
 
 /** The prompt of a page's chat before it is sent. */
 export interface PromptDraft {
@@ -12,9 +12,20 @@ export interface PromptDraft {
   reasoningEffort?: string
 }
 
+/** A message that waits for the answer before it. */
+export interface Waiting extends PromptDraft {
+  /** Names its run, so that the server never answers it twice. */
+  id: string
+  conversationId: string
+}
+
 /** Everything written on a page that nobody has received yet. */
 export interface Drafts {
   prompt: PromptDraft
+  // Sent, but not to the server yet. The first one goes first.
+  queue: Waiting[]
+  // Where the prompt goes among those that wait, when it came from there. Otherwise last.
+  place?: number
   // Unsent comments and replies by thread.
   inputs: Record<string, { text: string }>
   // Threads that have no message yet.
@@ -22,22 +33,23 @@ export interface Drafts {
 }
 
 /** Drafts as this or an older version of Folio stored them. */
-export interface StoredDrafts extends Omit<Drafts, 'prompt' | 'comments'> {
+export interface StoredDrafts extends Omit<Drafts, 'prompt' | 'queue' | 'comments'> {
   // Before a prompt could quote several passages it had one, outside its text.
   prompt: PromptDraft & { selection?: SourceRange | null }
+  queue?: Waiting[]
   comments?: Thread[]
   // Before a page could have several unsent comments.
   unsaved?: Thread
 }
 
-export function readDrafts({ prompt, inputs, unsaved, comments }: StoredDrafts): Drafts {
+export function readDrafts({ prompt, queue = [], place, inputs, unsaved, comments }: StoredDrafts): Drafts {
   const { selection, ...current } = prompt
   if (selection) {
     const { passage, passages } = addPassage([], selection)
     current.text = passageLabel(passage.id) + ' ' + current.text
     current.passages = passages
   }
-  return { prompt: current, inputs, comments: comments ?? (unsaved ? [unsaved] : []) }
+  return { prompt: current, queue, place, inputs, comments: comments ?? (unsaved ? [unsaved] : []) }
 }
 
 const joinText = (stored = '', written: string) => [stored, written].filter(Boolean).join('\n')
@@ -53,6 +65,20 @@ function joinPrompts(stored: PromptDraft, written: PromptDraft): PromptDraft {
   }
 }
 
+/** Makes one message of two that wait. The model is the one chosen last. */
+export function joinWaiting(first: Waiting, second: Waiting): Waiting {
+  let { text } = second
+  let { passages } = first
+  // Both can have a first passage. From the end, so that the places before stay right.
+  for (const mention of passageMentions(text, second.passages).toReversed()) {
+    const added = addPassage(passages, mention.passage)
+    passages = added.passages
+    text = text.slice(0, mention.from) + passageLabel(added.passage.id) + text.slice(mention.to)
+  }
+  const { model, reasoningEffort } = second
+  return { ...first, text: `${first.text.trimEnd()}\n\n${text}`, passages, model, reasoningEffort }
+}
+
 /** Adds what was written while the stored drafts were loading to those drafts. */
 export function joinDrafts(stored: Drafts, written: Drafts): Drafts {
   const inputs = { ...stored.inputs }
@@ -60,6 +86,8 @@ export function joinDrafts(stored: Drafts, written: Drafts): Drafts {
     inputs[key] = { text: joinText(inputs[key]?.text, text) }
   return {
     prompt: joinPrompts(stored.prompt, written.prompt),
+    queue: [...stored.queue, ...written.queue],
+    place: stored.place,
     inputs,
     comments: [...stored.comments, ...written.comments],
   }
@@ -71,8 +99,8 @@ export function joinDrafts(stored: Drafts, written: Drafts): Drafts {
  * edit brings it back. It never moves to another copy of the same words.
  */
 export function followText(drafts: Drafts, before: string, after: string): Drafts {
-  const { prompt, comments } = drafts
-  if (!comments.length && !prompt.passages?.length) return drafts
+  const { prompt, queue, comments } = drafts
+  if (!comments.length && ![prompt, ...queue].some(({ passages }) => passages?.length)) return drafts
   const changes = diff(before, after, { scanLimit: 500, timeout: 35 })
   let moved = false
   const follow = <T extends SourceRange>(range: T): T => {
@@ -82,10 +110,13 @@ export function followText(drafts: Drafts, before: string, after: string): Draft
     const offset = last.toB - last.toA
     return { ...range, from: range.from + offset, to: range.to + offset }
   }
+  const quoting = <T extends PromptDraft>(message: T): T =>
+    message.passages ? { ...message, passages: message.passages.map(follow) } : message
   const next = {
     ...drafts,
     comments: comments.map(follow),
-    prompt: prompt.passages ? { ...prompt, passages: prompt.passages.map(follow) } : prompt,
+    prompt: quoting(prompt),
+    queue: queue.map(quoting),
   }
   return moved ? next : drafts
 }

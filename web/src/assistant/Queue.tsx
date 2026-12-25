@@ -1,0 +1,83 @@
+import { useState, type RefObject } from 'react'
+import { ArrowUp, CornerDownRight, Pencil, X } from 'lucide-react'
+import { contextFiles, passageMentions, sharedBy } from './context'
+import type { Waiting } from './drafts'
+import { focusWithoutKeyboard } from './focusWithoutKeyboard'
+import { waiting, type PageState } from './pageState'
+import type { AssistantProps, Surface } from './types'
+
+/** Why a message can't go into the work that is under way, or nothing if it can. */
+function held(message: Waiting, { pending }: PageState, { session }: AssistantProps) {
+  if (!pending) return
+  if (!pending.ai || pending.threadId) return 'It waits for the comment'
+  // The assistant only gets to change what the message pointed to when it was sent.
+  if (pending.user.passages?.length || passageMentions(message.text, message.passages).length)
+    return 'It waits for the answer because of a selection'
+  const servers = (text: string) => sharedBy(text, contextFiles([], '', session.ai.servers)).servers
+  const has = servers(pending.user.text)
+  const lacks = servers(message.text).find((name) => !has.includes(name))
+  return lacks && `It waits for the answer because of ${lacks}`
+}
+
+/** The messages that wait for the answer before them. */
+export function Queue({
+  book,
+  page,
+  doc,
+  options,
+  input,
+}: Surface & { input: RefObject<HTMLElement | null> }) {
+  const [sending, setSending] = useState<string>()
+  const { id } = doc
+  const back = () => focusWithoutKeyboard(input.current)
+  const list = waiting(page)
+  if (!list.length) return null
+  return (
+    <ul className="ai-queue" aria-label="Messages that wait">
+      {list.map((message) => {
+        const why = held(message, page, options)
+        return (
+          <li key={message.id}>
+            <CornerDownRight size={14} />
+            <span dir="auto" title={message.text}>
+              {message.text}
+            </span>
+            <button
+              aria-label="Send now"
+              title={why ?? 'Send now'}
+              disabled={!!why || sending === message.id}
+              onClick={async () => {
+                setSending(message.id)
+                back()
+                await book.sendNow(id, message)
+                setSending(undefined)
+              }}
+            >
+              <ArrowUp size={15} />
+            </button>
+            <button
+              aria-label="Edit"
+              title="Edit"
+              onClick={() => {
+                book.change(id, message)
+                input.current?.focus({ preventScroll: true })
+              }}
+            >
+              <Pencil size={14} />
+            </button>
+            <button
+              aria-label="Remove"
+              title="Remove"
+              onClick={() => {
+                book.unqueue(id, message.id)
+                back()
+              }}
+            >
+              <X size={15} />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

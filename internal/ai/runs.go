@@ -41,6 +41,7 @@ type run struct {
 	followers int
 	settled   chan struct{}
 	isSettled bool
+	talk
 	// What the run waits for from the browser, and from the owner.
 	call     string
 	answer   chan tools.CanvasResult
@@ -140,6 +141,12 @@ func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 		}
 		delete(s.runs, oldest)
 	}
+	if job.inChat() {
+		r.talk = talk{prompt: job.Prompt, added: job.added, open: true}
+		if len(r.added) > 0 {
+			r.append(RunEvent{Message: r.message()})
+		}
+	}
 	s.runs[job.ID] = r
 	s.active[r] = struct{}{}
 	s.workers.Add(1)
@@ -204,6 +211,16 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 			job.journal.looked(seen)
 		}
 		return seen, err
+	}
+	job.more = func(most int) []Addition {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return r.take(most)
+	}
+	job.over = func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return r.end()
 	}
 	job.permit = func(ctx context.Context, q ServerQuestion) (bool, error) {
 		return s.permit(ctx, r, q)

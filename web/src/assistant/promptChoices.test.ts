@@ -37,13 +37,14 @@ it('offers only the commands a prompt has a use for', () => {
   const { options } = workspace()
   const { ai } = options.session
   const actions = { open: vi.fn(), upload: vi.fn(), newChat: vi.fn() }
-  const labels = (model: string, room: boolean, files: boolean, configured = true) => {
+  const labels = (model: string, room: boolean, files: boolean, configured = true, idle = true) => {
     const use = modelInUse(options, { text: '', model })
-    return commandChoices({ ai: { ...ai, configured }, use, room, files }, actions).map((c) => c.label)
+    return commandChoices({ ai: { ...ai, configured }, use, room, files, idle }, actions).map((c) => c.label)
   }
   expect(labels('server', true, true)).toEqual(['From vault', 'From device', 'Model', 'Effort', 'New chat'])
   expect(labels('fast', true, false)).toEqual(['From device', 'Model', 'New chat'])
   expect(labels('server', false, true, false)).toEqual(['New chat'])
+  expect(labels('server', false, true, false, false)).toEqual([])
 })
 
 it('finds a command by its name or by the start of its hint', () => {

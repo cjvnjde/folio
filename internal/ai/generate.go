@@ -46,6 +46,8 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 	}
 	system := message{Role: "system", Content: w.instructions()}
 	media := mediaBytes
+	// More than one when the owner added to the message after an answer.
+	var answers []string
 	for first := true; ; first = false {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -56,6 +58,9 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		}
 		if media -= w.mediaBytes; media < 0 {
 			return "", errCalls
+		}
+		if err := w.hear(); err != nil {
+			return "", err
 		}
 		prompt, err := w.prompt()
 		if err != nil {
@@ -88,11 +93,24 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 		if err != nil && w.refusedPictures(err) {
 			continue
 		}
-		if err != nil || len(answer.ToolCalls) == 0 {
-			return answer.Content, err
+		if err != nil {
+			return "", err
 		}
-		if reply, err := w.addResults(ctx, answer); err != nil || reply != "" {
-			return reply, err
+		reply := answer.Content
+		if len(answer.ToolCalls) > 0 {
+			if reply, err = w.addResults(ctx, answer); err != nil {
+				return "", err
+			}
+		}
+		if reply != "" || len(answer.ToolCalls) == 0 {
+			answers = append(answers, reply)
+			if w.finished() {
+				return strings.Join(answers, between), nil
+			}
+			if err := w.goOn(answer, reply); err != nil {
+				return "", err
+			}
+			stream(between)
 		}
 		if w.callsLeft--; w.callsLeft <= 0 {
 			return "", errCalls

@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { act, createRef, useSyncExternalStore } from 'react'
+import { expect, it, vi } from 'vitest'
+import type { Passage, ServerInfo } from '../api'
+import type { Pending } from './pageState'
+import { Queue } from './Queue'
+import { note, workspace } from './testing'
+import { render } from './testingDom'
+
+const passage: Passage = { id: 1, from: 0, to: 5, quote: 'hello' }
+
+async function queue(texts: string[], pending?: { text?: string; threadId?: string }) {
+  const { options, book, doc } = workspace(note('hello world'))
+  options.session.ai.servers = [{ name: 'Tracker', host: 'tracker.example' }] as ServerInfo[]
+  const list = texts.map((text) => ({ id: text, conversationId: 'c', text, passages: [passage] }))
+  const waits = [...list, { id: 'x', conversationId: 'other', text: 'Elsewhere' }]
+  book.set(doc.id, { drafts: { ...book.get(doc.id).drafts, queue: waits } })
+  const user = { id: 'r-user', author: 'user' as const, text: pending?.text ?? 'One', at: '' }
+  const controller = new AbortController()
+  const running: Pending = { ai: true, threadId: pending?.threadId, user, controller }
+  book.set(doc.id, { conversationId: 'c', pending: pending && running })
+  const sendNow = vi.spyOn(book, 'sendNow').mockResolvedValue()
+  const input = createRef<HTMLElement>()
+  function Shown() {
+    const page = useSyncExternalStore(book.subscribe, () => book.get(doc.id))
+    return <Queue {...{ book, page, doc, options, input }} />
+  }
+  const { host } = await render(<Shown />)
+  const rows = () => [...host.querySelectorAll('li')]
+  const button = (row: number, label: string) =>
+    rows()[row].querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
+  return {
+    book,
+    doc,
+    sendNow,
+    button,
+    host,
+    texts: () => rows().map((row) => row.textContent),
+    click: (row: number, label: string) => act(async () => button(row, label).click()),
+  }
+}
+
+it('lists the messages of the open chat that wait, to send, change or remove them', async () => {
+  const { book, doc, sendNow, click, texts, host } = await queue(['Two', 'Three', 'Four'], {})
+  expect(texts()).toEqual(['Two', 'Three', 'Four'])
+  await click(1, 'Send now')
+  expect(sendNow).toHaveBeenCalledWith(doc.id, expect.objectContaining({ text: 'Three' }))
+  await click(2, 'Edit')
+  expect(texts()).toEqual(['Two', 'Three'])
+  expect(book.get(doc.id).drafts.prompt.text).toBe('Four')
+  await click(0, 'Remove')
+  await click(0, 'Remove')
+  expect(host.textContent).toBe('')
+})
+
+it('says why a message has to wait for the answer', async () => {
+  const { button } = await queue(['Two', 'Shorten @selection:1', 'Ask @Tracker'], {})
+  const why = [0, 1, 2].map((row) => button(row, 'Send now'))
+  expect(why.map(({ disabled }) => disabled)).toEqual([false, true, true])
+  expect(why.map(({ title }) => title)).toEqual([
+    'Send now',
+    'It waits for the answer because of a selection',
+    'It waits for the answer because of Tracker',
+  ])
+  const same = await queue(['Ask @Tracker again'], { text: 'Ask @tracker' })
+  expect(same.button(0, 'Send now').disabled).toBe(false)
+  const comment = await queue(['Two'], { threadId: 't' })
+  expect(comment.button(0, 'Send now').title).toBe('It waits for the comment')
+  const idle = await queue(['Shorten @selection:1'])
+  expect(idle.button(0, 'Send now').disabled).toBe(false)
+})

@@ -43,6 +43,8 @@ export interface PageState {
   historyError?: string
   /** One at a time on each note. */
   pending?: Pending
+  /** Messages that wait stay where they are: one before them failed or was stopped. */
+  paused?: boolean
   /** The chat got an answer, or failed to, while its conversation was closed. */
   unread?: boolean
   /** By thread, or "page" for the chat. */
@@ -54,7 +56,7 @@ export interface PageState {
 }
 
 export const emptyPage: PageState = {
-  drafts: { prompt: { text: '' }, inputs: {}, comments: [] },
+  drafts: { prompt: { text: '' }, queue: [], inputs: {}, comments: [] },
   conversations: [],
   ends: {},
   unfolded: {},
@@ -67,6 +69,13 @@ export const emptyPage: PageState = {
 /** The open chat, once it has messages. */
 export function conversation(page: PageState) {
   return page.conversations.find((c) => c.id === page.conversationId)
+}
+
+/** The messages that wait in the open chat. */
+export function waiting({ drafts, conversationId, pending }: PageState) {
+  return drafts.queue.filter(
+    (message) => message.conversationId === conversationId && pending?.user.id !== `${message.id}-user`,
+  )
 }
 
 /** Which version of the open chat shows. While a message is on its way, that ends before it. */

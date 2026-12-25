@@ -20,7 +20,6 @@ import {
 } from './promptDecorations'
 import { PromptToolbar } from './PromptToolbar'
 
-const emptyText = 'Work with this note'
 const common = [
   history(),
   EditorView.lineWrapping,
@@ -33,6 +32,7 @@ const common = [
 ]
 const bindings = new Compartment()
 const writable = new Compartment()
+const hints = new Compartment()
 
 /** The selected text, unless it is a blank that is about to be filled in. */
 function selected({ doc, selection: { main } }: EditorState) {
@@ -54,7 +54,8 @@ interface Props {
   /** What to find in a list, typed here in place of the prompt. `hint` says which list. */
   query?: string
   hint?: string
-  pending: boolean
+  /** What the empty field says. */
+  empty: string
   locked: boolean
   focused: boolean
   /** The IDs of the open list and its marked option. */
@@ -79,7 +80,7 @@ export function PromptEditor({
   servers,
   query = '',
   hint,
-  pending,
+  empty,
   locked,
   focused,
   list,
@@ -89,7 +90,7 @@ export function PromptEditor({
   onMenu,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
-  // The prompt while the field shows something else: a query, or nothing until the answer is there.
+  // The prompt while the field shows a query.
   const draft = useRef<EditorState | null>(null)
   const mode = useRef<string | undefined>(undefined)
   // The text that the field has, to tell when it is replaced from outside.
@@ -122,7 +123,7 @@ export function PromptEditor({
           keymap.of([blankKeys(() => true)]),
           formatKeys,
           ...common,
-          placeholder(emptyText),
+          hints.of([]),
           bindings.of([]),
           writable.of([]),
         ],
@@ -137,7 +138,7 @@ export function PromptEditor({
       select(selected(state))
       if (changed) shown.current = state.doc.toString()
     }
-    if (!pending) change(mode.current ? state.doc.toString() : shown.current, state, changed)
+    change(mode.current ? state.doc.toString() : shown.current, state, changed)
   })
 
   useLayoutEffect(() => {
@@ -164,25 +165,24 @@ export function PromptEditor({
   // inserts a slash or an intermediate query into the book's Markdown draft.
   useLayoutEffect(() => {
     const editor = view.current!
-    const next = pending ? 'pending' : hint
     const replaced = text !== shown.current
-    if (replaced || mode.current !== next || (hint && query !== editor.state.doc.toString())) {
+    if (replaced || mode.current !== hint || (hint && query !== editor.state.doc.toString())) {
       const state = replaced ? createDraft() : (draft.current ?? editor.state)
       shown.current = text
-      draft.current = next ? state : null
-      mode.current = next
+      draft.current = hint ? state : null
+      mode.current = hint
       editor.setState(
-        next
+        hint
           ? EditorState.create({
               doc: query,
               selection: { anchor: query.length },
-              extensions: [...common, placeholder(hint ?? emptyText), EditorState.readOnly.of(pending)],
+              extensions: [...common, placeholder(hint)],
             })
           : state,
       )
-      select(next ? null : selected(state))
+      select(hint ? null : selected(state))
     }
-    if (!next && editor.state.readOnly !== locked) {
+    if (!hint && editor.state.readOnly !== locked) {
       editor.dispatch({ effects: writable.reconfigure(EditorState.readOnly.of(locked)) })
     }
     const area = editor.contentDOM
@@ -190,13 +190,17 @@ export function PromptEditor({
     else area.removeAttribute('aria-controls')
     if (active) area.setAttribute('aria-activedescendant', active)
     else area.removeAttribute('aria-activedescendant')
-  }, [hint, pending, locked, text, query, view, list, active])
+  }, [hint, locked, text, query, view, list, active])
   useLayoutEffect(() => {
-    if (hint || pending) return
+    if (hint) return
     const editor = view.current!
     if (mentions.length || passages.length || servers.length || hasReferences(editor.state))
       editor.dispatch({ effects: setReferences(mentions, passages, servers) })
-  }, [view, mentions, passages, servers, hint, pending])
+  }, [view, mentions, passages, servers, hint])
+  const cleared = !text
+  useLayoutEffect(() => {
+    if (!hint) view.current!.dispatch({ effects: hints.reconfigure(placeholder(empty)) })
+  }, [view, id, empty, hint, cleared])
 
   return (
     <div className="ai-prompt-field">

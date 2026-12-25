@@ -260,6 +260,17 @@ Only edits with the outcome `applied` or `partial` are there. The offsets are th
 
 Both require a live note (404 otherwise). There is no deletion through chat.
 
+#### Adding to a message
+
+The owner can write on while the assistant works. Such messages wait in the browser, with the drafts of the note, and go out as one message after the answer. **Send now** gives one to the run instead, with `POST /api/ai/runs/{id}/messages`:
+
+- The run reads it before its next call to the model. When the model was already done, the run goes on, and its reply has both answers.
+- Every browser that follows the run gets `{"message":{"prompt":"…","added":["…"]}}`: the whole message so far, and the IDs of everything that was added. The parts are joined by an empty line. History has one question and one answer.
+- The answer keeps the limits of its first message. So a message that points to a passage, or that mentions an MCP server which the first one doesn't mention, can't be added, and waits for the answer.
+- Additions are stored with the run in `ai_added`, so a run that starts again after a restart has them.
+
+A waiting message has its request ID from the start. When a browser opens again and the server knows the ID, the message doesn't go out twice. Messages from before a reload, and those behind a failed or stopped one, wait until the owner sends something.
+
 ### Failure handling
 
 HTTP failures use `{"error":"…"}`. Once the event stream is open, inspect its terminal error even when HTTP status is 200.

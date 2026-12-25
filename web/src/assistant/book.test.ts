@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { expect, it, vi } from 'vitest'
 import { getConversations, getEdits } from '../api'
 import { Book } from './book'
+import { waiting } from './pageState'
 import { note, workspace } from './testing'
 
 vi.mock('../api', async (original) => ({
@@ -77,17 +78,26 @@ it('finds what answers changed again, and keeps what it knows already', async ()
   expect(book.get(doc.id).edits).toEqual({ old: [edit], new: [edit] })
 })
 
-it('drops a stored prompt that was answered while the app was closed', async () => {
-  const session = { trusted: true, ownerId: 'owner', vaultId: 'answered' }
+it('keeps messages that wait until the owner sends them, without those that are answered', async () => {
+  const session = { trusted: true, ownerId: 'owner', vaultId: 'waiting' }
   const { book, doc } = workspace(note('one two'), [], session)
   await book.open(doc.id)
-  book.prompt(doc.id, { text: 'Count to two', model: 'fast' })
+  const queue = ['a', 'b'].map((id) => ({ id, conversationId: 'c', text: `Message ${id}` }))
+  book.set(doc.id, { conversationId: 'c', drafts: { ...book.get(doc.id).drafts, queue } })
+  book.back(doc.id, { id: 'z', conversationId: 'c', text: 'Stopped' })
+  // The app was closed before it knew that the server has the first one.
   const messages = [
-    { id: 'q', author: 'user' as const, text: 'Count to two', at: '' },
-    { id: 'a', author: 'ai' as const, text: 'One, two', at: '' },
+    { id: 'a-user', author: 'user' as const, text: 'Message a', at: '' },
+    { id: 'a-ai', author: 'ai' as const, text: 'Fine.', at: '' },
   ]
   vi.mocked(getConversations).mockResolvedValueOnce([{ id: 'c', messages }])
   const later = new Book({ ...book.props })
   await later.open(doc.id)
-  expect(later.get(doc.id).drafts.prompt).toMatchObject({ text: '', model: 'fast' })
+  expect(later.get(doc.id).paused).toBe(true)
+  expect(later.get(doc.id).pending).toBeUndefined()
+  expect(waiting(later.get(doc.id))).toEqual([queue[1]])
+  // It came back from the server, so it goes first.
+  later.set(doc.id, { pending: { ai: true, user: messages[0], controller: new AbortController() } })
+  await later.send(doc.id)
+  expect(waiting(later.get(doc.id)).map(({ text }) => text)).toEqual(['Stopped', 'Message b'])
 })

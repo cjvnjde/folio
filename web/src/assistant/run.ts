@@ -12,6 +12,7 @@ import {
   type CanvasResult,
   type Compacted,
   type RunEvent,
+  type RunMessage,
   type RunRequest,
   type ServerQuestion,
 } from '../api'
@@ -26,9 +27,13 @@ interface Update {
   question?: Question
   /** What the assistant did so far. */
   activity?: Activity[]
+  /** The whole message, once something was added to it. */
+  message?: RunMessage
 }
 
 interface Watch {
+  /** The server has the message. */
+  started?: () => void
   /** How far the run is. It is not called any more once the run has ended. */
   update?: (value: Update) => void
   /** Looks at a canvas for the assistant. */
@@ -75,6 +80,7 @@ export async function run(
     if (signal.aborted) await stop(prompt.requestId, signal)
     throw error
   }
+  watch?.started?.()
   return follow(prompt.requestId, signal, watch)
 }
 
@@ -101,8 +107,12 @@ export async function follow(
   // An answer to a question can fail long after the run has ended. Nobody shows it then.
   let ended = false
   let activity: Activity[] = []
+  let message: RunMessage | undefined
+  // What shows of the answer, to tell it again when the message changes.
+  let shown: Update = { stream: '', progress: '' }
   const update = (value: Update) => {
-    if (!ended) tell?.({ ...value, activity })
+    shown = value
+    if (!ended) tell?.({ ...value, activity, message })
   }
   async function answer(call: CanvasCall) {
     const result = await look?.(call).catch((error: unknown) => ({ error: errorMessage(error) }))
@@ -153,9 +163,9 @@ export async function follow(
         reject(signal.reason)
       }
       signal.addEventListener('abort', abort, { once: true })
-      stream.onmessage = (message) => {
+      stream.onmessage = ({ data }) => {
         try {
-          const event: RunEvent = JSON.parse(message.data)
+          const event: RunEvent = JSON.parse(data)
           if (event.restarted) {
             cancelPreview()
             reply = ''
@@ -167,6 +177,10 @@ export async function follow(
             cancelPreview()
             reply = ''
             update({ stream: '', progress: event.progress })
+          }
+          if (event.message) {
+            message = event.message
+            update(shown)
           }
           // It shows with what comes next.
           if (event.did) activity = [...activity, event.did]

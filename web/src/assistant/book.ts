@@ -1,8 +1,10 @@
 import type { EditorState } from '@codemirror/state'
 import {
+  addToRun,
   getConversations,
   getEdits,
   getRuns,
+  statusOf,
   stopRun,
   type ChatMessage,
   type Compacted,
@@ -14,12 +16,20 @@ import {
 import { iconFile } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import { anchor, type SourceRange } from '../markdown/passages'
-import { sameRange } from './context'
-import { followText, joinDrafts, readDrafts, type Drafts, type PromptDraft } from './drafts'
-import { conversation, emptyPage, type PageState } from './pageState'
+import { contextFiles, fits, sameRange } from './context'
+import {
+  followText,
+  joinDrafts,
+  joinWaiting,
+  readDrafts,
+  type Drafts,
+  type PromptDraft,
+  type Waiting,
+} from './drafts'
+import { emptyPage, waiting, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { left } from './run'
-import { adopt, submit, type Extras } from './submit'
+import { adopt, submit, type Comment, type Prompt } from './submit'
 import type { NotePrivate } from '../sync/storage'
 import { Dictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
@@ -98,7 +108,6 @@ export class Book {
     if (!id || this.get(id).loading) return
     const { draftsLoaded, historyLoaded } = this.get(id)
     const history = this.props.preferences.enabled && !historyLoaded
-    let kept = false
     if (!draftsLoaded || history) {
       this.set(id, { loading: true })
       const { session } = this.props
@@ -111,8 +120,9 @@ export class Book {
           ])
           const page = this.get(id)
           if (icons && page.icons === emptyPage.icons) this.set(id, { icons })
-          if (stored) this.set(id, { drafts: joinDrafts(readDrafts(stored), page.drafts) })
-          kept = !!stored
+          // What waited when the app was closed goes out only when the owner says so,
+          // or after an answer that is still on its way.
+          if (stored) this.set(id, { drafts: joinDrafts(readDrafts(stored), page.drafts), paused: true })
           if (page.drafts !== emptyPage.drafts) this.persist('drafts', id, this.get(id).drafts)
           if (conversations && page.conversations === emptyPage.conversations) this.show(id, conversations)
         } catch (error) {
@@ -123,11 +133,7 @@ export class Book {
       // AI may have been enabled while the comment drafts were loading.
       if (!history && this.props.preferences.enabled) return this.load(id)
     }
-    if (!this.props.preferences.enabled) return
-    await this.refresh(id)
-    // A prompt that was answered while the app was closed isn't a draft anymore.
-    const last = conversation(this.get(id))?.messages.findLast(({ author }) => author === 'user')
-    if (kept && last) this.sent(id, last.text)
+    if (this.props.preferences.enabled) await this.refresh(id)
   }
   /** Gets the page's chats from the server, and what answers changed. */
   async refresh(id: string) {
@@ -155,8 +161,10 @@ export class Book {
   private async resume(id: string, signal: AbortSignal) {
     for (const info of await getRuns(signal)) {
       if (signal.aborted || info.documentId !== id || this.get(id).pending) continue
+      // The page was closed before it knew that the server has this message.
+      this.unqueue(id, info.id)
       if (!info.error) {
-        void adopt(this, id, info)
+        void adopt(this, id, info).then((answered) => (answered ? this.go(id) : undefined))
         continue
       }
       if (!info.threadId) {
@@ -171,6 +179,8 @@ export class Book {
   private show(id: string, conversations: Conversation[]) {
     const { conversationId = conversations[0]?.id } = this.get(id)
     this.set(id, { conversations, conversationId })
+    const answered = conversations.flatMap(({ messages }) => messages.map((m) => m.id.replace(/-user$/, '')))
+    this.unqueue(id, ...answered)
   }
   private persist<Name extends NotePrivate>(name: Name, id: string, value: PagePrivates[Name]) {
     const { session, onError } = this.props
@@ -257,13 +267,6 @@ export class Book {
     this.set(id, { conversations: next, ends: { ...ends, [conversationId]: undefined } })
     this.persist('chat', id, next)
   }
-  /** Empties the prompt field after its message was answered, unless something else is in it by now. */
-  sent(id: string, question: string) {
-    const { text, model, reasoningEffort } = this.get(id).drafts.prompt
-    // The next prompt keeps only explicit choices, so that a chat follows
-    // changes to the workspace's defaults.
-    if (text === question) this.drafts(id, { prompt: { text: '', model, reasoningEffort } })
-  }
   /** Keeps a new summary with the last message that it stands for. */
   compacted(id: string, conversationId: string | undefined, { messageId, summary }: Compacted) {
     const conversations = this.get(id).conversations.map((chat) =>
@@ -303,7 +306,112 @@ export class Book {
   setMissed(id: string, key: string, request?: PromptDraft) {
     this.set(id, { missed: { ...this.get(id).missed, [key]: request } })
   }
-  submit(doc: Document, thread?: Thread, extras?: Extras) {
-    return submit(this, doc, thread, extras)
+
+  /** Sends what is in the prompt field, or lets it wait for the answer before it. */
+  async send(id: string) {
+    const { pending, drafts, conversationId = crypto.randomUUID() } = this.get(id)
+    const { prompt, queue, place = queue.length } = drafts
+    const { model, reasoningEffort } = prompt
+    const message = { ...prompt, id: crypto.randomUUID(), conversationId }
+    this.set(id, { conversationId })
+    this.drafts(id, {
+      // The next prompt keeps only explicit choices, so that a chat follows
+      // changes to the workspace's defaults.
+      prompt: { text: '', model, reasoningEffort },
+      queue: queue.toSpliced(place, 0, message),
+      place: undefined,
+    })
+    if (!pending) await this.go(id)
+    else if (this.get(id).paused) this.set(id, { paused: false })
+  }
+  /** Sends all messages that wait as one, and after its answer those that came meanwhile. */
+  private async go(id: string, alone = false) {
+    this.set(id, { paused: false })
+    for (;;) {
+      const page = this.get(id)
+      const list = waiting(page)
+      if (!list.length || page.pending || page.paused) return
+      const message = alone ? list[0] : this.together(id, list)
+      alone = false
+      if (!(await submit(this, id, message))) return this.set(id, { paused: true })
+    }
+  }
+  /** Joins messages that wait, as many as one can have files and passages for. */
+  private together(id: string, [message, ...others]: Waiting[]) {
+    const { vault, session } = this.props
+    const index = contextFiles(others.length ? vault.entries : [], id, session.ai.servers)
+    const joined = new Set([message.id])
+    for (const other of others) {
+      const both = joinWaiting(message, other)
+      if (!fits(both, index)) break
+      joined.add(other.id)
+      message = both
+    }
+    if (joined.size > 1) {
+      const rest = this.get(id).drafts.queue.filter((other) => !joined.has(other.id))
+      this.drafts(id, { queue: [message, ...rest] })
+    }
+    return message
+  }
+  /** Sends a message once more, maybe with another text. Both versions stay in the chat. */
+  async again(id: string, was: ChatMessage, text: string, after: string) {
+    const { conversationId, drafts } = this.get(id)
+    const { model, reasoningEffort } = drafts.prompt
+    const { passages } = was
+    const message = { id: crypto.randomUUID(), conversationId: conversationId!, text, passages }
+    if (await submit(this, id, { ...message, model, reasoningEffort, after, was })) await this.go(id)
+  }
+  /** Sends the unsent comment on a thread. */
+  async comment(id: string, comment: Comment) {
+    const done = await submit(this, id, comment)
+    // A message in the chat can have waited for this.
+    if (!this.get(id).paused) await this.go(id)
+    return done
+  }
+  /** Sends a message that waits right away, into the running work if there is some. */
+  async sendNow(id: string, message: Waiting) {
+    const { pending } = this.get(id)
+    if (pending?.ai && !pending.threadId) {
+      try {
+        await addToRun(pending.user.id.replace(/-user$/, ''), { id: message.id, prompt: message.text })
+        return this.unqueue(id, message.id)
+      } catch (error) {
+        // The answer is there already. Then the message goes out next.
+        if (statusOf(error) !== 409) return this.props.onError(errorMessage(error))
+      }
+    }
+    this.unqueue(id, message.id)
+    this.drafts(id, { queue: [message, ...this.get(id).drafts.queue] })
+    if (!this.get(id).pending) await this.go(id, true)
+  }
+  /** Removes messages from those that wait. */
+  unqueue(id: string, ...ids: string[]) {
+    const { queue } = this.get(id).drafts
+    const rest = queue.filter((message) => !ids.includes(message.id))
+    if (rest.length < queue.length) this.drafts(id, { queue: rest })
+  }
+  /** Takes a message that waits back into the field. What is there waits instead. */
+  change(id: string, message: Waiting) {
+    const { prompt, queue, place } = this.get(id).drafts
+    const { id: sent, conversationId, ...draft } = message
+    const at = queue.indexOf(message)
+    if (at < 0) return
+    const other = { ...prompt, id: crypto.randomUUID(), conversationId }
+    const all = prompt.text.trim() ? queue.toSpliced(place ?? at, 0, other) : queue
+    const rest = all.filter((waits) => waits !== message)
+    this.drafts(id, { prompt: draft, queue: rest, place: all.indexOf(message) })
+  }
+  /** Gives a message back that got no answer: to where it was changed, or to the field. */
+  back(id: string, { id: sent, conversationId, after, was, ...draft }: Prompt) {
+    if (was) {
+      if (was.text !== draft.text) this.set(id, { editing: { id: was.id, text: draft.text } })
+      return
+    }
+    const { prompt, queue } = this.get(id).drafts
+    const rest = queue.filter((message) => message.id !== sent)
+    // It can go out again only as another one.
+    if (prompt.text)
+      this.drafts(id, { queue: [{ ...draft, id: crypto.randomUUID(), conversationId }, ...rest] })
+    else this.drafts(id, { prompt: draft, queue: rest, place: 0 })
   }
 }

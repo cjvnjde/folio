@@ -43,6 +43,20 @@ It can't read pages that need a sign-in or show their text only with JavaScript.
 
 While the assistant works, one line says what it is doing, such as “Reading bfi.org.uk…”. Afterwards it says how long the work took. Click the line to see every search, web page and note. You can do that while it works, too.
 
+## Write while it works
+
+You don't have to wait for an answer. What you send meanwhile waits above the field, and goes out as one message when the answer is there.
+
+| Icon | What it does |
+| --- | --- |
+| **Send now** | Gives the message to the assistant right away. It reads it at its next step |
+| **Edit** | Takes the message back into the field |
+| **Remove** | Drops the message |
+
+**Stop** brings back the message that the assistant was working on. The others wait until you send something.
+
+Messages wait in your browser. If you close Folio, the server finishes only the current answer. The rest is still there when you come back.
+
 ## Copy, change or ask again
 
 The icons for this are under each message. They show when you point at it, or tap it on a phone. Under the last answer they always show.

@@ -52,6 +52,12 @@ export function runEvents(id: string, watching?: boolean) {
   return new EventSource(`${run(id)}/events${watching ? '?watching' : ''}`)
 }
 
+// Adds to the message of a run. The assistant reads it with its next step. Fails with
+// status 409 when the answer is already there.
+export function addToRun(id: string, addition: wire.Addition, signal?: AbortSignal) {
+  return json<void>(`${run(id)}/messages`, sending('POST', addition, signal))
+}
+
 // The runs that go on, on every device, and those that failed while nobody looked.
 export function getRuns(signal?: AbortSignal) {
   return json<wire.RunInfo[]>('/api/ai/runs', { signal })

@@ -1,18 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  addToRun,
+  ApiError,
   claimChanges,
   getConversations,
   getRuns,
   reportOutcome,
   stopRun,
   type Entry,
+  type Passage,
+  type RunEvent,
   type RunInfo,
   type Thread,
 } from '../api'
 import { commentOnImage } from './images'
 import { follow, left, run } from './run'
-import { chatEnd } from './pageState'
-import { note, workspace } from './testing'
+import { chatEnd, waiting } from './pageState'
+import { file, note, workspace } from './testing'
 import { shownChat } from './versions'
 
 vi.mock('./run', async (original) => ({
@@ -29,6 +33,7 @@ vi.mock('../api', async (original) => ({
   stopRun: vi.fn(async () => {}),
   claimChanges: vi.fn(async () => ({ taken: true })),
   reportOutcome: vi.fn(async () => ({})),
+  addToRun: vi.fn(async () => {}),
 }))
 beforeEach(() => {
   vi.mocked(run).mockReset()
@@ -57,7 +62,7 @@ it('sends a comment and a quoted passage after the note was edited above them', 
   book.follow(vault.doc)
 
   vi.mocked(run).mockResolvedValue({ done: true, reply: 'Fine as it is.' })
-  await book.submit(vault.doc, book.get(doc.id).drafts.comments[0])
+  await book.comment(doc.id, { thread: book.get(doc.id).drafts.comments[0] })
   expect(vault.doc.threads).toMatchObject([{ id, from: 4, to: 9, quote: 'hello' }])
 
   // Typing goes on while the assistant answers. The sent prompt still leaves its field.
@@ -66,7 +71,7 @@ it('sends a comment and a quoted passage after the note was edited above them', 
     book.follow(vault.doc)
     return { done: true, reply: 'A planet.' }
   })
-  await book.submit(vault.doc)
+  await book.send(doc.id)
   expect(vi.mocked(run).mock.lastCall![0].passages).toEqual([{ id: 1, from: 10, to: 15, quote: 'world' }])
   expect(book.get(doc.id).drafts.prompt).toEqual({ text: '' })
 })
@@ -76,7 +81,7 @@ it('names the messages of a chat like the server, so that a refresh does not reb
   await book.open(doc.id)
   book.prompt(doc.id, { text: 'What is this?' })
   vi.mocked(run).mockResolvedValue({ done: true, reply: 'A greeting.' })
-  await book.submit(doc)
+  await book.send(doc.id)
   const { requestId } = vi.mocked(run).mock.lastCall![0]
   const [{ messages }] = book.get(doc.id).conversations
   expect(messages.map((m) => m.id)).toEqual([`${requestId}-user`, `${requestId}-ai`])
@@ -88,10 +93,10 @@ describe('the changes of an answer', () => {
     await book.open(doc.id)
     vi.mocked(run).mockResolvedValue(capitalize)
     book.prompt(doc.id, { text: 'Capitalize it' })
-    await book.submit(doc)
+    await book.send(doc.id)
     const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
     book.input(doc.id, id, 'Capitalize it')
-    await book.submit(doc, book.get(doc.id).drafts.comments[0])
+    await book.comment(doc.id, { thread: book.get(doc.id).drafts.comments[0] })
 
     await vi.waitFor(() => expect(reportOutcome).toHaveBeenCalledTimes(2))
     const [asked, replied] = vi.mocked(run).mock.calls.map(([{ requestId }]) => requestId)
@@ -112,14 +117,14 @@ describe('the changes of an answer', () => {
     vi.mocked(run).mockResolvedValue(capitalize)
     editor.apply.mockReturnValueOnce(false)
     book.prompt(doc.id, { text: 'Capitalize it' })
-    await book.submit(doc)
+    await book.send(doc.id)
     const { edits, missed, conversationId } = book.get(doc.id)
     expect(edits).toEqual({})
     expect(missed[conversationId!]).toMatchObject({ text: 'Capitalize it' })
     expect(vi.mocked(reportOutcome).mock.lastCall![1]).toBe('skipped')
 
     book.prompt(doc.id, { text: 'Capitalize it' })
-    await book.submit(doc)
+    await book.send(doc.id)
     expect(Object.keys(book.get(doc.id).edits)).toHaveLength(1)
     expect(book.get(doc.id).missed[conversationId!]).toBeUndefined()
   })
@@ -130,7 +135,7 @@ describe('the changes of an answer', () => {
     const edit = { from: 0, to: 5, expected: 'hello', replacement: 'hello', layout: { width: 300 } }
     vi.mocked(run).mockResolvedValue({ done: true, reply: 'Smaller.', edits: [edit] })
     book.prompt(doc.id, { text: 'Make it smaller' })
-    await book.submit(doc)
+    await book.send(doc.id)
     expect(editor.applyLayout).toHaveBeenCalledOnce()
     expect(book.get(doc.id).edits).toEqual({})
   })
@@ -141,7 +146,7 @@ it('keeps the summary of a chat that got too long while it was answered', async 
   await book.open(doc.id)
   const ask = async (text: string) => {
     book.prompt(doc.id, { text })
-    await book.submit(doc)
+    await book.send(doc.id)
   }
   vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'First.' })
   await ask('One')
@@ -197,7 +202,7 @@ it('adds the reply to the thread as the edit left it, not as last rendered', asy
     }
   })
   book.input('page', 'a', 'Underline the title')
-  await book.submit(live, thread, { image })
+  await book.comment(live.id, { thread, image })
   expect(book.get('page').errors.a).toBe('')
   expect(live.text).toBe('![[cat-drawing.png]]')
   expect(live.threads[0]).toMatchObject({ quote: '![[cat-drawing.png]]', status: 'open' })
@@ -213,7 +218,7 @@ describe('a run that is still going', () => {
       await book.open(doc.id)
       return capitalize
     })
-    await book.submit(doc)
+    await book.send(doc.id)
     expect(editor.apply).toHaveBeenCalledOnce()
     expect(book.get(doc.id).errors.page).toBe('')
   })
@@ -228,7 +233,7 @@ describe('a run that is still going', () => {
       return capitalize
     })
     vi.mocked(claimChanges).mockResolvedValueOnce({ outcome: 'applied' })
-    await book.submit(doc)
+    await book.send(doc.id)
     expect(vi.mocked(claimChanges).mock.lastCall![1]).toEqual({})
     expect(editor.apply).not.toHaveBeenCalled()
     expect(vault.sync).toHaveBeenCalled()
@@ -245,7 +250,7 @@ describe('a run that is still going', () => {
     book.prompt(doc.id, { text: 'Capitalize it' })
     vi.mocked(run).mockResolvedValue(capitalize)
     vi.mocked(claimChanges).mockResolvedValueOnce({ outcome: 'skipped', error: 'Page.md is gone.' })
-    await book.submit(doc)
+    await book.send(doc.id)
     expect(book.get(doc.id).errors.page).toBe('Page.md is gone.')
     expect(book.get(doc.id).conversations[0].messages[1].text).toBe('Changes skipped. Nothing was applied.')
   })
@@ -257,7 +262,7 @@ describe('a run that is still going', () => {
     book.prompt(doc.id, { text: 'Capitalize it' })
     vi.mocked(run).mockResolvedValue(capitalize)
     vi.mocked(claimChanges).mockRejectedValue(new TypeError('Offline.'))
-    const sent = book.submit(doc)
+    const sent = book.send(doc.id)
     await vi.advanceTimersByTimeAsync(5000)
     await sent
     vi.useRealTimers()
@@ -275,7 +280,7 @@ describe('a run that is still going', () => {
     book.prompt(doc.id, { text: 'What is this?' })
     vi.mocked(run).mockResolvedValue(undefined)
     vi.mocked(getConversations).mockClear()
-    await book.submit(doc)
+    await book.send(doc.id)
     expect(vault.sync).toHaveBeenCalled()
     expect(getConversations).toHaveBeenCalledOnce()
     expect(book.get(doc.id)).toMatchObject({
@@ -297,7 +302,7 @@ describe('a run that is still going', () => {
           signal.addEventListener('abort', () => reject((reason = signal.reason)))
         }),
     )
-    const sent = book.submit(doc)
+    const sent = book.send(doc.id)
     await vi.waitFor(() => expect(run).toHaveBeenCalled())
     disconnect()
     await sent
@@ -323,8 +328,11 @@ describe('a run that this page did not start', () => {
       await new Promise<void>((resolve) => (end = resolve))
       return capitalize
     })
-    book.prompt(doc.id, { text: 'Capitalize it' })
+    // The page was closed before it knew that the server has the message.
+    const queue = [{ id: 'r', conversationId: 'c', text: 'Capitalize it' }]
+    book.set(doc.id, { drafts: { ...book.get(doc.id).drafts, queue } })
     await book.open(doc.id)
+    expect(book.get(doc.id).drafts.queue).toEqual([])
     expect(book.get(doc.id)).toMatchObject({
       conversationId: 'c',
       pending: { stream: 'So far', user: { id: 'r-user', text: 'Capitalize it' } },
@@ -337,7 +345,6 @@ describe('a run that this page did not start', () => {
     expect(editor.apply).not.toHaveBeenCalled()
     expect(vault.sync).toHaveBeenCalled()
     expect(book.get(doc.id).pending).toBeUndefined()
-    expect(book.get(doc.id).drafts.prompt.text).toBe('')
   })
 
   it('shows once why it failed, with the message to send again', async () => {
@@ -356,11 +363,11 @@ describe('a run that this page did not start', () => {
 
 describe('Stop', () => {
   it('ends the request at once while the note is still syncing', async () => {
-    const { book, doc, vault } = workspace()
+    const { book, doc, vault } = workspace(note('hello world'), [file('Plan.md')])
     await book.open(doc.id)
     vault.sync.mockReturnValue(new Promise(() => {}))
-    book.prompt(doc.id, { text: 'Read this' })
-    const sent = book.submit(doc, undefined, { autoIds: ['other'] })
+    book.prompt(doc.id, { text: 'Read @Plan.md' })
+    const sent = book.send(doc.id)
     await vi.waitFor(() => expect(vault.sync).toHaveBeenCalled())
     book.get(doc.id).pending!.controller.abort()
     await sent
@@ -378,7 +385,7 @@ describe('Stop', () => {
       actions: [{ kind: 'create_note', path: 'New.md', text: '' }],
     })
     book.prompt(doc.id, { text: 'Make a note' })
-    const sent = book.submit(doc)
+    const sent = book.send(doc.id)
     await vi.waitFor(() => expect(vault.sync).toHaveBeenCalled())
     book.get(doc.id).pending!.controller.abort()
     await sent
@@ -399,7 +406,7 @@ describe('Stop', () => {
       book.get(doc.id).pending!.controller.abort()
       return true
     })
-    await book.submit(doc, book.get(doc.id).drafts.comments[0])
+    await book.comment(doc.id, { thread: book.get(doc.id).drafts.comments[0] })
     expect(vault.doc.threads[0].messages.map((m) => m.text)).toEqual(['Capitalize it', 'Done.'])
     expect(book.get(doc.id).errors[id]).toBe('')
   })
@@ -412,7 +419,7 @@ it('leaves an answer unread until the chat shows it, and also a failure', async 
   const ask = async () => {
     book.set(doc.id, { unread: false })
     book.prompt(doc.id, { text: 'What is this?' })
-    await book.submit(doc)
+    await book.send(doc.id)
   }
   vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'A greeting.' })
   await ask()
@@ -431,24 +438,25 @@ it('leaves an answer unread until the chat shows it, and also a failure', async 
   const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
   book.input(doc.id, id, 'What is this?')
   vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'A greeting.' })
-  await book.submit(vault.doc, book.get(doc.id).drafts.comments[0])
+  await book.comment(doc.id, { thread: book.get(doc.id).drafts.comments[0] })
   expect(vault.doc.threads[0].messages).toHaveLength(2)
   expect(unread()).toBe(false)
 })
 
 it('sends the servers a message mentions, and keeps with the answer what they were asked', async () => {
-  const { book, doc } = workspace()
+  const { book, doc, options } = workspace()
+  options.session.ai.servers = [{ name: 'Tracker', host: 'tracker.example' }]
   await book.open(doc.id)
   const server = { server: 'Tracker', tool: 'list_issues', arguments: '{}', status: 'done' as const }
   const activity = [{ kind: 'server' as const, text: 'Used', server }]
   vi.mocked(run).mockResolvedValue({ done: true, reply: 'Three.', activity })
   book.prompt(doc.id, { text: 'Ask @Tracker' })
-  await book.submit(doc, undefined, { servers: ['Tracker'] })
+  await book.send(doc.id)
   expect(vi.mocked(run).mock.lastCall![0].servers).toEqual(['Tracker'])
   expect(book.get(doc.id).conversations[0].messages[1].activity).toEqual(activity)
 
   book.prompt(doc.id, { text: 'And then?' })
-  await book.submit(doc, undefined, { servers: [] })
+  await book.send(doc.id)
   expect(vi.mocked(run).mock.lastCall![0].servers).toBeUndefined()
 })
 
@@ -460,7 +468,7 @@ describe('a message that is sent again', () => {
     for (const text of ['One', 'Two']) {
       vi.mocked(run).mockResolvedValueOnce({ done: true, reply: `${text}!` })
       book.prompt(doc.id, { text })
-      await book.submit(doc)
+      await book.send(doc.id)
     }
     const { conversations, conversationId } = book.get(doc.id)
     const texts = () => {
@@ -473,12 +481,11 @@ describe('a message that is sent again', () => {
   it('is another version, and the chat goes on from the one that shows', async () => {
     const { book, doc, messages, texts, conversationId } = await chat()
     book.prompt(doc.id, { text: 'Not sent yet' })
-    const again = { id: messages[2].id, text: '2', after: messages[1].id }
     vi.mocked(run).mockImplementationOnce(async () => {
       expect(texts()).toEqual(['One', 'One!'])
       return { done: true, reply: '2!' }
     })
-    await book.submit(doc, undefined, { again })
+    await book.again(doc.id, messages[2], '2', messages[1].id)
     const request = (id: string) => id.replace(/-(ai|user)$/, '')
     expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({ prompt: '2', after: request(messages[1].id) })
     expect(texts()).toEqual(['One', 'One!', '2', '2!'])
@@ -488,7 +495,7 @@ describe('a message that is sent again', () => {
     expect(texts()).toEqual(['One', 'One!', 'Two', 'Two!'])
     vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'Three!' })
     book.prompt(doc.id, { text: 'Three' })
-    await book.submit(doc)
+    await book.send(doc.id)
     expect(vi.mocked(run).mock.lastCall![0].after).toBe(request(messages[3].id))
     expect(texts()).toEqual(['One', 'One!', 'Two', 'Two!', 'Three', 'Three!'])
   })
@@ -499,7 +506,7 @@ describe('a message that is sent again', () => {
     vi.mocked(run).mockRejectedValueOnce(new Error('No answer.'))
     const text = 'Explain @selection:1'
     const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
-    await book.submit(vault.doc, undefined, { again: { id: messages[0].id, text, passages, after: '' } })
+    await book.again(doc.id, { ...messages[0], passages }, text, '')
     expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({
       after: '',
       passages: [{ id: 1, from: 4, to: 9, quote: 'hello' }],
@@ -509,5 +516,159 @@ describe('a message that is sent again', () => {
       editing: { id: messages[0].id, text },
     })
     expect(texts()).toEqual(['One', 'One!', 'Two', 'Two!'])
+  })
+})
+
+describe('messages that wait', () => {
+  /** A chat whose first message is on its way. `end` answers or fails the one that is. */
+  const busy = async () => {
+    const all = workspace()
+    const { book, doc } = all
+    await book.open(doc.id)
+    let settle: { resolve: (event: RunEvent) => void; reject: (error: Error) => void }
+    vi.mocked(run).mockImplementation(async (_prompt, signal, watch) => {
+      watch!.started!()
+      return new Promise((resolve, reject) => {
+        settle = { resolve, reject }
+        signal.addEventListener('abort', () => reject(signal.reason))
+      })
+    })
+    const write = (text: string, passages?: Passage[]) => {
+      book.prompt(doc.id, { text, passages })
+      void book.send(doc.id)
+    }
+    write('One')
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce())
+    const sent = () => vi.mocked(run).mock.calls.map(([{ prompt }]) => prompt)
+    const next = (count: number) => vi.waitFor(() => expect(run).toHaveBeenCalledTimes(count))
+    const texts = () => waiting(book.get(doc.id)).map(({ text }) => text)
+    return {
+      ...all,
+      write,
+      sent,
+      next,
+      texts,
+      settle: (event: RunEvent) => settle.resolve(event),
+      end: () => settle.resolve({ done: true, reply: 'Fine.' }),
+      fail: () => settle.reject(new Error('No answer.')),
+    }
+  }
+
+  it('go out together as soon as the answer is there', async () => {
+    const { book, doc, write, sent, next, texts, end } = await busy()
+    write('Two')
+    write('About @selection:1', [{ id: 1, from: 0, to: 5, quote: 'hello' }])
+    write('Three @selection:1', [{ id: 1, from: 6, to: 11, quote: 'world' }])
+    expect(texts()).toEqual(['Two', 'About @selection:1', 'Three @selection:1'])
+    expect(book.get(doc.id).drafts.prompt.text).toBe('')
+    end()
+    await next(2)
+    expect(sent()[1]).toBe('Two\n\nAbout @selection:1\n\nThree @selection:2')
+    expect(vi.mocked(run).mock.lastCall![0].passages).toEqual([
+      { id: 1, from: 0, to: 5, quote: 'hello' },
+      { id: 2, from: 6, to: 11, quote: 'world' },
+    ])
+    expect(texts()).toEqual([])
+    write('Four')
+    end()
+    await next(3)
+    expect(sent()[2]).toBe('Four')
+    expect(book.get(doc.id).conversations[0].messages).toHaveLength(4)
+  })
+
+  it('stay when the answer is stopped, and the stopped message comes back', async () => {
+    const { book, doc, write, sent, next, texts, end } = await busy()
+    write('Two')
+    write('Three')
+    write('Four')
+    book.get(doc.id).pending!.controller.abort()
+    await vi.waitFor(() => expect(book.get(doc.id).pending).toBeUndefined())
+    expect(texts()).toEqual(['Two', 'Three', 'Four'])
+    expect(book.get(doc.id).drafts.prompt.text).toBe('One')
+    expect(run).toHaveBeenCalledOnce()
+
+    // The arrow sends one of them alone. Those after it follow together.
+    void book.sendNow(doc.id, waiting(book.get(doc.id))[1])
+    await next(2)
+    expect(sent()[1]).toBe('Three')
+    end()
+    await next(3)
+    expect(sent()[2]).toBe('Two\n\nFour')
+  })
+
+  it('follow a stopped message that is sent again', async () => {
+    const { book, doc, write, sent, next } = await busy()
+    write('Two')
+    book.get(doc.id).pending!.controller.abort()
+    await vi.waitFor(() => expect(book.get(doc.id).drafts.prompt.text).toBe('One'))
+    write('One, but short')
+    await next(2)
+    expect(sent()[1]).toBe('One, but short\n\nTwo')
+  })
+
+  it('keep their order when they come back into a field that has something else in it', async () => {
+    const { book, doc, write, texts, fail } = await busy()
+    write('Two')
+    book.prompt(doc.id, { text: 'Half a sent' })
+    fail()
+    await vi.waitFor(() => expect(book.get(doc.id).errors.page).toBe('No answer.'))
+    expect(texts()).toEqual(['One', 'Two'])
+    // Changing one puts what is in the field in its place.
+    book.change(doc.id, waiting(book.get(doc.id))[0])
+    expect(book.get(doc.id).drafts.prompt.text).toBe('One')
+    expect(texts()).toEqual(['Half a sent', 'Two'])
+    // From then on everything in the field knows where it belongs.
+    book.change(doc.id, waiting(book.get(doc.id))[1])
+    expect(texts()).toEqual(['Half a sent', 'One'])
+    expect(book.get(doc.id).drafts).toMatchObject({ prompt: { text: 'Two' }, place: 2 })
+    book.change(doc.id, waiting(book.get(doc.id))[0])
+    expect(texts()).toEqual(['One', 'Two'])
+    expect(book.get(doc.id).drafts).toMatchObject({ prompt: { text: 'Half a sent' }, place: 0 })
+    book.unqueue(doc.id, waiting(book.get(doc.id))[0].id)
+    expect(texts()).toEqual(['Two'])
+  })
+
+  it('go into the running work with the arrow, or right after it when it is over', async () => {
+    const { book, doc, write, sent, next, texts, end } = await busy()
+    write('Two')
+    write('Three')
+    const [two, three] = waiting(book.get(doc.id))
+    await book.sendNow(doc.id, two)
+    const { requestId } = vi.mocked(run).mock.lastCall![0]
+    expect(vi.mocked(addToRun).mock.lastCall).toEqual([requestId, { id: two.id, prompt: 'Two' }])
+    expect(texts()).toEqual(['Three'])
+    // The server tells everybody who follows the run.
+    const message = { prompt: 'One\n\nTwo', added: [two.id] }
+    vi.mocked(run).mock.lastCall![2]!.update!({ stream: 'So far', progress: '', message })
+    expect(book.get(doc.id).pending).toMatchObject({ stream: 'So far', user: { text: 'One\n\nTwo' } })
+
+    vi.mocked(addToRun).mockRejectedValueOnce(new ApiError('The answer is already there.', 409))
+    await book.sendNow(doc.id, three)
+    expect(texts()).toEqual(['Three'])
+    end()
+    await next(2)
+    expect(sent()[1]).toBe('Three')
+    expect(book.get(doc.id).conversations[0].messages[0].text).toBe('One\n\nTwo')
+  })
+
+  it('wait for the owner when a change could not be made', async () => {
+    const { book, doc, editor, write, texts, settle } = await busy()
+    write('Two')
+    editor.apply.mockReturnValueOnce(false)
+    settle(capitalize)
+    await vi.waitFor(() => expect(book.get(doc.id).pending).toBeUndefined())
+    expect(texts()).toEqual(['Two'])
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it('also go out while another note is open', async () => {
+    const { doc, vault, write, sent, next, end } = await busy()
+    write('Two')
+    vi.mocked(vault.read).mockResolvedValue({ ...doc, text: 'hello again' })
+    vault.doc = note('Something else', { id: 'other' })
+    end()
+    await next(2)
+    expect(sent()[1]).toBe('Two')
+    expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({ documentId: 'page', text: 'hello again' })
   })
 })

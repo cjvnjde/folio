@@ -4,6 +4,7 @@ import { canvasPath } from '../vault/fileTypes'
 import { iconFolder } from '../vault/paths'
 import type { Entry, Passage, ServerInfo } from '../api'
 import type { SourceRange } from '../markdown/passages'
+import type { PromptDraft } from './drafts'
 
 export const contextLimit = 6
 export const passageLimit = 16
@@ -113,6 +114,17 @@ export function sharedBy(text: string, index: ContextFiles) {
   const { ranges, servers } = mentions(text, index)
   const { autoIds, linkIds } = attachments(ranges)
   return { autoIds, linkIds, servers: [...new Set(servers.map(({ server }) => server.name))] }
+}
+
+/** Whether a message names and quotes no more than one can have. */
+export function fits({ text, passages }: PromptDraft, index: ContextFiles) {
+  const { autoIds, linkIds, servers } = sharedBy(text, index)
+  const quoted = new Set(passageMentions(text, passages).map(({ passage }) => passage))
+  return (
+    autoIds.length + linkIds.length <= contextLimit &&
+    servers.length <= serverLimit &&
+    quoted.size <= passageLimit
+  )
 }
 
 export function passageLabel(id: number) {

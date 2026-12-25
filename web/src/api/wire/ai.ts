@@ -154,6 +154,23 @@ export interface RunStarted {
   id: string
 }
 /**
+ * Addition is what the owner adds to a message while the assistant works on it.
+ */
+export interface Addition {
+  id: string
+  prompt: string
+}
+/**
+ * RunMessage is the message of a run with everything that was added to it.
+ */
+export interface RunMessage {
+  prompt: string
+  /**
+   * Added are the IDs of the additions in it.
+   */
+  added: string[]
+}
+/**
  * RunInfo is a run that goes on, or one that failed and whose error no browser
  * has shown yet. GET /api/ai/runs lists them, and DELETE removes one.
  */
@@ -223,6 +240,10 @@ export interface RunEvent {
    * Ask wants the owner to allow a call to an MCP server. The run waits.
    */
   ask?: ServerQuestion
+  /**
+   * Message is the whole message, after the owner added to it.
+   */
+  message?: RunMessage
   /**
    * Did tells what the assistant has just done.
    */

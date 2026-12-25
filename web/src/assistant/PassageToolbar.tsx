@@ -12,7 +12,7 @@ interface Props {
   bounds: DOMRect
   formats: Format[]
   /** The actions of the assistant. Without it, only the text can be formatted. */
-  assist?: { busy: boolean; chat: () => void; comment: () => void }
+  assist?: { chat: () => void; comment: () => void }
   /** Set while a comment waits for a new passage. */
   reattach?: { attach: () => void; cancel: () => void }
 }
@@ -50,12 +50,7 @@ export function PassageToolbar({ editor, rect, bounds, formats, assist, reattach
           {rect.table !== 'cells' && assist && <span className="ai-divider" />}
           {assist && (
             <>
-              <button
-                title={`Add to chat (${keys('Mod-j')})`}
-                aria-label="Add to chat"
-                disabled={assist.busy}
-                onClick={assist.chat}
-              >
+              <button title={`Add to chat (${keys('Mod-j')})`} aria-label="Add to chat" onClick={assist.chat}>
                 <MessageCircle size={16} /> <span>Chat</span>
               </button>
               <button title={`Comment (${keys('Mod-Alt-m')})`} aria-label="Comment" onClick={assist.comment}>
