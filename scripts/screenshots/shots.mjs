@@ -197,6 +197,9 @@ export const shots = {
   'file-menu': {
     async take(page) {
       await open(page, 'Trips/Alpine escape')
+      // There is room for the whole menu without them.
+      await page.click('.fn-recent button', 'Recent')
+      await sleep(400)
       await page.rightClick('[role=treeitem]', 'Getting there')
       await sleep(700)
       return [0, 0, 640, 700]
