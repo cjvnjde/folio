@@ -65,13 +65,16 @@ type ModelCatalog struct {
 	Models []AvailableModel `json:"models"`
 }
 
-// RunRequest is the body of POST /api/ai/runs: one prompt about one note,
-// with the text the user sees.
+// RunRequest is the body of POST /api/ai/runs: one prompt about one note, with the
+// text the user sees, or one in a chat of its own. That has no DocumentID, and
+// nothing else of a note.
 type RunRequest struct {
 	// ID is chosen by the browser, so a repeated POST starts nothing new.
 	ID           string `json:"requestId"`
-	DocumentID   string `json:"documentId"`
-	BaseRevision int64  `json:"baseRevision"`
+	DocumentID   string `json:"documentId,omitempty"`
+	BaseRevision int64  `json:"baseRevision,omitzero"`
+	// OpenID is the note that is open beside a chat of its own.
+	OpenID string `json:"openId,omitempty"`
 	// Hash is the SHA-256 of Text in hex.
 	Hash            string `json:"hash"`
 	Text            string `json:"text"`
@@ -410,10 +413,39 @@ type Compacted struct {
 	Summary   string `json:"summary"`
 }
 
-// Conversation is one chat about a note. GET /api/files/{id}/chat lists them.
+// Conversation is one chat. GET /api/files/{id}/chat lists those of a note, and
+// GET /api/ai/chats/{id} has one that stands for itself.
 type Conversation struct {
-	ID       string        `json:"id"`
+	ID string `json:"id"`
+	// Title is its name, once it has one. Otherwise its first message stands for it.
+	Title    string        `json:"title,omitempty"`
 	Messages []ChatMessage `json:"messages"`
+}
+
+// ChatInfo is a chat in the list of all chats.
+type ChatInfo struct {
+	ID string `json:"id"`
+	// Title is its name, or the start of its first message.
+	Title string `json:"title"`
+	// DocumentID is the note that it belongs to, if it does.
+	DocumentID string `json:"documentId,omitempty"`
+	// At is the time of the last answer, or of the message that is on its way.
+	At      time.Time `json:"at"`
+	Running bool      `json:"running,omitzero"`
+	// Excerpt is what a search found in its messages, if the name doesn't have it.
+	Excerpt string `json:"excerpt,omitempty"`
+}
+
+// ChatList is the answer of GET /api/ai/chats.
+type ChatList struct {
+	Chats []ChatInfo `json:"chats"`
+	// More tells that there are others after these.
+	More bool `json:"more,omitzero"`
+}
+
+// ChatTitle is the body of PUT /api/ai/chats/{id}. An empty one takes the name away.
+type ChatTitle struct {
+	Title string `json:"title"`
 }
 
 // AnswerEdits are what answers changed in the text of a note, by the ID of the

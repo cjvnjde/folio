@@ -17,7 +17,7 @@ import { Queries } from './queries'
 import { saveExport } from './saveExport'
 import { Scheduler } from './scheduler'
 import { namespace, recoverable, type Snapshot } from './storage'
-import type { CanvasReader, Vault, VaultActions, VaultState } from './types'
+import type { CanvasReader, News, Vault, VaultActions, VaultState } from './types'
 
 /**
  * The vault of one session on this page. It ties the parts together: what is on
@@ -29,7 +29,7 @@ export class Client {
   private ai: AIConfig
   private review?: Vault['review']
   private look?: CanvasReader
-  private watchers = new Set<() => void>()
+  private watchers = { tasks: new Set<() => void>(), chats: new Set<() => void>() }
 
   private readonly health: Health
   private readonly copy: LocalCopy
@@ -53,7 +53,7 @@ export class Client {
       },
       changed: this.emit,
       asked: (call) => void this.answer(call),
-      ran: () => this.watchers.forEach((heard) => heard()),
+      heard: (what) => this.watchers[what].forEach((heard) => heard()),
     }))
     const copy = (this.copy = new LocalCopy(session, health, {
       loaded: this.emit,
@@ -88,7 +88,7 @@ export class Client {
     this.actions = {
       setAI: this.setAI,
       lookWith: this.lookWith,
-      watchTasks: this.watchTasks,
+      watch: this.watch,
       at: (path) => copy.entries.find((entry) => !entry.deleted && entry.path === path),
       open: note.open,
       read: note.read,
@@ -213,10 +213,10 @@ export class Client {
     this.emit()
   }
 
-  private watchTasks = (heard: () => void) => {
-    this.watchers.add(heard)
+  private watch = (what: News, heard: () => void) => {
+    this.watchers[what].add(heard)
     return () => {
-      this.watchers.delete(heard)
+      this.watchers[what].delete(heard)
     }
   }
 

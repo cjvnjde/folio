@@ -32,7 +32,7 @@ function fakeVault(fields: object = {}) {
     flush: vi.fn(async () => {}),
     sync: vi.fn(async () => {}),
     read: vi.fn(async () => ({ text: vault.text })),
-    watchTasks: vi.fn((next: () => void) => {
+    watch: vi.fn((_: string, next: () => void) => {
       heard = next
       return () => {}
     }),

@@ -27,6 +27,7 @@ import { contextFiles, passageMentions, sharedBy } from './context'
 import type { PromptDraft, Waiting } from './drafts'
 import { commentOnImage } from './images'
 import { modelSettings, unavailable } from './models'
+import { chatOf } from './ownChat'
 import { chatEnd, conversation, type Pending } from './pageState'
 import { follow, left, run } from './run'
 import type { AssistantProps } from './types'
@@ -54,6 +55,10 @@ interface Request {
   /** Names the run and, as on the server, the two messages of the turn. */
   id: string
   doc: Document
+  /** The chat has no note, and nothing is said about one. */
+  own?: boolean
+  /** The note that is open beside such a chat, as the assistant finds it. */
+  beside?: Document
   text: string
   /** The model for it, and how long it thinks. Comments have the workspace's defaults. */
   model?: PromptDraft
@@ -135,22 +140,22 @@ async function ask(
   request: Request,
   progress: (update: Progress) => void,
 ): Promise<RunEvent | undefined> {
-  const { doc, thread, question, image, signal, autoIds = [], linkIds = [], servers } = request
+  const { doc, own, thread, question, image, signal, autoIds = [], linkIds = [], servers } = request
   const { vault } = book.props
   signal.throwIfAborted()
   if (thread || autoIds.length || linkIds.length || !doc.revision) {
     await abortable(vault.flush(), signal)
     await abortable(vault.sync(), signal)
   }
-  const baseRevision = doc.revision || (await abortable(vault.read(doc.id), signal)).revision
-  if (!baseRevision) throw new Error('Sync this note before sending to AI.')
+  const baseRevision = own ? 0 : doc.revision || (await abortable(vault.read(doc.id), signal)).revision
+  if (!own && !baseRevision) throw new Error('Sync this note before sending to AI.')
+  if (own) request.beside = await abortable(besideChat(book.props), signal)
   if (image && thread)
     return commentOnImage(request.current, thread, image, question, signal, () => progress({ image: true }))
   return run(
     {
       requestId: request.id,
-      documentId: doc.id,
-      baseRevision,
+      ...(own ? { openId: request.beside?.id } : { documentId: doc.id, baseRevision }),
       text: request.text,
       ...modelSettings(book.props, request.model ?? { text: '' }),
       prompt: question,
@@ -172,6 +177,26 @@ async function ask(
       compacted: (value) => book.compacted(doc.id, request.conversationId, value),
     },
   )
+}
+
+// What a chat without a note has in place of one.
+const noNote = (id: string): Document => ({
+  id,
+  path: '',
+  kind: 'note',
+  revision: 0,
+  size: 0,
+  hash: '',
+  text: '',
+  threads: [],
+})
+
+async function besideChat({ vault, editor }: AssistantProps) {
+  const { doc } = vault
+  if (doc?.kind !== 'note' || doc.deleted) return
+  // The editor can bring changes for this text into what is written later.
+  editor.current?.getText()
+  return vault.read(doc.id)
 }
 
 // Whether a picture that a comment changed is still the one in the note.
@@ -207,11 +232,11 @@ async function applyAnswer(
   request: Request,
   { edits = [], actions = [] }: RunEvent,
 ): Promise<Applied> {
-  const { doc, text, passages, thread, image, signal } = request
+  const { doc, beside, text, passages, thread, image, signal } = request
   const limits = thread ? [thread] : passages
   let applied = false
   try {
-    const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
+    const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal, beside) : []
     const props = request.current()
     if (!props) throw new Error('The original note is no longer open.')
     if (edits.some((edit) => edit.layout)) {
@@ -260,8 +285,9 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   const comment = 'thread' in what ? what : undefined
   const prompt = 'thread' in what ? undefined : what
   const thread = comment?.thread
+  const own = !!chatOf(id)
   // The next message can also go out while another note is open.
-  const open = editor.current && vault.doc?.id === id ? vault.doc : undefined
+  const open = own ? noNote(id) : editor.current && vault.doc?.id === id ? vault.doc : undefined
   if (page.pending || (thread && !open)) return false
   const question = prompt?.text ?? page.drafts.inputs[thread!.id]?.text
   const ai = !comment?.commentOnly && !unavailable(book.props)
@@ -270,7 +296,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
   const lane = thread?.id ?? 'page'
   const controller = new AbortController()
   const { signal } = controller
-  const text = open && editor.current!.getText()
+  const text = own ? '' : open && editor.current!.getText()
   const chat = prompt && conversation(page)
   const last = chat?.messages.at(-1)?.id
   // The assistant gets the chat as it shows.
@@ -307,6 +333,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     const request: Request = {
       id: requestId,
       doc,
+      own,
       text: text ?? doc.text,
       model: prompt,
       question,
@@ -388,8 +415,10 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     // Nothing that was written may get lost.
     if (failed && prompt && !answered && signal.reason !== left)
       book.back(id, { ...prompt, text: pending.user.text })
-    book.set(id, { pending: undefined, unread })
-    if (behind) await book.refresh(id)
+    // A chat that was deleted meanwhile must not come back.
+    if (signal.reason !== left) book.set(id, { pending: undefined, unread })
+    // The chat may have got its name.
+    if (behind || (own && signal.reason !== left)) await book.refresh(id)
   }
 }
 
@@ -431,7 +460,7 @@ export async function adopt(book: Book, id: string, info: RunInfo): Promise<bool
     return false
   } finally {
     const unread = threadId ? book.get(id).unread : !signal.aborted
-    book.set(id, { pending: undefined, unread })
+    if (signal.reason !== left) book.set(id, { pending: undefined, unread })
     if (!signal.aborted) await book.refresh(id)
   }
 }

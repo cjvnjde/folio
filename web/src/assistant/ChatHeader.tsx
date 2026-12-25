@@ -10,11 +10,13 @@ import {
   PanelRight,
   X,
 } from 'lucide-react'
+import { titleOf } from '../chats/title'
 import { IconPicker } from '../icons/IconPicker'
 import { Popup } from '../ui/Popup'
 import { noteName } from '../vault/paths'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
+import { chatTitle } from './ownChat'
 import { chatPending, conversation } from './pageState'
 import type { Surface } from './types'
 
@@ -47,8 +49,7 @@ export function ChatHeader(props: Props) {
   const chat = conversation(page)
   const pending = chatPending(page)
   const icon = page.conversationId && page.icons[page.conversationId]
-  const subject = chat?.messages[0]?.text || pending?.user.text
-  const title = docked && !chat && !pending ? 'Chat' : subject || noteName(doc.path)
+  const title = docked && !chat && !pending ? 'Chat' : chatTitle(page) || noteName(doc.path)
   const menu = {
     // The field is right below the floating title, and a list would cover it.
     side: docked ? ('bottom' as const) : ('top' as const),
@@ -117,7 +118,7 @@ export function ChatHeader(props: Props) {
                 }}
               >
                 {own instanceof File ? <ChatImage file={own} /> : own}
-                <span>{item.messages[0]?.text}</span>
+                <span>{item.title || titleOf(item.messages[0]?.text)}</span>
                 {chat === item && <Check className="ml-auto" size={15} />}
               </Menu.Item>
             )

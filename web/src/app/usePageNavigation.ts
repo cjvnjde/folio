@@ -6,7 +6,16 @@ import { readStored, store } from '../lib/storage'
 import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
 import { useStableCallback } from '../ui/useStableCallback'
-import { addressOf, findPage, findPages, home, pageAddress, pageIn } from '../vault/address'
+import {
+  addressOf,
+  chatAddress,
+  chatIn,
+  findPage,
+  findPages,
+  home,
+  pageAddress,
+  pageIn,
+} from '../vault/address'
 import { decodeFragment, resolve } from '../vault/links'
 import { missingNotePath } from '../vault/paths'
 import { label, pageTitle } from '../vault/titles'
@@ -41,7 +50,7 @@ function leaveField() {
   if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.blur()
 }
 
-/** Which page is open, and its address in the browser. */
+/** Which page or chat is open, and its address in the browser. */
 export function usePageNavigation({
   vault,
   storageKey,
@@ -57,12 +66,14 @@ export function usePageNavigation({
   jumpTo: (target: Jump, to?: number) => void
   // Gives the focus back to the note that is already open.
   refocus: () => void
-  // A page took over the screen.
+  // A page or a chat took over the screen.
   onOpened: () => void
   // The owner has to say where a link leads.
   onChoose: (target: LinkTarget) => void
 }) {
-  const [active, setActive] = useState(() => route() || (readStored(storageKey + 'last') ?? ''))
+  // The chat on the page. It has no note, so nothing is active then.
+  const [chat, setChat] = useState(() => chatIn(location) ?? '')
+  const [active, setActive] = useState(() => (chat ? '' : route() || (readStored(storageKey + 'last') ?? '')))
   const [failed, setFailed] = useState('')
   const [fresh, setFresh] = useState('')
   const turn = useRef(0)
@@ -92,6 +103,7 @@ export function usePageNavigation({
     if (id !== (item?.id ?? active)) {
       onOpened()
       setActive(id)
+      setChat('')
     }
     setFailed(message)
     if (!doc) return
@@ -146,6 +158,7 @@ export function usePageNavigation({
       setFailed('')
       store(storageKey + 'last', id)
       setActive(id)
+      setChat('')
       if (sameNote) {
         if (anchor !== undefined) jumpTo(anchor, to)
         else refocus()
@@ -154,8 +167,39 @@ export function usePageNavigation({
     },
   )
 
+  // Gives a chat without a note the whole page. Tells whether it is there now.
+  async function openChat(id: string, addressed = false) {
+    const intent = ++turn.current
+    if (id !== chat) {
+      leaveField()
+      opening.current = true
+      try {
+        await vault.open(null)
+        if (intent !== turn.current) return false
+      } catch (error) {
+        // The last words of the note can't be saved, so it stays.
+        if (intent !== turn.current) return false
+        if (addressed && doc) history.replaceState(null, '', pageAddress(doc, entries.current))
+        notify(errorMessage(error))
+        return false
+      } finally {
+        if (intent === turn.current) opening.current = false
+      }
+      if (!addressed) history.pushState(null, '', chatAddress(id))
+      setChat(id)
+      setActive('')
+      setFailed('')
+    }
+    onOpened()
+    return true
+  }
+
   const openAddress = useEffectEvent(() => {
     if (vault.loading || opening.current) return
+    if (chat) {
+      ready.current = true
+      return
+    }
     if (ready.current) {
       // A deep link may be missing from the cached catalog, or become live
       // again after a restore. Retry on availability changes, never on every render.
@@ -196,6 +240,8 @@ export function usePageNavigation({
   )
 
   const goBack = useEffectEvent((event: PopStateEvent) => {
+    const next = chatIn(location)
+    if (next) return void openChat(next, true)
     showAddress()
     void open(route() || '', { anchor: fragment() || event.state?.anchor, addressed: true })
   })
@@ -231,6 +277,9 @@ export function usePageNavigation({
     item,
     // The ID or address of the open page.
     active,
+    // The chat that has the page to itself.
+    chat,
+    openChat,
     // Why it can't be shown.
     failed,
     // Whether the open note was just created here.

@@ -237,10 +237,12 @@ describe('while the server is away', () => {
 
   it('hears of scheduled tasks, and may have missed some while it was away', async () => {
     const heard = vi.fn()
-    const stop = client.snapshot().watchTasks(heard)
+    const stop = client.snapshot().watch('tasks', heard)
     FakeEvents.opened[0].send('tasks', {})
     expect(heard).toHaveBeenCalledTimes(1)
     FakeEvents.opened[0].send('open', {})
+    expect(heard).toHaveBeenCalledTimes(2)
+    FakeEvents.opened[0].send('chats', {})
     expect(heard).toHaveBeenCalledTimes(2)
     stop()
     FakeEvents.opened[0].send('tasks', {})

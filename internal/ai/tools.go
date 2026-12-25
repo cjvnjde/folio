@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -56,8 +57,11 @@ func (w *work) tools() []tools.Tool {
 		if w.target != nil {
 			return !taskTool(t)
 		}
-		if t.Name == rememberTool.Name {
+		switch t.Name {
+		case rememberTool.Name:
 			return !w.remembering()
+		case resizeBlock.Name:
+			return !w.onPage()
 		}
 		return !w.inChat() && t.Changes && !slices.Contains(inComment, t.Name)
 	})
@@ -153,7 +157,7 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 	c := &tools.Call{
 		Context: ctx, Files: w.staged, Web: w.web,
 		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Document: maxDocument, Brief: true},
-		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
+		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: cmp.Or(w.DocumentID, w.OpenID),
 		Loaded: append([]string{""}, w.topics...),
 	}
 	if c.Changes = (recorder{&w.changes, c}); w.target != nil {

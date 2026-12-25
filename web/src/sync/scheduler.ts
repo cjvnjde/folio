@@ -1,5 +1,6 @@
 import { changeEvents, statusOf, type CanvasCall } from '../api'
 import { retryDelay } from '../lib/retryDelay'
+import type { News } from './types'
 
 interface Pass {
   /** Exchanges everything with the server once. */
@@ -12,8 +13,8 @@ interface Pass {
   changed: () => void
   /** An agent wants to see or change a canvas. */
   asked: (call: CanvasCall) => void
-  /** A scheduled task started, ended or changed on the server, or it may have. */
-  ran: () => void
+  /** Something that the vault doesn't have changed on the server, or it may have. */
+  heard: (what: News) => void
 }
 
 /**
@@ -103,9 +104,13 @@ export class Scheduler {
     const stream = (this.stream = changeEvents())
     stream.onmessage = () => this.attemptIn(120)
     stream.addEventListener('canvas', ({ data }) => this.pass.asked(JSON.parse(data)))
-    stream.addEventListener('tasks', this.pass.ran)
+    stream.addEventListener('tasks', () => this.pass.heard('tasks'))
+    stream.addEventListener('chats', () => this.pass.heard('chats'))
     // Nobody told this device while the connection was lost.
-    stream.addEventListener('open', this.pass.ran)
+    stream.addEventListener('open', () => {
+      this.pass.heard('tasks')
+      this.pass.heard('chats')
+    })
     stream.onerror = () => {
       // The browser connects again by itself, except after an answer such as 502.
       // The next pass that works opens another stream then.

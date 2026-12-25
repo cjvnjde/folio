@@ -73,16 +73,21 @@ export interface ModelCatalog {
   models: AvailableModel[]
 }
 /**
- * RunRequest is the body of POST /api/ai/runs: one prompt about one note,
- * with the text the user sees.
+ * RunRequest is the body of POST /api/ai/runs: one prompt about one note, with the
+ * text the user sees, or one in a chat of its own. That has no DocumentID, and
+ * nothing else of a note.
  */
 export interface RunRequest {
   /**
    * ID is chosen by the browser, so a repeated POST starts nothing new.
    */
   requestId: string
-  documentId: string
-  baseRevision: number /* int64 */
+  documentId?: string
+  baseRevision?: number /* int64 */
+  /**
+   * OpenID is the note that is open beside a chat of its own.
+   */
+  openId?: string
   /**
    * Hash is the SHA-256 of Text in hex.
    */
@@ -530,11 +535,55 @@ export interface Compacted {
   summary: string
 }
 /**
- * Conversation is one chat about a note. GET /api/files/{id}/chat lists them.
+ * Conversation is one chat. GET /api/files/{id}/chat lists those of a note, and
+ * GET /api/ai/chats/{id} has one that stands for itself.
  */
 export interface Conversation {
   id: string
+  /**
+   * Title is its name, once it has one. Otherwise its first message stands for it.
+   */
+  title?: string
   messages: ChatMessage[]
+}
+/**
+ * ChatInfo is a chat in the list of all chats.
+ */
+export interface ChatInfo {
+  id: string
+  /**
+   * Title is its name, or the start of its first message.
+   */
+  title: string
+  /**
+   * DocumentID is the note that it belongs to, if it does.
+   */
+  documentId?: string
+  /**
+   * At is the time of the last answer, or of the message that is on its way.
+   */
+  at: string /* RFC 3339 */
+  running?: boolean
+  /**
+   * Excerpt is what a search found in its messages, if the name doesn't have it.
+   */
+  excerpt?: string
+}
+/**
+ * ChatList is the answer of GET /api/ai/chats.
+ */
+export interface ChatList {
+  chats: ChatInfo[]
+  /**
+   * More tells that there are others after these.
+   */
+  more?: boolean
+}
+/**
+ * ChatTitle is the body of PUT /api/ai/chats/{id}. An empty one takes the name away.
+ */
+export interface ChatTitle {
+  title: string
 }
 /**
  * AnswerEdits are what answers changed in the text of a note, by the ID of the

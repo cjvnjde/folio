@@ -29,7 +29,7 @@ func TestNumberedPassages(t *testing.T) {
 	if done.Error != "" || len(done.Edits) != 1 || done.Edits[0].From != offset.UTF16(prefix) || done.Edits[0].To != offset.UTF16(prefix)+4 {
 		t.Fatalf("wrong edit: %+v", done)
 	}
-	chats, err := s.conversations(t.Context(), "main", -1, 0)
+	chats, err := s.conversations(t.Context(), "main", "", -1, 0)
 	if err != nil || len(chats) != 1 || len(chats[0].Messages) != 2 || !slices.Equal(chats[0].Messages[0].Passages, q.Passages) || len(chats[0].Messages[1].Passages) != 0 {
 		t.Fatalf("lost private references: %+v %v", chats, err)
 	}

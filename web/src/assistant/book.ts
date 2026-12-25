@@ -1,6 +1,7 @@
 import type { EditorState } from '@codemirror/state'
 import {
   addToRun,
+  getChat,
   getConversations,
   getEdits,
   getRuns,
@@ -26,11 +27,12 @@ import {
   type PromptDraft,
   type Waiting,
 } from './drafts'
+import { chatOf, pageOf } from './ownChat'
 import { emptyPage, waiting, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { left } from './run'
 import { adopt, submit, type Comment, type Prompt } from './submit'
-import type { NotePrivate } from '../sync/storage'
+import { notePrivates, type NotePrivate } from '../sync/storage'
 import { Dictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
 import type { AssistantProps } from './types'
@@ -39,6 +41,7 @@ import type { AssistantProps } from './types'
  * The state of the assistant for every note: unsent text, chats, the message
  * on its way. It lives as long as the mounted workspace, not the active note,
  * so every late change is addressed by the IDs of its note and conversation.
+ * A chat without a note has the same under its key (ownChat.ts).
  */
 export class Book {
   /** The cursor and undo history of each unsent prompt while its field is not on the page. */
@@ -67,6 +70,9 @@ export class Book {
   set(id: string, delta: Partial<PageState>) {
     if (!this.mounted) return
     this.pages.set(id, { ...this.get(id), ...delta })
+    this.changed()
+  }
+  private changed() {
     for (const listener of this.listeners) listener()
   }
   connect() {
@@ -101,10 +107,13 @@ export class Book {
   }
   /** Gives the workspace until the page that is open now is left. */
   visiting(id: string) {
+    // Such a chat changes no text that somebody could be in the middle of.
+    if (chatOf(id)) return () => (this.mounted ? this.props : undefined)
     const { visit } = this
     return () => (visit === this.visit && this.props.vault.doc?.id === id ? this.props : undefined)
   }
-  private async load(id: string): Promise<void> {
+  /** Loads what belongs to a page. */
+  async load(id: string): Promise<void> {
     if (!id || this.get(id).loading) return
     const { draftsLoaded, historyLoaded } = this.get(id)
     const history = this.props.preferences.enabled && !historyLoaded
@@ -140,12 +149,15 @@ export class Book {
     if (!this.mounted || !this.props.preferences.enabled) return
     const { vault } = this.props
     const start = this.get(id)
-    if (!id || vault.doc?.id !== id || !vault.doc.revision || vault.restoring) return
+    const own = chatOf(id)
+    if (!own && (!id || vault.doc?.id !== id || !vault.doc.revision || vault.restoring)) return
     if (!vault.online || vault.expired || start.loading || start.pending) return
     this.history ??= new AbortController()
     const { signal } = this.history
     try {
-      const [chats, edits] = await Promise.all([getConversations(id, signal), getEdits(id, signal)])
+      const [chats, edits] = own
+        ? [[await getChat(own, signal)].filter(({ messages }) => messages.length), {}]
+        : await Promise.all([getConversations(id, signal), getEdits(id, signal)])
       const conversations = chats ?? []
       const page = this.get(id)
       if (signal.aborted || page.pending || page.conversations !== start.conversations) return
@@ -160,7 +172,7 @@ export class Book {
   /** Shows an answer that goes on without this page, or why one failed. */
   private async resume(id: string, signal: AbortSignal) {
     for (const info of await getRuns(signal)) {
-      if (signal.aborted || info.documentId !== id || this.get(id).pending) continue
+      if (signal.aborted || pageOf(info) !== id || this.get(id).pending) continue
       // The page was closed before it knew that the server has this message.
       this.unqueue(id, info.id)
       if (!info.error) {
@@ -177,12 +189,12 @@ export class Book {
     }
   }
   private show(id: string, conversations: Conversation[]) {
-    const { conversationId = conversations[0]?.id } = this.get(id)
+    const { conversationId = chatOf(id) ?? conversations[0]?.id } = this.get(id)
     this.set(id, { conversations, conversationId })
     const answered = conversations.flatMap(({ messages }) => messages.map((m) => m.id.replace(/-user$/, '')))
     this.unqueue(id, ...answered)
   }
-  private persist<Name extends NotePrivate>(name: Name, id: string, value: PagePrivates[Name]) {
+  private persist<Name extends NotePrivate>(name: Name, id: string, value: PagePrivates[Name] | undefined) {
     const { session, onError } = this.props
     if (this.mounted && session.trusted) {
       void writePrivate(session, name, id, value).catch((error) =>
@@ -259,9 +271,9 @@ export class Book {
   /** Adds an answered prompt to its chat, which becomes the first one. */
   addTurn(id: string, conversationId: string, question: ChatMessage, answer: ChatMessage) {
     const { conversations, ends } = this.get(id)
-    const previous = conversations.find((c) => c.id === conversationId)?.messages ?? []
+    const chat = conversations.find((c) => c.id === conversationId)
     const next = [
-      { id: conversationId, messages: [...previous, question, answer] },
+      { ...chat, id: conversationId, messages: [...(chat?.messages ?? []), question, answer] },
       ...conversations.filter((c) => c.id !== conversationId),
     ]
     this.set(id, { conversations: next, ends: { ...ends, [conversationId]: undefined } })
@@ -276,6 +288,46 @@ export class Book {
     )
     this.set(id, { conversations })
     this.persist('chat', id, conversations)
+  }
+  /** Shows the new name of a chat before the server is asked for it again. */
+  named(id: string, conversationId: string, title: string) {
+    const conversations = this.get(id).conversations.map((chat) =>
+      chat.id === conversationId ? { ...chat, title } : chat,
+    )
+    this.set(id, { conversations })
+    this.persist('chat', id, conversations)
+  }
+  /** Forgets a chat that was deleted, with what is unsent if it has no note. */
+  forget(id: string, conversationId: string) {
+    const page = this.get(id)
+    if (chatOf(id)) {
+      page.pending?.controller.abort(left)
+      // Its page can still be open. What is written there from now on starts a new chat.
+      this.pages.set(id, {
+        ...emptyPage,
+        conversationId,
+        draftsLoaded: true,
+        historyLoaded: true,
+      })
+      this.promptStates.delete(id)
+      for (const name of notePrivates) this.persist(name, id, undefined)
+      return this.changed()
+    }
+    if (page.pending && !page.pending.threadId && page.conversationId === conversationId) {
+      page.pending.controller.abort(left)
+      this.set(id, { pending: undefined })
+    }
+    const conversations = page.conversations.filter((chat) => chat.id !== conversationId)
+    if (page.conversationId === conversationId) this.selectChat(id)
+    this.set(id, { conversations })
+    this.persist('chat', id, conversations)
+  }
+  /** The chats without a note where the owner has something to read or to answer. */
+  news() {
+    return [...this.pages].flatMap(([key, page]) => {
+      const chat = chatOf(key)
+      return chat && (page.unread || page.pending?.question) ? [chat] : []
+    })
   }
   async chatIcon(id: string, value: string | File) {
     const page = this.get(id)
@@ -309,7 +361,7 @@ export class Book {
 
   /** Sends what is in the prompt field, or lets it wait for the answer before it. */
   async send(id: string) {
-    const { pending, drafts, conversationId = crypto.randomUUID() } = this.get(id)
+    const { pending, drafts, conversationId = chatOf(id) ?? crypto.randomUUID() } = this.get(id)
     const { prompt, queue, place = queue.length } = drafts
     const { model, reasoningEffort } = prompt
     const message = { ...prompt, id: crypto.randomUUID(), conversationId }

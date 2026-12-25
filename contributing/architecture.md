@@ -104,6 +104,7 @@ A folder of `web/src` may import only from the folders above it in this table. T
 | [spelling](../web/src/spelling/) | The spell check, without an editor: the languages, the worker with the dictionaries, the dictionaries that the owner uploaded, and the owner's own words. |
 | [editor](../web/src/editor/) | CodeMirror: transactions, live preview, tables, media, drawing. |
 | [pdf](../web/src/pdf/) | A note as a PDF: all of it drawn once more for paper, the page breaks, the letters, the file. See [how it works](#a-note-as-a-pdf). |
+| [chats](../web/src/chats/) | Chats without a note: their page, the last ones in the sidebar, and the list of all chats. The chat itself is in [assistant](../web/src/assistant/). See [how they differ](ai-protocol.md#chats-without-a-note). |
 | [tasks](../web/src/tasks/) | Scheduled tasks: the strip above a prompt, the schedule dialog, the list and the cards in the chat. See [how they run](ai-protocol.md#scheduled-tasks). |
 | [history](../web/src/history/), [navigation](../web/src/navigation/), [assistant](../web/src/assistant/) | Versions of a page; file tree, switcher and file dialogs; chat, comments and proposed edits. |
 | [settings](../web/src/settings/) | The settings dialog and the choice of AI models. |

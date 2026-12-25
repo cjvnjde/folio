@@ -11,6 +11,7 @@ import type { ChatActions } from './MessageTools'
 import { unavailable } from './models'
 import { chatEnd, chatPending, conversation } from './pageState'
 import { Prompt } from './Prompt'
+import { OwnChatHeader } from './OwnChatHeader'
 import type { Surface } from './types'
 import { useFollowLog } from './useFollowLog'
 import { useReferencePreview } from './useReferencePreview'
@@ -26,7 +27,10 @@ interface Props extends Surface {
   close: () => void
 }
 
-/** The page's chat with its prompt, floating over the note or docked beside it. */
+/**
+ * The page's chat with its prompt, floating over the note or docked beside it. A chat
+ * without a note is docked too, and can have the whole page.
+ */
 export function Composer(props: Props) {
   const { book, page, doc, options, expanded, expand, close, input } = props
   const { id } = doc
@@ -38,6 +42,7 @@ export function Composer(props: Props) {
   const [large, setLarge] = useState(false)
   const reference = useReferencePreview(root, options.vault)
   const docked = !!options.chatHost
+  const { own } = options
   const focused = focus || menu
   const pending = chatPending(page)
   // A question to the owner shows without a click, or nobody would know that the assistant waits.
@@ -193,22 +198,28 @@ export function Composer(props: Props) {
       }}
     >
       {reference.card}
-      <ChatHeader
-        {...{ book, page, doc, options, input, docked, expand, close }}
-        read={unread && !open ? () => focusWithoutKeyboard(input.current) : undefined}
-        size={open && !docked ? { large, toggle: toggleSize } : undefined}
-        onMenu={setMenu}
-      />
+      {own ? (
+        <OwnChatHeader {...{ book, page, doc, options, own, input }} onMenu={setMenu} />
+      ) : (
+        <ChatHeader
+          {...{ book, page, doc, options, input, docked, expand, close }}
+          read={unread && !open ? () => focusWithoutKeyboard(input.current) : undefined}
+          size={open && !docked ? { large, toggle: toggleSize } : undefined}
+          onMenu={setMenu}
+        />
+      )}
       {open && (
         <div className="ai-log" ref={log}>
           {docked && !chat && !pending && !page.loading && !page.errors.page && (
             <div className="ai-chat-empty">
               <MessageCircle size={24} />
-              <strong>Chat about this note</strong>
+              <strong>{own ? 'New chat' : 'Chat about this note'}</strong>
               <p>
-                {options.session.ai.configured
-                  ? 'Ask a question or select a passage in the note.'
-                  : 'Connect an AI provider to send messages.'}
+                {!options.session.ai.configured
+                  ? 'Connect an AI provider to send messages.'
+                  : own
+                    ? 'The assistant can research, and read and write your notes.'
+                    : 'Ask a question or select a passage in the note.'}
               </p>
             </div>
           )}

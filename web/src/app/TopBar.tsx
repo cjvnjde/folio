@@ -29,6 +29,7 @@ export function TopBar({
   editTitle,
   showHistory,
   open,
+  chat,
   children,
 }: {
   // The file of the page, and its note when it is open.
@@ -50,6 +51,8 @@ export function TopBar({
   editTitle: () => void
   showHistory: () => void
   open: (id: string) => Promise<boolean>
+  // A chat has the page. It draws its name and its buttons here.
+  chat?: (place: HTMLElement | null) => void
   // What goes on elsewhere, before the tools.
   children?: ReactNode
 }) {
@@ -74,6 +77,7 @@ export function TopBar({
           <PanelLeft />
         </button>
       )}
+      {chat && <div className="chat-bar" ref={chat} />}
       <div className="crumbs">
         {folders.map((name, i) => (
           <span key={i}>

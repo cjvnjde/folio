@@ -26,6 +26,10 @@ export interface NavigationProps {
   onShowTree: () => void
   onClose: () => void
   onError: (message: string) => void
+  /** Starts a chat without a note. */
+  onChat?: () => void
+  /** The last of those chats. */
+  chats?: ReactNode
   /** Leads to the scheduled tasks, if there are any. */
   scheduled?: ReactNode
   footer?: ReactNode

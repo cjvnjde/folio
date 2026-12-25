@@ -64,6 +64,7 @@ func TestWebAppFiles(t *testing.T) {
 	for path, want := range map[string]struct{ body, typ, cache string }{
 		"/":                          {"the app", "text/html; charset=utf-8", "no-store"},
 		"/n/some-note-4fz7ua":        {"the app", "text/html; charset=utf-8", "no-store"},
+		"/chat/0b6f":                 {"the app", "text/html; charset=utf-8", "no-store"},
 		"/embed.html":                {"an embedded page", "text/html; charset=utf-8", "no-store"},
 		"/assets/index-abc.js":       {"script", "text/javascript; charset=utf-8", "public,max-age=31536000,immutable"},
 		"/manifest.webmanifest":      {"{}", "application/manifest+json", "no-store"},

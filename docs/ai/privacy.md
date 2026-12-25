@@ -11,6 +11,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | --- | --- |
 | Ask in the chat | Your message, the open note, all earlier messages of this chat or a [summary](chat.md#long-chats) of them, and what the assistant looks up or looked up before in other notes |
 | Write in a chat or a comment, or run a scheduled task | Also your [instructions and what Folio remembers about you](memory.md) |
+| Start a [chat without a note](chat.md#chat-without-a-note) | Your message, once more by itself, to find a name for the chat. With a note open beside the chat, also its name. The assistant reads the note when it needs it |
 | Select a passage first | The passage and a little text around it. The assistant can still look up more |
 | Comment on text | The passage, the text around it and this conversation. The assistant can look up more |
 | Comment on a picture | The picture and this conversation, not the note |

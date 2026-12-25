@@ -4,10 +4,10 @@ import type { Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import { PanelHeader } from '../ui/PanelHeader'
 import { ThreadCard } from './ThreadCard'
-import type { Surface } from './types'
+import type { NoteSurface } from './types'
 import { useStackedCards } from './useStackedCards'
 
-interface Props extends Surface {
+interface Props extends NoteSurface {
   active: string | null
   floating: boolean
   /** Starts a comment on a passage. */

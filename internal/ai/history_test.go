@@ -28,7 +28,7 @@ func TestHistoryUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	chats, err := s.conversations(t.Context(), "main", -1, 0)
+	chats, err := s.conversations(t.Context(), "main", "", -1, 0)
 	if err != nil || len(chats) != 2 || len(chats[0].Messages) != 4 || chats[0].Messages[0].Text != "question" || chats[0].Messages[1].Text != "reply" || len(chats[0].Messages[0].Passages) != 0 {
 		t.Fatalf("previous chat unavailable: %+v %v", chats, err)
 	}

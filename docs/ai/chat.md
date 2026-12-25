@@ -1,6 +1,6 @@
 ---
 title: Chat
-description: Ask questions about your notes in Folio, let the assistant edit and organize them, and undo anything it did.
+description: Ask questions about your notes in Folio or start a chat without one, let the assistant edit, organize and research, and undo anything it did.
 ---
 
 Click the field at the bottom of a note, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd>. Ask something, or say what to change.
@@ -14,6 +14,18 @@ There is no switch between asking and editing. If you ask for a change, the assi
 You can go on writing while it works. A blue dot at the title of the chat tells you that the answer is there. Click the title to read it.
 
 You can also open another note, close Folio or turn off your device. Your server finishes the work and saves the result, even when it restarts in between. Only for [canvases](../write/canvases.md) and for questions about [MCP servers](mcp-servers.md) does the note have to stay open.
+
+## Chat without a note
+
+For something that belongs to no note, such as research, choose **New chat** in the sidebar. The chat fills the page. It can do everything that a chat in a note can: search, read and write your notes, and open web pages. It names itself after your first message.
+
+To work on a note at the same time, choose **Open chat in right panel** at the top. The chat then stays there while you open notes, and “this note” means the open one. **Open chat as a page** brings it back.
+
+## Find a chat again
+
+**Chats** in the sidebar has your last chats without a note. **All chats** below them lists every chat, also those of notes, with the latest first. The search there looks through the names and all messages.
+
+To rename or delete a chat, use the icons in the list, or the menu behind its title. What a deleted chat changed in your notes stays, but the chat itself is gone for good.
 
 ## Things to try
 
@@ -87,7 +99,7 @@ Type `@` and a name to point to a note or file. The list starts with the notes t
 
 ## Choose the model
 
-The model and its thinking level stand above the field, next to the title of the chat. Click one to change it for your next messages in this note. The list has the models that you [turned on in the settings](set-up.md#3-choose-models).
+The model and its thinking level stand above the field, next to the title of the chat. Click one to change it for your next messages in this chat. The list has the models that you [turned on in the settings](set-up.md#3-choose-models).
 
 ## Commands
 
@@ -95,7 +107,7 @@ Type `/` in the chat:
 
 | Command | What it does |
 | --- | --- |
-| `/new` | Starts a new conversation. The earlier ones are in the menu of the title |
+| `/new` | Starts a new chat. The earlier ones of a note are in the menu of the title |
 | `/model` | Changes the model |
 | `/effort` | Changes how long the model thinks |
 

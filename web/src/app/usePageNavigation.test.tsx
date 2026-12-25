@@ -235,3 +235,49 @@ it('tells whether the page opened', async () => {
   const second = result.current.open(id(1))
   await expect(Promise.all([first, second])).resolves.toEqual([false, true])
 })
+
+it('gives a chat the page, and goes back and forth between it and a note', async () => {
+  const { result, settle, back } = await start()
+  await act(() => result.current.openChat('c-1'))
+  await settle()
+  expect(location.pathname).toBe('/chat/c-1')
+  expect(result.current).toMatchObject({ chat: 'c-1', doc: null, item: undefined, active: '' })
+  expect(onOpened).toHaveBeenCalled()
+  // Nothing opens a note on its own meanwhile.
+  vault.state.online = false
+  await settle()
+  expect(result.current.doc).toBeNull()
+
+  await back()
+  await settle()
+  expect(location.pathname).toBe(address.alpha)
+  expect(result.current.chat).toBe('')
+  expect(result.current.doc?.path).toBe('Alpha.md')
+  const moved = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
+  await act(async () => {
+    history.forward()
+    await moved
+  })
+  await settle()
+  expect(result.current).toMatchObject({ chat: 'c-1', doc: null })
+})
+
+it('starts with the chat of the address, and not with the note of the last visit', async () => {
+  history.replaceState(null, '', '/chat/c-1')
+  localStorage.setItem('test.last', id(2))
+  const { result, open, settle } = await start()
+  expect(result.current).toMatchObject({ chat: 'c-1', doc: null })
+  expect(location.pathname).toBe('/chat/c-1')
+  await open(id(2))
+  await settle()
+  expect(result.current).toMatchObject({ chat: '', active: id(2) })
+})
+
+it('stays at a note whose text cannot be saved instead of opening a chat', async () => {
+  const { result, settle } = await start()
+  vault.state.full = true
+  expect(await act(() => result.current.openChat('c-1'))).toBe(false)
+  await settle()
+  expect(location.pathname).toBe(address.alpha)
+  expect(result.current).toMatchObject({ chat: '', active: id(1) })
+})

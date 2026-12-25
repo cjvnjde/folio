@@ -14,7 +14,7 @@ import { commentImage } from './images'
 import { Activity, Messages } from './Messages'
 import { dictates, unavailable } from './models'
 import { threadCaption } from './threadCaption'
-import type { Surface } from './types'
+import type { NoteSurface } from './types'
 import { useFollowLog } from './useFollowLog'
 import { useHighlight } from './useHighlight'
 
@@ -33,7 +33,7 @@ const Author = memo(function Author({ message: { author, at } }: { message: Mess
   )
 })
 
-interface Props extends Surface {
+interface Props extends NoteSurface {
   thread: Thread
   /** The one thread that is open for reading and writing. */
   focused: boolean

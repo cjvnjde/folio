@@ -26,7 +26,7 @@ function offset(time: string) {
 }
 
 export function useTasks(vault: Vault, configured: boolean): Tasks {
-  const { entries, online, expired, watchTasks, flush, sync, read } = vault
+  const { entries, online, expired, watch, flush, sync, read } = vault
   const [known, setKnown] = useState<TaskList>()
   // What the server says last counts, however long an answer before it takes.
   const turn = useRef(0)
@@ -51,8 +51,8 @@ export function useTasks(vault: Vault, configured: boolean): Tasks {
     // The list of before stays until the server can be asked again.
     const ask = () => void refresh().catch(() => {})
     ask()
-    return watchTasks(ask)
-  }, [possible, notes, refresh, watchTasks])
+    return watch('tasks', ask)
+  }, [possible, notes, refresh, watch])
 
   return useMemo(() => {
     const now = known?.now

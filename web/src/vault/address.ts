@@ -28,6 +28,12 @@ export function pageIn({ pathname, search }: Pick<URL, 'pathname' | 'search'>) {
   return /^\/n\/([\w-]+)/.exec(pathname)?.[1]
 }
 
+/** The address of a chat that has no note. */
+export const chatAddress = (id: string) => `/chat/${encodeURIComponent(id)}`
+
+/** The chat that an address names, if it is one of a chat. */
+export const chatIn = ({ pathname }: Pick<URL, 'pathname'>) => /^\/chat\/([\w-]+)$/.exec(pathname)?.[1]
+
 function code({ id, kind }: Entry) {
   if (kind === 'folder') return ''
   let code = codes.get(id)

@@ -185,9 +185,18 @@
       opacity var(--quick);
   }
 }
-/* The tree needs the room more. */
+/* The tree needs the room more. "All chats" is the last row of the chats. */
+@media (max-height: 900px) {
+  .fn-recent li:nth-child(n + 4),
+  .chat-shelf li:nth-child(n + 3):not(:last-child) {
+    display: none;
+  }
+  .chat-shelf li:last-child {
+    display: block;
+  }
+}
 @media (max-height: 760px) {
-  .fn-recent li:nth-child(n + 4) {
+  .chat-shelf li:nth-child(n + 2):not(:last-child) {
     display: none;
   }
 }
@@ -581,7 +590,9 @@
 }
 @media (max-height: 540px) {
   /* The files need the room, and the search lists recent notes too. */
-  .fn-recent {
+  .fn-recent:not(.chat-shelf),
+  .chat-shelf h2,
+  .chat-shelf li:not(:last-child) {
     display: none;
   }
   .fn-nav > header {

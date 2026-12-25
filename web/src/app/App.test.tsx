@@ -17,8 +17,13 @@ const vault = vi.hoisted(() => {
     status: 'Synced',
     open: async () => true,
     lookWith: () => () => {},
+    watch: () => () => {},
   }
 })
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  getChats: async () => ({ chats: [] }),
+}))
 vi.mock('../sync/useVault', () => ({ useVault: () => vault }))
 // A chat that was stored in a way that can't be drawn.
 vi.mock('../assistant/Assistant', () => ({

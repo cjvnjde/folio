@@ -53,6 +53,7 @@ export type {
   ChangesSaved,
   Compacted,
   Config as AIConfig,
+  ChatInfo,
   Conversation,
   Drawing,
   ImageComment,

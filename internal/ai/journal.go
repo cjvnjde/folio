@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json/v2"
 	"errors"
@@ -285,10 +286,19 @@ func (s *Service) again(id string, body []byte) error {
 
 // listRuns shows a browser what goes on without it, and what failed.
 func (s *Service) listRuns(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.QueryContext(r.Context(), `SELECT request,started,error,COALESCE((SELECT group_concat(prompt,char(10,10)) FROM (SELECT prompt FROM ai_added WHERE request_id=r.request_id ORDER BY seq)),'') FROM ai_runs r ORDER BY started`)
+	list, err := s.unfinished(r.Context())
 	if err != nil {
 		refuse(w, errHistory)
 		return
+	}
+	wire.Write(w, 200, list)
+}
+
+// unfinished are the runs that go on, and those whose error nobody has seen.
+func (s *Service) unfinished(ctx context.Context) ([]RunInfo, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT request,started,error,COALESCE((SELECT group_concat(prompt,char(10,10)) FROM (SELECT prompt FROM ai_added WHERE request_id=r.request_id ORDER BY seq)),'') FROM ai_runs r ORDER BY started`)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	list := []RunInfo{}
@@ -296,9 +306,11 @@ func (s *Service) listRuns(w http.ResponseWriter, r *http.Request) {
 		var request, failure, added string
 		var started int64
 		var q RunRequest
-		if rows.Scan(&request, &started, &failure, &added) != nil || json.Unmarshal([]byte(request), &q) != nil {
-			refuse(w, errHistory)
-			return
+		if err := rows.Scan(&request, &started, &failure, &added); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(request), &q); err != nil {
+			return nil, err
 		}
 		conversation := q.ConversationID
 		if q.ThreadID == "" && conversation == "" {
@@ -312,9 +324,5 @@ func (s *Service) listRuns(w http.ResponseWriter, r *http.Request) {
 			Prompt: q.Prompt, Passages: q.Passages, After: q.After, At: time.UnixMilli(started).UTC(), Error: failure,
 		})
 	}
-	if rows.Err() != nil {
-		refuse(w, errHistory)
-		return
-	}
-	wire.Write(w, 200, list)
+	return list, rows.Err()
 }

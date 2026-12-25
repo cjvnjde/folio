@@ -115,6 +115,37 @@ export function reportOutcome(requestId: string, outcome: EditOutcome, signal?: 
   )
 }
 
+// All chats, the latest first, or those that have the words of a search. With `own`
+// only the ones without a note.
+export function getChats(
+  { search, own, limit, offset }: { search?: string; own?: boolean; limit?: number; offset?: number },
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams()
+  if (search) query.set('search', search)
+  if (own) query.set('own', '')
+  if (limit) query.set('limit', String(limit))
+  if (offset) query.set('offset', String(offset))
+  return json<wire.ChatList>(`/api/ai/chats?${query}`, { signal })
+}
+
+const chat = (id: string) => `/api/ai/chats/${encodeURIComponent(id)}`
+
+// A chat without a note. It is empty while it has no messages.
+export function getChat(id: string, signal?: AbortSignal) {
+  return json<wire.Conversation>(chat(id), { signal })
+}
+
+// Gives a chat a name, or takes it away.
+export async function renameChat(id: string, title: string) {
+  await request(chat(id), sending('PUT', { title } satisfies wire.ChatTitle))
+}
+
+// Deletes a chat for good, and stops the answer that is on its way.
+export async function deleteChat(id: string) {
+  await request(chat(id), { method: 'DELETE' })
+}
+
 // A note's chats.
 export function getConversations(documentId: string, signal?: AbortSignal) {
   return json<wire.Conversation[]>(`/api/files/${encodeURIComponent(documentId)}/chat`, { signal })

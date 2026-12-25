@@ -237,7 +237,7 @@ A run doesn't need the browser that started it, and it survives a restart of the
 
 This is on purpose not a workflow engine such as Temporal: that needs a server and a database of its own, and Folio is one process with one volume.
 
-`GET /api/ai/runs` lists what runs and what failed unseen, on every device. The browser follows the runs of the open note from there after a reload.
+`GET /api/ai/runs` lists what runs and what failed unseen, on every device. The browser follows the runs of the open note or chat from there after a reload.
 
 **Some things still need an open page:** drawing on a canvas, the question before an MCP tool may change something, and the size of a block. A comment on a picture is handled by the page alone.
 
@@ -253,6 +253,17 @@ This is on purpose not a workflow engine such as Temporal: that needs a server a
 ```
 
 An answer has `activity` when it looked something up or changed something: `{kind, text, query?, url?, path?, note?, server?}[]`, where `kind` is `search`, `web`, `read`, `write` or `server` and `text` starts the line that the owner reads. A run sends each one as `{"did":{…}}` when it is done, and all of them with the last event. It has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
+
+#### Chats without a note
+
+A chat can stand for itself. Then `document_id` of its turns in `ai_turns` is empty, and everything else is the same: runs, versions, summaries, queue. [ai/chats.go](../internal/ai/chats.go) has the list of all chats and their names.
+
+- **To start a run,** leave out `documentId`, `baseRevision`, `text`, `hash` and everything that points into a text. `openId` is the note that is open beside the chat. The model gets its path and address, and reads it like any other note.
+- **Changes** are always workspace actions, because there is no text that the run belongs to. When an action edits the note that is open right now, [workspace.ts](../web/src/assistant/workspace.ts) puts it through the editor, so that it can be undone and meets what the owner typed meanwhile. The server saves everything itself when no browser takes the changes.
+- **The name** comes from a second, small request with only the first message, which runs beside the answer. When it fails, the chat is called like the start of the message. The names are in `ai_chats`, also those that the owner gives to a chat of a note. A name goes with the last turn of its chat.
+- **The page** is `/chat/{id}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
+
+The owner renames and deletes chats. The assistant has no tool for it, and can't search other chats.
 
 #### Versions of a message
 
@@ -272,7 +283,7 @@ The browser starts with the newest version. [versions.ts](../web/src/assistant/v
 
 Only edits with the outcome `applied` or `partial` are there. The offsets are those of the text that the run got. The new size of a block is no edit of the text, and what an answer changed in other notes is in their own history.
 
-Both require a live note (404 otherwise). There is no deletion through chat.
+Both require a live note (404 otherwise).
 
 #### Adding to a message
 

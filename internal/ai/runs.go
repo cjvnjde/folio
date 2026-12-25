@@ -159,7 +159,14 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	defer r.cancel(nil)
 	defer r.deadline.Stop()
 	started := time.Now()
+	answered := make(chan bool, 1)
+	if s.untitled(job) {
+		s.workers.Add(1)
+		go s.entitle(job, answered)
+	}
 	final := s.answer(ctx, r, job, body)
+	answered <- final.Error == ""
+	defer s.talked.ring()
 	if final.Error != "" {
 		final.Error += job.outcomeOfCalls()
 		switch context.Cause(ctx) {
@@ -198,6 +205,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (final RunEvent) {
 	defer survive("AI run", func() { final = RunEvent{Error: errFault.Error()} })
 	start, err := s.remember(job.ID, body)
+	s.talked.ring()
 	if err == nil && job.inChat() {
 		job.earlier, job.topics, err = s.prior(ctx, job.parent)
 	}
@@ -361,6 +369,14 @@ func (r *run) waits(call string) bool {
 	return r.answer != nil && r.call == call || r.allow != nil && r.question == call
 }
 
+// waiting is closed with the next event.
+func (r *run) waiting() <-chan struct{} {
+	if r.wake == nil {
+		r.wake = make(chan struct{})
+	}
+	return r.wake
+}
+
 func (r *run) notify() {
 	if r.wake != nil {
 		close(r.wake)
@@ -447,8 +463,8 @@ func (s *Service) events(w http.ResponseWriter, req *http.Request) {
 	}
 	for {
 		s.mu.Lock()
-		if !r.done && r.wake == nil {
-			r.wake = make(chan struct{})
+		if !r.done {
+			r.waiting()
 		}
 		frames, wake, done := slices.Clone(r.frames[cursor:]), r.wake, r.done
 		for i, f := range frames {

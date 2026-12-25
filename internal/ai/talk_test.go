@@ -73,7 +73,7 @@ func TestTheOwnerAddsToAMessage(t *testing.T) {
 	}
 	add(t, fresh, "a", "5", "Too late.", 409)
 	add(t, fresh, "gone", "5", "Too late.", 409)
-	chats, err := next.conversations(t.Context(), "main", -1, 0)
+	chats, err := next.conversations(t.Context(), "main", "", -1, 0)
 	if err != nil || len(chats) != 1 || chats[0].Messages[0].Text != prompt {
 		t.Fatalf("%+v %v", chats, err)
 	}

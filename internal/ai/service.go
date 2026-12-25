@@ -37,6 +37,7 @@ type Service struct {
 	ownerTimeout time.Duration
 	servers      []mcpclient.Server
 	tasks        taskBook
+	talked       bell // when the list of chats changed
 	// Only saving.go may use it. The rest of the package reads the vault.
 	vault keeper
 	// How long the browsers that follow a run may take to take its changes.
@@ -98,7 +99,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.Exec(modelSchema + journalSchema + unsavedSchema + memorySchema); err != nil {
+	if _, err := s.db.Exec(chatSchema + modelSchema + journalSchema + unsavedSchema + memorySchema); err != nil {
 		return nil, err
 	}
 	if s.config.Configured {

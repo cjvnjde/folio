@@ -163,7 +163,7 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 		// opaque origin even when the bootstrap is visited directly.
 		w.Header().Set("Content-Security-Policy", embedPolicy)
 		w.Header().Set("Referrer-Policy", "no-referrer")
-	case r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/n/"):
+	case r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/n/") || strings.HasPrefix(r.URL.Path, "/chat/"):
 		r.URL.Path = "/"
 	case strings.HasPrefix(r.URL.Path, "/assets/"):
 		// Vite names these files after their content.

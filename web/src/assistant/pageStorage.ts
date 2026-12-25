@@ -18,7 +18,7 @@ export function writePrivate<Name extends NotePrivate>(
   session: Session,
   name: Name,
   id: string,
-  value: PagePrivates[Name],
+  value: PagePrivates[Name] | undefined,
 ) {
   return putPrivate(session, `${name}:${id}`, value)
 }

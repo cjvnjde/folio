@@ -1,0 +1,143 @@
+/* A chat without a note has the page to itself. Its text is as wide as that of a note. */
+.chat-page {
+  --chat-side: max(16px, (100cqi - 740px) / 2);
+  container: assistant / inline-size;
+  position: absolute;
+  inset: var(--pushed, 0px) 0 var(--keyboard, 0px);
+  display: flex;
+}
+.chat-page .ai-composer.is-docked .ai-log {
+  padding: calc(var(--bar-space) + 24px) var(--chat-side) 28px;
+}
+.chat-page .ai-composer.is-docked .ai-prompt {
+  margin-inline: var(--chat-side);
+  margin-bottom: max(20px, env(safe-area-inset-bottom));
+}
+/* Its name and its buttons float in the bar above the page, as the path of a note does. */
+.page:has(.chat-page) .topbar {
+  top: var(--pushed, 0px);
+}
+.chat-bar {
+  flex: 1;
+  min-width: 0;
+}
+.chat-bar .ai-header {
+  display: flex;
+  gap: 6px;
+  padding: 0;
+  font-size: inherit;
+}
+.chat-bar .ai-header > :is(.ai-menu-trigger, .ai-title, .chat-name) {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--fg);
+  font-weight: 500;
+}
+.chat-bar .ai-header > .chat-name {
+  max-width: 420px;
+}
+/* An open menu puts more elements beside the title. */
+.chat-bar .ai-models {
+  margin-left: auto;
+}
+.is-own .ai-title {
+  padding: 0 12px;
+}
+.ai-header.is-own {
+  grid-template-columns: minmax(64px, 1fr) minmax(0, max-content);
+}
+
+.chat-name {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--corner-m);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.chat-mark {
+  flex: none;
+  margin: 0 9px 0 auto;
+}
+.chat-running {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.fn-item.chat-all {
+  color: var(--muted);
+}
+
+/* In the list of all chats, a row opens its chat. What else can be done with it is at the end. */
+.fn-result.chat-row {
+  gap: 0;
+  padding: 0;
+}
+.fn-result .chat-open {
+  display: block;
+  flex: 1;
+  padding: 9px;
+  font-size: inherit;
+}
+.fn-result .chat-open:hover {
+  background: none;
+}
+.fn-result .chat-open > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 4px;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chat-row .chat-name {
+  margin: 9px;
+}
+.chat-row .chat-name:only-child {
+  width: calc(100% - 18px);
+}
+.chat-tools {
+  display: flex;
+  padding-right: 5px;
+}
+.fn-result > .chat-tools {
+  flex: none;
+}
+.chat-tools .icon {
+  justify-content: center;
+  width: var(--button-m);
+  min-height: var(--button-m);
+  padding: 0;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .chat-row:hover {
+    background: var(--hover);
+  }
+  .chat-row:not(:hover, :focus-within) .chat-tools {
+    opacity: 0;
+  }
+  .chat-tools .icon:hover {
+    color: var(--fg);
+  }
+}
+.fn-result .chat-delete {
+  color: var(--danger);
+}
+.fn-results > .chat-more {
+  display: block;
+  margin: 6px auto 2px;
+  color: var(--muted);
+}
+.chat-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

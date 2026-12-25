@@ -2,9 +2,15 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { createPortal } from 'react-dom'
 import { Drawer } from '@base-ui/react/drawer'
 import { Clock, Settings as SettingsIcon } from 'lucide-react'
+import { deleteChat, type ChatInfo } from '../api'
 import Assistant from '../assistant/Assistant'
 import { lookAtCanvas } from '../assistant/canvas'
 import type { AssistantHandle } from '../assistant/types'
+import { ChatsDialog } from '../chats/ChatsDialog'
+import { DeleteChat } from '../chats/DeleteChat'
+import { RecentChats } from '../chats/RecentChats'
+import { useOwnChat } from '../chats/useOwnChat'
+import { useRecentChats } from '../chats/useRecentChats'
 import { RecentEditors } from '../editor/recent'
 import type { EditorHandle } from '../editor/types'
 import { Versions } from '../history/Versions'
@@ -49,7 +55,12 @@ import { useShownPanels } from './useShownPanels'
 import { useVoiceNotes } from './useVoiceNotes'
 
 type Dialog =
-  { type: 'history' } | { type: 'settings' } | { type: 'tasks' } | { type: 'link'; target: LinkTarget }
+  | { type: 'history' }
+  | { type: 'settings'; area?: 'AI' }
+  | { type: 'tasks' }
+  | { type: 'chats' }
+  | { type: 'delete-chat'; chat: ChatInfo }
+  | { type: 'link'; target: LinkTarget }
 
 const report = (error: unknown) => notify(errorMessage(error))
 
@@ -97,18 +108,19 @@ export default function App({
   function refocus() {
     if (!touch) editor.current?.focus()
   }
-  const { doc, item, active, failed, fresh, open, openCreated, follow, onScroll } = usePageNavigation({
-    vault,
-    storageKey,
-    editor,
-    jumpTo,
-    refocus,
-    onOpened() {
-      panels.makeRoom()
-      setDialog(null)
-    },
-    onChoose: (target) => setDialog({ type: 'link', target }),
-  })
+  const { doc, item, active, chat, openChat, failed, fresh, open, openCreated, follow, onScroll } =
+    usePageNavigation({
+      vault,
+      storageKey,
+      editor,
+      jumpTo,
+      refocus,
+      onOpened() {
+        panels.makeRoom()
+        setDialog(null)
+      },
+      onChoose: (target) => setDialog({ type: 'link', target }),
+    })
   const { recent: recentNotes, latest } = useRecent(sidebarKey(session) + 'opened', vault.entries, active)
   const panels = usePanels({ doc, prefs, update, screen, refocus })
   const { side, outline } = panels
@@ -116,7 +128,36 @@ export default function App({
   const touches = useSheetTouches()
   const { selection, rect, onSelection } = useSelection(doc?.id)
 
-  const documentTitle = item ? `${item.path} · ${session.vaultName}` : session.vaultName
+  const withChats = session.ai.configured && prefs.ai.enabled
+  const recentChats = useRecentChats(vault, withChats)
+  const chats = useOwnChat({
+    enabled: withChats,
+    newKey: storageKey + 'new-chat',
+    page: chat,
+    openPage: openChat,
+    panel: shown.chatHost,
+    showPanel: (show) => panels.showSide(show ? 'Chat' : null),
+    // A small screen has no room for both.
+    beside: small || !latest.length ? undefined : () => open(latest[0].id),
+    focus: () => touch || assistant.current?.compose(null),
+    remove: (chat) => setDialog({ type: 'delete-chat', chat }),
+  })
+  const { own } = chats
+  async function removeChat(chat: ChatInfo) {
+    await deleteChat(chat.id)
+    assistant.current?.forget(chat)
+  }
+  // One of a note opens beside it.
+  async function showChat({ id, documentId }: ChatInfo) {
+    if (!documentId) return void chats.open(id)
+    if (!(await open(documentId))) return
+    closeDialog()
+    assistant.current?.showConversation(documentId, id)
+    chats.showNoteChat()
+  }
+
+  const page = chat ? chats.title : item?.path
+  const documentTitle = page ? `${page} · ${session.vaultName}` : session.vaultName
   useEffect(() => {
     document.title = documentTitle
   }, [documentTitle])
@@ -190,7 +231,7 @@ export default function App({
       // The drawer of a small screen had the focus.
       if (small && panels.tree) refocus()
     },
-    chat: withAI && (() => assistant.current?.compose(editor.current?.getSelection() ?? null)),
+    chat: (withAI || !!own) && (() => assistant.current?.compose(editor.current?.getSelection() ?? null)),
     comment: prefs.ai.enabled && selection && (() => assistant.current?.comment(selection)),
   })
 
@@ -235,6 +276,21 @@ export default function App({
   }
 
   function pageContent() {
+    if (chat)
+      return withChats ? (
+        <div className="chat-page" ref={chats.setHost} />
+      ) : (
+        <div className="empty">
+          <div>
+            <h1>Chat unavailable</h1>
+            <p>{prefs.ai.enabled ? 'Connect an AI provider first.' : 'The assistant is turned off.'}</p>
+            <button onClick={() => setDialog({ type: 'settings', area: 'AI' })}>
+              <SettingsIcon />
+              Open settings
+            </button>
+          </div>
+        </div>
+      )
     if (item?.kind === 'asset' && !item.deleted)
       return (
         <Attachment
@@ -295,7 +351,7 @@ export default function App({
   }
 
   const paused = tasks.list.filter((task) => task.on && (task.paused || task.problem)).length
-  const noChatBelow = !prefs.ai.enabled || prefs.chatMinimized || side === 'Chat'
+  const noChatBelow = !prefs.ai.enabled || !!chat || prefs.chatMinimized || side === 'Chat'
   return (
     <div
       ref={workspace}
@@ -325,6 +381,19 @@ export default function App({
             // A touch keyboard would cover the note.
             onOpen={(id, anchor, to) => void open(id, { anchor, to, focus: !touch })}
             onSignOut={logout}
+            onChat={withChats ? () => void chats.create() : undefined}
+            chats={
+              recentChats && (
+                <RecentChats
+                  chats={recentChats}
+                  active={chat}
+                  news={chats.news}
+                  storageKey={sidebarKey(session) + 'chats'}
+                  open={(chat) => void showChat(chat)}
+                  showAll={() => setDialog({ type: 'chats' })}
+                />
+              )
+            }
             scheduled={
               tasks.list.length > 0 && (
                 <button className="fn-bin" onClick={() => setDialog({ type: 'tasks' })}>
@@ -382,6 +451,7 @@ export default function App({
             editTitle={editTitle}
             showHistory={() => setDialog({ type: 'history' })}
             open={open}
+            chat={chat && withChats ? chats.setBar : undefined}
           >
             <VoicePill voice={voice} open={open} />
           </TopBar>
@@ -408,14 +478,16 @@ export default function App({
                 selection={selection}
                 rect={rect}
                 chatHost={shown.chatHost}
+                own={own}
                 minimized={prefs.chatMinimized}
                 setMinimized={(chatMinimized) => update({ chatMinimized })}
-                showChat={() => panels.showSide('Chat')}
+                showChat={chats.showNoteChat}
                 hideChat={closeSide}
                 commentsHost={shown.commentsHost}
                 showComments={() => panels.showSide('Comments')}
                 hideComments={closeSide}
                 onUnsent={setUnsent}
+                onNews={chats.onNews}
                 onTag={showTag}
                 onCreated={openCreated}
                 onError={notify}
@@ -465,6 +537,7 @@ export default function App({
           git={git}
           deployed={deployed}
           pending={vault.pending}
+          start={dialog.area}
           session={session}
           onModels={vault.setAI}
           values={prefs}
@@ -483,6 +556,17 @@ export default function App({
           }}
           close={closeDialog}
         />
+      )}
+      {dialog?.type === 'chats' && (
+        <ChatsDialog
+          vault={vault}
+          open={(chat) => void showChat(chat)}
+          remove={removeChat}
+          close={closeDialog}
+        />
+      )}
+      {dialog?.type === 'delete-chat' && (
+        <DeleteChat chat={dialog.chat} remove={removeChat} close={closeDialog} />
       )}
       {dialog?.type === 'history' && item && (
         <Versions

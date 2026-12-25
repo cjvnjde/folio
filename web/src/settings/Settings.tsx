@@ -258,6 +258,7 @@ export function Settings({
   git,
   deployed,
   pending,
+  start,
   update,
   close,
 }: Own & {
@@ -267,13 +268,15 @@ export function Settings({
   git: ReturnType<typeof useGitStatus>
   deployed?: string
   pending: number
+  /** The area to open first. */
+  start?: AreaName
   close: () => void
 }) {
   const { configured, model } = session.ai
   // style.css has the same width.
   const small = useMediaQuery('(max-width: 760px)')
   const state = usePersonal(!demo && configured)
-  const [chosen, choose] = useState<AreaName>()
+  const [chosen, choose] = useState(start)
   const [left, setLeft] = useState<AreaName>()
 
   const areas: Area[] = [

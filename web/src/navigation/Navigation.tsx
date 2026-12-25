@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Crosshair, FilePlus2, FolderPlus, LogOut, PanelLeftClose, Search, Trash2 } from 'lucide-react'
+import {
+  Crosshair,
+  FilePlus2,
+  FolderPlus,
+  LogOut,
+  MessageSquarePlus,
+  PanelLeftClose,
+  Search,
+  Trash2,
+} from 'lucide-react'
 import type { Entry } from '../api'
 import type { NavigationProps } from './types'
 import { FileTree, useTreeVault, type TreeHandle } from './FileTree'
@@ -37,6 +46,8 @@ export default function Navigation({
   onSignOut,
   onClose,
   onError,
+  onChat,
+  chats,
   scheduled,
   footer,
 }: NavigationProps) {
@@ -108,6 +119,12 @@ export default function Navigation({
           <FilePlus2 size={16} />
           New note<kbd>{keys('Mod-Shift-o')}</kbd>
         </button>
+        {onChat && (
+          <button onClick={onChat}>
+            <MessageSquarePlus size={16} />
+            New chat
+          </button>
+        )}
       </div>
       <Recent
         notes={recent}
@@ -117,6 +134,7 @@ export default function Navigation({
         storageKey={storageKey + 'recent'}
         onOpen={open}
       />
+      {chats}
       <div className="fn-tools" role="group" aria-label="File tools">
         <h2>Files</h2>
         <button className="icon" title="New folder" aria-label="New folder" onClick={() => create('folder')}>

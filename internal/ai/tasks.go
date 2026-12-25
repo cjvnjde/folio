@@ -65,17 +65,17 @@ type taskBook struct {
 	apply func(vault.Operation) (vault.Receipt, error)
 	now   func() time.Time
 
-	mu       sync.Mutex // guards the table and what follows
-	running  map[string]context.CancelFunc
-	watchers map[chan struct{}]struct{}
-	wake     chan struct{}
+	mu      sync.Mutex // guards the table and what follows
+	running map[string]context.CancelFunc
+	changed bell
+	wake    chan struct{}
 }
 
 func openTasks(store *vault.Store) (taskBook, error) {
 	_, err := store.DB().Exec(taskSchema)
 	return taskBook{
 		apply: store.Apply, now: time.Now,
-		running: map[string]context.CancelFunc{}, watchers: map[chan struct{}]struct{}{}, wake: make(chan struct{}, 1),
+		running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1),
 	}, err
 }
 
@@ -89,18 +89,7 @@ var (
 
 // WatchTasks tells when the state of a task changed, until the returned function
 // is called.
-func (s *Service) WatchTasks() (<-chan struct{}, func()) {
-	b := &s.tasks
-	changed := make(chan struct{}, 1)
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.watchers[changed] = struct{}{}
-	return changed, func() {
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		delete(b.watchers, changed)
-	}
-}
+func (s *Service) WatchTasks() (<-chan struct{}, func()) { return s.tasks.changed.watch() }
 
 // load reads an agreement. Call it, save and forget with mu held.
 func (s *Service) load(id string) (a agreement, err error) {
@@ -123,12 +112,7 @@ func (s *Service) save(id string, a agreement) error {
 	if _, err := s.db.Exec(`INSERT INTO ai_tasks(note,agreement) VALUES (?,?) ON CONFLICT(note) DO UPDATE SET agreement=excluded.agreement`, id, string(raw)); err != nil {
 		return err
 	}
-	for changed := range s.tasks.watchers {
-		select {
-		case changed <- struct{}{}:
-		default:
-		}
-	}
+	s.tasks.changed.ring()
 	return nil
 }
 

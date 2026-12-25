@@ -49,6 +49,9 @@ export interface OpenedAsset {
 /** Finds out how a canvas looks after some changes. */
 export type CanvasReader = (vault: () => Vault, call: CanvasCall) => Promise<CanvasResult>
 
+/** What the server tells of beside the vault: scheduled tasks and the list of chats. */
+export type News = 'tasks' | 'chats'
+
 /**
  * The ways to read and change the vault. They never change, so effects and
  * callbacks can depend on them without running again at every keystroke.
@@ -57,8 +60,8 @@ export interface VaultActions {
   setAI: (config: AIConfig) => void
   /** Answers agents that ask for a canvas, until the returned function is called. */
   lookWith: (look: CanvasReader) => () => void
-  /** Hears when a scheduled task starts, ends or changes on the server. */
-  watchTasks: (heard: () => void) => () => void
+  /** Hears when tasks or chats start, end or change on the server. */
+  watch: (what: News, heard: () => void) => () => void
   /** What is at a path, also right after a change. */
   at: (path: string) => Entry | undefined
   /** Whether it is open now: false when the owner went on to another note meanwhile. */

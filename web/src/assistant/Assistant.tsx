@@ -19,9 +19,11 @@ import { Book } from './book'
 import { Composer } from './Composer'
 import { sameRange } from './context'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
+import { keyOf } from './ownChat'
 import { chatPending } from './pageState'
 import { PassageToolbar } from './PassageToolbar'
 import { Threads } from './Threads'
+import { OwnChatView } from './OwnChatView'
 import type { AssistantHandle, AssistantProps } from './types'
 import { useSettledSelection } from './useSettledSelection'
 import './assistant.css'
@@ -31,8 +33,9 @@ import './assistant.css'
  * the app asks for them through its handle.
  */
 const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant(options, ref) {
-  const { vault, selection, rect, commentsHost, chatHost, editor } = options
-  const doc = vault.doc?.kind === 'note' && !vault.doc.deleted ? vault.doc : null
+  const { vault, selection, rect, commentsHost, chatHost, editor, own } = options
+  // A chat can take the place of the note.
+  const doc = vault.doc?.kind === 'note' && !vault.doc.deleted && own?.docked !== false ? vault.doc : null
   const id = doc?.id ?? ''
   const [book] = useState(() => new Book(options))
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))
@@ -69,9 +72,10 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     if (page.unread) focusWithoutKeyboard(input.current)
     else input.current?.focus({ preventScroll: true })
   })
+  const hidden = options.minimized || !!own
   useLayoutEffect(() => {
-    if (!options.minimized) restore()
-  }, [options.minimized])
+    if (!hidden) restore()
+  }, [hidden])
   // The assistant asks the owner something, and waits.
   const question = chatPending(page)?.question?.id
   const answerQuestion = useEffectEvent(() => {
@@ -110,10 +114,21 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     }
   }, [id])
   useLayoutEffect(() => {
-    const style = root.current?.closest<HTMLElement>('.workspace')?.style
+    // A chat on a page of its own has no layer over a note.
+    const style = (root.current ?? own?.host)?.closest<HTMLElement>('.workspace')?.style
     style?.setProperty('--keyboard', `${covered}px`)
     style?.setProperty('--pushed', `${pushed}px`)
-  }, [id, covered, pushed])
+  }, [id, own?.host, covered, pushed])
+  const { watch } = vault
+  const seen = useEffectEvent(() => {
+    void book.refresh(id)
+    if (own) void book.refresh(keyOf(own.id))
+  })
+  // Another device can write in the same chat, and a chat gets its name after a while.
+  useEffect(() => (enabled ? watch('chats', () => seen()) : undefined), [enabled, watch])
+  const news = useSyncExternalStore(book.subscribe, () => book.news().join(' '))
+  const tellNews = useEffectEvent(() => options.onNews(news ? news.split(' ') : []))
+  useEffect(() => tellNews(), [news])
   const { comments, inputs } = page.drafts
   const unsent = comments.filter((t) => inputs[t.id]?.text.trim() && (commentsHost || t.id !== active)).length
   const { onUnsent } = options
@@ -197,7 +212,17 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     } else input.current?.focus({ preventScroll: true })
   }
   function compose(range: SourceRange | null) {
-    if (!doc || !enabled) return
+    if (!enabled) return
+    if (own && (!range || !doc)) return input.current?.focus({ preventScroll: true })
+    if (!doc) return
+    if (own) {
+      // Only the chat of the note knows its passages.
+      dismiss(range)
+      pendingRange.current = range
+      focusOnRestore.current = true
+      options.setMinimized(false)
+      return options.showChat()
+    }
     dismiss(range)
     deactivate()
     if (commentsHost && window.matchMedia('(max-width: 760px)').matches) options.hideComments()
@@ -223,10 +248,13 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       const thread = doc?.threads.find((t) => t.id === key)
       if (thread) select(thread)
     },
+    showConversation: (noteId, conversationId) => book.selectChat(noteId, conversationId),
+    forget: ({ id: chat, documentId }) => book.forget(documentId ?? keyOf(chat), chat),
     collapse,
   }))
 
-  if (!doc) return null
+  const ownChat = enabled && own && <OwnChatView {...{ book, options, own, input }} />
+  if (!doc) return ownChat || null
   async function attach(range: SourceRange) {
     if (!moving || !doc || !matches(doc.text, range)) return
     const thread = doc.threads.find((t) => t.id === moving.id)
@@ -250,6 +278,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const surface = { doc, options, page, book }
   const composer =
     enabled &&
+    !own &&
     (options.minimized ? (
       <button className="ai-bubble" aria-label="Show chat" title="Show chat" onClick={focusChat}>
         <MessageCircle size={18} />
@@ -316,6 +345,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
         if (event.target.closest('.ai-composer')) dismiss(selection)
       }}
     >
+      {ownChat}
       {chatHost ? createPortal(composer, chatHost) : composer}
       <TypingTools
         editor={editor}

@@ -162,7 +162,7 @@ export default defineConfig({
           },
           {
             urlPattern: ({ sameOrigin, request, url }) =>
-              sameOrigin && request.mode === 'navigate' && /^\/(?:n\/[\w-]+)?$/.test(url.pathname),
+              sameOrigin && request.mode === 'navigate' && /^\/(?:(?:n|chat)\/[\w-]+)?$/.test(url.pathname),
             handler: 'NetworkOnly',
             options: {
               plugins: [

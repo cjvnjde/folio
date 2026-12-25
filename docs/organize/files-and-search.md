@@ -11,6 +11,8 @@ Your **vault** is the folder with all your notes. The sidebar shows it as a tree
 
 For more of them, press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd>. Before you type, the search lists all your other notes, the most recent first. <kbd>Enter</kbd> opens the first one, so the two keys take you back and forth between two notes.
 
+**Chats** below it has your last [chats without a note](../ai/chat.md#chat-without-a-note).
+
 ## Work with files
 
 Right-click a file or folder for its menu. On a touchscreen, press and hold it.

@@ -109,32 +109,40 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 			return nil, errRequest
 		}
 	}
-	doc, err := s.snapshotOf(q)
-	if err != nil {
-		return nil, err
-	}
 	w := &work{
 		RunRequest: q, web: s.web, now: now, attachments: s.attachments, scope: q.Text, callsLeft: s.maxCalls,
-		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme, Document: doc.Path, Page: "/n/" + q.DocumentID},
+		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
 		changes: changes{
 			staged: stage(s.docs), run: q.ID, page: q.DocumentID, comment: q.ThreadID != "",
 			shown: map[string]bool{}, canvases: map[string]*canvas{},
 		},
 	}
 	w.hasServers = len(s.servers) > 0
+	var err error
 	if w.mentioned, err = s.mentioned(q); err != nil {
 		return nil, err
 	}
-	w.open(doc, q.Text)
-	if err := w.selectTarget(doc); err != nil {
-		return nil, err
+	if w.onPage() {
+		doc, err := s.snapshotOf(q)
+		if err != nil {
+			return nil, err
+		}
+		w.in.Document, w.in.Page = doc.Path, "/n/"+doc.ID
+		w.open(doc, q.Text)
+		if err := w.selectTarget(doc); err != nil {
+			return nil, err
+		}
+	} else {
+		w.openNote()
 	}
 	if err := w.attach(); err != nil {
 		return nil, err
 	}
-	w.listCanvases()
-	if err := w.showTarget(); err != nil {
-		return nil, err
+	if w.onPage() {
+		w.listCanvases()
+		if err := w.showTarget(); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.remind(w); err != nil {
 		return nil, err
@@ -146,6 +154,10 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	}
 	return w, nil
 }
+
+// onPage tells whether the run is about a page that it can change. A chat of its
+// own is about none.
+func (w *work) onPage() bool { return w.DocumentID != "" }
 
 // remind gives the run what the owner wrote for all chats, and the memory.
 func (s *Service) remind(w *work) (err error) {
@@ -160,7 +172,14 @@ func (s *Service) remind(w *work) (err error) {
 }
 
 func validRequest(q RunRequest) bool {
-	if !vault.ValidID(q.DocumentID) || strings.TrimSpace(q.Prompt) == "" {
+	if strings.TrimSpace(q.Prompt) == "" {
+		return false
+	}
+	if q.DocumentID == "" {
+		if q.Text != "" || q.BaseRevision != 0 || q.ThreadID != "" || q.Selection != nil || len(q.Passages) > 0 || q.OpenID != "" && !vault.ValidID(q.OpenID) {
+			return false
+		}
+	} else if !vault.ValidID(q.DocumentID) || q.OpenID != "" {
 		return false
 	}
 	if len(q.Text) > vault.MaxNoteBytes || strings.ContainsRune(q.Text, 0) {

@@ -113,6 +113,11 @@ it('opens where an update waits', async () => {
   expect(page.querySelector('.dialog-body h2')!.textContent).toBe('About')
 })
 
+it('opens at the area that a message leads to', async () => {
+  await open({ deployed: 'v2', start: 'AI' })
+  expect(page.querySelector('.dialog-body h2')!.textContent).toBe('AI')
+})
+
 it('goes from page to page on a phone, and back with Escape', async () => {
   small = true
   const { props } = await open()

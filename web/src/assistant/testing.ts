@@ -34,6 +34,7 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     read: vi.fn(async () => vault.doc),
     create: vi.fn(async () => {}),
     assetURL: vi.fn(async () => ''),
+    watch: vi.fn(() => () => {}),
     thread: vi.fn(async (thread: Thread) => {
       const others = vault.doc.threads.filter((t) => t.id !== thread.id)
       vault.doc = { ...vault.doc, threads: [...others, thread] }
@@ -82,6 +83,7 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     showComments: vi.fn(),
     hideComments: vi.fn(),
     onUnsent: vi.fn(),
+    onNews: vi.fn(),
     onTag: vi.fn(),
     onCreated: vi.fn(),
     onError: vi.fn(),

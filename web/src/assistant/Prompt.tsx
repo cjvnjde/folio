@@ -22,9 +22,9 @@ import { matches, type SourceRange } from '../markdown/passages'
 import { fileDrop } from '../ui/fileDrop'
 import { Send } from '../ui/Send'
 import { useStableCallback } from '../ui/useStableCallback'
-import { attachmentFolder } from '../vault/paths'
+import { attachmentFolder, noteName } from '../vault/paths'
 import { promptText } from '../vault/prompts'
-import { label, pageTitle, splitTitle } from '../vault/titles'
+import { pageTitle, splitTitle } from '../vault/titles'
 import { Dictating, MicButton } from '../voice/Dictating'
 import { useDictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
@@ -204,7 +204,7 @@ export function Prompt({
     // Restore the draft before making a single undoable edit in it.
     flushSync(finish)
     const field = view.current!
-    const title = pageTitle(splitTitle(label(doc)).title)
+    const title = pageTitle(splitTitle(noteName(doc.path)).title)
     field.dispatch(templateEdit(field.state, promptText(text, path, doc.path), { title }, chosen))
   })
   // The text goes into the message, so that the owner sees what is sent, can change
@@ -345,9 +345,10 @@ export function Prompt({
               upload.current?.click()
             },
             newChat() {
+              finish()
+              if (options.own) return options.own.create()
               book.selectChat(id)
               expand(false)
-              finish()
             },
           },
         )
@@ -468,7 +469,7 @@ export function Prompt({
           servers={servers}
           query={searching?.query}
           hint={searching ? `${searchLabels[searching.kind]}…` : undefined}
-          empty={pending ? 'Next message' : 'Work with this note'}
+          empty={pending ? 'Next message' : options.own ? 'Ask anything' : 'Work with this note'}
           locked={locked}
           focused={focused}
           list={visible ? picker.listId : undefined}

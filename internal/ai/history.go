@@ -331,7 +331,7 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	chats, err := s.conversations(r.Context(), id, limit, offset)
+	chats, err := s.conversations(r.Context(), id, "", limit, offset)
 	if err != nil {
 		refuse(w, errHistory)
 		return
@@ -339,7 +339,9 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, 200, chats)
 }
 
-func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]Conversation, error) {
+// conversations are the chats of a note, or those without one, the latest first. Of
+// all chats, or of only one.
+func (s *Service) conversations(ctx context.Context, id, only string, limit, offset int) ([]Conversation, error) {
 	owner, err := s.personal(ctx)
 	if err != nil {
 		return nil, err
@@ -349,15 +351,15 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 		memory[m.ID] = m.Text
 	}
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
- SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? AND conversation_id<>'' GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
-) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,remembered,parent FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
+ SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=?1 AND conversation_id<>'' AND ?2 IN ('',conversation_id) GROUP BY conversation_id ORDER BY last DESC LIMIT ?3 OFFSET ?4
+) SELECT t.conversation_id,COALESCE((SELECT title FROM ai_chats WHERE id=t.conversation_id),''),request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,remembered,parent FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=?1 ORDER BY recent.last DESC,t.seq`, id, only, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var chats []Conversation
 	for rows.Next() {
-		var cid, rid, prompt, reply, did, parent string
+		var cid, title, rid, prompt, reply, did, parent string
 		var start, end int64
 		var refs, summary, made, wrote, saved string
 		var passages []Passage
@@ -365,7 +367,7 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 		var tasks []string
 		var activity []Activity
 		var lines []Remembered
-		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &saved, &parent); err != nil {
+		if err := rows.Scan(&cid, &title, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &saved, &parent); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(did), &activity); err != nil {
@@ -387,7 +389,7 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 			return nil, err
 		}
 		if len(chats) == 0 || chats[len(chats)-1].ID != cid {
-			chats = append(chats, Conversation{ID: cid})
+			chats = append(chats, Conversation{ID: cid, Title: title})
 		}
 		chat := &chats[len(chats)-1]
 		var after *string

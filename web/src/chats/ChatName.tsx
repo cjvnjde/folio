@@ -1,0 +1,51 @@
+import { useRef } from 'react'
+import { longestTitle } from './title'
+
+/**
+ * The field in place of the name of a chat that is being changed. It saves with Enter, or
+ * when it is left. An empty one gives the chat the name that it had by itself.
+ */
+export function ChatName({
+  title,
+  save,
+  close,
+}: {
+  title: string
+  save: (title: string) => Promise<void>
+  close: () => void
+}) {
+  const busy = useRef(false)
+  async function done(field: HTMLInputElement) {
+    const next = field.value.trim()
+    if (busy.current) return
+    if (next === title) return close()
+    busy.current = true
+    try {
+      await save(next)
+      close()
+    } catch {
+      // It stays open with what was written. Whoever saves says what went wrong.
+      busy.current = false
+    }
+  }
+  return (
+    <input
+      autoFocus
+      className="chat-name"
+      aria-label="Name of the chat"
+      maxLength={longestTitle}
+      autoComplete="off"
+      defaultValue={title}
+      onFocus={(event) => event.currentTarget.select()}
+      onBlur={(event) => void done(event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || !['Enter', 'Escape'].includes(event.key)) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.key === 'Enter') return void done(event.currentTarget)
+        busy.current = true
+        close()
+      }}
+    />
+  )
+}

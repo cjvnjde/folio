@@ -18,7 +18,7 @@
 //   - servers.go does the same for the MCP servers that the message mentions
 //   - staged.go is the vault as these tools see it, with the changes so far
 //   - changes.go keeps the changes for the browser, draft.go those of a text
-//   - history.go saves the turn
+//   - history.go saves the turn, and chats.go lists the chats
 //   - saving.go makes the changes when no browser takes them
 //
 // provider*.go and completion.go speak the provider's protocol. wire.go has
@@ -44,7 +44,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/ai/memories/{id}", s.putMemory)
 	mux.HandleFunc("DELETE /api/ai/memories/{id}", s.deleteMemory)
 
-	// A prompt about a note runs in the background and streams its answer: runs.go
+	// A prompt runs in the background and streams its answer: runs.go
 	mux.HandleFunc("POST /api/ai/runs", s.start)
 	mux.HandleFunc("GET /api/ai/runs", s.listRuns)
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
@@ -59,6 +59,12 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/ai/tasks/{id}", s.switchTask)
 	mux.HandleFunc("GET /api/ai/tasks/{id}/tools", s.taskTools)
 	mux.HandleFunc("POST /api/ai/tasks/{id}/run", s.runNow)
+
+	// All chats, and those without a note: chats.go
+	mux.HandleFunc("GET /api/ai/chats", s.listChats)
+	mux.HandleFunc("GET /api/ai/chats/{id}", s.ownChat)
+	mux.HandleFunc("PUT /api/ai/chats/{id}", s.renameChat)
+	mux.HandleFunc("DELETE /api/ai/chats/{id}", s.deleteChat)
 
 	// A note's chats, and what became of the changes a turn proposed: history.go
 	mux.HandleFunc("GET /api/files/{id}/chat", s.chat)

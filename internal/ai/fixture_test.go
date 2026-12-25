@@ -68,12 +68,17 @@ func fixture(t *testing.T, upstream func(http.ResponseWriter, *http.Request, pro
 	t.Helper()
 	return providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		var in providerInput
-		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer synthetic" || json.UnmarshalRead(r.Body, &in) != nil || len(in.Messages) < 2 || !in.latest() {
+		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer synthetic" || json.UnmarshalRead(r.Body, &in) != nil || len(in.Messages) < 2 || in.Messages[0].Content != titlePolicy && !in.latest() {
 			t.Error("provider received malformed chat request")
 			w.WriteHeader(400)
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		// A new chat of its own asks for a name, beside the answer.
+		if in.Messages[0].Content == titlePolicy {
+			sendChunks(w, "«Name of "+in.Messages[1].Content+".»")
+			return
+		}
 		upstream(w, r, in)
 	})
 }

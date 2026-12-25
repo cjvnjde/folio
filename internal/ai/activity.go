@@ -110,7 +110,7 @@ func (w *work) pathOf(ref string) string {
 	if ref == "" {
 		return ""
 	}
-	c := tools.Call{Files: w.staged, Note: w.DocumentID}
+	c := tools.Call{Files: w.staged, Note: cmp.Or(w.DocumentID, w.OpenID)}
 	if doc, err := c.Find(tools.Target{Ref: ref, State: tools.InPlace}); err == nil {
 		return doc.Path
 	}
