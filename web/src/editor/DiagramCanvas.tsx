@@ -26,6 +26,7 @@ import {
   type PointerEvent as Press,
 } from 'react'
 import '@xyflow/react/dist/base.css'
+import { isStill, timing } from '../ui/motion'
 import { useTouch } from '../ui/typing'
 import type { DiagramEditor, Typing } from './diagramEditor'
 import { DiagramField } from './DiagramField'
@@ -52,7 +53,6 @@ import { opposite, steps, type Side } from './sides'
 // How close to a box the pointer catches it, on the screen.
 const REACH = 15
 const sides = Object.keys(steps) as Side[]
-const isCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** An arrow that is being drawn, or one end of it that is on its way to another box. */
 interface Pull {
@@ -138,7 +138,7 @@ function Stage({ editor }: { editor: DiagramEditor }) {
       room = stage.current!.clientWidth
     const move = (next: typeof view) => {
       if (next.x === view.x && next.y === view.y && next.zoom === view.zoom) return
-      void rf.setViewport(next, { duration: isCalm() ? 0 : 180 })
+      void rf.setViewport(next, { duration: isStill() ? 0 : timing.duration })
     }
     if (big) {
       if (last.big && fits === last.fits) return

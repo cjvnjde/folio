@@ -206,6 +206,53 @@ func TestLinkOnlyChat(t *testing.T) {
 	call(t, mux, "POST", "/api/ai/runs", q, 400)
 }
 
+// Of a file that the owner shared by name only, the model learns the name and
+// nothing of what is in it: no word, no tag, no link and no copy.
+func TestALinkOnlyFileKeepsItsContents(t *testing.T) {
+	s, store, _ := fixture(t, nil)
+	addNotes(t, store, map[string]string{
+		"Pay/Salary.md": "The salary of Ana has a bonus. #payroll #work\n\nSee [[Extra]].",
+		"Plan.md":       "Ask about [[Salary]]. #work",
+	})
+	addAsset(t, store, "sheet", "Pay/Numbers.csv", []byte("ana,9000\n"))
+	addAsset(t, store, "board", "Pay/Board.excalidraw", []byte(`{"type":"excalidraw","elements":[]}`))
+	q := snapshot("names", "one two")
+	q.LinkIDs = []string{"Pay-Salary-md", "sheet", "board"}
+	w := prepared(t, s, q)
+	const none = `"hits":[]`
+	for _, step := range []struct{ tool, args, want, hidden string }{
+		// It is found by its path, whether the words are in its text too or not.
+		{"search", `{"query":"salary"}`, "Pay/Salary.md", "Ana"},
+		{"search", `{"query":"SALARY pay"}`, "Pay/Salary.md", "Ana"},
+		{"search", `{"query":"numbers"}`, "Pay/Numbers.csv", "9000"},
+		{"search", `{"query":"bonus"}`, none, ""},
+		{"search", `{"query":"salary bonus"}`, none, ""},
+		{"search", `{"query":"work","folder":"Pay"}`, none, ""},
+		{"search", `{"tag":"payroll"}`, none, ""},
+		{"search", `{"query":"salary","tag":"payroll"}`, none, ""},
+		{"list_tags", `{}`, `"notes":1`, "payroll"},
+		{"backlinks", `{"id":"Extra.md"}`, none, ""},
+		{"outbound_links", `{"id":"Pay/Salary.md"}`, "link_only", "Extra"},
+		// What other notes say about it is theirs.
+		{"backlinks", `{"id":"Pay/Salary.md"}`, "Plan.md", ""},
+		{"outbound_links", `{"id":"Plan.md"}`, "Pay/Salary.md", ""},
+		// A copy has the same contents.
+		{"duplicate_file", `{"path":"Copy.csv","sourceId":"Pay/Numbers.csv"}`, "Copy.csv", ""},
+		{"read_asset", `{"id":"Copy.csv"}`, "link_only", "9000"},
+		{"duplicate_file", `{"path":"Copy.md","sourceId":"Pay/Salary.md"}`, "link_only", "Ana"},
+		{"duplicate_file", `{"path":"Copy.excalidraw","sourceId":"Pay/Board.excalidraw"}`, "Copy.excalidraw", ""},
+		{"read_canvas", `{"id":"Copy.excalidraw"}`, "link_only", ""},
+	} {
+		got := use(t, w, step.tool, step.args)
+		if !strings.Contains(got, step.want) || step.hidden != "" && strings.Contains(got, step.hidden) {
+			t.Errorf("%s %s: %s", step.tool, step.args, got)
+		}
+	}
+	if refs := w.Links("Pay-Salary-md"); len(refs.Outbound) > 0 {
+		t.Error("the links of a file are part of its contents:", refs.Outbound)
+	}
+}
+
 func TestLargePictures(t *testing.T) {
 	s, store, _ := fixture(t, nil)
 	var data bytes.Buffer

@@ -318,6 +318,39 @@ it('keeps a canvas open that this device has no room for', async () => {
   expect(server.files.get(name)?.text).toBe('v2')
 })
 
+it('lets go of a canvas that is too large to save, once nothing shows it any more', async () => {
+  const server = serve('large')
+  const client = await start(server, { ...server.session, uploadLimit: 8 })
+  const { draw, close } = await canvas(client)
+  draw('much too large')
+  await status(client, 'Not saved')
+  // On its page, the owner can still take something out of it.
+  await expect(close()).rejects.toThrow('exceeds the upload limit')
+  expect(await client.snapshot().readAsset(name)).toBe('much too large')
+  await expect(close(true)).rejects.toThrow('exceeds the upload limit')
+  expect(client.snapshot()).toMatchObject({ error: '', pending: 0, status: 'Synced' })
+  await client.snapshot().move('A.md', 'B.md')
+  const next = await canvas(client)
+  expect(next.page.text).toBe('v1')
+  next.draw('small')
+  await next.close()
+  expect(await stored(client)).toBe('small')
+})
+
+it('keeps a canvas that nothing shows any more until this device has room for it', async () => {
+  const server = serve('full-gone')
+  const client = await start(server)
+  const { draw, close } = await canvas(client)
+  const full = vi.spyOn(Repository.prototype, 'append')
+  full.mockRejectedValue(new DOMException('', 'QuotaExceededError'))
+  draw('v2')
+  await expect(close(true)).rejects.toThrow()
+  expect(client.snapshot().status).toBe('Storage full')
+  full.mockRestore()
+  await client.snapshot().sync()
+  expect(server.files.get(name)?.text).toBe('v2')
+})
+
 it('keeps the byte order mark of a text file', async () => {
   const server = serve('mark')
   server.files.get(name)!.text = '\uFEFFv1'

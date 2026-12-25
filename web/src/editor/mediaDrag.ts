@@ -4,10 +4,11 @@ import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import type { BlockElement } from './blockElement'
 import { carry, gapAt, markPlace, placer } from './carry'
-import { galleryAt, isPicture, leaves, type Span } from './gallery'
+import { galleryAt, isPicture, leaves } from './gallery'
 import { moveSizes } from './layout'
 import { moveRows } from './moveBlocks'
 import { applyMove } from './selectionDrag'
+import type { Span } from './textChanges'
 
 const listItem = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/
 // All there is before the text of a quote or list item.

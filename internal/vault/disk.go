@@ -19,22 +19,37 @@ import (
 )
 
 const (
-	directory    = "/"
-	manifestFile = ".workspace/manifest.json"
+	directory = "/"
 	// The names of files that are not complete yet start with this.
 	temporary = ".folio-"
 	// The IDs of changes that follow from another one start with this.
 	implicitOp = "implicit:"
 )
 
-type portable struct {
+// What a vault says about its files to another installation and to the Git backup,
+// which both read it: the entries in ManifestFile, and the comments of a note in its
+// ThreadFile.
+const (
+	ManifestFile    = ".workspace/manifest.json"
+	ManifestVersion = 1
+	ThreadDir       = ".workspace/threads/"
+)
+
+// Portable is an entry as the manifest has it.
+type Portable struct {
 	Entry
 	UpdatedAt time.Time `json:"updatedAt"`
 }
-type manifest struct {
+
+// Manifest is the content of ManifestFile.
+type Manifest struct {
 	Version int        `json:"version"`
-	Entries []portable `json:"entries"`
+	Entries []Portable `json:"entries"`
 }
+
+// ThreadFile is where the comments of a note are.
+func ThreadFile(id string) string { return ThreadDir + id + ".json" }
+
 type change struct {
 	Head                 *item
 	Summary, Alternative string
@@ -209,21 +224,20 @@ func (s *Store) writeJSON(p string, v any) error {
 	return atomicFile(s.root, p, bytes.NewReader(buf), true)
 }
 func (s *Store) writeManifest(heads map[string]*item) error {
-	m := manifest{Version: 1, Entries: make([]portable, 0, len(heads))}
+	m := Manifest{Version: ManifestVersion, Entries: make([]Portable, 0, len(heads))}
 	for _, h := range heads {
 		if !h.Deleted {
-			m.Entries = append(m.Entries, portable{h.Entry, h.UpdatedAt})
+			m.Entries = append(m.Entries, Portable{h.Entry, h.UpdatedAt})
 		}
 	}
-	slices.SortFunc(m.Entries, func(a, b portable) int { return strings.Compare(a.Path, b.Path) })
-	return s.writeJSON(manifestFile, m)
+	slices.SortFunc(m.Entries, func(a, b Portable) int { return strings.Compare(a.Path, b.Path) })
+	return s.writeJSON(ManifestFile, m)
 }
-func threadFile(id string) string { return ".workspace/threads/" + id + ".json" }
 func (s *Store) writeThreads(h *item) error {
 	if h.Kind != KindNote {
 		return nil
 	}
-	p := threadFile(h.ID)
+	p := ThreadFile(h.ID)
 	if h.Deleted || len(h.Threads) == 0 {
 		if old := s.items[h.ID]; !h.Deleted && (old == nil || len(old.Threads) == 0) {
 			return nil

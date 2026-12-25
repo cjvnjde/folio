@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,6 +167,23 @@ func TestShutdownGroupsMovesCommentsAndAttachments(t *testing.T) {
 // onPush runs before the endpoint handles an upload.
 func serve(t *testing.T, w *Worker, onPush ...func(*http.Request)) git {
 	t.Helper()
+	return serveCounting(t, w, new(atomic.Int64), onPush...)
+}
+
+// counting adds up the bytes of an answer.
+type counting struct {
+	http.ResponseWriter
+	n *atomic.Int64
+}
+
+func (c counting) Write(b []byte) (int, error) {
+	c.n.Add(int64(len(b)))
+	return c.ResponseWriter.Write(b)
+}
+
+// serveCounting also tells how many bytes the endpoint sent to those who fetch.
+func serveCounting(t *testing.T, w *Worker, fetched *atomic.Int64, onPush ...func(*http.Request)) git {
+	t.Helper()
 	root := t.TempDir()
 	repo := git{dir: filepath.Join(root, "private.git")}
 	if err := os.Mkdir(repo.dir, 0700); err != nil {
@@ -184,6 +203,9 @@ func serve(t *testing.T, w *Worker, onPush ...func(*http.Request)) git {
 			for _, f := range onPush {
 				f(r)
 			}
+		}
+		if strings.HasSuffix(r.URL.Path, "/git-upload-pack") {
+			rw = counting{rw, fetched}
 		}
 		h.ServeHTTP(rw, r)
 	}))
@@ -364,6 +386,56 @@ func TestRemoteConsentDivergenceIntegrationAndUnsafeTree(t *testing.T) {
 	doc, err = w.store.Read("doc")
 	if err != nil || doc.Text != "ALPHA\nOMEGA\n" || w.Status().Head != before {
 		t.Fatal("partially applied untrusted proposal")
+	}
+}
+
+// A change on the other side brings what is new, not once more all that is
+// already here: with many attachments that would be gigabytes every time.
+func TestFetchBringsOnlyWhatIsNew(t *testing.T) {
+	w := worker(t, t.TempDir())
+	var fetched atomic.Int64
+	repo := serveCounting(t, w, &fetched)
+	w.remote.Mode = ModeTwoWay
+	// Bytes that don't get smaller in a pack, like those of a photo.
+	photo := make([]byte, 400<<10)
+	rand.Read(photo)
+	submit(t, w, vault.Operation{Kind: vault.OpKindAsset, EntityID: "photo", Path: "photo.bin", Data: photo})
+	syncNow(t, w, false)
+	syncNow(t, w, true)
+	if run(t, repo, "rev-parse", "HEAD") != w.Status().Head {
+		t.Fatal("remote was not updated")
+	}
+	remote := peer{t, repo}
+	for _, text := range []string{"one", "two"} {
+		fetched.Store(0)
+		tip := remote.commit(tree{"new.md": remote.blob(text)})
+		syncNow(t, w, false)
+		if run(t, repo, "rev-parse", "HEAD^2") != tip || run(t, w.repo, "show", "HEAD:new.md") != text {
+			t.Fatal("the change did not arrive")
+		}
+		if n := fetched.Load(); n > 50<<10 {
+			t.Fatalf("fetched %d bytes for a line of text", n)
+		}
+	}
+}
+
+// A sync that was killed can't clean up after itself.
+func TestStartRemovesWhatAKilledSyncLeft(t *testing.T) {
+	root := t.TempDir()
+	w := worker(t, root)
+	state := filepath.Join(root, "state")
+	write(t, state, "git-peer-123/incoming-1/large.bin", "x")
+	write(t, state, "git-index-456/index", "x")
+	write(t, state, "other/kept", "x")
+	before, _ := os.ReadDir(state)
+	again, err := New(root, w.store, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.unsubscribe()
+	after, _ := os.ReadDir(state)
+	if _, err := os.Stat(filepath.Join(state, "other", "kept")); err != nil || len(after) != len(before)-2 {
+		t.Fatalf("left %v of %v: %v", after, before, err)
 	}
 }
 

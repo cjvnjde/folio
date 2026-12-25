@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"runtime"
 	"testing"
 	"time"
 )
@@ -38,4 +39,28 @@ func create(t *testing.T, s *Store, id, p, text string) Receipt {
 	o.Path = p
 	o.Text = text
 	return apply(t, s, o)
+}
+
+// allocated is how many bytes of memory a function asks for.
+func allocated(fn func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	fn()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// importFile puts a file into the folder, as another program would. It returns how
+// many bytes of memory it took to take the file over.
+func importFile(t *testing.T, s *Store, dir, p, text string) (used uint64) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	write(t, dir, p, text)
+	var err error
+	used = allocated(func() { err = s.reconcile(false) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return used
 }

@@ -80,6 +80,23 @@ func TestAgentsDrawWithAnOpenBrowser(t *testing.T) {
 	call(t, reader, "read_canvas", fields{"id": "Shared/note.md"}, "not_found")
 }
 
+func TestNewCanvasStaysInTheFolderOfAnAgent(t *testing.T) {
+	w := newWorkspace(t, func(c *Config) { c.Attachments = "Files" })
+	w.browser(t, func(tools.CanvasCall) tools.CanvasResult {
+		return tools.CanvasResult{File: `{"type":"excalidraw","elements":[1]}`, Shapes: []tools.Shape{{ID: "a"}}}
+	})
+	draw := func(key string) fields {
+		return fields{"name": "Plan " + key, "note": "Shared/note.md", "add": []fields{{"id": "a", "kind": "rect"}}, "idempotencyKey": key}
+	}
+	// The folder for all attachments is not one that this agent may write to.
+	if made := call(t, w.client(t, "editor"), "edit_canvas", draw("limited"), ""); made["path"] != "Shared/assets/Plan limited.excalidraw" {
+		t.Errorf("got %v", made["path"])
+	}
+	if made := call(t, w.client(t, "operator"), "edit_canvas", draw("whole"), ""); made["path"] != "Files/Plan whole.excalidraw" {
+		t.Errorf("got %v", made["path"])
+	}
+}
+
 func (w workspace) content(t *testing.T, path string) string {
 	t.Helper()
 	tree, _ := w.store.Tree()

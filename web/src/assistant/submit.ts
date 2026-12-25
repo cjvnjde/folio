@@ -226,7 +226,10 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
   }
   const user = { ...message(request.id, 'user', question), passages }
   const pending: Pending = { ai, threadId: thread?.id, user, controller }
-  const progress = (update: Partial<Pending>) => book.set(id, { pending: { ...pending, ...update } })
+  // Only for the message that is on its way: a late word of an earlier one changes nothing.
+  const progress = (update: Partial<Pending>) => {
+    if (book.get(id).pending?.controller === controller) book.set(id, { pending: { ...pending, ...update } })
+  }
   const discussion = thread?.id ?? conversationId
   book.set(id, { pending, conversationId: thread ? page.conversationId : conversationId })
   book.setError(id, lane, '')

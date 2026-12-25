@@ -54,7 +54,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	receipt, err := s.apply(r, op)
 	if err != nil {
-		problem(w, err)
+		// Like a batch of changes: the browser stops sending a file that is gone for good.
+		status, message := problemDetails(err)
+		s.syncFailed(w, status, message, op, nil)
 		return
 	}
 	wire.Write(w, http.StatusOK, receipt)

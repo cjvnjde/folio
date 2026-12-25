@@ -29,7 +29,9 @@ func (w *work) folder(p string) (string, error) {
 	// The destination itself may have moved while this device was offline.
 	// Resolve its stable identity from the path visible at the submitted base;
 	// doing so also exposes concurrent A-into-B / B-into-A cycles to layout.
-	if w.baseCursor > 0 && w.baseCursor < w.s.cursor {
+	// A strict change names the folders as they are now, so a folder that had
+	// this name before is another one.
+	if !w.b.Op.Strict && w.baseCursor > 0 && w.baseCursor < w.s.cursor {
 		var id string
 		err := w.s.db.QueryRow(`SELECT min(id) FROM vault_paths AS p
  			WHERE path=? AND NOT EXISTS (
@@ -57,7 +59,7 @@ func (w *work) locate(h *item, o Operation) error {
 	if w.s.occupied(o.Path) {
 		return reject("destination occupied by an unsupported file")
 	}
-	if !ValidPath(o.Path) || h.Kind != KindFolder && h.Kind != fileKind(o.Path) {
+	if !ValidPath(o.Path) || h.Kind != KindFolder && h.Kind != FileKind(o.Path) {
 		return reject("invalid destination or file extension")
 	}
 	if o.Strict {

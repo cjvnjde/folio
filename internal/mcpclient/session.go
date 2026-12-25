@@ -9,8 +9,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"folio/internal/offset"
@@ -130,11 +133,33 @@ func (s *Session) Close() {
 		return
 	}
 	for _, session := range s.open {
-		go session.Close()
+		go func() {
+			defer survive("MCP server", func() {})
+			session.Close()
+		}()
 	}
 }
 
-func connect(ctx context.Context, server Server) (*mcp.ClientSession, []*mcp.Tool, error) {
+// panics counts those that survive caught. A test looks at it, because a mistake
+// in Folio must not pass for a server that is down there.
+var panics atomic.Int32
+
+// survive keeps a panic from ending Folio: the code here reads whatever a server
+// sends. It logs the panic with its stack, and failed says what becomes of the
+// work that it stopped. Call it with defer.
+func survive(what string, failed func()) {
+	r := recover()
+	if r == nil {
+		return
+	}
+	panics.Add(1)
+	log.Printf("%s: panic: %v\n%s", what, r, debug.Stack())
+	failed()
+}
+
+func connect(ctx context.Context, server Server) (session *mcp.ClientSession, tools []*mcp.Tool, err error) {
+	// The session stays, so that Close ends it.
+	defer survive("MCP server "+server.Name, func() { tools, err = nil, errUnreachable })
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 	name, value, err := server.signIn()
@@ -148,7 +173,7 @@ func connect(ctx context.Context, server Server) (*mcp.ClientSession, []*mcp.Too
 		Capabilities:   &mcp.ClientCapabilities{},
 		MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true},
 	})
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+	session, err = client.Connect(ctx, &mcp.StreamableClientTransport{
 		Endpoint: server.URL, MaxRetries: 1, DisableStandaloneSSE: true, MaxEventSize: bodyBytes,
 		HTTPClient: &http.Client{
 			Transport: wire,
@@ -159,7 +184,6 @@ func connect(ctx context.Context, server Server) (*mcp.ClientSession, []*mcp.Too
 	if err != nil {
 		return nil, nil, wire.problem()
 	}
-	var tools []*mcp.Tool
 	params := &mcp.ListToolsParams{}
 	for range maxPages {
 		list, err := session.ListTools(ctx, params)
@@ -205,13 +229,15 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
+var errUnreachable = errors.New("it could not be reached")
+
 // problem is why a server can't be used. The error itself can have parts of the
 // address or of the answer, which are no use to the owner.
 func (t *transport) problem() error {
 	if t.refused.Load() {
 		return errors.New("it did not accept the sign-in")
 	}
-	return errors.New("it could not be reached")
+	return errUnreachable
 }
 
 type bounded struct {
@@ -330,19 +356,41 @@ var ErrNoAnswer = errors.New("the server did not answer")
 func (t Tool) Call(ctx context.Context, args jsontext.Value) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
+	var result Result
 	answer, err := t.session.CallTool(ctx, &mcp.CallToolParams{Name: t.Own, Arguments: args})
-	if err != nil {
-		return Result{}, ErrNoAnswer
-	}
-	if answer.NeedsInput() {
+	switch {
+	case err != nil:
+		reason, ok := refusal(err)
+		if !ok {
+			return Result{}, ErrNoAnswer
+		}
+		result = Result{Text: reason, Failed: true}
+	case answer.NeedsInput():
 		return Result{Text: "The tool asks for more input, which Folio can't give.", Failed: true}, nil
+	default:
+		result = Result{Text: resultText(answer), Failed: answer.IsError}
 	}
-	text := resultText(answer)
-	result := Result{Text: text, Failed: answer.IsError}
-	if len(text) > resultBytes {
-		result.Text, result.Cut = offset.Left(text, resultBytes), true
+	if len(result.Text) > resultBytes {
+		result.Text, result.Cut = offset.Left(result.Text, resultBytes), true
 	}
 	return result, nil
+}
+
+// refusal is what a server says when it turns a call down as it is written, for
+// example because an argument is missing. That is an answer, and the model can
+// correct the call. Only the codes that JSON-RPC has for a request that was not
+// carried out count: after any other error nobody knows how far the tool came.
+func refusal(err error) (string, bool) {
+	answer, ok := errors.AsType[*jsonrpc.Error](err)
+	if !ok {
+		return "", false
+	}
+	switch answer.Code {
+	case jsonrpc.CodeParseError, jsonrpc.CodeInvalidRequest, jsonrpc.CodeMethodNotFound, jsonrpc.CodeInvalidParams:
+		text := strings.TrimSpace(strings.ToValidUTF8(answer.Message, "�"))
+		return cmp.Or(text, "The server did not accept the call."), true
+	}
+	return "", false
 }
 
 func resultText(answer *mcp.CallToolResult) string {

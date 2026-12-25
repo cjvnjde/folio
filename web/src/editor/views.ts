@@ -35,6 +35,11 @@ export interface ViewRow {
 /** The values in a list. */
 export const items = (value: string) => value.split(', ').filter(Boolean)
 
+// A tag in a property can be written with its "#".
+const bare = (tag: string) => tag.replace(/^#/, '')
+/** Whether two spellings are one tag for a view: with capitals or without, with "#" or without. */
+export const sameTag = (one: string, other: string) => bare(one).toLowerCase() === bare(other).toLowerCase()
+
 export function summarize(text: string, includeTasks: boolean, includeTags = true): Summary {
   const header = properties(text).fields
   const fields = new Map(header.map((f) => [f.name, f.value]))
@@ -43,7 +48,7 @@ export function summarize(text: string, includeTasks: boolean, includeTags = tru
   const tags = includeTags ? noteTags(text).map(({ name }) => name) : []
   const own = fields.get('tags') ?? ''
   const listed = types.get('tags') === 'List' ? items(own) : []
-  const all = [...listed.map((tag) => tag.replace(/^#/, '')), ...tags].filter(Boolean)
+  const all = [...listed.map(bare), ...tags].filter(Boolean)
   if (all.length) {
     fields.set('tags', [...new Map(all.map((tag) => [tag.toLowerCase(), tag])).values()].join(', '))
     types.set('tags', 'List')
@@ -82,7 +87,7 @@ export function selectRows(config: Pick<ViewSettings, 'tasks' | 'filters' | 'sor
           return (
             value !== undefined &&
             (value === String(v) ||
-              (key === 'tags' && items(value).some((tag) => hasTag(tag, String(v).replace(/^#/, '')))) ||
+              (key === 'tags' && items(value).some((tag) => hasTag(tag, bare(String(v))))) ||
               (typeof v === 'number' && !!value && Number(value) === v) ||
               (types.get(key) === 'List' && fields.get(key) === value && items(value).includes(String(v))))
           )

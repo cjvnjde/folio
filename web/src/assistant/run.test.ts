@@ -57,3 +57,17 @@ it('drops a question that nobody waits for any more', async () => {
   await new Promise((resolve) => setTimeout(resolve, 10))
   expect(shown).toHaveLength(before)
 })
+
+it('says nothing more once the run has ended, also when an answer fails late', async () => {
+  const { done, send, shown, last } = await started()
+  send({ ask: { id: 'c1', server: 'Tracker', tool: 'create_issue', arguments: '{}' } })
+  let fail = (_: Error) => {}
+  vi.mocked(allowCall).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+  last().question!.answer(true)
+  send({ done: true, reply: 'OK.' })
+  await done
+  const before = shown.length
+  fail(new TypeError('Failed to fetch'))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(shown).toHaveLength(before)
+})

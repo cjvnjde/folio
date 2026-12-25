@@ -80,6 +80,8 @@ it.each([
     'Summarize everything that happened in',
   ],
   ['x'.repeat(60), 'X' + 'x'.repeat(39)],
+  // Never half of a character, which no file can have in its name.
+  ['計'.repeat(39) + '👍 and more', '計'.repeat(39)],
   ['{{Selection}}', 'Prompt'],
   ['...', 'Prompt'],
 ])('names a prompt after its first words: %j', (text, name) => {

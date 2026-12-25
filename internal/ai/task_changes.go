@@ -79,6 +79,12 @@ func (l limited) Draw(*tools.Change, tools.CanvasEdit) (tools.CanvasResult, tool
 func (s *Service) keep(w *work, task string, now time.Time) (pages []string, err error) {
 	made := 0
 	apply := func(op vault.Operation) error {
+		if made == 0 {
+			// From here on, a run that never ends can have changed notes.
+			if err := s.markSaving(task); err != nil {
+				return err
+			}
+		}
 		made++
 		op.OpID = fmt.Sprintf("%s-%d", w.ID, made)
 		op.DeviceID, op.DeviceSequence, op.EditedAt = "task-"+task, now.UnixMicro()+int64(made), s.tasks.now().UTC()

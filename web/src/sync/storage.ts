@@ -175,10 +175,6 @@ function place(draft: Draft, before: Queued | undefined, queue: Draft[], edits: 
   return { op, old, edits: next }
 }
 
-/** Whether the browser had no room for what was to be stored. */
-export const outOfSpace = (error: unknown) =>
-  error instanceof DOMException && error.name === 'QuotaExceededError'
-
 const empty = (): Catalog => ({ entries: [], cursor: -1, offset: 0 })
 
 // A shared browser uses only this instance's maps. IndexedDB is never opened.
@@ -423,7 +419,8 @@ export class Repository {
   }
 
   // Advance only from the catalog actually compared with the server. Web Locks
-  // avoid duplicate uploads, but correctness does not depend on lock support.
+  // avoid duplicate uploads, but correctness does not depend on lock support:
+  // a row leaves the queue only while it still holds the operation that was sent.
   async accept(
     after: number,
     head: Catalog,
@@ -446,6 +443,12 @@ export class Repository {
     // Whether the server still has the version of a file that this operation made.
     const current = (op: Queued) =>
       head.entries.find((entry) => entry.id === op.entityId && entry.hash === op.file?.hash)
+    // The file of a new upload, while the server still has just these bytes: it keeps
+    // them unchanged as the first revision. Only there do they get a hash, and bytes
+    // without one can't be read and would be downloaded again.
+    const first = (op: Queued) =>
+      head.entries.find((entry) => entry.id === op.entityId && entry.revision === 1)
+    const uploads = acknowledged.filter((op) => op.kind === 'asset' && !op.file)
     const db = await this.database()
     if (!db) {
       if (this.catalog.cursor !== after) return false
@@ -456,8 +459,14 @@ export class Repository {
         this.docs.delete(id)
       }
       for (const doc of docs) this.docs.set(doc.id, doc)
+      for (const op of uploads) {
+        const entry = first(op),
+          data = this.blobs.get(op.entityId)
+        if (entry && data) this.blobs.set(op.entityId, { ...data, hash: entry.hash })
+        else this.blobs.delete(op.entityId)
+      }
       for (const op of acknowledged) {
-        this.queue.delete(op.deviceSequence)
+        if (this.queue.get(op.deviceSequence)?.opId === op.opId) this.queue.delete(op.deviceSequence)
         const data = op.file && this.blobs.get(op.opId)
         if (!data) continue
         this.blobs.delete(op.opId)
@@ -478,7 +487,8 @@ export class Repository {
       return false
     }
     const deletions: Promise<unknown>[] = []
-    const discard = preserve(removed ? await tx.objectStore('outbox').getAll() : [])
+    const outbox = tx.objectStore('outbox')
+    const discard = preserve(removed ? await outbox.getAll() : [])
     for (const { id, kind } of discard) {
       if (kind === 'asset') deletions.push(tx.objectStore('blobs').delete(id))
       if (kind === 'note') {
@@ -486,30 +496,31 @@ export class Repository {
         for (const name of notePrivates) deletions.push(tx.objectStore('private').delete(`${name}:${id}`))
       }
     }
-    // Retire local upload bytes only together with their durable receipts.
+    // Retire local upload bytes only together with their durable receipts. What has
+    // to stay on the device is kept: it would only be downloaded again.
     const blobs = tx.objectStore('blobs')
-    const uploaded = new Set(
-      acknowledged.filter((op) => op.kind === 'asset' && !op.file).map((op) => op.entityId),
-    )
-    if (uploaded.size && folders?.length) {
-      for (const entry of head.entries) if (pinned(entry, folders)) uploaded.delete(entry.id)
-    }
     const kept: Promise<unknown>[] = []
+    for (const op of uploads) {
+      const entry = first(op)
+      const data = entry && pinned(entry, folders ?? []) && (await blobs.get(op.entityId))
+      kept.push(data ? blobs.put({ ...data, hash: entry.hash }, entry.id) : blobs.delete(op.entityId))
+    }
     for (const op of acknowledged) {
       if (!op.file) continue
-      // It would only be downloaded again.
       const entry = current(op)
       const data = entry && pinned(entry, folders ?? []) && (await blobs.get(op.opId))
       if (data) kept.push(blobs.put(data, entry.id))
       kept.push(blobs.delete(op.opId))
     }
+    // Saving a draft as another note gives its row a new operation, which was not sent.
+    const queued = await Promise.all(acknowledged.map((op) => outbox.get(op.deviceSequence)))
+    const done = acknowledged.filter((op, i) => queued[i]?.opId === op.opId)
     await Promise.all([
       catalog.put(head, 'head'),
       ...kept,
       ...deletions,
-      ...Array.from(uploaded, (id) => blobs.delete(id)),
       ...docs.map((doc) => tx.objectStore('documents').put(doc, doc.id)),
-      ...acknowledged.map((op) => tx.objectStore('outbox').delete(op.deviceSequence)),
+      ...done.map((op) => outbox.delete(op.deviceSequence)),
       tx.done,
     ])
     return true

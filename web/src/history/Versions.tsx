@@ -101,7 +101,8 @@ export function Versions({
   previewHost?: HTMLElement | null
 } & RenderOptions) {
   const sidebar = previewHost !== undefined
-  const [rows, setRows] = useState<Revision[]>([])
+  // The versions that are loaded, the newest first, and whether there are no older ones.
+  const [{ rows, end }, setList] = useState<{ rows: Revision[]; end: boolean }>({ rows: [], end: false })
   const [selected, select] = useState<Revision>()
   const isNote = item.kind === 'note'
   const [chosen, setMode] = useState<'preview' | 'source' | 'compare'>(
@@ -110,7 +111,6 @@ export function Versions({
   const [alternative, setAlternative] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [end, setEnd] = useState(false)
   const request = useRef<AbortController | null>(null)
   async function load(before = 0) {
     request.current?.abort()
@@ -120,8 +120,17 @@ export function Versions({
     try {
       const page = await getHistory(item.id, before, signal)
       if (signal.aborted) return
-      setRows((previous) => (before ? [...previous, ...page] : page))
-      setEnd(!page.length || page.at(-1)?.revision === 1)
+      setList((list) => {
+        const oldest = page.at(-1)?.revision ?? 0
+        const end = !page.length || oldest === 1
+        if (before) return { rows: [...list.rows, ...page], end }
+        // A save brings the newest versions again. The older ones that were loaded stay
+        // below them, unless some would be missing in between.
+        const older = list.rows.filter((r) => r.revision < oldest)
+        return older[0]?.revision === oldest - 1
+          ? { rows: [...page, ...older], end: list.end }
+          : { rows: page, end }
+      })
     } catch (e) {
       if (!signal.aborted) setError(errorMessage(e))
     } finally {
@@ -319,6 +328,7 @@ export function Versions({
             Review automatic merge · alternative
           </label>
         )}
+        {mode === 'compare' && !changes && <p>The two texts differ too much to mark the changes.</p>}
         {mode !== 'preview' ? (
           <pre>
             {changes

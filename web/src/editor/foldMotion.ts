@@ -1,5 +1,6 @@
 import { Transaction } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
+import { isStill, timing } from '../ui/motion'
 import { shownSections } from './folds'
 import type { Section } from './sections'
 
@@ -12,7 +13,6 @@ import type { Section } from './sections'
 // text has its new place, and without it when the motion is over.
 export const FOLD_MOTION = 'folio-fold-motion'
 
-const timing = { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' }
 const moved = (y: number) => ({ transform: `translateY(${y}px)` })
 // Arrows and frames reach a little into the margin.
 const clip = (bottom: number) => ({ clipPath: `inset(0 -40px ${bottom}px -40px)` })
@@ -102,7 +102,7 @@ class FoldMotion {
     // Typing always shows at once.
     if (change || update.docChanged) this.stop()
     if (!change || update.transactions.some((tr) => tr.annotation(Transaction.remote))) return
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (isStill()) return
     const { view } = this
     const before = extent(view, change.old)
     if (!before) return

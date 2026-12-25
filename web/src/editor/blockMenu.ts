@@ -6,13 +6,14 @@ import type { SourceRange } from '../markdown/passages'
 import { audioPath, canvasPath, linkedFile } from '../vault/fileTypes'
 import { settle, type BlockElement } from './blockElement'
 import { passage } from './buffer'
-import { isPicture, type Span } from './gallery'
+import { isPicture } from './gallery'
 import { sizesFor } from './layout'
 import { asLink } from './linkOrPreview'
 import { tableStart } from './liveData'
 import { galleryAround, removeBlock } from './mediaDrag'
 import { subjects, type Block } from './render'
 import { resizes } from './resizable'
+import type { Span } from './textChanges'
 
 export interface BlockMenu {
   kind: Block

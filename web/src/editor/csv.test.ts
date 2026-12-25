@@ -82,6 +82,16 @@ describe('changing a cell', () => {
     expect(set('a,b\n1,2\n', 1, 1, 'say "hi"\nthere')).toBe('a,b\n1,"say ""hi""\nthere"\n')
   })
 
+  it('puts quotes around a value that would read as two columns', () => {
+    // The separator is found anew at every read, and a small file has little to go by.
+    const one = set('-\r\n', 0, 0, 'a;b')
+    expect(one).toBe('"a;b"\r\n')
+    expect(cells(one)).toEqual([['a;b']])
+    expect(cells(set('a\n1', 1, 0, 'x|y'))).toEqual([['a'], ['x|y']])
+    // Where the separator is clear, the value stays as it was typed.
+    expect(set('"Name";Price\r\n"Ada"; 1,50\r\n', 1, 1, '2,75')).toBe('"Name";Price\r\n"Ada";2,75\r\n')
+  })
+
   it('keeps the line ends in a cell, and does not count them as a change', () => {
     const text = 'a\r\n"x\r\ny"\r\n'
     expect(set(text, 1, 0, 'x\ny')).toBe(text)
@@ -120,8 +130,15 @@ describe('changing rows and columns', () => {
     expect(after(text, (table) => addColumn(table, 2))).toBe('a,"b",\n1,"2,3",\n\n4\n')
     expect(after(text, (table) => addColumn(table, 0))).toBe(',a,"b"\n,1,"2,3"\n\n,4\n')
     expect(after(text, (table) => removeColumn(table, 1))).toBe('a\n1\n\n4\n')
-    expect(after(text, (table) => removeColumn(table, 0))).toBe('"b"\n"2,3"\n\n\n')
+    expect(after(text, (table) => removeColumn(table, 0))).toBe('"b"\n"2,3"\n\n""\n')
     expect(after(text, (table) => moveColumnRight(table, 0))).toBe('"b",a\n"2,3",1\n\n,4\n')
+  })
+
+  it('keeps a row that a removed column leaves without text', () => {
+    const left = after('a,b\n,x', (table) => removeColumn(table, 1))
+    expect(left).toBe('a\n""')
+    expect(cells(left)).toEqual([['a'], ['']])
+    expect(cells(after('a,b\nx,\n1,2\n', (table) => removeColumn(table, 0)))).toEqual([['b'], [''], ['2']])
   })
 })
 

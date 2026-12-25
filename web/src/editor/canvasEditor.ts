@@ -57,6 +57,10 @@ export abstract class CanvasEditor<State extends CanvasState> {
   private scale = 1
   private readonly listeners = new Set<() => void>()
   private queue: Promise<unknown> = Promise.resolve()
+  /** How often the note got other code that wasn't made on the canvas, such as with an undo. */
+  private foreign = 0
+  /** How often that was when the change was asked for that is being made now. */
+  private asked = 0
   /** Has what is typed until its field is there. */
   private ahead: TypedAhead | undefined
 
@@ -143,6 +147,7 @@ export abstract class CanvasEditor<State extends CanvasState> {
     if (markdown !== this.state.markdown) this.set({ markdown } as Partial<State>)
     const { source, props } = slot
     if (source === this.source && props.dark === this.dark) return
+    if (source !== this.source) this.foreign++
     this.source = source
     this.dark = props.dark
     // A change that wasn't made on the canvas can be of any size.
@@ -319,8 +324,12 @@ export abstract class CanvasEditor<State extends CanvasState> {
   protected enqueue<Result>(job: () => Promise<Result>) {
     this.waiting++
     const { signal } = this.closing
+    // A change is for what the canvas shows when it is asked for. Other code that the note
+    // gets meanwhile is drawn after it.
+    const asked = this.foreign
     const run = this.queue.then(async () => {
       signal.throwIfAborted()
+      this.asked = asked
       return job()
     })
     this.queue = run
@@ -366,12 +375,16 @@ export abstract class CanvasEditor<State extends CanvasState> {
     this.ahead = undefined
   }
 
-  /** Puts other code into the note. A change that joins the one before is undone with it. */
+  /**
+   * Puts other code into the note. A change that joins the one before is undone with it.
+   * Nothing is written when the note got other code since the change was asked for: it was
+   * made for what the canvas showed then, and would take back an undo or a sync.
+   */
   protected write(text: string, joins = false) {
     const { view } = this
     const open = view.state.facet(openView)
     const block = open && blockAt(view.state.doc, open)
-    if (!block || block.source !== this.source) return false
+    if (!block || block.source !== this.source || this.asked !== this.foreign) return false
     if (text === block.source) return true
     this.source = text
     const changes: { from: number; to: number; insert: string }[] = []
@@ -398,6 +411,8 @@ export abstract class CanvasEditor<State extends CanvasState> {
     joins: boolean | undefined,
     job: (early: boolean) => Promise<void>,
   ) {
+    // Nothing is being drawn, so the canvas shows what the note says.
+    if (!this.waiting) this.asked = this.foreign
     const early = !this.waiting && before === this.source && this.write(text, joins)
     return this.enqueue(async () => {
       try {

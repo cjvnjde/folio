@@ -1,10 +1,10 @@
 import { statusOf, type Entry } from '../api'
 import { eachLimited } from '../lib/eachLimited'
-import { errorMessage } from '../lib/errors'
+import { errorMessage, outOfSpace } from '../lib/errors'
+import { retryDelay } from '../lib/retryDelay'
 import { fetchNotes } from './fetchNotes'
 import { inTurn } from './inTurn'
-import { retryDelay } from './retryDelay'
-import { outOfSpace, type Repository, type Snapshot } from './storage'
+import type { Repository, Snapshot } from './storage'
 
 interface Events {
   /** Downloading began or ended. */

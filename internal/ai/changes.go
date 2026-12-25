@@ -177,6 +177,10 @@ func (r recorder) copy(ch *tools.Change) error {
 	if r.returning[source] {
 		return errReturning
 	}
+	// The copy has the contents of a file that the owner shared by name only.
+	if r.linkOnly[source] {
+		r.linkOnly[ch.EntityID] = true
+	}
 	action := VaultAction{Kind: ChangeKindCopy, Path: ch.Path}
 	if tools.IsCanvas(ch.Copy.Path) && tools.IsCanvas(ch.Path) {
 		from := r.canvas(source)

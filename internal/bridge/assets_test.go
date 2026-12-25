@@ -161,3 +161,16 @@ func TestReadAssetShowsImages(t *testing.T) {
 		t.Fatal("non-image shown as image")
 	}
 }
+
+func TestAttachBelowTheParagraphOfAText(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	text := "Hello world\r\nsecond line\r\n\r\nEnd"
+	note := call(t, editor, "create_note", changing(0, "note", fields{"path": "Shared/letter.md", "text": text}), "")
+	attach := changing(note["revision"], "link", fields{"id": note["id"], "fileId": "Shared/note.md", "after": "Hello"})
+	call(t, editor, "attach_file", attach, "")
+	want := "Hello world\r\nsecond line\r\n\r\n[note](note.md)\r\n\r\nEnd"
+	if got := call(t, editor, "read", fields{"id": note["id"]}, "")["text"]; got != want {
+		t.Errorf("got %q", got)
+	}
+}

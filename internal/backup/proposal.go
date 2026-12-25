@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -54,7 +53,7 @@ func (g git) materialize(ctx context.Context, dir string, a, b tree) (candidates
 				return c, errImport
 			}
 			var m manifest
-			if json.Unmarshal([]byte(raw), &m) != nil || m.Version != 1 {
+			if json.Unmarshal([]byte(raw), &m) != nil || m.Version != vault.ManifestVersion {
 				return c, errUnsafe
 			}
 			c.manifests[obj.oid] = m
@@ -84,7 +83,7 @@ func (g git) materialize(ctx context.Context, dir string, a, b tree) (candidates
 				continue
 			case threadID(name) != "":
 				limit = 32 << 20
-			case strings.EqualFold(path.Ext(name), ".md"):
+			case vault.FileKind(name) == vault.KindNote:
 				limit = vault.MaxNoteBytes
 			}
 			if prev, ok := limits[obj.oid]; !ok || limit < prev {
@@ -129,7 +128,7 @@ func (g git) materialize(ctx context.Context, dir string, a, b tree) (candidates
 		c.hashes[oid] = fmt.Sprintf("%x", h.Sum(nil))
 	}
 	for name, obj := range b {
-		if obj == a[name] || !strings.EqualFold(path.Ext(name), ".md") {
+		if obj == a[name] || vault.FileKind(name) != vault.KindNote {
 			continue
 		}
 		raw, err := c.read(obj)
@@ -196,10 +195,7 @@ func (c candidates) catalog(files tree, previous catalog, local map[string]strin
 		if name == manifestName || threadID(name) != "" {
 			continue
 		}
-		kind := vault.KindAsset
-		if strings.EqualFold(path.Ext(name), ".md") {
-			kind = vault.KindNote
-		}
+		kind := vault.FileKind(name)
 		e, ok := declared[name]
 		if ok && e.Kind != kind {
 			return cat, errUnsafe

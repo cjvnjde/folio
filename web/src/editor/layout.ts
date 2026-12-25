@@ -2,7 +2,6 @@ import { invertedEffects, isolateHistory } from '@codemirror/commands'
 import { EditorState, StateEffect, Transaction } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import type { BlockLayout } from '../api'
-import type { Span } from './gallery'
 import {
   follow,
   maximum,
@@ -13,6 +12,7 @@ import {
   type Size,
 } from './resize'
 import { tableSessions } from './tableSession'
+import type { Span } from './textChanges'
 
 /** A block and its new size, or nothing for its own one. */
 interface Resize extends Span {

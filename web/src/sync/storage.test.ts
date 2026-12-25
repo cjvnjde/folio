@@ -230,3 +230,48 @@ it('never builds on an edit that another tab has replaced', async () => {
   const late = await a.append({ ...about, opId: 'late' })
   expect(late).toMatchObject({ parentOpId: 'third', baseText: undefined })
 })
+
+it.each([true, false])(
+  'gives a new upload that stays here the hash that the server has for it (trusted device: %s)',
+  async (trusted) => {
+    const repo = new Repository()
+    await repo.start(session(`uploaded-${trusted}`, trusted))
+    await repo.configure([''])
+    const upload = (id: string) =>
+      repo.append(
+        { ...edit, opId: `up-${id}`, entityId: id, kind: 'asset', path: `${id}.png` },
+        new Blob([id]),
+      )
+    const stored = (id: string, revision: number): Entry => ({
+      ...entry,
+      id,
+      kind: 'asset',
+      path: `${id}.png`,
+      hash: `#${id}`,
+      revision,
+    })
+    const sent = [await upload('mine'), await upload('changed')]
+    // Another device has changed the second one since: these bytes are not what the file has now.
+    await repo.accept(-1, { ...head, entries: [stored('mine', 1), stored('changed', 2)] }, [], sent)
+    expect(await repo.blob('mine')).toMatchObject({ hash: '#mine' })
+    expect(await (await repo.blob('mine'))?.blob.text()).toBe('mine')
+    expect(await repo.blob('changed')).toBeUndefined()
+  },
+)
+
+it.each([true, false])(
+  'leaves a draft alone that was saved as a new note while it was sent (trusted device: %s)',
+  async (trusted) => {
+    const repo = new Repository()
+    await repo.start(session(`recovered-${trusted}`, trusted))
+    await repo.accept(-1, head, [base], [])
+    const sent = await repo.append(edit)
+    const gone = { ...head, blocked: [{ id: 'n', path: 'A.md', purged: true }] }
+    await repo.accept(1, gone, [], [])
+    await repo.recover('n', 'new', 'A (recovered).md')
+    // A pass that began before that still holds the edit, and takes what it can no longer claim as done.
+    expect((await repo.claim([sent])).size).toBe(0)
+    await repo.accept(1, { ...head, entries: [] }, [], [sent])
+    expect((await repo.snapshot()).pending).toMatchObject([{ kind: 'create', entityId: 'new', text: 'one' }])
+  },
+)

@@ -3,6 +3,8 @@ package mcpclient
 import (
 	"context"
 	"encoding/json/jsontext"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,8 +13,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+// A panic that Folio survived is a mistake all the same, unless a test made it
+// and counted it. It must not pass for a server that is down.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if n := panics.Load(); n > 0 && code == 0 {
+		fmt.Fprintf(os.Stderr, "Folio survived %d panics: see the log\n", n)
+		code = 1
+	}
+	os.Exit(code)
+}
 
 func TestParse(t *testing.T) {
 	good := `[{"name":"linear","url":"https://mcp.linear.app/mcp","token":"t","allow":["create_issue"]},{"name":"Home-2","url":"http://127.0.0.1:9000/mcp"}]`
@@ -129,6 +143,12 @@ func TestSession(t *testing.T) {
 		s.AddTool(tool("picture", nil), func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: []byte("x"), MIMEType: "image/png"}}}, nil
 		})
+		s.AddTool(tool("strict", nil), func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "A title is required."}
+		})
+		s.AddTool(tool("broken", nil), func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return nil, errors.New("the disk is full")
+		})
 	})
 	server.Token, server.TokenFile = "old", filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(server.TokenFile, []byte("synthetic\n"), 0o600); err != nil {
@@ -144,7 +164,7 @@ func TestSession(t *testing.T) {
 	if s.Problems["lost"] != "it could not be reached" || s.Problems["unsigned"] != "it did not accept the sign-in" || s.Problems["missing"] == "" {
 		t.Fatal(s.Problems)
 	}
-	if s.Problems["test"] != "" || len(s.Tools) != 4 {
+	if s.Problems["test"] != "" || len(s.Tools) != 6 {
 		t.Fatal("the others must not keep this one from working", s.Problems, s.Tools)
 	}
 	call := func(name, args string) Result {
@@ -170,6 +190,39 @@ func TestSession(t *testing.T) {
 	}
 	if got := call("picture", `{}`); !strings.Contains(got.Text, "doesn't show") {
 		t.Fatal(got)
+	}
+	// A server that turns a call down has answered, and the model can correct
+	// the call. After any other error nobody knows what the tool did.
+	if got := call("strict", `{}`); !got.Failed || got.Text != "A title is required." {
+		t.Fatal(got)
+	}
+	broken, _ := s.Find("test__broken")
+	if got, err := broken.Call(t.Context(), jsontext.Value(`{}`)); err != ErrNoAnswer {
+		t.Fatal(got, err)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A mistake in the code that talks to one server must not end Folio, nor keep
+// the other servers from working.
+func TestPanicWhileConnecting(t *testing.T) {
+	server := serve(t, func(s *mcp.Server) { s.AddTool(tool("echo", nil), answering("heard ")) })
+	faulty := Server{Name: "faulty", URL: server.URL, Token: "synthetic", Header: "X-Faulty"}
+	working := wires
+	t.Cleanup(func() { wires = working })
+	wires = roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("X-Faulty") != "" {
+			panic("a mistake in Folio")
+		}
+		return working.RoundTrip(r)
+	})
+	s := Open(t.Context(), []Server{faulty, server})
+	defer s.Close()
+	if s.Problems["faulty"] != "it could not be reached" || s.Problems["test"] != "" || len(s.Tools) != 1 || panics.Swap(0) != 1 {
+		t.Fatal(s.Problems, s.Tools)
 	}
 }
 

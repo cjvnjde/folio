@@ -49,6 +49,8 @@ export function promptName(text: string) {
           .slice(0, longest + 1)
           .replace(/\s+\S*$/, '')
           .slice(0, longest)
+          // Never half of a character: no file can have that in its name.
+          .replace(/[\ud800-\udbff]$/, '')
       : line
   return short[0].toUpperCase() + short.slice(1)
 }

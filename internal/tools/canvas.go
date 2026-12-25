@@ -222,7 +222,11 @@ func (c *Call) newCanvas(name, ref string) (string, vault.Document, error) {
 	if err != nil {
 		return "", note, err
 	}
-	full := path.Join(cmp.Or(c.Attachments, path.Join(path.Dir(note.Path), "assets")), name+CanvasExt)
+	full := path.Join(c.Attachments, name+CanvasExt)
+	// The folder for all attachments can be one that a limited caller may not write to.
+	if c.Attachments == "" || !Inside(c.Folder, full) {
+		full = path.Join(path.Dir(note.Path), "assets", name+CanvasExt)
+	}
 	if err := c.destination(full); err != nil {
 		return "", note, err
 	}

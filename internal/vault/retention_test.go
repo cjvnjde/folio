@@ -127,8 +127,8 @@ func TestClearTrashDefersOrphansToDailySweep(t *testing.T) {
 	if _, err = s.runDue(t.Context(), next); err != nil {
 		t.Fatal(err)
 	}
-	var m manifest
-	if err := s.readPortable(manifestFile, &m); err != nil {
+	var m Manifest
+	if err := s.readPortable(ManifestFile, &m); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range m.Entries {

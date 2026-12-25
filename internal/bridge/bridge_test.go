@@ -26,7 +26,7 @@ type workspace struct {
 	screens *tools.Screens
 }
 
-func newWorkspace(t *testing.T) workspace {
+func newWorkspace(t *testing.T, settings ...func(*Config)) workspace {
 	t.Helper()
 	dir := t.TempDir()
 	for path, text := range map[string]string{
@@ -68,7 +68,11 @@ func newWorkspace(t *testing.T) workspace {
 		{TokenSHA256: digest("operator"), Scopes: []string{"read", "write", "comment", "purge", "git"}},
 		{TokenSHA256: digest("unrestricted"), Scopes: []string{"write"}},
 	})
-	h, err := New(t.Context(), Config{Grants: string(grants), Socket: socket, Origin: "https://notes.example", UploadLimit: uploadLimit, Screens: screens}, s, git)
+	config := Config{Grants: string(grants), Socket: socket, Origin: "https://notes.example", UploadLimit: uploadLimit, Screens: screens}
+	for _, set := range settings {
+		set(&config)
+	}
+	h, err := New(t.Context(), config, s, git)
 	if err != nil {
 		t.Fatal(err)
 	}

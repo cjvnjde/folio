@@ -61,15 +61,28 @@ func run(ctx context.Context, args []string, env environment, stdin io.Reader, s
 	}
 }
 
+// healthAddress is where a server that listens on addr answers on this machine.
+func healthAddress(addr string) (string, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", err
+	}
+	// A server on every address answers on this one. Any other has to be asked itself.
+	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/healthz", nil
+}
+
 // healthcheck asks the server on this machine whether it answers.
 func healthcheck(ctx context.Context, addr string) error {
-	_, port, err := net.SplitHostPort(addr)
+	url, err := healthAddress(addr)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/healthz", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}

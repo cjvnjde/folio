@@ -128,3 +128,29 @@ func TestRepeatedFolderTrashKeepsNewOccupantAndOriginalRestoreGroup(t *testing.T
 		t.Fatalf("restore displaced new folder: %+v %v", got, err)
 	}
 }
+
+// An agent names the folders as they are now, so a folder that had the name before
+// is another one. A device that was offline means the folder that it saw.
+func TestStrictMoveDoesNotFollowAFormerFolderName(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	create(t, s, "offline", "offline.md", "text")
+	create(t, s, "agent", "agent.md", "text")
+	createFolder(t, s, "inbox", "Inbox")
+	rename := op("inbox", "move", "A", 9, 1)
+	rename.Path = "Inbox (old)"
+	apply(t, s, rename)
+
+	late := op("offline", "move", "B", 10, 1)
+	late.Path = "Inbox/offline.md"
+	if got := apply(t, s, late).Path; got != "Inbox (old)/offline.md" {
+		t.Fatalf("the move of an offline device went to %q", got)
+	}
+	strict := op("agent", "move", "agent", 11, 1)
+	strict.Path, strict.Strict, strict.Source = "Inbox/agent.md", true, SourceMCP
+	if got := apply(t, s, strict).Path; got != "Inbox/agent.md" {
+		t.Fatalf("a strict move to Inbox/agent.md went to %q", got)
+	}
+	if got := livePaths(s); got != "Inbox Inbox (old) Inbox (old)/offline.md Inbox/agent.md" {
+		t.Fatal(got)
+	}
+}

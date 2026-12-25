@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { openView } from './presentation'
 import { rebuilt } from './sequencePicture'
-import { hurry, openDiagram } from './testDiagram'
+import { holdRenderer, hurry, openDiagram } from './testDiagram'
 
 // jsdom has no layout. This is close enough to what a browser measures.
 Object.assign(SVGElement.prototype, {
@@ -254,6 +254,54 @@ describe('an open sequence diagram', () => {
     await note.key('Escape')
     await note.key('Delete')
     expect(note.messages()).toEqual(['Answer', 'Again'])
+  })
+
+  it('leaves an undo alone that comes while a move is drawn', async () => {
+    const note = await openWith(chart)
+    const before = note.text()
+    await note.click(note.part('message', 'Ask'))
+    await note.key('ArrowDown')
+    const moved = note.text()
+    const renderer = holdRenderer()
+    await note.key('ArrowDown')
+    await renderer.asked
+    await note.key('z', { metaKey: true })
+    await note.do(renderer.release)
+    expect(note.text()).toBe(before)
+    expect(note.messages()).toEqual(['Ask', 'Answer', 'Again'])
+    await note.key('z', { metaKey: true, shiftKey: true })
+    expect(note.text()).toBe(moved)
+  })
+
+  it('leaves an undo alone that comes while a new text is drawn', async () => {
+    const note = await openWith(chart)
+    const before = note.text()
+    await note.click(note.part('message', 'Ask'))
+    await note.key('Enter')
+    note.type('Other')
+    const renderer = holdRenderer()
+    await note.key('Enter')
+    await renderer.asked
+    expect(note.code()).toContain('A->>B: Other')
+    await note.key('z', { metaKey: true })
+    await note.do(renderer.release)
+    expect(note.text()).toBe(before)
+    expect(note.messages()).toEqual(['Ask', 'Answer', 'Again'])
+  })
+
+  it('keeps what another device wrote while a change is drawn', async () => {
+    const note = await openWith(chart)
+    await note.click(note.part('message', 'Again'))
+    const renderer = holdRenderer()
+    await note.key('Enter', { metaKey: true })
+    await renderer.asked
+    const synced = note.text().replace('B: Ask', 'B: Hello')
+    await note.do(() => note.sync(synced))
+    await note.do(renderer.release)
+    expect(note.text()).toBe(synced)
+    expect(note.messages()).toEqual(['Hello', 'Answer', 'Again'])
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(document.activeElement).toBe(note.canvas())
   })
 
   it('keeps the line endings of the note', async () => {

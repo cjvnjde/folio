@@ -30,6 +30,21 @@ describe('Markdown file coordinates', () => {
     expect(state.field(buffer).text).toBe(remote)
   })
 
+  it('takes a text that someone else knows only if the editor has it too', () => {
+    const text = 'a\r\nb\r\n'
+    const known = editor(text).update({
+      changes: { from: 2, insert: 'x' },
+      effects: exact.of(new BufferText('a\r\nxb\r\n')),
+    }).state
+    expect(known.field(buffer).text).toBe('a\r\nxb\r\n')
+    // A rule added a change that the sender could not know of.
+    const other = editor(text).update({
+      changes: { from: 2, insert: 'xy' },
+      effects: exact.of(new BufferText('a\r\nxb\r\n')),
+    }).state
+    expect(other.field(buffer).text).toBe('a\r\nxyb\r\n')
+  })
+
   it.each([true, false])('orders the endings of grouped deletes (backward %s)', (backward) => {
     const text = 'a\r\nb\nc\rd'
     let state = editor(text)

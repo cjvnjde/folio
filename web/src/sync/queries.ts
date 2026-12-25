@@ -68,7 +68,7 @@ export class Queries {
       return result
     } catch (error) {
       signal?.throwIfAborted()
-      this.health.failed(error)
+      this.health.missed(error)
       if (this.health.reachable) throw error
     }
   }

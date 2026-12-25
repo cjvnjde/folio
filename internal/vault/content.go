@@ -155,6 +155,13 @@ func (w *work) combineFiles(h *item, data []byte, later bool) (merged []byte, su
 	}
 	var versions [2][]byte
 	for i, digest := range []string{w.b.Base, h.Hash} {
+		// A file of any size can be in the folder. Text merges only up to the size
+		// of a note, so a longer version is not worth reading.
+		if !canvas {
+			if info, err := w.s.blobs.Lstat(digest); err == nil && info.Size() > MaxNoteBytes {
+				return nil, "", nil
+			}
+		}
 		versions[i], err = w.s.blobs.ReadFile(digest)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, "", nil

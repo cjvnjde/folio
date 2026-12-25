@@ -113,10 +113,10 @@ export async function openCanvas(
       // Text in the note isn't larger than that of the page around it, unless someone
       // zoomed in there.
       move: (next) => views.set(id, { ...next, zoom: Math.min(next.zoom, Math.max(1, view.zoom)) }),
-      async close() {
+      async close(gone) {
         boards.delete(id)
         try {
-          keep(id, await file.close(), scene)
+          keep(id, await file.close(gone), scene)
           larger.add(id)
         } catch (error) {
           onError?.(errorMessage(error))

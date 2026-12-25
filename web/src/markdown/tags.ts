@@ -3,7 +3,8 @@ import type { Tag } from '../api'
 
 // The same rules as internal/links/tags.go: letters, digits, emoji, "_" and
 // "-", with "/" between nested names, and more than a number.
-const word = String.raw`[\p{L}\p{M}\p{N}\p{So}\u{1F3FB}-\u{1F3FF}\u200D_-]+`
+const letters = String.raw`\p{L}\p{M}\p{N}\p{So}\u{1F3FB}-\u{1F3FF}\u200D_-`
+const word = `[${letters}]+`
 const whole = new RegExp(`^${word}(?:/${word})*$`, 'u')
 const start = new RegExp(`${word}(?:/${word})*`, 'uy')
 // Tells quickly whether a text can have any tag.
@@ -14,8 +15,10 @@ const before = /(?:^|[\s(){}"'“‘«„*_~|>]|==)$/u
 const proper = (name: string) => /[\p{L}\p{N}\p{So}]/u.test(name) && /[^\p{N}/]/u.test(name)
 export const validTag = (name: string) => whole.test(name) && proper(name)
 
-// A tag being typed, up to the caret. Its "#" can still be escaped.
-export const typedTag = new RegExp(String.raw`\\?#(?:${word}|/)*$`, 'u')
+// A tag being typed, up to the caret. Its "#" can still be escaped. One class
+// and no group that repeats: with a group, a long tag that something follows
+// takes minutes to give up.
+export const typedTag = new RegExp(String.raw`\\?#[/${letters}]*$`, 'u')
 export const canStartTag = (text: string, at: number) => before.test(text.slice(Math.max(0, at - 2), at))
 
 // The name of the tag whose "#" is at this position.

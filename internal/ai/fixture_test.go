@@ -104,6 +104,13 @@ const voiceList = "/v1/audio/transcriptions/models"
 
 func modelFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.Store, http.Handler) {
 	t.Helper()
+	// After the service has closed. A panic that Folio survived is a mistake all
+	// the same, unless the test made it and counted it.
+	t.Cleanup(func() {
+		if n := panics.Swap(0); n > 0 {
+			t.Errorf("Folio survived %d panics: see the log", n)
+		}
+	})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only some providers have a list of their voice models: voice_test.go
 		if r.URL.Path == voiceList {

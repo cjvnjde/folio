@@ -164,7 +164,14 @@ export function usePageNavigation({
       return
     }
     ready.current = true
-    const start = active || vault.entries.find((e) => e.kind === 'note' && !e.deleted)?.id
+    // Only an address asks for a page that is gone. The page of the last visit gives way
+    // to the first note when it is gone or in the trash by now.
+    const last = findPage(active, vault.entries)
+    const start =
+      route() || (last && !last.deleted)
+        ? active
+        : (vault.entries.find((e) => e.kind === 'note' && !e.deleted)?.id ?? '')
+    if (start !== active) setActive(start)
     if (!start) return
     const anchor = fragment()
     if (!route()) {

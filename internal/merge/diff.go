@@ -159,14 +159,28 @@ func diff(a, b tokens, emit func(int, int, int, int)) {
 	a, b = a.sub(start, i), b.sub(start, j)
 	i, j = i-start, j-start
 	if i+j > 8192 {
-		// Bound worst-case quadratic work on wholesale rewrites. Split at a
-		// common token in the middle half of each side if one survives.
-		pivots := make(map[string]int)
-		for k := j / 4; k < j-j/4; k++ {
-			pivots[b.at(k)] = k
+		// Bound worst-case quadratic work on long texts. Split at a token in
+		// the middle half of each side that both have exactly once. One that is
+		// there more often, like an empty line, would pair two places that have
+		// nothing to do with each other, and all between them would count as
+		// rewritten.
+		const twice = -1
+		once := func(t tokens, n int) map[string]int {
+			at := make(map[string]int, n)
+			for k := range n {
+				key := t.at(k)
+				if _, seen := at[key]; seen {
+					at[key] = twice
+				} else {
+					at[key] = k
+				}
+			}
+			return at
 		}
+		inA, inB := once(a, i), once(b, j)
 		for h := i / 4; h < i-i/4; h++ {
-			if k, ok := pivots[a.at(h)]; ok {
+			key := a.at(h)
+			if k, ok := inB[key]; ok && inA[key] == h && k >= j/4 && k < j-j/4 {
 				diff(a.sub(0, h), b.sub(0, k), emit)
 				diff(a.sub(h+1, i), b.sub(k+1, j), emit)
 				return
@@ -305,7 +319,11 @@ func word(s string, closed func(s, open, close string, singleLine bool) int) int
 		}
 	case '`':
 		tag := s[:runLen(s)]
-		n = closed(s, tag, tag, true)
+		// A run that opens nothing is one token: each of its marks would look
+		// at all the others again.
+		if n = closed(s, tag, tag, true); n == 0 {
+			return len(tag)
+		}
 	case '$':
 		if strings.HasPrefix(s, "$$") {
 			n = closed(s, "$$", "$$", false)

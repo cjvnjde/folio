@@ -113,6 +113,44 @@ it('opens the page of the address and gives each page its own', async () => {
   expect(result.current.doc?.path).toBe('Alpha.md')
 })
 
+it('starts with the page of the last visit', async () => {
+  history.replaceState(null, '', '/')
+  localStorage.setItem('test.last', id(2))
+  const { result } = await start()
+  expect(result.current.doc?.path).toBe('Beta.md')
+  expect(location.pathname).toBe(address.beta)
+})
+
+it.each(['gone', 'in the trash'])(
+  'starts with the first note when the page of the last visit is %s',
+  async (state) => {
+    history.replaceState(null, '', '/')
+    localStorage.setItem('test.last', id(1))
+    const [alpha, beta] = entries
+    vault.state.entries = state === 'gone' ? [beta] : [{ ...alpha, deleted: true }, beta]
+    const { result } = await start()
+    expect(result.current.doc?.path).toBe('Beta.md')
+    expect(location.pathname).toBe(address.beta)
+  },
+)
+
+it('starts without a page when the one of the last visit was the last note', async () => {
+  history.replaceState(null, '', '/')
+  localStorage.setItem('test.last', id(1))
+  vault.state.entries = []
+  const { result } = await start()
+  expect(result.current.active).toBe('')
+  expect(location.pathname).toBe('/')
+})
+
+it('still says that the page of an address is gone', async () => {
+  vault.state.entries = [entries[1]]
+  const { result } = await start()
+  expect(result.current.active).toBe('alpha-bdrls1')
+  expect(result.current.doc).toBeNull()
+  expect(location.pathname).toBe(address.alpha)
+})
+
 it.each(['Back', 'a shortcut'])(
   'saves a field that has the focus before %s opens another note',
   async (way) => {

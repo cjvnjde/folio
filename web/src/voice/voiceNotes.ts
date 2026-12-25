@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { errorMessage } from '../lib/errors'
-import { outOfSpace } from '../sync/storage'
+import { errorMessage, outOfSpace } from '../lib/errors'
 import type { Place } from './placing'
 import type { Meter } from './Levels'
 import { Recorder } from './recorder'
@@ -18,6 +17,12 @@ export interface Recording {
   silent?: boolean
   error?: string
   /** The sound is there, but it could not be saved. */
+  kept?: boolean
+}
+
+/** Why a recording is not in its note, and whether its sound is still on the device. */
+interface Failure {
+  error: string
   kept?: boolean
 }
 
@@ -93,6 +98,12 @@ export class VoiceNotes implements Meter {
     return !!this.recorder || !!this.state.recording?.kept
   }
 
+  /**
+   * Whether a recording on this device is not a file yet. Other than `busy`, it also
+   * knows those of other tabs, and those that wait for the next start of Folio.
+   */
+  unsaved = () => this.takes.unsaved()
+
   /** Starts to record at a place in a note. */
   async record(note: string, place: Place) {
     if (this.state.recording && this.state.recording.phase !== 'failed') return
@@ -139,31 +150,46 @@ export class VoiceNotes implements Meter {
     this.recorder = undefined
     if (take.discarded) return
     this.show({ phase: 'saving' })
-    const saved = await this.save(take, reason)
-    if (saved && reason) this.around.notify(`${reason} What was recorded until then is in the note.`)
+    const failure = await this.save(take, reason)
+    if (!failure && reason) this.around.notify(`${reason} What was recorded until then is in the note.`)
   }
 
-  // Makes a file of what is on the device and puts it into the note.
-  private async save(take: Take, reason?: string) {
+  // Makes a file of what is on the device and puts it into the note. Gives what went wrong,
+  // and shows it if the recorder is still the one of this recording.
+  private async save(take: Take, reason?: string): Promise<Failure | undefined> {
+    let failure: Failure | undefined
     try {
       const sound = await this.takes.sound(take)
-      if (!sound.size) {
-        await this.takes.forget(take.id)
-        if (this.take === take)
-          this.show({ phase: 'failed', error: reason ?? 'No sound came from the microphone.' })
-        return false
-      }
-      const { blob, ext, seconds } = await finished(sound)
-      const file = new File([blob], `${take.name}.${ext}`, { type: blob.type })
-      await this.jobs.attach(file, take.note, this.placed(take), seconds)
+      if (sound.size) {
+        const { blob, ext, seconds } = await finished(sound)
+        const file = new File([blob], `${take.name}.${ext}`, { type: blob.type })
+        await this.jobs.attach(file, take.note, this.placed(take), seconds)
+      } else failure = { error: reason ?? 'No sound came from the microphone.' }
       await this.takes.forget(take.id)
-      if (this.take === take) this.close()
-      return true
     } catch (error) {
-      const message = outOfSpace(error) ? 'This device has no room left.' : errorMessage(error)
-      if (this.take === take) this.show({ phase: 'failed', error: message, kept: true })
-      return false
+      failure = {
+        error: outOfSpace(error) ? 'This device has no room left.' : errorMessage(error),
+        kept: true,
+      }
     }
+    if (this.take !== take) return failure
+    if (failure) this.show({ phase: 'failed', ...failure })
+    else this.close()
+    return failure
+  }
+
+  // A recording without a recorder could not be saved: one that was thrown away and taken
+  // back, or one that broke off. The recorder comes back for it, with the ways to keep the
+  // sound, unless another recording has its place.
+  private offer(take: Take, failure: Failure) {
+    if (!failure.kept) return this.around.notify(failure.error)
+    if (this.take || this.state.recording)
+      return this.around.notify(
+        `A recording could not be saved: ${failure.error} It stays on this device, and Folio tries again when it opens the next time.`,
+      )
+    this.take = take
+    const { id, note, place } = take
+    this.emit({ recording: { id, note, place, phase: 'failed', ...failure }, visible: true })
   }
 
   private placed(take: Take) {
@@ -211,7 +237,11 @@ export class VoiceNotes implements Meter {
     void this.takes.keep(take).catch(() => undefined)
     this.around.notify('Recording discarded', () => {
       Object.assign(take, { discarded: undefined, place })
-      void this.takes.keep(take).then(() => this.save(take))
+      void this.takes
+        .keep(take)
+        .then(() => this.save(take))
+        .catch((error: unknown): Failure => ({ error: errorMessage(error), kept: true }))
+        .then((failure) => failure && this.offer(take, failure))
     })
   }
 
@@ -270,7 +300,11 @@ export class VoiceNotes implements Meter {
     await this.jobs.load()
     const left = await this.takes.left()
     let saved = 0
-    for (const take of left) if (await this.save(take)) saved++
+    for (const take of left) {
+      const failure = await this.save(take)
+      if (failure?.kept) this.offer(take, failure)
+      else if (!failure) saved++
+    }
     if (saved)
       this.around.notify(
         saved === 1 ? 'A recording that broke off is saved in its note.' : `${saved} recordings are saved.`,

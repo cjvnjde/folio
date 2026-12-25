@@ -1,3 +1,4 @@
+import { isStill } from '../ui/motion'
 import type { Rect } from './flowPicture'
 import type { Sequence, Token } from './sequence'
 
@@ -250,7 +251,6 @@ export function measure(picture: SVGGElement, seq: Sequence): Layout {
 const digits = /-?\d+(?:\.\d+)?/g
 const moving = ['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'width', 'height', 'points', 'd']
 const formOf = (value: string) => value.replace(digits, '#')
-const isCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const DURATION = 190
 
 /** Lets everything in a picture start where it was in the one before. */
@@ -265,7 +265,7 @@ export class Glide {
     also: (t: number) => void,
   ) {
     cancelAnimationFrame(this.frame)
-    if (!before || isCalm() || document.hidden) return also(1)
+    if (!before || isStill() || document.hidden) return also(1)
     const steps = [...stepsBetween(before, next, sameAs), also]
     const go = (t: number) => steps.forEach((step) => step(t))
     go(0)

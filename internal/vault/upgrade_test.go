@@ -123,3 +123,62 @@ func TestNewerDataIsLeftAlone(t *testing.T) {
 		t.Fatalf("changed the tables of a newer version: %d %v", tables, err)
 	}
 }
+
+// plan is how SQLite answers a query.
+func plan(t *testing.T, s *Store, query string, args ...any) string {
+	t.Helper()
+	rows, err := s.db.Query(`EXPLAIN QUERY PLAN `+query, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var steps []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		steps = append(steps, detail)
+	}
+	return strings.Join(steps, "; ")
+}
+
+// An edit with a link asks what its device uploaded since the base. The index of an
+// earlier version led through every operation that the device ever sent.
+func TestUpgradeFindsTheUploadsOfADeviceByCursor(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload(t, s, "first", "assets/image.png")
+	// What an earlier version left behind.
+	exec(t, s, `DROP INDEX IF EXISTS device_operations`)
+	exec(t, s, `CREATE INDEX IF NOT EXISTS submitted_paths ON vault_operations(device,submitted_path,cursor)`)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s = testStore(t, dir)
+	got := plan(t, s, uploadsOf, "A", 5)
+	if !strings.Contains(got, "device_operations (device=? AND cursor>?)") || strings.Contains(got, "TEMP B-TREE") {
+		t.Fatalf("reads more than the operations since the base: %s", got)
+	}
+	var old int
+	if err := s.db.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name='submitted_paths'`).Scan(&old); err != nil || old != 0 {
+		t.Fatalf("kept the index that nothing uses: %d %v", old, err)
+	}
+	// The second upload got another name, and the note of its device means that one.
+	second := op("second", "asset", "B", 9, 0)
+	second.Path, second.Data = "assets/image.png", []byte("second")
+	if p := apply(t, s, second).Path; p == "assets/image.png" {
+		t.Fatal("not the case to test")
+	}
+	note := op("n", "create", "B", 10, 0)
+	note.Path, note.Text = "Note.md", "![](assets/image.png)"
+	saved := apply(t, s, note)
+	if e, _ := s.Lookup("second"); saved.Text != "![]("+e.Path+")" {
+		t.Fatalf("the note shows %q, and its picture is %q", saved.Text, e.Path)
+	}
+}

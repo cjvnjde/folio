@@ -20,8 +20,11 @@ interface Board {
   ready: (show: (scene: Scene, undoable?: boolean) => void) => void
   change: (drawn: Pick<Scene, 'elements' | 'files'>) => void
   move: (view: View) => void
-  /** Saves the canvas and shows it in the note. It fails when it can't be saved. */
-  close: () => Promise<void>
+  /**
+   * Saves the canvas and shows it in the note. It fails when it can't be saved. `gone` says
+   * that nothing shows the canvas any more, so nobody can change it until it can be saved.
+   */
+  close: (gone?: boolean) => Promise<void>
 }
 
 const root = document.documentElement
@@ -133,7 +136,7 @@ export function openWhiteboard(view: EditorView, board: Board) {
   // Another note takes the place of this one.
   const gone = new ResizeObserver(() => {
     if (view.dom.isConnected) return
-    if (open) void board.close().catch(() => {})
+    if (open) void board.close(true).catch(() => {})
     open = false
     end()
   })

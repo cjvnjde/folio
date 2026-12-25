@@ -33,7 +33,7 @@ export class NoteReader {
     try {
       return await this.fetch(id)
     } catch (error) {
-      health.failed(error)
+      health.missed(error)
       if (cached && !health.reachable) return cached
       throw error
     }

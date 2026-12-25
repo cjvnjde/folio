@@ -557,6 +557,141 @@ func TestTheServerStopsDuringARun(t *testing.T) {
 	}
 }
 
+// A server that starts again knows of a run only what the table says. Until a
+// run saves its changes, it left nothing in the notes.
+func TestFolioStopsWhileARunSaves(t *testing.T) {
+	var s *Service
+	var asking, saving agreement
+	noted := func(to *agreement) {
+		s.tasks.mu.Lock()
+		defer s.tasks.mu.Unlock()
+		*to, _ = s.load(taskID)
+	}
+	opened, store, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		noted(&asking)
+		sendTool(w, "1", "create_note", `{"path":"Today.md","text":"A list","finalReply":"Done."}`)
+	})
+	s = opened
+	apply := s.tasks.apply
+	s.tasks.apply = func(op vault.Operation) (vault.Receipt, error) {
+		noted(&saving)
+		return apply(op)
+	}
+	turnOn(t, mux)
+	// Not at its time, which the table has as well.
+	started := now.Add(time.Hour)
+	*now = started
+	call(t, mux, "POST", "/api/ai/tasks/"+taskID+"/run", nil, 200)
+	finished(t, s)
+	if got := textOf(t, store, "Today.md"); got != "A list" {
+		t.Fatal(got)
+	}
+	for _, crash := range []struct {
+		left agreement
+		want string
+	}{{asking, "Nothing was changed in your notes."}, {saving, "version history"}} {
+		// Folio ended there.
+		if err := s.save(taskID, crash.left); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.clearInterrupted(); err != nil {
+			t.Fatal(err)
+		}
+		a, err := s.load(taskID)
+		if err != nil || a.Running || a.Last == nil || !a.Last.Failed || !strings.Contains(a.Last.Text, crash.want) || !a.Last.At.Equal(started) {
+			t.Errorf("wanted %q at %v: %+v %+v %v", crash.want, started, a, a.Last, err)
+		}
+	}
+}
+
+// The table can say that a task is running when it is not: the result of a run
+// could not be saved. The task goes on all the same.
+func TestATaskRunsAgainAfterItsResultWasNotSaved(t *testing.T) {
+	asked := 0
+	s, _, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		asked++
+		sendChunks(w, "Done.")
+	})
+	turnOn(t, mux)
+	if _, err := s.db.Exec(`CREATE TRIGGER full BEFORE UPDATE ON ai_tasks WHEN NEW.agreement NOT LIKE '%"running":true%' BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	if _, err := s.db.Exec(`DROP TRIGGER full`); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := s.load(taskID); err != nil || !a.Running || a.Last != nil || asked != 1 {
+		t.Fatalf("the result was saved: %+v %v, asked %d times", a, err, asked)
+	}
+	if task := seen(t, mux); task.Running || !task.Next.Equal(now.Add(2*time.Hour)) {
+		t.Fatalf("%+v", task)
+	}
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	if task := seen(t, mux); asked != 2 || task.Running || task.Last == nil || task.Last.Failed {
+		t.Fatalf("asked %d times, %+v", asked, task)
+	}
+	if a, err := s.load(taskID); err != nil || a.Running {
+		t.Errorf("%+v %v", a, err)
+	}
+}
+
+// A mistake in Folio ends a run like any other failure. Its result says what the
+// run can have left in the notes.
+func TestATaskSurvivesAPanic(t *testing.T) {
+	s, store, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		sendTool(w, "1", "create_note", `{"path":"Today.md","text":"A list","finalReply":"Done."}`)
+	})
+	turnOn(t, mux)
+	working := s.provider
+	s.provider = faulty{working}
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	if last := seen(t, mux).Last; last == nil || !last.Failed || !strings.HasSuffix(last.Text, "Nothing was changed in your notes.") || textOf(t, store, "Today.md") != "missing" {
+		t.Fatalf("%+v", last)
+	}
+	if panics.Swap(0) != 1 {
+		t.Fatal("wanted one panic")
+	}
+	s.provider = working
+	s.tasks.apply = func(vault.Operation) (vault.Receipt, error) { panic("a mistake in the vault") }
+	*now = now.Add(24 * time.Hour)
+	due(t, s)
+	if task := seen(t, mux); task.Running || !task.Last.Failed || !strings.HasSuffix(task.Last.Text, "See their version history.") {
+		t.Fatalf("%+v %+v", task, task.Last)
+	}
+	if a, err := s.load(taskID); err != nil || a.Running || a.Saving || a.Failures != 2 || panics.Swap(0) != 1 {
+		t.Errorf("%+v %v", a, err)
+	}
+}
+
+// unreadable is a vault with a mistake in its code.
+type unreadable struct{ tools.Files }
+
+func (unreadable) Read(string) (vault.Document, error) { panic("a mistake in the vault") }
+
+// A mistake in Folio must not keep the tasks from running at their next time.
+func TestTheSchedulerSurvivesAPanic(t *testing.T) {
+	asked := 0
+	s, _, mux, now := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		asked++
+		sendChunks(w, "Done.")
+	})
+	turnOn(t, mux)
+	*now = now.Add(24 * time.Hour)
+	docs := s.docs
+	s.docs = unreadable{docs}
+	if err := s.runDue(); err == nil || asked != 0 || panics.Swap(0) != 1 {
+		t.Fatal("wanted an error for the panic:", err, asked)
+	}
+	s.docs = docs
+	due(t, s)
+	if asked != 1 {
+		t.Errorf("ran %d times", asked)
+	}
+}
+
 func TestTurningATaskOffStopsItsRun(t *testing.T) {
 	entered := make(chan struct{})
 	s, store, mux, _ := taskFixture(t, taskText, func(_ http.ResponseWriter, r *http.Request, _ providerInput) {

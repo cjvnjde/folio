@@ -15,7 +15,9 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -81,7 +83,20 @@ func New(dataDir string, s *vault.Store, cfg Config) (*Worker, error) {
 	}
 	w.stop, w.cancel = context.WithCancel(context.Background())
 	w.changes, w.unsubscribe = s.Subscribe()
+	w.clearLeftovers()
 	return w, nil
+}
+
+// clearLeftovers removes the temporary folders of a sync that did not end, for
+// example because the process was killed. One of them can hold a gigabyte of
+// files from the other side.
+func (w *Worker) clearLeftovers() {
+	old, _ := os.ReadDir(w.state)
+	for _, entry := range old {
+		if name := entry.Name(); strings.HasPrefix(name, "git-peer-") || strings.HasPrefix(name, "git-index-") {
+			os.RemoveAll(filepath.Join(w.state, name))
+		}
+	}
 }
 
 func (w *Worker) Status() Status {

@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -214,4 +215,25 @@ func TestOldestFinishedRunIsForgottenFirst(t *testing.T) {
 	// It is still known as done, so that a late repeat costs nothing.
 	call(t, mux, "POST", "/api/ai/runs", snapshot("run-0", "one two"), 409)
 	call(t, mux, "DELETE", "/api/ai/runs/waiting", nil, 204)
+}
+
+// faulty is a provider with a mistake in its code.
+type faulty struct{ provider }
+
+func (faulty) complete(context.Context, completionRequest, func(string)) (completion, error) {
+	panic("a mistake in Folio")
+}
+
+// A mistake in Folio ends the run that met it, and nothing else.
+func TestARunSurvivesAPanic(t *testing.T) {
+	s, _, mux := fixture(t, answers("Fine."))
+	working := s.provider
+	s.provider = faulty{working}
+	if _, final := runEvents(t, mux, snapshot("broken", "one two")); final.Error != errFault.Error() || panics.Swap(0) != 1 {
+		t.Fatalf("%+v", final)
+	}
+	s.provider = working
+	if _, final := runEvents(t, mux, snapshot("works", "one two")); final.Error != "" || final.Reply != "Fine." {
+		t.Fatalf("%+v", final)
+	}
 }

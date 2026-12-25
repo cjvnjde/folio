@@ -1,7 +1,11 @@
-/** A place in a text, and what to write there instead. */
-export interface Change {
+/** A stretch of a text. */
+export interface Span {
   from: number
   to: number
+}
+
+/** A place in a text, and what to write there instead. */
+export interface Change extends Span {
   insert: string
 }
 

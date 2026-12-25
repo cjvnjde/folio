@@ -151,6 +151,8 @@ export const calloutTitles = EditorState.transactionFilter.of((tr): Filtered => 
   const callout = calloutTitleAt(state, main.from)
   if (!callout) return (back && backToTitle(state)) || tr
   const { mark, title } = callout
+  // The caret rests in the title, but the change is elsewhere: a property, for example.
+  if (!tr.changes.touchesRange(state.doc.lineAt(mark.from).from, title.to)) return tr
 
   // The edit itself, and what it means for the space before the title.
   const spaced = (edit: Transaction | (TransactionSpec & { changes: ChangeSet })): Filtered => {

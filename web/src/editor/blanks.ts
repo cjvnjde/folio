@@ -13,17 +13,13 @@ import { bodyStart } from '../markdown/properties'
 import { keepsBlanks } from '../vault/noteFolders'
 import { fillTemplate, headerChanges, type Values } from '../vault/templates'
 import { treeTo } from './syntax'
+import type { Span } from './textChanges'
 import type { EditorProps } from './types'
 import { markdownSupport } from '../markdown/grammar'
 
 // CodeMirror's own snippets forget their fields when the caret leaves them and
 // change the indentation. Blanks are part of the note instead, so they can
 // still be filled in after a reload or on another device.
-interface Span {
-  from: number
-  to: number
-}
-
 export class BlankWidget extends WidgetType {
   constructor(
     readonly words: string,

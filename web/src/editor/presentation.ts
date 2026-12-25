@@ -1,6 +1,6 @@
 import { Facet } from '@codemirror/state'
 import type { DecorationSet } from '@codemirror/view'
-import type { Span } from './gallery'
+import type { Span } from './textChanges'
 import type { EditorProps } from './types'
 import type { OtherNotes } from './views'
 

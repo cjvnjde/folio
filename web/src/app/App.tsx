@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Drawer } from '@base-ui/react/drawer'
 import { Clock, Settings as SettingsIcon } from 'lucide-react'
 import Assistant from '../assistant/Assistant'
@@ -146,8 +147,19 @@ export default function App({
     const ends = change.ai?.enabled === false && (prefs.side === 'Chat' || prefs.side === 'Comments')
     update(ends ? { ...change, side: null } : change)
   }
+  // The assistant draws into the side panel and over the note, so its message goes to the
+  // panel that is open. A notice tells of it while none is.
+  const assistantFailed = () => notify('The assistant can’t be shown. Reload Folio to try again.')
+  function inOpenPanel(message: ReactNode) {
+    const panel = shown.chatHost ?? shown.commentsHost
+    return panel ? createPortal(message, panel) : null
+  }
   async function logout() {
     if (voice.busy) return notify('Stop the recording before you sign out.')
+    if (await voice.unsaved())
+      return notify(
+        'A recording on this device is not saved yet. Finish it in its tab, or reload Folio to save it, before you sign out.',
+      )
     try {
       await vault.signOut()
       signOut()
@@ -377,31 +389,34 @@ export default function App({
             className={`document-area ${prefs.contentWidth}${noChatBelow ? ' no-ai' : ''}`}
           >
             {pageContent()}
-            <Assistant
-              ref={assistant}
-              recent={recent}
-              session={session}
-              dark={dark}
-              preferences={prefs.ai}
-              vault={vault}
-              recentNotes={latest}
-              tasks={tasks}
-              editor={editor}
-              selection={selection}
-              rect={rect}
-              chatHost={shown.chatHost}
-              minimized={prefs.chatMinimized}
-              setMinimized={(chatMinimized) => update({ chatMinimized })}
-              showChat={() => panels.showSide('Chat')}
-              hideChat={closeSide}
-              commentsHost={shown.commentsHost}
-              showComments={() => panels.showSide('Comments')}
-              hideComments={closeSide}
-              onUnsent={setUnsent}
-              onTag={showTag}
-              onCreated={openCreated}
-              onError={notify}
-            />
+            {/* What a chat stored is drawn here. An error in it leaves the note as it is. */}
+            <ErrorBoundary failed={assistantFailed} place={inOpenPanel}>
+              <Assistant
+                ref={assistant}
+                recent={recent}
+                session={session}
+                dark={dark}
+                preferences={prefs.ai}
+                vault={vault}
+                recentNotes={latest}
+                tasks={tasks}
+                editor={editor}
+                selection={selection}
+                rect={rect}
+                chatHost={shown.chatHost}
+                minimized={prefs.chatMinimized}
+                setMinimized={(chatMinimized) => update({ chatMinimized })}
+                showChat={() => panels.showSide('Chat')}
+                hideChat={closeSide}
+                commentsHost={shown.commentsHost}
+                showComments={() => panels.showSide('Comments')}
+                hideComments={closeSide}
+                onUnsent={setUnsent}
+                onTag={showTag}
+                onCreated={openCreated}
+                onError={notify}
+              />
+            </ErrorBoundary>
           </div>
           <div className="history-host" ref={setHistoryHost} />
         </Drawer.SwipeArea>

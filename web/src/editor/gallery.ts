@@ -3,11 +3,8 @@ import { EditorSelection, type EditorState, type Text as Doc } from '@codemirror
 import type { Tree } from '@lezer/common'
 import { linkedFile, picturePath } from '../vault/fileTypes'
 import { reel } from './reel'
+import type { Span } from './textChanges'
 
-export interface Span {
-  from: number
-  to: number
-}
 export interface Picture extends Span {
   target: string
   wiki: boolean

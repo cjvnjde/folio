@@ -1,7 +1,9 @@
 import type { Entry } from '../api'
+import { basename } from './paths'
 
 // The same rules as internal/vault/paths.go. The server checks them again;
-// here they stop a change before it is stored for sync.
+// here they stop a change before it is stored for sync. One rule is only here:
+// nobody gets a name with a blank at its start or end, which is hard to see.
 
 export const bytes = (text: string) => new Blob([text]).size
 
@@ -13,10 +15,22 @@ export function validateText(text: string) {
 
 export function validatePath(entries: Entry[], path: string, kind: Entry['kind'], id?: string) {
   const parts = path.split('/')
+  // A name from outside Folio can have such blanks. Its folder takes new files
+  // all the same, and the file keeps its name when it only moves.
+  const there = (name: string, i: number) => {
+    const folder = parts.slice(0, i + 1).join('/')
+    return entries.some(
+      (e) =>
+        !e.deleted &&
+        (e.path === folder || (e.id === id && i === parts.length - 1 && basename(e.path) === name)),
+    )
+  }
   if (
-    parts.some((p) => !p || /^(?:\.|%2e)/i.test(p) || p.trim() !== p || bytes(p) > 255) ||
+    parts.some(
+      (p, i) => !p || /^(?:\.|%2e)/i.test(p) || (p.trim() !== p && !there(p, i)) || bytes(p) > 255,
+    ) ||
     bytes(path) > 4095 ||
-    /[\p{Cc}:\\]|%2f|%5c/iu.test(path)
+    /[\p{Cc}:\\\ud800-\udfff]|%2f|%5c/iu.test(path)
   ) {
     throw new Error('Use a visible filename without reserved characters or empty path segments.')
   }

@@ -10,6 +10,7 @@ import { chosenTheme, showTheme } from './ui/theme'
 import { forgetSession, remember, remembered, sameSession, type Session } from './session/session'
 import { SignIn, SignInAgain } from './session/SignIn'
 import { clearDevice } from './sync/device'
+import { keepTakes } from './voice/takes'
 
 // A deployment can replace the workspace bundle while the sign-in page is open.
 let loaded: typeof import('./app/App').default | undefined
@@ -47,7 +48,7 @@ const opening = (
 async function admit(session: Session) {
   try {
     if (!session.trusted) {
-      await clearDevice(session)
+      await clearDevice(session, keepTakes)
       forgetSession()
     } else if (!remember(session)) {
       throw new Error('This browser cannot keep you signed in. Clear “Keep me signed in” and try again.')

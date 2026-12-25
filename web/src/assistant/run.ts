@@ -18,6 +18,7 @@ import { sha256 } from '../lib/sha256'
 import type { Question } from './Permission'
 
 interface Watch {
+  /** How far the run is. It is not called any more once the run has ended. */
   update?: (value: { stream: string; progress: string; question?: Question }) => void
   /** Looks at a canvas for the assistant. */
   look?: (call: CanvasCall) => Promise<CanvasResult>
@@ -29,13 +30,18 @@ interface Watch {
 export async function run(
   prompt: Omit<RunRequest, 'hash' | 'now'>,
   signal: AbortSignal,
-  { update, look, compacted }: Watch = {},
+  { update: tell, look, compacted }: Watch = {},
 ): Promise<RunEvent> {
   const hash = await sha256(prompt.text)
   signal.throwIfAborted()
   // The server names a run after its request.
   let id = prompt.requestId
   let running = false
+  // An answer to a question can fail long after the run has ended. Nobody shows it then.
+  let ended = false
+  const update: NonNullable<Watch['update']> = (value) => {
+    if (!ended) tell?.(value)
+  }
   async function answer(call: CanvasCall) {
     const result = await look?.(call).catch((error: unknown) => ({ error: errorMessage(error) }))
     // Without an answer, the run goes on after a while.
@@ -44,7 +50,7 @@ export async function run(
   function permission(question: ServerQuestion, error?: string) {
     async function answer(allow: boolean) {
       // Before the answer is sent, because the run goes on with it at once.
-      update?.({ stream: '', progress: '' })
+      update({ stream: '', progress: '' })
       try {
         await allowCall(id, question.id, allow, signal)
       } catch (reason) {
@@ -53,7 +59,7 @@ export async function run(
         permission(question, errorMessage(reason))
       }
     }
-    update?.({
+    update({
       stream: '',
       progress: '',
       question: { ...question, error, answer: (allow) => void answer(allow) },
@@ -76,6 +82,7 @@ export async function run(
         preview = undefined
       }
       function close() {
+        ended = true
         cancelPreview()
         window.clearTimeout(disconnect)
         stream.close()
@@ -94,7 +101,7 @@ export async function run(
           if (event.progress) {
             cancelPreview()
             reply = ''
-            update?.({ stream: '', progress: event.progress })
+            update({ stream: '', progress: event.progress })
           }
           if (event.compacted) compacted?.(event.compacted)
           if (event.canvas) void answer(event.canvas)
@@ -109,7 +116,7 @@ export async function run(
             // re-rendering an increasingly long Markdown answer.
             preview ??= window.setTimeout(() => {
               preview = undefined
-              update?.({ stream: reply, progress: '' })
+              update({ stream: reply, progress: '' })
             }, 50)
           }
           if (event.done) {

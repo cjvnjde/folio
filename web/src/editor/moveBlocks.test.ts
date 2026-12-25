@@ -123,7 +123,7 @@ describe('dropping blocks', () => {
     const callout = note('> [!NOTE] T', '> one', '>', '> two', '> three')
     expect(drop(note('‸' + diagram + '‸', '', callout), 'three')).toBe(note(callout, '', '‸' + diagram + '‸'))
     expect(drop(note('One', '', callout, '', '‸' + diagram + '‸'), '[!NOTE]')).toBe(
-      note('One', '', '‸' + diagram + '‸', '', callout, ''),
+      note('One', '', '‸' + diagram + '‸', '', callout),
     )
     expect(drop(note('‸$$', 'x', '$$‸', '', '- a', '- b'), '- b')).toBe(
       note('- a', '- b', '', '‸$$', 'x', '$$‸'),
@@ -135,13 +135,13 @@ describe('dropping blocks', () => {
 
   it('never lands inside another block', () => {
     const code = note('```', 'x', 'y', 'z', '```')
-    expect(drop(note(code, '', '‸a‸'), 'x')).toBe(note('‸a‸', '', code, ''))
-    expect(drop(note('One', '', code, '', '‸a‸'), 'x')).toBe(note('One', '', '‸a‸', '', code, ''))
+    expect(drop(note(code, '', '‸a‸'), 'x')).toBe(note('‸a‸', '', code))
+    expect(drop(note('One', '', code, '', '‸a‸'), 'x')).toBe(note('One', '', '‸a‸', '', code))
     expect(drop(note('---', 'a: 1', '---', 'One', '', '‸b‸'), 'a: 1')).toBe(
-      note('---', 'a: 1', '---', '‸b‸', '', 'One', ''),
+      note('---', 'a: 1', '---', '‸b‸', '', 'One'),
     )
     const named = note('<!-- folio:table costs -->', table)
-    expect(drop(note(named, '', '‸a‸'), 'folio:table')).toBe(note('‸a‸', '', named, ''))
+    expect(drop(note(named, '', '‸a‸'), 'folio:table')).toBe(note('‸a‸', '', named))
   })
 
   it('moves items within lists, at the closest level', () => {
@@ -152,7 +152,7 @@ describe('dropping blocks', () => {
     expect(drop(note('- [ ] ‸a‸', '- [x] b', '', 'End'), 'End')).toBe(
       note('- [x] b', '', 'End', '', '- [ ] ‸a‸'),
     )
-    expect(drop(note('- a', '', '- b', '', '- ‸c‸'), '- a')).toBe(note('- a', '', '- ‸c‸', '', '- b', ''))
+    expect(drop(note('- a', '', '- b', '', '- ‸c‸'), '- a')).toBe(note('- a', '', '- ‸c‸', '', '- b'))
   })
 
   it('counts numbered lists anew', () => {
@@ -166,11 +166,9 @@ describe('dropping blocks', () => {
 
   it('puts other blocks into the item above them', () => {
     expect(drop(note('- a', '- b', '', '‸' + table + '‸'), '- a')).toBe(
-      note('- a', '', '  ‸| a |', '  | - |', '  | b |‸', '', '- b', ''),
+      note('- a', '', '  ‸| a |', '  | - |', '  | b |‸', '', '- b'),
     )
-    expect(drop(note('- a', '- b', '', '‸![a](a.png)‸'), '- a')).toBe(
-      note('- a', '  ‸![a](a.png)‸', '- b', ''),
-    )
+    expect(drop(note('- a', '- b', '', '‸![a](a.png)‸'), '- a')).toBe(note('- a', '  ‸![a](a.png)‸', '- b'))
     expect(drop(note('- a', '  ‸![a](a.png)‸', '- b', '', 'End'), 'End')).toBe(
       note('- a', '- b', '', 'End', '', '‸![a](a.png)‸'),
     )
@@ -178,7 +176,7 @@ describe('dropping blocks', () => {
 
   it('moves the rows of a paragraph', () => {
     expect(drop(note('‸a‸', 'b', 'c'), 'b')).toBe(note('b', '‸a‸', 'c'))
-    expect(drop(note('a', 'b', '', '‸c‸'), 'a')).toBe(note('a', '‸c‸', 'b', ''))
+    expect(drop(note('a', 'b', '', '‸c‸'), 'a')).toBe(note('a', '‸c‸', 'b'))
     expect(drop(note('a', '‸b‸', 'c', '', 'd'), 'd')).toBe(note('a', 'c', '', 'd', '', '‸b‸'))
   })
 
@@ -209,10 +207,34 @@ describe('dropping blocks', () => {
   })
 })
 
+describe('the end of the note', () => {
+  it('stays as it is: a line break ends the note or none does', () => {
+    expect(up(note('One', '', 'Two', '', '‸Three'))).toBe(note('One', '', '‸Three', '', 'Two'))
+    expect(up(note('One', '', 'Two', '', '‸Three', ''))).toBe(note('One', '', '‸Three', '', 'Two', ''))
+    expect(down(note('One', '', '‸Two', '', 'Three', ''))).toBe(note('One', '', 'Three', '', '‸Two', ''))
+    expect(up(note('- a', '- b', '- ‸c', ''))).toBe(note('- a', '- ‸c', '- b', ''))
+    expect(up(note('> a', '>', '> ‸b', ''))).toBe(note('> ‸b', '>', '> a', ''))
+    expect(drop(note('One', '', table, '', '‸Two‸', ''), 'One', true)).toBe(
+      note('‸Two‸', '', 'One', '', table, ''),
+    )
+  })
+
+  it('has a block that is dropped on its empty last line before the line break', () => {
+    const state = open(editorState(note('‸One‸', '', 'Two', '', 'Three', '')))
+    const last = state.doc.lines
+    expect(go(state, dropPlace(state, selectedRows(state)!, last, true))).toBe(
+      note('Two', '', 'Three', '', '‸One‸', ''),
+    )
+    expect(go(state, dropPlace(state, selectedRows(state)!, last - 1, true))).toBe(
+      note('Two', '', 'Three', '', '‸One‸', ''),
+    )
+  })
+})
+
 describe('moving with the keys', () => {
   it('passes one block after the other', () => {
     expect(down(note('‸a', '', table, '', 'b'))).toBe(note(table, '', '‸a', '', 'b'))
-    expect(up(note('a', '', table, '', '‸b'))).toBe(note('a', '', '‸b', '', table, ''))
+    expect(up(note('a', '', table, '', '‸b'))).toBe(note('a', '', '‸b', '', table))
     expect(up('‸a')).toBeNull()
     expect(down(note('‸a', ''))).toBeNull()
   })
@@ -256,6 +278,6 @@ describe('moving with the keys', () => {
 
   it('passes a list as a whole with other blocks', () => {
     expect(down(note('a‸', '', '- b', '- c', '', 'End'))).toBe(note('- b', '- c', '', 'a‸', '', 'End'))
-    expect(up(note('- b', '- c', '', 'a‸'))).toBe(note('a‸', '', '- b', '- c', ''))
+    expect(up(note('- b', '- c', '', 'a‸'))).toBe(note('a‸', '', '- b', '- c'))
   })
 })

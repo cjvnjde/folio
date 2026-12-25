@@ -1,9 +1,9 @@
 import type { EditorView } from '@codemirror/view'
-import type { Span } from './gallery'
 import { commitLayout, sizesFor } from './layout'
 import { takeKeys } from './openView'
 import { pointerDrag } from './pointerDrag'
 import { sameSize, type BlockSize, type PreviewSizes } from './resize'
+import type { Span } from './textChanges'
 
 const narrowest = 64
 const widest = 4096

@@ -1,7 +1,9 @@
-import type { ChangeDesc } from '@codemirror/state'
+import type { ChangeDesc, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import TurndownService from 'turndown'
+import { enclosing, isRaw } from '../markdown/nodes'
 import { placeMedia } from './input'
+import { treeTo } from './syntax'
 import type { EditorProps } from './types'
 
 const markdown = new TurndownService({
@@ -23,6 +25,10 @@ export function asMarkdown(html: string) {
   root
     .querySelectorAll('head,style,script,iframe,form,object,embed,svg,link,meta,template')
     .forEach((el) => el.remove())
+  // A code editor copies its lines in one box that keeps their spaces. As Markdown they
+  // would lose the indentation and get a backslash before every "_" and "*".
+  const [box] = root.children
+  if (root.children.length === 1 && box instanceof HTMLElement && box.style.whiteSpace === 'pre') return ''
   // Google Docs puts everything it copies in a <b> that isn't bold.
   for (const el of root.querySelectorAll<HTMLElement>('b,strong'))
     if (/^(?:normal|400)$/.test(el.style.fontWeight)) el.replaceWith(...el.childNodes)
@@ -42,6 +48,12 @@ export function asMarkdown(html: string) {
     if (el.tagName === 'IMG' && !el.hasAttribute('src')) el.replaceWith(el.getAttribute('alt') ?? '')
   }
   return markdown.turndown(root)
+}
+
+/** Whether text at a position is taken as written, as in code, a formula or the properties. */
+export function takenAsWritten(state: EditorState, pos: number) {
+  const tree = treeTo(state, pos)
+  return ([-1, 1] as const).every((side) => enclosing(tree.resolveInner(pos, side), isRaw))
 }
 
 export function clipboard(props: () => EditorProps) {
@@ -93,7 +105,8 @@ export function clipboard(props: () => EditorProps) {
           void upload(view, Array.from(data.files), from, to)
           return true
         }
-        if (plainPaste) return false
+        // Markdown made of a web page would show its marks and backslashes in code.
+        if (plainPaste || takenAsWritten(view.state, from)) return false
         let insert = data.getData('text/markdown')
         if (!insert) {
           const html = data.getData('text/html')

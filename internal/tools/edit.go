@@ -2,6 +2,7 @@ package tools
 
 import (
 	"path"
+	"regexp"
 	"strings"
 
 	"folio/internal/links"
@@ -141,7 +142,7 @@ type attachArgs struct {
 	refArgs
 	FileID string `json:"fileId" jsonschema:"ID or path of an attachment or another note"`
 	Embed  bool   `json:"embed,omitempty" jsonschema:"Show the file in the note, as for a picture or canvas, instead of a link"`
-	After  string `json:"after,omitempty" jsonschema:"Exact text that is there once, to insert the file below it. By default it goes to the end"`
+	After  string `json:"after,omitempty" jsonschema:"Exact text that is there once, to insert the file below the paragraph, list or table that has it. By default it goes to the end"`
 }
 
 var attachFile = Define(Tool{
@@ -164,7 +165,13 @@ var attachFile = Define(Tool{
 			if err != nil {
 				return err
 			}
-			at = place.To
+			// Below the block that has the text, and not out of what the owner selected.
+			at = blockEnd(doc.Text, place.To)
+			for _, s := range c.Changes.Editable(doc.ID) {
+				if s.From <= place.To && place.To <= s.To {
+					at = min(at, s.To)
+				}
+			}
 		} else if spans := c.Changes.Editable(doc.ID); len(spans) > 0 {
 			at = spans[len(spans)-1].To
 		}
@@ -176,6 +183,26 @@ var attachFile = Define(Tool{
 		return c.edit(ch, Edit{Span{at, at}, paragraph(doc.Text, at, link)})
 	})
 })
+
+var headingLine = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t]|$)`)
+
+// blockEnd is where the paragraph, list or table at a position ends: at the end of
+// the last line before an empty one. A heading ends with its own line.
+func blockEnd(text string, at int) int {
+	for {
+		stop := strings.IndexByte(text[at:], '\n')
+		if stop < 0 {
+			return len(text)
+		}
+		end := at + stop
+		line := strings.TrimSuffix(text[strings.LastIndexByte(text[:at], '\n')+1:end], "\r")
+		next, _, _ := strings.Cut(text[end+1:], "\n")
+		if headingLine.MatchString(line) || strings.TrimSpace(next) == "" {
+			return strings.LastIndexByte(text[:at], '\n') + 1 + len(line)
+		}
+		at = end + 1
+	}
+}
 
 // paragraph sets a text apart from what is before and after it.
 func paragraph(note string, at int, text string) string {

@@ -117,6 +117,24 @@ func TestRefusedUploads(t *testing.T) {
 	}
 }
 
+// A file that was deleted for good is never taken again. The browser has to
+// hear that, or it sends the whole file again with every sync.
+func TestUploadForADeletedFileSaysThatItIsGone(t *testing.T) {
+	a := signedIn(t)
+	picture := a.upload("Photo.png", "one", 200)
+	a.change(vault.Operation{Kind: vault.OpKindTrash, EntityID: picture.EntityID, BaseRevision: 1}, 200)
+	a.call("DELETE", "/api/trash", "", 200)
+
+	next := a.stamp(vault.Operation{Kind: vault.OpKindAsset, EntityID: picture.EntityID, Path: picture.Path, BaseRevision: 1})
+	body, contentType := uploadForm(t, encode(t, next), "second")
+	r := a.request("POST", "/api/assets", body)
+	r.Header.Set("Content-Type", contentType)
+	w := a.send(r, http.StatusConflict)
+	if failed := decode[SyncFailure](t, w); failed.FailedOpID != next.OpID || !failed.Purged {
+		t.Fatalf("%+v", failed)
+	}
+}
+
 // The server gives up on slow requests, but a large file over a weak
 // connection takes its time.
 func TestSlowUploadOutlivesTheRequestTimeout(t *testing.T) {

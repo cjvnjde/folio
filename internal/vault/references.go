@@ -45,7 +45,7 @@ func (s *Store) canCheckReferences() bool {
 		return false
 	}
 	for p := range s.blocked {
-		if fileKind(p) == KindNote {
+		if FileKind(p) == KindNote {
 			return false
 		}
 	}

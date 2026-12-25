@@ -284,3 +284,13 @@ func TestATranscriptKeepsWhatStaysTrue(t *testing.T) {
 		t.Error("the run itself still needs what the provider signed")
 	}
 }
+
+// The room that is left for the answer of a server can be smaller than the mark
+// of a cut.
+func TestShortenWithHardlyAnyRoom(t *testing.T) {
+	for size, want := range map[int]string{0: "…", 1: "…", 2: "…", 3: "…", 4: "a…", 5: "aébc"} {
+		if got := shorten("aébc", size); got != want {
+			t.Errorf("shorten to %d: %q, want %q", size, got, want)
+		}
+	}
+}

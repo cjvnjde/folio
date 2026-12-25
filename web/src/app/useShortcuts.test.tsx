@@ -53,6 +53,18 @@ it('runs the action of a shortcut and keeps the key from the browser', () => {
   expect(press('k')).toBe(true)
 })
 
+it('knows the key for a comment by its place, because Option changes its letter on a Mac', () => {
+  const run = actions()
+  const { unmount } = renderHook(useShortcuts, run)
+  expect(press('µ', { metaKey: true, altKey: true, code: 'KeyM' })).toBe(false)
+  expect(run.comment).toHaveBeenCalledTimes(1)
+  // AltGr types that letter on other keyboards, and Windows reports it as Ctrl with Alt.
+  const altGr = { ctrlKey: true, altKey: true, code: 'KeyM', modifierAltGraph: true }
+  expect(press('µ', altGr)).toBe(true)
+  expect(run.comment).toHaveBeenCalledTimes(1)
+  unmount()
+})
+
 it('leaves a key to the browser while its action is not available', () => {
   const unavailable: Actions = { ...actions(), find: false, comment: null }
   const { rerender, unmount } = renderHook(useShortcuts, unavailable)

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"folio/internal/offset"
 	"folio/internal/vault"
 )
 
@@ -147,7 +146,8 @@ func (c *Call) look(f io.ReaderAt, e vault.Entry, mime string) (Media, bool) {
 func wholeText(text string) string {
 	for n := len(text); n > 0 && n > len(text)-utf8.UTFMax; n-- {
 		if last := text[:n]; utf8.ValidString(last[max(0, n-utf8.UTFMax):]) || validEnd(last) {
-			return offset.Left(last, len(last))
+			// The line feed of this carriage return may be the next byte.
+			return strings.TrimSuffix(last, "\r")
 		}
 	}
 	return text

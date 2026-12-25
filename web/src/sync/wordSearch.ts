@@ -1,6 +1,8 @@
 // The server searches with the same rules, see internal/vault/search.go. Both
 // have to pass the cases in wordSearch.cases.json.
 
+import { escaped } from '../lib/text'
+
 /** Where a note has the words of a query. */
 export interface WordMatch {
   /** 0 with the words as they were written, 1 with all of them, and more with every typo. */
@@ -18,8 +20,6 @@ interface Word {
 
 // Together, the words can have this many letters missing, added or different.
 const maxTypos = 3
-
-export const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
 
 const lower = (code: number) => String.fromCodePoint(code).toLowerCase().codePointAt(0)!
 

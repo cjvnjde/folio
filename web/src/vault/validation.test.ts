@@ -1,0 +1,30 @@
+import { expect, it } from 'vitest'
+import type { Entry } from '../api'
+import { validatePath } from './validation'
+
+const entry = (path: string, kind: Entry['kind'] = 'folder'): Entry => ({
+  id: path,
+  path,
+  kind,
+  revision: 1,
+  size: 1,
+  hash: '',
+})
+const refused = 'Use a visible filename'
+
+it('refuses a name that the server can’t read: half of a character', () => {
+  expect(() => validatePath([], 'Prompts/Plan 👍.md', 'note')).not.toThrow()
+  expect(() => validatePath([], 'Prompts/Plan \ud83d.md', 'note')).toThrow(refused)
+})
+
+it('gives nobody a name with a blank at its start or end, but works with one that is there', () => {
+  // Made outside Folio, where the server takes such names.
+  const entries = [entry('Notes '), entry('Notes / draft.md', 'note'), entry('Other')]
+  expect(() => validatePath(entries, 'Plans /A.md', 'note')).toThrow(refused)
+  expect(() => validatePath(entries, 'Other/ A.md', 'note')).toThrow(refused)
+  expect(() => validatePath(entries, 'Notes /A.md', 'note')).not.toThrow()
+  expect(() => validatePath(entries, 'Notes /Sub/A.md', 'note')).not.toThrow()
+  // The file keeps its name when it only moves.
+  expect(() => validatePath(entries, 'Other/ draft.md', 'note', 'Notes / draft.md')).not.toThrow()
+  expect(() => validatePath(entries, 'Other/ draft.md', 'note', 'Other')).toThrow(refused)
+})

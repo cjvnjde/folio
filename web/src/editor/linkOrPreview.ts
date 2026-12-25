@@ -5,11 +5,11 @@ import { enclosing, isTextBlock } from '../markdown/nodes'
 import { hasPreview, imagePath, linkedFile } from '../vault/fileTypes'
 import { decodeFragment, resolve } from '../vault/links'
 import { basename, noteName } from '../vault/paths'
-import type { Span } from './gallery'
 import { isVideoLink } from './hosted'
 import { lineMarkers } from './lists'
 import { below } from './mediaDrag'
 import { workspace, type Link } from './presentation'
+import type { Span } from './textChanges'
 
 // A note shows what is in a file, or a link to it. In the Markdown, the "!" in front of the
 // link is the difference.

@@ -482,6 +482,22 @@ describe('a board', () => {
     expect(view.onError).toHaveBeenCalledWith('The tag “winter” is in the text of “Oslo”. Change it there.')
   })
 
+  it('moves a card whose note spells the tag of its column in another way', async () => {
+    const view = await open(board + '\ngroup: tags', {
+      'One.md': '---\ntags: [Work]\n---\n',
+      'Two.md': '---\ntags: [plan, work]\n---\n',
+      'Three.md': '---\ntags: ["#WORK"]\n---\n',
+      'Four.md': '---\ntags: [Later]\n---\n',
+    })
+    expect(columns(view)).toEqual(['Later: Four', 'plan: Two', 'Work: One: Three: Two'])
+    await moveTo(view, 'Two', 'Later', 'Work')
+    expect(view.files.get('Two.md')).toBe('---\ntags: [plan, Later]\n---\n')
+    await moveTo(view, 'Three', 'No tags', 'Work')
+    expect(view.files.get('Three.md')).toBe('---\ntags: []\n---\n')
+    expect(view.onError).not.toHaveBeenCalled()
+    expect(columns(view)).toEqual(['Later: Four: Two', 'plan: Two', 'Work: One', 'No tags: Three'])
+  })
+
   it('shares its room between the columns', async () => {
     const many = Object.fromEntries(
       Array.from({ length: 12 }, (_, i) => [

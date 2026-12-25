@@ -33,3 +33,18 @@ it('tells a server that is away from one that refuses', () => {
   health.failed(new ApiError('Broken', 500))
   expect(health).toMatchObject({ online: true, expired: false, error: 'Broken' })
 })
+
+it('lets a sync pass find out whether the server is away when something else can’t reach it', () => {
+  const check = vi.fn()
+  health = new Health(() => {}, check)
+  health.missed(new ApiError('Broken', 500))
+  expect(check).not.toHaveBeenCalled()
+  health.missed(new TypeError('Failed to fetch'))
+  health.missed(new TypeError('Failed to fetch'))
+  expect(health.online).toBe(false)
+  expect(check).toHaveBeenCalledTimes(1)
+  // A pass that fails must not start the next one by itself: it waits longer each time.
+  health.reached()
+  health.failed(new TypeError('Failed to fetch'))
+  expect(check).toHaveBeenCalledTimes(1)
+})

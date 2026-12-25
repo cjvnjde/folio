@@ -16,3 +16,15 @@ func TestCutsKeepCharactersWhole(t *testing.T) {
 		}
 	}
 }
+
+// A caller that has less room than it needs asks for a length below zero.
+func TestCutsGiveNothingForLessThanNothing(t *testing.T) {
+	for _, n := range []int{-1, -2, -100} {
+		if got := Left("abc", n); got != "" {
+			t.Errorf("left %d: %q", n, got)
+		}
+		if got := Right("abc", n); got != "" {
+			t.Errorf("right %d: %q", n, got)
+		}
+	}
+}

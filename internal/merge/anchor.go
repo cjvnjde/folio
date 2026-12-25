@@ -20,31 +20,18 @@ func Slice(text string, from, to int) (string, error) {
 	return text[lo:hi], nil
 }
 
-func boundary(text string, i int) bool {
-	return i == 0 || i == len(text) || text[i-1] != '\r' || text[i] != '\n'
-}
-
+// bounds turns a range in UTF-16 units into one in bytes. The rules of what a
+// position can be are those of the offset package.
 func bounds(text string, from, to int) (int, int, bool) {
-	if from < 0 || to < from || to > len(text) || !utf8.ValidString(text) {
+	if from < 0 || to < from || !utf8.ValidString(text) {
 		return 0, 0, false
 	}
-	lo, hi := -1, 0
-	for i, r := range text {
-		if hi == from {
-			lo = i
-		}
-		if hi >= to {
-			return lo, i, lo >= 0 && hi == to && boundary(text, lo) && boundary(text, i)
-		}
-		hi++
-		if r > 0xffff {
-			hi++
-		}
+	lo, ok := offset.Bytes(text, from)
+	if !ok || !offset.Boundary(text, lo) {
+		return 0, 0, false
 	}
-	if hi == from {
-		lo = len(text)
-	}
-	return lo, len(text), lo >= 0 && hi == to && boundary(text, lo)
+	n, ok := offset.Bytes(text[lo:], to-from)
+	return lo, lo + n, ok && offset.Boundary(text, lo+n)
 }
 
 // Reanchor never treats an approximate match or a changed passage as a safe
@@ -65,7 +52,7 @@ func Reanchor(before, after string, from, to int, quote, prefix, suffix string) 
 	if wasRepeated {
 		edits = changes(before, after)
 		mapped := mapRange(edits, lo, hi, false)
-		if mapped >= 0 && boundary(after, mapped) && boundary(after, mapped+len(quote)) &&
+		if mapped >= 0 && offset.Boundary(after, mapped) && offset.Boundary(after, mapped+len(quote)) &&
 			strings.Count(before, quote) == strings.Count(after, quote) {
 			start = offset.UTF16(after[:mapped])
 			return start, start + to - from, true
@@ -80,7 +67,7 @@ func Reanchor(before, after string, from, to int, quote, prefix, suffix string) 
 		at += i
 		i = at + 1 // include overlapping occurrences
 		right := at + len(quote)
-		if !boundary(after, at) || !boundary(after, right) {
+		if !offset.Boundary(after, at) || !offset.Boundary(after, right) {
 			continue
 		}
 		s := contextScore(after[:at], after[right:], prefix, suffix)

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, createRef, type Ref } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
 import Navigation from './Navigation'
+import type { NavigationHandle } from './types'
 
 const drawn = vi.hoisted(() => vi.fn())
 vi.mock('./tree', async (actual) => {
@@ -36,8 +37,12 @@ const vault = {
   online: true,
 } as unknown as Vault
 
-const navigation = (vault: Vault, props: { onOpen?: (id: string) => void } = {}) => (
+const navigation = (
+  vault: Vault,
+  props: { onOpen?: (id: string) => void; ref?: Ref<NavigationHandle> } = {},
+) => (
   <Navigation
+    ref={props.ref}
     session={session}
     vault={vault}
     recent={[]}
@@ -144,5 +149,21 @@ it('uses the latest callbacks and files from a tree that was not drawn again', a
   rerender(navigation({ ...vault, entries: [note('A.md'), note('Untitled.md')] }))
   await act(async () => button(host, 'New note').click())
   expect(calls.create).toHaveBeenCalledWith('Untitled (2).md', 'note', '')
+  unmount()
+})
+
+it('shows the folder around a file that has no row, and lets that folder close again', () => {
+  const folder = (path: string): Entry => ({ ...note(path), kind: 'folder' })
+  const picture: Entry = { ...note('Trips/assets/map.png'), kind: 'asset' }
+  // A folder with nothing but attachments is not in the tree either.
+  const entries = [note('A.md'), folder('Trips'), note('Trips/Plan.md'), folder('Trips/assets'), picture]
+  const ref = createRef<NavigationHandle>()
+  const { host, unmount } = render(navigation({ ...vault, entries }, { ref }))
+  const row = (id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)
+  act(() => ref.current!.reveal(picture.path))
+  expect(row('Trips/Plan.md')).not.toBeNull()
+  expect(document.activeElement).toBe(row('Trips'))
+  act(() => row('Trips')!.click())
+  expect(row('Trips/Plan.md')).toBeNull()
   unmount()
 })

@@ -21,7 +21,9 @@ export function statusOf(error: unknown) {
 
 // Every request to the API goes through here: to this origin only, never
 // from a cache, and with the header that tells the server the app itself
-// is asking (see serveAPI in internal/server/server.go).
+// is asking (see serveAPI in internal/server/server.go). The one exception
+// is the address of an attachment (`assetPath` in vault.ts), which a player,
+// a link or a page loads by itself.
 export async function request(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set('X-Folio', '1')

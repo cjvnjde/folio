@@ -117,3 +117,22 @@ func freeAddress(t *testing.T) string {
 	defer l.Close()
 	return l.Addr().String()
 }
+
+func TestHealthcheckAsksWhereTheServerListens(t *testing.T) {
+	for addr, want := range map[string]string{
+		"127.0.0.1:8080":   "http://127.0.0.1:8080/healthz",
+		"0.0.0.0:8080":     "http://127.0.0.1:8080/healthz",
+		":8080":            "http://127.0.0.1:8080/healthz",
+		"[::]:8080":        "http://127.0.0.1:8080/healthz",
+		"[::1]:8080":       "http://[::1]:8080/healthz",
+		"192.168.1.5:9000": "http://192.168.1.5:9000/healthz",
+		"notes.local:8080": "http://notes.local:8080/healthz",
+	} {
+		if got, err := healthAddress(addr); err != nil || got != want {
+			t.Errorf("%s: asks %s, %v; want %s", addr, got, err, want)
+		}
+	}
+	if _, err := healthAddress("8080"); err == nil {
+		t.Error("an address without a port passed")
+	}
+}

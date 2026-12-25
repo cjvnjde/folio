@@ -97,7 +97,8 @@ func (m Mentions) scan(text string, keep func(string)) {
 		if !ok {
 			break
 		}
-		keep(assetID.FindString(after))
+		// A copy: the text can be a reader's memory, which the next part overwrites.
+		keep(strings.Clone(assetID.FindString(after)))
 		rest = after
 	}
 	for rest := strings.ToLower(text); len(rest) > 0; {

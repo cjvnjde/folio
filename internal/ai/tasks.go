@@ -48,10 +48,15 @@ type agreement struct {
 	Schedule string       `json:"schedule"`
 	Allow    []ServerTool `json:"allow,omitempty"`
 	// Handled is the time up to which nothing is left to run.
-	Handled  time.Time   `json:"handled"`
-	Failures int         `json:"failures,omitzero"` // in a row
-	Running  bool        `json:"running,omitzero"`
-	Last     *TaskResult `json:"last,omitempty"`
+	Handled  time.Time `json:"handled"`
+	Failures int       `json:"failures,omitzero"` // in a row
+	// Running, Started and Saving are for a server that starts again and finds a
+	// run that never ended: when it began, and whether it had got as far as
+	// saving its changes. While Folio runs, taskBook knows what is running.
+	Running bool        `json:"running,omitzero"`
+	Started time.Time   `json:"started,omitzero"`
+	Saving  bool        `json:"saving,omitzero"`
+	Last    *TaskResult `json:"last,omitempty"`
 }
 
 // taskBook is what the service needs for tasks.

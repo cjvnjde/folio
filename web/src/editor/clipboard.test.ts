@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { asMarkdown } from './clipboard'
+import { asMarkdown, takenAsWritten } from './clipboard'
+import { editorState } from './testState'
 
 describe('pasted HTML', () => {
   it('is not all bold when it comes from Google Docs', () => {
@@ -21,5 +22,30 @@ describe('pasted HTML', () => {
   })
   it('comes from the editor as the Markdown it already is', () => {
     expect(asMarkdown('<div class="cm-line">**a**</div>')).toBe('')
+  })
+  it('stays plain text when it is code from an editor, with its indentation', () => {
+    const line = (text: string) => `<div><span style="color: #569cd6;">${text}</span></div>`
+    const html =
+      `<meta charset='utf-8'><div style="font-family: Menlo, monospace;white-space: pre;">` +
+      `${line('function a_b() {')}${line('    return c_d * 2')}${line('}')}</div>`
+    expect(asMarkdown(html)).toBe('')
+    // Many pages wrap their lines this way, and their text is no code.
+    expect(asMarkdown('<span style="white-space: pre-wrap">One <b>two</b></span>')).toBe('One **two**')
+  })
+})
+
+describe('a place where text is taken as written', () => {
+  it.each([
+    ['```js\nlet a‸\n```', true],
+    ['```\n‸\n```', true],
+    ['---\ntitle: A‸\n---\n\nText', true],
+    ['Some `co‸de` here', true],
+    ['$$\nx‸\n$$', true],
+    ['Text‸ and more', false],
+    ['Some `code`‸ here', false],
+    ['‸', false],
+  ])('%s', (marked, written) => {
+    const state = editorState(marked)
+    expect(takenAsWritten(state, state.selection.main.from)).toBe(written)
   })
 })

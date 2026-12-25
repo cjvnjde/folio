@@ -2,7 +2,7 @@ import { statusOf, transcribe, type Entry } from '../api'
 import { errorMessage } from '../lib/errors'
 import type { Patch } from '../markdown/passages'
 import type { Session } from '../session/session'
-import { retryDelay } from '../sync/retryDelay'
+import { retryDelay } from '../lib/retryDelay'
 import { getPrivate, namespace, putPrivate } from '../sync/storage'
 import type { Vault } from '../sync/types'
 import { dictatedLabel } from '../vault/dictated'
@@ -336,8 +336,10 @@ export class VoiceJobs {
       const status = statusOf(error)
       if (error instanceof TypeError || status === 401 || status === 429 || !this.around.vault.online)
         return false
-      await this.set(asset, { error: errorMessage(error), ...(job.until === Infinity && { until: 0 }) })
-      job.error = errorMessage(error)
+      // A recording without words has no end to write down: the next try starts over.
+      const failed = { error: errorMessage(error), ...(job.until === Infinity && { until: 0 }) }
+      await this.set(asset, failed)
+      Object.assign(job, failed)
       return true
     } finally {
       this.running = undefined

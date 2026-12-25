@@ -1,8 +1,8 @@
 import { EditorState, type Text } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
-import type { Span } from './gallery'
 import { openEquation } from './presentation'
 import { revealBlock } from './reveal'
+import type { Span } from './textChanges'
 import { toolbarFor } from './toolbar'
 import type { Filtered } from './transactions'
 

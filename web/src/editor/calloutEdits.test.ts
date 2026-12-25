@@ -30,6 +30,11 @@ describe('the title of a callout', () => {
     )
     expect(show(type(editor('> [!NOTE]‸'), ' '))).toBe('> [!NOTE]‸')
   })
+  it('stays as it is when something else in the note changes', () => {
+    const state = editor('---\na: 1\n---\n\n> [!NOTE] ‸\n> body')
+    const changed = apply(state, { changes: { from: 7, to: 8, insert: '2' }, userEvent: 'input.properties' })
+    expect(show(changed)).toBe('---\na: 2\n---\n\n> [!NOTE] ‸\n> body')
+  })
   it('can start with a footnote', () => {
     expect(show(type(editor('> [!NOTE]‸'), '[^1]', 'input.insert'))).toBe('> [!NOTE] [^1]‸')
   })

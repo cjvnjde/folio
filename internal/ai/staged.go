@@ -140,9 +140,33 @@ func (s *staged) Find(ctx context.Context, query, folder, tag string) []vault.Hi
 	if s.moved {
 		within = ""
 	}
-	return slices.DeleteFunc(s.hits(s.docs.Find(ctx, query, within, tag)), func(h vault.Hit) bool {
+	// The vault also looks into the files that the owner shared by name only.
+	found := slices.DeleteFunc(s.docs.Find(ctx, query, within, tag), func(h vault.Hit) bool { return s.linkOnly[h.ID] })
+	hits := slices.DeleteFunc(s.hits(found), func(h vault.Hit) bool {
 		return !tools.Inside(folder, h.Path)
 	})
+	return append(s.named(query, folder, tag), hits...)
+}
+
+// named finds the files that the owner shared by name only: those with all words
+// of the query in their path. Whether one is found must not tell what is in it,
+// so its text counts for nothing, and no tag finds it.
+func (s *staged) named(query, folder, tag string) []vault.Hit {
+	if strings.TrimPrefix(strings.TrimSpace(tag), "#") != "" {
+		return nil
+	}
+	words := strings.Fields(strings.ToLower(query))
+	var hits []vault.Hit
+	for id := range s.linkOnly {
+		e, ok := s.entries[id]
+		name := strings.ToLower(e.Path)
+		if !ok || e.Deleted || !tools.Inside(folder, e.Path) || slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(name, word) }) {
+			continue
+		}
+		hits = append(hits, vault.Hit{ID: id, Path: e.Path, Excerpt: e.Path})
+	}
+	slices.SortFunc(hits, func(a, b vault.Hit) int { return strings.Compare(a.Path, b.Path) })
+	return hits
 }
 
 func (s *staged) hits(found []vault.Hit) []vault.Hit {
@@ -175,10 +199,28 @@ func (s *staged) AssetVersion(id string, revision int64) (vault.Content, vault.E
 	return s.docs.AssetVersion(id, revision)
 }
 
-func (s *staged) Tags() []vault.Tag { return s.docs.Tags() }
+// Tags leaves out the notes that the owner shared by name only: their tags are
+// in their text.
+func (s *staged) Tags() []vault.Tag {
+	var tags []vault.Tag
+	for _, t := range s.docs.Tags() {
+		t.Notes = slices.DeleteFunc(slices.Clone(t.Notes), func(id string) bool { return s.linkOnly[id] })
+		if len(t.Notes) > 0 {
+			tags = append(tags, t)
+		}
+	}
+	return tags
+}
 
+// Links leaves out what is in the text of a file that the owner shared by name
+// only: where it leads, and that it leads to another file. What other notes say
+// about it is theirs.
 func (s *staged) Links(id string) vault.References {
 	refs := s.docs.Links(id)
+	if s.linkOnly[id] {
+		refs.Outbound = nil
+	}
+	refs.Inbound = slices.DeleteFunc(refs.Inbound, func(h vault.Hit) bool { return s.linkOnly[h.ID] })
 	return vault.References{Inbound: s.hits(refs.Inbound), Outbound: s.hits(refs.Outbound)}
 }
 

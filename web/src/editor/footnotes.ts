@@ -8,9 +8,9 @@ import {
   type Footnote,
 } from '../markdown/footnotes'
 import { changesBetween } from './buffer'
-import type { Span } from './gallery'
 import { formatting } from './presentation'
 import { treeTo } from './syntax'
+import type { Span } from './textChanges'
 import { singleChange, type Filtered } from './transactions'
 
 // Changes the texts of footnotes together with their markers. An edit only touches the

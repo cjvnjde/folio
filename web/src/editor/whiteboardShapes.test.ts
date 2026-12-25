@@ -169,6 +169,16 @@ describe('changes to shapes', () => {
     expect(outline(moved)[0]).toMatchObject({ x: 50, y: 0, width: 200, height: 100 })
   })
 
+  it('gives a picture without a size of its own the one that a page shows it in', () => {
+    const logo = { id: 'logo', kind: 'image', x: 10, y: 20, image: 'assets/logo.svg' } as const
+    const pictures = new Map([[logo.image, { id: 'file', width: 0, height: 0 }]])
+    const [plain] = applyShapes([], [{ id: 's', add: [logo] }], { pictures }).elements
+    expect(plain).toMatchObject({ x: 10, y: 20, width: 300, height: 150 })
+    const add = [{ ...logo, width: 100, height: 100 }]
+    const [inRoom] = applyShapes([], [{ id: 's', add }], { pictures }).elements
+    expect(inRoom).toMatchObject({ x: 10, y: 45, width: 100, height: 50 })
+  })
+
   it('gives a label the color of its box, or one of its own', () => {
     const before = draw(
       { id: 'a', kind: 'rect', x: 0, y: 0, text: 'Same', color: 'blue' },

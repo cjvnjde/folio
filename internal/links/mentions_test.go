@@ -2,6 +2,7 @@ package links
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -33,5 +34,18 @@ func TestMentionsNextToOtherLetters(t *testing.T) {
 		if found != want {
 			t.Errorf("%q: got %v", text, found)
 		}
+	}
+}
+
+// What a long file mentions near its start is still known at its end: the
+// reader goes on with the same memory.
+func TestMentionsOfALongFileStayAsFound(t *testing.T) {
+	text := "see /api/assets/abc123def456 and " + strings.Repeat("lorem ipsum dolor sit amet\n", 4000)
+	mentioned := map[string]bool{}
+	if err := (Mentions{}).ScanReader(strings.NewReader(text), func(id string) { mentioned[id] = true }); err != nil {
+		t.Fatal(err)
+	}
+	if !mentioned["abc123def456"] || len(mentioned) != 1 {
+		t.Fatalf("%v", mentioned)
 	}
 }

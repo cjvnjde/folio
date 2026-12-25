@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { groupTags, hasTag, matchTags, validTag, withoutNotes } from './tags'
+import { groupTags, hasTag, matchTags, typedTag, validTag, withoutNotes } from './tags'
 import { noteTags } from './noteTags'
 
 it('points at the text in UTF-16, and at the first line for a property', () => {
@@ -35,4 +35,18 @@ it('groups spellings and nested tags, and matches parts of a name', () => {
   expect(withoutNotes(tags, new Set(['e', 'a'])).map((tag) => tag.name)).toEqual(['trip', 'trip/hiking'])
   expect(hasTag('Trip/Hiking', 'trip')).toBe(true)
   expect(hasTag('tripod', 'trip')).toBe(false)
+})
+
+it('finds the tag that is typed, and gives up at once when something follows a long one', () => {
+  const typed = (text: string) => typedTag.exec(text)?.[0]
+  expect(typed('see #trip/hik')).toBe('#trip/hik')
+  expect(typed('see \\#trip/')).toBe('\\#trip/')
+  expect(typed('a #')).toBe('#')
+  expect(typed('#日本語-2_a')).toBe('#日本語-2_a')
+  expect(typed('#trip done')).toBeUndefined()
+  const start = performance.now()
+  expect(
+    typed('- [ ] call the bank #someday-maybe/personal-finance/accounts-and-cards today'),
+  ).toBeUndefined()
+  expect(performance.now() - start).toBeLessThan(200)
 })

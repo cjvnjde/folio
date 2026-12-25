@@ -59,3 +59,21 @@ func TestThreadOnRepeatedText(t *testing.T) {
 		thread["revision"] = call(t, client, method, a, "")["revision"]
 	}
 }
+
+func TestThreadsOfANoteWithAHashInItsName(t *testing.T) {
+	w := newWorkspace(t)
+	client := w.client(t, "operator")
+	note := call(t, client, "create_note", changing(0, "create", fields{"path": "Shared/C# notes.md", "text": "# Intro\n\nText"}), "")
+	comment := changing(note["revision"], "comment", fields{"id": note["id"], "quote": "Text", "text": "Which?"})
+	thread := call(t, client, "create_thread", comment, "")
+	for _, id := range []string{"Shared/C# notes.md", "https://notes.example/n/" + note["id"].(string) + "#intro"} {
+		if threads, _ := call(t, client, "list_threads", fields{"id": id}, "")["threads"].([]any); len(threads) != 1 {
+			t.Errorf("%s: got %v", id, threads)
+		}
+	}
+	link := "https://notes.example/n/" + note["id"].(string) + "#comment-" + thread["threadId"].(string)
+	if threads, _ := call(t, client, "list_threads", fields{"id": link}, "")["threads"].([]any); len(threads) != 1 {
+		t.Errorf("a link to the discussion gave %v", threads)
+	}
+	call(t, client, "list_threads", fields{"id": link + "x"}, "not_found")
+}

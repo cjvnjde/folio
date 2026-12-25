@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -223,5 +224,38 @@ func TestLateChangeBringsAnUnusedFileBack(t *testing.T) {
 	apply(t, s, late)
 	if !live(t, s, dir, "canvas") {
 		t.Fatal("the change went to the trash")
+	}
+}
+
+// Someone puts a large export into the folder. Folio looks through it in parts, as the
+// cleanup does: a copy of it in memory could be more than the server has.
+func TestLargeFileIsSearchedForUnusedFilesInParts(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "photo", "photo.png")
+	upload(t, s, "one", "one/logo.png")
+	upload(t, s, "two", "two/logo.png")
+	sweepAt(t, s, time.Now().Add(day))
+	if !inTrash(t, s, "photo") {
+		t.Fatal("not the case to test")
+	}
+	// In lower case, so that looking for names needs no copy of the text either.
+	const size = 32 << 20
+	line := "a line of an export that names no file\n"
+	export := strings.Repeat(line, size/len(line)) + `<img src="photo.png"><img src="one/logo.png">`
+	if used := importFile(t, s, dir, "export.xml", export); used > size/4 {
+		t.Errorf("read a file of %d MiB with %d MiB of memory", size>>20, used>>20)
+	}
+	if !live(t, s, dir, "photo") {
+		t.Error("the picture at the end of the file did not come back")
+	}
+	// Only a link tells files of one name apart, and those of a file beyond the size
+	// of a note are not read.
+	if !inTrash(t, s, "one") || !inTrash(t, s, "two") {
+		t.Error("brought back a file that the export may not mean")
+	}
+	importFile(t, s, dir, "small.xml", `<img src="one/logo.png">`)
+	if !live(t, s, dir, "one") || !inTrash(t, s, "two") {
+		t.Error("a small file did not bring back what its link leads to")
 	}
 }

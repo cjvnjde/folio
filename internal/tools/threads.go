@@ -35,8 +35,11 @@ var listThreads = Define(Tool{
 	if err != nil {
 		return nil, err
 	}
+	// A copied link can name one discussion. Any other "#" is a heading or part of a path.
 	if u, err := url.Parse(in.ID); err == nil && in.ThreadID == "" {
-		in.ThreadID, _ = strings.CutPrefix(u.Fragment, "comment-")
+		if id, ok := strings.CutPrefix(u.Fragment, "comment-"); ok {
+			in.ThreadID = id
+		}
 	}
 	if in.ThreadID != "" {
 		at := threadAt(doc, in.ThreadID)

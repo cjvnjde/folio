@@ -39,8 +39,11 @@ export interface OpenedAsset {
   text: string
   /** Call it after every change. It is saved soon after, and sent once a minute. */
   changed: () => void
-  /** Saves and sends the last changes. Gives the hash of the content, or fails if this device can't save it. */
-  close: () => Promise<string>
+  /**
+   * Saves and sends the last changes. Gives the hash of the content, or fails if this device
+   * can't save it. Once the page is `gone`, changes that are too large to save are given up.
+   */
+  close: (gone?: boolean) => Promise<string>
 }
 
 /** Finds out how a canvas looks after some changes. */

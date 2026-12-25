@@ -52,6 +52,26 @@ export function hurry(...input: string[]) {
   }
 }
 
+/**
+ * Makes the renderer wait with the next picture, as when it is slow. `asked` resolves once
+ * it has that to draw, and `release` lets it go on.
+ */
+export function holdRenderer() {
+  let release = () => {},
+    start = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const asked = new Promise<void>((resolve) => (start = resolve))
+  const spy = vi.spyOn(Worker.prototype, 'postMessage')
+  spy.mockImplementationOnce(async function (this: Worker, job) {
+    start()
+    await held
+    // Only the first call waits, so this one gets to the renderer.
+    this.postMessage(job)
+  })
+  onTestFinished(() => spy.mockRestore())
+  return { asked, release }
+}
+
 export async function openDiagram(code: string, eol = '\n', opening: Opening = {}, meanwhile = () => {}) {
   const onError = vi.fn()
   const text = `Before\n\n\`\`\`mermaid\n${code}\n\`\`\`\n\nAfter`.replaceAll('\n', eol)

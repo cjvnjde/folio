@@ -31,6 +31,11 @@ func upgrade(tx *sql.Tx) (smaller bool, err error) {
 	if _, err = tx.Exec(schema); err != nil {
 		return false, err
 	}
+	// An earlier version had the operations of a device by path, which no query could
+	// use: see uploadsOf. Now device_operations has them by cursor.
+	if _, err = tx.Exec(`DROP INDEX IF EXISTS submitted_paths`); err != nil {
+		return false, err
+	}
 	if err = initRetention(tx); err != nil {
 		return false, err
 	}

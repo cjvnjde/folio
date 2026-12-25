@@ -3,6 +3,7 @@ package vault
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"path"
@@ -68,12 +69,9 @@ func (w *work) bringBack() (found bool, err error) {
 		if h.Kind == KindNote {
 			scanNote(mentions, h, add)
 		} else if h.Kind == KindAsset && isMarkup(h.Path) {
-			data, err := w.s.blobs.ReadFile(h.Hash)
-			if err != nil {
+			if text, err = w.s.scanAttachment(h.Hash, mentions, add); err != nil {
 				return found, err
 			}
-			text = string(data)
-			mentions.Scan(text, add)
 		}
 		if len(named) == 0 {
 			continue
@@ -96,6 +94,31 @@ func (w *work) bringBack() (found bool, err error) {
 		}
 	}
 	return found, nil
+}
+
+// scanAttachment finds the files that an attachment mentions. A file of any size can be
+// in the folder, so one that is too long for a note is read in parts. It has no
+// text then, and nothing resolves its links.
+func (s *Store) scanAttachment(digest string, names links.Mentions, found func(id string)) (text string, err error) {
+	file, err := s.blobs.Open(digest)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > MaxNoteBytes {
+		return "", names.ScanReader(file, found)
+	}
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return "", err
+	}
+	text = string(data)
+	names.Scan(text, found)
+	return text, nil
 }
 
 func onlyName(paths map[string]string, id string) bool {

@@ -1,9 +1,9 @@
 import type { EditorState, Text, TransactionSpec } from '@codemirror/state'
 import { isolateHistory } from '@codemirror/commands'
 import { enclosing } from '../markdown/nodes'
-import type { Span } from './gallery'
 import type { IconName } from './icons'
 import { treeTo } from './syntax'
+import type { Span } from './textChanges'
 
 // How a callout can look. The names that other apps use for more of them take the
 // closest look, and any other name looks like a note.

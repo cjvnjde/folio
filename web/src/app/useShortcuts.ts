@@ -7,6 +7,9 @@ type Shortcut = 'search' | 'create' | 'rename' | 'find' | 'save' | 'source' | 's
 function shortcut(event: KeyboardEvent): Shortcut | undefined {
   if (event.key === 'F2') return 'rename'
   if (!event.ctrlKey && !event.metaKey) return
+  // Option changes the letter that a Mac reports for M, so its place on the keyboard counts
+  // too, as for Alt+M in the file tree. With AltGr, the key types a letter on other keyboards.
+  if (event.altKey && event.code === 'KeyM' && !event.getModifierState('AltGraph')) return 'comment'
   switch (event.key.toLowerCase()) {
     // Every browser keeps Mod+N for its own windows. This one is free or gives way.
     case 'o':

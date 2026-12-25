@@ -84,6 +84,11 @@ export class Takes {
     this.release.delete(id)
   }
 
+  /** Whether a recording is here that is not a file yet: of this tab, or of another one. */
+  async unsaved() {
+    return (await this.list<Take>(meta)).some((take) => !take.discarded)
+  }
+
   /** Recordings that broke off, for example when the browser was closed. */
   async left() {
     const found: Take[] = []
@@ -94,4 +99,15 @@ export class Takes {
     }
     return found
   }
+}
+
+/**
+ * Refuses to clear a device that has a recording which is not a file yet. A session that
+ * does not stay signed in would remove it, and could not save it first.
+ */
+export async function keepTakes(device: Session) {
+  if (await new Takes(device).unsaved())
+    throw new Error(
+      'This device has a recording that is not saved yet. Choose “Keep me signed in” to save it, then sign out.',
+    )
 }

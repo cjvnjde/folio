@@ -7,7 +7,9 @@ import (
 	"path"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
+	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -37,13 +39,22 @@ func ignoresCase(r *os.Root) bool {
 	return err == nil && other == nil && os.SameFile(a, b)
 }
 
+var foldCase = cases.Fold()
+
 // key is the same for two paths that the file system can't keep apart. Those
 // that ignore case also take é for e with an accent behind it.
+//
+// They fold case as Unicode says, which is more than lower case: ς is σ, ß is ss
+// and İ is not i. Folding only swaps the two cases of Cherokee, so lower case
+// follows it.
 func (s *Store) key(p string) string {
-	if s.ignoreCase {
-		return strings.ToLower(norm.NFC.String(p))
+	if !s.ignoreCase {
+		return p
 	}
-	return p
+	if strings.IndexFunc(p, func(r rune) bool { return r >= utf8.RuneSelf }) < 0 {
+		return strings.ToLower(p) // plain letters need no tables
+	}
+	return norm.NFC.String(strings.ToLower(foldCase.String(norm.NFC.String(p))))
 }
 
 // occupied tells whether something that Folio doesn't track is at the path.

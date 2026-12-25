@@ -232,10 +232,16 @@ func (s Schedule) Next(after time.Time) time.Time {
 		if !s.has(date) {
 			continue
 		}
+		// The earliest one, which need not be the first in the list: a time that
+		// the clock skips comes after later ones of that day.
+		var first time.Time
 		for _, t := range s.times {
-			if at := clockTime(date, t); at.After(after) {
-				return at
+			if at := clockTime(date, t); at.After(after) && (first.IsZero() || at.Before(first)) {
+				first = at
 			}
+		}
+		if !first.IsZero() {
+			return first
 		}
 	}
 	return time.Time{}

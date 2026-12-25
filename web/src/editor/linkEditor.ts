@@ -8,11 +8,11 @@ import { resolve, wikiTarget } from '../vault/links'
 import { noteLink, relative } from '../vault/paths'
 import { settle } from './blockElement'
 import { linkable } from './completions'
-import type { Span } from './gallery'
 import { LinkField } from './LinkField'
 import { asPreview, canPreview } from './linkOrPreview'
 import { workspace, type Link, type Presentation } from './presentation'
 import { render, unmount } from './reactWidget'
+import type { Span } from './textChanges'
 
 type LinkTooltip = Tooltip & { marked?: Span[] }
 const marked = Decoration.mark({ class: 'folio-link-target' })

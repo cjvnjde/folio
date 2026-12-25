@@ -649,7 +649,8 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
     this.focus()
   }
   readonly type = (typing: Typing) => {
-    if (isSame(this.state.typing, typing)) return
+    // A change that the note didn't take has made nothing to name.
+    if (isSame(this.state.typing, typing) || !this.state.flow?.has(typing)) return
     this.finish?.()
     this.set({ picked: { kind: typing.kind, id: typing.id }, more: none, typing })
   }

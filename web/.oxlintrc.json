@@ -293,6 +293,7 @@
               {
                 "group": [
                   "**/editor/*",
+                  "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
                   "**/assistant/*",
@@ -412,6 +413,22 @@
               {
                 "group": ["**/history/*", "**/navigation/*", "**/app/*", "**/demo/*"],
                 "message": "settings/ may not depend on this folder. See contributing/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/app/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/demo/*"],
+                "message": "app/ may not depend on this folder. See contributing/architecture.md."
               }
             ]
           }

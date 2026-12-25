@@ -1,10 +1,10 @@
 import type { ECharts } from 'echarts/core'
 import { LoadError } from '../lib/lazyPart'
+import { isStill } from '../ui/motion'
 import { showError } from './blockTools'
 import { chartData, slicesOf, type ChartData, type Series, type Slice, type TableCells } from './chartData'
 import { chartOption, heightOf, legendOf } from './chartOption'
 import { readChart, type ChartSettings } from './chartSettings'
-import { isStill } from './glide'
 import './chart.css'
 
 /** Tells what the table of a chart has, soon and then after each change, until the signal. */

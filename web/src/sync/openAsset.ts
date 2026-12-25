@@ -32,6 +32,9 @@ interface Open extends Base {
 const idle = 300
 const longest = 5000
 
+/** The file is larger than the server takes. Only its page can make it smaller. */
+class TooLarge extends Error {}
+
 /** An attachment that is open for changes on the page, such as a canvas, and its way into the local copy. */
 export class OpenAsset {
   private file?: Open
@@ -76,14 +79,29 @@ export class OpenAsset {
     return {
       text,
       changed: () => this.changed(file),
-      close: async () => {
-        do await this.flush()
-        while (this.file === file && file.draft)
+      close: async (gone = false) => {
+        try {
+          do await this.flush()
+          while (this.file === file && file.draft)
+        } catch (error) {
+          if (gone && error instanceof TooLarge) this.giveUp(file)
+          throw error
+        }
         if (this.file === file) this.file = undefined
         this.events.closed()
         return file.hash
       },
     }
+  }
+
+  // Nothing makes a page smaller that is gone, so its changes can never be saved. If they
+  // stayed, no other file could be opened, moved or deleted until the app is loaded again.
+  private giveUp(file: Open) {
+    if (this.file !== file) return
+    this.file = undefined
+    this.health.saved()
+    this.events.changed()
+    this.events.closed()
   }
 
   // The newest version of a file, and what a change to it builds on.
@@ -152,7 +170,7 @@ export class OpenAsset {
   private async append(file: Base & { id: string; path: string }, blob: Blob, at?: string) {
     const { copy } = this
     const { id, path } = file
-    if (blob.size > copy.session.uploadLimit) throw new Error(`${path} exceeds the upload limit.`)
+    if (blob.size > copy.session.uploadLimit) throw new TooLarge(`${path} exceeds the upload limit.`)
     const hash = await sha256(await blob.arrayBuffer())
     if (hash === file.hash) return
     const last = copy.lastChange(id)

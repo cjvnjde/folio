@@ -17,24 +17,23 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"folio/internal/vault"
 )
 
-const manifestName = ".workspace/manifest.json"
-const threadDir = ".workspace/threads/"
+// The vault writes these files and says what is in them. A checkpoint records
+// them, and an import reads them from the commits of the remote.
+const (
+	manifestName = vault.ManifestFile
+	threadDir    = vault.ThreadDir
+)
 
-type item struct {
-	vault.Entry
-	UpdatedAt time.Time `json:"updatedAt"`
-}
-type manifest struct {
-	Version int    `json:"version"`
-	Entries []item `json:"entries"`
-}
+type (
+	item     = vault.Portable
+	manifest = vault.Manifest
+)
 
-func threadName(id string) string { return threadDir + id + ".json" }
+func threadName(id string) string { return vault.ThreadFile(id) }
 func threadID(name string) string {
 	id := strings.TrimSuffix(strings.TrimPrefix(name, threadDir), ".json")
 	if threadName(id) == name && vault.ValidID(id) {
@@ -173,7 +172,7 @@ func (w *Worker) inventory(root *os.Root) (manifest, map[string][]byte, error) {
 	metadata := map[string][]byte{}
 	err := w.store.Locked(func() error {
 		raw, err := readFile(root, manifestName)
-		if err != nil || json.Unmarshal(raw, &m) != nil || m.Version != 1 {
+		if err != nil || json.Unmarshal(raw, &m) != nil || m.Version != vault.ManifestVersion {
 			return errors.New("portable manifest unavailable; reconcile the vault and retry")
 		}
 		st, err := root.Lstat(".workspace/threads")
@@ -318,7 +317,7 @@ func (w *Worker) stage(ctx context.Context, prev tree) (tree, map[string]cachedF
 	if obj, ok := prev[manifestName]; ok {
 		var old manifest
 		raw, err := w.repo.run(ctx, nil, "cat-file", "blob", obj.oid)
-		if err != nil || json.Unmarshal([]byte(raw), &old) != nil || old.Version != 1 {
+		if err != nil || json.Unmarshal([]byte(raw), &old) != nil || old.Version != vault.ManifestVersion {
 			return nil, nil, nil, errUnsafe
 		}
 		for _, e := range old.Entries {

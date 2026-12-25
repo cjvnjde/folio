@@ -73,7 +73,7 @@ If recording doesn't work on your phone, record with its own app, such as Voice 
 
 ## Is it safe?
 
-While you dictate into a note, Folio stores each second on the device. If the browser closes or the battery runs out, the recording is in its note the next time you open Folio.
+While you dictate into a note, Folio stores each second on the device. If the browser closes or the battery runs out, the recording is in its note the next time you open Folio. Until it is there, Folio does not sign you out.
 
 That needs **Keep me signed in**. [On someone else's computer](../devices/offline.md#on-someone-elses-computer), a recording is only in the memory of the tab until you stop it.
 

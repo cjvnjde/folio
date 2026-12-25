@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { openView } from './presentation'
-import { hurry, openDiagram } from './testDiagram'
+import { holdRenderer, hurry, openDiagram } from './testDiagram'
 
 vi.stubGlobal(
   'DOMMatrixReadOnly',
@@ -173,6 +173,53 @@ describe('an open flowchart', () => {
     expect(note.code().startsWith(chart)).toBe(true)
     await note.press('Arrange')
     expect(note.code()).toBe(chart)
+  })
+
+  it('leaves an undo alone that comes while a move is drawn', async () => {
+    const note = await openWith(chart)
+    const before = note.text()
+    await note.box('Ask')
+    await note.key('ArrowDown')
+    const moved = note.text()
+    const renderer = holdRenderer()
+    await note.key('ArrowDown')
+    await renderer.asked
+    await note.key('z', { metaKey: true })
+    await note.do(renderer.release)
+    expect(note.text()).toBe(before)
+    await note.key('z', { metaKey: true, shiftKey: true })
+    expect(note.text()).toBe(moved)
+  })
+
+  it('leaves an undo alone that comes while a new text is drawn', async () => {
+    const note = await openWith(chart)
+    const before = note.text()
+    await note.box('Ask')
+    await note.key('Enter')
+    note.type('Other')
+    const renderer = holdRenderer()
+    await note.key('Enter')
+    await renderer.asked
+    expect(note.code()).toContain('A[Other]')
+    await note.key('z', { metaKey: true })
+    await note.do(renderer.release)
+    expect(note.text()).toBe(before)
+    expect(document.querySelector('.react-flow__node-box')?.ariaLabel).toBe('Ask')
+  })
+
+  it('keeps what another device wrote while a change is drawn', async () => {
+    const note = await openWith(chart)
+    await note.box('Call back')
+    const renderer = holdRenderer()
+    await note.press('Decision')
+    await renderer.asked
+    const synced = note.text().replace('C[Call back]', 'C[Call them]')
+    await note.do(() => note.sync(synced))
+    await note.do(renderer.release)
+    expect(note.text()).toBe(synced)
+    expect(document.querySelector('.typed-ahead')).toBeNull()
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(document.activeElement).toBe(note.canvas())
   })
 
   const grouped = `flowchart LR

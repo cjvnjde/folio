@@ -230,6 +230,29 @@ func TestTextFilesOfTwoDevicesMerge(t *testing.T) {
 	}
 }
 
+// A log that another program writes can be far beyond what Folio merges. Then the
+// versions compete as a whole, and nothing reads them into memory to find that out.
+func TestTextFileBeyondTheLimitIsNotReadToMerge(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	attach(t, s, "file", "server.log", "started\n")
+	const size = 32 << 20
+	line := "a line of the log\n"
+	log := strings.Repeat(line, size/len(line))
+	importFile(t, s, dir, "server.log", log)
+	var r Receipt
+	used := allocated(func() { r = apply(t, s, replace("A", 9, 1, "", "started\nstopped\n")) })
+	if used > size/4 {
+		t.Errorf("compared with a file of %d MiB using %d MiB of memory", size>>20, used>>20)
+	}
+	if r.Merge != "concurrent attachment versions retained" || r.Hash != hash([]byte(log)) {
+		t.Fatalf("%+v", r.Entry)
+	}
+	if _, err := s.blobs.Lstat(hash([]byte("started\nstopped\n"))); err != nil {
+		t.Fatalf("lost the version that came late: %v", err)
+	}
+}
+
 func TestCanvasesOfTwoDevicesMerge(t *testing.T) {
 	canvas := func(shapes ...string) string {
 		var elements []string

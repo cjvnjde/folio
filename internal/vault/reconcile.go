@@ -2,9 +2,11 @@ package vault
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -27,36 +29,36 @@ func (s *Store) importChanges(full bool) error {
 	if err != nil {
 		return err
 	}
+	return s.takeOver(files)
+}
+
+// takeOver makes the entries of the vault what a scan found in the files.
+func (s *Store) takeOver(files map[string]diskFile) error {
 	initial := s.cursor == 0
-	var saved map[string]portable
+	var saved map[string]Portable
 	if initial {
+		var err error
 		if saved, err = s.savedEntries(files); err != nil {
 			return err
 		}
 	}
-	ids, missing := s.identify(files, saved)
-	op := Operation{Kind: opKindExternal, OpID: newID(), DeviceID: "external", DeviceSequence: s.cursor + 1, Source: SourceExternal}
-	w := s.begin(op, op.OpID)
-	for p, f := range files {
-		if err = w.importEntry(ids[p], p, ids[parentPath(p)], f); err != nil {
+	// Another program can write or remove a file after the scan read it. Such files
+	// wait for the next scan, and this one starts over without them.
+	for {
+		changing, err := s.importFiles(files, saved)
+		if err != nil {
 			return err
 		}
-		if entry, ok := saved[p]; ok {
-			if err = w.importSaved(w.heads[ids[p]], entry, f.token == entry.Hash); err != nil {
-				return err
-			}
+		if len(changing) == 0 {
+			break
+		}
+		s.allRead = false
+		for _, p := range changing {
+			s.setAside(files, s.blocked, s.unread, p)
 		}
 	}
-	for id := range missing {
-		h := w.touch(id)
-		h.Deleted = true
-		h.LifeAt = w.stamp
-	}
-	if err = w.publishImport(files); err != nil {
-		return err
-	}
 	if initial && s.cursor == 0 {
-		if err = s.writeManifest(s.items); err != nil {
+		if err := s.writeManifest(s.items); err != nil {
 			return err
 		}
 	}
@@ -64,16 +66,46 @@ func (s *Store) importChanges(full bool) error {
 	return nil
 }
 
+// importFiles changes the entries to what the files are, as one batch. It changes
+// nothing if a file is no longer what the scan read, and returns the paths of those.
+func (s *Store) importFiles(files map[string]diskFile, saved map[string]Portable) (changing []string, err error) {
+	ids, missing := s.identify(files, saved)
+	op := Operation{Kind: opKindExternal, OpID: newID(), DeviceID: "external", DeviceSequence: s.cursor + 1, Source: SourceExternal}
+	w := s.begin(op, op.OpID)
+	for p, f := range files {
+		if err = w.importEntry(ids[p], p, ids[parentPath(p)], f); errors.Is(err, errChanging) {
+			changing = append(changing, p)
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		if entry, ok := saved[p]; ok {
+			if err = w.importSaved(w.heads[ids[p]], entry, f.token == entry.Hash); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if len(changing) > 0 {
+		return changing, nil
+	}
+	for id := range missing {
+		h := w.touch(id)
+		h.Deleted = true
+		h.LifeAt = w.stamp
+	}
+	return nil, w.publishImport(files)
+}
+
 // savedEntries reads what an earlier installation wrote about the files, by
 // path. A plain folder of notes doesn't have it. Folders that are only listed
 // there join the files.
-func (s *Store) savedEntries(files map[string]diskFile) (map[string]portable, error) {
-	var m manifest
-	if err := s.readPortable(manifestFile, &m); err != nil {
+func (s *Store) savedEntries(files map[string]diskFile) (map[string]Portable, error) {
+	var m Manifest
+	if err := s.readPortable(ManifestFile, &m); err != nil {
 		return nil, err
 	}
 	used := map[string]bool{}
-	saved := map[string]portable{}
+	saved := map[string]Portable{}
 	for _, e := range m.Entries {
 		if !ValidID(e.ID) || used[e.ID] || !ValidPath(e.Path) || e.Deleted {
 			return nil, errors.New("invalid portable vault manifest")
@@ -115,7 +147,7 @@ func (s *Store) readPortable(p string, out any) error {
 // Identities match paths first (atomic editor replacement), then unambiguous
 // renames only. Ambiguous copies get new IDs; old ones remain recoverable
 // tombstones.
-func (s *Store) identify(files map[string]diskFile, saved map[string]portable) (ids map[string]string, missing map[string]*item) {
+func (s *Store) identify(files map[string]diskFile, saved map[string]Portable) (ids map[string]string, missing map[string]*item) {
 	ids = map[string]string{}
 	missing = map[string]*item{}
 	for id, h := range s.items {
@@ -225,11 +257,11 @@ func (w *work) importEntry(id, p, parent string, f diskFile) error {
 
 func (w *work) importNote(h *item, f diskFile) error {
 	data, err := w.s.readNote(h.Path)
+	if waits(err) || err == nil && (hash(data) != f.token || !validNote(string(data))) {
+		return errChanging
+	}
 	if err != nil {
 		return err
-	}
-	if hash(data) != f.token || !validNote(string(data)) {
-		return errors.New("note changed during import, invalid UTF-8, or larger than 4 MiB")
 	}
 	if err = w.s.saveBlob(f.token, bytes.NewReader(data)); err != nil {
 		return err
@@ -255,30 +287,37 @@ func (w *work) importAsset(h *item, f diskFile) error {
 	return nil
 }
 
-// copyAsset keeps the content of a file that is in the vault.
+// copyAsset keeps the content of a file that is in the vault. The file may be another
+// one by now than the one that the scan read: then nothing is kept.
 func (s *Store) copyAsset(p, digest string) error {
 	file, err := s.root.Open(p)
+	if waits(err) {
+		return errChanging
+	}
 	if err != nil {
 		return err
 	}
 	defer file.Close()
-	if err = s.saveBlob(digest, file); err != nil {
-		return err
-	}
-	actual, err := token(s.blobs, digest)
-	if err != nil {
-		return err
-	}
-	if actual != digest {
-		s.blobs.Remove(digest)
-		return errors.New("attachment changed during import")
-	}
-	return nil
+	// The last read fails unless all of them together had the hash, so that no other
+	// content ever gets its name.
+	sum := sha256.New()
+	src := io.TeeReader(file, sum)
+	return s.saveBlob(digest, readerFunc(func(buf []byte) (int, error) {
+		n, err := src.Read(buf)
+		if err == io.EOF && fmt.Sprintf("%x", sum.Sum(nil)) != digest {
+			err = errChanging
+		}
+		return n, err
+	}))
 }
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(buf []byte) (int, error) { return f(buf) }
 
 // importSaved adds what only the earlier installation knew: when the entry
 // changed and its threads. Same tells that nobody changed the file since.
-func (w *work) importSaved(h *item, entry portable, same bool) error {
+func (w *work) importSaved(h *item, entry Portable, same bool) error {
 	if !entry.UpdatedAt.IsZero() && same {
 		h.ContentAt.At = entry.UpdatedAt
 		h.UpdatedAt = entry.UpdatedAt
@@ -290,7 +329,7 @@ func (w *work) importSaved(h *item, entry portable, same bool) error {
 	if h.Kind != KindNote {
 		return nil
 	}
-	if err := w.s.readPortable(threadFile(h.ID), &h.Threads); err != nil {
+	if err := w.s.readPortable(ThreadFile(h.ID), &h.Threads); err != nil {
 		return err
 	}
 	for i := range h.Threads {

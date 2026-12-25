@@ -53,6 +53,18 @@ describe('changing a property of another note', () => {
     )
   })
 
+  it('leaves the other keys as they are written', () => {
+    const odd = '---\n" status ": todo\n"": ""\ndone: false\n---\n'
+    const done = { type: 'Checkbox', value: 'true' } as const
+    expect(withProperty(odd, 'done', 'false', done)).toBe(odd.replace('false', 'true'))
+    expect(withProperty(odd, ' status ', 'todo', { type: 'Text', value: 'next' })).toBe(
+      odd.replace('todo', 'next'),
+    )
+    expect(withProperty(odd, 'owner', '', { type: 'Text', value: 'Sam' })).toBe(
+      odd.replace('false\n', 'false\nowner: Sam\n'),
+    )
+  })
+
   it('changes nothing if the value is another one now', () => {
     expect(() => change('status', 'Done', 'Text', 'On hold')).toThrow(Outdated)
     expect(() => change('owner', 'Sam', 'Text', 'Kim')).toThrow(Outdated)

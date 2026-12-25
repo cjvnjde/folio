@@ -79,6 +79,71 @@ it('has nothing to compare for the current version, and for a note with only one
   expect(one.button('Compare')).toBeUndefined()
 })
 
+it('says so when two texts differ too much to mark the changes', async () => {
+  const history = await open(version(2, 'one\ntwo\n'), version(1, 'three\n'))
+  // The comparison has a third of a second, which is over at once here.
+  let now = 0
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000))
+  await history.press('Compare')
+  clock.mockRestore()
+  expect(previewHost.querySelector('article p')?.textContent).toBe(
+    'The two texts differ too much to mark the changes.',
+  )
+  expect(previewHost.querySelector('pre')!.textContent).toBe('three\n')
+  expect(previewHost.querySelector('ins, del')).toBeNull()
+})
+
+/** Opens the history beside a note that has this many versions. They come two at a time. */
+async function openBeside(saves: number) {
+  const stored = { saves }
+  vi.mocked(getHistory).mockImplementation(async (_id, before) => {
+    const newest = before ? before - 1 : stored.saves
+    return [newest, newest - 1].filter((revision) => revision > 0).map((n) => version(n, `${n}\n`))
+  })
+  const history = (revision: number) => {
+    const item: Entry = { ...note, revision }
+    const vault = { doc: { ...item, text: `${revision}\n`, threads: [] }, entries: [] } as unknown as Vault
+    const props = { item, vault, close: () => {}, previewHost, dark: false }
+    return <Versions {...props} onLink={() => {}} onTag={() => {}} />
+  }
+  const { rerender } = await act(async () => render(history(saves)))
+  const button = (name: string) =>
+    [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === name)
+  const listed = () => [...document.querySelectorAll<HTMLElement>('.history-save small:last-child')]
+  return {
+    button,
+    press: (name: string) => act(async () => button(name)!.click()),
+    save: (saves: number) => act(async () => rerender(history((stored.saves = saves)))),
+    listed,
+    choose: (revision: number) =>
+      act(async () =>
+        listed()
+          .find((one) => one.textContent === `v${revision}`)!
+          .click(),
+      ),
+  }
+}
+
+it('keeps the older versions in the list when the note is saved, and after a look at one', async () => {
+  const history = await openBeside(3)
+  const versions = () => history.listed().map((one) => one.textContent)
+  await history.press('Older versions')
+  expect(versions()).toEqual(['v3', 'v2', 'v1'])
+  await history.choose(1)
+  await history.press('Back')
+  expect(versions()).toEqual(['v3', 'v2', 'v1'])
+  await history.save(4)
+  expect(versions()).toEqual(['v4', 'v3', 'v2', 'v1'])
+  expect(history.button('Older versions')).toBeUndefined()
+})
+
+it('starts the list again when versions would be missing in it', async () => {
+  const history = await openBeside(3)
+  await history.save(9)
+  expect(history.listed().map((one) => one.textContent)).toEqual(['v9', 'v8'])
+  expect(history.button('Older versions')).toBeDefined()
+})
+
 const file: Entry = { id: 'f', path: 'Trails.csv', kind: 'asset', revision: 3, size: 9, hash: 'h' }
 const fileVersion = (revision: number, more: Partial<Revision>): Revision => ({
   ...file,

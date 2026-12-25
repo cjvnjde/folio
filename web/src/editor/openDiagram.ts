@@ -1,12 +1,13 @@
 import type { EditorView } from '@codemirror/view'
 import { LoadError } from '../lib/lazyPart'
+import { isStill, timing } from '../ui/motion'
 import { drawingIn } from './diagram'
 import { isFlowchart } from './diagramKind'
 import type { Point } from './flowPicture'
-import type { Span } from './gallery'
 import { editView, leaveView } from './openView'
 import { openView } from './presentation'
 import type { PreviewSizes } from './resize'
+import type { Span } from './textChanges'
 import { TypedAhead } from './typedAhead'
 import type { EditorProps } from './types'
 
@@ -178,10 +179,10 @@ const editors = new WeakMap<EditorView, OpenDiagram>()
 // The page below follows when the picture is less high than the canvas was.
 function glide(element: HTMLElement, before: number) {
   const after = element.offsetHeight
-  if (before === after || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (before === after || isStill()) return
   element.animate(
     [before, after].map((height) => ({ height: height + 'px', overflow: 'clip' })),
-    { duration: 180, easing: 'cubic-bezier(0.2, 0.75, 0.25, 1)' },
+    timing,
   )
 }
 

@@ -1,5 +1,5 @@
 import { changeEvents, statusOf, type CanvasCall } from '../api'
-import { retryDelay } from './retryDelay'
+import { retryDelay } from '../lib/retryDelay'
 
 interface Pass {
   /** Exchanges everything with the server once. */

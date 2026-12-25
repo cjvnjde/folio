@@ -1,6 +1,4 @@
-// The same as --smooth and --ease in style.css.
-export const timing = { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' }
-export const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+import { isStill, timing } from '../ui/motion'
 
 // Where things are in the box, so that only what moves in it slides.
 function places(box: HTMLElement) {

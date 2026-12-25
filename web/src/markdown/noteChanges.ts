@@ -1,8 +1,8 @@
 import { encodeValue, properties, propertyPatches, type Field, type PropertyType } from './properties'
 import { inlineYAML } from './yaml'
 
-// Changes that a view makes in a note that is not open. Each one touches the value or the
-// checkbox that the view showed, and nothing else in the note.
+// Changes that a view makes in the text of a note, open or not. Each one touches the value or
+// the checkbox that the view showed, and nothing else in the note.
 
 /** The note doesn't have what the view showed any more, so nothing was changed. */
 export class Outdated extends Error {
@@ -22,27 +22,30 @@ export const storedValue = (text: string, name: string): Value | undefined =>
 
 /** Gives a property another value, if it still has the one that was `seen`. */
 export function withProperty(text: string, name: string, seen: string, { type, value }: Value) {
-  const { fields } = properties(text)
+  const { fields, end } = properties(text)
   const before = fields.find((field) => field.name === name)
   if ((before?.value ?? '') !== seen) throw new Outdated()
   if (!before && !value) return text
   // A number or a date has to have a value, so none is an empty text.
   const field: Field = { name, type: value || type === 'List' ? type : 'Text', value }
-  const [encoded, written] = [encodeValue(field), asWritten(field)]
   const patches = propertyPatches(text, [
     ...fields.map((other) => ({ ...(other === before ? field : other), was: other.name })),
     ...(before ? [] : [field]),
   ])
-  return patches.reduceRight((result, { from, to, replacement }) => {
-    const at = replacement.lastIndexOf(encoded)
-    return (
-      result.slice(0, from) +
-      replacement.slice(0, at) +
-      written +
-      replacement.slice(at + encoded.length) +
-      result.slice(to)
-    )
-  }, text)
+  // Only the value is written, or the line of a new property. The other patches tidy up
+  // keys that the view didn't show, such as one with spaces around it.
+  const [from, to] = before ? [before.from, before.to] : [end, end]
+  const { replacement } = patches.find((patch) => patch.from === from && patch.to === to) ?? {}
+  if (replacement === undefined) return text
+  const encoded = encodeValue(field)
+  const at = replacement.lastIndexOf(encoded)
+  return (
+    text.slice(0, from) +
+    replacement.slice(0, at) +
+    asWritten(field) +
+    replacement.slice(at + encoded.length) +
+    text.slice(to)
+  )
 }
 
 // Like the owner would write it, without quotes that it doesn't need.

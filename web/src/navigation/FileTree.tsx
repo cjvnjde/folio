@@ -112,14 +112,20 @@ export const FileTree = memo(function FileTree({
     if (!reveal) return
     const index = rows.findIndex((row) => row.entry.path === reveal.path)
     if (index === -1) {
-      expand(reveal.path)
+      // An attachment never gets a row, nor does a folder that only keeps them.
+      // The folder around it is shown in its place.
+      const entry = tree.paths.get(reveal.path)
+      if (entry && !tree.byId.has(entry.id)) {
+        const folder = dirname(reveal.path)
+        setReveal(folder ? { ...reveal, path: folder } : undefined)
+      } else expand(reveal.path)
       return
     }
     const item = rowElement(rows[index].entry.id)!
     if (reveal.focus) item.focus({ preventScroll: true })
     item.scrollIntoView({ block: 'nearest' })
     setReveal(undefined)
-  }, [reveal, rows, expand])
+  }, [reveal, rows, tree, expand])
   useImperativeHandle(
     ref,
     () => ({

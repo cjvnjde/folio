@@ -233,6 +233,19 @@ it('tells what failed, and tries again only when asked', async () => {
   await until(() => expect(here.text).toContain('Hello.'))
 })
 
+it('says that a recording has no words, and leaves the note as it is', async () => {
+  const here = world()
+  const voice = here.open()
+  speech.mockResolvedValue('')
+  await record(voice)
+  voice.stop()
+  const failed = { state: 'failed', error: 'No words were found in this recording.' }
+  await until(() => expect(voice.transcription(here.asset)).toEqual(failed))
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(voice.transcription(here.asset)).toEqual(failed)
+  expect(here.text).toMatch(new RegExp(`^One\\. ${link.source}\\n\\nTwo\\.$`))
+})
+
 it('goes on by itself after a lost connection, with the pieces it has', async () => {
   const here = world()
   const voice = here.open()
@@ -441,6 +454,70 @@ it('throws a recording away, and brings it back', async () => {
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(here.vault.upload).not.toHaveBeenCalled()
   here.told[0].undo!()
+  await until(() => expect(here.text).toMatch(link))
+})
+
+it('brings the recorder back when a recording that was thrown away can’t be saved', async () => {
+  const here = world()
+  const voice = here.open()
+  await record(voice)
+  voice.cancel()
+  here.vault.upload.mockRejectedValueOnce(new Error('Nothing works today.'))
+  here.told[0].undo!()
+  await until(() =>
+    expect(voice.snapshot().recording).toMatchObject({
+      note: 'Note',
+      phase: 'failed',
+      kept: true,
+      error: 'Nothing works today.',
+    }),
+  )
+  expect(await (await voice.download())!.blob.text()).toBe('sound')
+  voice.retry()
+  await until(() => expect(here.text).toMatch(link))
+  await until(() => expect(voice.busy).toBe(false))
+})
+
+it('tells of a recording that can’t be saved while another one is made', async () => {
+  const here = world()
+  const voice = here.open()
+  await record(voice)
+  voice.cancel()
+  await record(voice, 'second')
+  here.vault.upload.mockRejectedValueOnce(new Error('Nothing works today.'))
+  here.told[0].undo!()
+  await until(() => expect(here.told).toHaveLength(2))
+  expect(here.told[1].message).toMatch(/^A recording could not be saved: Nothing works today\. It stays/)
+  expect(voice.snapshot().recording).toMatchObject({ phase: 'recording' })
+  // The second one is saved, and nothing shows that the first one still waits.
+  voice.stop()
+  await until(() => expect(here.text).toMatch(link))
+  await until(() => expect(voice.busy).toBe(false))
+  expect(await voice.unsaved()).toBe(true)
+})
+
+it('knows of no recording once all are files', async () => {
+  const here = world()
+  const voice = here.open()
+  expect(await voice.unsaved()).toBe(false)
+  await record(voice)
+  expect(await voice.unsaved()).toBe(true)
+  voice.stop()
+  await until(() => expect(here.text).toMatch(link))
+  await until(() => expect(voice.busy).toBe(false))
+  expect(await voice.unsaved()).toBe(false)
+})
+
+it('shows what a page left behind when that can’t be saved', async () => {
+  const here = world()
+  const first = here.open()
+  await record(first, 'before the crash')
+  vi.stubGlobal('navigator', { onLine: true })
+  here.vault.upload.mockRejectedValueOnce(new Error('Nothing works today.'))
+  const second = here.open()
+  await until(() => expect(second.snapshot().recording).toMatchObject({ phase: 'failed', kept: true }))
+  expect(here.told).toEqual([])
+  second.retry()
   await until(() => expect(here.text).toMatch(link))
 })
 

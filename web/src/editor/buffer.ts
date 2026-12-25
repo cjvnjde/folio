@@ -70,6 +70,10 @@ export class BufferText {
   }
 }
 
+/**
+ * The text of the file after a change, from whoever knows it byte by byte. It counts only
+ * if it is the text that the editor then has: a rule may have added a change of its own.
+ */
 export const exact = StateEffect.define<BufferText>()
 // CodeMirror's inverse changes contain LF only. Keep the separator of every
 // removed line break and any adjacent CR that may have been extended to CRLF.
@@ -90,7 +94,8 @@ const removedBreak = StateEffect.define<{ at: number; ending: string }>({
 export const buffer = StateField.define<BufferText>({
   create: (state) => new BufferText(state.doc.toString()),
   update(value, tr) {
-    for (const effect of tr.effects) if (effect.is(exact)) return effect.value
+    const known = tr.effects.find((effect) => effect.is(exact))?.value
+    if (known && normalize(known.text) === tr.newDoc.toString()) return known
     if (!tr.docChanged) return value
     const removed = tr.effects.filter((effect) => effect.is(removedBreak))
     const adjacent = tr.effects.filter((effect) => effect.is(adjacentBreak))

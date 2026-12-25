@@ -1,7 +1,7 @@
 import { isMap, isScalar, isSeq, parseDocument, visit } from 'yaml'
 import type { Pair } from 'yaml'
 import { inlineYAML } from '../markdown/yaml'
-import type { Change } from './textChanges'
+import type { Change, Span } from './textChanges'
 
 // Some blocks have their settings as YAML in the note, such as a dynamic view or a chart.
 // This reads them, and changes single ones in the text.
@@ -49,10 +49,6 @@ export function readYaml(text: string, names: readonly string[], example: string
   return found
 }
 
-interface Span {
-  from: number
-  to: number
-}
 type Written = Plain | string[] | Record<string, Plain>
 
 function spanOf(node: unknown): Span {

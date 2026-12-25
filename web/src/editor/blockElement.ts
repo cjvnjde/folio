@@ -1,7 +1,8 @@
 import type { EditorView } from '@codemirror/view'
 import { keyboardClosed } from '../ui/typing'
-import type { Picture, Span } from './gallery'
+import type { Picture } from './gallery'
 import type { Block } from './render'
+import type { Span } from './textChanges'
 
 /** A block of the note on the page, for the parts that let one work with it. */
 export interface BlockElement {

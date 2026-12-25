@@ -28,9 +28,12 @@ export interface Table {
   width: number
 }
 
+// What separates the cells, by what the first lines look like. Without the empty line at
+// the end, which would hide it in a short file.
+const separator = (text: string) => Papa.parse(text, { preview: 20, skipEmptyLines: true }).meta.delimiter
+
 export function readTable(text: string, tabs = false): Table {
-  // Without the empty line at the end, which would hide it in a short file.
-  const delimiter = tabs ? '\t' : Papa.parse(text, { preview: 20, skipEmptyLines: true }).meta.delimiter
+  const delimiter = tabs ? '\t' : separator(text)
   const rows: Row[] = []
   let from = 0
   let width = 1
@@ -114,13 +117,22 @@ function cellRanges({ text, delimiter }: Table, row: Row) {
   }
 }
 
-const rewritten = (table: Table, { from, to }: Row, cells: string[]): Change => ({
+const rewritten = (table: Table, { from, to }: Row, cells: string[], quotes = false): Change => ({
   from,
   to,
-  text: written(table, cells),
+  text: written(table, cells, quotes),
 })
 
 export function setCell(table: Table, index: number, column: number, value: string): Change[] {
+  const changes = cellChange(table, index, column, value, false)
+  // The separator is found anew each time the file is read, and a small file has little
+  // to go by. A value that would make it another one gets quotes, which hide what is in it.
+  if (!changes.length || separator(applyChanges(table.text, changes)) === separator(table.text))
+    return changes
+  return cellChange(table, index, column, value, true)
+}
+
+function cellChange(table: Table, index: number, column: number, value: string, quotes: boolean): Change[] {
   const { text, delimiter, rows } = table
   const row = rows[index]
   const { cells } = row
@@ -129,12 +141,12 @@ export function setCell(table: Table, index: number, column: number, value: stri
   if (value === old.replace(/\r\n?/g, '\n')) return []
   if (old.includes('\r\n')) value = value.replaceAll('\n', '\r\n')
   if (column >= cells.length) {
-    const added = delimiter.repeat(column - cells.length + 1) + written(table, [value])
+    const added = delimiter.repeat(column - cells.length + 1) + written(table, [value], quotes)
     return [{ from: row.to, to: row.to, text: added }]
   }
   const range = cellRanges(table, row)?.[column]
-  if (!range) return [rewritten(table, row, cells.with(column, value))]
-  return [{ ...range, text: written(table, [value], text[range.from] === '"') }]
+  if (!range) return [rewritten(table, row, cells.with(column, value), quotes)]
+  return [{ ...range, text: written(table, [value], quotes || text[range.from] === '"') }]
 }
 
 /** Adds an empty row before the one with this index, or at the end. */
@@ -181,8 +193,9 @@ export function removeColumn(table: Table, index: number): Change[] {
     const ranges = cellRanges(table, row)
     if (!ranges) return rewritten(table, row, row.cells.toSpliced(index, 1))
     const { from, to } = ranges[index]
-    if (index) return { from: ranges[index - 1].to, to, text: '' }
-    return { from, to: ranges[1]?.from ?? to, text: '' }
+    const rest = index ? { from: ranges[index - 1].to, to } : { from, to: ranges[1]?.from ?? to }
+    // Many programs skip a line that has nothing in it.
+    return { ...rest, text: rest.from === row.from && rest.to === row.to ? '""' : '' }
   })
 }
 

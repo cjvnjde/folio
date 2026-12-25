@@ -1,6 +1,6 @@
 import { StateEffect, StateField, type Facet } from '@codemirror/state'
 import { EditorView, showTooltip, type Tooltip } from '@codemirror/view'
-import type { Span } from './gallery'
+import type { Span } from './textChanges'
 import './toolbar.css'
 
 /**

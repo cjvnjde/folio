@@ -1,4 +1,4 @@
-import { escaped } from '../sync/wordSearch'
+import { escaped } from '../lib/text'
 
 /**
  * Matches each word of a query, in a group of its own. Next to other words, one

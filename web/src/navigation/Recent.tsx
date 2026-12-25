@@ -5,6 +5,7 @@ import type { Entry } from '../api'
 import { pageImage } from '../icons/pageIcons'
 import { readStored, store } from '../lib/storage'
 import type { Vault } from '../sync/types'
+import { isStill, timing } from '../ui/motion'
 import { presentation, type Tree } from './tree'
 import { indent } from './TreeRow'
 
@@ -77,7 +78,7 @@ function useGlide(list: RefObject<HTMLElement | null>, items: unknown) {
   useLayoutEffect(() => {
     const before = places.current
     places.current = new Map()
-    const still = !before.size || matchMedia('(prefers-reduced-motion: reduce)').matches
+    const still = !before.size || isStill()
     for (const row of list.current?.querySelectorAll<HTMLElement>('[data-id]') ?? []) {
       const id = row.dataset.id!
       const from = before.get(id)
@@ -85,7 +86,7 @@ function useGlide(list: RefObject<HTMLElement | null>, items: unknown) {
       if (still || from === row.offsetTop) continue
       row.animate(
         from === undefined ? { opacity: [0, 1] } : { translate: [`0 ${from - row.offsetTop}px`, '0 0'] },
-        { duration: 160, easing: 'cubic-bezier(.2,.75,.25,1)' },
+        { ...timing, duration: 160 },
       )
     }
   }, [list, items])

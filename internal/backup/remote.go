@@ -123,7 +123,7 @@ func (w *Worker) replicate(ctx context.Context, local snapshot, r remote) error 
 	}
 	ref := "refs/heads/" + r.Branch
 	for attempt := range 2 {
-		tip, err := fetch(ctx, peer, r.URL, ref, attempt)
+		tip, err := fetch(ctx, peer, r.URL, ref, local.head, attempt)
 		if err != nil {
 			return err
 		}
@@ -185,13 +185,16 @@ func advertised(ctx context.Context, g git, url, ref string) (string, error) {
 	return oid, nil
 }
 
-func fetch(ctx context.Context, g git, url, ref string, attempt int) (string, error) {
+// fetch brings what the branch has and this repository lacks. The temporary
+// repository has the objects but no ref, so have names the commit that Git
+// tells the other side about. Without it, the whole history comes every time.
+func fetch(ctx context.Context, g git, url, ref, have string, attempt int) (string, error) {
 	tip, err := advertised(ctx, g, url, ref)
 	if err != nil || tip == "" {
 		return "", err
 	}
 	incoming := "refs/folio/incoming/" + strconv.Itoa(attempt)
-	if _, err := g.run(ctx, nil, "fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-maintenance", "--", url, ref+":"+incoming); err != nil {
+	if _, err := g.run(ctx, nil, "fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-maintenance", "--negotiation-tip="+have, "--", url, ref+":"+incoming); err != nil {
 		return "", errNetwork
 	}
 	tip, err = g.run(ctx, nil, "rev-parse", "--verify", incoming+"^{commit}")

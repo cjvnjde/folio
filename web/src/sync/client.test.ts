@@ -211,6 +211,15 @@ describe('while the server is away', () => {
     vi.useFakeTimers()
   })
 
+  it('finds the server again after a single search could not reach it', async () => {
+    let failed = 0
+    server.intercept = (path) => (path.startsWith('/api/search') && !failed++ ? down() : undefined)
+    await client.snapshot().search('one', '')
+    expect(failed).toBe(1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(client.snapshot().status).toBe('Synced')
+  })
+
   it('listens to the server again after it refused the connection', async () => {
     server.intercept = down
     FakeEvents.opened[0].fail(true)

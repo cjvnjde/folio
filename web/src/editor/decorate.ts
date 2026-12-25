@@ -8,14 +8,10 @@ import { blockAt } from './openView'
 import { drawNode } from './previewNodes'
 import { PreviewRanges, type Drawn, type PreviewHost, type Region } from './previewRanges'
 import { SymbolWidget } from './inlineWidgets'
+import type { Span } from './textChanges'
 
 // Characters that the title of a collapsible block spells out, being HTML.
 const CHARACTERS: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', '#39': "'" }
-
-interface Span {
-  from: number
-  to: number
-}
 
 // Tells which collapsed text holds a position. Ask in document order.
 function skipper(folds: readonly Span[]) {

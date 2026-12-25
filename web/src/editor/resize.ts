@@ -1,7 +1,7 @@
 import type { ChangeDesc } from '@codemirror/state'
 import { readStoredJSON, store } from '../lib/storage'
-import type { Span } from './gallery'
 import { Places } from './places'
+import type { Span } from './textChanges'
 
 export interface Size {
   fullWidth?: boolean

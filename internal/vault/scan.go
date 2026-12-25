@@ -56,31 +56,59 @@ var (
 	errUntracked = errors.New("not a file of the vault")
 	// errNoText marks a note that the editor can't open.
 	errNoText = errors.New("not UTF-8 text of at most 4 MiB")
+	// errChanging marks a file that another program writes, moves or removes just
+	// now. It waits for the next scan.
+	errChanging = errors.New("changed while it was read")
 )
+
+// waits tells whether an error is about a file that can't be read for now: Folio
+// has no permission, or another program changes the file or the folders above it.
+func waits(err error) bool {
+	return errors.Is(err, errChanging) || errors.Is(err, fs.ErrPermission) ||
+		errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}
 
 // inventory lists the files and folders of the vault by path. It reads the
 // content of a file only if the file looks different from the last time, or if
 // full is set.
 func (s *Store) inventory(full bool) (map[string]diskFile, error) {
-	files := map[string]diskFile{}
+	var last map[string]diskFile
+	if !full {
+		last = s.observed
+	}
+	files, moved, err := s.walk(last)
+	// What gets another name while the folders are read can be listed under both
+	// names, under none, or under one that is gone when its turn comes. It would be
+	// a new entry then, or its entry would go to the trash. Another look finds it in
+	// one place, so that it stays the same entry, and reads only what changed since.
+	for look := 1; err == nil && moved && look < looks; look++ {
+		files, moved, err = s.walk(files)
+	}
+	return files, err
+}
+
+// looks is how often a scan reads the folders at most, if they keep changing.
+const looks = 3
+
+// walk reads the folders once, and the content of the files that look different
+// from last. Moved tells that a folder got or lost a name meanwhile.
+func (s *Store) walk(last map[string]diskFile) (files map[string]diskFile, moved bool, err error) {
+	files = map[string]diskFile{}
+	folders := map[string]fs.FileInfo{} // as they were before their names were read
 	blocked := map[string]bool{}
 	noText := map[string]bool{}
+	unread := map[string]bool{}
 	allRead := true
 	// A file that can't be read is still there. Folio keeps what it knows about
 	// it, and doesn't touch one that it doesn't know. The same goes for a note
 	// without a valid text: another program may be about to write the rest of it.
+	// And for a file that changes or goes away while the scan reads it: the next
+	// scan finds out what became of it.
 	unreadable := func(p string) {
 		allRead = false
-		delete(files, p)
-		blocked[s.key(p)] = true
-		for _, h := range s.items {
-			if !h.Deleted && (h.Path == p || nested(h.Path, p)) {
-				files[h.Path] = diskFile{kind: h.Kind, token: diskToken(h)}
-				delete(blocked, s.key(p))
-			}
-		}
+		s.setAside(files, blocked, unread, p)
 	}
-	err := fs.WalkDir(s.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(s.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && p != "." && !ValidPath(p) {
 			if d.IsDir() {
 				return fs.SkipDir
@@ -89,7 +117,7 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 		}
 		var file diskFile
 		if err == nil {
-			file, err = s.scan(p, d, full)
+			file, err = s.scan(p, d, last)
 		}
 		switch {
 		case errors.Is(err, errUntracked):
@@ -101,8 +129,11 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 				log.Printf("%q is %v: Folio keeps its last version until that changes", p, err)
 			}
 			return nil
-		case errors.Is(err, fs.ErrPermission) && p != ".":
+		case waits(err) && p != ".":
 			unreadable(p)
+			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+				moved = true
+			}
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -110,18 +141,46 @@ func (s *Store) inventory(full bool) (map[string]diskFile, error) {
 		case err != nil:
 			return err
 		}
+		if file.kind == KindFolder {
+			folders[p] = file.stat
+		}
 		if p != "." {
 			files[p] = file
 		}
 		return nil
 	})
-	if err == nil {
-		s.blocked, s.noText, s.allRead = blocked, noText, allRead
+	if err != nil {
+		return files, moved, err
 	}
-	return files, err
+	// No error tells of a name that came or went while its folder was listed. The
+	// times of the folder do.
+	for p, before := range folders {
+		if now, err := s.root.Lstat(p); err != nil || !os.SameFile(before, now) ||
+			!now.ModTime().Equal(before.ModTime()) || !changeTime(now).Equal(changeTime(before)) {
+			moved = true
+			break
+		}
+	}
+	s.blocked, s.noText, s.unread, s.allRead = blocked, noText, unread, allRead
+	return files, moved, nil
 }
 
-func (s *Store) scan(p string, d fs.DirEntry, full bool) (diskFile, error) {
+// setAside leaves a path out of what a scan found, with everything below it. The
+// entries that Folio knows there keep their last version. What it doesn't know only
+// holds its name.
+func (s *Store) setAside(files map[string]diskFile, blocked, unread map[string]bool, p string) {
+	delete(files, p)
+	blocked[s.key(p)] = true
+	for _, h := range s.items {
+		if !h.Deleted && (h.Path == p || nested(h.Path, p)) {
+			files[h.Path] = diskFile{kind: h.Kind, token: diskToken(h)}
+			unread[h.Path] = true
+			delete(blocked, s.key(p))
+		}
+	}
+}
+
+func (s *Store) scan(p string, d fs.DirEntry, last map[string]diskFile) (diskFile, error) {
 	st, err := d.Info()
 	if err != nil {
 		return diskFile{}, err
@@ -135,10 +194,10 @@ func (s *Store) scan(p string, d fs.DirEntry, full bool) (diskFile, error) {
 	if !st.Mode().IsRegular() {
 		return diskFile{}, errUntracked
 	}
-	if prev := s.observed[p]; !full && prev.unchanged(st) {
+	if prev := last[p]; prev.unchanged(st) {
 		return prev, nil
 	}
-	file := diskFile{kind: fileKind(p), stat: st, settled: isSettled(changeTime(st), time.Now())}
+	file := diskFile{kind: FileKind(p), stat: st, settled: isSettled(changeTime(st), time.Now())}
 	if file.kind == KindNote {
 		// A binary file named .md or a note outside the editor's size budget
 		// must not prevent the rest of a plain vault from opening.
@@ -157,7 +216,14 @@ func (s *Store) scan(p string, d fs.DirEntry, full bool) (diskFile, error) {
 		return diskFile{}, err
 	}
 	if file.token == "" || file.token == directory {
-		return diskFile{}, errors.New("file changed during scan")
+		return diskFile{}, errChanging
+	}
+	// A download, a copy or a log grows while it is read. To notice that here saves
+	// making a copy of it that would not be kept.
+	if now, err := s.root.Lstat(p); err != nil {
+		return diskFile{}, err
+	} else if now.Size() != st.Size() {
+		return diskFile{}, errChanging
 	}
 	return file, nil
 }

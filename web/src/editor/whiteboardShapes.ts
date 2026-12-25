@@ -268,11 +268,13 @@ class Canvas {
       case 'image': {
         const picture = this.pictures.get(shape.image ?? '')
         if (!picture) throw new ShapeMistake(`"${id}" needs the path of a picture in image.`)
-        const room = width || height ? { width, height } : { width: Math.min(picture.width, 400) }
+        // An SVG can have no size of its own. A page shows it in 300 by 150 pixels then.
+        const own = picture.width > 0 && picture.height > 0 ? picture : { width: 300, height: 150 }
+        const room = width || height ? { width, height } : { width: Math.min(own.width, 400) }
         return newImageElement({
           ...styleOf(shape, 'image'),
           type: 'image',
-          ...within({ ...place(), ...room }, picture.width / picture.height),
+          ...within({ ...place(), ...room }, own.width / own.height),
           fileId: picture.id as FileId,
           status: 'saved',
         })

@@ -13,7 +13,8 @@ import {
   type Modifier,
 } from '@dnd-kit/core'
 import { CSS, getEventCoordinates } from '@dnd-kit/utilities'
-import { isStill, makeRoom, timing } from './glide'
+import { isStill, timing } from '../ui/motion'
+import { makeRoom } from './glide'
 import type { ViewRow } from './views'
 
 // What the layouts with cards to drag have in common.

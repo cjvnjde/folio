@@ -1,5 +1,5 @@
 import { StateEffect } from '@codemirror/state'
-import type { Span } from './gallery'
+import type { Span } from './textChanges'
 
 // Positions in a transaction refer to the document after its changes.
 export const revealBlock = StateEffect.define<number | null>({

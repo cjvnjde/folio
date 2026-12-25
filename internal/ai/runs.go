@@ -135,8 +135,26 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	defer s.workers.Done()
 	defer r.cancel()
 	defer r.deadline.Stop()
+	final := s.answer(ctx, r, job)
+	if final.Error != "" {
+		final.Error += job.outcomeOfCalls()
+	}
+	final.Done = true
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.active, r)
+	r.done = true
+	r.append(final)
+	r.expires = time.Now().Add(keptRuns)
+	time.AfterFunc(keptRuns, s.expire)
+}
+
+// answer asks the model and records what it said. Whatever goes wrong on the
+// way, also a panic, becomes the error of the last event, so that the run ends
+// for those who follow it.
+func (s *Service) answer(ctx context.Context, r *run, job *work) (final RunEvent) {
+	defer survive("AI run", func() { final = RunEvent{Error: errFault.Error()} })
 	start := time.Now()
-	var final RunEvent
 	var err error
 	if job.inChat() {
 		job.earlier, job.topics, err = s.prior(ctx, job.DocumentID, job.ConversationID)
@@ -151,8 +169,8 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	if err == nil {
 		final, err = s.generate(ctx, job, func(e RunEvent) {
 			s.mu.Lock()
+			defer s.mu.Unlock()
 			r.append(e)
-			s.mu.Unlock()
 		})
 	}
 	switch {
@@ -165,17 +183,7 @@ func (s *Service) execute(ctx context.Context, r *run, job *work) {
 	case s.record(job, start, final) != nil:
 		final = RunEvent{Error: errHistory.Error()}
 	}
-	if final.Error != "" {
-		final.Error += job.outcomeOfCalls()
-	}
-	final.Done = true
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.active, r)
-	r.done = true
-	r.append(final)
-	r.expires = time.Now().Add(keptRuns)
-	time.AfterFunc(keptRuns, s.expire)
+	return final
 }
 
 // ask sends a call to the browser that follows the run and waits for its answer.

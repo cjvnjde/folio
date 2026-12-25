@@ -1,6 +1,5 @@
 import { statusOf } from '../api'
-import { errorMessage } from '../lib/errors'
-import { outOfSpace } from './storage'
+import { errorMessage, outOfSpace } from '../lib/errors'
 
 /** How the contact with the server goes, and whether this device can save. */
 export class Health {
@@ -19,7 +18,11 @@ export class Health {
   // What still runs after the page is gone fails, and nobody needs to know.
   muted = false
 
-  constructor(private readonly changed: () => void) {}
+  constructor(
+    private readonly changed: () => void,
+    // Starts a sync pass, which finds out how things are and tries again by itself.
+    private readonly check: () => void = () => {},
+  ) {}
 
   /** Whether the server can be asked. */
   get reachable() {
@@ -55,6 +58,16 @@ export class Health {
     else if (unreachable(error)) this.online = false
     this.error = this.reachable ? errorMessage(error) : ''
     this.changed()
+  }
+
+  /**
+   * For a request beside the sync passes, such as a search. One that fails can say that
+   * the server is away, and only a pass ever says that it is back.
+   */
+  missed = (error: unknown) => {
+    const { online } = this
+    this.failed(error)
+    if (online && !this.online) this.check()
   }
 }
 

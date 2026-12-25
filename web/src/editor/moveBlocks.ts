@@ -6,12 +6,12 @@ import { enclosing } from '../markdown/nodes'
 import { readCallout } from './callouts'
 import { interrupts } from './edges'
 import { sectionTags, setOpen, shownSections, type Shown } from './folds'
-import type { Span } from './gallery'
 import { firstNumber, itemMarker, renumber, sibling } from './listIndent'
 import { itemColumn } from './lists'
 import { namedTable } from './liveData'
 import { blockNames } from './presentation'
 import { treeTo } from './syntax'
+import type { Span } from './textChanges'
 
 // Moves the selected blocks to another place in the note, also into or out of a
 // callout, a list or a collapsible block. What moves are whole lines. Their quote marks
@@ -471,7 +471,10 @@ export function moveRows(
 ): Move {
   const page = read(state),
     { doc } = page
-  const { after, prefix, box, list } = place
+  const { prefix, box, list } = place
+  // An empty last line is only the line break that ends the note. It stays the end.
+  const ended = place.after === doc.lines && doc.lines > 1 && !doc.line(doc.lines).length
+  const after = ended ? place.after - 1 : place.after
   const lines = bareLines(page, rows)
   const text = lines.map((line) => (line ? prefix + line : prefix.trimEnd())).join('\n')
   const above = nearest(page, after, -1, rows),
@@ -582,13 +585,16 @@ function removal({ doc, tree }: Page, { first, last }: Rows, joined: boolean) {
     below = last + 1
   const from = doc.line(first).from,
     to = doc.line(last).to
+  // The note ends as it did, with a line break or without one: at its end, the blank line
+  // above the rows is the one that goes.
   if (last === doc.lines) {
-    const start = quotes(doc, above) && blank(doc, above) ? doc.line(above).from : from
+    const start = above >= 1 && blank(doc, above) ? doc.line(above).from : from
     return { from: Math.max(0, start - 1), to }
   }
   if (blank(doc, above) && blank(doc, below)) {
     // The end of a quote has no empty line.
-    if (quotes(doc, above) > quotes(doc, below)) return { from: doc.line(above).from, to: to + 1 }
+    if (above >= 1 && (below === doc.lines || quotes(doc, above) > quotes(doc, below)))
+      return { from: doc.line(above).from, to: to + 1 }
     return { from, to: below < doc.lines ? doc.line(below).to + 1 : to + 1 }
   }
   if (!joined && !blank(doc, above) && !blank(doc, below)) {

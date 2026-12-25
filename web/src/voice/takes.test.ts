@@ -1,9 +1,10 @@
 import 'fake-indexeddb/auto'
 import { expect, it } from 'vitest'
+import { clearDevice } from '../sync/device'
 import { getPrivate, putPrivate } from '../sync/storage'
 import { session } from '../sync/testing'
 import { placeIn } from './placing'
-import { Takes, type Take } from './takes'
+import { keepTakes, Takes, type Take } from './takes'
 
 const take = (id: string): Take => ({
   id,
@@ -64,4 +65,28 @@ it('leaves nothing on a device that is not trusted', async () => {
   expect((await indexedDB.databases()).map(({ name }) => name).join()).not.toContain('guest')
   await takes.forget('one')
   expect((await takes.sound(take('one'))).size).toBe(0)
+})
+
+it('knows of a recording that is not a file yet, also of another tab, but not of one that was thrown away', async () => {
+  const s = session('unsaved')
+  const here = new Takes(s)
+  expect(await here.unsaved()).toBe(false)
+  await here.keep({ ...take('gone'), discarded: true })
+  expect(await here.unsaved()).toBe(false)
+  await here.keep(take('mine'))
+  expect(await new Takes(s).unsaved()).toBe(true)
+  await here.forget('mine')
+  expect(await new Takes(s).unsaved()).toBe(false)
+})
+
+it('keeps a recording of an earlier sign-in when the owner does not stay signed in', async () => {
+  const s = session('earlier sign-in')
+  const takes = new Takes(s)
+  await takes.keep(take('old'))
+  await takes.append('old', 0, bytes('sound'))
+  const guest = session('earlier sign-in', false)
+  await expect(clearDevice(guest, keepTakes)).rejects.toThrow('a recording that is not saved yet')
+  expect(await (await takes.sound(take('old'))).text()).toBe('sound')
+  await takes.forget('old')
+  await clearDevice(guest, keepTakes)
 })

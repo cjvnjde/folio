@@ -3,7 +3,10 @@ package ai
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
+	"runtime/debug"
+	"sync/atomic"
 
 	"folio/internal/wire"
 )
@@ -24,7 +27,27 @@ var (
 	errReused   = requestError{409, "Request ID already in use."}
 	errHistory  = requestError{500, "Chat history is unavailable."}
 	errDisabled = requestError{503, "AI is not configured."}
+	// For a panic, which the log of the server has.
+	errFault = errors.New("Folio made a mistake during this request. Nothing was applied. The log of the server says more.")
 )
+
+// panics counts those that survive caught. A test looks at it, because a mistake
+// in Folio must not pass for an ordinary failure there.
+var panics atomic.Int32
+
+// survive keeps a panic in a run, a task or their scheduler from ending Folio,
+// and with it every other run and each open page. It logs the panic with its
+// stack, and failed says what becomes of the work that it stopped. Call it with
+// defer.
+func survive(what string, failed func()) {
+	r := recover()
+	if r == nil {
+		return
+	}
+	panics.Add(1)
+	log.Printf("%s: panic: %v\n%s", what, r, debug.Stack())
+	failed()
+}
 
 // refuse answers a request that cannot be served.
 func refuse(w http.ResponseWriter, err error) {

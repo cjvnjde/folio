@@ -4,7 +4,7 @@ import { notify } from '../ui/Toasts'
 import { availableName, dirname } from '../vault/paths'
 import { newNote } from '../vault/templates'
 import type { EditorProps } from './types'
-import { items, typeOf, type OtherNotes, type Summaries, type ViewRow } from './views'
+import { items, sameTag, typeOf, type OtherNotes, type Summaries, type ViewRow } from './views'
 import { ofNote, type ViewSettings } from './viewSettings'
 
 /** What a view needs of the editor. Without a way to change notes it only shows them. */
@@ -97,11 +97,13 @@ export function viewActions(props: () => ViewProps, others: OtherNotes) {
       if (type !== 'List') return actions.setValue(row, name, { type, value: to }, title, changed)
       const { fields, tags } = row.summary
       const own = items((name === 'tags' ? tags : fields.get(name)) ?? '')
-      if (from && !own.includes(from)) {
+      // The note can spell the tag of its column in another way.
+      const leaves = (one: string) => (name === 'tags' ? sameTag(one, from) : one === from)
+      if (from && !own.some(leaves)) {
         others.changed(row.entry.id)
         return props().onError?.(`The tag “${from}” is in the text of ${rowName(row)}. Change it there.`)
       }
-      const next = own.length ? own.map((one) => (one === from ? to : one)) : []
+      const next = own.length ? own.map((one) => (leaves(one) ? to : one)) : []
       const value = [...new Set(from ? next : [...own, to])].filter(Boolean).join(', ')
       return actions.setValue(row, name, { type, value }, title, changed)
     },

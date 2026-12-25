@@ -91,6 +91,7 @@ type Store struct {
 	observed    map[string]diskFile // by path, from the last scan
 	blocked     map[string]bool     // keys of paths with something on disk that Folio doesn't track
 	noText      map[string]bool     // paths of notes that aren't valid text now
+	unread      map[string]bool     // paths of entries whose files the last scan could not read
 	allRead     bool                // whether the last scan could read every file
 	subscribers map[chan struct{}]struct{}
 
@@ -112,7 +113,7 @@ CREATE TABLE IF NOT EXISTS vault_operations(
  op_id TEXT PRIMARY KEY, digest TEXT NOT NULL, cursor INTEGER NOT NULL REFERENCES vault_revisions(cursor),
  received TEXT NOT NULL, request BLOB NOT NULL, submitted TEXT NOT NULL, base TEXT NOT NULL,
  submitted_path TEXT NOT NULL, device TEXT NOT NULL, estimated INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS submitted_paths ON vault_operations(device,submitted_path,cursor);
+CREATE INDEX IF NOT EXISTS device_operations ON vault_operations(device,cursor,submitted_path);
 CREATE TABLE IF NOT EXISTS vault_upload_aliases(
  device TEXT NOT NULL, provisional TEXT NOT NULL, canonical TEXT NOT NULL,
  PRIMARY KEY(device,provisional));
@@ -221,7 +222,7 @@ func (s *Store) openDatabase(file string) (err error) {
 // A volume may have all operational state but be missing the portable
 // sidecars. Recreate absent files without touching existing comments.
 func (s *Store) restoreSidecars() error {
-	if absent, err := s.absent(manifestFile); err != nil {
+	if absent, err := s.absent(ManifestFile); err != nil {
 		return err
 	} else if absent {
 		if err = s.writeManifest(s.items); err != nil {
@@ -232,7 +233,7 @@ func (s *Store) restoreSidecars() error {
 		if h.Deleted || len(h.Threads) == 0 {
 			continue
 		}
-		if absent, err := s.absent(threadFile(h.ID)); err != nil {
+		if absent, err := s.absent(ThreadFile(h.ID)); err != nil {
 			return err
 		} else if absent {
 			if err = s.writeThreads(h); err != nil {

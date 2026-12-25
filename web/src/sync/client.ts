@@ -42,7 +42,7 @@ export class Client {
 
   constructor(session: Session) {
     this.ai = session.ai
-    const health = (this.health = new Health(this.emit))
+    const health = (this.health = new Health(this.emit, () => this.scheduler.attempt()))
     const scheduler = (this.scheduler = new Scheduler({
       run: this.exchange,
       possible: () => !health.expired && navigator.onLine,

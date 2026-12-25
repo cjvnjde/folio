@@ -49,10 +49,16 @@ func (w *work) rewriteMoves(external bool) error {
 		if h == nil || h.Deleted {
 			continue
 		}
-		if external && w.s.noText[h.Path] {
-			continue // the files have moved already, and this one can't be changed now
+		// The files have moved already, so nothing may keep their new places from
+		// being taken over. A note stays as it is when Folio can't read its file, which
+		// it doesn't write to then, and when the new links would make it too long.
+		if external && w.s.unread[h.Path] {
+			continue
 		}
 		text := w.s.index.links.Rewrite(h.Text, w.s.items[id].Path, h.Path, after)
+		if external && !validNote(text) {
+			continue
+		}
 		if text != h.Text {
 			if old := w.s.items[id]; h.Text == old.Text {
 				w.corrected[id] = true
@@ -125,12 +131,21 @@ func (w *work) pathsAt(cursor int64, paths map[string]string) (map[string]string
 	return paths, rows.Err()
 }
 
+// uploadsOf lists where a device wanted its files to be since a cursor, and where each
+// one was then. The index device_operations answers the first part by itself, so the
+// operations of other devices, earlier ones and those on notes cost next to nothing:
+// a new note has no base, and looks at everything that its device ever sent.
+const uploadsOf = `SELECT r.id,o.submitted_path,json_extract(CAST(r.head AS TEXT),'$.path')
+	FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor
+	WHERE o.device=? AND o.cursor>? AND o.submitted_path<>'' AND o.submitted_path NOT LIKE '%.md'
+	ORDER BY o.cursor`
+
 // addUploads gives attachments from this device the paths that it asked for.
 // A colliding upload may have received a suffix while its dependent note was
 // queued. Prefer that device's actual blob, not another device's attachment
 // which happened to win the spelling.
 func (w *work) addUploads(paths map[string]string) error {
-	rows, err := w.s.db.Query(`SELECT r.id,o.submitted_path,json_extract(CAST(r.head AS TEXT),'$.path') FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor WHERE o.device=? AND o.cursor>? AND o.submitted_path<>'' ORDER BY o.cursor`, w.b.Op.DeviceID, w.baseCursor)
+	rows, err := w.s.db.Query(uploadsOf, w.b.Op.DeviceID, w.baseCursor)
 	if err != nil {
 		return err
 	}

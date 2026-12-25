@@ -65,8 +65,12 @@ func (s *Service) clearInterrupted() error {
 		if !a.Running {
 			continue
 		}
-		a.Running = false
-		a.Last = &TaskResult{At: a.Handled, Failed: true, Text: "Folio stopped during this run. Nothing was changed in your notes."}
+		last := TaskResult{At: a.Started, Failed: true, Text: "Folio stopped during this run. " + left(a.Saving)}
+		if last.At.IsZero() {
+			last.At = a.Handled // An older Folio noted the run.
+		}
+		a.Last = &last
+		a.Running, a.Started, a.Saving = false, time.Time{}, false
 		if err := s.save(id, a); err != nil {
 			return err
 		}
@@ -74,9 +78,37 @@ func (s *Service) clearInterrupted() error {
 	return nil
 }
 
+// left says what a run that never came to its end left in the notes. A run
+// saves its changes one after the other at its end, and nothing before.
+func left(saving bool) string {
+	if saving {
+		return "Some of its changes can be in your notes. See their version history."
+	}
+	return "Nothing was changed in your notes."
+}
+
+// markSaving notes that a run begins to save its changes. It is noted before the
+// first one, or a server that starts again would say that nothing was changed.
+func (s *Service) markSaving(id string) error {
+	s.tasks.mu.Lock()
+	defer s.tasks.mu.Unlock()
+	a, err := s.load(id)
+	if err == nil {
+		a.Saving = true
+		err = s.save(id, a)
+	}
+	if err != nil {
+		log.Printf("scheduled task: %v", err)
+		return errTasks
+	}
+	return nil
+}
+
 // runDue starts the tasks whose time has come. One that was missed several times,
 // because the server was off, runs once.
-func (s *Service) runDue() error {
+func (s *Service) runDue() (err error) {
+	// The tasks come again in a minute.
+	defer survive("scheduled tasks", func() { err = errTasks })
 	if !s.Config().Configured {
 		return nil
 	}
@@ -103,7 +135,9 @@ func (s *Service) runDue() error {
 			}
 			continue
 		}
-		if unknown != nil || !a.On || a.Paused != "" || a.Running {
+		// Whether it runs is not in the table: a run whose end could not be saved
+		// would keep its task from ever running again.
+		if unknown != nil || !a.On || a.Paused != "" || s.tasks.running[id] != nil {
 			continue
 		}
 		p, err := s.planFor(t)
@@ -172,7 +206,7 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 	s.mu.Unlock()
 
 	before, now := a.Handled, s.tasks.now()
-	a.Running = true
+	a.Running, a.Started, a.Saving = true, now, false
 	if planned {
 		a.Handled = now
 	}
@@ -192,7 +226,7 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 			log.Printf("scheduled task: %v", err)
 			return
 		}
-		a.Running = false
+		a.Running, a.Started, a.Saving = false, time.Time{}, false
 		switch {
 		case again:
 			// It did nothing yet, so it can start again together with the server.
@@ -233,6 +267,15 @@ func (s *Service) endTask(id string, r *run) {
 // stops, and that the run left no trace.
 func (s *Service) runTask(ctx context.Context, p plan, allow []ServerTool, now time.Time) (result TaskResult, again bool) {
 	result = TaskResult{At: now.UTC()}
+	var w *work
+	saving := false
+	defer survive("scheduled task", func() {
+		result.Failed, result.Text, again = true, "Folio made a mistake during this run. "+left(saving), false
+		if w != nil {
+			result.Calls = w.calls
+			result.Text += w.outcomeOfCalls()
+		}
+	})
 	w, err := s.prepareTask(p, allow, now)
 	if err != nil {
 		result.Failed, result.Text = true, err.Error()
@@ -252,6 +295,7 @@ func (s *Service) runTask(ctx context.Context, p plan, allow []ServerTool, now t
 		return result, s.closed && !w.changedElsewhere()
 	}
 	if err == nil {
+		saving = true
 		result.Pages, err = s.keep(w, p.ID, now)
 	}
 	if err == errCalls {

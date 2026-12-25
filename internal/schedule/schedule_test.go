@@ -90,6 +90,10 @@ func TestNext(t *testing.T) {
 		{"every day at 2:30", "2026-03-28 02:30", []string{"Sun 2026-03-29 03:30 CEST", "Mon 2026-03-30 02:30 CEST"}},
 		{"every day at 2:30", "2026-10-24 02:30", []string{"Sun 2026-10-25 02:30 CET", "Mon 2026-10-26 02:30 CET"}},
 		{"every hour", "2026-03-29 01:00", []string{"Sun 2026-03-29 03:00 CEST", "Sun 2026-03-29 04:00 CEST"}},
+		// A skipped time comes after a later one of that day and does not hide it.
+		// Two that fall together count once.
+		{"every day at 2:30 and 3:00", "2026-03-28 03:00", []string{"Sun 2026-03-29 03:00 CEST", "Sun 2026-03-29 03:30 CEST", "Mon 2026-03-30 02:30 CEST"}},
+		{"every day at 2:00 and 3:00", "2026-03-28 03:00", []string{"Sun 2026-03-29 03:00 CEST", "Mon 2026-03-30 02:00 CEST"}},
 	} {
 		s, err := Parse(tc.schedule)
 		if err != nil {

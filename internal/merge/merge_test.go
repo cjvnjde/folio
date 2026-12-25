@@ -2,6 +2,7 @@ package merge
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -143,6 +144,63 @@ func TestLongLineOfOpenBrackets(t *testing.T) {
 		b := operation{base, base + " last", stamp(10, "b")}
 		if got := replay(t, base, a, b); got != "first "+base+" last" {
 			t.Fatalf("%s: lost an edit", bracket)
+		}
+	}
+}
+
+// Each mark of a long run that opens no code must not look at the whole run again.
+func TestLongRunOfBackticks(t *testing.T) {
+	run := strings.Repeat("`", 1<<20)
+	if got := len(tokenize("x"+run+"\n", true).pos) - 1; got > 8 {
+		t.Errorf("a run of backticks is %d tokens", got)
+	}
+	base := "x" + run + "\nend"
+	a := operation{base, "first " + base, stamp(9, "a")}
+	b := operation{base, base + " last", stamp(10, "b")}
+	if got := replay(t, base, a, b); got != "first "+base+" last" {
+		t.Error("lost an edit")
+	}
+}
+
+// A long note that one device changed near its start and its end, and another in
+// the middle. Empty lines and other tokens that are there many times must not
+// pair places that have nothing to do with each other.
+func TestFarApartEditsInALongNote(t *testing.T) {
+	note := func(part func(int) string, parts int, change map[int]string) string {
+		var text strings.Builder
+		for i := range parts {
+			if changed, ok := change[i]; ok {
+				text.WriteString(changed)
+			} else {
+				text.WriteString(part(i))
+			}
+		}
+		return text.String()
+	}
+	for name, part := range map[string]func(int) string{
+		"paragraphs": func(i int) string { return fmt.Sprintf("Paragraph number %d says something.\n\n", i) },
+		"words":      func(i int) string { return fmt.Sprintf("word%d ", i) },
+	} {
+		const parts = 3000
+		base := note(part, parts, nil)
+		ends := note(part, parts, map[int]string{5: "Start by A. ", parts - 5: "End by A. "})
+		middle := note(part, parts, map[int]string{parts / 2: "Middle by B. "})
+		want := note(part, parts, map[int]string{5: "Start by A. ", parts / 2: "Middle by B. ", parts - 5: "End by A. "})
+		size := 0
+		for _, edit := range changes(base, ends) {
+			size += edit.To - edit.From + len(edit.Text)
+		}
+		if size > 200 {
+			t.Errorf("%s: two small edits count as %d bytes of changes", name, size)
+		}
+		for _, later := range []string{"a", "b"} {
+			a, b := stamp(9, "a"), stamp(10, "b")
+			if later == "a" {
+				a, b = stamp(10, "a"), stamp(9, "b")
+			}
+			if got := replay(t, base, operation{base, ends, a}, operation{base, middle, b}); got != want {
+				t.Errorf("%s, %s later: %d bytes, want %d; the middle is there %d times", name, later, len(got), len(want), strings.Count(got, "Middle by B."))
+			}
 		}
 	}
 }

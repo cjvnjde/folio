@@ -50,7 +50,9 @@ func ValidPath(p string) bool {
 	}
 	return true
 }
-func fileKind(p string) Kind {
+
+// FileKind tells whether a file with this path is a note or an attachment.
+func FileKind(p string) Kind {
 	if strings.EqualFold(path.Ext(p), ".md") {
 		return KindNote
 	}

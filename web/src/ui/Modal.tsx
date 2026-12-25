@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { closeOnBackdrop } from './backdrop'
 import { closeRemoved, openDialog } from './dialogs'
+import { isStill, timing } from './motion'
 
 // A dialog that gets more or less content grows to its new height instead of
 // jumping there. This runs after layout and before the browser paints.
@@ -17,13 +18,13 @@ function smoothHeight(dialog: HTMLDialogElement) {
     const resized = screen !== innerHeight
     screen = innerHeight
     if (resized || Math.abs(height - from) < 2) return
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (isStill()) return
     motion = dialog.animate(
       [
         { height: from + 'px', overflow: 'hidden' },
         { height: height + 'px', overflow: 'hidden' },
       ],
-      { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' },
+      timing,
     )
   })
   observer.observe(dialog.firstElementChild!)
