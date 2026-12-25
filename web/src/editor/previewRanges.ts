@@ -4,11 +4,11 @@ import type { Tree } from '@lezer/common'
 import { missing } from '../vault/links'
 import type { Fence, Hidden } from './edges'
 import { FRAME_ROOM, shownSections } from './folds'
-import { galleryAt, type Picture } from './gallery'
-import { listColumn } from './lists'
+import { galleryAt, isPicture, type Picture } from './gallery'
+import { lineMarkers, listColumn } from './lists'
 import { isLocalTarget, openHint } from './noteHover'
 import { OpenEquation } from './equationWidget'
-import type { InlineSpan, Link, OpenView } from './presentation'
+import type { InlineSpan, Link, OpenView, Taken } from './presentation'
 import type { PreviewSizes } from './resize'
 import type { EditorProps } from './types'
 import { OpenLink } from './inlineWidgets'
@@ -54,6 +54,8 @@ export interface Drawn {
   edge: boolean
   // Where the header ends that is drawn as the property table, or 0.
   header: number
+  // The outermost blocks that the selection takes in.
+  taken: Taken[]
 }
 
 // Collects what is drawn over a region: styles of lines and text, and widgets in
@@ -77,6 +79,7 @@ export class PreviewRanges {
   private readonly hidden: Range<Decoration>[] = []
   private readonly escapes: Range<Decoration>[] = []
   private readonly links: Link[] = []
+  private taken: Taken[] = []
 
   constructor(
     readonly state: EditorState,
@@ -95,6 +98,7 @@ export class PreviewRanges {
   }
 
   result(): Drawn {
+    this.markTaken()
     return {
       ranges: Decoration.set(this.ranges, true),
       hidden: this.formatted ? Decoration.set(this.hidden, true) : null,
@@ -105,6 +109,7 @@ export class PreviewRanges {
       view: this.view,
       edge: this.edge,
       header: this.header,
+      taken: this.taken,
     }
   }
 
@@ -133,6 +138,33 @@ export class PreviewRanges {
     const caret = main.head === start ? 'start' : main.head === end ? 'end' : null
     if (caret) this.edge = true
     return caret
+  }
+
+  // Remembers a block if the selection takes it in as a whole. Its text goes from `start`
+  // to `end`, with hidden Markdown around it. All of that text alone is not the block yet.
+  take(from: number, to: number, block: Partial<Taken & { start: number; end: number }> = {}) {
+    const { start = from, end = to, widget = false } = block
+    const { main } = this.state.selection
+    if (!this.formatted || main.empty) return
+    if (!(main.from <= from && main.to >= end) && !(main.from <= start && main.to > to)) return
+    const inset = block.inset ?? this.insets.get(this.doc.lineAt(from).from) ?? 0
+    this.taken.push({ from, to, widget, inset })
+  }
+
+  // One tint covers a block with all that is in it, so its text has no highlight of its own.
+  private markTaken() {
+    let end = -1
+    this.taken = this.taken
+      .sort((a, b) => a.from - b.from || b.to - a.to)
+      .filter(({ from, to }) => from >= end && ((end = to), true))
+    for (const { from, to, widget } of this.taken) {
+      if (widget) continue
+      const last = Math.min(to, this.region.to)
+      for (let pos = Math.max(from, this.region.from); pos <= last; pos = this.doc.lineAt(pos).to + 1) {
+        const line = this.doc.lineAt(pos).from
+        if (!this.blocks.has(line)) this.line(line, 'folio-taken')
+      }
+    }
   }
 
   // Styles text.
@@ -178,6 +210,7 @@ export class PreviewRanges {
     if (from >= to) return
     const range = Decoration.replace({ widget, block, guard, ...hides }).range(from, to)
     this.ranges.push(range)
+    if (block) this.blocks.add(this.doc.lineAt(from).from)
     if (this.formatted) this.hidden.push(range)
   }
 
@@ -275,7 +308,6 @@ export class PreviewRanges {
       this.equation = { from, to }
       const field = new OpenEquation({ kind, source, block, inset, props: this.host.props })
       this.replace(from, to, field, block, undefined, hides)
-      if (block) this.blocks.add(line.from)
       this.covered = to
       return false
     }
@@ -305,10 +337,20 @@ export class PreviewRanges {
     if (editing) this.widget(to, widget, 2, block)
     else {
       this.replace(from - lead, to, widget, block, undefined, hides)
-      if (block) this.blocks.add(line.from)
+      // A picture that was clicked has a frame, and has to stay in its own colors.
+      const framed = selected && media && (kind !== 'embed' || isPicture(target ?? ''))
+      const alone = block || (kind !== 'inlineMath' && this.alone(from, to))
+      if (alone && !framed) this.take(from, to, { widget: true })
     }
     this.covered = to
     return editing
+  }
+
+  // Whether nothing but the marker of a list or a quote is on the lines of a block.
+  private alone(from: number, to: number) {
+    const { doc } = this
+    const line = doc.lineAt(from)
+    return doc.lineAt(to).to === to && lineMarkers.exec(line.text)![0].length >= from - line.from
   }
 
   // Whether a block is selected as a whole, or some cells or a picture in it.

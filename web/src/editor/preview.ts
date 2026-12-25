@@ -15,10 +15,12 @@ import { Hint } from './hints'
 import { layouts } from './layout'
 import { pinnedCodeComment } from './pinnedCode'
 import { blockAt, editView, viewTools } from './openView'
-import { drawnHeader, formatting, openEquation, openView, workspace } from './presentation'
+import { drawnHeader, formatting, openEquation, openView, takenBlocks, workspace } from './presentation'
 import type { Drawn, Region } from './previewRanges'
 import { PreviewSizes } from './resize'
 import { redraw, revealBlock, setView } from './reveal'
+import { selectionDrag } from './selectionDrag'
+import { selectionTint } from './selectionTint'
 import type { EditorProps } from './types'
 import { OtherNotes } from './views'
 import { marginClicks } from './blockCaret'
@@ -130,6 +132,7 @@ function drawing(
         hidden: value.hidden?.map(tr.changes) ?? null,
         escapes: value.escapes.map(tr.changes),
         header: tr.changes.mapPos(value.header, -1),
+        taken: [],
         equation: value.equation && revealed,
       }
     },
@@ -138,8 +141,9 @@ function drawing(
       EditorView.atomicRanges.of((view) => view.state.field(field).hidden ?? Decoration.none),
       EditorView.atomicRanges.of((view) => view.state.field(field).escapes),
       EditorView.contentAttributes.from(field, (v): Record<string, string> =>
-        v.edge ? { class: 'folio-media-caret' } : {},
+        v.edge ? { class: 'folio-media-caret' } : v.taken.length ? { class: 'folio-takes-blocks' } : {},
       ),
+      takenBlocks.from(field, (v) => v.taken),
       drawnHeader.from(field, (v) => v.header),
       openEquation.from(field, (v) => v.equation),
       openView.from(field, (v) => v.view),
@@ -335,6 +339,8 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     closeSource(field),
     viewTools(props, others),
     footnoteBox,
+    selectionTint,
+    selectionDrag,
     pinnedCodeComment(props),
     saveSizes(sizes),
     followViewport(field),

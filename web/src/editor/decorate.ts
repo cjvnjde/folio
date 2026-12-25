@@ -1,7 +1,7 @@
 import { countColumn, type EditorState } from '@codemirror/state'
 import { IterMode, type Tree } from '@lezer/common'
 import { equationAt } from './equation'
-import { collapsed, parsed, SectionEnd, SectionToggle, shownSections } from './folds'
+import { collapsed, FRAME_ROOM, parsed, SectionEnd, SectionToggle, shownSections } from './folds'
 import { Hint } from './hints'
 import { COLUMN, innerItem, itemColumn } from './lists'
 import { blockAt } from './openView'
@@ -81,6 +81,8 @@ function drawSections(page: PreviewRanges) {
     }
     page.replace(head, open ? details.body - 1 : hide - 1)
     if (open) page.replace(details.tail, to, new SectionEnd(), true)
+    const inset = details.depth * FRAME_ROOM
+    page.take(from, to, { start: details.title, end: open ? details.end : head, inset })
   }
 }
 

@@ -3,8 +3,11 @@ import { EditorSelection, type EditorState, type TransactionSpec } from '@codemi
 import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import type { BlockElement } from './blockElement'
+import { carry, gapAt, markPlace, placer } from './carry'
 import { galleryAt, isPicture, leaves, type Span } from './gallery'
 import { moveSizes } from './layout'
+import { moveRows } from './moveBlocks'
+import { applyMove } from './selectionDrag'
 
 const listItem = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/
 // All there is before the text of a quote or list item.
@@ -187,37 +190,17 @@ function pictureAt(view: EditorView, x: number, y: number) {
   return null
 }
 
-type Drop =
-  | { after: number; edge: number }
-  | { target: Span; before: boolean; edge: number; box: DOMRect; strip: HTMLElement | null }
-
-// Where a drop at this point would land: after a line, or beside a picture.
-// Nothing over the picture's own place in a gallery.
-function dropTarget(
-  view: EditorView,
-  x: number,
-  y: number,
-  moving: HTMLElement,
-  joins: boolean,
-): Drop | null {
-  const over = joins ? pictureAt(view, x, y) : null
-  if (over) {
-    const { box, strip, element } = over
-    const across = (x - box.left) / box.width,
-      down = (y - box.top) / box.height
-    // A gallery takes pictures anywhere but at its top and bottom, a single
-    // one at its sides.
-    if (strip ? down > 0.15 && down < 0.85 : element !== moving && (across < 0.25 || across > 0.75)) {
-      if (element === moving) return null
-      const before = across < 0.5
-      return { target: over, before, edge: before ? box.left - 4 : box.right + 4, box, strip }
-    }
-  }
-  const block = view.lineBlockAtHeight(y - view.documentTop)
-  const { doc } = view.state
-  const below = y > view.documentTop + block.top + block.height / 2
-  const after = below ? doc.lineAt(block.to).number : doc.lineAt(block.from).number - 1
-  return { after, edge: view.documentTop + (below ? block.bottom : block.top) }
+// Where a picture lands beside another one that is under the pointer. Nothing over its own
+// place in a gallery, and undefined where it goes between lines.
+function besidePicture(view: EditorView, x: number, y: number, moving: HTMLElement) {
+  const over = pictureAt(view, x, y)
+  if (!over) return
+  const { box, strip, element } = over
+  const across = (x - box.left) / box.width,
+    down = (y - box.top) / box.height
+  // A gallery takes pictures anywhere but at its top and bottom, a single one at its sides.
+  if (strip ? down <= 0.15 || down >= 0.85 : element === moving || (across >= 0.25 && across <= 0.75)) return
+  return element === moving ? null : { ...over, before: across < 0.5 }
 }
 
 // Drag a picture by pointer to another place between lines, or beside another
@@ -230,91 +213,56 @@ function dragMedia(
   source: () => Span | null,
   joins: boolean,
 ) {
-  const x0 = down.clientX,
-    y0 = down.clientY
-  let started = false,
-    target: Drop | null = null
-  const line = document.createElement('div')
-  line.className = 'folio-drop-line'
-  const controller = new AbortController()
-  const { signal } = controller
-  function place(event: PointerEvent) {
-    const bounds = view.scrollDOM.getBoundingClientRect()
-    if (event.clientY < bounds.top + 40) view.scrollDOM.scrollTop -= 14
-    else if (event.clientY > bounds.bottom - 70) view.scrollDOM.scrollTop += 14
-    const y = Math.min(Math.max(event.clientY, bounds.top), bounds.bottom)
-    target = dropTarget(view, event.clientX, y, host, joins)
-    line.hidden = !target
-    if (!target) return
-    const draw = (left: number, top: number, width: number, height: number) =>
-      Object.assign(line.style, {
-        left: left + 'px',
-        top: top + 'px',
-        width: width + 'px',
-        height: height + 'px',
-      })
-    if ('target' in target) {
-      const { box, strip } = target
-      const shown = strip?.getBoundingClientRect()
-      if (shown && event.clientX < shown.left + 40) strip!.scrollLeft -= 14
-      else if (shown && event.clientX > shown.right - 40) strip!.scrollLeft += 14
-      const edge = Math.min(Math.max(target.edge, shown?.left ?? -Infinity), shown?.right ?? Infinity)
-      return draw(edge - 1.5, box.top, 3, box.height)
-    }
-    const content = view.contentDOM.getBoundingClientRect()
-    const style = getComputedStyle(view.contentDOM)
-    const left = parseFloat(style.paddingLeft)
-    const top = Math.min(Math.max(target.edge, bounds.top), bounds.bottom) - 1
-    draw(content.left + left, top, content.width - left - parseFloat(style.paddingRight), 3)
-  }
-  function finish(apply: boolean) {
-    controller.abort()
-    line.remove()
-    host.classList.remove('fr-moving')
-    document.documentElement.classList.remove('folio-moving-media')
-    if (!started) return
-    // The click that ends a drag must not also select the picture. It comes
-    // right after pointerup, if at all.
-    const swallow = (event: MouseEvent) => {
-      event.preventDefault()
-      event.stopPropagation()
-    }
-    window.addEventListener('click', swallow, { capture: true, once: true })
-    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }))
+  let drop: ((from: Span) => void) | null = null
+  // The lines of a picture that isn't in a gallery.
+  const rows = () => {
     const from = source()
-    if (!apply || !target || from === null) return
-    const spec =
-      'target' in target
-        ? joinPicture(view.state, from, target.target, target.before)
-        : moveMedia(view.state, from, target.after)
-    if (spec) view.dispatch({ ...spec, effects: moveSizes(view, from, spec.selection.from) })
-    view.focus()
+    if (!from || galleryAround(view.state, from)) return null
+    const { doc } = view.state
+    return { first: doc.lineAt(from.from).number, last: doc.lineAt(from.to).number }
   }
-  window.addEventListener(
-    'pointermove',
-    (event) => {
-      if (!started) {
-        if (Math.hypot(event.clientX - x0, event.clientY - y0) < 6) return
-        started = true
-        host.classList.add('fr-moving')
-        document.documentElement.classList.add('folio-moving-media')
-        document.body.append(line)
+  const places = placer(view, rows)
+  const write = (from: Span, spec: Move) => {
+    if (!spec) return
+    const by = spec.selection.from - from.from
+    view.dispatch({ ...spec, effects: moveSizes(view, from, (pos) => pos + by) })
+  }
+  carry(view, down, {
+    start: () => host.classList.add('fr-moving'),
+    over(x, y) {
+      drop = null
+      const beside = joins ? besidePicture(view, x, y, host) : undefined
+      if (beside === null) return null
+      if (beside) {
+        const { box, strip, before } = beside
+        drop = (from) => write(from, joinPicture(view.state, from, beside, before))
+        const shown = strip?.getBoundingClientRect()
+        if (shown && x < shown.left + 40) strip!.scrollLeft -= 14
+        else if (shown && x > shown.right - 40) strip!.scrollLeft += 14
+        const edge = before ? box.left - 4 : box.right + 4
+        const left = Math.min(Math.max(edge, shown?.left ?? -Infinity), shown?.right ?? Infinity) - 1.5
+        return { left, top: box.top, width: 3, height: box.height }
       }
-      place(event)
+      const own = rows()
+      if (!own) {
+        const { after } = gapAt(view, y)
+        drop = (from) => write(from, moveMedia(view.state, from, after))
+        return markPlace(view, { after, prefix: '' })
+      }
+      const place = places.at(y)
+      if (!place) return null
+      drop = ({ from, to }) =>
+        applyMove(view, own, moveRows(view.state, own, place, 'move.drop', { anchor: from, head: to }))
+      return markPlace(view, place)
     },
-    { signal },
-  )
-  window.addEventListener('pointerup', () => finish(true), { signal })
-  window.addEventListener('pointercancel', () => finish(false), { signal })
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      finish(false)
+    end(dropped) {
+      places.stop()
+      host.classList.remove('fr-moving')
+      const from = source()
+      if (dropped && from) drop?.(from)
+      view.focus()
     },
-    { signal, capture: true },
-  )
+  })
 }
 
 /** Lets the picture of a block, or each picture of a gallery, be dragged elsewhere. */

@@ -117,7 +117,7 @@ const underline = /^ {0,3}(?:-+|=+)[ \t]*$/
 // other than one.
 const weak = /^ {0,3}(?:(?:[-+*]|\d{1,9}[.)])[ \t]*$|(?!1[.)])\d{1,9}[.)][ \t])/
 // Lines that end a paragraph or a table on their own.
-const interrupts = /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|[-+*][ \t]+\S|1[.)][ \t]+\S|`{3}|~{3}|\$\$)/
+export const interrupts = /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|[-+*][ \t]+\S|1[.)][ \t]+\S|`{3}|~{3}|\$\$)/
 
 // Whether text directly above this line changes what it is: a rule becomes a
 // heading underline, and indented code or a numbered list turns into text.

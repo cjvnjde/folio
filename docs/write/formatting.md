@@ -19,6 +19,16 @@ In Live Preview, Markdown characters that you type stay as they are: `**` is jus
 
 <kbd>Enter</kbd> starts the next item, and <kbd>Enter</kbd> on an empty one ends the list. <kbd>Tab</kbd> moves an item under the one above, and <kbd>Shift</kbd> <kbd>Tab</kbd> moves it back. Numbers correct themselves. Click the box of a task to check it.
 
+## Move blocks
+
+Select what you want to move, then drag the selection to its new place. A blue line shows where it lands. That works with text and with everything else on a page: tables, pictures, diagrams, callouts, or several of them at once.
+
+- **Into a frame:** drop it between the lines of a callout, a list or a collapsible block. Rest on a closed block for a moment and it opens.
+- **Without the mouse:** <kbd>Alt</kbd> <kbd>↑</kbd> and <kbd>Alt</kbd> <kbd>↓</kbd> (<kbd>⌥</kbd> on a Mac) move what is selected, or the paragraph with the caret.
+- **Changed your mind:** <kbd>Escape</kbd> cancels while you drag, and <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> puts it back.
+
+Diagrams, charts, dynamic views, HTML and equations of several lines can go into a collapsible block, but not into a callout or a list. Folio would only show their code there.
+
 ## Callouts
 
 A callout puts a few lines in a colored frame. Type `/note`, `/tip`, `/important`, `/warning` or `/error`.

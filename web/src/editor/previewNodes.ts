@@ -63,6 +63,7 @@ const frontmatter: Draw = (page, { from, to }) => {
     headers.set(doc, data)
     if (!data.error) {
       page.replace(from, to, new PropertyTable(raw, data), true, undefined, { part: 'block' })
+      page.take(from, to, { widget: true })
       if (page.formatted) page.header = to
       return false
     }
@@ -112,6 +113,7 @@ const fencedCode: Draw = (page, node) => {
     end: tail ? tail.from - 1 : to,
     empty,
   }
+  if (tail) page.take(from, to, fence)
   if (!main.empty || !page.active(from + 1, head.to)) {
     const header = new CodeHeader(language, host.props.onError, host.props.onMediaComment)
     page.replace(from, head.to, header, false, undefined, { part: 'head', fence })
@@ -336,6 +338,7 @@ const rule: Draw = (page, { from, to }) => {
   const widget = new SymbolWidget(caret ? `rule folio-rule-${caret}` : 'rule', '')
   const top = page.doc.lineAt(from).from === from
   page.replace(from, to, widget, false, undefined, top ? { part: 'rule' } : undefined)
+  if (top) page.take(from, to)
 }
 
 const comment: Draw = (page, node) => {
@@ -355,6 +358,7 @@ const quote: Draw = (page, node) => {
     page.lines(from, to, `folio-callout callout callout-${calloutStyle(callout.name).kind}`)
     page.lines(from, from, 'folio-callout-head')
     page.lines(to, to, 'folio-callout-tail')
+    page.take(from, to, { start: callout.title.from })
   } else page.lines(from, to, 'folio-quote')
 }
 

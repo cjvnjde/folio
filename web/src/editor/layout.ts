@@ -84,11 +84,13 @@ export function layouts(sizes: PreviewSizes) {
   ]
 }
 
-/** Lets what moves from a part of the note to `start` keep its sizes. Goes with the edit that moves it. */
-export function moveSizes(view: EditorView, part: Span, start: number) {
-  const by = start - part.from
+/**
+ * Lets what moves from a part of the note keep its sizes. Goes with the edit that moves it.
+ * `map` tells where a position goes.
+ */
+export function moveSizes(view: EditorView, part: Span, map: (pos: number) => number) {
   return (sizesFor.get(view)?.within(part) ?? []).map(({ from, to, kind, ...size }) =>
-    resizeBlock.of({ from: from + by, to: to + by, kind, size }),
+    resizeBlock.of({ from: map(from), to: map(to), kind, size }),
   )
 }
 

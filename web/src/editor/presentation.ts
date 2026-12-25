@@ -45,6 +45,17 @@ export interface OpenView extends Span {
 export const openView = Facet.define<OpenView | null, OpenView | null>({
   combine: (values) => values[0] ?? null,
 })
+/** A block that the selection takes in as a whole. */
+export interface Taken extends Span {
+  /** Whether it is drawn as an element in place of its Markdown, and not line by line. */
+  widget: boolean
+  /** How far the frames of collapsible blocks around it move it in. */
+  inset: number
+}
+/** The outermost blocks that the selection takes in, in order. */
+export const takenBlocks = Facet.define<readonly Taken[], readonly Taken[]>({
+  combine: (values) => values[0] ?? [],
+})
 // Where the YAML header ends that is drawn as the property table, or 0.
 export const drawnHeader = Facet.define<number, number>({ combine: (values) => values[0] ?? 0 })
 // The app around the note. Fields that offer files or properties find them here.

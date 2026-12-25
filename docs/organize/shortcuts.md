@@ -32,6 +32,7 @@ These also work while you write a title or a chat message.
 | Mod+Alt+0 | Plain text |
 | Mod+Shift+7, 8, 9 | Numbered list, bulleted list, checklist |
 | Tab, Shift+Tab | Move an item in or out. In a template or a saved prompt, go to the next or previous blank |
+| Alt+Up, Alt+Down | [Move the paragraph or the selected blocks](../write/formatting.md#move-blocks) |
 | Mod+Z, Mod+Shift+Z | Undo, redo |
 | Mod+Shift+V | Paste as plain text |
 | Mod+Alt+M | Comment on the selected text |

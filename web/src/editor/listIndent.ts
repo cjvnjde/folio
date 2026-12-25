@@ -7,7 +7,7 @@ import { treeTo } from './syntax'
 const same = (a: SyntaxNode, b: SyntaxNode) => a.from === b.from && a.to === b.to && a.name === b.name
 
 // The item before or after this one. A quoted list has quote marks in between.
-function sibling(node: SyntaxNode, dir: 1 | -1) {
+export function sibling(node: SyntaxNode, dir: 1 | -1) {
   let next = dir > 0 ? node.nextSibling : node.prevSibling
   while (next?.name === 'QuoteMark') next = dir > 0 ? next.nextSibling : next.prevSibling
   return next?.name === 'ListItem' ? next : null
@@ -51,7 +51,7 @@ function selectedItems(state: EditorState) {
 
 // Where the marker of an item is. The parser counts spaces that go beyond the
 // text of the outer item to the item itself.
-function markerAt(state: EditorState, item: SyntaxNode) {
+export function itemMarker(state: EditorState, item: SyntaxNode) {
   const line = state.doc.lineAt(item.from)
   const [, space, digits] = /^([ \t]*)(\d{1,9}(?=[.)]))?/.exec(line.text.slice(item.from - line.from))!
   const from = item.from + space.length
@@ -64,7 +64,7 @@ type Numbers = Map<number, { to: number; insert: string }>
 // Numbers the items from start. Stops at the first one that has no number.
 function number(state: EditorState, items: Iterable<SyntaxNode>, start: number, numbers: Numbers) {
   for (const item of items) {
-    const { from, digits } = markerAt(state, item)
+    const { from, digits } = itemMarker(state, item)
     if (digits === undefined) return
     numbers.set(from, { to: from + digits.length, insert: String(start++) })
   }
@@ -75,8 +75,24 @@ function* after(item: SyntaxNode) {
 }
 
 const numberOf = (state: EditorState, item: SyntaxNode) => {
-  const { digits } = markerAt(state, item)
+  const { digits } = itemMarker(state, item)
   return digits === undefined ? undefined : Number(digits)
+}
+
+/** The first number of a list that counts up. Nothing for a list like "1. 1. 1.". */
+export function firstNumber(state: EditorState, list: SyntaxNode) {
+  const found = list.getChildren('ListItem').map((item) => numberOf(state, item))
+  const [first] = found
+  return first !== undefined && found.every((number, i) => number === first + i) ? first : undefined
+}
+
+/** The numbers of a list that aren't what they are when it counts up from a start. */
+export function renumber(state: EditorState, list: SyntaxNode, start: number) {
+  const numbers: Numbers = new Map()
+  number(state, list.getChildren('ListItem'), start, numbers)
+  return [...numbers]
+    .map(([from, change]) => ({ from, ...change }))
+    .filter(({ from, to, insert }) => state.sliceDoc(from, to) !== insert)
 }
 
 // Moves the lines of the items by this many columns. A line keeps as much of its
@@ -116,7 +132,7 @@ export const indentItems: StateCommand = ({ state, dispatch }) => {
     above = sibling(first, -1)
   // The first item of a list has nothing to go under.
   if (!above) return true
-  const shift = itemColumn(state.doc, above) - markerAt(state, first).column
+  const shift = itemColumn(state.doc, above) - itemMarker(state, first).column
   if (shift <= 0) return true
   const numbers: Numbers = new Map()
   const old = numberOf(state, first)
@@ -139,7 +155,7 @@ export const outdentItems: StateCommand = ({ state, dispatch }) => {
   const first = items[0],
     parent = first.parent?.parent
   if (parent?.name !== 'ListItem') return false
-  const shift = markerAt(state, first).column - markerAt(state, parent).column
+  const shift = itemMarker(state, first).column - itemMarker(state, parent).column
   if (shift <= 0) return false
   const numbers: Numbers = new Map()
   if (numberOf(state, first) !== undefined) {
