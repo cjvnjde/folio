@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { Search, X } from 'lucide-react'
+import { LoaderCircle, Search, X } from 'lucide-react'
 import { getChats, type ChatInfo, type Entry, type Hit, type Tag } from '../api'
 import { errorMessage } from '../lib/errors'
 import { matchTags } from '../markdown/tags'
@@ -15,6 +15,8 @@ import { filename, pathError, presentation, type Tree } from './tree'
 import type { NavigationProps } from './types'
 
 interface Matches {
+  /** What was searched for. */
+  query?: string
   hits: Hit[]
   chats?: ChatInfo[]
   partial: boolean
@@ -137,8 +139,11 @@ export function Finder({
     () => searched && !tag && !matches.length && available(query, tree, vault.entries),
     [searched, tag, matches, query, tree, vault.entries],
   )
+  // While someone types, what was found for the words before stays until the answer for
+  // these is there. A list that empties and fills with each letter is hard to look at.
+  const searching = !!query && found?.query !== query
   // The list stays as it is until there is something else to show.
-  const loading = listing ? !tags : !!tag && !tagged
+  const loading = listing ? !tags : (!!tag && !tagged) || (searching && !matches.length && !creatable)
   const last = useRef(matches)
   const results = loading ? last.current : creatable ? [{ create: query }] : matches
   useLayoutEffect(() => void (last.current = results))
@@ -156,16 +161,17 @@ export function Finder({
   const openFirst = useEffectEvent((result: Matches) => {
     const [first] = arrange(named, result, files, query)
     if (first) open(first)
+    else if (creatable) open({ create: query })
   })
   useEffect(() => {
-    if (!query) return
+    if (!query) return setFound(undefined)
     const controller = new AbortController()
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
         const result = await search(query, controller.signal)
         if (cancelled) return
-        setFound(result)
+        setFound({ ...result, query })
         if (openPending.current) {
           openPending.current = false
           openFirst(result)
@@ -173,7 +179,7 @@ export function Finder({
       } catch (reason) {
         if (cancelled) return
         openPending.current = false
-        setFound({ hits: [], partial: false, error: errorMessage(reason) })
+        setFound({ query, hits: [], partial: false, error: errorMessage(reason) })
       }
     }, 160)
     return () => {
@@ -206,7 +212,6 @@ export function Finder({
 
   function type(value: string) {
     openPending.current = false
-    if (text.trim() !== value.trim()) setFound(undefined)
     setText(value)
     setCursor({ at: 0, scroll: true })
     setLimit(50)
@@ -234,13 +239,14 @@ export function Finder({
       choose()
       return
     }
-    if (loading || !results.length) {
-      if (event.key === 'Enter' && query && !found) {
-        event.preventDefault()
-        openPending.current = true
-      }
+    // The first row can still change, unless its name has the words.
+    const unsure = !results.length || loading || (!cursor.at && results[0] !== named[0][0])
+    if (event.key === 'Enter' && searching && unsure) {
+      event.preventDefault()
+      openPending.current = true
       return
     }
+    if (loading || !results.length) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const step = event.key === 'ArrowDown' ? 1 : -1
@@ -283,6 +289,12 @@ export function Finder({
           onKeyDown={navigate}
           onChange={(event) => type(event.target.value)}
         />
+        {(searching || loading) && (
+          // Each letter starts its delay again, so only an answer that is slow shows it.
+          <span className="fn-slow" key={text}>
+            <LoaderCircle size={15} className="animate-spin" />
+          </span>
+        )}
       </div>
       {source?.partial && <p role="status">Only cached notes were searched.</p>}
       {error && <p role="alert">{error}</p>}
@@ -290,6 +302,7 @@ export function Finder({
         className="fn-results"
         role="listbox"
         aria-label="Results"
+        aria-busy={searching || loading}
         id={listId}
         ref={list}
         onScroll={(event) => {
@@ -314,15 +327,9 @@ export function Finder({
           />
         ))}
       </div>
-      {!results.length && !error && (
-        <p className={'fn-empty' + (loading ? ' fn-wait' : '')} role="status">
-          {loading || (query && !found)
-            ? 'Searching…'
-            : listing
-              ? 'No tags yet'
-              : query || tag
-                ? 'No matches'
-                : 'No other notes yet'}
+      {!results.length && !loading && !error && (
+        <p className="fn-empty" role="status">
+          {listing ? 'No tags yet' : query || tag ? 'No matches' : 'No other notes yet'}
         </p>
       )}
     </Modal>

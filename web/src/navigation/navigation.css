@@ -587,14 +587,11 @@
   margin: 16px 0 24px;
   text-align: center;
 }
-/* Only a slow answer needs words. */
-.fn-wait {
-  animation: fn-wait var(--quick) 250ms both;
-}
-@keyframes fn-wait {
-  from {
-    opacity: 0;
-  }
+/* Only for an answer that is slow. */
+.fn-slow {
+  display: flex;
+  margin-right: 5px;
+  animation: folio-fade var(--quick) 700ms both;
 }
 
 @container (max-width: 240px) {

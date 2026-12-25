@@ -99,9 +99,34 @@ it('puts names with typos behind the texts that have the words, but not behind t
 it('opens the first result once it is there', async () => {
   const finder = open(['Risotto.md', 'Dinner.md'])
   await finder.type('rissoto', 50)
-  expect(finder.results()).toEqual([])
+  // The recent notes stay until then, but Enter means what is typed.
+  expect(finder.results()).toEqual(['Risotto', 'Dinner'])
   finder.press('Enter')
+  expect(finder.onOpen).not.toHaveBeenCalled()
   await act(() => vi.advanceTimersByTimeAsync(200))
+  expect(finder.onOpen).toHaveBeenCalledWith('Risotto.md')
+})
+
+it('keeps what was found while someone types on', async () => {
+  const finder = open(['Alps.md', 'Dinner.md', 'Plans.md'])
+  const busy = () => document.querySelector('[role=listbox]')!.ariaBusy
+  search.mockReturnValue([{ id: 'Dinner.md', path: 'Dinner.md', from: 0, excerpt: 'Make risotto' }])
+  await finder.type('riso')
+  expect([finder.results(), busy()]).toEqual([['Dinner'], 'false'])
+  search.mockReturnValue([{ id: 'Plans.md', path: 'Plans.md', from: 0, excerpt: 'Risotto with lemon' }])
+  await finder.type('risotto with', 50)
+  expect([finder.results(), busy()]).toEqual([['Dinner'], 'true'])
+  // That row is about to go, so Enter waits for the one that takes its place.
+  finder.press('Enter')
+  expect(finder.onOpen).not.toHaveBeenCalled()
+  await act(() => vi.advanceTimersByTimeAsync(200))
+  expect(finder.onOpen).toHaveBeenCalledExactlyOnceWith('Plans.md', 0)
+})
+
+it('opens a note by its name at once', async () => {
+  const finder = open(['Risotto.md', 'Dinner.md'])
+  await finder.type('riso', 50)
+  finder.press('Enter')
   expect(finder.onOpen).toHaveBeenCalledWith('Risotto.md')
 })
 
@@ -152,6 +177,17 @@ it('offers to create a note when nothing matches', async () => {
   expect(finder.results()).toEqual(['Create “Paella”'])
   finder.press('Enter')
   expect(finder.close).toHaveBeenCalled()
+  expect(finder.onCreate).toHaveBeenCalledWith('Paella')
+})
+
+it('keeps the offer to create a note with the name that is typed by now', async () => {
+  const finder = open(['Dinner.md'])
+  await finder.type('Paell')
+  await finder.type('Paella', 50)
+  expect(finder.results()).toEqual(['Create “Paella”'])
+  finder.press('Enter')
+  expect(finder.onCreate).not.toHaveBeenCalled()
+  await act(() => vi.advanceTimersByTimeAsync(200))
   expect(finder.onCreate).toHaveBeenCalledWith('Paella')
 })
 
