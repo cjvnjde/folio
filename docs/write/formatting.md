@@ -67,7 +67,7 @@ Type `/code` for a block. Choose the language at its top, and copy the code with
 
 ## Paste
 
-Text from a website or a document keeps its headings, lists and links, as Markdown. Press <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd> to paste the plain text only. In a code block, a formula or the properties, text is always pasted as it is, and so is code that you copy from a code editor.
+Text from a website or a document keeps its headings, lists and links, as Markdown. A table, or cells that you copy from a spreadsheet, become a [table](tables.md) with the first row as its header. Press <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd> to paste the plain text only. In a code block, a formula or the properties, text is always pasted as it is, and so is code that you copy from a code editor.
 
 ## Spelling
 

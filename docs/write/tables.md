@@ -3,7 +3,7 @@ title: Tables
 description: Create and edit Markdown tables in Folio by clicking in the cells, change rows and columns, and turn a table into a chart.
 ---
 
-Type `/table` for a new table. Click a cell and write.
+Type `/table` for a new table. Click a cell and write. Or copy cells from a spreadsheet, or a table from a website, and paste them into the note: the first row becomes the header.
 
 ![A table with one cell open for editing](../images/table.webp)
 

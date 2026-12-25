@@ -4,6 +4,7 @@ import TurndownService from 'turndown'
 import { enclosing, isRaw } from '../markdown/nodes'
 import { placeMedia } from './input'
 import { treeTo } from './syntax'
+import { serializeTable, setCell } from './tableModel'
 import type { EditorProps } from './types'
 
 const markdown = new TurndownService({
@@ -14,6 +15,32 @@ const markdown = new TurndownService({
 })
 markdown.addRule('strike', { filter: ['del', 's'], replacement: (content) => `~~${content}~~` })
 markdown.addRule('underline', { filter: 'u', replacement: (content) => `<u>${content}</u>` })
+// What each cell of a table became, until its table is written.
+const cellText = new WeakMap<Node, string>()
+markdown.addRule('cell', {
+  filter: ['th', 'td'],
+  replacement(content, cell) {
+    cellText.set(cell, content)
+    return `\n\n${content}\n\n`
+  },
+})
+// Markdown has no table without a header, so the first row is one.
+markdown.addRule('table', {
+  filter: 'table',
+  replacement(content, node) {
+    const table = node as HTMLTableElement
+    const width = Math.max(0, ...Array.from(table.rows, (row) => row.cells.length))
+    // One cell is text that was copied out of a table. A table in a table is the layout of a page.
+    if (table.rows.length * width < 2 || table.querySelector('table')) return content
+    const rows = Array.from(table.rows, (row) => {
+      const cells = Array<string>(width).fill('')
+      for (const [column, cell] of Array.from(row.cells).entries())
+        setCell(cells, column, (cellText.get(cell) ?? '').trim().replace(/\s*\n\s*/g, '\n'))
+      return cells
+    })
+    return `\n\n${serializeTable({ rows, rules: Array<string>(width).fill('---'), indent: '' })}\n\n`
+  },
+})
 
 export function asMarkdown(html: string) {
   // Use an inert template, never a live DOM or a detached document that can
@@ -48,6 +75,14 @@ export function asMarkdown(html: string) {
     if (el.tagName === 'IMG' && !el.hasAttribute('src')) el.replaceWith(el.getAttribute('alt') ?? '')
   }
   return markdown.turndown(root)
+}
+
+/** Whether a copied page says nothing: it is only the picture that came with it. */
+function wordless(html: string) {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  template.content.querySelectorAll('head,title,style,script,template').forEach((el) => el.remove())
+  return !template.content.textContent?.trim()
 }
 
 /** Whether text at a position is taken as written, as in code, a formula or the properties. */
@@ -101,7 +136,10 @@ export function clipboard(props: () => EditorProps) {
         const data = event.clipboardData
         if (!data) return false
         const { from, to } = view.state.selection.main
-        if (data.files.length) {
+        const html = data.getData('text/html')
+        // A spreadsheet or a text program copies a picture of what is selected along with
+        // its text. Then the text is what was meant.
+        if (data.files.length && (!html || wordless(html))) {
           void upload(view, Array.from(data.files), from, to)
           return true
         }
@@ -109,7 +147,6 @@ export function clipboard(props: () => EditorProps) {
         if (plainPaste || takenAsWritten(view.state, from)) return false
         let insert = data.getData('text/markdown')
         if (!insert) {
-          const html = data.getData('text/html')
           if (!html || html.length > 500_000) return false
           insert = asMarkdown(html)
         }
