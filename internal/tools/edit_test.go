@@ -27,6 +27,23 @@ func TestBlockEnd(t *testing.T) {
 	}
 }
 
+func TestTopOfANote(t *testing.T) {
+	for text, want := range map[string]string{
+		"":                                     "PICTURE",
+		"One\n\nTwo":                           "PICTURE\n\nOne\n\nTwo",
+		"\n# Title\nOne":                       "\n# Title\n\nPICTURE\n\nOne",
+		"# Title":                              "# Title\n\nPICTURE",
+		"#tag\n":                               "PICTURE\n\n#tag\n",
+		"---\r\ntags: a\r\n---\r\nOne\r\n":     "---\r\ntags: a\r\n---\r\n\r\nPICTURE\r\n\r\nOne\r\n",
+		"---\ntags: a\n---\n\n## Title\n\nOne": "---\ntags: a\n---\n\n## Title\n\nPICTURE\n\nOne",
+	} {
+		at := top(text)
+		if got := text[:at] + paragraph(text, at, "PICTURE") + text[at:]; got != want {
+			t.Errorf("%q became %q", text, got)
+		}
+	}
+}
+
 func TestPartOfATextEndsWithWholeCharactersAndLineBreaks(t *testing.T) {
 	for text, want := range map[string]string{
 		"line\r":        "line",

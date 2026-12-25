@@ -65,7 +65,7 @@ These need `write`. Missing folders are created.
 | `duplicate_file` | `sourceId, path, sourceRevision?` | Copies a note or file. Needs `read` too |
 | `upload_asset` | `path, dataBase64, id?, totalBytes?, sha256?, offset?` | Adds a file, or replaces the one with this `id` |
 | `import_asset` | `source, path` | Adds a file from [the import folder](connect.md#let-it-import-files). Only on the same machine |
-| `attach_file` | `id, fileId, after?, embed?` | Links a file in a note |
+| `attach_file` | `id, fileId, after?, top?, embed?` | Links a file in a note |
 | `edit_canvas` | `id`, or `name` and `note`; `add?, change?, remove?` | Draws. See [Canvases](#canvases). Needs `read` too |
 | `trash` | `id, recursive?` | Moves to the trash. A folder with something in it needs `recursive: true` |
 | `restore` | `id` | Brings it back |

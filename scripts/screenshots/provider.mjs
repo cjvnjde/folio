@@ -14,7 +14,10 @@ const answers = [
     /picture of the ridge/i,
     {
       tool: 'make_picture',
-      args: { prompt: 'A mountain ridge at first light', name: 'Ridge at first light' },
+      args: {
+        prompt: 'A mountain ridge at first light',
+        name: 'Ridge at first light',
+      },
       then: 'Here is the ridge at first light. Should it have a lake in front?',
       title: 'Ridge at first light',
     },
@@ -61,7 +64,10 @@ const answers = [
   ],
   [
     /remind me to call/i,
-    { tool: 'Tracker__create_issue', args: { title: 'Call the cabin about the keys', due: '2026-06-12' } },
+    {
+      tool: 'Tracker__create_issue',
+      args: { title: 'Call the cabin about the keys', due: '2026-06-12' },
+    },
   ],
   [
     /^mark/i,
@@ -100,8 +106,14 @@ const models = [
     capabilities: { chat: true, image_generation: false, reasoning: true },
     supported_reasoning_efforts: ['low', 'medium', 'high'],
   },
-  { id: 'aurora-small', capabilities: { chat: true, image_generation: false, reasoning: false } },
-  { id: 'aurora-image', capabilities: { chat: false, image_generation: true, reasoning: false } },
+  {
+    id: 'aurora-small',
+    capabilities: { chat: true, image_generation: false, reasoning: false },
+  },
+  {
+    id: 'aurora-image',
+    capabilities: { chat: false, image_generation: true, reasoning: false },
+  },
 ]
 
 const voices = [{ id: 'aurora-voice' }]
@@ -134,7 +146,11 @@ export function startProvider(port, { slow = false } = {}) {
     }
     if (request.url.endsWith('/images/generations'))
       return json({
-        data: [{ b64_json: readFileSync(new URL('art/ridge.png', import.meta.url), 'base64') }],
+        data: [
+          {
+            b64_json: readFileSync(new URL('art/ridge.png', import.meta.url), 'base64'),
+          },
+        ],
       })
     const { messages } = JSON.parse(body)
     const asked = texts(messages.findLast((message) => message.role === 'user').content)
@@ -155,13 +171,18 @@ export function startProvider(port, { slow = false } = {}) {
             index: 0,
             id: 'call_1',
             type: 'function',
-            function: { name: answer.tool, arguments: JSON.stringify(answer.args) },
+            function: {
+              name: answer.tool,
+              arguments: JSON.stringify(answer.args),
+            },
           },
         ],
       })
       send({}, 'tool_calls')
     } else {
-      const text = (naming ? answer?.title : made ? answer.then : answer) ?? 'Everything in this note looks ready for Saturday.'
+      const text =
+        (naming ? answer?.title : made ? answer.then : answer) ??
+        'Everything in this note looks ready for Saturday.'
       for (const content of slow ? text.split(/(?<= )/) : [text]) {
         send({ content })
         if (slow) await sleep(40)

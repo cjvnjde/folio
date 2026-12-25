@@ -142,7 +142,8 @@ type attachArgs struct {
 	refArgs
 	FileID string `json:"fileId" jsonschema:"ID or path of an attachment or another note"`
 	Embed  bool   `json:"embed,omitempty" jsonschema:"Show the file in the note, as for a picture or canvas, instead of a link"`
-	After  string `json:"after,omitempty" jsonschema:"Exact text that is there once, to insert the file below the paragraph, list or table that has it. By default it goes to the end"`
+	After  string `json:"after,omitempty" jsonschema:"Exact text that is there once, to insert it below the paragraph, list or table with that text. By default it goes to the end"`
+	Top    bool   `json:"top,omitempty" jsonschema:"Insert it at the top, below properties and a first heading"`
 }
 
 var attachFile = Define(Tool{
@@ -174,6 +175,11 @@ var attachFile = Define(Tool{
 			}
 		} else if spans := c.Changes.Editable(doc.ID); len(spans) > 0 {
 			at = spans[len(spans)-1].To
+			if in.Top {
+				at = spans[0].From
+			}
+		} else if in.Top {
+			at = top(doc.Text)
 		}
 		link := links.Markdown(doc.Path, file.Path)
 		if in.Embed {
@@ -185,6 +191,17 @@ var attachFile = Define(Tool{
 })
 
 var headingLine = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t]|$)`)
+
+// top is where a note starts for its reader: below its properties, and below a
+// heading that comes first.
+func top(text string) int {
+	at := links.Frontmatter(text)
+	first := len(text) - len(strings.TrimLeft(text[at:], " \t\r\n"))
+	if line, _, _ := strings.Cut(text[first:], "\n"); headingLine.MatchString(line) {
+		return blockEnd(text, first)
+	}
+	return at
+}
 
 // blockEnd is where the paragraph, list or table at a position ends: at the end of
 // the last line before an empty one. A heading ends with its own line.

@@ -23,7 +23,7 @@ const maxPictures = 4
 // daily cleanup takes the pictures that no chat or note has anymore.
 var makePicture = tools.Define(tools.Tool{
 	Name: "make_picture",
-	Description: "Make a photo, poster, illustration or painting with an image model, or a changed copy of one with source, when the owner asks for it. Not for a diagram, chart or canvas. " +
+	Description: "Make a photo, poster or illustration with an image model, or change a copy of one with source, if the owner asks for it. Not for a diagram, chart or canvas. " +
 		"The owner sees it below your answer, so don't show or link it there. It is a new file: if it belongs into a note, use attach_file with embed. Make one unless the owner wants more.",
 	Activity: "Making a picture…", Did: "Made", Needs: []tools.Scope{tools.Write},
 }, func(c *tools.Call, in pictureArgs) (tools.Fields, error) {
@@ -35,8 +35,8 @@ var makePicture = tools.Define(tools.Tool{
 })
 
 type pictureArgs struct {
-	Prompt string `json:"prompt" jsonschema:"All that the image model learns: what to show, or what to change and what to keep, with the style, light and format that fit"`
-	Name   string `json:"name" jsonschema:"A few words for the name of the file"`
+	Prompt string `json:"prompt" jsonschema:"All that the image model learns: what to show, or what to change and keep, with a fitting style, light and format"`
+	Name   string `json:"name" jsonschema:"A few words for the file name"`
 	Source string `json:"source,omitempty" jsonschema:"ID or path of the picture to change"`
 }
 

@@ -162,6 +162,16 @@ func TestReadAssetShowsImages(t *testing.T) {
 	}
 }
 
+func TestAttachAtTheTop(t *testing.T) {
+	w := newWorkspace(t)
+	editor := w.client(t, "editor")
+	note := call(t, editor, "create_note", changing(0, "note", fields{"path": "Shared/letter.md", "text": "# Dear Kim\nHello"}), "")
+	call(t, editor, "attach_file", changing(note["revision"], "link", fields{"id": note["id"], "fileId": "Shared/note.md", "top": true}), "")
+	if got := call(t, editor, "read", fields{"id": note["id"]}, "")["text"]; got != "# Dear Kim\n\n[note](note.md)\n\nHello" {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestAttachBelowTheParagraphOfAText(t *testing.T) {
 	w := newWorkspace(t)
 	editor := w.client(t, "editor")
