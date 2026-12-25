@@ -11,6 +11,9 @@ type Adapter struct {
 	// operation itself differs each time that the request is sent again.
 	RequestHash string
 
+	// OwnBase tells that BaseText is no revision of the note. It is the text that an
+	// open editor had, with words that were not saved yet.
+	OwnBase bool
 	// Strict refuses to merge: the entry must still be at BaseRevision.
 	Strict bool
 	// Recursive lets a strict operation move a folder to trash with its content.

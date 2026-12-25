@@ -1,0 +1,199 @@
+package ai
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"folio/internal/tools"
+	"folio/internal/vault"
+)
+
+// script answers with these calls one after the other, and then in words.
+func script(steps ...string) func(http.ResponseWriter, *http.Request, providerInput) {
+	return func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		done := 0
+		for _, m := range in.Messages {
+			if m.Role == "tool" {
+				done++
+			}
+		}
+		if done == len(steps) {
+			sendChunks(w, "Done.")
+			return
+		}
+		name, args, _ := strings.Cut(steps[done], " ")
+		sendTool(w, "c"+name, name, args)
+	}
+}
+
+func TestChangesAreSavedWithoutABrowser(t *testing.T) {
+	s, store, mux := fixture(t, script(
+		`create_folder {"path":"Films"}`,
+		`create_note {"path":"Films/Slow.md","text":"See [[Extra]]."}`,
+		`create_note {"path":"Deep/er/Note.md","text":"in two new folders"}`,
+		`patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"two and three"}]}`,
+		`patch_note {"id":"Other.md","edits":[{"expectedText":"not","replacement":"never"}]}`,
+		`guide {"topic":"comments"}`,
+		`create_thread {"id":"Other.md","quote":"attached","text":"Why?"}`,
+		`move_entry {"id":"Extra.md","path":"Films/Extra.md"}`,
+		`move_entry {"id":"Deep/er","path":"Deeper"}`,
+		`duplicate_file {"id":"data.csv","path":"Films/data.csv"}`,
+		`patch_note {"id":"Films/data.csv","edits":[{"expectedText":"2","replacement":"3"}]}`,
+		`trash {"id":"old.csv"}`,
+	))
+	s.takeTimeout = time.Millisecond
+	addAsset(t, store, "data", "data.csv", []byte("a,b\n1,2\n"))
+	addAsset(t, store, "old", "old.csv", []byte("x"))
+	// The editor had words that were not on the server yet.
+	_, final := runEvents(t, mux, snapshot("alone", "zero one two"))
+	if final.Error != "" {
+		t.Fatal(final.Error)
+	}
+	eventually(t, "nothing was saved", func() bool { return outcomes(t, s, "alone") != outcomePending })
+	if got := outcomes(t, s, "alone"); got != OutcomeApplied {
+		t.Fatal(got)
+	}
+	for path, want := range map[string]string{
+		"Films/Slow.md": "See [[Extra]].", "Deeper/Note.md": "in two new folders", "Other.md": "never attached", "Films/Extra.md": "explicit reference",
+		"Main.md": "one two and three",
+	} {
+		if got := read(t, store, path).Text; got != want {
+			t.Errorf("%s: %q", path, got)
+		}
+	}
+	threads := read(t, store, "Other.md").Threads
+	if len(threads) != 1 || threads[0].Status != vault.ThreadStatusOpen || threads[0].Quote != "attached" || threads[0].From != 6 || threads[0].Messages[0].Author != "ai" {
+		t.Errorf("%+v", threads)
+	}
+	if e := read(t, store, "old.csv"); e.ID != "" {
+		t.Error("not in the trash")
+	}
+	// The words of the editor come later and lose nothing.
+	r, err := store.Apply(vault.Operation{Kind: "edit", OpID: "typed", EntityID: "main", DeviceID: "test", DeviceSequence: 10, BaseRevision: 1, BaseText: new("one two"), Text: "zero one two", EditedAt: time.Now()})
+	if err != nil || r.Text != "zero one two and three" {
+		t.Fatal(r.Text, err)
+	}
+	// Another start has nothing to do any more.
+	cursor := r.Cursor
+	restarted(t, s, store)
+	if _, now := store.Tree(); now != cursor {
+		t.Fatal("saved twice")
+	}
+}
+
+func TestABrowserTakesTheChanges(t *testing.T) {
+	s, store, mux := fixture(t, script(`patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}]}`))
+	runEvents(t, mux, snapshot("open", "one two"))
+	var saved ChangesSaved
+	ask := func(q ChangesClaim) ChangesSaved {
+		saved = ChangesSaved{}
+		decode(t, call(t, mux, "POST", "/api/ai/runs/open/changes", q, 200), &saved)
+		return saved
+	}
+	for range 2 { // as after a lost answer
+		if !ask(ChangesClaim{By: "a"}).Taken {
+			t.Fatal("not taken", saved)
+		}
+	}
+	if ask(ChangesClaim{By: "b"}).Taken || ask(ChangesClaim{}).Taken || saved.Outcome != outcomePending {
+		t.Fatal("taken twice", saved)
+	}
+	call(t, mux, "PUT", "/api/ai/runs/open/outcome", EditOutcome{OutcomeApplied}, 200)
+	if ask(ChangesClaim{Watching: true}).Outcome != OutcomeApplied {
+		t.Fatal(saved)
+	}
+	if got := read(t, store, "Main.md").Text; got != "one two" {
+		t.Fatal("the server saved it too:", got)
+	}
+
+	// A browser that shows another page by now lets the server do it.
+	runEvents(t, mux, snapshot("left", "one two"))
+	decode(t, call(t, mux, "POST", "/api/ai/runs/left/changes", ChangesClaim{}, 200), &saved)
+	if saved.Taken || saved.Outcome != OutcomeApplied || read(t, store, "Main.md").Text != "one three" {
+		t.Fatal(saved)
+	}
+	// What a browser took before the server stopped is not saved twice.
+	runEvents(t, mux, snapshot("lost", "one two"))
+	decode(t, call(t, mux, "POST", "/api/ai/runs/lost/changes", ChangesClaim{By: "a"}, 200), &saved)
+	_, before := store.Tree()
+	restarted(t, s, store)
+	if _, after := store.Tree(); after != before {
+		t.Fatal("saved twice")
+	}
+}
+
+func TestStopJustAfterTheEnd(t *testing.T) {
+	s, store, mux := fixture(t, script(`patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"three"}]}`))
+	runEvents(t, mux, snapshot("late", "one two"))
+	call(t, mux, "DELETE", "/api/ai/runs/late", nil, 204)
+	restarted(t, s, store)
+	if got := outcomes(t, s, "late"); got != OutcomeSkipped || read(t, store, "Main.md").Text != "one two" {
+		t.Fatal(got)
+	}
+}
+
+func TestChangesThatDoNotFitAnyMore(t *testing.T) {
+	s, store, mux := fixture(t, script(
+		`create_note {"path":"New.md","text":"made"}`,
+		`trash {"id":"Other.md"}`,
+	))
+	runEvents(t, mux, snapshot("late", "one two"))
+	if _, err := store.Apply(vault.Operation{Kind: "edit", OpID: "mine", EntityID: "other", DeviceID: "test", DeviceSequence: 10, BaseRevision: 1, BaseText: new("not attached"), Text: "still needed"}); err != nil {
+		t.Fatal(err)
+	}
+	var saved ChangesSaved
+	decode(t, call(t, mux, "POST", "/api/ai/runs/late/changes", ChangesClaim{}, 200), &saved)
+	if saved.Outcome != OutcomeSkipped || !strings.Contains(saved.Error, "Other.md changed") || read(t, store, "New.md").ID != "" || read(t, store, "Other.md").Text != "still needed" {
+		t.Fatalf("%+v", saved)
+	}
+	if outcomes(t, s, "late") != OutcomeSkipped {
+		t.Fatal("not in the history")
+	}
+}
+
+func TestAnAnswerToACommentWithoutABrowser(t *testing.T) {
+	s, store, mux := fixture(t, script(`patch_note {"id":"Main.md","edits":[{"expectedText":"two","replacement":"two and a half"}]}`))
+	s.takeTimeout = time.Millisecond
+	thread := vault.Thread{ID: "talk", DocumentID: "main", BaseRevision: 1, From: 4, To: 7, Quote: "two", Prefix: "one ", Status: vault.ThreadStatusOpen,
+		Messages: []vault.Message{{ID: "m", Author: "user", Text: "Add a half", At: time.Now().UTC()}}}
+	if _, err := store.Apply(vault.Operation{Kind: "thread", OpID: "talk", EntityID: "main", DeviceID: "test", DeviceSequence: 10, BaseRevision: 1, Thread: &thread}); err != nil {
+		t.Fatal(err)
+	}
+	q := snapshot("reply", "one two")
+	q.Prompt, q.ThreadID, q.Selection, q.BaseRevision = "Add a half", "talk", &Selection{From: 4, To: 7, Quote: "two"}, 2
+	if _, final := runEvents(t, mux, q); final.Error != "" {
+		t.Fatal(final.Error)
+	}
+	eventually(t, "no answer", func() bool { return len(read(t, store, "Main.md").Threads[0].Messages) == 2 })
+	doc := read(t, store, "Main.md")
+	got := doc.Threads[0]
+	if doc.Text != "one two and a half" || got.Quote != "two and a half" || got.Status != vault.ThreadStatusOpen || got.Messages[1].ID != "reply-ai" || got.Messages[1].Text != "Done." {
+		t.Fatalf("%q %+v", doc.Text, got)
+	}
+}
+
+func TestACanvasIsSavedWithoutABrowser(t *testing.T) {
+	s, _, mux := fixture(t, script(
+		`guide {"topic":"canvas"}`,
+		`edit_canvas {"name":"Plan","add":[{"id":"a","kind":"rect","x":0,"y":0,"width":100,"height":50}]}`,
+	))
+	s.takeTimeout = time.Millisecond
+	call(t, mux, "POST", "/api/ai/runs", snapshot("drawn", "one two"), 200)
+	browse(t, s, mux, "drawn", func(c tools.CanvasCall) tools.CanvasResult {
+		if !c.File {
+			t.Error("the file is needed to save it")
+		}
+		return tools.CanvasResult{File: `{"type":"excalidraw","elements":[]}`}
+	})
+	final := followed(t, mux, "drawn")
+	if final.Error != "" || len(final.Actions) != 1 {
+		t.Fatalf("%+v", final)
+	}
+	eventually(t, "not saved", func() bool { return outcomes(t, s, "drawn") == OutcomeApplied })
+	e, ok := s.at(final.Actions[0].Path)
+	if data, err := s.contentOf(e); !ok || err != nil || !strings.Contains(string(data), "excalidraw") {
+		t.Fatal(string(data), err)
+	}
+}

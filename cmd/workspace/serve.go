@@ -53,6 +53,10 @@ func serve(ctx context.Context, cfg config) error {
 	}
 	go store.RunRetention(ctx)
 	go git.Run(ctx)
+	// Before the first request, so that a browser finds the answers that go on.
+	if err := assistant.Resume(); err != nil {
+		return err
+	}
 	if err := assistant.StartTasks(ctx); err != nil {
 		return err
 	}

@@ -74,16 +74,16 @@ func browse(t *testing.T, s *Service, mux http.Handler, id string, answer func(t
 	for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(time.Millisecond) {
 		s.mu.Lock()
 		r := s.runs[id]
-		var frames [][]byte
+		var frames []frame
 		if r != nil {
 			frames = r.frames[seen:]
 		}
 		done := r != nil && r.done
 		s.mu.Unlock()
-		for _, frame := range frames {
+		for _, f := range frames {
 			seen++
 			var e RunEvent
-			if json.Unmarshal(frame, &e) == nil && e.Canvas != nil {
+			if json.Unmarshal(f.data, &e) == nil && e.Canvas != nil {
 				path := "/api/ai/runs/" + id + "/canvas/" + e.Canvas.ID
 				call(t, mux, "PUT", path, answer(*e.Canvas), 200)
 				call(t, mux, "PUT", path, tools.CanvasResult{}, 404)

@@ -126,6 +126,37 @@ type RunStarted struct {
 	ID string `json:"id"`
 }
 
+// RunInfo is a run that goes on, or one that failed and whose error no browser
+// has shown yet. GET /api/ai/runs lists them, and DELETE removes one.
+type RunInfo struct {
+	ID             string    `json:"id"`
+	DocumentID     string    `json:"documentId,omitempty"`
+	ThreadID       string    `json:"threadId,omitempty"`
+	ConversationID string    `json:"conversationId,omitempty"`
+	Prompt         string    `json:"prompt"`
+	Passages       []Passage `json:"passages,omitempty"`
+	At             time.Time `json:"at"`
+	Error          string    `json:"error,omitempty"`
+}
+
+// ChangesClaim is the body of POST /api/ai/runs/{id}/changes, about what a
+// finished run changed. A browser that shows the note takes the changes and makes
+// them itself. Without By, the server saves them.
+type ChangesClaim struct {
+	// By names the browser, so that it can ask again when the answer got lost.
+	By string `json:"by,omitempty"`
+	// Watching only waits until another browser or the server has saved them.
+	Watching bool `json:"watching,omitzero"`
+}
+
+// ChangesSaved is the answer to a ChangesClaim.
+type ChangesSaved struct {
+	// Taken tells that the browser has to make the changes now.
+	Taken   bool    `json:"taken,omitzero"`
+	Outcome Outcome `json:"outcome,omitempty"`
+	Error   string  `json:"error,omitempty"`
+}
+
 // RunEvent is one message of GET /api/ai/runs/{id}/events. The last one
 // has Done set and carries the reply or the error.
 type RunEvent struct {
@@ -136,6 +167,9 @@ type RunEvent struct {
 	Done     bool           `json:"done,omitzero"`
 	Reply    string         `json:"reply,omitempty"`
 	Edits    []ProposedEdit `json:"edits,omitempty"`
+	// Restarted comes when the server started again since the last event. What came
+	// before counts no more, and all events of the run follow.
+	Restarted bool `json:"restarted,omitzero"`
 	// Compacted comes when the chat was too long and older messages got a summary.
 	Compacted *Compacted `json:"compacted,omitempty"`
 	// Canvas asks the browser to look at a canvas. The run waits for its answer.

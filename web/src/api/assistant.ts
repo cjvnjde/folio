@@ -46,9 +46,21 @@ export function startRun(body: wire.RunRequest, signal?: AbortSignal) {
 }
 
 // The messages of a run as RunEvent JSON. After a lost connection the
-// stream continues where it stopped.
-export function runEvents(id: string) {
-  return new EventSource(`${run(id)}/events`)
+// stream continues where it stopped. A page that can't make the changes of the
+// run only watches it.
+export function runEvents(id: string, watching?: boolean) {
+  return new EventSource(`${run(id)}/events${watching ? '?watching' : ''}`)
+}
+
+// The runs that go on, on every device, and those that failed while nobody looked.
+export function getRuns(signal?: AbortSignal) {
+  return json<wire.RunInfo[]>('/api/ai/runs', { signal })
+}
+
+// Takes the changes of a finished run, to make them in the editor. Without a name
+// for who takes them, the server saves them.
+export function claimChanges(id: string, claim: wire.ChangesClaim, signal?: AbortSignal) {
+  return json<wire.ChangesSaved>(`${run(id)}/changes`, sending('POST', claim, signal))
 }
 
 // Answers what a run asked about a canvas.
@@ -63,7 +75,8 @@ export function allowCall(id: string, call: string, allow: boolean, signal?: Abo
   return json<void>(`${run(id)}/calls/${encodeURIComponent(call)}`, sending('PUT', body, signal))
 }
 
-// Fails with status 404 when the run is unknown or already forgotten.
+// Stops a run, or forgets one that failed. Fails with status 404 when it is
+// unknown or already forgotten.
 export function stopRun(id: string, signal?: AbortSignal) {
   return json<void>(run(id), { method: 'DELETE', signal })
 }

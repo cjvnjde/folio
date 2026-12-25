@@ -51,7 +51,7 @@ export const changeScene = async (scene: Scene, edits: CanvasEdit[], pictures: P
 /** The canvas as it is after some changes: everything on it, or where the last of them put shapes. */
 export async function describeScene(
   before: Scene,
-  { edits = [], all, saved }: Pick<CanvasCall, 'edits' | 'all' | 'saved'>,
+  { edits = [], all, saved, file }: Pick<CanvasCall, 'edits' | 'all' | 'saved' | 'file'>,
   pictures: Pictures,
   dark: boolean,
 ): Promise<CanvasResult> {
@@ -72,7 +72,7 @@ export async function describeScene(
     })),
     problems: problems(elements, touched, nameOf),
     picture,
-    file: saved ? writeScene(scene) : undefined,
+    file: saved || file ? writeScene(scene) : undefined,
   }
 }
 

@@ -24,13 +24,14 @@ flowchart LR
   Client <-->|HTTPS and invalidations| API
   Assistant <-->|snapshot and streamed proposal| AI
   Assistant -->|validated changes| Editor
+  AI -->|changes that no browser took| Store
   AI <-->|public pages and search| Web[Web sources]
   AI <-->|mentioned in a message| Servers[Other MCP servers]
   AI <-->|explicit requests| Provider[Optional model endpoint]
   Git <--> Remote[Optional private remote]
 ```
 
-The arrows to AI and the browser API share the same origin and session checks. AI has a **read-only** vault interface, except for [scheduled tasks](ai-protocol.md#scheduled-tasks) that the owner turned on. The assistant and MCP agents use [the same tools](tools.md), and only what happens to a change differs. The assistant can look up live files across the vault. The browser validates edits, stages background notes in CodeMirror states and sends file changes through the normal outbox. Browser outcomes control the reply shown in private history. MCP writes and two-way Git imports, by contrast, call the server's mutation service directly.
+The arrows to AI and the browser API share the same origin and session checks. A run of the AI only reads the vault, goes on without a browser and also [after a restart](ai-protocol.md#a-run-goes-on-by-itself). What it changed is saved when it is over. The assistant and MCP agents use [the same tools](tools.md), and only what happens to a change differs. The assistant can look up live files across the vault. A browser that shows the note validates the edits, stages background notes in CodeMirror states and sends file changes through the normal outbox. Without one, the server [saves the changes itself](ai-protocol.md#how-a-change-is-made). The outcome controls the reply shown in private history. MCP writes and two-way Git imports, by contrast, call the server's mutation service directly.
 
 ## Where to make a change
 

@@ -200,7 +200,7 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 		return err
 	}
 	ctx, stop := context.WithTimeout(context.Background(), runLimit)
-	r := &run{cancel: stop}
+	r := &run{cancel: func(error) { stop() }}
 	s.active[r] = struct{}{}
 	s.workers.Add(1)
 	s.mu.Unlock()
@@ -251,7 +251,7 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 
 // endTask makes room for the next one.
 func (s *Service) endTask(id string, r *run) {
-	r.cancel()
+	r.cancel(nil)
 	delete(s.tasks.running, id)
 	s.mu.Lock()
 	delete(s.active, r)

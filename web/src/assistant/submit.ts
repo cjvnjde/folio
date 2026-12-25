@@ -1,11 +1,17 @@
 import {
+  claimChanges,
   reportOutcome,
+  statusOf,
+  type CanvasCall,
+  type ChangesClaim,
+  type ChangesSaved,
   type ChatMessage,
   type Document,
   type EditOutcome,
   type Entry,
   type Passage,
   type RunEvent,
+  type RunInfo,
   type Thread,
 } from '../api'
 import { errorMessage } from '../lib/errors'
@@ -20,7 +26,7 @@ import type { PromptDraft } from './drafts'
 import { commentOnImage } from './images'
 import { modelSettings, unavailable } from './models'
 import type { Pending } from './pageState'
-import { run } from './run'
+import { follow, left, run } from './run'
 import type { AssistantProps } from './types'
 import { prepareWorkspace } from './workspace'
 
@@ -87,7 +93,7 @@ async function ask(
   book: Book,
   request: Request,
   progress: (update: Partial<Pending>) => void,
-): Promise<RunEvent> {
+): Promise<RunEvent | undefined> {
   const { doc, thread, question, image, signal, autoIds = [], linkIds = [], servers } = request
   const { vault } = book.props
   signal.throwIfAborted()
@@ -134,6 +140,21 @@ function shows({ vault }: AssistantProps, doc: Document, image: Entry) {
         !entry.deleted && entry.id === image.id && entry.hash === image.hash && entry.path === image.path,
     )
   )
+}
+
+// Tells the server who saves what came of a run. It asks again when the answer gets
+// lost, because the server may have given the changes to this page.
+async function claim(id: string, claim: ChangesClaim): Promise<ChangesSaved> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await claimChanges(id, claim, AbortSignal.timeout(5000))
+    } catch (error) {
+      if (statusOf(error)) throw error
+      if (attempt === 3)
+        throw new Error('The connection was lost. The server saves the changes.', { cause: error })
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000))
+    }
+  }
 }
 
 // Changes the open note, then the other files. Those stay as they are when the
@@ -234,6 +255,8 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
   book.set(id, { pending, conversationId: thread ? page.conversationId : conversationId })
   book.setError(id, lane, '')
   book.setMissed(id, discussion)
+  // The run ended while this page was cut off. The server has saved what came of it.
+  let behind = false
   try {
     if (thread) {
       await vault.thread({ ...thread, messages: [...thread.messages, user], updatedAt: user.at })
@@ -242,24 +265,30 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
     if (!ai) return
     const result = await ask(book, request, progress)
     signal.throwIfAborted()
+    if (!result) {
+      behind = true
+      return
+    }
 
     // What can be compared later. A picture or a size shows its change by itself.
     const edits = extras.image ? [] : (result.edits ?? []).filter((edit) => !edit.layout)
+    const changes = !!(result.edits?.length || result.actions?.length)
+    if (changes) progress({ progress: 'Applying changes…' })
+    // The server keeps the changes, and the answer to a comment, until somebody saves
+    // them: this page while it shows the note, or else the server itself. It knows
+    // nothing of a comment on a picture.
+    const kept = !(thread && extras.image) && (changes || !!thread)
+    const saved = kept
+      ? await claim(request.id, request.current() ? { by: crypto.randomUUID() } : {})
+      : undefined
+    const mine = !saved || !!saved.taken
     let applied: Applied | undefined
-    if (result.edits?.length || result.actions?.length) {
-      progress({ progress: 'Applying changes…' })
-      applied = await applyAnswer(book, request, result)
-      if (applied.missed) book.setMissed(id, discussion, { text: question, passages })
-      if (applied.error) book.setError(id, lane, applied.error)
-      // From a comment, the server only knows what can be compared.
-      if (!thread || edits.length) {
-        try {
-          await reportOutcome(request.id, applied.outcome, AbortSignal.timeout(5000))
-        } catch {
-          if (!thread) book.setError(id, lane, 'Could not confirm the change status in chat history.')
-        }
-      }
-    }
+    if (!mine) {
+      await vault.sync()
+      if (saved.outcome) applied = { outcome: saved.outcome, error: saved.error }
+    } else if (changes) applied = await applyAnswer(book, request, result)
+    if (applied?.missed) book.setMissed(id, discussion, { text: question, passages })
+    if (applied?.error) book.setError(id, lane, applied.error)
     const answer: ChatMessage = {
       ...message(request.id, 'ai', (applied && outcomes[applied.outcome]) ?? result.reply ?? ''),
       calls: result.calls,
@@ -267,15 +296,60 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
     }
     const changed = applied && applied.outcome !== 'skipped'
     if (changed && edits.length) book.addEdits(id, answer.id, edits)
-    if (thread) {
-      // The thread has to tell about an edit that is already in the note, also after a stop.
-      await reply(book.props.vault, thread, answer, changed ? undefined : signal)
-    } else book.addTurn(id, conversationId, user, answer)
+    if (!thread) book.addTurn(id, conversationId, user, answer)
+    // The thread has to tell about an edit that is already in the note, also after a stop.
+    else if (mine) await reply(book.props.vault, thread, answer, changed ? undefined : signal)
+    if (saved?.taken) {
+      try {
+        await reportOutcome(request.id, applied?.outcome ?? 'applied', AbortSignal.timeout(5000))
+      } catch {
+        if (!thread) book.setError(id, lane, 'Could not confirm the change status in chat history.')
+      }
+    }
   } catch (error) {
-    if (!signal.aborted || book.props.preferences.enabled)
+    if (error !== left && (!signal.aborted || book.props.preferences.enabled))
       book.setError(id, lane, signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error))
   } finally {
+    if (behind) await catchUp(book, id, question)
     const unread = thread ? book.get(id).unread : !signal.aborted
     book.set(id, { pending: undefined, unread })
+    if (behind) void book.refresh(id)
+  }
+}
+
+/** Gets what the server saved without this page. The chat itself comes with a refresh. */
+async function catchUp(book: Book, id: string, question: string) {
+  await book.props.vault.sync().catch(() => {})
+  book.sent(id, question)
+}
+
+/**
+ * Follows a run that this page did not start, or that it lost: after a reload, on
+ * another device, or when the server started again. The server makes its changes.
+ */
+export async function adopt(book: Book, id: string, info: RunInfo) {
+  const { threadId, conversationId, prompt, passages } = info
+  const lane = threadId ?? 'page'
+  const controller = new AbortController()
+  const { signal } = controller
+  const user = { ...message(info.id, 'user', prompt), at: info.at, passages }
+  const pending: Pending = { ai: true, threadId, user, controller }
+  book.set(id, { pending, conversationId: threadId ? book.get(id).conversationId : conversationId })
+  try {
+    const watch = {
+      update: (update: Partial<Pending>) => {
+        if (book.get(id).pending?.controller === controller)
+          book.set(id, { pending: { ...pending, ...update } })
+      },
+      look: (call: CanvasCall) => lookAtCanvas(() => book.props.vault, book.props.dark, call),
+    }
+    if (await follow(info.id, signal, watch, true)) await claimChanges(info.id, { watching: true }, signal)
+    await catchUp(book, id, prompt)
+  } catch (error) {
+    if (error !== left) book.setError(id, lane, signal.aborted ? 'Stopped.' : errorMessage(error))
+  } finally {
+    const unread = threadId ? book.get(id).unread : !signal.aborted
+    book.set(id, { pending: undefined, unread })
+    if (!signal.aborted) void book.refresh(id)
   }
 }

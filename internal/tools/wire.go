@@ -127,6 +127,8 @@ type CanvasCall struct {
 	// Saved asks for the file on the server, without what a browser has not sent
 	// yet, and to get the changed one back.
 	Saved bool `json:"saved,omitzero"`
+	// File asks to get the changed canvas back, to save it when no browser does.
+	File bool `json:"file,omitzero"`
 }
 
 // CanvasResult is what the browser found.

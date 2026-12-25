@@ -88,7 +88,7 @@ func reply(t *testing.T, s *Service, mux http.Handler, run string, allow bool) *
 		s.mu.Lock()
 		r := s.runs[run]
 		waits := r != nil && r.allow != nil
-		var frames [][]byte
+		var frames []frame
 		if waits {
 			frames = r.frames
 		}
@@ -98,8 +98,8 @@ func reply(t *testing.T, s *Service, mux http.Handler, run string, allow bool) *
 			continue
 		}
 		var e RunEvent
-		if err := json.Unmarshal(frames[len(frames)-1], &e); err != nil || e.Ask == nil {
-			t.Fatal("no question", string(frames[len(frames)-1]))
+		if err := json.Unmarshal(frames[len(frames)-1].data, &e); err != nil || e.Ask == nil {
+			t.Fatal("no question", string(frames[len(frames)-1].data))
 		}
 		call(t, mux, "PUT", "/api/ai/runs/"+run+"/calls/other", ServerPermission{Allow: true}, 404)
 		call(t, mux, "PUT", "/api/ai/runs/"+run+"/calls/"+e.Ask.ID, ServerPermission{Allow: allow}, 200)
@@ -231,8 +231,8 @@ func TestNobodyAnswersAQuestion(t *testing.T) {
 	s.ownerTimeout = 20 * time.Millisecond
 	_, final := runEvents(t, mux, mentioning("alone", "Tracker"))
 	asked := 0
-	for _, frame := range s.runs["alone"].frames {
-		if strings.Contains(string(frame), `"ask"`) {
+	for _, f := range s.runs["alone"].frames {
+		if strings.Contains(string(f.data), `"ask"`) {
 			asked++
 		}
 	}

@@ -12,9 +12,10 @@ import (
 	"folio/internal/vault"
 )
 
-// changes keeps what the tools of a run change, for the owner's browser to do
-// when the run is over. It is the assistant's side of tools.Changes: the server
-// checks each change against the staged vault and saves none of them.
+// changes keeps what the tools of a run change until the run is over. Then the
+// owner's browser makes the changes, or the server when no browser takes them:
+// saving.go. It is the assistant's side of tools.Changes: each change is checked
+// against the staged vault, and none is saved before the end.
 type changes struct {
 	*staged
 	run  string
@@ -44,6 +45,7 @@ type step struct {
 type canvas struct {
 	entry *vault.Entry // the file that it starts from, or absent for an empty one
 	edits []tools.CanvasEdit
+	file  string // with these edits, as the browser wrote it
 }
 
 // recorder is the changes as one call sees them.
@@ -187,7 +189,7 @@ func (r recorder) copy(ch *tools.Change) error {
 		if err := r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateCanvas, Path: ch.Path, Entry: from.entry}); err != nil {
 			return err
 		}
-		r.canvases[ch.EntityID] = &canvas{from.entry, slices.Clone(from.edits)}
+		r.canvases[ch.EntityID] = &canvas{from.entry, slices.Clone(from.edits), from.file}
 		return nil
 	}
 	if from, ok := r.sources[source]; ok {
@@ -373,11 +375,11 @@ func (r recorder) Draw(ch *tools.Change, edit tools.CanvasEdit) (tools.CanvasRes
 		return tools.CanvasResult{}, nil, err
 	}
 	edits := append(slices.Clone(v.edits), edit)
-	seen, err := r.ask(r.call.Context, tools.CanvasCall{Entry: v.entry, Edits: edits})
+	seen, err := r.ask(r.call.Context, tools.CanvasCall{Entry: v.entry, Edits: edits, File: true})
 	if err != nil {
 		return seen, nil, err
 	}
-	v.edits = edits
+	v.edits, v.file = edits, seen.File
 	if ch.Before.ID == "" {
 		if err := r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateCanvas, Path: ch.Path}); err != nil {
 			return seen, nil, err
@@ -390,10 +392,19 @@ func (r recorder) Draw(ch *tools.Change, edit tools.CanvasEdit) (tools.CanvasRes
 	return seen, tools.Fields{}, nil
 }
 
-// proposal is everything for the browser to do. The text of a note has to
-// change before its file does. A copy of a canvas or text file is made before
-// the original changes.
+// proposal is everything for the browser to do.
 func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
+	edits, steps := c.todo()
+	for _, s := range steps {
+		actions = append(actions, s.VaultAction)
+	}
+	return edits, actions
+}
+
+// todo is all that the run changed, in the order in which it has to be done. The
+// text of a note has to change before its file does. A copy of a canvas or text
+// file is made before the original changes.
+func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 	edits = c.sizes
 	ids := make([]string, 0, len(c.drafts))
 	for id := range c.drafts {
@@ -413,7 +424,7 @@ func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 		if saved, ok := c.docs.Lookup(id); ok {
 			entry.Path = saved.Path // it moves later
 		}
-		actions = append(actions, VaultAction{Kind: ChangeKindEdit, Path: entry.Path, Entry: &entry, Edits: d.proposed()})
+		actions = append(actions, step{VaultAction{Kind: ChangeKindEdit, Path: entry.Path, Entry: &entry, Edits: d.proposed()}, id})
 	}
 	for _, s := range c.steps {
 		switch s.Kind {
@@ -424,13 +435,13 @@ func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 		case ChangeKindCreateCanvas:
 			s.Canvas = c.canvas(s.id).edits
 		}
-		actions = append(actions, s.VaultAction)
+		actions = append(actions, *s)
 	}
 	for _, id := range c.drawn {
 		if e := c.entries[id]; !e.Deleted {
 			action := c.target(ChangeKindEditCanvas, e)
 			action.Canvas = c.canvas(id).edits
-			actions = append(actions, action)
+			actions = append(actions, step{action, id})
 		}
 	}
 	for _, id := range ids {
@@ -441,7 +452,7 @@ func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 		if e.Kind == vault.KindAsset && len(d.edits) > 0 {
 			action := c.target(ChangeKindEditFile, e)
 			action.Edits = d.proposed()
-			actions = append(actions, action)
+			actions = append(actions, step{action, id})
 		}
 		for _, t := range d.Threads {
 			if d.discussed[t.ID] {
@@ -451,13 +462,13 @@ func (c *changes) proposal() (edits []ProposedEdit, actions []VaultAction) {
 				if action.Anchored && ok && strings.HasPrefix(d.Text[from:], t.Quote) {
 					t.Prefix, t.Suffix = tools.Nearby(d.Text[:from], d.Text[from+len(t.Quote):])
 				}
-				actions = append(actions, action)
+				actions = append(actions, step{action, id})
 			}
 		}
 		for _, t := range d.deleted {
 			action := c.target(ChangeKindDeleteThread, e)
 			action.Thread = &t
-			actions = append(actions, action)
+			actions = append(actions, step{action, id})
 		}
 	}
 	return edits, actions

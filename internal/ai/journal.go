@@ -1,0 +1,299 @@
+package ai
+
+import (
+	"crypto/sha256"
+	"encoding/json/v2"
+	"errors"
+	"log"
+	"net/http"
+	"time"
+
+	"folio/internal/tools"
+	"folio/internal/wire"
+)
+
+// A run goes on without the browser that started it, and also after the server
+// started again. For that its request is saved when it starts, and each step as
+// soon as it is done. A server that finds such a run prepares it again and goes
+// through the saved steps: what the model said and what the calls returned come
+// from here, and only the changes are made once more, in the staged vault.
+//
+// When the run is over, history.go removes all of it in the transaction that
+// saves the turn. saving.go has what happens to the changes then.
+const journalSchema = `
+CREATE TABLE IF NOT EXISTS ai_runs (
+ request_id TEXT PRIMARY KEY,
+ request TEXT NOT NULL,
+ started INTEGER NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 1,
+ error TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS ai_steps (
+ request_id TEXT NOT NULL,
+ number INTEGER NOT NULL,
+ step TEXT NOT NULL,
+ PRIMARY KEY(request_id,number)
+);`
+
+const (
+	// A run that ends the server each time must not do so forever.
+	maxAttempts = 3
+	// The error of a run that failed waits so long for a browser that shows it.
+	keptFailures = 7 * 24 * time.Hour
+)
+
+// Why a run stopped before its end.
+var (
+	errStopped = errors.New("AI run canceled.")
+	errClosing = errors.New("Folio is shutting down.")
+	// The files are not any more what they were for the first attempt.
+	errChanged = errors.New("Folio started again during this answer, and your notes changed in the meantime. Send the message again.")
+	errCrashed = errors.New("Folio stopped several times during this answer. Send the message again, or a part of it.")
+)
+
+// journal is what a run did so far.
+type journal struct {
+	save   func(number int, s logged) error
+	before []logged // the steps from before the server started again
+	number int      // of the current step, from 1
+	step   logged
+	// What the browser said about canvases during the current call, and what it
+	// said then if the call is made again.
+	canvases, earlier []tools.CanvasResult
+}
+
+// logged is one step: an answer of the model with the calls in it.
+type logged struct {
+	Answer completion `json:"answer"`
+	Calls  []result   `json:"calls,omitempty"`
+}
+
+// result is what the model gets for one call.
+type result struct {
+	// Content is empty while nobody knows what became of the call.
+	Content string        `json:"content,omitempty"`
+	Later   string        `json:"later,omitempty"`
+	Media   []tools.Media `json:"media,omitempty"`
+	Reply   string        `json:"reply,omitempty"`
+	Failed  bool          `json:"failed,omitzero"`
+	// Canvases are what the browser answered during the call.
+	Canvases []tools.CanvasResult `json:"canvases,omitempty"`
+	// Server is the call, if it went to an MCP server.
+	Server *ServerCall `json:"server,omitempty"`
+}
+
+// next begins a step. It returns the answer of the model, if that is known.
+func (j *journal) next() (completion, bool) {
+	if j == nil {
+		return completion{}, false
+	}
+	j.number++
+	j.step = logged{}
+	if len(j.before) == 0 {
+		return completion{}, false
+	}
+	j.step, j.before = j.before[0], j.before[1:]
+	return j.step.Answer, true
+}
+
+// answered notes what the model wants, before anything of it is done.
+func (j *journal) answered(answer completion) error {
+	if j == nil || len(j.step.Answer.ToolCalls) > 0 {
+		return nil
+	}
+	j.step.Answer = answer
+	return j.write()
+}
+
+// known is the saved result of a call of this step. An empty one is of a call
+// that was under way when the server stopped.
+func (j *journal) known(at int) (result, bool) {
+	if j == nil || at >= len(j.step.Calls) {
+		return result{}, false
+	}
+	return j.step.Calls[at], true
+}
+
+// done keeps the result of a call. The step is saved with its last one, or by write.
+func (j *journal) done(at int, r result) {
+	if j == nil {
+		return
+	}
+	if r.Canvases == nil {
+		r.Canvases = j.canvases
+	}
+	j.canvases, j.earlier = nil, nil
+	j.step.Calls = append(j.step.Calls[:at], r)
+}
+
+func (j *journal) write() error {
+	if j == nil {
+		return nil
+	}
+	return j.save(j.number, j.step)
+}
+
+// canvas is the next answer of the browser from before, if there is one.
+func (j *journal) canvas() (tools.CanvasResult, bool) {
+	if j == nil || len(j.earlier) == 0 {
+		return tools.CanvasResult{}, false
+	}
+	seen := j.earlier[0]
+	j.earlier = j.earlier[1:]
+	return seen, true
+}
+
+func (j *journal) looked(r tools.CanvasResult) {
+	if j != nil {
+		j.canvases = append(j.canvases, r)
+	}
+}
+
+// journalOf saves the steps of a run from here on.
+func (s *Service) journalOf(id string, before []logged) *journal {
+	return &journal{before: before, save: func(number int, step logged) error {
+		data, err := json.Marshal(step)
+		if err == nil {
+			_, err = s.db.Exec(`INSERT INTO ai_steps(request_id,number,step) VALUES (?,?,?) ON CONFLICT DO UPDATE SET step=excluded.step`, id, number, string(data))
+		}
+		if err != nil {
+			log.Printf("ai run: %v", err)
+			return errHistory
+		}
+		return nil
+	}}
+}
+
+// remember saves the request of a run that starts. One that goes on is there.
+func (s *Service) remember(id string, body []byte) error {
+	if _, err := s.db.Exec(`INSERT INTO ai_runs(request_id,request,started) VALUES (?,?,?) ON CONFLICT DO NOTHING`, id, string(body), time.Now().UnixMilli()); err != nil {
+		return errHistory
+	}
+	return nil
+}
+
+// forget removes a run that needs no other attempt. With an error it stays in the
+// list until a browser has shown that.
+func (s *Service) forget(id, failure string) {
+	_, err := s.db.Exec(`DELETE FROM ai_steps WHERE request_id=?`, id)
+	if failure != "" && err == nil {
+		_, err = s.db.Exec(`UPDATE ai_runs SET error=? WHERE request_id=?`, failure, id)
+	} else if err == nil {
+		_, err = s.db.Exec(`DELETE FROM ai_runs WHERE request_id=?`, id)
+	}
+	if err != nil {
+		log.Printf("ai run: %v", err)
+	}
+}
+
+// Resume goes on with what the server had not finished when it stopped. Call it
+// before the first request comes in, so that no browser misses its run.
+func (s *Service) Resume() error {
+	if _, err := s.db.Exec(`DELETE FROM ai_runs WHERE error<>'' AND started<?`, time.Now().Add(-keptFailures).UnixMilli()); err != nil {
+		return err
+	}
+	if err := s.saveLeft(); err != nil {
+		return err
+	}
+	type attempt struct {
+		id, request string
+		number      int
+	}
+	rows, err := s.db.Query(`SELECT request_id,request,attempts FROM ai_runs WHERE error='' ORDER BY started`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var list []attempt
+	for rows.Next() {
+		var a attempt
+		if err := rows.Scan(&a.id, &a.request, &a.number); err != nil {
+			return err
+		}
+		list = append(list, a)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	for _, a := range list {
+		if a.number >= maxAttempts {
+			s.forget(a.id, errCrashed.Error())
+			continue
+		}
+		if _, err := s.db.Exec(`UPDATE ai_runs SET attempts=attempts+1 WHERE request_id=?`, a.id); err != nil {
+			return err
+		}
+		if err := s.again(a.id, []byte(a.request)); err != nil {
+			s.forget(a.id, err.Error())
+		}
+	}
+	return nil
+}
+
+func (s *Service) again(id string, body []byte) error {
+	if !s.Config().Configured {
+		return errDisabled
+	}
+	var q RunRequest
+	if err := json.Unmarshal(body, &q); err != nil {
+		return errRequest
+	}
+	job, err := s.prepare(q)
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.Query(`SELECT step FROM ai_steps WHERE request_id=? ORDER BY number`, id)
+	if err != nil {
+		return errHistory
+	}
+	defer rows.Close()
+	var steps []logged
+	for rows.Next() {
+		var data string
+		var step logged
+		if rows.Scan(&data) != nil || json.Unmarshal([]byte(data), &step) != nil {
+			return errHistory
+		}
+		steps = append(steps, step)
+	}
+	if rows.Err() != nil {
+		return errHistory
+	}
+	rows.Close()
+	job.journal = s.journalOf(id, steps)
+	return s.launch(job, sha256.Sum256(body), body)
+}
+
+// listRuns shows a browser what goes on without it, and what failed.
+func (s *Service) listRuns(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.db.QueryContext(r.Context(), `SELECT request,started,error FROM ai_runs ORDER BY started`)
+	if err != nil {
+		refuse(w, errHistory)
+		return
+	}
+	defer rows.Close()
+	list := []RunInfo{}
+	for rows.Next() {
+		var request, failure string
+		var started int64
+		var q RunRequest
+		if rows.Scan(&request, &started, &failure) != nil || json.Unmarshal([]byte(request), &q) != nil {
+			refuse(w, errHistory)
+			return
+		}
+		conversation := q.ConversationID
+		if q.ThreadID == "" && conversation == "" {
+			conversation = q.ID
+		}
+		list = append(list, RunInfo{
+			ID: q.ID, DocumentID: q.DocumentID, ThreadID: q.ThreadID, ConversationID: conversation,
+			Prompt: q.Prompt, Passages: q.Passages, At: time.UnixMilli(started).UTC(), Error: failure,
+		})
+	}
+	if rows.Err() != nil {
+		refuse(w, errHistory)
+		return
+	}
+	wire.Write(w, 200, list)
+}

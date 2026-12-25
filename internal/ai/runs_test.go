@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -114,8 +115,9 @@ func TestAbsentValuesAreLeftOut(t *testing.T) {
 		sendChunks(w, "Hello")
 	})
 	call(t, mux, "POST", "/api/ai/runs", snapshot("short", "one two"), 200)
-	const want = "id: 1\ndata: {\"delta\":\"Hello\"}\n\nid: 2\ndata: {\"done\":true,\"reply\":\"Hello\"}\n\n"
-	if got := string(call(t, mux, "GET", "/api/ai/runs/short/events", nil, 200)); got != want {
+	const want = "id: \ndata: {\"delta\":\"Hello\"}\n\nid: \ndata: {\"done\":true,\"reply\":\"Hello\"}\n\n"
+	got := string(call(t, mux, "GET", "/api/ai/runs/short/events", nil, 200))
+	if got = regexp.MustCompile(`(?m)^id: \w+-\d$`).ReplaceAllString(got, "id: "); got != want {
 		t.Error(got)
 	}
 }
@@ -168,10 +170,11 @@ func TestCancelDisconnectsProvider(t *testing.T) {
 }
 
 func TestEventsResumeAfterTheLastOne(t *testing.T) {
-	_, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		sendChunks(w, "one", "two", "three")
 	})
 	runEvents(t, mux, snapshot("resumed", "one two"))
+	name := s.runs["resumed"].name + "-"
 	events := func(last string) (int, string) {
 		r := httptest.NewRequest("GET", "/api/ai/runs/resumed/events", nil)
 		r.Header.Set("Last-Event-ID", last)
@@ -180,16 +183,20 @@ func TestEventsResumeAfterTheLastOne(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 	_, all := events("")
-	if status, body := events("0"); status != 200 || body != all {
+	if status, body := events(name + "0"); status != 200 || body != all {
 		t.Errorf("from the start: %d %s", status, body)
 	}
-	if status, body := events("2"); status != 200 || !strings.HasPrefix(body, "id: 3\ndata: {\"delta\":\"three\"}\n") || !strings.HasSuffix(all, body) {
+	if status, body := events(name + "2"); status != 200 || !strings.HasPrefix(body, "id: "+name+"3\ndata: {\"delta\":\"three\"}\n") || !strings.HasSuffix(all, body) {
 		t.Errorf("after two: %d %s", status, body)
 	}
-	if status, body := events("4"); status != 200 || body != "" {
+	if status, body := events(name + "4"); status != 200 || body != "" {
 		t.Errorf("after the last one: %d %s", status, body)
 	}
-	for _, last := range []string{"5", "-1", "x"} {
+	// The server started again since, so all of it comes again.
+	if status, body := events("before-3"); status != 200 || !strings.HasSuffix(body, all) || !strings.Contains(body, `{"restarted":true}`) {
+		t.Errorf("after another attempt: %d %s", status, body)
+	}
+	for _, last := range []string{name + "5", name + "-1", "x"} {
 		if status, _ := events(last); status != 400 {
 			t.Errorf("after %s: %d", last, status)
 		}

@@ -1,0 +1,541 @@
+package ai
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"slices"
+	"time"
+
+	"folio/internal/offset"
+	"folio/internal/tools"
+	"folio/internal/vault"
+	"folio/internal/wire"
+)
+
+// What a run changed is saved in one of two ways:
+//
+//   - A browser that shows the note takes the changes and makes them in the
+//     editor, where the owner sees them at once and can undo them.
+//   - When no browser takes them, because the note or the app was closed, they
+//     are saved here. This file and task_changes.go are the only ones that write
+//     to the vault for an AI.
+//
+// Until then they are in a table, so nothing is lost when the server stops.
+const unsavedSchema = `
+CREATE TABLE IF NOT EXISTS ai_unsaved (
+ request_id TEXT PRIMARY KEY,
+ changes TEXT NOT NULL,
+ taken TEXT NOT NULL DEFAULT ''
+);`
+
+// change is one thing to save. What only the server can know, such as the
+// current revision, is added when its turn comes.
+type change struct {
+	Kind ChangeKind      `json:"kind"`
+	Op   vault.Operation `json:"op"`
+	// Seen is the file as the run saw it, or absent for one that the run made.
+	Seen *vault.Entry `json:"seen,omitempty"`
+	// Path is where the file is when its turn comes.
+	Path string `json:"path"`
+	// Data is the new content of an attachment. A copy without it has that of From.
+	Data []byte       `json:"data,omitempty"`
+	From *vault.Entry `json:"from,omitempty"`
+	// Anchored tells that a discussion is new or on another passage. Its place is
+	// then one in BaseText.
+	Anchored bool `json:"anchored,omitzero"`
+}
+
+// The last change of a reply to a comment: what the assistant says there. Its
+// text can depend on what became of the changes before.
+const changeKindReply ChangeKind = "reply"
+
+// unsaved is everything that a run leaves to be saved.
+type unsaved struct {
+	Changes []change `json:"changes"`
+	// Sizes tells that blocks get another size, which only a browser keeps.
+	Sizes bool `json:"sizes,omitzero"`
+}
+
+func (u unsaved) empty() bool { return len(u.Changes) == 0 && !u.Sizes }
+
+// unsavedOf lists what a run changed, in the order in which it has to be saved.
+func (w *work) unsavedOf(final RunEvent) unsaved {
+	edits, steps := w.todo()
+	u := unsaved{Sizes: len(w.sizes) > 0}
+	if len(edits) > 0 && !u.Sizes {
+		d := w.drafts[w.DocumentID]
+		seen := d.Entry
+		seen.Revision = w.BaseRevision
+		u.Changes = append(u.Changes, change{
+			Kind: ChangeKindEdit, Path: d.Path, Seen: &seen,
+			Op: vault.Operation{Kind: vault.OpKindEdit, EntityID: d.ID, BaseRevision: w.BaseRevision, Text: d.Text, BaseText: &d.saved},
+		})
+		if w.ThreadID != "" {
+			if t, ok := w.followed(d); ok {
+				u.Changes = append(u.Changes, change{
+					Kind: ChangeKindThread, Path: d.Path, Seen: &seen, Anchored: true,
+					Op: vault.Operation{Kind: vault.OpKindThread, EntityID: d.ID, Thread: &t, BaseText: &d.Text},
+				})
+			}
+		}
+	}
+	for _, s := range steps {
+		u.Changes = append(u.Changes, w.changeOf(s))
+	}
+	if w.ThreadID != "" {
+		said := vault.Message{ID: w.ID + "-ai", Author: "ai", Text: final.Reply, At: time.Now().UTC()}
+		u.Changes = append(u.Changes, change{Kind: changeKindReply, Op: vault.Operation{
+			Kind: vault.OpKindThread, EntityID: w.DocumentID, Thread: &vault.Thread{ID: w.ThreadID, Messages: []vault.Message{said}},
+		}})
+	}
+	return u
+}
+
+// followed is the discussion that the run answers in, on the text that took the
+// place of its passage.
+func (w *work) followed(d *draft) (vault.Thread, bool) {
+	at := slices.IndexFunc(d.Threads, func(t vault.Thread) bool { return t.ID == w.ThreadID })
+	if at < 0 || len(w.spans) != 1 {
+		return vault.Thread{}, false
+	}
+	t, now := d.Threads[at], d.now(w.spans[0])
+	if now.From == now.To {
+		return vault.Thread{}, false // Nothing is left to talk about.
+	}
+	t.Quote, t.Visible, t.Status = d.Text[now.From:now.To], d.Text[now.From:now.To], vault.ThreadStatusOpen
+	t.From = offset.UTF16(d.Text[:now.From])
+	t.To = t.From + offset.UTF16(t.Quote)
+	t.Prefix, t.Suffix = tools.Nearby(d.Text[:now.From], d.Text[now.To:])
+	return t, true
+}
+
+func (w *work) changeOf(s step) change {
+	c := change{Kind: s.Kind, Path: s.Path, Seen: s.Entry, Anchored: s.Anchored, Op: vault.Operation{EntityID: s.id}}
+	d := w.drafts[s.id]
+	switch s.Kind {
+	case ChangeKindEdit:
+		c.Op.Kind, c.Op.BaseRevision, c.Op.Text, c.Op.BaseText = vault.OpKindEdit, d.Revision, d.Text, &d.saved
+	case ChangeKindCreateNote:
+		c.Op.Kind, c.Op.FileKind, c.Op.Text = vault.OpKindCreate, vault.KindNote, d.Text
+	case ChangeKindCreateFolder:
+		c.Op.Kind, c.Op.FileKind = vault.OpKindCreate, vault.KindFolder
+	case ChangeKindMove:
+		c.Op.Kind, c.Op.Path = vault.OpKindMove, s.To
+	case ChangeKindTrash:
+		c.Op.Kind = vault.OpKindTrash
+	case ChangeKindRestore:
+		c.Op.Kind, c.Op.RestoreRevision = vault.OpKindRestore, s.Revision
+	case ChangeKindEditFile:
+		c.Op.Kind, c.Op.BaseRevision, c.Data = vault.OpKindAsset, d.Revision, []byte(d.Text)
+	case ChangeKindCopy:
+		c.Op.Kind, c.From, c.Seen = vault.OpKindAsset, s.Entry, nil
+		// The run can have changed the original before it made the copy.
+		if d != nil && d.Text != d.saved {
+			c.Data = []byte(d.Text)
+		}
+	case ChangeKindCreateCanvas, ChangeKindEditCanvas:
+		c.Op.Kind, c.Data = vault.OpKindAsset, []byte(w.canvas(s.id).file)
+		if s.Kind == ChangeKindCreateCanvas {
+			c.From, c.Seen = s.Entry, nil
+		} else if s.Entry != nil {
+			c.Op.BaseRevision = w.canvas(s.id).entry.Revision
+		}
+	case ChangeKindThread, ChangeKindDeleteThread:
+		c.Op.Kind, c.Op.Thread, c.Op.DeleteThread = vault.OpKindThread, s.Thread, s.Kind == ChangeKindDeleteThread
+		if s.Anchored {
+			c.Op.BaseText = &d.Text
+		}
+	}
+	return c
+}
+
+// settle has the changes of a run saved when it is over. The browsers that
+// follow it get a moment to take them.
+func (s *Service) settle(r *run, id string, followed bool) {
+	if followed {
+		select {
+		case <-r.settled:
+			return
+		case <-s.closing:
+			return // They are saved when the server starts again.
+		case <-time.After(s.takeTimeout):
+		}
+	}
+	if _, err := s.saveChanges(id); err != nil {
+		log.Printf("ai run: %v", err)
+	}
+	s.close(r)
+}
+
+// close tells those who wait for it that the changes of a run are taken or saved.
+func (s *Service) close(r *run) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r != nil && !r.isSettled {
+		r.isSettled = true
+		close(r.settled)
+	}
+}
+
+// saveLeft saves what was left when the server stopped.
+func (s *Service) saveLeft() error {
+	// A browser took these and never said what became of them. It can have saved
+	// them, so they must not be saved twice.
+	if _, err := s.db.Exec(`DELETE FROM ai_unsaved WHERE taken<>''`); err != nil {
+		return err
+	}
+	rows, err := s.db.Query(`SELECT request_id FROM ai_unsaved`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	for _, id := range ids {
+		if _, err := s.saveChanges(id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// claim lets a browser take the changes of a finished run, or has them saved here.
+func (s *Service) claim(w http.ResponseWriter, req *http.Request) {
+	var q ChangesClaim
+	if !wire.Read(w, req, &q, 512) {
+		return
+	}
+	id := req.PathValue("id")
+	s.mu.Lock()
+	r := s.runs[id]
+	s.mu.Unlock()
+	if r != nil && q.Watching {
+		// Another browser may be about to take them.
+		select {
+		case <-r.settled:
+		case <-req.Context().Done():
+			return
+		case <-time.After(s.takeTimeout + time.Second):
+		}
+	}
+	var saved ChangesSaved
+	var err error
+	switch {
+	case q.By != "":
+		saved, err = s.take(req.Context(), id, q.By)
+	case q.Watching:
+		saved.Outcome, err = s.outcomeOf(id)
+	default:
+		saved, err = s.saveChanges(id)
+	}
+	if err != nil {
+		refuse(w, errHistory)
+		return
+	}
+	if !q.Watching {
+		s.close(r)
+	}
+	wire.Write(w, 200, saved)
+}
+
+// take gives the changes to a browser. It can ask again when the answer got lost.
+func (s *Service) take(ctx context.Context, id, by string) (ChangesSaved, error) {
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+	res, err := s.db.ExecContext(ctx, `UPDATE ai_unsaved SET taken=?1 WHERE request_id=?2 AND taken IN ('',?1)`, by, id)
+	if err != nil {
+		return ChangesSaved{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 1 {
+		return ChangesSaved{Taken: n == 1}, err
+	}
+	outcome, err := s.outcomeOf(id)
+	return ChangesSaved{Outcome: outcome}, err
+}
+
+// drop gives up the changes of a run that nobody has taken or saved yet.
+func (s *Service) drop(ctx context.Context, id string) error {
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+	res, err := s.db.ExecContext(ctx, `DELETE FROM ai_unsaved WHERE request_id=? AND taken=''`, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome=?`, OutcomeSkipped, id, outcomePending)
+	return err
+}
+
+func (s *Service) outcomeOf(id string) (outcome Outcome, err error) {
+	err = s.db.QueryRow(`SELECT outcome FROM ai_turns WHERE request_id=?`, id).Scan(&outcome)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return outcome, err
+}
+
+// saveChanges saves the changes of a run, unless that is done or a browser does it.
+func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
+	defer survive("AI changes", func() { err = errFault })
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+	var data, taken string
+	err = s.db.QueryRow(`SELECT changes,taken FROM ai_unsaved WHERE request_id=?`, id).Scan(&data, &taken)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && taken != "" {
+		saved.Outcome, err = s.outcomeOf(id)
+		return saved, err
+	}
+	if err != nil {
+		return saved, err
+	}
+	var u unsaved
+	if err := json.Unmarshal([]byte(data), &u); err != nil {
+		return saved, err
+	}
+	var failure error
+	saved.Outcome, failure = s.makeChanges(id, u)
+	if failure != nil {
+		saved.Error = failure.Error()
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return saved, err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec(`UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome=?`, saved.Outcome, id, outcomePending); err != nil {
+		return saved, err
+	}
+	if _, err = tx.Exec(`DELETE FROM ai_unsaved WHERE request_id=?`, id); err != nil {
+		return saved, err
+	}
+	return saved, tx.Commit()
+}
+
+// makeChanges checks all changes against what the run saw, and then makes them
+// one after the other. Each is one operation with a name of its own, so doing it
+// all again after a crash changes nothing twice.
+func (s *Service) makeChanges(id string, u unsaved) (Outcome, error) {
+	applied, failure := 0, error(nil)
+	if u.Sizes {
+		failure = errors.New("The size of a block can only change while its note is open.")
+	}
+	list, reply := u.Changes, (*change)(nil)
+	if n := len(list); n > 0 && list[n-1].Kind == changeKindReply {
+		list, reply = list[:n-1], &list[n-1]
+	}
+	for i, c := range list {
+		if s.isSaved(id, i) {
+			applied++
+		} else if err := s.check(c); err != nil && applied == 0 {
+			list, failure = nil, err
+			break
+		}
+	}
+	for i, c := range list {
+		if err := s.saveChange(id, i, c); err != nil {
+			failure = err
+			break
+		}
+		applied = max(applied, i+1)
+	}
+	outcome := OutcomeApplied
+	switch {
+	case failure != nil && applied == 0:
+		outcome = OutcomeSkipped
+	case failure != nil:
+		outcome = OutcomePartial
+	}
+	if reply != nil {
+		said := &reply.Op.Thread.Messages[0]
+		if failure != nil {
+			said.Text = unmade[outcome] + " " + failure.Error()
+		}
+		// Without the discussion there is no place for an answer.
+		if err := s.saveChange(id, len(u.Changes)-1, *reply); err != nil {
+			log.Printf("ai reply: %v", err)
+		}
+	}
+	return outcome, failure
+}
+
+// unmade is what the owner reads instead of an answer that says what was done.
+var unmade = map[Outcome]string{
+	OutcomeSkipped: "Changes skipped. Nothing was applied.",
+	OutcomePartial: "Some changes were applied. Check the affected notes.",
+}
+
+// check compares a file with what the run saw. Text, canvases and discussions
+// merge with what others did, so there the file only has to be there still.
+func (s *Service) check(c change) error {
+	seen := c.Seen
+	if c.From != nil {
+		seen = c.From
+	}
+	if seen == nil {
+		return nil
+	}
+	now, ok := s.docs.Lookup(seen.ID)
+	if !ok || now.Deleted && !seen.Deleted {
+		return fmt.Errorf("%s is gone.", seen.Path)
+	}
+	same := true
+	switch c.Kind {
+	case ChangeKindMove:
+		same = now.Path == seen.Path
+	case ChangeKindTrash, ChangeKindRestore:
+		same = now.Path == seen.Path && now.Hash == seen.Hash && now.Deleted == seen.Deleted
+	case ChangeKindCopy, ChangeKindCreateCanvas:
+		same = len(c.Data) > 0 || now.Hash == seen.Hash
+	}
+	if !same {
+		return fmt.Errorf("%s changed at the same time.", seen.Path)
+	}
+	return nil
+}
+
+func operationOf(run string, number int) (id, request string) {
+	id = fmt.Sprintf("%s-%d", run, number+1)
+	return id, "assistant:" + id
+}
+
+func (s *Service) isSaved(run string, number int) bool {
+	_, err := s.vault.Replay(operationOf(run, number))
+	return err == nil
+}
+
+func (s *Service) saveChange(run string, number int, c change) error {
+	op := c.Op
+	op.OpID, op.RequestHash = operationOf(run, number)
+	if _, err := s.vault.Replay(op.OpID, op.RequestHash); err == nil {
+		return nil
+	}
+	now := time.Now().UTC()
+	op.DeviceID, op.DeviceSequence, op.EditedAt, op.Source = "assistant", now.UnixMicro(), now, vault.SourceAssistant
+
+	current, there := s.docs.Lookup(op.EntityID)
+	if !there && op.Kind != vault.OpKindCreate && !(op.Kind == vault.OpKindAsset && c.Kind != ChangeKindEditFile && c.Kind != ChangeKindEditCanvas) {
+		// A folder that came along with another file has no name but its path.
+		if current, there = s.at(c.Path); !there {
+			return fmt.Errorf("%s is gone.", c.Path)
+		}
+		op.EntityID = current.ID
+	}
+	switch op.Kind {
+	case vault.OpKindCreate:
+		op.Path = c.Path
+		if op.FileKind == vault.KindFolder {
+			if e, ok := s.at(c.Path); ok && e.Kind == vault.KindFolder {
+				return nil
+			}
+		}
+	case vault.OpKindEdit:
+		op.Path, op.OwnBase = current.Path, true
+	case vault.OpKindMove, vault.OpKindTrash:
+		op.BaseRevision = current.Revision
+	case vault.OpKindRestore:
+		op.BaseRevision = current.Revision
+		if op.RestoreRevision == 0 {
+			op.Path = c.Path
+		}
+	case vault.OpKindAsset:
+		op.Path = c.Path
+		if there {
+			op.Path = current.Path
+		}
+		if op.Data = c.Data; len(op.Data) == 0 && c.From != nil {
+			var err error
+			if op.Data, err = s.contentOf(*c.From); err != nil {
+				return err
+			}
+		}
+	case vault.OpKindThread:
+		op.BaseRevision = current.Revision
+		thread, err := s.threadNow(op, c.Anchored)
+		if err != nil || thread == nil {
+			return err
+		}
+		op.Thread, op.OwnBase = thread, c.Anchored
+	}
+	_, err := s.vault.Apply(op)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, vault.ErrRejected), errors.Is(err, vault.ErrStale), errors.Is(err, vault.ErrNotFound):
+		return fmt.Errorf("%s could not be saved. Something else is there, or changed at the same time.", c.Path)
+	}
+	log.Printf("ai run: %v", err)
+	return fmt.Errorf("%s could not be saved.", c.Path)
+}
+
+// contentOf reads an attachment to copy it.
+func (s *Service) contentOf(e vault.Entry) ([]byte, error) {
+	f, now, err := s.docs.Asset(e.ID)
+	if err != nil {
+		return nil, fmt.Errorf("%s is gone.", e.Path)
+	}
+	defer f.Close()
+	if now.Hash != e.Hash {
+		return nil, fmt.Errorf("%s changed at the same time.", e.Path)
+	}
+	return io.ReadAll(f)
+}
+
+// threadNow brings a discussion to where the run left it, with what others said
+// meanwhile. There is none for one that should be deleted and is gone already.
+func (s *Service) threadNow(op vault.Operation, anchored bool) (*vault.Thread, error) {
+	doc, err := s.docs.Read(op.EntityID)
+	if err != nil {
+		return nil, errVault
+	}
+	t := *op.Thread
+	t.DocumentID = doc.ID
+	at := slices.IndexFunc(doc.Threads, func(live vault.Thread) bool { return live.ID == t.ID })
+	if at < 0 {
+		if op.DeleteThread {
+			return nil, nil
+		}
+		if !anchored {
+			return nil, errors.New("A discussion is gone.")
+		}
+		return &t, nil
+	}
+	live := doc.Threads[at]
+	if op.DeleteThread {
+		return &live, nil
+	}
+	next := live
+	next.Messages = slices.Clone(live.Messages)
+	for _, m := range t.Messages {
+		if !slices.ContainsFunc(live.Messages, func(old vault.Message) bool { return old.ID == m.ID }) {
+			next.Messages = append(next.Messages, m)
+		}
+	}
+	if anchored {
+		next.From, next.To, next.Quote, next.Visible, next.Prefix, next.Suffix = t.From, t.To, t.Quote, t.Visible, t.Prefix, t.Suffix
+	}
+	// Only the text decides whether a passage is still there.
+	lost := !anchored && t.Status != vault.ThreadStatusResolved && live.Status == vault.ThreadStatusDetached
+	if !lost && t.Status != "" && t.Status != vault.ThreadStatusDetached {
+		next.Status = t.Status
+	}
+	next.UpdatedAt = op.EditedAt
+	return &next, nil
+}

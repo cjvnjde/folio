@@ -2,6 +2,7 @@ import dayjs from 'dayjs'
 import {
   allowCall,
   answerCanvas,
+  getRuns,
   runEvents,
   startRun,
   statusOf,
@@ -15,6 +16,7 @@ import {
 } from '../api'
 import { errorMessage } from '../lib/errors'
 import { sha256 } from '../lib/sha256'
+import { abortable } from './abortable'
 import type { Question } from './Permission'
 
 interface Watch {
@@ -26,17 +28,67 @@ interface Watch {
   compacted?: (value: Compacted) => void
 }
 
-/** Sends a prompt to the server and follows its answer. Gives the last event. */
+/**
+ * The reason to stop following a run that goes on without this page. Any other
+ * one stops the run itself.
+ */
+export const left = new DOMException('The page was closed.', 'AbortError')
+
+const pause = (ms: number, signal: AbortSignal) =>
+  abortable(new Promise<void>((resolve) => setTimeout(resolve, ms)), signal)
+
+// Before a lost connection shows, and between two attempts to get it back.
+const patience = 5000
+const longest = 15_000
+
+/**
+ * Sends a prompt to the server and follows its answer. Gives the last event, or
+ * nothing when the run ended while this page was cut off. Then the server has
+ * saved what came of it.
+ */
 export async function run(
   prompt: Omit<RunRequest, 'hash' | 'now'>,
   signal: AbortSignal,
-  { update: tell, look, compacted }: Watch = {},
-): Promise<RunEvent> {
+  watch?: Watch,
+): Promise<RunEvent | undefined> {
   const hash = await sha256(prompt.text)
   signal.throwIfAborted()
-  // The server names a run after its request.
-  let id = prompt.requestId
-  let running = false
+  // The date and time zone of this device, for "today" and for templates.
+  const request = { ...prompt, hash, now: dayjs().format() }
+  try {
+    // The server names a run after its request, so sending it twice starts nothing new.
+    await startRun(request, signal).catch(async (error: unknown) => {
+      if (signal.aborted || statusOf(error)) throw error
+      await pause(1000, signal)
+      return startRun(request, signal)
+    })
+  } catch (error) {
+    if (signal.aborted) await stop(prompt.requestId, signal)
+    throw error
+  }
+  return follow(prompt.requestId, signal, watch)
+}
+
+/** Stops a run that the owner doesn't want any more. */
+async function stop(id: string, signal: AbortSignal) {
+  if (signal.reason === left) return
+  try {
+    await stopRun(id, AbortSignal.timeout(4000))
+  } catch (reason) {
+    if (statusOf(reason) !== 404)
+      throw new Error('Stopped here. Could not tell the server, so the answer may still come.', {
+        cause: reason,
+      })
+  }
+}
+
+/** Follows a run until it ends, also when the connection gets lost or the server starts again. */
+export async function follow(
+  id: string,
+  signal: AbortSignal,
+  { update: tell, look, compacted }: Watch = {},
+  watching = false,
+): Promise<RunEvent | undefined> {
   // An answer to a question can fail long after the run has ended. Nobody shows it then.
   let ended = false
   const update: NonNullable<Watch['update']> = (value) => {
@@ -65,39 +117,39 @@ export async function run(
       question: { ...question, error, answer: (allow) => void answer(allow) },
     })
   }
-  try {
-    // The date and time zone of this device, for "today" and for templates.
-    const started = await startRun({ ...prompt, hash, now: dayjs().format() }, signal)
-    id = started.id
-    running = true
-    signal.throwIfAborted()
+
+  // Gives the last event, or nothing when the server turns the stream down.
+  const listen = () =>
     // The workspace targets ES2023, before Promise.withResolvers.
-    return await new Promise<RunEvent>((resolve, reject) => {
-      const stream = runEvents(id)
-      let disconnect: number | undefined
+    new Promise<RunEvent | undefined>((resolve, reject) => {
+      const stream = runEvents(id, watching)
       let reply = ''
       let preview: number | undefined
+      let lost: number | undefined
       function cancelPreview() {
         window.clearTimeout(preview)
         preview = undefined
       }
       function close() {
-        ended = true
         cancelPreview()
-        window.clearTimeout(disconnect)
+        window.clearTimeout(lost)
         stream.close()
-        signal.removeEventListener('abort', stop)
+        signal.removeEventListener('abort', abort)
       }
-      function stop() {
+      function abort() {
         close()
         reject(signal.reason)
       }
-      signal.addEventListener('abort', stop, { once: true })
+      signal.addEventListener('abort', abort, { once: true })
       stream.onmessage = (message) => {
         try {
           const event: RunEvent = JSON.parse(message.data)
-          if (event.done) running = false
-          if (event.error) throw new Error(event.error)
+          if (event.restarted) {
+            cancelPreview()
+            reply = ''
+            update({ stream: '', progress: '' })
+          }
+          if (event.error) throw new RunError(event.error)
           if (event.progress) {
             cancelPreview()
             reply = ''
@@ -120,42 +172,59 @@ export async function run(
             }, 50)
           }
           if (event.done) {
+            ended = true
             close()
             resolve({ ...event, reply: event.reply ?? reply })
           }
         } catch (error) {
+          ended = true
           close()
           reject(error)
         }
       }
       stream.onopen = () => {
-        window.clearTimeout(disconnect)
-        disconnect = undefined
+        window.clearTimeout(lost)
+        lost = undefined
       }
       stream.onerror = () => {
-        // EventSource replays from the last event ID. Never repeat the POST.
-        const fail = () => {
+        // EventSource replays from the last event ID, but gives up when the server
+        // is not there or knows nothing of the run.
+        if (stream.readyState === EventSource.CLOSED) {
           close()
-          reject(new Error('Lost the connection to the assistant.'))
-        }
-        if (stream.readyState === EventSource.CLOSED) fail()
-        else if (!disconnect) {
-          disconnect = window.setTimeout(fail, 15000)
-        }
+          resolve(undefined)
+        } else lost ??= window.setTimeout(() => update({ stream: '', progress: waiting }), patience)
       }
     })
-  } catch (error) {
-    if (running || signal.aborted) {
+
+  try {
+    signal.throwIfAborted()
+    let unknown = false
+    for (let wait = 1000; ; wait = Math.min(wait * 2, longest)) {
+      const last = await listen()
+      if (last || unknown) return last
+      // The run is gone only if the server says so twice: a finished one is no
+      // longer in this list, but its events are there for a while.
       try {
-        await stopRun(id, AbortSignal.timeout(4000))
-      } catch (reason) {
-        if (signal.aborted && statusOf(reason) !== 404) {
-          throw new Error('Stopped locally. Could not confirm cancellation with the server.', {
-            cause: reason,
-          })
-        }
+        const known = (await getRuns(signal)).find((other) => other.id === id)
+        if (known?.error) throw new RunError(known.error)
+        unknown = !known
+        if (unknown) continue
+      } catch (error) {
+        if (signal.aborted || error instanceof RunError || statusOf(error) === 401) throw error
       }
+      if (wait > patience) update({ stream: '', progress: waiting })
+      await pause(wait, signal)
     }
+  } catch (error) {
+    ended = true
+    if (signal.aborted) await stop(id, signal)
+    // The owner sees the error now, so the server need not keep it.
+    else if (error instanceof RunError) void stopRun(id).catch(() => {})
     throw error
   }
 }
+
+const waiting = 'Waiting for the connection…'
+
+/** The run itself failed, not the way to it. */
+class RunError extends Error {}

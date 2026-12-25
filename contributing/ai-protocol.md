@@ -4,15 +4,26 @@ How the browser, the server and the model provider work together. What the assis
 
 **One chat, one send action.** This is intentional: there is no mode switch and no approval queue. A comment is an instruction for the assistant too.
 
-**The AI service only reads**, except in [scheduled tasks](#scheduled-tasks), which run without a browser. It has read-only access to the vault, and can't run commands. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) that a message mentions. The browser checks each change and makes it through the ordinary editor and sync paths. The [tools](tools.md) are the same as those of agents over MCP.
+**A run only reads.** It can't change the vault while it works, and can't run commands. Outside of the vault, it can search the web and call the [MCP servers](#other-mcp-servers) that a message mentions. Its changes are made [when it is over](#how-a-change-is-made): by the browser, or by the server when no browser shows the note. The [tools](tools.md) are the same as those of agents over MCP.
 
 ## How a change is made
+
+A finished run leaves its changes in the table `ai_unsaved`, in the same transaction as its turn in the history. Exactly one side makes them:
+
+| Who | When | How |
+| --- | --- | --- |
+| The browser | It shows the note, and takes the changes with [`POST /api/ai/runs/{id}/changes`](api.md) | In the editor, through the ordinary save path. The owner sees them at once and can undo them. |
+| The server | The browser says that it left the note, none takes them within 15 seconds, or the server starts and finds them | As operations with the source `assistant`, in [ai/saving.go](../internal/ai/saving.go). They merge with what was written meanwhile, like the changes of a browser that was offline. |
+
+Whoever takes them first has them. A browser gives a name of its own when it takes them, so it can ask again after a lost answer. The server checks what the browser checks: a file that moved, changed or went away since the run saw it is not touched, and the outcome says so. Each operation has an ID that comes from the run, so that repeating it after a crash saves nothing twice.
+
+**Only the browser** knows the size of blocks, so such a change is skipped when the note was left.
 
 The browser checks returned ranges against the submitted Markdown and requested scope, then maps them onto the live text. Inline edits require a matching passage. If an edit can no longer be applied safely, check the current selection and ask again. Use Undo in the editor or [version history](../docs/organize/version-history.md) to recover earlier text.
 
 For changes across notes, the browser checks identities, revisions and excerpts first. It applies the current edit, other note edits, file operations in their order, then changes of canvases, text files and comments. File operations use normal sync and can finish separately. Check each affected note if a run stops partway through. Undo for another note is available while its editor state remains in the recent-note cache (six notes up to 512,000 editor characters each). History is available after sync. Use a move or rename to reverse a file operation.
 
-Chat records the browser outcome. A pending proposal appears as unconfirmed, a stale edit as skipped, and a partially applied plan as partial. Applied means the browser made the change. Check **Synced** separately for server persistence. The [edits of the open note](#page-chat) that it made stay with the answer, also in a comment, so that the owner can compare the text later.
+Chat records the outcome. A pending proposal appears as unconfirmed, a stale edit as skipped, and a partially applied plan as partial. Applied means that the change was made. When the browser made it, check **Synced** separately for server persistence. The [edits of the open note](#page-chat) that it made stay with the answer, also in a comment, so that the owner can compare the text later.
 
 ## The provider
 
@@ -107,7 +118,7 @@ In chat and in comments, the assistant can do on a [canvas](../docs/write/canvas
 
 Nothing is saved while the run works. Its last event has one action for each changed canvas, `edit_canvas` or `create_canvas`, and the browser makes the changes on the current version of the file. When an [agent](mcp.md#canvases) draws, any browser with Folio open does this part, and the server saves the result at once. Shapes that someone else changed meanwhile stay as they are. On a canvas that is open over the page, Undo takes a change back. For others, use the [version history](../docs/organize/version-history.md) of the file.
 
-The page has to stay open while the assistant works on a canvas. After 45 seconds without an answer, the model is told that the canvas could not be opened.
+The page has to stay open while the assistant works on a canvas. The browser also sends back the changed file, so that the server can save it when the page is closed later. After 45 seconds without an answer, the model is told that the canvas could not be opened.
 
 ### Suggest emoji
 
@@ -191,14 +202,30 @@ data: {"done":true,"reply":"Capitalized the greeting.","edits":[{"from":0,"to":5
 
 Answers can emit `{"delta":"Hello"}` fragments. Progress is status text, not answer text. **Replace** accumulated deltas with the terminal `reply`. Empty `edits` may be omitted. A terminal failure looks like `{"done":true,"error":"AI run canceled."}`. Close the stream on `done`. Never apply provisional text. A client must validate scope, expected text and non-overlap, then apply against a matching snapshot or safely remap and recheck; use normal note writes.
 
-A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). Apply each action once and in their order. For page proposals, and for an inline answer that edits the text, report the outcome with `PUT /api/ai/runs/{id}/outcome` and a JSON body such as `{"outcome":"skipped"}`. Repeating the same outcome is safe. Only the browser knows whether the editor accepted the result. History and subsequent model messages use neutral text until confirmation. Inline replies are saved through the thread path after validation.
+A terminal event can also contain [workspace actions](api.md#git-ai-and-tools). Apply each action once and in their order. For page proposals, and for an inline answer that edits the text, report the outcome with `PUT /api/ai/runs/{id}/outcome` and a JSON body such as `{"outcome":"skipped"}`. Repeating the same outcome is safe. Take the changes with `POST /api/ai/runs/{id}/changes` first, and make them only when the answer says `taken`. Only the browser knows whether the editor accepted the result. History and subsequent model messages use neutral text until confirmation. Whoever has the changes of an inline answer also saves its reply in the thread, so take them for a reply without edits too.
 
 ### 3. Reconnect, stop or retry
 
-- Reconnect the GET with `Last-Event-ID` set to the last processed numeric ID. Omit it or use `0` to replay from the start. Negative, malformed or ahead-of-stream cursors give 400. Ignore `: keepalive` comments sent at 15-second intervals. Disable proxy buffering. A disconnect alone does not cancel a run.
-- The browser uses EventSource reconnects, allows 15 seconds for a transient disconnect and fails immediately on a closed stream. It does not automatically repeat the POST. **Stop** aborts locally and attempts `DELETE /api/ai/runs/{id}` with a four-second client timeout. The server returns 204 for a known run, including an already finished one, or 404 if absent. Cancellation cannot retract already sent data or reverse completed edits. If cancellation is unconfirmed, check history before sending again.
-- For an uncertain POST, retry with the same ID and **byte-identical body** while cached. Even whitespace or field order changes the body digest. A matching retry returns the same ID; different bytes give 409. The process holds at most 32 runs, evicts oldest completed entries as needed and expires results five minutes after completion. Restart loses streams. Successful IDs, including inline IDs, remain in SQLite after cache expiry, restart and chat deletion; reuse after eviction yields 409, not a regenerated result. Failed runs have no durable success record. For a deliberate retry, use a new ID after checking the prior outcome.
-- At most four runs or image requests execute concurrently per service; the browser allows one pending chat submission per note. A run has a ten-minute deadline for all its upstream calls together, an image request three minutes. The deadline of a run stands still while it waits for the owner. There is no automatic retry of a failed provider call.
+- Reconnect the GET with `Last-Event-ID` set to the last processed ID. Omit it to replay from the start. Malformed or ahead-of-stream cursors give 400. Ignore `: keepalive` comments sent at 15-second intervals. Disable proxy buffering. A disconnect alone does not cancel a run.
+- A server that started again answers an older ID with `{"restarted":true}` and all events from the start. Forget the text so far.
+- `?watching` follows a run without taking its changes: the server doesn't wait for such a browser.
+- The browser connects again for as long as it takes. When the run is no longer in `GET /api/ai/runs` and has no events, it ended meanwhile, and the browser syncs and loads the chat. It does not automatically repeat the POST after the run started. **Stop** aborts locally and attempts `DELETE /api/ai/runs/{id}` with a four-second client timeout. Closing the page or opening another note only stops listening. The server returns 204 for a known run, including an already finished one, or 404 if absent. Changes that nobody has saved by then are given up. Cancellation cannot retract already sent data or reverse completed edits. If cancellation is unconfirmed, check history before sending again.
+- For an uncertain POST, retry with the same ID and **byte-identical body** while cached. Even whitespace or field order changes the body digest. A matching retry returns the same ID; different bytes give 409. The process holds at most 32 runs, evicts oldest completed entries as needed and expires results five minutes after completion. Successful IDs, including inline IDs, remain in SQLite after cache expiry, restart and chat deletion; reuse after eviction yields 409, not a regenerated result. The error of a failed run stays for seven days, until a browser showed it and sent a DELETE. For a deliberate retry, use a new ID after checking the prior outcome.
+- At most four runs or image requests execute concurrently per service; the browser allows one pending chat submission per note. A run has a 30-minute deadline for all its upstream calls together, an image request three minutes. The deadline of a run stands still while it waits for the owner. There is no automatic retry of a failed provider call.
+
+### A run goes on by itself
+
+A run doesn't need the browser that started it, and it survives a restart of the server. [ai/journal.go](../internal/ai/journal.go) saves the request when the run starts, and each step as soon as it is done: what the model said, and what its calls returned. After a restart, the run goes through the saved steps again without asking the provider or the web, and continues with the next one. Only the step that was interrupted is asked again. The rows go away in the transaction that saves the turn.
+
+- A run that stopped the server three times fails instead of trying again.
+- When the notes that it changed are different after the restart, it fails and asks to send the message again.
+- A call to an [MCP server](#other-mcp-servers) that may change something is never repeated when nobody knows whether it went through. The model is told so.
+
+This is on purpose not a workflow engine such as Temporal: that needs a server and a database of its own, and Folio is one process with one volume.
+
+`GET /api/ai/runs` lists what runs and what failed unseen, on every device. The browser follows the runs of the open note from there after a reload.
+
+**Some things still need an open page:** drawing on a canvas, the question before an MCP tool may change something, and the size of a block. A comment on a picture is handled by the page alone.
 
 ### Page chat
 
@@ -255,7 +282,7 @@ The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `e
 
 `open_url` returns the final URL and up to 16 KiB of text at a time, from the first 4 MiB of the response, with `nextOffset` to read on. [page.go](../internal/tools/page.go) takes the `main` part of an HTML page, drops menus and what else is around the text, and turns the rest into Markdown with [html-to-markdown](https://github.com/JohannesKaufmann/html-to-markdown). Links and pictures keep their full addresses, so the model can follow a link or put a picture into a note. Pictures and PDFs reach the model like those of `read_asset`.
 
-Nothing is written while the run works. The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
+Nothing is written while the run works. The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
 A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself within the same budgets. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
 
@@ -274,7 +301,7 @@ To try it without a real service, start the server of the pictures with `node sc
 
 ### Scheduled tasks
 
-A scheduled task is a [saved prompt](../docs/ai/scheduled-tasks.md) with the properties `schedule` and `writes`, and maybe `servers`. The server runs it, because no browser may be open. **This is the only place where an AI of Folio changes the vault without the owner's browser**, so it has two locks of its own: what the owner agreed to, and where a run can write.
+A scheduled task is a [saved prompt](../docs/ai/scheduled-tasks.md) with the properties `schedule` and `writes`, and maybe `servers`. The server runs it, because no browser may be open. **This is the only place where an AI of Folio works without a message of the owner**, so it has two locks of its own: what the owner agreed to, and where a run can write.
 
 | File | What it does |
 | --- | --- |

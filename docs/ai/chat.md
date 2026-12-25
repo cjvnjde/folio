@@ -13,6 +13,8 @@ There is no switch between asking and editing. If you ask for a change, the assi
 
 You can go on writing while it works. A blue dot at the title of the chat tells you that the answer is there. Click the title to read it.
 
+You can also open another note, close Folio or turn off your device. Your server finishes the work and saves the result, even when it restarts in between. Only for [canvases](../write/canvases.md) and for questions about [MCP servers](mcp-servers.md) does the note have to stay open.
+
 ## Things to try
 
 | Goal | Say |
@@ -85,7 +87,7 @@ A long conversation makes answers slower and costs more. Start a new one with `/
 
 - In the open note, press <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>.
 - To compare the old text with the new one, rest the mouse on an answer that changed the note and click the icon below it, **Show changes**. On a phone, the icon is always there.
-- For other notes, use their [version history](../organize/version-history.md). Deleted files are in the trash.
+- For other notes, and when you closed the note before the answer was there, use the [version history](../organize/version-history.md). Deleted files are in the trash.
 
 If you changed the same text while the assistant was working, it leaves your version alone and says so.
 

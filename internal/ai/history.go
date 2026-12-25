@@ -96,16 +96,45 @@ func (s *Service) outcome(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 400, "Invalid edit outcome.")
 		return
 	}
-	res, err := s.db.ExecContext(r.Context(), `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN (?,?)`, q.Outcome, r.PathValue("id"), outcomePending, q.Outcome)
+	n, err := s.report(r.Context(), r.PathValue("id"), q.Outcome)
 	if err != nil {
 		refuse(w, errHistory)
 		return
 	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
+	if n == 0 {
 		wire.Fail(w, 409, "No matching proposed edit.")
 		return
 	}
 	wire.Write(w, 200, q)
+}
+
+// report keeps what a browser did with the changes that it took. It returns 0
+// when there were none.
+func (s *Service) report(ctx context.Context, id string, outcome Outcome) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var changed int64
+	for _, query := range []struct {
+		text string
+		args []any
+	}{
+		{`UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN (?,?)`, []any{outcome, id, outcomePending, outcome}},
+		{`DELETE FROM ai_unsaved WHERE request_id=? AND taken<>''`, []any{id}},
+	} {
+		res, err := tx.ExecContext(ctx, query.text, query.args...)
+		if err != nil {
+			return 0, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+		changed += n
+	}
+	return changed, tx.Commit()
 }
 
 func (s *Service) record(w *work, started time.Time, final RunEvent) error {
@@ -117,6 +146,22 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 	defer tx.Rollback()
 	if _, err = tx.Exec(`INSERT INTO ai_completed(request_id) VALUES (?)`, q.ID); err != nil {
 		return errHistory
+	}
+	// It needs no other attempt from here on.
+	for _, table := range []string{"ai_runs", "ai_steps"} {
+		if _, err = tx.Exec(`DELETE FROM `+table+` WHERE request_id=?`, q.ID); err != nil {
+			return errHistory
+		}
+	}
+	if left := w.unsavedOf(final); !left.empty() {
+		w.leaves = true
+		data, err := json.Marshal(left)
+		if err != nil {
+			return errHistory
+		}
+		if _, err = tx.Exec(`INSERT INTO ai_unsaved(request_id,changes) VALUES (?,?)`, q.ID, string(data)); err != nil {
+			return errHistory
+		}
 	}
 	// A new size leaves nothing to compare.
 	changed := slices.DeleteFunc(slices.Clone(final.Edits), func(e ProposedEdit) bool { return e.Layout != nil })

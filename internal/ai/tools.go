@@ -173,59 +173,165 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 	if w.reasoningBytes += answer.reasoning.size(); w.reasoningBytes > reasoningBytes {
 		return "", errCalls
 	}
+	if err := w.journal.answered(answer); err != nil {
+		return "", err
+	}
 	var media []tools.Media
 	reply, failed := "", false
-	for _, call := range answer.ToolCalls {
-		result, err := w.use(ctx, call)
-		if problem, ok := tools.AsProblem(err); ok {
-			result.fields, failed = problem.Fields(), true
-		} else if err != nil {
-			return "", fault(ctx, call, err)
-		}
-		if len(result.media) > 0 && w.unseen != "" {
-			result.fields["shown"], result.media = "Not shown, because "+w.unseen, nil
-		}
-		if w.callsLeft <= 2 {
-			// All that the run found out would be lost if it ended without an answer.
-			result.fields["lastStep"] = "You can't use tools again for this message. Answer now with what you have, and say what is missing."
-		}
-		data, err := json.Marshal(result.fields)
-		if err != nil {
-			return "", fault(ctx, call, err)
-		}
-		m := message{Role: "tool", ToolCallID: call.ID, Content: string(data)}
-		if call.Function.Name == "guide" {
-			// From the next message on, the topic is in the instructions.
-			m.later = `{"loaded":"It is in your instructions."}`
-		} else if _, ok := w.session.Find(call.Function.Name); ok {
-			// It has a budget of its own.
-		} else if t, _ := w.tool(call.Function.Name); t.Changes {
-			// The model has to know what became of a change, however much it read.
-			if w.writtenBytes += len(data); w.writtenBytes > writtenBytes {
-				return "", errCalls
-			}
-		} else if left := w.readable(w.resultBytes+len(data)) - w.resultBytes; len(data) <= left {
-			w.resultBytes += len(data)
-		} else if w.target != nil {
-			// Nobody would notice that a page was written from half of the notes.
-			return "", errCalls
+	for i, call := range answer.ToolCalls {
+		r, ok := w.journal.known(i)
+		var err error
+		if ok {
+			r, err = w.repeat(ctx, call, r)
 		} else {
-			if data, err = json.Marshal(tooMuch(left)); err != nil {
-				return "", fault(ctx, call, err)
+			r, err = w.resultOf(ctx, i, call)
+		}
+		if err != nil {
+			return "", err
+		}
+		w.journal.done(i, r)
+		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later})
+		media = append(media, r.Media...)
+		failed = failed || r.Failed
+		if r.Reply != "" {
+			reply = r.Reply
+		}
+		if r.Server != nil {
+			// What another server did must not be done twice.
+			if err := w.journal.write(); err != nil {
+				return "", err
 			}
-			m.Content, result.media, failed = string(data), nil, true
 		}
-		w.toolHistory = append(w.toolHistory, m)
-		media = append(media, result.media...)
-		if result.reply != "" {
-			reply = result.reply
-		}
+	}
+	if err := w.journal.write(); err != nil {
+		return "", err
 	}
 	if failed || reply == "" {
 		w.show(media)
 		return "", nil
 	}
 	return summary(reply), nil
+}
+
+// resultOf runs a call and gives what the model gets for it.
+func (w *work) resultOf(ctx context.Context, at int, call toolCall) (result, error) {
+	var r result
+	_, elsewhere := w.session.Find(call.Function.Name)
+	calls := len(w.calls)
+	if elsewhere {
+		// From here on it can have been done.
+		w.journal.done(at, result{Server: &ServerCall{}})
+		if err := w.journal.write(); err != nil {
+			return r, err
+		}
+	}
+	answer, err := w.use(ctx, call)
+	if problem, ok := tools.AsProblem(err); ok {
+		answer.fields, r.Failed = problem.Fields(), true
+	} else if err != nil {
+		return r, fault(ctx, call, err)
+	}
+	if len(answer.media) > 0 && w.unseen != "" {
+		answer.fields["shown"], answer.media = "Not shown, because "+w.unseen, nil
+	}
+	if w.callsLeft <= 2 {
+		// All that the run found out would be lost if it ended without an answer.
+		answer.fields["lastStep"] = "You can't use tools again for this message. Answer now with what you have, and say what is missing."
+	}
+	data, err := json.Marshal(answer.fields)
+	if err != nil {
+		return r, fault(ctx, call, err)
+	}
+	r.Content, r.Media, r.Reply = string(data), answer.media, answer.reply
+	if elsewhere {
+		// It has a budget of its own.
+		if r.Server = new(ServerCall); len(w.calls) > calls {
+			*r.Server = w.calls[calls]
+		}
+		return r, nil
+	}
+	if call.Function.Name == "guide" {
+		// From the next message on, the topic is in the instructions.
+		r.Later = `{"loaded":"It is in your instructions."}`
+		return r, nil
+	}
+	return w.count(call, r)
+}
+
+// count takes a result from what the model may still read or write.
+func (w *work) count(call toolCall, r result) (result, error) {
+	if t, _ := w.tool(call.Function.Name); t.Changes {
+		// The model has to know what became of a change, however much it read.
+		if w.writtenBytes += len(r.Content); w.writtenBytes > writtenBytes {
+			return r, errCalls
+		}
+		return r, nil
+	}
+	left := w.readable(w.resultBytes+len(r.Content)) - w.resultBytes
+	if len(r.Content) <= left {
+		w.resultBytes += len(r.Content)
+		return r, nil
+	}
+	if w.target != nil {
+		// Nobody would notice that a page was written from half of the notes.
+		return r, errCalls
+	}
+	data, err := json.Marshal(tooMuch(left))
+	if err != nil {
+		return r, errVault
+	}
+	return result{Content: string(data), Failed: true}, nil
+}
+
+// repeat brings the run to where it was after a call, before the server started
+// again. The model gets the same result as then. Only a change is made again,
+// because the staged vault has to have it, and so is the guide.
+func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, error) {
+	if r.Server != nil {
+		w.lookups++
+		if r.Content == "" {
+			r = unknownCall(call)
+		}
+		if r.Server.Tool != "" {
+			w.calls = append(w.calls, *r.Server)
+			w.received += len(r.Content)
+		}
+		return r, nil
+	}
+	t, _ := w.tool(call.Function.Name)
+	if t.Changes || t.Name == "guide" {
+		if w.journal != nil {
+			w.journal.earlier = r.Canvases
+		}
+		_, err := w.use(ctx, call)
+		if _, isProblem := tools.AsProblem(err); err != nil && !isProblem {
+			return r, fault(ctx, call, err)
+		}
+		if (err != nil) != r.Failed {
+			return r, errChanged
+		}
+		if t.Name == "guide" {
+			return r, nil
+		}
+		w.writtenBytes += len(r.Content)
+		return r, nil
+	}
+	w.report(t.Activity)
+	w.lookups++
+	w.writtenBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments)
+	w.resultBytes += len(r.Content)
+	return r, nil
+}
+
+// unknownCall is the result of a call to an MCP server that was under way when
+// Folio stopped.
+func unknownCall(call toolCall) result {
+	server, tool, _ := strings.Cut(call.Function.Name, "__")
+	data, _ := json.Marshal(problem("no_answer", "Folio stopped during this call. It can have been done all the same, so don't repeat one that changes something.").(*tools.Problem).Fields())
+	return result{
+		Content: string(data), Failed: true,
+		Server: &ServerCall{Server: server, Tool: tool, Arguments: shorten(call.Function.Arguments, shownCallBytes), Status: CallStatusUnknown},
+	}
 }
 
 // readable is how much the model may read in this run, in bytes. It asks for the

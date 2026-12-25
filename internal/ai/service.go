@@ -37,8 +37,14 @@ type Service struct {
 	ownerTimeout time.Duration
 	servers      []mcpclient.Server
 	tasks        taskBook
+	// Only saving.go may use it. The rest of the package reads the vault.
+	vault keeper
+	// How long the browsers that follow a run may take to take its changes.
+	takeTimeout time.Duration
 
 	saving  sync.Mutex // serializes changes of the model settings
+	keeping sync.Mutex // serializes who saves the changes of a run
+	closing chan struct{}
 	mu      sync.Mutex // guards what follows, never held during I/O
 	config  Config
 	windows map[string]int // tokens that each model of the provider can read
@@ -46,6 +52,12 @@ type Service struct {
 	active  map[*run]struct{} // includes synchronous provider requests
 	closed  bool
 	workers sync.WaitGroup
+}
+
+// keeper is the part of the vault that saves something.
+type keeper interface {
+	Apply(vault.Operation) (vault.Receipt, error)
+	Replay(opID, requestHash string) (vault.Receipt, error)
 }
 
 // Settings is what the owner set up AI with. An app sees only the Config of it.
@@ -69,6 +81,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
 		docs: store, web: tools.NewWebAccess(cfg.SearchURL, cfg.SearchKey), attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, maxRead: cfg.MaxRead, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
+		vault: store, takeTimeout: 15 * time.Second, closing: make(chan struct{}),
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
@@ -85,7 +98,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if s.tasks, err = openTasks(store); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.Exec(modelSchema); err != nil {
+	if _, err := s.db.Exec(modelSchema + journalSchema + unsavedSchema); err != nil {
 		return nil, err
 	}
 	if s.config.Configured {
@@ -105,11 +118,15 @@ func (s *Service) Config() Config {
 	return s.config
 }
 
+// Close stops all work. Resume goes on with the runs when the server starts again.
 func (s *Service) Close() {
 	s.mu.Lock()
+	if !s.closed {
+		close(s.closing)
+	}
 	s.closed = true
 	for job := range s.active {
-		job.cancel()
+		job.cancel(errClosing)
 	}
 	s.mu.Unlock()
 	s.workers.Wait()
@@ -135,7 +152,7 @@ func (s *Service) begin(r *http.Request) (context.Context, func(), error) {
 		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
-	job := &run{cancel: cancel}
+	job := &run{cancel: func(error) { cancel() }}
 	s.active[job] = struct{}{}
 	s.workers.Add(1)
 	return ctx, func() {

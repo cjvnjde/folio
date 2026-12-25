@@ -28,7 +28,7 @@ func (w *work) base(o Operation, h *item) error {
 		w.origin = &item{Entry: Entry{Path: h.Path, Kind: h.Kind}}
 	}
 	if o.BaseText != nil {
-		if err = w.checkBaseText(*o.BaseText, o.Source); err != nil {
+		if err = w.checkBaseText(*o.BaseText, o.Source == SourceGit || o.OwnBase); err != nil {
 			return err
 		}
 	}
@@ -93,13 +93,13 @@ func (w *work) parentBase(o Operation, known *item) error {
 	return nil
 }
 
-// Git sync brings its own base, which may not be a revision. Other clients send
-// the text only so that a wrong base doesn't go unnoticed.
-func (w *work) checkBaseText(text string, source Source) (err error) {
+// Git sync and the assistant bring their own base, which may not be a revision.
+// Other clients send the text only so that a wrong base doesn't go unnoticed.
+func (w *work) checkBaseText(text string, own bool) (err error) {
 	if !validNote(text) {
 		return reject("invalid base text")
 	}
-	if source == SourceGit {
+	if own {
 		w.b.Base, err = w.s.saveText(text)
 		return err
 	}

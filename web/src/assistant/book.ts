@@ -2,6 +2,8 @@ import type { EditorState } from '@codemirror/state'
 import {
   getConversations,
   getEdits,
+  getRuns,
+  stopRun,
   type ChatMessage,
   type Compacted,
   type Conversation,
@@ -16,7 +18,8 @@ import { sameRange } from './context'
 import { followText, joinDrafts, readDrafts, type Drafts, type PromptDraft } from './drafts'
 import { emptyPage, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
-import { submit, type Extras } from './submit'
+import { left } from './run'
+import { adopt, submit, type Extras } from './submit'
 import type { NotePrivate } from '../sync/storage'
 import { Dictation } from '../voice/dictation'
 import { spaced } from '../voice/placing'
@@ -60,16 +63,19 @@ export class Book {
     this.mounted = true
     return () => {
       this.mounted = false
-      this.stop()
+      this.stop(left)
       this.dictation.close()
     }
   }
-  /** Ends everything that involves the assistant. A comment is still saved. */
-  stop() {
+  /**
+   * Ends everything that involves the assistant. A comment is still saved. With
+   * `left` as the reason, the answers go on without this page.
+   */
+  stop(reason?: DOMException) {
     this.history?.abort()
     this.history = undefined
     for (const { pending } of this.pages.values()) {
-      if (pending?.ai) pending.controller.abort()
+      if (pending?.ai) pending.controller.abort(reason)
     }
   }
 
@@ -134,8 +140,26 @@ export class Book {
       this.set(id, { historyError: '', edits: { ...edits, ...page.edits } })
       this.show(id, conversations)
       this.persist('chat', id, conversations)
+      await this.resume(id, signal)
     } catch (error) {
       if (!signal.aborted) this.set(id, { historyError: errorMessage(error) })
+    }
+  }
+  /** Shows an answer that goes on without this page, or why one failed. */
+  private async resume(id: string, signal: AbortSignal) {
+    for (const info of await getRuns(signal)) {
+      if (signal.aborted || info.documentId !== id || this.get(id).pending) continue
+      if (!info.error) {
+        void adopt(this, id, info)
+        continue
+      }
+      if (!info.threadId) {
+        this.set(id, { conversationId: info.conversationId })
+        const { prompt } = this.get(id).drafts
+        if (!prompt.text) this.prompt(id, { text: info.prompt, passages: info.passages })
+      }
+      this.setError(id, info.threadId ?? 'page', info.error)
+      await stopRun(info.id, signal)
     }
   }
   private show(id: string, conversations: Conversation[]) {
@@ -210,7 +234,7 @@ export class Book {
   }
   /** Adds an answered prompt to its chat, which becomes the first one, and empties the prompt field. */
   addTurn(id: string, conversationId: string, question: ChatMessage, answer: ChatMessage) {
-    const { conversations, drafts } = this.get(id)
+    const { conversations } = this.get(id)
     const previous = conversations.find((c) => c.id === conversationId)?.messages ?? []
     const next = [
       { id: conversationId, messages: [...previous, question, answer] },
@@ -218,10 +242,14 @@ export class Book {
     ]
     this.set(id, { conversations: next })
     this.persist('chat', id, next)
-    const { text, model, reasoningEffort } = drafts.prompt
+    this.sent(id, question.text)
+  }
+  /** Empties the prompt field after its message was answered, unless something else is in it by now. */
+  sent(id: string, question: string) {
+    const { text, model, reasoningEffort } = this.get(id).drafts.prompt
     // The next prompt keeps only explicit choices, so that a chat follows
     // changes to the workspace's defaults.
-    if (text === question.text) this.drafts(id, { prompt: { text: '', model, reasoningEffort } })
+    if (text === question) this.drafts(id, { prompt: { text: '', model, reasoningEffort } })
   }
   /** Keeps a new summary with the last message that it stands for. */
   compacted(id: string, conversationId: string | undefined, { messageId, summary }: Compacted) {

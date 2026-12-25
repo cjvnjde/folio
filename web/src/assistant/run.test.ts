@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { allowCall, ApiError, runEvents, startRun, type RunEvent } from '../api'
+import { allowCall, ApiError, getRuns, runEvents, startRun, stopRun, type RunEvent } from '../api'
 import type { Question } from './Permission'
-import { run } from './run'
+import { left, run } from './run'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   allowCall: vi.fn(),
+  getRuns: vi.fn(async () => []),
   runEvents: vi.fn(),
   startRun: vi.fn(),
   stopRun: vi.fn(async () => {}),
@@ -15,18 +16,30 @@ afterEach(() => vi.clearAllMocks())
 
 /** A run that has started. `send` gives an event of the server to the browser. */
 async function started() {
-  const stream = { close: vi.fn() } as unknown as EventSource
+  const streams: EventSource[] = []
   vi.mocked(startRun).mockResolvedValue({ id: 'r' })
-  vi.mocked(runEvents).mockReturnValue(stream)
-  const shown: { progress: string; question?: Question }[] = []
-  const done = run({ requestId: 'r', text: '' } as Parameters<typeof run>[0], new AbortController().signal, {
+  vi.mocked(runEvents).mockImplementation(() => {
+    streams.push({ close: vi.fn() } as unknown as EventSource)
+    return streams.at(-1)!
+  })
+  const shown: { stream: string; progress: string; question?: Question }[] = []
+  const controller = new AbortController()
+  const done = run({ requestId: 'r', text: '' } as Parameters<typeof run>[0], controller.signal, {
     update: (value) => shown.push(value),
   })
-  await vi.waitFor(() => expect(stream.onmessage).toBeTruthy())
+  done.catch(() => {})
+  await vi.waitFor(() => expect(streams[0]?.onmessage).toBeTruthy())
   const send = (event: Partial<RunEvent>) =>
-    stream.onmessage!({ data: JSON.stringify(event) } as MessageEvent<string>)
-  return { done, send, shown, last: () => shown.at(-1)! }
+    streams.at(-1)!.onmessage!({ data: JSON.stringify(event) } as MessageEvent<string>)
+  /** The server turns the stream down, as a proxy does while the server starts again. */
+  const refuse = () => {
+    Object.assign(streams.at(-1)!, { readyState: EventSource.CLOSED })
+    streams.at(-1)!.onerror!(new Event('error'))
+  }
+  return { done, send, shown, streams, refuse, controller, last: () => shown.at(-1)! }
 }
+// jsdom has no event streams.
+vi.stubGlobal('EventSource', { CONNECTING: 0, OPEN: 1, CLOSED: 2 })
 
 it('gives the answer of the owner to the server and shows the question again if it got lost', async () => {
   const { done, send, last } = await started()
@@ -70,4 +83,52 @@ it('says nothing more once the run has ended, also when an answer fails late', a
   fail(new TypeError('Failed to fetch'))
   await new Promise((resolve) => setTimeout(resolve, 10))
   expect(shown).toHaveLength(before)
+})
+
+it('goes on when the server started again', async () => {
+  const { done, send, streams, refuse, last } = await started()
+  send({ delta: 'Half' })
+  const known = [{ id: 'r', prompt: '', at: '' }]
+  vi.mocked(getRuns).mockRejectedValueOnce(new ApiError('Bad gateway', 502)).mockResolvedValueOnce(known)
+  refuse()
+  await vi.waitFor(() => expect(streams).toHaveLength(2), 3000)
+  refuse()
+  await vi.waitFor(() => expect(streams).toHaveLength(3), 4000)
+  // All of it comes again, so nothing is there twice.
+  send({ delta: 'Whole' })
+  await vi.waitFor(() => expect(last().stream).toBe('Whole'))
+  send({ restarted: true })
+  send({ delta: 'New' })
+  send({ done: true })
+  expect(await done).toMatchObject({ reply: 'New' })
+  expect(startRun).toHaveBeenCalledOnce()
+  expect(stopRun).not.toHaveBeenCalled()
+}, 9000)
+
+it('gives nothing when the run ended meanwhile, and the server no longer knows it', async () => {
+  const { done, streams, refuse } = await started()
+  refuse()
+  // Its events are there for a while after it left the list.
+  await vi.waitFor(() => expect(streams).toHaveLength(2))
+  refuse()
+  expect(await done).toBeUndefined()
+})
+
+it('stops the run for the owner, but not for a page that is closed', async () => {
+  const closed = await started()
+  closed.controller.abort(left)
+  await expect(closed.done).rejects.toBe(left)
+  expect(stopRun).not.toHaveBeenCalled()
+
+  const stopped = await started()
+  stopped.controller.abort()
+  await expect(stopped.done).rejects.toThrow()
+  expect(vi.mocked(stopRun).mock.lastCall![0]).toBe('r')
+})
+
+it('tells the server that a failure was seen', async () => {
+  const { done, send } = await started()
+  send({ done: true, error: 'Too long.' })
+  await expect(done).rejects.toThrow('Too long.')
+  expect(vi.mocked(stopRun).mock.lastCall![0]).toBe('r')
 })

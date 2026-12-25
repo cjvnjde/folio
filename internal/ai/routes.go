@@ -1,10 +1,12 @@
-// Package ai produces proposals against immutable editor snapshots. Only a
-// scheduled task changes the vault, and only the page or folder that its owner
-// agreed to: tasks.go says how.
+// Package ai produces proposals against immutable editor snapshots. Nothing changes
+// in the vault while a run works: saving.go has what happens to its changes after
+// that. A scheduled task may change only the page or folder that its owner agreed
+// to: tasks.go says how.
 //
 // A request for a run goes through these files in order:
 //
 //   - runs.go starts it, streams its events and keeps them for a reconnect
+//   - journal.go saves each of its steps, so that it can go on after a restart
 //   - work.go checks the request and collects what the model may see and edit:
 //     target.go the text to change, attachments.go the other files
 //   - earlier.go adds the chat before it, and compacts one that is too long
@@ -15,6 +17,7 @@
 //   - staged.go is the vault as these tools see it, with the changes so far
 //   - changes.go keeps the changes for the browser, draft.go those of a text
 //   - history.go saves the turn
+//   - saving.go makes the changes when no browser takes them
 //
 // provider*.go and completion.go speak the provider's protocol. wire.go has
 // the JSON the browser exchanges with the routes below.
@@ -26,7 +29,8 @@ import "net/http"
 // bodies are in wire.go.
 //
 // What a run proposes comes back to the browser, which applies it as ordinary
-// operations of its user. The service itself writes only for scheduled tasks.
+// operations of its user. The service itself writes only what no browser took, and
+// for scheduled tasks.
 func (s *Service) Register(mux *http.ServeMux) {
 	// Settings → AI: models.go
 	mux.HandleFunc("GET /api/ai/models", s.models)
@@ -34,10 +38,12 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	// A prompt about a note runs in the background and streams its answer: runs.go
 	mux.HandleFunc("POST /api/ai/runs", s.start)
+	mux.HandleFunc("GET /api/ai/runs", s.listRuns)
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/canvas/{call}", s.canvas)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/calls/{call}", s.allow)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
+	mux.HandleFunc("POST /api/ai/runs/{id}/changes", s.claim)
 
 	// Prompts that run by themselves: tasks.go and task_run.go
 	mux.HandleFunc("GET /api/ai/tasks", s.listTasks)

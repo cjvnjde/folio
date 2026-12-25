@@ -74,7 +74,10 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 			size := tokens(query.Messages...)
 			w.mostRead = sync.OnceValue(func() int { return s.mostRead(ctx, w.Model, size) })
 		}
-		answer, err := s.provider.complete(ctx, query, stream)
+		answer, before := w.journal.next()
+		if !before {
+			answer, err = s.provider.complete(ctx, query, stream)
+		}
 		if errors.Is(err, errTooLong) && compactable(w.earlier) {
 			// The provider knows best how much fits.
 			if err := s.shrink(ctx, w, tokens(query.Messages...)/2); err != nil {

@@ -1,0 +1,233 @@
+package ai
+
+import (
+	"encoding/json/v2"
+	"net/http"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"folio/internal/vault"
+)
+
+// restarted is the service as the next start of the server has it.
+func restarted(t *testing.T, s *Service, store *vault.Store) (*Service, http.Handler) {
+	t.Helper()
+	s.Close()
+	next, err := New(settingsFor(s.Config().Endpoint), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(next.Close)
+	next.servers = s.servers
+	if err := next.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	next.Register(mux)
+	return next, mux
+}
+
+// followed reads the events of a run that is there already.
+func followed(t *testing.T, mux http.Handler, id string) (final RunEvent) {
+	t.Helper()
+	raw := string(call(t, mux, "GET", "/api/ai/runs/"+id+"/events", nil, 200))
+	for line := range strings.SplitSeq(raw, "\n") {
+		if data, ok := strings.CutPrefix(line, "data: "); ok {
+			final = RunEvent{}
+			if err := json.Unmarshal([]byte(data), &final); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if !final.Done {
+		t.Fatalf("no end: %s", raw)
+	}
+	return final
+}
+
+func runs(t *testing.T, mux http.Handler) (list []RunInfo) {
+	t.Helper()
+	if err := json.Unmarshal(call(t, mux, "GET", "/api/ai/runs", nil, 200), &list); err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+func TestARunGoesOnAfterARestart(t *testing.T) {
+	var asked atomic.Int32
+	waiting := make(chan struct{})
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch n := asked.Add(1); n {
+		case 1:
+			first, second := toolCall{ID: "a", Type: "function"}, toolCall{ID: "b", Type: "function"}
+			first.Function.Name, first.Function.Arguments = "read", `{"id":"Extra.md"}`
+			second.Function.Name, second.Function.Arguments = "create_note", `{"path":"New.md","text":"made"}`
+			sendCalls(w, []toolCall{first, second})
+		case 2:
+			close(waiting)
+			<-r.Context().Done()
+		case 3:
+			// It knows all that happened, and only the last answer is asked for again.
+			var said []string
+			for _, m := range in.Messages[2:] {
+				said = append(said, m.Role+m.Content)
+			}
+			if text := strings.Join(said, "\n"); len(said) != 3 || !strings.Contains(text, "explicit reference") || !strings.Contains(text, `"path":"New.md"`) {
+				t.Errorf("lost steps: %s", text)
+			}
+			sendTool(w, "c", "patch_note", `{"id":"New.md","edits":[{"expectedText":"made","replacement":"made twice"}],"finalReply":"Done."}`)
+		default:
+			t.Error("asked again")
+		}
+	})
+	call(t, mux, "POST", "/api/ai/runs", snapshot("long", "one two"), 200)
+	<-waiting
+	if list := runs(t, mux); len(list) != 1 || list[0].ID != "long" || list[0].DocumentID != "main" || list[0].ConversationID != "long" || list[0].Prompt != "Explain" || list[0].Error != "" {
+		t.Fatalf("%+v", list)
+	}
+	// What a run reads can be gone later. It has it already.
+	if _, err := store.Apply(vault.Operation{Kind: "trash", OpID: "gone", EntityID: "extra", DeviceID: "test", DeviceSequence: 9, BaseRevision: 1}); err != nil {
+		t.Fatal(err)
+	}
+	next, fresh := restarted(t, s, store)
+	final := followed(t, fresh, "long")
+	if final.Reply != "Done." || len(final.Actions) != 1 || final.Actions[0].Text == nil || *final.Actions[0].Text != "made twice" {
+		t.Fatalf("%+v", final)
+	}
+	if list := runs(t, fresh); len(list) != 0 {
+		t.Fatalf("%+v", list)
+	}
+	var steps int
+	if err := next.db.QueryRow(`SELECT count(*) FROM ai_steps`).Scan(&steps); err != nil || steps != 0 {
+		t.Fatal(steps, err)
+	}
+}
+
+func TestARunThatCannotGoOn(t *testing.T) {
+	var asked atomic.Int32
+	waiting := make(chan struct{}, 9)
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		if asked.Add(1) == 1 {
+			sendTool(w, "a", "create_note", `{"path":"New.md","text":"made"}`)
+			return
+		}
+		waiting <- struct{}{}
+		<-r.Context().Done()
+	})
+	call(t, mux, "POST", "/api/ai/runs", snapshot("changed", "one two"), 200)
+	<-waiting
+	s.Close()
+	addNotes(t, store, map[string]string{"New.md": "of somebody else"})
+	next, fresh := restarted(t, s, store)
+	if final := followed(t, fresh, "changed"); final.Error != errChanged.Error() {
+		t.Fatalf("%+v", final)
+	}
+	// The error waits for a browser that shows it.
+	if list := runs(t, fresh); len(list) != 1 || list[0].Error != errChanged.Error() {
+		t.Fatalf("%+v", list)
+	}
+	call(t, fresh, "DELETE", "/api/ai/runs/changed", nil, 204)
+	if list := runs(t, fresh); len(list) != 0 {
+		t.Fatalf("%+v", list)
+	}
+
+	// Nor does it end the server again and again.
+	call(t, fresh, "POST", "/api/ai/runs", snapshot("crashing", "one two"), 200)
+	for range maxAttempts {
+		<-waiting
+		next, fresh = restarted(t, next, store)
+		if len(waiting) == 0 && len(runs(t, fresh)) == 1 && runs(t, fresh)[0].Error != "" {
+			break
+		}
+	}
+	if list := runs(t, fresh); len(list) != 1 || list[0].Error != errCrashed.Error() {
+		t.Fatalf("%+v", list)
+	}
+}
+
+func TestAStoppedRunLeavesNothing(t *testing.T) {
+	waiting := make(chan struct{})
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		close(waiting)
+		<-r.Context().Done()
+	})
+	call(t, mux, "POST", "/api/ai/runs", snapshot("stopped", "one two"), 200)
+	<-waiting
+	call(t, mux, "DELETE", "/api/ai/runs/stopped", nil, 204)
+	followed(t, mux, "stopped")
+	_, fresh := restarted(t, s, store)
+	if list := runs(t, fresh); len(list) != 0 {
+		t.Fatalf("%+v", list)
+	}
+}
+
+// A call that another server got is not repeated, because it can have changed
+// something there.
+func TestACallToAServerIsMadeOnce(t *testing.T) {
+	var asked atomic.Int32
+	waiting := make(chan struct{})
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		switch asked.Add(1) {
+		case 1:
+			sendTool(w, "a", "Tracker__list_issues", `{}`)
+		case 2:
+			close(waiting)
+			<-r.Context().Done()
+		default:
+			sendChunks(w, "Two issues.")
+		}
+	})
+	tr := withTracker(t, s)
+	call(t, mux, "POST", "/api/ai/runs", mentioning("once", "Tracker"), 200)
+	<-waiting
+	_, before := tr.seen()
+	_, fresh := restarted(t, s, store)
+	final := followed(t, fresh, "once")
+	if _, after := tr.seen(); after != before || len(final.Calls) != 1 || final.Calls[0].Status != CallStatusDone || final.Reply != "Two issues." {
+		t.Fatalf("%s, then %s: %+v", before, after, final)
+	}
+}
+
+// eventually waits for something that the server does on its own.
+func eventually(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(5 * time.Millisecond) {
+		if done() {
+			return
+		}
+	}
+	t.Fatal(what)
+}
+
+func outcomes(t *testing.T, s *Service, id string) Outcome {
+	t.Helper()
+	outcome, err := s.outcomeOf(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return outcome
+}
+
+func read(t *testing.T, store *vault.Store, path string) vault.Document {
+	t.Helper()
+	tree, _ := store.Tree()
+	at := slices.IndexFunc(tree, func(e vault.Entry) bool { return e.Path == path && !e.Deleted })
+	if at < 0 {
+		return vault.Document{}
+	}
+	doc, err := store.Read(tree[at].ID)
+	if err != nil {
+		t.Fatal(path, err)
+	}
+	return doc
+}
+
+func decode(t *testing.T, data []byte, v any) {
+	t.Helper()
+	if err := json.Unmarshal(data, v); err != nil {
+		t.Fatal(err, string(data))
+	}
+}

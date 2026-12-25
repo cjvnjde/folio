@@ -148,6 +148,46 @@ export interface RunStarted {
   id: string
 }
 /**
+ * RunInfo is a run that goes on, or one that failed and whose error no browser
+ * has shown yet. GET /api/ai/runs lists them, and DELETE removes one.
+ */
+export interface RunInfo {
+  id: string
+  documentId?: string
+  threadId?: string
+  conversationId?: string
+  prompt: string
+  passages?: Passage[]
+  at: string /* RFC 3339 */
+  error?: string
+}
+/**
+ * ChangesClaim is the body of POST /api/ai/runs/{id}/changes, about what a
+ * finished run changed. A browser that shows the note takes the changes and makes
+ * them itself. Without By, the server saves them.
+ */
+export interface ChangesClaim {
+  /**
+   * By names the browser, so that it can ask again when the answer got lost.
+   */
+  by?: string
+  /**
+   * Watching only waits until another browser or the server has saved them.
+   */
+  watching?: boolean
+}
+/**
+ * ChangesSaved is the answer to a ChangesClaim.
+ */
+export interface ChangesSaved {
+  /**
+   * Taken tells that the browser has to make the changes now.
+   */
+  taken?: boolean
+  outcome?: Outcome
+  error?: string
+}
+/**
  * RunEvent is one message of GET /api/ai/runs/{id}/events. The last one
  * has Done set and carries the reply or the error.
  */
@@ -159,6 +199,11 @@ export interface RunEvent {
   done?: boolean
   reply?: string
   edits?: ProposedEdit[]
+  /**
+   * Restarted comes when the server started again since the last event. What came
+   * before counts no more, and all events of the run follow.
+   */
+  restarted?: boolean
   /**
    * Compacted comes when the chat was too long and older messages got a summary.
    */

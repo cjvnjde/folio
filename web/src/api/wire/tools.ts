@@ -161,6 +161,10 @@ export interface CanvasCall {
    * yet, and to get the changed one back.
    */
   saved?: boolean
+  /**
+   * File asks to get the changed canvas back, to save it when no browser does.
+   */
+  file?: boolean
 }
 /**
  * CanvasResult is what the browser found.

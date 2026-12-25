@@ -62,6 +62,8 @@ type work struct {
 	known   []string // those of them that are in the instructions
 
 	outside
+	journal     *journal  // what is saved of the run, or nil for a task
+	leaves      bool      // changes that have to be saved
 	toolHistory []message // calls and results so far
 	unseen      string    // why the tools show no more pictures, if they don't
 

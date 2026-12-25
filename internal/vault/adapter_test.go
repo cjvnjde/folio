@@ -27,3 +27,25 @@ func TestClientCannotSetAdapterFields(t *testing.T) {
 		t.Fatalf("%+v %v", op, err)
 	}
 }
+
+// The assistant saw the text in an open editor, which nobody has saved as a revision.
+func TestEditOfTextThatWasNeverSaved(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	saved := create(t, s, "n", "Note.md", "One.\n\nTwo.\n\nThree.\n")
+	seen := "One.\n\nTwo, in the editor.\n\nThree.\n"
+	o := op("n", OpKindEdit, "assistant", 8, saved.Entry.Revision)
+	o.BaseText, o.Text = &seen, "One.\n\nTwo, in the editor.\n\nThree, by the assistant.\n"
+	if _, err := s.Apply(o); err == nil {
+		t.Fatal("a client may not bring a base of its own")
+	}
+	o.OwnBase = true
+	apply(t, s, o)
+	// Then the browser sends what the owner had typed.
+	typed := op("n", OpKindEdit, "A", 9, saved.Entry.Revision)
+	typed.Text = seen
+	apply(t, s, typed)
+	doc, err := s.Read("n")
+	if want := "One.\n\nTwo, in the editor.\n\nThree, by the assistant.\n"; err != nil || doc.Text != want {
+		t.Fatalf("%q %v", doc.Text, err)
+	}
+}

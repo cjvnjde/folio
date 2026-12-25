@@ -29,8 +29,8 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 
 ## What it can't do
 
-- In the chat and in comments, it can't write files on the server. Changes go through your browser, which checks them first, and you can undo them.
-- A [scheduled task](scheduled-tasks.md#what-a-run-can-change) writes without your browser, but only to the note or folder that you named, and only after you turned it on. You can undo that too.
+- It can't change anything without a message or a comment from you. You can undo what it did, in the note or with the [version history](../organize/version-history.md).
+- A [scheduled task](scheduled-tasks.md#what-a-run-can-change) works by itself, but writes only to the note or folder that you named, and only after you turned it on. You can undo that too.
 - It can't run programs on your server.
 - It can't use an MCP server that you don't mention in the message, and asks you before a tool there may change something. A scheduled task can use only what you allowed when you turned it on.
 - It can't see your password, your settings or your keys.

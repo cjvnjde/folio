@@ -19,8 +19,8 @@ import (
 	"folio/internal/wire"
 )
 
-// Scheduled tasks are saved prompts that Folio runs by itself: the only place
-// where the server changes notes for an AI.
+// Scheduled tasks are saved prompts that Folio runs by itself: the only runs that
+// start without a message of the owner.
 //
 //   - tasks.go knows which tasks there are and what the owner agreed to
 //   - task_run.go starts them at their time and keeps the results

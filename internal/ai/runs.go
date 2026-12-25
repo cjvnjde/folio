@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"folio/internal/tools"
@@ -28,11 +30,17 @@ const (
 
 type run struct {
 	digest  [32]byte
-	cancel  context.CancelFunc
-	frames  [][]byte
+	cancel  context.CancelCauseFunc
+	name    string // of this attempt, for the IDs of its events
+	frames  []frame
 	wake    chan struct{}
 	done    bool
 	expires time.Time
+	// How many browsers follow it that can take its changes, and whether that is
+	// settled: taken by one of them, or saved by the server.
+	followers int
+	settled   chan struct{}
+	isSettled bool
 	// What the run waits for from the browser, and from the owner.
 	call     string
 	answer   chan tools.CanvasResult
@@ -42,6 +50,13 @@ type run struct {
 	deadline *time.Timer
 	left     time.Duration
 	since    time.Time
+}
+
+// frame is an event as it is sent. One with a call wants an answer, which only
+// makes sense while the run waits for it.
+type frame struct {
+	data []byte
+	call string
 }
 
 func (s *Service) start(w http.ResponseWriter, r *http.Request) {
@@ -83,14 +98,15 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request) {
 	if r.Context().Err() != nil {
 		return
 	}
-	if err := s.launch(job, digest); err != nil {
+	job.journal = s.journalOf(job.ID, nil)
+	if err := s.launch(job, digest, body); err != nil {
 		refuse(w, err)
 		return
 	}
 	wire.Write(w, 200, result)
 }
 
-func (s *Service) launch(job *work, digest [32]byte) error {
+func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 	// A run that finishes after this is still in s.runs.
 	seen, err := s.completed(job.ID)
 	if err != nil {
@@ -110,10 +126,10 @@ func (s *Service) launch(job *work, digest [32]byte) error {
 	if seen {
 		return requestError{409, "This request already completed. Check the conversation before sending again."}
 	}
-	// A run outlives its POST and transient SSE disconnects. DELETE, shutdown
-	// and this deadline cancel the actual upstream HTTP request.
+	// A run outlives its POST and those who follow it. DELETE, shutdown and this
+	// deadline cancel the actual upstream HTTP request.
 	ctx, stop := context.WithCancelCause(context.Background())
-	r := &run{digest: digest, cancel: func() { stop(nil) }, left: runLimit, since: time.Now()}
+	r := &run{digest: digest, cancel: stop, name: rand.Text()[:8], settled: make(chan struct{}), left: runLimit, since: time.Now()}
 	r.deadline = time.AfterFunc(runLimit, func() { stop(context.DeadlineExceeded) })
 	if len(s.runs) >= maxRuns {
 		var oldest string
@@ -127,41 +143,68 @@ func (s *Service) launch(job *work, digest [32]byte) error {
 	s.runs[job.ID] = r
 	s.active[r] = struct{}{}
 	s.workers.Add(1)
-	go s.execute(ctx, r, job)
+	go s.execute(ctx, r, job, body)
 	return nil
 }
 
-func (s *Service) execute(ctx context.Context, r *run, job *work) {
+func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	defer s.workers.Done()
-	defer r.cancel()
+	defer r.cancel(nil)
 	defer r.deadline.Stop()
-	final := s.answer(ctx, r, job)
+	started := time.Now()
+	final := s.answer(ctx, r, job, body)
 	if final.Error != "" {
 		final.Error += job.outcomeOfCalls()
+		switch context.Cause(ctx) {
+		case errClosing:
+			// It goes on when the server starts again. Whoever follows it finds it then.
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			delete(s.active, r)
+			r.done = true
+			r.notify()
+			return
+		case errStopped:
+			s.forget(job.ID, "")
+		default:
+			s.forget(job.ID, final.Error)
+		}
 	}
 	final.Done = true
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	delete(s.active, r)
 	r.done = true
 	r.append(final)
 	r.expires = time.Now().Add(keptRuns)
+	// A browser that has just sent the message is about to follow it.
+	followed := r.followers > 0 || time.Since(started) < 5*time.Second
+	s.mu.Unlock()
 	time.AfterFunc(keptRuns, s.expire)
+	if final.Error == "" {
+		s.settle(r, job.ID, followed && job.leaves)
+	}
 }
 
 // answer asks the model and records what it said. Whatever goes wrong on the
 // way, also a panic, becomes the error of the last event, so that the run ends
 // for those who follow it.
-func (s *Service) answer(ctx context.Context, r *run, job *work) (final RunEvent) {
+func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (final RunEvent) {
 	defer survive("AI run", func() { final = RunEvent{Error: errFault.Error()} })
 	start := time.Now()
-	var err error
-	if job.inChat() {
+	err := s.remember(job.ID, body)
+	if err == nil && job.inChat() {
 		job.earlier, job.topics, err = s.prior(ctx, job.DocumentID, job.ConversationID)
 	}
 	job.recall()
 	job.ask = func(ctx context.Context, call tools.CanvasCall) (tools.CanvasResult, error) {
-		return s.ask(ctx, r, call)
+		if seen, ok := job.journal.canvas(); ok {
+			return seen, seen.Problem()
+		}
+		seen, err := s.ask(ctx, r, call)
+		if err == nil {
+			job.journal.looked(seen)
+		}
+		return seen, err
 	}
 	job.permit = func(ctx context.Context, q ServerQuestion) (bool, error) {
 		return s.permit(ctx, r, q)
@@ -177,7 +220,7 @@ func (s *Service) answer(ctx context.Context, r *run, job *work) (final RunEvent
 	case errors.Is(context.Cause(ctx), context.DeadlineExceeded):
 		final = RunEvent{Error: "AI run timed out."}
 	case ctx.Err() != nil:
-		final = RunEvent{Error: "AI run canceled."}
+		final = RunEvent{Error: errStopped.Error()}
 	case err != nil:
 		final = RunEvent{Error: err.Error()}
 	case s.record(job, start, final) != nil:
@@ -286,7 +329,23 @@ func (r *run) append(e RunEvent) {
 	if err != nil {
 		data = []byte(`{"done":true,"error":"Invalid AI response encoding."}`)
 	}
-	r.frames = append(r.frames, data)
+	f := frame{data: data}
+	switch {
+	case e.Canvas != nil:
+		f.call = e.Canvas.ID
+	case e.Ask != nil:
+		f.call = e.Ask.ID
+	}
+	r.frames = append(r.frames, f)
+	r.notify()
+}
+
+// waits tells whether the run still wants the answer to a call.
+func (r *run) waits(call string) bool {
+	return r.answer != nil && r.call == call || r.allow != nil && r.question == call
+}
+
+func (r *run) notify() {
 	if r.wake != nil {
 		close(r.wake)
 		r.wake = nil
@@ -294,40 +353,70 @@ func (r *run) append(e RunEvent) {
 }
 
 func (s *Service) stop(w http.ResponseWriter, req *http.Request) {
+	id := req.PathValue("id")
 	s.mu.Lock()
-	r := s.runs[req.PathValue("id")]
-	if r != nil && !r.done {
-		r.cancel()
+	r := s.runs[id]
+	running := r != nil && !r.done
+	if running {
+		r.cancel(errStopped)
 	}
 	s.mu.Unlock()
-	if r == nil {
-		wire.Fail(w, 404, "AI run not found.")
-		return
+	if !running {
+		// It ended just now. What it changed is not wanted any more.
+		if err := s.drop(req.Context(), id); err != nil {
+			refuse(w, errHistory)
+			return
+		}
+		s.close(r)
+		// Or it failed, and the owner has seen why.
+		res, err := s.db.ExecContext(req.Context(), `DELETE FROM ai_runs WHERE request_id=? AND error<>''`, id)
+		if err != nil {
+			refuse(w, errHistory)
+			return
+		}
+		if n, err := res.RowsAffected(); r == nil && (err != nil || n == 0) {
+			wire.Fail(w, 404, "AI run not found.")
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// events streams what a run does. A browser that only watches, because it can't
+// take the changes, says so with ?watching.
 func (s *Service) events(w http.ResponseWriter, req *http.Request) {
-	cursor := 0
-	if last := req.Header.Get("Last-Event-ID"); last != "" {
-		n, err := strconv.Atoi(last)
-		if err != nil || n < 0 {
-			wire.Fail(w, 400, "Invalid event cursor.")
-			return
-		}
-		cursor = n
-	}
 	s.mu.Lock()
 	r := s.runs[req.PathValue("id")]
-	invalid := r != nil && cursor > len(r.frames)
 	s.mu.Unlock()
 	if r == nil {
 		wire.Fail(w, 404, "AI run expired or not found.")
 		return
 	}
-	if invalid {
-		wire.Fail(w, 400, "Invalid event cursor.")
-		return
+	cursor, restarted := 0, false
+	if last := req.Header.Get("Last-Event-ID"); last != "" {
+		attempt, number, _ := strings.Cut(last, "-")
+		n, err := strconv.Atoi(number)
+		s.mu.Lock()
+		invalid := err != nil || n < 0 || attempt == r.name && n > len(r.frames)
+		s.mu.Unlock()
+		if invalid {
+			wire.Fail(w, 400, "Invalid event cursor.")
+			return
+		}
+		if cursor = n; attempt != r.name {
+			// The server started again since, and so did the events.
+			cursor, restarted = 0, true
+		}
+	}
+	if !req.URL.Query().Has("watching") {
+		s.mu.Lock()
+		r.followers++
+		s.mu.Unlock()
+		defer func() {
+			s.mu.Lock()
+			r.followers--
+			s.mu.Unlock()
+		}()
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store, no-transform")
@@ -335,17 +424,30 @@ func (s *Service) events(w http.ResponseWriter, req *http.Request) {
 	out := http.NewResponseController(w)
 	keepalive := time.NewTicker(15 * time.Second)
 	defer keepalive.Stop()
+	if restarted {
+		if _, err := fmt.Fprintf(w, "id: %s-0\ndata: {\"restarted\":true}\n\n", r.name); err != nil {
+			return
+		}
+	}
 	for {
 		s.mu.Lock()
 		if !r.done && r.wake == nil {
 			r.wake = make(chan struct{})
 		}
-		frames, wake, done := r.frames[cursor:], r.wake, r.done
+		frames, wake, done := slices.Clone(r.frames[cursor:]), r.wake, r.done
+		for i, f := range frames {
+			if f.call != "" && !r.waits(f.call) {
+				frames[i].data = nil
+			}
+		}
 		s.mu.Unlock()
-		// Frames are immutable. Never hold the lifecycle lock across network I/O.
-		for _, frame := range frames {
+		// Never hold the lifecycle lock across network I/O.
+		for _, f := range frames {
 			cursor++
-			if _, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", cursor, frame); err != nil {
+			if f.data == nil {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "id: %s-%d\ndata: %s\n\n", r.name, cursor, f.data); err != nil {
 				return
 			}
 		}

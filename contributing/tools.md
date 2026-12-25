@@ -11,15 +11,15 @@ Only the place where a change happens. A tool describes a change as an operation
 | | Assistant | MCP |
 | --- | --- | --- |
 | Code | [ai/changes.go](../internal/ai/changes.go) | [bridge/change.go](../internal/bridge/change.go) |
-| A change | Is kept until the run is over. Then the owner's browser makes it. | Is saved in the vault at once. |
+| A change | Is kept until the run is over. Then [the browser or the server](ai-protocol.md#how-a-change-is-made) makes it. | Is saved in the vault at once. |
 | The open note | Its text in the editor, including what is not saved yet. | Its saved text. |
-| Undo | In the editor, or in the version history. | In the version history. |
+| Undo | In the editor when the note was open, or in the version history. | In the version history. |
 | Later calls | See the vault with the changes of the run so far: [ai/staged.go](../internal/ai/staged.go). | See the vault. |
 | Repeated calls | Don't happen. | Return the first result, by `idempotencyKey`. |
 | What may be changed | A selection limits the changes of the open note. | The scopes and the folder of the grant. |
 | Canvases | The page that started the run draws them. | Any browser that has Folio open draws them. |
 
-The server never lets the assistant write. That is why its changes take this way. The one exception is a [scheduled task](ai-protocol.md#scheduled-tasks), which has no browser: `limited` in [ai/task_changes.go](../internal/ai/task_changes.go) keeps its changes like those of the assistant, and saves them at the end of the run.
+A run never writes while it works, so that it leaves nothing half done and its edits meet the text in the editor. A [scheduled task](ai-protocol.md#scheduled-tasks) works the same way, but `limited` in [ai/task_changes.go](../internal/ai/task_changes.go) allows it much less.
 
 ## Exceptions
 
