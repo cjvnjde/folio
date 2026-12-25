@@ -114,8 +114,8 @@ type Limits struct {
 	Text int
 	// Picture is the size in bytes above which a smaller copy is shown.
 	Picture int64
-	// Documents tells that the model can read PDFs.
-	Documents bool
+	// Document is the size in bytes of the largest PDF that the model can read.
+	Document int64
 	// Raw is how many bytes of a file the caller gets in Base64. Zero means none:
 	// a model can't read them, but a program that calls the tools can.
 	Raw int64

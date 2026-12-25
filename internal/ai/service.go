@@ -23,6 +23,7 @@ type Service struct {
 	db       *sql.DB
 	provider provider
 	maxCalls int
+	maxRead  int // bytes that the tools return in one run
 	modelKey [32]byte
 	// The folder for new attachments, or empty for one beside each note.
 	attachments string
@@ -53,8 +54,9 @@ type Settings struct {
 	BaseURL string
 	Key     string
 	KeyFile string // wins over Key
-	// The most provider calls in one run, and the most bytes in one answer.
-	MaxCalls, MaxOutput int
+	// The most provider calls in one run, the most bytes in one answer, and the
+	// most bytes that a run reads with tools.
+	MaxCalls, MaxOutput, MaxRead int
 	// A search endpoint, or a key for Brave without one.
 	SearchURL, SearchKey string
 	// The folder for new attachments, or empty for one beside each note.
@@ -66,13 +68,13 @@ type Settings struct {
 func New(cfg Settings, store *vault.Store) (*Service, error) {
 	p := newProvider(cfg)
 	s := &Service{
-		docs: store, web: tools.NewWebAccess(cfg.SearchURL, cfg.SearchKey), attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
+		docs: store, web: tools.NewWebAccess(cfg.SearchURL, cfg.SearchKey), attachments: cfg.Attachments, db: store.DB(), provider: p, maxCalls: cfg.MaxCalls, maxRead: cfg.MaxRead, requestTimeout: 3 * time.Minute, answerTimeout: 45 * time.Second, ownerTimeout: 5 * time.Minute, servers: cfg.Servers,
 		runs: make(map[string]*run), active: make(map[*run]struct{}),
 	}
 	if u, err := url.Parse(p.endpoint); err == nil && u.Host != "" {
 		s.config.Endpoint = u.Scheme + "://" + u.Host
 	}
-	s.config.Configured = p.endpoint != "" && p.key != "" && cfg.MaxCalls > 0 && p.maxOutput > 0
+	s.config.Configured = p.endpoint != "" && p.key != "" && cfg.MaxCalls > 0 && cfg.MaxRead > 0 && p.maxOutput > 0
 	for _, server := range cfg.Servers {
 		s.config.Servers = append(s.config.Servers, ServerInfo{server.Name, server.Host()})
 	}

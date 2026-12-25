@@ -1,0 +1,174 @@
+package tools
+
+import (
+	"bytes"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
+	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/base"
+	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/commonmark"
+	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/table"
+	"golang.org/x/net/html"
+
+	"folio/internal/offset"
+)
+
+// A webPage is what a model gets of an HTML page.
+type webPage struct {
+	title, date, picture string
+	text                 string // Markdown
+}
+
+// A main part with less text than this is a frame that a script fills.
+const leastText = 400
+
+var toMarkdown = converter.NewConverter(
+	// A model reads it, so nothing has to survive a Markdown parser.
+	converter.WithEscapeMode(converter.EscapeModeDisabled),
+	converter.WithPlugins(
+		base.NewBasePlugin(),
+		commonmark.NewCommonmarkPlugin(commonmark.WithListEndComment(false), commonmark.WithLinkEmptyContentBehavior(commonmark.LinkBehaviorSkip)),
+		table.NewTablePlugin(table.WithCellPaddingBehavior(table.CellPaddingBehaviorMinimal), table.WithSkipEmptyRows(true)),
+	),
+)
+
+// readPage takes the main part of a page, without the menus and all else around it.
+func readPage(body []byte, at *url.URL) (webPage, error) {
+	doc, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
+		return webPage{}, err
+	}
+	page, description, from := pageHead(doc, at)
+	tidyPage(doc)
+	content, most := doc, leastText
+	for n := range doc.Descendants() {
+		if n.Data == "main" || attribute(n, "role") == "main" {
+			if size := textSize(n); size > most {
+				content, most = n, size
+			}
+		}
+	}
+	text, err := toMarkdown.ConvertNode(content, converter.WithDomain(from.String()))
+	if err != nil {
+		return webPage{}, err
+	}
+	if page.text = strings.TrimSpace(string(text)); page.text == "" {
+		page.text = description
+	}
+	return page, nil
+}
+
+// pageHead reads what a page says about itself, and the address that its links
+// start from.
+func pageHead(doc *html.Node, at *url.URL) (page webPage, description string, from *url.URL) {
+	from = at
+	for n := range doc.Descendants() {
+		switch n.Data {
+		case "title":
+			// Drawings have titles too.
+			if page.title == "" && n.FirstChild != nil && n.Parent.Data == "head" {
+				page.title = offset.Left(strings.Join(strings.Fields(n.FirstChild.Data), " "), 300)
+			}
+		case "base":
+			if to, err := at.Parse(attribute(n, "href")); err == nil && webURL(to) {
+				from = to
+			}
+		case "meta":
+			content := strings.TrimSpace(attribute(n, "content"))
+			switch attribute(n, "property") + attribute(n, "name") {
+			case "article:published_time":
+				page.date = offset.Left(content, 40)
+			case "description", "og:description":
+				description = content
+			case "og:image":
+				if to, err := at.Parse(content); err == nil && content != "" && page.picture == "" && webURL(to) {
+					page.picture = to.String()
+				}
+			}
+		}
+	}
+	return page, description, from
+}
+
+// What is around the text of a page, or has none.
+var aroundText = []string{"nav", "footer", "aside", "dialog", "script", "style", "template", "noscript", "svg", "iframe", "select", "textarea", "input"}
+
+var headings = []string{"h1", "h2", "h3", "h4", "h5", "h6"}
+
+// tidyPage leaves the text, its links and its pictures.
+func tidyPage(doc *html.Node) {
+	var remove []*html.Node
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		switch {
+		case slices.Contains(aroundText, n.Data), hasAttribute(n, "hidden"), attribute(n, "aria-hidden") == "true":
+			remove = append(remove, n)
+		case n.Data == "header":
+			// The one of an article has its title.
+			if !holds(n, "h1") {
+				remove = append(remove, n)
+			}
+		case n.Data == "button":
+			// Questions that open their answers are buttons in headings.
+			if !slices.Contains(headings, n.Parent.Data) {
+				remove = append(remove, n)
+			}
+		case n.Data == "a":
+			// A link within the page leads nowhere for a model.
+			if href := strings.TrimSpace(attribute(n, "href")); href == "" || strings.HasPrefix(href, "#") || strings.HasPrefix(strings.ToLower(href), "javascript:") {
+				n.Data, n.DataAtom, n.Attr = "span", 0, nil
+			} else {
+				n.Attr = []html.Attribute{{Key: "href", Val: href}}
+			}
+		case n.Data == "img":
+			// Many pages load a picture only once it is in sight.
+			src := attribute(n, "src")
+			if src == "" || strings.HasPrefix(src, "data:") {
+				src = attribute(n, "data-src")
+			}
+			if src == "" || strings.HasPrefix(src, "data:") {
+				remove = append(remove, n)
+			} else {
+				n.Attr = []html.Attribute{{Key: "src", Val: src}, {Key: "alt", Val: attribute(n, "alt")}}
+			}
+		}
+	}
+	for _, n := range remove {
+		n.Parent.RemoveChild(n)
+	}
+}
+
+func hasAttribute(n *html.Node, name string) bool {
+	return slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Key == name })
+}
+
+func attribute(n *html.Node, name string) string {
+	for _, a := range n.Attr {
+		if a.Key == name {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func holds(n *html.Node, name string) bool {
+	for inside := range n.Descendants() {
+		if inside.Data == name && inside.Type == html.ElementNode {
+			return true
+		}
+	}
+	return false
+}
+
+func textSize(n *html.Node) (size int) {
+	for inside := range n.Descendants() {
+		if inside.Type == html.TextNode {
+			size += len(strings.TrimSpace(inside.Data))
+		}
+	}
+	return size
+}

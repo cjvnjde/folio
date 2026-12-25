@@ -129,8 +129,8 @@ Each run costs about as much as a question in the chat that reads the same notes
 | --- | --- |
 | Time between two runs | 15 minutes or more |
 | Tasks at the same time | 2. The next one waits |
-| One run | 10 minutes, and [as much as one question](set-up.md#limit-what-a-question-can-cost) |
-| What one run looks up | About 64,000 characters. A run that needs more fails and changes nothing |
+| One run | 30 minutes, and [as much as one question](set-up.md#limit-what-a-question-can-cost) |
+| What one run looks up | About 250,000 characters, and less with a small model. A run that needs more fails and changes nothing |
 | MCP servers in one task | 4 |
 
 If the last result says that a run had to read too much, name the notes or the folder that it needs in the prompt.

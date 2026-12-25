@@ -19,7 +19,7 @@ import (
 
 const (
 	maxRequestBytes = 12 << 20
-	runLimit        = 10 * time.Minute
+	runLimit        = 30 * time.Minute
 	// Finished runs stay for a browser that reconnects, not as a second chat
 	// archive. The number is a bound for a very fast local provider.
 	maxRuns  = 32

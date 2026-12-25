@@ -30,11 +30,12 @@ var finalReply = map[string]*jsonschema.Schema{
 
 // What a run may use, in bytes unless it says otherwise.
 const (
-	maxLookups     = 64        // calls
-	resultBytes    = 64 << 10  // of what the model reads
+	maxLookups     = 128       // calls
+	leastRead      = 64 << 10  // of what the model reads, whatever its window. See readable.
 	writtenBytes   = 256 << 10 // of what it writes, with the results of its changes
 	reasoningBytes = 1 << 20
-	mediaBytes     = 16 << 20
+	mediaBytes     = 48 << 20 // of pictures and PDFs, counted each time that they are sent
+	maxDocument    = 8 << 20  // of one PDF that a tool shows
 	summaryBytes   = 4096
 )
 
@@ -112,7 +113,10 @@ type answered struct {
 // error ends the run.
 func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 	if w.lookups++; w.lookups > maxLookups {
-		return answered{}, errCalls
+		if w.target != nil {
+			return answered{}, errCalls
+		}
+		return answered{}, problem("budget", "You used the tools as often as one message allows. Answer now with what you have, and say what is missing.")
 	}
 	if w.writtenBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments); w.writtenBytes > writtenBytes {
 		return answered{}, errCalls
@@ -145,7 +149,7 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 	w.report(t.Activity)
 	c := &tools.Call{
 		Context: ctx, Files: w.staged, Web: w.web,
-		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Documents: true, Brief: true},
+		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Document: maxDocument, Brief: true},
 		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
 		Loaded: append([]string{""}, w.topics...),
 	}
@@ -178,8 +182,12 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		} else if err != nil {
 			return "", fault(ctx, call, err)
 		}
-		if len(result.media) > 0 && w.blind {
-			result.fields["picture"], result.media = "Not shown, because you can't see pictures or files.", nil
+		if len(result.media) > 0 && w.unseen != "" {
+			result.fields["shown"], result.media = "Not shown, because "+w.unseen, nil
+		}
+		if w.callsLeft <= 2 {
+			// All that the run found out would be lost if it ended without an answer.
+			result.fields["lastStep"] = "You can't use tools again for this message. Answer now with what you have, and say what is missing."
 		}
 		data, err := json.Marshal(result.fields)
 		if err != nil {
@@ -196,7 +204,7 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 			if w.writtenBytes += len(data); w.writtenBytes > writtenBytes {
 				return "", errCalls
 			}
-		} else if left := resultBytes - w.resultBytes; len(data) <= left {
+		} else if left := w.readable(w.resultBytes+len(data)) - w.resultBytes; len(data) <= left {
 			w.resultBytes += len(data)
 		} else if w.target != nil {
 			// Nobody would notice that a page was written from half of the notes.
@@ -218,6 +226,25 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 		return "", nil
 	}
 	return summary(reply), nil
+}
+
+// readable is how much the model may read in this run, in bytes. It asks for the
+// window of the model only when a run gets long.
+func (w *work) readable(wanted int) int {
+	if wanted <= leastRead || w.mostRead == nil {
+		return leastRead
+	}
+	return w.mostRead()
+}
+
+// mostRead is what fits beside a conversation of this size, up to the limit of
+// the owner.
+func (s *Service) mostRead(ctx context.Context, model string, conversation int) int {
+	if s.maxRead <= leastRead {
+		return s.maxRead
+	}
+	free := (room(s.window(ctx, model)) - conversation) * tokenBytes
+	return min(s.maxRead, max(leastRead, free))
 }
 
 // tooMuch stands for a result that is longer than what the model may still read.

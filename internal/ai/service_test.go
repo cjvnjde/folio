@@ -61,7 +61,7 @@ func TestOnlyFourRequestsAtOnce(t *testing.T) {
 
 func TestNothingWorksWithoutAProvider(t *testing.T) {
 	_, store, _ := fixture(t, nil)
-	s, err := New(Settings{Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10}, store)
+	s, err := New(Settings{Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10, MaxRead: 256 << 10}, store)
 	if err != nil {
 		t.Fatal(err)
 	}

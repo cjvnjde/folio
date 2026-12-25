@@ -76,9 +76,14 @@ func (w *work) refusedPictures(err error) bool {
 	if !ok || status < 400 || status >= 500 || status == http.StatusUnauthorized || status == http.StatusTooManyRequests {
 		return false
 	}
-	if !w.hide("", "(Not shown, because you can't see pictures or files.)") {
+	return w.unsee("you can't see pictures or files.")
+}
+
+// unsee takes away the pictures and PDFs of the tools and shows no more of them.
+func (w *work) unsee(reason string) bool {
+	if !w.hide("", "(Not shown, because "+reason+")") {
 		return false
 	}
-	w.blind = true
+	w.unseen = reason
 	return true
 }

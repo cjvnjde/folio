@@ -26,10 +26,16 @@ You can go on writing while it works. A blue dot at the title of the chat tells 
 | Edit a file | “Add a column with the walking time to [trails.csv](../write/text-files.md).” |
 | Draw | “Draw our weekend in Porto on a [canvas](../write/canvases.md).” |
 | Calculate | “Add a slider that shows my walking time for 6 km.” |
-| Research | “Open this link and add the opening hours here.” |
+| Research | “Find ten slow films from the last five years, and make a table with year, country and poster.” |
 | Learn Folio | “How do I record a voice note?” |
 
 The assistant knows the open note. It finds others by itself, and moves or deletes files only when you ask. It can also read these docs, for the version of Folio that you run.
+
+## Research the web
+
+Give the assistant a link, or let it search once [web search is set up](set-up.md#add-web-search). It opens pages, pictures and PDFs, follows links, and names its sources.
+
+It can't read pages that need a sign-in or show their text only with JavaScript.
 
 ## Point to a passage
 

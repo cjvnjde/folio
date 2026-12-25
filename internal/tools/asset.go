@@ -124,14 +124,11 @@ func (c *Call) asset(id string, revision int64) (vault.Content, vault.Entry, err
 
 // look returns a file that the model can see.
 func (c *Call) look(f io.ReaderAt, e vault.Entry, mime string) (Media, bool) {
-	pdf := mime == "application/pdf" && c.Limits.Documents && strings.EqualFold(path.Ext(e.Path), ".pdf")
+	pdf := mime == "application/pdf" && e.Size <= c.Limits.Document && strings.EqualFold(path.Ext(e.Path), ".pdf")
 	if !IsPicture(mime) && !pdf {
 		return Media{}, false
 	}
-	if e.Size > c.Limits.Picture {
-		if pdf {
-			return Media{}, false
-		}
+	if !pdf && e.Size > c.Limits.Picture {
 		data, err := Preview(f)
 		return Media{e.Path, "image/jpeg", data}, err == nil
 	}

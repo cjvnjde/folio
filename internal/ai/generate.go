@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"strings"
+	"sync"
 )
 
 // generate runs a prepared request to its last event.
@@ -40,6 +41,9 @@ func (w *work) report(activity string) {
 // answer can come along with its last change.
 func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (string, error) {
 	query := completionRequest{Model: w.Model, ReasoningEffort: w.ReasoningEffort}
+	if w.target != nil {
+		w.taskReads = s.mostRead(ctx, w.Model, 0)
+	}
 	system := message{Role: "system", Content: w.instructions()}
 	media := mediaBytes
 	for first := true; ; first = false {
@@ -47,6 +51,9 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 			return "", err
 		}
 		// Every call sends all of them again.
+		if media < w.mediaBytes {
+			w.unsee("you looked at as many pictures and files as one message allows. Go on with what you know.")
+		}
 		if media -= w.mediaBytes; media < 0 {
 			return "", errCalls
 		}
@@ -64,6 +71,8 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 				return "", err
 			}
 			query.Messages = w.conversation(system, prompt)
+			size := tokens(query.Messages...)
+			w.mostRead = sync.OnceValue(func() int { return s.mostRead(ctx, w.Model, size) })
 		}
 		answer, err := s.provider.complete(ctx, query, stream)
 		if errors.Is(err, errTooLong) && compactable(w.earlier) {

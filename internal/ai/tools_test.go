@@ -1,8 +1,10 @@
 package ai
 
 import (
+	"bytes"
 	"encoding/json/v2"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -163,7 +165,7 @@ func TestARunIsBounded(t *testing.T) {
 	if _, e := runEvents(t, mux, q); e.Error != errCalls.Error() || calls != 2 {
 		t.Errorf("did not stop at the provider budget: %d calls, %+v", calls, e)
 	}
-	// After eight of them there is nothing left to read, and the model goes on.
+	// After a while there is nothing left to read, and the model goes on.
 	calls = 0
 	s.maxCalls, q.ID = 20, "history"
 	if _, e := runEvents(t, mux, q); e.Error != errCalls.Error() || calls != 20 {
@@ -176,8 +178,8 @@ func TestARunIsBounded(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	if _, err := w.use(t.Context(), toolCall{}); err != errCalls {
-		t.Error("allowed any number of lookups")
+	if got := use(t, w, "search_note", `{"id":"Main.md","query":"b"}`); !strings.Contains(got, `"code":"budget"`) {
+		t.Errorf("allowed any number of lookups: %s", got)
 	}
 	w = prepared(t, s, q)
 	long := completion{Content: strings.Repeat("a", writtenBytes), ToolCalls: []toolCall{{ID: "1"}}}
@@ -194,7 +196,7 @@ func TestAnAnswerFromAPartOfTheNotes(t *testing.T) {
 		calls = append(calls, toolCall{Index: new(i), ID: fmt.Sprint(i), Type: "function"})
 		calls[i].Function.Name, calls[i].Function.Arguments = "read", `{"id":"`+path+`"}`
 	}
-	_, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+	s, store, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
 		switch len(in.Messages) {
 		case 2:
 			sendCalls(w, calls)
@@ -207,7 +209,7 @@ func TestAnAnswerFromAPartOfTheNotes(t *testing.T) {
 					t.Errorf("unexpected result: %s", m.Content)
 				}
 			}
-			if read != 9 || size > resultBytes+3<<10 {
+			if read != 9 || size > leastRead+3<<10 {
 				t.Errorf("%d notes in %d bytes", read, size)
 			}
 			// Something short still fits.
@@ -219,9 +221,80 @@ func TestAnAnswerFromAPartOfTheNotes(t *testing.T) {
 			sendChunks(w, "The last one.")
 		}
 	})
+	s.maxRead = leastRead
 	addNotes(t, store, notes)
 	if _, e := runEvents(t, mux, snapshot("long-trips", "one two")); e.Error != "" || e.Reply != "The last one." {
 		t.Errorf("%+v", e)
+	}
+}
+
+func TestHowMuchARunReads(t *testing.T) {
+	s, _, _ := fixture(t, nil)
+	s.windows = map[string]int{"small": 32_000, "usual": 128_000, "large": 1_000_000}
+	for _, tc := range []struct {
+		model              string
+		limit, chat, bytes int
+	}{
+		{"large", 256 << 10, 5_000, 256 << 10},
+		{"large", 1 << 20, 5_000, 780_000},
+		{"usual", 256 << 10, 5_000, 256 << 10},
+		{"usual", 256 << 10, 60_000, 144_000}, // beside a long chat
+		{"small", 256 << 10, 5_000, 76_000},
+		{"small", 256 << 10, 20_000, 64 << 10}, // the least
+		{"large", 1000, 5_000, 1000},           // what the owner allows
+	} {
+		s.maxRead = tc.limit
+		if got := s.mostRead(t.Context(), tc.model, tc.chat); got != tc.bytes {
+			t.Errorf("%+v: %d", tc, got)
+		}
+	}
+}
+
+func TestTheLastStepAsksForAnAnswer(t *testing.T) {
+	calls := 0
+	s, _, mux := fixture(t, func(w http.ResponseWriter, r *http.Request, in providerInput) {
+		calls++
+		last := in.Messages[len(in.Messages)-1].Content
+		if strings.Contains(last, "lastStep") != (calls == 4) {
+			t.Errorf("call %d: %s", calls, last)
+		}
+		if calls == 4 {
+			sendChunks(w, "This is what I found so far.")
+			return
+		}
+		sendTool(w, fmt.Sprint(calls), "list_tags", `{}`)
+	})
+	s.maxCalls = 4
+	if _, e := runEvents(t, mux, snapshot("last", "one two")); e.Error != "" || e.Reply != "This is what I found so far." {
+		t.Errorf("%+v", e)
+	}
+}
+
+func TestPicturesOfToolsDoNotEndARun(t *testing.T) {
+	calls, seen := 0, 0
+	_, store, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		data, _ := io.ReadAll(r.Body)
+		if calls++; calls == 1 {
+			sendTool(w, "look", "read_asset", `{"id":"manual.pdf"}`)
+			return
+		}
+		if bytes.Contains(data, []byte("application/pdf")) {
+			seen++
+		} else if !bytes.Contains(data, []byte("as many pictures and files as one message allows")) {
+			t.Errorf("call %d does not say why the file is gone", calls)
+		}
+		if calls == 12 {
+			sendChunks(w, "Done.")
+			return
+		}
+		sendTool(w, fmt.Sprint(calls), "list_tags", `{}`)
+	})
+	pdf := make([]byte, 6<<20)
+	copy(pdf, "%PDF-1.7\n")
+	addAsset(t, store, "pdf", "manual.pdf", pdf)
+	if _, e := runEvents(t, mux, snapshot("pictures", "one two")); e.Error != "" || e.Reply != "Done." || seen != 8 {
+		t.Errorf("saw it %d times: %+v", seen, e)
 	}
 }
 
@@ -229,7 +302,7 @@ func TestNothingLeftToRead(t *testing.T) {
 	s, store, _ := fixture(t, nil)
 	addAsset(t, store, "gif", "chart.gif", []byte("GIF89a"))
 	w := prepared(t, s, snapshot("full", "one two"))
-	w.resultBytes = resultBytes
+	w.resultBytes = leastRead
 	if got := use(t, w, "read_asset", `{"id":"chart.gif"}`); !strings.Contains(got, `"code":"budget"`) {
 		t.Error(got)
 	}

@@ -57,7 +57,8 @@ func loadConfig(env environment) (config, error) {
 		data:   env.data(),
 		ai: ai.Settings{
 			BaseURL: env("AI_BASE_URL"), Key: env("AI_API_KEY"), KeyFile: env("AI_API_KEY_FILE"),
-			MaxCalls: env.budget("AI_MAX_CALLS", 32, 128), MaxOutput: env.budget("AI_MAX_OUTPUT_BYTES", 64<<10, 256<<10),
+			MaxCalls: env.budget("AI_MAX_CALLS", 64, 128), MaxOutput: env.budget("AI_MAX_OUTPUT_BYTES", 64<<10, 256<<10),
+			MaxRead:   env.budget("AI_MAX_READ_BYTES", 256<<10, 1<<20),
 			SearchURL: env("AI_SEARCH_URL"), SearchKey: env("AI_SEARCH_API_KEY"),
 		},
 		git: backup.Config{

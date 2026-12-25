@@ -105,8 +105,8 @@ func TestAttachmentsAreChargedOnEveryCall(t *testing.T) {
 	copy(pdf, "%PDF-1.7\n")
 	addAsset(t, store, "pdf", "manual.pdf", pdf)
 	addAsset(t, store, "gif", "chart.gif", []byte("GIF89a"))
-	// Eight calls fit with just the 2 MiB PDF, but not with the image as well.
-	for want, ids := range map[int][]string{8: {"pdf"}, 7: {"pdf", "gif"}} {
+	// 24 calls fit with just the 2 MiB PDF, but not with the image as well.
+	for want, ids := range map[int][]string{24: {"pdf"}, 23: {"pdf", "gif"}} {
 		calls = 0
 		q := snapshot(fmt.Sprint("calls-", want), "one two")
 		q.ContextIDs = ids

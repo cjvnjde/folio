@@ -63,7 +63,7 @@ type work struct {
 
 	outside
 	toolHistory []message // calls and results so far
-	blind       bool      // the model takes no pictures
+	unseen      string    // why the tools show no more pictures, if they don't
 
 	// Budgets
 	callsLeft      int
@@ -72,6 +72,8 @@ type work struct {
 	resultBytes    int
 	writtenBytes   int
 	reasoningBytes int
+	taskReads      int        // the limit of resultBytes, as a scheduled task is told
+	mostRead       func() int // the limit of resultBytes, or nil for the least one
 }
 
 // prepare checks a request against the vault and collects what the model gets.

@@ -28,11 +28,12 @@ What is larger still works as a file. It shows as source or as a link instead of
 | What | Limit |
 | --- | --- |
 | A picture that the chat reads as it is | 2 MiB. Larger ones are scaled down |
-| A text file or PDF that the chat reads | 2 MiB |
+| A text file or PDF that you add to a message | 2 MiB |
 | Files that you mention in one message | 6 |
-| What the chat looks up for one question | About 64,000 characters. Then it answers with what it has, and says what it didn't read |
+| What the chat looks up for one question | About 250,000 characters, [unless you change it](../ai/set-up.md#limit-what-a-question-can-cost), and less with a small model. Then it answers with what it has, and says what it didn't read |
 | Audio that becomes text | As long as a file may be. It is sent in parts of about 10 minutes, or 24 MiB |
-| One question | 10 minutes, without the time that it waits for you |
+| A PDF that the chat opens by itself, in your vault or on the web | 8 MiB |
+| One question | 30 minutes, without the time that it waits for you |
 | Questions at the same time | 4 |
 | [Scheduled tasks](../ai/scheduled-tasks.md#costs-and-limits) | At least 15 minutes between two runs, and 2 tasks at the same time |
 

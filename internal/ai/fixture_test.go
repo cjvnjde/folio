@@ -97,7 +97,7 @@ func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.S
 
 // settingsFor is the configuration of a provider at this address.
 func settingsFor(origin string) Settings {
-	return Settings{BaseURL: origin + "/v1/", Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10}
+	return Settings{BaseURL: origin + "/v1/", Key: "synthetic", MaxCalls: 32, MaxOutput: 64 << 10, MaxRead: 256 << 10}
 }
 
 const voiceList = "/v1/audio/transcriptions/models"

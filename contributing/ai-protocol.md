@@ -45,9 +45,11 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 
 Folio sends the entire page or selection when it fits in 24 KiB. For larger scopes, the model receives line and byte counts and can search and read the submitted snapshot. Name a heading, quote distinctive text or select a smaller passage to help it find the right section.
 
-The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. A run allows at most 64 tool calls, in one answer of the model or in several. Each provider follow-up also counts against the call and media budgets.
+The model finds its way with `search_note` and `outline`, and gets up to 8 KiB of text from each `read`. A run allows at most 128 tool calls, in one answer of the model or in several. Each provider follow-up also counts against the call and media budgets.
 
-What the model reads in a run has a budget of 64 KiB. A result that doesn't fit is not sent. The model gets `{"code":"budget","bytesLeft":…}` in its place, so it can look for something shorter, or answer with what it has and say what is missing. In a [scheduled task](#scheduled-tasks) the run fails instead: nobody would notice that a page was written from half of the notes.
+What the model reads in a run has a budget: `AI_MAX_READ_BYTES`, 256 KiB by default, or what still fits into three quarters of the model's window when that is less, and at least 64 KiB. Folio asks the provider for the window only after 64 KiB. A result that doesn't fit is not sent. The model gets `{"code":"budget","bytesLeft":…}` in its place, so it can look for something shorter, or answer with what it has and say what is missing. In a [scheduled task](#scheduled-tasks) the run fails instead: nobody would notice that a page was written from half of the notes.
+
+**The last call** of a run tells the model with `lastStep` that it can't use tools again. So long research ends with an answer and not with an error. Pictures and PDFs count again with every call, because each call sends them all. Once they reach 48 MiB, the model gets a remark in their place.
 
 What the model writes has a budget of its own, 256 KiB, together with the results of its changes. These always reach the model, so that it knows what was done.
 
@@ -249,7 +251,9 @@ The edits of a call are made together or not at all. Each needs an exact excerpt
 
 ### Tools
 
-The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `expectedRevision` and `idempotencyKey`, and with shorter results. [Tools for AI](tools.md) explains what differs and why. `web_search` returns up to five results when configured. `open_url` returns the final URL and an excerpt of up to 12,000 bytes from the first 2 MiB of the response.
+The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `expectedRevision` and `idempotencyKey`, and with shorter results. [Tools for AI](tools.md) explains what differs and why. `web_search` returns up to ten results a page when configured.
+
+`open_url` returns the final URL and up to 16 KiB of text at a time, from the first 4 MiB of the response, with `nextOffset` to read on. [page.go](../internal/tools/page.go) takes the `main` part of an HTML page, drops menus and what else is around the text, and turns the rest into Markdown with [html-to-markdown](https://github.com/JohannesKaufmann/html-to-markdown). Links and pictures keep their full addresses, so the model can follow a link or put a picture into a note. Pictures and PDFs reach the model like those of `read_asset`.
 
 Nothing is written while the run works. The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
@@ -285,7 +289,7 @@ A scheduled task is a [saved prompt](../docs/ai/scheduled-tasks.md) with the pro
 
 A task runs only while its note has the terms of the agreement. When they differ, `ownerChanged` walks through the history of the note. If every revision that changed the terms has the source `browser`, the owner made the change, and the agreement moves along. Otherwise the task is paused. That is why the browser marks its operations with `assisted` when they do what the assistant proposed: they get the source `assistant`. An unsent edit of the assistant is never merged with one of the owner in the outbox. What Git or an agent changed is a revision of its own, so a later edit of the owner can't hide it.
 
-**A run** is `generate` with other instructions, in `taskPolicy` of [policy.go](../internal/ai/policy.go). It has the model, the budgets and the ten minutes of a normal question, and takes one of its four places.
+**A run** is `generate` with other instructions, in `taskPolicy` of [policy.go](../internal/ai/policy.go). It has the model, the budgets and the 30 minutes of a normal question, and takes one of its four places.
 
 - It has the tools that read, without `read_canvas`, and those in `inTask`: `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`. `limited` checks the target at each call, and `keep` checks it again before it saves. The vault checks the folder a third time with `RestrictedFolder`.
 - Its changes are staged like those of a chat, and saved only after a successful answer: one operation for each note, with the source `task` and the text that the run saw as its base. So they merge with what was written meanwhile, and with edits that a browser still has to send. `pages` of the result has the IDs of the notes that were saved, also when a later one failed.

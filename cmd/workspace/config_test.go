@@ -26,7 +26,7 @@ func TestDefaultConfig(t *testing.T) {
 	want := config{
 		listen: "127.0.0.1:8080",
 		data:   "data",
-		ai:     ai.Settings{MaxCalls: 32, MaxOutput: 65536},
+		ai:     ai.Settings{MaxCalls: 64, MaxOutput: 65536, MaxRead: 262144},
 		server: server.Config{Origin: "http://127.0.0.1:8080", VaultName: "Folio", Theme: "system", UploadLimit: 64 << 20},
 		mcp:    bridge.Config{Socket: filepath.Join("data", "state", "mcp.sock"), Origin: "http://127.0.0.1:8080", UploadLimit: 64 << 20},
 	}
@@ -45,7 +45,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 		"GIT_TOKEN": "token", "GIT_TOKEN_FILE": "/run/secrets/git", "GIT_PIN": "sha256//pin", "GIT_CA_FILE": "/run/ca.pem",
 		"GIT_IDLE": "30s", "GIT_INTERVAL": "1h",
 		"AI_BASE_URL": "https://ai.example/v1", "AI_API_KEY": "key", "AI_API_KEY_FILE": "/run/secrets/ai",
-		"AI_MAX_CALLS": "128", "AI_MAX_OUTPUT_BYTES": "1",
+		"AI_MAX_CALLS": "128", "AI_MAX_OUTPUT_BYTES": "1", "AI_MAX_READ_BYTES": "2",
 		"AI_SEARCH_URL": "https://search.example/search", "AI_SEARCH_API_KEY": "search",
 		"MCP_GRANTS": "[]", "MCP_SOCKET": "/run/mcp.sock", "MCP_ISSUER": "https://login.example",
 		"MCP_CLIENT_ID": "folio", "MCP_CLIENT_SECRET": "secret",
@@ -63,7 +63,7 @@ func TestConfigFromTheEnvironment(t *testing.T) {
 			PasswordHash: "hash", PasswordHashFile: "/run/secrets/owner",
 		},
 		ai: ai.Settings{
-			BaseURL: "https://ai.example/v1", Key: "key", KeyFile: "/run/secrets/ai", MaxCalls: 128, MaxOutput: 1,
+			BaseURL: "https://ai.example/v1", Key: "key", KeyFile: "/run/secrets/ai", MaxCalls: 128, MaxOutput: 1, MaxRead: 2,
 			SearchURL: "https://search.example/search", SearchKey: "search", Attachments: "Files/Media",
 			Servers: []mcpclient.Server{{Name: "tracker", URL: "https://tracker.example/mcp", TokenFile: "/run/secrets/tracker"}},
 		},

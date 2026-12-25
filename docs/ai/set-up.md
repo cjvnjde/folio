@@ -72,8 +72,11 @@ With [MCP servers](mcp-servers.md), the assistant can also use your issue tracke
 
 | Setting | Default | Meaning |
 | --- | ---: | --- |
-| `AI_MAX_CALLS` | 32 | How often one question can call the provider, at most 128 |
+| `AI_MAX_CALLS` | 64 | How often one question can call the provider, at most 128 |
 | `AI_MAX_OUTPUT_BYTES` | 65536 | How much text one call can write, at most 262144 |
+| `AI_MAX_READ_BYTES` | 262144 | How much text one question can look up in notes and on the web, at most 1048576. A model that reads less at once gets less |
+
+Research that opens many pages costs the most. Lower `AI_MAX_READ_BYTES` to make it cheaper, or raise it for a model with a large context.
 
 They count for each run of a [scheduled task](scheduled-tasks.md) too. These are no limits for money. Set a budget with your provider for that. A number that is not allowed turns AI off.
 
