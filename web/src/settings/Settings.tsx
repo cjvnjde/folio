@@ -1,17 +1,25 @@
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Brain, ChevronRight, GitBranch, Info, Palette, Sparkles, Type, type LucideIcon } from 'lucide-react'
+import type { GitStatus } from '../api'
+import { MemorySettings } from '../memory/MemorySettings'
 import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
 import { ModelSettings } from './ModelSettings'
-import type { useGitStatus } from './useGitStatus'
+import { Instructions } from './Instructions'
+import { gitStuck, type useGitStatus } from './useGitStatus'
+import { usePersonal, type PersonalState } from './usePersonal'
 import { demo } from '../lib/demo'
 import { release } from '../lib/release'
 import { Select, SelectSeveral } from '../ui/Select'
 import { useTouch } from '../ui/typing'
+import { useMediaQuery } from '../ui/useMediaQuery'
+import { day } from '../vault/dates'
 import { languages, languagesToCheck } from '../spelling/dictionaries'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import type { Session } from '../session/session'
 import type { AIPreferences } from '../assistant/types'
 import { Dictionaries } from './Dictionaries'
+import './areas.css'
 
 export interface SettingsValues {
   theme?: Session['theme']
@@ -40,6 +48,208 @@ const widths: { value: SettingsValues['contentWidth']; label: string }[] = [
   { value: 'wide', label: 'Wide' },
 ]
 
+/** Changes what this browser remembers. */
+interface Own {
+  values: SettingsValues
+  update: (change: Partial<SettingsValues>) => void
+}
+
+function Appearance({ session, values, update }: Own & { session: Session }) {
+  return (
+    <>
+      <label>
+        Theme
+        <Select
+          value={values.theme ?? session.theme}
+          options={themes}
+          onChange={(theme) => update({ theme })}
+        />
+      </label>
+      <label>
+        Editor font size
+        <Select value={values.fontSize} options={fontSizes} onChange={(fontSize) => update({ fontSize })} />
+      </label>
+      <label>
+        Content width
+        <Select
+          value={values.contentWidth}
+          options={widths}
+          onChange={(contentWidth) => update({ contentWidth })}
+        />
+      </label>
+    </>
+  )
+}
+
+function EditorSettings({ values, dictionaries, update }: Own & { dictionaries: OwnDictionaries }) {
+  // Phones and tablets check the spelling themselves, with their keyboard.
+  const touch = useTouch()
+  const own = useSyncExternalStore(dictionaries.watch, () => dictionaries.list) ?? []
+  const spellingLanguages = languagesToCheck(values.spellingLanguages, own)
+  return (
+    <>
+      <label>
+        Reveal Markdown on focus
+        <input
+          type="checkbox"
+          role="switch"
+          checked={values.revealMarkup}
+          onChange={(e) => update({ revealMarkup: e.target.checked })}
+        />
+      </label>
+      <small>Show the Markdown around the caret, such as the stars of bold text.</small>
+      <label>
+        Show invisible characters
+        <input
+          type="checkbox"
+          role="switch"
+          checked={values.invisibles}
+          onChange={(e) => update({ invisibles: e.target.checked })}
+        />
+      </label>
+      <small>Mark spaces, tabs, line breaks and non-breaking or zero-width spaces.</small>
+      <label>
+        Check spelling
+        <input
+          type="checkbox"
+          role="switch"
+          checked={values.spelling}
+          onChange={(e) => update({ spelling: e.target.checked })}
+        />
+      </label>
+      {values.spelling && !touch && (
+        <label>
+          Languages to check
+          <SelectSeveral
+            value={spellingLanguages}
+            options={[...languages, ...own.map(({ id, name }) => ({ value: id, label: name }))]}
+            placeholder="Left to the browser"
+            onChange={(spellingLanguages) => update({ spellingLanguages })}
+          />
+        </label>
+      )}
+      <small>
+        Underline words that may be wrong.
+        {!touch && spellingLanguages.length > 0 && ' Right-click one to correct it.'}
+      </small>
+      {values.spelling && !touch && (
+        <Dictionaries
+          own={dictionaries}
+          list={own}
+          onAdded={(id) => update({ spellingLanguages: [...new Set([...spellingLanguages, id])] })}
+        />
+      )}
+    </>
+  )
+}
+
+/** Shows what is stored about the owner once it is here. */
+function Loaded({
+  state,
+  children,
+}: {
+  state: PersonalState
+  children: (personal: NonNullable<PersonalState['personal']>) => ReactNode
+}) {
+  const { personal, error, load } = state
+  if (personal) return children(personal)
+  if (!error) return null
+  return (
+    <p role="alert">
+      {error}{' '}
+      <button className="secondary" onClick={() => void load()}>
+        Try again
+      </button>
+    </p>
+  )
+}
+
+function AISettings({
+  session,
+  values: { ai },
+  update,
+  onModels,
+  state,
+}: Own & { session: Session; onModels: (config: Session['ai']) => void; state: PersonalState }) {
+  const config = session.ai
+  return (
+    <>
+      <label>
+        Enable AI features
+        <input
+          type="checkbox"
+          role="switch"
+          checked={ai.enabled}
+          onChange={(e) => update({ ai: { enabled: e.target.checked } })}
+        />
+      </label>
+      {!ai.enabled ? (
+        <small>Comments stay in your vault. Nothing is sent to AI.</small>
+      ) : config.configured ? (
+        <>
+          <ModelSettings key={config.endpoint} session={session} onSave={onModels} />
+          <Loaded state={state}>
+            {({ instructions }) => (
+              <Instructions text={instructions} save={(instructions) => state.change({ instructions })} />
+            )}
+          </Loaded>
+        </>
+      ) : (
+        <small>No AI provider is configured on the server.</small>
+      )}
+    </>
+  )
+}
+
+function About({ deployed, pending }: { deployed?: string; pending: number }) {
+  return (
+    <div className="facts">
+      <div>
+        Folio <span>{release}</span>
+      </div>
+      {deployed && (
+        <>
+          <div>
+            Deployed <span>{deployed}</span>
+          </div>
+          {pending ? (
+            <small>Finish syncing your changes before reloading.</small>
+          ) : (
+            <button className="secondary" onClick={() => location.reload()}>
+              Reload Folio
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+type AreaName = 'Appearance' | 'Editor' | 'AI' | 'Memory' | 'Git' | 'About'
+interface Area {
+  name: AreaName
+  Icon: LucideIcon
+  /** How it is set, for the list on a phone. */
+  state?: string
+  page: ReactNode
+}
+
+function gitState({ mode, lastCheckpoint, lastSuccess }: GitStatus, stuck: boolean) {
+  if (stuck) return 'Needs your attention'
+  const at = mode === 'local' ? lastCheckpoint : lastSuccess
+  const word = mode === 'local' ? 'Recorded' : 'Synced'
+  if (!at) return `Not ${word.toLowerCase()} yet`
+  const when = day(at)
+  return `${word} ${['Today', 'Yesterday'].includes(when) ? when.toLowerCase() : when}`
+}
+
+function memoryState({ personal }: PersonalState) {
+  if (!personal) return
+  const count = personal.memories.length
+  if (!personal.remember) return 'Off'
+  return count ? `${count} ${count === 1 ? 'thing' : 'things'}` : 'Nothing yet'
+}
+
 export function Settings({
   session,
   values,
@@ -50,146 +260,122 @@ export function Settings({
   pending,
   update,
   close,
-}: {
+}: Own & {
   session: Session
-  values: SettingsValues
   dictionaries: OwnDictionaries
   onModels: (config: Session['ai']) => void
   git: ReturnType<typeof useGitStatus>
   deployed?: string
   pending: number
-  update: (change: Partial<SettingsValues>) => void
   close: () => void
 }) {
-  const { ai } = values
-  const config = session.ai
-  // Phones and tablets check the spelling themselves, with their keyboard.
-  const touch = useTouch()
-  const own = useSyncExternalStore(dictionaries.watch, () => dictionaries.list) ?? []
-  const spellingLanguages = languagesToCheck(values.spellingLanguages, own)
+  const { configured, model } = session.ai
+  // style.css has the same width.
+  const small = useMediaQuery('(max-width: 760px)')
+  const state = usePersonal(!demo && configured)
+  const [chosen, choose] = useState<AreaName>()
+  const [left, setLeft] = useState<AreaName>()
+
+  const areas: Area[] = [
+    {
+      name: 'Appearance',
+      Icon: Palette,
+      state: [
+        themes.find(({ value }) => value === (values.theme ?? session.theme))?.label,
+        values.contentWidth,
+      ].join(', '),
+      page: <Appearance {...{ session, values, update }} />,
+    },
+    {
+      name: 'Editor',
+      Icon: Type,
+      state: `Spelling ${values.spelling ? 'on' : 'off'}`,
+      page: <EditorSettings {...{ values, dictionaries, update }} />,
+    },
+  ]
+  if (!demo) {
+    areas.push({
+      name: 'AI',
+      Icon: Sparkles,
+      state: !configured ? 'Not set up' : values.ai.enabled ? model.split('/').at(-1) : 'Off',
+      page: <AISettings {...{ session, values, update, onModels, state }} />,
+    })
+    if (configured)
+      areas.push({
+        name: 'Memory',
+        Icon: Brain,
+        state: memoryState(state),
+        page: (
+          <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
+        ),
+      })
+  }
+  if (git.status)
+    areas.push({
+      name: 'Git',
+      Icon: GitBranch,
+      state: gitState(git.status, git.stuck),
+      page: <GitSettings {...git} status={git.status} />,
+    })
+  areas.push({
+    name: 'About',
+    Icon: Info,
+    state: deployed ? 'Update ready' : release,
+    page: <About deployed={deployed} pending={pending} />,
+  })
+
+  // The owner probably came for what needs them.
+  const first = git.stuck ? 'Git' : deployed ? 'About' : 'Appearance'
+  const wanted = chosen ?? (small ? undefined : first)
+  const area = wanted && (areas.find(({ name }) => name === wanted) ?? areas[0])
+
+  const list = (
+    <nav className={'settings-areas ' + (small ? 'page' : 'side')} aria-label="Settings">
+      {!small && <h2>Settings</h2>}
+      {areas.map(({ name, Icon, state }) => (
+        <button
+          key={name}
+          aria-current={name === area?.name ? 'page' : undefined}
+          data-focus={!small && name === area?.name ? '' : undefined}
+          // Back from its page.
+          autoFocus={small && name === left}
+          onClick={() => choose(name)}
+        >
+          <Icon size={16} />
+          <span>{name}</span>
+          {small && <small>{state}</small>}
+          {name === 'Git' && git.stuck && (
+            <span className="git-stuck" role="img" aria-label={gitStuck} title={gitStuck} />
+          )}
+          {small && <ChevronRight size={15} />}
+          {!small && name === 'About' && deployed && <small>Update</small>}
+        </button>
+      ))}
+    </nav>
+  )
   return (
-    <Modal title="Settings" close={close}>
-      <div className="settings">
-        <section>
-          <h3>Appearance</h3>
-          <label>
-            Theme
-            <Select
-              value={values.theme ?? session.theme}
-              options={themes}
-              onChange={(theme) => update({ theme })}
-            />
-          </label>
-          <label>
-            Editor font size
-            <Select
-              value={values.fontSize}
-              options={fontSizes}
-              onChange={(fontSize) => update({ fontSize })}
-            />
-          </label>
-          <label>
-            Content width
-            <Select
-              value={values.contentWidth}
-              options={widths}
-              onChange={(contentWidth) => update({ contentWidth })}
-            />
-          </label>
-          <label>
-            Reveal Markdown on focus
-            <input
-              type="checkbox"
-              role="switch"
-              checked={values.revealMarkup}
-              onChange={(e) => update({ revealMarkup: e.target.checked })}
-            />
-          </label>
-          <small>Show the Markdown around the caret, such as the stars of bold text.</small>
-          <label>
-            Show invisible characters
-            <input
-              type="checkbox"
-              role="switch"
-              checked={values.invisibles}
-              onChange={(e) => update({ invisibles: e.target.checked })}
-            />
-          </label>
-          <small>Mark spaces, tabs, line breaks and non-breaking or zero-width spaces.</small>
-          <label>
-            Check spelling
-            <input
-              type="checkbox"
-              role="switch"
-              checked={values.spelling}
-              onChange={(e) => update({ spelling: e.target.checked })}
-            />
-          </label>
-          {values.spelling && !touch && (
-            <label>
-              Languages to check
-              <SelectSeveral
-                value={spellingLanguages}
-                options={[...languages, ...own.map(({ id, name }) => ({ value: id, label: name }))]}
-                placeholder="Left to the browser"
-                onChange={(spellingLanguages) => update({ spellingLanguages })}
-              />
-            </label>
-          )}
-          <small>
-            Underline words that may be wrong.
-            {!touch && spellingLanguages.length > 0 && ' Right-click one to correct it.'}
-          </small>
-          {values.spelling && !touch && (
-            <Dictionaries
-              own={dictionaries}
-              list={own}
-              onAdded={(id) => update({ spellingLanguages: [...new Set([...spellingLanguages, id])] })}
-            />
-          )}
-        </section>
-        {!demo && (
-          <section>
-            <h3>AI</h3>
-            <label>
-              Enable AI features
-              <input
-                type="checkbox"
-                role="switch"
-                checked={ai.enabled}
-                onChange={(e) => update({ ai: { enabled: e.target.checked } })}
-              />
-            </label>
-            {!ai.enabled ? (
-              <small>Comments stay in your vault. Nothing is sent to AI.</small>
-            ) : config.configured ? (
-              <ModelSettings key={config.endpoint} session={session} onSave={onModels} />
-            ) : (
-              <small>No AI provider is configured on the server.</small>
-            )}
-          </section>
-        )}
-        {git.status && <GitSettings {...git} status={git.status} />}
-        <section className="facts">
-          <div>
-            Folio <span>{release}</span>
-          </div>
-          {deployed && (
-            <>
-              <div>
-                Deployed <span>{deployed}</span>
-              </div>
-              {pending ? (
-                <small>Finish syncing your changes before reloading.</small>
-              ) : (
-                <button className="secondary" onClick={() => location.reload()}>
-                  Reload Folio
-                </button>
-              )}
-            </>
-          )}
-        </section>
-      </div>
+    <Modal
+      size="areas"
+      label="Settings"
+      title={area?.name ?? 'Settings'}
+      close={close}
+      side={!small && list}
+      back={
+        small && area
+          ? () => {
+              setLeft(area.name)
+              choose(undefined)
+            }
+          : undefined
+      }
+    >
+      {area ? (
+        <div key={area.name} className="settings settings-page">
+          {area.page}
+        </div>
+      ) : (
+        list
+      )}
     </Modal>
   )
 }

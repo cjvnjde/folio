@@ -51,7 +51,7 @@ A voice model turns what you [dictate](../write/voice-notes.md) into text, in no
 
 ## 4. Try it
 
-Open a note, press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd> and ask: “What is this note about?” Then go on with [Chat](chat.md).
+Open a note, press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd> and ask: “What is this note about?” Then go on with [Chat](chat.md), or tell the assistant [how it should always work](memory.md).
 
 ## Add web search
 
@@ -82,7 +82,7 @@ They count for each run of a [scheduled task](scheduled-tasks.md) too. These are
 
 ## Turn it off
 
-- **On one device:** **Settings → Enable AI features**. This hides comments too.
+- **On one device:** **Settings → AI → Enable AI features**. This hides comments too.
 - **Everywhere:** remove `AI_BASE_URL` and start Folio again.
 
 ## If it doesn't work
@@ -93,4 +93,4 @@ They count for each run of a [scheduled task](scheduled-tasks.md) too. These are
 | An error after each question | Whether the model can use tools, and whether you have credit |
 | The whole answer at once, at the end | [Buffering in your proxy](../install/server.md#with-another-proxy) |
 | Recordings get no text | Whether the model with **Voice** can write down speech. Many providers don't say which ones can |
-| No chat at all | **Settings → Enable AI features**, and that a chat model is enabled |
+| No chat at all | **Settings → AI → Enable AI features**, and that a chat model is enabled |

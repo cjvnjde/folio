@@ -28,7 +28,7 @@ import (
 // how to add a tool. Don't make this list longer to get a test to pass: what
 // one AI can do, the other one should be able to do too.
 var (
-	onlyAssistant = []string{"resize_block"}
+	onlyAssistant = []string{"resize_block", "remember"}
 	onlyMCP       = []string{"upload_asset", "clear_trash", "git_status", "git_sync"}
 	extra         = []string{"finalReply", "expectedRevision", "idempotencyKey"}
 )

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { statusOf, syncGit, type GitStatus } from '../api'
 import './git-settings.css'
 
@@ -22,13 +22,10 @@ function sorted(paths: string[]) {
 
 export function GitSettings({
   status,
-  stuck,
   show,
   refresh,
 }: {
   status: GitStatus
-  /** The owner probably came for this. */
-  stuck: boolean
   show: (status: GitStatus) => void
   refresh: () => Promise<void>
 }) {
@@ -59,18 +56,10 @@ export function GitSettings({
   const complete = useEffectEvent(() => {
     if (needsConfirm && status.pending && !busy) void sync(false)
   })
-  const section = useRef<HTMLElement>(null)
-  const arrive = useEffectEvent(() => {
-    if (stuck) section.current?.scrollIntoView({ block: 'start' })
-  })
-  useEffect(() => {
-    arrive()
-    complete()
-  }, [])
+  useEffect(() => complete(), [])
 
   return (
-    <section ref={section} className="facts git-settings">
-      <h3>Git</h3>
+    <section className="facts git-settings">
       <small>{about[mode]}</small>
       {repository && (
         <div>

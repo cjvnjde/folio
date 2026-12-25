@@ -31,7 +31,7 @@ You can also open another note, close Folio or turn off your device. Your server
 | Research | “Find ten slow films from the last five years, and make a table with year, country and poster.” |
 | Learn Folio | “How do I record a voice note?” |
 
-The assistant knows the open note. It finds others by itself, and moves or deletes files only when you ask. It can also read these docs, for the version of Folio that you run.
+The assistant knows the open note. It finds others by itself, and moves or deletes files only when you ask. It can also read these docs, for the version of Folio that you run. What you tell it about yourself, it can [remember for other chats](memory.md).
 
 ## Research the web
 

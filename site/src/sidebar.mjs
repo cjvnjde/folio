@@ -62,6 +62,7 @@ export const sidebar = [
       page('Set up a provider', 'ai/set-up'),
       page('Chat', 'ai/chat'),
       page('Saved prompts', 'ai/saved-prompts'),
+      page('Instructions and memory', 'ai/memory'),
       page('Scheduled tasks', 'ai/scheduled-tasks'),
       page('Comments', 'ai/comments'),
       page('AI and pictures', 'ai/pictures'),

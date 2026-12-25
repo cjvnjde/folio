@@ -1,0 +1,85 @@
+/* The list of areas: beside the chosen one, or on a phone as the first page. */
+.settings-areas {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-areas.side {
+  flex: none;
+  width: 190px;
+  padding: var(--space) 10px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+.settings-areas.side h2 {
+  padding: 0 10px 12px;
+}
+.settings-areas button {
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 10px;
+  justify-content: flex-start;
+  text-align: start;
+}
+.settings-areas button[aria-current] {
+  background: var(--hover);
+  font-weight: 550;
+}
+.settings-areas svg {
+  flex: none;
+  color: var(--muted);
+}
+.settings-areas button > span:first-of-type {
+  flex: 1;
+}
+.settings-areas.page {
+  gap: 0;
+}
+.settings-areas.page button {
+  min-height: 50px;
+  padding-inline: 4px;
+  border-radius: 0;
+}
+.settings-areas.page button + button {
+  border-top: 1px solid var(--line);
+}
+.settings-areas.page small {
+  min-width: 0;
+  max-width: 55%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings .instructions {
+  display: block;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.instructions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.settings .instructions small {
+  margin: 0;
+}
+.instructions textarea {
+  display: block;
+  width: 100%;
+  min-height: 112px;
+  max-height: 40dvh;
+  margin-top: 8px;
+  resize: none;
+  field-sizing: content;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-page,
+  .instructions-head small {
+    animation: folio-fade var(--quick) var(--ease);
+  }
+}

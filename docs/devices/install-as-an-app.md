@@ -34,4 +34,4 @@ Leave **Keep me signed in** checked, and wait for **Synced** once. Then all your
 
 ## Updates
 
-The app updates itself when your server has a new version. **Settings** shows if one is waiting.
+The app updates itself when your server has a new version. **Settings → About** shows if one is waiting.

@@ -50,4 +50,4 @@ See [If it doesn't work](../ai/set-up.md#if-it-doesnt-work).
 
 ## Get help
 
-Open an [issue on GitHub](https://github.com/cjvnjde/folio/issues) with the version from **Settings**, what you did, and the lines from the log. Leave out passwords, keys, tokens and private notes.
+Open an [issue on GitHub](https://github.com/cjvnjde/folio/issues) with the version from **Settings → About**, what you did, and the lines from the log. Leave out passwords, keys, tokens and private notes.

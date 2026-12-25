@@ -600,10 +600,40 @@ export const shots = {
     },
   },
   settings: {
-    size: [1280, 1000],
     async take(page) {
       await open(page, 'Trips/Alpine escape')
+      await page.js(`fetch('/api/ai/personal', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Folio': '1' },
+        body: JSON.stringify({ instructions: 'Answer in short sentences. Use metric units. In lists of films, always add the year.' }),
+      }).then((answer) => answer.status)`)
       await page.click('.fn-bottom button', 'Settings')
+      await page.click('dialog[open] nav button', 'AI')
+      await page.wait(`document.querySelector('.instructions textarea')?.value`)
+      await sleep(900)
+      await page.blur()
+      return around(page, 'dialog[open]', 40)
+    },
+  },
+  memory: {
+    async take(page) {
+      await open(page, 'Trips/Alpine escape')
+      const lines = [
+        'Lives in Leiden',
+        'Has a beagle called Bo',
+        'Prefers trains over flights',
+        'Hikes at most 15 km a day',
+        'Sister Kim only watches documentaries',
+      ]
+      for (const [index, text] of lines.entries())
+        await page.js(`fetch('/api/ai/memories/line-${index}', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-Folio': '1' },
+          body: ${JSON.stringify(JSON.stringify({ text }))},
+        }).then((answer) => answer.status)`)
+      await page.click('.fn-bottom button', 'Settings')
+      await page.click('dialog[open] nav button', 'Memory')
+      await page.wait(`document.querySelectorAll('.memory-list li').length === ${lines.length}`)
       await sleep(900)
       await page.blur()
       return around(page, 'dialog[open]', 40)
@@ -626,6 +656,7 @@ export const shots = {
     async take(page) {
       await open(page, 'Trips/Alpine escape')
       await page.click('.fn-bottom button', 'Settings')
+      await page.click('dialog[open] nav button', 'AI')
       await sleep(700)
       await page.click('dialog[open] button', 'Manage models')
       await sleep(1200)

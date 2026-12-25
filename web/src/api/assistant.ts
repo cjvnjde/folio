@@ -39,6 +39,26 @@ export function saveModels(settings: wire.ModelSettings) {
   return json<wire.Config>('/api/ai/models', sending('PUT', settings))
 }
 
+// The owner's instructions for the assistant, and what it remembers.
+export function getPersonal() {
+  return json<wire.Personal>('/api/ai/personal')
+}
+
+export function changePersonal(change: wire.PersonalChange) {
+  return json<wire.Personal>('/api/ai/personal', sending('PUT', change))
+}
+
+const memory = (id: string) => `/api/ai/memories/${encodeURIComponent(id)}`
+
+export function putMemory(id: string, text: string) {
+  const body: wire.MemoryText = { text }
+  return json<wire.Memory>(memory(id), sending('PUT', body))
+}
+
+export async function deleteMemory(id: string) {
+  await request(memory(id), { method: 'DELETE' })
+}
+
 // Starts a run in the background. Sending the same request again starts
 // nothing new: the answer names the run to follow with runEvents.
 export function startRun(body: wire.RunRequest, signal?: AbortSignal) {

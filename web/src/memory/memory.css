@@ -1,0 +1,100 @@
+/* Under an answer of the chat. */
+.remembered {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+.remembered:empty {
+  display: none;
+}
+.remembered li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--button-s);
+}
+.remembered svg {
+  flex: none;
+}
+.remembered li > svg {
+  margin-right: 6px;
+}
+.remembered li > span {
+  min-width: 0;
+  margin-right: 4px;
+  overflow-wrap: anywhere;
+}
+.remembered button {
+  flex: none;
+  width: var(--button-s);
+  height: var(--button-s);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.memory-field {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  font-size: inherit;
+}
+@media (pointer: coarse) {
+  .remembered button {
+    width: var(--button-touch);
+    height: 34px;
+  }
+  /* A smaller text makes iOS zoom in. */
+  .memory-field {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .remembered li {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+}
+
+/* In the settings. */
+.memory-add {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0;
+}
+.memory-add input {
+  flex: 1;
+  min-width: 0;
+}
+.memory-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.memory-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  border-top: 1px solid var(--line);
+}
+/* The text of a line stays where it is when it becomes a field. */
+.memory-list .memory-field {
+  margin-left: -9px;
+}
+.memory-list .memory-text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  margin-left: -8px;
+  justify-content: flex-start;
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.memory-list time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

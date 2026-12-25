@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
+import { ArrowLeft, X } from 'lucide-react'
 import { closeOnBackdrop } from './backdrop'
 import { closeRemoved, openDialog } from './dialogs'
 import { isStill, timing } from './motion'
@@ -32,17 +32,25 @@ function smoothHeight(dialog: HTMLDialogElement) {
 }
 
 // Every dialog of the app. A `list` keeps its place at the top while what it
-// lists changes. An element marked with data-focus gets the focus.
+// lists changes. `areas` is a window of one size, with a list of its pages at the
+// `side`, or `back` to that list. An element marked with data-focus gets the focus.
 export function Modal({
   title,
+  label = title,
   close,
+  back,
+  side,
   children,
   size,
 }: {
   title: string
+  /** The name of the dialog, when the title is the one of a page in it. */
+  label?: string
   close: () => void
+  back?: () => void
+  side?: ReactNode
   children: ReactNode
-  size?: 'large' | 'list'
+  size?: 'large' | 'list' | 'areas'
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const latest = useRef(close)
@@ -61,26 +69,48 @@ export function Modal({
       closeRemoved(dialog, closeDialog)
     }
   }, [])
+  const body = (
+    <div className="dialog-body">
+      <header>
+        {back && (
+          <button
+            type="button"
+            className="icon dialog-back"
+            title="Back"
+            aria-label="Back"
+            autoFocus
+            onClick={back}
+          >
+            <ArrowLeft />
+          </button>
+        )}
+        <h2>{title}</h2>
+        <button type="button" className="icon" title="Close" aria-label="Close" onClick={close}>
+          <X />
+        </button>
+      </header>
+      {children}
+    </div>
+  )
   return createPortal(
     <dialog
       className={'dialog folio-dialog' + (size ? ' ' + size : '')}
-      aria-label={title}
+      aria-label={label}
       ref={ref}
       onCancel={(event) => {
         event.preventDefault()
-        close()
+        ;(back ?? close)()
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <div className="dialog-body">
-        <header>
-          <h2>{title}</h2>
-          <button type="button" className="icon" title="Close" aria-label="Close" onClick={close}>
-            <X />
-          </button>
-        </header>
-        {children}
-      </div>
+      {size === 'areas' ? (
+        <div className="dialog-areas">
+          {side}
+          {body}
+        </div>
+      ) : (
+        body
+      )}
     </dialog>,
     document.body,
   )

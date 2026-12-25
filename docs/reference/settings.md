@@ -96,12 +96,19 @@ Compose itself reads these from the same file:
 | `COMPOSE_FILE` | The Compose files to use, with `:` between them |
 | `COMPOSE_PROJECT_NAME` | The first part of the name of the volume. It has to stay the same |
 
-When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a name of your own next to the version in **Settings**.
+When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a name of your own next to the version in **Settings → About**.
 
 ## Settings in the app
 
 **Settings**, at the bottom of the sidebar, has what you may want to change often.
 
-![The settings with theme, font size, width, spelling and AI models](../images/settings.webp)
+![The settings: a list of areas at the left, and the AI models and instructions beside it](../images/settings.webp)
 
-The look, [the spelling](../write/formatting.md#spelling) and **Enable AI features** count for this browser. The models and [your dictionaries](../write/formatting.md#add-a-language) count for all your devices.
+| Area | What is there | Counts for |
+| --- | --- | --- |
+| **Appearance** | Theme, font size, width of the page | This browser |
+| **Editor** | Markdown and invisible characters, [spelling](../write/formatting.md#spelling) | This browser. [Your dictionaries](../write/formatting.md#add-a-language) are on all devices |
+| **AI** | [Models](../ai/set-up.md#3-choose-models), [instructions](../ai/memory.md#write-instructions) | All your devices. **Enable AI features** counts for this browser |
+| **Memory** | [What the assistant knows about you](../ai/memory.md) | All your devices |
+| **Git** | [The last record or sync](../maintain/git.md) | Your server |
+| **About** | The version, and whether a [newer one](../install/update.md#in-the-browser) is ready | This browser |

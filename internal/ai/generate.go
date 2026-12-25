@@ -24,6 +24,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	final := RunEvent{Reply: reply, Activity: w.activity}
 	final.Edits, final.Actions = w.proposal()
 	final.Tasks = w.prepared()
+	final.Remembered = w.kept
 	if notice != "" {
 		final.Reply += "\n\nContext: " + notice
 	}

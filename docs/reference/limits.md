@@ -35,6 +35,8 @@ What is larger still works as a file. It shows as source or as a link instead of
 | A PDF that the chat opens by itself, in your vault or on the web | 8 MiB |
 | One question | 30 minutes, without the time that it waits for you |
 | Questions at the same time | 4 |
+| Your [instructions](../ai/memory.md) for the assistant | 4,000 characters |
+| What it remembers about you | 200 lines with 300 characters each |
 | [Scheduled tasks](../ai/scheduled-tasks.md#costs-and-limits) | At least 15 minutes between two runs, and 2 tasks at the same time |
 
 In a long note, the assistant searches for the part that it needs. Name a heading or select a passage to help it. [MCP servers](../ai/mcp-servers.md#limits) have limits of their own.

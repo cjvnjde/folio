@@ -10,6 +10,7 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | You… | The provider gets |
 | --- | --- |
 | Ask in the chat | Your message, the open note, all earlier messages of this chat or a [summary](chat.md#long-chats) of them, and what the assistant looks up or looked up before in other notes |
+| Write in a chat or a comment, or run a scheduled task | Also your [instructions and what Folio remembers about you](memory.md) |
 | Select a passage first | The passage and a little text around it. The assistant can still look up more |
 | Comment on text | The passage, the text around it and this conversation. The assistant can look up more |
 | Comment on a picture | The picture and this conversation, not the note |
@@ -33,13 +34,13 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 - A [scheduled task](scheduled-tasks.md#what-a-run-can-change) works by itself, but writes only to the note or folder that you named, and only after you turned it on. You can undo that too.
 - It can't run programs on your server.
 - It can't use an MCP server that you don't mention in the message, and asks you before a tool there may change something. A scheduled task can use only what you allowed when you turned it on.
-- It can't see your password, your settings or your keys.
+- It can't see your password, your keys or your settings, apart from your [instructions](memory.md).
 
 ## Keep notes away from AI
 
 There is no setting for single notes. You can:
 
-- Turn AI off on a device in **Settings**.
+- Turn AI off on a device in **Settings → AI**.
 - Not set up a provider, and use only [comments and notes](../write/first-note.md) without answers.
 - Run a [model of your own](set-up.md#1-get-a-key), so that nothing leaves your machines.
 - Keep your voice on your server: uncheck **Voice** for the model in **Settings → AI → Manage models**. You can still record into a note, without the text.

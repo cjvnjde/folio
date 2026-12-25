@@ -1,0 +1,71 @@
+import { useState } from 'react'
+import { Brain, Pencil, X } from 'lucide-react'
+import type { Remembered } from '../api'
+import { errorMessage } from '../lib/errors'
+import { LineField } from './LineField'
+import { removeLine, saveLine, useLine } from './lines'
+import './memory.css'
+
+function Saved({ line, onError }: { line: Remembered; onError: (message: string) => void }) {
+  const text = useLine(line)
+  const [editing, setEditing] = useState(false)
+  const change = (task: Promise<unknown>) =>
+    task.then(
+      () => {},
+      (error) => {
+        onError(errorMessage(error))
+        throw error
+      },
+    )
+  if (!text) return null
+  return (
+    <li>
+      <Brain size={14} />
+      {editing ? (
+        <LineField
+          text={text}
+          save={(next) => change(saveLine(line.id, next))}
+          close={() => setEditing(false)}
+        />
+      ) : (
+        <>
+          <span dir="auto">Remembered: {text}</span>
+          <button aria-label={`Change “${text}”`} title="Change" onClick={() => setEditing(true)}>
+            <Pencil size={13} />
+          </button>
+          <button
+            aria-label={`Forget “${text}”`}
+            title="Forget"
+            onClick={() => void change(removeLine(line.id)).catch(() => {})}
+          >
+            <X size={14} />
+          </button>
+        </>
+      )}
+    </li>
+  )
+}
+
+/** What an answer saved about the owner, to change it right there. */
+export function RememberedLines({
+  lines,
+  onError,
+}: {
+  lines: Remembered[]
+  onError: (message: string) => void
+}) {
+  return (
+    <ul className="remembered">
+      {lines.map((line) =>
+        line.forgotten ? (
+          <li key={line.id}>
+            <Brain size={14} />
+            <span dir="auto">Forgot: {line.text}</span>
+          </li>
+        ) : (
+          <Saved key={line.id} line={line} onError={onError} />
+        ),
+      )}
+    </ul>
+  )
+}

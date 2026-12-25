@@ -12,6 +12,7 @@
 //   - earlier.go adds the chat before it, and compacts one that is too long
 //   - generate.go asks the model until it answers, and policy.go instructs it
 //     talk.go has what the owner adds meanwhile
+//   - memory.go has what the owner wants in every chat, and what is remembered
 //   - tools.go runs the tools that it calls. They are those of internal/tools,
 //     which MCP clients get too
 //   - servers.go does the same for the MCP servers that the message mentions
@@ -36,6 +37,12 @@ func (s *Service) Register(mux *http.ServeMux) {
 	// Settings → AI: models.go
 	mux.HandleFunc("GET /api/ai/models", s.models)
 	mux.HandleFunc("PUT /api/ai/models", s.putModels)
+
+	// What the assistant has of the owner for every message: memory.go
+	mux.HandleFunc("GET /api/ai/personal", s.getPersonal)
+	mux.HandleFunc("PUT /api/ai/personal", s.putPersonal)
+	mux.HandleFunc("PUT /api/ai/memories/{id}", s.putMemory)
+	mux.HandleFunc("DELETE /api/ai/memories/{id}", s.deleteMemory)
 
 	// A prompt about a note runs in the background and streams its answer: runs.go
 	mux.HandleFunc("POST /api/ai/runs", s.start)

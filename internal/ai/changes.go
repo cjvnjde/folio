@@ -33,6 +33,7 @@ type changes struct {
 	drawn    []string           // IDs of those that were there before and changed
 	sizes    []ProposedEdit     // of blocks on the page
 	ask      func(context.Context, tools.CanvasCall) (tools.CanvasResult, error)
+	memory
 }
 
 // A step is something to do with a file, in the order of the calls.

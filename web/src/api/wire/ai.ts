@@ -257,6 +257,10 @@ export interface RunEvent {
    * changes. They don't run before the owner turns them on.
    */
   tasks?: string[]
+  /**
+   * Remembered are the lines of memory that the answer saved or forgot.
+   */
+  remembered?: Remembered[]
 }
 /**
  * ServerQuestion asks the owner whether a tool of an MCP server may run.
@@ -462,6 +466,61 @@ export interface ChatMessage extends vault.Message {
    * Tasks are the paths of the scheduled tasks that the answer wrote or changed.
    */
   tasks?: string[]
+  /**
+   * Remembered are the lines of memory that the answer saved, as they are now, and
+   * those that it forgot. One that is gone since then is not there.
+   */
+  remembered?: Remembered[]
+}
+/**
+ * Personal is what the assistant has of the owner for every message.
+ * GET /api/ai/personal
+ */
+export interface Personal {
+  /**
+   * Instructions are what it always follows.
+   */
+  instructions: string
+  /**
+   * Remember lets it save what it learns in chats.
+   */
+  remember: boolean
+  /**
+   * Memories are what it remembers, the oldest first.
+   */
+  memories: Memory[]
+}
+/**
+ * PersonalChange is the body of PUT /api/ai/personal. What is left out stays.
+ */
+export interface PersonalChange {
+  instructions?: string
+  remember?: boolean
+}
+/**
+ * Memory is one fact about the owner.
+ */
+export interface Memory {
+  id: string
+  text: string
+  /**
+   * At is when it was saved or changed last.
+   */
+  at: string /* RFC 3339 */
+}
+/**
+ * MemoryText is the body of PUT /api/ai/memories/{id}.
+ */
+export interface MemoryText {
+  text: string
+}
+/**
+ * Remembered is a line of memory that an answer saved or changed, or that it forgot.
+ */
+export interface Remembered {
+  id: string
+  text: string
+  forgotten?: boolean
 }
 /**
  * Compacted tells that a summary took the place of the messages up to an answer.

@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
@@ -19,6 +20,7 @@ type input struct {
 	// Summary stands for the messages of the chat up to this one, which then has
 	// nothing but the instruction.
 	Summary     string     `json:"summary,omitempty"`
+	Memory      []known    `json:"memory,omitempty"`
 	Files       []fileLink `json:"files,omitempty"`
 	Instruction string     `json:"instruction"`
 	Now         string     `json:"now,omitempty"`
@@ -40,6 +42,12 @@ type input struct {
 	Omissions   []string   `json:"omissions,omitempty"`
 }
 
+// known is a line of memory.
+type known struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
 // work is one run: the checked request, what the model may see and change, and
 // how far the run got. Only the goroutine of the run uses it.
 type work struct {
@@ -50,6 +58,7 @@ type work struct {
 	attachments string         // folder for new ones
 	send        func(RunEvent) // events of the run, once it started
 
+	owner Personal // what they want in every chat
 	in    input
 	media []contentPart // pictures and PDFs, in the order of their names in the input
 	scope string        // the text to change: the selection or the whole page
@@ -127,12 +136,27 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	if err := w.showTarget(); err != nil {
 		return nil, err
 	}
+	if err := s.remind(w); err != nil {
+		return nil, err
+	}
 	if w.inChat() {
 		if w.parent, err = s.parentOf(q); err != nil {
 			return nil, err
 		}
 	}
 	return w, nil
+}
+
+// remind gives the run what the owner wrote for all chats, and the memory.
+func (s *Service) remind(w *work) (err error) {
+	if w.owner, err = s.personal(context.Background()); err != nil {
+		return errHistory
+	}
+	w.lines = w.owner.Memories
+	for _, m := range w.lines {
+		w.in.Memory = append(w.in.Memory, known{m.ID, m.Text})
+	}
+	return nil
 }
 
 func validRequest(q RunRequest) bool {

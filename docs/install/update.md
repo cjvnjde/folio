@@ -18,7 +18,7 @@ On Dokploy, deploy again. Without Docker, pull, [build](without-docker.md#build)
 
 ## In the browser
 
-Folio keeps running with the old version until you reload the page. **Settings** shows the version of the app at the bottom. When the server has a newer one, wait for **Synced** and choose **Reload Folio** there.
+Folio keeps running with the old version until you reload the page. **Settings → About** shows the version of the app. When the server has a newer one, wait for **Synced** and choose **Reload Folio** there.
 
 ## Go back
 

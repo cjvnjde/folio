@@ -45,6 +45,7 @@ All text budgets below count UTF-8 bytes, not characters. KiB and MiB are binary
 | --- | --- |
 | Request | 12 MiB JSON body; note text required, at most 4 MiB, no NUL; nonblank prompt with no separate length limit |
 | Scope | The current page, a single passage with up to 512 bytes of context on either side, or up to 16 separate passages totaling 24 KiB. For multiple passages the model receives the quoted regions without the intervening text. The active color scheme informs HTML generation. |
+| The owner | The [instructions and memory](#instructions-and-memory) of the owner, in chats, comments and scheduled tasks. |
 | Comments | Page chat can read discussions of any note on demand, and change them when you ask. Inline chats can only read them. |
 | Discussion | Page chat: [the whole conversation](#what-a-chat-remembers), or its summary and everything after it. Inline runs: the open thread, up to 256 KiB, excluding a matching final user prompt already passed as the instruction. |
 | Attachments | Up to six distinct referenced files or discovered assets. Separate note lookups share the tool history budget. Each shared text source gets `floor(12 KiB / (count(autoIds) + count(contextIds)))` per call for prompt attachments. Additional discovered text assets get 2 KiB each. Shared images and PDFs count in the divisor. Notes and supported text attachments are excerpted if necessary. |
@@ -80,6 +81,19 @@ Folio saves this transcript with each turn, without what is only true for one me
 A message that failed or was stopped is not in the chat, on the screen or here. Turns from before Folio kept transcripts go along with their message and answer.
 
 The instructions stay the same during a chat, and what changes, such as the time, is in the latest message. So a provider can reuse what it computed for the messages before.
+
+### Instructions and memory
+
+What the owner wants in every chat is in two tables of the app's database, not in the vault: `ai_personal` with the instructions and the switch, and `ai_memories` with one line per fact, up to 200 of 300 characters. [memory.go](../internal/ai/memory.go) has all of it.
+
+| | Where the model gets it | Why there |
+| --- | --- | --- |
+| Instructions, up to 4,000 characters | In the system message, before the basics of the guide | They are the owner's words and may direct the model |
+| Memory | As `memory: {id, text}[]` in the latest message | It is data, and it changes: the messages before stay the same for the provider's cache |
+
+**Only a chat can remember**, with the tool `remember`: comments and scheduled tasks have no place to show what they saved. A run keeps its lines to itself and saves them in the transaction of its answer, so a run that fails or is stopped saves nothing. A line that the owner deleted meanwhile stays deleted. IDs come from the ID of the run, so a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't save twice.
+
+The last event of the run and the chat history list in `remembered` what an answer saved, with the text as it is now, and what it forgot. A line that was deleted since is left out. With the switch off, the model has no `remember`, but still gets the lines.
 
 #### Compaction
 

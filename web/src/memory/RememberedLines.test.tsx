@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { expect, it, vi } from 'vitest'
+import { deleteMemory, putMemory } from '../api'
+import { render } from '../assistant/testingDom'
+import { RememberedLines } from './RememberedLines'
+
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  putMemory: vi.fn(async (id: string, text: string) => ({ id, text, at: '' })),
+  deleteMemory: vi.fn(async () => {}),
+}))
+
+const tea = { id: 'tea', text: 'Likes tea' }
+
+it('changes and forgets a line in every chat that shows it', async () => {
+  const onError = vi.fn()
+  const { host, button } = await render(
+    <>
+      <RememberedLines lines={[tea, { id: 'car', text: 'Has a car', forgotten: true }]} onError={onError} />
+      <RememberedLines lines={[tea]} onError={onError} />
+    </>,
+  )
+  const lines = () => [...host.querySelectorAll('li')].map((line) => line.textContent)
+  expect(lines()).toEqual(['Remembered: Likes tea', 'Forgot: Has a car', 'Remembered: Likes tea'])
+  const change = async (text: string, key: string) => {
+    await act(async () => button(`Change “Likes tea”`).click())
+    const field = host.querySelector('input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+  }
+  await change('Likes coffee', 'Escape')
+  expect(putMemory).not.toHaveBeenCalled()
+
+  vi.mocked(putMemory).mockRejectedValueOnce(new Error('No connection'))
+  await change('Likes coffee', 'Enter')
+  expect(onError).toHaveBeenCalledWith('No connection')
+  expect(host.querySelector('input')!.value).toBe('Likes coffee')
+  await act(async () =>
+    host.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  )
+  expect(lines()).toEqual(['Remembered: Likes coffee', 'Forgot: Has a car', 'Remembered: Likes coffee'])
+
+  await act(async () => button('Forget “Likes coffee”').click())
+  expect(deleteMemory).toHaveBeenCalledWith('tea')
+  expect(lines()).toEqual(['Forgot: Has a car'])
+})

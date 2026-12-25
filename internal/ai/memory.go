@@ -1,0 +1,267 @@
+package ai
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"folio/internal/tools"
+	"folio/internal/vault"
+	"folio/internal/wire"
+)
+
+// The assistant has two things for every chat: the instructions that the owner
+// wrote, and a memory of short lines, one fact each. The owner can read and change
+// all of it in the settings.
+//
+// Both are in the state database and not in the vault. They are about the owner
+// and not about a note, and agents that connect to Folio don't get them.
+const memorySchema = `
+CREATE TABLE IF NOT EXISTS ai_memories (
+ seq INTEGER PRIMARY KEY,
+ id TEXT NOT NULL UNIQUE,
+ text TEXT NOT NULL,
+ at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_personal (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ instructions TEXT NOT NULL,
+ remember INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO ai_personal VALUES (1,'',1);`
+
+// All of it goes along with each message.
+const (
+	maxInstructions = 4000 // characters
+	maxMemory       = 300  // characters of a line
+	maxMemories     = 200
+)
+
+// personal is what the owner wrote and what the assistant remembers, the oldest
+// line first.
+func (s *Service) personal(ctx context.Context) (p Personal, err error) {
+	if err = s.db.QueryRowContext(ctx, `SELECT instructions,remember FROM ai_personal`).Scan(&p.Instructions, &p.Remember); err != nil {
+		return p, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id,text,at FROM ai_memories ORDER BY seq`)
+	if err != nil {
+		return p, err
+	}
+	defer rows.Close()
+	p.Memories = []Memory{}
+	for rows.Next() {
+		var m Memory
+		var at int64
+		if err := rows.Scan(&m.ID, &m.Text, &at); err != nil {
+			return p, err
+		}
+		m.At = time.UnixMilli(at).UTC()
+		p.Memories = append(p.Memories, m)
+	}
+	return p, rows.Err()
+}
+
+func (s *Service) getPersonal(w http.ResponseWriter, r *http.Request) {
+	p, err := s.personal(r.Context())
+	if err != nil {
+		refuseMemory(w, err)
+		return
+	}
+	wire.Write(w, 200, p)
+}
+
+func (s *Service) putPersonal(w http.ResponseWriter, r *http.Request) {
+	var q PersonalChange
+	if !wire.Read(w, r, &q, 64<<10) {
+		return
+	}
+	if q.Instructions != nil {
+		*q.Instructions = strings.TrimSpace(*q.Instructions)
+		if utf8.RuneCountInString(*q.Instructions) > maxInstructions {
+			wire.Fail(w, 400, fmt.Sprintf("Instructions can have up to %d characters.", maxInstructions))
+			return
+		}
+	}
+	if _, err := s.db.ExecContext(r.Context(), `UPDATE ai_personal SET instructions=COALESCE(?,instructions),remember=COALESCE(?,remember)`, q.Instructions, q.Remember); err != nil {
+		refuseMemory(w, err)
+		return
+	}
+	s.getPersonal(w, r)
+}
+
+// putMemory adds a line, or changes it.
+func (s *Service) putMemory(w http.ResponseWriter, r *http.Request) {
+	var q MemoryText
+	if !wire.Read(w, r, &q, 64<<10) {
+		return
+	}
+	id, text := r.PathValue("id"), oneLine(q.Text)
+	switch {
+	case !vault.ValidID(id) || text == "":
+		refuse(w, errRequest)
+		return
+	case utf8.RuneCountInString(text) > maxMemory:
+		wire.Fail(w, 400, fmt.Sprintf("A line can have up to %d characters.", maxMemory))
+		return
+	}
+	now := time.Now()
+	result, err := s.db.ExecContext(r.Context(), `INSERT INTO ai_memories(id,text,at) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM ai_memories WHERE id=?) OR (SELECT COUNT(*) FROM ai_memories)<? ON CONFLICT(id) DO UPDATE SET text=excluded.text,at=excluded.at`,
+		id, text, now.UnixMilli(), id, maxMemories)
+	if err != nil {
+		refuseMemory(w, err)
+		return
+	}
+	if n, err := result.RowsAffected(); err == nil && n == 0 {
+		wire.Fail(w, 409, "The memory is full. Delete a line first.")
+		return
+	}
+	wire.Write(w, 200, Memory{ID: id, Text: text, At: now.UTC().Truncate(time.Millisecond)})
+}
+
+func (s *Service) deleteMemory(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.db.ExecContext(r.Context(), `DELETE FROM ai_memories WHERE id=?`, r.PathValue("id")); err != nil {
+		refuseMemory(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func refuseMemory(w http.ResponseWriter, err error) {
+	log.Printf("ai memory: %v", err)
+	wire.Fail(w, 500, "The memory can't be read or changed.")
+}
+
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
+
+// memory is what a run remembers of the owner, with what it saves and forgets.
+type memory struct {
+	lines []Memory
+	kept  []Remembered
+}
+
+// remembering is whether the run can change the memory. Only the chat can: there
+// the owner sees what was saved, under the answer.
+func (w *work) remembering() bool {
+	return w.inChat() && w.target == nil && w.owner.Remember
+}
+
+var rememberTool = tools.Define(tools.Tool{
+	Name:        "remember",
+	Description: "Save a line of memory, or replace the one with this id. Without text, forget it.",
+	Activity:    "Remembering…", Needs: []tools.Scope{tools.Write}, Changes: true,
+}, func(c *tools.Call, in struct {
+	Text string `json:"text,omitempty" jsonschema:"One short fact"`
+	ID   string `json:"id,omitempty"`
+}) (tools.Fields, error) {
+	r, ok := c.Changes.(recorder)
+	switch text := oneLine(in.Text); {
+	case !ok:
+		return nil, problem("unsupported", "The memory can only be changed in a chat.")
+	case text == "":
+		return r.forget(in.ID)
+	default:
+		return r.remember(in.ID, text)
+	}
+})
+
+func (r recorder) remember(id, text string) (tools.Fields, error) {
+	if utf8.RuneCountInString(text) > maxMemory {
+		return nil, problem("invalid_arguments", fmt.Sprintf("A line can have %d characters. Save one short fact at a time.", maxMemory))
+	}
+	if at := slices.IndexFunc(r.lines, func(m Memory) bool { return m.Text == text }); at >= 0 {
+		return tools.Fields{"id": r.lines[at].ID, "known": true}, nil
+	}
+	if id == "" {
+		if len(r.lines) >= maxMemories {
+			return nil, problem("full", "The memory is full. Replace or forget a line that matters less.")
+		}
+		r.count++
+		id = fmt.Sprintf("%s-%d", r.run, r.count)
+		r.lines = append(r.lines, Memory{ID: id, Text: text})
+	} else {
+		at := r.lineAt(id)
+		if at < 0 {
+			return nil, errNoLine
+		}
+		r.lines[at].Text = text
+	}
+	r.keep(Remembered{ID: id, Text: text})
+	return tools.Fields{"id": id}, nil
+}
+
+func (r recorder) forget(id string) (tools.Fields, error) {
+	at := r.lineAt(id)
+	if at < 0 {
+		return nil, errNoLine
+	}
+	text := r.lines[at].Text
+	r.lines = slices.Delete(r.lines, at, at+1)
+	if r.isNew(id) {
+		r.kept = slices.DeleteFunc(r.kept, func(m Remembered) bool { return m.ID == id })
+	} else {
+		r.keep(Remembered{ID: id, Text: text, Forgotten: true})
+	}
+	return tools.Fields{"forgotten": text}, nil
+}
+
+var errNoLine = problem("not_found", "There is no such line in memory.")
+
+func (c *changes) lineAt(id string) int {
+	return slices.IndexFunc(c.lines, func(m Memory) bool { return m.ID == id })
+}
+
+// isNew tells whether this run added a line.
+func (c *changes) isNew(id string) bool { return strings.HasPrefix(id, c.run+"-") }
+
+// keep notes the last thing that happened to a line.
+func (c *changes) keep(m Remembered) {
+	c.kept = append(slices.DeleteFunc(c.kept, func(other Remembered) bool { return other.ID == m.ID }), m)
+}
+
+// saveMemory saves what a run remembers and forgets. What the owner deleted
+// meanwhile doesn't come back.
+func (c *changes) saveMemory(tx *sql.Tx, now time.Time) error {
+	for _, m := range c.kept {
+		var err error
+		switch {
+		case m.Forgotten:
+			_, err = tx.Exec(`DELETE FROM ai_memories WHERE id=?`, m.ID)
+		case c.isNew(m.ID):
+			_, err = tx.Exec(`INSERT INTO ai_memories(id,text,at) VALUES (?,?,?)`, m.ID, m.Text, now.UnixMilli())
+		default:
+			_, err = tx.Exec(`UPDATE ai_memories SET text=?,at=? WHERE id=?`, m.Text, now.UnixMilli(), m.ID)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// savedMemory is what the chat keeps of that: only the names of lines that are
+// there, because the owner can change them.
+func (c *changes) savedMemory() []Remembered {
+	list := slices.Clone(c.kept)
+	for i := range list {
+		if !list[i].Forgotten {
+			list[i].Text = ""
+		}
+	}
+	return list
+}
+
+// remembered are the lines that an answer saved, as they are now.
+func remembered(saved []Remembered, now map[string]string) []Remembered {
+	for i := range saved {
+		if !saved[i].Forgotten {
+			saved[i].Text = now[saved[i].ID]
+		}
+	}
+	return slices.DeleteFunc(saved, func(m Remembered) bool { return m.Text == "" })
+}

@@ -203,6 +203,8 @@ type RunEvent struct {
 	// Tasks are the paths of the scheduled tasks that the answer writes or
 	// changes. They don't run before the owner turns them on.
 	Tasks []string `json:"tasks,omitempty"`
+	// Remembered are the lines of memory that the answer saved or forgot.
+	Remembered []Remembered `json:"remembered,omitempty"`
 }
 
 // ServerQuestion asks the owner whether a tool of an MCP server may run.
@@ -360,6 +362,46 @@ type ChatMessage struct {
 	Activity []Activity `json:"activity,omitempty"`
 	// Tasks are the paths of the scheduled tasks that the answer wrote or changed.
 	Tasks []string `json:"tasks,omitempty"`
+	// Remembered are the lines of memory that the answer saved, as they are now, and
+	// those that it forgot. One that is gone since then is not there.
+	Remembered []Remembered `json:"remembered,omitempty"`
+}
+
+// Personal is what the assistant has of the owner for every message.
+// GET /api/ai/personal
+type Personal struct {
+	// Instructions are what it always follows.
+	Instructions string `json:"instructions"`
+	// Remember lets it save what it learns in chats.
+	Remember bool `json:"remember"`
+	// Memories are what it remembers, the oldest first.
+	Memories []Memory `json:"memories"`
+}
+
+// PersonalChange is the body of PUT /api/ai/personal. What is left out stays.
+type PersonalChange struct {
+	Instructions *string `json:"instructions,omitempty"`
+	Remember     *bool   `json:"remember,omitempty"`
+}
+
+// Memory is one fact about the owner.
+type Memory struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	// At is when it was saved or changed last.
+	At time.Time `json:"at"`
+}
+
+// MemoryText is the body of PUT /api/ai/memories/{id}.
+type MemoryText struct {
+	Text string `json:"text"`
+}
+
+// Remembered is a line of memory that an answer saved or changed, or that it forgot.
+type Remembered struct {
+	ID        string `json:"id"`
+	Text      string `json:"text"`
+	Forgotten bool   `json:"forgotten,omitzero"`
 }
 
 // Compacted tells that a summary took the place of the messages up to an answer.

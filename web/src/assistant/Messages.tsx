@@ -2,6 +2,7 @@ import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } 
 import { ChevronRight } from 'lucide-react'
 import type { AnswerEdits, ChatMessage, Document, Entry, Passage } from '../api'
 import { matches } from '../markdown/passages'
+import { RememberedLines } from '../memory/RememberedLines'
 import { TaskCards } from '../tasks/TaskCards'
 import { contextFiles, type ContextFiles } from './context'
 import { Did, worked } from './Did'
@@ -149,6 +150,9 @@ export function Messages({
             )}
             <Answer {...{ text, doc, options }} />
             {!!tasks?.length && <TaskCards paths={tasks} tasks={options.tasks} vault={options.vault} />}
+            {!!message.remembered?.length && (
+              <RememberedLines lines={message.remembered} onError={options.onError} />
+            )}
             {tools ?? (changed && <ShowEdits edits={changed} align="end" />)}
           </div>
         ) : actions?.editing?.id === id ? (

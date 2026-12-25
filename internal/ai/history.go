@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS ai_turns (
  tasks TEXT NOT NULL DEFAULT '[]',
  edits TEXT NOT NULL DEFAULT '[]',
  activity TEXT NOT NULL DEFAULT '[]',
+ remembered TEXT NOT NULL DEFAULT '[]',
  parent TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
@@ -68,6 +69,8 @@ func openHistory(db *sql.DB) error {
 		{"edits", `TEXT NOT NULL DEFAULT '[]'`},
 		// What the assistant did, for the owner to read.
 		{"activity", `TEXT NOT NULL DEFAULT '[]'`},
+		// The lines of memory that it saved or forgot.
+		{"remembered", `TEXT NOT NULL DEFAULT '[]'`},
 	} {
 		if _, err := ensureColumn(db, column.name, column.definition); err != nil {
 			return err
@@ -217,8 +220,15 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,edits,parent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(edits), w.parent); err != nil {
+		if err := w.saveMemory(tx, time.Now()); err != nil {
+			return errHistory
+		}
+		remembered, err := json.Marshal(w.savedMemory())
+		if err != nil {
+			return errHistory
+		}
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,edits,remembered,parent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(edits), string(remembered), w.parent); err != nil {
 			return errHistory
 		}
 	}
@@ -330,9 +340,17 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]Conversation, error) {
+	owner, err := s.personal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	memory := make(map[string]string, len(owner.Memories))
+	for _, m := range owner.Memories {
+		memory[m.ID] = m.Text
+	}
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? AND conversation_id<>'' GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
-) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,parent FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
+) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,remembered,parent FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
 	if err != nil {
 		return nil, err
 	}
@@ -341,15 +359,19 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 	for rows.Next() {
 		var cid, rid, prompt, reply, did, parent string
 		var start, end int64
-		var refs, summary, made, wrote string
+		var refs, summary, made, wrote, saved string
 		var passages []Passage
 		var calls []ServerCall
 		var tasks []string
 		var activity []Activity
-		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &parent); err != nil {
+		var lines []Remembered
+		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &saved, &parent); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(did), &activity); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(saved), &lines); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(wrote), &tasks); err != nil {
@@ -377,7 +399,7 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 		}
 		chat.Messages = append(chat.Messages,
 			ChatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages, After: after},
-			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary, Activity: activity, Tasks: tasks})
+			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary, Activity: activity, Tasks: tasks, Remembered: remembered(lines, memory)})
 	}
 	return chats, rows.Err()
 }

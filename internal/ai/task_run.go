@@ -360,6 +360,9 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 			}
 		}
 	}
+	if err := s.remind(w); err != nil {
+		return nil, err
+	}
 	w.recall()
 	return w, nil
 }

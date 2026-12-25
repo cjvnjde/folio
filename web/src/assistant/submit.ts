@@ -22,6 +22,7 @@ import { abortable } from './abortable'
 import type { Book } from './book'
 import { lookAtCanvas } from './canvas'
 import { applyChange, resizeBlocks, validate } from './changes'
+import { noteRemembered } from '../memory/lines'
 import { contextFiles, passageMentions, sharedBy } from './context'
 import type { PromptDraft, Waiting } from './drafts'
 import { commentOnImage } from './images'
@@ -359,7 +360,9 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       ...message(requestId, 'ai', (applied && outcomes[applied.outcome]) ?? result.reply ?? ''),
       activity: result.activity,
       tasks: result.tasks,
+      remembered: result.remembered,
     }
+    noteRemembered(result.remembered)
     const changed = applied && applied.outcome !== 'skipped'
     if (changed && edits.length) book.addEdits(id, answer.id, edits)
     if (prompt) book.addTurn(id, prompt.conversationId, user, answer)
