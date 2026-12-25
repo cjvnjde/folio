@@ -722,6 +722,7 @@
 }
 .folio-editor .folio-rendered.folio-list-media:has(> .fr-widget > .fr-sized) {
   margin-left: var(--inset, 0px);
+  padding-inline: var(--li-pad) 0;
   width: auto;
 }
 .folio-editor .folio-rendered.folio-list-media > .fr-widget:has(> .fr-sized) {
@@ -840,12 +841,16 @@
   background: none;
 }
 /* Lay out wide blocks against the whole page. Comments only clip the
-   right edge of the scrollable frame, leaving the original left edge alone. */
+   right edge of the scrollable frame, leaving the original left edge alone. What
+   sticks out, such as the grip of a row, has its room in the padding: browsers
+   leave out an overflow-clip-margin when only one direction is clipped. */
 .folio-editor .folio-rendered:has(> .fr-table:not(.fr-editing), > .fr-widget > .fr-sized) {
-  margin-left: calc(-1 * var(--ed-inset, 0px));
+  --room: 12px;
+  box-sizing: content-box;
+  margin-left: calc(-1 * var(--ed-inset, 0px) - var(--room));
+  padding-inline: var(--room);
   width: var(--ed-visible, 100%);
   overflow-x: clip;
-  overflow-clip-margin: 12px;
 }
 .folio-rendered > .fr-widget:has(> .fr-sized),
 .folio-rendered > .fr-table:not(.fr-editing) {
@@ -868,7 +873,7 @@
 .folio-editor .folio-rendered:not(.folio-inset):has(> .fr-gallery) {
   --lead: calc(var(--ed-inset, 0px) + var(--ed-margin, 0px));
   margin-left: calc(-1 * var(--lead));
-  padding-left: 0;
+  padding-inline: 0;
   width: var(--ed-bleed, 100%);
 }
 .folio-editor .folio-rendered:not(.folio-inset) > .fr-gallery .fr-strip {
