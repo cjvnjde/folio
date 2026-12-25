@@ -136,6 +136,14 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const unsent = comments.filter((t) => inputs[t.id]?.text.trim() && (commentsHost || t.id !== active)).length
   const { onUnsent } = options
   useEffect(() => onUnsent(unsent), [unsent, onUnsent])
+  // Who opens a chat from a list wants to write in it. The panel may still be on its way.
+  const [toWrite, writeIn] = useState('')
+  useEffect(() => {
+    if (!toWrite || toWrite !== id || !chatHost || hidden) return
+    writeIn('')
+    // A touch keyboard would cover what is there to read.
+    if (!touch) input.current?.focus({ preventScroll: true })
+  }, [toWrite, id, chatHost, hidden, touch])
   const showComments = useEffectEvent(() => options.showComments())
   useLayoutEffect(() => {
     if (wasFloating.current && !room && active && !commentsHost && !chatHost) showComments()
@@ -251,7 +259,11 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       const thread = doc?.threads.find((t) => t.id === key)
       if (thread) select(thread)
     },
-    showConversation: (noteId, conversationId) => book.selectChat(noteId, conversationId),
+    showConversation(noteId, conversationId) {
+      book.selectChat(noteId, conversationId)
+      if (options.minimized) options.setMinimized(false)
+      writeIn(noteId)
+    },
     forget: ({ id: chat, documentId }) => book.forget(documentId ?? keyOf(chat), chat),
     collapse,
   }))

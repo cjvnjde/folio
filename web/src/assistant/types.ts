@@ -17,7 +17,7 @@ export interface AssistantHandle {
   comment: (range: SourceRange) => void
   commentMedia: (range: SourceRange, create: boolean) => void
   showThread: (id: string) => void
-  /** Makes one of the chats of a note the one that shows. */
+  /** Makes one of the chats of a note the one that shows, ready to write in. */
   showConversation: (noteId: string, id: string) => void
   /** Drops what is kept of a chat that was deleted. */
   forget: (chat: ChatInfo) => void

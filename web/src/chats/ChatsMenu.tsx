@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { Check, Ellipsis, FileText, MessageCircle, MessagesSquare } from 'lucide-react'
+import { Check, FileText, ListFilter, MessageCircle, MessagesSquare } from 'lucide-react'
 import type { ChatKind } from '../api'
 import { MenuPopup } from '../ui/MenuPopup'
 
@@ -11,16 +11,17 @@ const kinds = [
 
 /** Which chats the sidebar lists. */
 export function ChatsMenu({ kind, onKind }: { kind: ChatKind; onKind: (kind: ChatKind) => void }) {
+  const chosen = kinds.find(({ value }) => value === kind)
   return (
     <Menu.Root>
       <Menu.Trigger
         className={kind === 'all' ? 'icon' : 'icon is-filtered'}
-        title="Chat options"
-        aria-label="Chat options"
+        title={`Filter · ${chosen?.label}`}
+        aria-label={`Filter chats · ${chosen?.label}`}
       >
-        <Ellipsis size={16} />
+        <ListFilter size={16} />
       </Menu.Trigger>
-      <MenuPopup label="Chat options" align="end">
+      <MenuPopup label="Filter chats" align="end">
         <Menu.RadioGroup value={kind} onValueChange={onKind}>
           {kinds.map(({ value, label, Icon }) => (
             <Menu.RadioItem key={value} value={value} closeOnClick>

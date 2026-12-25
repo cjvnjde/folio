@@ -146,3 +146,18 @@ it('tells in the minimized chat that an answer waits, and opens it from there', 
   await show(null, undefined, { minimized: true })
   expect(status()).toBeUndefined()
 })
+
+it('is ready to write in the chat of a note that was opened from a list', async () => {
+  const { handle, show } = await assistant()
+  const panel = document.body.appendChild(document.createElement('div'))
+  const field = () => panel.querySelector('[aria-label="Message"]')
+  await act(async () => handle.current!.showConversation('page', 'chat'))
+  expect(document.activeElement).toBe(document.body)
+  // The panel comes after the note.
+  await show(null, undefined, { chatHost: panel })
+  expect(field()).not.toBeNull()
+  expect(document.activeElement).toBe(field())
+  await act(async () => (document.activeElement as HTMLElement).blur())
+  await show(null, 'hello there', { chatHost: panel })
+  expect(document.activeElement).toBe(document.body)
+})
