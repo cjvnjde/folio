@@ -9,9 +9,9 @@ describe('dates in properties', () => {
     expect(['2027-01-08', '2027-01-08T09:30', '2027-01-08 09:30:00'].map(dayIn)).toEqual(
       Array(3).fill('2027-01-08'),
     )
-    expect(['2027-13-08', '2027-1-8', 'on 2027-01-08', '2027-01-081', ''].map(dayIn)).toEqual(
-      Array(5).fill(undefined),
-    )
+    const others = ['2027-13-08', '2027-1-8', 'on 2027-01-08', '2027-01-081', '']
+    expect([...others, '2027-02-30', '2027-02-29T10:00'].map(dayIn)).toEqual(Array(7).fill(undefined))
+    expect(dayIn('2028-02-29')).toBe('2028-02-29')
     expect(['2027-01-08', '2027-01-08T09:30', '2027-01-08 09:30:00'].map(timeIn)).toEqual([
       '',
       '09:30',

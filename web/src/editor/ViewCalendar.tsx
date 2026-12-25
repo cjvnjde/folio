@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { Popover } from '@base-ui/react/popover'
 import { DndContext, DragOverlay, useDraggable, useDroppable } from '@dnd-kit/core'
 import dayjs, { type Dayjs } from 'dayjs'
 import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react'
 import { BackCloses } from '../ui/BackCloses'
-import { dayName, dayOf, daysAround, format, onDay, timeIn } from './calendar'
+import { dayName, dayOf, daysAround, format, onDay, timeIn, timeOf } from './calendar'
 import type { ViewParts } from './DynamicView'
 import { NewNote } from './NewNote'
 import { ValueEditor } from './ValueEditor'
@@ -13,10 +13,11 @@ import { rowName } from './viewActions'
 import { CardTitle, CardValues, opensNote, stop } from './ViewCard'
 import { abovePointer, landing, useCarried, type Carried } from './viewDrag'
 import { countLabel, isProperty, typeOf, type ViewRow } from './views'
+import { ofNote } from './viewSettings'
 
 const key = (day: Dayjs) => day.format('YYYY-MM-DD')
 
-// The day that somebody looks at. The note forgets a view that is scrolled away.
+// The day that somebody looks at, if it is not today. The note forgets a view that is scrolled away.
 const places = new Map<string, string>()
 
 /** How many notes a day has room for. */
@@ -30,13 +31,18 @@ export function ViewCalendar({
   const { settings, rows, notes, props, actions, box } = view
   const { date, tasks, folder, limit } = settings
   const place = `${props.doc.id} ${folder} ${date} ${tasks}`
-  const today = key(dayjs())
-  const [day, setDay] = useState(() => places.get(place) ?? today)
-  const [open, setOpen] = useState<string>()
+  const today = useToday()
+  const [seen, setSeen] = useState(() => places.get(place))
+  const day = seen ?? today
+  const [open, setOpen] = useState(false)
+  // The day with the list. It stays there while the list closes.
+  const [listDay, setListDay] = useState(today)
   const { grid, carried, dragging, carry, context } = useCarried(rows)
   // From the list of a day, a small chip is dragged in place of the card.
   const [listed, setListed] = useState(false)
   const compact = useCompact(box)
+  // The list of a day is below the month then. It doesn't come back with the room.
+  if (compact && open) setOpen(false)
 
   const month = dayjs(day)
   const days = daysAround(month)
@@ -48,13 +54,16 @@ export function ViewCalendar({
     visible
       .filter(({ row, day }) => (!still && row.key === carried?.row.key ? carried.to : day) === id)
       .map(({ row }) => row)
-      .toSorted((a, b) => timeIn(a.data.get(date)!).localeCompare(timeIn(b.data.get(date)!)))
+      .toSorted((a, b) => timeOf(a, date).localeCompare(timeOf(b, date)))
   const canMove = (row: ViewRow) => !!props.editNote && isProperty(date, row, tasks)
 
-  function look(next: string) {
-    places.set(place, next)
-    setDay(next)
+  /** Goes to a day, or to today without one, which is another day tomorrow. */
+  function look(next?: string) {
+    if (next) places.set(place, next)
+    else places.delete(place)
+    setSeen(next)
   }
+  const numberOf = (day: string) => grid.current?.querySelector<HTMLElement>(`[data-day="${day}"]`) ?? null
   function move(row: ViewRow, to: string) {
     const value = row.data.get(date)!
     const type = typeOf(notes, date, row)
@@ -71,14 +80,11 @@ export function ViewCalendar({
     const from = (event.target as HTMLElement).dataset.day
     if (!steps || !from || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
     event.preventDefault()
-    look(key(dayjs(from).add(steps, 'day')))
-    focused.current = true
+    const next = key(dayjs(from).add(steps, 'day'))
+    // The day can be in a month that is not there yet.
+    flushSync(() => look(next))
+    numberOf(next)?.focus()
   }
-  const focused = useRef(false)
-  useEffect(() => {
-    if (focused.current) grid.current?.querySelector<HTMLElement>(`[data-day="${day}"]`)?.focus()
-    focused.current = false
-  }, [day, grid])
 
   const list = (day: string) => (
     <DayList
@@ -87,7 +93,7 @@ export function ViewCalendar({
       view={view}
       canMove={canMove}
       add={
-        props.createNote && !tasks && date !== 'edited'
+        props.createNote && !tasks && ofNote(date) && date !== 'edited'
           ? (name) => actions.create(name, settings, notes, [[date, { type: 'Date', value: day }]])
           : undefined
       }
@@ -118,14 +124,14 @@ export function ViewCalendar({
       onDragEnd={({ over }) => {
         const to = over && String(over.id)
         if (!carried || !to || to === carried.from) return carry()
-        setOpen(undefined)
+        setOpen(false)
         carry({ ...carried, to, rows })
         move(carried.row, to)
       }}
     >
       <div className="view-calendar view-drags" data-compact={compact || undefined}>
         <header>
-          <button type="button" onClick={() => look(today)}>
+          <button type="button" onClick={() => look()}>
             Today
           </button>
           <button
@@ -173,7 +179,12 @@ export function ViewCalendar({
                 canMove={canMove}
                 carried={carried?.to === id ? carried : undefined}
                 view={view}
-                onOpen={() => (compact ? look(id) : setOpen(id))}
+                onOpen={() => {
+                  if (compact) return look(id)
+                  // A second click closes the list again.
+                  setOpen(!open || id !== listDay)
+                  setListDay(id)
+                }}
               />
             )
           })}
@@ -187,24 +198,29 @@ export function ViewCalendar({
       )}
       {children(summary.filter(Boolean).join(' · '))}
       {!compact && (
-        <Popover.Root open={!!open} onOpenChange={(open) => open || setOpen(undefined)}>
+        <Popover.Root
+          open={open}
+          onOpenChange={(_, { reason, event }) => {
+            // The day itself opens and closes its list.
+            const own = numberOf(listDay)?.parentElement?.contains(event.target as Node)
+            if (reason !== 'outside-press' || !own) setOpen(false)
+          }}
+        >
           <Popover.Portal>
             <Popover.Positioner
+              // It only looks for its place once, so each day has a list of its own.
+              key={listDay}
               className="folio-view-layer"
-              anchor={() => grid.current?.querySelector(`[data-day="${open}"]`) ?? null}
+              anchor={() => numberOf(listDay)}
               align="start"
               sideOffset={6}
               collisionPadding={8}
             >
               <Popover.Popup className="menu view-menu view-day-list" onClick={stop}>
-                {open && (
-                  <>
-                    <Popover.Title render={<h3 />}>
-                      {format(dayjs(open), { weekday: 'long', day: 'numeric', month: 'long' })}
-                    </Popover.Title>
-                    {list(open)}
-                  </>
-                )}
+                <Popover.Title render={<h3 />}>
+                  {format(dayjs(listDay), { weekday: 'long', day: 'numeric', month: 'long' })}
+                </Popover.Title>
+                {list(listDay)}
                 <BackCloses />
               </Popover.Popup>
             </Popover.Positioner>
@@ -229,6 +245,22 @@ export function ViewCalendar({
       )}
     </DndContext>
   )
+}
+
+/** Today, also when the calendar stays open for longer than that. */
+function useToday() {
+  const [today, setToday] = useState(() => key(dayjs()))
+  useEffect(() => {
+    const check = () => setToday(key(dayjs()))
+    // A timer until midnight would be late after the computer slept.
+    const timer = setInterval(check, 60_000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [])
+  return today
 }
 
 /** Whether there is too little room for names in the days. */

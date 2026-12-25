@@ -674,6 +674,10 @@ describe('a calendar', () => {
     await view.key('ArrowRight')
     expect(document.activeElement).toBe(day(view, '2027-01-01'))
     expect(title(view)).toBe('January 2027')
+    // A click can also have put the focus on a day.
+    day(view, '2027-01-08').focus()
+    await view.key('ArrowUp')
+    expect(document.activeElement).toBe(day(view, '2027-01-01'))
     await press(view, 'Today')
   })
 
@@ -689,6 +693,72 @@ describe('a calendar', () => {
     expect(view.files.get('Trips/Paris.md')).toBe('---\nwhen: 2026-12-11\n---')
     expect(list()).toEqual(['OsloBooked'])
     expect(days(view)).toEqual(['10 09:30Oslo', '11 Paris', '2 Rome'])
+  })
+
+  it('opens the list at the day that was clicked last, and closes it with a second click', async () => {
+    const view = await open(calendar, dated)
+    // Everything is where its column is.
+    const places = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const cell = this.closest<HTMLElement>('.view-day-cell')
+      const at = cell ? view.all('.view-day-cell').indexOf(cell) : 0
+      return new DOMRect((at % 7) * 100, Math.floor(at / 7) * 100, 20, 20)
+    })
+    onTestFinished(() => places.mockRestore())
+    const list = () => {
+      const [found, ...others] = view.all('[role=dialog][data-open]')
+      expect(others).toEqual([])
+      if (!found) return
+      const at = new DOMMatrix(found.parentElement!.style.transform)
+      return { cards: found.querySelectorAll('.view-card').length, left: at.e }
+    }
+    const column = (date: string) =>
+      (view.all('.view-day-cell').indexOf(day(view, date).parentElement!) % 7) * 100
+    for (const [date, cards] of [
+      ['2026-12-10', 2],
+      ['2026-12-08', 0],
+      ['2027-01-02', 1],
+    ] as const) {
+      await view.click(day(view, date))
+      expect(list()).toEqual({ cards, left: column(date) })
+    }
+    await view.click(day(view, '2027-01-02').parentElement!)
+    expect(list()).toBeUndefined()
+    day(view, '2027-01-02').focus()
+    await view.click(day(view, '2027-01-02'))
+    expect(list()?.cards).toBe(1)
+    await view.key('Escape')
+    expect(list()).toBeUndefined()
+    expect(document.activeElement).toBe(day(view, '2027-01-02'))
+  })
+
+  it('counts a day that does not exist as no date', async () => {
+    const view = await open(calendar, {
+      ...dated,
+      'Trips/Never.md': '---\nwhen: 2026-12-32\n---',
+      'Trips/Nor.md': '---\nwhen: 2027-02-30\n---',
+    })
+    expect(view.host.querySelector('small')!.textContent).toBe(
+      '2 notes · 2 in other months · 3 without a date',
+    )
+  })
+
+  it('stays at today when the next day begins, unless somebody looks at another one', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-12-31T23:59:30'),
+      toFake: ['Date', 'setInterval', 'clearInterval'],
+    })
+    const view = await open(calendar, dated)
+    const today = () => view.host.querySelector<HTMLElement>('[aria-current=date]')?.dataset.day
+    expect([title(view), today()]).toEqual(['December 2026', '2026-12-31'])
+    await view.run(() => vi.advanceTimersByTime(60_000))
+    expect([title(view), today()]).toEqual(['January 2027', '2027-01-01'])
+    await press(view, 'Next month')
+    await view.run(() => vi.advanceTimersByTime(24 * 60 * 60_000))
+    expect(title(view)).toBe('February 2027')
+    await press(view, 'Today')
+    expect([title(view), today()]).toEqual(['January 2027', '2027-01-02'])
   })
 
   it('creates a note on a day', async () => {
@@ -755,6 +825,25 @@ describe('a calendar', () => {
     await view.draw()
     expect(days(view)).toEqual(['22 Alps Crete Oslo 2 more'])
     await view.click(day(view, '2026-12-22'))
+    expect(view.all('[role=dialog] :is(.view-card-menu, .view-new)')).toEqual([])
+  })
+
+  it('has the last edits of a day in the order of the time here', async () => {
+    const view = await open('layout: calendar\ndate: edited', dated)
+    // In most zones, one of these times is on another day in UTC.
+    const hours: Record<string, number> = { 'Trips/Rome.md': 0, 'Trips/Oslo.md': 12, 'Trips/Alps.md': 23 }
+    view.props.entries = view.props.entries
+      .filter(({ id }) => id in hours)
+      .map((entry) => ({ ...entry, editedAt: new Date(2026, 11, 22, hours[entry.id], 30).toISOString() }))
+    await view.draw()
+    expect(days(view)).toEqual(['22 Rome Oslo Alps'])
+  })
+
+  it('shows notes that are called like their day, without a way to add one', async () => {
+    const view = await open('layout: calendar\ndate: note', { 'Daily/2026-12-22.md': 'Nothing much' })
+    expect(days(view)).toEqual(['22 2026-12-22'])
+    await view.click(day(view, '2026-12-22'))
+    expect(view.all('[role=dialog] .view-card')).toHaveLength(1)
     expect(view.all('[role=dialog] :is(.view-card-menu, .view-new)')).toEqual([])
   })
 })

@@ -502,6 +502,8 @@ section + section .view-group {
   border-radius: var(--corner-full);
   color: inherit;
   font-size: 12px;
+  /* The arrow keys keep it clear of the top bar and the chat bar. */
+  scroll-margin-block: calc(var(--bar-space, 0px) + 12px) calc(var(--bottom-space, 96px) + 12px);
 }
 .view-day-cell[data-outside] > .view-day-number {
   color: var(--muted);

@@ -1,13 +1,26 @@
 import dayjs, { type Dayjs } from 'dayjs'
-import { plainValue, type Summaries, type ViewRow } from './views'
+import type { Summaries, ViewRow } from './views'
 
 const written = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?=$|[T ])/
 
 /** The day that a value begins with. A time can follow it. */
-export const dayIn = (value: string) => written.exec(value)?.[0]
+export function dayIn(value: string) {
+  const day = written.exec(value)?.[0]
+  // There is no 30 February.
+  return day && dayjs(day).format('YYYY-MM-DD') === day ? day : undefined
+}
+
+// The last edit is a moment, which has another day and time in each zone.
+const local = ({ data }: ViewRow, name: string) => {
+  const value = data.get(name) ?? ''
+  return name === 'edited' && /T.*Z$/.test(value) ? dayjs(value).format('YYYY-MM-DDTHH:mm') : value
+}
 
 /** The day of a row, by the property that the calendar uses. */
-export const dayOf = ({ data }: ViewRow, name: string) => dayIn(plainValue(name, data.get(name) ?? ''))
+export const dayOf = (row: ViewRow, name: string) => dayIn(local(row, name))
+
+/** The time of a row on its day, or nothing. */
+export const timeOf = (row: ViewRow, name: string) => timeIn(local(row, name))
 
 /** The time in a value such as 2027-01-08T09:30, or nothing. */
 export const timeIn = (value: string) => /^[\d-]{10}[T ](\d\d:\d\d)/.exec(value)?.[1] ?? ''
