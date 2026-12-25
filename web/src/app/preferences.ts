@@ -1,6 +1,5 @@
 import { demo } from '../lib/demo'
 import type { SettingsValues } from '../settings/Settings'
-import { isLanguage } from '../spelling/dictionaries'
 import type { RightPanel } from './panels'
 
 /** What this browser remembers about the workspace. The settings are a part of it. */
@@ -48,7 +47,7 @@ export function parsePreferences(stored: unknown, aiConfigured: boolean): Prefer
     invisibles: given.invisibles === true,
     spelling: given.spelling !== false,
     spellingLanguages: Array.isArray(given.spellingLanguages)
-      ? given.spellingLanguages.filter(isLanguage)
+      ? given.spellingLanguages.filter((value) => typeof value === 'string')
       : undefined,
     ai: { enabled: !demo && ai?.enabled !== false },
   }

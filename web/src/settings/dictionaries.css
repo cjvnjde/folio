@@ -1,0 +1,44 @@
+.dictionaries-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+}
+.dictionaries form {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+}
+.dictionaries form input {
+  flex: 1;
+  min-width: 0;
+}
+.dictionaries ul {
+  margin: 4px 0 8px;
+  padding: 0 6px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-l);
+  list-style: none;
+}
+.dictionaries li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.dictionaries li + li {
+  border-top: 1px solid var(--line);
+}
+.dictionaries li > svg {
+  flex: none;
+  color: var(--muted);
+}
+.dictionaries li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings .dictionaries small {
+  margin: 0 0 6px;
+}

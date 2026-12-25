@@ -147,14 +147,18 @@ An upload to the same live path with identical bytes under a fresh ID can return
 
 `GET /api/assets/{id}` returns live asset bytes; `HEAD` gets headers. With `?revision=N` it returns the bytes of that revision, also for an asset in the trash: an unknown one → `404`, and anything but a positive number → `400`. `ETag` is the quoted content hash. Conditional and byte-range requests are supported (for example `Range: bytes=0-1023` → `206` when satisfiable; `304` for an unchanged conditional read; `416` for an unsatisfiable range). Only JPEG/JPG, GIF, PNG, WebP, MP3, WAV, OGG, M4A, MP4, M4V, MOV, WebM and OGV extensions are served inline. Other types, including SVG, or any request with `?download` use `application/octet-stream` and attachment disposition. These are private routes, unrelated to public app bundles under `/assets/`.
 
-## Words of the spell check
+## Words and dictionaries of the spell check
 
-The browser [checks the spelling](architecture.md#inside-the-editor). The server only keeps the words that the owner added to the dictionary, for all devices.
+The browser [checks the spelling](architecture.md#inside-the-editor). The server only keeps the words that the owner added to the dictionary, and the dictionaries that the owner uploaded, for all devices.
 
 | Route | Result |
 |---|---|
 | `GET /api/words` | `{words: string[]}`, sorted. |
 | `POST /api/words` | `{add?: string[], remove?: string[]}` (1 MiB body limit) → the new `{words: string[]}`. Adding a word twice or removing an unknown one changes nothing, so a request can be repeated. Anything but single words of 1–60 characters → `422`, and nothing changes. |
+| `GET /api/dictionaries` | `{id: string, name: string}[]`, by name. |
+| `POST /api/dictionaries` | `{name: string, rules: string, words: string}` (64 MiB body limit) → `{id, name}`. `rules` is the `.aff` file of a Hunspell dictionary and `words` its `.dic` file, both as UTF-8, also in their `SET` line: the browser converts older ones. The ID comes from the files. The same files again only change the name, so a request can be repeated. A name must have 1–60 characters, or → `422`. |
+| `GET /api/dictionaries/{id}` | `{rules: string, words: string}`. They never change for an ID, so a trusted browser keeps them. Removed → `404`. |
+| `DELETE /api/dictionaries/{id}` | `{ok: true}`, also when it was removed before. |
 
 ## Git, AI and tools
 

@@ -94,6 +94,28 @@ type WordsChange struct {
 	Remove []string `json:"remove,omitzero"`
 }
 
+// Dictionary is one that the owner uploaded for the spell check. Its ID stands for its files:
+// what an ID has never changes.
+type Dictionary struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// DictionaryFiles is a dictionary of Hunspell, as UTF-8.
+type DictionaryFiles struct {
+	// Rules is the .aff file.
+	Rules string `json:"rules"`
+	// Words is the .dic file.
+	Words string `json:"words"`
+}
+
+// NewDictionary is the body of POST /api/dictionaries.
+type NewDictionary struct {
+	Name  string `json:"name"`
+	Rules string `json:"rules"`
+	Words string `json:"words"`
+}
+
 // GitSyncRequest is the body of POST /api/git/sync.
 type GitSyncRequest struct {
 	// Confirm accepts the previewed remote changes that need the owner's approval.

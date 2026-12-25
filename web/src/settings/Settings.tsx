@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
 import { ModelSettings } from './ModelSettings'
@@ -6,9 +7,11 @@ import { demo } from '../lib/demo'
 import { release } from '../lib/release'
 import { Select, SelectSeveral } from '../ui/Select'
 import { useTouch } from '../ui/typing'
-import { languages, usualLanguages, type Language } from '../spelling/dictionaries'
+import { languages, languagesToCheck } from '../spelling/dictionaries'
+import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import type { Session } from '../session/session'
 import type { AIPreferences } from '../assistant/types'
+import { Dictionaries } from './Dictionaries'
 
 export interface SettingsValues {
   theme?: Session['theme']
@@ -17,8 +20,8 @@ export interface SettingsValues {
   revealMarkup: boolean
   invisibles: boolean
   spelling: boolean
-  // The languages to check. Without a choice, the ones of the browser.
-  spellingLanguages?: Language[]
+  // The languages to check, also IDs of dictionaries. Without a choice, the ones of the browser.
+  spellingLanguages?: string[]
   ai: AIPreferences
 }
 
@@ -40,6 +43,7 @@ const widths: { value: SettingsValues['contentWidth']; label: string }[] = [
 export function Settings({
   session,
   values,
+  dictionaries,
   onModels,
   git,
   deployed,
@@ -49,6 +53,7 @@ export function Settings({
 }: {
   session: Session
   values: SettingsValues
+  dictionaries: OwnDictionaries
   onModels: (config: Session['ai']) => void
   git: ReturnType<typeof useGitStatus>
   deployed?: string
@@ -60,7 +65,8 @@ export function Settings({
   const config = session.ai
   // Phones and tablets check the spelling themselves, with their keyboard.
   const touch = useTouch()
-  const spellingLanguages = values.spellingLanguages ?? usualLanguages()
+  const own = useSyncExternalStore(dictionaries.watch, () => dictionaries.list) ?? []
+  const spellingLanguages = languagesToCheck(values.spellingLanguages, own)
   return (
     <Modal title="Settings" close={close}>
       <div className="settings">
@@ -124,7 +130,7 @@ export function Settings({
               Languages to check
               <SelectSeveral
                 value={spellingLanguages}
-                options={languages}
+                options={[...languages, ...own.map(({ id, name }) => ({ value: id, label: name }))]}
                 placeholder="Left to the browser"
                 onChange={(spellingLanguages) => update({ spellingLanguages })}
               />
@@ -134,6 +140,13 @@ export function Settings({
             Underline words that may be wrong.
             {!touch && spellingLanguages.length > 0 && ' Right-click one to correct it.'}
           </small>
+          {values.spelling && !touch && (
+            <Dictionaries
+              own={dictionaries}
+              list={own}
+              onAdded={(id) => update({ spellingLanguages: [...new Set([...spellingLanguages, id])] })}
+            />
+          )}
         </section>
         {!demo && (
           <section>

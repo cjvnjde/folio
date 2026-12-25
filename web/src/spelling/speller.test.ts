@@ -1,28 +1,35 @@
-import { Hunspell } from 'hunspell-wasm'
 import start from 'hunspell-wasm/wasm/hunspell.js'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { dictionaryFiles, languages, usualLanguages, type Language } from './dictionaries'
-import { Speller } from './speller'
+import type { DictionaryFiles } from '../api'
+import { dictionaryFiles, languages, languagesToCheck, usualLanguages, type Language } from './dictionaries'
+import { Dictionary, Speller, type Engine } from './speller'
 
-const engine: Promise<ConstructorParameters<typeof Hunspell>[0]> = (start as () => Promise<never>)()
+const engine = (start as () => Promise<Engine>)()
 const files = import.meta.glob<string>('/node_modules/dictionary-*/index.{aff,dic}', {
   query: '?raw',
   import: 'default',
 })
-async function speller(...languages: Language[]) {
-  const hunspell = await engine
-  const open = async (language: Language) => {
-    const [rules, words] = dictionaryFiles(language).map((file) => files[file.split('?')[0]]())
-    return { language, hunspell: new Hunspell(hunspell, await rules, await words) }
-  }
-  return new Speller(await Promise.all(languages.map(open)))
+async function open(source: Language | DictionaryFiles) {
+  if (typeof source !== 'string') return new Dictionary(await engine, source)
+  const [rules, words] = dictionaryFiles(source).map((file) => files[file.split('?')[0]]())
+  return new Dictionary(await engine, { rules: await rules, words: await words }, true)
 }
+const speller = async (...sources: (Language | DictionaryFiles)[]) =>
+  new Speller(await Promise.all(sources.map(open)))
+
+// Dictionaries as an owner uploads them.
+const uploaded = (...words: string[]) => ({
+  rules: 'SET UTF-8\nTRY аеинтоь\nSFX A Y 1\nSFX A 0 s .\n',
+  words: [words.length, ...words].join('\n'),
+})
+const spanish = uploaded('mañana', 'también', 'casa/A')
+const ukrainian = uploaded("м'ята", 'привіт', 'слово', 'Wi-Fi', ...Array.from('абвгдежзик', (a) => a + 'на'))
 
 describe('the check', () => {
-  let english: Speller, both: Speller
+  let english: Speller, all: Speller
   beforeAll(async () => {
     english = await speller('en')
-    both = await speller('en', 'es')
+    all = await speller('en', spanish, ukrainian)
   })
   const wrong = (by: Speller, text: string) => text.split(' ').filter((word) => !by.isRight(word))
 
@@ -36,31 +43,35 @@ describe('the check', () => {
       'naïvve',
     ])
   })
-  it('leaves words alone that are written with other letters', () => {
-    expect(wrong(english, 'привет превет 你好 γειά')).toEqual([])
+  it('leaves words alone that are written with other letters', async () => {
+    expect(wrong(english, 'привіт превіт 你好 γειά')).toEqual([])
+    // A single word in other letters is no reason to check them.
+    expect(wrong(await speller(ukrainian), 'привіт превіт because becuse')).toEqual(['превіт'])
   })
   it('takes a word that one of the languages has', () => {
     expect(wrong(english, 'because también')).toEqual(['también'])
-    expect(wrong(both, 'because también becuse tambiénn')).toEqual(['becuse', 'tambiénn'])
+    expect(wrong(all, 'because también casas becuse tambiénn casass')).toEqual([
+      'becuse',
+      'tambiénn',
+      'casass',
+    ])
+  })
+  it('takes every apostrophe, also when the dictionary has only one', () => {
+    expect(wrong(all, "м'ята м’ята мʼята м’ятта")).toEqual(['м’ятта'])
   })
   it('offers a few corrections from all languages', () => {
-    expect(both.suggest('becuse')[0]).toBe('because')
-    expect(both.suggest('mañanna')).toContain('mañana')
-    expect(both.suggest('wrld').length).toBeLessThanOrEqual(5)
-    expect(both.suggest('你号')).toEqual([])
+    expect(all.suggest('becuse')[0]).toBe('because')
+    expect(all.suggest('превіт')).toEqual(['привіт'])
+    expect(all.suggest('tambiénn')).toContain('también')
+    expect(all.suggest('wrld').length).toBeLessThanOrEqual(5)
+    expect(all.suggest('你号')).toEqual([])
   })
 })
 
-it('has a dictionary that works for every language in the settings', async () => {
+it('has a dictionary that works for every language that Folio brings along', async () => {
   const samples: Record<Language, [right: string, wrong: string]> = {
     en: ['color', 'colour'],
     'en-gb': ['colour', 'color'],
-    nl: ['fiets', 'fietz'],
-    fr: ['l’école', 'écolle'],
-    pl: ['źdźbło', 'zdzblo'],
-    pt: ['ação', 'açao'],
-    'pt-pt': ['autocarro', 'autocaro'],
-    es: ['mañana', 'mañanna'],
   }
   for (const { value } of languages) {
     const { isRight } = await speller(value)
@@ -71,11 +82,17 @@ it('has a dictionary that works for every language in the settings', async () =>
 describe('the languages without a choice', () => {
   it('are the ones of the browser', () => {
     expect(usualLanguages(['en-US', 'en'])).toEqual(['en'])
-    expect(usualLanguages(['fr-CA', 'en-GB', 'es'])).toEqual(['fr', 'en-gb', 'es'])
-    expect(usualLanguages(['pt-BR', 'pt-PT'])).toEqual(['pt', 'pt-pt'])
+    expect(usualLanguages(['en-GB', 'en-US'])).toEqual(['en-gb', 'en'])
   })
   it('leave out a script that also has a language without a dictionary', () => {
     expect(usualLanguages(['en-US', 'fi'])).toEqual([])
     expect(usualLanguages(['en-US', 'uk'])).toEqual(['en'])
   })
+})
+
+it('checks only what is still there', () => {
+  const own = [{ id: 'a1', name: 'German' }]
+  expect(languagesToCheck(['en', 'fr', 'a1', 'b2'], own)).toEqual(['en', 'a1'])
+  expect(languagesToCheck(['a1'])).toEqual([])
+  expect(languagesToCheck([], own)).toEqual([])
 })

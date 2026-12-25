@@ -101,6 +101,6 @@ When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a na
 
 **Settings**, at the bottom of the sidebar, has what you may want to change often.
 
-![The settings with theme, font size, width, AI models and Git](../images/settings.webp)
+![The settings with theme, font size, width, spelling and AI models](../images/settings.webp)
 
-The look, [the spelling](../write/formatting.md#spelling) and **Enable AI features** count for this browser. The models count for all your devices.
+The look, [the spelling](../write/formatting.md#spelling) and **Enable AI features** count for this browser. The models and [your dictionaries](../write/formatting.md#add-a-language) count for all your devices.

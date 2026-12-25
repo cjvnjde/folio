@@ -1,16 +1,9 @@
-// The languages that Folio can check. The dictionary of each is a package whose license lets
-// Folio bring it along. A browser only loads the ones that are chosen.
+import type { Dictionary } from '../api'
 
-const names = {
-  en: 'English (US)',
-  'en-gb': 'English (UK)',
-  nl: 'Dutch',
-  fr: 'French',
-  pl: 'Polish',
-  pt: 'Portuguese (Brazil)',
-  'pt-pt': 'Portuguese (Portugal)',
-  es: 'Spanish',
-}
+// The languages that Folio brings along. The dictionary of each is a package whose license
+// allows that. The owner can upload others, see ownDictionaries.ts.
+
+const names = { en: 'English (US)', 'en-gb': 'English (UK)' }
 /** A language by the name of its package, dictionary-…. */
 export type Language = keyof typeof names
 
@@ -27,8 +20,7 @@ const files = import.meta.glob<string>('/node_modules/dictionary-*/index.{aff,di
 export const dictionaryFiles = (language: Language) =>
   ['aff', 'dic'].map((type) => files[`/node_modules/dictionary-${language}/index.${type}`])
 
-/** The script of a language, such as Latn. */
-export const scriptOf = (language: string) => new Intl.Locale(language).maximize().script
+const scriptOf = (language: string) => new Intl.Locale(language).maximize().script
 
 /**
  * The languages of this browser that Folio can check. If one is missing, every word of it would
@@ -42,3 +34,10 @@ export function usualLanguages(wanted: readonly string[] = navigator.languages) 
   const missing = new Set(found.flatMap(({ script, language }) => (language ? [] : script)))
   return [...new Set(found.flatMap(({ script, language }) => (missing.has(script) ? [] : (language ?? []))))]
 }
+
+/**
+ * What this browser checks: the languages that were chosen and are still there, or without a
+ * choice the usual ones. One that the owner uploaded goes by its ID.
+ */
+export const languagesToCheck = (chosen: readonly string[] | undefined, own: readonly Dictionary[] = []) =>
+  (chosen ?? usualLanguages()).filter((value) => isLanguage(value) || own.some(({ id }) => id === value))

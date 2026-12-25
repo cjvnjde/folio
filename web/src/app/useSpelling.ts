@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import type { Spelling } from '../editor/types'
 import type { Session } from '../session/session'
-import { usualLanguages, type Language } from '../spelling/dictionaries'
+import { isLanguage, languagesToCheck } from '../spelling/dictionaries'
+import { OwnDictionaries } from '../spelling/ownDictionaries'
 import { OwnWords } from '../spelling/ownWords'
 import { SpellChecker } from '../spelling/spellChecker'
 import type { Preferences } from './preferences'
@@ -9,30 +10,41 @@ import type { Preferences } from './preferences'
 /**
  * Who checks the spelling of notes. With a mouse it is Folio. A phone does it well by itself,
  * and corrects words above its keyboard. The browser also has the languages that Folio lacks.
+ * The settings show the dictionaries that the owner uploaded.
  */
 export function useSpelling(
   session: Session,
-  { spelling, spellingLanguages }: Preferences,
+  { spelling: on, spellingLanguages: chosen }: Preferences,
   touch: boolean,
-): Spelling {
+  inSettings: boolean,
+): { spelling: Spelling; dictionaries: OwnDictionaries } {
   const [own] = useState(() => new OwnWords(session))
+  const [dictionaries] = useState(() => new OwnDictionaries(session))
+  const list = useSyncExternalStore(dictionaries.watch, () => dictionaries.list)
   const [checker, setChecker] = useState<SpellChecker>()
-  const languages = spelling && !touch ? (spellingLanguages ?? usualLanguages()).join() : ''
+  const checks = on && !touch
+  // Most owners need no other dictionaries, and then nobody has to ask for them.
+  const uploaded = checks && !!chosen && !chosen.every(isLanguage)
+  const asks = uploaded || (checks && inSettings)
+  useEffect(() => (asks ? dictionaries.start() : undefined), [asks, dictionaries])
+
+  const waiting = uploaded && !list
+  const languages = checks && !waiting ? languagesToCheck(chosen, list).join() : ''
   useEffect(() => {
     if (!languages) return
     const stop = own.start()
-    const checker = new SpellChecker(languages.split(',') as Language[], own)
+    const checker = new SpellChecker(languages.split(','), own, dictionaries)
     setChecker(checker)
     return () => {
       setChecker(undefined)
       checker.close()
       stop()
     }
-  }, [languages, own])
+  }, [languages, own, dictionaries])
   // The other fields of the app, which the browser checks, follow the page.
   useLayoutEffect(() => {
-    document.documentElement.spellcheck = spelling
-  }, [spelling])
-  if (!spelling) return 'off'
-  return languages ? (checker ?? 'off') : 'browser'
+    document.documentElement.spellcheck = on
+  }, [on])
+  const spelling = !on || waiting ? 'off' : languages ? (checker ?? 'off') : 'browser'
+  return { spelling, dictionaries }
 }

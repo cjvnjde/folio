@@ -51,15 +51,16 @@ type Services struct {
 }
 
 type Server struct {
-	cfg     Config
-	auth    *auth
-	words   words
-	logins  throttle
-	store   *vault.Store
-	ai      *ai.Service
-	git     *backup.Worker
-	mcp     http.Handler
-	screens *tools.Screens
+	cfg          Config
+	auth         *auth
+	words        words
+	dictionaries dictionaries
+	logins       throttle
+	store        *vault.Store
+	ai           *ai.Service
+	git          *backup.Worker
+	mcp          http.Handler
+	screens      *tools.Screens
 
 	open, private *http.ServeMux // the API before and after sign-in
 	app           http.Handler   // the web app's files
@@ -75,8 +76,12 @@ func New(cfg Config, services Services) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	dictionaries, err := newDictionaries(services.Vault.DB())
+	if err != nil {
+		return nil, err
+	}
 	s := &Server{
-		cfg: cfg, auth: auth, words: words, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP, screens: cmp.Or(services.Screens, tools.NewScreens()),
+		cfg: cfg, auth: auth, words: words, dictionaries: dictionaries, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP, screens: cmp.Or(services.Screens, tools.NewScreens()),
 		app: appFiles{services.App}, appPolicy: appPolicy(cfg.Origin),
 	}
 	s.open, s.private = s.routes()

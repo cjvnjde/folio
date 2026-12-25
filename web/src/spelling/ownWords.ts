@@ -1,6 +1,7 @@
 import { changeWords, getWords } from '../api'
 import type { Session } from '../session/session'
 import { getPrivate, putPrivate } from '../sync/storage'
+import { whenBack } from './whenBack'
 
 interface Kept {
   words: string[]
@@ -27,16 +28,10 @@ export class OwnWords {
 
   /** Follows the server until the returned function is called. */
   start() {
-    const events = new AbortController()
-    const { signal } = events
-    const sync = () => {
-      if (!document.hidden) void this.sync()
-    }
-    window.addEventListener('online', sync, { signal })
-    document.addEventListener('visibilitychange', sync, { signal })
+    const sync = () => void this.sync()
     this.loaded ??= this.load()
     void this.loaded.then(sync)
-    return () => events.abort()
+    return whenBack(sync)
   }
 
   /** Calls back when the words change. */

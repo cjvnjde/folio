@@ -1,6 +1,8 @@
-import type { Language } from './dictionaries'
+import { isLanguage } from './dictionaries'
+import { openWorker, type Known } from './openWorker'
+import type { OwnDictionaries } from './ownDictionaries'
 import type { OwnWords } from './ownWords'
-import type { Answer, Question } from './spelling.worker'
+import type { Question } from './spelling.worker'
 
 // After a dictionary could not be loaded, such as offline, this long in milliseconds.
 const pause = 30_000
@@ -10,7 +12,7 @@ const pause = 30_000
  * load, and hard words take one to correct. Each word is looked up once.
  */
 export class SpellChecker {
-  private worker?: Worker
+  private worker?: ReturnType<typeof openWorker>
   private failedAt = -Infinity
   private readonly known = new Map<string, boolean>()
   private readonly corrections = new Map<string, string[]>()
@@ -22,8 +24,9 @@ export class SpellChecker {
   private readonly unwatch: () => void
 
   constructor(
-    private readonly languages: Language[],
+    private readonly languages: string[],
     readonly own: OwnWords,
+    private readonly dictionaries: OwnDictionaries,
   ) {
     this.unwatch = own.watch(this.report)
   }
@@ -77,25 +80,26 @@ export class SpellChecker {
   }
 
   private ask(question: Question) {
-    this.worker?.postMessage(question)
+    this.worker?.ask(question)
   }
 
   // Tells whether there is a worker to ask.
   private start() {
     if (this.worker) return true
     if (performance.now() - this.failedAt < pause) return false
-    this.worker = new Worker(new URL('./spelling.worker.ts', import.meta.url), { type: 'module' })
-    this.worker.onmessage = ({ data }: MessageEvent<Answer>) => this.hear(data)
-    this.worker.onerror = (event) => {
-      event.preventDefault()
-      this.fail()
-    }
-    this.ask({ languages: this.languages })
+    const worker = openWorker(this.hear, this.fail)
+    this.worker = worker
+    const { dictionaries, languages } = this
+    void Promise.all(
+      languages.map(async (language) => (isLanguage(language) ? language : dictionaries.files(language))),
+    ).then(
+      (dictionaries) => worker.ask({ dictionaries }),
+      () => worker === this.worker && this.fail(),
+    )
     return true
   }
 
-  private hear(answer: Answer) {
-    if ('error' in answer) return this.fail()
+  private hear = (answer: Known) => {
     if ('correct' in answer) {
       const { correct, suggestions } = answer
       this.corrections.set(correct, suggestions)
@@ -111,12 +115,12 @@ export class SpellChecker {
     if (answer.wrong.length) this.report()
   }
 
-  private fail() {
+  private fail = () => {
     this.failedAt = performance.now()
     this.stop()
   }
   private stop() {
-    this.worker?.terminate()
+    this.worker?.close()
     this.worker = undefined
     this.batch = []
     this.asked.clear()

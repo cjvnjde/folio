@@ -78,14 +78,25 @@ Folio underlines words that may be wrong. Right-click one and choose the right w
 | If you want… | Do this |
 | --- | --- |
 | Folio to know a name or a special word | Right-click it and choose **Add to dictionary**. It counts for all your devices. **Remove from dictionary** takes it back |
-| Other languages | Choose one or more under **Settings → Languages to check**. At first, these are the languages of your browser |
+| Another English, or several languages | Choose them under **Settings → Languages to check**. A word is right when one of them has it |
+| A language that is not in the list | [Upload its dictionary](#add-a-language) |
 | No underlines | Turn off **Settings → Check spelling** |
 
 Code, addresses, tags, properties and words in capitals are not checked.
 
-There are dictionaries for English, Dutch, French, Polish, Portuguese and Spanish. For another language, take all of them out of **Languages to check**. Then your browser checks the spelling, with the languages of its own settings: hold <kbd>Shift</kbd> and right-click a word for its suggestions.
-
 On a phone or a tablet, the device checks the spelling. Tap an underlined word there.
+
+### Add a language
+
+Folio brings English along, with the spelling of the US and of the UK. For any other language, upload a Hunspell dictionary, the kind that LibreOffice and Firefox use. It is two files with the same name: one ends in `.aff`, the other in `.dic`.
+
+1. Download both files, for example from [the dictionaries of LibreOffice](https://github.com/LibreOffice/dictionaries). Each language has a folder there. Leave out files that start with `hyph` or `th`.
+2. Open **Settings**, click **Upload** beside **Your dictionaries** and choose the two files together.
+3. Check the name of the language and click **Add**.
+
+This browser now checks the language. On your other computers, choose it under **Settings → Languages to check**. The bin beside a dictionary removes it everywhere. In languages that build long words, such as German, suggestions can take a few seconds.
+
+You can also leave the spelling to your browser: take everything out of **Languages to check**. It uses the languages of its own settings. Hold <kbd>Shift</kbd> and right-click a word for its suggestions. Folio starts like this if your browser is set to a language that Folio doesn't have, such as French.
 
 ## Markdown that Folio knows
 

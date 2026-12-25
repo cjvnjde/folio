@@ -43,6 +43,12 @@ func (s *Server) routes() (open, private *http.ServeMux) {
 	private.HandleFunc("GET /api/words", s.ownWords)
 	private.HandleFunc("POST /api/words", s.changeWords)
 
+	// The dictionaries that the owner uploaded for it: dictionaries.go
+	private.HandleFunc("GET /api/dictionaries", s.listDictionaries)
+	private.HandleFunc("POST /api/dictionaries", s.addDictionary)
+	private.HandleFunc("GET /api/dictionaries/{id}", s.dictionary)
+	private.HandleFunc("DELETE /api/dictionaries/{id}", s.removeDictionary)
+
 	// Git checkpoints: git.go
 	private.HandleFunc("GET /api/git/status", s.gitStatus)
 	private.HandleFunc("POST /api/git/sync", s.gitSync)

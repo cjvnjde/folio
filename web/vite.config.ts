@@ -153,12 +153,12 @@ export default defineConfig({
         navigateFallback: null,
         runtimeCaching: [
           // The chosen languages, so that the spell check works offline. Vite names these files
-          // after their content.
+          // after their content. There are two for each language.
           {
             urlPattern: ({ sameOrigin, url }) =>
               sameOrigin && /^\/assets\/.+\.(?:aff|dic)$/.test(url.pathname),
             handler: 'CacheFirst',
-            options: { cacheName: 'dictionaries', expiration: { maxEntries: 20 } },
+            options: { cacheName: 'dictionaries', expiration: { maxEntries: 4 } },
           },
           {
             urlPattern: ({ sameOrigin, request, url }) =>

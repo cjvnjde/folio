@@ -1,4 +1,14 @@
-import type { Document, Entry, Hit, Operation, Receipt, Revision, SyncFailure, WordsChange } from '../api'
+import type {
+  Document,
+  Entry,
+  Hit,
+  NewDictionary,
+  Operation,
+  Receipt,
+  Revision,
+  SyncFailure,
+  WordsChange,
+} from '../api'
 import { sha256 } from '../lib/sha256'
 import type { Session } from '../session/session'
 import { LocalIndex, type LocalHits } from '../sync/localIndex'
@@ -29,6 +39,7 @@ export class DemoServer {
   private readonly files = new Map<string, Blob | string>()
   // Newest first.
   private readonly versions = new Map<string, Revision[]>()
+  private readonly dictionaries = new Map<string, NewDictionary>()
   private readonly index = new LocalIndex({
     document: async (id) => this.document(id),
     allDocuments: async () => this.entries.flatMap(({ id }) => this.document(id) ?? []),
@@ -258,6 +269,20 @@ export class DemoServer {
       }
       case 'GET words':
         return Response.json({ words: this.words })
+      case 'POST dictionaries': {
+        const added = JSON.parse(body as string) as NewDictionary
+        const id = await sampleId(added.rules + added.words)
+        this.dictionaries.set(id, added)
+        return Response.json({ id, name: added.name })
+      }
+      case 'GET dictionaries': {
+        if (!id) return Response.json([...this.dictionaries].map(([id, { name }]) => ({ id, name })))
+        const { rules, words } = this.dictionaries.get(id) ?? {}
+        return rules ? Response.json({ rules, words }) : missing()
+      }
+      case 'DELETE dictionaries':
+        this.dictionaries.delete(id)
+        return Response.json({ ok: true })
       case 'DELETE trash':
         this.clearTrash()
         return Response.json({ ok: true })

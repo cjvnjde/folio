@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Session } from '../session/session'
+import { OwnDictionaries } from './ownDictionaries'
 import { OwnWords } from './ownWords'
 import { SpellChecker } from './spellChecker'
 import type { Answer, Question } from './spelling.worker'
 
-// Stands in for the worker. A word with a "z" is wrong.
+// Stands in for the worker. A word with a "z" is wrong. Words wait for the dictionaries.
 class FakeWorker {
   static all: FakeWorker[] = []
   static broken = false
   asked: Question[] = []
+  private ready!: () => void
+  private readonly dictionaries = new Promise<void>((resolve) => (this.ready = resolve))
   onmessage?: (event: { data: Answer }) => void
   terminate = vi.fn()
   constructor() {
@@ -17,7 +20,8 @@ class FakeWorker {
   }
   postMessage(question: Question) {
     this.asked.push(question)
-    queueMicrotask(() => {
+    if ('dictionaries' in question) return this.ready()
+    void this.dictionaries.then(() => {
       const data = this.answer(question)
       if (data && !this.terminate.mock.calls.length) this.onmessage?.({ data })
     })
@@ -39,7 +43,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
-const checker = () => new SpellChecker(['en'], new OwnWords({ trusted: false } as Session))
+const session = { trusted: false } as Session
+const checker = (...languages: string[]) =>
+  new SpellChecker(['en', ...languages], new OwnWords(session), new OwnDictionaries(session))
 const settle = () => new Promise((resolve) => setTimeout(resolve))
 
 it('asks for each word once, all in one message, and tells when some are wrong', async () => {
@@ -51,9 +57,11 @@ it('asks for each word once, all in one message, and tells when some are wrong',
   expect(updated).toHaveBeenCalledOnce()
   expect(['rose', 'roze'].map((word) => spelling.isRight(word))).toEqual([true, false])
   await settle()
-  expect(FakeWorker.all.map(({ asked }) => asked)).toEqual([
-    [{ languages: ['en'] }, { words: ['rose', 'roze'] }],
-  ])
+  expect(FakeWorker.all).toHaveLength(1)
+  expect(FakeWorker.all[0].asked).toHaveLength(2)
+  expect(FakeWorker.all[0].asked).toEqual(
+    expect.arrayContaining([{ dictionaries: ['en'] }, { words: ['rose', 'roze'] }]),
+  )
   spelling.close()
   expect(FakeWorker.all[0].terminate).toHaveBeenCalled()
 })
@@ -97,4 +105,21 @@ it('waits before it tries a dictionary again that could not be loaded', async ()
   await settle()
   expect(spelling.isRight('roze')).toBe(false)
   spelling.close()
+})
+
+it('gives the worker the files of an uploaded dictionary, and waits when they are out of reach', async () => {
+  const files = { rules: 'SET UTF-8', words: '1\nroza' }
+  vi.stubGlobal('fetch', async (path: string) =>
+    path === '/api/dictionaries/polish' ? Response.json(files) : Promise.reject(new TypeError('offline')),
+  )
+  const spelling = checker('polish')
+  spelling.isRight('rose')
+  await vi.waitFor(() => expect(FakeWorker.all[0].asked).toContainEqual({ dictionaries: ['en', files] }))
+  spelling.close()
+
+  const offline = checker('german')
+  // Without German, all of its words would look wrong.
+  expect(await offline.suggest('Rose')).toEqual([])
+  expect(FakeWorker.all[1].terminate).toHaveBeenCalled()
+  offline.close()
 })

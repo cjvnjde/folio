@@ -70,11 +70,12 @@ export default function App({
   const [prefs, update] = usePreferences(storageKey, session.ai.configured)
   const screen = useScreen(prefs.theme ?? session.theme)
   const { small, touch, dark } = screen
-  const spelling = useSpelling(session, prefs, touch)
   const [recent] = useState(() => new RecentEditors())
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const deployed = useDeployedRelease(dialog?.type === 'settings')
-  const git = useGitStatus(dialog?.type === 'settings')
+  const inSettings = dialog?.type === 'settings'
+  const deployed = useDeployedRelease(inSettings)
+  const git = useGitStatus(inSettings)
+  const { spelling, dictionaries } = useSpelling(session, prefs, touch, inSettings)
 
   const workspace = useRef<HTMLDivElement>(null)
   const nav = useRef<NavigationHandle>(null)
@@ -459,7 +460,7 @@ export default function App({
           {panelContent(shown.review.shown)}
         </SidePanel>
       )}
-      {dialog?.type === 'settings' && (
+      {inSettings && (
         <Settings
           git={git}
           deployed={deployed}
@@ -467,6 +468,7 @@ export default function App({
           session={session}
           onModels={vault.setAI}
           values={prefs}
+          dictionaries={dictionaries}
           update={changeSettings}
           close={closeDialog}
         />

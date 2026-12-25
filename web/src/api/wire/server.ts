@@ -109,6 +109,35 @@ export interface WordsChange {
   remove?: string[]
 }
 /**
+ * Dictionary is one that the owner uploaded for the spell check. Its ID stands for its files:
+ * what an ID has never changes.
+ */
+export interface Dictionary {
+  id: string
+  name: string
+}
+/**
+ * DictionaryFiles is a dictionary of Hunspell, as UTF-8.
+ */
+export interface DictionaryFiles {
+  /**
+   * Rules is the .aff file.
+   */
+  rules: string
+  /**
+   * Words is the .dic file.
+   */
+  words: string
+}
+/**
+ * NewDictionary is the body of POST /api/dictionaries.
+ */
+export interface NewDictionary {
+  name: string
+  rules: string
+  words: string
+}
+/**
  * GitSyncRequest is the body of POST /api/git/sync.
  */
 export interface GitSyncRequest {

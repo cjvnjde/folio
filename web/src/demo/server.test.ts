@@ -158,3 +158,17 @@ it('keeps the words of the spell check', async () => {
   await change({ remove: ['Alfama'] })
   expect(await (await server.answer('/api/words')).json()).toEqual({ words: ['Zell'] })
 })
+
+it('keeps uploaded dictionaries', async () => {
+  const { server } = await open({})
+  const dictionaries = async () => (await server.answer('/api/dictionaries')).json()
+  expect(await dictionaries()).toEqual([])
+  const files = { rules: 'SET UTF-8', words: '1\nMinze' }
+  const body = JSON.stringify({ name: 'German', ...files })
+  const added = await (await server.answer('/api/dictionaries', { method: 'POST', body })).json()
+  expect(await dictionaries()).toEqual([added])
+  expect(await (await server.answer(`/api/dictionaries/${added.id}`)).json()).toEqual(files)
+  await server.answer(`/api/dictionaries/${added.id}`, { method: 'DELETE' })
+  expect(await dictionaries()).toEqual([])
+  expect((await server.answer(`/api/dictionaries/${added.id}`)).status).toBe(404)
+})

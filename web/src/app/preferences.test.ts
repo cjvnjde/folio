@@ -43,7 +43,7 @@ it('keeps everything that was chosen, except for the open side panel', () => {
     revealMarkup: true,
     invisibles: true,
     spelling: false,
-    spellingLanguages: ['en-gb', 'fr'],
+    spellingLanguages: ['en-gb', '5f0c'],
     ai: { enabled: false },
   }
   expect(parsePreferences(chosen, true)).toEqual({ ...chosen, side: null })
@@ -66,6 +66,7 @@ it('ignores values that cannot be right', () => {
     chatWidth: null,
     outlineWidth: {},
     reviewWidth: 'x',
+    spellingLanguages: 'en',
     ai: null,
   }
   expect(parsePreferences(damaged, true)).toEqual(defaults)
