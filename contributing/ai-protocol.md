@@ -66,7 +66,7 @@ What the model writes has a budget of its own, 256 KiB, together with the result
 
 ### What a chat remembers
 
-**A model gets what the owner sees.** Every answered message of a page chat goes along with the next one, in turns of the provider's format: the owner's message, the calls of the assistant with their results, and its answer. There is no limit to the number of messages.
+**A model gets what the owner sees.** Every answered message of a page chat, in the [version](#versions-of-a-message) that shows, goes along with the next one, in turns of the provider's format: the owner's message, the calls of the assistant with their results, and its answer. There is no limit to the number of messages.
 
 Folio saves this transcript with each turn, without what is only true for one message or only useful to one model:
 
@@ -238,7 +238,17 @@ This is on purpose not a workflow engine such as Temporal: that needs a server a
 ]}]
 ```
 
-An answer has `calls` when it used [MCP servers](#other-mcp-servers), and a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
+An answer has `activity` when it looked something up or changed something: `{kind, text, query?, url?, path?, note?, server?}[]`, where `kind` is `search`, `web`, `read`, `write` or `server` and `text` starts the line that the owner reads. A run sends each one as `{"did":{…}}` when it is done, and all of them with the last event. It has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
+
+#### Versions of a message
+
+The owner can change a sent message or ask for another answer to it. Both are a new turn that follows the same answer as the old one, so a conversation is a tree, and a chat shows one path through it.
+
+- **In a request,** `after` is the request ID of the turn that the message follows. It is empty for another version of the first message. Without it, the message follows the last turn. An unknown one returns `409`.
+- **In the history,** a user message has `after` with the ID of an answer when it doesn't follow the message before it in the list, and an empty one for another version of the first message. All versions are in the list, in the order in which they were sent.
+- **For the model,** [ai/history.go](../internal/ai/history.go) walks up from there, so it never reads another version.
+
+The browser starts with the newest version. [versions.ts](../web/src/assistant/versions.ts) finds the path and the arrows. Which version shows is not stored.
 
 `GET /api/files/{id}/chat/edits` returns what answers changed in the text of the note, by the ID of the answer. It can be in a chat or in a comment:
 
@@ -294,7 +304,7 @@ The owner sets up servers with [`MCP_SERVERS`](../docs/ai/mcp-servers.md) and me
 - **Tools** are called `server__tool`. They are not part of [the tools of every AI](tools.md), because they come from outside. The schema of a server is passed on as it is. A call of a tool without the mention returns `not_mentioned`, for example because an earlier answer had it.
 - **Asking.** `Tool.Asks` in [session.go](../internal/mcpclient/session.go) has the rule, and its reasons are in the [security model](security.md#untrusted-documents-and-integrations). The run sends `{"ask":{"id":"…","server":"…","tool":"…","arguments":"…"}}` and waits up to five minutes for `PUT /api/ai/runs/{id}/calls/{call}` with `{"allow":true}` or `{"allow":false}`. The answer returns 404 when nothing waits for it. After a question without an answer, the rest of the run asks nothing more and declines.
 - **Results** are cut to 16 KiB each and 96 KiB for a run, apart from the budget of the vault's tools. A run allows 24 calls. They go into the transcript of the chat like other results.
-- **What was used** is in `calls` of the last event and of the answer in the history: `{server, tool, arguments, status}`, where `status` is `done`, `failed`, `declined`, or `unknown` when the server may have done something but didn't answer. A run that fails after a call names it in its error.
+- **What was used** is in the `activity` of the answer, as `server`: `{server, tool, arguments, status}`, where `status` is `done`, `failed`, `declined`, or `unknown` when the server may have done something but didn't answer. A run that fails after a call names it in its error.
 - **A call that a server turns down** with a JSON-RPC error for a request that it did not carry out (`-32700`, `-32600`, `-32601` or `-32602`, for example because an argument is missing) is `failed`, like a result with `isError`. The model gets the server's message and can correct the call. After a time-out, a lost connection or any other error it is `unknown`, and the model is told not to repeat a call that changes something.
 
 To try it without a real service, start the server of the pictures with `node scripts/screenshots/tracker.mjs 9123` and set `MCP_SERVERS='[{"name":"Tracker","url":"http://127.0.0.1:9123/mcp"}]'`.

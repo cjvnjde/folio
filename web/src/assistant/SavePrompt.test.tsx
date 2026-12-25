@@ -17,7 +17,8 @@ async function chat(items: ChatMessage[], taken: string[] = []) {
   const trash = vi.fn(async () => {})
   Object.assign(options.vault, { create, trash })
   const onMenu = vi.fn()
-  const { host, button } = await render(<Messages chat {...{ doc, options, items, onMenu }} />)
+  const actions = { versions: new Map(), show: vi.fn(), edit: vi.fn(), onMenu }
+  const { host, button } = await render(<Messages chat {...{ doc, options, items, actions }} />)
   const box = () => document.querySelector<HTMLElement>('.ai-prompt-name')
   return {
     host,

@@ -1,6 +1,7 @@
-import type { AnswerEdits, ChatMessage, Conversation } from '../api'
+import type { Activity, AnswerEdits, ChatMessage, Conversation } from '../api'
 import type { Drafts, PromptDraft } from './drafts'
 import type { Question } from './Permission'
+import type { ChatEnd } from './versions'
 
 /** A message on its way: a comment that is being saved, or a run of the assistant. */
 export interface Pending {
@@ -13,6 +14,10 @@ export interface Pending {
   /** The answer so far. */
   stream?: string
   progress?: string
+  /** What the assistant did so far. */
+  activity?: Activity[]
+  /** The answer that the message follows, or nothing for the first message of a chat. */
+  after?: string
   /** A call to an MCP server that waits for the owner. */
   question?: Question
   /** The answer changes a picture. */
@@ -26,6 +31,12 @@ export interface PageState {
   conversations: Conversation[]
   /** The open chat. It has no conversation yet before the first answer. */
   conversationId?: string
+  /** By chat, the question that ends the version of it that shows. Without one, it is the newest. */
+  ends: Record<string, string | undefined>
+  /** The question that is being changed, with its new text. */
+  editing?: { id: string; text: string }
+  /** The answers whose list of what the assistant did is open. */
+  unfolded: Record<string, boolean>
   icons: Record<string, string | File>
   loading?: boolean
   historyLoaded?: boolean
@@ -45,6 +56,8 @@ export interface PageState {
 export const emptyPage: PageState = {
   drafts: { prompt: { text: '' }, inputs: {}, comments: [] },
   conversations: [],
+  ends: {},
+  unfolded: {},
   icons: {},
   errors: {},
   edits: {},
@@ -54,6 +67,11 @@ export const emptyPage: PageState = {
 /** The open chat, once it has messages. */
 export function conversation(page: PageState) {
   return page.conversations.find((c) => c.id === page.conversationId)
+}
+
+/** Which version of the open chat shows. While a message is on its way, that ends before it. */
+export function chatEnd(page: PageState): ChatEnd {
+  return { after: chatPending(page)?.after, question: page.ends[page.conversationId ?? ''] }
 }
 
 /** The message on its way in the page's chat, not one of a comment. */

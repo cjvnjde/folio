@@ -12,11 +12,15 @@ import (
 
 func TestHistoryUpgrade(t *testing.T) {
 	s, _, _ := fixture(t, nil)
-	// Reproduce a database from before numbered references and proposed changes.
+	// Reproduce a database from before numbered references, proposed changes, activity
+	// and versions.
 	if _, err := s.db.Exec(`ALTER TABLE ai_turns DROP COLUMN passages;
  ALTER TABLE ai_turns DROP COLUMN outcome;
- INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished)
- VALUES ('old','main','chat','question','reply',1,2)`); err != nil {
+ ALTER TABLE ai_turns DROP COLUMN activity;
+ ALTER TABLE ai_turns DROP COLUMN parent;
+ INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,calls)
+ VALUES ('old','main','chat','question','reply',1,2,'[]'),('other','main','elsewhere','x','y',1,2,'[]'),
+ ('new','main','chat','next','reply',3,4,'[{"server":"Tracker","tool":"list","arguments":"{}","status":"done"}]')`); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -25,8 +29,60 @@ func TestHistoryUpgrade(t *testing.T) {
 		}
 	}
 	chats, err := s.conversations(t.Context(), "main", -1, 0)
-	if err != nil || len(chats) != 1 || len(chats[0].Messages) != 2 || chats[0].Messages[0].Text != "question" || chats[0].Messages[1].Text != "reply" || len(chats[0].Messages[0].Passages) != 0 {
+	if err != nil || len(chats) != 2 || len(chats[0].Messages) != 4 || chats[0].Messages[0].Text != "question" || chats[0].Messages[1].Text != "reply" || len(chats[0].Messages[0].Passages) != 0 {
 		t.Fatalf("previous chat unavailable: %+v %v", chats, err)
+	}
+	if last := chats[0].Messages[2:]; last[0].After != nil || len(last[1].Activity) != 1 || last[1].Activity[0].Server.Tool != "list" {
+		t.Fatalf("%+v", last)
+	}
+	if turns, _, err := s.prior(t.Context(), "new"); err != nil || len(turns) != 2 || turns[0].id != "old" {
+		t.Fatal(turns, err)
+	}
+}
+
+func TestVersionsOfAMessage(t *testing.T) {
+	var said string
+	s, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
+		said = in.said()
+		sendChunks(w, "answer to "+in.Instruction)
+	})
+	send := func(id, prompt string, after *string) RunEvent {
+		t.Helper()
+		q := snapshot(id, "one two")
+		q.ConversationID, q.Prompt, q.After = "chat", prompt, after
+		_, final := runEvents(t, mux, q)
+		return final
+	}
+	first, none := "first", ""
+	send("first", "one", nil)
+	send("second", "two", nil)
+	send("edited", "two and a half", &first)
+	if strings.Contains(said, "answer to two") || !strings.Contains(said, "answer to one") {
+		t.Error("the model gets only what is before the message in its version", said)
+	}
+	send("third", "three", nil)
+	if !strings.Contains(said, "two and a half") || strings.Contains(said, "answer to two\"") {
+		t.Error("the chat goes on from its latest version", said)
+	}
+	send("start", "zero", &none)
+	if strings.Contains(said, "answer to") {
+		t.Error(said)
+	}
+	var follows []string
+	for _, m := range messagesOf(t, mux) {
+		if m.Author == "user" && m.After != nil {
+			follows = append(follows, m.ID+" "+*m.After)
+		}
+	}
+	if want := []string{"edited-user first-ai", "start-user "}; !reflect.DeepEqual(follows, want) {
+		t.Error(follows)
+	}
+	other := "nobody"
+	q := snapshot("lost", "one two")
+	q.ConversationID, q.After = "chat", &other
+	call(t, mux, "POST", "/api/ai/runs", q, 409)
+	if turns, _, err := s.prior(t.Context(), "third"); err != nil || len(turns) != 3 || turns[1].id != "edited" {
+		t.Fatal(turns, err)
 	}
 }
 

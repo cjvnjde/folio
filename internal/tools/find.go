@@ -30,7 +30,7 @@ type refPageArgs struct {
 var list = Define(Tool{
 	Name:        "list",
 	Description: "List files and folders with everything in them, and when each was last edited. Every other tool takes the paths and IDs.",
-	Activity:    "Looking at the files…", Needs: []Scope{Read},
+	Activity:    "Looking at the files…", Did: "Looked at the files", Needs: []Scope{Read},
 }, func(c *Call, in listArgs) (Fields, error) {
 	folder, err := c.folder(in.Folder)
 	if err != nil {
@@ -65,7 +65,7 @@ type searchArgs struct {
 var search = Define(Tool{
 	Name:        "search",
 	Description: "Find the notes, files and folders with all words of the query in their text or path, in any order. Those with the exact phrase come first, those with small typos last. Fewer words find more. Set tag to keep only notes with that tag or one nested in it, also without a query. Search inside one note with search_note.",
-	Activity:    "Searching notes…", Needs: []Scope{Read},
+	Activity:    "Searching notes…", Did: "Searched for", Needs: []Scope{Read},
 }, func(c *Call, in searchArgs) (Fields, error) {
 	folder, err := c.folder(in.Folder)
 	if err != nil {
@@ -121,7 +121,7 @@ type lineMatch struct {
 var searchNote = Define(Tool{
 	Name:        "search_note",
 	Description: "Find lines in one note. Returns the line number, the offset from of the first match in the line and the text around it. Use it to find your way in a long note, then read from there.",
-	Activity:    "Searching a note…", Needs: []Scope{Read},
+	Activity:    "Searching a note…", Did: "Searched for", Needs: []Scope{Read},
 }, func(c *Call, in searchNoteArgs) (Fields, error) {
 	if in.Limit == 0 {
 		in.Limit = 20
@@ -178,7 +178,7 @@ var searchNote = Define(Tool{
 var listTags = Define(Tool{
 	Name:        "list_tags",
 	Description: "List the tags in use with their number of notes. Reuse them where they fit before you make new ones.",
-	Activity:    "Reading tags…", Needs: []Scope{Read},
+	Activity:    "Reading tags…", Did: "Looked at the tags", Needs: []Scope{Read},
 }, func(c *Call, in listArgs) (Fields, error) {
 	folder, err := c.folder(in.Folder)
 	if err != nil {
@@ -206,7 +206,7 @@ type lookupArgs struct {
 var lookup = Define(Tool{
 	Name:        "lookup",
 	Description: "Find out what is at an exact path or behind a copied Folio link, without reading it.",
-	Activity:    "Looking at the files…", Needs: []Scope{Read},
+	Activity:    "Looking at the files…", Did: "Looked at", Needs: []Scope{Read},
 }, func(c *Call, in lookupArgs) (Fields, error) {
 	e, ok := c.entry(in.Path)
 	if !ok || e.Deleted {
@@ -234,7 +234,7 @@ type readArgs struct {
 var read = Define(Tool{
 	Name:        "read",
 	Description: "Read the exact Markdown of a note, or a part of it. If nextFrom is in the answer, the text goes on there. All offsets in Folio count UTF-16 code units.",
-	Activity:    "Reading a note…", Needs: []Scope{Read},
+	Activity:    "Reading a note…", Did: "Read", Needs: []Scope{Read},
 }, func(c *Call, in readArgs) (Fields, error) {
 	doc, err := c.note(in.ID)
 	if err != nil {
@@ -266,7 +266,7 @@ var read = Define(Tool{
 var outline = Define(Tool{
 	Name:        "outline",
 	Description: "List the headings of a note with their level and offset, to read or comment on single sections.",
-	Activity:    "Reading a note…", Needs: []Scope{Read},
+	Activity:    "Reading a note…", Did: "Read", Needs: []Scope{Read},
 }, func(c *Call, in refPageArgs) (Fields, error) {
 	doc, err := c.note(in.ID)
 	if err != nil {
@@ -286,7 +286,7 @@ var outline = Define(Tool{
 var backlinks = Define(Tool{
 	Name:        "backlinks",
 	Description: "Find the notes that link to a note or attachment.",
-	Activity:    "Following links…", Needs: []Scope{Read},
+	Activity:    "Following links…", Did: "Followed the links to", Needs: []Scope{Read},
 }, func(c *Call, in refPageArgs) (Fields, error) {
 	e, err := c.file(in.ID)
 	if err != nil {
@@ -298,7 +298,7 @@ var backlinks = Define(Tool{
 var outboundLinks = Define(Tool{
 	Name:        "outbound_links",
 	Description: "Find the files that a note links to or shows.",
-	Activity:    "Following links…", Needs: []Scope{Read},
+	Activity:    "Following links…", Did: "Followed the links in", Needs: []Scope{Read},
 }, func(c *Call, in refPageArgs) (Fields, error) {
 	doc, err := c.note(in.ID)
 	if err != nil {
@@ -321,7 +321,7 @@ type version struct {
 var history = Define(Tool{
 	Name:        "history",
 	Description: "List the versions of a file, newest first, with the text of notes and text files. Read others with read or read_asset, and restore one with restore_version.",
-	Activity:    "Reading the history…", Needs: []Scope{Read},
+	Activity:    "Reading the history…", Did: "Looked at the versions of", Needs: []Scope{Read},
 }, func(c *Call, in historyArgs) (Fields, error) {
 	e, ok := c.entry(in.ID)
 	if !ok {
@@ -362,7 +362,7 @@ var history = Define(Tool{
 var listTrash = Define(Tool{
 	Name:        "list_trash",
 	Description: "List deleted files and folders that restore can bring back.",
-	Activity:    "Looking at the trash…", Needs: []Scope{Read},
+	Activity:    "Looking at the trash…", Did: "Looked at the trash", Needs: []Scope{Read},
 }, func(c *Call, in listArgs) (Fields, error) {
 	folder, err := c.folder(in.Folder)
 	if err != nil {

@@ -126,7 +126,7 @@ func TestWithoutAMentionNoServerIsAsked(t *testing.T) {
 	})
 	tr := withTracker(t, s)
 	_, final := runEvents(t, mux, mentioning("quiet"))
-	if requests, _ := tr.seen(); requests > 0 || final.Error != "" || len(final.Calls) > 0 {
+	if requests, _ := tr.seen(); requests > 0 || final.Error != "" || len(final.Activity) > 0 {
 		t.Fatal(requests, final)
 	}
 }
@@ -160,7 +160,7 @@ func TestServerThatOnlyReads(t *testing.T) {
 	})
 	tr := withTracker(t, s)
 	_, final := runEvents(t, mux, mentioning("reads", "Tracker"))
-	if len(final.Calls) != 1 || final.Calls[0] != (ServerCall{"Tracker", "list_issues", `{"state":"open"}`, CallStatusDone}) {
+	if len(final.Activity) != 1 || *final.Activity[0].Server != (ServerCall{"Tracker", "list_issues", `{"state":"open"}`, CallStatusDone}) {
 		t.Fatalf("%+v", final)
 	}
 	if _, calls := tr.seen(); calls != `list_issues{"state":"open"}` {
@@ -175,7 +175,7 @@ func TestServerThatOnlyReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	messages := chats[0].Messages
-	if len(messages) != 4 || len(messages[1].Calls) != 1 || messages[1].Calls[0].Tool != "list_issues" || messages[0].Calls != nil || len(messages[3].Calls) > 0 {
+	if len(messages) != 4 || len(messages[1].Activity) != 1 || messages[1].Activity[0].Server.Tool != "list_issues" || messages[0].Activity != nil || len(messages[3].Activity) > 0 {
 		t.Fatalf("%+v", messages)
 	}
 }
@@ -204,7 +204,7 @@ func TestOwnerIsAskedBeforeAChange(t *testing.T) {
 		if allow {
 			want = CallStatusDone
 		}
-		if len(final.Calls) != 1 || final.Calls[0].Status != want {
+		if len(final.Activity) != 1 || final.Activity[0].Server.Status != want {
 			t.Fatalf("%+v", final)
 		}
 		if _, calls := tr.seen(); allow != strings.HasPrefix(calls, "create_issue") || !allow && calls != "" {
@@ -236,7 +236,7 @@ func TestNobodyAnswersAQuestion(t *testing.T) {
 			asked++
 		}
 	}
-	if _, calls := tr.seen(); calls != "" || asked != 1 || len(final.Calls) != 2 || final.Calls[1].Status != CallStatusDeclined {
+	if _, calls := tr.seen(); calls != "" || asked != 1 || len(final.Activity) != 2 || final.Activity[1].Server.Status != CallStatusDeclined {
 		t.Fatal(calls, asked, final)
 	}
 }

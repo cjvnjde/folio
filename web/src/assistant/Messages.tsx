@@ -1,15 +1,15 @@
-import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import type { AnswerEdits, ChatMessage, Document, Passage } from '../api'
+import type { AnswerEdits, ChatMessage, Document, Entry, Passage } from '../api'
 import { matches } from '../markdown/passages'
 import { TaskCards } from '../tasks/TaskCards'
 import { contextFiles, type ContextFiles } from './context'
+import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
 import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion } from './messageMarkdown'
+import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
 import type { Pending } from './pageState'
 import { Permission } from './Permission'
-import { SavePrompt } from './SavePrompt'
-import { ServerCalls } from './ServerCalls'
 import { hasThumbnail, Thumbnail } from './Thumbnail'
 import type { AssistantProps } from './types'
 
@@ -41,8 +41,7 @@ function Question({
   doc,
   options: { vault, editor, onError },
   index,
-  children,
-}: Setting & { text: string; passages?: Passage[]; index?: ContextFiles; children?: ReactNode }) {
+}: Setting & { text: string; passages?: Passage[]; index?: ContextFiles }) {
   const linked = useMemo(() => linkMentions(text, passages, index), [text, passages, index])
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -77,17 +76,20 @@ function Question({
           ))}
         </div>
       )}
-      <div className="ai-said">
-        {children}
-        <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
-      </div>
+      <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
     </>
   )
 }
 
+/** Which lists of what the assistant did are open. */
+export interface Folds {
+  open: Record<string, boolean>
+  toggle: (answer: string, open: boolean) => void
+}
+
 /**
  * Messages of a chat or a comment. Only in a chat, "@" and a path name a file. With
- * `onMenu`, which hears of the open menu, the owner's messages can be saved as prompts.
+ * `actions`, something can be done with them.
  */
 export function Messages({
   items,
@@ -95,14 +97,21 @@ export function Messages({
   doc,
   options,
   chat,
-  onMenu,
+  latest,
+  folds,
+  actions,
 }: Setting & {
   items: ChatMessage[]
   /** What the answers changed in the note. */
   edits?: AnswerEdits
   chat?: boolean
-  onMenu?: (open: boolean) => void
+  /** The icons under the last answer always show. */
+  latest?: boolean
+  folds?: Folds
+  actions?: ChatActions
 }) {
+  // Without a mouse, a tap on a message brings its icons.
+  const [tapped, tap] = useState<string>()
   const { entries } = options.vault
   const { servers } = options.session.ai
   const index = useMemo(
@@ -112,26 +121,44 @@ export function Messages({
   // A newer summary also stands for the ones before it.
   const compacted = items.findLast((message) => message.summary)
   return items.map((message, at) => {
-    const { id, author, text, passages, summary, calls } = message
+    const { id, author, text, passages, summary, activity } = message
     // Only the last answer that wrote a task shows it.
     const tasks = message.tasks?.filter(
       (path) => !items.slice(at + 1).some((later) => later.tasks?.includes(path)),
     )
     const changed = edits?.[id]
+    const tools = actions && <MessageTools {...{ message, options, actions }} edits={changed} />
+    const active = tapped === id ? 'true' : undefined
     return (
       <Fragment key={id}>
         {author === 'ai' ? (
-          <div className="ai-message ai-answer">
+          <div
+            className="ai-message ai-answer"
+            data-tapped={active}
+            data-latest={latest && at === items.length - 1 ? 'true' : undefined}
+            onClick={() => tap(id)}
+          >
+            {folds && !!activity?.length && (
+              <Did
+                items={activity}
+                label={worked(items[at - 1]?.at ?? '', message.at)}
+                entries={entries}
+                open={!!folds.open[id]}
+                toggle={(open) => folds.toggle(id, open)}
+              />
+            )}
             <Answer {...{ text, doc, options }} />
-            {!!calls?.length && <ServerCalls calls={calls} />}
             {!!tasks?.length && <TaskCards paths={tasks} tasks={options.tasks} vault={options.vault} />}
-            {changed && <ShowEdits edits={changed} align={chat ? 'start' : 'end'} onMenu={onMenu} />}
+            {tools ?? (changed && <ShowEdits edits={changed} align="end" />)}
+          </div>
+        ) : actions?.editing?.id === id ? (
+          <div className="ai-message ai-user">
+            <EditMessage {...{ message, actions }} />
           </div>
         ) : (
-          <div className="ai-message ai-user">
-            <Question {...{ text, passages, doc, options, index }}>
-              {onMenu && <SavePrompt {...{ message, options, onMenu }} />}
-            </Question>
+          <div className="ai-message ai-user" data-tapped={active} onClick={() => tap(id)}>
+            <Question {...{ text, passages, doc, options, index }} />
+            {tools}
           </div>
         )}
         {summary && message === compacted && (
@@ -155,13 +182,47 @@ function StreamingAnswer({ text }: { text: string }) {
   return <div className="ai-stream ai-message ai-markdown" ref={ref} dir="auto" />
 }
 
-/** What the assistant is doing for a message that was sent. */
-export function Activity({ pending }: { pending: Pending }) {
-  if (pending.question) return <Permission key={pending.question.id} question={pending.question} />
-  if (pending.stream) return <StreamingAnswer text={pending.stream} />
+/** What the assistant is doing for a message that was sent. In a chat, a click shows what it did so far. */
+export function Activity({
+  pending,
+  folds,
+  entries = [],
+}: {
+  pending: Pending
+  folds?: Folds
+  entries?: Entry[]
+}) {
+  const { question, stream, activity } = pending
+  const doing = pending.image ? 'Editing image…' : pending.progress || (stream ? 'Writing…' : 'Thinking')
+  // The answer has the same ID, so an open list stays open.
+  const answer = pending.user.id.replace(/user$/, 'ai')
+  const list = folds && !!activity?.length && (
+    <Did
+      items={activity}
+      label={doing}
+      entries={entries}
+      open={!!folds.open[answer]}
+      toggle={(open) => folds.toggle(answer, open)}
+    />
+  )
   return (
-    <span className="ai-activity" role="status">
-      {pending.image ? 'Editing image…' : pending.progress || 'Thinking'}
-    </span>
+    <>
+      {list && (
+        <div className="ai-working" role="status">
+          {list}
+        </div>
+      )}
+      {question ? (
+        <Permission key={question.id} question={question} />
+      ) : stream ? (
+        <StreamingAnswer text={stream} />
+      ) : (
+        !list && (
+          <span className="ai-activity" role="status">
+            {doing}
+          </span>
+        )
+      )}
+    </>
   )
 }

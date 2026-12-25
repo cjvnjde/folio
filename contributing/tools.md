@@ -80,9 +80,10 @@ The pages are [built into the server](../docs/pages.go). So they fit the version
 1. Write it in the file of its topic in [internal/tools](../internal/tools/) with `Define`. The struct of its arguments is the schema: a `jsonschema` tag describes a field, and `omitempty` makes it optional.
 2. Read through `Call.Files`, and change something only through `Call.Changes`. Then the tool works on both sides. Never call the vault store directly.
 3. Return a `problem` for a mistake that the model can correct, with a message that says how. Any other error is a fault of the server.
-4. Add it to `Shared`, with a test beside it.
-5. If it needs a new kind of change, add that to [bridge/change.go](../internal/bridge/change.go) and [ai/changes.go](../internal/ai/changes.go), and to [assistant/workspace.ts](../web/src/assistant/workspace.ts), which makes it in the browser.
-6. Describe it in the user docs, in [Tools for agents](../docs/agents/tools.md). Agents outside of this repository depend on names and fields, so change those only for a good reason.
+4. Give it the words for the owner: `Activity` while it runs (“Reading…”), and `Did` for the list of what the assistant did (“Read”). `Did` stands before a query, an address or a path. Leave it out only when the owner has no use for knowing.
+5. Add it to `Shared`, with a test beside it.
+6. If it needs a new kind of change, add that to [bridge/change.go](../internal/bridge/change.go) and [ai/changes.go](../internal/ai/changes.go), and to [assistant/workspace.ts](../web/src/assistant/workspace.ts), which makes it in the browser.
+7. Describe it in the user docs, in [Tools for agents](../docs/agents/tools.md). Agents outside of this repository depend on names and fields, so change those only for a good reason.
 
 A tool belongs to one side alone only when the other one can't have it. Then define it there, add it to the table above and to the list in the test.
 

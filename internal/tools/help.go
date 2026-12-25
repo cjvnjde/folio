@@ -91,7 +91,7 @@ var help = Define(Tool{
 	Description: "Read the user docs of Folio. ALWAYS call this before you answer how the owner does something in Folio, whether Folio can do it, where a button, shortcut or setting is, or why something in the app doesn't work. " +
 		"Never answer that from memory or from what other apps do. Without a page you get the list of pages; then read those that fit. Link the page in your answer with its url. " +
 		"Not for how you change notes yourself, which is in guide.",
-	Activity: "Reading the docs…",
+	Activity: "Reading the docs…", Did: "Read the docs of Folio",
 }, func(c *Call, in helpArgs) (Fields, error) {
 	if in.Page == "" {
 		return Fields{"pages": helpPages}, nil

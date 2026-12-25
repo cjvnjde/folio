@@ -43,7 +43,7 @@ type readCanvasArgs struct {
 var readCanvas = Define(Tool{
 	Name:        "read_canvas",
 	Description: "Look at a canvas. Returns its shapes from back to front with their places, and a picture. Always do this before you answer a question about a canvas or change it.",
-	Activity:    "Looking at a canvas…", Needs: []Scope{Read},
+	Activity:    "Looking at a canvas…", Did: "Looked at", Needs: []Scope{Read},
 }, func(c *Call, in readCanvasArgs) (Fields, error) {
 	e, err := c.canvas(in.ID)
 	if err != nil {
@@ -139,7 +139,7 @@ type editCanvasArgs struct {
 var editCanvas = DefineWith(Tool{
 	Name:        "edit_canvas",
 	Description: "Draw on a canvas or change what is on it. Read the topic canvas of guide before your first call. Give the id of one that exists, or the name of a new one. Runs remove, then add, then change, and after an error nothing of the call was done. Returns the places of the new and changed shapes, what looks wrong, and a picture: look at it and correct mistakes with another call. A new canvas needs the returned embed on a line of its own in a note, or nobody finds it.",
-	Activity:    "Drawing…", Needs: []Scope{Write, Read}, Changes: true,
+	Activity:    "Drawing…", Did: "Drew on", Needs: []Scope{Write, Read}, Changes: true,
 }, editCanvasSchema, func(c *Call, in editCanvasArgs) (Fields, error) {
 	if (in.ID == "") == (in.Name == "") {
 		return nil, problem("invalid_arguments", "Give either the id of a canvas, or the name of a new one.")

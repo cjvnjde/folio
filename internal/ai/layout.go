@@ -15,7 +15,7 @@ import (
 var resizeBlock = tools.DefineWith(tools.Tool{
 	Name:        "resize_block",
 	Description: "Change how large a picture, table, diagram, board, embed, HTML preview or formula of the open page is shown. The Markdown stays the same. For the full page width use fullWidth alone. For a picture or diagram set one side, and the other follows. A board and a row of pictures take only a height. Use pixels, or widthScale and heightScale, where 1.25 is 25% larger than now. Tables also take equalColumns or columnWidths. For the usual size use reset alone. Can't be combined with changes to the text.",
-	Activity:    "Changing a size…", Needs: []tools.Scope{tools.Write}, Changes: true,
+	Activity:    "Changing a size…", Did: "Changed a size in", Needs: []tools.Scope{tools.Write}, Changes: true,
 }, resizeSchema(), func(c *tools.Call, in resizeArgs) (tools.Fields, error) {
 	r, ok := c.Changes.(recorder)
 	if !ok {

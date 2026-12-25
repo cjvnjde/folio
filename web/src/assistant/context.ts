@@ -108,6 +108,13 @@ export function mentions(text: string, { files, servers: named, longest }: Conte
   return { ranges, ids, servers }
 }
 
+/** What goes along with a message for the files and servers that it names. */
+export function sharedBy(text: string, index: ContextFiles) {
+  const { ranges, servers } = mentions(text, index)
+  const { autoIds, linkIds } = attachments(ranges)
+  return { autoIds, linkIds, servers: [...new Set(servers.map(({ server }) => server.name))] }
+}
+
 export function passageLabel(id: number) {
   return `@selection:${id}`
 }

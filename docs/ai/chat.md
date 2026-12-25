@@ -39,6 +39,24 @@ Give the assistant a link, or let it search once [web search is set up](set-up.m
 
 It can't read pages that need a sign-in or show their text only with JavaScript.
 
+## See what it does
+
+While the assistant works, one line says what it is doing, such as “Reading bfi.org.uk…”. Afterwards it says how long the work took. Click the line to see every search, web page and note. You can do that while it works, too.
+
+## Copy, change or ask again
+
+The icons for this are under each message. They show when you point at it, or tap it on a phone. Under the last answer they always show.
+
+| Icon | What it does |
+| --- | --- |
+| **Copy** | Copies the message as Markdown |
+| **Edit message** | Lets you change your message and send it again |
+| **Try again** | Gives you another answer to the same message |
+| **Save as prompt** | Keeps your message as a [saved prompt](saved-prompts.md) |
+| **Show changes** | Compares the text of the note before and after the answer |
+
+Nothing gets lost when you change a message or try again. The arrows beside “2 of 2” switch between the versions, each with the messages that followed it. The assistant only knows the version that you see. Changes that an earlier answer made in your notes stay until you [undo](#undo) them.
+
 ## Point to a passage
 
 Select text and choose **Chat**. A reference such as `@selection:1` appears in your message. Add more to connect several passages.
@@ -86,7 +104,7 @@ A long conversation makes answers slower and costs more. Start a new one with `/
 ## Undo
 
 - In the open note, press <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>.
-- To compare the old text with the new one, rest the mouse on an answer that changed the note and click the icon below it, **Show changes**. On a phone, the icon is always there.
+- To compare the old text with the new one, choose **Show changes** under the answer that changed the note.
 - For other notes, and when you closed the note before the answer was there, use the [version history](../organize/version-history.md). Deleted files are in the trash.
 
 If you changed the same text while the assistant was working, it leaves your version alone and says so.

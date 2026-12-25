@@ -19,7 +19,7 @@ The commands of the chat come first in the list. If a prompt has the name of one
 
 ## Save one
 
-- **From a message that you sent**, choose the bookmark beside it, **Save as prompt**, and give it a name. With a mouse, the bookmark shows when you point at the message.
+- **From a message that you sent**, choose the bookmark under it, **Save as prompt**, and give it a name. The bookmark shows when you point at the message, or tap it on a phone.
 - **Ask for it:** “Save this as a prompt.” The assistant leaves out what was only true this time.
 - **Write it yourself:** make a note in `Prompts`. While you have none, **New prompt** in the list starts one with an example.
 

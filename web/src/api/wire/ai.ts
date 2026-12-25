@@ -116,6 +116,12 @@ export interface RunRequest {
    */
   threadId?: string
   conversationId?: string
+  /**
+   * After is the request whose answer this message follows, in a chat with several
+   * versions of a message. It is empty for another version of the first one, and
+   * absent for a message at the end of the chat.
+   */
+  after?: string
 }
 /**
  * Theme is how the app looks to the owner.
@@ -158,6 +164,7 @@ export interface RunInfo {
   conversationId?: string
   prompt: string
   passages?: Passage[]
+  after?: string // as in the RunRequest
   at: string /* RFC 3339 */
   error?: string
 }
@@ -217,9 +224,13 @@ export interface RunEvent {
    */
   ask?: ServerQuestion
   /**
-   * Calls are all calls to MCP servers, with the last event.
+   * Did tells what the assistant has just done.
    */
-  calls?: ServerCall[]
+  did?: Activity
+  /**
+   * Activity is all of that, with the last event.
+   */
+  activity?: Activity[]
   /**
    * Tasks are the paths of the scheduled tasks that the answer writes or
    * changes. They don't run before the owner turns them on.
@@ -259,6 +270,36 @@ export const CallStatusDeclined = 'declined'
 export const CallStatusUnknown = 'unknown'
 export type CallStatus =
   typeof CallStatusDone | typeof CallStatusFailed | typeof CallStatusDeclined | typeof CallStatusUnknown
+/**
+ * ActivityKind is what kind of thing it was, for its icon.
+ */
+export const ActivityKindSearch = 'search'
+export const ActivityKindWeb = 'web'
+export const ActivityKindRead = 'read'
+export const ActivityKindWrite = 'write'
+export const ActivityKindServer = 'server'
+export type ActivityKind =
+  | typeof ActivityKindSearch
+  | typeof ActivityKindWeb
+  | typeof ActivityKindRead
+  | typeof ActivityKindWrite
+  | typeof ActivityKindServer
+/**
+ * Activity is one thing that the assistant did for an answer. The owner reads it like
+ * this: Searched the web for “slow films”, 8 results.
+ */
+export interface Activity {
+  kind: ActivityKind
+  text: string
+  query?: string
+  url?: string
+  path?: string
+  /**
+   * Note is the title of a page, or how much was found.
+   */
+  note?: string
+  server?: ServerCall
+}
 /**
  * ServerCall is a call to an MCP server that an answer is based on.
  */
@@ -387,9 +428,15 @@ export interface ChatMessage extends vault.Message {
    */
   summary?: string
   /**
-   * Calls are those to MCP servers, for an answer.
+   * After is the answer that a message of the owner follows, if that is not the one
+   * before it in the list. It is empty for another version of the first message.
+   * Messages that follow the same one are versions, of which a chat shows one.
    */
-  calls?: ServerCall[]
+  after?: string
+  /**
+   * Activity is what the assistant did for an answer.
+   */
+  activity?: Activity[]
   /**
    * Tasks are the paths of the scheduled tasks that the answer wrote or changed.
    */

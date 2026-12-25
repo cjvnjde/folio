@@ -29,7 +29,7 @@ type discussion struct {
 var listThreads = Define(Tool{
 	Name:        "list_threads",
 	Description: "Read the comments on a note: each discussion with its passage, status and messages. If earlierMessages is in a long one, give its threadId to read it from the start. A comment is no permission to change something. The topic comments of guide tells how to work with them.",
-	Activity:    "Reading comments…", Needs: []Scope{Read},
+	Activity:    "Reading comments…", Did: "Read the comments in", Needs: []Scope{Read},
 }, func(c *Call, in threadsArgs) (Fields, error) {
 	doc, err := c.note(in.ID)
 	if err != nil {
@@ -178,7 +178,7 @@ var errEmpty = problem("empty_reply", "Write a comment.")
 var createThread = Define(Tool{
 	Name:        "create_thread",
 	Description: "Comment on a passage of a note, which starts a discussion. Read the topic comments of guide before your first one.",
-	Activity:    "Writing a comment…", Needs: []Scope{Comment}, Changes: true,
+	Activity:    "Writing a comment…", Did: "Commented in", Needs: []Scope{Comment}, Changes: true,
 }, func(c *Call, in newThreadArgs) (Fields, error) {
 	if strings.TrimSpace(in.Text) == "" {
 		return nil, errEmpty
@@ -211,7 +211,7 @@ type replyArgs struct {
 var reply = Define(Tool{
 	Name:        "reply",
 	Description: "Answer in a discussion on a note.",
-	Activity:    "Writing a comment…", Needs: []Scope{Comment}, Changes: true,
+	Activity:    "Writing a comment…", Did: "Answered a comment in", Needs: []Scope{Comment}, Changes: true,
 }, func(c *Call, in replyArgs) (Fields, error) {
 	if strings.TrimSpace(in.Text) == "" {
 		return nil, errEmpty
@@ -225,7 +225,7 @@ var reply = Define(Tool{
 var resolve = Define(Tool{
 	Name:        "resolve",
 	Description: "Mark a discussion as done.",
-	Activity:    "Resolving a comment…", Needs: []Scope{Comment}, Changes: true,
+	Activity:    "Resolving a comment…", Did: "Resolved a comment in", Needs: []Scope{Comment}, Changes: true,
 }, func(c *Call, in threadArgs) (Fields, error) {
 	return c.onThread("resolve", in, in, func(t *vault.Thread, _ *Change) error {
 		t.Status = vault.ThreadStatusResolved
@@ -236,7 +236,7 @@ var resolve = Define(Tool{
 var reopen = Define(Tool{
 	Name:        "reopen",
 	Description: "Open a resolved discussion again.",
-	Activity:    "Opening a comment…", Needs: []Scope{Comment}, Changes: true,
+	Activity:    "Opening a comment…", Did: "Reopened a comment in", Needs: []Scope{Comment}, Changes: true,
 }, func(c *Call, in threadArgs) (Fields, error) {
 	return c.onThread("reopen", in, in, func(t *vault.Thread, _ *Change) error {
 		if t.Status == vault.ThreadStatusDetached {
@@ -255,7 +255,7 @@ type reanchorArgs struct {
 var reanchorThread = Define(Tool{
 	Name:        "reanchor_thread",
 	Description: "Put a discussion on another passage and open it again.",
-	Activity:    "Moving a comment…", Needs: []Scope{Comment}, Changes: true,
+	Activity:    "Moving a comment…", Did: "Moved a comment in", Needs: []Scope{Comment}, Changes: true,
 }, func(c *Call, in reanchorArgs) (Fields, error) {
 	return c.onThread("reanchor_thread", in, in.threadArgs, func(t *vault.Thread, ch *Change) error {
 		return in.anchor(c, t, ch.Before)
@@ -265,7 +265,7 @@ var reanchorThread = Define(Tool{
 var deleteThread = Define(Tool{
 	Name:        "delete_thread",
 	Description: "Delete a discussion with all its messages. This can't be undone.",
-	Activity:    "Deleting a comment…", Needs: []Scope{Comment}, Changes: true,
+	Activity:    "Deleting a comment…", Did: "Deleted a comment in", Needs: []Scope{Comment}, Changes: true,
 }, func(c *Call, in threadArgs) (Fields, error) {
 	return c.onThread("delete_thread", in, in, func(_ *vault.Thread, ch *Change) error {
 		ch.DeleteThread = true

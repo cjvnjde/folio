@@ -19,7 +19,7 @@ type templatesArgs struct {
 var listTemplates = Define(Tool{
 	Name:        "list_templates",
 	Description: "List the templates with their {{blanks}} and the folders whose new notes start from them. They are ordinary notes in the returned folder: make one with create_note.",
-	Activity:    "Reading templates…", Needs: []Scope{Read},
+	Activity:    "Reading templates…", Did: "Looked at the templates", Needs: []Scope{Read},
 }, func(c *Call, in templatesArgs) (Fields, error) {
 	out, err := page("templates", c.templates(), in.Offset, pageSize)
 	if folder := templates.Folder(c.Files); err == nil && Inside(c.Folder, folder) {

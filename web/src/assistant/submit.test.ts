@@ -11,7 +11,9 @@ import {
 } from '../api'
 import { commentOnImage } from './images'
 import { follow, left, run } from './run'
+import { chatEnd } from './pageState'
 import { note, workspace } from './testing'
+import { shownChat } from './versions'
 
 vi.mock('./run', async (original) => ({
   ...(await original<typeof import('./run')>()),
@@ -437,14 +439,75 @@ it('leaves an answer unread until the chat shows it, and also a failure', async 
 it('sends the servers a message mentions, and keeps with the answer what they were asked', async () => {
   const { book, doc } = workspace()
   await book.open(doc.id)
-  const calls = [{ server: 'Tracker', tool: 'list_issues', arguments: '{}', status: 'done' as const }]
-  vi.mocked(run).mockResolvedValue({ done: true, reply: 'Three.', calls })
+  const server = { server: 'Tracker', tool: 'list_issues', arguments: '{}', status: 'done' as const }
+  const activity = [{ kind: 'server' as const, text: 'Used', server }]
+  vi.mocked(run).mockResolvedValue({ done: true, reply: 'Three.', activity })
   book.prompt(doc.id, { text: 'Ask @Tracker' })
   await book.submit(doc, undefined, { servers: ['Tracker'] })
   expect(vi.mocked(run).mock.lastCall![0].servers).toEqual(['Tracker'])
-  expect(book.get(doc.id).conversations[0].messages[1].calls).toEqual(calls)
+  expect(book.get(doc.id).conversations[0].messages[1].activity).toEqual(activity)
 
   book.prompt(doc.id, { text: 'And then?' })
   await book.submit(doc, undefined, { servers: [] })
   expect(vi.mocked(run).mock.lastCall![0].servers).toBeUndefined()
+})
+
+describe('a message that is sent again', () => {
+  const chat = async () => {
+    const all = workspace()
+    const { book, doc } = all
+    await book.open(doc.id)
+    for (const text of ['One', 'Two']) {
+      vi.mocked(run).mockResolvedValueOnce({ done: true, reply: `${text}!` })
+      book.prompt(doc.id, { text })
+      await book.submit(doc)
+    }
+    const { conversations, conversationId } = book.get(doc.id)
+    const texts = () => {
+      const page = book.get(doc.id)
+      return shownChat(page.conversations[0], chatEnd(page)).messages.map((m) => m.text)
+    }
+    return { ...all, texts, conversationId: conversationId!, messages: conversations[0].messages }
+  }
+
+  it('is another version, and the chat goes on from the one that shows', async () => {
+    const { book, doc, messages, texts, conversationId } = await chat()
+    book.prompt(doc.id, { text: 'Not sent yet' })
+    const again = { id: messages[2].id, text: '2', after: messages[1].id }
+    vi.mocked(run).mockImplementationOnce(async () => {
+      expect(texts()).toEqual(['One', 'One!'])
+      return { done: true, reply: '2!' }
+    })
+    await book.submit(doc, undefined, { again })
+    const request = (id: string) => id.replace(/-(ai|user)$/, '')
+    expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({ prompt: '2', after: request(messages[1].id) })
+    expect(texts()).toEqual(['One', 'One!', '2', '2!'])
+    expect(book.get(doc.id).drafts.prompt.text).toBe('Not sent yet')
+
+    book.showVersion(doc.id, conversationId, messages[2].id)
+    expect(texts()).toEqual(['One', 'One!', 'Two', 'Two!'])
+    vi.mocked(run).mockResolvedValueOnce({ done: true, reply: 'Three!' })
+    book.prompt(doc.id, { text: 'Three' })
+    await book.submit(doc)
+    expect(vi.mocked(run).mock.lastCall![0].after).toBe(request(messages[3].id))
+    expect(texts()).toEqual(['One', 'One!', 'Two', 'Two!', 'Three', 'Three!'])
+  })
+
+  it('keeps its new text when it fails, and finds a passage that moved', async () => {
+    const { book, doc, vault, messages, texts } = await chat()
+    vault.doc = { ...doc, text: 'Oh, hello world' }
+    vi.mocked(run).mockRejectedValueOnce(new Error('No answer.'))
+    const text = 'Explain @selection:1'
+    const passages = [{ id: 1, from: 0, to: 5, quote: 'hello' }]
+    await book.submit(vault.doc, undefined, { again: { id: messages[0].id, text, passages, after: '' } })
+    expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({
+      after: '',
+      passages: [{ id: 1, from: 4, to: 9, quote: 'hello' }],
+    })
+    expect(book.get(doc.id)).toMatchObject({
+      errors: { page: 'No answer.' },
+      editing: { id: messages[0].id, text },
+    })
+    expect(texts()).toEqual(['One', 'One!', 'Two', 'Two!'])
+  })
 })

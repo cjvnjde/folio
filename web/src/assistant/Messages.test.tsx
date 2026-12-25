@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
-import type { ChatMessage } from '../api'
+import type { Activity, ChatMessage, ServerCall } from '../api'
 import { Messages } from './Messages'
+import type { ChatActions } from './MessageTools'
 import { file, note, workspace } from './testing'
 import { render } from './testingDom'
 
@@ -53,7 +54,7 @@ it('leaves an embedded page of an answer running when the workspace renders agai
   const frame = host.querySelector('iframe')
   await update(answer(latest))
   expect(host.querySelector('iframe')).toBe(frame)
-  button('#plan').click()
+  await act(async () => button('#plan').click())
   expect(latest).toHaveBeenCalledWith('plan')
 })
 
@@ -70,7 +71,7 @@ it('shows the files and passages a sent prompt refers to', async () => {
   expect(host.querySelector('.ai-user-text')!.textContent).toBe(text + '\n')
   expect(host.querySelector('a.ai-mention')).toMatchObject({ target: '_blank' })
   expect(host.querySelectorAll('img.ai-thumbnail')).toHaveLength(1)
-  button('@selection:1').click()
+  await act(async () => button('@selection:1').click())
   expect(editor.jump).toHaveBeenCalledWith(0, 5)
 })
 
@@ -115,7 +116,8 @@ it('shows what an answer changed only when asked, at each answer that did', asyn
   }
   const onMenu = vi.fn()
   const items = [said('one'), said('two'), said('three')]
-  const { host } = await render(<Messages chat {...{ doc, options, items, edits, onMenu }} />)
+  const actions = { versions: new Map(), show: vi.fn(), edit: vi.fn(), onMenu }
+  const { host } = await render(<Messages chat {...{ doc, options, items, edits, actions }} />)
   const answers = [...host.querySelectorAll('.ai-answer')]
   const button = (answer: Element) => answer.querySelector<HTMLElement>('button[aria-label="Show changes"]')
   expect(answers.map((answer) => !!button(answer))).toEqual([true, false, true])
@@ -130,4 +132,96 @@ it('shows what an answer changed only when asked, at each answer that did', asyn
   ])
   // The chat stays open behind it.
   expect(onMenu.mock.lastCall![0]).toBe(true)
+})
+
+it('tells in one line what an answer is based on, and all of it after a click', async () => {
+  const { doc, options } = workspace(note('hello'), [file('Seen.md', { id: 'seen' })])
+  options.session.ai.servers = [{ name: 'Tracker', host: 'tracker.example' }]
+  const server = (status: ServerCall['status']): Activity => ({
+    kind: 'server',
+    text: 'Used',
+    server: { server: 'Tracker', tool: 'create_issue', arguments: '{"title":"A"}', status },
+  })
+  const activity: Activity[] = [
+    { kind: 'search', text: 'Searched the web for', query: 'slow films', note: '8 results' },
+    { kind: 'web', text: 'Read', url: 'https://www.bfi.org.uk/lists/1', note: '10 great slow films' },
+    { kind: 'read', text: 'Read', path: 'Seen.md' },
+    { kind: 'write', text: 'Created', path: 'Gone.md' },
+    server('done'),
+    server('declined'),
+  ]
+  const items: ChatMessage[] = [
+    { id: 'q', author: 'user', text: 'Ask @tracker', at: '2026-01-01T00:00:00Z' },
+    { id: 'a', author: 'ai', text: 'Three.', activity, at: '2026-01-01T00:00:48Z' },
+    { id: 'b', author: 'ai', text: 'Hello.', at: '2026-01-01T00:01:00Z' },
+  ]
+  const folds = { open: {}, toggle: vi.fn() }
+  const { host } = await render(<Messages chat {...{ doc, options, items, folds }} />)
+  expect(host.querySelector('.ai-server')!.textContent).toBe('@tracker')
+  const [list, ...others] = host.querySelectorAll('details')
+  expect(others).toEqual([])
+  expect(list.open).toBe(false)
+  expect(list.querySelector('summary')!.textContent.trim()).toBe('Worked for 48 s')
+  expect([...list.querySelectorAll('li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim())).toEqual([
+    'Searched the web for “slow films” 8 results',
+    'Read bfi.org.uk10 great slow films',
+    'Read Seen.md',
+    'Created Gone.md',
+    'Used create_issue of Tracker{"title":"A"}',
+    'Used create_issue of TrackerNot allowed{"title":"A"}',
+  ])
+  expect(addresses(list)).toEqual(['https://www.bfi.org.uk/lists/1', '/n/seen'])
+})
+
+it('has the icons and the arrows between versions under a message', async () => {
+  const { doc, options } = workspace()
+  const items: ChatMessage[] = [
+    { id: 'q', author: 'user', text: 'Films', at: '' },
+    { id: 'a', author: 'ai', text: '**Three.**', at: '' },
+  ]
+  const actions: ChatActions = {
+    versions: new Map([['q', { at: 1, ends: ['p', 'q'] }]]),
+    show: vi.fn(),
+    again: vi.fn(),
+    change: vi.fn(),
+    edit: vi.fn(),
+    onMenu: vi.fn(),
+  }
+  const writeText = vi.fn(async () => {})
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  const chat = (more: Partial<ChatActions> = {}) => (
+    <Messages chat latest {...{ doc, options, items }} actions={{ ...actions, ...more }} />
+  )
+  const { host, update } = await render(chat())
+  const [question, answer] = [...host.querySelectorAll('.ai-tools')]
+  const names = (tools: Element) => [...tools.querySelectorAll('button')].map((b) => b.ariaLabel)
+  expect(names(question)).toEqual([
+    'Previous version',
+    'Next version',
+    'Copy',
+    'Edit message',
+    'Save as prompt',
+  ])
+  expect(names(answer)).toEqual(['Copy', 'Try again'])
+  expect(question.textContent).toBe('2 of 2')
+  const press = (tools: Element, name: string) =>
+    act(async () => tools.querySelector<HTMLElement>(`[aria-label="${name}"]`)!.click())
+  await press(question, 'Previous version')
+  expect(actions.show).toHaveBeenCalledWith('p')
+  await press(answer, 'Copy')
+  expect(writeText).toHaveBeenCalledWith('**Three.**')
+  await press(answer, 'Try again')
+  expect(actions.again).toHaveBeenCalledWith(items[1])
+  await press(question, 'Edit message')
+  expect(actions.edit).toHaveBeenCalledWith({ id: 'q', text: 'Films' })
+
+  await update(chat({ editing: { id: 'q', text: 'Films from 1970' } }))
+  const field = host.querySelector('textarea')!
+  expect(document.activeElement).toBe(field)
+  await act(async () =>
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+  )
+  expect(actions.change).toHaveBeenCalledWith(items[0], 'Films from 1970')
+  await update(chat({ again: undefined, change: undefined }))
+  expect(host.querySelector('[aria-label="Try again"], [aria-label="Edit message"]')).toBeNull()
 })

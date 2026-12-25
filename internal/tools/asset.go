@@ -24,7 +24,7 @@ const textPart, typeBytes = 512 << 10, 512
 var readAsset = Define(Tool{
 	Name:        "read_asset",
 	Description: "Read an attachment. Pictures are shown to you, and PDFs where possible. Text files come as text, long ones in parts. Not needed to link a file or show it in a note. Use read_canvas for canvases.",
-	Activity:    "Reading an attachment…", Needs: []Scope{Read},
+	Activity:    "Reading an attachment…", Did: "Looked at", Needs: []Scope{Read},
 }, func(c *Call, in assetArgs) (Fields, error) {
 	e, err := c.file(in.ID)
 	if err != nil {

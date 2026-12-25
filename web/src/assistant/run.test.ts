@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { allowCall, ApiError, getRuns, runEvents, startRun, stopRun, type RunEvent } from '../api'
+import {
+  allowCall,
+  ApiError,
+  getRuns,
+  runEvents,
+  startRun,
+  stopRun,
+  type Activity,
+  type RunEvent,
+} from '../api'
 import type { Question } from './Permission'
 import { left, run } from './run'
 
@@ -22,7 +31,7 @@ async function started() {
     streams.push({ close: vi.fn() } as unknown as EventSource)
     return streams.at(-1)!
   })
-  const shown: { stream: string; progress: string; question?: Question }[] = []
+  const shown: { stream: string; progress: string; question?: Question; activity?: Activity[] }[] = []
   const controller = new AbortController()
   const done = run({ requestId: 'r', text: '' } as Parameters<typeof run>[0], controller.signal, {
     update: (value) => shown.push(value),
@@ -87,6 +96,7 @@ it('says nothing more once the run has ended, also when an answer fails late', a
 
 it('goes on when the server started again', async () => {
   const { done, send, streams, refuse, last } = await started()
+  send({ did: { kind: 'read', text: 'Read', path: 'A.md' } })
   send({ delta: 'Half' })
   const known = [{ id: 'r', prompt: '', at: '' }]
   vi.mocked(getRuns).mockRejectedValueOnce(new ApiError('Bad gateway', 502)).mockResolvedValueOnce(known)
@@ -95,8 +105,10 @@ it('goes on when the server started again', async () => {
   refuse()
   await vi.waitFor(() => expect(streams).toHaveLength(3), 4000)
   // All of it comes again, so nothing is there twice.
+  const did = { kind: 'web' as const, text: 'Read', url: 'https://example.org' }
+  send({ did })
   send({ delta: 'Whole' })
-  await vi.waitFor(() => expect(last().stream).toBe('Whole'))
+  await vi.waitFor(() => expect(last()).toMatchObject({ stream: 'Whole', activity: [did] }))
   send({ restarted: true })
   send({ delta: 'New' })
   send({ done: true })

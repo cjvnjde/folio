@@ -45,7 +45,7 @@ Type `@` in the [chat](chat.md) and choose the server. Then say what you want:
 
 The mention counts for **this message only**. The assistant remembers what it found, but to ask the server again, mention it again. Without a mention, Folio doesn't contact the server, and the model doesn't know about it.
 
-Below the answer, **Used Tracker** shows which tools ran and what was sent.
+The line above the answer, such as **Worked for 12 s**, opens a list of what the assistant did. It shows which tools ran and what was sent.
 
 A [saved prompt](saved-prompts.md) can mention a server too. Comments can't. In a [scheduled task](scheduled-tasks.md#use-mcp-servers) you choose the servers, and what they may do, when you turn it on.
 

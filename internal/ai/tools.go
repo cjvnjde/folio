@@ -146,7 +146,7 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 			return answered{}, err
 		}
 	}
-	w.report(t.Activity)
+	w.report(doing(t, call))
 	c := &tools.Call{
 		Context: ctx, Files: w.staged, Web: w.web,
 		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Document: maxDocument, Brief: true},
@@ -190,6 +190,7 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 			return "", err
 		}
 		w.journal.done(i, r)
+		w.did(call, r)
 		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later})
 		media = append(media, r.Media...)
 		failed = failed || r.Failed
@@ -316,7 +317,7 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 		w.writtenBytes += len(r.Content)
 		return r, nil
 	}
-	w.report(t.Activity)
+	w.report(doing(t, call))
 	w.lookups++
 	w.writtenBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments)
 	w.resultBytes += len(r.Content)

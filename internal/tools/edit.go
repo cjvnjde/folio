@@ -18,7 +18,7 @@ type createArgs struct {
 var createNote = Define(Tool{
 	Name:        "create_note",
 	Description: "Create a note. Folders that are missing on the way are created too. Call fill_template with the path first, in case the owner set a template for the folder. Never overwrites a file.",
-	Activity:    "Writing a note…", Needs: []Scope{Write}, Changes: true,
+	Activity:    "Writing a note…", Did: "Created", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in createArgs) (Fields, error) {
 	if err := c.destination(in.Path); err != nil {
 		return nil, err
@@ -43,7 +43,7 @@ type pathArgs struct {
 var createFolder = Define(Tool{
 	Name:        "create_folder",
 	Description: "Create an empty folder. A new note needs none: create_note makes the folders of its path.",
-	Activity:    "Making a folder…", Needs: []Scope{Write}, Changes: true,
+	Activity:    "Making a folder…", Did: "Created", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in pathArgs) (Fields, error) {
 	if err := c.destination(in.Path); err != nil {
 		return nil, err
@@ -71,7 +71,7 @@ const maxEdits = 128
 var patchNote = Define(Tool{
 	Name:        "patch_note",
 	Description: "Change parts of a note or a text attachment, such as CSV or code, and leave the rest exactly as it is. All edits of a call are made together, or none if one of them doesn't fit.",
-	Activity:    "Editing a note…", Needs: []Scope{Write}, Changes: true,
+	Activity:    "Editing a note…", Did: "Edited", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in patchArgs) (Fields, error) {
 	if len(in.Edits) == 0 || len(in.Edits) > maxEdits {
 		return nil, problem("invalid_arguments", "Give 1 to 128 edits.")
@@ -111,7 +111,7 @@ type writeArgs struct {
 var writeNote = Define(Tool{
 	Name:        "write_note",
 	Description: "Replace the whole text of a note. Use patch_note for anything less.",
-	Activity:    "Writing a note…", Needs: []Scope{Write}, Changes: true,
+	Activity:    "Writing a note…", Did: "Edited", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in writeArgs) (Fields, error) {
 	return c.change("write_note", in, Target{in.ID, NoteInPlace}, func(ch *Change) error {
 		return c.edit(ch, Difference(ch.Before.Text, in.Text))
@@ -148,7 +148,7 @@ type attachArgs struct {
 var attachFile = Define(Tool{
 	Name:        "attach_file",
 	Description: "Put a link to a file, or the file itself, in a paragraph of its own in a note. The file doesn't have to be read for it.",
-	Activity:    "Editing a note…", Needs: []Scope{Write}, Changes: true,
+	Activity:    "Editing a note…", Did: "Added a file to", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in attachArgs) (Fields, error) {
 	return c.change("attach_file", in, Target{in.ID, NoteInPlace}, func(ch *Change) error {
 		doc := ch.Before
@@ -235,7 +235,7 @@ type moveArgs struct {
 var moveEntry = Define(Tool{
 	Name:        "move_entry",
 	Description: "Move or rename a note, attachment or folder. Links to it keep working. Folders that are missing on the way are created. Never overwrites a file.",
-	Activity:    "Moving a file…", Needs: []Scope{Write}, Changes: true,
+	Activity:    "Moving a file…", Did: "Moved a file to", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in moveArgs) (Fields, error) {
 	if err := c.destination(in.Path); err != nil {
 		return nil, err
@@ -258,7 +258,7 @@ type copyArgs struct {
 var duplicateFile = Define(Tool{
 	Name:        "duplicate_file",
 	Description: "Copy a note or attachment to a new path.",
-	Activity:    "Copying a file…", Needs: []Scope{Write, Read}, Changes: true,
+	Activity:    "Copying a file…", Did: "Made a copy as", Needs: []Scope{Write, Read}, Changes: true,
 }, func(c *Call, in copyArgs) (Fields, error) {
 	if err := c.destination(in.Path); err != nil {
 		return nil, err
@@ -294,7 +294,7 @@ type trashArgs struct {
 var trash = Define(Tool{
 	Name:        "trash",
 	Description: "Move a note, attachment or folder to the trash. restore brings it back.",
-	Activity:    "Moving a file to the trash…", Needs: []Scope{Write}, Changes: true,
+	Activity:    "Moving a file to the trash…", Did: "Moved to the trash:", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in trashArgs) (Fields, error) {
 	return c.change("trash", in, Target{in.ID, InPlace}, func(ch *Change) error {
 		e := ch.Before.Entry
@@ -321,7 +321,7 @@ type restoreArgs struct {
 var restore = Define(Tool{
 	Name:        "restore",
 	Description: "Bring a file or folder back from the trash, a folder with what was deleted with it.",
-	Activity:    "Restoring a file…", Needs: []Scope{Write}, Changes: true,
+	Activity:    "Restoring a file…", Did: "Restored", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in restoreArgs) (Fields, error) {
 	return c.change("restore", in, Target{in.ID, InTrash}, func(ch *Change) error {
 		ch.Kind = vault.OpKindRestore
@@ -337,7 +337,7 @@ type versionArgs struct {
 var restoreVersion = Define(Tool{
 	Name:        "restore_version",
 	Description: "Go back to an older version of a note or attachment. The versions since then stay in the history.",
-	Activity:    "Restoring a version…", Needs: []Scope{Write}, Changes: true,
+	Activity:    "Restoring a version…", Did: "Restored a version of", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in versionArgs) (Fields, error) {
 	return c.change("restore_version", in, Target{in.ID, InPlace}, func(ch *Change) error {
 		if in.Revision <= 0 || in.Revision >= ch.Before.Revision || ch.Before.Kind == vault.KindFolder {

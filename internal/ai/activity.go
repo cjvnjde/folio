@@ -1,0 +1,131 @@
+package ai
+
+import (
+	"cmp"
+	"encoding/json/v2"
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+
+	"folio/internal/tools"
+)
+
+// The owner can open a list of what the assistant did for an answer. It comes from
+// the calls and their results alone, so a run that goes on after a restart tells
+// the same again.
+
+// How long the list of an answer gets.
+const maxActivity = 200
+
+// did adds a finished call to the list, and tells the browser.
+func (w *work) did(call toolCall, r result) {
+	one, ok := w.activityOf(call, r)
+	if !ok || len(w.activity) >= maxActivity {
+		return
+	}
+	// A long page or note comes in several parts, and a note can be edited often.
+	same := func(other Activity) bool {
+		return one.Server == nil && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path
+	}
+	if slices.ContainsFunc(w.activity, same) {
+		return
+	}
+	w.activity = append(w.activity, one)
+	if w.send != nil {
+		w.send(RunEvent{Did: &one})
+	}
+}
+
+func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
+	if r.Server != nil {
+		return Activity{Kind: ActivityKindServer, Text: "Used", Server: r.Server}, r.Server.Tool != ""
+	}
+	t, ok := w.tool(call.Function.Name)
+	if !ok || t.Did == "" {
+		return Activity{}, false
+	}
+	var args struct {
+		Query string `json:"query"`
+		Tag   string `json:"tag"`
+		URL   string `json:"url"`
+		Path  string `json:"path"`
+		ID    string `json:"id"`
+	}
+	// The names differ from tool to tool, and those of others are of no interest.
+	_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
+	var found struct {
+		Path  string `json:"path"`
+		Entry struct {
+			Path string `json:"path"`
+		} `json:"entry"`
+		Title   string `json:"title"`
+		URL     string `json:"url"`
+		Results []any  `json:"results"`
+		Hits    []any  `json:"hits"`
+		Matches []any  `json:"matches"`
+	}
+	_ = json.Unmarshal([]byte(r.Content), &found)
+
+	one := Activity{Kind: ActivityKindRead, Text: t.Did, Query: args.Query}
+	if one.Query == "" && args.Tag != "" {
+		one.Query = "#" + args.Tag
+	}
+	web := slices.Contains(t.Needs, tools.Web)
+	switch {
+	case t.Changes:
+		one.Kind = ActivityKindWrite
+	case one.Query != "":
+		one.Kind = ActivityKindSearch
+	case web:
+		one.Kind = ActivityKindWeb
+	}
+	if r.Failed {
+		// The model tries a change again, and looks elsewhere in the vault. A page
+		// that can't be read is good to know.
+		if !web {
+			return Activity{}, false
+		}
+		one.Note = "Failed"
+	}
+	switch {
+	case web && args.URL != "":
+		if one.URL, one.Note = args.URL, cmp.Or(one.Note, found.Title); found.URL != "" {
+			one.URL = found.URL
+		}
+	case one.Query != "" && !r.Failed:
+		n := len(found.Results) + len(found.Hits) + len(found.Matches)
+		if one.Note = fmt.Sprintf("%d results", n); n == 1 {
+			one.Note = "1 result"
+		}
+	}
+	if !web && t.Name != "help" {
+		one.Path = w.pathOf(cmp.Or(found.Path, found.Entry.Path, args.Path, args.ID))
+	}
+	return one, true
+}
+
+// pathOf is where a file is that a call names in one of several ways.
+func (w *work) pathOf(ref string) string {
+	if ref == "" {
+		return ""
+	}
+	c := tools.Call{Files: w.staged, Note: w.DocumentID}
+	if doc, err := c.Find(tools.Target{Ref: ref, State: tools.InPlace}); err == nil {
+		return doc.Path
+	}
+	return ref
+}
+
+// doing is what the owner sees while a call runs.
+func doing(t tools.Tool, call toolCall) string {
+	var args struct {
+		URL string `json:"url"`
+	}
+	if t.Name == "open_url" && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
+		if at, err := url.Parse(args.URL); err == nil && at.Hostname() != "" {
+			return "Reading " + strings.TrimPrefix(at.Hostname(), "www.") + "…"
+		}
+	}
+	return t.Activity
+}

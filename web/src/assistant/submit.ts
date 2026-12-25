@@ -25,9 +25,10 @@ import { passageMentions } from './context'
 import type { PromptDraft } from './drafts'
 import { commentOnImage } from './images'
 import { modelSettings, unavailable } from './models'
-import type { Pending } from './pageState'
+import { chatEnd, conversation, type Pending } from './pageState'
 import { follow, left, run } from './run'
 import type { AssistantProps } from './types'
+import { shownChat } from './versions'
 import { prepareWorkspace } from './workspace'
 
 /** What goes along with a prompt or a comment. */
@@ -42,6 +43,17 @@ export interface Extras {
   image?: Entry
   /** Save the comment without asking the assistant. */
   commentOnly?: boolean
+  /** A message to send again, maybe with another text, in place of the unsent prompt. */
+  again?: Again
+}
+
+export interface Again {
+  /** The message before that. */
+  id: string
+  text: string
+  passages?: Passage[]
+  /** The answer before it, or nothing for the first message. */
+  after: string
 }
 
 /** A message with the note as it was when it was sent. What the answer does is checked against that. */
@@ -56,6 +68,8 @@ interface Request extends Extras {
   /** A comment belongs to a thread, a prompt to a conversation. */
   thread?: Thread
   conversationId?: string
+  /** The answer that a prompt follows. */
+  after?: string
   signal: AbortSignal
   /** The workspace, for as long as the page is not left. */
   current: () => AssistantProps | undefined
@@ -86,6 +100,16 @@ const message = (requestId: string, author: 'user' | 'ai', text: string): ChatMe
 function quotedPassages({ text, passages }: PromptDraft) {
   const quoted = new Set(passageMentions(text, passages).map((mention) => mention.passage))
   return quoted.size ? [...quoted] : undefined
+}
+
+// The passages of a message that is sent again, where their text is now.
+function moved(text: string, passages: Passage[] = []) {
+  return passages.map((passage) => {
+    if (matches(text, passage)) return passage
+    const from = text.indexOf(passage.quote)
+    if (from < 0 || text.indexOf(passage.quote, from + 1) > 0) return passage
+    return { ...passage, from, to: from + passage.quote.length }
+  })
 }
 
 // What the assistant reads has to be on the server first.
@@ -121,6 +145,7 @@ async function ask(
       servers: servers?.length ? servers : undefined,
       conversationId: request.conversationId,
       threadId: thread?.id,
+      after: request.after?.replace(/-ai$/, ''),
     },
     signal,
     {
@@ -215,12 +240,15 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
   const page = book.get(id)
   const { editor, vault } = book.props
   if (!editor.current || vault.doc?.id !== id || page.pending) return
-  const { prompt, inputs } = page.drafts
+  const text = editor.current.getText()
+  const { again } = extras
+  const { inputs } = page.drafts
+  let { prompt } = page.drafts
+  if (again) prompt = { ...prompt, text: again.text, passages: moved(text, again.passages) }
   const question = thread ? inputs[thread.id]?.text : prompt.text
   const ai = !extras.commentOnly && !unavailable(book.props)
   if (!question?.trim() || (!thread && !ai)) return
 
-  const text = editor.current.getText()
   const passages = thread ? undefined : quotedPassages(prompt)
   const lane = thread?.id ?? 'page'
   const quoted = thread ? [thread] : (passages ?? [])
@@ -232,6 +260,9 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
   const controller = new AbortController()
   const { signal } = controller
   const conversationId = page.conversationId ?? crypto.randomUUID()
+  const chat = thread ? undefined : conversation(page)
+  // The assistant gets the chat as it shows.
+  const after = again?.after ?? (chat && (shownChat(chat, chatEnd(page)).messages.at(-1)?.id ?? ''))
   const request: Request = {
     ...extras,
     id: crypto.randomUUID(),
@@ -242,17 +273,26 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
     passages,
     thread,
     conversationId: thread ? undefined : conversationId,
+    after,
     signal,
     current: book.visiting(id),
   }
-  const user = { ...message(request.id, 'user', question), passages }
-  const pending: Pending = { ai, threadId: thread?.id, user, controller }
+  const user = {
+    ...message(request.id, 'user', question),
+    passages,
+    after: after === chat?.messages.at(-1)?.id ? undefined : after,
+  }
+  const pending: Pending = { ai, threadId: thread?.id, user, controller, after }
   // Only for the message that is on its way: a late word of an earlier one changes nothing.
   const progress = (update: Partial<Pending>) => {
     if (book.get(id).pending?.controller === controller) book.set(id, { pending: { ...pending, ...update } })
   }
   const discussion = thread?.id ?? conversationId
-  book.set(id, { pending, conversationId: thread ? page.conversationId : conversationId })
+  book.set(id, {
+    pending,
+    conversationId: thread ? page.conversationId : conversationId,
+    editing: thread ? page.editing : undefined,
+  })
   book.setError(id, lane, '')
   book.setMissed(id, discussion)
   // The run ended while this page was cut off. The server has saved what came of it.
@@ -291,12 +331,15 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
     if (applied?.error) book.setError(id, lane, applied.error)
     const answer: ChatMessage = {
       ...message(request.id, 'ai', (applied && outcomes[applied.outcome]) ?? result.reply ?? ''),
-      calls: result.calls,
+      activity: result.activity,
       tasks: result.tasks,
     }
     const changed = applied && applied.outcome !== 'skipped'
     if (changed && edits.length) book.addEdits(id, answer.id, edits)
-    if (!thread) book.addTurn(id, conversationId, user, answer)
+    if (!thread) {
+      book.addTurn(id, conversationId, user, answer)
+      if (!again) book.sent(id, question)
+    }
     // The thread has to tell about an edit that is already in the note, also after a stop.
     else if (mine) await reply(book.props.vault, thread, answer, changed ? undefined : signal)
     if (saved?.taken) {
@@ -309,8 +352,11 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
   } catch (error) {
     if (error !== left && (!signal.aborted || book.props.preferences.enabled))
       book.setError(id, lane, signal.aborted && error === signal.reason ? 'Stopped.' : errorMessage(error))
+    // Nothing that was written may get lost.
+    const changed = again && chat?.messages.find((m) => m.author === 'user' && m.id === again.id)
+    if (changed && changed.text !== question) book.set(id, { editing: { id: changed.id, text: question } })
   } finally {
-    if (behind) await catchUp(book, id, question)
+    if (behind) await catchUp(book, id, again ? undefined : question)
     const unread = thread ? book.get(id).unread : !signal.aborted
     book.set(id, { pending: undefined, unread })
     if (behind) void book.refresh(id)
@@ -318,9 +364,9 @@ export async function submit(book: Book, doc: Document, thread?: Thread, extras:
 }
 
 /** Gets what the server saved without this page. The chat itself comes with a refresh. */
-async function catchUp(book: Book, id: string, question: string) {
+async function catchUp(book: Book, id: string, question?: string) {
   await book.props.vault.sync().catch(() => {})
-  book.sent(id, question)
+  if (question) book.sent(id, question)
 }
 
 /**
@@ -329,11 +375,12 @@ async function catchUp(book: Book, id: string, question: string) {
  */
 export async function adopt(book: Book, id: string, info: RunInfo) {
   const { threadId, conversationId, prompt, passages } = info
+  const after = info.after && `${info.after}-ai`
   const lane = threadId ?? 'page'
   const controller = new AbortController()
   const { signal } = controller
   const user = { ...message(info.id, 'user', prompt), at: info.at, passages }
-  const pending: Pending = { ai: true, threadId, user, controller }
+  const pending: Pending = { ai: true, threadId, user, controller, after }
   book.set(id, { pending, conversationId: threadId ? book.get(id).conversationId : conversationId })
   try {
     const watch = {

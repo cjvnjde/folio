@@ -813,55 +813,119 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   min-width: 0;
   overflow-x: auto;
 }
-/* The message, and before it what can be done with it. */
-.ai-log .ai-said {
+/* What can be done with a message. It is in the space below it, so that nothing
+   makes room for it, or beside the name in a comment. */
+.ai-log :is(.ai-answer, .ai-user),
+.ai-thread-message {
+  position: relative;
+}
+.ai-tools {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: -6px;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  width: 100%;
+  color: var(--muted);
 }
-.ai-save-prompt,
+.ai-user .ai-tools {
+  right: 2px;
+  left: auto;
+}
+.ai-tools button,
 .ai-show-edits {
   flex: none;
-  width: var(--button-m);
-  height: var(--button-m);
+  width: var(--button-s);
+  height: var(--button-s);
   padding: 0;
   border-radius: 50%;
   color: var(--muted);
 }
+.ai-tools > button,
+.ai-show-edits {
+  opacity: 0;
+  transition: opacity var(--quick) var(--ease);
+}
+.ai-tools > button:is(:focus-visible, [data-popup-open]),
+.ai-show-edits:is(:focus-visible, [data-popup-open]),
+:is([data-tapped], [data-latest]) > .ai-tools > button {
+  opacity: 1;
+}
 @media (hover: hover) {
-  .ai-save-prompt,
-  .ai-show-edits {
+  .ai-message:not([data-latest]):not(:hover) > .ai-tools > button:not(:focus-visible, [data-popup-open]) {
     opacity: 0;
-    transition: opacity var(--quick) var(--ease);
   }
-  .ai-said:hover .ai-save-prompt,
-  :is(.ai-answer, .ai-thread-message):hover .ai-show-edits,
-  :is(.ai-save-prompt, .ai-show-edits):is(:focus-visible, [data-popup-open]) {
+  .ai-message:hover > .ai-tools > button,
+  .ai-thread-message:hover .ai-show-edits {
     opacity: 1;
   }
 }
-/* In the space below an answer, or beside the name in a comment, so that nothing
-   makes room for it. */
-.ai-show-edits {
-  position: absolute;
-  top: calc(100% - 2px);
-  left: -6px;
-  width: var(--button-s);
-  height: var(--button-s);
+@media (hover: none) {
+  /* What can't be seen must not take a tap. */
+  .ai-message:not([data-tapped], [data-latest]) > .ai-tools > button {
+    pointer-events: none;
+  }
+  .ai-thread-message .ai-show-edits {
+    opacity: 1;
+  }
 }
-.ai-log .ai-answer,
-.ai-thread-message {
-  position: relative;
+/* At the outer side, where it stays when the icons go. */
+.ai-versions {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.ai-log:has(> .ai-answer:last-child > .ai-show-edits) {
+.ai-user .ai-versions {
+  order: 1;
+}
+.ai-log:has(> .ai-answer[data-latest]:last-child) {
   padding-bottom: 26px;
 }
+.ai-log > [data-latest] + * {
+  margin-top: 32px;
+}
 .ai-thread-message .ai-show-edits {
+  position: absolute;
   top: -1px;
   right: 0;
-  left: auto;
+}
+.ai-editing {
+  width: 100%;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--corner-xl);
+  background: var(--ai-bubble);
+}
+.ai-editing textarea {
+  display: block;
+  width: 100%;
+  max-height: 40dvh;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  font: inherit;
+  color: inherit;
+  background: none;
+}
+.ai-editing-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ai-editing-actions button:not(.primary) {
+  padding-inline: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-editing {
+    animation: ai-appear 140ms var(--ease);
+  }
+}
+@keyframes ai-appear {
+  from {
+    opacity: 0;
+  }
 }
 .menu.ai-edits {
   width: auto;
@@ -956,29 +1020,74 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-changes[open] summary svg {
   rotate: 90deg;
 }
-.ai-calls ul {
-  margin: 4px 0 0;
+/* What the assistant did, in one line above the answer until somebody opens it. */
+.ai-changes.ai-did {
+  margin: 0;
+  font-size: 13px;
+}
+.ai-answer > .ai-did {
+  margin-bottom: 8px;
+}
+.ai-did ul {
+  margin: 4px 0 2px;
   padding: 0;
   list-style: none;
 }
-.ai-calls li {
+.ai-did li {
+  display: flex;
+  gap: 8px;
   padding-block: 3px;
+  line-height: 1.45;
 }
-.ai-calls strong {
+.ai-did li > svg {
+  flex: none;
+  margin-top: 2.5px;
+}
+.ai-did li > span {
+  min-width: 0;
+}
+.ai-did li a {
+  color: var(--fg);
+}
+.ai-did li a:hover {
+  text-decoration: underline;
+}
+.ai-did strong {
   color: var(--fg);
   font-weight: 500;
 }
-.ai-calls :is(em, span) {
+.ai-did small {
   margin-left: 6px;
-  font-style: normal;
 }
-.ai-calls code {
+.ai-did code {
   display: block;
   max-height: 6rem;
   overflow: auto;
   scrollbar-width: thin;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
   white-space: pre-wrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-did {
+    interpolate-size: allow-keywords;
+  }
+  .ai-did::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 160ms var(--ease),
+      content-visibility 160ms allow-discrete;
+  }
+  .ai-did[open]::details-content {
+    height: auto;
+  }
+  .ai-did summary svg {
+    transition: rotate var(--quick) var(--ease);
+  }
+  .ai-working summary span {
+    animation: ai-thinking 1.6s ease-in-out infinite;
+  }
 }
 /* The assistant waits for the owner. */
 .ai-permission {

@@ -16,7 +16,7 @@ import { errorMessage } from '../lib/errors'
 import { anchor, type SourceRange } from '../markdown/passages'
 import { sameRange } from './context'
 import { followText, joinDrafts, readDrafts, type Drafts, type PromptDraft } from './drafts'
-import { emptyPage, type PageState } from './pageState'
+import { conversation, emptyPage, type PageState } from './pageState'
 import { readPrivate, writePrivate, type PagePrivates } from './pageStorage'
 import { left } from './run'
 import { adopt, submit, type Extras } from './submit'
@@ -98,6 +98,7 @@ export class Book {
     if (!id || this.get(id).loading) return
     const { draftsLoaded, historyLoaded } = this.get(id)
     const history = this.props.preferences.enabled && !historyLoaded
+    let kept = false
     if (!draftsLoaded || history) {
       this.set(id, { loading: true })
       const { session } = this.props
@@ -111,6 +112,7 @@ export class Book {
           const page = this.get(id)
           if (icons && page.icons === emptyPage.icons) this.set(id, { icons })
           if (stored) this.set(id, { drafts: joinDrafts(readDrafts(stored), page.drafts) })
+          kept = !!stored
           if (page.drafts !== emptyPage.drafts) this.persist('drafts', id, this.get(id).drafts)
           if (conversations && page.conversations === emptyPage.conversations) this.show(id, conversations)
         } catch (error) {
@@ -121,7 +123,11 @@ export class Book {
       // AI may have been enabled while the comment drafts were loading.
       if (!history && this.props.preferences.enabled) return this.load(id)
     }
-    if (this.props.preferences.enabled) await this.refresh(id)
+    if (!this.props.preferences.enabled) return
+    await this.refresh(id)
+    // A prompt that was answered while the app was closed isn't a draft anymore.
+    const last = conversation(this.get(id))?.messages.findLast(({ author }) => author === 'user')
+    if (kept && last) this.sent(id, last.text)
   }
   /** Gets the page's chats from the server, and what answers changed. */
   async refresh(id: string) {
@@ -229,20 +235,27 @@ export class Book {
 
   /** Opens another chat, or a new one. The unsent prompt belongs to the page and stays. */
   selectChat(id: string, conversationId: string = crypto.randomUUID()) {
-    this.set(id, { conversationId })
+    this.set(id, { conversationId, editing: undefined })
     this.setError(id, 'page', '')
   }
-  /** Adds an answered prompt to its chat, which becomes the first one, and empties the prompt field. */
+  /** Shows the version of a chat that ends with this question, or its newest one. */
+  showVersion(id: string, conversationId: string, end?: string) {
+    this.set(id, { ends: { ...this.get(id).ends, [conversationId]: end }, editing: undefined })
+  }
+  /** Opens or closes the list of what the assistant did for an answer. */
+  unfold(id: string, answer: string, open: boolean) {
+    this.set(id, { unfolded: { ...this.get(id).unfolded, [answer]: open } })
+  }
+  /** Adds an answered prompt to its chat, which becomes the first one. */
   addTurn(id: string, conversationId: string, question: ChatMessage, answer: ChatMessage) {
-    const { conversations } = this.get(id)
+    const { conversations, ends } = this.get(id)
     const previous = conversations.find((c) => c.id === conversationId)?.messages ?? []
     const next = [
       { id: conversationId, messages: [...previous, question, answer] },
       ...conversations.filter((c) => c.id !== conversationId),
     ]
-    this.set(id, { conversations: next })
+    this.set(id, { conversations: next, ends: { ...ends, [conversationId]: undefined } })
     this.persist('chat', id, next)
-    this.sent(id, question.text)
   }
   /** Empties the prompt field after its message was answered, unless something else is in it by now. */
   sent(id: string, question: string) {

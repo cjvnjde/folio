@@ -1,16 +1,21 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { MessageCircle } from 'lucide-react'
+import type { ChatMessage } from '../api'
 import { matches, type SourceRange } from '../markdown/passages'
 import { animateHeight } from './animateHeight'
 import { ChatHeader } from './ChatHeader'
+import { contextFiles, sharedBy } from './context'
 import { NotEdited } from './Edits'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { Activity, Messages } from './Messages'
-import { chatPending, conversation } from './pageState'
+import type { ChatActions } from './MessageTools'
+import { unavailable } from './models'
+import { chatEnd, chatPending, conversation } from './pageState'
 import { Prompt } from './Prompt'
 import type { Surface } from './types'
 import { useFollowLog } from './useFollowLog'
 import { useReferencePreview } from './useReferencePreview'
+import { shownChat } from './versions'
 
 interface Props extends Surface {
   input: RefObject<HTMLElement | null>
@@ -39,6 +44,8 @@ export function Composer(props: Props) {
   // A question to the owner shows without a click, or nobody would know that the assistant waits.
   const open = docked || ((focused || !!pending?.question) && expanded)
   const chat = conversation(page)
+  const { question, after } = chatEnd(page)
+  const version = useMemo(() => chat && shownChat(chat, { question, after }), [chat, question, after])
   const missed = page.conversationId ? page.missed[page.conversationId] : undefined
   const hasDraft = !!page.drafts.prompt.text && !pending
   const { unread } = page
@@ -61,7 +68,7 @@ export function Composer(props: Props) {
     }
   }, [docked])
   const shown = open ? (docked ? 'side:' : 'inline:') + (page.conversationId ?? id) : null
-  useFollowLog(log, shown, pending, chat, options.tasks.list)
+  useFollowLog(log, shown, pending, version, options.tasks.list)
 
   function internal(target: EventTarget | null) {
     return (
@@ -107,6 +114,34 @@ export function Composer(props: Props) {
       window.removeEventListener('blur', blurred)
     }
   }, [focused])
+  // Sends a message once more, in place of the unsent one.
+  function resend(message: ChatMessage, text = message.text) {
+    const { messages } = version!
+    const after = messages[messages.indexOf(message) - 1]?.id ?? ''
+    const { id: sent, passages } = message
+    const index = contextFiles(options.vault.entries, id, options.session.ai.servers)
+    void book.submit(doc, undefined, {
+      ...sharedBy(text, index),
+      again: { id: sent, text, passages, after },
+    })
+  }
+  const free = !page.pending && !unavailable(options)
+  const actions: ChatActions = {
+    versions: version?.versions ?? new Map(),
+    show: (question) => book.showVersion(id, page.conversationId!, question),
+    again: free ? (answer) => resend(version!.messages[version!.messages.indexOf(answer) - 1]) : undefined,
+    change: free ? resend : undefined,
+    editing: page.editing,
+    edit: (editing) => {
+      book.set(id, { editing })
+      if (!editing) focusWithoutKeyboard(input.current)
+    },
+    onMenu: setMenu,
+  }
+  const folds = {
+    open: page.unfolded,
+    toggle: (answer: string, open: boolean) => book.unfold(id, answer, open),
+  }
   function toggleSize() {
     const el = log.current
     const atEnd = el && el.scrollHeight - el.scrollTop - el.clientHeight < 4
@@ -183,20 +218,19 @@ export function Composer(props: Props) {
               </p>
             </div>
           )}
-          {chat && (
+          {version && (
             <Messages
               chat
-              items={chat.messages}
+              items={version.messages}
               edits={page.edits}
-              doc={doc}
-              options={options}
-              onMenu={setMenu}
+              latest={!pending}
+              {...{ doc, options, folds, actions }}
             />
           )}
           {pending && (
             <>
               <Messages chat items={[pending.user]} doc={doc} options={options} />
-              <Activity pending={pending} />
+              <Activity pending={pending} folds={folds} entries={options.vault.entries} />
             </>
           )}
           {missed && !pending && (

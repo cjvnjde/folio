@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { expect, it, vi } from 'vitest'
-import type { ChatMessage, ServerCall } from '../api'
-import { Activity, Messages } from './Messages'
-import { workspace } from './testing'
+import type { ChatMessage } from '../api'
+import { Activity } from './Messages'
 import { render } from './testingDom'
 
 it('asks the owner before a server may change something, without taking the focus', async () => {
@@ -26,38 +25,4 @@ it('asks the owner before a server may change something, without taking the focu
   await update(chat('Offline.'))
   await act(async () => button('Don’t allow').click())
   expect(answer.mock.lastCall).toEqual([false])
-})
-
-it('shows below an answer which tools it is based on', async () => {
-  const { doc, options } = workspace()
-  options.session.ai.servers = [{ name: 'Tracker', host: 'tracker.example' }]
-  const call = (tool: string, status: ServerCall['status']): ServerCall => ({
-    server: 'Tracker',
-    tool,
-    arguments: '{}',
-    status,
-  })
-  const said = (author: 'user' | 'ai', text: string, calls?: ServerCall[]): ChatMessage => ({
-    id: text,
-    author,
-    text,
-    calls,
-    at: '',
-  })
-  const items = [
-    said('user', 'Ask @tracker'),
-    said('ai', 'Three.', [call('list_issues', 'done'), call('create_issue', 'declined')]),
-    said('ai', 'Nothing.', [call('create_issue', 'declined')]),
-    said('ai', 'Hello.'),
-  ]
-  const { host } = await render(<Messages chat {...{ doc, options, items }} />)
-  expect(host.querySelector('.ai-server')!.textContent).toBe('@tracker')
-  const [used, declined, ...others] = host.querySelectorAll('.ai-calls')
-  expect(used.querySelector('summary')!.textContent.trim()).toBe('Used Tracker')
-  expect([...used.querySelectorAll('li')].map((li) => li.textContent.trim())).toEqual([
-    'list_issues',
-    'create_issue Not allowed',
-  ])
-  expect(declined.querySelector('summary')!.textContent.trim()).toBe('Tracker not used')
-  expect(others).toEqual([])
 })

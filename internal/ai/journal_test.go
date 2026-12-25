@@ -186,7 +186,7 @@ func TestACallToAServerIsMadeOnce(t *testing.T) {
 	_, before := tr.seen()
 	_, fresh := restarted(t, s, store)
 	final := followed(t, fresh, "once")
-	if _, after := tr.seen(); after != before || len(final.Calls) != 1 || final.Calls[0].Status != CallStatusDone || final.Reply != "Two issues." {
+	if _, after := tr.seen(); after != before || len(final.Activity) != 1 || final.Activity[0].Server.Status != CallStatusDone || final.Reply != "Two issues." {
 		t.Fatalf("%s, then %s: %+v", before, after, final)
 	}
 }

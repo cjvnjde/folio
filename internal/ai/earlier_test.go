@@ -160,16 +160,23 @@ func TestCompactingAChat(t *testing.T) {
 		said = in.said()
 		sendChunks(w, "answer to "+in.Instruction)
 	})
+	last := func() string {
+		parent, err := s.parentOf(RunRequest{DocumentID: "main", ConversationID: "chat"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parent
+	}
 	compact := func(want Compacted) {
 		t.Helper()
-		turns, _, err := s.prior(t.Context(), "main", "chat")
+		turns, _, err := s.prior(t.Context(), last())
 		if err != nil || !compactable(turns) {
 			t.Fatal(turns, err)
 		}
 		if turns, err = s.compact(t.Context(), "synthetic-model", turns, room(usualWindow), 0); err != nil || len(turns) != 1 || *turns[0].compacted() != want {
 			t.Fatal(turns, err)
 		}
-		if turns, _, err = s.prior(t.Context(), "main", "chat"); err != nil || compactable(turns) {
+		if turns, _, err = s.prior(t.Context(), last()); err != nil || compactable(turns) {
 			t.Fatal("nothing is left to summarize", turns, err)
 		}
 	}

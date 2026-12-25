@@ -95,6 +95,10 @@ type RunRequest struct {
 	// turn of the chat ConversationID, or of a new chat.
 	ThreadID       string `json:"threadId,omitempty"`
 	ConversationID string `json:"conversationId,omitempty"`
+	// After is the request whose answer this message follows, in a chat with several
+	// versions of a message. It is empty for another version of the first one, and
+	// absent for a message at the end of the chat.
+	After *string `json:"after,omitzero"`
 }
 
 // Theme is how the app looks to the owner.
@@ -135,6 +139,7 @@ type RunInfo struct {
 	ConversationID string    `json:"conversationId,omitempty"`
 	Prompt         string    `json:"prompt"`
 	Passages       []Passage `json:"passages,omitempty"`
+	After          *string   `json:"after,omitzero"` // as in the RunRequest
 	At             time.Time `json:"at"`
 	Error          string    `json:"error,omitempty"`
 }
@@ -176,8 +181,10 @@ type RunEvent struct {
 	Canvas *tools.CanvasCall `json:"canvas,omitempty"`
 	// Ask wants the owner to allow a call to an MCP server. The run waits.
 	Ask *ServerQuestion `json:"ask,omitempty"`
-	// Calls are all calls to MCP servers, with the last event.
-	Calls []ServerCall `json:"calls,omitempty"`
+	// Did tells what the assistant has just done.
+	Did *Activity `json:"did,omitempty"`
+	// Activity is all of that, with the last event.
+	Activity []Activity `json:"activity,omitempty"`
 	// Tasks are the paths of the scheduled tasks that the answer writes or
 	// changes. They don't run before the owner turns them on.
 	Tasks []string `json:"tasks,omitempty"`
@@ -208,6 +215,30 @@ const (
 	// CallStatusUnknown is for a call without an answer. It can have been done.
 	CallStatusUnknown CallStatus = "unknown"
 )
+
+// ActivityKind is what kind of thing it was, for its icon.
+type ActivityKind string
+
+const (
+	ActivityKindSearch ActivityKind = "search"
+	ActivityKindWeb    ActivityKind = "web"
+	ActivityKindRead   ActivityKind = "read"
+	ActivityKindWrite  ActivityKind = "write"
+	ActivityKindServer ActivityKind = "server"
+)
+
+// Activity is one thing that the assistant did for an answer. The owner reads it like
+// this: Searched the web for “slow films”, 8 results.
+type Activity struct {
+	Kind  ActivityKind `json:"kind"`
+	Text  string       `json:"text"`
+	Query string       `json:"query,omitempty"`
+	URL   string       `json:"url,omitempty"`
+	Path  string       `json:"path,omitempty"`
+	// Note is the title of a page, or how much was found.
+	Note   string      `json:"note,omitempty"`
+	Server *ServerCall `json:"server,omitempty"`
+}
 
 // ServerCall is a call to an MCP server that an answer is based on.
 type ServerCall struct {
@@ -306,8 +337,12 @@ type ChatMessage struct {
 	// Summary is what the assistant remembers of the chat up to this answer, once
 	// that was compacted. It gets the messages after it as they are.
 	Summary string `json:"summary,omitempty"`
-	// Calls are those to MCP servers, for an answer.
-	Calls []ServerCall `json:"calls,omitempty"`
+	// After is the answer that a message of the owner follows, if that is not the one
+	// before it in the list. It is empty for another version of the first message.
+	// Messages that follow the same one are versions, of which a chat shows one.
+	After *string `json:"after,omitzero"`
+	// Activity is what the assistant did for an answer.
+	Activity []Activity `json:"activity,omitempty"`
 	// Tasks are the paths of the scheduled tasks that the answer wrote or changed.
 	Tasks []string `json:"tasks,omitempty"`
 }

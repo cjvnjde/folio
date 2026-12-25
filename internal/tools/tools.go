@@ -69,6 +69,9 @@ type Tool struct {
 	Description string
 	// Activity is what the owner sees while the assistant uses the tool.
 	Activity string
+	// Did is what the owner reads about it afterwards, before the file, page or words
+	// that it was about. A tool without it is not worth telling.
+	Did string
 	// Needs are the scopes for it, all of them.
 	Needs []Scope
 	// Changes tells whether the tool changes the vault.

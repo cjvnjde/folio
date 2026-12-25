@@ -7,6 +7,7 @@ import {
   startRun,
   statusOf,
   stopRun,
+  type Activity,
   type CanvasCall,
   type CanvasResult,
   type Compacted,
@@ -19,9 +20,17 @@ import { sha256 } from '../lib/sha256'
 import { abortable } from './abortable'
 import type { Question } from './Permission'
 
+interface Update {
+  stream: string
+  progress: string
+  question?: Question
+  /** What the assistant did so far. */
+  activity?: Activity[]
+}
+
 interface Watch {
   /** How far the run is. It is not called any more once the run has ended. */
-  update?: (value: { stream: string; progress: string; question?: Question }) => void
+  update?: (value: Update) => void
   /** Looks at a canvas for the assistant. */
   look?: (call: CanvasCall) => Promise<CanvasResult>
   /** The chat got too long, and its older messages have a summary now. */
@@ -91,8 +100,9 @@ export async function follow(
 ): Promise<RunEvent | undefined> {
   // An answer to a question can fail long after the run has ended. Nobody shows it then.
   let ended = false
-  const update: NonNullable<Watch['update']> = (value) => {
-    if (!ended) tell?.(value)
+  let activity: Activity[] = []
+  const update = (value: Update) => {
+    if (!ended) tell?.({ ...value, activity })
   }
   async function answer(call: CanvasCall) {
     const result = await look?.(call).catch((error: unknown) => ({ error: errorMessage(error) }))
@@ -123,6 +133,8 @@ export async function follow(
     // The workspace targets ES2023, before Promise.withResolvers.
     new Promise<RunEvent | undefined>((resolve, reject) => {
       const stream = runEvents(id, watching)
+      // Everything comes from the start.
+      activity = []
       let reply = ''
       let preview: number | undefined
       let lost: number | undefined
@@ -147,6 +159,7 @@ export async function follow(
           if (event.restarted) {
             cancelPreview()
             reply = ''
+            activity = []
             update({ stream: '', progress: '' })
           }
           if (event.error) throw new RunError(event.error)
@@ -155,6 +168,8 @@ export async function follow(
             reply = ''
             update({ stream: '', progress: event.progress })
           }
+          // It shows with what comes next.
+          if (event.did) activity = [...activity, event.did]
           if (event.compacted) compacted?.(event.compacted)
           if (event.canvas) void answer(event.canvas)
           if (event.ask) {

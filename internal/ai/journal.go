@@ -164,12 +164,14 @@ func (s *Service) journalOf(id string, before []logged) *journal {
 	}}
 }
 
-// remember saves the request of a run that starts. One that goes on is there.
-func (s *Service) remember(id string, body []byte) error {
-	if _, err := s.db.Exec(`INSERT INTO ai_runs(request_id,request,started) VALUES (?,?,?) ON CONFLICT DO NOTHING`, id, string(body), time.Now().UnixMilli()); err != nil {
-		return errHistory
+// remember saves the request of a run that starts, and returns when that was. One
+// that goes on is there.
+func (s *Service) remember(id string, body []byte) (time.Time, error) {
+	var started int64
+	if err := s.db.QueryRow(`INSERT INTO ai_runs(request_id,request,started) VALUES (?,?,?) ON CONFLICT DO UPDATE SET request=request RETURNING started`, id, string(body), time.Now().UnixMilli()).Scan(&started); err != nil {
+		return time.Now(), errHistory
 	}
-	return nil
+	return time.UnixMilli(started), nil
 }
 
 // forget removes a run that needs no other attempt. With an error it stays in the
@@ -288,7 +290,7 @@ func (s *Service) listRuns(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, RunInfo{
 			ID: q.ID, DocumentID: q.DocumentID, ThreadID: q.ThreadID, ConversationID: conversation,
-			Prompt: q.Prompt, Passages: q.Passages, At: time.UnixMilli(started).UTC(), Error: failure,
+			Prompt: q.Prompt, Passages: q.Passages, After: q.After, At: time.UnixMilli(started).UTC(), Error: failure,
 		})
 	}
 	if rows.Err() != nil {

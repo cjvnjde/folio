@@ -42,6 +42,8 @@ export type {
   WordsChange,
 } from './wire/server'
 export type {
+  Activity,
+  ActivityKind,
   AnswerEdits,
   AvailableModel,
   BlockLayout,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -35,7 +36,9 @@ CREATE TABLE IF NOT EXISTS ai_turns (
  summary TEXT NOT NULL DEFAULT '',
  calls TEXT NOT NULL DEFAULT '[]',
  tasks TEXT NOT NULL DEFAULT '[]',
- edits TEXT NOT NULL DEFAULT '[]'
+ edits TEXT NOT NULL DEFAULT '[]',
+ activity TEXT NOT NULL DEFAULT '[]',
+ parent TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
 `
@@ -57,27 +60,36 @@ func openHistory(db *sql.DB) error {
 		{"topics", `TEXT NOT NULL DEFAULT '[]'`},
 		// What stands for the chat up to this turn since it was compacted.
 		{"summary", `TEXT NOT NULL DEFAULT ''`},
-		// The calls to MCP servers, for the owner to see.
+		// The calls to MCP servers, from before they were part of the activity.
 		{"calls", `TEXT NOT NULL DEFAULT '[]'`},
 		// The scheduled tasks that the answer wrote, for the owner to turn on.
 		{"tasks", `TEXT NOT NULL DEFAULT '[]'`},
 		// The changes of the note's text, for the owner to compare.
 		{"edits", `TEXT NOT NULL DEFAULT '[]'`},
+		// What the assistant did, for the owner to read.
+		{"activity", `TEXT NOT NULL DEFAULT '[]'`},
 	} {
-		if err := ensureColumn(db, column.name, column.definition); err != nil {
+		if _, err := ensureColumn(db, column.name, column.definition); err != nil {
 			return err
 		}
 	}
-	return nil
-}
-
-func ensureColumn(db *sql.DB, name, definition string) error {
-	var present bool
-	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('ai_turns') WHERE name=?)`, name).Scan(&present); err != nil || present {
+	// The request of the turn that this one follows, or nothing for the first. Before
+	// a message could have several versions, that was the one before it.
+	added, err := ensureColumn(db, "parent", `TEXT NOT NULL DEFAULT ''`)
+	if err != nil || !added {
 		return err
 	}
-	_, err := db.Exec(`ALTER TABLE ai_turns ADD COLUMN ` + name + ` ` + definition)
+	_, err = db.Exec(`UPDATE ai_turns AS t SET parent=COALESCE((SELECT request_id FROM ai_turns WHERE document_id=t.document_id AND conversation_id=t.conversation_id AND seq<t.seq ORDER BY seq DESC LIMIT 1),'') WHERE conversation_id<>''`)
 	return err
+}
+
+func ensureColumn(db *sql.DB, name, definition string) (added bool, err error) {
+	var present bool
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('ai_turns') WHERE name=?)`, name).Scan(&present); err != nil || present {
+		return false, err
+	}
+	_, err = db.Exec(`ALTER TABLE ai_turns ADD COLUMN ` + name + ` ` + definition)
+	return err == nil, err
 }
 
 // Never replay an unconfirmed success, including in the model's next turn.
@@ -197,7 +209,7 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		calls, err := json.Marshal(w.calls)
+		activity, err := json.Marshal(w.activity)
 		if err != nil {
 			return errHistory
 		}
@@ -205,8 +217,8 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,calls,tasks,edits) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(calls), string(tasks), string(edits)); err != nil {
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,edits,parent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(edits), w.parent); err != nil {
 			return errHistory
 		}
 	}
@@ -216,14 +228,38 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 	return nil
 }
 
+// parentOf is the turn that a new message follows: the one that it names, or the
+// last one of the chat. It is empty for the first message.
+func (s *Service) parentOf(q RunRequest) (string, error) {
+	if q.After != nil && *q.After == "" {
+		return "", nil
+	}
+	query, args := `SELECT request_id FROM ai_turns WHERE document_id=? AND conversation_id=?`, []any{q.DocumentID, q.ConversationID}
+	if q.After != nil {
+		query, args = query+` AND request_id=?`, append(args, *q.After)
+	}
+	var parent string
+	err := s.db.QueryRow(query+` ORDER BY seq DESC LIMIT 1`, args...).Scan(&parent)
+	switch {
+	case errors.Is(err, sql.ErrNoRows) && q.After == nil:
+		return "", nil
+	case errors.Is(err, sql.ErrNoRows):
+		return "", errAfter
+	case err != nil:
+		return "", errHistory
+	}
+	return parent, nil
+}
+
 // prior are the turns of a chat that the model gets with the next message, and the
-// topics of the guide that it has loaded. The first turn can have a summary, which
-// stands for all before.
-func (s *Service) prior(ctx context.Context, document, conversation string) ([]turn, []string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT request_id,prompt,`+recordedReply+`,transcript,topics,summary
- FROM ai_turns WHERE document_id=?1 AND conversation_id=?2 AND seq>=
- (SELECT COALESCE(MAX(seq),0) FROM ai_turns WHERE document_id=?1 AND conversation_id=?2 AND summary<>'')
- ORDER BY seq`, document, conversation)
+// topics of the guide that it has loaded. last is the turn that the message follows.
+// The first turn can have a summary, which stands for all before.
+func (s *Service) prior(ctx context.Context, last string) ([]turn, []string, error) {
+	rows, err := s.db.QueryContext(ctx, `WITH RECURSIVE path(seq,parent,summary) AS (
+ SELECT seq,parent,summary FROM ai_turns WHERE request_id=? AND request_id<>''
+ UNION ALL
+ SELECT t.seq,t.parent,t.summary FROM path p JOIN ai_turns t ON t.request_id=p.parent WHERE p.summary=''
+) SELECT request_id,prompt,`+recordedReply+`,transcript,topics,summary FROM ai_turns WHERE seq IN (SELECT seq FROM path) ORDER BY seq`, last)
 	if err != nil {
 		return nil, nil, errHistory
 	}
@@ -296,20 +332,24 @@ func (s *Service) chat(w http.ResponseWriter, r *http.Request) {
 func (s *Service) conversations(ctx context.Context, id string, limit, offset int) ([]Conversation, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=? AND conversation_id<>'' GROUP BY conversation_id ORDER BY last DESC LIMIT ? OFFSET ?
-) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
+) SELECT t.conversation_id,request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,parent FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=? ORDER BY recent.last DESC,t.seq`, id, limit, offset, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var chats []Conversation
 	for rows.Next() {
-		var cid, rid, prompt, reply string
+		var cid, rid, prompt, reply, did, parent string
 		var start, end int64
 		var refs, summary, made, wrote string
 		var passages []Passage
 		var calls []ServerCall
 		var tasks []string
-		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote); err != nil {
+		var activity []Activity
+		if err := rows.Scan(&cid, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &parent); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(did), &activity); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(wrote), &tasks); err != nil {
@@ -318,6 +358,9 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 		if err := json.Unmarshal([]byte(made), &calls); err != nil {
 			return nil, err
 		}
+		for _, call := range calls {
+			activity = append(activity, Activity{Kind: ActivityKindServer, Text: "Used", Server: &call})
+		}
 		if err := json.Unmarshal([]byte(refs), &passages); err != nil {
 			return nil, err
 		}
@@ -325,9 +368,16 @@ func (s *Service) conversations(ctx context.Context, id string, limit, offset in
 			chats = append(chats, Conversation{ID: cid})
 		}
 		chat := &chats[len(chats)-1]
+		var after *string
+		if parent != "" {
+			parent += "-ai"
+		}
+		if n := len(chat.Messages); n > 0 && chat.Messages[n-1].ID != parent {
+			after = &parent
+		}
 		chat.Messages = append(chat.Messages,
-			ChatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages},
-			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary, Calls: calls, Tasks: tasks})
+			ChatMessage{Message: vault.Message{ID: rid + "-user", Author: "user", Text: prompt, At: time.UnixMilli(start).UTC()}, Passages: passages, After: after},
+			ChatMessage{Message: vault.Message{ID: rid + "-ai", Author: "ai", Text: reply, At: time.UnixMilli(end).UTC()}, Summary: summary, Activity: activity, Tasks: tasks})
 	}
 	return chats, rows.Err()
 }

@@ -57,15 +57,17 @@ type work struct {
 	// to a message or comment of the owner.
 	target *target
 
+	parent  string   // the turn that this message follows
 	earlier []turn   // the chat before this message
 	topics  []string // of the guide that the model has
 	known   []string // those of them that are in the instructions
 
 	outside
-	journal     *journal  // what is saved of the run, or nil for a task
-	leaves      bool      // changes that have to be saved
-	toolHistory []message // calls and results so far
-	unseen      string    // why the tools show no more pictures, if they don't
+	journal     *journal   // what is saved of the run, or nil for a task
+	leaves      bool       // changes that have to be saved
+	toolHistory []message  // calls and results so far
+	activity    []Activity // the same for the owner
+	unseen      string     // why the tools show no more pictures, if they don't
 
 	// Budgets
 	callsLeft      int
@@ -122,6 +124,11 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 	w.listCanvases()
 	if err := w.showTarget(); err != nil {
 		return nil, err
+	}
+	if w.inChat() {
+		if w.parent, err = s.parentOf(q); err != nil {
+			return nil, err
+		}
 	}
 	return w, nil
 }

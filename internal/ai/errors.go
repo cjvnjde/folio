@@ -25,6 +25,7 @@ var (
 	errContext  = requestError{400, "Choose up to six distinct live files. This attachment may be unavailable or too large to read."}
 	errSnapshot = requestError{409, "The editor snapshot or selection no longer matches. Sync and send again."}
 	errReused   = requestError{409, "Request ID already in use."}
+	errAfter    = requestError{409, "The message before this one is gone. Open the chat again."}
 	errHistory  = requestError{500, "Chat history is unavailable."}
 	errDisabled = requestError{503, "AI is not configured."}
 	// For a panic, which the log of the server has.

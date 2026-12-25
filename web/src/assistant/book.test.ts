@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { expect, it, vi } from 'vitest'
-import { getEdits } from '../api'
+import { getConversations, getEdits } from '../api'
 import { Book } from './book'
 import { note, workspace } from './testing'
 
@@ -75,4 +75,19 @@ it('finds what answers changed again, and keeps what it knows already', async ()
   expect(book.get(doc.id).edits).toEqual({ old: [edit], new: [edit] })
   await book.open(doc.id)
   expect(book.get(doc.id).edits).toEqual({ old: [edit], new: [edit] })
+})
+
+it('drops a stored prompt that was answered while the app was closed', async () => {
+  const session = { trusted: true, ownerId: 'owner', vaultId: 'answered' }
+  const { book, doc } = workspace(note('one two'), [], session)
+  await book.open(doc.id)
+  book.prompt(doc.id, { text: 'Count to two', model: 'fast' })
+  const messages = [
+    { id: 'q', author: 'user' as const, text: 'Count to two', at: '' },
+    { id: 'a', author: 'ai' as const, text: 'One, two', at: '' },
+  ]
+  vi.mocked(getConversations).mockResolvedValueOnce([{ id: 'c', messages }])
+  const later = new Book({ ...book.props })
+  await later.open(doc.id)
+  expect(later.get(doc.id).drafts.prompt).toMatchObject({ text: '', model: 'fast' })
 })

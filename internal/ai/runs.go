@@ -190,10 +190,9 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 // for those who follow it.
 func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (final RunEvent) {
 	defer survive("AI run", func() { final = RunEvent{Error: errFault.Error()} })
-	start := time.Now()
-	err := s.remember(job.ID, body)
+	start, err := s.remember(job.ID, body)
 	if err == nil && job.inChat() {
-		job.earlier, job.topics, err = s.prior(ctx, job.DocumentID, job.ConversationID)
+		job.earlier, job.topics, err = s.prior(ctx, job.parent)
 	}
 	job.recall()
 	job.ask = func(ctx context.Context, call tools.CanvasCall) (tools.CanvasResult, error) {

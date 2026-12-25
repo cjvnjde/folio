@@ -8,10 +8,11 @@ import { render } from './testingDom'
 async function chat() {
   const { doc, options, book } = workspace()
   const answer = '```html-embed\n<button>1</button>\n```\n'
-  book.set(doc.id, {
-    conversationId: 'c',
-    conversations: [{ id: 'c', messages: [{ id: 'a', author: 'ai', text: answer, at: '' }] }],
-  })
+  const messages = [
+    { id: 'q', author: 'user' as const, text: 'Make a button', at: '' },
+    { id: 'a', author: 'ai' as const, text: answer, at: '' },
+  ]
+  book.set(doc.id, { conversationId: 'c', conversations: [{ id: 'c', messages }] })
   const input = createRef<HTMLElement>()
   const { host } = await render(
     <Composer
