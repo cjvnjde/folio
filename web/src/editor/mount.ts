@@ -26,6 +26,7 @@ import { readFootnote } from './footnotes'
 import { lineHints } from './hints'
 import { edgeTyping } from './input'
 import { indentItems, outdentItems } from './listIndent'
+import { deleteAbove, enterAbove } from './listMark'
 import { liveData } from './liveData'
 import { newLines } from './newLine'
 import { noteHover } from './noteHover'
@@ -78,7 +79,9 @@ const firstKeys = (props: () => EditorProps) =>
       { key: 'Enter', run: acceptCompletion },
       { key: 'Enter', run: leaveEquation },
       { key: 'Enter', run: enterPastMark, shift: enterPastMark },
+      { key: 'Enter', run: enterAbove },
       { key: 'Enter', run: continueMarkdown },
+      { key: 'Backspace', run: deleteAbove },
       { key: 'Backspace', run: deleteMarkup },
       { key: 'Tab', run: acceptCompletion },
       blankKeys(() => props().source),

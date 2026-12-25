@@ -17,8 +17,10 @@ import type { Format } from './types'
 import { mediaLine } from '../markdown/grammar'
 import { enclosing, isRaw, isTextBlock } from '../markdown/nodes'
 import { calloutTitleAt } from './callouts'
+import { pastPrefix } from './edges'
 import { titleAt } from './folds'
 import { editLink, linkActions, linkEditor, linkTools } from './linkEditor'
+import { markStart } from './listMark'
 import { keys } from '../ui/shortcuts'
 import './formatting.css'
 import { formatting, type InlineSpan } from './presentation'
@@ -433,7 +435,24 @@ function breakLine(tr: Transaction, hidden: DecorationSet): TransactionSpec | nu
   return { changes, selection: { anchor }, effects: tr.effects, userEvent, scrollIntoView: tr.scrollIntoView }
 }
 
-// Skip invisible boundaries and one visible grapheme on a single keypress.
+// Where the visible text behind the mark of a list item starts, inside the formats that
+// start there too.
+function textBehind(hidden: DecorationSet, mark: number) {
+  let pos = mark
+  for (let next = edge(hidden, pos, true); next; next = edge(hidden, pos, true)) pos = next.to
+  return pos
+}
+
+// Whether the caret goes back from the start of a list item's text to the front of its
+// mark. From anywhere else it goes to the text first.
+function leavesText(state: EditorState, hidden: DecorationSet, target: number) {
+  const { head } = state.selection.main
+  const mark = markStart(state, state.doc.lineAt(target))
+  return mark === target && head >= mark && head <= textBehind(hidden, mark)
+}
+
+// Skip invisible boundaries and one visible grapheme on a single keypress. The caret
+// also stops in front of the mark of a list item on its way back.
 // Keep the outside stop at a line edge, so typing can leave a styled run.
 function move(view: EditorView, right: boolean, extend: boolean) {
   const { state } = view,
@@ -450,13 +469,26 @@ function move(view: EditorView, right: boolean, extend: boolean) {
   if (pos === main.head) return false
   const line = state.doc.lineAt(pos)
   const boundary = forward ? line.to : line.from
-  if (pos !== boundary || prefix) pos = view.moveByChar(EditorSelection.cursor(pos), forward).head
+  const mark = prefix && !extend ? markStart(state, line) : undefined
+  if (mark !== undefined && (forward ? mark === main.head : mark < main.head))
+    pos = forward ? pastPrefix(state, mark) : mark
+  else if (pos !== boundary || prefix) pos = view.moveByChar(EditorSelection.cursor(pos), forward).head
   view.dispatch({
     selection: { anchor: extend ? main.anchor : pos, head: pos },
     userEvent: 'select',
     scrollIntoView: true,
   })
   return true
+}
+
+// A step of one word back from the start of an item's text stops in front of its mark too.
+function wordLeft(view: EditorView) {
+  const live = view.state.facet(formatting),
+    { head, empty } = view.state.selection.main
+  const mark = markStart(view.state, view.state.doc.lineAt(head))
+  if (!live || !empty || mark === undefined || head <= mark || head > textBehind(live.hidden, mark))
+    return false
+  return view.textDirectionAt(head) === Direction.LTR && move(view, false, false)
 }
 
 // A collapsed delimiter is not a character. Backspace after a link should
@@ -496,6 +528,7 @@ function input(tr: Transaction): TransactionSpec {
     // A click or Home can land on the invisible side of a leading marker.
     if (!tr.selection?.main.empty || !tr.isUserEvent('select')) return tr
     let pos = tr.selection.main.head
+    if (!tr.isUserEvent('select.pointer') && leavesText(state, hidden, pos)) return tr
     for (let next = edge(hidden, pos, true); next?.guard === 'prefix'; next = edge(hidden, pos, true))
       pos = next.to
     if (pos === tr.selection.main.head) return tr
@@ -687,6 +720,7 @@ export const formatKeys = [
   keymap.of([
     { key: 'ArrowLeft', run: (v) => move(v, false, false), shift: (v) => move(v, false, true) },
     { key: 'ArrowRight', run: (v) => move(v, true, false), shift: (v) => move(v, true, true) },
+    { key: 'Ctrl-ArrowLeft', mac: 'Alt-ArrowLeft', run: wordLeft },
   ]),
   keymap.of(
     Object.entries(shortcuts).map(([key, kind]) => ({

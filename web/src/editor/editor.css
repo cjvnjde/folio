@@ -650,6 +650,10 @@
   display: inline-block;
   white-space: pre;
 }
+/* A caret behind the spaces is in front of the marker, not somewhere in between. */
+.folio-editor .folio-indent {
+  text-align: right;
+}
 .folio-editor .folio-bullet.folio-marker {
   text-align: left;
   padding-left: 0.2em;

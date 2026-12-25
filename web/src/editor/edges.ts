@@ -189,7 +189,7 @@ function guardDelete(tr: Transaction): Filtered {
   if (!blank(upper) && !blank(lower)) {
     if (!above && !below) {
       // Joining the next line leaves its hidden heading or list marker behind.
-      const text = backward ? lower.from : pastPrefix(state, lower.from)
+      const text = pastPrefix(state, lower.from)
       return text === lower.from ? tr : remove(from, text, from)
     }
     if (backward && above?.fence?.empty) return remove(above.fence.from, above.fence.to, above.fence.from)

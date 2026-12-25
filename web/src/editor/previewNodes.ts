@@ -373,7 +373,7 @@ const listMark: Draw = (page, node) => {
   // A to-do shows its checkbox in place of the bullet.
   const todo = content && (content.name === 'Task' || content.firstChild?.name === 'TaskShorthand')
   if (todo && !page.active(from, content.from) && content.from > to) {
-    page.replace(from, content.from, undefined, false, 'prefix')
+    page.replace(from, content.from, undefined, false, 'prefix', { item: true })
     return
   }
   const line = doc.lineAt(from)
@@ -389,16 +389,19 @@ const listMark: Draw = (page, node) => {
     let depth = 0
     for (let up = node.parent; up; up = up.parent) if (up.name === 'ListItem') depth++
     const bullet = BULLETS[(depth - 1) % BULLETS.length]
-    page.replace(from, end, new SymbolWidget('bullet', bullet, width), false, 'prefix')
+    page.replace(from, end, new SymbolWidget('bullet', bullet, width), false, 'prefix', { item: true })
   } else if (page.formatted)
-    page.replace(from, end, new SymbolWidget('number', page.text(node), width), false, 'prefix')
+    page.replace(from, end, new SymbolWidget('number', page.text(node), width), false, 'prefix', {
+      item: true,
+    })
 }
 
 const taskMarker: Draw = (page, node) => {
   const { from, to, name } = node
   const { main } = page.state.selection
   const done = /x/i.test(page.text(node))
-  if (!page.active(from, to) || (main.empty && main.head === to)) page.prefix(from, to, new Checkbox(done))
+  if (!page.active(from, to) || (main.empty && main.head === to))
+    page.prefix(from, to, new Checkbox(done), { item: true })
   if (done) page.mark(to, name === 'TaskMarker' ? node.parent!.to : page.doc.lineAt(to).to, 'folio-completed')
 }
 

@@ -19,6 +19,8 @@ In Live Preview, Markdown characters that you type stay as they are: `**` is jus
 
 <kbd>Enter</kbd> starts the next item, and <kbd>Enter</kbd> on an empty one ends the list. <kbd>Tab</kbd> moves an item under the one above, and <kbd>Shift</kbd> <kbd>Tab</kbd> moves it back. Numbers correct themselves. Click the box of a task to check it.
 
+At the start of an item, <kbd>←</kbd> puts the caret in front of its box, bullet or number. <kbd>Backspace</kbd> there removes an empty line above the item, and <kbd>Enter</kbd> adds one.
+
 ## Move blocks
 
 Select what you want to move, then drag the selection to its new place. A blue line shows where it lands. That works with text and with everything else on a page: tables, pictures, diagrams, callouts, or several of them at once.

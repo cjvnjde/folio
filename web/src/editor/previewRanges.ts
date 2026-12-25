@@ -204,8 +204,10 @@ export class PreviewRanges {
     widget?: WidgetType,
     block = false,
     guard?: InlineSpan | 'prefix',
-    // Set on what edges.ts or dictatedMark.ts keeps the caret and ordinary keys out of.
-    hides?: { part: Hidden['part']; fence?: Fence } | { mark: { alone: boolean; ends: boolean } },
+    // Set on what edges.ts or dictatedMark.ts keeps the caret and ordinary keys out of, and
+    // on the mark of a list item, which the caret can stand in front of (see listMark.ts).
+    hides?:
+      { part: Hidden['part']; fence?: Fence } | { mark: { alone: boolean; ends: boolean } } | { item: true },
   ) {
     if (from >= to) return
     const range = Decoration.replace({ widget, block, guard, ...hides }).range(from, to)
@@ -222,9 +224,9 @@ export class PreviewRanges {
   }
 
   // Hides the marker in front of a line's text, and the space after it.
-  prefix(from: number, to: number, widget?: WidgetType) {
+  prefix(from: number, to: number, widget?: WidgetType, hides?: { item: true }) {
     if (this.formatted && /[ \t]/.test(this.doc.sliceString(to, to + 1))) ++to
-    this.replace(from, to, widget, false, 'prefix')
+    this.replace(from, to, widget, false, 'prefix', hides)
   }
 
   // Keeps ordinary keys out of the spaces in front of a marker.
