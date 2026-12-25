@@ -5,21 +5,49 @@ import { useTopDialog } from './dialogs'
 const manager = Toast.createToastManager()
 // One message at a time: a new one takes the place of the last.
 const id = 'notice'
+let count = 0
 
-export function notify(title: string, undo?: () => void) {
+function show(title: string, timeout: number, button?: { name: string; action: () => void }) {
+  count++
   manager.add({
     id,
     title,
-    priority: undo ? 'low' : 'high',
-    timeout: undo ? 8000 : 5000,
-    actionProps: undo && {
-      children: 'Undo',
+    priority: button ? 'low' : 'high',
+    timeout,
+    actionProps: button && {
+      children: button.name,
       onClick: () => {
         manager.close(id)
-        undo()
+        button.action()
       },
     },
   })
+}
+
+/** Shows a message, with a button that takes back what it is about. */
+export function notify(title: string, undo?: () => void) {
+  show(title, undo ? 8000 : 5000, undo && { name: 'Undo', action: undo })
+}
+
+/** Shows a message with a button for the next step. It stays until someone uses or closes it. */
+export function offer(title: string, name: string, action: () => void) {
+  show(title, 0, { name, action })
+}
+
+/** Shows a message until some work is done, unless that is quick. */
+export async function notifyWhile<T>(title: string, work: Promise<T>) {
+  let shown = 0
+  const slow = setTimeout(() => {
+    shown = ++count
+    manager.add({ id, title, priority: 'low', timeout: 0, actionProps: undefined })
+  }, 700)
+  try {
+    return await work
+  } finally {
+    clearTimeout(slow)
+    // Another message can be there by now.
+    if (shown === count) manager.close(id)
+  }
 }
 
 function List() {
@@ -34,7 +62,7 @@ function List() {
   ))
 }
 
-const show = (viewport: HTMLElement | null) => viewport?.showPopover()
+const open = (viewport: HTMLElement | null) => viewport?.showPopover()
 
 /**
  * The messages, above everything else. As a popover they cover an open dialog too, and
@@ -44,7 +72,7 @@ export function Toasts() {
   return (
     <Toast.Provider toastManager={manager}>
       <Toast.Portal container={useTopDialog()}>
-        <Toast.Viewport ref={show} className="toasts" popover="manual">
+        <Toast.Viewport ref={open} className="toasts" popover="manual">
           <List />
         </Toast.Viewport>
       </Toast.Portal>

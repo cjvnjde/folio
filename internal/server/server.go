@@ -163,8 +163,8 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, "/assets/"):
 		// Vite names these files after their content.
 		w.Header().Set("Cache-Control", "public,max-age=31536000,immutable")
-		if strings.HasPrefix(r.URL.Path, spellingWorker) {
-			w.Header().Set("Content-Security-Policy", spellingPolicy)
+		if strings.HasPrefix(r.URL.Path, spellingWorker) || strings.HasPrefix(r.URL.Path, pdfWorker) {
+			w.Header().Set("Content-Security-Policy", wasmPolicy)
 		}
 	case strings.HasSuffix(r.URL.Path, ".webmanifest"):
 		// Go doesn't know the type, and nosniff keeps browsers from guessing.
@@ -179,12 +179,14 @@ func appPolicy(origin string) string {
 	return `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob: https: http:; font-src 'self' data:; connect-src 'self' blob: https://www.youtube.com/oembed https://vimeo.com/api/oembed.json; manifest-src 'self'; frame-src ` + origin + `/embed.html https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
 }
 
-// The worker that checks the spelling runs Hunspell, which is WebAssembly. It can load that and
-// the dictionaries, and nothing else. A worker follows the policy of its own file, so the pages
-// don't need to allow WebAssembly. Vite names the file after web/src/spelling/spelling.worker.ts.
+// The workers that check the spelling and make a PDF run WebAssembly. They can load that and
+// other files of Folio, and nothing else. A worker follows the policy of its own file, so the
+// pages don't need to allow WebAssembly. Vite names the files after
+// web/src/spelling/spelling.worker.ts and web/src/pdf/pdfMaker.worker.ts.
 const (
 	spellingWorker = "/assets/spelling.worker-"
-	spellingPolicy = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'`
+	pdfWorker      = "/assets/pdfMaker.worker-"
+	wasmPolicy     = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'`
 )
 
 // embedPolicy isolates the document that runs a note's HTML blocks.

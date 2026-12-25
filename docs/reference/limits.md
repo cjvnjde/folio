@@ -19,6 +19,7 @@ description: The largest notes, files, pictures and diagrams that Folio can hand
 | A diagram | 24,000 characters, 300 boxes and 400 arrows |
 | An equation | 4,096 characters |
 | A note inside a note | 128,000 characters, up to four levels deep |
+| [Export as PDF](../organize/files-and-search.md#export-as-pdf) | The whole note. Of a CSV, text or code file, the first 1,000 lines |
 
 What is larger still works as a file. It shows as source or as a link instead of a preview.
 
@@ -40,7 +41,7 @@ In a long note, the assistant searches for the part that it needs. Name a headin
 ## What Folio doesn't do
 
 - **Several people.** There is one owner, and nobody else can sign in.
-- **Public pages.** You can't share a note with a link. Download it as Markdown or ZIP instead.
+- **Public pages.** You can't share a note with a link. Send it [as a PDF](../organize/files-and-search.md#export-as-pdf) instead.
 - **Encryption of notes.** Use an encrypted disk on the server and your devices.
 - **Plugins** of other apps, such as Obsidian.
 - **A web address with a path**, such as `example.org/notes`. Use a domain of its own, or a subdomain.

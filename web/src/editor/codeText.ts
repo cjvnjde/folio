@@ -1,4 +1,4 @@
-import { LanguageDescription } from '@codemirror/language'
+import { LanguageDescription, type LanguageSupport } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { classHighlighter, highlightCode } from '@lezer/highlight'
 
@@ -26,17 +26,14 @@ export async function languageOf(name: string) {
   return known?.load().catch(() => undefined)
 }
 
-const mostLines = 1000
-const mostText = 100_000
+/** The language that a block of code in a note names. */
+export const languageNamed = (name: string) =>
+  LanguageDescription.matchLanguageName(languages, name)
+    ?.load()
+    .catch(() => undefined)
 
-/**
- * The text of a file with its colors, as it is part of a note. That needs only the beginning
- * of a long one, and `rest` says where to find all of it.
- */
-export async function codeText(name: string, text: string, rest = 'Open the original to see all of it.') {
-  const shown = text.split('\n', mostLines).join('\n').slice(0, mostText)
-  const source = shown.replace(/\r\n?/g, '\n')
-  const language = await languageOf(name)
+/** Code with its colors. */
+export function colored(source: string, language?: LanguageSupport) {
   const code = document.createElement('code')
   if (!language) code.textContent = source
   else
@@ -57,6 +54,21 @@ export async function codeText(name: string, text: string, rest = 'Open the orig
   block.className = 'fr-code'
   block.classList.toggle('is-plain', !language)
   block.append(code)
+  return block
+}
+
+const mostLines = 1000
+const mostText = 100_000
+
+/**
+ * The text of a file with its colors, as it is part of a note. That needs only the beginning
+ * of a long one, and `rest` says where to find all of it.
+ */
+export async function codeText(name: string, text: string, rest = 'Open the original to see all of it.') {
+  const shown = text.split('\n', mostLines).join('\n').slice(0, mostText)
+  const source = shown.replace(/\r\n?/g, '\n')
+  const language = await languageOf(name)
+  const block = colored(source, language)
   if (shown.length === text.length) return [block]
   const more = document.createElement('span')
   more.className = 'fr-more'

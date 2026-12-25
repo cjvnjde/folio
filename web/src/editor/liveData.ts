@@ -48,7 +48,7 @@ export function tableInput(tree: Tree, from: number, reference?: string) {
 }
 
 /** The table of a chart: the chosen one, or the last one above it, or else the first one below. */
-function chartTable(tree: Tree, from: number, chosen: string) {
+export function chartTable(tree: Tree, from: number, chosen: string) {
   return chosen || String(Math.max(1, tablesIn(tree).findLastIndex((table) => table.from < from) + 1))
 }
 

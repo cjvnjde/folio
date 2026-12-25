@@ -1,6 +1,6 @@
 ---
 title: Files and search
-description: Organize notes in folders, move and rename them without breaking links, find anything in your vault, and recover deleted files.
+description: Organize notes in folders, move and rename them without breaking links, find anything in your vault, export a note as PDF, and recover deleted files.
 ---
 
 Your **vault** is the folder with all your notes. The sidebar shows it as a tree.
@@ -48,9 +48,29 @@ Open the menu next to the name of the note, at the top, and choose **Contents**.
 The same menu has:
 
 - **Copy as Markdown** and **Download Markdown** for the text
+- **Export as PDF** to send the note to someone who has no Folio, or to print it
 - **Download ZIP** for the note with its pictures and files, and the notes that it links to
 
 For all notes at once, [copy the folder from the server](../install/docker.md#where-are-my-notes).
+
+### Export as PDF
+
+Folio makes the PDF on your device and saves it with the title of the note as its name. On a phone, choose the app that gets it. It works offline too, with the pictures and files that are on your device.
+
+The PDF has the title and everything that the note shows, on white A4 pages, also when Folio is dark. Text can be selected, and links to websites work. Footnotes are at the end.
+
+Some things are different on paper:
+
+| In the note | In the PDF |
+| --- | --- |
+| Properties, comments and chats | Nothing. Nobody else sees them |
+| Links to other notes | Only their text. The address of your Folio is not in the file |
+| Sound, videos and [interactive HTML](../write/interactive-html.md) | Their name. A video of a website has a link |
+| A picture of a website that doesn't allow copying | A link to it |
+| A PDF | Its first page |
+| Parts that are folded, such as details | Open |
+
+Very long files are cut, see [Limits](../reference/limits.md#size).
 
 ## Trash
 

@@ -67,30 +67,42 @@ export const drawingFonts: Plugin = {
   },
 }
 
-// The licenses of the spell check want to be where its dictionaries are.
+// The licenses of the spell check want to be where its dictionaries are, and those of the fonts
+// of a PDF where the fonts are.
 export const licenses: Plugin = {
   name: 'folio-licenses',
   generateBundle() {
     const modules = join(import.meta.dirname, 'node_modules')
     const dictionaries = readdirSync(modules).filter((name) => name.startsWith('dictionary-'))
-    const files = dictionaries.map((name) => [name, 'license']).concat([['hunspell-wasm', 'COPYING.MPL']])
+    const files = dictionaries
+      .map((name) => [name, 'license'])
+      .concat([
+        ['hunspell-wasm', 'COPYING.MPL'],
+        ['@expo-google-fonts/inter', 'LICENSE_FONT'],
+        ['@expo-google-fonts/jetbrains-mono', 'LICENSE_FONT'],
+      ])
     for (const [name, file] of files)
       this.emitFile({
         type: 'asset',
-        fileName: `licenses/${name}.txt`,
+        fileName: `licenses/${name.split('/').pop()}.txt`,
         source: readFileSync(join(modules, name, file)),
       })
   },
 }
 
 // What libraries bring along and no browser ever loads: the older formats of the fonts for
-// equations, and the translations of Excalidraw's own interface, which stays in English.
+// equations, the worker that dompdf.js has as text, with a copy of its program (Folio has its own,
+// src/pdf/pdfMaker.worker.ts), and the translations of Excalidraw's own interface, which stays in
+// English.
 export const unused: Plugin = {
   name: 'folio-unused',
   enforce: 'pre',
   transform: {
-    filter: { id: /katex\.min\.css/ },
-    handler: (css) => css.replace(/,url\([^)]+\) format\("(?:woff|truetype)"\)/g, ''),
+    filter: { id: /katex\.min\.css|dompdf\.esm\.js/ },
+    handler: (code, id) =>
+      id.includes('katex')
+        ? code.replace(/,url\([^)]+\) format\("(?:woff|truetype)"\)/g, '')
+        : code.replace(/^\s*var src = ".{100000,}"/m, 'var src = ""'),
   },
   generateBundle(_, bundle) {
     for (const [name, file] of Object.entries(bundle))
@@ -130,7 +142,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       manifest: manifest('#ffffff'),
       workbox: {
-        globPatterns: ['**/*.{html,js,mjs,css,svg,woff2,wasm,webmanifest}'],
+        globPatterns: ['**/*.{html,js,mjs,css,svg,ttf,woff2,wasm,webmanifest}'],
         // Excalidraw cuts fonts for the SVG files that it exports. Folio's pictures of a
         // canvas use the fonts of the page.
         globIgnores: ['**/chunk-TLUEWKHD-*.js', '**/subset-{shared,worker}.chunk-*.js'],

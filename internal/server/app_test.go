@@ -74,6 +74,7 @@ func appWith(t *testing.T, checkpoints backup.Config) *app {
 		"manifest-dark.webmanifest":     {Data: []byte("{}")},
 		"assets/index-abc.js":           {Data: []byte("script")},
 		"assets/spelling.worker-abc.js": {Data: []byte("worker")},
+		"assets/pdfMaker.worker-abc.js": {Data: []byte("worker")},
 	}
 	handler, err := New(
 		Config{Origin: testOrigin, VaultName: "private", UploadLimit: 1024, PasswordHash: hash},

@@ -41,7 +41,8 @@ interface Shown {
 /** The first picture of a note, or how its text begins. It loads when it comes near the screen. */
 function Cover({ row: { entry, data }, props }: { row: ViewRow } & Pick<ViewParts, 'props'>) {
   const host = useRef<HTMLSpanElement>(null)
-  const [near, setNear] = useState(false)
+  const { wait } = props
+  const [near, setNear] = useState(!!wait)
   const [shown, setShown] = useState<Shown>()
   useEffect(() => {
     if (near) return
@@ -68,9 +69,10 @@ function Cover({ row: { entry, data }, props }: { row: ViewRow } & Pick<ViewPart
   useEffect(() => {
     if (!near) return
     const controller = new AbortController()
-    void load(controller.signal).catch(() => {})
+    const loaded = load(controller.signal).catch(() => {})
+    wait?.(loaded)
     return () => controller.abort()
-  }, [near, entry.id, entry.hash, entry.path])
+  }, [near, entry.id, entry.hash, entry.path, wait])
   return (
     <span ref={host} className="view-cover">
       {shown?.src ? (

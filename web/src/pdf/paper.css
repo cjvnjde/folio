@@ -1,0 +1,269 @@
+/* A note as it is drawn for a PDF: the blocks of the editor in the light colors, on paper. Only
+   simple boxes, lines and text become a part of the PDF. For anything else, such as a shadow, a
+   gradient or something before or after an element, the library makes a picture of the text. */
+.paper-host {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.paper {
+  position: absolute;
+  top: 0;
+  /* Out of sight, but laid out. */
+  left: -10000px;
+  /* What is left of A4 between the margins. */
+  width: 644.373px;
+  max-width: none;
+  margin: 0;
+  color: var(--fg);
+  background: #fff;
+  font:
+    14.6px/1.55 'Folio Text',
+    system-ui,
+    sans-serif;
+  /* The PDF places letters by their width only. */
+  font-kerning: none;
+  font-feature-settings: 'calt' 0;
+  text-rendering: geometricPrecision;
+  /* The paper is wider than a phone, where browsers make such text larger. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.paper + .paper {
+  left: -20000px;
+}
+.paper * {
+  animation: none !important;
+  transition: none !important;
+  scrollbar-width: none;
+}
+.paper :is(.fr-body, .fr-projection, .fr-embed, .fr-diagram, .fr-media, .fr-strip, .view-board) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* Text. */
+.paper .pdf-title {
+  margin: 0 0 0.75em;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.paper :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  text-wrap: wrap;
+}
+.paper :is(strong, b, th, summary, dt, .callout-label, .fr-view :is(th, .view-group, h3)) {
+  font-weight: 600;
+}
+.paper .fr-body + .fr-body {
+  margin-top: 0.65em;
+}
+.paper .fr-body:has(+ .fr-body) > :last-child {
+  margin-block-end: 0.65em;
+}
+.paper ::marker {
+  color: var(--muted);
+}
+.paper summary {
+  list-style: none;
+}
+.paper summary::-webkit-details-marker {
+  display: none;
+}
+.paper :is(code, pre, kbd) {
+  font-family: 'Folio Code', ui-monospace, monospace;
+  font-size: 0.86em;
+}
+.paper kbd {
+  box-shadow: none;
+}
+.paper pre {
+  padding: 0.8em 1em;
+  overflow: visible;
+  white-space: pre-wrap;
+  border-radius: var(--corner-m);
+  background: #f5f5f4;
+}
+.paper pre code {
+  font-size: inherit;
+}
+.paper .fr-code {
+  --ed-blue: #245f9a;
+  --ed-umber: #a15228;
+}
+.paper sup {
+  font-size: 0.72em;
+  line-height: 0;
+}
+.paper :is(.folio-tag, .folio-field) {
+  padding-block: 0;
+}
+.paper .fr-inert {
+  background: none;
+}
+
+/* What stands in the way of the end of a page starts on the next one (see pages.ts). */
+.paper .pdf-gap {
+  display: block;
+}
+
+/* Blocks. */
+.paper .fr-embed {
+  margin-block: 0.75em;
+}
+.paper :is(.fr-strip > .fr-embed, .fr-embed .fr-embed) {
+  margin-block: 0;
+}
+.paper .callout-label > .pdf-vector {
+  display: inline-block;
+  margin-right: 7px;
+  vertical-align: -3px;
+}
+.paper .fr-embed > img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--corner-s);
+}
+.paper .fr-diagram img {
+  max-height: 860px;
+}
+.paper .fr-embed.pdf-paper > img {
+  border: 1px solid var(--line);
+}
+.paper .pdf-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 0.93em;
+}
+.paper .pdf-paper .pdf-name {
+  margin-bottom: 6px;
+}
+.paper .pdf-name .pdf-vector {
+  flex: none;
+}
+.paper .pdf-box {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-inline: 0 7px;
+  vertical-align: -1.5px;
+}
+.paper
+  li:has(
+    > .folio-task:first-child,
+    > p:first-child > .folio-task:first-child,
+    > .pdf-box:first-child,
+    > p:first-child > .pdf-box:first-child
+  ) {
+  list-style: none;
+}
+.paper li > .pdf-box:first-child,
+.paper li > p:first-child > .pdf-box:first-child {
+  margin-inline: -20px 7px;
+}
+.paper .fr-reel {
+  display: block;
+}
+.paper .fr-strip {
+  flex-wrap: wrap;
+}
+.paper .fr-strip > .fr-embed {
+  max-width: 100%;
+}
+.paper .fr-strip > .fr-embed > img {
+  width: auto !important;
+  height: 150px;
+}
+.paper .fr-preview {
+  overflow: visible;
+}
+
+/* Tables. */
+.paper :is(th, td) {
+  min-width: 0;
+  padding: 0.4em 0.7em;
+}
+.paper table.pdf-tight :is(th, td) {
+  padding: 0.3em 0.35em;
+  overflow-wrap: anywhere;
+}
+
+/* Footnotes. */
+.paper footer {
+  margin-top: 2em;
+  padding-top: 0.9em;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.88em;
+}
+.paper footer dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.35em 0.7em;
+  margin: 0;
+}
+.paper footer :is(dt, dd) {
+  margin: 0;
+  font-weight: 400;
+}
+.paper footer dd > * {
+  margin-block: 0;
+}
+
+/* Views. */
+.paper .view-task > .pdf-box {
+  flex: none;
+  margin: 4px 0 0;
+}
+/* That day is past when someone reads this. */
+.paper .view-day-cell[data-today] > .view-day-number {
+  color: inherit;
+  font-weight: inherit;
+  background: none;
+}
+.paper .fr-view .view-group > .pdf-vector {
+  display: none;
+}
+.paper .view-group,
+.paper .view-day-number {
+  display: inline-flex;
+}
+.paper .view-board {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+.paper .view-column > h3 {
+  position: static;
+}
+.paper .view-column > h3 > :first-child {
+  white-space: normal;
+}
+.paper .fr-view .view-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.paper .view-cover > span {
+  mask-image: none;
+}
+.paper .view-card {
+  overflow: hidden;
+}
+
+/* A picture has no font of the page. */
+.paper .chart-stage {
+  font-family: system-ui, sans-serif;
+}
+.paper .chart-box {
+  height: auto;
+  font-family: inherit;
+}
+.paper .chart-names {
+  padding-inline: 2px;
+}

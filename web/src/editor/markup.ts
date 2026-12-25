@@ -19,6 +19,24 @@ import { textFile } from './textFile'
 import type { EditorProps } from './types'
 import { whiteboard } from './whiteboard'
 
+/**
+ * Draws for a PDF, where nobody can press, play or scroll anything. All of the note shows at
+ * once, however much that is.
+ */
+export interface Print {
+  /** Takes down what is still being drawn. */
+  wait: (task: Promise<unknown>) => void
+  /** A block of code. */
+  code: (host: HTMLElement, info: string, source: string) => Promise<void>
+  /** A picture or a video of another site. */
+  web: (host: HTMLElement, url: URL, options: { alt: string; width: number }) => Promise<void>
+  file: (host: HTMLElement, entry: Entry, options: { alt: string; width: number }) => Promise<void>
+  /** The HTML of another note, or of the part of it with this heading. */
+  note: (text: string, fragment: string) => Promise<string>
+  /** What can't be drawn, by its name. */
+  name: (host: HTMLElement, name: string) => void
+}
+
 /** What a drawn block may do, and how much of it. */
 export interface Context {
   connectData?: () => MessagePort | undefined
@@ -41,6 +59,7 @@ export interface Context {
   trail: string[]
   remaining: { notes: number; media: number; formulas: number }
   signal: AbortSignal
+  print?: Print
 }
 
 /** Draws a formula or a diagram. */
@@ -113,6 +132,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
       throw new Error('Only HTTP and HTTPS images and videos can be loaded remotely')
     const url = new URL(target)
     if (url.username || url.password) throw new Error('Invalid external URL')
+    if (ctx.print) return ctx.print.web(host, url, { alt, width })
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     picture(
       host,
@@ -133,6 +153,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const wiki = node.hasAttribute('data-wiki')
   const matches = ctx.lookups.find(target, wiki, ctx.path, props.entries)
   const open = linkAction(target, wiki, ctx)
+  if (ctx.print && matches.length !== 1) return ctx.print.name(host, alt || target)
   if (matches.length !== 1) {
     showError(host, matches.length ? 'Multiple matches' : 'Not found')
     host.append(action(`${matches.length ? 'Choose' : 'Resolve'} ${target}`, open))
@@ -140,6 +161,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   }
   const [entry] = matches
   if (entry.kind === 'asset') {
+    if (ctx.print) return ctx.print.file(host, entry, { alt, width })
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     if (canvasPath.test(entry.path)) {
       host.classList.add('fr-preview')
@@ -170,6 +192,7 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   const key = `${entry.id}#${fragment}`
   const cycle = ctx.trail.includes(key)
   if (cycle || ctx.trail.length >= 5 || ctx.remaining.notes-- <= 0) {
+    if (ctx.print) return ctx.print.name(host, noteName(entry.path))
     host.replaceChildren(action(`${cycle ? 'Recursive embed' : 'Embed limit'} · Open ${target}`, open))
     return
   }
@@ -181,10 +204,12 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
   host.replaceChildren(body)
   showTools(host, ctx.showTools, 'embedded note', fileButtons(noteName(entry.path), open))
   try {
-    if (entry.size > limits.note * 4) throw new Error('Note is too large to preview')
+    if (!ctx.print && entry.size > limits.note * 4) throw new Error('Note is too large to preview')
     const doc = entry.id === props.doc.id ? props.doc : await props.read(entry.id)
     signal.throwIfAborted()
-    const content = await compile('note', doc.text, signal, props.dark, fragment)
+    const content = await (ctx.print
+      ? ctx.print.note(doc.text, fragment)
+      : compile('note', doc.text, signal, props.dark, fragment))
     markup(
       body,
       content,
@@ -204,7 +229,9 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
       true,
     )
   } catch (err) {
-    if (!signal.aborted) showError(body, err)
+    if (signal.aborted) return
+    if (ctx.print) ctx.print.name(body, noteName(entry.path))
+    else showError(body, err)
   }
 }
 
@@ -286,9 +313,8 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
   const pending: (() => void)[] = []
   let count = 0
   function copy(parent: HTMLElement | DocumentFragment, node: Node, depth: number) {
-    if (++count > 4000 || depth > 40 || (count % 64 === 0 && performance.now() - start > 80)) {
-      throw new Error('Preview is too complex')
-    }
+    const slow = !ctx.print && (++count > 4000 || (count % 64 === 0 && performance.now() - start > 80))
+    if (slow || depth > 40) throw new Error('Preview is too complex')
     if (node.nodeType === Node.TEXT_NODE) {
       parent.append(node.textContent ?? '')
       return
@@ -307,10 +333,19 @@ export function markup(host: HTMLElement, source: string, ctx: Context, markdown
         const task = render
           ? graphic(slot, render, node.textContent ?? '', ctx)
           : embed(slot, node, range && ctx.htmlImage ? ctx.htmlImage(slot, range) : ctx)
-        void task.catch((err) => {
-          if (!ctx.signal.aborted) showError(slot, err)
+        const drawn = task.catch((err) => {
+          if (ctx.signal.aborted) return
+          if (ctx.print) ctx.print.name(slot, node.textContent || node.getAttribute('alt') || '')
+          else showError(slot, err)
         })
+        ctx.print?.wait(drawn)
       })
+      return
+    }
+    if (ctx.print && node.hasAttribute('data-fence')) {
+      const slot = document.createElement('div')
+      parent.append(slot)
+      ctx.print.wait(ctx.print.code(slot, node.getAttribute('data-fence')!, node.textContent))
       return
     }
     if (markdown && tag === 'input' && node.getAttribute('type') === 'checkbox') {

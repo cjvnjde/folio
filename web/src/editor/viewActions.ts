@@ -9,7 +9,10 @@ import { ofNote, type ViewSettings } from './viewSettings'
 
 /** What a view needs of the editor. Without a way to change notes it only shows them. */
 export type ViewProps = Pick<EditorProps, 'doc' | 'entries' | 'read' | 'onLink'> &
-  Partial<Pick<EditorProps, 'editNote' | 'createNote' | 'assetURL' | 'onError'>>
+  Partial<Pick<EditorProps, 'editNote' | 'createNote' | 'assetURL' | 'onError'>> & {
+    /** Draws all of it at once for a PDF, and hears what that takes. */
+    wait?: (task: Promise<unknown>) => void
+  }
 
 /** What a row is called in a message. */
 export const rowName = ({ task, data }: ViewRow) => `“${task ? task.label : data.get('note')}”`

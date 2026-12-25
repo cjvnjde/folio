@@ -5,6 +5,7 @@ import {
   ClipboardCopy,
   CodeXml,
   Download,
+  FileDown,
   FolderArchive,
   History,
   LayoutTemplate,
@@ -27,6 +28,7 @@ import { notify } from '../ui/Toasts'
 import { availableName, basename } from '../vault/paths'
 import { saveNote } from '../vault/saveNote'
 import { isTemplate, relocate, templateFolder } from '../vault/templates'
+import { exportPdf } from './exportPdf'
 import { panelTitle, type RightPanel } from './panels'
 import type { Panels } from './usePanels'
 
@@ -145,6 +147,9 @@ export function PageMenu({
             </Menu.Item>
             <Menu.Item onClick={() => saveNote(doc.path, text(doc))}>
               <Download /> Download Markdown
+            </Menu.Item>
+            <Menu.Item onClick={() => void exportPdf({ ...doc, text: text(doc) }, vault, touch)}>
+              <FileDown /> Export as PDF
             </Menu.Item>
             {/* The server makes it. */}
             {!demo && (

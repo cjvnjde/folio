@@ -1,5 +1,5 @@
 import type { LayoutModel } from '@mermaid-js/core/layout'
-import { Marked, type Token, type Tokens } from 'marked'
+import { Marked, type MarkedExtension, type Token, type Tokens } from 'marked'
 import { blankAt } from '../markdown/blank'
 import { headingSlugs } from '../markdown/slugs'
 import { tagMarkup } from '../markdown/tags'
@@ -12,6 +12,12 @@ export interface Job {
   kind: 'mermaid' | 'math' | 'inlineMath' | 'table' | 'embed' | 'note'
   source: string
   dark: boolean
+  fragment: string
+}
+/** Turns all of a note into HTML for a PDF, in parts to draw one after the other. */
+export interface PrintJob {
+  kind: 'print'
+  source: string
   fragment: string
 }
 /** Draws a flowchart that is open for editing. */
@@ -50,13 +56,15 @@ function escape(text: string) {
     .replaceAll('"', '&quot;')
 }
 
-const parser = new Marked({
+const isMermaid = (lang?: string) => lang?.trim().toLowerCase() === 'mermaid'
+
+const syntax: MarkedExtension = {
   gfm: true,
   // The editor shows every line of a paragraph on its own line.
   breaks: true,
   renderer: {
     code({ text, lang }) {
-      if (lang?.trim().toLowerCase() !== 'mermaid') return false
+      if (!isMermaid(lang)) return false
       return `<span data-render="mermaid">${escape(text)}</span>`
     },
   },
@@ -135,6 +143,15 @@ const parser = new Marked({
       },
     },
   ],
+}
+const parser = new Marked(syntax)
+// A PDF has the colors of the code, and draws some of it (see pdf/source.ts).
+const printer = new Marked(syntax, {
+  renderer: {
+    code({ text, lang }) {
+      return !isMermaid(lang) && `<span data-fence="${escape(lang ?? '')}">${escape(text)}</span>`
+    },
+  },
 })
 
 // The headings of the note, also those in quotes and lists, each with the blocks
@@ -259,6 +276,44 @@ async function sequence({ source, dark, mends }: SequenceJob): Promise<SequenceR
     }
 }
 
+function lex(marked: Marked, source: string) {
+  const tokens = marked.lexer(source)
+  // The editor's own tables keep the brackets, too.
+  void marked.walkTokens(tokens, (token) => {
+    if (token.type !== 'table') return
+    for (const { tokens } of [token.header, ...token.rows].flat() as Tokens.TableCell[]) {
+      const [first] = tokens
+      if (first?.type === 'task')
+        tokens.splice(0, 1, { type: 'text', raw: first.mark, text: first.mark }, ...first.tokens!)
+    }
+  })
+  return tokens
+}
+
+const partSize = 16_000
+const tags = /<(\/?)(?:article|aside|blockquote|details|div|dl|figure|footer|ol|section|table|ul)\b/gi
+
+function print({ source, fragment }: PrintJob) {
+  const parts: string[] = []
+  let part: Token[] = []
+  let size = 0
+  // How many elements are open whose content is Markdown again. They stay in one part.
+  let open = 0
+  const end = () => part.length && parts.push(printer.parser(part))
+  for (const token of section(lex(printer, source), fragment)) {
+    part.push(token)
+    size += token.raw.length
+    if (token.type === 'html')
+      for (const [, closing] of token.raw.matchAll(tags)) open = Math.max(0, open + (closing ? -1 : 1))
+    if (open || size < partSize) continue
+    end()
+    part = []
+    size = 0
+  }
+  end()
+  return parts
+}
+
 async function render({ kind, source, dark, fragment }: Job) {
   // Choose the heavyweight renderer at runtime; an image or table should
   // never load either the diagram engine or the TeX engine.
@@ -277,17 +332,7 @@ async function render({ kind, source, dark, fragment }: Job) {
   if (kind === 'embed') return parser.parseInline(source, { async: false })
   // The rows of a table in a quote or a list still have its marks and spaces.
   if (kind === 'table') source = source.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*/gm, '')
-  const tokens = parser.lexer(source)
-  // The editor's own tables keep the brackets, too.
-  void parser.walkTokens(tokens, (token) => {
-    if (token.type !== 'table') return
-    for (const { tokens } of [token.header, ...token.rows].flat() as Tokens.TableCell[]) {
-      const [first] = tokens
-      if (first?.type === 'task')
-        tokens.splice(0, 1, { type: 'text', raw: first.mark, text: first.mark }, ...first.tokens!)
-    }
-  })
-  return parser.parser(section(tokens, fragment))
+  return parser.parser(section(lex(parser, source), fragment))
 }
 
 const messageOf = (reason: unknown) =>
@@ -303,9 +348,10 @@ function mistakeOf(reason: unknown) {
 const result = (data: Job | FlowJob | SequenceJob) =>
   data.kind === 'flowchart' ? flowchart(data) : data.kind === 'sequence' ? sequence(data) : render(data)
 
-self.onmessage = async ({ data }: MessageEvent<Job | FlowJob | SequenceJob>) => {
+self.onmessage = async ({ data }: MessageEvent<Job | FlowJob | SequenceJob | PrintJob>) => {
   const forEditor = data.kind === 'flowchart' || data.kind === 'sequence'
   try {
+    if (data.kind === 'print') return self.postMessage({ result: print(data) })
     const output = await result(data)
     if ((typeof output === 'string' ? output : output.svg).length > maxOutput)
       throw new Error('Preview is too large')

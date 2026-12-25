@@ -22,7 +22,7 @@ const notes = {
 }
 
 /** A view with a vault behind it that keeps its notes in memory. */
-async function open(source: string, texts: Record<string, string> = notes) {
+async function open(source: string, texts: Record<string, string> = notes, more: Partial<ViewProps> = {}) {
   const files = new Map(Object.entries(texts))
   const entry = (path: string): Entry => ({ kind: 'note', path, id: path, revision: 1, hash: path, size: 1 })
   const host = document.body.appendChild(document.createElement('div'))
@@ -47,6 +47,7 @@ async function open(source: string, texts: Record<string, string> = notes) {
     },
     onLink,
     onError,
+    ...more,
   } as unknown as ViewProps
   let yaml = source
   const keep = vi.fn<KeepSettings>((settings) => {
@@ -384,6 +385,14 @@ describe('cards', () => {
     expect(cards[0].querySelector('img')).toBeNull()
     await view.click(cards[1])
     expect(view.onLink).toHaveBeenCalledWith('Trips/Paris.md', false, 'Home.md')
+  })
+
+  it('show all of them for a PDF, and say when each is there', async () => {
+    const waits: Promise<unknown>[] = []
+    const view = await open('layout: cards', covered, { wait: (task) => void waits.push(task) })
+    await act(() => Promise.all(waits))
+    // The picture is not in this vault, and the last note has nothing to show.
+    expect(view.all('.view-cover').map((one) => one.textContent)).toEqual(['a.png', 'A long weekend.', ''])
   })
 
   it('can be in groups, and have tasks', async () => {
@@ -817,6 +826,14 @@ describe('a calendar', () => {
       'Paris',
       'OsloBooked',
     ])
+  })
+
+  it('has all names of a full day for a PDF, also on a small screen', async () => {
+    vi.stubGlobal('innerWidth', 375)
+    const names = Array.from({ length: 9 }, (_, i) => `Trip ${i + 1}`)
+    const texts = names.map((name) => [`${name}.md`, '---\nwhen: 2026-12-10\n---\n'])
+    const view = await open(calendar, Object.fromEntries(texts), { wait: () => {} })
+    expect(view.all('.view-chip').map((one) => one.textContent)).toEqual(names)
   })
 
   it('only shows the last edits', async () => {

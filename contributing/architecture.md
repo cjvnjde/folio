@@ -103,6 +103,7 @@ A folder of `web/src` may import only from the folders above it in this table. T
 | [voice](../web/src/voice/) | Voice notes and dictation: recording, keeping what broke off, the queue of transcripts and where they go in a note, and speech for the fields of the assistant. See [how it works](ai-protocol.md#transcribe-a-recording). |
 | [spelling](../web/src/spelling/) | The spell check, without an editor: the languages, the worker with the dictionaries, and the owner's own words. |
 | [editor](../web/src/editor/) | CodeMirror: transactions, live preview, tables, media, drawing. |
+| [pdf](../web/src/pdf/) | A note as a PDF: all of it drawn once more for paper, the page breaks, the letters, the file. See [how it works](#a-note-as-a-pdf). |
 | [tasks](../web/src/tasks/) | Scheduled tasks: the strip above a prompt, the schedule dialog, the list and the cards in the chat. See [how they run](ai-protocol.md#scheduled-tasks). |
 | [history](../web/src/history/), [navigation](../web/src/navigation/), [assistant](../web/src/assistant/) | Versions of a page; file tree, switcher and file dialogs; chat, comments and proposed edits. |
 | [settings](../web/src/settings/) | The settings dialog and the choice of AI models. |
@@ -150,6 +151,20 @@ Put new code in the first folder of this list that has everything it needs. A te
 CodeMirror counts every line break as one character. [buffer.ts](../web/src/editor/buffer.ts) keeps the exact text of the file beside it and converts positions. Everything outside the editor uses offsets of the exact text.
 
 A test of an editing rule needs no page: `editorState('- one‸')` from [testState.ts](../web/src/editor/testState.ts) is a note with its caret. [testNote.ts](../web/src/editor/testNote.ts) also draws the blocks, and [testMount.tsx](../web/src/editor/testMount.tsx) opens the whole editor in jsdom. CodeMirror parses a note only for a few milliseconds at a time; [testParser.ts](../web/src/editor/testParser.ts) lifts that limit in every test, so that no result depends on a busy machine. In the app, a command reads the syntax tree with `treeTo()` from [syntax.ts](../web/src/editor/syntax.ts), and one of CodeMirror's own runs on `parsedTo()`.
+
+### A note as a PDF
+
+[exportPdf.ts](../web/src/app/exportPdf.ts) is behind the menu entry: it saves the file or opens the share sheet of a phone. [notePdf.ts](../web/src/pdf/notePdf.ts) makes the file, in this order:
+
+1. [source.ts](../web/src/pdf/source.ts) takes the properties and comments out of the Markdown and puts the footnotes at the end.
+2. The renderer worker makes HTML of it, and [draw.ts](../web/src/pdf/draw.ts) draws that out of sight. The blocks are the ones of the editor. `Print` in [markup.ts](../web/src/editor/markup.ts) says what is different on paper, and `wait` in [viewActions.ts](../web/src/editor/viewActions.ts) tells a view that all of it must show at once. **A new kind of block needs a case here.** Without one, its Markdown shows as code.
+3. [prepare.ts](../web/src/pdf/prepare.ts) changes a copy of the page into what a PDF can have: links to this Folio become text, controls go, and drawings become pictures. [paper.css](../web/src/pdf/paper.css) has the look.
+4. [pages.ts](../web/src/pdf/pages.ts) moves down what would be cut at the end of a page, and repeats the head of a table.
+5. [dompdf.js](https://github.com/lmn1919/dompdf.js) reads where everything is on the page, and its WebAssembly makes the file in [pdfMaker.worker.ts](../web/src/pdf/pdfMaker.worker.ts). Its own page breaks are off, because they cut pictures and leave gaps.
+
+The fonts Inter and JetBrains Mono come with Folio, so a PDF looks the same from every device. They have Latin, Greek and Cyrillic letters. [letters.ts](../web/src/pdf/letters.ts) takes all others, such as Japanese or emoji, from the device: it draws them as pictures and puts the same text over them unseen, so that it can be selected and found.
+
+Look at the file itself after a change, also one from a phone: Safari and Chrome enlarge the text of wide pages there unless the styles forbid it.
 
 ## Ownership of data
 

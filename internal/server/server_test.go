@@ -80,8 +80,13 @@ func TestWebAppFiles(t *testing.T) {
 	if !strings.Contains(page, "script-src 'self';") || !strings.HasPrefix(embed, "sandbox allow-scripts; default-src 'none'") {
 		t.Errorf("policies: %q, %q", page, embed)
 	}
-	// Only the worker that checks the spelling may run WebAssembly.
-	for path, want := range map[string]bool{"/": false, "/assets/index-abc.js": false, "/assets/spelling.worker-abc.js": true} {
+	// Only the workers that check the spelling and make a PDF may run WebAssembly.
+	for path, want := range map[string]bool{
+		"/":                              false,
+		"/assets/index-abc.js":           false,
+		"/assets/spelling.worker-abc.js": true,
+		"/assets/pdfMaker.worker-abc.js": true,
+	} {
 		h := a.call("GET", path, "", 200).Header()
 		if got := strings.Contains(h.Get("Content-Security-Policy"), "'wasm-unsafe-eval'"); got != want {
 			t.Errorf("%s: %v", path, h)

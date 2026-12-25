@@ -13,6 +13,39 @@ async function load() {
   return { ...runtime, ...viewer }
 }
 
+const source = (url: string) => ({
+  url,
+  enableXfa: false,
+  verbosity: 0,
+  useWasm: false,
+  useWorkerFetch: false,
+  maxImageSize: 16_000_000,
+  canvasMaxAreaInBytes: 32_000_000,
+})
+
+/** Draws the first page of a PDF in this width, with some dots for each pixel. */
+export async function firstPage(url: string, width: number, sharpness: number, signal: AbortSignal) {
+  const { getDocument, AnnotationMode } = await load()
+  signal.throwIfAborted()
+  const task = getDocument(source(url))
+  try {
+    const doc = await task.promise
+    const page = await doc.getPage(1)
+    const scale = (sharpness * width) / page.getViewport({ scale: 1 }).width
+    const viewport = page.getViewport({ scale })
+    const canvas = document.createElement('canvas')
+    canvas.width = viewport.width
+    canvas.height = viewport.height
+    // For the screen it would wait for that, which stands still in the background.
+    const intent = 'print'
+    await page.render({ canvas, viewport, intent, annotationMode: AnnotationMode.DISABLE }).promise
+    signal.throwIfAborted()
+    return { canvas, pages: doc.numPages }
+  } finally {
+    void task.destroy()
+  }
+}
+
 /**
  * Shows the pages of a PDF below each other, to scroll through. Only those in view are drawn.
  * If there are several, `showPager` gets what turns them.
@@ -26,15 +59,7 @@ export async function pdf(
 ) {
   const { getDocument, AnnotationMode, EventBus, PDFViewer } = await load()
   signal.throwIfAborted()
-  const task = getDocument({
-    url,
-    enableXfa: false,
-    verbosity: 0,
-    useWasm: false,
-    useWorkerFetch: false,
-    maxImageSize: 16_000_000,
-    canvasMaxAreaInBytes: 32_000_000,
-  })
+  const task = getDocument(source(url))
   const ended = new AbortController()
   const stop = () => {
     signal.removeEventListener('abort', stop)

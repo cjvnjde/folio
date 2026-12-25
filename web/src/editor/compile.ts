@@ -1,7 +1,7 @@
 import { htmlLimit } from '../markdown/htmlLimit'
 import { bodyStart } from '../markdown/properties'
 import type { Sides } from './sides'
-import type { FlowJob, FlowResult, Job, SequenceJob, SequenceResult } from './renderer.worker'
+import type { FlowJob, FlowResult, Job, PrintJob, SequenceJob, SequenceResult } from './renderer.worker'
 import type { Change } from './sequence'
 
 // The longest source of each kind of block that is worth a preview.
@@ -31,12 +31,12 @@ let queue = Promise.resolve()
 
 // Only one untrusted parser runs at a time. A stuck parser can be terminated
 // without interrupting the editor, the next job or another visible preview.
-function run<Result>(job: Job | FlowJob | SequenceJob) {
+function run<Result>(job: Job | FlowJob | SequenceJob | PrintJob, time = patience) {
   return new Promise<Result>((resolve, reject) => {
     const active = (worker ??= new Worker(new URL('./renderer.worker.ts', import.meta.url), {
       type: 'module',
     }))
-    const timer = window.setTimeout(() => stop('Preview took too long'), patience)
+    const timer = window.setTimeout(() => stop('Preview took too long'), time)
     function stop(message: string) {
       clearTimeout(timer)
       active.terminate()
@@ -151,6 +151,13 @@ export async function compile(
     return output
   })
 }
+
+/**
+ * Turns all of a note into HTML for a PDF, in parts, or only what is below a heading of it.
+ * Someone waits for that, so it can take longer than a preview.
+ */
+export const compilePrint = (source: string, signal: AbortSignal, fragment = '') =>
+  enqueue(signal, () => run<string[]>({ kind: 'print', source, fragment }, 60_000))
 
 /**
  * Draws a flowchart that is open for editing, and tells what is in it. Its arrows can be

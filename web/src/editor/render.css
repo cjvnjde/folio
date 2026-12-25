@@ -22,7 +22,8 @@
   position: relative;
   display: block;
 }
-.fr-frame:not(.fr-sized):has(> .fr-body > .fr-html-preview[style*='width']),
+/* Not [style*='width']: inside :has() that makes each change of a style anywhere slow. */
+.fr-frame:not(.fr-sized):has(> .fr-body > .fr-html-preview.fr-has-width),
 .fr-frame:not(.fr-sized):has(> .fr-body > .fr-embed:only-child .fr-picture),
 .fr-frame:not(.fr-sized):has(> .fr-body > .fr-diagram:not(.fr-expanded, .fr-filled)),
 .fr-asset .fr-frame:not(.fr-sized):has(.fr-picture) {

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { headings } from '../markdown/headings'
-import type { Job } from './renderer.worker'
+import type { Job, PrintJob } from './renderer.worker'
 
-const worker = { postMessage: vi.fn(), onmessage: async (_: { data: Job }) => {} }
+const worker = { postMessage: vi.fn(), onmessage: async (_: { data: Job | PrintJob }) => {} }
 vi.stubGlobal('self', worker)
 await import('./renderer.worker')
 
@@ -97,4 +97,34 @@ it.each([
   expect(await html(source, '', 'table')).toBe(
     '<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>',
   )
+})
+
+describe('for a PDF', () => {
+  async function print(source: string, fragment = ''): Promise<string[]> {
+    await worker.onmessage({ data: { kind: 'print', source, fragment } })
+    const { result, error } = worker.postMessage.mock.lastCall![0]
+    return error ?? result
+  }
+
+  it('says which language a block of code has', async () => {
+    const [html] = await print('```ts\nconst a = 1 < 2\n```\n\n```mermaid\nflowchart TD\n```\n')
+    expect(html).toContain('<span data-fence="ts">const a = 1 &lt; 2</span>')
+    expect(html).toContain('<span data-render="mermaid">flowchart TD</span>')
+  })
+
+  it('has all of a long note, in parts', async () => {
+    const count = 20_000
+    const parts = await print(Array.from({ length: count }, (_, i) => `Paragraph ${i}\n\n`).join(''))
+    expect(parts.length).toBeGreaterThan(10)
+    expect(parts.join('').match(/<p>Paragraph/g)).toHaveLength(count)
+    for (const part of parts) expect(part.match(/<p>/g)!.length).toBe(part.match(/<\/p>/g)!.length)
+  })
+
+  it('never splits what stands in an open HTML element', async () => {
+    const long = Array.from({ length: 3000 }, (_, i) => `Line ${i}\n\n`).join('')
+    const parts = await print(`Before\n\n<details>\n<summary>More</summary>\n\n${long}</details>\n\nAfter\n`)
+    const part = parts.find((one) => one.includes('<details>'))!
+    expect(part).toContain('Line 2999')
+    expect(part).toContain('</details>')
+  })
 })

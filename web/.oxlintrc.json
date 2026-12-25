@@ -58,6 +58,7 @@
                   "**/voice/*",
                   "**/spelling/*",
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -92,6 +93,7 @@
                   "**/voice/*",
                   "**/spelling/*",
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -125,6 +127,7 @@
                   "**/voice/*",
                   "**/spelling/*",
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -158,6 +161,7 @@
                   "**/voice/*",
                   "**/spelling/*",
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -189,6 +193,7 @@
                   "**/voice/*",
                   "**/spelling/*",
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -219,6 +224,7 @@
                   "**/voice/*",
                   "**/spelling/*",
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -248,6 +254,7 @@
                   "**/voice/*",
                   "**/spelling/*",
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -276,6 +283,7 @@
                   "**/voice/*",
                   "**/spelling/*",
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -302,6 +310,7 @@
                 "group": [
                   "**/spelling/*",
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -327,6 +336,7 @@
               {
                 "group": [
                   "**/editor/*",
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -351,6 +361,7 @@
             "patterns": [
               {
                 "group": [
+                  "**/pdf/*",
                   "**/tasks/*",
                   "**/history/*",
                   "**/navigation/*",
@@ -360,6 +371,30 @@
                   "**/demo/*"
                 ],
                 "message": "editor/ may not depend on this folder. See contributing/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/pdf/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/tasks/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*",
+                  "**/demo/*"
+                ],
+                "message": "pdf/ may not depend on this folder. See contributing/architecture.md."
               }
             ]
           }

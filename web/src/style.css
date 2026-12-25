@@ -1,7 +1,9 @@
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 
-:root {
+/* A note that is drawn for a PDF (see pdf/paper.css) is always light. */
+:root,
+.paper {
   color-scheme: light;
   --bg: #fff;
   --panel: #fafafa;
@@ -49,6 +51,8 @@
   --button-l: 36px;
   /* Any of them where a finger has to hit it. */
   --button-touch: 40px;
+}
+:root {
   font:
     14px/1.5 -apple-system,
     BlinkMacSystemFont,

@@ -94,7 +94,9 @@ export function iframePreview(raw: string, connectData?: ConnectData) {
   if (original.title) frame.title = original.title
   for (const key of ['width', 'height'] as const) {
     const size = original.getAttribute(key)
-    if (size && /^\d{1,4}$/.test(size)) frame.style[key] = `${Number(size)}px`
+    if (!size || !/^\d{1,4}$/.test(size)) continue
+    frame.style[key] = `${Number(size)}px`
+    if (key === 'width') frame.classList.add('fr-has-width')
   }
   return frame
 }

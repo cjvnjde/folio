@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { Modal } from './Modal'
 import { render } from './testing'
-import { notify, Toasts } from './Toasts'
+import { notify, notifyWhile, offer, Toasts } from './Toasts'
 
 // jsdom has no modal dialogs, popovers and animations.
 class Observer {
@@ -64,4 +64,36 @@ it('shows messages inside of an open dialog, and on the page again after it', as
   expect(document.body.textContent).toContain('Restored')
   faded()
   await vi.waitUntil(() => !dialog())
+})
+
+it('shows a message while something slow goes on, and none for what is quick', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  render(<Toasts />)
+  const shown = () => document.querySelector('.toast:not([data-ending-style])')?.textContent ?? ''
+  await act(async () => expect(await notifyWhile('Working…', Promise.resolve(1))).toBe(1))
+  await act(async () => vi.advanceTimersByTime(2000))
+  expect(shown()).toBe('')
+  let done = () => {}
+  const work = notifyWhile('Working…', new Promise<void>((resolve) => (done = resolve)))
+  await act(async () => vi.advanceTimersByTime(60_000))
+  expect(shown()).toBe('Working…')
+  await act(async () => {
+    done()
+    await work
+  })
+  expect(shown()).toBe('')
+})
+
+it('keeps the message for the next step until it is used', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  render(<Toasts />)
+  const next = vi.fn()
+  await act(async () => offer('It is ready.', 'Share', next))
+  await act(async () => vi.advanceTimersByTime(60_000))
+  const button = document.querySelector<HTMLElement>('.toast-action')!
+  expect(button.textContent).toBe('Share')
+  await act(async () => button.click())
+  expect(next).toHaveBeenCalledOnce()
 })

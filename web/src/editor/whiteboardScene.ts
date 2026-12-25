@@ -67,3 +67,16 @@ export async function drawScene({ elements, files }: Scene): Promise<Drawn | nul
     height: bottom - top + 2 * padding,
   }
 }
+
+/** A picture of everything on a canvas in the light theme, as sharp as it needs to be in this width. */
+export async function sceneCanvas({ elements, files }: Scene, width: number) {
+  const shown = getNonDeletedElements(elements)
+  if (!shown.length) return null
+  // A drawing never loads something from elsewhere.
+  const own = Object.entries(files).filter(([, { dataURL }]) => /^data:image\//i.test(dataURL))
+  return exportScene({
+    type: 'canvas',
+    data: { elements: shown, files: Object.fromEntries(own) },
+    config: { canvasBackgroundColor: false, padding, scale: (all) => Math.min(3, (3 * width) / all) },
+  })
+}

@@ -40,7 +40,8 @@ export function ViewCalendar({
   const { grid, carried, dragging, carry, context } = useCarried(rows)
   // From the list of a day, a small chip is dragged in place of the card.
   const [listed, setListed] = useState(false)
-  const compact = useCompact(box)
+  // Nobody can open a day of a PDF, so that has all names.
+  const compact = useCompact(box) && !props.wait
   // The list of a day is below the month then. It doesn't come back with the room.
   if (compact && open) setOpen(false)
 
@@ -302,7 +303,8 @@ function Day({
   const { setNodeRef, isOver } = useDroppable({ id })
   const count = rows.length
   // One more name takes no more room than a line that says so.
-  const visible = compact ? [] : rows.slice(0, count > ROOM + 1 ? ROOM : ROOM + 1)
+  const all = view.props.wait || count <= ROOM + 1
+  const visible = compact ? [] : all ? rows : rows.slice(0, ROOM)
   // Without room for its name, what was let go flies to the marks or to the number of the others.
   const hidden = carried && !visible.some(({ key }) => key === carried.row.key)
   const { setNodeRef: setRest } = useDraggable({ id: hidden && carried.rows ? carried.id : `rest ${id}` })

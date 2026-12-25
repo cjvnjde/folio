@@ -4,8 +4,11 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Document } from '../api'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
+import { exportPdf } from './exportPdf'
 import { PageMenu } from './PageMenu'
 import type { Panels } from './usePanels'
+
+vi.mock('./exportPdf', () => ({ exportPdf: vi.fn() }))
 
 const doc: Document = {
   id: 'plan',
@@ -87,4 +90,12 @@ it.each([
 ])('offers the archive only while the server can make it: %o', async ({ disabled, ...state }) => {
   const item = await open(state)
   expect(item('Download ZIP')!.hasAttribute('data-disabled')).toBe(disabled)
+})
+
+it('exports what is typed but not saved yet, also without a connection', async () => {
+  const editor = { current: { getText: () => 'Typed just now' } } as ComponentProps<typeof PageMenu>['editor']
+  const vault = { entries: [doc], online: false } as unknown as Vault
+  const item = await open({}, { editor, vault, touch: true })
+  await act(async () => item('Export as PDF')!.click())
+  expect(exportPdf).toHaveBeenCalledWith({ ...doc, text: 'Typed just now' }, vault, true)
 })

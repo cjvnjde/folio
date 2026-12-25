@@ -49,7 +49,7 @@ declare global {
 }
 
 // Excalidraw is large, and only notes with a canvas need it.
-async function load() {
+export async function loadScenes() {
   // Its fonts come from Folio and never from another site (see vite.config.ts).
   window.EXCALIDRAW_ASSET_PATH = home + 'excalidraw/'
   try {
@@ -74,7 +74,7 @@ export async function openCanvas(
   expanded.add(id)
   try {
     const [{ readScene, writeScene }, { openWhiteboard }] = await Promise.all([
-      load(),
+      loadScenes(),
       import('./WhiteboardPage').catch((error: unknown) => {
         throw new LoadError(error)
       }),
@@ -185,7 +185,7 @@ export async function whiteboard(
   // The last picture stays until the new version is here.
   const before = kept.get(id)?.drawn
   if (before) show({ ...before, svg: before.svg.cloneNode(true) as SVGSVGElement })
-  const { readScene, drawScene } = await load()
+  const { readScene, drawScene } = await loadScenes()
 
   async function draw() {
     if (expanded.has(id)) return
