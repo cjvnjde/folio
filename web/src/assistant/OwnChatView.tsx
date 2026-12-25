@@ -14,7 +14,7 @@ import type { AssistantProps, OwnChat, Subject } from './types'
 
 const nothing = { current: null }
 
-/** A chat without a note, on a page of its own or in the right panel. */
+/** A chat without a note, on a page of its own. */
 export function OwnChatView({
   book,
   options,
@@ -51,7 +51,7 @@ export function OwnChatView({
       insertPassage={nothing}
       expanded
       expand={() => {}}
-      close={own.close}
+      close={() => {}}
     />,
     host,
   )

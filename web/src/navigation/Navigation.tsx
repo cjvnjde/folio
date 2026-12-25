@@ -47,6 +47,7 @@ export default function Navigation({
   onClose,
   onError,
   onChat,
+  onOpenChat,
   chats,
   scheduled,
   footer,
@@ -111,9 +112,9 @@ export default function Navigation({
         </button>
       </header>
       <div className="fn-access">
-        <button onClick={() => search()} title={`Search vault (${keys('Mod-k')})`}>
+        <button onClick={() => search()} title={`Search (${keys('Mod-k')})`}>
           <Search size={16} />
-          Search vault<kbd>{keys('Mod-k')}</kbd>
+          Search<kbd>{keys('Mod-k')}</kbd>
         </button>
         <button onClick={() => create('note')} title={`New note (${keys('Mod-Shift-o')})`}>
           <FilePlus2 size={16} />
@@ -202,6 +203,7 @@ export default function Navigation({
             onShowTree()
             treeRef.current?.reveal(path)
           }}
+          onChat={onOpenChat}
           onCreate={(name) => void create('note', '', name)}
         />
       )}

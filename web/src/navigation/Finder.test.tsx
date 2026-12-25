@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Entry, Hit } from '../api'
+import { getChats, type ChatInfo, type Entry, type Hit } from '../api'
 import type { Vault } from '../sync/types'
 import { render, type } from '../ui/testing'
 import { Finder } from './Finder'
@@ -10,10 +10,12 @@ import { organize } from './tree'
 // jsdom has no modal dialogs.
 vi.mock('../ui/Modal', () => ({ Modal: ({ children }: { children: ReactNode }) => children }))
 
+vi.mock('../api', async (original) => ({ ...(await original<object>()), getChats: vi.fn() }))
+
 const note = (path: string): Entry => ({ id: path, path, kind: 'note', revision: 1, size: 1, hash: '' })
 const search = vi.fn<(query: string) => Hit[]>(() => [])
 
-function open(paths: string[], recent = paths) {
+function open(paths: string[], recent = paths, onChat?: (chat: ChatInfo) => void) {
   const entries = paths.map(note)
   const vault = {
     entries,
@@ -27,6 +29,7 @@ function open(paths: string[], recent = paths) {
       vault={vault as unknown as Vault}
       recent={recent.map(note)}
       {...actions}
+      onChat={onChat}
     />,
   )
   const input = document.querySelector('input')!
@@ -47,6 +50,7 @@ function open(paths: string[], recent = paths) {
 beforeEach(() => {
   vi.useFakeTimers()
   search.mockReset().mockReturnValue([])
+  vi.mocked(getChats).mockReset().mockResolvedValue({ chats: [] })
   Element.prototype.scrollIntoView = () => {}
 })
 afterEach(() => vi.useRealTimers())
@@ -99,6 +103,38 @@ it('opens the first result once it is there', async () => {
   finder.press('Enter')
   await act(() => vi.advanceTimersByTimeAsync(200))
   expect(finder.onOpen).toHaveBeenCalledWith('Risotto.md')
+})
+
+it('finds chats too, each after the notes that were found in the same way', async () => {
+  const onChat = vi.fn()
+  const chat = (title: string, more: Partial<ChatInfo> = {}) => ({
+    id: title,
+    title,
+    at: '2020-05-01',
+    ...more,
+  })
+  const plan = chat('Dinner for two', { excerpt: 'A **risotto** for Kim', documentId: 'Plans.md' })
+  const named = chat('Creamy risotto')
+  const finder = open(['Risotto.md', 'Plans.md', 'Dinner.md'], [], onChat)
+  vi.mocked(getChats).mockResolvedValue({ chats: [plan, named] })
+  search.mockReturnValue([{ id: 'Dinner.md', path: 'Dinner.md', from: 0, excerpt: 'Make risotto' }])
+  await finder.type('risotto')
+  expect(finder.results()).toEqual(['Risotto', 'Creamy risotto', 'Dinner', 'Dinner for two'])
+  const places = [...document.querySelectorAll('[role=option] small')].map((place) => place.textContent)
+  expect(places[1]).toMatch(/^Chat · /)
+  expect(places[3]).toMatch(/^Chat in Plans · /)
+  finder.press('ArrowDown')
+  finder.press('Enter')
+  expect(finder.close).toHaveBeenCalled()
+  expect(onChat).toHaveBeenCalledWith(named)
+})
+
+it('finds notes when the chats fail, and looks for none while the assistant is off', async () => {
+  vi.mocked(getChats).mockRejectedValue(new Error('Offline'))
+  const finder = open(['Risotto.md'], [], vi.fn())
+  await finder.type('risotto')
+  expect(finder.results()).toEqual(['Risotto'])
+  expect(getChats).toHaveBeenCalledOnce()
 })
 
 it('marks every word in a text', async () => {

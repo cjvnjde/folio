@@ -34,8 +34,8 @@ import './assistant.css'
  */
 const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant(options, ref) {
   const { vault, selection, rect, commentsHost, chatHost, editor, own } = options
-  // A chat can take the place of the note.
-  const doc = vault.doc?.kind === 'note' && !vault.doc.deleted && own?.docked !== false ? vault.doc : null
+  // A chat without a note takes the place of the note.
+  const doc = vault.doc?.kind === 'note' && !vault.doc.deleted && !own ? vault.doc : null
   const id = doc?.id ?? ''
   const [book] = useState(() => new Book(options))
   const page = useSyncExternalStore(book.subscribe, () => book.get(id))

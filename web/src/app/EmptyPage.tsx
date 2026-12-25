@@ -64,7 +64,7 @@ export function EmptyPage({
         </button>
         <button onClick={search}>
           <Search />
-          Search vault <kbd>{keys('Mod-k')}</kbd>
+          Search <kbd>{keys('Mod-k')}</kbd>
         </button>
       </div>
     </div>

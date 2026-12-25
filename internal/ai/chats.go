@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"folio/internal/offset"
-	"folio/internal/vault"
 	"folio/internal/wire"
 )
 
@@ -343,11 +342,4 @@ func (s *Service) untitled(job *work) bool {
 	var named bool
 	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM ai_chats WHERE id=?)`, job.ConversationID).Scan(&named)
 	return err == nil && !named
-}
-
-// openNote is what a chat of its own gets to know of the note beside it.
-func (w *work) openNote() {
-	if note, ok := w.docs.Lookup(w.OpenID); ok && !note.Deleted && note.Kind == vault.KindNote {
-		w.in.Document, w.in.Page = note.Path, "/n/"+note.ID
-	}
 }

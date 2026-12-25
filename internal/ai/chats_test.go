@@ -73,12 +73,11 @@ func TestAChatOfItsOwn(t *testing.T) {
 	}
 
 	q := inOwnChat("q2", "films", "Write it down")
-	q.OpenID = "main"
 	if _, final := runEvents(t, mux, q); final.Reply != "Done." || len(final.Actions) != 1 {
 		t.Fatalf("%+v", final)
 	}
-	if last.Document == "" || last.Page != "/n/main" || last.Editable != nil || !strings.Contains(last.said(), "answer to Slow films?") {
-		t.Errorf("the note beside the chat, or the chat before: %+v", last.input)
+	if last.Document != "" || !strings.Contains(last.said(), "answer to Slow films?") {
+		t.Errorf("only the chat before: %+v", last.input)
 	}
 	call(t, mux, "POST", "/api/ai/runs/q2/changes", ChangesClaim{}, 200)
 	if got := read(t, store, "Films.md").Text; got != "# Films\n" {
@@ -86,11 +85,6 @@ func TestAChatOfItsOwn(t *testing.T) {
 	}
 	if chat := ownChatOf(t, mux, "films"); len(chat.Messages) != 4 || chat.Title != "Name of Slow films?" {
 		t.Errorf("%+v", chat)
-	}
-	q = inOwnChat("q3", "films", "And now?")
-	q.OpenID = "gone"
-	if _, final := runEvents(t, mux, q); final.Error != "" || last.Document != "" {
-		t.Error("a note that is gone is left out", final.Error, last.Document)
 	}
 }
 
@@ -102,15 +96,11 @@ func TestAChatOfItsOwnHasNothingOfAPage(t *testing.T) {
 		"selection": func(q *RunRequest) { q.Selection = &Selection{To: 1, Quote: "o"} },
 		"passages":  func(q *RunRequest) { q.Passages = []Passage{{ID: 1, To: 1, Quote: "o"}} },
 		"thread":    func(q *RunRequest) { q.ThreadID, q.ConversationID = "thread", "" },
-		"open":      func(q *RunRequest) { q.OpenID = "../x" },
 	} {
 		q := inOwnChat("bad-"+name, "chat", "Hello")
 		change(&q)
 		call(t, mux, "POST", "/api/ai/runs", q, 400)
 	}
-	q := snapshot("both", "one two")
-	q.OpenID = "main"
-	call(t, mux, "POST", "/api/ai/runs", q, 400)
 }
 
 func TestTheListOfChats(t *testing.T) {

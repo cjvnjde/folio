@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pencil, Search, Trash2 } from 'lucide-react'
+import { FileText, MessageCircle, Pencil, Search, Trash2 } from 'lucide-react'
 import { getChats, renameChat, type ChatInfo } from '../api'
 import { errorMessage } from '../lib/errors'
 import { Marked, wordPattern } from '../navigation/Marked'
@@ -132,25 +132,29 @@ export function ChatsDialog({
                 />
               ) : (
                 <button type="button" className="chat-open" onClick={() => open(chat)}>
-                  <strong className="chat-line">
-                    <Marked text={title} pattern={pattern} />
-                  </strong>
-                  <small className="chat-line">
-                    {note && (
-                      <>
-                        <Marked text={note} pattern={pattern} /> ·{' '}
-                      </>
+                  {/* Whether it belongs to a note. */}
+                  {note ? <FileText size={17} /> : <MessageCircle size={17} />}
+                  <div>
+                    <strong className="chat-line">
+                      <Marked text={title} pattern={pattern} />
+                    </strong>
+                    <small className="chat-line">
+                      {note && (
+                        <>
+                          <Marked text={note} pattern={pattern} /> ·{' '}
+                        </>
+                      )}
+                      <time dateTime={at} title={new Date(at).toLocaleString()}>
+                        {day(at)}
+                      </time>
+                      {chat.running && ' · Working…'}
+                    </small>
+                    {excerpt && (
+                      <span>
+                        <Marked text={excerpt} pattern={pattern} />
+                      </span>
                     )}
-                    <time dateTime={at} title={new Date(at).toLocaleString()}>
-                      {day(at)}
-                    </time>
-                    {chat.running && ' · Working…'}
-                  </small>
-                  {excerpt && (
-                    <span>
-                      <Marked text={excerpt} pattern={pattern} />
-                    </span>
-                  )}
+                  </div>
                 </button>
               )}
               {!what && (

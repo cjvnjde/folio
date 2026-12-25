@@ -49,14 +49,14 @@ it('is called by its name, or else how it starts', () => {
   expect(chatTitle({ ...page, conversations: [{ ...conversation, title: 'Films' }] })).toBe('Films')
 })
 
-it('sends a message that says nothing about a note, only which one is open beside it', async () => {
-  const { book, doc, vault } = workspace()
+it('sends a message that says nothing about a note', async () => {
+  const { book, vault } = workspace()
   await book.load(key)
   vi.mocked(run).mockResolvedValue({ done: true, reply: 'Hello.' })
   book.prompt(key, { text: 'Hi' })
   await book.send(key)
   const sent = vi.mocked(run).mock.lastCall![0]
-  expect(sent).toMatchObject({ prompt: 'Hi', text: '', conversationId: 'c', openId: doc.id })
+  expect(sent).toMatchObject({ prompt: 'Hi', text: '', conversationId: 'c' })
   expect(sent).not.toHaveProperty('documentId')
   expect(sent).not.toHaveProperty('baseRevision')
   // What was written last is there for the assistant to read.
@@ -64,21 +64,14 @@ it('sends a message that says nothing about a note, only which one is open besid
   expect(vault.sync).toHaveBeenCalled()
   // The list of chats of a note has nothing to do with it.
   expect(getConversations).not.toHaveBeenCalled()
-
-  vault.doc = null as never
-  book.prompt(key, { text: 'And now?' })
-  await book.send(key)
-  expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({ prompt: 'And now?', openId: undefined })
 })
 
-it('changes the open note where the assistant saw it, although more was written meanwhile', async () => {
+it('changes a note that was opened meanwhile in its editor, so that it can be undone there', async () => {
   const { book, doc, vault, editor, options } = workspace()
   Object.assign(options, { recent: { prepare: (_: string, text: string) => ({ text, remember() {} }) } })
   const editOther = vi.fn()
   Object.assign(vault, { editOther })
   vi.mocked(run).mockImplementation(async () => {
-    vault.doc = { ...doc, text: 'Oh, hello world', revision: 2, hash: 'later' }
-    vault.entries = [vault.doc]
     const edits = [{ from: 0, to: 5, expected: 'hello', replacement: 'Hello' }]
     return { done: true, reply: 'Done.', actions: [{ kind: 'edit', path: doc.path, entry: doc, edits }] }
   })

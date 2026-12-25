@@ -257,10 +257,10 @@
 }
 .is-docked .ai-prompt {
   margin: 12px 16px 16px;
-  background: color-mix(in srgb, var(--fg) 8%, var(--bg));
-  border: 1px solid var(--line);
+  background: var(--ai-surface);
+  border: 1px solid var(--ai-edge);
   border-radius: var(--corner-xl);
-  box-shadow: 0 2px 7px #00000009;
+  box-shadow: var(--shadow);
 }
 /* Messages that wait for the answer before them, above the field. */
 .ai-queue {
@@ -421,7 +421,7 @@
    written stays above it. */
 .ai-controls[data-speaking] :is(.ai-add, .ai-resize-prompt),
 .ai-controls[data-speaking='alone'] textarea,
-.ai-composer:not(.is-docked) .ai-controls[data-speaking='alone'] .ai-prompt-field {
+.ai-controls[data-speaking='alone'] .ai-prompt-field {
   display: none;
 }
 .ai-controls[data-speaking='below'] {
@@ -453,24 +453,15 @@
 .ai-controls.is-multiline .ai-resize-prompt {
   display: inline-flex;
 }
-.is-docked .ai-controls,
 .ai-controls.is-multiline {
   flex-wrap: wrap;
   row-gap: 9px;
 }
-.is-docked .ai-prompt-field,
 .ai-controls.is-multiline .ai-prompt-field {
   order: -1;
   flex-basis: 100%;
-  padding: 0 5px;
+  padding: 0 32px 0 5px;
 }
-.ai-controls.is-multiline .ai-prompt-field {
-  padding-right: 32px;
-}
-.is-docked .ai-input .cm-content {
-  min-height: 52px;
-}
-.is-docked .ai-add,
 .ai-controls.is-multiline .ai-add {
   margin-right: auto;
 }
@@ -1326,6 +1317,8 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 }
 .ai-markdown :is(td, th) {
   padding: 5px 9px;
+  /* The table scrolls before a year or a name breaks in the middle. */
+  overflow-wrap: break-word;
   text-align: left;
   border-bottom: 1px solid var(--ai-edge);
 }

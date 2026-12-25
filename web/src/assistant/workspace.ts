@@ -1,4 +1,4 @@
-import type { Document, Entry, Operation, ProposedEdit, Revision, Thread, VaultAction } from '../api'
+import type { Entry, Operation, ProposedEdit, Revision, Thread, VaultAction } from '../api'
 import { copyAsset } from '../sync/copyAsset'
 import { locate, project } from '../sync/model'
 import type { Queued } from '../sync/storage'
@@ -26,12 +26,11 @@ const tolerant = new Set<VaultAction['kind']>(['edit_canvas', 'create_canvas', '
 
 const sameContent = (a: Entry, b: Entry) => a.revision === b.revision && a.hash === b.hash
 
-function check(kind: VaultAction['kind'], seen: Entry, now?: Entry, written?: boolean) {
+function check(kind: VaultAction['kind'], seen: Entry, now?: Entry) {
   if (!now || (now.deleted && !seen.deleted)) throw new Error(`${seen.path} is gone.`)
   if (tolerant.has(kind)) return
   const moved = now.path !== seen.path || !now.deleted !== !seen.deleted
-  if (moved || (!sameContent(now, seen) && kind !== 'move' && !written))
-    throw new Error('A target changed. Try again.')
+  if (moved || (!sameContent(now, seen) && kind !== 'move')) throw new Error('A target changed. Try again.')
 }
 
 /** The text of a file with some changes. Fails unless every one fits the text it was made for. */
@@ -69,12 +68,10 @@ async function discuss(vault: Vault, documentId: string, thread: Thread, anchore
 // Resolve and stage every target before modifying the first buffer. Identity,
 // place and for most changes the content have to be those that the run saw.
 // Where files go is checked against the vault as the operations before leave it.
-// The open note can have more in it by now than the run saw, which is `beside`.
 export async function prepareWorkspace(
   props: () => AssistantProps,
   actions: VaultAction[],
   signal: AbortSignal,
-  beside?: Document,
 ) {
   const { vault, recent } = props()
   await abortable(vault.sync(), signal)
@@ -87,7 +84,7 @@ export async function prepareWorkspace(
     const seen = 'entry' in action ? action.entry : undefined
     if (seen) {
       const now = entries.find((e) => e.id === seen.id)
-      check(action.kind, seen, now, action.kind === 'edit' && beside?.id === seen.id)
+      check(action.kind, seen, now)
     }
     // The file of the change, now and when its turn comes.
     const target = () => {
@@ -103,8 +100,7 @@ export async function prepareWorkspace(
     switch (action.kind) {
       case 'edit': {
         const { entry } = action
-        const open = beside?.id === entry.id && sameContent(beside, entry) ? beside : undefined
-        const base = open ?? (await abortable(vault.read(entry.id), signal))
+        const base = await abortable(vault.read(entry.id), signal)
         if (
           base.kind !== 'note' ||
           base.deleted ||

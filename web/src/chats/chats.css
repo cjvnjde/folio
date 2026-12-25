@@ -40,11 +40,8 @@
 .chat-bar .ai-models {
   margin-left: auto;
 }
-.is-own .ai-title {
+.chat-bar .ai-title {
   padding: 0 12px;
-}
-.ai-header.is-own {
-  grid-template-columns: minmax(64px, 1fr) minmax(0, max-content);
 }
 
 .chat-name {
@@ -79,15 +76,20 @@
   padding: 0;
 }
 .fn-result .chat-open {
-  display: block;
   flex: 1;
   padding: 9px;
   font-size: inherit;
 }
+.chat-open > svg {
+  color: var(--muted);
+}
+.chat-open > div {
+  min-width: 0;
+}
 .fn-result .chat-open:hover {
   background: none;
 }
-.fn-result .chat-open > span {
+.fn-result .chat-open div > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

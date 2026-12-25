@@ -132,8 +132,6 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		if err := w.selectTarget(doc); err != nil {
 			return nil, err
 		}
-	} else {
-		w.openNote()
 	}
 	if err := w.attach(); err != nil {
 		return nil, err
@@ -176,10 +174,10 @@ func validRequest(q RunRequest) bool {
 		return false
 	}
 	if q.DocumentID == "" {
-		if q.Text != "" || q.BaseRevision != 0 || q.ThreadID != "" || q.Selection != nil || len(q.Passages) > 0 || q.OpenID != "" && !vault.ValidID(q.OpenID) {
+		if q.Text != "" || q.BaseRevision != 0 || q.ThreadID != "" || q.Selection != nil || len(q.Passages) > 0 {
 			return false
 		}
-	} else if !vault.ValidID(q.DocumentID) || q.OpenID != "" {
+	} else if !vault.ValidID(q.DocumentID) {
 		return false
 	}
 	if len(q.Text) > vault.MaxNoteBytes || strings.ContainsRune(q.Text, 0) {

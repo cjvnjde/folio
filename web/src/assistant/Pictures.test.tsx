@@ -53,13 +53,10 @@ it('shows a picture below the answer, puts it into the note and downloads it', a
   expect(options.onError).not.toHaveBeenCalled()
 })
 
-it.each([
-  [true, true],
-  [false, false],
-])('offers a note to add it to when one is beside the chat: %s', async (docked, offered) => {
+it('offers no note to add it to in a chat without one', async () => {
   const { chat } = studio([fox()])
-  const { button } = await render(chat({ docked }))
-  expect(!!button('Add to the note')).toBe(offered)
+  const { button } = await render(chat({}))
+  expect(button('Add to the note')).toBeUndefined()
   expect(button('Download')).toBeDefined()
 })
 

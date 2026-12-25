@@ -1,12 +1,14 @@
-import { CornerDownLeft, FilePlus2, Hash } from 'lucide-react'
+import { CornerDownLeft, FilePlus2, Hash, MessageCircle } from 'lucide-react'
 import { pageImage } from '../icons/pageIcons'
 import { snippet } from '../markdown/plain'
 import { noteCount } from '../markdown/tags'
 import type { Vault } from '../sync/types'
+import { day } from '../vault/dates'
 import { dirname } from '../vault/paths'
 import type { Result } from './Finder'
 import { Marked } from './Marked'
 import { presentation, type Tree } from './tree'
+import '../chats/chats.css'
 
 /** One result of the search, with the text around what was looked for. */
 export function FinderRow({
@@ -64,6 +66,28 @@ export function FinderRow({
         <small>{noteCount(item)}</small>
       </div>
     )
+  if ('title' in item) {
+    const note = item.documentId ? tree.byId.get(item.documentId) : undefined
+    return (
+      <div {...option}>
+        <MessageCircle size={17} />
+        <div>
+          <strong className="chat-line">
+            <Marked text={item.title} pattern={pattern} />
+          </strong>
+          <small className="chat-line">
+            {note ? `Chat in ${presentation(note).title}` : 'Chat'} · {day(item.at)}
+          </small>
+          {item.excerpt && (
+            <span>
+              <Marked text={item.excerpt} pattern={pattern} />
+            </span>
+          )}
+        </div>
+        {current && <CornerDownLeft size={15} />}
+      </div>
+    )
+  }
   const entry = 'kind' in item ? item : tree.byId.get(item.id)
   if (!entry) return
   const { icon, title, Glyph } = presentation(entry)

@@ -26,14 +26,9 @@ export interface AssistantHandle {
 /** A chat without a note: where it shows, and what the app does about it. */
 export interface OwnChat {
   id: string
-  /** The place for it: the whole page, or the right panel beside a note. */
+  /** The page, and the bar above it for the name of the chat. */
   host: HTMLElement | null
-  docked: boolean
-  /** The bar above the page, for the name of the chat. In the panel it is part of the chat. */
   bar: HTMLElement | null
-  /** Moves it between the page and the panel, if there is another place. */
-  move?: () => void
-  close: () => void
   create: () => void
   remove: (chat: ChatInfo) => void
   /** Tells what the chat is called, or nothing before its first message. */

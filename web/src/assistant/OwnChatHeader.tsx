@@ -1,7 +1,7 @@
 import { useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Menu } from '@base-ui/react/menu'
-import { ChevronDown, Maximize2, MessageSquarePlus, PanelRight, Pencil, Trash2, X } from 'lucide-react'
+import { ChevronDown, MessageSquarePlus, Pencil, Trash2 } from 'lucide-react'
 import { renameChat } from '../api'
 import { ChatName } from '../chats/ChatName'
 import { errorMessage } from '../lib/errors'
@@ -35,9 +35,9 @@ export function OwnChatHeader({ book, page, doc, options, own, input, onMenu }: 
       throw error
     }
   }
-  const place = own.docked ? 'Open chat as a page' : 'Open chat in right panel'
-  const header = (
-    <div className={`ai-header is-own${own.docked ? '' : ' is-bar'}`}>
+  if (!own.bar) return null
+  return createPortal(
+    <div className="ai-header">
       {renaming ? (
         <ChatName
           title={title}
@@ -77,18 +77,7 @@ export function OwnChatHeader({ book, page, doc, options, own, input, onMenu }: 
         <span className="ai-title">{title}</span>
       )}
       <ModelMenus {...{ book, page, doc, options, menu }} />
-      {own.move && (
-        <button title={place} aria-label={place} onClick={own.move}>
-          {own.docked ? <Maximize2 size={17} /> : <PanelRight size={17} />}
-        </button>
-      )}
-      {own.docked && (
-        <button title="Close chat" aria-label="Close chat" onClick={own.close}>
-          <X size={17} />
-        </button>
-      )}
-    </div>
+    </div>,
+    own.bar,
   )
-  if (own.docked) return header
-  return own.bar && createPortal(header, own.bar)
 }

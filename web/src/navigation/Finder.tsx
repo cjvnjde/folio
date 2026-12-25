@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Search, X } from 'lucide-react'
-import type { Entry, Hit, Tag } from '../api'
+import { getChats, type ChatInfo, type Entry, type Hit, type Tag } from '../api'
 import { errorMessage } from '../lib/errors'
 import { matchTags } from '../markdown/tags'
 import type { Vault } from '../sync/types'
@@ -16,12 +16,13 @@ import type { NavigationProps } from './types'
 
 interface Matches {
   hits: Hit[]
+  chats?: ChatInfo[]
   partial: boolean
   error?: string
 }
-// A note or folder found by name, a place in a note, a tag to search in, or the
-// name for a new note.
-export type Result = Entry | Hit | Tag | { create: string }
+// A note or folder found by name, a place in a note, a chat, a tag to search in, or
+// the name for a new note.
+export type Result = Entry | Hit | ChatInfo | Tag | { create: string }
 const key = (item: Result) => ('create' in item ? '+' : 'notes' in item ? '#' + item.name : item.id)
 
 // Notes and folders with all words in their name, as in a text: those as they were
@@ -40,13 +41,26 @@ function byName(files: Entry[], query: string) {
 }
 
 // What was found in the notes among these files goes with the names. A name with
-// typos is a better guess than a text with typos, but not than one without.
-function arrange([exact, loose]: Entry[][], found: Hit[], files: Entry[], query: string) {
+// typos is a better guess than a text with typos, but not than one without. Chats come
+// after the notes that were found in the same way.
+function arrange([exact, loose]: Entry[][], found: Matches, files: Entry[], query: string) {
   const notes = new Set(files.flatMap(({ kind, id }) => (kind === 'note' ? [id] : [])))
-  const hits = found.filter(({ id }) => notes.has(id))
+  const hits = found.hits.filter(({ id }) => notes.has(id))
   const [first] = hits
-  const match = first && new WordSearch(query).match(basename(first.path), first.excerpt)
-  const all = match && match.rank < 2 ? [...exact, ...hits, ...loose] : [...exact, ...loose, ...hits]
+  // A chat is also found by the name of its note, which is no better than by its messages.
+  const words = new WordSearch(query)
+  const named = (chat: ChatInfo) => !!words.match(chat.title, '')
+  const match = first && words.match(basename(first.path), first.excerpt)
+  const close = !!match && match.rank < 2
+  const chats = found.chats ?? []
+  const all = [
+    ...exact,
+    ...chats.filter(named),
+    ...(close ? hits : []),
+    ...chats.filter((chat) => !named(chat)),
+    ...loose,
+    ...(close ? [] : hits),
+  ]
   const seen = new Set<string>()
   return all.filter(({ id }) => !seen.has(id) && seen.add(id))
 }
@@ -62,7 +76,7 @@ function available(name: string, tree: Tree, entries: Entry[]) {
   }
 }
 
-/** Finds notes and folders by name and text, and notes by tag. */
+/** Finds notes, folders and chats by name and text, and notes by tag. */
 export function Finder({
   tree,
   vault,
@@ -71,6 +85,7 @@ export function Finder({
   close,
   onOpen,
   onFolder,
+  onChat,
   onCreate,
 }: {
   tree: Tree
@@ -82,6 +97,8 @@ export function Finder({
   close: () => void
   onOpen: NavigationProps['onOpen']
   onFolder: (path: string) => void
+  /** Opens a chat. Without it, there are none to look for. */
+  onChat?: (chat: ChatInfo) => void
   onCreate: (name: string) => void
 }) {
   const [text, setText] = useState('')
@@ -113,7 +130,7 @@ export function Finder({
     if (!query && tagged) return tagged.hits.filter((hit) => tree.byId.has(hit.id))
     if (!query) return recent
     if (!found) return named[0]
-    return arrange(named, found.hits, files, query)
+    return arrange(named, found, files, query)
   }, [listing, listed, query, tagged, tree, named, files, recent, found])
   const searched = !!query && !!found && !found.error
   const creatable = useMemo(
@@ -129,10 +146,15 @@ export function Finder({
   const shown = Math.max(limit, current + 1)
   const visible = shown >= results.length ? results : results.slice(0, shown)
   const pattern = useMemo(() => (query ? wordPattern(query) : undefined), [query])
-  const search = useEffectEvent((q: string, signal: AbortSignal) => vault.search(q, '', signal))
+  const search = useEffectEvent(async (q: string, signal: AbortSignal): Promise<Matches> => {
+    // Only the server has the chats. Notes are there without it too.
+    const chats = onChat && vault.online && !tag ? getChats({ search: q, limit: 50 }, signal) : undefined
+    const [notes, talks] = await Promise.all([vault.search(q, '', signal), chats?.catch(() => undefined)])
+    return { ...notes, chats: talks?.chats }
+  })
   const openPending = useRef(false)
-  const openFirst = useEffectEvent((hits: Hit[]) => {
-    const [first] = arrange(named, hits, files, query)
+  const openFirst = useEffectEvent((result: Matches) => {
+    const [first] = arrange(named, result, files, query)
     if (first) open(first)
   })
   useEffect(() => {
@@ -146,7 +168,7 @@ export function Finder({
         setFound(result)
         if (openPending.current) {
           openPending.current = false
-          openFirst(result.hits)
+          openFirst(result)
         }
       } catch (reason) {
         if (cancelled) return
@@ -200,6 +222,7 @@ export function Finder({
     close()
     if ('create' in item) onCreate(item.create)
     // Approximate hits provide a useful jump position, not an exact selection.
+    else if ('title' in item) onChat?.(item)
     else if ('from' in item) onOpen(item.id, item.from)
     else if (item.kind === 'folder') onFolder(item.path)
     else onOpen(item.id)
@@ -229,8 +252,9 @@ export function Finder({
   }
   const source = listing ? tags : query ? found : tagged
   const error = found?.error || (tag && tagged?.error)
+  const places = onChat ? 'notes and chats' : 'notes'
   return (
-    <Modal title="Search vault" close={close} size="list">
+    <Modal title="Search" close={close} size="list">
       <div className="fn-query">
         <Search size={17} />
         {tag && (
@@ -247,14 +271,14 @@ export function Finder({
         <input
           data-focus
           ref={input}
-          aria-label={tag ? `Search notes with the tag ${tag}` : 'Search notes and folders, or # for tags'}
+          aria-label={tag ? `Search notes with the tag ${tag}` : `Search ${places}, or # for tags`}
           role="combobox"
           autoComplete="off"
           spellCheck={false}
           aria-expanded={results.length > 0}
           aria-controls={listId}
           aria-activedescendant={current < 0 ? undefined : `${listId}-${current}`}
-          placeholder={tag ? 'Search in these notes…' : 'Search notes, or # for tags…'}
+          placeholder={tag ? 'Search in these notes…' : `Search ${places}, or # for tags…`}
           value={text}
           onKeyDown={navigate}
           onChange={(event) => type(event.target.value)}

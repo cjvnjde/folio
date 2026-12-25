@@ -45,7 +45,7 @@ Suggested keyboard map, using Cmd on macOS and Ctrl elsewhere. Provide visible m
 | --- | --- |
 | Quick open | Mod+O |
 | Find within note | Mod+F |
-| Search vault | Mod+Shift+F |
+| Search | Mod+Shift+F |
 | Toggle Live Preview / Source | Mod+E |
 | Comment on selection | Mod+Alt+M |
 | Open page composer with current selection if present | Mod+J |

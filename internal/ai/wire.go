@@ -73,8 +73,6 @@ type RunRequest struct {
 	ID           string `json:"requestId"`
 	DocumentID   string `json:"documentId,omitempty"`
 	BaseRevision int64  `json:"baseRevision,omitzero"`
-	// OpenID is the note that is open beside a chat of its own.
-	OpenID string `json:"openId,omitempty"`
 	// Hash is the SHA-256 of Text in hex.
 	Hash            string `json:"hash"`
 	Text            string `json:"text"`

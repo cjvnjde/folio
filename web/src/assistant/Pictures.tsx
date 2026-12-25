@@ -40,7 +40,7 @@ function PictureOf({ picture, options, arriving }: Props & { picture: Picture })
   if (deleted || (!entry && !arriving)) return <p className="ai-picture-gone">This picture was deleted.</p>
   const name = entry ? basename(entry.path) : ''
   // A chat on a page of its own has no note beside it.
-  const note = own && !own.docked ? null : vault.doc
+  const note = own ? null : vault.doc
   function add() {
     const link = attachmentLinks(note!.path, [{ file: { name, type: '' }, path: entry!.path }])
     if (!editor.current?.addEmbed(link)) return onError('The picture could not be added to this note.')

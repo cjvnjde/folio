@@ -5,12 +5,10 @@ import { renderHook } from '../ui/testing'
 import { useOwnChat } from './useOwnChat'
 
 const focus = vi.fn()
-const showPanel = vi.fn()
 const openPage = vi.fn(async (_: string) => true)
 beforeEach(() => {
   localStorage.clear()
   focus.mockClear()
-  showPanel.mockClear()
   openPage.mockClear()
 })
 
@@ -20,9 +18,6 @@ function ownChat() {
     newKey: 'new',
     page: '',
     openPage,
-    panel: null as HTMLElement | null,
-    showPanel,
-    beside: async () => true,
     focus,
     remove: () => {},
   }
@@ -49,29 +44,11 @@ it('goes back to a new chat until something was said in it', async () => {
   expect(openPage.mock.lastCall![0]).not.toBe(first)
 })
 
-it('moves a chat into the panel and out of it', async () => {
+it('is only there on its page, and while the assistant is on', () => {
   const { result, show } = ownChat()
-  const panel = document.createElement('aside')
-  show({ page: 'c' })
-  expect(result.current.own).toMatchObject({ id: 'c', docked: false })
-  await act(async () => result.current.own!.move!())
-  expect(showPanel).toHaveBeenLastCalledWith(true)
-  show({ panel })
-  expect(result.current.own).toMatchObject({ id: 'c', docked: true, host: panel })
-  await act(async () => result.current.own!.move!())
-  expect(openPage).toHaveBeenLastCalledWith('c')
-  expect(showPanel).toHaveBeenLastCalledWith(false)
-})
-
-it('gives the panel back to the chat of the note', async () => {
-  const { result, show } = ownChat()
-  const panel = document.createElement('aside')
-  show({ page: 'c' })
-  await act(async () => result.current.own!.move!())
-  show({ panel })
-  act(() => result.current.showNoteChat())
   expect(result.current.own).toBeUndefined()
-  // Neither is there one while the assistant is off.
+  show({ page: 'c' })
+  expect(result.current.own).toMatchObject({ id: 'c' })
   show({ page: 'c', enabled: false })
   expect(result.current.own).toBeUndefined()
 })

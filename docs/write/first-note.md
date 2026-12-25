@@ -5,7 +5,7 @@ description: Create, write and find your first note in Folio, and learn how the 
 
 ![A note next to the folder tree, with the search and New note at the top left](../images/workspace.webp)
 
-On the left are your files, with **Search vault** and **New note** above them. The note is in the middle. The menu next to its name has everything else that you can do with it.
+On the left are your files, with **Search** and **New note** above them. The note is in the middle. The menu next to its name has everything else that you can do with it.
 
 ## Write a note
 

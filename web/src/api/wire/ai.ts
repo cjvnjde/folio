@@ -85,10 +85,6 @@ export interface RunRequest {
   documentId?: string
   baseRevision?: number /* int64 */
   /**
-   * OpenID is the note that is open beside a chat of its own.
-   */
-  openId?: string
-  /**
    * Hash is the SHA-256 of Text in hex.
    */
   hash: string

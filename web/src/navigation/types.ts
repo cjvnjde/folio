@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react'
-import type { Entry } from '../api'
+import type { ChatInfo, Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 
@@ -28,6 +28,8 @@ export interface NavigationProps {
   onError: (message: string) => void
   /** Starts a chat without a note. */
   onChat?: () => void
+  /** Opens a chat that the search found. */
+  onOpenChat?: (chat: ChatInfo) => void
   /** The last of those chats. */
   chats?: ReactNode
   /** Leads to the scheduled tasks, if there are any. */

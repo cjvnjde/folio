@@ -268,8 +268,8 @@ An answer has `activity` when it looked something up or changed something: `{kin
 
 A chat can stand for itself. Then `document_id` of its turns in `ai_turns` is empty, and everything else is the same: runs, versions, summaries, queue. [ai/chats.go](../internal/ai/chats.go) has the list of all chats and their names.
 
-- **To start a run,** leave out `documentId`, `baseRevision`, `text`, `hash` and everything that points into a text. `openId` is the note that is open beside the chat. The model gets its path and address, and reads it like any other note.
-- **Changes** are always workspace actions, because there is no text that the run belongs to. When an action edits the note that is open right now, [workspace.ts](../web/src/assistant/workspace.ts) puts it through the editor, so that it can be undone and meets what the owner typed meanwhile. The server saves everything itself when no browser takes the changes.
+- **To start a run,** leave out `documentId`, `baseRevision`, `text`, `hash` and everything that points into a text. The model doesn't know which note was open before.
+- **Changes** are always workspace actions, because there is no text that the run belongs to. When an action edits a note that the owner opened meanwhile, [workspace.ts](../web/src/assistant/workspace.ts) puts it through the editor, so that it can be undone and meets what the owner typed meanwhile. The server saves everything itself when no browser takes the changes.
 - **The name** comes from a second, small request with only the first message, which runs beside the answer. When it fails, the chat is called like the start of the message. The names are in `ai_chats`, also those that the owner gives to a chat of a note. A name goes with the last turn of its chat.
 - **The page** is `/chat/{id}`. The browser chooses the ID, so a chat has its address before the first message. [ownChat.ts](../web/src/assistant/ownChat.ts) makes the key under which the browser keeps the draft and the queue, like it does for a note.
 

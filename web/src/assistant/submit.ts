@@ -57,8 +57,6 @@ interface Request {
   doc: Document
   /** The chat has no note, and nothing is said about one. */
   own?: boolean
-  /** The note that is open beside such a chat, as the assistant finds it. */
-  beside?: Document
   text: string
   /** The model for it, and how long it thinks. Comments have the workspace's defaults. */
   model?: PromptDraft
@@ -149,13 +147,12 @@ async function ask(
   }
   const baseRevision = own ? 0 : doc.revision || (await abortable(vault.read(doc.id), signal)).revision
   if (!own && !baseRevision) throw new Error('Sync this note before sending to AI.')
-  if (own) request.beside = await abortable(besideChat(book.props), signal)
   if (image && thread)
     return commentOnImage(request.current, thread, image, question, signal, () => progress({ image: true }))
   return run(
     {
       requestId: request.id,
-      ...(own ? { openId: request.beside?.id } : { documentId: doc.id, baseRevision }),
+      ...(own ? {} : { documentId: doc.id, baseRevision }),
       text: request.text,
       ...modelSettings(book.props, request.model ?? { text: '' }),
       prompt: question,
@@ -191,14 +188,6 @@ const noNote = (id: string): Document => ({
   threads: [],
 })
 
-async function besideChat({ vault, editor }: AssistantProps) {
-  const { doc } = vault
-  if (doc?.kind !== 'note' || doc.deleted) return
-  // The editor can bring changes for this text into what is written later.
-  editor.current?.getText()
-  return vault.read(doc.id)
-}
-
 // Whether a picture that a comment changed is still the one in the note.
 function shows({ vault }: AssistantProps, doc: Document, image: Entry) {
   return (
@@ -232,11 +221,11 @@ async function applyAnswer(
   request: Request,
   { edits = [], actions = [] }: RunEvent,
 ): Promise<Applied> {
-  const { doc, beside, text, passages, thread, image, signal } = request
+  const { doc, text, passages, thread, image, signal } = request
   const limits = thread ? [thread] : passages
   let applied = false
   try {
-    const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal, beside) : []
+    const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
     const props = request.current()
     if (!props) throw new Error('The original note is no longer open.')
     if (edits.some((edit) => edit.layout)) {

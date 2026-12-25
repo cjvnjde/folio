@@ -135,14 +135,11 @@ export default function App({
     newKey: storageKey + 'new-chat',
     page: chat,
     openPage: openChat,
-    panel: shown.chatHost,
-    showPanel: (show) => panels.showSide(show ? 'Chat' : null),
-    // A small screen has no room for both.
-    beside: small || !latest.length ? undefined : () => open(latest[0].id),
     focus: () => touch || assistant.current?.compose(null),
     remove: (chat) => setDialog({ type: 'delete-chat', chat }),
   })
   const { own } = chats
+  const showNoteChat = () => panels.showSide('Chat')
   async function removeChat(chat: ChatInfo) {
     await deleteChat(chat.id)
     assistant.current?.forget(chat)
@@ -153,7 +150,7 @@ export default function App({
     if (!(await open(documentId))) return
     closeDialog()
     assistant.current?.showConversation(documentId, id)
-    chats.showNoteChat()
+    showNoteChat()
   }
 
   const page = chat ? chats.title : item?.path
@@ -382,6 +379,7 @@ export default function App({
             onOpen={(id, anchor, to) => void open(id, { anchor, to, focus: !touch })}
             onSignOut={logout}
             onChat={withChats ? () => void chats.create() : undefined}
+            onOpenChat={withChats ? (chat) => void showChat(chat) : undefined}
             chats={
               recentChats && (
                 <RecentChats
@@ -481,7 +479,7 @@ export default function App({
                 own={own}
                 minimized={prefs.chatMinimized}
                 setMinimized={(chatMinimized) => update({ chatMinimized })}
-                showChat={chats.showNoteChat}
+                showChat={showNoteChat}
                 hideChat={closeSide}
                 commentsHost={shown.commentsHost}
                 showComments={() => panels.showSide('Comments')}

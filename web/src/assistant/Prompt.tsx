@@ -295,7 +295,7 @@ export function Prompt({
       }
       // Always test wrapping at inline width, not the wider second row.
       parent.classList.remove('is-multiline')
-      if (view.current!.state.doc.lines > 1 || (prompt.text && area.scrollHeight > (chatHost ? 52 : 40)))
+      if (view.current!.state.doc.lines > 1 || (prompt.text && area.scrollHeight > 40))
         parent.classList.add('is-multiline')
     }
     size()
@@ -303,7 +303,7 @@ export function Prompt({
     observer.observe(parent)
     observer.observe(area)
     return () => observer.disconnect()
-  }, [input, writing, searching, speaking, prompt.text, chatHost])
+  }, [input, writing, searching, speaking, prompt.text])
 
   function choices(): Choice[] {
     if (!shown) return []
