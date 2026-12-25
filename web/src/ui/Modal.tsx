@@ -98,6 +98,8 @@ export function Modal({
       aria-label={label}
       ref={ref}
       onCancel={(event) => {
+        // A file selector in the dialog also sends this when it closes without a file.
+        if (event.target !== event.currentTarget) return
         event.preventDefault()
         ;(back ?? close)()
       }}

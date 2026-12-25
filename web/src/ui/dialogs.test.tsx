@@ -44,6 +44,25 @@ it('shows a closed dialog until it has faded, without blocking the page', async 
   await vi.waitUntil(() => !dialog())
 })
 
+it('stays open when a file selector in it closes without a file', async () => {
+  const close = vi.fn()
+  const { unmount } = render(
+    <Modal title="Settings" close={close}>
+      <input type="file" />
+    </Modal>,
+  )
+  const cancel = (target: Element) =>
+    act(() => void target.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true })))
+  cancel(document.querySelector('input')!)
+  expect(close).not.toHaveBeenCalled()
+  cancel(dialog()!)
+  expect(close).toHaveBeenCalledOnce()
+  unmount()
+  await Promise.resolve()
+  faded()
+  await vi.waitUntil(() => !dialog())
+})
+
 it('shows messages inside of an open dialog, and on the page again after it', async () => {
   const page = (open: boolean) => (
     <>
