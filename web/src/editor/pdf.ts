@@ -1,8 +1,22 @@
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import pdfRenderer from 'pdfjs-dist/build/pdf.renderer.min.mjs?url'
 import { iconButton, showError } from './blockTools'
+import './pdf.css'
 
-/** Shows the pages of a PDF, one at a time. If there are several, `showPager` gets what turns them. */
+// Only a PDF preview should load the PDF.js runtime and its local workers. The viewer finds
+// the runtime on the page, so that has to be there first.
+async function load() {
+  const runtime = await import('pdfjs-dist')
+  const viewer = await import('pdfjs-dist/web/pdf_viewer.mjs')
+  runtime.GlobalWorkerOptions.workerSrc = pdfWorker
+  runtime.GlobalWorkerOptions.rendererSrc = pdfRenderer
+  return { ...runtime, ...viewer }
+}
+
+/**
+ * Shows the pages of a PDF below each other, to scroll through. Only those in view are drawn.
+ * If there are several, `showPager` gets what turns them.
+ */
 export async function pdf(
   host: HTMLElement,
   url: string,
@@ -10,11 +24,8 @@ export async function pdf(
   signal: AbortSignal,
   showPager: (pager: HTMLElement[]) => void,
 ) {
-  // Only a PDF preview should load the PDF.js runtime and its local workers.
-  const { getDocument, GlobalWorkerOptions, AnnotationMode } = await import('pdfjs-dist')
+  const { getDocument, AnnotationMode, EventBus, PDFViewer } = await load()
   signal.throwIfAborted()
-  GlobalWorkerOptions.workerSrc = pdfWorker
-  GlobalWorkerOptions.rendererSrc = pdfRenderer
   const task = getDocument({
     url,
     enableXfa: false,
@@ -24,8 +35,10 @@ export async function pdf(
     maxImageSize: 16_000_000,
     canvasMaxAreaInBytes: 32_000_000,
   })
+  const ended = new AbortController()
   const stop = () => {
     signal.removeEventListener('abort', stop)
+    ended.abort()
     void task.destroy()
   }
   signal.addEventListener('abort', stop, { once: true })
@@ -35,48 +48,73 @@ export async function pdf(
   }, 15_000)
   const doc = await task.promise.finally(() => clearTimeout(timeout))
   signal.throwIfAborted()
-  const page = document.createElement('span')
-  page.className = 'fr-page'
-  page.setAttribute('aria-live', 'polite')
-  const canvas = document.createElement('canvas')
-  canvas.role = 'img'
-  let current = 1
-  const prev = iconButton('Previous page', 'chevronLeft', () => void draw(current - 1))
-  const next = iconButton('Next page', 'chevronRight', () => void draw(current + 1))
-  host.replaceChildren(canvas)
-  if (doc.numPages > 1) showPager([prev, page, next])
-  async function draw(number: number) {
-    prev.disabled = next.disabled = true
-    page.textContent = `${number} / ${doc.numPages}`
-    canvas.setAttribute('aria-label', `${name}, page ${number} of ${doc.numPages}`)
-    const timer = window.setTimeout(() => {
-      stop()
-      showError(host, 'PDF page took too long to render')
-    }, 12_000)
-    try {
-      const item = await doc.getPage(number)
-      signal.throwIfAborted()
-      const original = item.getViewport({ scale: 1 })
-      const viewport = item.getViewport({
-        scale: Math.min(1800 / original.width, 2560 / original.height, 3),
-      })
-      canvas.width = Math.ceil(viewport.width)
-      canvas.height = Math.ceil(viewport.height)
-      await item.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE }).promise
-      item.cleanup()
-      // As with a picture: its width can follow from its shape.
-      canvas.dispatchEvent(new Event('load'))
-      current = number
+  const first = (await doc.getPage(1)).getViewport({ scale: 1 })
+  signal.throwIfAborted()
+
+  const container = document.createElement('div')
+  container.className = 'fr-pages'
+  container.tabIndex = 0
+  container.role = 'group'
+  container.setAttribute('aria-label', `${name}, ${doc.numPages} ${doc.numPages === 1 ? 'page' : 'pages'}`)
+  container.append(document.createElement('div'))
+  // The room for the first page is there before it is drawn.
+  host.classList.add('fr-pdf')
+  host.classList.toggle('fr-one-page', doc.numPages === 1)
+  host.style.setProperty('--page-shape', `${first.width} / ${first.height}`)
+  host.replaceChildren(container)
+
+  const eventBus = new EventBus()
+  const viewer = new PDFViewer({
+    container,
+    eventBus,
+    // As a picture of the page: no text to select, no links and no forms.
+    textLayerMode: 0,
+    annotationMode: AnnotationMode.DISABLE,
+    annotationEditorMode: -1,
+    removePageBorders: true,
+    supportsPinchToZoom: false,
+    abortSignal: ended.signal,
+  } as ConstructorParameters<typeof PDFViewer>[0])
+  ended.signal.addEventListener('abort', () => viewer.setDocument(null), { once: true })
+
+  // The widest page is as wide as the block.
+  function fit() {
+    if (ended.signal.aborted || !container.clientWidth || !viewer.pagesCount) return
+    let widest = 0
+    for (let index = 0; index < viewer.pagesCount; index++) {
+      const { width, scale } = viewer.getPageView(index)
+      widest = Math.max(widest, width / scale)
+    }
+    viewer.currentScale = container.clientWidth / widest
+  }
+  const resized = new ResizeObserver(fit)
+  ended.signal.addEventListener('abort', () => resized.disconnect(), { once: true })
+  eventBus.on('pagesinit', () => resized.observe(container))
+  // Until all pages are known, they count as wide as the first one.
+  eventBus.on('pagesloaded', fit)
+  eventBus.on('pagerendered', ({ error }: { error?: unknown }) => {
+    if (!error || ended.signal.aborted) return
+    stop()
+    showError(host, 'Cannot render this PDF page')
+  })
+
+  if (doc.numPages > 1) {
+    const page = document.createElement('span')
+    page.className = 'fr-page'
+    page.setAttribute('aria-live', 'polite')
+    const turn = (by: number) => () => {
+      viewer.currentPageNumber += by
+    }
+    const prev = iconButton('Previous page', 'chevronLeft', turn(-1))
+    const next = iconButton('Next page', 'chevronRight', turn(1))
+    const show = (current: number) => {
+      page.textContent = `${current} / ${doc.numPages}`
       prev.disabled = current === 1
       next.disabled = current === doc.numPages
-    } catch {
-      if (!signal.aborted) {
-        stop()
-        showError(host, 'Cannot render this PDF page')
-      }
-    } finally {
-      clearTimeout(timer)
     }
+    show(1)
+    eventBus.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => show(pageNumber))
+    showPager([prev, page, next])
   }
-  await draw(1)
+  viewer.setDocument(doc)
 }

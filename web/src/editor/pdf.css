@@ -1,0 +1,70 @@
+/* The pages of a PDF below each other, in a window that scrolls. It is as high as the first
+   page, but not much higher than the text of another note would be. */
+.fr-widget .fr-media.fr-pdf {
+  position: relative;
+  /* Or the limit of the height would make it narrower as well. */
+  width: 100%;
+  aspect-ratio: var(--page-shape);
+  max-height: min(65dvh, 42rem);
+  overflow: hidden;
+  border-radius: var(--corner-s);
+}
+/* On its own page it is as high as a picture. */
+.fr-asset .fr-media.fr-pdf {
+  max-height: 75dvh;
+}
+/* There is nothing to scroll to in a single page, so all of it shows. */
+.fr-widget .fr-media.fr-one-page {
+  max-height: none;
+}
+.fr-sized:not(.fr-auto-height) .fr-media.fr-pdf {
+  flex: 1 1 0;
+  aspect-ratio: auto;
+}
+.fr-pages {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--hover);
+  outline: none;
+  cursor: auto;
+}
+/* What the viewer of PDF.js needs of its own styles, which bring along a whole app. */
+.fr-pages .page {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  direction: ltr;
+  /* The app has a page of its own. */
+  container: none;
+  display: block;
+  position: relative;
+  margin: 0 auto;
+  background: #fff;
+}
+.fr-pages .page + .page {
+  margin-top: 8px;
+}
+.fr-pages .canvasWrapper {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.fr-pages canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+/* The edge of the window, over the pages that go on behind it. */
+.fr-pdf::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  pointer-events: none;
+}

@@ -23,7 +23,7 @@
   --rim: #0006;
 }
 /* The pages of a PDF are white in both themes, where a dark rim would stand out. */
-.fr-frame:has(> .fr-body .fr-media > canvas) > .fr-handles {
+.fr-frame:has(> .fr-body .fr-pdf) > .fr-handles {
   --rim: transparent;
 }
 /* They share one cell and stand at its edges. Each line is 3px thick and 4px from the edge. */

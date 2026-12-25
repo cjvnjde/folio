@@ -1,4 +1,3 @@
-import { linkedFile } from '../vault/fileTypes'
 import { isPicture } from './gallery'
 import { pointerDrag } from './pointerDrag'
 import { maximum, sameSize, type Size } from './resize'
@@ -45,15 +44,15 @@ export function rowLimit(most: number[], height: number) {
   return Math.min(maximum, ...most.filter((one) => one > height - 1))
 }
 
-/** Whether the width of a block says how high it is: a picture, a diagram or the pages of a PDF. */
+/** Whether the width of a block says how high it is: a picture or a diagram. */
 export const hasShape = ({ kind, source, target = '' }: { kind: string; source: string; target?: string }) =>
   kind === 'mermaid' ||
-  (kind === 'embed' && (isPicture(target) || /\.pdf$/i.test(linkedFile(target)))) ||
+  (kind === 'embed' && isPicture(target)) ||
   (kind === 'html' && /^\s*<img\b[^>]*>\s*$/i.test(source))
 
 /** What gives such a block its shape, once it is drawn. */
 export const shapeOf = (frame: HTMLElement) =>
-  frame.querySelector('.fr-picture > :is(img, video), .fr-media > :is(video, canvas), .fr-diagram')
+  frame.querySelector('.fr-picture > :is(img, video), .fr-media > video, .fr-diagram')
 
 /** The chosen height of a block. With a shape of its own it is as high as its width makes it. */
 export const heightOf = (size: Size | undefined, shaped: boolean) =>
@@ -218,7 +217,7 @@ function board(frame: HTMLElement, handles: HTMLElement): Way {
 const line = '<path d="M18.5 8v4.5a6 6 0 0 1-6 6H8"/>'
 const corner = `<svg viewBox="0 0 24 24" aria-hidden="true">${line}${line}</svg>`
 
-// A picture, the first image of a video or a page of a PDF (see pdf.ts) is there.
+// A picture or the first image of a video is there.
 function whenDrawn(frame: HTMLElement, done: (event: Event) => void) {
   for (const type of ['load', 'loadedmetadata']) frame.addEventListener(type, done, true)
 }

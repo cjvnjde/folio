@@ -66,7 +66,7 @@ it.each([
   [true, 'mermaid', 'graph TD', undefined],
   [true, 'embed', '![[a.png]]', 'a.png'],
   [true, 'embed', '![[a.mp4]]', 'a.mp4'],
-  [true, 'embed', '![[a b.pdf#page=2]]', 'a b.pdf#page=2'],
+  [false, 'embed', '![[a b.pdf#page=2]]', 'a b.pdf#page=2'],
   [true, 'html', '<img src="a.png">\n', undefined],
   [false, 'html', '<p><img src="a.png"> and text</p>', undefined],
   [false, 'embed', '![[Packing list]]', 'Packing list'],

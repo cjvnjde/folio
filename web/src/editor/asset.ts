@@ -172,7 +172,7 @@ export function previewAsset(
   const sizes = new PreviewSizes(entry.id, 1)
   resizable(frame, {
     kind: 'asset',
-    shaped: picturePath.test(entry.path) || /\.pdf$/i.test(entry.path),
+    shaped: picturePath.test(entry.path),
     size: sizes.get(0, 'asset'),
     save: (size) => sizes.set(0, 1, 'asset', size),
   })

@@ -78,7 +78,7 @@
 }
 .fr-widget:is(.fr-asset, .fr-mermaid) > .fr-sized > .fr-body,
 .fr-sized > .fr-body > .fr-embed:only-child,
-.fr-sized .fr-media:has(> canvas) {
+.fr-sized .fr-media.fr-pdf {
   display: flex;
   flex-direction: column;
 }
@@ -86,7 +86,7 @@
   min-height: 0;
   max-height: none;
 }
-.fr-sized:not(.fr-auto-height) :is(.fr-media, .fr-diagram, .fr-media > canvas) {
+.fr-sized:not(.fr-auto-height) :is(.fr-media, .fr-diagram) {
   flex: 1 1 0;
 }
 .fr-sized .fr-actions {
@@ -95,7 +95,7 @@
 .fr-sized > .fr-body > :is(.fr-note, .fr-text):only-child > .fr-projection {
   max-height: none;
 }
-.fr-widget .fr-sized .fr-media > :is(video, audio, canvas),
+.fr-widget .fr-sized .fr-media > :is(video, audio),
 .fr-sized > .fr-body > .fr-embed:only-child .fr-picture,
 .fr-sized > .fr-body > .fr-embed:only-child .fr-picture > :is(img, video),
 .fr-sized > .fr-body > .fr-diagram:not(.fr-expanded) > img,
@@ -308,7 +308,7 @@
   min-height: 2.6rem;
 }
 .fr-widget .fr-picture > :is(img, video),
-.fr-widget .fr-media > :is(video, audio, canvas) {
+.fr-widget .fr-media > :is(video, audio) {
   display: block;
   max-width: 100%;
   border-radius: var(--corner-s);
@@ -656,11 +656,6 @@
   top: 1rem;
   right: 1rem;
 }
-.fr-widget .fr-media canvas {
-  margin-inline: auto;
-  height: auto;
-  border: 1px solid var(--line);
-}
 .fr-widget .fr-filename {
   display: inline-flex;
   align-items: center;
@@ -703,13 +698,6 @@
   display: block;
   padding-inline-start: calc(var(--beside) - 3px);
   border-inline-start: 3px solid var(--line);
-}
-/* The size of a PDF is that of its page, without the line. */
-.fr-sized:has(> .fr-body > .fr-preview > .fr-media > canvas) {
-  width: calc(var(--frame-width) + var(--beside)) !important;
-}
-.fr-sized > .fr-body > .fr-preview:has(> .fr-media > canvas) {
-  box-sizing: content-box;
 }
 .fr-widget :is(.fr-note, .fr-text) {
   margin-block: 0.45em;
