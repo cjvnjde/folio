@@ -83,7 +83,7 @@ Folio underlines words that may be wrong. Right-click one and choose the right w
 
 Code, addresses, tags, properties and words in capitals are not checked.
 
-There are dictionaries for English, Dutch, French, Polish, Portuguese, Russian and Spanish. For another language, take all of them out of **Languages to check**. Then your browser checks the spelling, with the languages of its own settings: hold <kbd>Shift</kbd> and right-click a word for its suggestions.
+There are dictionaries for English, Dutch, French, Polish, Portuguese and Spanish. For another language, take all of them out of **Languages to check**. Then your browser checks the spelling, with the languages of its own settings: hold <kbd>Shift</kbd> and right-click a word for its suggestions.
 
 On a phone or a tablet, the device checks the spelling. Tap an underlined word there.
 

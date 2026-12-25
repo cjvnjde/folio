@@ -9,7 +9,6 @@ const names = {
   pl: 'Polish',
   pt: 'Portuguese (Brazil)',
   'pt-pt': 'Portuguese (Portugal)',
-  ru: 'Russian',
   es: 'Spanish',
 }
 /** A language by the name of its package, dictionary-…. */

@@ -22,7 +22,7 @@ describe('the check', () => {
   let english: Speller, both: Speller
   beforeAll(async () => {
     english = await speller('en')
-    both = await speller('en', 'ru')
+    both = await speller('en', 'es')
   })
   const wrong = (by: Speller, text: string) => text.split(' ').filter((word) => !by.isRight(word))
 
@@ -38,11 +38,14 @@ describe('the check', () => {
   })
   it('leaves words alone that are written with other letters', () => {
     expect(wrong(english, 'привет превет 你好 γειά')).toEqual([])
-    expect(wrong(both, 'привет превет по-русски becuse because')).toEqual(['превет', 'becuse'])
   })
-  it('offers a few corrections in the language of the word', () => {
+  it('takes a word that one of the languages has', () => {
+    expect(wrong(english, 'because también')).toEqual(['también'])
+    expect(wrong(both, 'because también becuse tambiénn')).toEqual(['becuse', 'tambiénn'])
+  })
+  it('offers a few corrections from all languages', () => {
     expect(both.suggest('becuse')[0]).toBe('because')
-    expect(both.suggest('превет')).toContain('привет')
+    expect(both.suggest('mañanna')).toContain('mañana')
     expect(both.suggest('wrld').length).toBeLessThanOrEqual(5)
     expect(both.suggest('你号')).toEqual([])
   })
@@ -57,7 +60,6 @@ it('has a dictionary that works for every language in the settings', async () =>
     pl: ['źdźbło', 'zdzblo'],
     pt: ['ação', 'açao'],
     'pt-pt': ['autocarro', 'autocaro'],
-    ru: ['объём', 'обьем'],
     es: ['mañana', 'mañanna'],
   }
   for (const { value } of languages) {
@@ -69,11 +71,11 @@ it('has a dictionary that works for every language in the settings', async () =>
 describe('the languages without a choice', () => {
   it('are the ones of the browser', () => {
     expect(usualLanguages(['en-US', 'en'])).toEqual(['en'])
-    expect(usualLanguages(['fr-CA', 'en-GB', 'ru'])).toEqual(['fr', 'en-gb', 'ru'])
+    expect(usualLanguages(['fr-CA', 'en-GB', 'es'])).toEqual(['fr', 'en-gb', 'es'])
     expect(usualLanguages(['pt-BR', 'pt-PT'])).toEqual(['pt', 'pt-pt'])
   })
   it('leave out a script that also has a language without a dictionary', () => {
     expect(usualLanguages(['en-US', 'fi'])).toEqual([])
-    expect(usualLanguages(['en-US', 'bg', 'ru'])).toEqual(['en'])
+    expect(usualLanguages(['en-US', 'uk'])).toEqual(['en'])
   })
 })

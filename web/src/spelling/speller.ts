@@ -7,7 +7,7 @@ export interface Dictionary {
 }
 
 // The letters of each script that a dictionary can have.
-const letters: Record<string, RegExp> = { Latn: /\p{Script=Latin}/u, Cyrl: /\p{Script=Cyrillic}/u }
+const letters: Record<string, RegExp> = { Latn: /\p{Script=Latin}/u }
 const most = 5
 
 /** Checks words with the dictionaries of all chosen languages. */
