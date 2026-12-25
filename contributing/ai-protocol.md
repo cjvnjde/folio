@@ -92,6 +92,8 @@ What the owner wants in every chat is in two tables of the app's database, not i
 | Lines of memory | As `memory: {id, text, more?}[]` in the latest message | They are data, and they change: the messages before stay the same for the provider's cache |
 | Details | From the tool `read_memory`, for a line with `more` | All of them together can be long, and few of them matter for a message |
 
+**It should remember little.** `rememberPolicy` lists what belongs in the memory, asks for at most one new line for a message, and to correct a line instead of adding a similar one. A model follows that well but not always, so try changes of the text with several messages: some to save, some to skip and some that change a line.
+
 **Only a chat can remember**, with the tool `remember`: comments and scheduled tasks have no place to show what they saved. A run keeps its lines to itself and saves them in the transaction of its answer, so a run that fails or is stopped saves nothing. A line that the owner deleted meanwhile stays deleted. IDs come from the ID of the run, so a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't save twice.
 
 The last event of the run and the chat history list in `remembered` what an answer saved, with the text as it is now, and what it forgot. A line that was deleted since is left out. With the switch off, the model has no `remember`, but still gets the lines.

@@ -20,13 +20,14 @@ They save by themselves, and count for chats, comments and [scheduled tasks](sch
 
 ## What it remembers
 
-When you mention something in a chat that will still be true later, the assistant can keep it. A quiet line under its answer says so: “Remembered: Sister Kim only watches documentaries”. Change or forget it right there with the icons.
+When you mention something that will matter in many later chats, such as your job, the assistant can keep it. A quiet line under its answer says so: “Remembered: Sister Kim only watches documentaries”. Change or forget it right there with the icons.
 
 You can also ask for it: “Remember that I'm vegetarian”, or “Forget that I have a dog”.
 
 - It keeps only what **you** say in a chat, not what is in a note, a file or a web page.
 - It keeps passwords, health, money and similar things only if you ask for exactly that.
-- It doesn't catch everything. If something matters, say “remember this”, or write it down yourself.
+- It leaves out plans, dates and what matters only to one chat or note. If it isn't sure, it keeps nothing. To be sure, say “remember this”, or write it down yourself.
+- When something changes, it corrects the line instead of adding another one.
 
 ## Longer things
 

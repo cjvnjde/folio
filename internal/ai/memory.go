@@ -183,10 +183,10 @@ func (w *work) remembering() bool {
 
 var rememberTool = tools.Define(tools.Tool{
 	Name:        "remember",
-	Description: "Save a line of memory, or replace the one with this id. Without text, forget it.",
+	Description: "Save what many later chats need, or the owner asks you to remember. In doubt, nothing. With id, change that line, or without text forget it.",
 	Activity:    "Remembering…", Needs: []tools.Scope{tools.Write}, Changes: true,
 }, func(c *tools.Call, in struct {
-	Text    string  `json:"text,omitempty" jsonschema:"One short fact"`
+	Text    string  `json:"text,omitempty" jsonschema:"Short, names what is in details"`
 	Details *string `json:"details,omitempty" jsonschema:"Stay if left out"`
 	ID      string  `json:"id,omitempty"`
 }) (tools.Fields, error) {
