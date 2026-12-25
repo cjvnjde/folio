@@ -56,6 +56,8 @@ For all notes at once, [copy the folder from the server](../install/docker.md#wh
 
 Deleted files are in **Trash**, at the bottom of the sidebar, for **30 days**. Until then you can restore them. What you deleted last is at the top, with the day. In a long list, type a few words of the name or folder to find something. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
 
+A folder can hold files that Folio doesn't show, such as hidden ones that another program made. Folio never deletes those. When you move such a folder to the trash or rename it, it stays on the disk with these files, and Folio no longer lists it.
+
 ### Files that no note mentions
 
 Once a day, Folio moves pictures and other files there that no note mentions. A comment, a chat and a note in the trash count as mentions too.

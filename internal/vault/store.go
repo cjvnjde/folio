@@ -92,6 +92,8 @@ type Store struct {
 	blocked     map[string]bool     // keys of paths with something on disk that Folio doesn't track
 	noText      map[string]bool     // paths of notes that aren't valid text now
 	unread      map[string]bool     // paths of entries whose files the last scan could not read
+	left        map[string]string   // by key, the paths of folders that Folio could not remove: see left.go
+	stays       map[string]bool     // the keys of those that the last scan found as Folio left them
 	allRead     bool                // whether the last scan could read every file
 	subscribers map[chan struct{}]struct{}
 
@@ -127,6 +129,7 @@ CREATE TABLE IF NOT EXISTS vault_retired_ops(op_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS vault_gc(hash TEXT PRIMARY KEY NOT NULL CHECK(hash<>''));
 CREATE TABLE IF NOT EXISTS vault_retention(id TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS vault_schedule(singleton INTEGER PRIMARY KEY CHECK(singleton=1), next_sweep INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS vault_leftovers(path TEXT PRIMARY KEY NOT NULL);
 `
 
 // Open opens the vault in a data folder, or makes one. It finishes a change that
@@ -136,7 +139,7 @@ func Open(dataDir string) (_ *Store, err error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{items: make(map[string]*item), subscribers: make(map[chan struct{}]struct{}), stop: make(chan struct{}), done: make(chan struct{})}
+	s := &Store{items: make(map[string]*item), left: make(map[string]string), subscribers: make(map[chan struct{}]struct{}), stop: make(chan struct{}), done: make(chan struct{})}
 	defer func() {
 		if err != nil {
 			s.release()
@@ -284,6 +287,9 @@ func (s *Store) load() error {
 		return err
 	}
 	s.index = newIndex(s.items, s.index)
+	if err = s.loadLeft(); err != nil {
+		return err
+	}
 	var payload []byte
 	err = s.db.QueryRow(`SELECT payload FROM vault_journal`).Scan(&payload)
 	if errors.Is(err, sql.ErrNoRows) {

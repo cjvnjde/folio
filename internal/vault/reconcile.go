@@ -29,6 +29,9 @@ func (s *Store) importChanges(full bool) error {
 	if err != nil {
 		return err
 	}
+	if err = s.forgetLeft(); err != nil {
+		return err
+	}
 	return s.takeOver(files)
 }
 

@@ -162,6 +162,7 @@ func (s *Store) walk(last map[string]diskFile) (files map[string]diskFile, moved
 		}
 	}
 	s.blocked, s.noText, s.unread, s.allRead = blocked, noText, unread, allRead
+	s.stays = s.withoutLeft(files)
 	return files, moved, nil
 }
 

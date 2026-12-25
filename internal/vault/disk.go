@@ -66,6 +66,7 @@ func (d delta) changesKind() bool {
 
 type batch struct {
 	prepared                               map[string]*item // only available before a restart
+	left                                   []string         // the folders that stayed on disk: see left.go
 	Op                                     Operation
 	UploadAlias                            string
 	Source                                 Source
@@ -303,6 +304,9 @@ func (s *Store) checkDisk(disk []delta) error {
 				return err
 			}
 		}
+		if before == "" && d.After == directory && actual == directory && s.isLeft(d.Path) {
+			continue // the new folder takes the place of one that stayed on disk
+		}
 		if actual != before && s.noText[d.Path] {
 			return reject(fmt.Sprintf("the file %q on the server is %v", d.Path, errNoText))
 		}
@@ -319,10 +323,15 @@ func (s *Store) checkDisk(disk []delta) error {
 // Obsolete files go before their directories. Creation runs in the opposite
 // direction.
 func (s *Store) applyDisk(b *batch) error {
+	b.left = nil
 	for _, d := range slices.Backward(b.Disk) {
 		if d.After == "" || d.changesKind() {
-			if err := s.removeOld(d); err != nil {
+			stays, err := s.removeOld(d)
+			if err != nil {
 				return err
+			}
+			if stays && d.After == "" {
+				b.left = append(b.left, d.Path)
 			}
 		}
 	}
@@ -336,17 +345,19 @@ func (s *Store) applyDisk(b *batch) error {
 	return nil
 }
 
-func (s *Store) removeOld(d delta) error {
+// removeOld removes what a change replaces. Stays tells of a folder that still
+// holds files that Folio doesn't track, and is therefore still there.
+func (s *Store) removeOld(d delta) (stays bool, err error) {
 	now, err := token(s.root, d.Path)
 	if err != nil || now != d.Before {
-		return err
+		return false, err
 	}
 	if err = remove(s.root, d.Path); errors.Is(err, fs.ErrExist) {
-		return nil // the folder still holds files that Folio doesn't track
+		return true, nil
 	} else if err != nil {
-		return err
+		return false, err
 	}
-	return syncDir(s.root, path.Dir(d.Path))
+	return false, syncDir(s.root, path.Dir(d.Path))
 }
 
 func (s *Store) writeNew(d delta) error {
@@ -426,6 +437,9 @@ func (s *Store) finish() error {
 	if err := s.finalize(b); err != nil {
 		return err
 	}
+	for _, p := range b.left {
+		s.left[s.key(p)] = p
+	}
 	s.items = next
 	s.cursor += int64(len(b.Changes))
 	if len(b.Purge) != 0 {
@@ -460,6 +474,9 @@ func (s *Store) finalize(b *batch) error {
 		err = s.recordChanges(tx, b)
 	}
 	if err != nil {
+		return err
+	}
+	if err = recordLeft(tx, b.left); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(`DELETE FROM vault_journal`); err != nil {

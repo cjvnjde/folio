@@ -82,10 +82,10 @@ func (w *work) assignPaths(children map[string][]*item, folder, dir string) erro
 	used := map[string]bool{}
 	for _, h := range siblings {
 		name := h.Name
-		if used[w.s.key(name)] || w.s.occupied(path.Join(dir, name)) {
+		if used[w.s.key(name)] || w.s.taken(path.Join(dir, name), h.Kind) {
 			name = freeName(h, func(name string) bool {
 				k := w.s.key(name)
-				return !used[k] && !reserved[k] && !w.s.occupied(path.Join(dir, name))
+				return !used[k] && !reserved[k] && !w.s.taken(path.Join(dir, name), h.Kind)
 			})
 			w.explain(h.ID, "name collision: saved as "+name)
 		}
