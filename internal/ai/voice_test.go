@@ -199,14 +199,16 @@ func TestVoiceModelOfOpenRouter(t *testing.T) {
 	}
 }
 
-func TestVoiceModelList(t *testing.T) {
-	voices := `{"data":[{"id":"both"},{"id":"scribe"}]}`
+func TestListsOfWhatModelsDo(t *testing.T) {
+	voices, images := `{"data":[{"id":"both"},{"id":"scribe"}]}`, `not found`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
 			io.WriteString(w, `{"data":[{"id":"writer","capabilities":{"image_generation":false}},{"id":"both","capabilities":{"image_generation":false}}]}`)
 		case voiceList:
 			io.WriteString(w, voices)
+		case imageList:
+			io.WriteString(w, images)
 		}
 	}))
 	t.Cleanup(server.Close)
@@ -229,6 +231,10 @@ func TestVoiceModelList(t *testing.T) {
 	// Without a list, the owner knows better than Folio.
 	voices = `not found`
 	if got := list(); got != `[{"id":"writer","chat":true,"image":false,"voice":true},{"id":"both","chat":true,"image":false,"voice":true}]` {
+		t.Error(got)
+	}
+	voices, images = `{"data":[{"id":"scribe"}]}`, `{"data":[{"id":"both"},{"id":"painter"}]}`
+	if got := list(); got != `[{"id":"writer","chat":true,"image":false,"voice":false},{"id":"both","chat":true,"image":true,"voice":false},{"id":"painter","chat":false,"image":true,"voice":false,"levels":[]},{"id":"scribe","chat":false,"image":false,"voice":true,"levels":[]}]` {
 		t.Error(got)
 	}
 }

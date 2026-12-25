@@ -15,8 +15,9 @@ import (
 var errCatalog = errors.New("The AI provider returned an invalid or oversized model list.")
 
 // listModels gives everything that the provider offers. OpenRouter leaves the
-// models that write down speech out of its list and has another one for them.
-// Without that one, nothing tells which models can do it, so any of them may.
+// models that only make pictures or write down speech out of its list, and has
+// another one for each. Without that one, nothing tells which models can do it, so
+// any of them may.
 func (p *openAI) listModels(ctx context.Context) ([]AvailableModel, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -24,25 +25,35 @@ func (p *openAI) listModels(ctx context.Context) ([]AvailableModel, error) {
 	if err != nil {
 		return nil, err
 	}
-	voices, err := p.modelsAt(ctx, "/audio/transcriptions/models")
-	if err != nil {
+	if images, err := p.modelsAt(ctx, "/images/models"); err == nil {
+		models = able(models, images, func(m *AvailableModel) *bool { return &m.Image })
+	}
+	if voices, err := p.modelsAt(ctx, "/audio/transcriptions/models"); err == nil {
+		models = able(models, voices, func(m *AvailableModel) *bool { return &m.Voice })
+	} else {
 		for i := range models {
 			models[i].Voice = true
 		}
-		return models, nil
-	}
-	at := make(map[string]int, len(models))
-	for i, m := range models {
-		at[m.ID] = i
-	}
-	for _, voice := range voices {
-		if i, ok := at[voice.ID]; ok {
-			models[i].Voice = true
-		} else {
-			models = append(models, AvailableModel{ID: voice.ID, Voice: true, Levels: []string{}})
-		}
 	}
 	return models, nil
+}
+
+// able notes what exactly the models of a list can do, and adds those that are new.
+func able(models, list []AvailableModel, can func(*AvailableModel) *bool) []AvailableModel {
+	at := make(map[string]int, len(models))
+	for i := range models {
+		at[models[i].ID] = i
+		*can(&models[i]) = false
+	}
+	for _, m := range list {
+		i, ok := at[m.ID]
+		if !ok {
+			i = len(models)
+			models = append(models, AvailableModel{ID: m.ID, Levels: []string{}})
+		}
+		*can(&models[i]) = true
+	}
+	return models
 }
 
 func (p *openAI) modelsAt(ctx context.Context, path string) ([]AvailableModel, error) {
