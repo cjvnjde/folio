@@ -55,6 +55,7 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 	// The names differ from tool to tool, and those of others are of no interest.
 	_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
 	var found struct {
+		Picture
 		Path  string `json:"path"`
 		Entry struct {
 			Path string `json:"path"`
@@ -73,6 +74,8 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 	}
 	web := slices.Contains(t.Needs, tools.Web)
 	switch {
+	case t.Name == makePicture.Name:
+		one.Kind, one.Picture = ActivityKindPicture, &found.Picture
 	case t.Changes:
 		one.Kind = ActivityKindWrite
 	case one.Query != "":
@@ -120,7 +123,11 @@ func (w *work) pathOf(ref string) string {
 // doing is what the owner sees while a call runs.
 func doing(t tools.Tool, call toolCall) string {
 	var args struct {
-		URL string `json:"url"`
+		URL    string `json:"url"`
+		Source string `json:"source"`
+	}
+	if t.Name == makePicture.Name && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil && args.Source != "" {
+		return "Changing a picture…"
 	}
 	if t.Name == "open_url" && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
 		if at, err := url.Parse(args.URL); err == nil && at.Hostname() != "" {

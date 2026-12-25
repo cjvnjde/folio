@@ -19,7 +19,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool}
+var Own = []tools.Tool{resizeBlock, rememberTool, makePicture}
 
 // inComment are the tools with which a reply to a comment can change something.
 var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
@@ -60,6 +60,8 @@ func (w *work) tools() []tools.Tool {
 		switch t.Name {
 		case rememberTool.Name:
 			return !w.remembering()
+		case makePicture.Name:
+			return w.paint == nil || !w.inChat()
 		case resizeBlock.Name:
 			return !w.onPage()
 		}
@@ -323,6 +325,9 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 		}
 		w.writtenBytes += len(r.Content)
 		return r, nil
+	}
+	if t.Name == makePicture.Name {
+		w.painted++
 	}
 	w.report(doing(t, call))
 	w.lookups++

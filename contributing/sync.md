@@ -119,7 +119,7 @@ Trash is recoverable for **30 days from the time the server accepts the deletion
 
 The server runs cleanup daily at midnight UTC and catches up after downtime. It permanently deletes expired trash and moves unreferenced attachments, including generated images, to the trash, as one change with the source `cleanup`. It does not touch live notes or folders. A newly uploaded or replaced file has an hour's grace to let the referencing edit arrive, and one that came back from the trash has 30 days. While the server can't read some file or folder of the vault, it keeps all attachments, because that one may refer to them.
 
-References in current notes, **including notes still in the trash**, comments and page chats count. So do custom page icons, wiki links, Markdown, HTML and plain filename mentions. A linked HTML file or canvas can protect its own images. Ambiguous or former filenames can keep more than one file. Version history and unsent edits on another device don't keep an attachment out of the trash.
+References in current notes, **including notes still in the trash**, comments and page chats count. So do pictures that the assistant [made in a chat](ai-protocol.md#pictures-in-a-chat), custom page icons, wiki links, Markdown, HTML and plain filename mentions. A linked HTML file or canvas can protect its own images. Ambiguous or former filenames can keep more than one file. Version history and unsent edits on another device don't keep an attachment out of the trash.
 
 Nobody decided to delete an unreferenced file, so its head has `Unused` set and [unused.go](../internal/vault/unused.go) treats it differently from what someone moved to the trash:
 

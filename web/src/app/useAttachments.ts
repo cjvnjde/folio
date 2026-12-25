@@ -6,7 +6,7 @@ import type { Vault } from '../sync/types'
 import { notify } from '../ui/Toasts'
 import { videoPath } from '../vault/fileTypes'
 import { attachmentFolder } from '../vault/paths'
-import { attachmentLinks, type Attached } from './attachments'
+import { attachmentLinks, type Attached } from '../vault/attachments'
 
 /** Adds files to the vault for a note. The setting `assets` names their folder. */
 export function useAttachments(doc: Document, vault: Vault, assets: string) {

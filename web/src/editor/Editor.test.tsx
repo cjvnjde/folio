@@ -170,6 +170,17 @@ describe('what the app asks of the editor', () => {
     await editor.close()
   })
 
+  it('adds a file on a line of its own below what is being read, as one step to undo', async () => {
+    const text = '# One\r\n\r\n- first\r\n- second\r\n\r\nLast words.\r\n'
+    const editor = await openEditor(text)
+    await editor.do(caret(3))
+    await editor.do(() => expect(editor.handle.addEmbed('![Fox](Fox.png)')).toBe(true))
+    expect(editor.handle.getText()).toBe(text.replace('# One\r\n', '# One\r\n\r\n![Fox](Fox.png)\r\n'))
+    await editor.do((view) => void undo(view))
+    expect(editor.handle.getText()).toBe(text)
+    await editor.close()
+  })
+
   it('applies an edit of the assistant to a text that was edited since', async () => {
     const editor = await openEditor('one\r\n\r\ntwo\r\n')
     const base = editor.handle.getText()

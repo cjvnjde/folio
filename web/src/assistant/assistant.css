@@ -841,6 +841,52 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-sent-images a:hover {
   outline: 2px solid var(--accent);
 }
+/* Pictures that the assistant made, below its answer. */
+.ai-picture {
+  position: relative;
+  width: min(100%, 360px * var(--ratio));
+  margin-top: 10px;
+}
+.ai-picture > button {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--ratio);
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--corner-m);
+  background: var(--hover);
+  cursor: zoom-in;
+}
+.ai-picture > button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ai-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ai-picture > .fr-block-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+@media (hover: hover) {
+  .ai-picture > .fr-block-tools {
+    opacity: 0;
+    transition: opacity var(--quick) var(--ease);
+  }
+  .ai-picture:is(:hover, :focus-within) > .fr-block-tools {
+    opacity: 1;
+  }
+}
+.ai-picture-gone {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .ai-log .ai-user-text a[href]:not(.ai-mention) {
   color: #124d91;
   text-decoration: underline;

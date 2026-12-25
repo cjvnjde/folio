@@ -17,6 +17,7 @@ import (
 func TestTheFixedTextStaysSmall(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	w := prepared(t, s, snapshot("size", "one two"))
+	w.studio = s.studio()
 	w.recall()
 	specs, err := w.toolSpecs()
 	if err != nil {

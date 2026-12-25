@@ -1,6 +1,6 @@
 import { Fragment, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import type { AnswerEdits, ChatMessage, Entry, Passage } from '../api'
+import type { AnswerEdits, ChatMessage, Passage } from '../api'
 import { matches } from '../markdown/passages'
 import { RememberedLines } from '../memory/RememberedLines'
 import { TaskCards } from '../tasks/TaskCards'
@@ -11,6 +11,7 @@ import { connectFiles, linkMentions, renderAnswer, renderPartial, renderQuestion
 import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
 import type { Pending } from './pageState'
 import { Permission } from './Permission'
+import { Pictures } from './Pictures'
 import { hasThumbnail, Thumbnail } from './Thumbnail'
 import type { AssistantProps, Subject } from './types'
 
@@ -149,6 +150,7 @@ export function Messages({
               />
             )}
             <Answer {...{ text, doc, options }} />
+            {chat && <Pictures {...{ activity, options }} />}
             {!!tasks?.length && <TaskCards paths={tasks} tasks={options.tasks} vault={options.vault} />}
             {!!message.remembered?.length && (
               <RememberedLines lines={message.remembered} onError={options.onError} />
@@ -190,11 +192,12 @@ function StreamingAnswer({ text }: { text: string }) {
 export function Activity({
   pending,
   folds,
-  entries = [],
+  options,
 }: {
   pending: Pending
   folds?: Folds
-  entries?: Entry[]
+  /** Comes with a chat. */
+  options?: AssistantProps
 }) {
   const { question, stream, activity } = pending
   const doing = pending.image ? 'Editing image…' : pending.progress || (stream ? 'Writing…' : 'Thinking')
@@ -204,7 +207,7 @@ export function Activity({
     <Did
       items={activity}
       label={doing}
-      entries={entries}
+      entries={options?.vault.entries ?? []}
       open={!!folds.open[answer]}
       toggle={(open) => folds.toggle(answer, open)}
     />
@@ -227,6 +230,7 @@ export function Activity({
           </span>
         )
       )}
+      {options && <Pictures {...{ activity, options }} arriving />}
     </>
   )
 }

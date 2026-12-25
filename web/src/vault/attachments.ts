@@ -1,5 +1,5 @@
-import { picturePath, showsInNote } from '../vault/fileTypes'
-import { relative } from '../vault/paths'
+import { picturePath, showsInNote } from './fileTypes'
+import { relative } from './paths'
 
 /** A file that was added to a note, and where the vault keeps it. */
 export interface Attached {

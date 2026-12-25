@@ -32,6 +32,7 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | MCP | The arguments `expectedRevision` and `idempotencyKey` of tools that change something | They protect a change that is saved at once against edits by others and lost answers. |
 | Assistant, not in scheduled tasks | `resize_block` | The sizes of blocks are kept in the browser, not in the vault. |
 | Assistant, in the chat | `remember` | The [memory](ai-protocol.md#instructions-and-memory) is about the owner and not in the vault. Other agents have a memory of their own, and must not read this one. |
+| Assistant, in the chat | `make_picture` | It uses the owner's [image model](ai-protocol.md#pictures-in-a-chat), and each picture costs money. The chat shows it below the answer. An agent makes pictures itself and adds them with `upload_asset`. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
 The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) that the owner mentions are not on this list. They come from outside, and only the assistant gets them.

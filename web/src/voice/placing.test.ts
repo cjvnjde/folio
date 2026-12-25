@@ -3,7 +3,7 @@ import type { Entry } from '../api'
 import type { Patch } from '../markdown/passages'
 import {
   addMark,
-  addSound,
+  addEmbed,
   addWords,
   asMarkdown,
   findPlace,
@@ -30,7 +30,7 @@ const words = (text: string, said: string, asset = 'a') =>
 const sound = (marked: string, link = '![a](a.m4a)') => {
   const at = marked.indexOf('|')
   const text = marked.replace('|', '')
-  return put(text, addSound(text, placeIn(text, at), link))
+  return put(text, addEmbed(text, placeIn(text, at), link))
 }
 
 describe('the place of a recording', () => {

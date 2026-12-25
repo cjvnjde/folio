@@ -64,6 +64,8 @@ export interface EditorHandle {
   find(): void
   jump(target: string | number, to?: number): void
   insert(text: string): void
+  // Adds a link to a file on a line of its own below what is being read, and shows it there.
+  addEmbed(link: string): boolean
   insertBlock(kind: BlockKind): void
   format(kind: Format): void
   // The text type the selected lines share, or null when they differ.

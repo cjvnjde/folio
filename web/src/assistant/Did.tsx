@@ -1,4 +1,4 @@
-import { ChevronRight, FileText, Globe, Pencil, Plug, Search, type LucideIcon } from 'lucide-react'
+import { ChevronRight, FileText, Globe, ImageIcon, Pencil, Plug, Search, type LucideIcon } from 'lucide-react'
 import type { Activity, ActivityKind, Entry, ServerCall } from '../api'
 
 const icons: Record<ActivityKind, LucideIcon> = {
@@ -7,6 +7,7 @@ const icons: Record<ActivityKind, LucideIcon> = {
   read: FileText,
   write: Pencil,
   server: Plug,
+  picture: ImageIcon,
 }
 const outcomes: Partial<Record<ServerCall['status'], string>> = {
   declined: 'Not allowed',

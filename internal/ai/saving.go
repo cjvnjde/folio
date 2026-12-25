@@ -2,7 +2,9 @@ package ai
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -25,6 +27,8 @@ import (
 //   - When no browser takes them, because the note or the app was closed, they
 //     are saved here. This file and task_changes.go are the only ones that write
 //     to the vault for an AI.
+//
+// Only a new picture is saved while the run still works: pictures.go.
 //
 // Until then they are in a table, so nothing is lost when the server stops.
 const unsavedSchema = `
@@ -483,6 +487,19 @@ func (s *Service) saveChange(run string, number int, c change) error {
 	}
 	log.Printf("ai run: %v", err)
 	return fmt.Errorf("%s could not be saved.", c.Path)
+}
+
+// addPicture saves a picture as a new attachment. When that worked but the server
+// stopped right after it, the run makes another one, and the cleanup takes this.
+func (s *Service) addPicture(name string, p picture) (vault.Entry, error) {
+	var random [16]byte
+	rand.Read(random[:])
+	now, id := time.Now().UTC(), hex.EncodeToString(random[:])
+	done, err := s.vault.Apply(vault.Operation{
+		Kind: vault.OpKindAsset, EntityID: id, Path: name, Data: p.data, OpID: "picture-" + id,
+		DeviceID: "assistant", DeviceSequence: now.UnixMicro(), EditedAt: now, Source: vault.SourceAssistant,
+	})
+	return done.Entry, err
 }
 
 // contentOf reads an attachment to copy it.

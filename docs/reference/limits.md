@@ -28,6 +28,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | What | Limit |
 | --- | --- |
 | A picture that the chat reads as it is | 2 MiB. Larger ones are scaled down |
+| Pictures that the chat makes for one message | 4 |
 | A text file or PDF that you add to a message | 2 MiB |
 | Files that you mention in one message | 6 |
 | What the chat looks up for one question | About 250,000 characters, [unless you change it](../ai/set-up.md#limit-what-a-question-can-cost), and less with a small model. Then it answers with what it has, and says what it didn't read |

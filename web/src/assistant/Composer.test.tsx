@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, createRef, useState, useSyncExternalStore } from 'react'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { Composer } from './Composer'
 import { workspace } from './testing'
 import { render } from './testingDom'
@@ -38,6 +38,20 @@ it('stays open while an embedded page in an answer is used', async () => {
   })
   await settle()
   expect(host.querySelector('iframe')).toBe(frame)
+})
+
+it('stays open behind a picture that is shown large', async () => {
+  const host = await chat()
+  const large = document.body.appendChild(document.createElement('div'))
+  onTestFinished(() => large.remove())
+  large.className = 'fr-lightbox'
+  large.tabIndex = -1
+  await act(async () => {
+    large.focus()
+    large.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  })
+  await settle()
+  expect(host.querySelector('iframe')).not.toBeNull()
 })
 
 it('closes when the window loses the focus', async () => {

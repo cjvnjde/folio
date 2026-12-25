@@ -259,3 +259,25 @@ func TestLargeFileIsSearchedForUnusedFilesInParts(t *testing.T) {
 		t.Error("a small file did not bring back what its link leads to")
 	}
 }
+
+// The assistant shows a picture that it made below its answer, without its name in the text.
+func TestPicturesOfAChatAreInUse(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	made, other := upload(t, s, "made", "assets/made.png"), upload(t, s, "other", "assets/other.png")
+	if _, err := s.DB().Exec(`CREATE TABLE ai_turns(document_id TEXT, prompt TEXT, reply TEXT, activity TEXT NOT NULL DEFAULT '[]');
+		INSERT INTO ai_turns VALUES('','A fox','Here.','[{"kind":"read","path":"assets/other.png"},{"kind":"picture","path":"assets/made.png","picture":{"id":"made","width":4,"height":4}}]'),('','Hi','Hello','[]')`); err != nil {
+		t.Fatal(err)
+	}
+	sweepAt(t, s, time.Now().Add(day))
+	if !live(t, s, dir, made.ID) || !inTrash(t, s, other.ID) {
+		t.Fatal("took the picture away, or kept a file that was only read")
+	}
+	if _, err := s.DB().Exec(`DELETE FROM ai_turns WHERE prompt='A fox'`); err != nil {
+		t.Fatal(err)
+	}
+	sweepAt(t, s, time.Now().Add(2*day))
+	if !inTrash(t, s, made.ID) {
+		t.Fatal("kept the picture of a chat that is gone")
+	}
+}

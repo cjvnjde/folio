@@ -152,6 +152,16 @@ For an image edit, include `source` with the live attachment's `id` and `hash` f
 
 Success is **200 with raw PNG or JPEG bytes** and the matching `Content-Type`, not JSON or a stream of events. Generation does not write a vault file or chat history. Save the result through the [normal attachment upload](api.md). Disconnecting cancels the request, but a provider may already have billed it. Apart from that second path for edits, there is no retry or request ID deduplication. Images share the four active slots with chat. Images, image comments and emoji suggestions may each take three minutes. An oversized request returns 413, a full queue 429, disabled generation or shutdown 503, and a provider failure or invalid image 502. Errors use `{"error":"…"}`.
 
+#### Pictures in a chat
+
+The chat model makes pictures with its tool `make_picture`: `{prompt, name, source?}`, where `source` is the ID or path of a picture to change. The image model gets the prompt and that picture, and nothing else of the chat. A source that is larger than the limits below, or a GIF or WebP, goes as a smaller JPEG. The tool is only there in a chat and with an image model, at most four times for each message.
+
+**The picture is saved at once**, as a new file in the attachment folder of the open note, or in `assets` at the root in a chat without one. That is the only thing that a run saves before its end. It replaces nothing, the owner sees it while the assistant goes on, and a run that [goes on after a restart](#a-run-goes-on-by-itself) doesn't pay for it twice.
+
+The answer lists it in its `activity` with the kind `picture` and `picture: {id, width, height}`. From that, the chat shows it below the answer. The [daily cleanup](sync.md#trash-and-daily-cleanup) keeps it as long as the chat is there.
+
+#### What the provider needs
+
 The provider must support `POST /images/generations` with `model` and `prompt`, returning one base64 image in `data[0].b64_json`. Folio never fetches returned URLs. The provider's JSON response is limited to 24 MiB, the decoded file to 16 MiB, and the image to 4,096 pixels per side and 8,388,608 pixels total. These limits are independent of the chat text budget and the vault upload limit.
 
 ### Transcribe a recording
@@ -252,7 +262,7 @@ This is on purpose not a workflow engine such as Temporal: that needs a server a
 ]}]
 ```
 
-An answer has `activity` when it looked something up or changed something: `{kind, text, query?, url?, path?, note?, server?}[]`, where `kind` is `search`, `web`, `read`, `write` or `server` and `text` starts the line that the owner reads. A run sends each one as `{"did":{…}}` when it is done, and all of them with the last event. It has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
+An answer has `activity` when it looked something up or changed something: `{kind, text, query?, url?, path?, note?, server?, picture?}[]`, where `kind` is `search`, `web`, `read`, `write`, `server` or `picture` and `text` starts the line that the owner reads. A run sends each one as `{"did":{…}}` when it is done, and all of them with the last event. It has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
 
 #### Chats without a note
 
@@ -328,7 +338,7 @@ The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `e
 
 `open_url` returns the final URL and up to 16 KiB of text at a time, from the first 4 MiB of the response, with `nextOffset` to read on. [page.go](../internal/tools/page.go) takes the `main` part of an HTML page, drops menus and what else is around the text, and turns the rest into Markdown with [html-to-markdown](https://github.com/JohannesKaufmann/html-to-markdown). Links and pictures keep their full addresses, so the model can follow a link or put a picture into a note. Pictures and PDFs reach the model like those of `read_asset`.
 
-Nothing is written while the run works. The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
+Nothing is written while the run works, apart from [new pictures](#pictures-in-a-chat). The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
 A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself within the same budgets. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
 

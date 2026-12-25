@@ -34,6 +34,7 @@ type changes struct {
 	sizes    []ProposedEdit     // of blocks on the page
 	ask      func(context.Context, tools.CanvasCall) (tools.CanvasResult, error)
 	memory
+	studio
 }
 
 // A step is something to do with a file, in the order of the calls.

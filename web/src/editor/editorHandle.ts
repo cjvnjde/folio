@@ -18,6 +18,7 @@ import { readingOffset, watchReading } from './readingPosition'
 import { selectedCells } from './tableSelection'
 import { markPassages } from './threads'
 import type { BlockKind, EditorHandle, EditorProps } from './types'
+import { addEmbed, placeIn } from '../voice/placing'
 import { canvasOver } from './whiteboard'
 
 // What the rest of the app can ask of an open editor. types.ts describes it.
@@ -138,6 +139,14 @@ export function editorHandle(
     insert(text) {
       view.dispatch({ ...view.state.replaceSelection(text), userEvent: 'input', scrollIntoView: true })
       view.focus()
+    },
+    addEmbed(link) {
+      const { text } = view.state.field(buffer)
+      const patch = addEmbed(text, placeIn(text, readingOffset(view)), link)
+      if (!change(text, [patch], 'input.dialog')) return false
+      const end = view.state.field(buffer).cm(patch.from + patch.replacement.trimEnd().length)
+      view.dispatch({ effects: EditorView.scrollIntoView(end, { y: 'center' }) })
+      return true
     },
     insertBlock: (kind) => insertBlock(view, kind),
   }

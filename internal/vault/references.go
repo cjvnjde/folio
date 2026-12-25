@@ -121,6 +121,29 @@ func (c *referenceCheck) scanChats() error {
 			c.mentions.Scan(reply, c.keep)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return c.scanMade()
+}
+
+// scanMade keeps the pictures that the assistant made in a chat. They show below
+// its answer, whose text doesn't have to name them.
+func (c *referenceCheck) scanMade() error {
+	rows, err := c.db.Query(`SELECT document_id,made.value->>'$.picture.id' FROM ai_turns,json_each(activity) made WHERE made.value->>'$.picture.id'<>''`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, picture string
+		if err := rows.Scan(&id, &picture); err != nil {
+			return err
+		}
+		if !c.expired[id] {
+			c.keep(picture)
+		}
+	}
 	return rows.Err()
 }
 

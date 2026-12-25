@@ -371,7 +371,7 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 var inTask = []string{"create_note", "create_folder", "patch_note", "write_note", "attach_file"}
 
 // taskTool tells whether a scheduled run has a tool. It has no browser to look at
-// a canvas with.
+// a canvas with, and nobody who looks at its pictures.
 func taskTool(t tools.Tool) bool {
-	return (!t.Changes || slices.Contains(inTask, t.Name)) && t.Name != "read_canvas"
+	return (!t.Changes || slices.Contains(inTask, t.Name)) && t.Name != "read_canvas" && t.Name != makePicture.Name
 }

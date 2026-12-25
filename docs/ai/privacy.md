@@ -17,7 +17,8 @@ description: Which parts of your notes Folio sends to an AI provider, when it do
 | Comment on a picture | The picture and this conversation, not the note |
 | Dictate into a note, the chat or a comment, or choose **Transcribe** | Only the sound. Not the note, and not the name of the file |
 | Turn on a scheduled task | At each run: the prompt, the note that it writes to, and what the assistant looks up in other notes |
-| Generate a picture or icon | Only your description |
+| Generate a picture or icon in a note | Only your description |
+| Ask for a picture in the chat | The image model gets a description that the assistant writes, and the picture that it changes |
 | Ask for an emoji | Only the words that you typed |
 
 > [!IMPORTANT]

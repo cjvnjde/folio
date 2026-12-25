@@ -8,7 +8,7 @@ import type { Vault } from '../sync/types'
 import { dictatedLabel } from '../vault/dictated'
 import { attachmentFolder, basename, relative } from '../vault/paths'
 import { clock } from './clock'
-import { addMark, addSound, addWords, join, type Place } from './placing'
+import { addMark, addEmbed, addWords, join, type Place } from './placing'
 import { pieces, soundFormat } from './sound'
 
 /** What the parts of the app around it do for voice notes. */
@@ -300,7 +300,7 @@ export class VoiceJobs {
       const label = basename(file)
         .replace(/\.[^.]+$/, '')
         .replace(/[[\]\\]/g, '\\$&')
-      return addSound(text, place, `![${label}](${relative(path, file)})`)
+      return addEmbed(text, place, `![${label}](${relative(path, file)})`)
     })
     // The words of a note that is gone for good can still be had from the file.
     return added || !(this.around.vault.loading || this.file(note))

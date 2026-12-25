@@ -74,8 +74,8 @@ function below(text: string, from: number, end: number, blocks: string[], prefix
   }
 }
 
-/** Adds the link to a recording at its place, on a line of its own. */
-export function addSound(text: string, place: Place, link: string): Patch {
+/** Adds the link to a recording or a picture at its place, on a line of its own. */
+export function addEmbed(text: string, place: Place, link: string): Patch {
   const at = findPlace(text, place)
   const node = parse(text).resolveInner(at, -1)
   const block = isContainer(node.name) ? undefined : blockAt(node)
@@ -107,7 +107,7 @@ export function goesOn(tree: Tree, text: string, at: number) {
 /** Adds the mark of a recording where its words will go: in the line, or as a line of its own. */
 export function addMark(text: string, place: Place, link: string): Patch {
   const at = findPlace(text, place)
-  if (!goesOn(parse(text), text, at)) return addSound(text, place, link)
+  if (!goesOn(parse(text), text, at)) return addEmbed(text, place, link)
   const replacement = spaced(text.slice(0, at), link, text.slice(at))
   return { from: at, to: at, quote: '', replacement }
 }

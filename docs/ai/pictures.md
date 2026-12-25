@@ -28,7 +28,11 @@ Ask for something that needs a new picture: “Remove the car”, “Make it loo
 
 ## Generate a picture
 
-Type `/generate`, describe the picture, choose its shape and press <kbd>Enter</kbd>. Only your words go to the provider. The picture becomes an ordinary file in your vault.
+**In the chat**, just ask for one. The assistant shows it below the answer, and [changes it](chat.md#make-a-picture) when you say how.
+
+**In a note**, type `/generate`, describe the picture, choose its shape and press <kbd>Enter</kbd>. Only your words go to the image model.
+
+The picture becomes an ordinary file in your vault. One that neither a chat nor a note has anymore goes [to the trash](../organize/files-and-search.md#files-that-no-note-mentions).
 
 **Generate icon**, under **Add icon**, makes an icon for a note in the same way.
 

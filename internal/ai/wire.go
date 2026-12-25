@@ -245,6 +245,8 @@ const (
 	ActivityKindRead   ActivityKind = "read"
 	ActivityKindWrite  ActivityKind = "write"
 	ActivityKindServer ActivityKind = "server"
+	// The assistant made a picture.
+	ActivityKindPicture ActivityKind = "picture"
 )
 
 // Activity is one thing that the assistant did for an answer. The owner reads it like
@@ -258,6 +260,15 @@ type Activity struct {
 	// Note is the title of a page, or how much was found.
 	Note   string      `json:"note,omitempty"`
 	Server *ServerCall `json:"server,omitempty"`
+	// Picture is the one that was made. It shows below the answer.
+	Picture *Picture `json:"picture,omitempty"`
+}
+
+// Picture is the file of a picture, with its size as it was made.
+type Picture struct {
+	ID     string `json:"id"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
 // ServerCall is a call to an MCP server that an answer is based on.

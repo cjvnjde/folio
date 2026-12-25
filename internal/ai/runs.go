@@ -233,6 +233,7 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 	job.permit = func(ctx context.Context, q ServerQuestion) (bool, error) {
 		return s.permit(ctx, r, q)
 	}
+	job.studio = s.studio()
 	if err == nil {
 		final, err = s.generate(ctx, job, func(e RunEvent) {
 			s.mu.Lock()

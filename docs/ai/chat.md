@@ -41,6 +41,7 @@ To rename or delete a chat, use the icons in the list, or the menu behind its ti
 | Draw | “Draw our weekend in Porto on a [canvas](../write/canvases.md).” |
 | Calculate | “Add a slider that shows my walking time for 6 km.” |
 | Research | “Find ten slow films from the last five years, and make a table with year, country and poster.” |
+| Make a picture | “Make a watercolor of a fox in the snow.” |
 | Learn Folio | “How do I record a voice note?” |
 
 The assistant knows the open note. It finds others by itself, and moves or deletes files only when you ask. It can also read these docs, for the version of Folio that you run. What you tell it about yourself, it can [remember for other chats](memory.md).
@@ -50,6 +51,14 @@ The assistant knows the open note. It finds others by itself, and moves or delet
 Give the assistant a link, or let it search once [web search is set up](set-up.md#add-web-search). It opens pages, pictures and PDFs, follows links, and names its sources.
 
 It can't read pages that need a sign-in or show their text only with JavaScript.
+
+## Make a picture
+
+Say what you want to see. The picture shows below the answer. To change it, say how: “Make it darker”, or “The same without the text”. You get a changed copy, and the first one stays.
+
+Click the picture to see it large. **Add to the note** puts it below the text that you are reading, and **Download** saves it. You can also say where it belongs: “Put it below the introduction.”
+
+This needs an [image model](set-up.md#3-choose-models). In the note, a comment on a picture [changes it too](pictures.md#change-a-picture).
 
 ## See what it does
 

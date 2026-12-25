@@ -79,7 +79,7 @@ export function Composer(props: Props) {
       target instanceof Element &&
       (root.current?.contains(target) ||
         target.closest(
-          '.ai-passage-preview, .ai-menu-anchor, .chat-panel > .resize, .icon-picker[aria-label="Chat icon"]',
+          '.ai-passage-preview, .ai-menu-anchor, .fr-lightbox, .chat-panel > .resize, .icon-picker[aria-label="Chat icon"]',
         ))
     )
   }
@@ -235,7 +235,7 @@ export function Composer(props: Props) {
           {pending && (
             <>
               <Messages chat items={[pending.user]} doc={doc} options={options} />
-              <Activity pending={pending} folds={folds} entries={options.vault.entries} />
+              <Activity {...{ pending, folds, options }} />
             </>
           )}
           {missed && !pending && (

@@ -308,12 +308,17 @@ export const ActivityKindWeb = 'web'
 export const ActivityKindRead = 'read'
 export const ActivityKindWrite = 'write'
 export const ActivityKindServer = 'server'
+/**
+ * The assistant made a picture.
+ */
+export const ActivityKindPicture = 'picture'
 export type ActivityKind =
   | typeof ActivityKindSearch
   | typeof ActivityKindWeb
   | typeof ActivityKindRead
   | typeof ActivityKindWrite
   | typeof ActivityKindServer
+  | typeof ActivityKindPicture
 /**
  * Activity is one thing that the assistant did for an answer. The owner reads it like
  * this: Searched the web for “slow films”, 8 results.
@@ -329,6 +334,18 @@ export interface Activity {
    */
   note?: string
   server?: ServerCall
+  /**
+   * Picture is the one that was made. It shows below the answer.
+   */
+  picture?: Picture
+}
+/**
+ * Picture is the file of a picture, with its size as it was made.
+ */
+export interface Picture {
+  id: string
+  width: number /* int */
+  height: number /* int */
 }
 /**
  * ServerCall is a call to an MCP server that an answer is based on.
