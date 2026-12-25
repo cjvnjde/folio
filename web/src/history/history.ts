@@ -120,9 +120,25 @@ function oneLine(source: string) {
   return source.replace(/\s+/g, ' ').trim()
 }
 
+// A paragraph is one long line, and can differ only at its end. This takes a piece of
+// both texts from a little before they differ in more than spacing. Some have no spaces,
+// so a long word counts as several.
+function fromDifference(edit: [string, string]) {
+  const [removed, added] = edit.map((text) => text.match(/\s*\S{1,20}/gu) ?? [])
+  let same = 0
+  while (same < removed.length && removed[same].trim() === added[same]?.trim()) same++
+  const start = Math.max(0, same - 8)
+  return [removed, added].map((words) =>
+    words
+      .slice(start, start + 200)
+      .join('')
+      .slice(0, 1000),
+  )
+}
+
 function firstEdit(edits: [string, string][], read: (source: string) => string): Change[] | undefined {
   for (const edit of edits) {
-    const [removed, added] = edit.map((source) => read(source.slice(0, 1000)).slice(0, 300))
+    const [removed, added] = fromDifference(edit).map((source) => read(source).slice(0, 300))
     const parts = diffWordsWithSpace(removed, added)
     const first = parts.findIndex((part) => (part.added || part.removed) && part.value.trim())
     if (first < 0) continue

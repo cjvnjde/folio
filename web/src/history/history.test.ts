@@ -101,6 +101,26 @@ describe('changes of a version', () => {
     )
   })
 
+  const long = 'We row along the shore and back. '.repeat(60)
+  it.each([
+    ['a word', `${long}Bring **tea** today.`, 'back. Bring -cake-+tea+ today.'],
+    ['words at the end', `${long}Bring **cake** today. And milk.`, 'Bring cake today.+ And milk.+'],
+    ['a word after other spacing', `${long.replace(' ', '  ')}Bring **tea** today.`, '-cake-+tea+'],
+    ['a word behind a link', `${long}Bring **cake** [now](a/b.md).`, 'Bring cake -today-+now+.'],
+    ['only spacing', `${long} Bring **cake** today.`, 'Spacing'],
+  ])('finds %s far into a paragraph', (_, text, change) => {
+    expect(describeEdit({ text }, { text: `${long}Bring **cake** today.` })).toContain(change)
+  })
+
+  it('finds a change far into text without spaces', () => {
+    const start = '湖畔を歩いて帰ります。'.repeat(200)
+    expect(describeEdit({ text: start + '茶🍵' }, { text: start + '茶🍶' })).toMatch(/-.*🍶-\+.*🍵\+$/)
+    const file = { kind: 'asset', path: 'data.json', size: 9 } as const
+    const json = `[${'{"a":1},'.repeat(900)}`
+    const change = describeEdit({ ...file, text: json + '2]' }, { ...file, text: json + '3]' })
+    expect(change).toMatch(/-3-\+2\+/)
+  })
+
   it('needs an older version, except for the first one', () => {
     expect(describeChange(base)).toEqual([])
     expect(describeChange({ ...base, revision: 1 })).toEqual([{ text: 'Created' }])
