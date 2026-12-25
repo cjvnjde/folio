@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { openWindow, sleep } from './rig.mjs'
-import { writeHistory, writeVault } from './vault.mjs'
+import { words, writeHistory, writeVault } from './vault.mjs'
 
 export const trackerPort = 8189
 export const providerPort = 8190
@@ -55,6 +55,11 @@ export async function startFolio({ folio, program, data, theme, port, settings }
       const response = await fetch('/api/ai/models', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body: JSON.stringify(body) })
       if (!response.ok) throw new Error(await response.text())`)
     await page.js(writeHistory())
+    await page.js(`
+      const body = JSON.stringify({ add: ${JSON.stringify(words)} })
+      const response = await fetch('/api/words', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Folio': '1' }, body })
+      if (!response.ok) throw new Error(await response.text())
+      window.dispatchEvent(new Event('online'))`)
   }
   const stop = async () => {
     await page.close()

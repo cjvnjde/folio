@@ -1,9 +1,10 @@
+import { Facet } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { EditorProps } from './types'
 import { touchMenu } from '../ui/typing'
 import { relabel } from './blockTools'
 import { buffer, passage } from './buffer'
-import { cellOffsets, shownMarkdown, tableSpan, type CellPoint } from './cellText'
+import { cellOffset, cellOffsets, shownMarkdown, tableSpan, type CellPoint } from './cellText'
 import { cellRanges } from './tableModel'
 import { passageHighlights } from './threads'
 
@@ -111,13 +112,19 @@ function highlightCell(
   }
 }
 
-// Rendered grids replace the source in CodeMirror. The Highlight API
-// lets us mark the same glyphs without moving focus or mutating cell DOM.
-export function highlightCells(view: EditorView) {
+/**
+ * Marks passages of the note in the cells that show them, or none any more. Rendered grids
+ * replace the source in CodeMirror. The Highlight API lets us mark the same glyphs without
+ * moving focus or mutating cell DOM.
+ */
+export function markCells(
+  view: EditorView,
+  name: string,
+  passages?: (from: number, to: number) => { from: number; to: number }[],
+) {
   if (typeof Highlight === 'undefined') return
-  const marks = view.state.field(passageHighlights)
-  if (!marks.size) {
-    CSS.highlights.delete('folio-passages')
+  if (!passages) {
+    CSS.highlights.delete(name)
     return
   }
   const highlight = new Highlight()
@@ -125,7 +132,7 @@ export function highlightCells(view: EditorView) {
     const grid = grids.get(table)?.()
     if (!grid) continue
     const { start, markdown } = grid
-    marks.between(start, start + markdown.length, (from, to) => {
+    for (const { from, to } of passages(start, start + markdown.length)) {
       let offset = start
       for (const [i, line] of markdown.split('\n').entries()) {
         if (offset >= to) break
@@ -140,9 +147,35 @@ export function highlightCells(view: EditorView) {
           highlightCell(highlight, td, line.slice(cell.from, cell.to), from - at, to - at)
         }
       }
-    })
+    }
   }
-  CSS.highlights.set('folio-passages', highlight)
+  CSS.highlights.set(name, highlight)
+}
+
+/** What marks something in the cells, and does it again for a table that is drawn. */
+export const cellMarkers = Facet.define<(view: EditorView) => void>()
+
+export function highlightCells(view: EditorView) {
+  const marks = view.state.field(passageHighlights)
+  markCells(
+    view,
+    'folio-passages',
+    marks.size
+      ? (first, last) => {
+          const found: { from: number; to: number }[] = []
+          marks.between(first, last, (from, to) => void found.push({ from, to }))
+          return found
+        }
+      : undefined,
+  )
+}
+
+/** The place in the note of the text that a table shows at a point of the page. */
+export function tableOffset(table: HTMLTableElement, x: number, y: number) {
+  const grid = grids.get(table)?.()
+  const at = caret(table, x, y)
+  const point = at && cellPoint(at.node, at.offset)
+  if (grid && point) return grid.start + cellOffset(grid.markdown, point, false)
 }
 
 export function selectedCells(view: EditorView) {
@@ -191,7 +224,7 @@ export function tableSelection(
     const markdown = source()
     if (markdown && !signal.aborted) return { start: start(), markdown }
   })
-  if (view.state.field(passageHighlights).size) highlightCells(view)
+  for (const mark of view.state.facet(cellMarkers)) mark(view)
   function discuss(create: boolean) {
     const points = selectedText(table)
     const anchor = start()

@@ -7,6 +7,7 @@ import { drawSelection, EditorView, keymap, lineNumbers } from '@codemirror/view
 import { classHighlighter } from '@lezer/highlight'
 import type { Entry } from '../api'
 import { errorMessage } from '../lib/errors'
+import { spellchecked } from '../ui/typing'
 import type { OpenedAsset, Vault } from '../sync/types'
 import { basename } from '../vault/paths'
 import { showError } from './blockTools'
@@ -50,7 +51,10 @@ export function FileText({ entry, openAsset, dark, vimMode, onSave, onError }: P
           lineNumbers(),
           indentUnit.of('  '),
           theme.of(EditorView.darkTheme.of(dark)),
-          EditorView.contentAttributes.of({ 'aria-label': name, spellcheck: String(!language) }),
+          EditorView.contentAttributes.of(() => ({
+            'aria-label': name,
+            spellcheck: String(!language && spellchecked()),
+          })),
           language ?? [],
           syntaxHighlighting(classHighlighter),
           search({ top: true, literal: true, createPanel: findPanel }),

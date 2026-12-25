@@ -53,6 +53,7 @@ type Services struct {
 type Server struct {
 	cfg     Config
 	auth    *auth
+	words   words
 	logins  throttle
 	store   *vault.Store
 	ai      *ai.Service
@@ -70,8 +71,12 @@ func New(cfg Config, services Services) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	words, err := newWords(services.Vault.DB())
+	if err != nil {
+		return nil, err
+	}
 	s := &Server{
-		cfg: cfg, auth: auth, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP, screens: cmp.Or(services.Screens, tools.NewScreens()),
+		cfg: cfg, auth: auth, words: words, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP, screens: cmp.Or(services.Screens, tools.NewScreens()),
 		app: appFiles{services.App}, appPolicy: appPolicy(cfg.Origin),
 	}
 	s.open, s.private = s.routes()
@@ -158,6 +163,9 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, "/assets/"):
 		// Vite names these files after their content.
 		w.Header().Set("Cache-Control", "public,max-age=31536000,immutable")
+		if strings.HasPrefix(r.URL.Path, spellingWorker) {
+			w.Header().Set("Content-Security-Policy", spellingPolicy)
+		}
 	case strings.HasSuffix(r.URL.Path, ".webmanifest"):
 		// Go doesn't know the type, and nosniff keeps browsers from guessing.
 		w.Header().Set("Content-Type", "application/manifest+json")
@@ -170,6 +178,14 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 func appPolicy(origin string) string {
 	return `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob: https: http:; font-src 'self' data:; connect-src 'self' blob: https://www.youtube.com/oembed https://vimeo.com/api/oembed.json; manifest-src 'self'; frame-src ` + origin + `/embed.html https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
 }
+
+// The worker that checks the spelling runs Hunspell, which is WebAssembly. It can load that and
+// the dictionaries, and nothing else. A worker follows the policy of its own file, so the pages
+// don't need to allow WebAssembly. Vite names the file after web/src/spelling/spelling.worker.ts.
+const (
+	spellingWorker = "/assets/spelling.worker-"
+	spellingPolicy = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'`
+)
 
 // embedPolicy isolates the document that runs a note's HTML blocks.
 const embedPolicy = `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`

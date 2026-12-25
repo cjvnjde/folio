@@ -1,4 +1,4 @@
-import type { Document, Entry, Hit, Operation, Receipt, Revision, SyncFailure } from '../api'
+import type { Document, Entry, Hit, Operation, Receipt, Revision, SyncFailure, WordsChange } from '../api'
 import { sha256 } from '../lib/sha256'
 import type { Session } from '../session/session'
 import { LocalIndex, type LocalHits } from '../sync/localIndex'
@@ -34,7 +34,10 @@ export class DemoServer {
     allDocuments: async () => this.entries.flatMap(({ id }) => this.document(id) ?? []),
   })
 
-  constructor(private readonly session: Session) {}
+  constructor(
+    private readonly session: Session,
+    private words: string[] = [],
+  ) {}
 
   async fill(files: SampleFile[]) {
     const folders = new Set<string>()
@@ -248,6 +251,13 @@ export class DemoServer {
         const file = entry && (await this.content(entry))
         return file ? new Response(file, { headers: { ETag: `"${entry.hash}"` } }) : missing()
       }
+      case 'POST words': {
+        const { add = [], remove = [] } = JSON.parse(body as string) as WordsChange
+        this.words = [...new Set([...this.words, ...add])].filter((word) => !remove.includes(word)).sort()
+        return Response.json({ words: this.words })
+      }
+      case 'GET words':
+        return Response.json({ words: this.words })
       case 'DELETE trash':
         this.clearTrash()
         return Response.json({ ok: true })

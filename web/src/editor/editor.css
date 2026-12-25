@@ -169,6 +169,14 @@
 ::highlight(folio-passages) {
   background-color: color-mix(in srgb, var(--focus) 32%, transparent);
 }
+.folio-editor .folio-misspelled {
+  text-decoration: underline wavy 1px color-mix(in srgb, var(--danger) 75%, transparent);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+::highlight(folio-misspelled) {
+  text-decoration: underline wavy 1px color-mix(in srgb, var(--danger) 75%, transparent);
+}
 .folio-editor .folio-thread {
   background: var(--ed-note);
   box-shadow: inset 0 -1.5px #dfa02da8;

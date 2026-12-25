@@ -147,6 +147,15 @@ An upload to the same live path with identical bytes under a fresh ID can return
 
 `GET /api/assets/{id}` returns live asset bytes; `HEAD` gets headers. With `?revision=N` it returns the bytes of that revision, also for an asset in the trash: an unknown one → `404`, and anything but a positive number → `400`. `ETag` is the quoted content hash. Conditional and byte-range requests are supported (for example `Range: bytes=0-1023` → `206` when satisfiable; `304` for an unchanged conditional read; `416` for an unsatisfiable range). Only JPEG/JPG, GIF, PNG, WebP, MP3, WAV, OGG, M4A, MP4, M4V, MOV, WebM and OGV extensions are served inline. Other types, including SVG, or any request with `?download` use `application/octet-stream` and attachment disposition. These are private routes, unrelated to public app bundles under `/assets/`.
 
+## Words of the spell check
+
+The browser [checks the spelling](architecture.md#inside-the-editor). The server only keeps the words that the owner added to the dictionary, for all devices.
+
+| Route | Result |
+|---|---|
+| `GET /api/words` | `{words: string[]}`, sorted. |
+| `POST /api/words` | `{add?: string[], remove?: string[]}` (1 MiB body limit) → the new `{words: string[]}`. Adding a word twice or removing an unknown one changes nothing, so a request can be repeated. Anything but single words of 1–60 characters → `422`, and nothing changes. |
+
 ## Git, AI and tools
 
 `GET /api/git/status` and `POST /api/git/sync` return the same status shape. The POST accepts `{"confirm":false}` (1 KiB maximum) and requests a checkpoint and configured remote sync. `200` with `needsConfirm: true` is **not** proof of a push. Review `preview`, including historical names, and the target before explicitly sending `{"confirm":true}`. If the head changes, review again. `remote` is the address that a push goes to, or empty without a valid one. `leftOut` lists what the last checkpoint doesn't have because of its name or an ignore rule, with a slash after a folder that is left out as a whole. `error` stays until a sync works again, and `errorSince` is when the first one failed. A sync that has started continues if the client disconnects, so after a dropped connection check `busy`, `lastSuccess` and `error` in the status instead of sending it again. On `409`, fetch status for the error. See [Git](git.md) for approval and recovery.

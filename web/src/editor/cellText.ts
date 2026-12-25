@@ -65,17 +65,19 @@ export function markdownOffset(
   return end
 }
 
+/** The place in the Markdown of a table, as `markdownOffset` finds it in a cell. */
+export function cellOffset(source: string, point: CellPoint, after: boolean) {
+  const line = rowRange(source, point.row)
+  const cell = cellRanges(source.slice(line.from, line.to))[point.col]
+  if (!cell) return line.to
+  const from = line.from + cell.from
+  return from + markdownOffset(source.slice(from, line.from + cell.to), point, after)
+}
+
 // Map the two visible endpoints independently. The stored quote is one
 // contiguous Markdown span, including intervening pipes and the rule row.
 export function tableSpan(source: string, first: CellPoint, last: CellPoint) {
-  function endpoint(point: CellPoint, after: boolean) {
-    const line = rowRange(source, point.row)
-    const cell = cellRanges(source.slice(line.from, line.to))[point.col]
-    if (!cell) return line.to
-    const from = line.from + cell.from
-    return from + markdownOffset(source.slice(from, line.from + cell.to), point, after)
-  }
-  const from = endpoint(first, false),
-    to = endpoint(last, true)
+  const from = cellOffset(source, first, false),
+    to = cellOffset(source, last, true)
   if (from < to) return { from, to }
 }

@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Plugin } from 'vite'
-import { files, history, notes, recent } from '../scripts/screenshots/vault.mjs'
-import { drawingFonts, release, unused } from './vite.config.ts'
+import { files, history, notes, recent, words } from '../scripts/screenshots/vault.mjs'
+import { drawingFonts, licenses, release, unused } from './vite.config.ts'
 
 const base = '/folio/demo/'
 const repo = join(import.meta.dirname, '..')
@@ -31,6 +31,7 @@ const sampleVault: Plugin = {
       export const files = [${list.join(', ')}]
       export const notes = ${JSON.stringify(notes)}
       export const recent = ${JSON.stringify(recent)}
+      export const words = ${JSON.stringify(words)}
       export const history = ${JSON.stringify(history)}`
   },
 }
@@ -56,7 +57,7 @@ export default defineConfig({
     'import.meta.env.FOLIO_DEMO': 'true',
     'import.meta.env.FOLIO_RELEASE': JSON.stringify(release),
   },
-  plugins: [react(), tailwindcss(), drawingFonts, unused, sampleVault, frontPage],
+  plugins: [react(), tailwindcss(), drawingFonts, licenses, unused, sampleVault, frontPage],
   worker: { format: 'es' },
   build: {
     // Astro copies what is there to the website.

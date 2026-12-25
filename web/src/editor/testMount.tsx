@@ -26,6 +26,7 @@ export async function openEditor(
     source: false,
     revealMarkup: false,
     invisibles: false,
+    spelling: 'browser',
     comments: true,
     dark: false,
     vimMode: false,

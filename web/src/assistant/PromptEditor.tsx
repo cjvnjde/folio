@@ -7,7 +7,7 @@ import { blankClicks, blankKeys, filling } from '../editor/blanks'
 import { formatKeys } from '../editor/format'
 import { blankAt } from '../markdown/blank'
 import { markdownSupport } from '../markdown/grammar'
-import { useTouch } from '../ui/typing'
+import { spellchecked, useTouch } from '../ui/typing'
 import { codeAt } from './context'
 import {
   hasReferences,
@@ -25,11 +25,11 @@ const common = [
   history(),
   EditorView.lineWrapping,
   keymap.of([...historyKeymap, ...defaultKeymap]),
-  EditorView.contentAttributes.of({
+  EditorView.contentAttributes.of(() => ({
     'aria-label': 'Message',
     'aria-autocomplete': 'list',
-    spellcheck: 'true',
-  }),
+    spellcheck: String(spellchecked()),
+  })),
 ]
 const bindings = new Compartment()
 const writable = new Compartment()

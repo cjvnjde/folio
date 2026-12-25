@@ -68,11 +68,12 @@ func appWith(t *testing.T, checkpoints backup.Config) *app {
 		}
 	})
 	files := fstest.MapFS{
-		"index.html":                {Data: []byte("the app")},
-		"embed.html":                {Data: []byte("an embedded page")},
-		"manifest.webmanifest":      {Data: []byte("{}")},
-		"manifest-dark.webmanifest": {Data: []byte("{}")},
-		"assets/index-abc.js":       {Data: []byte("script")},
+		"index.html":                    {Data: []byte("the app")},
+		"embed.html":                    {Data: []byte("an embedded page")},
+		"manifest.webmanifest":          {Data: []byte("{}")},
+		"manifest-dark.webmanifest":     {Data: []byte("{}")},
+		"assets/index-abc.js":           {Data: []byte("script")},
+		"assets/spelling.worker-abc.js": {Data: []byte("worker")},
 	}
 	handler, err := New(
 		Config{Origin: testOrigin, VaultName: "private", UploadLimit: 1024, PasswordHash: hash},

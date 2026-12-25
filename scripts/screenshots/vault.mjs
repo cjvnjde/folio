@@ -5,6 +5,9 @@ import { dirname, join } from 'node:path'
 const repo = join(import.meta.dirname, '../..')
 const fence = '```'
 
+/** What the owner added to the dictionary of the spell check. */
+export const words = ['Alfama', 'Dolomites', 'trailhead']
+
 /** The Markdown of each note by its path. The demo on the website has them too (see web/vite.demo.ts). */
 export const notes = {
   'Trips/Alpine escape.md': `A long weekend in the mountains. Three days, two cameras and a cabin by the water.

@@ -39,6 +39,10 @@ func (s *Server) routes() (open, private *http.ServeMux) {
 	private.HandleFunc("POST /api/assets", s.upload)
 	private.HandleFunc("GET /api/assets/{id}", s.asset)
 
+	// The owner's own words for the spell check: words.go
+	private.HandleFunc("GET /api/words", s.ownWords)
+	private.HandleFunc("POST /api/words", s.changeWords)
+
 	// Git checkpoints: git.go
 	private.HandleFunc("GET /api/git/status", s.gitStatus)
 	private.HandleFunc("POST /api/git/sync", s.gitSync)

@@ -73,7 +73,19 @@ Text from a website or a document keeps its headings, lists and links, as Markdo
 
 ## Spelling
 
-Your browser underlines words that it doesn't know. Hold <kbd>Shift</kbd> and right-click one for suggestions, or tap it on a phone. Code, addresses, tags and properties are not checked.
+Folio underlines words that may be wrong. Right-click one and choose the right word at the top of the menu. This works offline too, and what you write never leaves your device for it.
+
+| If you want… | Do this |
+| --- | --- |
+| Folio to know a name or a special word | Right-click it and choose **Add to dictionary**. It counts for all your devices. **Remove from dictionary** takes it back |
+| Other languages | Choose one or more under **Settings → Languages to check**. At first, these are the languages of your browser |
+| No underlines | Turn off **Settings → Check spelling** |
+
+Code, addresses, tags, properties and words in capitals are not checked.
+
+There are dictionaries for English, Dutch, French, Polish, Portuguese, Russian and Spanish. For another language, take all of them out of **Languages to check**. Then your browser checks the spelling, with the languages of its own settings: hold <kbd>Shift</kbd> and right-click a word for its suggestions.
+
+On a phone or a tablet, the device checks the spelling. Tap an underlined word there.
 
 ## Markdown that Folio knows
 

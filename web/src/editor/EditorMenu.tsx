@@ -30,6 +30,9 @@ import { applyLayout } from './applyLayout'
 import { buffer, selection } from './buffer'
 import { takeKeys } from './openView'
 import { openEquation, openView } from './presentation'
+import { checkedWord } from './spelling'
+import { SpellingItems } from './SpellingItems'
+import { tableOffset } from './tableSelection'
 import type { EditorProps } from './types'
 import { blockMenus, canvasMenus, type BlockMenu } from './blockMenu'
 
@@ -66,6 +69,16 @@ function blockUnder(target: Element | null) {
   // A picture can be a link, and its own toolbar covers most of a small one.
   const own = target.closest('.fr-picture, .fr-block-tools') || !target.closest('button, a, textarea')
   return own ? blockMenus.get(host)?.(target) : undefined
+}
+
+// The word under the pointer, if Folio's check marks it or the owner added it.
+function wordUnder(target: Element | null, event: Event, view: EditorView, { spelling }: EditorProps) {
+  if (typeof spelling === 'string' || !target || !(event instanceof MouseEvent)) return
+  const { clientX: x, clientY: y } = event
+  const table = target.closest<HTMLTableElement>('table.fr-grid')
+  const pos = table ? tableOffset(table, x, y) : target.closest('.cm-line') && view.posAtCoords({ x, y })
+  const word = typeof pos === 'number' && checkedWord(view.state, pos, spelling)
+  if (word) return { word, inTable: !!table, checker: spelling }
 }
 
 interface Props {
@@ -189,6 +202,7 @@ function TextItems({ selected, props, view, attach }: Omit<Props, 'host'> & { se
 export function EditorMenu({ props, host, view, attach }: Props) {
   const [selected, setSelected] = useState(false)
   const [block, setBlock] = useState<BlockMenu>()
+  const [spelled, setSpelled] = useState<ReturnType<typeof wordUnder>>()
   const [canvas, setCanvas] = useState<ReturnType<NonNullable<ReturnType<typeof canvasMenus.get>>>>()
   // Back in the editor, a phone opens its keyboard. After a long press on a
   // picture that is only wanted if the note was being written.
@@ -228,6 +242,7 @@ export function EditorMenu({ props, host, view, attach }: Props) {
     const own = diagram && canvasMenus.get(diagram)?.(event as MouseEvent)
     setCanvas(own ?? undefined)
     if (own) return
+    setSpelled(wordUnder(target, event, view(), props))
     const actions = blockUnder(target)
     setBlock(actions)
     if (actions) return
@@ -255,6 +270,7 @@ export function EditorMenu({ props, host, view, attach }: Props) {
       <ContextMenu.Portal>
         <ContextMenu.Positioner className={canvas ? 'folio-diagram-layer z-50' : 'z-50'}>
           <ContextMenu.Popup className="menu" aria-label="Editor actions" finalFocus={returns}>
+            {!canvas && spelled && <SpellingItems {...spelled} view={view} />}
             {canvas ? (
               canvas.items
             ) : block ? (

@@ -1,5 +1,6 @@
 // The demo on the website: the app as it is, but this page answers it in place of a server.
 import { createRoot } from 'react-dom/client'
+import { words } from 'virtual:sample-vault'
 import '../style.css'
 import { readStored } from '../lib/storage'
 import type { Session } from '../session/session'
@@ -47,7 +48,8 @@ function serve(server: DemoServer) {
 }
 
 async function open() {
-  const server = new DemoServer(session)
+  // The welcome page has two more words that no dictionary knows.
+  const server = new DemoServer(session, [...words, 'Ctrl', 'callouts'])
   const app = import('../app/App')
   await server.fill(sampleFiles())
   for (const change of await sampleChanges()) await server.apply(change)

@@ -40,9 +40,8 @@ import { selectionOrder } from './selectionOrder'
 import { selectionReport } from './selectionReport'
 import { slashCommands, type TemplateCommands } from './slash'
 import { sourcePreview } from './sourcePreview'
-import { spelling } from './spelling'
 import { parsedTo } from './syntax'
-import { highlightCells } from './tableSelection'
+import { cellMarkers, highlightCells } from './tableSelection'
 import { tagSuggestions } from './tagInput'
 import { passageHighlights, threads, updateThreads, widgetThreads } from './threads'
 import type { BlockKind, EditorProps } from './types'
@@ -145,7 +144,6 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
       'aria-label': 'Markdown editor',
       autocapitalize: 'sentences',
     }),
-    spelling,
     displayMode(initial),
     emptyPageSlot(offer),
     threads(props),
@@ -178,6 +176,7 @@ export function mountEditor({ host, spacer, offer, props, recent, insert, templa
     }),
     composition,
     cellHighlights,
+    cellMarkers.of(highlightCells),
     changeReport(props, snapshots),
     selectionReport(props, spacer, bottom),
     selectionOrder,

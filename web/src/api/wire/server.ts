@@ -95,6 +95,20 @@ export interface SyncFailure {
   purged?: boolean
 }
 /**
+ * Words is what the owner added to the dictionary of the spell check, sorted.
+ */
+export interface Words {
+  words: string[]
+}
+/**
+ * WordsChange is the body of POST /api/words. A word that is there already, or not there to
+ * be removed, is fine: a browser sends its change again when it got no answer.
+ */
+export interface WordsChange {
+  add?: string[]
+  remove?: string[]
+}
+/**
  * GitSyncRequest is the body of POST /api/git/sync.
  */
 export interface GitSyncRequest {

@@ -6,30 +6,50 @@ import { useMenuHost } from './useMenuHost'
 
 type Option<T> = T | { value: T; label: string }
 
-interface Props<T> extends Omit<ComponentPropsWithoutRef<'button'>, 'value' | 'onChange' | 'type'> {
-  value: T
+interface ListProps<T> extends Omit<ComponentPropsWithoutRef<'button'>, 'value' | 'onChange' | 'type'> {
   options: readonly Option<T>[]
-  onChange: (value: T) => void
   // Shown while the value isn't one of the options.
   placeholder?: string
 }
+interface Props<T> extends ListProps<T> {
+  value: T
+  onChange: (value: T) => void
+}
+interface SeveralProps<T> extends ListProps<T> {
+  value: readonly T[]
+  onChange: (value: T[]) => void
+}
 
 // Every list of choices in the app. The native one can't follow Folio's theme.
-export function Select<T extends string | number>({
-  value,
+export function Select<T extends string | number>({ value, onChange, ...props }: Props<T>) {
+  return <List {...props} chosen={[value]} choose={(next) => next !== null && onChange(next as T)} />
+}
+
+/** The same for any number of choices. The list stays open for the next one. */
+export function SelectSeveral<T extends string | number>({ value, onChange, ...props }: SeveralProps<T>) {
+  return <List {...props} multiple chosen={value} choose={(next) => onChange(next as T[])} />
+}
+
+function List<T extends string | number>({
+  chosen,
   options,
-  onChange,
+  choose,
+  multiple = false,
   placeholder,
   className,
   ...props
-}: Props<T>) {
+}: ListProps<T> & {
+  chosen: readonly T[]
+  choose: (value: T | T[] | null) => void
+  multiple?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const host = useMenuHost(trigger)
   const items = options.map((option) =>
     typeof option === 'object' ? option : { value: option, label: String(option) },
   )
-  const known = items.some((item) => item.value === value)
+  const known = items.filter((item) => chosen.includes(item.value))
   // Escape closes the list, not the dialog around it.
   function key(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !open) return
@@ -40,8 +60,9 @@ export function Select<T extends string | number>({
   return (
     <Base.Root
       items={items}
-      value={known ? value : null}
-      onValueChange={(next) => next !== null && onChange(next)}
+      multiple={multiple}
+      value={multiple ? known.map((item) => item.value) : (known[0]?.value ?? null)}
+      onValueChange={choose}
       open={open}
       onOpenChange={setOpen}
     >
@@ -51,7 +72,9 @@ export function Select<T extends string | number>({
         ref={trigger}
         onKeyDown={key}
       >
-        <Base.Value placeholder={placeholder} className={known ? undefined : 'muted'} />
+        <Base.Value className={known.length ? undefined : 'muted'}>
+          {known.map((item) => item.label).join(', ') || placeholder}
+        </Base.Value>
         <Base.Icon>
           <ChevronDown size={15} />
         </Base.Icon>

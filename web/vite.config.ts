@@ -67,6 +67,22 @@ export const drawingFonts: Plugin = {
   },
 }
 
+// The licenses of the spell check want to be where its dictionaries are.
+export const licenses: Plugin = {
+  name: 'folio-licenses',
+  generateBundle() {
+    const modules = join(import.meta.dirname, 'node_modules')
+    const dictionaries = readdirSync(modules).filter((name) => name.startsWith('dictionary-'))
+    const files = dictionaries.map((name) => [name, 'license']).concat([['hunspell-wasm', 'COPYING.MPL']])
+    for (const [name, file] of files)
+      this.emitFile({
+        type: 'asset',
+        fileName: `licenses/${name}.txt`,
+        source: readFileSync(join(modules, name, file)),
+      })
+  },
+}
+
 // What libraries bring along and no browser ever loads: the older formats of the fonts for
 // equations, and the translations of Excalidraw's own interface, which stays in English.
 export const unused: Plugin = {
@@ -96,6 +112,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     drawingFonts,
+    licenses,
     unused,
     {
       name: 'folio-release',
@@ -123,6 +140,14 @@ export default defineConfig({
         directoryIndex: '',
         navigateFallback: null,
         runtimeCaching: [
+          // The chosen languages, so that the spell check works offline. Vite names these files
+          // after their content.
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && /^\/assets\/.+\.(?:aff|dic)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'dictionaries', expiration: { maxEntries: 20 } },
+          },
           {
             urlPattern: ({ sameOrigin, request, url }) =>
               sameOrigin && request.mode === 'navigate' && /^\/(?:n\/[\w-]+)?$/.test(url.pathname),

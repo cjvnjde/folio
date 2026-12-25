@@ -836,6 +836,11 @@ dialog::backdrop {
 .menu kbd {
   margin-inline-start: auto;
 }
+/* A word to choose, in line with the labels that have an icon before them. */
+.menu .correction {
+  padding-inline-start: 35px;
+  font-weight: 500;
+}
 /* The mark of the current choice, or of something that is on. */
 .menu :is([role='option'], [role^='menuitem'][aria-checked]) > span:has(> svg) {
   display: flex;

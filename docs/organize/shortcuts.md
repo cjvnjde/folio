@@ -36,7 +36,7 @@ These also work while you write a title or a chat message.
 | Mod+Z, Mod+Shift+Z | Undo, redo |
 | Mod+Shift+V | Paste as plain text |
 | Mod+Alt+M | Comment on the selected text |
-| Shift+right-click | Open the menu of the browser, with [suggestions for a misspelled word](../write/formatting.md#spelling) |
+| Shift+right-click | Open the menu of the browser in place of Folio's |
 
 ## Find and jump
 

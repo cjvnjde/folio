@@ -3,6 +3,7 @@ import { EditorView, lineNumbers, placeholder } from '@codemirror/view'
 import type { Entry } from '../api'
 import { invisibles } from './invisibles'
 import { redraw } from './reveal'
+import { otherSpellCheck, spellCheck } from './spelling'
 import type { EditorProps } from './types'
 import { showsNotes } from './widgets'
 
@@ -17,10 +18,11 @@ const themeExtension = (dark: boolean) => (dark ? darkTheme : [])
 const modeExtension = (source: boolean) =>
   source ? [lineNumbers(), placeholder('Start writing…')] : placeholder('Write, or type / for commands')
 
-export const displayMode = ({ dark, source, invisibles: shown }: EditorProps) => [
+export const displayMode = ({ dark, source, invisibles: shown, spelling }: EditorProps) => [
   theme.of(themeExtension(dark)),
   mode.of(modeExtension(source)),
   whitespace.of(invisibles(shown)),
+  spellCheck(spelling),
 ]
 
 export function displayChanges(view: EditorView, before: EditorProps, now: EditorProps) {
@@ -29,6 +31,7 @@ export function displayChanges(view: EditorView, before: EditorProps, now: Edito
     effects.push(view.scrollSnapshot(), mode.reconfigure(modeExtension(now.source)))
   if (now.dark !== before.dark) effects.push(theme.reconfigure(themeExtension(now.dark)))
   if (now.invisibles !== before.invisibles) effects.push(whitespace.reconfigure(invisibles(now.invisibles)))
+  if (now.spelling !== before.spelling) effects.push(otherSpellCheck(now.spelling))
   if (
     now.source !== before.source ||
     now.revealMarkup !== before.revealMarkup ||

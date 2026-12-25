@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import type { Plugin } from 'vite'
 
-const text = /\.(?:css|html|js|json|mjs|svg|wasm|webmanifest)$/
+const text = /\.(?:aff|css|dic|html|js|json|mjs|svg|txt|wasm|webmanifest)$/
 // Smaller files fit into one network packet anyway.
 const worthPacking = 1400
 

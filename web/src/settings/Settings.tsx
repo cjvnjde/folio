@@ -4,7 +4,9 @@ import { ModelSettings } from './ModelSettings'
 import type { useGitStatus } from './useGitStatus'
 import { demo } from '../lib/demo'
 import { release } from '../lib/release'
-import { Select } from '../ui/Select'
+import { Select, SelectSeveral } from '../ui/Select'
+import { useTouch } from '../ui/typing'
+import { languages, usualLanguages, type Language } from '../spelling/dictionaries'
 import type { Session } from '../session/session'
 import type { AIPreferences } from '../assistant/types'
 
@@ -14,6 +16,9 @@ export interface SettingsValues {
   contentWidth: 'narrow' | 'medium' | 'wide'
   revealMarkup: boolean
   invisibles: boolean
+  spelling: boolean
+  // The languages to check. Without a choice, the ones of the browser.
+  spellingLanguages?: Language[]
   ai: AIPreferences
 }
 
@@ -53,6 +58,9 @@ export function Settings({
 }) {
   const { ai } = values
   const config = session.ai
+  // Phones and tablets check the spelling themselves, with their keyboard.
+  const touch = useTouch()
+  const spellingLanguages = values.spellingLanguages ?? usualLanguages()
   return (
     <Modal title="Settings" close={close}>
       <div className="settings">
@@ -102,6 +110,30 @@ export function Settings({
             />
           </label>
           <small>Mark spaces, tabs, line breaks and non-breaking or zero-width spaces.</small>
+          <label>
+            Check spelling
+            <input
+              type="checkbox"
+              role="switch"
+              checked={values.spelling}
+              onChange={(e) => update({ spelling: e.target.checked })}
+            />
+          </label>
+          {values.spelling && !touch && (
+            <label>
+              Languages to check
+              <SelectSeveral
+                value={spellingLanguages}
+                options={languages}
+                placeholder="Left to the browser"
+                onChange={(spellingLanguages) => update({ spellingLanguages })}
+              />
+            </label>
+          )}
+          <small>
+            Underline words that may be wrong.
+            {!touch && spellingLanguages.length > 0 && ' Right-click one to correct it.'}
+          </small>
         </section>
         {!demo && (
           <section>

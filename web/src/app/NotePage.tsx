@@ -45,7 +45,7 @@ export function NotePage({
   title: RefObject<HTMLInputElement | null>
   assistant: RefObject<AssistantHandle | null>
   voice: VoiceNotes
-} & Pick<EditorProps, 'onSave' | 'onSelection' | 'onLink' | 'onTag' | 'onScroll'>) {
+} & Pick<EditorProps, 'spelling' | 'onSave' | 'onSelection' | 'onLink' | 'onTag' | 'onScroll'>) {
   const { upload, attach } = useAttachments(doc, vault, session.assets)
   const { ai } = session
   const task = tasks.list.find(({ id }) => id === doc.id)

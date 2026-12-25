@@ -16,6 +16,8 @@ const defaults = {
   reviewWidth: undefined,
   revealMarkup: false,
   invisibles: false,
+  spelling: true,
+  spellingLanguages: undefined,
   ai: { enabled: true },
 }
 
@@ -40,6 +42,8 @@ it('keeps everything that was chosen, except for the open side panel', () => {
     reviewWidth: 320,
     revealMarkup: true,
     invisibles: true,
+    spelling: false,
+    spellingLanguages: ['en-gb', 'fr'],
     ai: { enabled: false },
   }
   expect(parsePreferences(chosen, true)).toEqual({ ...chosen, side: null })

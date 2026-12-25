@@ -44,6 +44,7 @@ import type { Jump } from './useReadingPosition'
 import { useScreen } from './useScreen'
 import { useSelection } from './useSelection'
 import { useShortcuts } from './useShortcuts'
+import { useSpelling } from './useSpelling'
 import { useShownPanels } from './useShownPanels'
 import { useVoiceNotes } from './useVoiceNotes'
 
@@ -69,6 +70,7 @@ export default function App({
   const [prefs, update] = usePreferences(storageKey, session.ai.configured)
   const screen = useScreen(prefs.theme ?? session.theme)
   const { small, touch, dark } = screen
+  const spelling = useSpelling(session, prefs, touch)
   const [recent] = useState(() => new RecentEditors())
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const deployed = useDeployedRelease(dialog?.type === 'settings')
@@ -253,6 +255,7 @@ export default function App({
             tasks={tasks}
             session={session}
             prefs={prefs}
+            spelling={spelling}
             dark={dark}
             recent={recent}
             editor={editor}

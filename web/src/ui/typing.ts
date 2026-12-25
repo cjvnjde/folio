@@ -18,6 +18,10 @@ export function touchMenu(event: MouseEvent) {
   return event.button !== 2 && coarse().matches ? 'handle' : null
 }
 
+/** Whether the browser may check the spelling. The page says so for every field without a
+    setting of its own, and CodeMirror has one. */
+export const spellchecked = () => document.documentElement.getAttribute('spellcheck') !== 'false'
+
 /** A context menu keeps each touch to itself while it waits for a long press.
     The same touch can still become the swipe that moves the file tree. */
 export function shareTouch(event: TouchEvent) {

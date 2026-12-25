@@ -56,6 +56,7 @@
                   "**/sync/*",
                   "**/icons/*",
                   "**/voice/*",
+                  "**/spelling/*",
                   "**/editor/*",
                   "**/tasks/*",
                   "**/history/*",
@@ -89,6 +90,7 @@
                   "**/sync/*",
                   "**/icons/*",
                   "**/voice/*",
+                  "**/spelling/*",
                   "**/editor/*",
                   "**/tasks/*",
                   "**/history/*",
@@ -121,6 +123,7 @@
                   "**/sync/*",
                   "**/icons/*",
                   "**/voice/*",
+                  "**/spelling/*",
                   "**/editor/*",
                   "**/tasks/*",
                   "**/history/*",
@@ -153,6 +156,7 @@
                   "**/sync/*",
                   "**/icons/*",
                   "**/voice/*",
+                  "**/spelling/*",
                   "**/editor/*",
                   "**/tasks/*",
                   "**/history/*",
@@ -183,6 +187,7 @@
                   "**/sync/*",
                   "**/icons/*",
                   "**/voice/*",
+                  "**/spelling/*",
                   "**/editor/*",
                   "**/tasks/*",
                   "**/history/*",
@@ -212,6 +217,7 @@
                   "**/sync/*",
                   "**/icons/*",
                   "**/voice/*",
+                  "**/spelling/*",
                   "**/editor/*",
                   "**/tasks/*",
                   "**/history/*",
@@ -240,6 +246,7 @@
                   "**/ui/*",
                   "**/icons/*",
                   "**/voice/*",
+                  "**/spelling/*",
                   "**/editor/*",
                   "**/tasks/*",
                   "**/history/*",
@@ -267,6 +274,7 @@
                 "group": [
                   "**/markdown/*",
                   "**/voice/*",
+                  "**/spelling/*",
                   "**/editor/*",
                   "**/tasks/*",
                   "**/history/*",
@@ -292,6 +300,7 @@
             "patterns": [
               {
                 "group": [
+                  "**/spelling/*",
                   "**/editor/*",
                   "**/tasks/*",
                   "**/history/*",
@@ -302,6 +311,31 @@
                   "**/demo/*"
                 ],
                 "message": "voice/ may not depend on this folder. See contributing/architecture.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/spelling/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/editor/*",
+                  "**/tasks/*",
+                  "**/history/*",
+                  "**/navigation/*",
+                  "**/assistant/*",
+                  "**/settings/*",
+                  "**/app/*",
+                  "**/demo/*"
+                ],
+                "message": "spelling/ may not depend on this folder. See contributing/architecture.md."
               }
             ]
           }

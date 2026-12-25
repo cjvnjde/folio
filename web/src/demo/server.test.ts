@@ -150,3 +150,11 @@ it('says that it has no server for the rest', async () => {
   const { server } = await open({})
   expect((await server.answer('/api/git')).status).toBe(404)
 })
+
+it('keeps the words of the spell check', async () => {
+  const server = new DemoServer(session('demo', false), ['Alfama'])
+  const change = (body: object) => server.answer('/api/words', { method: 'POST', body: JSON.stringify(body) })
+  expect(await (await change({ add: ['Zell', 'Alfama'] })).json()).toEqual({ words: ['Alfama', 'Zell'] })
+  await change({ remove: ['Alfama'] })
+  expect(await (await server.answer('/api/words')).json()).toEqual({ words: ['Zell'] })
+})

@@ -82,6 +82,18 @@ type SyncFailure struct {
 	Purged bool `json:"purged,omitzero"`
 }
 
+// Words is what the owner added to the dictionary of the spell check, sorted.
+type Words struct {
+	Words []string `json:"words"`
+}
+
+// WordsChange is the body of POST /api/words. A word that is there already, or not there to
+// be removed, is fine: a browser sends its change again when it got no answer.
+type WordsChange struct {
+	Add    []string `json:"add,omitzero"`
+	Remove []string `json:"remove,omitzero"`
+}
+
 // GitSyncRequest is the body of POST /api/git/sync.
 type GitSyncRequest struct {
 	// Confirm accepts the previewed remote changes that need the owner's approval.

@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from 'react'
 import type { BlockLayout, Document, Entry } from '../api'
 import type { Vault } from '../sync/types'
 import type { Patch, SourceRange } from '../markdown/passages'
+import type { SpellChecker } from '../spelling/spellChecker'
 import type { VoiceNotes } from '../voice/voiceNotes'
 import type { CalloutType } from './callouts'
 
@@ -90,12 +91,16 @@ export interface EditorHandle {
 // Holds the open editor. Empty while no note is open.
 export type EditorRef = RefObject<EditorHandle | null>
 
+/** Who checks the spelling: Folio with its dictionaries, the browser, or nobody. */
+export type Spelling = SpellChecker | 'browser' | 'off'
+
 export interface EditorProps {
   doc: Document
   source: boolean
   revealMarkup: boolean
   // Show spaces, tabs, line ends and other invisible characters.
   invisibles: boolean
+  spelling: Spelling
   // Comments are AI threads. Without AI, hide every way to start one.
   comments: boolean
   dark: boolean

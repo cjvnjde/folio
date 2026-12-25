@@ -103,4 +103,4 @@ When you build the image yourself, the build argument `FOLIO_BUILD_ID` puts a na
 
 ![The settings with theme, font size, width, AI models and Git](../images/settings.webp)
 
-The look and **Enable AI features** count for this browser. The models count for all your devices.
+The look, [the spelling](../write/formatting.md#spelling) and **Enable AI features** count for this browser. The models count for all your devices.
