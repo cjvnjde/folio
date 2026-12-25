@@ -6,11 +6,8 @@ import { deleteChat, type ChatInfo } from '../api'
 import Assistant from '../assistant/Assistant'
 import { lookAtCanvas } from '../assistant/canvas'
 import type { AssistantHandle } from '../assistant/types'
-import { ChatsDialog } from '../chats/ChatsDialog'
 import { DeleteChat } from '../chats/DeleteChat'
-import { RecentChats } from '../chats/RecentChats'
 import { useOwnChat } from '../chats/useOwnChat'
-import { useRecentChats } from '../chats/useRecentChats'
 import { RecentEditors } from '../editor/recent'
 import type { EditorHandle } from '../editor/types'
 import { Versions } from '../history/Versions'
@@ -58,7 +55,6 @@ type Dialog =
   | { type: 'history' }
   | { type: 'settings'; area?: 'AI' }
   | { type: 'tasks' }
-  | { type: 'chats' }
   | { type: 'delete-chat'; chat: ChatInfo }
   | { type: 'link'; target: LinkTarget }
 
@@ -129,14 +125,15 @@ export default function App({
   const { selection, rect, onSelection } = useSelection(doc?.id)
 
   const withChats = session.ai.configured && prefs.ai.enabled
-  const recentChats = useRecentChats(vault, withChats)
+  const [noteChat, setNoteChat] = useState('')
+  const askToRemove = (chat: ChatInfo) => setDialog({ type: 'delete-chat', chat })
   const chats = useOwnChat({
     enabled: withChats,
     newKey: storageKey + 'new-chat',
     page: chat,
     openPage: openChat,
     focus: () => touch || assistant.current?.compose(null),
-    remove: (chat) => setDialog({ type: 'delete-chat', chat }),
+    remove: askToRemove,
   })
   const { own } = chats
   const showNoteChat = () => panels.showSide('Chat')
@@ -348,6 +345,8 @@ export default function App({
   }
 
   const paused = tasks.list.filter((task) => task.on && (task.paused || task.problem)).length
+  const scheduled = `Scheduled · ${paused ? `${paused} paused` : tasks.list.length}`
+  const notices = [git.stuck && gitStuck, deployed && 'Update ready'].filter(Boolean).join(' · ')
   const noChatBelow = !prefs.ai.enabled || !!chat || prefs.chatMinimized || side === 'Chat'
   return (
     <div
@@ -378,35 +377,40 @@ export default function App({
             // A touch keyboard would cover the note.
             onOpen={(id, anchor, to) => void open(id, { anchor, to, focus: !touch })}
             onSignOut={logout}
-            onChat={withChats ? () => void chats.create() : undefined}
-            onOpenChat={withChats ? (chat) => void showChat(chat) : undefined}
             chats={
-              recentChats && (
-                <RecentChats
-                  chats={recentChats}
-                  active={chat}
-                  news={chats.news}
-                  storageKey={sidebarKey(session) + 'chats'}
-                  open={(chat) => void showChat(chat)}
-                  showAll={() => setDialog({ type: 'chats' })}
-                />
-              )
+              withChats
+                ? {
+                    active: chat || noteChat,
+                    news: chats.news,
+                    create: () => void chats.create(),
+                    open: (chat) => void showChat(chat),
+                    remove: askToRemove,
+                  }
+                : undefined
             }
             scheduled={
               tasks.list.length > 0 && (
-                <button className="fn-bin" onClick={() => setDialog({ type: 'tasks' })}>
-                  <Clock size={16} /> Scheduled
-                  <small>{paused ? `${paused} paused` : tasks.list.length}</small>
+                <button
+                  className="icon"
+                  title={scheduled}
+                  aria-label={scheduled}
+                  onClick={() => setDialog({ type: 'tasks' })}
+                >
+                  <Clock size={17} />
+                  {paused > 0 && <span className="attention" />}
                 </button>
               )
             }
             footer={
-              <button className="fn-bin" onClick={() => setDialog({ type: 'settings' })}>
-                <SettingsIcon size={16} /> Settings
-                {git.stuck && (
-                  <span className="git-stuck" role="img" aria-label={gitStuck} title={gitStuck} />
-                )}
-                {deployed && <small>Update ready</small>}
+              <button
+                className="fn-settings"
+                title={notices || undefined}
+                aria-label={notices ? `Settings · ${notices}` : 'Settings'}
+                onClick={() => setDialog({ type: 'settings' })}
+              >
+                <SettingsIcon size={16} />
+                <span className="fn-label">Settings</span>
+                {notices && <span className="attention" />}
               </button>
             }
             onShowTree={() => panels.showTree(true)}
@@ -485,6 +489,7 @@ export default function App({
                 showComments={() => panels.showSide('Comments')}
                 hideComments={closeSide}
                 onUnsent={setUnsent}
+                onNoteChat={setNoteChat}
                 onNews={chats.onNews}
                 onTag={showTag}
                 onCreated={openCreated}
@@ -552,14 +557,6 @@ export default function App({
             closeDialog()
             void open(id)
           }}
-          close={closeDialog}
-        />
-      )}
-      {dialog?.type === 'chats' && (
-        <ChatsDialog
-          vault={vault}
-          open={(chat) => void showChat(chat)}
-          remove={removeChat}
           close={closeDialog}
         />
       )}

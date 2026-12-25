@@ -131,8 +131,11 @@ func TestTheListOfChats(t *testing.T) {
 	if got := titlesOf(chatsOf(t, mux, "")); !reflect.DeepEqual(got, []string{"Name of Bikes", "Trains", "First line"}) {
 		t.Error("the latest is first", got)
 	}
-	if got := titlesOf(chatsOf(t, mux, "?own")); !reflect.DeepEqual(got, []string{"Name of Bikes"}) {
+	if got := titlesOf(chatsOf(t, mux, "?kind=own")); !reflect.DeepEqual(got, []string{"Name of Bikes"}) {
 		t.Error("only those without a note", got)
+	}
+	if got := titlesOf(chatsOf(t, mux, "?kind=note")); !reflect.DeepEqual(got, []string{"Trains", "First line"}) {
+		t.Error("only those of notes", got)
 	}
 	if got := chatsOf(t, mux, "?limit=1&offset=1"); !reflect.DeepEqual(titlesOf(got), []string{"Trains"}) || !got.More {
 		t.Error(got)
@@ -142,6 +145,7 @@ func TestTheListOfChats(t *testing.T) {
 	}
 	call(t, mux, "GET", "/api/ai/chats?limit=x", nil, 400)
 	call(t, mux, "GET", "/api/ai/chats?offset=-1", nil, 400)
+	call(t, mux, "GET", "/api/ai/chats?kind=x", nil, 400)
 
 	for search, want := range map[string][]string{
 		"BIKES name":      {"Name of Bikes"},
@@ -171,7 +175,7 @@ func TestTheListOfChats(t *testing.T) {
 	}
 
 	call(t, mux, "POST", "/api/ai/runs", inOwnChat("d1", "d", "wait"), 200)
-	eventually(t, "the chat is not in the list", func() bool { return len(chatsOf(t, mux, "?own").Chats) == 2 })
+	eventually(t, "the chat is not in the list", func() bool { return len(chatsOf(t, mux, "?kind=own").Chats) == 2 })
 	if first := chatsOf(t, mux, "").Chats[0]; first.ID != "d" || first.Title != "wait" || !first.Running {
 		t.Errorf("a chat shows from its first message on: %+v", first)
 	}

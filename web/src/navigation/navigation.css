@@ -69,13 +69,12 @@
     color: var(--fg);
   }
 }
-.fn-access {
-  display: grid;
-  gap: 3px;
-  padding-block: 5px 16px;
+.fn-search {
+  flex: none;
+  margin-top: 5px;
 }
-.fn-access button,
-.fn-bin,
+.fn-search,
+.fn-settings,
 .fn-result button {
   display: flex;
   justify-content: flex-start;
@@ -89,18 +88,15 @@
   text-align: left;
   white-space: nowrap;
 }
-.fn-access button:first-child {
-  color: var(--fg);
-}
-.fn-access button svg,
-.fn-bin svg,
+.fn-search svg,
+.fn-settings svg,
 .fn-tools,
 .fn-item svg {
   color: var(--muted);
 }
 @media (hover: hover) {
-  .fn-access button:hover,
-  .fn-bin:hover,
+  .fn-search:hover,
+  .fn-settings:hover,
   .fn-result button:hover {
     background: var(--hover);
   }
@@ -114,23 +110,93 @@
 .fn-item:active:not(:has(button:active)) {
   background: var(--hover);
 }
+.fn-views {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 130px;
+}
 .fn-tools {
-  gap: 0;
-  margin-block: 0 5px;
-  padding-inline: 9px 5px;
+  flex: none;
+  gap: 2px;
+  padding: 8px 5px 8px 0;
 }
 .fn-tools h2 {
-  margin: 0 auto 0 0;
+  flex: 1;
+  margin: 0;
+  padding-inline-start: 9px;
   font-size: 13px;
   font-weight: 550;
 }
 .fn-tools .icon {
-  width: var(--button-s);
-  height: var(--button-s);
+  width: var(--button-m);
+  height: var(--button-m);
+}
+.fn-tools .icon.is-filtered {
+  color: var(--accent);
+}
+.fn-switch {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin-inline-end: 6px;
+  padding: 3px;
+  border-radius: var(--corner-m);
+  background: var(--hover);
+}
+.fn-switch button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: calc(var(--corner-m) - 3px);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background-color var(--quick),
+    color var(--quick);
+}
+.fn-switch [aria-selected='true'] {
+  background: var(--raised);
+  box-shadow: 0 1px 2px #24234126;
+  color: var(--fg);
+}
+[data-theme='dark'] .fn-switch [aria-selected='true'] {
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .fn-switch button:hover {
+    color: var(--fg);
+  }
+}
+.fn-switch .ai-unread {
+  width: 7px;
+  height: 7px;
+  margin: 0;
+}
+/* The files or the chats. The closed one is gone at once, also while something moves. */
+.fn-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  scrollbar-width: thin;
+}
+.fn-view:is([hidden], [inert]) {
+  display: none;
 }
 .fn-recent {
   flex: none;
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 .fn-recent h2 {
   margin: 0;
@@ -185,38 +251,18 @@
       opacity var(--quick);
   }
 }
-/* The tree needs the room more. "All chats" is the last row of the chats. */
-@media (max-height: 900px) {
-  .fn-recent li:nth-child(n + 4),
-  .chat-shelf li:nth-child(n + 3):not(:last-child) {
-    display: none;
-  }
-  .chat-shelf li:last-child {
-    display: block;
-  }
-}
-@media (max-height: 760px) {
-  .chat-shelf li:nth-child(n + 2):not(:last-child) {
-    display: none;
-  }
-}
 .fn-tree-empty {
   margin: 10px;
   color: var(--muted);
   font-size: 13px;
 }
 .fn-tree-wrap {
-  flex: 1;
-  min-height: 90px;
-  position: relative;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
 .fn-tree {
-  overflow: auto;
   flex: 1;
-  scrollbar-width: thin;
-  overscroll-behavior: contain;
   padding-bottom: 32px;
 }
 .fn-item {
@@ -330,9 +376,18 @@
   border: 1px dashed var(--line);
   border-radius: var(--corner-m);
 }
+/* In reach however far the files are scrolled. */
+.fn-tree-wrap > .fn-drop {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+}
 .fn-tree-wrap [data-target] {
   box-shadow: inset 0 0 0 1px var(--accent);
   color: var(--accent);
+  background: var(--tint);
+}
+.fn-tree-wrap > .fn-drop[data-target] {
   background: var(--tint);
 }
 .fn-drag {
@@ -351,25 +406,16 @@
 }
 .fn-nav > footer {
   padding-block: 6px max(8px, env(safe-area-inset-bottom));
-}
-.fn-bin {
-  width: 100%;
-}
-.fn-bin small {
-  color: var(--muted);
-  margin-inline-start: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fn-bottom {
-  margin-top: 7px;
-  padding-top: 7px;
   border-top: 1px solid var(--line);
 }
-.fn-bottom .fn-bin {
-  flex: 1 1 100px;
-  min-width: 0;
+.fn-bottom {
+  gap: 0;
+}
+.fn-settings {
+  flex: 1 1 auto;
+}
+.fn-settings .fn-label {
+  flex: 0 1 auto;
 }
 .fn-bottom .icon {
   width: var(--button-l);
@@ -551,18 +597,15 @@
   }
 }
 
-@container (max-width: 210px) {
-  .fn-access kbd {
+@container (max-width: 240px) {
+  .fn-settings .fn-label {
     display: none;
-  }
-  .fn-tools {
-    padding-inline-start: 5px;
   }
 }
 @media (max-width: 760px), (pointer: coarse) {
   .fn-item,
-  .fn-access button,
-  .fn-bin,
+  .fn-search,
+  .fn-settings,
   .fn-result button {
     min-height: 42px;
   }
@@ -576,11 +619,10 @@
   .fn-item {
     padding-inline-end: 0;
   }
-  .fn-nav .fn-tools {
-    justify-content: flex-end;
-    flex-wrap: wrap;
+  .fn-switch button {
+    min-height: 34px;
   }
-  .fn-access kbd {
+  .fn-search kbd {
     display: none;
   }
   .fn-query input,
@@ -589,31 +631,13 @@
   }
 }
 @media (max-height: 540px) {
-  /* The files need the room, and the search lists recent notes too. */
-  .fn-recent:not(.chat-shelf),
-  .chat-shelf h2,
-  .chat-shelf li:not(:last-child) {
-    display: none;
-  }
   .fn-nav > header {
     min-height: 42px;
   }
-  .fn-access {
-    padding-block: 0 4px;
+  .fn-search {
+    margin-top: 0;
   }
-  .fn-bin {
-    float: left;
-    width: auto;
-  }
-  footer > .fn-bin small {
-    display: none;
-  }
-  .fn-bottom .fn-bin {
-    flex-shrink: 0;
-  }
-  .fn-bottom {
-    padding: 0;
-    border: none;
-    margin: 0;
+  .fn-tools {
+    padding-block: 4px;
   }
 }

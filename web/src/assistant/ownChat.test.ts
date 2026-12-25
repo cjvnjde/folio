@@ -99,6 +99,14 @@ it('goes on in several chats at once, and tells where there is news', async () =
   expect(book.news()).toEqual(['c', 'd'])
 })
 
+it('tells of news in the chat of a note, unless that note is open', () => {
+  const { book } = workspace()
+  book.set('note', { conversationId: 'n', unread: true })
+  expect(book.news()).toEqual(['n'])
+  expect(book.news('note')).toEqual([])
+  expect(book.news('other')).toEqual(['n'])
+})
+
 it('shows an answer that the server still works on', async () => {
   const { book } = workspace()
   const info: RunInfo = { id: 'r', conversationId: 'c', prompt: 'Long research', at: '' }

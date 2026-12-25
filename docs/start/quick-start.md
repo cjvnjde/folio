@@ -46,7 +46,7 @@ Open **[http://127.0.0.1:8080](http://127.0.0.1:8080)** and sign in with your pa
 
 ## 4. Write something
 
-Choose **New note**, type a title and press <kbd>Enter</kbd>. Then type `/` to see what a note can hold. [Your first note](../write/first-note.md) shows you around.
+Choose the **+** above your files, type a title and press <kbd>Enter</kbd>. Then type `/` to see what a note can hold. [Your first note](../write/first-note.md) shows you around.
 
 ## What next?
 

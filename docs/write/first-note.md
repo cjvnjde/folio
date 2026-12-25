@@ -3,13 +3,13 @@ title: Your first note
 description: Create, write and find your first note in Folio, and learn how the workspace is laid out.
 ---
 
-![A note next to the folder tree, with the search and New note at the top left](../images/workspace.webp)
+![A note next to the folder tree, with the search and the switch between Files and Chats at the top left](../images/workspace.webp)
 
-On the left are your files, with **Search** and **New note** above them. The note is in the middle. The menu next to its name has everything else that you can do with it.
+On the left are your files, with **Search** above them. If you use an AI, **Chats** shows your [chats](../ai/chat.md#find-a-chat-again) in their place. The note is in the middle. The menu next to its name has everything else that you can do with it.
 
 ## Write a note
 
-1. Choose **New note**. For a note in a folder, use the **+** beside the folder instead.
+1. Choose the **+** above your files. For a note in a folder, use the **+** beside the folder instead.
 2. Type a title, such as `Weekend in Porto`, and press <kbd>Enter</kbd>. The file gets the same name: `Weekend in Porto.md`.
 3. Type `/` and a few letters, such as `/todo`, and press <kbd>Enter</kbd>. Then write your first task and click its box.
 

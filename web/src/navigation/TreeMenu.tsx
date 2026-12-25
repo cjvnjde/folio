@@ -1,5 +1,13 @@
 import { Menu } from '@base-ui/react/menu'
-import { ArrowDownAZ, Check, ChevronsDownUp, ClockArrowDown, Ellipsis } from 'lucide-react'
+import {
+  ArrowDownAZ,
+  Check,
+  ChevronsDownUp,
+  ClockArrowDown,
+  Crosshair,
+  Ellipsis,
+  FolderPlus,
+} from 'lucide-react'
 import { MenuPopup } from '../ui/MenuPopup'
 import type { Sort } from './tree'
 
@@ -12,10 +20,15 @@ const sorts = [
 export function TreeMenu({
   sort,
   onSort,
+  newFolder,
+  reveal,
   collapse,
 }: {
   sort: Sort
   onSort: (sort: Sort) => void
+  newFolder: () => void
+  /** Shows the row of the file that is open. */
+  reveal?: () => void
   collapse: () => void
 }) {
   return (
@@ -24,6 +37,15 @@ export function TreeMenu({
         <Ellipsis size={16} />
       </Menu.Trigger>
       <MenuPopup label="File options" align="end">
+        <Menu.Item onClick={newFolder}>
+          <FolderPlus size={16} /> New folder
+        </Menu.Item>
+        {reveal && (
+          <Menu.Item onClick={reveal}>
+            <Crosshair size={16} /> Reveal active file
+          </Menu.Item>
+        )}
+        <Menu.Separator />
         <Menu.RadioGroup value={sort} onValueChange={onSort}>
           {sorts.map(({ value, label, Icon }) => (
             <Menu.RadioItem key={value} value={value} closeOnClick>

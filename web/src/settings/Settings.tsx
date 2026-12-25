@@ -348,7 +348,7 @@ export function Settings({
           <span>{name}</span>
           {small && <small>{state}</small>}
           {name === 'Git' && git.stuck && (
-            <span className="git-stuck" role="img" aria-label={gitStuck} title={gitStuck} />
+            <span className="attention" role="img" aria-label={gitStuck} title={gitStuck} />
           )}
           {small && <ChevronRight size={15} />}
           {!small && name === 'About' && deployed && <small>Update</small>}

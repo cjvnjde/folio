@@ -7,6 +7,7 @@ import type { Entry } from '../api'
 import { pageIcon } from '../icons/pageIcons'
 import type { Vault } from '../sync/types'
 import { BackCloses } from '../ui/BackCloses'
+import { menuKey } from '../ui/menuKey'
 import { shareTouch } from '../ui/typing'
 import { useStableCallbacks } from '../ui/useStableCallback'
 import { dirname } from '../vault/paths'
@@ -46,6 +47,8 @@ export function useTreeVault({ loading, online, create, move, assetURL }: Vault)
 interface TreeProps {
   ref?: Ref<TreeHandle>
   tree: Tree
+  /** Rows can only be scrolled to while they are. */
+  shown: boolean
   active: string
   storageKey: string
   vault: TreeVault
@@ -58,6 +61,7 @@ interface TreeProps {
 export const FileTree = memo(function FileTree({
   ref,
   tree,
+  shown,
   active,
   storageKey,
   vault,
@@ -109,7 +113,7 @@ export const FileTree = memo(function FileTree({
     if (activePath) setReveal({ path: activePath, focus: false })
   }, [activePath])
   useLayoutEffect(() => {
-    if (!reveal) return
+    if (!reveal || !shown) return
     const index = rows.findIndex((row) => row.entry.path === reveal.path)
     if (index === -1) {
       // An attachment never gets a row, nor does a folder that only keeps them.
@@ -125,7 +129,7 @@ export const FileTree = memo(function FileTree({
     if (reveal.focus) item.focus({ preventScroll: true })
     item.scrollIntoView({ block: 'nearest' })
     setReveal(undefined)
-  }, [reveal, rows, tree, expand])
+  }, [reveal, shown, rows, tree, expand])
   useImperativeHandle(
     ref,
     () => ({
@@ -176,6 +180,7 @@ export const FileTree = memo(function FileTree({
       return true
     }
     if (event.altKey || event.ctrlKey || event.metaKey) return false
+    if (menuKey(event)) return true
     switch (event.key) {
       case 'Escape':
         if (!picked.size) return false
@@ -188,20 +193,6 @@ export const FileTree = memo(function FileTree({
       case 'Backspace': // The delete key of a Mac.
         void actions.trash(group(entry.id))
         return true
-      case 'ContextMenu':
-      case 'F10': {
-        if (event.key === 'F10' && !event.shiftKey) return false
-        const rect = event.currentTarget.getBoundingClientRect()
-        event.currentTarget.dispatchEvent(
-          new window.MouseEvent('contextmenu', {
-            bubbles: true,
-            cancelable: true,
-            clientX: rect.left + 20,
-            clientY: rect.bottom,
-          }),
-        )
-        return true
-      }
       case 'Enter':
       case ' ':
         if (event.target !== event.currentTarget) return false

@@ -187,7 +187,7 @@ export const shots = {
   search: {
     async take(page) {
       await open(page, 'Trips/Alpine escape')
-      await page.click('.fn-access button', 'Search')
+      await page.click('.fn-search')
       await sleep(400)
       await page.type('ridge')
       await sleep(900)
@@ -208,7 +208,7 @@ export const shots = {
       await open(page, 'Journal/On the water', alone)
       await page.click('[aria-label="Open sidebar"]')
       await sleep(400)
-      await page.click('.fn-access button', 'New note')
+      await page.click('[aria-label="New note"]')
       await sleep(900)
       await page.type('Porto')
       await sleep(600)
@@ -434,7 +434,8 @@ export const shots = {
   'chat-picture': {
     async take(page) {
       await open(page, 'Trips/Alpine escape')
-      await page.click('.fn-access button', 'New chat')
+      await page.click('[role=tab]', 'Chats')
+      await page.click('[aria-label="New chat"]')
       await page.wait(`document.querySelector(${JSON.stringify(chatBox)})`)
       await page.click(chatBox)
       await page.type('Make a picture of the ridge at first light')
@@ -538,8 +539,8 @@ export const shots = {
         if (!saved.ok) throw new Error(await saved.text())
         const off = await fetch('/api/ai/tasks/' + task('Trail').id, { method: 'PUT', headers, body: JSON.stringify({ on: false, hash: '' }) })
         if (!off.ok) throw new Error(await off.text())`)
-      await answered(page, '1 paused')
-      await page.click('.fn-bin', 'Scheduled')
+      await page.wait(`document.querySelector('[aria-label="Scheduled · 1 paused"]')`)
+      await page.click('[aria-label^="Scheduled"]')
       await page.wait(`document.querySelectorAll('.task-row').length === 3`)
       await sleep(900)
       await page.blur()

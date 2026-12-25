@@ -17,17 +17,17 @@ You can also open another note, close Folio or turn off your device. Your server
 
 ## Chat without a note
 
-For something that belongs to no note, such as research, choose **New chat** in the sidebar. The chat fills the page. It can do everything that a chat in a note can: search, read and write your notes, and open web pages. It names itself after your first message.
+For something that belongs to no note, such as research, choose **Chats** in the sidebar, then the **+** beside it. The chat fills the page. It can do everything that a chat in a note can: search, read and write your notes, and open web pages. It names itself after your first message.
 
 It doesn't know which note you had open, so say the name of a note that you mean, or type `@` to choose one. To work on a single note, use the chat of that note.
 
 ## Find a chat again
 
-**Chats** in the sidebar has your last chats without a note. **All chats** below them lists every chat, with the latest first. A page icon and the name of the note mark the chats of notes.
+**Chats** in the sidebar lists all your chats, with the latest first. A page icon and the name of the note mark the chats of notes. A blue dot marks a new answer. To see only chats without a note, or only those in notes, open the menu with the three dots.
 
 The [search](../organize/files-and-search.md#search) finds chats too, by their name and by all messages.
 
-To rename or delete a chat, use the icons in the list, or the menu behind its title. What a deleted chat changed in your notes stays, but the chat itself is gone for good.
+To rename or delete a chat, right-click it in the list, or open the menu behind its title. On a touchscreen, press and hold it. What a deleted chat changed in your notes stays, but the chat itself is gone for good.
 
 ## Things to try
 

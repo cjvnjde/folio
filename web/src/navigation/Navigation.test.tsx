@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { act, createRef, type Ref } from 'react'
+import { act, createRef } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Entry } from '../api'
 import type { Session } from '../session/session'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
 import Navigation from './Navigation'
-import type { NavigationHandle } from './types'
+import type { NavigationHandle, NavigationProps } from './types'
 
 const drawn = vi.hoisted(() => vi.fn())
 vi.mock('./tree', async (actual) => {
@@ -37,10 +37,7 @@ const vault = {
   online: true,
 } as unknown as Vault
 
-const navigation = (
-  vault: Vault,
-  props: { onOpen?: (id: string) => void; ref?: Ref<NavigationHandle> } = {},
-) => (
+const navigation = (vault: Vault, props: Partial<Pick<NavigationProps, 'onOpen' | 'chats' | 'ref'>> = {}) => (
   <Navigation
     ref={props.ref}
     session={session}
@@ -55,10 +52,11 @@ const navigation = (
     onShowTree={() => {}}
     onClose={() => {}}
     onError={() => {}}
+    chats={props.chats}
   />
 )
 const button = (host: HTMLElement, name: string) =>
-  [...host.querySelectorAll('button')].find((el) => el.textContent?.includes(name))!
+  [...host.querySelectorAll<HTMLElement>('button')].find((el) => (el.ariaLabel ?? el.textContent) === name)!
 
 beforeEach(() => {
   vi.stubGlobal('CSS', { escape: (text: string) => text })
@@ -165,5 +163,38 @@ it('shows the folder around a file that has no row, and lets that folder close a
   expect(document.activeElement).toBe(row('Trips'))
   act(() => row('Trips')!.click())
   expect(row('Trips/Plan.md')).toBeNull()
+  unmount()
+})
+
+it('shows either the files or the chats, and remembers which', async () => {
+  const chats = { active: '', news: ['c'], create: vi.fn(), open: vi.fn(), remove: vi.fn() }
+  const offline = { ...vault, online: false }
+  const ref = createRef<NavigationHandle>()
+  let { host, unmount } = render(navigation(offline, { chats, ref }))
+  const shown = () => host.querySelector('[role="tabpanel"]:not([inert])')!.textContent
+  const tab = (name: string) =>
+    [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) => el.textContent === name)!
+  expect(shown()).toContain('A')
+  expect(tab('Chats').querySelector('[aria-label="New answer"]')).not.toBeNull()
+  await act(async () => tab('Chats').click())
+  expect(shown()).toBe('Chats need a connection')
+  await act(async () => button(host, 'New chat').click())
+  expect(chats.create).toHaveBeenCalledOnce()
+  unmount()
+
+  ;({ host, unmount } = render(navigation(offline, { chats, ref })))
+  expect(shown()).toBe('Chats need a connection')
+  // A file can only be shown among the files.
+  await act(async () => ref.current!.reveal('A.md'))
+  expect(document.activeElement).toBe(host.querySelector('[data-entry="A.md"]'))
+  expect(button(host, 'New note')).toBeTruthy()
+  unmount()
+})
+
+it('has no chats to switch to without an AI', () => {
+  localStorage.setItem('folio:v:o:d:view', 'chats')
+  const { host, unmount } = render(navigation(vault))
+  expect(host.querySelector('[role="tab"]')).toBeNull()
+  expect(host.querySelector('[data-entry="A.md"]')).not.toBeNull()
   unmount()
 })

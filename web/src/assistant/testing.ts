@@ -83,6 +83,7 @@ export function workspace(doc = note('hello world'), entries: Entry[] = [doc], s
     showComments: vi.fn(),
     hideComments: vi.fn(),
     onUnsent: vi.fn(),
+    onNoteChat: vi.fn(),
     onNews: vi.fn(),
     onTag: vi.fn(),
     onCreated: vi.fn(),

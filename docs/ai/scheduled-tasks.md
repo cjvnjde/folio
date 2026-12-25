@@ -45,7 +45,7 @@ At the top of the prompt you see when it runs, what it writes to, and how the la
 - **Run now** starts it at once. The next run on the schedule stays.
 - The switch turns the task off, also while it runs. Then this run changes nothing in your notes.
 
-**Scheduled** in the sidebar, above **Trash**, lists all of them. It shows only when you have one.
+The clock at the bottom of the sidebar, **Scheduled**, lists all of them. It shows only when you have one.
 
 ![The list Scheduled with three tasks: one is paused and offers Review, one is on, and one is off](../images/scheduled-tasks.webp)
 
@@ -69,7 +69,7 @@ Open the note, choose **Version history** and go back to the version before the 
 
 If something other than you changes the prompt, its schedule, what it writes to or its servers, the task pauses. That can be the assistant, an agent, Git or another program. Read the note, then choose **Continue** or **Turn off**. What you change yourself in Folio counts at once and doesn't pause it.
 
-A task also pauses after it failed three times in a row. You see **paused** beside **Scheduled**, and the reason at the task.
+A task also pauses after it failed three times in a row. A dot at the clock in the sidebar tells you, and the task shows the reason.
 
 ## Use MCP servers
 

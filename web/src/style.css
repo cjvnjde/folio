@@ -297,6 +297,28 @@ input[type='checkbox']:disabled {
   height: 17px;
   stroke-width: 1.75;
 }
+/* The dot at a button behind which something needs the owner. */
+.attention {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.icon:has(> .attention) {
+  position: relative;
+}
+.icon > .attention {
+  position: absolute;
+  top: calc(50% - 10px);
+  left: calc(50% + 4px);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .attention {
+    animation: folio-fade var(--smooth) var(--ease);
+  }
+}
 .sr-only {
   position: absolute;
   width: 1px;

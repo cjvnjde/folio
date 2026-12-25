@@ -58,7 +58,9 @@ export interface AssistantProps {
   hideComments: () => void
   /** Tells how many comments are written and not sent, apart from the one that is open beside the note. */
   onUnsent: (comments: number) => void
-  /** Tells which chats without a note have something new for the owner. */
+  /** Tells which chat is open beside the note, or nothing. */
+  onNoteChat: (id: string) => void
+  /** Tells which chats have something new for the owner. */
   onNews: (chats: string[]) => void
   onTag: (name: string) => void
   /** Opens a note that was just made, with its title to fill in. */

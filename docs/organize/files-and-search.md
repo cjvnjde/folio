@@ -3,15 +3,13 @@ title: Files and search
 description: Organize notes in folders, move and rename them without breaking links, find anything in your vault, export a note as PDF, and recover deleted files.
 ---
 
-Your **vault** is the folder with all your notes. The sidebar shows it as a tree.
+Your **vault** is the folder with all your notes. The sidebar shows it as a tree under **Files**. With an [AI service](../ai/set-up.md), **Chats** beside it lists your [chats](../ai/chat.md#find-a-chat-again).
 
 ## Go back to a recent note
 
-**Recent** at the top of the sidebar has the last few notes that you opened on this device, or that changed anywhere: on another device, or by an assistant. The list stays still while you read or write: a note moves to the top when you leave it for another one. Choose the word **Recent** to hide or show the list.
+**Recent** above your files has the last few notes that you opened on this device, or that changed anywhere: on another device, or by an assistant. The list stays still while you read or write: a note moves to the top when you leave it for another one. Choose the word **Recent** to hide or show the list.
 
 For more of them, press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd>. Before you type, the search lists all your other notes, the most recent first. <kbd>Enter</kbd> opens the first one, so the two keys take you back and forth between two notes.
-
-**Chats** below it has your last [chats without a note](../ai/chat.md#chat-without-a-note).
 
 ## Work with files
 
@@ -21,7 +19,8 @@ Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 
 - **Move:** drag it to another folder. With the keyboard, press <kbd>Alt</kbd> <kbd>M</kbd>.
 - **Rename:** press <kbd>F2</kbd>, or change the title of the note.
-- **Sort:** open the menu next to **Files** and choose **Sort by last edit**. Folders stay on top, by name. This device remembers your choice.
+- **New folder:** open the menu with the three dots above the files. For a folder inside another one, right-click that one.
+- **Sort:** choose **Sort by last edit** in the menu with the three dots. Folders stay on top, by name. This device remembers your choice.
 - **Select several:** <kbd>Ctrl/⌘</kbd>-click adds one, <kbd>Shift</kbd>-click a range. Then drag them, or delete them together.
 
 Links in your other notes follow when you move or rename a file.
@@ -76,7 +75,7 @@ Very long files are cut, see [Limits](../reference/limits.md#size).
 
 ## Trash
 
-Deleted files are in **Trash**, at the bottom of the sidebar, for **30 days**. Until then you can restore them. What you deleted last is at the top, with the day. In a long list, type a few words of the name or folder to find something. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
+Deleted files are in the trash can at the bottom of the sidebar, **Trash**, for **30 days**. Until then you can restore them. What you deleted last is at the top, with the day. In a long list, type a few words of the name or folder to find something. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
 
 A folder can hold files that Folio doesn't show, such as hidden ones that another program made. Folio never deletes those. When you move such a folder to the trash or rename it, it stays on the disk with these files, and Folio no longer lists it.
 

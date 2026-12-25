@@ -66,76 +66,51 @@
   border-radius: 50%;
   background: var(--muted);
 }
-.fn-item.chat-all {
-  color: var(--muted);
-}
 
-/* In the list of all chats, a row opens its chat. What else can be done with it is at the end. */
-.fn-result.chat-row {
+/* All chats in the sidebar, by day. */
+.chat-list {
+  flex: 1 0 auto;
+  padding-bottom: 32px;
+}
+.chat-list section {
+  margin-bottom: 8px;
+}
+.chat-list h2 {
+  margin: 0;
+  padding: 4px 9px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.chat-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-list .fn-item {
+  justify-content: flex-start;
   gap: 0;
-  padding: 0;
+  width: 100%;
+  text-align: left;
 }
-.fn-result .chat-open {
-  flex: 1;
-  padding: 9px;
-  font-size: inherit;
-}
-.chat-open > svg {
-  color: var(--muted);
-}
-.chat-open > div {
-  min-width: 0;
-}
-.fn-result .chat-open:hover {
-  background: none;
-}
-.fn-result .chat-open div > span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  margin-top: 4px;
-  color: var(--muted);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.chat-row .chat-name {
-  margin: 9px;
-}
-.chat-row .chat-name:only-child {
-  width: calc(100% - 18px);
-}
-.chat-tools {
-  display: flex;
-  padding-right: 5px;
-}
-.fn-result > .chat-tools {
-  flex: none;
-}
-.chat-tools .icon {
-  justify-content: center;
-  width: var(--button-m);
-  min-height: var(--button-m);
-  padding: 0;
-  color: var(--muted);
-}
-@media (hover: hover) {
-  .chat-row:hover {
-    background: var(--hover);
-  }
-  .chat-row:not(:hover, :focus-within) .chat-tools {
-    opacity: 0;
-  }
-  .chat-tools .icon:hover {
-    color: var(--fg);
-  }
-}
-.fn-result .chat-delete {
-  color: var(--danger);
-}
-.fn-results > .chat-more {
+.chat-list .fn-label small {
   display: block;
-  margin: 6px auto 2px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.chat-list .fn-item:has(small) {
+  padding-block: 4px;
+}
+.chat-list .chat-name {
+  border: none;
+}
+.chat-more {
+  display: block;
+  margin: 0 auto;
+  padding: 6px 12px;
   color: var(--muted);
 }
 .chat-line {

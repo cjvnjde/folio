@@ -26,12 +26,18 @@ export interface NavigationProps {
   onShowTree: () => void
   onClose: () => void
   onError: (message: string) => void
-  /** Starts a chat without a note. */
-  onChat?: () => void
-  /** Opens a chat that the search found. */
-  onOpenChat?: (chat: ChatInfo) => void
-  /** The last of those chats. */
-  chats?: ReactNode
+  /** What the list of chats needs, if there is an AI. */
+  chats?: {
+    /** The chat that is open. */
+    active: string
+    /** Those that have something new to read or to answer. */
+    news: string[]
+    /** Starts one without a note. */
+    create: () => void
+    open: (chat: ChatInfo) => void
+    /** Asks before it deletes one for good. */
+    remove: (chat: ChatInfo) => void
+  }
   /** Leads to the scheduled tasks, if there are any. */
   scheduled?: ReactNode
   footer?: ReactNode

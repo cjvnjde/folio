@@ -115,15 +115,17 @@ export function reportOutcome(requestId: string, outcome: EditOutcome, signal?: 
   )
 }
 
-// All chats, the latest first, or those that have the words of a search. With `own`
-// only the ones without a note.
+/** All chats, only those without a note, or only those of notes. */
+export type ChatKind = 'all' | 'own' | 'note'
+
+// Chats, the latest first, or those that have the words of a search.
 export function getChats(
-  { search, own, limit, offset }: { search?: string; own?: boolean; limit?: number; offset?: number },
+  { search, kind, limit, offset }: { search?: string; kind?: ChatKind; limit?: number; offset?: number },
   signal?: AbortSignal,
 ) {
   const query = new URLSearchParams()
   if (search) query.set('search', search)
-  if (own) query.set('own', '')
+  if (kind && kind !== 'all') query.set('kind', kind)
   if (limit) query.set('limit', String(limit))
   if (offset) query.set('offset', String(offset))
   return json<wire.ChatList>(`/api/ai/chats?${query}`, { signal })

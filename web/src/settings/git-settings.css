@@ -1,16 +1,3 @@
-/* The dot at the settings when Git needs the owner. */
-.git-stuck {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .git-stuck {
-    animation: folio-fade var(--smooth) var(--ease);
-  }
-}
 .git-settings > small {
   margin: 0 0 6px;
 }

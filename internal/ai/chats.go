@@ -59,7 +59,12 @@ func (s *Service) listChats(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	chats, err := s.chats(r.Context(), oneLine(query.Get("search")), query.Has("own"))
+	kind := query.Get("kind")
+	if kind != "" && kind != "own" && kind != "note" {
+		wire.Fail(w, 400, "Invalid kind of chat.")
+		return
+	}
+	chats, err := s.chats(r.Context(), oneLine(query.Get("search")), kind)
 	if err != nil {
 		log.Printf("ai chats: %v", err)
 		refuse(w, errHistory)
@@ -70,12 +75,13 @@ func (s *Service) listChats(w http.ResponseWriter, r *http.Request) {
 }
 
 // chats are all chats, the latest first, or those with all words of a search in
-// their name or in one message. own leaves out those of notes.
-func (s *Service) chats(ctx context.Context, search string, own bool) ([]ChatInfo, error) {
+// their name or in one message. The kind own leaves out those of notes, and note leaves
+// out the others.
+func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT conversation_id,document_id,MAX(finished),
  COALESCE((SELECT title FROM ai_chats WHERE id=t.conversation_id),''),
  (SELECT prompt FROM ai_turns WHERE document_id=t.document_id AND conversation_id=t.conversation_id ORDER BY seq LIMIT 1)
- FROM ai_turns t WHERE conversation_id<>'' AND (document_id='' OR ?=0) GROUP BY document_id,conversation_id`, own)
+ FROM ai_turns t WHERE conversation_id<>'' AND ?1 IN ('',IIF(document_id='','own','note')) GROUP BY document_id,conversation_id`, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +106,7 @@ func (s *Service) chats(ctx context.Context, search string, own bool) ([]ChatInf
 		return nil, err
 	}
 	for _, r := range runs {
-		if r.ThreadID != "" || own && r.DocumentID != "" {
+		if r.ThreadID != "" || kind == "own" && r.DocumentID != "" || kind == "note" && r.DocumentID == "" {
 			continue
 		}
 		at := slices.IndexFunc(list, func(c ChatInfo) bool { return c.ID == r.ConversationID })

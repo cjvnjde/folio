@@ -12,17 +12,18 @@ export function ChatName({
 }: {
   title: string
   save: (title: string) => Promise<void>
-  close: () => void
+  /** The keyboard ended it, so the focus has to go somewhere. */
+  close: (byKey: boolean) => void
 }) {
   const busy = useRef(false)
-  async function done(field: HTMLInputElement) {
+  async function done(field: HTMLInputElement, byKey = false) {
     const next = field.value.trim()
     if (busy.current) return
-    if (next === title) return close()
+    if (next === title) return close(byKey)
     busy.current = true
     try {
       await save(next)
-      close()
+      close(byKey)
     } catch {
       // It stays open with what was written. Whoever saves says what went wrong.
       busy.current = false
@@ -42,9 +43,9 @@ export function ChatName({
         if (event.nativeEvent.isComposing || !['Enter', 'Escape'].includes(event.key)) return
         event.preventDefault()
         event.stopPropagation()
-        if (event.key === 'Enter') return void done(event.currentTarget)
+        if (event.key === 'Enter') return void done(event.currentTarget, true)
         busy.current = true
-        close()
+        close(true)
       }}
     />
   )

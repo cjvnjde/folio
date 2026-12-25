@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+import { act, type ComponentProps } from 'react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { getChats, renameChat, type ChatInfo, type Entry } from '../api'
+import { organize } from '../navigation/tree'
+import { render, type } from '../ui/testing'
+import { ChatList } from './ChatList'
+
+vi.mock('../api', async (original) => ({
+  ...(await original<typeof import('../api')>()),
+  getChats: vi.fn(),
+  renameChat: vi.fn(async () => {}),
+}))
+
+const now = new Date(2026, 5, 20, 12)
+const films: ChatInfo = { id: 'films', title: 'Slow films', at: now.toISOString() }
+const trains: ChatInfo = {
+  id: 'trains',
+  title: 'Trains',
+  at: new Date(2026, 5, 16, 9).toISOString(),
+  documentId: 'rome',
+}
+const note: Entry = { id: 'rome', path: 'Trips/Rome.md', kind: 'note', revision: 1, size: 1, hash: '' }
+const tree = organize([note], '', 'name')
+
+beforeEach(() => {
+  vi.useFakeTimers({ now })
+  vi.stubGlobal('CSS', { escape: (text: string) => text })
+  Element.prototype.scrollIntoView = () => {}
+  vi.mocked(getChats)
+    .mockReset()
+    .mockResolvedValue({ chats: [films, trains] })
+  return () => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+async function list(given: Partial<ComponentProps<typeof ChatList>> = {}) {
+  let changed = () => {}
+  const props = {
+    kind: 'all' as const,
+    shown: true,
+    online: true,
+    watch: (_: string, heard: () => void) => {
+      changed = heard
+      return () => {}
+    },
+    tree,
+    active: '',
+    news: [],
+    open: vi.fn(),
+    remove: vi.fn(),
+    onError: vi.fn(),
+    ...given,
+  }
+  const { host: page, rerender } = render(<ChatList {...props} />)
+  await act(async () => {})
+  const row = (id: string) => page.querySelector<HTMLElement>(`button[data-chat="${id}"]`)!
+  const press = (target: HTMLElement, key: string) =>
+    act(async () => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    })
+  return {
+    ...props,
+    page,
+    row,
+    press,
+    update: (next: Partial<typeof props>) => act(async () => rerender(<ChatList {...props} {...next} />)),
+    changed: () => act(async () => changed()),
+  }
+}
+
+it('lists chats by day, with the note of those that have one', async () => {
+  const { page, row, open } = await list({ active: 'films', news: ['trains', 'films'] })
+  expect([...page.querySelectorAll('h2')].map((day) => day.textContent)).toEqual(['Today', 'Last 7 days'])
+  expect(row('films').ariaCurrent).toBe('page')
+  expect(row('trains').textContent).toBe('TrainsRome')
+  // The open chat has nothing new.
+  expect([...page.querySelectorAll('[aria-label="New answer"]')].map((dot) => dot.parentElement)).toEqual([
+    row('trains'),
+  ])
+  await act(async () => row('trains').click())
+  expect(open).toHaveBeenCalledExactlyOnceWith(trains)
+})
+
+it('asks only while it is shown, and follows what other devices do', async () => {
+  const { page, row, changed, update } = await list({ shown: false })
+  expect(getChats).not.toHaveBeenCalled()
+  await update({ shown: true })
+  expect(row('films')).toBeTruthy()
+  vi.mocked(getChats).mockResolvedValue({ chats: [{ ...films, title: 'Renamed elsewhere' }] })
+  await changed()
+  expect(page.textContent).toContain('Renamed elsewhere')
+  // Without a connection it keeps what it has.
+  await update({ online: false })
+  expect(row('films')).toBeTruthy()
+})
+
+it('shows one kind at once, and asks for more of it', async () => {
+  const { page, row, update } = await list()
+  let answer = (_: Awaited<ReturnType<typeof getChats>>) => {}
+  vi.mocked(getChats).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  await update({ kind: 'own' })
+  expect(row('films')).toBeTruthy()
+  expect(row('trains')).toBeNull()
+  await act(async () => answer({ chats: [films], more: true }))
+  vi.mocked(getChats)
+    .mockClear()
+    .mockResolvedValueOnce({ chats: [films], more: true })
+  vi.mocked(getChats).mockResolvedValue({ chats: [{ ...films, id: 'older', title: 'Older' }] })
+  await act(async () => page.querySelector<HTMLElement>('.chat-more')!.click())
+  expect(vi.mocked(getChats).mock.calls.map(([asked]) => asked)).toEqual([
+    { kind: 'own', limit: 100, offset: 0 },
+    { kind: 'own', limit: 100, offset: 100 },
+  ])
+  expect(row('older')).toBeTruthy()
+  expect(page.querySelector('.chat-more')).toBeNull()
+})
+
+it('tells why there is nothing', async () => {
+  vi.mocked(getChats).mockResolvedValue({ chats: [] })
+  const { page, update } = await list()
+  const said = () => page.querySelector('[role="status"]')?.textContent
+  expect(said()).toBe('No chats yet')
+  await update({ kind: 'note' })
+  expect(said()).toBe('No chats in notes')
+  await update({ kind: 'own', online: false })
+  expect(said()).toBe('Chats need a connection')
+})
+
+it('works with the keyboard: moves, renames and asks to delete', async () => {
+  const { page, row, press, remove, onError } = await list()
+  act(() => row('films').focus())
+  await press(row('films'), 'ArrowDown')
+  expect(document.activeElement).toBe(row('trains'))
+  await press(row('trains'), 'Delete')
+  expect(remove).toHaveBeenCalledExactlyOnceWith(trains)
+
+  await press(row('trains'), 'F2')
+  const field = page.querySelector<HTMLInputElement>('.chat-name')!
+  expect(document.activeElement).toBe(field)
+  vi.mocked(renameChat).mockRejectedValueOnce(new Error('No connection'))
+  type(field, 'By train')
+  await press(field, 'Enter')
+  expect(onError).toHaveBeenCalledExactlyOnceWith('No connection')
+  expect(field.isConnected).toBe(true)
+  vi.mocked(getChats).mockResolvedValue({ chats: [films, { ...trains, title: 'By train' }] })
+  await press(field, 'Enter')
+  expect(renameChat).toHaveBeenLastCalledWith('trains', 'By train')
+  expect(row('trains').textContent).toBe('By trainRome')
+  expect(document.activeElement).toBe(row('trains'))
+})
+
+it('has a menu for each chat', async () => {
+  const { row, press, remove } = await list()
+  act(() => row('films').focus())
+  await press(row('films'), 'ContextMenu')
+  await act(async () => vi.advanceTimersByTimeAsync(50))
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  expect(items.map((item) => item.textContent.trim())).toEqual(['RenameF2', 'Delete'])
+  await act(async () => items[1].click())
+  expect(remove).toHaveBeenCalledExactlyOnceWith(films)
+})

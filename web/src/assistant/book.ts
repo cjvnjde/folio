@@ -322,10 +322,10 @@ export class Book {
     this.set(id, { conversations })
     this.persist('chat', id, conversations)
   }
-  /** The chats without a note where the owner has something to read or to answer. */
-  news() {
+  /** The chats where the owner has something to read or to answer, without that of the open note. */
+  news(open = '') {
     return [...this.pages].flatMap(([key, page]) => {
-      const chat = chatOf(key)
+      const chat = chatOf(key) ?? (key === open ? undefined : page.conversationId)
       return chat && (page.unread || page.pending?.question) ? [chat] : []
     })
   }

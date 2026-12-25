@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest'
-import { dateLabel, isDate } from './dates'
+import { expect, it, vi } from 'vitest'
+import { dateLabel, day, isDate, period } from './dates'
 
 it('writes a date and its time in the way of the language here', () => {
   const day = new Date(2026, 11, 30, 9, 30)
@@ -18,4 +18,19 @@ it('leaves all other text as it is', () => {
     expect(dateLabel(text)).toBe(text)
   }
   for (const text of ['2026-02-30', '2026-13-01', '2026-12-30T25:00']) expect(dateLabel(text)).toBe(text)
+})
+
+it('tells how long ago a day was, by the calendar', () => {
+  vi.useFakeTimers({ now: new Date(2026, 2, 3, 0, 5) })
+  const at = (...date: [number, number, number, number]) => new Date(...date).toISOString()
+  const month = (year: number, index: number, options: Intl.DateTimeFormatOptions = {}) =>
+    new Date(year, index).toLocaleDateString(undefined, { month: 'long', ...options })
+  expect(day(at(2026, 2, 3, 0))).toBe('Today')
+  expect(day(at(2026, 2, 2, 23))).toBe('Yesterday')
+  expect(period(at(2026, 2, 2, 1))).toBe('Yesterday')
+  expect(period(at(2026, 2, 1, 23))).toBe('Last 7 days')
+  expect(period(at(2026, 1, 25, 1))).toBe('Last 7 days')
+  expect(period(at(2026, 1, 24, 23))).toBe(month(2026, 1))
+  expect(period(at(2025, 11, 31, 12))).toBe(month(2025, 11, { year: 'numeric' }))
+  vi.useRealTimers()
 })

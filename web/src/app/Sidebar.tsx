@@ -23,7 +23,11 @@ export function Sidebar({
         <Drawer.Backdrop className="veil" />
         <Drawer.Viewport className="drawer">
           {/* Its focus would bring back the keyboard of a phone. */}
-          <Drawer.Popup className="navigation" aria-label="Files" finalFocus={(type) => type === 'keyboard'}>
+          <Drawer.Popup
+            className="navigation"
+            aria-label="Sidebar"
+            finalFocus={(type) => type === 'keyboard'}
+          >
             <Drawer.Content className="drawer-content">{children}</Drawer.Content>
           </Drawer.Popup>
         </Drawer.Viewport>
