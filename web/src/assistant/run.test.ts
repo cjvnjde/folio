@@ -206,6 +206,16 @@ it('goes on when the server started again', async () => {
   expect(stopRun).not.toHaveBeenCalled()
 }, 9000)
 
+it('shows what the assistant did at once, and keeps the line about what it does', async () => {
+  const { done, send, last } = await started()
+  const read = { kind: 'web' as const, text: 'Read', url: 'https://example.org' }
+  send({ progress: 'Reading 2 sources…' })
+  send({ did: read })
+  expect(last()).toMatchObject({ progress: 'Reading 2 sources…', activity: [read] })
+  send({ done: true })
+  await done
+})
+
 it('shows the newest plan before everything else', async () => {
   const { done, send, last } = await started()
   const plan = (status: StepStatus) => ({

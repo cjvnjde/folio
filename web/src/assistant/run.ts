@@ -224,12 +224,11 @@ export async function follow(
             message = event.message
             update(shown)
           }
-          // It shows with what comes next.
           if (event.did) {
             activity =
               event.did.kind === 'plan' ? [event.did, ...withoutPlan(activity)] : [...activity, event.did]
             // The answer can have come from another device.
-            if (event.did.kind === 'question') update({ stream: '', progress: '' })
+            update(event.did.kind === 'question' ? { stream: '', progress: '' } : shown)
           }
           if (event.compacted) compacted?.(event.compacted)
           if (event.canvas) void answer(event.canvas)

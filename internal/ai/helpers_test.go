@@ -280,6 +280,12 @@ func TestTheWebIsReadSideBySide(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	s.web = tools.NewWebAccess(tools.WebConfig{SearchURL: search.URL})
 	w := prepared(t, s, snapshot("pages", "one two"))
+	var said []string
+	w.send = func(e RunEvent) {
+		if e.Progress != "" {
+			said = append(said, e.Progress)
+		}
+	}
 	calls := []toolCall{toolCallOf("1", "web_search", `{"query":"a"}`), toolCallOf("2", "list", `{}`), toolCallOf("3", "web_search", `{"query":"b"}`)}
 	if _, err := w.addResults(t.Context(), completion{ToolCalls: calls}); err != nil {
 		t.Fatal(err)
@@ -291,6 +297,19 @@ func TestTheWebIsReadSideBySide(t *testing.T) {
 	}
 	if len(w.activity) != 3 || w.activity[2].Query != "b" {
 		t.Errorf("%+v", w.activity)
+	}
+	// One line for both, or the owner sees lines that change too fast to read.
+	if n := slices.Index(said, "Searching the web…"); n != 0 || slices.Contains(said[1:], said[0]) {
+		t.Errorf("said %q", said)
+	}
+	said = nil
+	together.Add(2)
+	calls = []toolCall{toolCallOf("1", "web_search", `{"query":"a"}`), toolCallOf("2", "web_search", `{"query":"b"}`), toolCallOf("3", "open_url", `{"url":"http://127.0.0.1/"}`)}
+	if _, err := w.addResults(t.Context(), completion{ToolCalls: calls}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(said, []string{"Reading 3 sources…"}) {
+		t.Errorf("said %q", said)
 	}
 }
 

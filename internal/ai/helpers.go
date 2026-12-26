@@ -274,9 +274,16 @@ func (w *work) ahead(ctx context.Context, calls []toolCall) {
 	if len(some) < 2 {
 		return
 	}
+	// One line stands for all. Their own would follow each other too fast to read.
+	var line string
 	places := make(chan struct{}, maxHelpers)
-	for _, i := range some {
+	for n, i := range some {
 		t, _ := w.tool(calls[i].Function.Name)
+		if own := doing(t, calls[i]); n == 0 {
+			line = own
+		} else if own != line {
+			line = fmt.Sprintf("Reading %d sources…", len(some))
+		}
 		done := make(chan answered, 1)
 		w.ready[i] = sync.OnceValue(func() answered { return <-done })
 		c, paid := w.callFor(ctx)
@@ -290,5 +297,5 @@ func (w *work) ahead(ctx context.Context, calls []toolCall) {
 			out.media, out.paid = c.Media, *paid
 		}()
 	}
-	w.report(fmt.Sprintf("Reading %d sources…", len(some)))
+	w.report(line)
 }

@@ -172,12 +172,12 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 			return answered{}, err
 		}
 	}
-	w.report(doing(t, call))
 	if ran, ok := w.ready[at]; ok {
 		out := ran()
 		w.paid = append(w.paid, out.paid...)
 		return out, out.err
 	}
+	w.report(doing(t, call))
 	c, paid := w.callFor(ctx)
 	standUp := func() {}
 	if !slices.Contains(t.Needs, tools.Web) {
