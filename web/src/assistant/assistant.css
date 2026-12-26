@@ -661,6 +661,52 @@
   max-width: min(350px, 92vw);
   max-height: min(48dvh, var(--available-height));
 }
+/* As wide with the icons of a chat as without them. */
+.ai-chats {
+  width: min(300px, 92vw - 12px);
+}
+.ai-chat-mark {
+  display: flex;
+  flex: none;
+  width: 17px;
+}
+.ai-chat-mark + span {
+  flex: 1;
+}
+/* Only at the chat under the mouse, or at the one that was held with a finger. */
+.ai-chat-tools {
+  display: none;
+  flex: none;
+  margin: -4px -5px -4px 0;
+}
+.ai-chats .is-held {
+  background: var(--hover);
+}
+.ai-chats .is-held > .ai-chat-tools {
+  display: flex;
+}
+@media (hover: hover) {
+  .ai-chats [data-highlighted] > .ai-chat-tools {
+    display: flex;
+  }
+}
+.ai-chat-tools .icon {
+  width: var(--button-s);
+  height: var(--button-s);
+}
+.ai-chat-tools svg {
+  width: 16px;
+  height: 16px;
+}
+/* The name stays where it was, and the row as high. */
+.ai-chat-rename {
+  flex: 1;
+  min-width: 0;
+  margin: -5px -8px -5px -9px;
+}
+.ai-chats [data-chat]:has(> .ai-chat-rename) {
+  background: none;
+}
 .menu.ai-picker {
   position: absolute;
   width: 100%;
@@ -1989,6 +2035,13 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   .ai-composer.is-expanded .ai-header {
     padding: 6px 5px;
   }
+  .ai-chat-tools {
+    margin-block: -5px;
+  }
+  .ai-chat-tools .icon {
+    width: var(--button-touch);
+    height: var(--button-touch);
+  }
   .ai-queue button {
     width: var(--button-touch);
     height: 34px;
@@ -2067,7 +2120,8 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
       opacity var(--quick) var(--ease),
       visibility var(--quick);
   }
-  .typing-row {
+  .typing-row,
+  .ai-chat-tools {
     animation: folio-fade var(--quick) var(--ease);
   }
   .ai-layer:is(.is-typing, .is-selecting) > :is(.ai-composer, .ai-bubble) {

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, createRef } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { getChat, type Conversation } from '../api'
+import { getChat, renameChat, type Conversation } from '../api'
+import { type } from '../ui/testing'
 import { render } from '../ui/testingDom'
 import { OwnChatView } from './OwnChatView'
 import { workspace } from './testing'
@@ -10,6 +11,7 @@ vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   getChat: vi.fn(),
   getRuns: vi.fn(async () => []),
+  renameChat: vi.fn(async () => {}),
 }))
 beforeEach(() => void vi.mocked(getChat).mockReset())
 
@@ -25,6 +27,8 @@ async function open({ fresh = false, online = true } = {}) {
     <OwnChatView {...{ book, own, input: createRef<HTMLElement>() }} options={{ ...options, own }} />,
   )
   return {
+    bar,
+    options,
     onTitle,
     name: () => bar.querySelector('.ai-title, .ai-menu-trigger')!.textContent,
     text: () => host.querySelector('.ai-log')!.textContent,
@@ -67,4 +71,22 @@ it('says why a chat can’t be shown', async () => {
   await failed.fail()
   expect(failed.name()).toBe('')
   expect(failed.text()).toBe('No answer')
+})
+
+it('is renamed and deleted in the menu behind its title', async () => {
+  const { bar, options, name, answer } = await open()
+  await answer(messages)
+  const choose = async (label: string) => {
+    await act(async () => bar.querySelector<HTMLElement>('[aria-label="Chat options"]')!.click())
+    const items = [...document.querySelectorAll<HTMLElement>('.ai-menu[data-open] [role="menuitem"]')]
+    await act(async () => items.find((item) => item.textContent.trim() === label)!.click())
+  }
+  await choose('Rename')
+  const field = bar.querySelector<HTMLInputElement>('.chat-name')!
+  type(field, 'Quiet films')
+  await act(async () => field.blur())
+  expect(renameChat).toHaveBeenCalledWith('c', 'Quiet films')
+  expect(name()).toBe('Quiet films')
+  await choose('Delete')
+  expect(options.removeChat).toHaveBeenCalledWith({ id: 'c', title: 'Quiet films', at: '' })
 })

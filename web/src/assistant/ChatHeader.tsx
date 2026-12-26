@@ -1,23 +1,11 @@
 import type { RefObject } from 'react'
-import { Menu } from '@base-ui/react/menu'
-import {
-  Check,
-  Maximize2,
-  MessageSquarePlus,
-  Minimize2,
-  Minus,
-  PanelBottom,
-  PanelRight,
-  PictureInPicture2,
-  X,
-} from 'lucide-react'
-import { titleOf } from '../chats/title'
+import { Maximize2, Minimize2, Minus, PanelBottom, PanelRight, PictureInPicture2, X } from 'lucide-react'
 import { noteName } from '../vault/paths'
-import { ChatTitle } from './ChatTitle'
 import { focusWithoutKeyboard } from './focusWithoutKeyboard'
 import { ModelMenus } from './ModelMenus'
+import { NoteChats } from './NoteChats'
 import { chatTitle } from './ownChat'
-import { allChats, chatPending, conversation } from './pageState'
+import { chatPending, conversation } from './pageState'
 import type { Surface } from './types'
 
 interface Props extends Surface {
@@ -69,43 +57,13 @@ export function ChatHeader(props: Props) {
           <span>{title}</span>
         </button>
       ) : (
-        <ChatTitle
-          {...{ book, page, doc, options, title }}
-          label="Chats of this note"
-          menu={{
-            ...menu,
-            onOpenChange(show) {
-              onMenu(show)
-              if (show) void book.refresh(id)
-            },
+        <NoteChats
+          {...{ book, page, doc, options, title, menu }}
+          open={(chat) => {
+            if (!chat || chat !== page.conversationId) book.selectChat(id, chat)
+            expand(!!chat)
           }}
-        >
-          <Menu.Item
-            onClick={() => {
-              book.selectChat(id)
-              expand(false)
-            }}
-          >
-            <MessageSquarePlus size={16} /> New chat
-          </Menu.Item>
-          {allChats(page).map((item) => (
-            <Menu.Item
-              key={item.id}
-              onClick={() => {
-                if (item.id !== page.conversationId) book.selectChat(id, item.id)
-                expand(true)
-              }}
-            >
-              <span>{item.title || titleOf(item.messages[0]?.text)}</span>
-              {item.id === page.conversationId && <Check className="ml-auto" size={15} />}
-            </Menu.Item>
-          ))}
-          {page.historyError && (
-            <div className="ai-warning" role="alert">
-              {page.historyError}
-            </div>
-          )}
-        </ChatTitle>
+        />
       )}
       <ModelMenus {...{ book, page, doc, options, menu }} />
       {size && (

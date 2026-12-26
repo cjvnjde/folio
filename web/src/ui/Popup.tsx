@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent, type ReactNode } from 'react'
+import { useRef, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { MenuPopup } from './MenuPopup'
 import { useKeyboardOpen } from './typing'
@@ -16,6 +16,8 @@ export function Popup({
   align = 'end',
   onOpenChange,
   refocus,
+  actions,
+  still,
 }: {
   label: string
   title?: string
@@ -26,6 +28,10 @@ export function Popup({
   onOpenChange?: (open: boolean) => void
   /** Takes the focus back once the menu has closed, unless it is somewhere else by then. */
   refocus?: () => void
+  /** For closing it from outside. */
+  actions?: RefObject<Menu.Root.Actions | null>
+  /** Something is being written in the menu, so the mouse must not take the focus along. */
+  still?: boolean
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const typing = useKeyboardOpen()
@@ -43,7 +49,8 @@ export function Popup({
     <Menu.Root
       modal={false}
       // The highlight comes with the focus, and a tap counts as hovering too.
-      highlightItemOnHover={!typing}
+      highlightItemOnHover={!typing && !still}
+      actionsRef={actions}
       onOpenChange={onOpenChange}
       onOpenChangeComplete={(open) => {
         if (!open) closed()

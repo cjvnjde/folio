@@ -26,10 +26,13 @@ export function useHold(held: (target: Element) => void) {
   })
   useEffect(() => end, [])
   return {
-    onPointerDown({ isPrimary, button, target, clientX: x, clientY: y }: PointerEvent) {
+    onPointerDown({ button, target, clientX: x, clientY: y }: PointerEvent) {
+      // Not by `isPrimary`: iPhones can miss that a finger was lifted, and take the next
+      // one for the second.
+      const second = !!press.current
       end()
       done.current = false
-      if (!isPrimary || button) return
+      if (second || button) return
       press.current = { target: target as Element, x, y, timer: window.setTimeout(hold, HOLD) }
     },
     onPointerMove({ clientX, clientY }: PointerEvent) {
@@ -45,6 +48,7 @@ export function useHold(held: (target: Element) => void) {
       hold()
     },
     onClickCapture(event: MouseEvent) {
+      end()
       if (!done.current) return
       done.current = false
       event.preventDefault()

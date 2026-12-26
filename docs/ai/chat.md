@@ -24,7 +24,7 @@ It can do the same as a chat in a note. It only doesn't know which note you mean
 **Chats** in the sidebar lists all your chats, with the latest first. Below the name of a chat is the note that it belongs to. A blue dot marks a new answer. The filter above the list shows only chats without a note, or only those in notes.
 
 - **Search:** the [search](../organize/files-and-search.md#search) finds chats by their name and by all messages. You can also ask: “What did we say about slow films last week?”
-- **Rename or delete:** right-click a chat in the list, or open the menu behind its title. On a touchscreen, press and hold it. A deleted chat is gone for good, but what it changed in your notes stays.
+- **Rename or delete:** right-click a chat in the list. In a note, open the menu behind the title of its chat, and rest the mouse on one: two icons appear. On a touchscreen, press and hold the chat in either list. A deleted chat is gone for good, but what it changed in your notes stays.
 
 ## Point to a passage or a file
 
