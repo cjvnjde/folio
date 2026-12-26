@@ -8,6 +8,7 @@ import { blockNames } from './presentation'
 import { renderBlock, type Block } from './render'
 import { referenceTarget } from '../markdown/references'
 import { whileResting } from '../ui/rest'
+import { linkTarget } from '../vault/links'
 import { OtherNotes } from './views'
 
 export interface SourcePreview {
@@ -36,18 +37,17 @@ export function previewAt(state: EditorState, pos: number, side: -1 | 1 = 1): So
           ? text(url.from, url.to)
           : referenceTarget(syntaxTree(state), state.doc, (key && text(key.from + 1, key.to - 1)) || label)
         if (!target) return null
-        const path = target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1')
         return {
           from,
           to,
           kind: 'embed',
           source: url ? text(from, to) : `![${label}](${target})`,
-          target: path,
+          target: linkTarget(target, false),
         }
       }
       case 'WikiEmbed': {
         const source = text(from, to)
-        return { from, to, kind: 'embed', source, target: source.slice(3, -2).split('|', 1)[0].trim() }
+        return { from, to, kind: 'embed', source, target: linkTarget(source.slice(3, -2), true).trim() }
       }
       case 'HTMLTag':
       case 'HTMLBlock': {

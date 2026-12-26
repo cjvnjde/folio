@@ -8,6 +8,7 @@ import { followsMarker, startsText } from '../markdown/footnotes'
 import { referenceTarget } from '../markdown/references'
 import { keys } from '../ui/shortcuts'
 import { isDictated } from '../vault/dictated'
+import { linkTarget } from '../vault/links'
 import { keepsBlanks } from '../vault/noteFolders'
 import { BlankWidget } from './blanks'
 import { calloutStyle, readCallout, type Callout } from './callouts'
@@ -188,7 +189,7 @@ const math: Draw = (page, node) => {
 
 const wikiEmbed: Draw = (page, node) => {
   const source = page.text(node)
-  page.embed(node.from, node.to, source, source.slice(3, -2).split('|', 1)[0].trim(), true)
+  page.embed(node.from, node.to, source, linkTarget(source.slice(3, -2), true).trim(), true)
   return false
 }
 
@@ -196,8 +197,7 @@ const wiki: Draw = (page, node) => {
   const { from, to } = node
   const value = page.text(node).slice(2, -2),
     pipe = value.indexOf('|')
-  const target = pipe === -1 ? value : value.slice(0, pipe)
-  page.link(from, to, from + 2 + pipe + 1, to - 2, target.trim(), true)
+  page.link(from, to, from + 2 + pipe + 1, to - 2, linkTarget(value, true).trim(), true)
   return false
 }
 
@@ -243,7 +243,7 @@ const link: Draw = (page, node) => {
     ? page.text(url)
     : referenceTarget(page.tree, page.doc, (key && page.text(key).slice(1, -1)) || label)
   if (!target) return false
-  const path = target.replace(/^<|>$/g, '').replace(/\\([\\()])/g, '$1')
+  const path = linkTarget(target, false)
   if (name === 'Image') {
     page.embed(from, to, url ? page.text(node) : `![${label}](${target})`, path, false)
     return false

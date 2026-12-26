@@ -30,3 +30,22 @@ describe('an escaped character', () => {
     expect(atoms(editor('a \\# b', { revealMarkup: true }))).toEqual([])
   })
 })
+
+describe('a link', () => {
+  const target = (text: string) => {
+    const targets: string[] = []
+    for (const source of editor(text).facet(EditorView.decorations))
+      if (typeof source !== 'function')
+        source.between(0, text.length, (_from, _to, { spec }) => {
+          const to = spec.attributes?.['data-folio-link']
+          if (to) targets.push(to)
+        })
+    return targets
+  }
+  it('leads where Markdown says, without what only its syntax needs', () => {
+    expect(target('[a](https://example.org/?a=1&amp;b=2).')).toEqual(['https://example.org/?a=1&b=2'])
+    expect(target('[a](my\\_note.md).')).toEqual(['my_note.md'])
+    expect(target('[a](<b (1).md>).')).toEqual(['b (1).md'])
+    expect(target('[[Note\\|name]].')).toEqual(['Note'])
+  })
+})

@@ -2,7 +2,7 @@ import type { Entry } from '../api'
 import { markdownSupport } from '../markdown/grammar'
 import { htmlImages } from '../markdown/htmlImages'
 import { imagePath, linkedFile } from '../vault/fileTypes'
-import { resolve } from '../vault/links'
+import { linkTarget, resolve } from '../vault/links'
 
 /** A picture in the vault, or one on the web. */
 export type Picture = { entry: Entry; address?: undefined } | { address: string; entry?: undefined }
@@ -23,18 +23,10 @@ export function firstPicture(text: string, path: string, entries: Entry[]) {
   markdownSupport.language.parser.parse(text).iterate({
     enter({ name, from, to, node }) {
       if (found) return false
-      if (name === 'WikiEmbed')
-        take(
-          text
-            .slice(from + 3, to - 2)
-            .split('|')[0]
-            .trim(),
-          true,
-        )
+      if (name === 'WikiEmbed') take(linkTarget(text.slice(from + 3, to - 2), true).trim(), true)
       else if (name === 'Image') {
         const url = node.getChild('URL')
-        const target = url && text.slice(url.from, url.to).replace(/^<|>$/g, '')
-        if (target) take(target.replace(/\\([!-/:-@[-`{-~])/g, '$1'), false)
+        if (url) take(linkTarget(text.slice(url.from, url.to), false), false)
       } else if (name === 'HTMLTag' || name === 'HTMLBlock')
         for (const { src } of htmlImages(text.slice(from, to))) if (!found) take(src, false)
     },

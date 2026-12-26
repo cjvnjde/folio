@@ -29,6 +29,8 @@ describe('previewAt', () => {
       source: '![[picture.png|200]]',
       target: 'picture.png',
     })
+    expect(at('| A |\n| - |\n| ![[pic¦ture.png\\|200]] |')?.target).toBe('picture.png')
+    expect(at('![a¦](my\\_logo.png)')?.target).toBe('my_logo.png')
     expect(at('<img src="a.png" al¦t="">')).toEqual({
       kind: 'html',
       source: '<img src="a.png" alt="">',

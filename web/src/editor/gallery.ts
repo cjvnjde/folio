@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type Text as Doc } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
 import { linkedFile, picturePath } from '../vault/fileTypes'
+import { linkTarget } from '../vault/links'
 import { reel } from './reel'
 import type { Span } from './textChanges'
 
@@ -27,9 +28,11 @@ export function galleryAt(tree: Tree, doc: Doc, pos: number): Picture[] | null {
     enter({ name, from, to, node }) {
       if (name !== 'Image' && name !== 'WikiEmbed') return
       if (name === 'WikiEmbed') {
-        const [target, alias = ''] = doc.sliceString(from + 3, to - 2).split('|')
+        const written = doc.sliceString(from + 3, to - 2),
+          target = linkTarget(written, true).trim()
+        const [, alias = ''] = written.split('|')
         const width = Number(/^(\d{1,4})(?:x\d{1,4})?$/.exec(alias)?.[1] ?? 0)
-        pictures.push({ from, to, target: target.trim(), wiki: true, alt: width ? '' : alias, width })
+        pictures.push({ from, to, target, wiki: true, alt: width ? '' : alias, width })
         return false
       }
       const url = node.getChild('URL'),
@@ -38,7 +41,7 @@ export function galleryAt(tree: Tree, doc: Doc, pos: number): Picture[] | null {
       pictures.push({
         from,
         to,
-        target: url ? plain(url.from, url.to).replace(/^<|>$/g, '') : '',
+        target: url ? linkTarget(doc.sliceString(url.from, url.to), false) : '',
         wiki: false,
         alt: marks.length > 1 ? plain(marks[0].to, marks[1].from) : '',
         width: 0,
