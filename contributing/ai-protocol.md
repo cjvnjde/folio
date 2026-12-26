@@ -300,7 +300,7 @@ When a run ends, or waits for the owner, a notification goes to the devices that
 
 `notifications.js` is part of the service worker, which only the built app has. To try it, use the built app in the Android emulator: the push service of Google works there without an account. That of Apple doesn't work in the simulator.
 
-**Some things still need an open page:** drawing on a canvas or on a picture, the question before an MCP tool may change something, the size of a block, and a generated icon, which the owner looks at before it is used.
+**Some things still need an open page:** drawing on a canvas or on a picture, the question before an MCP tool may change something, the size of a block, and **Generate icon**, where the owner looks at the picture before it is used. An icon that the assistant sets doesn't need one.
 
 ### Page chat
 

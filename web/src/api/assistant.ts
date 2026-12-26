@@ -9,6 +9,7 @@ import type { Entry, Thread } from './wire/vault'
 export type VaultAction = { path: string } & (
   | { kind: 'edit'; entry: Entry; edits: wire.ProposedEdit[] }
   | { kind: 'move'; entry?: Entry; to: string }
+  | { kind: 'icon'; entry?: Entry; picture?: string }
   | { kind: 'create_note'; text: string }
   | { kind: 'create_folder' }
   | { kind: 'copy'; entry: Entry }

@@ -294,16 +294,6 @@ func isMarkup(p string) bool {
 	return false
 }
 
-// iconPage returns the ID of the page that a picture is the icon of, or "".
-func iconPage(p string) string {
-	name, icon := strings.CutPrefix(p, "assets/page-icons/")
-	page, png := strings.CutSuffix(name, ".png")
-	if !icon || !png {
-		return ""
-	}
-	return page
-}
-
 // withoutPage tells whether a file is the icon of a page that is deleted for good.
 func (s *Store) withoutPage(p string, expired map[string]bool) (bool, error) {
 	page := iconPage(p)

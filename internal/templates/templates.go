@@ -45,16 +45,6 @@ var (
 	untitled    = regexp.MustCompile(`^Untitled(?: \(\d+\))?$`)
 	// What stays in a header after the folder property: an empty line or a comment.
 	kept = regexp.MustCompile(`^[ \t\r]*(?:#.*)?\n?$`)
-	icon = regexp.MustCompile(`^(?:[0-9#*]\x{FE0F}?\x{20E3}|` + flag + `|` + emoji + `(?:\x{200D}` + emoji + `)*) +`)
-)
-
-// One emoji at the start of a file name is the icon of the page. Go has no
-// class for them, so these are the blocks of Unicode that they come from.
-const (
-	flag  = `[\x{1F1E6}-\x{1F1FF}]{1,2}`
-	emoji = `[\x{A9}\x{AE}\x{203C}\x{2049}\x{2122}\x{2139}\x{2194}-\x{21AA}\x{231A}-\x{23FA}\x{24C2}\x{25AA}-\x{27BF}` +
-		`\x{2934}\x{2935}\x{2B05}-\x{2B55}\x{3030}\x{303D}\x{3297}\x{3299}\x{1F000}-\x{1FAFF}]` +
-		`[\p{M}\x{1F3FB}-\x{1F3FF}\x{E0020}-\x{E007F}]*` // variants, skin tones and regional flags
 )
 
 // Is tells whether a note is a template.
@@ -145,7 +135,8 @@ func (t Template) Text(notes Notes, name string, now time.Time) string {
 // The page title in a filename, empty while the page has none.
 func title(name string) string {
 	name = strings.TrimSuffix(path.Base(name), path.Ext(name))
-	name = strings.TrimSpace(icon.ReplaceAllString(name, ""))
+	_, name = vault.SplitTitle(name)
+	name = strings.TrimSpace(name)
 	if untitled.MatchString(name) {
 		return ""
 	}

@@ -602,6 +602,7 @@ export interface BlockLayout {
  */
 export const ChangeKindEdit = 'edit'
 export const ChangeKindMove = 'move'
+export const ChangeKindIcon = 'icon'
 export const ChangeKindCreateNote = 'create_note'
 export const ChangeKindCreateFolder = 'create_folder'
 export const ChangeKindCopy = 'copy'
@@ -615,6 +616,7 @@ export const ChangeKindDeleteThread = 'delete_thread'
 export type ChangeKind =
   | typeof ChangeKindEdit
   | typeof ChangeKindMove
+  | typeof ChangeKindIcon
   | typeof ChangeKindCreateNote
   | typeof ChangeKindCreateFolder
   | typeof ChangeKindCopy
@@ -644,6 +646,11 @@ export interface VaultAction {
    * To is where a move goes.
    */
   to?: string
+  /**
+   * Picture is a PNG that a note gets as its icon. Without it, the note loses the one
+   * that it has.
+   */
+  picture?: string
   /**
    * Text is the Markdown of a new note.
    */

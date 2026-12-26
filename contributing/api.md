@@ -222,7 +222,7 @@ The event stream sends provisional `delta` text and `progress` labels. A progres
 type ProposedEdit = {from: number, to: number, expected: string, replacement: string, layout?: BlockLayout}
 type VaultAction = {
   kind: 'edit' | 'move' | 'create_note' | 'create_folder' | 'copy' | 'trash' | 'restore'
-    | 'edit_file' | 'edit_canvas' | 'create_canvas' | 'thread' | 'delete_thread'
+    | 'edit_file' | 'edit_canvas' | 'create_canvas' | 'thread' | 'delete_thread' | 'icon'
   path: string        // where the file is at this point, after the actions before
   entry?: Entry       // the file, as the run saw it. Absent for one that an earlier action makes
   to?: string         // move
@@ -232,6 +232,7 @@ type VaultAction = {
   revision?: number   // restore this version instead of a file from Trash
   thread?: Thread     // the discussion as it should be, or the one to delete
   anchored?: boolean  // the thread is new or belongs to another passage now
+  picture?: string    // icon: a PNG in base64. Absent when the note loses its picture
 }
 type CanvasEdit = {id: string, remove?: string[], add?: Shape[], change?: Shape[]}
 type CanvasCall = {id: string, entry?: Entry, edits?: CanvasEdit[], all?: boolean, saved?: boolean}

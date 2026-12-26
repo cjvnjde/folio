@@ -55,6 +55,8 @@ var (
 	scheduleGuide string
 	//go:embed guide/research.md
 	researchGuide string
+	//go:embed guide/icons.md
+	iconGuide string
 )
 
 // Topics are the parts of the guide beside the basics.
@@ -121,6 +123,14 @@ var Topics = []Topic{{
 		"Not for one fact, nor for a page or paper that the owner names and only wants read or summed up, and not for what is in the owner's own notes.",
 	Text:  researchGuide,
 	Words: []string{"literature review*", "scientific papers", "research papers", "meta analys*", "peer reviewed", "fact check*"},
+}, {
+	Name: "icons",
+	Description: "The icon of a note: an emoji or a picture. " +
+		"ALWAYS load this when the owner wants an emoji or icon for a note; do not write it into the text. " +
+		"Not for emoji in a text.",
+	Text:  iconGuide,
+	Tools: []string{"set_icon"},
+	Words: []string{"icon", "icons", "emoji*"},
 }}
 
 // TopicNamed finds a topic.

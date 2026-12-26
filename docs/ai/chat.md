@@ -52,6 +52,7 @@ You can also ask: “What did we say about slow films last week?” The assistan
 | Calculate | “Add a slider that shows my walking time for 6 km.” |
 | Research | “Find ten slow films from the last five years, and make a table with year, country and poster.” |
 | Make a picture | “Make a watercolor of a fox in the snow.” |
+| Change an icon | “Give each note in Trips an emoji that fits.” |
 | Learn Folio | “How do I record a voice note?” |
 
 The assistant knows the open note. It finds others by itself, and moves or deletes files only when you ask. It can also read these docs, for the version of Folio that you run. What you tell it about yourself, it can [remember for other chats](memory.md).

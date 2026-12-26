@@ -123,7 +123,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
 		changes: changes{
 			staged: stage(s.docs), run: q.ID, page: q.DocumentID, comment: q.ThreadID != "",
-			shown: map[string]bool{}, canvases: map[string]*canvas{},
+			shown: map[string]bool{}, canvases: map[string]*canvas{}, icons: map[string]vault.Icon{},
 		},
 	}
 	if w.inChat() {

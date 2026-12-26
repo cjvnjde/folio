@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Clock, ListPlus } from 'lucide-react'
 import { IconPicker, type IconAI } from '../icons/IconPicker'
-import { IconImage, iconFile } from '../icons/pageIcons'
-import { dirname, iconFolder, iconPath, join } from '../vault/paths'
+import { IconImage, iconFile, iconPicture, placeIcon } from '../icons/pageIcons'
+import { dirname, iconFolder, join } from '../vault/paths'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
 import { shortcutLetter } from '../ui/shortcuts'
@@ -45,11 +45,7 @@ export default function PageTitle({
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<{ value: string; message: string }>()
   const invalid = failure && failure.value === draft
-  const path = iconPath(entry.id)
-  const image = useMemo(
-    () => vault.entries.find((item) => !item.deleted && item.kind === 'asset' && item.path === path),
-    [vault.entries, path],
-  )
+  const image = useMemo(() => iconPicture(vault.entries, entry), [vault.entries, entry])
   const saving = useRef('')
   // The name that was asked for last, and the title before the current one.
   const asked = useRef('')
@@ -113,9 +109,7 @@ export default function PageTitle({
     setBusy(true)
     try {
       if (typeof next === 'string') {
-        if (await save(draft ?? title, next, true)) {
-          if (image) await vault.trash(image.id)
-        }
+        if (await save(draft ?? title, next, true)) await placeIcon(vault, entry.id)
         return
       }
 
@@ -127,8 +121,7 @@ export default function PageTitle({
         if (replacement.id !== image?.id) await vault.trash(replacement.id)
         return
       }
-      if (image && image.id !== replacement.id) await vault.trash(image.id)
-      if (replacement.path !== path) await vault.move(replacement.id, path)
+      await placeIcon(vault, entry.id, replacement)
     } catch (error) {
       onError(errorMessage(error))
     } finally {

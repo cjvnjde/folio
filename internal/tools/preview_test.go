@@ -5,10 +5,11 @@ import (
 	"encoding/binary"
 	"image"
 	"image/color"
-	"image/draw"
 	"image/jpeg"
 	"math/rand/v2"
 	"testing"
+
+	"golang.org/x/image/draw"
 )
 
 // photo stores a picture with a black top left corner, a white top right corner
@@ -97,8 +98,8 @@ func TestOrientation(t *testing.T) {
 				t.Fatal(err)
 			}
 			size := stored.Bounds().Size()
-			checkUpright(t, upright(stored, want, size, 64), image.Pt(32, 64))
-			checkUpright(t, upright(stored, want, size, 32), image.Pt(16, 32))
+			checkUpright(t, upright(stored, want, size, 64, image.White, draw.ApproxBiLinear), image.Pt(32, 64))
+			checkUpright(t, upright(stored, want, size, 32, image.White, draw.ApproxBiLinear), image.Pt(16, 32))
 			// Cut off anywhere, the tag is missing rather than misread.
 			for n := range 70 {
 				if got := Orientation(bytes.NewReader(data[:n])); got != 1 && got != want {

@@ -348,7 +348,7 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 			Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339),
 			Target: &place{Path: p.target.path, Kind: "folder", New: p.target.entry.ID == ""},
 		},
-		changes: changes{staged: stage(s.docs), run: q.ID, shown: map[string]bool{}, canvases: map[string]*canvas{}},
+		changes: changes{staged: stage(s.docs), run: q.ID, shown: map[string]bool{}, canvases: map[string]*canvas{}, icons: map[string]vault.Icon{}},
 	}
 	w.permit = func(_ context.Context, call ServerQuestion) (bool, error) {
 		return slices.Contains(allow, ServerTool{Server: call.Server, Tool: call.Tool}), nil

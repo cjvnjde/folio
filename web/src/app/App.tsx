@@ -10,6 +10,7 @@ import { showPageInAddress } from '../editor/media/pdf'
 import { RecentEditors } from '../editor/recent'
 import type { EditorHandle } from '../editor/types'
 import { Versions } from '../history/Versions'
+import { iconPicture } from '../icons/pageIcons'
 import { errorMessage } from '../lib/errors'
 import Navigation from '../navigation/Navigation'
 import type { NavigationHandle } from '../navigation/types'
@@ -19,6 +20,7 @@ import type { SettingsValues } from '../settings/Settings'
 import { useGitStatus } from '../settings/useGitStatus'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
+import { label, splitTitle } from '../vault/titles'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { leavesEscape } from '../ui/leavesEscape'
@@ -39,6 +41,7 @@ import { ScheduledButton, SettingsButton } from './SidebarButtons'
 import { SidePanel } from './SidePanel'
 import { swipeOpen } from './swipeOpen'
 import { TopBar } from './TopBar'
+import { useBrowserTab } from './useBrowserTab'
 import { usePageNavigation } from './usePageNavigation'
 import { usePanels } from './usePanels'
 import { usePreferences } from './usePreferences'
@@ -151,11 +154,9 @@ export default function App({
     assistant.current?.showConversation(documentId, id)
   }
 
-  const page = chat ? chats.title : item?.path
-  const documentTitle = page ? `${page} · ${session.vaultName}` : session.vaultName
-  useEffect(() => {
-    document.title = documentTitle
-  }, [documentTitle])
+  const picture = useMemo(() => item && iconPicture(vault.entries, item), [vault.entries, item])
+  const name = item && (picture ? splitTitle(label(item)).title : label(item))
+  useBrowserTab((chat ? chats.title : name) || session.vaultName, chat ? undefined : picture, vault.assetURL)
 
   // A connected agent has no browser of its own to draw a canvas with.
   const { lookWith } = vault

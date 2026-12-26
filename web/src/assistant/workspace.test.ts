@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Entry, Thread, VaultAction } from '../api'
 import type { AssistantProps } from './types'
+import { changeIcon } from '../icons/pageIcons'
 import { copyAsset } from '../sync/copyAsset'
 import { project } from '../sync/model'
 import { validatePath } from '../vault/validation'
@@ -9,6 +10,7 @@ import { changeCanvas, createCanvas } from './canvas'
 import { prepareWorkspace } from './workspace'
 
 vi.mock('./canvas', () => ({ changeCanvas: vi.fn(), createCanvas: vi.fn() }))
+vi.mock('../icons/pageIcons', () => ({ changeIcon: vi.fn() }))
 vi.mock('../sync/copyAsset', () => ({ copyAsset: vi.fn(async (_vault, _from, path) => ({ path })) }))
 
 // A vault that refuses the same paths as the real one when a change is made.
@@ -67,6 +69,25 @@ it('checks each file operation against the vault as the ones before leave it', a
       move('Work/B.md', 'Archive/B.md'),
     ),
   ).toEqual(['Archive', 'Archive/A.md', 'Archive/B.md', 'Archive/Work'])
+})
+
+it('changes the icon of a note where the changes before left it', async () => {
+  vi.mocked(changeIcon).mockClear()
+  const { run } = setup('A.md', 'B.md')
+  await run(
+    move('A.md', '🚀 A.md'),
+    { kind: 'create_note', path: 'New.md', text: '' },
+    { kind: 'icon', path: '🚀 A.md', entry: file('A.md') },
+    // Its text changed meanwhile, but the picture is a file of its own.
+    { kind: 'icon', path: 'B.md', entry: file('B.md', { hash: 'before' }), picture: 'UE5H' },
+    { kind: 'icon', path: 'New.md', picture: 'UE5H' },
+  )
+  expect(vi.mocked(changeIcon).mock.calls.map(([, ...icon]) => icon)).toEqual([
+    ['A.md', undefined],
+    ['B.md', 'UE5H'],
+    ['new New.md', 'UE5H'],
+  ])
+  await expect(run({ kind: 'icon', path: 'C.md', picture: 'UE5H' })).rejects.toThrow('C.md is gone')
 })
 
 it('changes nothing when a later operation cannot work', async () => {

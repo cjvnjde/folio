@@ -24,4 +24,7 @@ type Adapter struct {
 	// RequiredEntry is another file that must not have changed, for example the
 	// one that the text links to.
 	RequiredEntry *Entry
+	// Icon gives the note that a move is about another picture as its icon, together
+	// with its name: an emoji is a part of that.
+	Icon *Icon
 }

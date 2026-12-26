@@ -10,6 +10,7 @@ import (
 	"io"
 	"slices"
 
+	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
 
@@ -21,20 +22,28 @@ func IsPicture(mime string) bool { return slices.Contains(pictureTypes, mime) }
 
 var errPreview = errors.New("this picture cannot be shown")
 
-// Preview is a smaller copy of a picture, turned upright. A photo can be much
-// larger than what a model takes. The file itself never changes.
-func Preview(f io.ReaderAt) ([]byte, error) {
+// decode reads a picture, and tells how it has to be turned.
+func decode(f io.ReaderAt) (img image.Image, orientation int, size image.Point, err error) {
 	const maxBytes = 64 << 20
 	source := func() io.Reader { return io.NewSectionReader(f, 0, maxBytes) }
 	cfg, _, err := image.DecodeConfig(source())
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 32768 || cfg.Height > 32768 || cfg.Width*cfg.Height > 32<<20 {
-		return nil, errPreview
+		return nil, 0, image.Point{}, errPreview
 	}
-	img, _, err := image.Decode(source())
+	if img, _, err = image.Decode(source()); err != nil {
+		return nil, 0, image.Point{}, errPreview
+	}
+	return img, Orientation(source()), image.Pt(cfg.Width, cfg.Height), nil
+}
+
+// Preview is a smaller copy of a picture, turned upright. A photo can be much
+// larger than what a model takes. The file itself never changes.
+func Preview(f io.ReaderAt) ([]byte, error) {
+	img, orientation, size, err := decode(f)
 	if err != nil {
-		return nil, errPreview
+		return nil, err
 	}
-	dst := upright(img, Orientation(source()), image.Pt(cfg.Width, cfg.Height), 1600)
+	dst := upright(img, orientation, size, 1600, image.White, draw.ApproxBiLinear)
 	var out bytes.Buffer
 	for _, quality := range []int{85, 70} {
 		out.Reset()

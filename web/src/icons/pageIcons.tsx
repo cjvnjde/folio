@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ImageOff } from 'lucide-react'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
-import { iconPath } from '../vault/paths'
+import { iconFolder, iconPath } from '../vault/paths'
 
 // Let the browser decode its supported image formats, including SVG in image
 // mode. Store only a small raster so icons never run code or load resources.
@@ -30,6 +30,34 @@ export async function iconFile(file: File, id: string, uploadLimit: number) {
   } finally {
     URL.revokeObjectURL(image.src)
   }
+}
+
+/**
+ * Gives a note a picture that was uploaded to the folder of icons, in place of the one that
+ * it has. Without a picture, the note only loses that one.
+ */
+export async function placeIcon(
+  { at, trash, move }: Pick<Vault, 'at' | 'trash' | 'move'>,
+  note: string,
+  picture?: Entry,
+) {
+  const path = iconPath(note)
+  const before = at(path)
+  // The same picture again is the same file.
+  if (before && before.id !== picture?.id) await trash(before.id)
+  if (picture && picture.path !== path) await move(picture.id, path)
+}
+
+/** Does it with the picture that the assistant chose, a PNG in Base64. */
+export async function changeIcon(
+  vault: Pick<Vault, 'at' | 'trash' | 'move' | 'upload'>,
+  note: string,
+  png?: string,
+) {
+  if (!png) return placeIcon(vault, note)
+  const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0))
+  const file = new File([bytes], `${note}.png`, { type: 'image/png' })
+  await placeIcon(vault, note, await vault.upload(file, iconFolder))
 }
 
 // Image models paint on an opaque background. Ask for a plain one.
@@ -145,6 +173,12 @@ export function IconImage({ asset, vault }: { asset: Entry; vault: PictureSource
 }
 
 /** The picture that a note has as its icon. */
+export const iconPicture = (entries: Entry[], entry: Entry) =>
+  entry.kind === 'note'
+    ? entries.find((e) => !e.deleted && e.kind === 'asset' && e.path === iconPath(entry.id))
+    : undefined
+
+/** The same, with the files by their paths. */
 export function pageIcon(paths: Map<string, Entry>, entry: Entry) {
   const asset = entry.kind === 'note' ? paths.get(iconPath(entry.id)) : undefined
   return asset?.kind === 'asset' ? asset : undefined

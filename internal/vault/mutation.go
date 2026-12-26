@@ -125,6 +125,9 @@ func (w *work) move(h *item, o Operation) error {
 	}
 	w.b.SubmittedPath = o.Path
 	w.life(h, false)
+	if o.Icon != nil {
+		return w.setIcon(h, o.Icon.Data)
+	}
 	return nil
 }
 

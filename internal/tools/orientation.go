@@ -76,9 +76,9 @@ func tiffOrientation(tiff []byte) int {
 	return upright
 }
 
-// upright draws a stored picture of this size the way it is shown, on white and
-// with its longer side reduced to at most limit pixels.
-func upright(stored image.Image, orientation int, size image.Point, limit int) *image.RGBA {
+// upright draws a stored picture of this size the way it is shown, on a background
+// and with its longer side reduced to at most limit pixels.
+func upright(stored image.Image, orientation int, size image.Point, limit int, background image.Image, how draw.Transformer) *image.RGBA {
 	w, h := float64(size.X), float64(size.Y)
 	matrix := f64.Aff3{1, 0, 0, 0, 1, 0}
 	switch orientation {
@@ -105,7 +105,7 @@ func upright(stored image.Image, orientation int, size image.Point, limit int) *
 		matrix[i] *= float64(limit) / float64(longest)
 	}
 	shown := image.NewRGBA(image.Rect(0, 0, max(1, size.X*limit/longest), max(1, size.Y*limit/longest)))
-	draw.Draw(shown, shown.Bounds(), image.White, image.Point{}, draw.Src)
-	draw.ApproxBiLinear.Transform(shown, matrix, stored, stored.Bounds(), draw.Over, nil)
+	draw.Draw(shown, shown.Bounds(), background, image.Point{}, draw.Src)
+	how.Transform(shown, matrix, stored, stored.Bounds(), draw.Over, nil)
 	return shown
 }

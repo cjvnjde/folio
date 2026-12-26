@@ -37,8 +37,8 @@ var Shared = []Tool{
 	list, search, searchNote, listTags, lookup, read, outline, backlinks, outboundLinks, history, listTrash,
 	// Templates: templates.go
 	listTemplates, fillTemplate,
-	// Changing files: edit.go
-	createNote, createFolder, patchNote, writeNote, attachFile, moveEntry, duplicateFile, trash, restore, restoreVersion,
+	// Changing files: edit.go, and icon.go for icons
+	createNote, createFolder, patchNote, writeNote, attachFile, moveEntry, setIcon, duplicateFile, trash, restore, restoreVersion,
 	// Attachments and canvases: asset.go and canvas.go
 	readAsset, readCanvas, editCanvas,
 	// Discussions: threads.go

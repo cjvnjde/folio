@@ -1,4 +1,5 @@
 import type { Entry, Operation, ProposedEdit, Revision, Thread, VaultAction } from '../api'
+import { changeIcon } from '../icons/pageIcons'
 import { copyAsset } from '../sync/copyAsset'
 import { locate, project } from '../sync/model'
 import type { Queued } from '../sync/storage'
@@ -21,8 +22,15 @@ function after(entries: Entry[], op: Partial<Operation>): Entry[] {
 }
 
 // Changes to a canvas name single shapes and those to a discussion single
-// messages, so they also fit a newer version. A move leaves the content alone.
-const tolerant = new Set<VaultAction['kind']>(['edit_canvas', 'create_canvas', 'thread', 'delete_thread'])
+// messages, so they also fit a newer version. A move leaves the content alone, and
+// the picture of an icon is a file of its own.
+const tolerant = new Set<VaultAction['kind']>([
+  'edit_canvas',
+  'create_canvas',
+  'thread',
+  'delete_thread',
+  'icon',
+])
 
 const sameContent = (a: Entry, b: Entry) => a.revision === b.revision && a.hash === b.hash
 
@@ -128,6 +136,11 @@ export async function prepareWorkspace(
         validatePath(staged, action.to, kind, entityId)
         staged = after(staged, { kind: 'move', entityId, path: action.to })
         steps.push(() => vault.move(id(), action.to, true))
+        break
+      }
+      case 'icon': {
+        target()
+        steps.push(() => changeIcon(vault, id(), action.picture))
         break
       }
       case 'trash': {

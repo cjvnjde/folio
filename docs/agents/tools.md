@@ -25,7 +25,7 @@ These need `read`. `guide` and `help` work with every grant.
 
 | Tool | Fields | Returns |
 | --- | --- | --- |
-| `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, `widgets` about interactive HTML, `comments` about working with comments, `views` about lists, boards and calendars of other notes, `charts` about charts of a table, `schedule` about scheduled tasks, and `research` about finding and checking sources |
+| `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, `widgets` about interactive HTML, `comments` about working with comments, `views` about lists, boards and calendars of other notes, `charts` about charts of a table, `schedule` about scheduled tasks, `research` about finding and checking sources, and `icons` about icons of notes |
 | `help` | `page?` | These docs, for questions about how to use Folio or set it up. Without a page: the list of pages |
 | `list` | `folder?, offset?` | Folders, notes and files |
 | `lookup` | `path` | One entry with its ID and revision |
@@ -67,6 +67,7 @@ These need `write`. Missing folders are created.
 | `patch_note` | `id, edits` | Replaces exact pieces of text in a note, or in a [CSV, text or code file](../write/text-files.md). Each edit has `expectedText`, `replacement`, and `from?` for text that is there more than once |
 | `write_note` | `id, text` | Replaces the whole text |
 | `move_entry` | `id, path` | Moves or renames, and corrects links |
+| `set_icon` | `id`, and `emoji`, `image` with `cutOut?`, or `remove` | Changes [the icon of a note](../write/first-note.md#give-the-note-an-icon). An emoji becomes the start of the file name. `image` is the `id` or path of a picture in the workspace, and `cutOut` makes its plain background transparent. Needs `read` too |
 | `duplicate_file` | `sourceId, path, sourceRevision?` | Copies a note or file. Needs `read` too |
 | `upload_asset` | `path, dataBase64, id?, totalBytes?, sha256?, offset?` | Adds a file, or replaces the one with this `id` |
 | `import_asset` | `source, path` | Adds a file from [the import folder](connect.md#let-it-import-files). Only on the same machine |

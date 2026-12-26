@@ -21,6 +21,12 @@ Only the place where a change happens. A tool describes a change as an operation
 
 A run never writes while it works, so that it leaves nothing half done and its edits meet the text in the editor. A [scheduled task](ai-protocol.md#scheduled-tasks) works the same way, but `limited` in [ai/task_changes.go](../internal/ai/task_changes.go) allows it much less.
 
+## Icons
+
+**The icon of a note is an emoji or a picture.** An emoji is the start of the file name, as in `🏖️ Porto.md`. A picture is a file at `assets/page-icons/{note ID}.png`, and it wins when a note has both. So `set_icon` can change two files. It does that as one `move` of the note with `Icon` in its [adapter fields](../internal/vault/adapter.go), so that either both change or none.
+
+The server makes the picture small, and a PNG, in [tools/icon.go](../internal/tools/icon.go). The assistant sends it to the browser with the action `icon`. The picture belongs to the note, so an agent with the grant for a folder can change the icons of its notes, but can't open or change the folder of the pictures.
+
 ## Exceptions
 
 These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go) compares what both sides offer and fails for any other difference.
@@ -54,7 +60,7 @@ A few limits differ too. The assistant gets shorter results, because it sends al
 | Part | Where | Who has it |
 | --- | --- | --- |
 | Basics: links, tags, templates, saved prompts | [guide/basics.md](../internal/tools/guide/basics.md) | The assistant always. An agent calls `guide` without a topic. |
-| Topics: `canvas`, `widgets`, `comments`, `views`, `charts`, `schedule`, `research` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
+| Topics: `canvas`, `widgets`, `comments`, `views`, `charts`, `schedule`, `research`, `icons` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
 
 The assistant gets a topic in one of three ways:
 

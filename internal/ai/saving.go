@@ -48,7 +48,8 @@ type change struct {
 	Seen *vault.Entry `json:"seen,omitempty"`
 	// Path is where the file is when its turn comes.
 	Path string `json:"path"`
-	// Data is the new content of an attachment. A copy without it has that of From.
+	// Data is the new content of an attachment, or the picture of an icon. A copy
+	// without it has that of From.
 	Data []byte       `json:"data,omitempty"`
 	From *vault.Entry `json:"from,omitempty"`
 	// Anchored tells that a discussion is new or on another passage. Its place is
@@ -139,6 +140,8 @@ func (w *work) changeOf(s step) change {
 		c.Op.Kind, c.Op.FileKind = vault.OpKindCreate, vault.KindFolder
 	case ChangeKindMove:
 		c.Op.Kind, c.Op.Path = vault.OpKindMove, s.To
+	case ChangeKindIcon:
+		c.Op.Kind, c.Data = vault.OpKindMove, s.Picture
 	case ChangeKindTrash:
 		c.Op.Kind = vault.OpKindTrash
 	case ChangeKindRestore:
@@ -496,6 +499,9 @@ func (s *Service) saveChange(run string, number int, c change) error {
 		}
 	case vault.OpKindMove, vault.OpKindTrash:
 		op.BaseRevision = current.Revision
+		if c.Kind == ChangeKindIcon {
+			op.Path, op.Icon = current.Path, &vault.Icon{Data: c.Data} // The note stays where it is.
+		}
 	case vault.OpKindRestore:
 		op.BaseRevision = current.Revision
 		if op.RestoreRevision == 0 {

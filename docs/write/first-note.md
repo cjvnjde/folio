@@ -34,6 +34,10 @@ Both change the same text, so use the one that you like. Switching never rewrite
 
 Rest the mouse above the title and choose **Add icon**. You can search for an emoji by its name or an idea, such as *budget* or *deadline*, or upload a picture. With AI, **Suggest emoji** finds one that fits, and **Generate icon** paints one.
 
+You can also ask the [assistant](../ai/chat.md): “Give this note a beach emoji”, or “Make an icon of a sailing boat for it”.
+
+The icon stands beside the note in the list of files, and in the tab of your browser.
+
 ## Where your note is
 
 In a folder on the server, as an ordinary text file, with its pictures in `assets` next to it:

@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -30,11 +31,12 @@ type changes struct {
 
 	count    int // of calls that change something
 	steps    []*step
-	canvases map[string]*canvas // by ID
-	drawn    []string           // IDs of those that were there before and changed
-	sizes    []ProposedEdit     // of blocks on the page
-	about    *subject           // of a comment on a picture
-	drawing  *ProposedEdit      // on that picture
+	icons    map[string]vault.Icon // by the ID of the note
+	canvases map[string]*canvas    // by ID
+	drawn    []string              // IDs of those that were there before and changed
+	sizes    []ProposedEdit        // of blocks on the page
+	about    *subject              // of a comment on a picture
+	drawing  *ProposedEdit         // on that picture
 	ask      func(context.Context, tools.CanvasCall) (tools.CanvasResult, error)
 	memory
 	studio
@@ -121,7 +123,13 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		return out, r.edit(e.ID, ch.Edits)
 	case vault.OpKindMove:
 		out["path"] = ch.Path
-		return out, r.move(e, ch.Path)
+		if err := r.move(e, ch.Path); err != nil {
+			return nil, err
+		}
+		if ch.Icon != nil {
+			r.icon(e.ID, *ch.Icon)
+		}
+		return out, nil
 	case vault.OpKindTrash:
 		return out, r.trash(e, ch.OpID)
 	case vault.OpKindRestore:
@@ -255,6 +263,15 @@ func (c *changes) move(e vault.Entry, to string) error {
 	c.moved = true
 	c.change(e, func(e *vault.Entry) { e.Path = to })
 	return nil
+}
+
+// icon keeps the picture that a note gets as its icon. Nothing has to be done when it
+// should have none and has none.
+func (c *changes) icon(note string, icon vault.Icon) {
+	delete(c.icons, note)
+	if _, has := c.at(vault.IconPath(note)); has || len(icon.Data) > 0 {
+		c.icons[note] = icon
+	}
 }
 
 // made is the step that makes a new file.
@@ -447,6 +464,13 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 			s.Canvas = c.canvas(s.id).edits
 		}
 		actions = append(actions, *s)
+	}
+	for _, id := range slices.Sorted(maps.Keys(c.icons)) {
+		if e, ok := c.entries[id]; ok && !e.Deleted {
+			action := c.target(ChangeKindIcon, e)
+			action.Picture = c.icons[id].Data
+			actions = append(actions, step{action, id})
+		}
 	}
 	for _, id := range c.drawn {
 		if e := c.entries[id]; !e.Deleted {

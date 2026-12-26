@@ -88,7 +88,7 @@ func (w *work) changed() ([]string, error) {
 		}
 		// Renaming a subtree can repair links outside the grant. Check both
 		// sides of every implicit move before writing the journal.
-		if root := w.b.Op.RestrictedFolder; root != "" && (!nested(h.Path, root) || old != nil && !nested(old.Path, root)) {
+		if root := w.b.Op.RestrictedFolder; root != "" && !w.ofIcon(h) && (!nested(h.Path, root) || old != nil && !nested(old.Path, root)) {
 			return nil, reject("change crosses folder grant")
 		}
 		if id != main {

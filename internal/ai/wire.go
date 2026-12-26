@@ -465,6 +465,7 @@ type ChangeKind string
 const (
 	ChangeKindEdit         ChangeKind = "edit"
 	ChangeKindMove         ChangeKind = "move"
+	ChangeKindIcon         ChangeKind = "icon"
 	ChangeKindCreateNote   ChangeKind = "create_note"
 	ChangeKindCreateFolder ChangeKind = "create_folder"
 	ChangeKindCopy         ChangeKind = "copy"
@@ -488,6 +489,9 @@ type VaultAction struct {
 	Entry *vault.Entry `json:"entry,omitempty"`
 	// To is where a move goes.
 	To string `json:"to,omitempty"`
+	// Picture is a PNG that a note gets as its icon. Without it, the note loses the one
+	// that it has.
+	Picture []byte `json:"picture,omitempty" tstype:"string"`
 	// Text is the Markdown of a new note.
 	Text   *string            `json:"text,omitzero"`
 	Edits  []ProposedEdit     `json:"edits,omitempty"`
