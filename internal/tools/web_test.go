@@ -148,6 +148,20 @@ func TestPageIsItsMainPart(t *testing.T) {
 	}
 }
 
+// Many sites give a meta element both names, so that each reader finds its own.
+func TestWhatAPageSaysAboutItself(t *testing.T) {
+	for _, head := range []string{
+		`<meta property="og:image" content="/a.png"><meta property="og:description" content="On films"><meta property="article:published_time" content="2026-05-04">`,
+		`<meta name="image" property="og:image" content="/a.png"><meta name="description" property="og:description" content="On films"><meta name="date" property="article:published_time" content="2026-05-04">`,
+		`<meta name="og:image" property="image" content="/a.png"><meta name="description" property="description" content="On films"><meta name="article:published_time" content="2026-05-04">`,
+	} {
+		page, err := openPage(t, site("text/html", `<head>`+head+`</head>`), "https://a.example/", 0)
+		if err != nil || page["picture"] != "https://a.example/a.png" || page["text"] != "On films" || page["date"] != "2026-05-04" {
+			t.Errorf("%s\n%v %v", head, page, err)
+		}
+	}
+}
+
 func TestLongPageIsReadInParts(t *testing.T) {
 	text := strings.TrimSpace(strings.Repeat("Привіт, світ. ", 3000))
 	a := site("text/plain; charset=utf-8", text)

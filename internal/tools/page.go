@@ -178,12 +178,14 @@ func pageHead(doc *html.Node, at *url.URL) (page webPage, description string, fr
 			}
 		case "meta":
 			content := strings.TrimSpace(attribute(n, "content"))
-			switch attribute(n, "property") + attribute(n, "name") {
-			case "article:published_time":
+			// Some sites use both attributes at once, with a name for each reader.
+			says := func(name string) bool { return attribute(n, "property") == name || attribute(n, "name") == name }
+			switch {
+			case says("article:published_time"):
 				page.date = offset.Left(content, 40)
-			case "description", "og:description":
+			case says("description"), says("og:description"):
 				description = content
-			case "og:image":
+			case says("og:image"):
 				if to, err := at.Parse(content); err == nil && content != "" && page.picture == "" && webURL(to) {
 					page.picture = to.String()
 				}
