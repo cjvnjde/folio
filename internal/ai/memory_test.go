@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func personalOf(t *testing.T, mux http.Handler) Personal {
@@ -193,6 +194,31 @@ func TestWhatTheOwnerDeletedStaysDeleted(t *testing.T) {
 	runEvents(t, mux, snapshot("q", "one two"))
 	if got := linesOf(personalOf(t, mux)); len(got) > 0 {
 		t.Fatal(got)
+	}
+}
+
+// A run can take hours. What the owner writes into a line meanwhile is newer than what
+// the assistant read there.
+func TestWhatTheOwnerWroteMeanwhileStays(t *testing.T) {
+	for _, args := range []string{`{"id":"home","text":"Lives in Rome"}`, `{"id":"home"}`} {
+		var mux http.Handler
+		round := 0
+		_, _, mux = fixture(t, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+			if round++; round == 1 {
+				time.Sleep(2 * time.Millisecond) // The table has the time in milliseconds.
+				call(t, mux, "PUT", "/api/ai/memories/home", map[string]string{"text": "Lives in Oslo", "details": "Since May."}, 200)
+				sendTool(w, "1", "remember", args)
+				return
+			}
+			sendChunks(w, "Noted.")
+		})
+		call(t, mux, "PUT", "/api/ai/memories/home", map[string]string{"text": "Lives in Bonn"}, 200)
+		if _, final := runEvents(t, mux, snapshot("moved", "one two")); final.Error != "" {
+			t.Fatalf("%+v", final)
+		}
+		if lines := personalOf(t, mux).Memories; len(lines) != 1 || lines[0].Text != "Lives in Oslo" || lines[0].Details != "Since May." {
+			t.Errorf("%s: %+v", args, lines)
+		}
 	}
 }
 

@@ -171,8 +171,9 @@ func tidy(details string) string {
 
 // memory is what a run remembers of the owner, with what it saves and forgets.
 type memory struct {
-	lines []Memory
-	kept  []Remembered
+	lines  []Memory
+	readAt time.Time // when the lines were like this
+	kept   []Remembered
 }
 
 // remembering is whether the run can change the memory. Only the chat can: there
@@ -292,17 +293,17 @@ func (c *changes) keep(m Remembered) {
 }
 
 // saveMemory saves what a run remembers and forgets. What the owner deleted
-// meanwhile doesn't come back.
+// meanwhile doesn't come back, and a line that they changed stays as it is.
 func (c *changes) saveMemory(tx *sql.Tx, now time.Time) error {
 	for _, m := range c.kept {
 		var err error
 		switch {
 		case m.Forgotten:
-			_, err = tx.Exec(`DELETE FROM ai_memories WHERE id=?`, m.ID)
+			_, err = tx.Exec(`DELETE FROM ai_memories WHERE id=? AND at<=?`, m.ID, c.readAt.UnixMilli())
 		case c.isNew(m.ID):
 			_, err = tx.Exec(`INSERT INTO ai_memories(id,text,at,details) VALUES (?,?,?,?)`, m.ID, m.Text, now.UnixMilli(), m.Details)
 		default:
-			_, err = tx.Exec(`UPDATE ai_memories SET text=?,details=?,at=? WHERE id=?`, m.Text, m.Details, now.UnixMilli(), m.ID)
+			_, err = tx.Exec(`UPDATE ai_memories SET text=?,details=?,at=? WHERE id=? AND at<=?`, m.Text, m.Details, now.UnixMilli(), m.ID, c.readAt.UnixMilli())
 		}
 		if err != nil {
 			return err

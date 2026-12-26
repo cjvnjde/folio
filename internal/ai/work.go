@@ -173,6 +173,7 @@ func (w *work) onPage() bool { return w.DocumentID != "" }
 
 // remind gives the run what the owner wrote for all chats, and the memory.
 func (s *Service) remind(w *work) (err error) {
+	w.readAt = time.Now()
 	if w.owner, err = s.personal(context.Background()); err != nil {
 		return errHistory
 	}
