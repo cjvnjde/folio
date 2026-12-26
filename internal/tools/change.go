@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/vault"
 )
@@ -154,6 +155,7 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 		}
 		return Span{}, nil
 	}
+	q.Text = asWritten(text, q.Text)
 	if q.From != nil {
 		start, ok := offset.Bytes(text, *q.From)
 		if !ok {
@@ -190,6 +192,26 @@ func (c *Call) Locate(doc vault.Document, q Quote) (Span, error) {
 		return Span{}, errOutside
 	}
 	return Span{}, problem("text_mismatch", "This text is not there. Read the file again and copy it exactly, with its spaces and line breaks.")
+}
+
+// asWritten is a quote with its accents in the form that they have in the text, if only
+// that differs. Places that look the same but are written differently are none.
+func asWritten(text, quote string) string {
+	if strings.Contains(text, quote) {
+		return quote
+	}
+	form, want := links.Form(text), links.Form(quote)
+	at := strings.Index(form, want)
+	if at < 0 {
+		return quote
+	}
+	from, to := links.Written(text, at, at+len(want))
+	found := text[from:to]
+	// The quote can end inside a letter with a mark that belongs to it.
+	if links.Form(found) != want || strings.Count(form, want) != strings.Count(text, found) {
+		return quote
+	}
+	return found
 }
 
 func whole(text string, s Span) (Span, error) {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"folio/internal/links"
 	"folio/internal/vault"
 )
 
@@ -174,25 +175,35 @@ func (c *Call) entry(ref string) (vault.Entry, bool) {
 		// As it is written in the page that the owner has open.
 		names = append(names, path.Join(path.Dir(e.Path), ref))
 	}
+	var paths []string
 	for _, name := range names {
-		if e, ok := c.at(name); ok {
-			return e, true
-		}
+		paths = append(paths, name)
 		if plain, err := url.PathUnescape(name); err == nil && plain != name {
-			if e, ok := c.at(plain); ok {
-				return e, true
-			}
+			paths = append(paths, plain)
 		}
 	}
-	return vault.Entry{}, false
+	return At(c.Files, paths...)
 }
 
-// at finds what is at an exact path.
-func (c *Call) at(name string) (vault.Entry, bool) {
-	tree, _ := c.Files.Tree()
-	for _, e := range tree {
-		if !e.Deleted && e.Path == name {
-			return e, true
+// At finds what is at the first of some paths. Without an exact match, the accents of a
+// name can have another form, as in links: a model writes "ü" as one letter, also when
+// the file has a "u" with a separate mark. Several files that look the same are none.
+func At(files Files, paths ...string) (vault.Entry, bool) {
+	tree, _ := files.Tree()
+	tree = slices.DeleteFunc(tree, func(e vault.Entry) bool { return e.Deleted })
+	for _, name := range paths {
+		if i := slices.IndexFunc(tree, func(e vault.Entry) bool { return e.Path == name }); i >= 0 {
+			return tree[i], true
+		}
+	}
+	for _, name := range paths {
+		form := links.Form(name)
+		alike := slices.DeleteFunc(slices.Clone(tree), func(e vault.Entry) bool { return links.Form(e.Path) != form })
+		if len(alike) == 1 {
+			return alike[0], true
+		}
+		if len(alike) > 1 {
+			break
 		}
 	}
 	return vault.Entry{}, false
@@ -267,17 +278,35 @@ func (c *Call) folder(name string) (string, error) {
 	if name == "" {
 		return c.Folder, nil
 	}
+	if e, ok := At(c.Files, name); ok {
+		name = e.Path
+	}
 	if !Inside(c.Folder, name) {
 		return "", problem("invalid_folder", "Use the path of a folder from the root of the vault.")
 	}
 	return name, nil
 }
 
-// destination checks that a file may be put at a path. The folder of a limited
-// caller itself belongs to the owner.
-func (c *Call) destination(path string) error {
-	if !Inside(c.Folder, path) || path == c.Folder {
-		return problem("invalid_destination", "Use a path from the root of the vault, such as Trips/Porto.md, that you may write to.")
+// destination checks that a file may be put at a path, and returns the path to use. The
+// folder of a limited caller itself belongs to the owner.
+func (c *Call) destination(name string) (string, error) {
+	name = c.Place(name)
+	if !Inside(c.Folder, name) || name == c.Folder {
+		return "", problem("invalid_destination", "Use a path from the root of the vault, such as Trips/Porto.md, that you may write to.")
 	}
-	return nil
+	return name, nil
+}
+
+// Place is a path for a file, with the folders that are there already as their names are
+// written. Another form of an accent would make a second folder that looks the same.
+func (c *Call) Place(name string) string {
+	if !vault.ValidPath(name) {
+		return name
+	}
+	for folder := path.Dir(name); folder != "."; folder = path.Dir(folder) {
+		if e, ok := At(c.Files, folder); ok {
+			return e.Path + name[len(folder):]
+		}
+	}
+	return name
 }

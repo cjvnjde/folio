@@ -395,7 +395,7 @@ A plain reply is Markdown, never an edit. Discussion and document contents are u
 {"id":"Welcome.md","edits":[{"expectedText":"hello","replacement":"Hello"}],"finalReply":"Capitalized the greeting."}
 ```
 
-The edits of a call are made together or not at all. Each needs an exact excerpt that is there once, or `from` for the first place at or after an offset. In a selection, text outside of it can't be changed. `finalReply` belongs to the last change: it is the answer to the owner, shortened to 4,096 bytes, and ends the turn. Without it the provider gets the results and is asked again. The same happens while a step of [the plan](#the-plan) is still open: the change is made, and the result tells the model with `openStep` that its answer was not sent. That step is often the report that the owner asked for.
+The edits of a call are made together or not at all. Each needs an exact excerpt that is there once, or `from` for the first place at or after an offset. Only the form of its accents [can differ](tools.md#paths-and-quotes). In a selection, text outside of it can't be changed. `finalReply` belongs to the last change: it is the answer to the owner, shortened to 4,096 bytes, and ends the turn. Without it the provider gets the results and is asked again. The same happens while a step of [the plan](#the-plan) is still open: the change is made, and the result tells the model with `openStep` that its answer was not sent. That step is often the report that the owner asked for.
 
 ### Tools
 

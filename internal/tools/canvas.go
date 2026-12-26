@@ -228,10 +228,8 @@ func (c *Call) newCanvas(name, ref string) (string, vault.Document, error) {
 	if c.Attachments == "" || !Inside(c.Folder, full) {
 		full = path.Join(path.Dir(note.Path), "assets", name+CanvasExt)
 	}
-	if err := c.destination(full); err != nil {
-		return "", note, err
-	}
-	return full, note, nil
+	full, err = c.destination(full)
+	return full, note, err
 }
 
 // unused makes sure that a new canvas replaces nothing.

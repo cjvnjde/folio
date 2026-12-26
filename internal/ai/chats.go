@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/wire"
 )
@@ -118,7 +119,7 @@ func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, e
 			list[at].Running, list[at].At = true, r.At
 		}
 	}
-	if list, err = s.found(ctx, list, strings.Fields(strings.ToLower(search))); err != nil {
+	if list, err = s.found(ctx, list, strings.Fields(strings.ToLower(links.Form(search)))); err != nil {
 		return nil, err
 	}
 	slices.SortStableFunc(list, func(a, b ChatInfo) int { return b.At.Compare(a.At) })
@@ -128,7 +129,8 @@ func (s *Service) chats(ctx context.Context, search, kind string) ([]ChatInfo, e
 // linkTarget matches a link of Markdown. The list shows only its text.
 var linkTarget = regexp.MustCompile(`!?\[([^\[\]]*)\]\((?:<[^>]*>|[^()\s]*)\)`)
 
-// found keeps the chats that can be opened and have the words.
+// found keeps the chats that can be opened and have the words. These are in small
+// letters and in their links.Form.
 func (s *Service) found(ctx context.Context, list []ChatInfo, words []string) ([]ChatInfo, error) {
 	has := func(text string) bool {
 		return !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) })
@@ -147,7 +149,7 @@ func (s *Service) found(ctx context.Context, list []ChatInfo, words []string) ([
 				return nil, err
 			}
 			for _, text := range texts {
-				if text = linkTarget.ReplaceAllString(oneLine(text), "$1"); said[id] == "" && has(strings.ToLower(text)) {
+				if text = links.Form(linkTarget.ReplaceAllString(oneLine(text), "$1")); said[id] == "" && has(strings.ToLower(text)) {
 					said[id] = excerpt(text, words[0])
 				}
 			}
@@ -166,7 +168,7 @@ func (s *Service) found(ctx context.Context, list []ChatInfo, words []string) ([
 			}
 			name += " " + note.Path
 		}
-		if !has(strings.ToLower(name)) {
+		if !has(strings.ToLower(links.Form(name))) {
 			if c.Excerpt = said[c.ID]; c.Excerpt == "" {
 				continue
 			}

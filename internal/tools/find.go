@@ -112,6 +112,41 @@ type searchNoteArgs struct {
 	Limit int    `json:"limit,omitempty" jsonschema:"Number of matches, 1 to 50, by default 20"`
 }
 
+// finder tells where a line has a text or pattern, or gives a negative number. Accents
+// in another form count too, if the line doesn't have it as it is written.
+func finder(query string, regex bool) (func(line string) int, error) {
+	in := func(query string) (func(string) int, error) {
+		if !regex {
+			return func(line string) int { return strings.Index(line, query) }, nil
+		}
+		re, err := regexp.Compile(query)
+		return func(line string) int {
+			if at := re.FindStringIndex(line); at != nil {
+				return at[0]
+			}
+			return -1
+		}, err
+	}
+	exact, err := in(query)
+	if err != nil {
+		return nil, err
+	}
+	alike, err := in(links.Form(query))
+	if err != nil {
+		return exact, nil // a range of characters can end before it starts then
+	}
+	return func(line string) int {
+		if at := exact(line); at >= 0 {
+			return at
+		}
+		at := alike(links.Form(line))
+		if at >= 0 {
+			at, _ = links.Written(line, at, at)
+		}
+		return at
+	}, nil
+}
+
 type lineMatch struct {
 	Line    int    `json:"line"`
 	From    int    `json:"from"`
@@ -129,18 +164,9 @@ var searchNote = Define(Tool{
 	if in.Query == "" || len(in.Query) > 256 || in.Limit < 1 || in.Limit > 50 {
 		return nil, problem("invalid_query", "Use a query of 1 to 256 bytes and a limit of 1 to 50.")
 	}
-	find := func(line string) int { return strings.Index(line, in.Query) }
-	if in.Regex {
-		re, err := regexp.Compile(in.Query)
-		if err != nil {
-			return nil, problem("invalid_query", "Use RE2 syntax, which has no lookaround or backreferences. "+err.Error())
-		}
-		find = func(line string) int {
-			if at := re.FindStringIndex(line); at != nil {
-				return at[0]
-			}
-			return -1
-		}
+	find, err := finder(in.Query, in.Regex)
+	if err != nil {
+		return nil, problem("invalid_query", "Use RE2 syntax, which has no lookaround or backreferences. "+err.Error())
 	}
 	doc, err := c.note(in.ID)
 	if err != nil {

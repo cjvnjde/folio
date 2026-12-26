@@ -20,7 +20,8 @@ var createNote = Define(Tool{
 	Description: "Create a note. Folders that are missing on the way are created too. Call fill_template with the path first, in case the owner set a template for the folder. Never overwrites a file.",
 	Activity:    "Writing a note…", Did: "Created", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in createArgs) (Fields, error) {
-	if err := c.destination(in.Path); err != nil {
+	to, err := c.destination(in.Path)
+	if err != nil {
 		return nil, err
 	}
 	if !strings.EqualFold(path.Ext(in.Path), ".md") {
@@ -31,7 +32,7 @@ var createNote = Define(Tool{
 	}
 	return c.change("create_note", in, newFile, func(ch *Change) error {
 		ch.Kind, ch.FileKind = vault.OpKindCreate, vault.KindNote
-		ch.EntityID, ch.Path, ch.Text = newID("note", ch.OpID), in.Path, in.Text
+		ch.EntityID, ch.Path, ch.Text = newID("note", ch.OpID), to, in.Text
 		return nil
 	})
 })
@@ -45,11 +46,12 @@ var createFolder = Define(Tool{
 	Description: "Create an empty folder. A new note needs none: create_note makes the folders of its path.",
 	Activity:    "Making a folder…", Did: "Created", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in pathArgs) (Fields, error) {
-	if err := c.destination(in.Path); err != nil {
+	to, err := c.destination(in.Path)
+	if err != nil {
 		return nil, err
 	}
 	return c.change("create_folder", in, newFile, func(ch *Change) error {
-		ch.Kind, ch.FileKind, ch.Path = vault.OpKindCreate, vault.KindFolder, in.Path
+		ch.Kind, ch.FileKind, ch.Path = vault.OpKindCreate, vault.KindFolder, to
 		ch.EntityID = newID("folder", ch.OpID)
 		return nil
 	})
@@ -167,7 +169,7 @@ var attachFile = Define(Tool{
 				return err
 			}
 			// Below the block that has the text, and not out of what the owner selected.
-			at = blockEnd(doc.Text, place.From+len(strings.TrimRight(in.After, " \t\r\n")))
+			at = blockEnd(doc.Text, place.From+len(strings.TrimRight(doc.Text[place.From:place.To], " \t\r\n")))
 			for _, s := range c.Changes.Editable(doc.ID) {
 				if s.From <= place.To && place.To <= s.To {
 					at = min(at, s.To)
@@ -289,14 +291,15 @@ var moveEntry = Define(Tool{
 	Description: "Move or rename a note, attachment or folder. Links to it keep working. Folders that are missing on the way are created. Never overwrites a file.",
 	Activity:    "Moving a file…", Did: "Moved a file to", Needs: []Scope{Write}, Changes: true,
 }, func(c *Call, in moveArgs) (Fields, error) {
-	if err := c.destination(in.Path); err != nil {
+	to, err := c.destination(in.Path)
+	if err != nil {
 		return nil, err
 	}
 	return c.change("move_entry", in, Target{in.ID, InPlace}, func(ch *Change) error {
 		if ch.Before.Path == c.Folder {
 			return problem("invalid_destination", "This folder can't be moved.")
 		}
-		ch.Kind, ch.Path = vault.OpKindMove, in.Path
+		ch.Kind, ch.Path = vault.OpKindMove, to
 		return nil
 	})
 })
@@ -312,7 +315,8 @@ var duplicateFile = Define(Tool{
 	Description: "Copy a note or attachment to a new path.",
 	Activity:    "Copying a file…", Did: "Made a copy as", Needs: []Scope{Write, Read}, Changes: true,
 }, func(c *Call, in copyArgs) (Fields, error) {
-	if err := c.destination(in.Path); err != nil {
+	to, err := c.destination(in.Path)
+	if err != nil {
 		return nil, err
 	}
 	return c.change("duplicate_file", in, newFile, func(ch *Change) error {
@@ -324,7 +328,7 @@ var duplicateFile = Define(Tool{
 			return problem("stale_revision", "The file changed. Look at it again.")
 		}
 		ch.EntityID = newID("copy", ch.OpID)
-		ch.Path, ch.RequiredEntry = in.Path, &file
+		ch.Path, ch.RequiredEntry = to, &file
 		if file.Kind != vault.KindNote {
 			ch.Kind, ch.Copy = vault.OpKindAsset, &file
 			return nil

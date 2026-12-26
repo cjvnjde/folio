@@ -27,6 +27,16 @@ A run never writes while it works, so that it leaves nothing half done and its e
 
 The server makes the picture small, and a PNG, in [tools/icon.go](../internal/tools/icon.go). The assistant sends it to the browser with the action `icon`. The picture belongs to the note, so an agent with the grant for a folder can change the icons of its notes, but can't open or change the folder of the pictures.
 
+## Paths and quotes
+
+A model copies a path or a quote from what it read, but it writes `ü` as one letter, also when the file has a `u` with a separate mark. So a lookup takes an exact match first, and else compares [the NFC form](sync.md#names-and-texts-in-another-unicode-form). When several places fit then, it finds none. Use what does this, and don't compare paths yourself:
+
+| For | Use |
+| --- | --- |
+| A file or folder that a call names | `entry`, `file`, `note` or `folder` of the `Call`, or `At` outside of the tools, all in [files.go](../internal/tools/files.go) |
+| A path for something new | `destination`, or `Place` outside of the tools. It keeps the names of the folders that are there, so that no second folder comes that looks the same. The new name stays as the model wrote it. |
+| Text that a call quotes | `Locate` in [change.go](../internal/tools/change.go). The change or comment then has the text of the note, not that of the quote. |
+
 ## Exceptions
 
 These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go) compares what both sides offer and fails for any other difference.

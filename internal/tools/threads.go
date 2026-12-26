@@ -154,10 +154,10 @@ func (p passageArgs) anchor(c *Call, t *vault.Thread, doc vault.Document) error 
 	if err != nil {
 		return err
 	}
-	before, after := doc.Text[:at.From], doc.Text[at.To:]
+	before, quote, after := doc.Text[:at.From], doc.Text[at.From:at.To], doc.Text[at.To:]
 	t.From = offset.UTF16(before)
-	t.To = t.From + offset.UTF16(p.Quote)
-	t.Quote, t.Visible = p.Quote, p.Quote
+	t.To = t.From + offset.UTF16(quote)
+	t.Quote, t.Visible = quote, quote
 	t.Status, t.BaseRevision = vault.ThreadStatusOpen, doc.Revision
 	t.Prefix, t.Suffix = Nearby(before, after)
 	return nil

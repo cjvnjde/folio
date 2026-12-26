@@ -17,7 +17,7 @@ Without `MCP_GRANTS`, there is no socket for local clients, and the public endpo
 
 - The server checks each call independently. One scope never implies another.
 - A folder grant covers what is below that folder, and not siblings with a similar name. Search hits, link targets and old versions are filtered by path. A move fails if a link repair or a descendant crosses the border. The text of a visible note can still contain links to other folders.
-- An `id` is the ID of an entry, its exact path from the vault root, or a copied link. IDs survive moves.
+- An `id` is the ID of an entry, its exact path from the vault root, or a copied link. IDs survive moves. In paths and quotes, only the Unicode form of the accents [can differ](tools.md#paths-and-quotes).
 - Offsets are zero-based and count UTF-16 code units of the exact Markdown, with both characters of a CRLF.
 - A change takes the current **entry** revision and an `idempotencyKey` of at most 256 bytes. A repeated call with the same key and arguments returns the first result.
 - `patch_note` makes up to 128 edits in one change, in a note or a text attachment. `read_asset` returns up to 512 KiB at a time, and scales pictures over 4 MiB down.

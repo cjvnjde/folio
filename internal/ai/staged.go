@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"folio/internal/links"
 	"folio/internal/offset"
 	"folio/internal/tools"
 	"folio/internal/vault"
@@ -166,11 +167,11 @@ func (s *staged) named(query, folder, tag string) []vault.Hit {
 	if strings.TrimPrefix(strings.TrimSpace(tag), "#") != "" {
 		return nil
 	}
-	words := strings.Fields(strings.ToLower(query))
+	words := strings.Fields(strings.ToLower(links.Form(query)))
 	var hits []vault.Hit
 	for id := range s.linkOnly {
 		e, ok := s.entries[id]
-		name := strings.ToLower(e.Path)
+		name := strings.ToLower(links.Form(e.Path))
 		if !ok || e.Deleted || !tools.Inside(folder, e.Path) || slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(name, word) }) {
 			continue
 		}

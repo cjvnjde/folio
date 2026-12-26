@@ -42,7 +42,8 @@ var fillTemplate = Define(Tool{
 	Description: "Get the Markdown that a note starts with, from a template with the date, time, title and links filled in. Changes nothing: pass the text to create_note. The text is empty when no template is set for the folder. Replace a {{blank}} only with what you know, and leave the others for the owner.",
 	Activity:    "Reading templates…", Needs: []Scope{Read},
 }, func(c *Call, in fillArgs) (Fields, error) {
-	if !vault.ValidPath(in.Path) || !Inside(c.Folder, in.Path) {
+	to := c.Place(in.Path)
+	if !vault.ValidPath(to) || !Inside(c.Folder, to) {
 		return nil, problem("invalid_destination", "Use a path from the root of the vault, such as Trips/Porto.md.")
 	}
 	now := c.Now
@@ -53,7 +54,7 @@ var fillTemplate = Define(Tool{
 		}
 	}
 	list := c.templates()
-	found, ok := templates.For(list, in.Path)
+	found, ok := templates.For(list, to)
 	if in.Template != "" {
 		e, exists := c.entry(in.Template)
 		ok = false
@@ -69,7 +70,7 @@ var fillTemplate = Define(Tool{
 	if !ok {
 		return Fields{"text": ""}, nil
 	}
-	text := found.Text(c.Files, in.Path, now)
+	text := found.Text(c.Files, to, now)
 	if c.Limits.Text > 0 && len(text) > templateBytes {
 		return nil, problem("too_large", "This template is too long to use here. The owner can choose it on an empty page or in the / menu.")
 	}

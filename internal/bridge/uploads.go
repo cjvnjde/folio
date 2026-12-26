@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"folio/internal/links"
 	"folio/internal/tools"
 	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -121,10 +122,11 @@ func (u *uploads) remove(key string, p *partial) {
 }
 
 func (u *uploads) upload(a access, in uploadArgs) (tools.Fields, error) {
-	note := strings.HasSuffix(strings.ToLower(in.Path), ".md")
+	call := &tools.Call{Context: a.ctx, Files: a.files(), Folder: a.folder}
+	to, note := call.Place(in.Path), strings.HasSuffix(strings.ToLower(in.Path), ".md")
 	// Match device uploads in the editor. Markdown creates a note, and
 	// replacing an existing note still requires the explicit editing tools.
-	if !tools.Inside(a.folder, in.Path) || in.Path == a.folder || note && in.ID != "" {
+	if !tools.Inside(a.folder, to) || to == a.folder || note && in.ID != "" {
 		return nil, errPath
 	}
 	if len(in.Data) > base64.StdEncoding.EncodedLen(partLimit) {
@@ -159,15 +161,17 @@ func (u *uploads) upload(a access, in uploadArgs) (tools.Fields, error) {
 	if err != nil {
 		return nil, err
 	}
-	saved := &direct{access: a, change: in.change, call: &tools.Call{Context: a.ctx, Files: a.files(), Folder: a.folder}, limit: u.limit}
+	saved := &direct{access: a, change: in.change, call: call, limit: u.limit}
 	ch, done, err := saved.begin("upload_asset", args, at)
 	if err != nil || done != nil {
 		return done, err
 	}
 	if in.ID == "" {
 		ch.EntityID = digest("asset:" + ch.OpID)[:32]
-	} else if ch.Before.Kind != vault.KindAsset || ch.Before.Path != in.Path {
+	} else if ch.Before.Kind != vault.KindAsset || links.Form(ch.Before.Path) != links.Form(in.Path) {
 		return nil, errPath
+	} else {
+		to = ch.Before.Path
 	}
 	data := part
 	if in.Total != n {
@@ -179,7 +183,7 @@ func (u *uploads) upload(a access, in uploadArgs) (tools.Fields, error) {
 			return nil, errSum
 		}
 	}
-	ch.Path = in.Path
+	ch.Path = to
 	if note {
 		ch.Kind, ch.FileKind, ch.Text = vault.OpKindCreate, vault.KindNote, string(data)
 	} else {

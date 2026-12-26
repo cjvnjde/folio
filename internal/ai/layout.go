@@ -61,9 +61,9 @@ func (r recorder) resize(c *tools.Call, in resizeArgs) (tools.Fields, error) {
 	if err != nil {
 		return nil, err
 	}
-	from := offset.UTF16(d.Text[:at.From])
+	from, block := offset.UTF16(d.Text[:at.From]), d.Text[at.From:at.To]
 	r.sizes = append(r.sizes, ProposedEdit{
-		Layout: &in.BlockLayout, From: from, To: from + offset.UTF16(in.Expected), Expected: in.Expected, Replacement: in.Expected,
+		Layout: &in.BlockLayout, From: from, To: from + offset.UTF16(block), Expected: block, Replacement: block,
 	})
 	return tools.Fields{"path": d.Path}, nil
 }

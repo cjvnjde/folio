@@ -1,0 +1,152 @@
+package tools
+
+import (
+	"testing"
+
+	"folio/internal/vault"
+)
+
+// aTree is a vault that has only names, each with its path as the ID.
+type aTree struct {
+	Files
+	paths []string
+}
+
+func (f aTree) entry(path string) vault.Entry {
+	kind := vault.KindFolder
+	if vault.TextPath(path) || vault.FileKind(path) == vault.KindNote {
+		kind = vault.FileKind(path)
+	}
+	return vault.Entry{ID: "id of " + path, Path: path, Kind: kind}
+}
+
+func (f aTree) Tree() (entries []vault.Entry, cursor int64) {
+	for _, path := range f.paths {
+		entries = append(entries, f.entry(path))
+	}
+	return entries, 1
+}
+
+func (f aTree) Lookup(id string) (vault.Entry, bool) {
+	for _, path := range f.paths {
+		if e := f.entry(path); e.ID == id {
+			return e, true
+		}
+	}
+	return vault.Entry{}, false
+}
+
+const (
+	one = "\u00dcbungen"  // with one letter
+	two = "U\u0308bungen" // with a separate mark
+)
+
+func TestPathsWithEitherFormOfAnAccent(t *testing.T) {
+	for _, tc := range []struct {
+		why   string
+		paths []string
+		ref   string
+		want  string
+	}{
+		{"a file from a Mac", []string{two + ".md"}, one + ".md", two + ".md"},
+		{"the other way around", []string{one + ".md"}, two + ".md", one + ".md"},
+		{"a folder in one form and a file in the other", []string{two + "/" + one + ".md"}, one + "/" + two + ".md", two + "/" + one + ".md"},
+		{"an exact match wins", []string{two + ".md", one + ".md"}, one + ".md", one + ".md"},
+		{"an exact match beside the note wins over the other form", []string{"Trips/Main.md", two + ".md", "Trips/" + one + ".md"}, one + ".md", "Trips/" + one + ".md"},
+		{"beside the note", []string{"Trips/Main.md", "Trips/" + two + ".md"}, one + ".md", "Trips/" + two + ".md"},
+		{"as an address", []string{two + ".md"}, "%C3%9Cbungen.md", two + ".md"},
+		{"several that look the same", []string{"e\u0302\u0323.md", "e\u0323\u0302.md"}, "\u1ec7.md", ""},
+		{"case still matters", []string{two + ".md"}, "\u00fcbungen.md", ""},
+	} {
+		c := &Call{Files: aTree{paths: tc.paths}, Note: "id of Trips/Main.md"}
+		if e, _ := c.entry(tc.ref); e.Path != tc.want {
+			t.Errorf("%s: %q finds %q", tc.why, tc.ref, e.Path)
+		}
+	}
+}
+
+func TestFoldersWithEitherFormOfAnAccent(t *testing.T) {
+	c := &Call{Files: aTree{paths: []string{"Trips", "Trips/" + two, "Trips/" + two + "/A.md"}}}
+	if got, err := c.folder("Trips/" + one); err != nil || got != "Trips/"+two {
+		t.Error("to look in", got, err)
+	}
+	for to, want := range map[string]string{
+		"Trips/" + one + "/B.md":     "Trips/" + two + "/B.md",
+		"Trips/" + one + "/New/B.md": "Trips/" + two + "/New/B.md",
+		// The new name itself stays as it is.
+		"Trips/" + one + "/" + one + ".md": "Trips/" + two + "/" + one + ".md",
+		one + "/B.md":                      one + "/B.md",
+	} {
+		if got, err := c.destination(to); err != nil || got != want {
+			t.Errorf("%q goes to %q: %v", to, got, err)
+		}
+	}
+	for _, wrong := range []string{"", "/", "/B.md", "../B.md", one + "//B.md"} {
+		if got, err := c.destination(wrong); err == nil {
+			t.Errorf("%q goes to %q", wrong, got)
+		}
+	}
+
+	// A caller that is limited to a folder gets no further than before.
+	c = &Call{Folder: "Trips/" + two, Files: Within(c.Files, "Trips/"+two)}
+	if got, err := c.folder("Trips/" + one); err != nil || got != c.Folder {
+		t.Error("its own folder", got, err)
+	}
+	if got, err := c.destination("Trips/" + one + "/B.md"); err != nil || got != c.Folder+"/B.md" {
+		t.Error("in its folder", got, err)
+	}
+	for _, wrong := range []string{"Trips", "Trips/B.md", "Trips/" + one + "2/B.md"} {
+		if got, err := c.destination(wrong); err == nil {
+			t.Errorf("%q goes to %q", wrong, got)
+		}
+	}
+}
+
+func TestQuotesWithEitherFormOfAnAccent(t *testing.T) {
+	const text = "Fu\u0308nf " + two + ", x\u0302 und fünf"
+	c := &Call{Changes: unlimited{}}
+	for _, tc := range []struct{ quote, want string }{
+		{"Fünf " + one, "Fu\u0308nf " + two},
+		{"und fu\u0308nf", "und fünf"},
+		{two, two},
+		// It would cut a letter from its mark.
+		{one + ", x", ""},
+		{"Funf", ""},
+	} {
+		at, _ := c.Locate(vault.Document{Text: text}, Quote{Text: tc.quote})
+		if got := text[at.From:at.To]; got != tc.want {
+			t.Errorf("%q finds %q", tc.quote, got)
+		}
+	}
+	// Which of them is meant is not clear.
+	if at, err := c.Locate(vault.Document{Text: "e\u0302\u0323, \u00ea\u0323"}, Quote{Text: "\u1ec7"}); err == nil {
+		t.Error(at)
+	}
+}
+
+func TestLinesWithEitherFormOfAnAccent(t *testing.T) {
+	const line = "Fu\u0308nf U\u0308bungen"
+	for _, tc := range []struct {
+		query string
+		regex bool
+		want  int
+	}{
+		{one, false, len("Fu\u0308nf ")},
+		{two, false, len("Fu\u0308nf ")},
+		{"Ubungen", false, -1},
+		{"[ÄÖÜ]b", true, len("Fu\u0308nf ")},
+		{"(?i)^fünf", true, 0},
+		{"[\u2126-\u212B]", true, -1}, // no range any more in the other form
+	} {
+		find, err := finder(tc.query, tc.regex)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := find(line); got != tc.want {
+			t.Errorf("%q is at %d", tc.query, got)
+		}
+	}
+	if _, err := finder("(", true); err == nil {
+		t.Error("took a broken pattern")
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -85,14 +86,8 @@ func (a access) readResource(uri string) (*mcp.ReadResourceResult, error) {
 	if !ok {
 		return nil, mcp.ResourceNotFoundError(uri)
 	}
-	var entry vault.Entry
-	entries, _ := a.files().Tree()
-	for _, e := range entries {
-		if !e.Deleted && e.Path == p {
-			entry = e
-		}
-	}
-	if entry.ID == "" {
+	entry, ok := tools.At(a.files(), p)
+	if !ok {
 		return nil, mcp.ResourceNotFoundError(uri)
 	}
 	contents := &mcp.ResourceContents{URI: uri, MIMEType: mimeOf(entry)}
