@@ -15,7 +15,7 @@ import {
 } from '../api'
 import type { Question } from './Permission'
 import { left } from '../lib/left'
-import { run } from './run'
+import { claim, run, savedByServer } from './run'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
@@ -217,4 +217,24 @@ it('shows a question again once the connection is back', async () => {
   stream.onopen!(new Event('open'))
   vi.useRealTimers()
   expect(last()).toMatchObject({ progress: '', question: { id: 'c1' } })
+})
+
+it('tells the server also of a stop while it asks who saves the changes', async () => {
+  vi.mocked(claimChanges).mockReturnValueOnce(new Promise(() => {}))
+  const controller = new AbortController()
+  const claimed = claim('r', { by: 'me' }, controller.signal)
+  controller.abort()
+  await expect(claimed).rejects.toBe(controller.signal.reason)
+  expect(vi.mocked(stopRun).mock.lastCall?.[0]).toBe('r')
+
+  // Also while it waits for the server to save them.
+  vi.mocked(stopRun).mockClear()
+  vi.mocked(claimChanges).mockRejectedValueOnce(new Error('aborted'))
+  await expect(savedByServer('s', AbortSignal.abort())).rejects.toThrow()
+  expect(vi.mocked(stopRun).mock.lastCall?.[0]).toBe('s')
+
+  // Only another page of Folio took the place of this one. The answer goes on.
+  vi.mocked(stopRun).mockClear()
+  await expect(claim('r', { by: 'me' }, AbortSignal.abort(left))).rejects.toBe(left)
+  expect(stopRun).not.toHaveBeenCalled()
 })

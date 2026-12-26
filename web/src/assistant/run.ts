@@ -91,10 +91,15 @@ export async function run(
 
 /** Waits until the server has saved the changes of a run. The answer is there in any case. */
 export async function savedByServer(id: string, signal: AbortSignal) {
-  await claimChanges(id, { watching: true }, signal).catch(() => signal.throwIfAborted())
+  try {
+    await claimChanges(id, { watching: true }, signal)
+  } catch {
+    if (signal.aborted) await stop(id, signal)
+    signal.throwIfAborted()
+  }
 }
 
-/** Stops a run that the owner doesn't want any more. */
+/** Stops a run that the owner doesn't want any more. After its end, the server drops its changes. */
 async function stop(id: string, signal: AbortSignal) {
   if (signal.reason === left) return
   try {
@@ -289,13 +294,18 @@ export async function claim(
   signal: AbortSignal,
   tell?: (value: { progress: string }) => void,
 ): Promise<ChangesSaved> {
-  for (let wait = 1000; ; wait = Math.min(wait * 2, longest)) {
-    try {
-      return await abortable(claimChanges(id, claim, AbortSignal.timeout(5000)), signal)
-    } catch (error) {
-      if (signal.aborted || statusOf(error)) throw error
-      if (wait > 1000) tell?.({ progress: waiting })
-      await pause(wait, signal)
+  try {
+    for (let wait = 1000; ; wait = Math.min(wait * 2, longest)) {
+      try {
+        return await abortable(claimChanges(id, claim, AbortSignal.timeout(5000)), signal)
+      } catch (error) {
+        if (signal.aborted || statusOf(error)) throw error
+        if (wait > 1000) tell?.({ progress: waiting })
+        await pause(wait, signal)
+      }
     }
+  } catch (error) {
+    if (signal.aborted) await stop(id, signal)
+    throw error
   }
 }
