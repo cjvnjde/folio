@@ -86,6 +86,16 @@ func TestARunThatGoesInCircles(t *testing.T) {
 	if _, ok := c.goesOn(toolCallOf("1", "read", "x"), result{}); !ok {
 		t.Error("one that worked is a new start")
 	}
+	for range circleCalls + 1 {
+		if r, ok := c.goesOn(toolCallOf("1", askOwner.Name, `{"text":"And now?"}`), result{Content: "Yes"}); !ok || r.Content != "Yes" {
+			t.Fatalf("an answer of the owner got lost: %+v", r)
+		}
+	}
+	for i := range circleCalls {
+		if _, ok := c.goesOn(toolCallOf("1", askOwner.Name, `{}`), result{Failed: true}); ok != (i < circleCalls-1) {
+			t.Errorf("question %d that can't be asked: %v", i+1, ok)
+		}
+	}
 }
 
 // A provider reuses its work only when a request starts exactly like one before.

@@ -139,6 +139,10 @@ func (c *circle) goesOn(call toolCall, r result) (result, bool) {
 	if c.failed++; !r.Failed {
 		c.failed = 0
 	}
+	// The owner can give the same answer to the same question, and the model needs each one.
+	if call.Function.Name == askOwner.Name && !r.Failed {
+		return r, true
+	}
 	if r.Key == "" {
 		sum := sha256.Sum256([]byte(call.Function.Name + "\x00" + call.Function.Arguments + "\x00" + r.Content))
 		r.Key = hex.EncodeToString(sum[:8])
