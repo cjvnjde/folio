@@ -1,7 +1,6 @@
+import { htmlLimit } from '../markdown/htmlLimit'
 import { home } from '../vault/address'
 import './htmlPreview.css'
-
-export const htmlLimit = 2 * 1024 * 1024
 
 // Parse the wrapper in an inert document. Never adopt this iframe or copy its
 // attributes (especially src, sandbox, style or event handlers) to the page.
