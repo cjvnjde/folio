@@ -102,8 +102,8 @@ func (w *work) replaceText(h *item, o Operation) error {
 }
 
 // replaceAsset takes the new content of an attachment, and the history keeps what
-// lost against it. Only canvases can be merged. Of anything else, the later
-// version wins.
+// lost against it. Canvases and text files can be merged. Of anything else, the
+// later version wins.
 func (w *work) replaceAsset(h *item, data []byte) error {
 	if h.Kind != KindAsset {
 		return reject("not an attachment")
