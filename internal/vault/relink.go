@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"errors"
 	"maps"
 	"path"
 	"strings"
@@ -51,7 +52,8 @@ func (w *work) rewriteMoves(external bool) error {
 		}
 		// The files have moved already, so nothing may keep their new places from
 		// being taken over. A note stays as it is when Folio can't read its file, which
-		// it doesn't write to then, and when the new links would make it too long.
+		// it doesn't write to then, or can't write it, and when the new links would
+		// make it too long.
 		if external && w.s.unread[h.Path] {
 			continue
 		}
@@ -60,6 +62,13 @@ func (w *work) rewriteMoves(external bool) error {
 			continue
 		}
 		if text != h.Text {
+			if external {
+				if err := w.s.checkWrite(h.Path); errors.Is(err, ErrRejected) {
+					continue
+				} else if err != nil {
+					return err
+				}
+			}
 			if old := w.s.items[id]; h.Text == old.Text {
 				w.corrected[id] = true
 			}

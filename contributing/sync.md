@@ -161,7 +161,7 @@ An uncoordinated editor can still race the final write, and scans can miss inter
 
 For each accepted mutation, including implicit rewrites, the server:
 
-1. Saves immutable content by SHA-256 in `recovery/blobs/` and records a roll-forward batch in `state/app.sqlite` with expected before/after disk states.
+1. Saves immutable content by SHA-256 in `recovery/blobs/` and records a roll-forward batch in `state/app.sqlite` with expected before/after disk states. Before that it makes sure that it may write in every folder that the change touches. It rejects the change otherwise, because nothing else can be saved, and the server doesn't start, until the journal is finished. Links in a note that it can only read don't follow a file that moved outside Folio, and the cleanup leaves files that it can't remove.
 2. Applies file changes using synced temporary files and atomic installation, syncing directories where supported. It writes the portable manifest and affected thread files under `vault/.workspace/`.
 3. Commits revisions, path changes and the operation receipt and removes the journal entry in one SQLite transaction. The explicit receipt comes after implicit changes. Only then are the new heads published and subscribers notified.
 

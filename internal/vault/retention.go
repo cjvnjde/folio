@@ -3,6 +3,7 @@ package vault
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"maps"
 	"slices"
@@ -209,6 +210,12 @@ func (s *Store) cleanUp(now time.Time, versions *versionCheck) error {
 		case h.Deleted:
 			remove = append(remove, id)
 		default:
+			// One that Folio can't remove must not keep the others.
+			if err := s.checkWrite(h.Path); errors.Is(err, ErrRejected) {
+				continue
+			} else if err != nil {
+				return err
+			}
 			// The picture of a page means nothing without it.
 			gone, err := s.withoutPage(h.Path, expired)
 			if err != nil {

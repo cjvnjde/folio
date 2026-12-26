@@ -278,11 +278,51 @@ func remove(r *os.Root, p string) error {
 	return r.Remove(p)
 }
 
+// checkWrite makes sure that these files and folders can be changed, added or
+// removed. Folio can read what another user copied into the vault, but often not
+// write there.
+func (s *Store) checkWrite(paths ...string) error {
+	denied := func(p string) error {
+		return reject(fmt.Sprintf("the server has no permission to change %q", p))
+	}
+	checked := map[string]bool{}
+	for _, p := range paths {
+		// A file can also be locked by itself, for example in Finder.
+		if f, err := s.root.OpenFile(p, os.O_WRONLY, 0); err == nil {
+			f.Close()
+		} else if errors.Is(err, syscall.EPERM) {
+			return denied(p)
+		}
+		dir := path.Dir(p)
+		if checked[dir] {
+			continue
+		}
+		checked[dir] = true
+		tmp := path.Join(dir, temporary+newID())
+		f, err := s.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		switch {
+		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
+			continue // the folder comes with the same change
+		case errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS):
+			return denied(p)
+		case err != nil:
+			return err
+		}
+		if err = errors.Join(f.Close(), s.root.Remove(tmp)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // checkDisk makes sure that the files are what the change expects and that the
-// new ones can be written.
+// new ones can be written. This has to happen before the change is in the journal:
+// nothing else can be saved until that is done, and the vault doesn't open.
 func (s *Store) checkDisk(disk []delta) error {
 	removed := map[string]string{}
-	for _, d := range disk {
+	paths := make([]string, len(disk))
+	for i, d := range disk {
+		paths[i] = d.Path
 		if d.After == "" {
 			removed[s.key(d.Path)] = d.Before
 		}
@@ -314,7 +354,7 @@ func (s *Store) checkDisk(disk []delta) error {
 			return errDiskChanged
 		}
 	}
-	return nil
+	return s.checkWrite(paths...)
 }
 
 // applyDisk writes the files of a batch. It can run again after a crash: a file
@@ -345,14 +385,15 @@ func (s *Store) applyDisk(b *batch) error {
 	return nil
 }
 
-// removeOld removes what a change replaces. Stays tells of a folder that still
-// holds files that Folio doesn't track, and is therefore still there.
+// removeOld removes what a change replaces. Stays tells of a folder that is still
+// there, because it holds files that Folio doesn't track or may not remove.
 func (s *Store) removeOld(d delta) (stays bool, err error) {
 	now, err := token(s.root, d.Path)
 	if err != nil || now != d.Before {
 		return false, err
 	}
-	if err = remove(s.root, d.Path); errors.Is(err, fs.ErrExist) {
+	err = remove(s.root, d.Path)
+	if errors.Is(err, fs.ErrExist) || d.Before == directory && errors.Is(err, fs.ErrPermission) {
 		return true, nil
 	} else if err != nil {
 		return false, err
