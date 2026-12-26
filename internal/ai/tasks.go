@@ -209,15 +209,15 @@ func (s *Service) targetOf(t templates.Task) (target, error) {
 	if strings.Contains(t.Writes, "{{") {
 		return on, errors.New("The note or folder can't have a {{blank}} in its name. Name a folder, and say in the prompt what its notes are called.")
 	}
-	if e, ok := tools.At(s.docs, t.Writes+".md"); ok && !on.page && e.Kind == vault.KindNote {
-		return on, fmt.Errorf("%s is a note. Write %s for it.", t.Writes, e.Path)
-	}
 	if e, ok := tools.At(s.docs, t.Writes); ok {
 		if (e.Kind == vault.KindNote) != on.page || e.Kind == vault.KindAsset {
 			return on, fmt.Errorf("%s is neither a note nor a folder.", t.Writes)
 		}
 		on.path, on.entry = e.Path, e
 		return on, nil
+	}
+	if e, ok := tools.At(s.docs, t.Writes+".md"); ok && !on.page && e.Kind == vault.KindNote {
+		return on, fmt.Errorf("%s is a note. Write %s for it.", t.Writes, e.Path)
 	}
 	tree, _ := s.docs.Tree()
 	for _, e := range tree {

@@ -221,7 +221,8 @@ func TestWhoMayChangeATaskThatIsOn(t *testing.T) {
 }
 
 func TestATaskChangesOnlyItsTarget(t *testing.T) {
-	addAll := map[string]string{"Journal/One.md": "one", "Journalism/Two.md": "two", "Today.md": "Mine.\n"}
+	// The folder and the note Journal are two things.
+	addAll := map[string]string{"Journal/One.md": "one", "Journal.md": "about", "Journalism/Two.md": "two", "Today.md": "Mine.\n"}
 	for writes, tc := range map[string]struct {
 		refused []string
 		allowed string
@@ -238,6 +239,7 @@ func TestATaskChangesOnlyItsTarget(t *testing.T) {
 			`create_note {"path":"Journal/../x.md","text":"x"}`,
 			`create_note {"path":"Prompts/x.md","text":"x"}`,
 			`write_note {"id":"Journalism/Two.md","text":"x"}`,
+			`write_note {"id":"Journal.md","text":"x"}`,
 			`attach_file {"id":"Today.md","fileId":"Main.md"}`,
 		}, `create_note {"path":"Journal/2026/New.md","text":"new"}`, map[string]string{"Journal/2026/New.md": "new"}},
 	} {
