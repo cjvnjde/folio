@@ -12,8 +12,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { Activity, ActivityKind, Entry, ProposedEdit, ServerCall } from '../api'
-import { Changes } from './Edits'
+import type { Activity, ActivityKind, Entry, ServerCall } from '../api'
+import { ShowEdits } from './Edits'
 import { Plan } from './Plan'
 
 const icons: Record<ActivityKind, LucideIcon> = {
@@ -39,12 +39,6 @@ function siteOf(url: string) {
   } catch {
     return url
   }
-}
-
-/** What changed in the open note, and its path. */
-interface Changed {
-  path: string
-  edits: ProposedEdit[]
 }
 
 /** What another model did for the assistant. Its own list opens with a click. */
@@ -76,8 +70,8 @@ function Helper({ item, entries }: { item: Activity; entries: Entry[] }) {
   )
 }
 
-function Item({ item, entries, edits }: { item: Activity; entries: Entry[]; edits?: ProposedEdit[] }) {
-  const { kind, text, query, url, path, server } = item
+function Item({ item, entries }: { item: Activity; entries: Entry[] }) {
+  const { kind, text, query, url, path, server, changes } = item
   if (kind === 'helper') return <Helper item={item} entries={entries} />
   if (kind === 'plan')
     return (
@@ -115,11 +109,7 @@ function Item({ item, entries, edits }: { item: Activity; entries: Entry[]; edit
         )}{' '}
         {note && <small>{note}</small>}
         {server && server.arguments !== '{}' && <code dir="ltr">{server.arguments}</code>}
-        {edits && (
-          <div className="ai-edits">
-            <Changes edits={edits} />
-          </div>
-        )}
+        {!!changes?.length && <ShowEdits changes={changes} />}
       </span>
     </li>
   )
@@ -129,7 +119,6 @@ function Item({ item, entries, edits }: { item: Activity; entries: Entry[]; edit
 export function Did({
   items = [],
   label,
-  changes,
   cost,
   entries,
   open,
@@ -137,16 +126,12 @@ export function Did({
 }: {
   items?: Activity[]
   label: string
-  changes?: Changed
   /** What the answer cost, below everything else. */
   cost?: ReactNode
   entries: Entry[]
   open: boolean
   toggle: (open: boolean) => void
 }) {
-  const wrote = changes
-    ? items.findLastIndex(({ kind, path }) => kind === 'write' && path === changes.path)
-    : -1
   return (
     <details
       className="ai-changes ai-did"
@@ -158,17 +143,8 @@ export function Did({
       </summary>
       <ul>
         {items.map((item, index) => (
-          <Item
-            key={index}
-            item={item}
-            entries={entries}
-            edits={index === wrote ? changes?.edits : undefined}
-          />
+          <Item key={index} item={item} entries={entries} />
         ))}
-        {changes && wrote < 0 && (
-          // The note has another name now, or the answer is an old one.
-          <Item item={{ kind: 'write', text: 'Edited this note' }} entries={entries} edits={changes.edits} />
-        )}
       </ul>
       {cost}
     </details>

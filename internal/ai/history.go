@@ -69,7 +69,8 @@ func openHistory(db *sql.DB) error {
 		{"calls", `TEXT NOT NULL DEFAULT '[]'`},
 		// The scheduled tasks that the answer wrote, for the owner to turn on.
 		{"tasks", `TEXT NOT NULL DEFAULT '[]'`},
-		// The changes of the note's text, for the owner to compare.
+		// What an answer to a comment changed in the note, for the owner to compare. An
+		// answer in a chat had it here before it was part of the activity.
 		{"edits", `TEXT NOT NULL DEFAULT '[]'`},
 		// What the assistant did, for the owner to read.
 		{"activity", `TEXT NOT NULL DEFAULT '[]'`},
@@ -190,19 +191,21 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 			return errHistory
 		}
 	}
-	// A new size or a drawing leaves nothing to compare, and neither does a picture.
-	changed := slices.DeleteFunc(slices.Clone(final.Edits), func(e ProposedEdit) bool {
-		return e.Layout != nil || e.Draw != nil || w.about != nil
-	})
-	edits, err := json.Marshal(changed)
-	if err != nil {
-		return errHistory
-	}
-	if q.ThreadID != "" && len(changed) > 0 {
-		// The messages themselves are in the threads of the note.
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,outcome,edits) VALUES (?,?,'','','',?,?,?,?)`,
-			q.ID, q.DocumentID, started.UnixMilli(), time.Now().UnixMilli(), outcomePending, string(edits)); err != nil {
+	if q.ThreadID != "" {
+		// A new size or a drawing leaves nothing to compare, and neither does a picture.
+		changed := slices.DeleteFunc(slices.Clone(final.Edits), func(e ProposedEdit) bool {
+			return e.Layout != nil || e.Draw != nil || w.about != nil
+		})
+		edits, err := json.Marshal(changed)
+		if err != nil {
 			return errHistory
+		}
+		if len(changed) > 0 {
+			// The messages themselves are in the threads of the note.
+			if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,outcome,edits) VALUES (?,?,'','','',?,?,?,?)`,
+				q.ID, q.DocumentID, started.UnixMilli(), time.Now().UnixMilli(), outcomePending, string(edits)); err != nil {
+				return errHistory
+			}
 		}
 	}
 	if q.inChat() {
@@ -269,8 +272,8 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 		if err != nil {
 			return errHistory
 		}
-		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,edits,remembered,parent,cost,sources,sent,joined) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(edits), string(remembered), w.parent, string(cost), string(sources), string(sent), string(joined)); err != nil {
+		if _, err = tx.Exec(`INSERT INTO ai_turns(request_id,document_id,conversation_id,prompt,reply,started,finished,passages,outcome,transcript,topics,activity,tasks,remembered,parent,cost,sources,sent,joined) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			q.ID, q.DocumentID, q.ConversationID, q.Prompt, final.Reply, started.UnixMilli(), time.Now().UnixMilli(), string(refs), outcome, string(transcript), string(topics), string(activity), string(tasks), string(remembered), w.parent, string(cost), string(sources), string(sent), string(joined)); err != nil {
 			return errHistory
 		}
 	}
@@ -425,9 +428,10 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 	for _, m := range owner.Memories {
 		memory[m.ID] = m
 	}
+	note, _ := s.docs.Lookup(id)
 	rows, err := s.db.QueryContext(ctx, `WITH recent AS (
  SELECT conversation_id,MAX(seq) AS last FROM ai_turns WHERE document_id=?1 AND conversation_id<>'' AND ?2 IN ('',conversation_id) GROUP BY conversation_id ORDER BY last DESC LIMIT ?3 OFFSET ?4
-) SELECT t.conversation_id,COALESCE((SELECT title FROM ai_chats WHERE id=t.conversation_id),''),request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,remembered,parent,cost,sources,joined FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=?1 ORDER BY recent.last DESC,t.seq`, id, only, limit, offset)
+) SELECT t.conversation_id,COALESCE((SELECT title FROM ai_chats WHERE id=t.conversation_id),''),request_id,prompt,`+recordedReply+`,started,finished,passages,summary,calls,tasks,activity,remembered,parent,cost,sources,joined,outcome,edits FROM recent JOIN ai_turns t USING (conversation_id) WHERE document_id=?1 ORDER BY recent.last DESC,t.seq`, id, only, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -437,7 +441,8 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 	for rows.Next() {
 		var cid, title, rid, prompt, reply, did, parent, paid, cited, with string
 		var start, end int64
-		var refs, summary, made, wrote, saved string
+		var refs, summary, made, wrote, saved, edited string
+		var outcome Outcome
 		var passages []Passage
 		var calls []ServerCall
 		var tasks []string
@@ -446,7 +451,7 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 		var cost []ModelCost
 		var sources []Source
 		var joined []string
-		if err := rows.Scan(&cid, &title, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &saved, &parent, &paid, &cited, &with); err != nil {
+		if err := rows.Scan(&cid, &title, &rid, &prompt, &reply, &start, &end, &refs, &summary, &made, &wrote, &did, &saved, &parent, &paid, &cited, &with, &outcome, &edited); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(paid), &cost); err != nil {
@@ -473,6 +478,11 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 		for _, call := range calls {
 			activity = append(activity, Activity{Kind: ActivityKindServer, Text: "Used", Server: &call})
 		}
+		if outcome != OutcomeApplied && outcome != OutcomePartial {
+			activity = uncompared(activity)
+		} else if activity, err = withEdits(activity, edited, note.Path); err != nil {
+			return nil, err
+		}
 		if err := json.Unmarshal([]byte(refs), &passages); err != nil {
 			return nil, err
 		}
@@ -497,6 +507,27 @@ func (s *Service) conversations(ctx context.Context, id, only string, limit, off
 	return chats, rows.Err()
 }
 
+// withEdits adds what an older answer changed in its note, which was apart from the
+// activity then. path is where the note is now.
+func withEdits(activity []Activity, raw, path string) ([]Activity, error) {
+	var edits []ProposedEdit
+	if err := json.Unmarshal([]byte(raw), &edits); err != nil || len(edits) == 0 {
+		return activity, err
+	}
+	at := slices.IndexFunc(activity, func(one Activity) bool {
+		return one.Kind == ActivityKindWrite && one.Text == "Edited" && one.Path == path
+	})
+	if at < 0 {
+		// The note has another name now, or the answer is from before the activity.
+		at = len(activity)
+		activity = append(activity, Activity{Kind: ActivityKindWrite, Text: "Edited this note"})
+	}
+	for _, e := range edits {
+		activity[at].Changes = append(activity[at].Changes, TextChange{Before: e.Expected, After: e.Replacement})
+	}
+	return activity, nil
+}
+
 func (s *Service) chatEdits(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.noteOf(w, r)
 	if !ok {
@@ -510,9 +541,9 @@ func (s *Service) chatEdits(w http.ResponseWriter, r *http.Request) {
 	wire.Write(w, 200, edits)
 }
 
-// edits are the changes that the browser has made, by the ID of the answer.
+// edits are the changes of answers to comments that were made, by the ID of the answer.
 func (s *Service) edits(ctx context.Context, document string) (AnswerEdits, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT request_id,edits FROM ai_turns WHERE document_id=? AND edits<>'[]' AND outcome IN (?,?)`, document, OutcomeApplied, OutcomePartial)
+	rows, err := s.db.QueryContext(ctx, `SELECT request_id,edits FROM ai_turns WHERE document_id=? AND conversation_id='' AND edits<>'[]' AND outcome IN (?,?)`, document, OutcomeApplied, OutcomePartial)
 	if err != nil {
 		return nil, err
 	}

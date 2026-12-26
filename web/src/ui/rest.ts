@@ -13,7 +13,7 @@ export interface Resting {
 /**
  * Shows a preview of what the mouse rests on. It is only for someone who stops to look, so
  * it goes away as soon as the mouse moves on, and with a key, a press or scrolling. The
- * signal tells `show` when that is.
+ * signal tells `show` when that is, with the event as its reason if there is one.
  */
 export function whileResting(
   host: HTMLElement,
@@ -22,9 +22,9 @@ export function whileResting(
 ) {
   let timer: number | undefined
   let shown: { at: Resting; ends: AbortController } | undefined
-  const end = () => {
+  const end = (event?: Event) => {
     clearTimeout(timer)
-    shown?.ends.abort()
+    shown?.ends.abort(event)
     shown = undefined
   }
   host.addEventListener(

@@ -99,7 +99,8 @@ describe('the changes of an answer', () => {
   it('stay with it, in a chat and in a comment', async () => {
     const { book, doc, vault } = workspace()
     await book.open(doc.id)
-    const activity = [{ kind: 'read' as const, text: 'Read', path: 'Other.md' }]
+    const changes = [{ before: 'hello', after: 'Hello' }]
+    const activity = [{ kind: 'write' as const, text: 'Edited', path: 'Page.md', changes }]
     vi.mocked(run).mockResolvedValue({ ...capitalize, activity, cost: [] })
     book.prompt(doc.id, { text: 'Capitalize it' })
     await book.send(doc.id)
@@ -110,7 +111,7 @@ describe('the changes of an answer', () => {
     await vi.waitFor(() => expect(reportOutcome).toHaveBeenCalledTimes(2))
     const [asked, replied] = vi.mocked(run).mock.calls.map(([{ requestId }]) => requestId)
     const [{ messages }] = book.get(doc.id).conversations
-    expect(messages[1].id).toBe(`${asked}-ai`)
+    expect(messages[1]).toMatchObject({ id: `${asked}-ai`, activity })
     // Everything else about it stays out of the vault, or the server refuses the comment.
     expect(vault.doc.threads[0].messages[1]).toEqual({
       id: `${replied}-ai`,
@@ -119,7 +120,7 @@ describe('the changes of an answer', () => {
       at: expect.any(String),
     })
     const { edits } = capitalize
-    expect(book.get(doc.id).edits).toEqual({ [`${asked}-ai`]: edits, [`${replied}-ai`]: edits })
+    expect(book.get(doc.id).edits).toEqual({ [`${replied}-ai`]: edits })
     expect(vi.mocked(reportOutcome).mock.calls.map(([request, outcome]) => [request, outcome])).toEqual([
       [asked, 'applied'],
       [replied, 'applied'],
@@ -129,18 +130,21 @@ describe('the changes of an answer', () => {
   it('are not there when the note had changed, and the request can be sent again', async () => {
     const { book, doc, editor } = workspace()
     await book.open(doc.id)
-    vi.mocked(run).mockResolvedValue(capitalize)
+    const changes = [{ before: 'hello', after: 'Hello' }]
+    const wrote = { kind: 'write' as const, text: 'Edited', path: 'Page.md' }
+    vi.mocked(run).mockResolvedValue({ ...capitalize, activity: [{ ...wrote, changes }] })
     editor.apply.mockReturnValueOnce(false)
     book.prompt(doc.id, { text: 'Capitalize it' })
     await book.send(doc.id)
-    const { edits, missed, conversationId } = book.get(doc.id)
-    expect(edits).toEqual({})
+    const { missed, conversationId } = book.get(doc.id)
+    const listed = () => book.get(doc.id).conversations[0].messages.at(-1)!.activity
+    expect(listed()).toEqual([wrote])
     expect(missed[conversationId!]).toMatchObject({ text: 'Capitalize it' })
     expect(vi.mocked(reportOutcome).mock.lastCall![1]).toBe('skipped')
 
     book.prompt(doc.id, { text: 'Capitalize it' })
     await book.send(doc.id)
-    expect(Object.keys(book.get(doc.id).edits)).toHaveLength(1)
+    expect(listed()).toEqual([{ ...wrote, changes }])
     expect(book.get(doc.id).missed[conversationId!]).toBeUndefined()
   })
 
@@ -149,8 +153,10 @@ describe('the changes of an answer', () => {
     await book.open(doc.id)
     const edit = { from: 0, to: 5, expected: 'hello', replacement: 'hello', layout: { width: 300 } }
     vi.mocked(run).mockResolvedValue({ done: true, reply: 'Smaller.', edits: [edit] })
-    book.prompt(doc.id, { text: 'Make it smaller' })
-    await book.send(doc.id)
+    const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+    book.input(doc.id, id, 'Make it smaller')
+    await book.comment(doc.id, { thread: book.get(doc.id).drafts.comments[0] })
+    await vi.waitFor(() => expect(reportOutcome).toHaveBeenCalled())
     expect(editor.applyLayout).toHaveBeenCalledOnce()
     expect(book.get(doc.id).edits).toEqual({})
   })
@@ -251,10 +257,12 @@ describe('a run that is still going', () => {
     const { book, doc, editor, vault } = workspace()
     await book.open(doc.id)
     book.prompt(doc.id, { text: 'Capitalize it' })
+    const changes = [{ before: 'hello', after: 'Hello' }]
+    const activity = [{ kind: 'write' as const, text: 'Edited', path: 'Page.md', changes }]
     vi.mocked(run).mockImplementationOnce(async () => {
       await book.open('other')
       await book.open(doc.id)
-      return capitalize
+      return { ...capitalize, activity }
     })
     vi.mocked(claimChanges).mockResolvedValueOnce({ outcome: 'applied' })
     await book.send(doc.id)
@@ -262,10 +270,9 @@ describe('a run that is still going', () => {
     expect(editor.apply).not.toHaveBeenCalled()
     expect(vault.sync).toHaveBeenCalled()
     expect(reportOutcome).not.toHaveBeenCalled()
-    const { conversations, edits } = book.get(doc.id)
+    const { conversations } = book.get(doc.id)
     expect(chatError(book.get(doc.id))).toBe('')
-    expect(conversations[0].messages[1].text).toBe('Done.')
-    expect(Object.values(edits)).toEqual([capitalize.edits])
+    expect(conversations[0].messages[1]).toMatchObject({ text: 'Done.', activity })
   })
 
   it('says why the server could not make its changes', async () => {
@@ -326,12 +333,14 @@ describe('a run that is still going', () => {
     const { book, doc } = workspace()
     await book.open(doc.id)
     book.prompt(doc.id, { text: 'Capitalize it' })
-    vi.mocked(run).mockResolvedValue(capitalize)
+    const changes = [{ before: 'hello', after: 'Hello' }]
+    const wrote = { kind: 'write' as const, text: 'Edited', path: 'Page.md' }
+    vi.mocked(run).mockResolvedValue({ ...capitalize, activity: [{ ...wrote, changes }] })
     const error = 'Page.md could not be saved.'
     vi.mocked(claimChanges).mockResolvedValueOnce({ outcome: 'pending', error } as never)
     await book.send(doc.id)
     expect(chatError(book.get(doc.id))).toBe(error)
-    expect(book.get(doc.id).edits).toEqual({})
+    expect(book.get(doc.id).conversations[0].messages[1].activity).toEqual([wrote])
   })
 
   it('comes with the history when it ended while the page was cut off', async () => {

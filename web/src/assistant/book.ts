@@ -171,7 +171,7 @@ export class Book {
     }
     if (this.props.preferences.enabled) await this.refresh(id)
   }
-  /** Gets the page's chats from the server, and what answers changed. */
+  /** Gets the page's chats from the server, and what answers to comments changed. */
   async refresh(id: string) {
     if (!this.mounted || !this.props.preferences.enabled) return
     const { vault } = this.props
@@ -471,7 +471,7 @@ export class Book {
   setError(id: string, key: string, text: string) {
     this.set(id, { errors: { ...this.get(id).errors, [key]: text } })
   }
-  /** Keeps what an answer changed in the note. */
+  /** Keeps what an answer to a comment changed in the note. */
   addEdits(id: string, answerId: string, edits: ProposedEdit[]) {
     this.set(id, { edits: { ...this.get(id).edits, [answerId]: edits } })
   }

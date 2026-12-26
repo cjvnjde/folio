@@ -55,7 +55,7 @@ export interface PageState {
   failed: RunInfo[]
   /** By thread or conversation. */
   errors: Record<string, string>
-  /** What answers changed in the note, in chats and comments. */
+  /** What answers to comments changed in the note. In a chat, that is in the activity. */
   edits: AnswerEdits
   /** By thread or conversation, the last request if the note had changed too much for its edits. */
   missed: Record<string, PromptDraft | undefined>

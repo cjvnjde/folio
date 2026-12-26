@@ -602,6 +602,18 @@ export interface Activity {
    * Waited is how many seconds the owner took to answer a question.
    */
   waited?: number /* int */
+  /**
+   * Changes are what the answer changed in the text of the file at Path. They are
+   * there once the answer is done and its changes are made.
+   */
+  changes?: TextChange[]
+}
+/**
+ * TextChange is a passage before and after an answer, in whole lines.
+ */
+export interface TextChange {
+  before: string
+  after: string
 }
 /**
  * PlanStep is one part of long work.
@@ -927,9 +939,9 @@ export interface ChatTitle {
   title: string
 }
 /**
- * AnswerEdits are what answers changed in the text of a note, by the ID of the
- * answer. It can be in a chat or in a comment. GET /api/files/{id}/chat/edits
- * lists them.
+ * AnswerEdits are what answers to comments changed in the text of a note, by the ID
+ * of the answer. GET /api/files/{id}/chat/edits lists them. An answer in a chat has
+ * them in its Activity.
  */
 export type AnswerEdits = { [key: string]: ProposedEdit[] }
 /**

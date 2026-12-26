@@ -97,3 +97,30 @@ func (d *draft) proposed() []ProposedEdit {
 	}
 	return out
 }
+
+// compared are the passages that differ from the saved text, for the owner to read.
+// Whole lines tell more than the few letters that an edit can be about.
+func (d *draft) compared() []TextChange {
+	lineEnd := func(at int) int {
+		if n := strings.IndexByte(d.saved[at:], '\n'); n >= 0 {
+			return at + n
+		}
+		return len(d.saved)
+	}
+	var out []TextChange
+	for i := 0; i < len(d.edits); {
+		from := strings.LastIndexByte(d.saved[:d.edits[i].From], '\n') + 1
+		at, end := from, d.edits[i].From
+		var after strings.Builder
+		// Edits of the same line, or of the next one, are one passage.
+		for ; i < len(d.edits) && d.edits[i].From <= end+1; i++ {
+			e := d.edits[i]
+			after.WriteString(d.saved[at:e.From])
+			after.WriteString(e.Text)
+			at, end = e.To, lineEnd(e.To)
+		}
+		after.WriteString(d.saved[at:end])
+		out = append(out, TextChange{Before: d.saved[from:end], After: after.String()})
+	}
+	return out
+}

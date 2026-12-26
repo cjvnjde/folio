@@ -328,7 +328,7 @@ When a run ends, or waits for the owner, a notification goes to the devices that
 ]}]
 ```
 
-An answer has `activity` when it looked something up or changed something: `{kind, text, query?, url?, path?, note?, server?, picture?}[]`, where `kind` is `search`, `web`, `read`, `write`, `server` or `picture` and `text` starts the line that the owner reads. A run sends each one as `{"did":{…}}` when it is done, and all of them with the last event. It has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
+An answer has `activity` when it looked something up or changed something: `{kind, text, query?, url?, path?, note?, server?, picture?, changes?}[]`, where `kind` is `search`, `web`, `read`, `write`, `server` or `picture` and `text` starts the line that the owner reads. A run sends each one as `{"did":{…}}` when it is done, and all of them with the last event. It has a `summary` when the chat was compacted up to there. It is what the model gets in place of these messages. A run that compacts its chat sends an event with `{"compacted":{"messageId":"run-demo-1-ai","summary":"…"}}`.
 
 #### Chats without a note
 
@@ -351,13 +351,21 @@ The owner can change a sent message or ask for another answer to it. Both are a 
 
 The browser starts with the newest version. [versions.ts](../web/src/assistant/versions.ts) finds the path and the arrows. Which version shows is not stored.
 
-`GET /api/files/{id}/chat/edits` returns what answers changed in the text of the note, by the ID of the answer. It can be in a chat or in a comment:
+`GET /api/files/{id}/chat/edits` returns what answers to comments changed in the text of the note, by the ID of the answer:
 
 ```json
 {"run-demo-1-ai":[{"from":0,"to":5,"expected":"hello","replacement":"Hello"}]}
 ```
 
-Only edits with the outcome `applied` or `partial` are there. The offsets are those of the text that the run got. The new size of a block is no edit of the text, and what an answer changed in other notes is in their own history.
+Only edits with the outcome `applied` or `partial` are there. The offsets are those of the text that the run got. The new size of a block is no edit of the text.
+
+An answer in a chat has its changes in its `activity`, for the open note and every other note or text file. The first line about a change of the text has `changes`, a list of passages in whole lines:
+
+```json
+{"kind":"write","text":"Edited","path":"Page.md","changes":[{"before":"hello world","after":"Hello world"}]}
+```
+
+They come with the last event of a run, and are in the history once the outcome is `applied` or `partial`. An answer keeps at most 512 KiB of them. A file that doesn't fit has no `changes`, and can be compared in its version history. [compare.ts](../web/src/assistant/compare.ts) finds the words to mark.
 
 Both require a live note (404 otherwise).
 

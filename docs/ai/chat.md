@@ -19,7 +19,9 @@ A big task can take hours. When the provider has a problem in the meantime, Foli
 
 ## See what it did
 
-**Worked for …** above an answer opens a list of what the assistant searched, read and changed. For the open note, it also compares the text before and after. At the end is [what the answer cost](set-up.md#see-what-an-answer-costs).
+**Worked for …** above an answer opens a list of what the assistant searched, read and changed. At the end is [what the answer cost](set-up.md#see-what-an-answer-costs).
+
+An icon after the name of a changed note compares the text before and after. Rest the mouse on it for a quick look, or click it to keep the changes open. On a phone, tap it. New words are green, and removed ones are red and crossed out.
 
 ## Chat without a note
 
@@ -218,7 +220,7 @@ The chat of a note shows over the note or beside it. **Open chat in right panel*
 ## Undo
 
 - In the open note, press <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>.
-- To compare the old text with the new one, open **Worked for …** above the answer that changed the note.
+- To compare the old text with the new one, open **Worked for …** above the answer, and rest the mouse on [the icon after the note](#see-what-it-did).
 - For other notes, and when you closed the note before the answer was there, use the [version history](../organize/version-history.md). Deleted files are in the trash.
 
 If you changed the same text while the assistant was working, it leaves your version alone and says so.

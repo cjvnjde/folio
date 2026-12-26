@@ -38,6 +38,7 @@ What is larger still works as a file. It shows as source or as a link instead of
 | One question | No limit of time, and [1,000 calls to the provider](../ai/set-up.md#limit-how-long-the-assistant-works) |
 | A [question that the chat asks you](../ai/chat.md#when-it-asks-you) | It waits without a limit of time |
 | An answer that failed | You can continue it for 7 days |
+| Changes that an answer [keeps to compare](../ai/chat.md#see-what-it-did) | 512 KiB of text. For larger ones, use the version history |
 | Questions at the same time | 16 |
 | Your [instructions](../ai/memory.md) for the assistant | 4,000 characters |
 | Its [memory](../ai/memory.md#longer-things) | 200 lines of 300 characters, each with up to 4,000 characters of details |

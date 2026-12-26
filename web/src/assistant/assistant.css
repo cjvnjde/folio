@@ -1019,34 +1019,44 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 }
 .menu.ai-edits {
   width: auto;
-  max-width: min(400px, calc(100vw - 16px));
+  max-width: min(440px, calc(100vw - 16px));
   max-height: min(50dvh, var(--available-height));
+  padding: 4px 14px;
+  font-size: 13px;
+  line-height: 1.55;
   user-select: text;
 }
-.ai-edits > div + div {
-  margin-top: 5px;
+/* It goes away with the mouse, so there is nothing to reach in it. */
+.ai-menu-anchor[data-resting] > .ai-edits {
+  pointer-events: none;
 }
-.ai-edits :is(del, ins) {
-  display: block;
-  padding: 5px 9px;
-  font:
-    12px/1.5 ui-monospace,
-    monospace;
+.ai-edits > p {
+  margin: 0;
+  padding-block: 8px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: #d9494920;
+}
+.ai-edits > p + p {
+  border-top: 1px solid var(--line);
+}
+.ai-edits :is(del, ins) {
+  padding-inline: 1px;
+  border-radius: 3px;
+  background: #df394233;
+  box-decoration-break: clone;
 }
 .ai-edits ins {
-  background: #39a36225;
+  background: #28a44b33;
   text-decoration: none;
 }
-.ai-edits > div > :first-child {
-  border-start-start-radius: var(--corner-m);
-  border-start-end-radius: var(--corner-m);
+/* Nothing is left of the old text, so the new one is below it. */
+.ai-edits > [data-whole] > * {
+  display: block;
+  padding: 3px 7px;
+  border-radius: var(--corner-s);
 }
-.ai-edits > div > :last-child {
-  border-end-start-radius: var(--corner-m);
-  border-end-end-radius: var(--corner-m);
+.ai-edits > [data-whole] > * + * {
+  margin-top: 4px;
 }
 .menu.ai-prompt-name {
   width: min(380px, calc(100vw - 16px));
@@ -1172,11 +1182,17 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
 .ai-changes .ai-helped[open] > summary svg {
   rotate: 90deg;
 }
-.ai-did .ai-edits {
-  max-height: min(40dvh, 320px);
-  margin: 5px 0 3px;
-  overflow: auto;
-  scrollbar-width: thin;
+/* Always there, and as high as its line. */
+.ai-did .ai-show-edits {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  margin-block: -5px;
+  vertical-align: middle;
+  color: var(--muted);
+  opacity: 1;
+}
+.ai-did .ai-show-edits[data-popup-open] {
   color: var(--fg);
 }
 /* The steps of long work. */
@@ -1857,6 +1873,10 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   }
   .ai-thread-message .ai-show-edits::after {
     inset: -10px 0 -4px -18px;
+  }
+  /* The next line can have an icon or a link there. */
+  .ai-did .ai-show-edits::after {
+    inset: 0 -14px 0 -4px;
   }
 }
 @media (max-width: 760px) {

@@ -230,13 +230,7 @@ export function Composer(props: Props) {
             </div>
           )}
           {version && (
-            <Messages
-              chat
-              items={version.messages}
-              edits={page.edits}
-              latest={!pending}
-              {...{ doc, options, folds, actions }}
-            />
+            <Messages chat items={version.messages} latest={!pending} {...{ doc, options, folds, actions }} />
           )}
           {pending && (
             <>

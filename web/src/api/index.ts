@@ -77,6 +77,7 @@ export type {
   RunMessage,
   RunRequest,
   RunStarted,
+  TextChange,
   Picture,
   ServerCall,
   ServerInfo,

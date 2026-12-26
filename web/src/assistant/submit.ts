@@ -368,8 +368,6 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       return true
     }
 
-    // What can be compared later. A picture or a size shows its change by itself.
-    const edits = request.image ? [] : (result.edits ?? []).filter((edit) => !edit.layout)
     const changes = !!(result.edits?.length || result.actions?.length)
     if (changes) progress({ progress: 'Applying changes…' })
     // The server keeps the changes, and the answer to a comment, until somebody saves
@@ -384,6 +382,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       await vault.sync()
       if (saved.outcome) applied = { outcome: saved.outcome, error: saved.error }
     } else if (changes) applied = await applyAnswer(book, request, result)
+    const changed = applied?.outcome === 'applied' || applied?.outcome === 'partial'
     const { user } = pending
     if (applied?.missed) book.setMissed(id, discussion, { text: user.text, passages: user.passages })
     if (applied?.error) book.setError(id, discussion, applied.error)
@@ -393,7 +392,7 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
         'ai',
         (applied && outcomes[applied.outcome]) ?? [result.reply, applied?.links].filter(Boolean).join('\n\n'),
       ),
-      activity: result.activity,
+      activity: changed ? result.activity : result.activity?.map((one) => ({ ...one, changes: undefined })),
       tasks: result.tasks,
       remembered: result.remembered,
       sources: result.sources,
@@ -401,7 +400,9 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
       soFar: result.soFar,
     }
     noteRemembered(result.remembered)
-    const changed = applied?.outcome === 'applied' || applied?.outcome === 'partial'
+    // What can be compared later. In a chat that is in the activity. A picture or a size
+    // shows its change by itself.
+    const edits = thread && !request.image ? (result.edits ?? []).filter((edit) => !edit.layout) : []
     if (changed && edits.length) book.addEdits(id, answer.id, edits)
     if (prompt) book.addTurn(id, prompt.conversationId, user, answer)
     // The thread has to tell about an edit that is already in the note, also after a stop.

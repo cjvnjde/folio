@@ -87,7 +87,7 @@ export function Messages({
   actions,
 }: Setting & {
   items: ChatMessage[]
-  /** What the answers changed in the note. */
+  /** What answers to a comment changed in the note. */
   edits?: AnswerEdits
   chat?: boolean
   /** The icons under the last answer always show. */
@@ -111,7 +111,10 @@ export function Messages({
     const tasks = message.tasks?.filter(
       (path) => !items.slice(at + 1).some((later) => later.tasks?.includes(path)),
     )
-    const changed = edits?.[id]
+    const changed = edits?.[id]?.map(({ expected, replacement }) => ({
+      before: expected,
+      after: replacement,
+    }))
     const tools = actions && <MessageTools {...{ message, options, actions }} />
     const active = tapped === id ? 'true' : undefined
     return (
@@ -123,11 +126,10 @@ export function Messages({
             data-latest={latest && at === items.length - 1 ? 'true' : undefined}
             onClick={() => tap(id)}
           >
-            {folds && !!(activity?.length || changed?.length || message.cost?.length) && (
+            {folds && !!(activity?.length || message.cost?.length) && (
               <Did
                 items={activity}
                 label={worked(items[at - 1]?.at ?? '', message.at, activity)}
-                changes={changed && { path: doc.path, edits: changed }}
                 cost={message.cost && <Cost models={message.cost} soFar={message.soFar} />}
                 entries={entries}
                 open={!!folds.open[id]}
@@ -141,7 +143,7 @@ export function Messages({
             {!!message.remembered?.length && (
               <RememberedLines lines={message.remembered} onError={options.onError} />
             )}
-            {tools ?? (changed && !folds && <ShowEdits edits={changed} />)}
+            {tools ?? (changed && <ShowEdits changes={changed} />)}
           </div>
         ) : actions?.editing?.id === id ? (
           <div className="ai-message ai-user">

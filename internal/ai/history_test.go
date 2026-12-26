@@ -118,8 +118,26 @@ func TestEditsOfAnswers(t *testing.T) {
 		call(t, mux, "PUT", "/api/ai/runs/"+id+"/outcome", EditOutcome{outcome}, 200)
 	}
 	edit := []ProposedEdit{{From: 4, To: 7, Expected: "two", Replacement: "three"}}
-	if made := edits(); !reflect.DeepEqual(made, AnswerEdits{"comment-ai": edit, "page-ai": edit}) {
+	if made := edits(); !reflect.DeepEqual(made, AnswerEdits{"comment-ai": edit}) {
 		t.Errorf("%+v", made)
+	}
+	// An answer in the chat has them in the list of what it did.
+	var chats []Conversation
+	if err := json.Unmarshal(call(t, mux, "GET", "/api/files/main/chat", nil, 200), &chats); err != nil {
+		t.Fatal(err)
+	}
+	changes := map[string][]TextChange{}
+	for _, chat := range chats {
+		for _, m := range chat.Messages {
+			for _, one := range m.Activity {
+				if one.Changes != nil {
+					changes[m.ID] = one.Changes
+				}
+			}
+		}
+	}
+	if want := map[string][]TextChange{"page-ai": {{"one two", "one three"}}}; !reflect.DeepEqual(changes, want) {
+		t.Errorf("%+v", changes)
 	}
 	// The messages of a comment are in its thread, not in the chat.
 	if got := string(call(t, mux, "GET", "/api/files/main/chat", nil, 200)); strings.Contains(got, "comment-ai") || !strings.Contains(got, "page-ai") {

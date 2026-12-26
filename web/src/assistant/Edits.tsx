@@ -1,40 +1,89 @@
 import { Popover } from '@base-ui/react/popover'
 import { FileDiff } from 'lucide-react'
-import type { ProposedEdit } from '../api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { TextChange } from '../api'
 import { BackCloses } from '../ui/BackCloses'
+import { whileResting } from '../ui/rest'
+import { passagesOf } from './compare'
 
-/** What an answer took out of the note, and what came in its place. */
-export function Changes({ edits }: { edits: ProposedEdit[] }) {
-  return edits.map(({ from, expected, replacement }) => (
-    <div key={from}>
-      {expected && <del>{expected}</del>}
-      {replacement && <ins>{replacement}</ins>}
-    </div>
+/** What an answer took out of a note, and what came in its place. */
+function Changes({ changes }: { changes: TextChange[] }) {
+  const passages = useMemo(() => changes.flatMap(passagesOf), [changes])
+  if (!passages.length) return <p>Only the spacing changed.</p>
+  return passages.map((parts, i) => (
+    <p key={i} dir="auto" data-whole={parts.every(({ kind }) => kind) || undefined}>
+      {parts.map(({ text, kind }, i) =>
+        kind === 'removed' ? <del key={i}>{text}</del> : kind === 'added' ? <ins key={i}>{text}</ins> : text,
+      )}
+    </p>
   ))
 }
 
 /**
- * The button at an answer to a comment that shows what it changed in the note. In a
- * chat, that is in the list of what the assistant did.
+ * The icon that shows what an answer changed in a note: while the mouse rests on it, or
+ * until the owner closes it after a click.
  */
-export function ShowEdits({ edits }: { edits: ProposedEdit[] }) {
+export function ShowEdits({ changes }: { changes: TextChange[] }) {
+  const [shown, show] = useState<'resting' | 'clicked'>()
+  const button = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  const leave = () => show((shown) => (shown === 'resting' ? undefined : shown))
+  useEffect(() => {
+    const ends = new AbortController()
+    const host = button.current!
+    whileResting(
+      host,
+      (_, over) => {
+        show((shown) => shown ?? 'resting')
+        over.addEventListener(
+          'abort',
+          () => {
+            // The click that follows keeps it open.
+            const { reason } = over
+            const pressed = reason instanceof Event && reason.type === 'pointerdown'
+            if (!pressed || !host.contains(reason.target as Node)) leave()
+          },
+          { once: true },
+        )
+      },
+      ends.signal,
+    )
+    return () => ends.abort()
+  }, [])
   return (
-    <Popover.Root>
-      <Popover.Trigger className="ai-show-edits" aria-label="Show changes" title="Show changes">
+    <Popover.Root
+      open={!!shown}
+      onOpenChange={(open, { reason }) =>
+        show((shown) => (open || (shown === 'resting' && reason === 'trigger-press') ? 'clicked' : undefined))
+      }
+    >
+      <Popover.Trigger
+        ref={button}
+        className="ai-show-edits"
+        aria-label="Show changes"
+        onPointerLeave={leave}
+      >
         <FileDiff size={15} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
           className="ai-menu-anchor"
-          align="end"
+          data-resting={shown === 'resting' || undefined}
           sideOffset={5}
           collisionPadding={8}
           // In the right panel, the other side of the button is the note.
           collisionAvoidance={{ align: 'shift' }}
         >
-          <Popover.Popup className="menu ai-edits" aria-label="Changes">
-            <Changes edits={edits} />
-            <BackCloses />
+          <Popover.Popup
+            ref={popup}
+            className="menu ai-edits"
+            aria-label="Changes"
+            // Someone who only looks may be writing.
+            initialFocus={shown !== 'resting'}
+            finalFocus={() => !!popup.current?.contains(document.activeElement)}
+          >
+            <Changes changes={changes} />
+            {shown === 'clicked' && <BackCloses />}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

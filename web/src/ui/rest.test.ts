@@ -15,7 +15,14 @@ function open() {
     host.dispatchEvent(
       Object.assign(new MouseEvent('pointermove', { bubbles: true, clientX: x, buttons }), { pointerType }),
     )
-  return { host, move, ends, isShown: () => !!shown && !shown.signal.aborted, at: () => shown?.x }
+  return {
+    host,
+    move,
+    ends,
+    isShown: () => !!shown && !shown.signal.aborted,
+    at: () => shown?.x,
+    why: () => shown?.signal.reason,
+  }
 }
 
 it('waits until the mouse rests, and shows nothing while it moves', () => {
@@ -40,12 +47,14 @@ it('waits until the mouse rests, and shows nothing while it moves', () => {
 it.each(['keydown', 'pointerdown', 'scroll', 'wheel'])(
   'goes away with a %s, also before it shows',
   (type) => {
-    const { host, move, isShown } = open()
+    const { host, move, isShown, why } = open()
     move(10)
     vi.advanceTimersByTime(500)
     expect(isShown()).toBe(true)
-    host.dispatchEvent(new Event(type, { bubbles: true }))
+    const event = new Event(type, { bubbles: true })
+    host.dispatchEvent(event)
     expect(isShown()).toBe(false)
+    expect(why()).toBe(event)
     move(40)
     vi.advanceTimersByTime(200)
     host.dispatchEvent(new Event(type, { bubbles: true }))

@@ -112,38 +112,86 @@ it('shows a scheduled task once, below the last answer that changed it', async (
   expect(host.querySelector('.task-card')!.previousElementSibling!.textContent).toContain('Two.')
 })
 
-it('shows what an answer changed only when asked, at each answer that did', async () => {
+it('shows what an answer changed only when asked, at each note that it changed', async () => {
   const { doc, options } = workspace()
-  const edits = {
-    one: [
-      { from: 0, to: 5, expected: 'hello', replacement: 'Hello' },
-      { from: 11, to: 11, expected: '', replacement: '!' },
-    ],
-    three: [{ from: 0, to: 5, expected: 'Hello', replacement: '' }],
-  }
-  const wrote: Activity[] = [
-    { kind: 'write', text: 'Edited', path: doc.path },
-    { kind: 'web', text: 'Read', url: 'https://example.org' },
+  const activity: Activity[] = [
+    { kind: 'write', text: 'Edited', path: doc.path, changes: [{ before: 'hello you', after: 'Hello you' }] },
+    { kind: 'write', text: 'Edited', path: 'Other.md', changes: [{ before: 'One\n', after: 'One\n\n' }] },
+    { kind: 'write', text: 'Created', path: 'New.md' },
   ]
-  const items = [{ ...said('one'), activity: wrote }, said('two'), said('three')]
-  const folds = { open: {}, toggle: vi.fn() }
-  const { host, update } = await render(<Messages chat {...{ doc, options, items, edits, folds }} />)
-  const changes = (answer: Element) =>
-    [...answer.querySelectorAll('li')].map((li) => [
-      li.querySelector('span')!.firstChild!.textContent!.trim(),
-      ...[...li.querySelectorAll(':is(del, ins)')].map((el) => [el.localName, el.textContent]),
-    ])
-  expect([...host.querySelectorAll('.ai-answer')].map(changes)).toEqual([
-    [['Edited', ['del', 'hello'], ['ins', 'Hello'], ['ins', '!']], ['Read']],
-    [],
-    [['Edited this note', ['del', 'Hello']]],
+  const items = [{ ...said('one'), activity }, said('two')]
+  const folds = { open: { one: true }, toggle: vi.fn() }
+  const { host, update } = await render(<Messages chat {...{ doc, options, items, folds }} />)
+  const card = () => document.querySelector('.ai-edits')
+  const buttons = () => [...host.querySelectorAll<HTMLElement>('button[aria-label="Show changes"]')]
+  const press = (button: HTMLElement) =>
+    act(async () => {
+      button.click()
+      // The card comes and goes in several steps.
+      await new Promise((done) => setTimeout(done, 50))
+    })
+  expect(buttons().map((button) => button.closest('li')!.textContent.replace(/\s+/g, ' ').trim())).toEqual([
+    `Edited ${doc.path}`,
+    'Edited Other.md',
   ])
-  // A comment has no such list, so it has a button.
+  expect(card()).toBeNull()
+  await press(buttons()[0])
+  expect([...card()!.querySelectorAll('del, ins')].map((el) => [el.localName, el.textContent])).toEqual([
+    ['del', 'hello'],
+    ['ins', 'Hello'],
+  ])
+  expect(card()!.textContent).toBe('helloHello you')
+  await press(buttons()[0])
+  expect(card()).toBeNull()
+  await press(buttons()[1])
+  expect(card()!.textContent).toBe('Only the spacing changed.')
+  await press(buttons()[1])
+
+  // An answer to a comment has no such list, so the button is at the answer.
+  const edits = { two: [{ from: 0, to: 5, expected: 'hello', replacement: '' }] }
   await update(<Messages {...{ doc, options, items, edits }} />)
-  const buttons = host.querySelectorAll<HTMLElement>('button[aria-label="Show changes"]')
-  expect(buttons).toHaveLength(2)
-  await act(async () => buttons[0].click())
-  expect(document.querySelectorAll('.ai-edits :is(del, ins)')).toHaveLength(3)
+  expect(buttons()).toHaveLength(1)
+  await press(buttons()[0])
+  expect(card()!.textContent).toBe('hello')
+})
+
+it('shows the changes while the mouse rests on the icon, and keeps them after a click', async () => {
+  const { doc, options } = workspace()
+  const edits = { one: [{ from: 0, to: 5, expected: 'hello', replacement: 'Hello' }] }
+  const { host } = await render(
+    <>
+      <Messages {...{ doc, options, edits }} items={[said('one')]} />
+      <input />
+    </>,
+  )
+  // It is still there while it fades.
+  const card = () => document.querySelector('.ai-edits:not([data-closed])')
+  const button = host.querySelector<HTMLElement>('button[aria-label="Show changes"]')!
+  const field = host.querySelector('input')!
+  field.focus()
+  vi.useFakeTimers()
+  const mouse = (type: string, x = 0) =>
+    act(async () => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x })
+      button.dispatchEvent(Object.assign(event, { pointerType: 'mouse' }))
+      await vi.advanceTimersByTimeAsync(500)
+    })
+  try {
+    await mouse('pointermove')
+    expect(card()).not.toBeNull()
+    expect(document.activeElement).toBe(field)
+    await mouse('pointermove', 40)
+    await mouse('pointerleave')
+    expect(card()).toBeNull()
+
+    await mouse('pointermove')
+    await mouse('pointerdown')
+    await mouse('click')
+    await mouse('pointerleave')
+    expect(card()).not.toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('lists what a helper did inside of its own line', async () => {

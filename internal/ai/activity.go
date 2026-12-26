@@ -18,6 +18,10 @@ import (
 // How long the list of an answer gets.
 const maxActivity = 200
 
+// How many bytes an answer keeps to compare. They come along with every look at the
+// chat, and a file that no longer fits still has its versions.
+const maxCompared = 512 << 10
+
 // did adds a finished call to the list, and tells the browser.
 func (w *work) did(call toolCall, r result) {
 	for _, h := range r.Helped {
@@ -63,6 +67,37 @@ func (w *work) tell(one Activity) {
 	if w.send != nil {
 		w.send(RunEvent{Did: &one})
 	}
+}
+
+// compare adds what is different in the text of each file to the line about its first
+// change.
+func (w *work) compare() {
+	left := maxCompared
+	seen := map[string]bool{}
+	for i := range w.activity {
+		one := &w.activity[i]
+		d := w.drafts[one.file]
+		if d == nil || d.Revision == 0 || seen[one.file] {
+			continue
+		}
+		seen[one.file] = true
+		changes, size := d.compared(), 0
+		for _, c := range changes {
+			size += len(c.Before) + len(c.After)
+		}
+		if size <= left {
+			one.Changes, left = changes, left-size
+		}
+	}
+}
+
+// uncompared is the list without what changed, for changes that nobody made.
+func uncompared(list []Activity) []Activity {
+	list = slices.Clone(list)
+	for i := range list {
+		list[i].Changes = nil
+	}
+	return list
 }
 
 func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
@@ -157,21 +192,25 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 		}
 	}
 	if !web && t.Name != "help" {
-		one.Path = w.pathOf(cmp.Or(found.Path, found.Entry.Path, args.Path, args.ID))
+		var id string
+		one.Path, id = w.fileOf(cmp.Or(found.Path, found.Entry.Path, args.Path, args.ID))
+		if d := w.drafts[id]; one.Kind == ActivityKindWrite && d != nil && len(d.edits) > 0 {
+			one.file = id
+		}
 	}
 	return one, true
 }
 
-// pathOf is where a file is that a call names in one of several ways.
-func (w *work) pathOf(ref string) string {
+// fileOf is where a file is that a call names in one of several ways, and its ID.
+func (w *work) fileOf(ref string) (path, id string) {
 	if ref == "" {
-		return ""
+		return "", ""
 	}
 	c := tools.Call{Files: w.staged, Note: w.DocumentID}
 	if doc, err := c.Find(tools.Target{Ref: ref, State: tools.InPlace}); err == nil {
-		return doc.Path
+		return doc.Path, doc.ID
 	}
-	return ref
+	return ref, ""
 }
 
 // doing is what the owner sees while a call runs.

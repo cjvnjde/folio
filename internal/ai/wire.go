@@ -440,6 +440,17 @@ type Activity struct {
 	Steps []PlanStep `json:"steps,omitempty"`
 	// Waited is how many seconds the owner took to answer a question.
 	Waited int `json:"waited,omitzero"`
+	// Changes are what the answer changed in the text of the file at Path. They are
+	// there once the answer is done and its changes are made.
+	Changes []TextChange `json:"changes,omitempty"`
+
+	file string // ID of the one whose text the call changed
+}
+
+// TextChange is a passage before and after an answer, in whole lines.
+type TextChange struct {
+	Before string `json:"before"`
+	After  string `json:"after"`
 }
 
 // PlanStep is one part of long work.
@@ -677,9 +688,9 @@ type ChatTitle struct {
 	Title string `json:"title"`
 }
 
-// AnswerEdits are what answers changed in the text of a note, by the ID of the
-// answer. It can be in a chat or in a comment. GET /api/files/{id}/chat/edits
-// lists them.
+// AnswerEdits are what answers to comments changed in the text of a note, by the ID
+// of the answer. GET /api/files/{id}/chat/edits lists them. An answer in a chat has
+// them in its Activity.
 type AnswerEdits map[string][]ProposedEdit
 
 // ImageRequest is the body of POST /api/ai/images, which answers with the
