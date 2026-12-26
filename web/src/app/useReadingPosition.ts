@@ -45,7 +45,13 @@ export function useReadingPosition({
     const arrival = next.current
     next.current = {}
     const frame = requestAnimationFrame(() => arrive(id, arrival))
+    // The page can end with the note open, on a phone without another word than that it is hidden.
+    const life = new AbortController()
+    const { signal } = life
+    window.addEventListener('pagehide', () => leave(id), { signal })
+    document.addEventListener('visibilitychange', () => document.hidden && leave(id), { signal })
     return () => {
+      life.abort()
       cancelAnimationFrame(frame)
       leave(id)
     }
