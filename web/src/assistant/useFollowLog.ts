@@ -1,8 +1,24 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Pending } from './pageState'
 
+// The panel of comments scrolls as a whole, and other comments can come after this one.
+const panelOf = (log: HTMLElement) => log.closest<HTMLElement>('.comments-panel .ai-threads')
+
+// How far the end of the conversation is below what shows. In the panel, the field for a
+// reply is a part of it.
+function below(log: HTMLElement, panel: HTMLElement | null) {
+  if (!panel) return log.scrollHeight - log.scrollTop - log.clientHeight
+  const end = (log.closest('.ai-card') ?? log).getBoundingClientRect().bottom
+  return end + 12 - panel.getBoundingClientRect().bottom
+}
+
 // A question that has no room shows from its start.
 function showEnd(log: HTMLElement) {
+  const panel = panelOf(log)
+  if (panel) {
+    panel.scrollTop += Math.max(0, below(log, panel))
+    return
+  }
   const question = log.querySelector(':scope > .ai-question')?.getBoundingClientRect()
   const { top } = log.getBoundingClientRect()
   if (question && question.height > log.clientHeight) log.scrollTop += question.top - top - 12
@@ -25,20 +41,22 @@ export function useFollowLog(
   const following = useRef(true)
   const request = useRef<AbortController | undefined>(undefined)
   useLayoutEffect(() => {
-    const el = log.current
-    if (active === null || !el) return
-    following.current = true
+    const content = log.current
+    if (active === null || !content) return
+    const panel = panelOf(content)
+    const el = panel ?? content
+    // Who opens a comment in the panel reads it from its start.
+    following.current = !panel
     let height = el.clientHeight
     function track() {
       // While the panel unfolds, its own scrolling isn't that of the reader.
-      if (el?.clientHeight === height)
-        following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+      if (el.clientHeight === height) following.current = below(content!, panel) < 24
     }
     el.addEventListener('scroll', track, { passive: true })
     // The end stays in view when a keyboard or a swipe makes the panel shorter.
     const observer = new ResizeObserver(() => {
       height = el.clientHeight
-      if (following.current) showEnd(el)
+      if (following.current) showEnd(content)
     })
     observer.observe(el)
     return () => {

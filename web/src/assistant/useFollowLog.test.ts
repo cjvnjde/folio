@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { renderHook } from '../ui/testing'
+import type { Pending } from './pageState'
 import { useFollowLog } from './useFollowLog'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -71,4 +72,47 @@ it('shows a question without room from its start, also when its pictures come la
   height = 500
   resized()
   expect(el.scrollTop).toBe(450 - 12)
+})
+
+/** A comment of the given height in a panel that shows 400 pixels. */
+function comment(height: number) {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  document.body.innerHTML = `<aside class="comments-panel"><div class="ai-threads">
+    <article class="ai-card"><div></div></article></div></aside>`
+  const panel = document.querySelector('.ai-threads')!
+  const card = panel.querySelector('.ai-card')!
+  const size = { height }
+  vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 400))
+  vi.spyOn(card, 'getBoundingClientRect').mockImplementation(
+    () => new DOMRect(0, -panel.scrollTop, 300, size.height),
+  )
+  const log = { current: card.querySelector('div') }
+  const { rerender } = renderHook(
+    (pending: Pending | undefined) => useFollowLog(log, 't', pending, []),
+    undefined as Pending | undefined,
+  )
+  return { panel, size, rerender, scrolled: () => act(() => void panel.dispatchEvent(new Event('scroll'))) }
+}
+
+it('follows an answer in the panel of comments', () => {
+  const { panel, size, rerender, scrolled } = comment(900)
+  // It is read from its start.
+  expect(panel.scrollTop).toBe(0)
+  const pending = { controller: new AbortController() } as Pending
+  rerender(pending)
+  expect(panel.scrollTop).toBe(900 + 12 - 400)
+  size.height = 1000
+  rerender({ ...pending, stream: 'More' })
+  expect(panel.scrollTop).toBe(1000 + 12 - 400)
+  panel.scrollTop = 100
+  scrolled()
+  size.height = 1100
+  rerender({ ...pending, stream: 'More text' })
+  expect(panel.scrollTop).toBe(100)
 })
