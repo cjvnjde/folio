@@ -40,8 +40,11 @@ export function anchorOffset(text: string, anchor: string) {
     return block && block.index + block[0].indexOf('^')
   }
   const items = headings(text)
-  const item =
+  const find = (name: string) =>
     items.find(({ slug }) => slug === name) ??
     items.find(({ title }) => title.toLowerCase() === name.toLowerCase())
+  // A heading can have a "#" itself, such as "C# basics". Otherwise what follows it is a
+  // heading below the first one, as other apps write it, and the first one is close enough.
+  const item = find(name) ?? find(name.split('#', 1)[0].trim())
   return item ? item.from : null
 }

@@ -15,7 +15,7 @@ it('reads a note that starts with a rule', () => {
 })
 
 describe('the part of a note that a link leads to', () => {
-  const text = '# First part\n\nSome words ^one\n\n## Second *part*\n\nx^two ^two\n'
+  const text = '# First part\n\nSome words ^one\n\n## Second *part*\n\nx^two ^two\n\n## C# basics\n'
   it.each([
     ['#first-part', text.indexOf('# First')],
     ['second-part', text.indexOf('## Second')],
@@ -24,7 +24,10 @@ describe('the part of a note that a link leads to', () => {
     ['^two', text.lastIndexOf('^two')],
     ['', 0],
     ['#', 0],
+    ['#C# basics', text.indexOf('## C#')],
+    ['#First part#Second part', 0],
     ['#third', null],
+    ['#third#fourth', null],
     ['#^o', null],
   ])('%s', (anchor, offset) => expect(anchorOffset(text, anchor)).toBe(offset))
 })

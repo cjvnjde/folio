@@ -267,7 +267,8 @@ export function usePageNavigation({
       window.open(target, '_blank', 'noopener,noreferrer')
       return
     }
-    const [, hash] = target.split('#', 2)
+    const at = target.indexOf('#')
+    const hash = at < 0 ? '' : target.slice(at + 1)
     try {
       const anchor = hash && decodeFragment(hash),
         matches = resolve(target, wiki, source, vault.entries)
