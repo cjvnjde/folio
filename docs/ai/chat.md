@@ -104,6 +104,16 @@ You don't have to wait for an answer. What you send meanwhile waits above the fi
 
 You can close Folio while messages wait. The server finishes the current answer and then sends them itself. They stay where they are when that answer failed, or when a passage that they quote is no longer in the note.
 
+## Close Folio while it works
+
+An answer doesn't need the open app. Ask for something that takes a while, close Folio, and the work goes on: also changes in your notes, answers to comments and pictures. Only drawing on a [canvas](../write/canvases.md) or on a picture needs the open note.
+
+To hear when it is done, turn on **Settings → AI → Notifications on this device**, on each device that should tell you. A notification comes when an answer is there, when something went wrong, or when the assistant [asks you first](mcp-servers.md#be-asked-first). It has the beginning of the answer, and a tap opens the chat or the comment. There is none while you look at Folio.
+
+- On an iPhone or iPad, [install Folio as an app](../devices/install-as-an-app.md) first. Safari itself can't show them.
+- Your server needs **HTTPS**, and has to reach the internet.
+- Signing out turns them off on that device. [Scheduled tasks](scheduled-tasks.md) send none.
+
 ## Copy, change or ask again
 
 The icons for this are under each message. They show when you point at it, or tap it on a phone. Under the last answer they always show.

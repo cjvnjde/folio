@@ -138,6 +138,33 @@ export interface NewDictionary {
   words: string
 }
 /**
+ * PushKey is what a browser needs to take notifications of this server.
+ */
+export interface PushKey {
+  key: string
+}
+/**
+ * PushDevice is where the push service of a browser takes notifications for it, and how
+ * to encrypt them. PUT /api/push
+ */
+export interface PushDevice {
+  endpoint: string
+  key: string // p256dh of the subscription
+  secret: string // its auth
+}
+/**
+ * PushMessage is a notification, as web/public/notifications.js gets it.
+ */
+export interface PushMessage {
+  title: string
+  text: string
+  /**
+   * Path is the page that a click opens. A newer message about it takes the place of
+   * the last.
+   */
+  path: string
+}
+/**
  * GitSyncRequest is the body of POST /api/git/sync.
  */
 export interface GitSyncRequest {

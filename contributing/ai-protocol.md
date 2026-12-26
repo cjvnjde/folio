@@ -286,6 +286,18 @@ This is on purpose not a workflow engine such as Temporal: that needs a server a
 
 `GET /api/ai/runs` lists what runs and what failed, on every device. The browser follows the runs of the open note or chat from there after a reload.
 
+#### Notifications
+
+When a run ends, or waits for the owner, a notification goes to the devices that want them. [ai/notices.go](../internal/ai/notices.go) decides and writes it, and [server/push.go](../internal/server/push.go) sends it as [Web Push](https://web.dev/articles/push-notifications-overview).
+
+- **Only when nobody sees it.** A page that shows the end of a run, or a question, sends `PUT /api/ai/runs/{id}/seen` at once if it is visible and somebody touched it in the last two minutes: [ownerIsHere.ts](../web/src/lib/ownerIsHere.ts). The server waits five seconds for that.
+- **One for all.** While a [message waits](#messages-that-wait), nothing is sent. The notification comes after the last answer. In the browser, a newer one takes the place of the last one for the same chat.
+- **None** after **Stop**, and none for scheduled tasks.
+- **The address** is `/n/{id}#chat-{conversation}`, `/n/{id}#comment-{thread}` or `/chat/{id}`. When Folio is open, [notifications.js](../web/public/notifications.js) sends it to that page instead of loading it again, because that could lose what is being written.
+- **Devices** belong to a session, so none gets anything after its sign-out. The server also forgets a device when its push service answers 404 or 410.
+
+`notifications.js` is part of the service worker, which only the built app has. To try it, use the built app in the Android emulator: the push service of Google works there without an account. That of Apple doesn't work in the simulator.
+
 **Some things still need an open page:** drawing on a canvas or on a picture, the question before an MCP tool may change something, the size of a block, and a generated icon, which the owner looks at before it is used.
 
 ### Page chat

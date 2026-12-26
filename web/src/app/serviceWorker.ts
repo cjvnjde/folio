@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { demo } from '../lib/demo'
 import { release } from '../lib/release'
+import { renewNotifications } from '../settings/notifications'
 
 // The worker may change while an editor, table or chat draft is active.
 // Let the owner pick when to reload. Ordinary navigations already use fresh HTML.
@@ -34,6 +35,7 @@ async function register() {
     window.addEventListener('online', update)
     document.addEventListener('visibilitychange', update)
     setInterval(update, 60 * 60 * 1000)
+    void renewNotifications(worker).catch(() => {})
   } catch {
     // Keep the online editor usable if service workers are unavailable.
   }

@@ -5,6 +5,7 @@ import {
   claimChanges,
   getRuns,
   runEvents,
+  seeRun,
   startRun,
   statusOf,
   stopRun,
@@ -22,6 +23,7 @@ import {
 } from '../api'
 import { errorMessage } from '../lib/errors'
 import { left } from '../lib/left'
+import { ownerIsHere } from '../lib/ownerIsHere'
 import { sha256 } from '../lib/sha256'
 import { abortable } from './abortable'
 import type { Question } from './Permission'
@@ -175,6 +177,7 @@ export async function follow(
             activity = []
             update({ stream: '', progress: '' })
           }
+          if ((event.done || event.ask) && ownerIsHere()) void seeRun(id).catch(() => {})
           if (event.error) throw new RunError(event.error)
           if (event.progress) {
             cancelPreview()

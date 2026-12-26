@@ -54,6 +54,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/runs/{id}/events", s.events)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/canvas/{call}", s.canvas)
 	mux.HandleFunc("PUT /api/ai/runs/{id}/calls/{call}", s.allow)
+	mux.HandleFunc("PUT /api/ai/runs/{id}/seen", s.see)
 	// The message that waits for the answer: next.go
 	mux.HandleFunc("PUT /api/ai/runs/{id}/next", s.keepNext)
 	mux.HandleFunc("DELETE /api/ai/runs/{id}/next", s.dropNext)

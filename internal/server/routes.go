@@ -49,6 +49,11 @@ func (s *Server) routes() (open, private *http.ServeMux) {
 	private.HandleFunc("GET /api/dictionaries/{id}", s.dictionary)
 	private.HandleFunc("DELETE /api/dictionaries/{id}", s.removeDictionary)
 
+	// Notices of the assistant for this device: push.go
+	private.HandleFunc("GET /api/push", s.pushKey)
+	private.HandleFunc("PUT /api/push", s.addPush)
+	private.HandleFunc("DELETE /api/push", s.removePush)
+
 	// Git checkpoints: git.go
 	private.HandleFunc("GET /api/git/status", s.gitStatus)
 	private.HandleFunc("POST /api/git/sync", s.gitSync)

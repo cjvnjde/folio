@@ -142,6 +142,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       manifest: manifest('#ffffff'),
       workbox: {
+        importScripts: ['notifications.js'],
         globPatterns: ['**/*.{html,js,mjs,css,svg,ttf,woff2,wasm,webmanifest}'],
         // Excalidraw cuts fonts for the SVG files that it exports. Folio's pictures of a
         // canvas use the fonts of the page.

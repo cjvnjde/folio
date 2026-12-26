@@ -77,6 +77,11 @@ export function addToRun(id: string, addition: wire.Addition, signal?: AbortSign
   return json<void>(`${run(id)}/messages`, sending('POST', addition, signal))
 }
 
+// Tells that the owner sees what a run did, so that no other device has to tell them.
+export function seeRun(id: string) {
+  return json<void>(`${run(id)}/seen`, { method: 'PUT' })
+}
+
 /** A message that waits for an answer. The server adds the note when its turn comes. */
 export type NextMessage = Omit<wire.RunRequest, 'text' | 'hash' | 'baseRevision'>
 

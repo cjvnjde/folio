@@ -6,6 +6,7 @@ import {
   claimChanges,
   getRuns,
   runEvents,
+  seeRun,
   startRun,
   stopRun,
   type Activity,
@@ -21,6 +22,7 @@ vi.mock('../api', async (original) => ({
   claimChanges: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
   runEvents: vi.fn(),
+  seeRun: vi.fn(async () => {}),
   startRun: vi.fn(),
   stopRun: vi.fn(async () => {}),
 }))
@@ -67,6 +69,27 @@ it('only watches what the server has sent itself', async () => {
   stream.onmessage!({ data: JSON.stringify({ done: true, reply: 'Yes.' }) } as MessageEvent<string>)
   expect(await done).toBeUndefined()
   expect(vi.mocked(claimChanges).mock.lastCall!.slice(0, 2)).toEqual(['r', { watching: true }])
+})
+
+it('tells that the owner sees the end, but only when somebody is there', async () => {
+  const first = await started()
+  first.send({ delta: 'Yes' })
+  expect(seeRun).not.toHaveBeenCalled()
+  first.send({ done: true, reply: 'Yes.' })
+  await first.done
+  expect(seeRun).toHaveBeenCalledExactlyOnceWith('r')
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  const second = await started()
+  second.send({ done: true, reply: 'Yes.' })
+  await second.done
+  hidden.mockRestore()
+  // The page shows, but nobody touched anything for a while.
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10 * 60_000)
+  const third = await started()
+  third.send({ done: true, reply: 'Yes.' })
+  await third.done
+  later.mockRestore()
+  expect(seeRun).toHaveBeenCalledOnce()
 })
 
 it('gives the answer of the owner to the server and shows the question again if it got lost', async () => {

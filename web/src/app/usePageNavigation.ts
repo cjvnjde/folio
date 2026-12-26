@@ -239,15 +239,27 @@ export function usePageNavigation({
     ],
   )
 
-  const goBack = useEffectEvent((event: PopStateEvent) => {
+  const goBack = useEffectEvent((state?: { anchor?: Jump } | null) => {
     const next = chatIn(location)
     if (next) return void openChat(next, true)
     showAddress()
-    void open(route() || '', { anchor: fragment() || event.state?.anchor, addressed: true })
+    void open(route() || '', { anchor: fragment() || state?.anchor, addressed: true })
+  })
+  // A click on a notification: public/notifications.js.
+  const goTo = useEffectEvent((address: string) => {
+    if (here() + location.hash !== address) history.pushState(null, '', address)
+    goBack()
   })
   useEffect(() => {
-    window.addEventListener('popstate', goBack)
-    return () => window.removeEventListener('popstate', goBack)
+    const events = new AbortController()
+    const { signal } = events
+    window.addEventListener('popstate', ({ state }) => goBack(state), { signal })
+    navigator.serviceWorker?.addEventListener(
+      'message',
+      ({ data }: MessageEvent<{ open?: string } | undefined>) => data?.open && goTo(data.open),
+      { signal },
+    )
+    return () => events.abort()
   }, [])
 
   function follow(target: string, wiki: boolean, source = doc?.path ?? '') {

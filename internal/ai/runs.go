@@ -33,10 +33,13 @@ type run struct {
 	frames  []frame
 	wake    chan struct{}
 	done    bool
+	started time.Time
 	expires time.Time
 	// How many browsers follow it that can take its changes, and whether that is
 	// settled: taken by one of them, or saved by the server.
 	followers int
+	// The event up to which the owner has seen it in a page.
+	seen      int
 	settled   chan struct{}
 	isSettled bool
 	// The messages that it is made of, if they waited, and whether it is too late to let
@@ -143,7 +146,7 @@ func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 	// actual upstream HTTP request. It has no deadline: a provider that is silent for
 	// too long is asked again, and a run that goes in circles ends (room.go).
 	ctx, stop := context.WithCancelCause(context.Background())
-	r := &run{digest: digest, cancel: stop, name: rand.Text()[:8], settled: make(chan struct{}), joined: job.Joined}
+	r := &run{started: time.Now(), digest: digest, cancel: stop, name: rand.Text()[:8], settled: make(chan struct{}), joined: job.Joined}
 	if len(s.runs) >= maxRuns {
 		var oldest string
 		for id, cached := range s.runs {
@@ -169,7 +172,6 @@ func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	defer s.workers.Done()
 	defer r.cancel(nil)
-	started := time.Now()
 	answered := make(chan bool, 1)
 	if s.untitled(job) {
 		s.workers.Add(1)
@@ -203,18 +205,20 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	r.append(final)
 	r.expires = time.Now().Add(keptRuns)
 	// A browser that has just sent the message is about to follow it.
-	followed := r.followers > 0 || time.Since(started) < 5*time.Second
+	followed := r.followers > 0 || time.Since(r.started) < 5*time.Second
+	number := len(r.frames)
 	s.mu.Unlock()
 	time.AfterFunc(keptRuns, s.expire)
-	if final.Error != "" {
-		return
-	}
-	fine := s.settle(r, job.ID, followed && job.leaves)
-	s.talked.ring()
-	if fine {
-		s.passOn(r, job.ID, followed)
-	} else {
+	if final.Error == "" {
+		fine := s.settle(r, job.ID, followed && job.leaves)
+		s.talked.ring()
+		if fine && s.passOn(r, job.ID, followed) {
+			return // The owner gets one notice, when all of it is done.
+		}
 		s.takeNext(r, job.ID)
+	}
+	if context.Cause(ctx) != errStopped {
+		s.tell(r, number, s.answerNotice(job, final))
 	}
 }
 
@@ -253,7 +257,7 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 		return r.end()
 	}
 	job.permit = func(ctx context.Context, q ServerQuestion) (bool, error) {
-		return s.permit(ctx, r, q)
+		return s.permit(ctx, r, job, q)
 	}
 	job.studio = s.studio()
 	send := func(e RunEvent) {
@@ -330,13 +334,15 @@ func (s *Service) canvas(w http.ResponseWriter, req *http.Request) {
 }
 
 // permit asks the owner whether a call may be made. No answer is a no.
-func (s *Service) permit(ctx context.Context, r *run, q ServerQuestion) (bool, error) {
+func (s *Service) permit(ctx context.Context, r *run, job *work, q ServerQuestion) (bool, error) {
 	q.ID = rand.Text()
 	allow := make(chan bool, 1)
 	s.mu.Lock()
 	r.question, r.allow = q.ID, allow
 	r.append(RunEvent{Ask: &q})
+	number := len(r.frames)
 	s.mu.Unlock()
+	s.workers.Go(func() { s.tell(r, number, s.questionNotice(job, q)) })
 	defer func() {
 		s.mu.Lock()
 		r.allow = nil
@@ -367,6 +373,7 @@ func (s *Service) allow(w http.ResponseWriter, req *http.Request) {
 	}
 	r.allow <- answer.Allow
 	r.allow = nil
+	r.seen = len(r.frames)
 	wire.Write(w, 200, wire.Ack{OK: true})
 }
 
@@ -477,16 +484,18 @@ func (s *Service) events(w http.ResponseWriter, req *http.Request) {
 			cursor, restarted = 0, true
 		}
 	}
-	if !req.URL.Query().Has("watching") {
-		s.mu.Lock()
-		r.followers++
-		s.mu.Unlock()
-		defer func() {
-			s.mu.Lock()
-			r.followers--
-			s.mu.Unlock()
-		}()
+	following := 1
+	if req.URL.Query().Has("watching") {
+		following = 0
 	}
+	s.mu.Lock()
+	r.followers += following
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		r.followers -= following
+		s.mu.Unlock()
+	}()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")

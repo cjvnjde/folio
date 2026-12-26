@@ -28,6 +28,10 @@ If you change the theme later, the color around the app follows after a day or s
 - **Chrome or Edge:** choose the install icon in the address bar.
 - **Safari on a Mac:** choose **File → Add to Dock**.
 
+## Notifications
+
+The app can tell you when the assistant is done. Turn on **Settings → AI → Notifications on this device**. [More about it](../ai/chat.md#close-folio-while-it-works)
+
 ## Before you go offline
 
 Leave **Keep me signed in** checked, and wait for **Synced** once. Then all your notes and files are on the device. [Work offline](offline.md) explains the rest.

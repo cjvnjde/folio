@@ -55,6 +55,7 @@ type Server struct {
 	auth         *auth
 	words        words
 	dictionaries dictionaries
+	push         *push
 	logins       throttle
 	store        *vault.Store
 	ai           *ai.Service
@@ -80,8 +81,13 @@ func New(cfg Config, services Services) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	push, err := newPush(services.Vault.DB(), cfg.Origin)
+	if err != nil {
+		return nil, err
+	}
+	services.AI.OnNotice(push.send)
 	s := &Server{
-		cfg: cfg, auth: auth, words: words, dictionaries: dictionaries, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP, screens: cmp.Or(services.Screens, tools.NewScreens()),
+		cfg: cfg, auth: auth, words: words, dictionaries: dictionaries, push: push, store: services.Vault, ai: services.AI, git: services.Git, mcp: services.MCP, screens: cmp.Or(services.Screens, tools.NewScreens()),
 		app: appFiles{services.App}, appPolicy: appPolicy(cfg.Origin),
 	}
 	s.open, s.private = s.routes()

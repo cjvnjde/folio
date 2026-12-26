@@ -116,6 +116,28 @@ type NewDictionary struct {
 	Words string `json:"words"`
 }
 
+// PushKey is what a browser needs to take notifications of this server.
+type PushKey struct {
+	Key string `json:"key"`
+}
+
+// PushDevice is where the push service of a browser takes notifications for it, and how
+// to encrypt them. PUT /api/push
+type PushDevice struct {
+	Endpoint string `json:"endpoint"`
+	Key      string `json:"key"`    // p256dh of the subscription
+	Secret   string `json:"secret"` // its auth
+}
+
+// PushMessage is a notification, as web/public/notifications.js gets it.
+type PushMessage struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	// Path is the page that a click opens. A newer message about it takes the place of
+	// the last.
+	Path string `json:"path"`
+}
+
 // GitSyncRequest is the body of POST /api/git/sync.
 type GitSyncRequest struct {
 	// Confirm accepts the previewed remote changes that need the owner's approval.

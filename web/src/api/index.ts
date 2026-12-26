@@ -1,7 +1,7 @@
 // The browser's side of the server API: one function per route, and the
 // types of what they send and receive.
 //
-// - session.ts, vault.ts, words.ts, dictionaries.ts, git.ts and assistant.ts call the
+// - session.ts, vault.ts, words.ts, dictionaries.ts, git.ts, assistant.ts and push.ts call the
 //   routes that internal/server/routes.go and internal/ai/routes.go list
 // - wire/ mirrors the Go types of the request and response bodies
 // - http.ts is the one place that talks to fetch
@@ -14,6 +14,7 @@ export * from './words'
 export * from './dictionaries'
 export * from './git'
 export * from './assistant'
+export * from './push'
 export type { Status as GitStatus } from './wire/backup'
 export type {
   Document,

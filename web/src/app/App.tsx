@@ -96,8 +96,12 @@ export default function App({
   const [historyHost, setHistoryHost] = useState<HTMLElement | null>(null)
 
   function jumpTo(target: Jump, to?: number) {
-    if (typeof target === 'string' && /^comment-[A-Za-z0-9_-]+$/.test(target))
-      assistant.current?.showThread(target.slice('comment-'.length))
+    const name = String(target)
+    const [, thread] = /^comment-([\w-]+)$/.exec(name) ?? []
+    // The notifications of the assistant lead to a chat.
+    const [, chat] = /^chat-([\da-f]{8}-[\da-f-]{27})$/.exec(name) ?? []
+    if (thread) assistant.current?.showThread(thread)
+    else if (chat && vault.doc) assistant.current?.showConversation(vault.doc.id, chat)
     else editor.current?.jump(target, to)
   }
   // On a touch screen the focus would bring up a keyboard nobody asked for.

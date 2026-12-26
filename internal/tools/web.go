@@ -86,24 +86,31 @@ var errWeb = errors.New("public page unavailable")
 // NoSearch instead of an endpoint turns the search off.
 const NoSearch = "off"
 
+// PublicClient reaches only addresses on the public web, and none of the owner's network.
+func PublicClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{
+		DialContext: dialPublic, DisableKeepAlives: true, MaxResponseHeaderBytes: 64 << 10,
+	}}
+}
+
 // NewWebAccess takes a search endpoint, or a key for Brave without one.
 func NewWebAccess(searchURL, searchKey string) *WebAccess {
 	if searchURL, searchKey = strings.TrimSpace(searchURL), strings.TrimSpace(searchKey); searchURL == NoSearch {
 		searchURL, searchKey = "", ""
 	}
+	pages := PublicClient(30 * time.Second)
+	pages.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 4 || !webURL(req.URL) {
+			return errWeb
+		}
+		req.Header.Del("Referer")
+		return nil
+	}
 	return &WebAccess{
 		endpoint: searchURL,
 		key:      searchKey,
-		pages: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
-			DialContext: dialPublic, DisableKeepAlives: true, MaxResponseHeaderBytes: 64 << 10,
-		}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) > 4 || !webURL(req.URL) {
-				return errWeb
-			}
-			req.Header.Del("Referer")
-			return nil
-		}},
-		search: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errWeb }},
+		pages:    pages,
+		search:   &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errWeb }},
 	}
 }
 

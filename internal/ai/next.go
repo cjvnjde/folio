@@ -88,20 +88,20 @@ func (s *Service) dropNext(w http.ResponseWriter, req *http.Request) {
 }
 
 // passOn starts the message that waits for a run that is over. A browser that follows
-// the run gets a moment to do it: there the owner sees what is sent.
-func (s *Service) passOn(r *run, id string, followed bool) {
+// the run gets a moment to do it: there the owner sees what is sent. It is false when
+// nothing waits any more.
+func (s *Service) passOn(r *run, id string, followed bool) bool {
 	var wait time.Duration
 	if followed && s.hasNext(id) {
 		wait = s.takeTimeout
 	}
 	select {
 	case <-s.closing:
-		return // It starts together with the server.
+		return true // It starts together with the server.
 	case <-time.After(wait):
 	}
-	if q, ok := s.takeNext(r, id); ok {
-		s.startNext(q)
-	}
+	q, ok := s.takeNext(r, id)
+	return ok && s.startNext(q)
 }
 
 func (s *Service) hasNext(id string) bool {
@@ -132,7 +132,7 @@ func (s *Service) takeNext(r *run, id string) (q RunRequest, ok bool) {
 
 // startNext starts a message that waited, about the note as it is now. If that can't
 // be, the message still waits in the browser.
-func (s *Service) startNext(q RunRequest) {
+func (s *Service) startNext(q RunRequest) bool {
 	err := s.free(q.ConversationID)
 	if err == nil {
 		err = s.refresh(&q)
@@ -152,6 +152,7 @@ func (s *Service) startNext(q RunRequest) {
 	if err != nil && !errors.Is(err, errReused) {
 		log.Printf("ai run: a message that waits: %v", err)
 	}
+	return err == nil
 }
 
 // free fails when a chat has gone on with another message meanwhile. The browser that

@@ -6,6 +6,7 @@ import { Modal } from '../ui/Modal'
 import { GitSettings } from './GitSettings'
 import { ModelSettings } from './ModelSettings'
 import { Instructions } from './Instructions'
+import { NotificationSettings } from './NotificationSettings'
 import { gitStuck, type useGitStatus } from './useGitStatus'
 import { usePersonal, type PersonalState } from './usePersonal'
 import { demo } from '../lib/demo'
@@ -250,6 +251,7 @@ function AISettings({
                   askFirst={personal.askFirst}
                   change={(askFirst) => state.change({ askFirst })}
                 />
+                {session.trusted && <NotificationSettings />}
                 <button className="settings-more" autoFocus={back} onClick={openMemory}>
                   <span>
                     Memory

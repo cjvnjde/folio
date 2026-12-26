@@ -17,6 +17,9 @@ Every route is listed in [routes.go](../internal/server/routes.go), and the assi
 |---|---|
 | `POST /api/session` | `{password: string, remember?: boolean}` (8 KiB body limit) → `Session` plus cookies. No username. |
 | `GET /api/session` | → `Session`; check identity and sample the clock before pushing work. |
+| `GET /api/push` | → `{key: string}`, the public key that a browser needs to subscribe to [notifications](ai-protocol.md#notifications). |
+| `PUT /api/push` | `{endpoint: string, key: string, secret: string}` (8 KiB body limit), from the subscription of this browser → `204`. It takes the place of an earlier one of this device. Anything but an `https` address with valid keys → `422`. |
+| `DELETE /api/push` | This device gets none any more → `204`. |
 | `DELETE /api/session` | No body → `{"ok":true}`. Add `?all=1` to revoke all sessions instead of just this one. Clears the current session cookie, not the device cookie or offline data. |
 
 ```ts
@@ -199,6 +202,7 @@ See [AI runs and chat](ai-protocol.md) for exact request fields, event frames, r
 | `PUT /api/ai/runs/{id}/calls/{call}` | `{allow: boolean}` answers an `ask` event: may the run [make this call to an MCP server](ai-protocol.md#other-mcp-servers)? → `{ok: true}`. Returns 404 when it doesn't wait for this call. |
 | `PUT /api/canvas/{call}` | Answer a `canvas` event of `/api/events` with a `CanvasResult`, up to 32 MiB → `{ok: true}`. Returns 404 when nobody waits for this call anymore. |
 | `PUT /api/ai/runs/{id}/outcome` | Report `{"outcome":"applied"}`, `{"outcome":"skipped"}` or `{"outcome":"partial"}` for a page edit. Returns the same JSON. Invalid values return 400. Missing proposals or conflicting confirmations return 409. |
+| `PUT /api/ai/runs/{id}/seen` | The owner is in front of a page that shows how far this run is, so no [notification](ai-protocol.md#notifications) has to tell them → `204`, also for a run that is gone. No body. |
 | `POST /api/ai/runs/{id}/continue` | Let a run that failed go on from its last step → `{id}`. No body. 404 when it is no longer there. |
 | `DELETE /api/ai/runs/{id}` | Stop a run, give up changes that nobody saved yet, or forget the error of a failed one → `204`. Closing the stream alone does not cancel it. |
 | `GET /api/ai/tasks` | Every [scheduled task](ai-protocol.md#scheduled-tasks) → `{tasks: Task[], now: string, zone: string, askFirst?: true}`, with the time and the time zone of the server, and whether the owner wants to be asked first. `Task` is in [wire.go](../internal/ai/wire.go). |

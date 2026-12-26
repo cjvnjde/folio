@@ -20,12 +20,16 @@ export function useFollowLog(
     const el = log.current
     if (active === null || !el) return
     following.current = true
+    let height = el.clientHeight
     function track() {
-      if (el) following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+      // While the panel unfolds, its own scrolling isn't that of the reader.
+      if (el?.clientHeight === height)
+        following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
     }
     el.addEventListener('scroll', track, { passive: true })
     // The end stays in view when a keyboard or a swipe makes the panel shorter.
     const observer = new ResizeObserver(() => {
+      height = el.clientHeight
       if (following.current) el.scrollTop = el.scrollHeight
     })
     observer.observe(el)
