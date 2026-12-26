@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -41,6 +42,20 @@ func TestRejectedBatchKeepsWhatCameBefore(t *testing.T) {
 	if failed := decode[SyncFailure](t, w); failed.FailedOpID != late.OpID || !failed.Purged || len(failed.Receipts) != 1 || failed.Receipts[0].OpID != created.OpID {
 		t.Fatalf("missing partial acknowledgements: %+v", failed)
 	}
+}
+
+// The requests that still run when the server stops are cancelled.
+func TestBatchThatIsCutOffIsNotASuccess(t *testing.T) {
+	a := signedIn(t)
+	op := a.stamp(vault.Operation{Kind: vault.OpKindCreate, EntityID: random(), Path: "Later.md", Text: "sent again"})
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	body := encode(t, SyncRequest{Operations: []vault.Operation{op}})
+	w := a.send(a.request("POST", "/api/sync", body).WithContext(stopped), 503)
+	if failed := decode[SyncFailure](t, w); failed.FailedOpID != op.OpID || failed.Purged || len(failed.Receipts) != 0 {
+		t.Fatalf("%+v", failed)
+	}
+	a.call("POST", "/api/sync", body, 200)
 }
 
 func TestTrash(t *testing.T) {

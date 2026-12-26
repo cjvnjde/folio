@@ -49,6 +49,8 @@ func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
 	page := Page{Receipts: make([]vault.Receipt, 0, len(in.Operations))}
 	for _, op := range in.Operations {
 		if r.Context().Err() != nil {
+			// The browser is gone, or the server stops. Then the browser sends the rest later.
+			s.syncFailed(w, http.StatusServiceUnavailable, "The server is stopping. Try again.", op, page.Receipts)
 			return
 		}
 		if op.Kind == vault.OpKindAsset {

@@ -265,7 +265,7 @@ Normal JSON success is `200`. Application errors generally return `{"error":"…
 | `413` | Invalid or oversized multipart upload, file too large or oversized JSON body. |
 | `422` | Rejected vault operation, e.g. device mismatch, changed replay, unsafe path, invalid text, missing parent operation or bad anchor. The message says why. Sending the same operation again gives the same answer. |
 | `429` | Login throttled after eight failed checks within one minute, shared across clients (`Retry-After: 60`), or too many active AI runs. |
-| `500` / `502` / `503` | Fault while reading or writing the vault, e.g. a full disk, or AI history failure / image provider failure / unavailable owner, device, session or AI service. After a `500`, keep the operation and send it again unchanged. The server log has the cause. |
+| `500` / `502` / `503` | Fault while reading or writing the vault, e.g. a full disk, or AI history failure / image provider failure / unavailable owner, device, session or AI service, or a sync that the server's stop cut off. After a `500`, keep the operation and send it again unchanged. The server log has the cause. |
 
 ## Create, edit and replay a note
 
