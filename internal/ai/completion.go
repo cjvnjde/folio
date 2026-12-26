@@ -64,6 +64,7 @@ type message struct {
 	reasoning
 	view  *view  // what this message shows
 	later string // what stands here in the messages that follow, if it is something else
+	dear  bool   // it cost much to get this result
 }
 
 // A contentPart is one of several things in a message.

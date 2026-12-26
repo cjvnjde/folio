@@ -101,7 +101,7 @@ function Price({
             step="any"
             inputMode="decimal"
             aria-label={`Price for what ${id} ${name}`}
-            placeholder={known?.[key]?.toString() ?? '–'}
+            placeholder={known?.[key] === undefined ? '–' : String(+known[key].toPrecision(3))}
             value={typed[key]}
             onChange={(event) => type(key, event.target.value)}
           />

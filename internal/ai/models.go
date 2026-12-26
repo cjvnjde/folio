@@ -72,7 +72,8 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A page from before an update leaves out what it does not know.
-	choices := ModelSettings{VoiceModel: s.Config().VoiceModel}
+	now := s.Config()
+	choices := ModelSettings{VoiceModel: now.VoiceModel, Advanced: now.Advanced, Cheap: now.Cheap}
 	if !wire.Read(w, r, &choices, 256<<10) {
 		return
 	}
@@ -135,6 +136,12 @@ func (c ModelSettings) validate(catalog []AvailableModel) error {
 	if len(c.Models) == 0 && c.Model != "" || len(c.Models) > 0 && c.Models[c.Model] == nil ||
 		c.DefaultEffort != "" && !slices.Contains(c.Models[c.Model], c.DefaultEffort) {
 		return errors.New("Choose an enabled default chat model and thinking level.")
+	}
+	for _, choice := range []ModelChoice{c.Advanced, c.Cheap} {
+		levels, enabled := c.Models[choice.Model]
+		if choice.Model != "" && !enabled || choice.Effort != "" && !slices.Contains(levels, choice.Effort) {
+			return errors.New("Choose enabled models and thinking levels for hard questions and for helpers.")
+		}
 	}
 	for _, p := range c.Prices {
 		if !p.valid() {

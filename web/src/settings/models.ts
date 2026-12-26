@@ -1,7 +1,34 @@
-import type { AvailableModel, ModelPrice, ModelSettings } from '../api'
+import type { AvailableModel, ModelChoice, ModelPrice, ModelSettings } from '../api'
 
 // The owner's choice of models while it is edited in Settings. A default always
 // belongs to an enabled model, and is empty until one is chosen.
+
+/** What a chat model can be there for. Only the first one is needed. */
+export const roles = ['default', 'advanced', 'cheap'] as const
+export type Role = (typeof roles)[number]
+
+const nobody: ModelChoice = { model: '', effort: '' }
+
+/** The model of a role and its thinking level. Without one, the default model does the work. */
+export function chosen(settings: ModelSettings, role: Role): ModelChoice {
+  if (role !== 'default') return settings[role] ?? nobody
+  return { model: settings.model, effort: settings.defaultEffort ?? '' }
+}
+
+/** Gives a role to a model. */
+export function assign(settings: ModelSettings, role: Role, choice: ModelChoice): ModelSettings {
+  if (role !== 'default') return { ...settings, [role]: choice }
+  return { ...settings, model: choice.model, defaultEffort: choice.effort }
+}
+
+/** Takes away roles and thinking levels of models that don't have them any more. */
+const fitting = (settings: ModelSettings) =>
+  roles.reduce((fits, role) => {
+    const { model, effort } = chosen(settings, role)
+    const levels = settings.models[model]
+    if ((!model && !effort) || (levels && (!effort || levels.includes(effort)))) return fits
+    return assign(fits, role, levels ? { model, effort: '' } : nobody)
+  }, settings)
 
 /** Whether a list of the provider's models has every model the owner enabled. */
 export function lists(models: AvailableModel[], { models: chat, imageModels, voiceModel }: ModelSettings) {
@@ -28,16 +55,18 @@ export function reconcile(models: AvailableModel[], saved: ModelSettings) {
   if (imageModels.length !== saved.imageModels.length) stale = true
   const voiceModel = offered.get(saved.voiceModel)?.voice ? saved.voiceModel : ''
   if (voiceModel !== saved.voiceModel) stale = true
-  const { model, defaultEffort = '', imageModel, prices = {} } = saved
-  const choices: ModelSettings = {
+  const { imageModel, prices = {} } = saved
+  const choices = fitting({
     models: Object.fromEntries(chat),
-    model: chat.has(model) ? model : '',
-    defaultEffort: chat.get(model)?.includes(defaultEffort) ? defaultEffort : '',
+    model: saved.model,
+    defaultEffort: saved.defaultEffort,
+    advanced: chosen(saved, 'advanced'),
+    cheap: chosen(saved, 'cheap'),
     imageModels,
     imageModel: imageModels.includes(imageModel) ? imageModel : '',
     voiceModel,
     prices: Object.fromEntries(Object.entries(prices).filter(([id]) => chat.has(id))),
-  }
+  })
   const enabled = (id: string) => Number(chat.has(id) || imageModels.includes(id) || id === voiceModel)
   const catalog = models.toSorted((a, b) => enabled(b.id) - enabled(a.id) || a.id.localeCompare(b.id))
   return { choices, catalog, stale }
@@ -55,8 +84,7 @@ export function toggleChat(choices: ModelSettings, id: string): ModelSettings {
       defaultEffort: model ? defaultEffort : '',
     }
   }
-  const unset = choices.model === id && { model: '', defaultEffort: '' }
-  return setPrice({ ...choices, models: others, ...unset }, id)
+  return setPrice(fitting({ ...choices, models: others }), id)
 }
 
 /** Enables or disables a model for images. The first one becomes the default. */
@@ -78,9 +106,7 @@ export function toggleVoice(choices: ModelSettings, id: string): ModelSettings {
 
 /** Sets the thinking levels that a prompt can choose for a model. */
 export function setLevels(choices: ModelSettings, id: string, levels: string[]): ModelSettings {
-  const { model, models, defaultEffort = '' } = choices
-  const lost = model === id && !levels.includes(defaultEffort)
-  return { ...choices, models: { ...models, [id]: levels }, defaultEffort: lost ? '' : defaultEffort }
+  return fitting({ ...choices, models: { ...choices.models, [id]: levels } })
 }
 
 /** Sets what a model costs, or without a price leaves that to the provider and the public list. */

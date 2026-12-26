@@ -72,3 +72,26 @@ it('shows what a model costs, and keeps the price of the owner instead', async (
   await act(async () => button('Save models').click())
   expect(vi.mocked(saveModels).mock.lastCall![0].prices).toEqual({ a: { read: 1, written: 8, cached: 0.1 } })
 })
+
+it('shows the role of each model', async () => {
+  const ai: AIConfig = {
+    ...config,
+    models: { a: [], big: ['high'], small: [] },
+    advanced: { model: 'big', effort: 'high' },
+    cheap: { model: 'small', effort: '' },
+  }
+  const models = ['a', 'big', 'small'].map((id) => ({ id, chat: true, image: false, voice: false }))
+  vi.mocked(getModels).mockResolvedValue({ models, config: ai })
+  const session = { trusted: false, ai } as Session
+  const { host, button } = await render(<ModelSettings session={session} onSave={vi.fn()} />)
+  const rows = [...host.querySelectorAll('.selected-models li')].map((row) => row.textContent)
+  expect(rows).toEqual(['aChatDefault', 'bigChat· Thinking highAdvanced', 'smallChatCheap'])
+  await act(async () => button('Manage models').click())
+  const field = (name: string) => host.querySelector(`button[aria-label="${name}"]`)?.textContent
+  expect(field('Advanced model')).toBe('big')
+  expect(field('Thinking level of the advanced model')).toBe('high')
+  expect(field('Cheap model')).toBe('small')
+  expect(field('Thinking level of the cheap model')).toBeUndefined()
+  await act(async () => button('Save models').click())
+  expect(vi.mocked(saveModels).mock.lastCall![0]).toMatchObject({ advanced: ai.advanced, cheap: ai.cheap })
+})

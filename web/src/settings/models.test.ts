@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AvailableModel, ModelSettings } from '../api'
 import {
+  assign,
+  chosen,
   lists,
   missingDefault,
   reconcile,
@@ -26,6 +28,8 @@ const saved: ModelSettings = {
   imageModels: ['c'],
   voiceModel: 'b',
   prices: {},
+  advanced: { model: 'a', effort: 'high' },
+  cheap: { model: 'b', effort: '' },
 }
 const none: ModelSettings = {
   model: '',
@@ -35,6 +39,8 @@ const none: ModelSettings = {
   imageModels: [],
   voiceModel: '',
   prices: {},
+  advanced: { model: '', effort: '' },
+  cheap: { model: '', effort: '' },
 }
 
 it('notices a list of models that is older than the saved choices', () => {
@@ -69,7 +75,8 @@ describe('Editing the saved choices', () => {
       saved,
     )
     expect(stale).toBe(true)
-    expect(choices).toEqual({ ...none, model: 'a', models: { a: ['high'] } })
+    const advanced = { model: 'a', effort: 'high' }
+    expect(choices).toEqual({ ...none, model: 'a', models: { a: ['high'] }, advanced })
     expect(reconcile([model('b'), model('c')], saved)).toMatchObject({
       stale: true,
       choices: { models: { b: [] }, model: '', defaultEffort: '' },
@@ -110,6 +117,26 @@ describe('Choosing models', () => {
     expect(toggleChat(saved, 'a').defaultEffort).toBe('')
     expect(toggleChat(saved, 'b').defaultEffort).toBe('low')
   })
+})
+
+it('gives each role a model of its own, and takes it away with the model or the level', () => {
+  const roles = (settings: ModelSettings) => [chosen(settings, 'advanced'), chosen(settings, 'cheap')]
+  const nobody = { model: '', effort: '' }
+  const a = { model: 'a', effort: 'low' }
+  const both = assign(assign(saved, 'advanced', a), 'cheap', a)
+  expect(roles(both)).toEqual([a, a])
+  expect(roles(setLevels(both, 'a', ['high']))).toEqual([
+    { model: 'a', effort: '' },
+    { model: 'a', effort: '' },
+  ])
+  expect(roles(toggleChat(both, 'a'))).toEqual([nobody, nobody])
+  expect(assign(saved, 'default', { model: 'b', effort: '' })).toMatchObject({
+    model: 'b',
+    defaultEffort: '',
+  })
+  // Settings from before there were roles.
+  const { advanced: _, cheap: __, ...older } = saved
+  expect(roles(older)).toEqual([nobody, nobody])
 })
 
 it('keeps the price of a model as long as it is enabled', () => {

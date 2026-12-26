@@ -106,6 +106,9 @@ export function modelChoices(
   return Object.entries(ai.models).map(([name, levels]) => ({
     icon: Box,
     label: name,
+    hint: [ai.advanced?.model === name && 'Advanced', ai.cheap?.model === name && 'Cheap']
+      .filter(Boolean)
+      .join(', '),
     selected: name === model,
     choose: () =>
       choose({

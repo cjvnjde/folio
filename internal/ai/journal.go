@@ -98,6 +98,9 @@ type result struct {
 	Server *ServerCall `json:"server,omitempty"`
 	// Spent is what other models did for the call.
 	Spent []spending `json:"spent,omitempty"`
+	// Helped are the helpers of the call that are back, in the order in which they
+	// came. As long as there is no Content, others are still out.
+	Helped []helped `json:"helped,omitempty"`
 }
 
 // next begins a step. It returns the answer of the model, if that is known.

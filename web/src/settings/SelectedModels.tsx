@@ -1,6 +1,8 @@
 import { Check, Image, MessageSquare, Mic } from 'lucide-react'
 import type { ModelSettings } from '../api'
+import { chosen, roles } from './models'
 
+const names = { default: 'Default', advanced: 'Advanced', cheap: 'Cheap' }
 const icons = { Chat: MessageSquare, Image, Voice: Mic }
 
 /** The enabled models and their defaults. */
@@ -16,7 +18,13 @@ export function SelectedModels({ config }: { config: ModelSettings }) {
         ...images.map((id) => ({ id, levels: [], kind: 'Image' as const })),
         ...(voiceModel ? [{ id: voiceModel, levels: [], kind: 'Voice' as const }] : []),
       ].map(({ id, kind, levels }) => {
-        const primary = id === { Chat: config.model, Image: config.imageModel, Voice: voiceModel }[kind]
+        const has = kind === 'Chat' ? roles.filter((role) => chosen(config, role).model === id) : []
+        const badges =
+          kind === 'Chat'
+            ? has.map((role) => names[role])
+            : id === { Image: config.imageModel, Voice: voiceModel }[kind]
+              ? [names.default]
+              : []
         const Icon = icons[kind]
         return (
           <li key={kind + id}>
@@ -27,20 +35,28 @@ export function SelectedModels({ config }: { config: ModelSettings }) {
                 <span>{kind}</span>
                 {levels.length > 0 && <span>· Thinking</span>}
                 {levels.map((level) => {
-                  const chosen = primary && level === config.defaultEffort
+                  const used = has.some((role) => chosen(config, role).effort === level)
                   return (
                     <span
                       className="model-level"
                       key={level}
-                      title={chosen ? 'Default thinking level' : undefined}
+                      title={used ? 'Default thinking level' : undefined}
                     >
-                      {chosen && <Check size={11} aria-label="Default" />} {level}
+                      {used && <Check size={11} aria-label="Default" />} {level}
                     </span>
                   )
                 })}
               </div>
             </div>
-            {primary && <span className="model-default">Default</span>}
+            {badges.length > 0 && (
+              <div className="model-badges">
+                {badges.map((name) => (
+                  <span className="model-default" key={name}>
+                    {name}
+                  </span>
+                ))}
+              </div>
+            )}
           </li>
         )
       })}

@@ -35,6 +35,7 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | Assistant | `read_memory` | The same. It is there when a line of the memory has details. |
 | Assistant, in chats and scheduled tasks | `open_server` | It brings the tools of an [MCP server](ai-protocol.md#other-mcp-servers) that the owner set up. An agent connects to servers itself. |
 | Assistant, in the chat | `make_picture` | It uses the owner's [image model](ai-protocol.md#pictures-in-a-chat), and each picture costs money. The chat shows it below the answer. An agent makes pictures itself and adds them with `upload_asset`. |
+| Assistant | `ask_helpers`, and `ask_advanced` outside of scheduled tasks | They send a question to [another model of the owner](ai-protocol.md#helpers), which costs money and only reads. An agent has helpers of its own. |
 | Assistant | The argument `finalReply` of tools that change something | It ends the turn with the last change and saves a call to the provider. |
 
 The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) are not on this list. They come from outside, and only the assistant gets them.

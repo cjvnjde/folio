@@ -20,13 +20,26 @@ const maxActivity = 200
 
 // did adds a finished call to the list, and tells the browser.
 func (w *work) did(call toolCall, r result) {
+	for _, h := range r.Helped {
+		w.tell(h.activity())
+	}
+	if len(r.Helped) > 0 {
+		return
+	}
+	standUp := w.sitDown()
 	one, ok := w.activityOf(call, r)
-	if !ok || len(w.activity) >= maxActivity {
+	if standUp(); ok {
+		w.tell(one)
+	}
+}
+
+func (w *work) tell(one Activity) {
+	if len(w.activity) >= maxActivity {
 		return
 	}
 	// A long page or note comes in several parts, and a note can be edited often.
 	same := func(other Activity) bool {
-		return one.Server == nil && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did || other.Note == one.Note)
+		return one.Server == nil && one.Kind != ActivityKindHelper && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did || other.Note == one.Note)
 	}
 	if slices.ContainsFunc(w.activity, same) {
 		return

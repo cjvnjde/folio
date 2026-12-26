@@ -41,13 +41,27 @@ Open **Settings → AI → Manage models**.
 
 1. Search for a model, and check **Chat**, **Image** or **Voice**. You can enable several for chat and pictures, and switch in the chat.
 2. For a chat model, choose its thinking levels, if it has any.
-3. Choose the defaults and **Save models**.
+3. Choose the defaults, and models [for hard and for simple work](#use-a-strong-and-a-cheap-model) if you like. Then **Save models**.
 
 The choice counts for all your devices. No restart is needed.
 
 **Which model?** Take one that can use tools, for the chat. If it also sees pictures, you can ask about images. An image model is only for making and changing pictures.
 
 A voice model turns what you [dictate](../write/voice-notes.md) into text, in notes, the chat and comments. With OpenRouter, Folio starts with `elevenlabs/scribe-v3`, because it keeps every language as it was spoken when a recording mixes several. Check **Voice** for another model to change it, or uncheck it to keep recordings without text. With other providers, choose one yourself. It has to work with `/audio/transcriptions`, as `gpt-transcribe` of OpenAI does.
+
+### Use a strong and a cheap model
+
+One chat model is enough for everything. With two or three, each does what it is best at. All of them have to be on for **Chat**, and each has its own thinking level.
+
+| Role | What it does | Without one |
+| --- | --- | --- |
+| **Chat model** | Answers you and changes your notes | |
+| **Advanced model** | Gives advice. The assistant decides itself when to ask it: to plan difficult work, for hard reasoning, or to check a conclusion. You can also say “ask the advanced model” | The assistant works alone |
+| **Cheap model** | Searches and reads for the assistant, names your chats and finds emoji | The chat model does it |
+
+**Helpers.** When there is much to read, the assistant sends out up to eight helpers at once, each with a task of its own. They search and read the web and your notes, and report back with quotes and sources. They can't change anything. This is faster, and the conversation stays short, so it costs less too.
+
+Open **Worked for …** above an answer to see what each helper did, and what each model cost.
 
 ## 4. Try it
 

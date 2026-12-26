@@ -16,8 +16,7 @@ import (
 // A run ends by itself when it goes in circles, and that is noticed here too.
 
 const (
-	// Results below this stay. They are short answers and reports of helpers, which
-	// cost little and have what the model needs.
+	// Results below this stay. They cost little.
 	keptResult = 1 << 10
 	// How many of the latest steps stay whole.
 	keptSteps = 2
@@ -78,11 +77,16 @@ func (w *work) clear(much, steps int) bool {
 	}
 	free := int(float64(much)/scale) * tokenBytes
 	cleared := false
-	for i := range w.toolHistory[:last] {
-		if free <= 0 {
+	// What helpers brought costs much to get again, so it goes only when there is
+	// nothing else.
+	for i := range 2 * last {
+		if free <= 0 || i == last && cleared {
 			break
 		}
-		m := &w.toolHistory[i]
+		m := &w.toolHistory[i%last]
+		if m.dear && i < last {
+			continue
+		}
 		// A topic of the guide holds for the whole chat.
 		if text, ok := m.Content.(string); ok && m.Role == "tool" && m.later == "" && len(text) > keptResult {
 			free -= len(text)

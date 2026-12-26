@@ -4,6 +4,8 @@ import { money } from './money'
 /** The part of the ID that tells one model from another. */
 const nameOf = (id: string) => id.slice(id.lastIndexOf('/') + 1)
 
+const helps: Partial<Record<ModelCost['role'], string>> = { advanced: 'advice', cheap: 'helpers' }
+
 function details({ calls, read, cached, written }: ModelCost) {
   const count = (n: number) => n.toLocaleString()
   const again = read && cached ? `, ${Math.round((100 * cached) / read)}% of it from the cache` : ''
@@ -24,7 +26,10 @@ export function Cost({ models, soFar }: { models: ModelCost[]; soFar?: ChatCost 
     <dl className="ai-cost" aria-label="Cost">
       {models.map((model) => (
         <div key={model.role + model.model} title={details(model)}>
-          <dt>{nameOf(model.model)}</dt>
+          <dt>
+            {nameOf(model.model)}
+            {helps[model.role] && <small> {helps[model.role]}</small>}
+          </dt>
           <dd>
             {model.cost === undefined ? 'Price unknown' : money({ cost: model.cost, exact: model.exact })}
           </dd>

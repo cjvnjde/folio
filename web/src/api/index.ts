@@ -73,6 +73,7 @@ export type {
   PersonalChange,
   Remembered,
   ModelCost,
+  ModelChoice,
   ModelPrice,
   RunInfo,
   RunMessage,

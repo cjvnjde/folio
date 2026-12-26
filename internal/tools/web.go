@@ -306,7 +306,7 @@ func (a *WebAccess) open(c *Call, in openArgs) (Fields, error) {
 	if in.Offset < 0 || in.Offset > len(text) || in.Offset < len(text) && !utf8.RuneStart(text[in.Offset]) {
 		return nil, problem("invalid_offset", "The page is different now. Read it from the start.")
 	}
-	part := offset.Left(text[in.Offset:], pagePart)
+	part := offset.Left(text[in.Offset:], cmp.Or(c.Limits.Page, pagePart))
 	next := in.Offset + len(part)
 	if next < len(text) {
 		out["nextOffset"] = next

@@ -166,7 +166,7 @@ The page has to stay open while the assistant works on a canvas. The browser als
 
 ### Suggest emoji
 
-`POST /api/ai/emoji` takes `{"query":"…"}`, nonblank, up to 200 characters and at most 4 KiB, and returns `{"emoji":["🧾","📊"]}`. The default chat model receives only a fixed instruction and the query, with the lowest thinking level it offers (none, minimal or low) because the answer is short. Folio keeps up to 24 tokens that contain a symbol and no letters; the browser shows only those it knows as emoji. An unknown field or invalid query returns 400, no chat model 503 and a provider failure 502. The request shares the active AI slots with chat and images.
+`POST /api/ai/emoji` takes `{"query":"…"}`, nonblank, up to 200 characters and at most 4 KiB, and returns `{"emoji":["🧾","📊"]}`. The [cheap model](#helpers), or else the default chat model, receives only a fixed instruction and the query, with the lowest thinking level it offers (none, minimal or low) because the answer is short. Folio keeps up to 24 tokens that contain a symbol and no letters; the browser shows only those it knows as emoji. An unknown field or invalid query returns 400, no chat model 503 and a provider failure 502. The request shares the active AI slots with chat and images.
 
 ### Generate one image
 
@@ -373,6 +373,21 @@ The assistant has [the tools of MCP agents](../docs/agents/tools.md), without `e
 Nothing is written while the run works, apart from [new pictures](#pictures-in-a-chat). The server keeps the changes, and later calls see the vault as if they were made. The last event has all of them, for the browser to check and to make, and `ai_unsaved` has them for the server. In a reply to a comment, only `patch_note`, `attach_file`, `edit_canvas` and `resize_block` can change something, and only in the passage and the canvases that it shows.
 
 A call with a mistake, such as an unknown path, text that is not there or a name that is taken, returns `{"code":"…","message":"…"}`, so the model can correct itself in the same run. The run ends when the server has a fault or a budget is used up, except the one for [what the model reads](#long-notes). Then nothing is changed.
+
+### Helpers
+
+The owner can give two more [chat models](../docs/ai/set-up.md#use-a-strong-and-a-cheap-model) a role: `advanced` and `cheap` of the [model settings](#folio-http-protocol), each `{model, effort}`. [helpers.go](../internal/ai/helpers.go) has what they do.
+
+- `ask_helpers` sends out one helper for each of up to eight tasks, side by side, with the cheap model or else the model of the chat.
+- `ask_advanced` asks the advanced model. It is offered only when that is another model or level than the one that works, and never in a scheduled task.
+
+A helper is a run inside of the run, with the same loop, instructions of its own (`helperPolicy`, `adviserPolicy`) and only tools that read. It can't send out helpers. It gets nothing but its task, so the task has to say everything, and its report of up to 16 KiB is all that the assistant sees of its work. It sees the vault with the changes that the run has staged, one call at a time, because `desk` locks it. Calls that only use the web run side by side, for every model.
+
+A report is in the journal of the run as soon as it is there, so after a restart only the helpers that had not finished start again. A helper that fails gives the assistant its error instead of a report, and the others go on. The calls and the tokens of the helpers count for the run: a helper makes up to 40 calls, `AI_MAX_CALLS` is for all together, and `cost` of an answer has an entry for each role and model. When the space of the model gets short, reports are the last results that are cleared, because they are the dearest ones to get again.
+
+What a helper did is in the `activity` of the answer, as `{"kind":"helper","text":"Sent a helper for","query":"the HyDE paper","did":[…]}`, where `did` is a list of the same kind.
+
+The cheap model also names chats and [suggests emoji](#suggest-emoji). [Summaries](#long-notes) stay with the model of the chat: a poor one would spoil everything after it, and its request is mostly read from the cache.
 
 ### Other MCP servers
 

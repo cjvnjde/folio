@@ -1,4 +1,14 @@
-import { ChevronRight, FileText, Globe, ImageIcon, Pencil, Plug, Search, type LucideIcon } from 'lucide-react'
+import {
+  Bot,
+  ChevronRight,
+  FileText,
+  Globe,
+  ImageIcon,
+  Pencil,
+  Plug,
+  Search,
+  type LucideIcon,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Activity, ActivityKind, Entry, ProposedEdit, ServerCall } from '../api'
 import { Changes } from './Edits'
@@ -10,6 +20,7 @@ const icons: Record<ActivityKind, LucideIcon> = {
   write: Pencil,
   server: Plug,
   picture: ImageIcon,
+  helper: Bot,
 }
 const outcomes: Partial<Record<ServerCall['status'], string>> = {
   declined: 'Not allowed',
@@ -31,8 +42,39 @@ interface Changed {
   edits: ProposedEdit[]
 }
 
+/** What another model did for the assistant. Its own list opens with a click. */
+function Helper({ item, entries }: { item: Activity; entries: Entry[] }) {
+  const { text, query, note, did = [] } = item
+  const line = (
+    <>
+      {text} {query && `“${query}”`}
+      {note && <small>{note}</small>}
+    </>
+  )
+  return (
+    <li>
+      <Bot size={14} />
+      {did.length ? (
+        <details className="ai-helped">
+          <summary>
+            {line} <ChevronRight size={12} />
+          </summary>
+          <ul>
+            {did.map((item, index) => (
+              <Item key={index} item={item} entries={entries} />
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <span>{line}</span>
+      )}
+    </li>
+  )
+}
+
 function Item({ item, entries, edits }: { item: Activity; entries: Entry[]; edits?: ProposedEdit[] }) {
   const { kind, text, query, url, path, server } = item
+  if (kind === 'helper') return <Helper item={item} entries={entries} />
   const Icon = icons[kind]
   const file = path && entries.find((entry) => !entry.deleted && entry.path === path)
   const note = server ? outcomes[server.status] : item.note

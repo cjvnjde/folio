@@ -29,7 +29,7 @@ import (
 // how to add a tool. Don't make this list longer to get a test to pass: what
 // one AI can do, the other one should be able to do too.
 var (
-	onlyAssistant = []string{"resize_block", "remember", "read_memory", "open_server", "make_picture"}
+	onlyAssistant = []string{"resize_block", "remember", "read_memory", "open_server", "make_picture", "ask_helpers", "ask_advanced"}
 	onlyMCP       = []string{"upload_asset", "clear_trash", "git_status", "git_sync"}
 	extra         = []string{"finalReply", "expectedRevision", "idempotencyKey"}
 )
@@ -112,7 +112,7 @@ func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 	found := map[string]offered{}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/models") {
-			io.WriteString(w, `{"data":[{"id":"model"}]}`)
+			io.WriteString(w, `{"data":[{"id":"model"},{"id":"expert"}]}`)
 			return
 		}
 		var in struct {
@@ -146,7 +146,7 @@ func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 		method, path string
 		body         any
 	}{
-		{"PUT", "/api/ai/models", ai.ModelSettings{Model: "model", Models: map[string][]string{"model": {}}, ImageModel: "model", ImageModels: []string{"model"}}},
+		{"PUT", "/api/ai/models", ai.ModelSettings{Model: "model", Models: map[string][]string{"model": {}, "expert": {}}, Advanced: ai.ModelChoice{Model: "expert"}, ImageModel: "model", ImageModels: []string{"model"}}},
 		{"PUT", "/api/ai/memories/line", ai.MemoryText{Text: "A line", Details: &details}},
 		{"POST", "/api/ai/runs", ai.RunRequest{ID: "run", DocumentID: "main", BaseRevision: 1, Hash: fmt.Sprintf("%x", sha256.Sum256(nil)), Prompt: topics.String()}},
 		{"GET", "/api/ai/runs/run/events", nil}, // until the run is over

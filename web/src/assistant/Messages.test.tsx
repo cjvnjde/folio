@@ -140,6 +140,21 @@ it('shows what an answer changed only when asked, at each answer that did', asyn
   expect(document.querySelectorAll('.ai-edits :is(del, ins)')).toHaveLength(3)
 })
 
+it('lists what a helper did inside of its own line', async () => {
+  const { doc, options } = workspace(note('hello'))
+  const activity: Activity[] = [
+    { kind: 'helper', text: 'Sent a helper for', query: 'papers', did: [{ kind: 'web', text: 'Read' }] },
+    { kind: 'helper', text: 'Asked the advanced model', note: 'Failed' },
+  ]
+  const folds = { open: {}, toggle: vi.fn() }
+  const items = [{ ...said('one'), activity }]
+  const { host } = await render(<Messages chat {...{ doc, options, items, folds }} />)
+  const [first, second] = host.querySelectorAll('.ai-did > ul > li')
+  expect(first.querySelector('summary')!.textContent.trim()).toBe('Sent a helper for “papers”')
+  expect([...first.querySelectorAll('li')].map((li) => li.textContent.trim())).toEqual(['Read'])
+  expect(second.textContent).toBe('Asked the advanced model Failed')
+})
+
 it('tells what an answer cost, and the chat until then', async () => {
   const { doc, options } = workspace(note('hello'))
   const model = (role: ModelCost['role'], name: string, cost?: number, exact?: boolean): ModelCost => ({
@@ -160,7 +175,7 @@ it('tells what an answer cost, and the chat until then', async () => {
     await lines([model('default', 'luna', 0.4), model('cheap', 'tiny', 0.0004)], { cost: 1.25 }),
   ).toEqual([
     'luna: about $0.40',
-    'tiny: under $0.001',
+    'tiny helpers: under $0.001',
     'This answer: about $0.40',
     'Chat so far: about $1.25',
   ])

@@ -314,9 +314,10 @@ func (s *Service) entitle(job *work, answered <-chan bool) {
 		case <-ctx.Done():
 		}
 	}()
+	model := cmp.Or(job.cheap.Model, job.Model)
 	out, err := s.complete(ctx, completionRequest{
-		Model:           job.Model,
-		ReasoningEffort: quickEffort(s.Config(), job.Model, "none", "minimal", "low"),
+		Model:           model,
+		ReasoningEffort: quickEffort(s.Config(), model, "none", "minimal", "low"),
 		Messages:        []message{{Role: "system", Content: titlePolicy}, {Role: "user", Content: offset.Left(job.Prompt, titledBytes)}},
 	}, nil, nil)
 	title := capital(strings.Trim(oneLine(out.Content), `"'“”„«».`))

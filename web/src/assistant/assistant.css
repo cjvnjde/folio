@@ -1101,7 +1101,7 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
     color: var(--fg);
   }
 }
-.ai-changes[open] summary svg {
+.ai-changes[open] > summary svg {
   rotate: 90deg;
 }
 /* What the assistant did, in one line above the answer until somebody opens it. */
@@ -1151,6 +1151,19 @@ body:not(:has(.folio-find:focus-within)) .ai-layer.is-selecting > :is(.ai-compos
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 12px;
   white-space: pre-wrap;
+}
+.ai-did .ai-helped {
+  min-width: 0;
+}
+.ai-did .ai-helped > summary {
+  display: block;
+  padding: 0;
+}
+.ai-helped > summary svg {
+  vertical-align: -1.5px;
+}
+.ai-changes .ai-helped[open] > summary svg {
+  rotate: 90deg;
 }
 .ai-did .ai-edits {
   max-height: min(40dvh, 320px);

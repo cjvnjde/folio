@@ -80,6 +80,32 @@
 .model-settings .model-price input::-webkit-inner-spin-button {
   appearance: none;
 }
+.model-role {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+}
+.model-role small {
+  display: block;
+  margin: 0;
+}
+.model-role > div {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  width: min(55%, 340px);
+}
+.settings .model-role .select {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.settings .model-role .select ~ .select {
+  flex: none;
+  width: 108px;
+}
 .model-settings > .model-actions:last-child {
   margin-top: 8px;
 }
@@ -133,8 +159,13 @@
   background: var(--hover);
   border-radius: var(--corner-s);
 }
-.model-default {
+.model-badges {
+  display: flex;
   flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 40%;
   margin-left: auto;
 }
 .model-default,

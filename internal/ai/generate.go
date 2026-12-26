@@ -6,11 +6,16 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"strings"
+	"sync"
 )
 
 // generate runs a prepared request to its last event.
 func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (RunEvent, error) {
 	w.send = send
+	w.help = func(ctx context.Context, role ModelRole, t task, calls int) helped {
+		return s.help(ctx, w, role, t, calls)
+	}
+	w.desk = new(sync.Mutex)
 	w.connect(ctx)
 	defer func() { w.session.Close() }() // It can open later.
 	notice := strings.Join(w.in.Omissions, " ")
@@ -94,7 +99,7 @@ func (s *Service) converse(ctx context.Context, w *work, stream func(string)) (s
 			return "", err
 		}
 		w.measure(query, answer.Used)
-		w.spend(ModelRoleDefault, w.Model, answer.Used)
+		w.spend(w.spends(), w.Model, answer.Used)
 		reply := answer.Content
 		if len(answer.ToolCalls) > 0 {
 			if reply, err = w.addResults(ctx, answer); err != nil {

@@ -56,6 +56,19 @@ export interface ModelSettings {
    * that of a list, or none.
    */
   prices?: { [key: string]: ModelPrice }
+  /**
+   * Advanced is asked for advice when something is hard, and Cheap searches and reads.
+   * Each is one of Models, or empty. Then the default one does it.
+   */
+  advanced?: ModelChoice
+  cheap?: ModelChoice
+}
+/**
+ * ModelChoice is a model with its thinking level, which is empty for that of the provider.
+ */
+export interface ModelChoice {
+  model: string
+  effort: string
 }
 /**
  * ModelPrice is what a model costs, in US dollars for a million tokens.
@@ -386,6 +399,10 @@ export const ActivityKindServer = 'server'
  * The assistant made a picture.
  */
 export const ActivityKindPicture = 'picture'
+/**
+ * Another model searched, read or thought for it.
+ */
+export const ActivityKindHelper = 'helper'
 export type ActivityKind =
   | typeof ActivityKindSearch
   | typeof ActivityKindWeb
@@ -393,6 +410,7 @@ export type ActivityKind =
   | typeof ActivityKindWrite
   | typeof ActivityKindServer
   | typeof ActivityKindPicture
+  | typeof ActivityKindHelper
 /**
  * Activity is one thing that the assistant did for an answer. The owner reads it like
  * this: Searched the web for “slow films”, 8 results.
@@ -412,6 +430,10 @@ export interface Activity {
    * Picture is the one that was made. It shows below the answer.
    */
   picture?: Picture
+  /**
+   * Did is what a helper did. Query is the title of its task.
+   */
+  did?: Activity[]
 }
 /**
  * Picture is the file of a picture, with its size as it was made.

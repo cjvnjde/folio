@@ -48,6 +48,16 @@ type ModelSettings struct {
 	// Prices are what the owner wrote down for models, by their ID. The others have
 	// that of a list, or none.
 	Prices map[string]ModelPrice `json:"prices,omitempty"`
+	// Advanced is asked for advice when something is hard, and Cheap searches and reads.
+	// Each is one of Models, or empty. Then the default one does it.
+	Advanced ModelChoice `json:"advanced,omitzero"`
+	Cheap    ModelChoice `json:"cheap,omitzero"`
+}
+
+// ModelChoice is a model with its thinking level, which is empty for that of the provider.
+type ModelChoice struct {
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
 }
 
 // ModelPrice is what a model costs, in US dollars for a million tokens.
@@ -305,6 +315,8 @@ const (
 	ActivityKindServer ActivityKind = "server"
 	// The assistant made a picture.
 	ActivityKindPicture ActivityKind = "picture"
+	// Another model searched, read or thought for it.
+	ActivityKindHelper ActivityKind = "helper"
 )
 
 // Activity is one thing that the assistant did for an answer. The owner reads it like
@@ -320,6 +332,8 @@ type Activity struct {
 	Server *ServerCall `json:"server,omitempty"`
 	// Picture is the one that was made. It shows below the answer.
 	Picture *Picture `json:"picture,omitempty"`
+	// Did is what a helper did. Query is the title of its task.
+	Did []Activity `json:"did,omitempty"`
 }
 
 // Picture is the file of a picture, with its size as it was made.

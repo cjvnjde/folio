@@ -113,8 +113,8 @@ type Call struct {
 type Limits struct {
 	// Hits are those of a search.
 	Hits int
-	// Text is in bytes.
-	Text int
+	// Text is in bytes, and Page is the same for a web page. It has a usual size.
+	Text, Page int
 	// Picture is the size in bytes above which a smaller copy is shown.
 	Picture int64
 	// Document is the size in bytes of the largest PDF that the model can read.

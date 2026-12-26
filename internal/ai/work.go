@@ -77,6 +77,7 @@ type work struct {
 
 	outside
 	hearing
+	crew
 	journal     *journal   // what is saved of the run, or nil for a task
 	added       []Addition // to the message, before the server started again
 	leaves      bool       // changes that have to be saved
@@ -112,7 +113,7 @@ func (s *Service) prepare(q RunRequest) (*work, error) {
 		}
 	}
 	w := &work{
-		RunRequest: q, web: s.web, now: now, attachments: s.attachments, scope: q.Text, callsLeft: s.maxCalls,
+		RunRequest: q, web: s.web, now: now, attachments: s.attachments, scope: q.Text, callsLeft: s.maxCalls, crew: s.crew(),
 		in: input{Instruction: q.Prompt, Now: now.Format("Monday, " + time.RFC3339), Theme: q.Theme},
 		changes: changes{
 			staged: stage(s.docs), run: q.ID, page: q.DocumentID, comment: q.ThreadID != "",

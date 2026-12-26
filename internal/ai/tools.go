@@ -18,7 +18,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture}
+var Own = []tools.Tool{resizeBlock, rememberTool, readMemory, openServer, makePicture, askHelpers, askAdvanced}
 
 // inComment are the tools with which a reply to a comment can change something.
 var inComment = []string{"patch_note", "attach_file", "edit_canvas", resizeBlock.Name}
@@ -48,10 +48,16 @@ var (
 // guide comes with it.
 func (w *work) tools() []tools.Tool {
 	return slices.DeleteFunc(append(tools.For(w.web), Own...), func(t tools.Tool) bool {
+		if w.role != "" {
+			return !helperTool(t)
+		}
 		if topic, ok := tools.TopicOf(t.Name); ok && !slices.Contains(w.topics, topic.Name) {
 			return true
 		}
 		switch t.Name {
+		case askAdvanced.Name:
+			// A task runs again and again, and nobody looks at what it costs.
+			return !w.advised() || w.target != nil
 		case readMemory.Name:
 			return !w.hasDetails()
 		case openServer.Name:
@@ -121,11 +127,12 @@ type answered struct {
 	fields tools.Fields
 	media  []tools.Media
 	reply  string // the last answer to the owner, if the call has one
+	err    error  // of a call that ran ahead
 }
 
 // use runs one call. Its problems are for the model to correct, and any other
 // error ends the run.
-func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
+func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error) {
 	if w.writtenBytes += len(call.ID) + len(call.Type) + len(call.Function.Name) + len(call.Function.Arguments); w.writtenBytes > writtenBytes {
 		return answered{}, errCalls
 	}
@@ -155,23 +162,49 @@ func (w *work) use(ctx context.Context, call toolCall) (answered, error) {
 		}
 	}
 	w.report(doing(t, call))
-	c := &tools.Call{
-		Context: ctx, Files: w.staged, Web: w.web,
-		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Document: maxDocument, Brief: true},
-		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
-		Loaded: append([]string{""}, w.topics...),
+	if ran, ok := w.ready[at]; ok {
+		out := ran()
+		return out, out.err
 	}
-	if c.Changes = (recorder{&w.changes, c}); w.target != nil {
-		c.Changes = limited{recorder{&w.changes, c}, *w.target}
+	c := w.callFor(ctx)
+	standUp := func() {}
+	if !slices.Contains(t.Needs, tools.Web) {
+		standUp = w.sitDown()
 	}
 	fields, err := t.Run(c, args)
+	standUp()
 	if topic, ok := fields["topic"].(string); ok && t.Name == "guide" {
 		w.learn(topic)
 	}
 	if server, ok := fields["server"].(string); ok && t.Name == openServer.Name {
 		fields, err = w.openServer(ctx, server)
 	}
-	return answered{fields, c.Media, strings.TrimSpace(last.Reply)}, err
+	if tasks, ok := fields["tasks"].([]task); ok {
+		switch t.Name {
+		case askHelpers.Name:
+			fields, err = w.sendOut(ctx, ModelRoleCheap, tasks)
+		case askAdvanced.Name:
+			fields, err = w.sendOut(ctx, ModelRoleAdvanced, tasks)
+		}
+	}
+	return answered{fields: fields, media: c.Media, reply: strings.TrimSpace(last.Reply)}, err
+}
+
+// callFor is what a tool gets to see of the run.
+func (w *work) callFor(ctx context.Context) *tools.Call {
+	c := &tools.Call{
+		Context: ctx, Files: w.staged, Web: w.web,
+		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Picture: maxMedia, Document: maxDocument, Brief: true},
+		Now:    w.now, Attachments: w.attachments, Author: "ai", Note: w.DocumentID,
+		Loaded: append([]string{""}, w.topics...),
+	}
+	if w.role != "" {
+		c.Limits.Text, c.Limits.Page = helperPart, helperPart
+	}
+	if c.Changes = (recorder{&w.changes, c}); w.target != nil {
+		c.Changes = limited{recorder{&w.changes, c}, *w.target}
+	}
+	return c
 }
 
 // addResults runs the calls of an answer and adds both to the conversation. It
@@ -187,10 +220,15 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 	if err := w.journal.answered(answer); err != nil {
 		return "", err
 	}
+	w.ahead(ctx, answer.ToolCalls)
 	var media []tools.Media
 	reply, failed := "", false
 	for i, call := range answer.ToolCalls {
 		r, ok := w.journal.known(i)
+		if ok && r.Content == "" && len(r.Helped) > 0 {
+			// Folio stopped while helpers were out. Only those that were not back go again.
+			w.helped, ok = r.Helped, false
+		}
 		var err error
 		if ok {
 			r, err = w.repeat(ctx, call, r)
@@ -211,9 +249,12 @@ func (w *work) addResults(ctx context.Context, answer completion) (string, error
 			w.callsLeft = min(w.callsLeft, 2)
 		}
 		w.spent = append(w.spent, r.Spent...)
+		for _, h := range r.Helped {
+			w.spent = append(w.spent, h.Spent...)
+		}
 		w.journal.done(i, r)
 		w.did(call, r)
-		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later})
+		w.toolHistory = append(w.toolHistory, message{Role: "tool", ToolCallID: call.ID, Content: r.Content, later: r.Later, dear: len(r.Helped) > 0})
 		media = append(media, r.Media...)
 		failed = failed || r.Failed
 		if r.Reply != "" {
@@ -248,8 +289,13 @@ func (w *work) resultOf(ctx context.Context, at int, call toolCall) (result, err
 			return r, err
 		}
 	}
-	answer, err := w.use(ctx, call)
+	w.back = func(all []helped) error {
+		w.journal.done(at, result{Helped: all})
+		return w.journal.write()
+	}
+	answer, err := w.use(ctx, at, call)
 	r.Spent, w.paid = w.paid, nil
+	r.Helped, w.helped = w.helped, nil
 	if problem, ok := tools.AsProblem(err); ok {
 		answer.fields, r.Failed = problem.Fields(), true
 	} else if err != nil {
@@ -309,7 +355,7 @@ func (w *work) repeat(ctx context.Context, call toolCall, r result) (result, err
 		if w.journal != nil {
 			w.journal.earlier = r.Canvases
 		}
-		_, err := w.use(ctx, call)
+		_, err := w.use(ctx, -1, call)
 		if _, isProblem := tools.AsProblem(err); err != nil && !isProblem {
 			return r, fault(ctx, call, err)
 		}
