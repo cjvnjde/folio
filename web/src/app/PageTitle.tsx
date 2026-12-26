@@ -5,6 +5,7 @@ import { IconImage, iconFile } from '../icons/pageIcons'
 import { dirname, iconFolder, iconPath, join } from '../vault/paths'
 import type { Entry } from '../api'
 import type { Vault } from '../sync/types'
+import { shortcutLetter } from '../ui/shortcuts'
 import { label, pageTitle, splitTitle } from '../vault/titles'
 import { errorMessage } from '../lib/errors'
 
@@ -188,7 +189,7 @@ export default function PageTitle({
           if (e.key === 'Escape') {
             cancel.current = true
             setDraft(null)
-          } else if (e.key !== 'Enter' && !(e.key === 's' && (e.ctrlKey || e.metaKey))) return
+          } else if (e.key !== 'Enter' && !(shortcutLetter(e) === 's' && (e.ctrlKey || e.metaKey))) return
           e.preventDefault()
           // Enter at the end of the title starts a new first line, like a
           // line break would; elsewhere it just moves into the page.

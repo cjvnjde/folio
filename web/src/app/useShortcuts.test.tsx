@@ -4,7 +4,12 @@ import { renderHook } from '../ui/testing'
 import { useShortcuts } from './useShortcuts'
 
 const computer = vi.hoisted(() => ({ onMac: false }))
-vi.mock('../ui/shortcuts', () => computer)
+vi.mock('../ui/shortcuts', async (original) => ({
+  ...(await original<typeof import('../ui/shortcuts')>()),
+  get onMac() {
+    return computer.onMac
+  },
+}))
 
 const action = () => vi.fn<() => void>()
 const actions = () => ({
@@ -62,6 +67,24 @@ it('knows the key for a comment by its place, because Option changes its letter 
   const altGr = { ctrlKey: true, altKey: true, code: 'KeyM', modifierAltGraph: true }
   expect(press('µ', altGr)).toBe(true)
   expect(run.comment).toHaveBeenCalledTimes(1)
+  unmount()
+})
+
+it('finds the keys by their place on a keyboard with another alphabet', () => {
+  const run = actions()
+  const { unmount } = renderHook(useShortcuts, run)
+  // Russian, and Greek with Caps Lock.
+  expect(press('л', { ctrlKey: true, code: 'KeyK' })).toBe(false)
+  expect(press('Κ', { ctrlKey: true, code: 'KeyK' })).toBe(false)
+  expect(run.search).toHaveBeenCalledTimes(2)
+  expect(press('Щ', { ctrlKey: true, shiftKey: true, code: 'KeyO' })).toBe(false)
+  expect(run.create).toHaveBeenCalledTimes(1)
+  expect(press('ю', { ctrlKey: true, code: 'Period' })).toBe(false)
+  expect(run.sidebar).toHaveBeenCalledTimes(1)
+  // Dvorak has the same letters in other places, and there the letter counts.
+  expect(press('t', { ctrlKey: true, code: 'KeyK' })).toBe(true)
+  expect(press('k', { ctrlKey: true, code: 'KeyV' })).toBe(false)
+  expect(run.search).toHaveBeenCalledTimes(3)
   unmount()
 })
 

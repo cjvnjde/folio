@@ -8,6 +8,7 @@ import { pageIcon } from '../icons/pageIcons'
 import type { Vault } from '../sync/types'
 import { BackCloses } from '../ui/BackCloses'
 import { menuKey } from '../ui/menuKey'
+import { shortcutLetter } from '../ui/shortcuts'
 import { shareTouch } from '../ui/typing'
 import { useStableCallbacks } from '../ui/useStableCallback'
 import { dirname } from '../vault/paths'
@@ -171,7 +172,7 @@ export const FileTree = memo(function FileTree({
   // Does what a key says. False leaves the key to the rest of the app.
   function press(event: KeyboardEvent<HTMLDivElement>, index: number) {
     const { entry } = rows[index]
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'a') {
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && shortcutLetter(event) === 'a') {
       picks.pickAll()
       return true
     }

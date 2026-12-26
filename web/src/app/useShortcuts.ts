@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
-import { onMac } from '../ui/shortcuts'
+import { onMac, shortcutLetter } from '../ui/shortcuts'
 
 type Shortcut = 'search' | 'create' | 'rename' | 'find' | 'save' | 'source' | 'sidebar' | 'chat' | 'comment'
 
@@ -10,7 +10,7 @@ function shortcut(event: KeyboardEvent): Shortcut | undefined {
   // Option changes the letter that a Mac reports for M, so its place on the keyboard counts
   // too, as for Alt+M in the file tree. With AltGr, the key types a letter on other keyboards.
   if (event.altKey && event.code === 'KeyM' && !event.getModifierState('AltGraph')) return 'comment'
-  switch (event.key.toLowerCase()) {
+  switch (shortcutLetter(event)) {
     // Every browser keeps Mod+N for its own windows. This one is free or gives way.
     case 'o':
       return event.shiftKey ? 'create' : 'search'
