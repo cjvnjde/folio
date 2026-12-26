@@ -35,7 +35,11 @@ export function useReadingPosition({
     editor.current?.restoreScroll(scroll.current.get(id) ?? Number(readStored(key(id)) ?? 0))
     if (focus) editor.current?.focus()
   })
-  const leave = useEffectEvent((id: string) => store(key(id), String(scroll.current.get(id) ?? 0)))
+  // A note that nobody scrolled since the start of the app is still where it was before.
+  const leave = useEffectEvent((id: string) => {
+    const top = scroll.current.get(id)
+    if (top !== undefined) store(key(id), String(top))
+  })
   useLayoutEffect(() => {
     if (!id) return
     const arrival = next.current
