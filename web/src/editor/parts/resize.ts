@@ -60,22 +60,28 @@ export function mapSizes(sizes: SavedSize[], changes: ChangeDesc) {
   return next.length === sizes.length && next.every((size, i) => size === sizes[i]) ? sizes : next
 }
 
+// How high blocks were when they were last drawn, by note and source. A note that opens
+// again keeps their places free, so its text doesn't shift when they are there.
+const measured = new Map<string, number>()
+
 export const maximum = 8192
 export class PreviewSizes {
   private readonly key: string
   private sizes: SavedSize[] = []
   private pending?: number
-  private measured = new Map<string, number>()
   private listeners = new Set<() => void>()
   // How far each gallery is scrolled.
   readonly scrolled = new Places<number>()
 
-  measure(key: string, height?: number) {
+  /** The height of a block with this source when it was last drawn, or takes it down. */
+  measure(source: string, height?: number) {
+    const key = `${this.key}\n${source}`
     if (height && height > 0) {
-      this.measured.set(key, height)
-      if (this.measured.size > 128) this.measured.delete(this.measured.keys().next().value!)
+      measured.delete(key)
+      measured.set(key, height)
+      if (measured.size > 500) measured.delete(measured.keys().next().value!)
     }
-    return this.measured.get(key)
+    return measured.get(key)
   }
   listen(listener: () => void) {
     this.listeners.add(listener)

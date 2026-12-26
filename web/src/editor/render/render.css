@@ -240,11 +240,24 @@
 .fr-widget button {
   user-select: none;
 }
+/* The place of a block until all of it is there, as high as it was the last time. */
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body:empty),
+.folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-wait),
+.folio-rendered:has(> .fr-widget > .fr-frame :is(.fr-projection, .fr-projection .fr-embed):empty),
+.folio-rendered:has(> .fr-widget > .fr-frame .fr-html-preview:not([style])),
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child > .fr-media:empty),
 .folio-rendered:has(> .fr-widget > .fr-frame > .fr-body > .fr-embed:only-child .fr-loading),
 .folio-rendered:has(> .fr-gallery .fr-loading, > .fr-gallery .fr-media:empty) {
   min-height: var(--preview-height, 0px);
+}
+/* Most of the time it is there too shortly to be read, and would only flash. */
+.fr-wait {
+  animation: fr-wait 0s 400ms both;
+}
+@keyframes fr-wait {
+  from {
+    visibility: hidden;
+  }
 }
 .fr-mermaid > .fr-frame:not(.fr-sized) > .fr-body:empty {
   height: var(--diagram-height, min(60dvh, 432px));

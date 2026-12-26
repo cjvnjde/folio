@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { undo } from '@codemirror/commands'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../../api'
 import { redraw } from '../text/reveal'
 import type { EditorProps } from '../types'
@@ -119,6 +119,29 @@ it('keeps the place of a row of pictures for those that stay', async () => {
   expect(view.state.doc.toString()).toBe('One\n\n![a](a.png) ![b](b.png)\n\nTwo')
   const rest = view.contentDOM.querySelector<HTMLElement>('.folio-rendered')!
   expect(rest.style.getPropertyValue('--preview-height')).toBe('250px')
+})
+
+it('remembers the height of an embedded note, not of a diagram in it', async () => {
+  const observers = new Map<Element, (entries: object[]) => void>()
+  const before = ResizeObserver
+  onTestFinished(() => void vi.stubGlobal('ResizeObserver', before))
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private changed: (entries: object[]) => void) {}
+      observe(element: Element) {
+        observers.set(element, this.changed)
+      }
+      disconnect() {}
+    },
+  )
+  const { view, block } = await openBlock('![[Trail notes]]')
+  const diagram = document.createElement('span')
+  diagram.className = 'fr-diagram'
+  Object.defineProperty(diagram, 'offsetHeight', { value: 114 })
+  block.querySelector('.fr-body')!.append(diagram)
+  observers.get(block)!([{ contentRect: { height: 466 } }])
+  expect(sizesFor.get(view)!.measure('![[Trail notes]]')).toBe(466)
 })
 
 describe('a block that shows files of the vault', () => {

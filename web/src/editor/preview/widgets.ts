@@ -383,8 +383,9 @@ export class Rendered extends WidgetType {
       const { source } = shown.get(host)!
       const sized = host.querySelector('.fr-sized:not(.fr-auto-height)')
       if (block && !sized && contentRect.height > 40 && source.length < 32000) {
-        const diagram = host.querySelector<HTMLElement>('.fr-diagram')
-        if (kind !== 'mermaid' || diagram) sizes.measure(source, diagram?.offsetHeight ?? contentRect.height)
+        // An embedded note can have diagrams too.
+        const diagram = kind === 'mermaid' && host.querySelector<HTMLElement>('.fr-diagram')
+        if (diagram !== null) sizes.measure(source, diagram ? diagram.offsetHeight : contentRect.height)
       }
       placeCaret(host)
       view.requestMeasure()

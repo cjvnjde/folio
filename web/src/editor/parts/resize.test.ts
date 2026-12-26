@@ -59,3 +59,11 @@ it('remembers how far a gallery is scrolled when text is added above it', () => 
   expect(sizes.scrolled.get(16)).toBe(240)
   expect(sizes.scrolled.get(10)).toBeUndefined()
 })
+
+it('keeps the places of blocks free when their note opens again', () => {
+  const view = '```folio-view\nlayout: board\n```'
+  new PreviewSizes('trips', 100).measure(view, 270)
+  expect(new PreviewSizes('trips', 100).measure(view)).toBe(270)
+  // The same block can show something else in another note.
+  expect(new PreviewSizes('plans', 100).measure(view)).toBeUndefined()
+})
