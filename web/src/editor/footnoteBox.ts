@@ -164,20 +164,13 @@ export function insertFootnote(view: EditorView) {
   const at = place(state)
   if (!at) return view.focus()
   if (state.facet(formatting)) return openBox(view, { ...at, label: newLabel(state) }, true)
-  const { changes } = addFootnote(state, at, '')
+  const { changes, textEnd } = addFootnote(state, at, '')
   view.dispatch({
     changes,
-    // The text goes behind the last of the new markers.
-    selection: { anchor: Math.max(...endsOf(changes)) },
+    selection: { anchor: textEnd },
     annotations: isolateHistory.of('full'),
     userEvent: 'input.insert',
     scrollIntoView: true,
   })
   view.focus()
-}
-
-function endsOf(changes: ReturnType<EditorState['changes']>) {
-  const ends: number[] = []
-  changes.iterChanges((_fromA, _toA, _fromB, to) => ends.push(to))
-  return ends
 }

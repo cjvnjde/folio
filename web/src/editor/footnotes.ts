@@ -31,7 +31,7 @@ export const newLabel = (state: EditorState) => String(nextNumber(wholeTree(stat
 const linesOf = (text: string) => text.split('\n').map((line) => line.trimEnd())
 
 // Goes below the last text that is there, or to the end of the note.
-function addText(state: EditorState, label: string, text: string, after: number): ChangeSpec {
+function addText(state: EditorState, label: string, text: string, after: number) {
   const { doc } = state
   const last = footnoteTexts(wholeTree(state), doc).findLast(
     ({ from, prefix }) => !prefix && doc.lineAt(from).from === from,
@@ -94,10 +94,10 @@ export interface Place extends Span {
 export function addFootnote(state: EditorState, { from, to, gap }: Place, text: string) {
   const label = newLabel(state)
   const mark = `[^${label}]`
-  return {
-    changes: state.changes([{ from, to, insert: mark + gap }, addText(state, label, text, to)]),
-    end: from + mark.length,
-  }
+  const added = addText(state, label, text, to)
+  const changes = state.changes([{ from, to, insert: mark + gap }, added])
+  // Its text can be above the marker.
+  return { changes, end: changes.mapPos(from, -1) + mark.length, textEnd: changes.mapPos(added.from, 1) }
 }
 
 /** Changes the text behind a marker. Without any text the footnote goes. */

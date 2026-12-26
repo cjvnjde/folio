@@ -99,6 +99,7 @@ describe('the box of a footnote', () => {
     ['A [link‸](a.md) b', 'A [link](a.md)[^1] b\n\n[^1]: new'],
     ['‸One‸ two[^4]\n\n[^4]: old\n\nEnd', 'One[^5] two[^4]\n\n[^4]: old\n[^5]: new\n\nEnd'],
     ['A\n\n‸', 'A\n\n[^1]\n\n[^1]: new'],
+    ['One[^1]\n\n[^1]: old\n\nTwo‸ end', 'One[^1]\n\n[^1]: old\n[^2]: new\n\nTwo[^2] end'],
   ])('adds one to %j', async (marked, result) => {
     const { add, press, text, view } = await open(marked)
     await add()
@@ -162,6 +163,12 @@ describe('the box of a footnote', () => {
     expect(box()).toBeNull()
     expect(text()).toBe('A word[^1] b\n\n[^1]: ')
     expect(view.state.selection.main.head).toBe(view.state.doc.length)
+  })
+  it('has the caret where that text goes, also above the number', async () => {
+    const { add, text, view } = await open('One[^1]\n\n[^1]: old\n\nTwo‸', { source: true })
+    await add()
+    expect(text()).toBe('One[^1]\n\n[^1]: old\n[^2]: \n\nTwo[^2]')
+    expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('[^2]: ')
   })
 })
 
