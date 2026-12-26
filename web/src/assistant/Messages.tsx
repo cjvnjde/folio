@@ -11,7 +11,7 @@ import { Did, worked } from './Did'
 import { ShowEdits } from './Edits'
 import { linkMentions, renderPartial, renderQuestion } from './messageMarkdown'
 import { EditMessage, MessageTools, type ChatActions } from './MessageTools'
-import type { Pending } from './pageState'
+import { answerId, type Pending } from './pageState'
 import { Permission } from './Permission'
 import { Plan } from './Plan'
 import { Pictures } from './Pictures'
@@ -195,7 +195,7 @@ export function Activity({
   const waits = !!question && !pending.progress
   const now = doing(pending)
   // The answer has the same ID, so an open list stays open.
-  const answer = pending.user.id.replace(/user$/, 'ai')
+  const answer = answerId(pending)
   const did = withoutPlan(activity)
   // The answer ends the last step, so the plan makes room for it.
   const steps = planOf(activity)

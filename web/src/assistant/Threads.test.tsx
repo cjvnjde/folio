@@ -103,6 +103,41 @@ it('says why a comment has to wait', async () => {
   expect(host.textContent).toContain('waits for your answer in the chat')
 })
 
+const sent = { id: 'run-user', author: 'user' as const, text: 'Why hello?', at: '2026-01-02T09:00:00Z' }
+const names = (host: HTMLElement) =>
+  [...host.querySelectorAll('.ai-thread-log .sr-only')].map((name) => name.textContent.split(',')[0])
+
+it('shows a comment while it is still being saved', async () => {
+  const { doc, options, book } = workspace()
+  const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+  const { host } = await render(<Panel {...{ book, doc, options, select: vi.fn() }} active={id} />)
+  await act(async () =>
+    book.set(doc.id, {
+      pending: { user: sent, ai: true, controller: new AbortController(), threadId: id },
+    }),
+  )
+  expect(host.querySelector('.ai-thread-log')!.textContent).toContain('Why hello?')
+})
+
+it('shows an answer once, with its author from the start', async () => {
+  const { doc, options, book } = workspace()
+  const thread = { id: 't', from: 0, to: 5, quote: 'hello', status: 'open', messages: [sent] }
+  const open = { ...doc, threads: [thread as unknown as Thread] }
+  const panel = (doc: Document) => <Panel {...{ book, options, doc, select: vi.fn() }} active="t" />
+  const { host, update } = await render(panel(open))
+  const pending = { user: sent, ai: true, controller: new AbortController(), threadId: 't' }
+  await act(async () => book.set(doc.id, { pending }))
+  expect(names(host)).toEqual(['You'])
+  await act(async () => book.set(doc.id, { pending: { ...pending, stream: 'A greeting.' } }))
+  expect(names(host)).toEqual(['You', 'Assistant'])
+  // The comment has the answer before the run is over.
+  const answer = { id: 'run-ai', author: 'ai' as const, text: 'A greeting.', at: sent.at }
+  await update(panel({ ...doc, threads: [{ ...open.threads[0], messages: [sent, answer] }] }))
+  expect(names(host)).toEqual(['You', 'Assistant'])
+  const log = host.querySelector('.ai-thread-log')!
+  expect(log.textContent.split('A greeting.')).toHaveLength(2)
+})
+
 it('takes a comment by voice, and keeps it open for that', async () => {
   const { doc, options, book } = workspace()
   options.session.ai.voiceModel = 'speech'
@@ -160,7 +195,7 @@ it('shows a comment in the panel as a row, which opens and closes with a click',
 
 it('tells in the row what the assistant does, and why there is no answer', async () => {
   const { doc, options, book } = workspace()
-  const user = message('user', 'Why?')
+  const user = { ...message('user', 'Why?'), id: 'run-user' }
   const open = { ...doc, threads: [saved({ messages: [user] })] }
   const { host } = await render(<Panel {...{ book, options }} doc={open} select={vi.fn()} active={null} />)
   const preview = () => host.querySelector('.ai-thread-preview')!.textContent

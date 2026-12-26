@@ -31,6 +31,9 @@ export interface Pending {
   question?: AskedPermission | AskedOwner
 }
 
+/** The ID that the answer to a message gets, here and on the server. */
+export const answerId = ({ user }: Pending) => user.id.replace(/user$/, 'ai')
+
 /** What the assistant knows about one note. */
 export interface PageState {
   drafts: Drafts

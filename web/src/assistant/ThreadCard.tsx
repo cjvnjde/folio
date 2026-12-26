@@ -18,17 +18,19 @@ import { Failure } from './Failure'
 import { commentImage } from './images'
 import { Activity, doing, Messages } from './Messages'
 import { dictates, unavailable } from './models'
-import { failure } from './pageState'
+import { answerId, failure } from './pageState'
 import { threadCaption, threadPreview } from './threadCaption'
 import type { NoteSurface } from './types'
 import { useFollowLog } from './useFollowLog'
 import { useHighlight } from './useHighlight'
 
 /** Who wrote a message, for a screen reader. The page tells by the weight of the text. */
-const Author = memo(function Author({ message: { author, at } }: { message: Message }) {
+const Author = memo(function Author({ author, at }: Pick<Message, 'author'> & Partial<Message>) {
   return (
     <span className="sr-only">
-      {author === 'ai' ? 'Assistant' : 'You'}, <time dateTime={at}>{moment(at)}</time>
+      {author === 'ai' ? 'Assistant' : 'You'}
+      {at && ', '}
+      {at && <time dateTime={at}>{moment(at)}</time>}
     </span>
   )
 })
@@ -70,17 +72,21 @@ export function ThreadCard({
   const key = thread.id
   const { vault, editor, onError } = options
   const { enabled } = options.preferences
-  const unsaved = !thread.messages.length
   const text = page.drafts.inputs[key]?.text ?? ''
   const pending = page.pending?.threadId === key ? page.pending : undefined
   const asks = !pending && !!page.pending?.question
-  const aiPending = enabled && pending?.ai ? pending : undefined
+  const has = (id?: string) => thread.messages.some((message) => message.id === id)
+  // What was sent shows at once, before it is saved.
+  const messages = pending && !has(pending.user.id) ? [...thread.messages, pending.user] : thread.messages
+  const unsaved = !messages.length
+  // The answer is in the comment before the server knows what became of it.
+  const aiPending = enabled && pending?.ai && !has(answerId(pending)) ? pending : undefined
   const failed = enabled ? failure(page, key) : undefined
   const error = page.errors[key]
   const missed = enabled ? page.missed[key] : undefined
   // The assistant changes the note first and then attaches the comment to the new text.
   const attached = !!aiPending || (thread.status !== 'detached' && matches(doc.text, thread))
-  const last = thread.messages.at(-1)
+  const last = messages.at(-1)
   const caption = threadCaption(thread)
   const preview = useMemo(() => threadPreview(thread, needle), [thread, needle])
   const resolved = thread.status === 'resolved'
@@ -175,7 +181,7 @@ export function ThreadCard({
   const conversation = (
     <>
       <div className="ai-thread-log" ref={log}>
-        {thread.messages.map((message) => {
+        {messages.map((message) => {
           const own = message.author === 'user'
           return (
             <div
@@ -183,7 +189,7 @@ export function ThreadCard({
               className={`ai-thread-message${own ? ' is-own' : ''}`}
               title={own ? moment(message.at) : undefined}
             >
-              <Author message={message} />
+              <Author author={message.author} at={message.at} />
               <Messages
                 items={[message]}
                 edits={whole && enabled ? page.edits : undefined}
@@ -194,7 +200,12 @@ export function ThreadCard({
           )
         })}
         {unsaved && !attached && <div className="ai-thread-message">Draft · {text}</div>}
-        {aiPending && <Activity pending={aiPending} />}
+        {aiPending && (
+          <div className="ai-thread-message">
+            {aiPending.stream && <Author author="ai" />}
+            <Activity pending={aiPending} />
+          </div>
+        )}
         {whole && missed && !pending && (
           <NotEdited
             reuse={() => {
@@ -329,8 +340,8 @@ export function ThreadCard({
               </span>
               {!focused && !unsaved && (
                 <small>
-                  {thread.messages.length}
-                  <span className="sr-only">{thread.messages.length === 1 ? ' message' : ' messages'}</span>
+                  {messages.length}
+                  <span className="sr-only">{messages.length === 1 ? ' message' : ' messages'}</span>
                 </small>
               )}
               <span className="ai-thread-preview" aria-hidden={focused}>
