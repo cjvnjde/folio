@@ -40,6 +40,31 @@ func TestNumberedPassages(t *testing.T) {
 	}
 }
 
+// All of a note can be selected, too. Its properties still have to come first.
+func TestAFileAtTheTopOfTheSelection(t *testing.T) {
+	const head, title, end = "---\ntags: [a]\n---\n", "# Title\n\n", "One\n\nTwo\n"
+	const link = "[Other](Other.md)"
+	text := head + title + end
+	for _, tc := range []struct{ selected, want string }{
+		{text, head + "# Title\n\n" + link + "\n\n" + end},
+		{title + end, head + "# Title\n\n" + link + "\n\n" + end},
+		{end, head + title + link + "\n\n" + end},
+		{"Two", head + title + "One\n\n" + link + "\n\nTwo\n"},
+	} {
+		s, _, _ := fixture(t, nil)
+		q := snapshot("top", text)
+		from := strings.Index(text, tc.selected)
+		q.Selection = &Selection{From: from, To: from + len(tc.selected), Quote: tc.selected}
+		w := prepared(t, s, q)
+		if got := use(t, w, "attach_file", `{"id":"Main.md","fileId":"Other.md","top":true}`); strings.Contains(got, "code") {
+			t.Errorf("%q: %s", tc.selected, got)
+		}
+		if doc, err := w.staged.Read("main"); err != nil || doc.Text != tc.want {
+			t.Errorf("%q selected:\ngot  %q\nwant %q", tc.selected, doc.Text, tc.want)
+		}
+	}
+}
+
 func TestInvalidPassages(t *testing.T) {
 	s, _, _ := fixture(t, nil)
 	q := snapshot("invalid", "two\r\ntwo")

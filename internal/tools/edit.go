@@ -176,7 +176,8 @@ var attachFile = Define(Tool{
 		} else if spans := c.Changes.Editable(doc.ID); len(spans) > 0 {
 			at = spans[len(spans)-1].To
 			if in.Top {
-				at = spans[0].From
+				// The selection can start with the properties of the note.
+				at = min(max(top(doc.Text), spans[0].From), spans[0].To)
 			}
 		} else if in.Top {
 			at = top(doc.Text)
