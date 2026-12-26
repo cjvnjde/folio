@@ -235,8 +235,15 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
     void this.writeFirst(before, withText(seq, one, text).text, one.joins, async (early) => {
       const { seq, picked, typing } = this.state
       if (!seq || (!early && seq.text !== this.source)) return
-      const next = await this.draw({ ...withText(seq, one, text), focus: -1 })
-      this.commit(next, () => this.set({ picked, typing }), { joins: early || one.joins })
+      const change = withText(seq, one, text)
+      const next = await this.draw({ ...change, focus: -1 })
+      const renamed = <One extends Picked>(at: One | null) =>
+        at && change.id && isSame(at, one) ? { ...at, id: change.id } : at
+      const then = () => {
+        this.set({ picked: renamed(picked), typing: renamed(typing) })
+        if (change.id) this.stage.mark(this.state)
+      }
+      this.commit(next, then, { joins: early || one.joins })
     })
   }
 
@@ -315,7 +322,11 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
   readonly toggleBar = (id: string) => this.change((seq) => seq.toggleBar(id))
   readonly setPerson = (id: string, wanted: Pick<Person, 'kind'>) =>
     this.change(
-      (seq) => seq.setPerson(id, wanted),
+      (seq) => {
+        const change = seq.setPerson(id, wanted)
+        id = change.id
+        return change
+      },
       () => this.pick({ kind: 'person', id }),
     )
   readonly toggleNumbers = () => {

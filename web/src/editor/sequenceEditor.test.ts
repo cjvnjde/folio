@@ -144,6 +144,21 @@ describe('an open sequence diagram', () => {
     )
   })
 
+  it('names someone whose name in the code has spaces, and keeps them picked', async () => {
+    const note = await openWith('sequenceDiagram\n  Web App->>B: Ask\n  B-->>Web App: Answer')
+    await note.click(note.part('person', 'Web App'))
+    await note.key('Enter')
+    note.type('Shop')
+    await note.key('Enter')
+    expect(note.people()).toEqual(['Shop', 'B'])
+    expect(note.code()).toBe(
+      'sequenceDiagram\n  participant A as Shop\n  participant B\n  A->>B: Ask\n  B-->>A: Answer',
+    )
+    expect(note.part('person', 'Shop').classList).toContain('is-picked')
+    await note.key('z', { metaKey: true })
+    expect(note.people()).toEqual(['Web App', 'B'])
+  })
+
   it('pulls a message out of a line, then adds its reply', async () => {
     const note = await openWith(chart)
     const before = note.text()

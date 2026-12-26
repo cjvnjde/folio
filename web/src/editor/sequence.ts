@@ -119,6 +119,8 @@ type New<Kind extends Row> = Omit<Kind, 'id' | 'index' | 'line' | 'first' | 'fra
 export interface Change {
   text: string
   focus: number
+  /** The name in the code of someone that it was about, which can be another one than before. */
+  id?: string
 }
 
 const styles = (Object.keys(signs) as Stroke[]).flatMap((stroke) =>
@@ -215,6 +217,8 @@ export class Sequence {
   /** The lines that start and end a bar by themselves. */
   private readonly bars: { line: number; who: string; active: boolean }[] = []
   private readonly numbering: { line: number; on: boolean }[] = []
+  /** Every place that names someone. */
+  private readonly mentions: { who: string; line: number; at: Span }[] = []
   private header = 0
 
   constructor(
@@ -256,6 +260,11 @@ export class Sequence {
         if (!isAlone && type !== 'Section')
           throw new OnlyCode('This diagram has several parts in one line. Change it in its code.')
 
+        if (one.nameRange)
+          this.mentions.push({ who: one.name ?? one.participant, line, at: within(one.nameRange) })
+        for (const ref of one.children ?? [])
+          if (ref.type === 'ParticipantRef')
+            this.mentions.push({ who: ref.name, line, at: within(ref.range) })
         if (type === 'Header') this.header = line
         else if (type === 'Autonumber') this.numbering.push({ line, on: one.visible !== false })
         else if (type === 'Activation') this.bars.push({ line, who: one.participant, active: one.active })
@@ -604,14 +613,14 @@ export class Sequence {
    * The lines of everyone. Who is only named in messages gets a line too, because their
    * place depends on that otherwise.
    */
-  private everyone(own: Partial<Person> = {}) {
+  private everyone(own?: { id: string; line: string }) {
     const draft = new Draft(this.lines)
     let line = this.top
     const people = this.people.map(({ id }) => {
       const declared = this.declared.get(id)
       if (declared && !declared.part.create) line = (declared.box?.last ?? declared.line) + 1
       if (declared) return { id, line: draft.old[declared.line], box: declared.box }
-      const added = { text: '  ' + personLine(id === own.id ? { ...own, id } : { id }) }
+      const added = { text: '  ' + (id === own?.id ? own.line : personLine({ id })) }
       draft.put([added], line)
       return { id, line: added, box: undefined }
     })
@@ -637,13 +646,17 @@ export class Sequence {
     } else if (left.box && left.box !== right?.box) draft.putBeside(one, draft.old[left.box.last], true)
     else draft.putBeside(one, left.line, true)
   }
-  /** Adds someone between the others, and gives their name in the code. */
-  addPerson(index: number, person: Partial<Person>): Change & { id: string } {
+  /** A name in the code that nobody has. */
+  private get freeId() {
     const names = [
       'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),
       Array.from({ length: 300 }, (_, i) => `P${i + 1}`),
     ].flat()
-    const id = names.find((name) => !this.person(name))!
+    return names.find((name) => !this.person(name))!
+  }
+  /** Adds someone between the others, and gives their name in the code. */
+  addPerson(index: number, person: Partial<Person>): Change & { id: string } {
+    const id = this.freeId
     const all = this.everyone()
     const beside = (all.people[index - 1] ?? all.people[index])?.line.text
     const added = { text: (beside ? indentOf(beside) : '  ') + personLine({ ...person, id }) }
@@ -663,9 +676,12 @@ export class Sequence {
     )
     return all.draft.done()
   }
-  setPerson(id: string, wanted: Partial<Pick<Person, 'label' | 'kind'>>): Change {
+  /** Changes the label or the shape of someone, and gives their name in the code. */
+  setPerson(id: string, wanted: Partial<Pick<Person, 'label' | 'kind'>>): Change & { id: string } {
+    const now = this.person(id)
+    if (now && /\s/.test(id)) return this.shorten({ ...now, ...wanted })
     const declared = this.declared.get(id)
-    if (!declared) return this.everyone({ ...wanted, id }).draft.done()
+    if (!declared) return { ...this.everyone({ id, line: personLine({ ...wanted, id }) }).draft.done(), id }
     const { line, part } = declared
     const within = (offset: number) => offset - part.range.start + indentOf(this.lines[line]).length
     const change = this.rewrite(line, (text) => {
@@ -681,11 +697,33 @@ export class Sequence {
       if (wanted.kind) {
         const end = within((part.dataRange ?? part.nameRange).end)
         const start = indentOf(text) + (part.create ? 'create ' : '')
-        text = start + personLine({ id, kind: wanted.kind }) + text.slice(end)
+        // The label can be in what is written about the shape.
+        const label = part.alias || now?.label === id ? '' : now?.label
+        text = start + personLine({ id, label, kind: wanted.kind }) + text.slice(end)
       }
       return text
     })
-    return { ...change, focus: -1 }
+    return { ...change, focus: -1, id }
+  }
+  /**
+   * Gives someone a short name in the code. Mermaid takes no label and no shape for one with
+   * spaces: `participant Web App as Shop` is someone else.
+   */
+  private shorten({ id: old, label, kind }: Person): Change & { id: string } {
+    const id = this.freeId
+    const declared = this.declared.get(old)
+    const own = personLine({ id, label, kind })
+    const draft = declared ? new Draft(this.lines) : this.everyone({ id: old, line: own }).draft
+    // From right to left, so that the places before stay right.
+    const mentions = this.mentions.filter(({ who }) => who === old).sort((a, b) => b.at[0] - a.at[0])
+    for (const { line, at } of mentions) {
+      const one = draft.old[line]
+      const part = line === declared?.line ? declared.part : undefined
+      one.text = part
+        ? indentOf(one.text) + (part.create ? 'create ' : '') + own + one.text.slice(at[1])
+        : one.text.slice(0, at[0]) + id + one.text.slice(at[1])
+    }
+    return { ...draft.done(), id }
   }
   /** Takes someone away, with their messages and their part in notes. */
   removePerson(id: string) {

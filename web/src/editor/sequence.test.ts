@@ -307,6 +307,44 @@ it('adds, moves, names and removes people', async () => {
   )
 })
 
+it('names and changes someone whose name in the code has spaces', async () => {
+  const code = `sequenceDiagram
+  participant Web App
+  Web App->>+My Db: read
+  Note over Web App,My Db: slow
+  activate Web App
+  My Db-->>-Web App: rows
+  deactivate Web App
+  create actor Old User
+  Web App->>Old User: hello
+  destroy Old User
+  Old User-xWeb App: bye
+  link Web App: Status @ https://example.org`
+  const seq = await read(code)
+  // Mermaid would take `participant Web App as Shop` for one more person.
+  const named = seq.setPerson('Web App', { label: 'Shop' })
+  expect(named.id).toBe('A')
+  expect(named.text).toBe(
+    code.replace('participant Web App', 'participant A as Shop').replaceAll('Web App', 'A'),
+  )
+  expect((await read(named)).people.map(({ label }) => label)).toEqual(['Shop', 'My Db', 'Old User'])
+
+  const shaped = seq.setPerson('My Db', { kind: 'database' })
+  expect((await read(shaped)).people).toEqual([
+    { id: 'Web App', label: 'Web App', kind: 'box' },
+    { id: 'A', label: 'My Db', kind: 'database' },
+    { id: 'Old User', label: 'Old User', kind: 'actor' },
+  ])
+  expect(shaped.text).toContain('  participant A@{ "type": "database" } as My Db\n  Web App->>+A: read\n')
+  expect(seq.setPerson('Old User', { label: 'Guest' }).text).toContain('  create actor A as Guest\n')
+})
+
+it('keeps a label that is written with the shape', async () => {
+  const seq = await read('sequenceDiagram\n  participant x@{ "type": "queue", "alias": "Jobs" }\n  x->>x: a')
+  for (const kind of ['box', 'database'])
+    expect((await read(seq.setPerson('x', { kind }))).person('x')).toEqual({ id: 'x', label: 'Jobs', kind })
+})
+
 it('gives everyone a line of their own when the place or name of one changes', async () => {
   const seq = await read('sequenceDiagram\n  autonumber\n  Ann->>Bob: x\n  Bob->>Eve: y')
   const start = 'sequenceDiagram\n  autonumber\n  participant '
