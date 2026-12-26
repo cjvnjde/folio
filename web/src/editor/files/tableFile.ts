@@ -21,7 +21,8 @@ export class TableFile {
   // The newest text in the vault, as far as this page knows.
   private known: string
   private saving = 0
-  private typing = false
+  // Saves and closes the cell that someone types in. Gives what opens it again.
+  private leaveCell?: () => () => void
   /** Waits until all changes are saved. */
   saved = Promise.resolve()
   private done: Change[][] = []
@@ -57,14 +58,23 @@ export class TableFile {
     this.settle()
   }
 
-  /** Tells whether someone types in a cell, which has to stay where it is. */
-  hold(typing: boolean) {
-    this.typing = typing
+  /**
+   * Says that someone types in a cell, which has to stay where it is until `leave` saves and
+   * closes it. That gives what opens it again. Without `leave`, no cell is open any more.
+   */
+  hold(leave?: () => () => void) {
+    this.leaveCell = leave
     this.settle()
   }
 
+  /** Saves what is typed in an open cell too, and waits until all is saved. */
+  finish() {
+    this.leaveCell?.()()
+    return this.saved
+  }
+
   private settle() {
-    if (this.saving || this.typing || this.known === this.table.text) return
+    if (this.saving || this.leaveCell || this.known === this.table.text) return
     // The steps back are for the text that was here.
     this.done = []
     this.undone = []
@@ -78,15 +88,21 @@ export class TableFile {
   }
   /** Makes a change that comes from elsewhere, but can be undone here. Waits until it is saved. */
   replace(edit: (text: string) => string) {
-    const { text } = this.table
-    const next = edit(text)
-    this.change(
-      diff(text, next).map(({ fromA, toA, fromB, toB }) => ({
-        from: fromA,
-        to: toA,
-        text: next.slice(fromB, toB),
-      })),
-    )
+    // The open cell can be in another row afterwards.
+    const openAgain = this.leaveCell?.()
+    try {
+      const { text } = this.table
+      const next = edit(text)
+      this.change(
+        diff(text, next).map(({ fromA, toA, fromB, toB }) => ({
+          from: fromA,
+          to: toA,
+          text: next.slice(fromB, toB),
+        })),
+      )
+    } finally {
+      openAgain?.()
+    }
     return this.saved
   }
   undo() {

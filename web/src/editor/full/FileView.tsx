@@ -43,7 +43,7 @@ function TableView({ page, entry }: Props) {
   function open(table: TableFile) {
     setTable(table)
     page.edit = (change) => table.replace(change)
-    page.close = () => table.saved
+    page.close = () => table.finish()
   }
   return (
     <>

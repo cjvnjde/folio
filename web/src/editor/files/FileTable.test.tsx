@@ -19,6 +19,7 @@ function open(text = source, editable = true) {
     host.querySelector<HTMLElement>(`[aria-rowindex="${row + 1}"] [aria-colindex="${column + 2}"]`)!
   const field = () => host.querySelector('textarea')
   return {
+    file,
     host,
     cell,
     field,
@@ -131,6 +132,55 @@ it('changes the name of a column', async () => {
   await press('Escape')
   expect(text()).toBe('Drink,Price\nCoffee,3\nTea,2\n')
   expect(document.activeElement).toBe(cell(0, 1))
+})
+
+it('keeps what is typed in its row while the assistant changes the table', async () => {
+  const { cell, click, field, file, press, text, type } = open()
+  const replace = (edit: (text: string) => string) => act(() => file.replace(edit))
+  await click(cell(2, 1))
+  await type('9')
+  await replace((now) => now.replace('Tea', 'Milk,1\nTea'))
+  expect(text()).toBe('Name,Price\nCoffee,3\nMilk,1\nTea,9\n')
+  // The cell is still open, now one row further down.
+  expect(cell(3, 1).contains(field())).toBe(true)
+  expect(document.activeElement).toBe(field())
+  await type('99')
+  await replace((now) => now.replace(/^\w+/gm, '$&,x'))
+  expect(cell(3, 2).contains(field())).toBe(true)
+  await type('100')
+  await press('Enter')
+  expect(text()).toBe('Name,x,Price\nCoffee,x,3\nMilk,x,1\nTea,x,100\n')
+  await press({ key: 'z', ctrlKey: true }, { key: 'z', ctrlKey: true })
+  expect(text()).toBe('Name,Price\nCoffee,3\nMilk,1\nTea,99\n')
+})
+
+it('closes the open cell when the assistant deletes its row', async () => {
+  const { cell, click, field, file, text, type } = open()
+  await click(cell(1, 1))
+  await type('9')
+  await act(() => file.replace((now) => now.replace('Coffee,9\n', '')))
+  expect(field()).toBeNull()
+  expect(text()).toBe('Name,Price\nTea,2\n')
+})
+
+it('keeps the name of a column that is being typed in its place', async () => {
+  const { cell, click, field, file, press, text, type } = open()
+  await click(cell(0, 1).querySelector('.file-table-name')!)
+  await type('Cost')
+  await act(() => file.replace((now) => now.replace(/^\w+/gm, '$&,x')))
+  expect(cell(0, 2).contains(field())).toBe(true)
+  await type('Costs')
+  await press('Enter')
+  expect(text()).toBe('Name,x,Costs\nCoffee,x,3\nTea,x,2\n')
+})
+
+it.each(['popstate', 'pagehide'])('saves what is typed when the page is left (%s)', async (event) => {
+  const { cell, click, field, text, type } = open()
+  await click(cell(2, 1))
+  await type('77')
+  await act(async () => void window.dispatchEvent(new Event(event)))
+  expect(text()).toBe('Name,Price\nCoffee,3\nTea,77\n')
+  expect(field()!.value).toBe('77')
 })
 
 it('has the menus of rows and columns', async () => {

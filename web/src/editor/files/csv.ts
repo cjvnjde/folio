@@ -98,6 +98,15 @@ export function moveChanges(changes: Change[], { text: before, delimiter }: Tabl
   return moved
 }
 
+/** Where a row or column is in a newer list of them. Nothing if that isn't clear. */
+export function follow(before: string[], after: string[], index: number) {
+  const same = (list: string[]) => list.flatMap((item, at) => (item === before[index] ? [at] : []))
+  const [old, now] = [same(before), same(after)]
+  if (now.length && now.length === old.length) return now[old.indexOf(index)]
+  // It changed itself, as every row does with a new column.
+  if (before.length === after.length) return index
+}
+
 const lineBreak = ({ text }: Table) => /\r?\n|\r/.exec(text)?.[0] ?? '\n'
 const written = ({ delimiter }: Table, cells: string[], quotes = false) =>
   Papa.unparse([cells], { delimiter, quotes })

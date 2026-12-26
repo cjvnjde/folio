@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -23,14 +24,17 @@ import 'react-data-grid/lib/styles.css'
 import {
   addColumn,
   addRow,
+  follow,
   moveColumnRight,
   moveRowDown,
   removeColumn,
   removeRow,
   setCell,
   type Row,
+  type Table,
 } from './csv'
 import type { TableFile } from './tableFile'
+import { onLeave } from '../parts/leaving'
 import { historyCommand } from '../tables/tableGrid'
 import { tableMenu } from '../tables/tableMenu'
 import type { Axis } from '../tables/tableModel'
@@ -59,6 +63,8 @@ function Field({
   above = 0,
   below,
   change,
+  close,
+  openAgain,
   ...keys
 }: {
   file: TableFile
@@ -70,6 +76,10 @@ function Field({
   above?: number
   below: number
   change: (value: string) => void
+  /** Saves what is typed and closes the field. */
+  close: () => void
+  /** Opens it again after the table changed, wherever it is then. */
+  openAgain: (before: Table, caret?: number) => void
 } & Pick<React.ComponentProps<'textarea'>, 'onKeyDown' | 'onBlur'>) {
   const field = useRef<HTMLTextAreaElement>(null)
   const [start] = useState(caret)
@@ -81,9 +91,19 @@ function Field({
   }, [start])
   // Below the last row, it would make the table scroll.
   const up = below < 3 && above > below
+  const leave = useEffectEvent(() => {
+    const { selectionStart, selectionEnd, value } = field.current!
+    const typing = document.activeElement === field.current
+    const all = selectionStart === 0 && selectionEnd === value.length
+    close()
+    const before = file.table
+    return () => {
+      if (typing) openAgain(before, all ? undefined : selectionEnd)
+    }
+  })
   useEffect(() => {
-    file.hold(true)
-    return () => file.hold(false)
+    file.hold(() => leave())
+    return () => file.hold()
   }, [file])
   return (
     <textarea
@@ -137,6 +157,12 @@ export function FileTable({
     },
     [file],
   )
+
+  useEffect(() => {
+    const left = new AbortController()
+    onLeave(() => void file.finish(), left.signal)
+    return () => left.abort()
+  }, [file])
 
   const closeMenu = useRef<() => void>(undefined)
   useEffect(() => () => closeMenu.current?.(), [])
@@ -233,7 +259,7 @@ export function FileTable({
         cellClass: 'file-table-cell',
         headerCellClass: typed ? 'is-named' : undefined,
         renderCell: ({ row }) => row.cells[index],
-        renderEditCell: ({ row, rowIdx, onRowChange }: RenderEditCellContentProps<Row>) => (
+        renderEditCell: ({ row, rowIdx, onRowChange, onClose }: RenderEditCellContentProps<Row>) => (
           <Field
             file={file}
             label={label}
@@ -247,6 +273,18 @@ export function FileTable({
               while (cells.length <= index) cells.push('')
               onRowChange({ ...row, cells: cells.with(index, value) })
             }}
+            close={() => onClose(true, false)}
+            openAgain={(before, at) => {
+              const lines = ({ rows }: Table) => rows.slice(1).map(({ cells }) => JSON.stringify(cells))
+              const row = follow(lines(before), lines(file.table), rowIdx)
+              const column = follow(before.rows[0].cells, file.table.rows[0].cells, index)
+              if (row === undefined || column === undefined) return
+              caret.current = at
+              // The grid has to know the rows as they are now.
+              flushSync(() => {})
+              const place = { rowIdx: row, idx: column + 1 }
+              flushSync(() => grid.current?.setActivePosition(place, { enableEditor: true }))
+            }}
           />
         ),
         renderHeaderCell: () =>
@@ -258,6 +296,13 @@ export function FileTable({
               caret={typed.caret}
               below={count + 1}
               change={(value) => setNaming({ ...typed, value })}
+              close={() => flushSync(() => rename(true))}
+              openAgain={(before, caret) => {
+                const { cells } = file.table.rows[0]
+                const column = follow(before.rows[0].cells, cells, index)
+                if (column === undefined) return
+                flushSync(() => setNaming({ column, value: cells[column] ?? '', caret }))
+              }}
               onBlur={() => rename(true)}
               onKeyDown={(event) => {
                 event.stopPropagation()

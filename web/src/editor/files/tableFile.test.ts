@@ -98,10 +98,10 @@ it('waits with a new version of the file while someone types or something is bei
   const { file, table } = vault('a,b\n1,2\n')
   const changed = vi.fn()
   table.subscribe(changed)
-  table.hold(true)
+  table.hold(() => () => {})
   table.show('a,b\n1,7\n')
   expect(changed).not.toHaveBeenCalled()
-  table.hold(false)
+  table.hold()
   expect(changed).toHaveBeenCalledOnce()
   expect(table.table.text).toBe('a,b\n1,7\n')
 
