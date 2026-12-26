@@ -41,3 +41,30 @@ func TestTagsAndLinksOfTheBrowser(t *testing.T) {
 		}
 	}
 }
+
+// web/src/sync/noteIndex.test.ts checks the same file: where the links of
+// docs/Page.md lead. The browser has to open the file that the server moves.
+func TestLinksOfTheBrowserInAnotherForm(t *testing.T) {
+	data, err := os.ReadFile("../../web/src/sync/links.cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name  string            `json:"name"`
+		Files map[string]string `json:"files"`
+		Text  string            `json:"text"`
+		Links []string          `json:"links"`
+	}
+	if err := json.Unmarshal(data, &cases); err != nil || len(cases) == 0 {
+		t.Fatal(err)
+	}
+	for _, tc := range cases {
+		ids := []string{}
+		for _, link := range references(tc.Text, "docs/Page.md", tc.Files) {
+			ids = append(ids, link.ID)
+		}
+		if !slices.Equal(ids, tc.Links) {
+			t.Errorf("%s: got %q, want %q", tc.Name, ids, tc.Links)
+		}
+	}
+}

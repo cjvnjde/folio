@@ -146,3 +146,59 @@ func TestNewLinkToANameThatAnotherFileHadBefore(t *testing.T) {
 		})
 	}
 }
+
+// The same when the names only look the same: the first file has "Ü" as one letter, and
+// the next one comes from a Mac, with a separate mark. The link has it as people type it.
+func TestNewLinkToANameThatAnotherFileHadInAnotherForm(t *testing.T) {
+	const one, two = "\u00dcbung", "U\u0308bung"
+	for _, tc := range []struct {
+		name, device string
+		uploaded     bool // whether the first file is new too
+		want         string
+	}{
+		{"the device that renamed them", "A", false, "![](" + one + ".png)"},
+		{"the device that uploaded both", "A", true, "![](" + one + ".png)"},
+		{"a device that was offline", "B", false, "![](Alt.png)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testStore(t, t.TempDir())
+			if tc.uploaded {
+				create(t, s, "index", "Index.md", "")
+			}
+			upload(t, s, "first", one+".png")
+			if !tc.uploaded {
+				create(t, s, "index", "Index.md", "")
+			}
+			o := op("first", "move", "A", 8, 1)
+			o.Path = "Alt.png"
+			apply(t, s, o)
+			upload(t, s, "second", two+".png")
+			o = op("index", "edit", tc.device, 10, 1)
+			o.Text = "![](" + one + ".png)"
+			if got := apply(t, s, o).Text; got != tc.want {
+				t.Errorf("got %+q, want %+q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The first file only went to another folder, so a short link with its exact name still
+// leads there, and not to the new file that looks the same.
+func TestNewShortLinkPrefersTheFormThatItHas(t *testing.T) {
+	const one, two = "\u00dcbung", "U\u0308bung"
+	s := testStore(t, t.TempDir())
+	upload(t, s, "first", "assets/"+one+".png")
+	create(t, s, "index", "Index.md", "")
+	o := op("first", "move", "A", 8, 1)
+	o.Path = "Archiv/" + one + ".png"
+	apply(t, s, o)
+	upload(t, s, "second", "assets/"+two+".png")
+	o = op("index", "edit", "A", 10, 1)
+	o.Text = "![[" + one + ".png]] ![[" + two + ".png]]"
+	if got := apply(t, s, o).Text; got != o.Text {
+		t.Errorf("got %+q", got)
+	}
+	if out := s.Links("index").Outbound; len(out) != 2 || out[0].ID != "first" || out[1].ID != "second" {
+		t.Errorf("got %+v", out)
+	}
+}

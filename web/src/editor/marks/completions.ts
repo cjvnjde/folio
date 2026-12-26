@@ -11,7 +11,7 @@ import { headings } from '../../markdown/headings'
 import { enclosing, isInert, isRaw } from '../../markdown/nodes'
 import { imagePath, videoPath } from '../../vault/fileTypes'
 import { resolve, wikiTarget } from '../../vault/links'
-import { dirname, iconFolder, join, noteLink } from '../../vault/paths'
+import { dirname, iconFolder, join, noteLink, oneForm } from '../../vault/paths'
 import { label } from '../../vault/titles'
 import { icon, type IconName } from '../parts/icons'
 import type { EditorProps } from '../types'
@@ -41,8 +41,10 @@ export const linkable = (entries: Entry[], doc: Pick<Entry, 'id'>) =>
 // The start of the name matches best, until a slash asks for a path.
 function suggestFile(entry: Entry, query: string, prefix = ''): Suggestion {
   const { name, folder, icon } = describeFile(entry)
+  const searched = query.includes('/') ? join(folder, name) : folder ? `${name} ${folder}` : name
   return {
-    label: prefix + (query.includes('/') ? join(folder, name) : folder ? `${name} ${folder}` : name),
+    // Only this is compared with what is typed.
+    label: prefix + oneForm(searched),
     displayLabel: name,
     detail: folder || undefined,
     icon,

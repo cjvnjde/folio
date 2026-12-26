@@ -1,10 +1,16 @@
 import type { Entry } from '../api'
 import { showsInNote } from './fileTypes'
-import { linkPath } from './paths'
+import { basename, linkPath, oneForm } from './paths'
 
 interface LinkIndex {
-  paths: Map<string, Entry>
+  paths: Map<string, Entry[]>
   names: Map<string, Entry[]>
+}
+
+function add(files: Map<string, Entry[]>, name: string, entry: Entry) {
+  const group = files.get(name)
+  if (group) group.push(entry)
+  else files.set(name, [entry])
 }
 
 const indexes = new WeakMap<Entry[], LinkIndex>()
@@ -15,32 +21,48 @@ function index(entries: Entry[]) {
   found = { paths: new Map(), names: new Map() }
   for (const entry of entries) {
     if (entry.deleted || entry.kind === 'folder') continue
-    found.paths.set(entry.path, entry)
-    const name = entry.path.slice(entry.path.lastIndexOf('/') + 1)
-    const group = found.names.get(name)
-    if (group) group.push(entry)
-    else found.names.set(name, [entry])
+    found.paths.set(entry.path, [entry])
+    add(found.names, basename(entry.path), entry)
   }
   indexes.set(entries, found)
   return found
 }
 
-/** A miss, a unique target, or all ambiguous basename matches for the chooser. */
-export function resolve(target: string, wiki: boolean, sourcePath: string, entries: Entry[]): Entry[] {
-  const { paths, names } = index(entries)
-  if (target.trim().startsWith('#')) {
-    const current = paths.get(sourcePath)
-    return current ? [current] : []
+const formIndexes = new WeakMap<Entry[], LinkIndex>()
+
+// The same files by oneForm of their names. Only links that lead nowhere otherwise need it.
+function indexForms(entries: Entry[]) {
+  let found = formIndexes.get(entries)
+  if (found) return found
+  found = { paths: new Map(), names: new Map() }
+  for (const [path, [entry]] of index(entries).paths) {
+    const form = oneForm(path)
+    add(found.paths, form, entry)
+    add(found.names, basename(form), entry)
   }
+  formIndexes.set(entries, found)
+  return found
+}
+
+function find({ paths, names }: LinkIndex, path: string, sibling?: string) {
+  const at = (files: Map<string, Entry[]>, name: string) => files.get(name) ?? files.get(name + '.md')
+  return at(paths, path) ?? (sibling && (at(paths, sibling) ?? at(names, path)))
+}
+
+/**
+ * A miss, a unique target, or all ambiguous matches for the chooser. The server has to
+ * find the same, see resolve in internal/links/links.go.
+ */
+export function resolve(target: string, wiki: boolean, sourcePath: string, entries: Entry[]): Entry[] {
+  if (target.trim().startsWith('#')) return index(entries).paths.get(sourcePath) ?? []
   const location = linkPath(target, wiki, sourcePath)
   if (!location) return []
   const { path, sibling } = location
-  const explicit = paths.get(path) ?? paths.get(path + '.md')
-  if (explicit) return [explicit]
-  if (!sibling) return []
-  const nearby = paths.get(sibling) ?? paths.get(sibling + '.md')
-  if (nearby) return [nearby]
-  return names.get(path) ?? names.get(path + '.md') ?? []
+  return (
+    find(index(entries), path, sibling) ||
+    find(indexForms(entries), oneForm(path), sibling && oneForm(sibling)) ||
+    []
+  )
 }
 
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }

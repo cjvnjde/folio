@@ -305,6 +305,22 @@ describe('wiki links to files', () => {
     expect(embed.find((o) => o.label === picture.label)!.boost).toBeGreaterThan(embed[0].boost!)
   })
 
+  // The list only shows names with the letters that were typed. A file from a Mac can
+  // have a "u" with a separate mark there.
+  it('suggests a name by the letters that people type, and links to it as it is saved', async () => {
+    const mac: Entry = { ...entry('Launch.md'), id: 'mac', path: 'Bu\u0308cher/U\u0308bung.md' }
+    const props = { entries: [mac], doc: { path: 'Index.md' } } as unknown as EditorProps
+    const suggest = (text: string) => {
+      const state = EditorState.create({ doc: text, extensions: [markdownSupport] })
+      return fileSuggestions(() => props)(new CompletionContext(state, text.length, false))
+    }
+    expect((await suggest('[[\u00dcb'))!.options).toMatchObject([
+      { label: '\u00dcbung B\u00fccher', apply: 'U\u0308bung]]' },
+    ])
+    expect((await suggest('[[B\u00fccher/'))!.options[0].label).toBe('B\u00fccher/\u00dcbung')
+    expect((await suggest('@\u00dcb'))!.options[0].label).toBe('@\u00dcbung B\u00fccher')
+  })
+
   it('leaves out the note itself and page icons', async () => {
     const icon: Entry = { ...entry('Trips/assets/lake.png'), id: 'icon', path: 'assets/page-icons/icon.png' }
     const text = 'See [['

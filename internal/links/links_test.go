@@ -205,3 +205,54 @@ func TestLinksAfterARuleAndAStrayPercentMark(t *testing.T) {
 		}
 	}
 }
+
+// A file from a Mac can have a "u" with a separate mark where the note has "ü".
+// Its links still follow it, and what stays the same in them stays as it is written.
+func TestMovesWithEitherFormOfAnAccent(t *testing.T) {
+	const one, two = "\u00dcbung", "U\u0308bung"
+	for _, tc := range []struct {
+		name          string
+		before, after map[string]string
+		text, want    string
+	}{
+		{
+			"another folder",
+			map[string]string{"n": two + ".md", "p": "Bilder/" + two + ".png"},
+			map[string]string{"n": "Archiv/" + two + ".md", "p": "Fotos/" + two + ".png"},
+			"[[" + one + "|x]] [a](" + one + ".md#h) ![[Bilder/" + one + ".png]] ![b](Bilder/%c3%9cbung.png)",
+			"[[" + one + "|x]] [a](Archiv/" + one + ".md#h) ![[Fotos/" + one + ".png]] ![b](Fotos/%c3%9cbung.png)",
+		},
+		{
+			"another name in a folder that stays",
+			map[string]string{"n": two + "/Alt.md"},
+			map[string]string{"n": two + "/Neu.md"},
+			"[[" + one + "/Alt]] [a](%C3%9Cbung/Alt.md)",
+			"[[" + one + "/Neu]] [a](%C3%9Cbung/Neu.md)",
+		},
+		{
+			"a name without its extension",
+			map[string]string{"n": one + ".md"},
+			map[string]string{"n": "Plan.md"},
+			"[[" + two + "]] [[" + two + ".md]]",
+			"[[Plan]] [[Plan.md]]",
+		},
+		{
+			"only the form",
+			map[string]string{"n": one + ".md"},
+			map[string]string{"n": two + ".md"},
+			"[[" + one + "]] [a](" + one + ".md)",
+			"[[" + one + "]] [a](" + one + ".md)",
+		},
+		{
+			"beside a file that has the form of the link",
+			map[string]string{"n": two + ".md"},
+			map[string]string{"n": "Archiv/" + two + ".md", "other": "Archiv/" + one + ".md"},
+			"[[" + one + "]] [a](" + one + ".md)",
+			"[[" + two + "]] [a](Archiv/" + two + ".md)",
+		},
+	} {
+		if got := rewrite(tc.text, "Index.md", "Index.md", tc.before, tc.after); got != tc.want {
+			t.Errorf("%s:\n got %+q\nwant %+q", tc.name, got, tc.want)
+		}
+	}
+}

@@ -31,10 +31,13 @@ func (before *Index) Rewrite(text, oldSource, newSource string, after *Index) st
 		if after.resolve(newSource, old, s.wiki) == id {
 			continue // e.g. a relative link within a moved subtree
 		}
-		hideExt := path.Base(old)+".md" == path.Base(before.paths[id])
+		hideExt := Form(path.Base(old)+".md") == Form(path.Base(before.paths[id]))
 		name := after.spelling(newSource, id, old, s.wiki, hideExt)
 		if name == "" {
 			continue
+		}
+		if kept := keep(old, name); after.resolve(newSource, kept, s.wiki) == id {
+			name = kept
 		}
 		if last == 0 {
 			out.Grow(len(text))
@@ -78,10 +81,24 @@ func (idx *Index) spelling(source, id, old string, wiki, hideExt bool) string {
 	if idx.resolve(source, name, wiki) == id {
 		return name
 	}
-	if idx.exact[full] == id {
+	if idx.exact.paths[full] == id {
 		return "/" + full
 	}
 	return ""
+}
+
+// keep writes the folders and the name that stay the same as the link has them, when
+// only their Form is the same.
+func keep(old, name string) string {
+	was, now := strings.Split(old, "/"), strings.Split(name, "/")
+	n := min(len(was), len(now))
+	for i := 0; i < n && Form(was[i]) == Form(now[i]); i++ {
+		now[i] = was[i]
+	}
+	for i := 1; i <= n && Form(was[len(was)-i]) == Form(now[len(now)-i]); i++ {
+		now[len(now)-i] = was[len(was)-i]
+	}
+	return strings.Join(now, "/")
 }
 
 // Markdown reads "&amp;" in a destination as "&", also when a file is called that.

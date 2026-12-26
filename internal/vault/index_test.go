@@ -43,3 +43,38 @@ func TestIntroducingARootNotePreservesShortLinkIdentity(t *testing.T) {
 		t.Fatalf("lost destinations %+v", links)
 	}
 }
+
+// The names look the same, but a file from a Mac can have a "U" with a separate mark.
+func TestLinksInAnotherFormFollowTheirFile(t *testing.T) {
+	const one, two = "\u00dcbung", "U\u0308bung"
+	s := testStore(t, t.TempDir())
+	upload(t, s, "picture", "P/"+two+".png")
+	create(t, s, "origin", "P/"+two+".md", "original")
+	const text = "[[" + one + "]] ![](" + one + ".png)"
+	create(t, s, "doc", "P/Index.md", text)
+	expect := func(step, want string) {
+		t.Helper()
+		if doc, err := s.Read("doc"); err != nil || doc.Text != want {
+			t.Fatalf("%s: got %+q (%v), want %+q", step, doc.Text, err, want)
+		}
+		if note, picture := s.Links("origin").Inbound, s.Links("picture").Inbound; len(note) != 1 || len(picture) != 1 {
+			t.Fatalf("%s: got backlinks %+v and %+v", step, note, picture)
+		}
+	}
+	expect("nothing moved", text)
+
+	move := func(id, path string) {
+		t.Helper()
+		e, _ := s.Lookup(id)
+		o := op(id, "move", "A", 10, e.Revision)
+		o.Path = path
+		apply(t, s, o)
+	}
+	move("picture", "Bilder/"+two+".png")
+	expect("the picture moved", "[["+one+"]] ![](../Bilder/"+one+".png)")
+
+	// A new note has the name exactly as the link writes it.
+	create(t, s, "other", "Scratch.md", "new")
+	move("other", one+".md")
+	expect("another note got the name", "[["+two+"]] ![](../Bilder/"+one+".png)")
+}

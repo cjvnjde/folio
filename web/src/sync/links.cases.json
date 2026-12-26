@@ -1,0 +1,67 @@
+[
+  {
+    "name": "a file from a Mac, and links as people type them",
+    "files": { "note": "docs/U\u0308bung.md", "picture": "docs/U\u0308bung.png" },
+    "text": "[[\u00dcbung]] ![[\u00dcbung.png]] [a](\u00dcbung.md) ![b](%C3%9Cbung.png) [c]\n\n[c]: <\u00dcbung.md>",
+    "links": ["note", "picture", "note", "picture", "note"]
+  },
+  {
+    "name": "a file as people type it, and links from a Mac",
+    "files": { "note": "docs/\u00dcbung.md", "picture": "docs/\u00dcbung.png" },
+    "text": "[[U\u0308bung]] ![[U\u0308bung.png]] [a](U\u0308bung.md) ![b](U%CC%88bung.png) [c]\n\n[c]: <U\u0308bung.md>",
+    "links": ["note", "picture", "note", "picture", "note"]
+  },
+  {
+    "name": "a folder in the other form",
+    "files": { "note": "Bu\u0308cher/Plan.md" },
+    "text": "[[B\u00fccher/Plan]] ![[/B\u00fccher/Plan]] [a](../B\u00fccher/Plan.md)",
+    "links": ["note", "note", "note"]
+  },
+  {
+    "name": "a name that is somewhere else",
+    "files": { "note": "work/U\u0308bung.md" },
+    "text": "[[\u00dcbung]] [a](\u00dcbung.md)",
+    "links": ["note"]
+  },
+  {
+    "name": "two files side by side, each with its own form",
+    "files": { "one": "docs/\u00dcbung.md", "two": "docs/U\u0308bung.md" },
+    "text": "[[\u00dcbung]] [[U\u0308bung]] [a](\u00dcbung.md) [b](U\u0308bung.md)",
+    "links": ["one", "two", "one", "two"]
+  },
+  {
+    "name": "the form that is written, before a closer file in another one",
+    "files": { "root": "U\u0308bung.md", "near": "docs/U\u0308bung.md", "far": "work/\u00dcbung.md" },
+    "text": "[[\u00dcbung]] [[U\u0308bung]]",
+    "links": ["far", "root"]
+  },
+  {
+    "name": "the usual order among files in another form",
+    "files": { "near": "docs/U\u0308bung.md", "far": "work/U\u0308bung.md" },
+    "text": "[[\u00dcbung]]",
+    "links": ["near"]
+  },
+  {
+    "name": "two files that differ only in form, and a link in a third one",
+    "files": {
+      "one": "a/\u00c5.md",
+      "two": "b/A\u030a.md",
+      "three": "docs/\u00c5.png",
+      "four": "docs/A\u030a.png"
+    },
+    "text": "[[\u212b]] ![](\u212b.png) [[\u00c5]]",
+    "links": ["one"]
+  },
+  {
+    "name": "two files of one name in the other form",
+    "files": { "one": "a/U\u0308bung.md", "two": "b/U\u0308bung.md" },
+    "text": "[[\u00dcbung]]",
+    "links": []
+  },
+  {
+    "name": "another letter or another case",
+    "files": { "one": "docs/U\u0308bung.md" },
+    "text": "[[Ubung]] [[\u00fcbung]] [[u\u0308bung]] [a](%C3%BCbung.md)",
+    "links": []
+  }
+]

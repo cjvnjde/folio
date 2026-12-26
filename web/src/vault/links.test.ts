@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { linkTarget } from './links'
+import type { Entry } from '../api'
+import { dragLink, linkTarget, missing, resolve } from './links'
 
 it.each([
   ['Plan|the plan', 'Plan'],
@@ -23,4 +24,37 @@ it.each([
   ['a&#9999999;.md', 'a\ufffd.md'],
 ])('reads where the link [](%s) leads', (written, target) => {
   expect(linkTarget(written, false)).toBe(target)
+})
+
+// A file from a Mac can have a "U" with a separate mark where people type one letter.
+// src/sync/links.cases.json has more, for the server too.
+const one = '\u00dcbung'
+const two = 'U\u0308bung'
+const entries = (...paths: string[]) => paths.map((path) => ({ id: path, path, kind: 'asset' }) as Entry)
+const found = (target: string, wiki: boolean, files: Entry[]) =>
+  resolve(target, wiki, 'docs/Page.md', files).map(({ path }) => path)
+
+it.each([
+  [one, two],
+  [two, one],
+])('finds the file of %j whose name has the accent in the form of %j', (written, saved) => {
+  const files = entries(`docs/${saved}.md`, `Bilder/${saved}.png`)
+  expect(found(written, true, files)).toEqual([`docs/${saved}.md`])
+  expect(found(`${written}.png`, true, files)).toEqual([`Bilder/${saved}.png`])
+  expect(found(`${written}.md#Plan`, false, files)).toEqual([`docs/${saved}.md`])
+  expect(found(`../Bilder/${encodeURIComponent(written)}.png`, false, files)).toEqual([`Bilder/${saved}.png`])
+  expect(missing(`../Bilder/${written}.png`, false, 'docs/Page.md', files)).toBe(false)
+})
+
+it('asks when files differ from a link only in the form of an accent, unless one is as written', () => {
+  const files = entries('docs/\u00c5.png', 'docs/A\u030a.png')
+  expect(found('\u212b.png', false, files)).toEqual(['docs/\u00c5.png', 'docs/A\u030a.png'])
+  expect(found('\u212b.png', true, files)).toHaveLength(2)
+  for (const { path } of files) expect(found('/' + path, false, files)).toEqual([path])
+})
+
+it('writes the name of a file as it is saved', () => {
+  const [file, other] = entries(`a/${two}.png`, `b/${one}.png`)
+  expect(dragLink(file, 'docs/Page.md', [file])).toBe(`![[${two}.png]]`)
+  expect(dragLink(file, 'docs/Page.md', [file, other])).toBe(`![[${two}.png]]`)
 })

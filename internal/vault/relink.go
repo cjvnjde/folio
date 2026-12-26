@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"database/sql"
 	"errors"
 	"maps"
 	"path"
@@ -19,7 +20,7 @@ func (w *work) rewriteMoves(external bool) error {
 	for id, h := range w.heads {
 		old := w.s.items[id]
 		if h.Kind != KindFolder && !h.Deleted && (old == nil || old.Deleted || old.Path != h.Path) {
-			name := path.Base(h.Path)
+			name := links.Form(path.Base(h.Path))
 			names[name], names[name+".md"], names[strings.TrimSuffix(name, ".md")] = true, true, true
 		}
 		if old == nil || h.Deleted || old.Path == h.Path {
@@ -34,7 +35,7 @@ func (w *work) rewriteMoves(external bool) error {
 	}
 	if len(names) > 0 {
 		for id, sources := range w.s.index.inbound {
-			if names[path.Base(w.s.index.paths[id])] {
+			if names[links.Form(path.Base(w.s.index.paths[id]))] {
 				for src := range sources {
 					affected[src] = true
 				}
@@ -180,32 +181,34 @@ func (w *work) offlinePaths() (map[string]string, error) {
 
 // dropReused leaves out the former path of a file when another one has it now, and the
 // client knew that: it made that change itself, or is one that looks at the files as
-// they are now. A link that it writes there means the other file.
+// they are now. A link that it writes there means the other file, also when only the
+// links.Form of the two paths is the same.
 func (w *work) dropReused(before map[string]string) error {
 	former := map[string]string{} // files by the path that they no longer have
 	for id, p := range before {
 		if p != w.s.index.paths[id] {
-			former[p] = id
+			former[links.Form(p)] = id
 		}
 	}
 	if len(former) == 0 {
 		return nil
 	}
 	for id, p := range w.s.index.paths {
-		old := former[p]
-		if old == "" || before[id] == p {
+		old := former[links.Form(p)]
+		// Two files with one path are ambiguous already.
+		if old == "" || old == id || before[id] == p && before[old] == p {
 			continue
 		}
 		known := w.b.Op.Strict
 		if !known {
 			err := w.s.db.QueryRow(`SELECT r.actor=? FROM vault_paths p JOIN vault_revisions r ON r.cursor=p.cursor
-				WHERE p.id=? ORDER BY p.cursor DESC LIMIT 1`, w.b.Op.DeviceID, id).Scan(&known)
-			if err != nil {
+				WHERE p.id=? AND p.cursor>? ORDER BY p.cursor DESC LIMIT 1`, w.b.Op.DeviceID, id, w.baseCursor).Scan(&known)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 		}
 		if known {
-			delete(before, old)
+			before[old] = w.s.index.paths[old]
 		}
 	}
 	return nil
@@ -289,12 +292,17 @@ func (w *work) addUploads(paths map[string]string) error {
 			continue
 		}
 		var others []string
+		taken := false // also by a name that only looks the same
 		for other, p := range paths {
-			if p == submitted && other != id {
+			if other == id {
+				continue
+			}
+			if p == submitted {
 				others = append(others, other)
 			}
+			taken = taken || links.Form(p) == links.Form(submitted)
 		}
-		if saved == submitted && len(others) > 0 {
+		if saved == submitted && taken {
 			continue // there was no collision, so the name belongs to a later file
 		}
 		for _, other := range others {

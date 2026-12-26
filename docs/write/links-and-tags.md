@@ -39,6 +39,8 @@ Type `#` inside the brackets to choose from the headings of a note.
 
 If two notes have the same name, `[[Launch]]` opens the one at the top of the vault first, then the one in the same folder. If it is still not clear, Folio asks. Write the folder too, as in `[[Projects/Launch]]`, to be exact.
 
+Letters such as `ü` can be saved in two ways that look the same, and files from a Mac often have the other one. A link finds its file either way.
+
 ## Show a note in another note
 
 Put an exclamation mark before a wiki link: `![[Launch]]` shows the whole note, and `![[Launch#Next steps]]` one section. It follows the original. A line at its left side tells it apart from the note around it, as with [files](text-files.md), PDFs, web pages and canvases.

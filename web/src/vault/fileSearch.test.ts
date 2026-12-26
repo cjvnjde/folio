@@ -40,3 +40,14 @@ it('has every file before something is typed', () => {
   expect(names('')).toHaveLength(files.length)
   expect(names('').at(-1)).toBe('Trips/packed bags.jpg')
 })
+
+it('finds an accent in either form', () => {
+  const [one, two] = ['\u00dcbung', 'U\u0308bung']
+  for (const [saved, typed] of [
+    [one, two],
+    [two, one],
+  ]) {
+    const file: Entry = { ...files[0], id: saved, path: `Trips/${saved}.md` }
+    expect(matchFiles([...files, file], typed.toLowerCase())).toEqual([file])
+  }
+})

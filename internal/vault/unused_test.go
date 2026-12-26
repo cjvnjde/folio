@@ -150,6 +150,24 @@ func TestUnusedFilesComeBackWithAMention(t *testing.T) {
 	}
 }
 
+// The names look the same, so the link has to tell which file it means.
+func TestUnusedFileStaysWhenALinkLeadsToAnotherFormOfItsName(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	upload(t, s, "one", "one/U\u0308bung.png")
+	create(t, s, "page", "Page.md", "Nothing yet.")
+	sweepAt(t, s, time.Now().Add(day))
+	upload(t, s, "two", "two/\u00dcbung.png")
+	edit(t, s, "page", "![[two/\u00dcbung.png]]")
+	if !inTrash(t, s, "one") {
+		t.Error("brought back another file of the same name")
+	}
+	edit(t, s, "page", "![[one/\u00dcbung.png]]")
+	if !live(t, s, dir, "one") {
+		t.Error("did not bring back what the link leads to")
+	}
+}
+
 // The edit of an agent can't reach beyond the folder that it may change.
 func TestUnusedFilesOutsideAGrantStay(t *testing.T) {
 	dir := t.TempDir()

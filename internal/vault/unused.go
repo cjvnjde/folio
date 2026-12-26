@@ -122,9 +122,9 @@ func (s *Store) scanAttachment(digest string, names links.Mentions, found func(i
 }
 
 func onlyName(paths map[string]string, id string) bool {
-	name := path.Base(paths[id])
+	name := links.Form(path.Base(paths[id]))
 	for other, p := range paths {
-		if other != id && strings.EqualFold(path.Base(p), name) {
+		if other != id && strings.EqualFold(links.Form(path.Base(p)), name) {
 			return false
 		}
 	}
