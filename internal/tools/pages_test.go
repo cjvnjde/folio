@@ -72,6 +72,31 @@ func TestFormulasAndCellsOfAPage(t *testing.T) {
 	}
 }
 
+// A page of a few bytes can say that it has a table with billions of cells, or quotes
+// in quotes in quotes. Its text is still worth reading.
+func TestAPageIsNotMoreThanItsText(t *testing.T) {
+	for name, tc := range map[string]struct{ body, want string }{
+		"a wide cell":    {`<table><tr><th>a</th><td colspan="30000">b</td></tr><tr><td>c</td><td>d</td></tr></table>`, "a\n\nb\n\nc\n\nd"},
+		"a high cell":    {`<table><tr><td rowspan="700" colspan="700">a</td><td>b</td></tr></table>`, "a\n\nb"},
+		"rows by cells":  {`<table><tr>` + strings.Repeat("<td>a", 900) + strings.Repeat("<tr><td>b", 900) + `</table>`, ""},
+		"many tables":    {strings.Repeat(`<table><tr><td rowspan="300" colspan="300">a</td><td>b</td></tr></table>`, 40), ""},
+		"nested quotes":  {strings.Repeat("<blockquote>", 300) + strings.Repeat("<p>a", 300), ""},
+		"nested lists":   {strings.Repeat("<ul><li>", 200) + strings.Repeat("<li>a", 300), ""},
+		"a normal table": {`<table><tr><th colspan="2">a</th></tr><tr><td>b</td><td>c</td></tr></table>`, "| a |  |\n|---|---|\n| b | c |"},
+	} {
+		got := readAs(t, tc.body)
+		if tc.want != "" && got != tc.want {
+			t.Errorf("%s: got %.200q, want %q", name, got, tc.want)
+		}
+		if len(got) > 1<<20 {
+			t.Errorf("%s: %d bytes of text from %d", name, len(got), len(tc.body))
+		}
+		if !strings.Contains(got, "a") {
+			t.Errorf("%s: the text is gone", name)
+		}
+	}
+}
+
 func TestPagesAreKept(t *testing.T) {
 	version, asked := "one", 0
 	a := NewWebAccess(WebConfig{})

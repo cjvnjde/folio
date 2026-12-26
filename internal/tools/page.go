@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
@@ -12,6 +13,7 @@ import (
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/commonmark"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/table"
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 
 	"folio/internal/offset"
 )
@@ -26,17 +28,106 @@ type webPage struct {
 // A main part with less text than this is a frame that a script fills.
 const leastText = 400
 
-var toMarkdown = converter.NewConverter(
-	// A model reads it, so nothing has to survive a Markdown parser.
-	converter.WithEscapeMode(converter.EscapeModeDisabled),
-	converter.WithPlugins(
-		base.NewBasePlugin(),
-		commonmark.NewCommonmarkPlugin(commonmark.WithListEndComment(false), commonmark.WithLinkEmptyContentBehavior(commonmark.LinkBehaviorSkip)),
-		table.NewTablePlugin(table.WithCellPaddingBehavior(table.CellPaddingBehaviorMinimal), table.WithSkipEmptyRows(true),
-			// Without it, one line break in one cell makes a single line of the whole table.
-			table.WithNewlineBehavior(table.NewlineBehaviorPreserve)),
-	),
+const (
+	// The tables of a page together. The converter writes every cell that they say they
+	// have, and a few bytes can ask for billions.
+	maxCells = 100_000
+	// No table of a browser is wider.
+	maxColumns = 1000
+	// Lists and quotes in each other. Every line repeats the signs of all around it.
+	maxNested = 10
 )
+
+var toMarkdown = newConverter()
+
+func newConverter() *converter.Converter {
+	c := converter.NewConverter(
+		// A model reads it, so nothing has to survive a Markdown parser.
+		converter.WithEscapeMode(converter.EscapeModeDisabled),
+		converter.WithPlugins(
+			base.NewBasePlugin(),
+			commonmark.NewCommonmarkPlugin(commonmark.WithListEndComment(false), commonmark.WithLinkEmptyContentBehavior(commonmark.LinkBehaviorSkip)),
+			table.NewTablePlugin(table.WithCellPaddingBehavior(table.CellPaddingBehaviorMinimal), table.WithSkipEmptyRows(true),
+				// Without it, one line break in one cell makes a single line of the whole table.
+				table.WithNewlineBehavior(table.NewlineBehaviorPreserve)),
+		),
+	)
+	c.Register.PreRenderer(func(_ converter.Context, doc *html.Node) {
+		cells := 0
+		for n := range doc.Descendants() {
+			if n.Data == "table" && n.Type == html.ElementNode {
+				if size := cellsOf(n, maxCells-cells); size < 0 {
+					onlyText(n, "table", "thead", "tbody", "tfoot", "tr", "td", "th")
+				} else {
+					cells += size
+				}
+			}
+		}
+		flatten(doc, 0)
+	}, converter.PriorityEarly)
+	return c
+}
+
+// cellsOf counts the cells of a table, as many as it says that it has, or gives -1 for
+// more than a limit.
+func cellsOf(table *html.Node, limit int) int {
+	var widths []int // of its rows
+	row, widest := -1, 0
+	for n := range table.Descendants() {
+		switch n.Data {
+		case "tr":
+			row++
+		case "td", "th":
+			wide, high := span(n, "colspan"), span(n, "rowspan")
+			for y := max(row, 0); high > 0; y, high = y+1, high-1 {
+				if y >= len(widths) {
+					widths = append(widths, make([]int, y+1-len(widths))...)
+				}
+				widths[y] += wide
+				if widest = max(widest, widths[y]); widest > maxColumns || widest*len(widths) > limit {
+					return -1
+				}
+			}
+		}
+	}
+	return widest * len(widths)
+}
+
+// span is how many columns or rows a cell takes.
+func span(cell *html.Node, name string) int {
+	n, err := strconv.Atoi(attribute(cell, name))
+	if err != nil {
+		return 1
+	}
+	return min(max(n, 1), maxCells)
+}
+
+// flatten leaves only the text of lists and quotes that are too deep in others.
+func flatten(n *html.Node, deep int) {
+	for inside := range n.ChildNodes() {
+		here := deep
+		if inside.Type == html.ElementNode && slices.Contains([]string{"ul", "ol", "blockquote"}, inside.Data) {
+			if here++; here > maxNested {
+				onlyText(inside, "ul", "ol", "li", "blockquote")
+				continue
+			}
+		}
+		flatten(inside, here)
+	}
+}
+
+// onlyText makes blocks without a meaning of these elements, in a part of a page.
+func onlyText(part *html.Node, names ...string) {
+	plain := func(n *html.Node) {
+		if n.Type == html.ElementNode && slices.Contains(names, n.Data) {
+			n.Data, n.DataAtom, n.Attr = "div", atom.Div, nil
+		}
+	}
+	plain(part)
+	for n := range part.Descendants() {
+		plain(n)
+	}
+}
 
 // readPage takes the main part of a page, without the menus and all else around it.
 func readPage(body []byte, at *url.URL) (webPage, error) {
