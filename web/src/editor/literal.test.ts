@@ -78,6 +78,18 @@ describe('typing in Live Preview', () => {
     expect(type(create(''), '## b').doc.toString()).toBe('\\## b')
   })
 
+  it('keeps the marks around it when one of their characters is typed', () => {
+    expect(type(create('**bold**', 6), '*').doc.toString()).toBe('**bold\\***')
+    expect(type(create('==mark== `code`', 6), '=').doc.toString()).toBe('==mark\\=== `code`')
+    expect(type(create('~~gone~~', 2), '~').doc.toString()).toBe('\\~~~gone~~')
+    expect(type(create('**bold**', 5), '* ').doc.toString()).toBe('**bol\\* d**')
+    expect(type(create('*it*', 0), '*a').doc.toString()).toBe('\\*a*it*')
+    expect(type(create('`code`'), '`').doc.toString()).toBe('`code`\\`')
+    expect(type(create('a [link](x.md)', 7), ' [1]').doc.toString()).toBe('a [link \\[1\\]](x.md)')
+    expect(type(create('a [**b c**](x.md)', 6), ']').doc.toString()).toBe('a [**b\\] c**](x.md)')
+    expect(type(create('a [link](x.md)', 1), ' [1]').doc.toString()).toBe('a [1] [link](x.md)')
+  })
+
   it('removes the hidden backslash with the character it escapes', () => {
     expect(backspace(type(create(''), '#')).doc.toString()).toBe('')
   })

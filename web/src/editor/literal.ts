@@ -31,6 +31,7 @@ const blockMarks = new Set([
 // Inline delimiters come in pairs. Each of their characters is escaped, so
 // neither half can pair with another one later.
 const inlineMarks = new Set(['EmphasisMark', 'StrikethroughMark', 'HighlightMark'])
+const spanMarks = new Set([...inlineMarks, 'CodeMark', 'LinkMark'])
 const punctuation = /[!-/:-@[-`{-~]/
 
 interface Mark {
@@ -68,6 +69,8 @@ function marks(tree: Tree, doc: Text, from: number, to: number) {
       else if (inlineMarks.has(name) || name === 'CodeMark' || name === 'TableDelimiter')
         escape = Array.from({ length: b - a }, (_, i) => a + i)
       else if (name === 'UnderlineMark' || name === 'InlineMath') escape = [a]
+      // A link that is typed becomes one.
+      else if (name === 'LinkMark') escape = []
       else return
       found.push({
         name,
@@ -161,8 +164,11 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const line = doc.lineAt(from)
   const before = doc.sliceString(line.from, from)
   const removed = doc.sliceString(from, to)
+  // A letter or a space can only make a mark out of the "*" that it is next to.
+  const besideMark = /[*_~=]$/.test(before) || /^[*_~=]/.test(line.text.slice(to - line.from))
   const relevant = typing
-    ? Array.from(insert).some((ch) => markupish.test(ch) && (!/[\s\d]/.test(ch) || prefixOnly.test(before)))
+    ? besideMark ||
+      Array.from(insert).some((ch) => markupish.test(ch) && (!/[\s\d]/.test(ch) || prefixOnly.test(before)))
     : /[^\p{L}\s]/u.test(removed) || /[#>*+\-=_`~|[$<.)\d]/.test(line.text)
   if (!relevant) return changed ? rebuild() : tr
   const changes = changed ? ChangeSet.of({ from, to, insert }, doc.length, state.lineBreak) : tr.changes
@@ -182,11 +188,18 @@ export const literalTyping = EditorState.transactionFilter.of((tr): Transaction 
   const intended = ({ from: a, to: b }: Mark) =>
     (a >= from && b <= typedFrom) || (a >= typedTo && b <= from + insert.length)
   const escapes = new Set<number>()
-  for (const mark of marks(after, next, start, end)) {
+  const found = marks(after, next, start, end)
+  for (const mark of found) {
     if (intended(mark)) continue
     if (known.some((k) => k.name === mark.name && k.from < mark.to && mark.from < k.to)) continue
     for (const pos of mark.escape) escapes.add(pos)
   }
+  // Nor may a typed character take the place of a mark that was there, such as another "*" at
+  // the end of bold text, or a bracket in the text of a link.
+  const stays = (k: Mark) => found.some((m) => m.name === k.name && m.from === k.from && m.to === k.to)
+  if (typing && !escapes.size && !known.filter(({ name }) => spanMarks.has(name)).every(stays))
+    for (let pos = typedFrom; pos < typedTo; pos++)
+      if (/[*_~=`[\]]/.test(next.sliceString(pos, pos + 1))) escapes.add(pos)
   if (!escapes.size) return changed ? rebuild() : tr
   const escape = ChangeSet.of(
     [...escapes].sort((a, b) => a - b).map((pos) => ({ from: pos, insert: '\\' })),
