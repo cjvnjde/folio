@@ -172,6 +172,8 @@
   inset: -4px;
 }
 .fr-grid .fr-column-options {
+  /* Above the way to the toolbar, which would take the clicks. */
+  z-index: 5;
   top: 0;
   left: 50%;
 }

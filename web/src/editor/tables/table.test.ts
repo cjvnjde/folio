@@ -3,6 +3,8 @@ import { redo, undo } from '@codemirror/commands'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { commitLayout, sizesFor } from '../render/layout'
 import { redraw } from '../text/reveal'
+import render from '../render/render.css?raw'
+import css from './table.css?raw'
 import { openNote, settled } from '../testing/testNote'
 
 // Sizes are kept in the browser.
@@ -27,6 +29,18 @@ function type(text: string) {
 const standIn = () => document.querySelector<HTMLTextAreaElement>('.fr-cell-stand-in')
 
 const plain = '| Name | N |\n| --- | --- |\n| a | 1 |\n| b | 2 |\n\nafter'
+
+it('keeps the options of a column above what leads to the toolbar', async () => {
+  const sheet = document.head.appendChild(document.createElement('style'))
+  onTestFinished(() => sheet.remove())
+  sheet.textContent = render + css
+  const { table } = await openTable(plain)
+  click(table().rows[1].cells[1])
+  const layer = (element: Element) => Number(getComputedStyle(element).zIndex)
+  const tools = table().closest('.fr-frame')!.querySelector(':scope > .fr-block-tools')!
+  expect(layer(tools)).toBeGreaterThan(0)
+  expect(layer(table().querySelector('.fr-column-options')!)).toBeGreaterThan(layer(tools))
+})
 
 describe('text typed before the table is drawn again', () => {
   function keys(text: string) {
