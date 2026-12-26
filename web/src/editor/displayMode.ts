@@ -1,6 +1,7 @@
 import { Compartment, type StateEffect } from '@codemirror/state'
 import { EditorView, lineNumbers, placeholder } from '@codemirror/view'
 import type { Entry } from '../api'
+import { isProject } from '../vault/projects'
 import { invisibles } from './preview/invisibles'
 import { redraw } from './text/reveal'
 import { otherSpellCheck, spellCheck } from './marks/spelling'
@@ -14,21 +15,28 @@ const mode = new Compartment(),
 
 const darkTheme = EditorView.theme({}, { dark: true })
 const themeExtension = (dark: boolean) => (dark ? darkTheme : [])
-// "/" is an ordinary character in Source.
-const modeExtension = (source: boolean) =>
-  source ? [lineNumbers(), placeholder('Start writing…')] : placeholder('Write, or type / for commands')
+/** What an empty note says. A project note is free text, so this is all that explains it. */
+function emptyHint({ source, doc }: EditorProps) {
+  if (isProject(doc)) return 'Write what the assistant should always know here'
+  // "/" is an ordinary character in Source.
+  return source ? 'Start writing…' : 'Write, or type / for commands'
+}
+const modeExtension = (props: EditorProps) => [
+  props.source ? lineNumbers() : [],
+  placeholder(emptyHint(props)),
+]
 
-export const displayMode = ({ dark, source, invisibles: shown, spelling }: EditorProps) => [
-  theme.of(themeExtension(dark)),
-  mode.of(modeExtension(source)),
-  whitespace.of(invisibles(shown)),
-  spellCheck(spelling),
+export const displayMode = (props: EditorProps) => [
+  theme.of(themeExtension(props.dark)),
+  mode.of(modeExtension(props)),
+  whitespace.of(invisibles(props.invisibles)),
+  spellCheck(props.spelling),
 ]
 
 export function displayChanges(view: EditorView, before: EditorProps, now: EditorProps) {
   const effects: StateEffect<unknown>[] = []
-  if (now.source !== before.source)
-    effects.push(view.scrollSnapshot(), mode.reconfigure(modeExtension(now.source)))
+  if (now.source !== before.source || emptyHint(now) !== emptyHint(before))
+    effects.push(view.scrollSnapshot(), mode.reconfigure(modeExtension(now)))
   if (now.dark !== before.dark) effects.push(theme.reconfigure(themeExtension(now.dark)))
   if (now.invisibles !== before.invisibles) effects.push(whitespace.reconfigure(invisibles(now.invisibles)))
   if (now.spelling !== before.spelling) effects.push(otherSpellCheck(now.spelling))

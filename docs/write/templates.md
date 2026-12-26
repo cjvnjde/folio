@@ -39,7 +39,7 @@ Words in double braces are **blanks**. The first one is selected when you use th
 
 ## For a whole folder
 
-With `folder: Trips`, every new note in `Trips` and its subfolders starts from this template. Use a list for several folders, or `/` for the whole vault. If several fit, the one for the closest folder is used.
+With `folder: Trips`, every new note in `Trips` and its subfolders starts from this template. Use a list for several folders, or `/` for the whole vault. If several fit, the one for the closest folder is used. Only a [project note](../ai/projects.md) always starts empty.
 
 The other properties go into the new note. If the note has some already, it keeps its own values.
 

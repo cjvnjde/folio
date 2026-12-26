@@ -113,8 +113,10 @@ func TestTemplatesOfAVault(t *testing.T) {
 			t.Errorf("%s:\n got %q\nwant %q", name, text, want)
 		}
 	}
-	if _, ok := For(list, "Templates/A.md"); ok {
-		t.Error("a template started from a template")
+	for _, name := range []string{"Templates/A.md", "Project.md", "Trips/🧳 Project.md"} {
+		if _, ok := For(list, name); ok {
+			t.Errorf("%s started from a template", name)
+		}
 	}
 	if text := trip.Text(s, "Templates/Copy.md", now); text != trip.text {
 		t.Error(text)

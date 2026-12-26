@@ -545,21 +545,11 @@ const paper = (name) => `assets/${name.replaceAll(' ', '%20')}.pdf`
 /** A project with three papers that somebody could write a thesis with. All of them are invented. */
 export const thesis = {
   'Thesis/🎓 Project.md': {
-    text: `## Goal
+    text: `A thesis of 60 pages about still water on mountain lakes, until June.
 
-A thesis of 60 pages about still water on mountain lakes, until June.
+Cite only the papers in [Sources](Sources.md), with their exact words. Write short sentences, and give every number its unit.
 
-## How to work
-
-- Cite only the papers in [Sources](Sources.md), with their exact words.
-- Write short sentences. Every number has its unit.
-
-## Decisions
-
-- Three lakes, because one is a small sample.
-- Measure for two weeks in January too, because nobody has.
-
-## Where we are
+We measure at three lakes, because one is a small sample, and for two weeks in January too, because nobody has.
 
 Chapter 1 is done. Next comes chapter 2: what others found, and where they disagree.
 `,

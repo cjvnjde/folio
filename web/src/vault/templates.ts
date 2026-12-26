@@ -9,6 +9,7 @@ import { markdownSupport } from '../markdown/grammar'
 import { htmlImages } from '../markdown/htmlImages'
 import { byName, keepsBlanks, templateNotes } from './noteFolders'
 import { dirname, linkPath, relative } from './paths'
+import { isProject } from './projects'
 import { folded } from '../lib/text'
 import { bodyStart, properties, propertyPatches, type Field } from '../markdown/properties'
 import type { Document, Entry } from '../api'
@@ -135,9 +136,10 @@ export async function readTemplate(entry: Entry, path: string, read: ReadNote) {
 }
 
 // What a new note at this path starts with: the template of its folder, or of
-// the closest folder around it. A slow connection doesn't hold back the page.
+// the closest folder around it. A project note is about the folder, so it starts empty.
+// A slow connection doesn't hold back the page.
 export async function newNote(path: string, title: string, entries: Entry[], read: ReadNote) {
-  if (keepsBlanks(path)) return ''
+  if (keepsBlanks(path) || isProject({ kind: 'note', path })) return ''
   const parent = folded(`${dirname(path)}/`)
   const found: { depth: number; entry: Entry; text: string }[] = []
   const reads = templates(entries).map(async (entry) => {

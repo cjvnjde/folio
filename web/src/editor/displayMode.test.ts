@@ -73,3 +73,18 @@ describe('the files that the editor knows', () => {
     await note.close()
   })
 })
+
+it('asks in an empty project note for free text, also after a new name', async () => {
+  const note = await openIn([file('Trips/Plan.md'), file('Templates/Trip.md')], '')
+  const rename = (path: string) => note.update({ doc: { ...file(path), text: '', threads: [] } })
+  const shown = () => [
+    note.host.querySelector('.cm-placeholder')!.textContent,
+    note.host.querySelectorAll('.folio-templates button').length,
+  ]
+  expect(shown()).toEqual(['Write, or type / for commands', 1])
+  await rename('Trips/🧳 Project.md')
+  expect(shown()).toEqual(['Write what the assistant should always know here', 0])
+  await rename('Trips/Plan.md')
+  expect(shown()).toEqual(['Write, or type / for commands', 1])
+  await note.close()
+})

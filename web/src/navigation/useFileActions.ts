@@ -7,7 +7,6 @@ import { notify } from '../ui/Toasts'
 import { useStableCallbacks } from '../ui/useStableCallback'
 import { pageAddress } from '../vault/address'
 import { join } from '../vault/paths'
-import { projectText } from '../vault/projects'
 import { newNote } from '../vault/templates'
 import { download, duplicate } from './files'
 import type { TreeHandle } from './FileTree'
@@ -72,7 +71,7 @@ export function useFileActions({
     },
     async makeProject(path) {
       try {
-        const entry = await vault.create(path, 'note', projectText)
+        const entry = await vault.create(path, 'note', '')
         treeRef.current?.reveal(entry.path, false)
         onCreated(entry)
       } catch (error) {

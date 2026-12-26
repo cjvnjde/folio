@@ -155,11 +155,7 @@ it('makes a project of a folder that is none yet', async () => {
   expect(await make('Templates')).toBeUndefined()
   const item = await make('Thesis')
   await act(async () => item!.click())
-  expect(calls.create).toHaveBeenLastCalledWith(
-    'Thesis/Project.md',
-    'note',
-    expect.stringMatching(/^## Goal\n/),
-  )
+  expect(calls.create).toHaveBeenLastCalledWith('Thesis/Project.md', 'note', '')
 })
 
 it('uses the latest callbacks and files from a tree that was not drawn again', async () => {

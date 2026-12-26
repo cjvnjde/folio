@@ -9,7 +9,7 @@ import { label, splitTitle } from './titles'
  */
 const projectNote = 'Project.md'
 
-export const isProject = (entry: Entry) =>
+export const isProject = (entry: Pick<Entry, 'kind' | 'path'>) =>
   entry.kind === 'note' &&
   !keepsBlanks(entry.path) &&
   splitTitle(label(entry)).title.trim().toLowerCase() === 'project'
@@ -19,20 +19,6 @@ export function projectPath(folder: string) {
   const path = join(folder, projectNote)
   return keepsBlanks(path) ? undefined : path
 }
-
-/** What a new project note asks for. */
-export const projectText = `## Goal
-
-{{What do you want to reach?}}
-
-## How to work
-
-{{What should the assistant always know or do here?}}
-
-## Decisions
-
-## Where we are
-`
 
 /**
  * The icon and the title of a note where it stands without its folder. A project note has

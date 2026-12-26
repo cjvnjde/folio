@@ -42,7 +42,7 @@ The last one works because the assistant can read these docs, for the version of
 
 | What should it know? | Where to write it |
 | --- | --- |
-| What a larger piece of work is about: its goal, rules and decisions | A [project](projects.md) |
+| What a larger piece of work is about, and how to do it | A [project](projects.md) |
 | How it should always answer | [Instructions](memory.md#write-instructions) |
 | Facts about you | [Memory](memory.md) |
 | A request that you make often | A [saved prompt](saved-prompts.md) |

@@ -104,10 +104,11 @@ func List(notes Notes, visible func(string) bool) []Template {
 }
 
 // For picks the template that new notes at a path start from: the one of
-// their folder, or of the closest folder around it.
+// their folder, or of the closest folder around it. A project note is about the folder
+// and not one more note of its kind, so it starts empty.
 func For(list []Template, name string) (Template, bool) {
 	best, depth := Template{}, -1
-	if keepsBlanks(name) {
+	if keepsBlanks(name) || IsProject(name) {
 		return best, false
 	}
 	parent := links.Fold(path.Dir(name)) + "/"

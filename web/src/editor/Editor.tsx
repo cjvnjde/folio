@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom'
 import type { EditorView } from '@codemirror/view'
 import { fileDrop } from '../ui/fileDrop'
 import { keepsBlanks } from '../vault/noteFolders'
+import { isProject } from '../vault/projects'
 import { emptyPage } from './insert/blanks'
 import { knownFiles } from './displayMode'
 import { EditorMenu } from './EditorMenu'
@@ -125,6 +126,7 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
           scroller,
         )}
       {!keepsBlanks(doc.path) &&
+        !isProject(doc) &&
         emptyPage(doc.text) &&
         createPortal(
           <TemplateOffer props={props} pick={(entry) => void templates.insert(view(), entry)} />,

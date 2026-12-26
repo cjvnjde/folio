@@ -129,7 +129,7 @@ The last event of the run and the chat history list in `remembered` what an answ
 
 ### Project notes
 
-A note with the name `Project` makes its folder a project: the name is all there is, no property and no table. [projects.go](../internal/templates/projects.go) and [projects.ts](../web/src/vault/projects.ts) have the same rule. Case and an emoji in front make no difference, and notes in `Templates` and `Prompts` never count.
+A note with the name `Project` makes its folder a project: the name is all there is, no property and no table. [projects.go](../internal/templates/projects.go) and [projects.ts](../web/src/vault/projects.ts) have the same rule. Case and an emoji in front make no difference, and notes in `Templates` and `Prompts` never count. The text is free: Folio looks for no headings in it, and a new one is empty. Only the hint of the editor in [displayMode.ts](../web/src/editor/displayMode.ts) says what to write.
 
 `showProjects` in [projects.go](../internal/ai/projects.go) puts the project notes of **all folders around** the note into the latest message, as `projects: {path, text?, more?}[]` with the widest folder first. For a scheduled task it goes by the target, and for a chat without a note by the files that the owner sent along, and always by the root.
 

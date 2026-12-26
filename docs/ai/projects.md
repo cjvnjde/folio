@@ -1,26 +1,21 @@
 ---
 title: Projects
-description: Turn a folder in Folio into a project with a goal, rules and decisions, so that the assistant knows them in every chat about its notes.
+description: Turn a folder in Folio into a project. Write once what your work is about and what the rules are, and the assistant knows it in every chat about its notes.
 ---
 
 A **project** is a folder with a note named **Project**. What you write in this note, the assistant knows in every chat and comment on the notes of the folder. You explain your work only once.
 
-![A project note with the goal, how to work, the decisions and where things stand, next to the chapters of a thesis](../images/project.webp)
+![A project note with a few sentences about a thesis, next to its chapters](../images/project.webp)
 
 Use one for work with many notes and chats: a thesis, a trip, a language that you learn.
 
 ## Make a project
 
-Right-click a folder and choose **Make a project**. On a touchscreen, press and hold it. Folio adds the note with these parts:
+Right-click a folder and choose **Make a project**. On a touchscreen, press and hold it. Folio adds an empty note. Write in your own words what the assistant should always know there:
 
-| Part | What to write |
-| --- | --- |
-| **Goal** | What you want to reach: “A thesis of 60 pages about sleep and memory, until June” |
-| **How to work** | What the assistant should always know or do here: “Write in German. Cite only papers that I have in Sources” |
-| **Decisions** | What is settled, so that nobody asks again |
-| **Where we are** | What is done, and what comes next |
+> A thesis of 60 pages about sleep and memory, until June. Write in German, and cite only papers that I have in Sources.
 
-It is a normal note, so change the parts as you like, or write just one sentence. Its [icon](../write/first-note.md#give-the-note-an-icon) shows at the folder.
+There is no form to follow. One sentence is enough, and it can be about anything: what you want to reach, how to work, what is settled, or what comes next. It is a normal note, and its [icon](../write/first-note.md#give-the-note-an-icon) shows at the folder.
 
 You can also ask: “Make this folder a project. I want to learn Italian until summer.” Or create a note named `Project` yourself.
 
@@ -28,7 +23,7 @@ To end a project, rename or delete this note. The others stay as they are.
 
 ## Keep it up to date
 
-A change counts from the next message on. The assistant changes a project note only when you ask, for example: “Add this to the decisions”, or “Write down where we are”.
+A change counts from the next message on. The assistant changes a project note only when you ask, for example: “Add this to the project note”, or “Write down there what is done”.
 
 Keep it short, because each message has the whole note. What is longer than 8 KB, about 1,300 words, the assistant opens only when it needs it.
 
