@@ -18,6 +18,9 @@ export function usePersonal(used: boolean) {
     if (used) void load()
   }, [used, load])
   const change = useCallback(async (part: PersonalChange) => {
+    const { instructions } = part
+    // Their field can open again before they are saved. It must not start with older ones.
+    if (instructions !== undefined) setPersonal((now) => now && { ...now, instructions })
     const saved = await changePersonal(part)
     // The lines can have changed while this was on its way.
     setPersonal((now) => now && { ...saved, memories: now.memories })

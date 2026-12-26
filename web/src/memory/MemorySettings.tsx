@@ -46,7 +46,8 @@ export function MemorySettings({
     if (!text.trim() || busy) return
     setBusy(true)
     await save(crypto.randomUUID(), { text: text.trim(), details }).then(
-      () => setFresh({ text: '' }),
+      // The next one can be in the field already.
+      () => setFresh((now) => (now === fresh ? { text: '' } : now)),
       () => {},
     )
     setBusy(false)

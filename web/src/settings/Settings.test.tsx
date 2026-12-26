@@ -232,6 +232,32 @@ it('saves the instructions by itself, also when the window closes at once', asyn
   }
 })
 
+it('keeps the next line that is written while one is being saved', async () => {
+  await open({ start: 'AI' })
+  await act(async () => $('.settings-more').click())
+  const field = $<HTMLInputElement>('.memory-add input')
+  let save!: () => void
+  vi.mocked(putMemory).mockImplementationOnce(
+    (id, line) =>
+      new Promise((resolve) => (save = () => resolve({ id, ...line, at: personal.memories[1].at }))),
+  )
+  await type(field, 'Has a car')
+  await click('Add')
+  await type(field, 'Has a boat')
+  await act(async () => save())
+  expect(lines()).toContain('Has a car')
+  expect(field.value).toBe('Has a boat')
+})
+
+it('shows the instructions as they were written, also before they are saved', async () => {
+  await open({ start: 'AI' })
+  vi.mocked(changePersonal).mockReturnValueOnce(new Promise(() => {}))
+  await type($<HTMLTextAreaElement>('textarea'), 'Use feet.')
+  await click('Editor')
+  await click('AI')
+  expect($<HTMLTextAreaElement>('textarea').value).toBe('Use feet.')
+})
+
 it('keeps a longer text with a line of memory', async () => {
   await open()
   await click('AI')
