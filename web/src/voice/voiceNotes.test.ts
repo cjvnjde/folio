@@ -64,6 +64,8 @@ vi.mock('./recorder', () => ({
 }))
 
 const until = (check: () => void) => vi.waitFor(check, { interval: 5 })
+/** The recorder goes only once its sound is a file and is no longer kept on the device. */
+const closed = (voice: VoiceNotes) => until(() => expect(voice.snapshot().recording).toBeUndefined())
 const speech = vi.mocked(transcribe)
 const running: (() => void)[] = []
 
@@ -179,7 +181,7 @@ it('puts the words of a recording into the note, with a mark after them', async 
   await until(() => expect(here.text).toMatch(/Hello\./))
   expect(here.text).toMatch(new RegExp(`^One\\. Hello\\. ${link.source}\\n\\nTwo\\.$`))
   expect(await here.vault.upload.mock.calls[0][0].text()).toBe('sound')
-  expect(voice.snapshot().recording).toBeUndefined()
+  await closed(voice)
   await until(() => expect(voice.transcription(here.asset)).toBeUndefined())
   expect(voice.busy).toBe(false)
   expect(here.told).toEqual([])
@@ -192,7 +194,7 @@ it('adds a player without AI', async () => {
   await record(voice)
   voice.stop()
   await until(() => expect(here.text).toMatch(player))
-  await until(() => expect(voice.snapshot().recording).toBeUndefined())
+  await closed(voice)
   expect(voice.transcription(here.asset)).toBeUndefined()
   expect(speech).not.toHaveBeenCalled()
 })
@@ -415,7 +417,7 @@ it('keeps the sound when it can’t be saved, and tries again', async () => {
   expect(await (await voice.download())!.blob.text()).toBe('sound')
   voice.retry()
   await until(() => expect(here.text).toMatch(link))
-  await until(() => expect(voice.busy).toBe(false))
+  await closed(voice)
 })
 
 it('saves what there is when the microphone goes away, and says so', async () => {
@@ -475,7 +477,7 @@ it('brings the recorder back when a recording that was thrown away can’t be sa
   expect(await (await voice.download())!.blob.text()).toBe('sound')
   voice.retry()
   await until(() => expect(here.text).toMatch(link))
-  await until(() => expect(voice.busy).toBe(false))
+  await closed(voice)
 })
 
 it('tells of a recording that can’t be saved while another one is made', async () => {
@@ -492,7 +494,7 @@ it('tells of a recording that can’t be saved while another one is made', async
   // The second one is saved, and nothing shows that the first one still waits.
   voice.stop()
   await until(() => expect(here.text).toMatch(link))
-  await until(() => expect(voice.busy).toBe(false))
+  await closed(voice)
   expect(await voice.unsaved()).toBe(true)
 })
 
@@ -504,7 +506,7 @@ it('knows of no recording once all are files', async () => {
   expect(await voice.unsaved()).toBe(true)
   voice.stop()
   await until(() => expect(here.text).toMatch(link))
-  await until(() => expect(voice.busy).toBe(false))
+  await closed(voice)
   expect(await voice.unsaved()).toBe(false)
 })
 

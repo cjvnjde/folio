@@ -733,13 +733,16 @@ describe('a calendar', () => {
       expect(list()).toEqual({ cards, left: column(date) })
     }
     await view.click(day(view, '2027-01-02').parentElement!)
-    expect(list()).toBeUndefined()
+    // It fades out first, and the next one would open beside it.
+    await vi.waitFor(() => expect(view.all('[role=dialog]')).toEqual([]))
     day(view, '2027-01-02').focus()
     await view.click(day(view, '2027-01-02'))
     expect(list()?.cards).toBe(1)
+    // The list takes the focus a frame later, and gives it back a frame after it is closed.
+    await vi.waitFor(() => expect(document.activeElement!.closest('[role=dialog]')).not.toBeNull())
     await view.key('Escape')
     expect(list()).toBeUndefined()
-    expect(document.activeElement).toBe(day(view, '2027-01-02'))
+    await vi.waitFor(() => expect(document.activeElement).toBe(day(view, '2027-01-02')))
   })
 
   it('counts a day that does not exist as no date', async () => {
