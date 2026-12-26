@@ -3,6 +3,8 @@ package vault
 import (
 	"cmp"
 	"database/sql"
+	"errors"
+	"io/fs"
 	"maps"
 	"path"
 	"slices"
@@ -48,6 +50,42 @@ func (s *Store) isLeft(p string) bool { return s.left[s.key(p)] != "" }
 // taken tells whether an entry of a kind can't have the path.
 func (s *Store) taken(p string, kind Kind) bool {
 	return s.occupied(p) || kind != KindFolder && s.isLeft(p)
+}
+
+// staying finds out whether a folder of the vault is at a path that would stay there
+// when it goes to the trash or gets another name. A file can't have its path then.
+func (s *Store) staying() func(p string) bool {
+	folders := map[string]string{} // by key
+	for _, h := range s.items {
+		if !h.Deleted && h.Kind == KindFolder {
+			folders[s.key(h.Path)] = h.Path
+		}
+	}
+	return func(p string) bool {
+		folder := folders[s.key(p)]
+		return folder != "" && s.holdsOthers(folder)
+	}
+}
+
+// holdsOthers tells whether a folder on disk holds anything that Folio doesn't track
+// and would not remove with it.
+func (s *Store) holdsOthers(folder string) (others bool) {
+	tracked := map[string]bool{s.key(folder): true}
+	for _, h := range s.items {
+		if !h.Deleted && nested(h.Path, folder) {
+			tracked[s.key(h.Path)] = true
+		}
+	}
+	// The walk only ends early, with others set.
+	_ = fs.WalkDir(s.root.FS(), folder, func(p string, e fs.DirEntry, err error) error {
+		others = err != nil && !errors.Is(err, fs.ErrNotExist) ||
+			err == nil && !tracked[s.key(p)] && !negligible(e.Name())
+		if others {
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return others
 }
 
 // withoutLeft takes the folders that Folio left out of what a scan found, and

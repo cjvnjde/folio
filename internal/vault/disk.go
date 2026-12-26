@@ -256,8 +256,13 @@ func (s *Store) writeThreads(h *item) error {
 	return s.writeJSON(p, h.Threads)
 }
 
-// remove deletes a file or an empty folder. What Finder or an interrupted save
-// left in a folder doesn't count.
+// negligible tells whether a file is only what Finder or an interrupted save left in
+// a folder.
+func negligible(name string) bool {
+	return name == ".DS_Store" || strings.HasPrefix(name, temporary)
+}
+
+// remove deletes a file or an empty folder, also with negligible files in it.
 func remove(r *os.Root, p string) error {
 	err := r.Remove(p)
 	if !errors.Is(err, fs.ErrExist) {
@@ -268,7 +273,7 @@ func remove(r *os.Root, p string) error {
 		return readErr
 	}
 	for _, e := range entries {
-		if e.Name() != ".DS_Store" && !strings.HasPrefix(e.Name(), temporary) {
+		if !negligible(e.Name()) {
 			return err
 		}
 		if err := r.Remove(path.Join(p, e.Name())); err != nil {

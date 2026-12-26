@@ -38,7 +38,7 @@ func (w *work) layout() error {
 			children[h.Parent] = append(children[h.Parent], h)
 		}
 	}
-	return w.assignPaths(children, "", "")
+	return w.assignPaths(children, w.s.staying(), "", "")
 }
 
 // cutCycles moves one folder of each parent cycle to the root: the one that got
@@ -71,8 +71,9 @@ func (w *work) cutCycles() {
 }
 
 // assignPaths gives the entries of a folder, and those below it, their paths.
-// Of several with one name, the first that claimed it keeps it.
-func (w *work) assignPaths(children map[string][]*item, folder, dir string) error {
+// Of several with one name, the first that claimed it keeps it. No file gets the path
+// of a folder that stays on disk.
+func (w *work) assignPaths(children map[string][]*item, stays func(p string) bool, folder, dir string) error {
 	siblings := children[folder]
 	slices.SortFunc(siblings, w.byClaim)
 	reserved := map[string]bool{}
@@ -82,11 +83,12 @@ func (w *work) assignPaths(children map[string][]*item, folder, dir string) erro
 	used := map[string]bool{}
 	for _, h := range siblings {
 		name := h.Name
-		if used[w.s.key(name)] || w.s.taken(path.Join(dir, name), h.Kind) {
-			name = freeName(h, func(name string) bool {
-				k := w.s.key(name)
-				return !used[k] && !reserved[k] && !w.s.taken(path.Join(dir, name), h.Kind)
-			})
+		taken := func(name string) bool {
+			p := path.Join(dir, name)
+			return used[w.s.key(name)] || w.s.taken(p, h.Kind) || h.Kind != KindFolder && stays(p)
+		}
+		if taken(name) {
+			name = freeName(h, func(name string) bool { return !reserved[w.s.key(name)] && !taken(name) })
 			w.explain(h.ID, "name collision: saved as "+name)
 		}
 		used[w.s.key(name)] = true
@@ -98,7 +100,7 @@ func (w *work) assignPaths(children map[string][]*item, folder, dir string) erro
 			w.touch(h.ID).Path = p
 		}
 		if h.Kind == KindFolder {
-			if err := w.assignPaths(children, h.ID, p); err != nil {
+			if err := w.assignPaths(children, stays, h.ID, p); err != nil {
 				return err
 			}
 		}

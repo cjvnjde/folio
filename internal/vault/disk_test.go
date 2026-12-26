@@ -54,6 +54,48 @@ func TestFolderThatCannotBeRemovedDoesNotStopTheVault(t *testing.T) {
 	}
 }
 
+// A file that waits for the name of a folder gets it when the folder goes away, but
+// not while the folder stays on disk. The next scan would miss the file there.
+func TestFileDoesNotTakeThePathOfAFolderThatStays(t *testing.T) {
+	for _, kind := range []OpKind{OpKindTrash, OpKindMove} {
+		dir := t.TempDir()
+		s := testStore(t, dir)
+		folder := createFolder(t, s, "folder", "data")
+		create(t, s, "note", "data/Note.md", "tracked")
+		write(t, dir, "data/.keep", "")
+		attachment := op("file", "asset", "B", 8, 0)
+		attachment.Path, attachment.Data = "data", []byte("bytes")
+		apply(t, s, attachment)
+
+		change := op("folder", kind, "A", 9, folder.Revision)
+		if kind == OpKindMove {
+			change.Path = "other"
+		}
+		apply(t, s, change)
+		scan := func() {
+			t.Helper()
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if err := s.reconcile(true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		scan()
+		if e, ok := s.Lookup("file"); !ok || e.Deleted || e.Path == "data" {
+			t.Errorf("%s: the file is lost: %+v", kind, e)
+		}
+
+		if err := os.RemoveAll(filepath.Join(dir, "vault/data")); err != nil {
+			t.Fatal(err)
+		}
+		scan()
+		create(t, s, "later", "Later.md", "")
+		if e, _ := s.Lookup("file"); e.Path != "data" {
+			t.Errorf("%s: the file has the path %q once the folder is gone", kind, e.Path)
+		}
+	}
+}
+
 // A folder with a file that Folio doesn't track stays on disk when it goes to the
 // trash or gets another name. It is no folder of the vault then, until it holds a
 // file of the vault or a folder takes its place.
