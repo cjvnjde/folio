@@ -217,6 +217,7 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 	}
 	s.tasks.running[t.ID] = stop
 	if err := s.save(t.ID, a); err != nil {
+		log.Printf("scheduled task: %v", err)
 		s.endTask(t.ID, r)
 		return errTasks
 	}
@@ -224,7 +225,14 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 		result, again := s.runTask(ctx, p, a.Allow, now)
 		s.tasks.mu.Lock()
 		defer s.tasks.mu.Unlock()
-		defer s.endTask(t.ID, r)
+		defer func() {
+			s.endTask(t.ID, r)
+			// There is room for the next one.
+			select {
+			case s.tasks.wake <- struct{}{}:
+			default:
+			}
+		}()
 		// The owner can have turned it off meanwhile.
 		a, err := s.load(t.ID)
 		if err != nil {
@@ -254,7 +262,8 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 	return nil
 }
 
-// endTask makes room for the next one.
+// endTask forgets a run. It doesn't look for what is due: a run that could not even
+// start would be due again at once, for as long as the disk is full.
 func (s *Service) endTask(id string, r *run) {
 	r.cancel(nil)
 	delete(s.tasks.running, id)
@@ -262,10 +271,6 @@ func (s *Service) endTask(id string, r *run) {
 	delete(s.active, r)
 	s.mu.Unlock()
 	s.workers.Done()
-	select {
-	case s.tasks.wake <- struct{}{}:
-	default:
-	}
 }
 
 // runTask asks the model and saves what it changed. Again tells that the server

@@ -875,6 +875,30 @@ func TestATaskThatTheChatMadeIsOn(t *testing.T) {
 	}
 }
 
+// The start of a run is saved first, so that nothing runs twice. With a full disk that
+// fails, and trying again at once would keep the computer busy until there is room.
+func TestATaskThatCannotStartWaitsAMinute(t *testing.T) {
+	s, _, mux, now := taskFixture(t, taskText, func(http.ResponseWriter, *http.Request, providerInput) {
+		t.Error("ran without noting it")
+	})
+	turnOn(t, mux)
+	if _, err := s.db.Exec(`CREATE TRIGGER full BEFORE UPDATE ON ai_tasks BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(2 * time.Hour)
+	if err := s.runDue(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-s.tasks.wake:
+		t.Fatal("tries again at once")
+	default:
+	}
+	if len(s.tasks.running) != 0 || len(s.active) != 0 {
+		t.Fatal("still counts as running")
+	}
+}
+
 // What an agent wrote into a task, or that it keeps failing, waits for the owner. The
 // assistant works on the note without having them look at that.
 func TestAChangeInTheChatDoesNotContinueAPausedTask(t *testing.T) {
