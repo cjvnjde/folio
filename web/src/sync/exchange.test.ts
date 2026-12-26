@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Entry } from '../api'
+import type { Entry, Thread } from '../api'
 import { compare, exchange } from './exchange'
 import { overlay, project } from './model'
 import { getPrivate, putPrivate, Repository, type Draft } from './storage'
@@ -293,4 +293,23 @@ it('leaves out an edit that a later one replaced during the exchange, and keeps 
   await exchange(repo, await repo.snapshot(), 0, signal)
   expect(await pending()).toEqual(['third'])
   expect(server.files.get('A.md')?.text).toBe('one')
+})
+
+it('sends a comment that an earlier version kept with more than the server takes', async () => {
+  const { server, repo, pending } = await offline('comment', [])
+  server.write('A.md', 'start')
+  const at = '2026-01-01T00:00:00Z'
+  const answer = { id: 'a-ai', author: 'ai', text: 'Done.', at, cost: [], activity: [] }
+  const thread = { id: 't', documentId: 'A.md', quote: 'start', prefix: '', suffix: '', messages: [answer] }
+  await repo.append({
+    ...edit,
+    opId: 'comment',
+    entityId: 'A.md',
+    kind: 'thread',
+    text: undefined,
+    thread: thread as unknown as Thread,
+  })
+  await exchange(repo, await repo.snapshot(), 0, signal)
+  expect(await pending()).toEqual([])
+  expect(server.stored[0].thread?.messages).toEqual([{ id: 'a-ai', author: 'ai', text: 'Done.', at }])
 })

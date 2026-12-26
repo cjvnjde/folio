@@ -189,7 +189,12 @@ export class FakeServer {
     }
     if (pathname === '/api/sync') {
       const receipts: Receipt[] = []
-      for (const op of (JSON.parse(init.body as string) as { operations: Operation[] }).operations) {
+      const { operations } = JSON.parse(init.body as string) as { operations: Operation[] }
+      // The Go server refuses the whole request for a field that it does not know.
+      const messages = operations.flatMap((op) => op.thread?.messages ?? [])
+      if (messages.some(({ id, author, text, at, ...rest }) => Object.keys(rest).length))
+        return Response.json({ error: 'Invalid request' }, { status: 400 })
+      for (const op of operations) {
         const result = this.apply(op)
         if ('failedOpId' in result) return Response.json({ ...result, receipts }, { status: 404 })
         receipts.push(result)

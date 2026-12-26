@@ -88,6 +88,13 @@ async function post(batch: Queued[], encoded: string[], { repo, signal, accepted
   for (const receipt of receipts) if (receipt.merge) review?.(receipt)
 }
 
+// Answers in comments that wait on a device can still have what an earlier version of
+// the app kept with them. The server refuses a message with unknown fields.
+function encode({ thread, ...op }: Queued) {
+  const messages = thread?.messages.map(({ id, author, text, at }) => ({ id, author, text, at }))
+  return JSON.stringify(thread ? { ...op, thread: { ...thread, messages } } : op)
+}
+
 // Sends operations in order, and stops at the first that the server rejects.
 async function send(queue: Queued[], to: Push): Promise<Rejection | undefined> {
   let i = 0
@@ -103,7 +110,7 @@ async function send(queue: Queued[], to: Push): Promise<Rejection | undefined> {
       const encoded: string[] = []
       let length = 0
       while (i < queue.length && queue[i].kind !== 'asset' && encoded.length < 50) {
-        const op = JSON.stringify(queue[i])
+        const op = encode(queue[i])
         if (encoded.length && length + op.length > 8_000_000) break
         encoded.push(op)
         length += op.length
